@@ -7,12 +7,13 @@ import {
 } from '@suite/contracts';
 import type { SqlDialect, Token } from '@suite/sql-tools';
 
+import { redact as redactLogValue } from '#core/server/logger';
 import { driverDialect, findPlaceholders } from './placeholders';
 
 // Query-lens design §6.1: what stored runs, the in-memory hour and exports hold, never the live view. Redaction is
-// best effort: values under secret-looking keys, Laravel's hidden attributes, PEM private keys, and bindings whose
-// column looks secret. A run without values keeps its code facts (SQL, timings, origins, statuses, writes) only.
-// Both functions build new objects and leave their input as it was.
+// best effort: values under secret-looking keys, Laravel's hidden attributes, PEM private keys, passwords in URLs, and
+// bindings whose column looks secret. A run without values keeps its code facts (SQL, timings, origins, statuses,
+// writes) only. Both build new objects and leave their input as it was.
 
 const REDACTED = '[redacted]';
 const KEY: CodeValueNode = { type: 'redacted', reason: 'key' };
@@ -20,20 +21,37 @@ const HIDDEN: CodeValueNode = { type: 'redacted', reason: 'hidden' };
 const PATTERN: CodeValueNode = { type: 'redacted', reason: 'pattern' };
 
 const PEM_BEGIN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
+const PEM_BEGINS = new RegExp(PEM_BEGIN.source, 'g');
 const PEM_END = /-----END [A-Z0-9 ]*PRIVATE KEY-----/;
 /** A key block, or its start when the text ends first (output arrives in chunks). */
 const PEM_BLOCK = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z0-9 ]*PRIVATE KEY-----|$)/g;
 
 const hasPem = (text: string): boolean => PEM_BEGIN.test(text) || PEM_END.test(text);
 
-function redactText(text: string): string {
-  if (!hasPem(text)) return text;
+/** `scheme://user:password@host` with the password redacted, as the core's logs write it. */
+const scrubUrls = (text: string): string => redactLogValue(text) as string;
+
+/**
+ * `text` with private keys redacted. `inside`: a key began in an earlier chunk and hasn't ended yet; the result says
+ * whether one runs on past this text.
+ */
+function redactPem(text: string, inside: boolean): { text: string; inside: boolean } {
+  if (!inside && !hasPem(text)) return { text, inside };
   let out = text;
-  // The end of a key whose start was in an earlier chunk.
+  // The end of a key that began in an earlier chunk, or whose start was cut off.
   const end = PEM_END.exec(out);
-  if (end && !PEM_BEGIN.test(out.slice(0, end.index))) out = REDACTED + out.slice(end.index + end[0].length);
-  return out.replace(PEM_BLOCK, REDACTED);
+  if (inside || (end && !PEM_BEGIN.test(out.slice(0, end.index)))) {
+    if (!end) return { text: REDACTED, inside: true };
+    out = REDACTED + out.slice(end.index + end[0].length);
+  }
+  const last = [...out.matchAll(PEM_BEGINS)].at(-1);
+  return {
+    text: out.replace(PEM_BLOCK, REDACTED),
+    inside: last !== undefined && !PEM_END.test(out.slice(last.index)),
+  };
 }
+
+const redactText = (text: string): string => scrubUrls(redactPem(text, false).text);
 
 const secretName = (key: string | number): boolean =>
   typeof key === 'string' && CODE_SECRET_KEY_PATTERN.test(key);
@@ -43,8 +61,11 @@ const entries = (items: CodeEntry[]): CodeEntry[] =>
 
 function redactNode(node: CodeValueNode): CodeValueNode {
   switch (node.type) {
-    case 'string':
-      return hasPem(node.value) ? PATTERN : node;
+    case 'string': {
+      if (hasPem(node.value)) return PATTERN;
+      const value = scrubUrls(node.value);
+      return value === node.value ? node : { ...node, value };
+    }
     case 'array':
     case 'collection':
       return { ...node, items: entries(node.items) };
@@ -76,7 +97,10 @@ function redactNode(node: CodeValueNode): CodeValueNode {
   }
 }
 
-/** The bindings with secret-looking columns' values (and PEM keys) redacted; `redacted` says whether any were. */
+/**
+ * The bindings with secret-looking columns' values (and PEM keys) redacted and passwords in URLs scrubbed; `redacted`
+ * says whether any value was redacted whole.
+ */
 function redactBindings(
   sql: string,
   bindings: CodeBinding[],
@@ -92,17 +116,26 @@ function redactBindings(
     const secret =
       (column !== null && column !== undefined && CODE_SECRET_KEY_PATTERN.test(column)) ||
       (typeof value === 'string' && hasPem(value));
-    if (!secret) return value;
+    if (!secret) return typeof value === 'string' ? scrubUrls(value) : value;
     redacted = true;
     return REDACTED;
   });
-  return { bindings: redacted ? out : bindings, redacted };
+  return { bindings: out, redacted };
 }
 
-export function redactEvent(event: CodeRunEvent): CodeRunEvent {
+/** What a run's redactor carries from one event to the next. */
+interface RedactState {
+  /** A private key began in the output and hasn't ended yet. */
+  insidePem: boolean;
+}
+
+function redactEvent(event: CodeRunEvent, state: RedactState): CodeRunEvent {
   switch (event.type) {
-    case 'output':
-      return { ...event, text: redactText(event.text) };
+    case 'output': {
+      const pem = redactPem(event.text, state.insidePem);
+      state.insidePem = pem.inside;
+      return { ...event, text: scrubUrls(pem.text) };
+    }
     case 'dump':
     case 'result':
       return { ...event, node: redactNode(event.node) };
@@ -124,6 +157,15 @@ export function redactEvent(event: CodeRunEvent): CodeRunEvent {
     default:
       return event;
   }
+}
+
+/**
+ * Redacts one run's events, in the order they arrive. Output is redacted as one stream: a key echoed over several
+ * chunks is redacted in every one of them, not only in those holding its first and last lines.
+ */
+export function createRedactor(): (event: CodeRunEvent) => CodeRunEvent {
+  const state: RedactState = { insidePem: false };
+  return (event) => redactEvent(event, state);
 }
 
 /** The events of a run whose values aren't kept: no results, dumps, output, bindings or exception messages. */

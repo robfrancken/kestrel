@@ -1,7 +1,7 @@
 import type { CodeBinding, CodeRunEvent, CodeValueNode } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { placeholderColumns, redactEvent, withoutValues } from '#core/applets/code/redact';
+import { createRedactor, placeholderColumns, withoutValues } from '#core/applets/code/redact';
 
 // Query-lens design §6.1 "Redaction" and "Kept values": what stored runs, the in-memory hour and exports hold.
 
@@ -30,10 +30,11 @@ const query = (sql: string, bindings: CodeBinding[], driver = 'mysql'): CodeRunE
   driver,
 });
 
-/** redactEvent over a list, checking the input is left as it was. */
+/** One run's redactor over a list, checking the input is left as it was. */
 function redacted(events: CodeRunEvent[]): CodeRunEvent[] {
   const before = structuredClone(events);
-  const out = events.map(redactEvent);
+  const redact = createRedactor();
+  const out = events.map((event) => redact(event));
   expect(events).toEqual(before);
   return out;
 }
@@ -128,6 +129,48 @@ describe('redactEvent', () => {
         ],
       },
     });
+  });
+
+  it('redacts a key echoed over several output chunks, middle ones included, and nothing after its end', () => {
+    const [begin, body, end] = PEM.split('\n') as [string, string, string];
+    const out = (text: string) => ({ type: 'output', stream: 'stdout', text }) as const;
+    const texts = redacted([
+      out(`a ${begin}\n`),
+      out(`${body}\n`),
+      out(`${body}\n`),
+      out(`${end}\nb`),
+      out(body),
+    ]).map((event) => (event.type === 'output' ? event.text : null));
+    expect(texts).toEqual(['a [redacted]', '[redacted]', '[redacted]', '[redacted]\nb', body]);
+  });
+
+  it('redacts the password in a URL in string nodes, bindings, output and exception messages', () => {
+    const url = 'mysql://forge:s3cret@db.internal:3306/app';
+    const clean = 'mysql://forge:[redacted]@db.internal:3306/app';
+    const previous = { class: 'PDOException', message: url, file: null, line: null };
+    const settings = (value: CodeValueNode): CodeValueNode => ({
+      type: 'array',
+      count: 1,
+      list: false,
+      truncated: false,
+      items: [{ key: 'url', value }],
+    });
+    expect(
+      redacted([
+        { type: 'dump', node: settings(str(url)) },
+        query('insert into settings (dsn) values (?)', [url]),
+        { type: 'output', stream: 'stdout', text: `DATABASE_URL=${url}\n` },
+        exceptionEvent({ message: `could not connect to ${url}`, previous: [previous] }),
+      ]),
+    ).toEqual([
+      { type: 'dump', node: settings({ ...str(url), value: clean }) },
+      query('insert into settings (dsn) values (?)', [clean]),
+      { type: 'output', stream: 'stdout', text: `DATABASE_URL=${clean}\n` },
+      exceptionEvent({
+        message: `could not connect to ${clean}`,
+        previous: [{ ...previous, message: clean }],
+      }),
+    ]);
   });
 
   it('redacts a PEM private key in a string node, in output and in exception messages', () => {

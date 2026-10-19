@@ -14,7 +14,7 @@ import {
 import type { CoreServices } from '#core/services';
 import { scratchpadKey } from '#core/store/types';
 import type { RunRecord, RunRecords } from './records';
-import { redactEvent, withoutValues } from './redact';
+import { createRedactor, withoutValues } from './redact';
 import { createSnapshotRecorder, type SnapshotRecorder } from './snapshot';
 import { sha256Hex } from './text';
 
@@ -78,7 +78,11 @@ export function createCodeHistory(deps: {
 }): CodeHistory {
   const { store, logger } = deps.services;
   const now = deps.now ?? Date.now;
-  const recorders = new Map<string, SnapshotRecorder>();
+  /** Each running run's redactor and snapshot. */
+  const recorders = new Map<
+    string,
+    { redact: ReturnType<typeof createRedactor>; snapshot: SnapshotRecorder }
+  >();
   // Insertion order is finishing order: the first entry is the oldest.
   const memory = new Map<string, MemoryRun>();
   const pending = new Map<string, PendingInsert>();
@@ -148,16 +152,17 @@ export function createCodeHistory(deps: {
 
   deps.records.observe({
     started(record) {
-      recorders.set(record.runId, createSnapshotRecorder());
+      recorders.set(record.runId, { redact: createRedactor(), snapshot: createSnapshotRecorder() });
     },
     event(record, event) {
-      recorders.get(record.runId)?.push(redactEvent(event));
+      const recorder = recorders.get(record.runId);
+      recorder?.snapshot.push(recorder.redact(event));
     },
     finished(record) {
       const recorder = recorders.get(record.runId);
       if (!recorder) return;
       recorders.delete(record.runId);
-      const snapshot = recorder.finish();
+      const snapshot = recorder.snapshot.finish();
       const code = record.params.code;
       const run: CodeRunRecord = {
         runId: record.runId,

@@ -298,6 +298,30 @@ describe('code run history', () => {
     expect(pruneTotal).toHaveBeenCalledWith(CODE_HISTORY_LIMITS.totalBytes);
   });
 
+  it("redacts a key over all of a run's output chunks, leaving another run's output alone", async () => {
+    const ref = personal();
+    const [a, b] = [record({ scratchpad: ref }), record({ scratchpad: ref })];
+    const out = (text: string): CodeRunEvent => ({ type: 'output', stream: 'stdout', text });
+    const [begin, body, end] = PEM.split('\n') as [string, string, string];
+    records.started(a);
+    records.started(b);
+    records.event(a, out(`${begin}\n`));
+    records.event(b, out(`${body}\n`));
+    records.event(a, out(`${body}\n`));
+    records.event(a, out(end));
+    for (const live of [a, b]) {
+      Object.assign(live, { finishedAt: clock, durationMs: 1, outcome: 'ok' } satisfies Partial<RunRecord>);
+      records.finished(live);
+    }
+    await history.list(ref, undefined, 1);
+    expect((await history.get(a.runId)).events).toEqual([
+      out('[redacted]'),
+      out('[redacted]'),
+      out('[redacted]'),
+    ]);
+    expect((await history.get(b.runId)).events).toEqual([out(`${body}\n`)]);
+  });
+
   it('stores nothing with maxRuns 0, and prunes at start-up after maxRuns is lowered', async () => {
     const ref = personal();
     for (let i = 0; i < 3; i++) await run({ scratchpad: ref });
