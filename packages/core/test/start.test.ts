@@ -1,3 +1,7 @@
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -107,6 +111,47 @@ describe('startCore', () => {
     }
     const core = createCoreClient(client, { windowId: 'w7' });
     expect((await core.drivers.list()).length).toBe(4);
+  });
+
+  it('records the SQL files main grants over the parent port, and answers once it has (ROB-89)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-grants-')));
+    try {
+      const [chosen, other] = [path.join(dir, 'chosen.sql'), path.join(dir, 'other.sql')];
+      for (const file of [chosen, other]) writeFileSync(file, 'select 1;\n');
+      const listeners = new Set<(event: { data: unknown; ports: ElectronPortLike[] }) => void>();
+      // The parent port also carries the core's main.* client; only the grant answers count here.
+      const answers: unknown[] = [];
+      let answered: () => void = () => undefined;
+      const parent: ParentPortLike = {
+        postMessage: (message) => {
+          if ((message as { type?: unknown }).type !== 'sql-file-grant-result') return;
+          answers.push(message);
+          answered();
+        },
+        on: (_event, listener) => listeners.add(listener),
+        off: (_event, listener) => listeners.delete(listener),
+      };
+      const core = start(parent);
+      const client = connectedClient(core);
+      // A renderer can't grant: the same message over its window port is not an RPC request, and changes nothing.
+      const [raw, server] = createMemoryPair();
+      core.connect(server);
+      raw.send({ type: 'sql-file-grant', id: 1, paths: [other] } as never);
+      const answer = new Promise<void>((resolve) => (answered = resolve));
+      for (const listener of listeners) {
+        listener({ data: { type: 'sql-file-grant', id: 'bad', paths: [other] }, ports: [] });
+        listener({ data: { type: 'sql-file-grant', id: 7, paths: [chosen] }, ports: [] });
+      }
+      await answer;
+      expect(answers).toEqual([{ type: 'sql-file-grant-result', id: 7 }]);
+      await expect(client.sqlFiles.read({ path: chosen })).resolves.toMatchObject({ text: 'select 1;\n' });
+      await expect(client.sqlFiles.read({ path: other })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it('routes broadcast events to every window and origin events to one', async () => {

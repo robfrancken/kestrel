@@ -22,6 +22,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createSqlFiles, type SqlFiles } from '#core/files';
 import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
 
 // Database 1.x §6.3: writing a SQL file never replaces a version the tab didn't read, keeps the file's mode,
 // encoding and line endings, and goes through symlinks.
@@ -38,7 +39,14 @@ beforeEach(() => {
   };
   for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir]) mkdirSync(dir);
   mkdirSync(path.join(root, 'work'));
-  files = createSqlFiles({ paths, logger: silentLogger });
+  // The user chose every file these cases touch (grants.test.ts covers the grants).
+  const chosen = createSqlFiles({ paths, logger: silentLogger, store: createMemoryStore() });
+  files = {
+    ...chosen,
+    read: async (file) => (await chosen.grant([file]), chosen.read(file)),
+    write: async (params) => (await chosen.grant([params.path]), chosen.write(params)),
+    stat: async (list) => (await chosen.grant(list), chosen.stat(list)),
+  };
 });
 afterEach(() => {
   rmSync(root, { recursive: true, force: true });

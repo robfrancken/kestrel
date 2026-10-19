@@ -1,0 +1,336 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import type { WorkspaceState } from '@suite/contracts';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createSqlFiles, type SqlFiles } from '#core/files';
+import { createSqlFileGrants, GRANT_DAYS } from '#core/files/grants';
+import { silentLogger } from '#core/server/logger';
+import type { CorePaths } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
+import { createSqliteStore } from '#core/store/sqlite';
+import type { AppStore } from '#core/store/types';
+
+// ROB-89: sqlFiles.* touch only the files the user chose (main's grants), by real path or folder identity, for 90
+// days from their last use, across restarts; links can't widen a grant, and sqlFiles.forget ends them.
+
+let root: string;
+let paths: CorePaths;
+let store: AppStore;
+let files: SqlFiles;
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'sql-grants-')));
+  paths = {
+    dataDir: path.join(root, 'data'),
+    tempDir: path.join(root, 'temp'),
+    logsDir: path.join(root, 'logs'),
+  };
+  for (const dir of [paths.dataDir, paths.tempDir, paths.logsDir, path.join(root, 'work')]) mkdirSync(dir);
+  store = createMemoryStore();
+  files = createSqlFiles({ paths, logger: silentLogger, store });
+});
+afterEach(() => {
+  store.close();
+  rmSync(root, { recursive: true, force: true });
+});
+
+const work = (...names: string[]) => path.join(root, 'work', ...names);
+const utf8 = { encoding: 'utf8', eol: 'lf' } as const;
+const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+
+function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
+  try {
+    symlinkSync(target, at);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
+    else throw error;
+  }
+}
+
+describe('SQL file grants', () => {
+  it('refuses a file the user never chose for read, write and stat, and writes nothing', async () => {
+    const secret = path.join(root, 'id_ed25519');
+    writeFileSync(secret, 'PRIVATE KEY');
+    await expect(files.read(secret)).rejects.toMatchObject(notChosen);
+    await expect(files.write({ path: secret, text: 'x', ...utf8, expect: 'any' })).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(readFileSync(secret, 'utf8')).toBe('PRIVATE KEY');
+    const created = work('new.sql');
+    await expect(files.write({ path: created, text: 'x', ...utf8, expect: 'new' })).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(existsSync(created)).toBe(false);
+    expect(await files.stat([secret])).toEqual([{ path: secret, exists: false }]);
+  });
+
+  it('reads, writes and stats a file chosen in the open dialog', async () => {
+    const file = work('orders.sql');
+    writeFileSync(file, 'select 1;\n');
+    await files.grant([file]);
+    const read = await files.read(file);
+    expect(read.text).toBe('select 1;\n');
+    expect(await files.write({ ...read, text: 'select 2;\n', expect: { hash: read.hash } })).toMatchObject({
+      status: 'written',
+    });
+    expect(await files.stat([file])).toMatchObject([{ path: file, exists: true }]);
+  });
+
+  it('creates a file chosen in the save dialog, and saves it again after the atomic rename', async () => {
+    const file = work('new.sql');
+    await files.grant([file]);
+    await files.write({ path: file, text: 'a\n', ...utf8, expect: 'any' });
+    const read = await files.read(file);
+    await files.write({ ...read, text: 'b\n', expect: { hash: read.hash } });
+    expect(readFileSync(file, 'utf8')).toBe('b\n');
+  });
+
+  it('grants only those files, and only absolute paths', async () => {
+    const [chosen, sibling] = [work('a.sql'), work('b.sql')];
+    for (const file of [chosen, sibling]) writeFileSync(file, '');
+    await files.grant([chosen, 'b.sql', '../work/b.sql']);
+    await expect(files.read(chosen)).resolves.toMatchObject({ path: chosen });
+    await expect(files.read(sibling)).rejects.toMatchObject(notChosen);
+  });
+
+  it('grants only .sql files, by the real path: not a key picked elsewhere, not a .sql link to one', async ({
+    skip,
+  }) => {
+    const key = path.join(root, 'id_ed25519');
+    writeFileSync(key, 'PRIVATE KEY');
+    await files.grant([key]);
+    await expect(files.read(key)).rejects.toMatchObject(notChosen);
+    symlinkOrSkip(key, work('notes.sql'), skip);
+    await files.grant([work('notes.sql')]);
+    await expect(files.read(work('notes.sql'))).rejects.toMatchObject(notChosen);
+    await expect(
+      files.write({ path: work('notes.sql'), text: 'x', ...utf8, expect: 'any' }),
+    ).rejects.toMatchObject(notChosen);
+    expect(readFileSync(key, 'utf8')).toBe('PRIVATE KEY');
+    expect(store.sqlFileGrants.named('id_ed25519')).toEqual([]);
+  });
+
+  it('refuses an OS-opened .sql link to another file, also where an earlier build granted its target (L1)', async ({
+    skip,
+  }) => {
+    const keys = path.join(root, 'authorized_keys');
+    writeFileSync(keys, 'ssh-ed25519 AAAA');
+    symlinkOrSkip(keys, work('notes.sql'), skip);
+    // Main checks the name the OS opened (notes.sql); the core grants the real path, which isn't .sql.
+    await files.grant([work('notes.sql')]);
+    expect(store.sqlFileGrants.named('authorized_keys')).toEqual([]);
+    // The grant this branch's first build recorded for it, before grants needed .sql.
+    store.sqlFileGrants.put({ path: keys, folderId: null, openedAt: new Date().toISOString() });
+    await expect(files.read(work('notes.sql'))).rejects.toMatchObject(notChosen);
+    await expect(files.read(keys)).rejects.toMatchObject(notChosen);
+    await expect(files.write({ path: keys, text: 'x', ...utf8, expect: 'any' })).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(readFileSync(keys, 'utf8')).toBe('ssh-ed25519 AAAA');
+  });
+
+  it("still refuses the app's own folders for a file the user chose", async () => {
+    const inside = path.join(paths.dataDir, 'x.sql');
+    writeFileSync(inside, '');
+    await files.grant([inside]);
+    await expect(files.read(inside)).rejects.toMatchObject({ data: { reason: 'appData' } });
+  });
+
+  it('keeps grants across a restart (the store), for restored tabs and recent files', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'sql-grants-db-'));
+    try {
+      const file = work('monthly.sql');
+      writeFileSync(file, 'select 1;\n');
+      const first = createSqliteStore(path.join(dir, 'suite.db'));
+      await createSqlFiles({ paths, logger: silentLogger, store: first }).grant([file]);
+      first.close();
+      const reopened = createSqliteStore(path.join(dir, 'suite.db'));
+      try {
+        const restarted = createSqlFiles({ paths, logger: silentLogger, store: reopened });
+        await expect(restarted.read(file)).resolves.toMatchObject({ text: 'select 1;\n' });
+        await expect(restarted.read(work('other.sql'))).rejects.toMatchObject(notChosen);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  describe("links can't widen a grant", () => {
+    it('a link chosen and then pointed elsewhere', async ({ skip }) => {
+      const [target, secret, link] = [work('target.sql'), path.join(root, 'secret.txt'), work('link.sql')];
+      writeFileSync(target, 'select 1;\n');
+      writeFileSync(secret, 'token');
+      symlinkOrSkip(target, link, skip);
+      await files.grant([link]);
+      await expect(files.read(link)).resolves.toMatchObject({ path: link, text: 'select 1;\n' });
+      unlinkSync(link);
+      symlinkSync(secret, link);
+      await expect(files.read(link)).rejects.toMatchObject(notChosen);
+      await expect(files.write({ path: link, text: 'x', ...utf8, expect: 'any' })).rejects.toMatchObject(
+        notChosen,
+      );
+      expect(readFileSync(secret, 'utf8')).toBe('token');
+    });
+
+    it("a chosen file's folder swapped for a link to another folder", async ({ skip }) => {
+      const other = path.join(root, 'other');
+      mkdirSync(other);
+      writeFileSync(path.join(other, 'a.sql'), 'theirs');
+      mkdirSync(work('queries'));
+      writeFileSync(work('queries', 'a.sql'), 'mine');
+      await files.grant([work('queries', 'a.sql')]);
+      renameSync(work('queries'), work('queries-old'));
+      symlinkOrSkip(other, work('queries'), skip);
+      await expect(files.read(work('queries', 'a.sql'))).rejects.toMatchObject(notChosen);
+    });
+
+    it('a link to a chosen file reads that file, but not its siblings', async ({ skip }) => {
+      const file = work('a.sql');
+      writeFileSync(file, 'mine');
+      writeFileSync(work('b.sql'), 'sibling');
+      await files.grant([file]);
+      symlinkOrSkip(work(), path.join(root, 'alias'), skip);
+      await expect(files.read(path.join(root, 'alias', 'a.sql'))).resolves.toMatchObject({ text: 'mine' });
+      await expect(files.read(path.join(root, 'alias', 'b.sql'))).rejects.toMatchObject(notChosen);
+    });
+  });
+
+  it.runIf(process.platform === 'darwin')(
+    'matches a chosen file by another path to its folder (a firmlink), and nothing else there',
+    async ({ skip }) => {
+      const firmlinked = (target: string) => path.join('/System/Volumes/Data', target);
+      if (!existsSync(firmlinked(root))) skip('no firmlinked Data volume here');
+      writeFileSync(work('a.sql'), 'mine');
+      writeFileSync(work('b.sql'), 'sibling');
+      await files.grant([work('a.sql')]);
+      await expect(files.read(firmlinked(work('a.sql')))).resolves.toMatchObject({ text: 'mine' });
+      await expect(files.read(firmlinked(work('b.sql')))).rejects.toMatchObject(notChosen);
+    },
+  );
+
+  it('forgets every grant except the files kept, also when kept by a link', async ({ skip }) => {
+    const [kept, dropped] = [work('kept.sql'), work('dropped.sql')];
+    for (const file of [kept, dropped]) writeFileSync(file, '');
+    await files.grant([kept, dropped]);
+    symlinkOrSkip(kept, work('kept-link.sql'), skip);
+    await files.forget([work('kept-link.sql'), work('never.sql'), 'relative.sql']);
+    await expect(files.read(kept)).resolves.toMatchObject({ path: kept });
+    await expect(files.read(dropped)).rejects.toMatchObject(notChosen);
+    await files.forget([]);
+    await expect(files.read(kept)).rejects.toMatchObject(notChosen);
+  });
+});
+
+describe('Clear recent files (sqlFiles.forget)', () => {
+  const layout = {
+    sidebarWidth: 240,
+    rightPanel: { open: false, width: 320, view: null },
+    bottomPanel: { open: false, height: 200, view: null },
+  };
+  /** A saved window whose query tabs are backed by `files` (database 1.x §6.2 payload `file`). */
+  const windowWith = (windowId: string, files: string[]): WorkspaceState => ({
+    windowId,
+    activeApplet: 'database',
+    database: {
+      activeConnectionId: 'c1',
+      connections: [
+        {
+          connectionId: 'c1',
+          tabs: files.map((file, index) => ({
+            id: `${windowId}-t${index}`,
+            type: 'query',
+            title: path.basename(file),
+            connectionId: 'c1',
+            pinned: false,
+            payload: {
+              file: { path: file, diskHash: 'a'.repeat(64), baseline: '0', encoding: 'utf8', eol: 'lf' },
+            },
+          })),
+          activeTabId: null,
+          database: null,
+          schema: null,
+        },
+      ],
+      layout,
+    },
+    applets: {},
+    activeProject: null,
+  });
+
+  it("keeps the files of every window's saved tabs, so other windows and restored tabs keep saving (L3)", async () => {
+    const [mine, theirs, closed, recentOnly] = [
+      work('mine.sql'),
+      work('theirs.sql'),
+      work('closed.sql'),
+      work('recent.sql'),
+    ];
+    await files.grant([mine, theirs, closed, recentOnly]);
+    store.workspace.save(windowWith('w2', [theirs]));
+    // A window saved before the last quit: its tabs come back on the next start.
+    store.workspace.save(windowWith('w3', [closed]));
+    // Window w1 asks, keeping its own file tab.
+    await files.forget([mine]);
+    for (const kept of [mine, theirs, closed])
+      await expect(
+        files.write({ path: kept, text: 'x', ...utf8, expect: 'any' }),
+        kept,
+      ).resolves.toMatchObject({
+        status: 'written',
+      });
+    await expect(files.read(recentOnly)).rejects.toMatchObject(notChosen);
+  });
+
+  it('ignores saved tabs it cannot read a file from', async () => {
+    const file = work('a.sql');
+    await files.grant([file]);
+    const odd = windowWith('w2', [file]);
+    const [bucket] = odd.database.connections;
+    bucket!.tabs = bucket!.tabs.map((tab) => ({ ...tab, payload: { file: { path: 7 } } }));
+    store.workspace.save(odd);
+    await files.forget([]);
+    await expect(files.read(file)).rejects.toMatchObject(notChosen);
+  });
+});
+
+describe(`grants expire ${GRANT_DAYS} days after the file's last use`, () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const start = Date.parse('2026-10-01T10:00:00.000Z');
+
+  it('lasts while the file is used, and ends once it was not', async () => {
+    const clock = { now: start };
+    const grants = createSqlFileGrants({ store, now: () => new Date(clock.now) });
+    const file = work('a.sql');
+    await grants.grant([file]);
+    clock.now = start + (GRANT_DAYS - 1) * DAY;
+    await expect(grants.require(file, 'a.sql')).resolves.toBeUndefined();
+    // That use started the 90 days again.
+    clock.now = start + (2 * GRANT_DAYS - 2) * DAY;
+    await expect(grants.require(file, 'a.sql')).resolves.toBeUndefined();
+    clock.now += (GRANT_DAYS + 1) * DAY;
+    await expect(grants.require(file, 'a.sql')).rejects.toMatchObject(notChosen);
+  });
+
+  it('drops expired grants from the store when the core starts', async () => {
+    const clock = { now: start };
+    await createSqlFileGrants({ store, now: () => new Date(clock.now) }).grant([work('a.sql')]);
+    expect(store.sqlFileGrants.named('a.sql')).toHaveLength(1);
+    clock.now = start + (GRANT_DAYS + 1) * DAY;
+    createSqlFileGrants({ store, now: () => new Date(clock.now) });
+    expect(store.sqlFileGrants.named('a.sql')).toEqual([]);
+  });
+});

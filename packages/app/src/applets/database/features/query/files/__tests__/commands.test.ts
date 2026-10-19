@@ -118,7 +118,7 @@ describe('opening SQL files', () => {
     expect(after.map((entry) => entry.path)).toEqual([ORDERS, MONTHLY]);
   });
 
-  it('opens a file from the recent files list, and clears the list', async () => {
+  it('opens a file from the recent files list, and clears the list and the chosen files', async () => {
     app = await mountQuery({ scenario: 'files' });
     await open(app, MONTHLY);
     await settle(50);
@@ -129,9 +129,21 @@ describe('opening SQL files', () => {
     item.click();
     await until(() => titleOf(app!, app!.shell.tabs.active()?.id ?? '') === 'monthly.sql');
     await app.shell.commands.execute('query.openRecentFile');
+    // The RPC client's methods are proxies vi.spyOn can't wrap: the requests are read off the transport.
+    const transport = app.transport();
+    const send = transport.send.bind(transport);
+    const sent: unknown[] = [];
+    transport.send = (message) => {
+      sent.push(message);
+      send(message);
+    };
     (await waitFor('query.file.recent.clear')).click();
     await settle(50);
     expect((await app.shell.core.client.uiState.get({ key: RECENT_KEY })).value).toEqual([]);
+    // ROB-89: the core forgets the files the user chose, except the ones open in this window.
+    expect(sent).toContainEqual(
+      expect.objectContaining({ method: 'sqlFiles.forget', params: { keep: [MONTHLY] } }),
+    );
   });
 });
 

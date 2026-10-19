@@ -1,4 +1,4 @@
-import { isSuiteError, type SqlFileRead, type TabState } from '@suite/contracts';
+import { isSuiteError, SQL_FILE_FORGET_KEEP_MAX, type SqlFileRead, type TabState } from '@suite/contracts';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { FeatureContext } from '#app/shell/types';
@@ -35,6 +35,19 @@ export const backingOf = (read: SqlFileRead): QueryFile => ({
   eol: read.eol,
   modified: false,
 });
+
+/** The files the window's tabs are backed by, once each, as sqlFiles.forget keeps them. */
+export const openFilePaths = (): string[] =>
+  [
+    ...new Set(
+      useWorkspaceStore().connections.flatMap((bucket) =>
+        bucket.tabs.flatMap((tab) => {
+          const file = fileOf(tab);
+          return file === undefined ? [] : [file.path];
+        }),
+      ),
+    ),
+  ].slice(0, SQL_FILE_FORGET_KEEP_MAX);
 
 /** Whether any of the window's tabs is backed by a file, for the file commands' `when`. */
 export const anyFileTab = (): boolean =>

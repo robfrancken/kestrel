@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 import {
   defaultSettings,
   type CodeScratchpad,
@@ -32,6 +34,7 @@ import {
   scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
+  type SqlFileGrant,
   type StoredSecret,
 } from './types';
 
@@ -102,6 +105,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
+  const grants = new Map<string, SqlFileGrant>();
   let closed = false;
 
   const open = (): void => {
@@ -733,6 +737,30 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       add(hash) {
         open();
         approvals.add(hash);
+      },
+    },
+    sqlFileGrants: {
+      named(name) {
+        open();
+        return [...grants.values()]
+          .filter((grant) => path.basename(grant.path) === name)
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+          .map((grant) => ({ ...grant }));
+      },
+      put(grant) {
+        open();
+        grants.set(grant.path, { ...grant });
+      },
+      prune(before) {
+        open();
+        const old = [...grants.values()].filter((grant) => grant.openedAt < before);
+        for (const grant of old) grants.delete(grant.path);
+        return old.length;
+      },
+      retain(keep) {
+        open();
+        const kept = new Set(keep);
+        for (const key of [...grants.keys()]) if (!kept.has(key)) grants.delete(key);
       },
     },
     close() {

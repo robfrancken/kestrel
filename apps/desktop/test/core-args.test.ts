@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { coreArgs, coreForkOptions, parseCoreArgs } from '../src/main/core-args';
+import { appDirsOf, coreArgs, coreForkOptions, parseCoreArgs } from '../src/main/core-args';
 
 describe('core arguments', () => {
   it('round-trips the paths and the log level the core is forked with', () => {
@@ -49,5 +49,27 @@ describe('coreForkOptions', () => {
       env: { SUITE_APP_VERSION: 'stale' },
     });
     expect(options.env['SUITE_APP_VERSION']).toBe('2.0.0');
+  });
+});
+
+describe('the install folders SQL files stay out of', () => {
+  it('refuses the whole .app on macOS, so Contents/Frameworks and Info.plist are covered', () => {
+    expect(
+      appDirsOf({
+        platform: 'darwin',
+        execPath: '/Applications/App.app/Contents/MacOS/App',
+        resourcesPath: '/Applications/App.app/Contents/Resources',
+      }),
+    ).toEqual(['/Applications/App.app/Contents/Resources', path.resolve('/Applications/App.app')]);
+  });
+
+  it("refuses the executable's folder and the resources folder elsewhere", () => {
+    const execPath = path.resolve('/opt/app/app');
+    const resourcesPath = path.resolve('/opt/app/resources');
+    for (const platform of ['linux', 'win32'] as const)
+      expect(appDirsOf({ platform, execPath, resourcesPath })).toEqual([
+        resourcesPath,
+        path.resolve('/opt/app'),
+      ]);
   });
 });

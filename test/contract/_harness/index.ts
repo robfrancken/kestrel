@@ -20,6 +20,8 @@ export interface ContractContext {
   readonly target: TargetName;
   /** Connects another window to the same instance. */
   readonly openWindow: (windowId?: string) => CoreClient;
+  /** The user chose these files in main's open or save dialog (ROB-89); a no-op on the mock. */
+  readonly chooseFiles: (paths: readonly string[]) => Promise<void>;
 }
 
 export interface CaseOptions {
@@ -89,6 +91,7 @@ export function contract(namespace: string, define: (api: ContractApi) => void):
                   core: instance.openWindow(),
                   target,
                   openWindow: (id) => instance.openWindow(id),
+                  chooseFiles: (paths) => instance.chooseFiles(paths),
                 });
               } finally {
                 instance.close();

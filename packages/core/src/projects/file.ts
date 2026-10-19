@@ -1,18 +1,25 @@
-import { mkdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import { ProjectFileSchema, suiteError, type ProjectEnvironment, type ProjectFile } from '@suite/contracts';
 
 import { writeAtomically } from '../util/atomic-write';
+import { ensureFolderInside, resolveInside } from '../util/inside-root';
 import { jsonErrorOffset } from '../util/json-error';
 
 // Suite integration design §3.2: the committed project file at <rootPath>/.<executableName>/project.json. The core
-// owns version, name and environments; every other key belongs to an applet and is kept as it is, in its place.
+// owns version, name and environments; every other key belongs to an applet and is kept as it is, in its place. A
+// repository may ship the folder or the file as a link: it is read and written only where it resolves inside the
+// Project folder, never in another project's (ROB-90).
+
+const FOLDER = `.${brand.executableName}`;
 
 export function projectFilePath(rootPath: string): string {
-  return path.join(rootPath, `.${brand.executableName}`, 'project.json');
+  return path.join(rootPath, FOLDER, 'project.json');
 }
+
+const OUTSIDE = 'The project file points outside the Project folder';
 
 export type ReadResult =
   | { state: 'absent' }
@@ -47,10 +54,13 @@ function parse(raw: string): ReadResult {
   return { state: 'invalid', message: `${where}: ${issue?.message ?? 'invalid'}`, line: null };
 }
 
-export async function readProjectFile(rootPath: string): Promise<ReadResult> {
+/** The project file, or `outside` when it (or its folder) links out of the Project folder: never read there. */
+async function readInside(rootPath: string): Promise<ReadResult | { state: 'outside' }> {
   let text: string;
   try {
-    text = await readFile(projectFilePath(rootPath), 'utf8');
+    const file = await resolveInside(rootPath, projectFilePath(rootPath));
+    if (file.state !== 'inside') return file.state === 'missing' ? { state: 'absent' } : file;
+    text = await readFile(file.real, 'utf8');
   } catch (error) {
     if (errorCode(error) === 'ENOENT' || errorCode(error) === 'ENOTDIR') return { state: 'absent' };
     return {
@@ -60,6 +70,11 @@ export async function readProjectFile(rootPath: string): Promise<ReadResult> {
     };
   }
   return parse(text);
+}
+
+export async function readProjectFile(rootPath: string): Promise<ReadResult> {
+  const read = await readInside(rootPath);
+  return read.state === 'outside' ? { state: 'invalid', message: OUTSIDE, line: null } : read;
 }
 
 /** Validates `updated` as a project file and writes it atomically, creating its folder. */
@@ -72,19 +87,27 @@ async function writeValidated(rootPath: string, updated: Record<string, unknown>
       `${issue?.path.join('.') ?? 'the file'}: ${issue?.message ?? 'invalid'}`,
     );
   }
-  const file = projectFilePath(rootPath);
-  try {
-    await mkdir(path.dirname(file), { recursive: true });
-  } catch (error) {
-    throw suiteError('IO_ERROR', `The project folder could not be created (${errorCode(error) ?? 'error'})`);
-  }
-  await writeAtomically(file, `${JSON.stringify(updated, null, 2)}\n`, { what: 'The project file' });
+  // A link at project.json itself is replaced by the file (writeAtomically doesn't follow it).
+  const folder = await ensureFolderInside(rootPath, [FOLDER], {
+    create: (code) => suiteError('IO_ERROR', `The project folder could not be created (${code})`),
+    outside: () =>
+      suiteError('PROJECT_FILE_INVALID', OUTSIDE, {
+        hint: `Replace the ${FOLDER} link in the Project with a real folder.`,
+      }),
+  });
+  await writeAtomically(path.join(folder, 'project.json'), `${JSON.stringify(updated, null, 2)}\n`, {
+    what: 'The project file',
+  });
   return updated as ProjectFile;
 }
 
-/** The current file to build on; an invalid one is never overwritten (PROJECT_FILE_INVALID). */
+/**
+ * The current file to build on; an invalid one is never overwritten (PROJECT_FILE_INVALID). One that links out of the
+ * Project folder is nothing to build on: the write replaces the link, or refuses a linked folder (writeValidated).
+ */
 async function current(rootPath: string): Promise<Record<string, unknown> | null> {
-  const read = await readProjectFile(rootPath);
+  const read = await readInside(rootPath);
+  if (read.state === 'outside') return null;
   if (read.state === 'invalid')
     throw suiteError('PROJECT_FILE_INVALID', read.message, { data: { line: read.line } });
   return read.state === 'ok' ? read.file : null;
