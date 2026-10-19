@@ -46,7 +46,10 @@ export async function collectFromRunningApp(app: ElectronApplication, testInfo: 
 export async function collectAfterClose(dataDir: string, testInfo: TestInfo): Promise<void> {
   const videos = videoDir(testInfo);
   if (!failed(testInfo)) {
-    rmSync(videos, { recursive: true, force: true });
+    // When closeApp had to kill the app, Playwright is still finishing its videos: it can create a video's file
+    // while the folder is being removed (ENOTEMPTY), and Windows can't remove a file still open (EBUSY, EPERM). Node
+    // retries those for about five seconds, then throws.
+    rmSync(videos, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
     return;
   }
   if (existsSync(videos)) {

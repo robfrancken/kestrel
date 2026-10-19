@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { scenarioFromSearch } from '../src';
 import { projectView } from '../src/runtime/projects';
-import { PROJECT_IDS } from '../src/testing';
+import { MOCK_SQL_FILE_PATHS, PROJECT_IDS } from '../src/testing';
 import { ids, open, record, setup, until } from './helpers';
 
 describe('scenarios', () => {
@@ -144,6 +144,28 @@ describe('the projects scenario', () => {
     const { mock, close } = setup();
     expect(mock.state.projectRecords.size).toBe(0);
     expect(mock.state.savedServers.size).toBe(0);
+    close();
+  });
+});
+
+describe('the files scenario', () => {
+  it('seeds monthly, orders and customers in /mock/project/queries, each in its own encoding', async () => {
+    const { core, close } = setup({ scenario: 'files' });
+    const read = await Promise.all(MOCK_SQL_FILE_PATHS.map((path) => core.sqlFiles.read({ path })));
+    expect(read.map((file) => [file.path, file.encoding, file.eol])).toEqual([
+      ['/mock/project/queries/monthly.sql', 'utf8', 'lf'],
+      ['/mock/project/queries/orders.sql', 'utf8', 'crlf'],
+      ['/mock/project/queries/customers.sql', 'utf8bom', 'lf'],
+    ]);
+    expect(read.every((file) => file.text.endsWith(';\n'))).toBe(true);
+    close();
+  });
+
+  it('starts other scenarios without SQL files', async () => {
+    const { core, close } = setup();
+    expect(await core.sqlFiles.stat({ paths: [...MOCK_SQL_FILE_PATHS] })).toEqual(
+      MOCK_SQL_FILE_PATHS.map((path) => ({ path, exists: false })),
+    );
     close();
   });
 });

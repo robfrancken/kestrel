@@ -12,7 +12,7 @@ import {
 } from '@suite/contracts';
 import { baseFor, BUILTIN_THEMES, builtinTheme, validateTheme } from '@suite/ui-kit/themes';
 
-import { writeAtomically } from '../projects/file';
+import { writeAtomically } from '../util/atomic-write';
 import type { CorePaths, CoreServices, EventBus, Logger } from '../services';
 import { parseThemeFile, serializeThemeFile } from './files';
 import { customId, fileStemOf, listThemeFiles, slugifyThemeName, themeFilePath, themesDir } from './paths';
@@ -190,7 +190,7 @@ export function createThemesService(deps: {
       if (exists && !overwrite) {
         throw suiteError('THEME_EXISTS', `${stem}.json already exists`, { data: { id: customId(stem) } });
       }
-      await writeAtomically(target, text, 'The theme file');
+      await writeAtomically(target, text, { what: 'The theme file' });
       const read = parseThemeFile(text);
       if (!read.ok) throw suiteError('INTERNAL', 'A saved theme file does not read back');
       const wasListed = listed(entries.get(stem));

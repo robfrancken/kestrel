@@ -32,6 +32,13 @@ describe('dialog options and results', () => {
     expect(openDialogOptions({}, 'directory')).toEqual({ properties: ['openDirectory', 'createDirectory'] });
   });
 
+  it('opens the file dialog in the default folder asked for', () => {
+    expect(openDialogOptions({ defaultPath: '/Users/dev/queries', multiple: true }, 'file')).toEqual({
+      defaultPath: '/Users/dev/queries',
+      properties: ['openFile', 'multiSelections'],
+    });
+  });
+
   it('returns paths, or null when cancelled', () => {
     expect(openResult({ canceled: false, filePaths: ['/a', '/b'] })).toEqual(['/a', '/b']);
     expect(openResult({ canceled: true, filePaths: [] })).toBeNull();

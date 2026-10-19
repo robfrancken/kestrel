@@ -4,7 +4,7 @@ import path from 'node:path';
 import { brand } from '@suite/brand';
 import { SHARED_FILE_NAME_PATTERN, suiteError, type CodeSharedScratchpad } from '@suite/contracts';
 
-import { writeAtomically } from '#core/projects/file';
+import { writeAtomically } from '#core/util/atomic-write';
 
 // Shared scratchpads (run-code design §4): `*.php` files in <rootPath>/.<executableName>/code/. Writes never leave the
 // Project folder (a symlinked folder pointing outside is refused), are atomic, and never touch git.
@@ -111,7 +111,7 @@ export async function writeSharedFile(
     throw suiteError('INVALID_INPUT', 'Not a shared scratchpad file name');
   const folder = await ensureFolder(rootPath);
   const target = path.join(folder, fileName);
-  await writeAtomically(target, code, 'The shared scratchpad');
+  await writeAtomically(target, code, { what: 'The shared scratchpad' });
   const info = await lstat(target);
   return {
     path: sharedFilePath(rootPath, fileName),
