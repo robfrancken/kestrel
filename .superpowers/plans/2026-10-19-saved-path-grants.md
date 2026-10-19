@@ -175,7 +175,7 @@ Checks happen at use, because records reach the store in many ways (§2.6). Each
 - **Files.** On the first start after the upgrade, the core grants every path that saved connections and servers hold, for its kind. It uses `chosenPathOf` with links resolved now.
   - It skips UNC, device and `/net`/`/Network` paths (these need a re-pick) and paths that can't be resolved.
   - Asking again instead would break every SQLite, TLS and SSH-key connection at once, with no evidence that any of them is bad. Before the upgrade the core opened all of them anyway, so grandfathering loses nothing.
-  - The seed runs once, keyed by a marker row (`saved_path_seed`) that the migration inserts and the seed deletes. **It is not keyed by `uiState`**, which the renderer can write (`uiState.set`); a renderer that reset that marker could launder planted paths into grants. `migrateConfirmTags` uses `uiState` safely only because re-running it can only raise safety.
+  - The seed runs once, keyed by a marker row (`saved_path_seed`) that the migration inserts. At the start, before any call is served, the store's `snapshotSeed(entries)` moves the seed's (kind, path) list into `saved_path_seed_pending` and deletes the marker, in one transaction; a record saved after that is never seeded, also when the seed is interrupted. **It is not keyed by `uiState`**, which the renderer can write (`uiState.set`); a renderer that reset that marker could launder planted paths into grants. `migrateConfirmTags` uses `uiState` safely only because re-running it can only raise safety.
 - **Projects** are trusted from the store (§2.5) and need no seed. **Code folder tabs** are window state, not records, so they ask again: a Run says "choose the folder again".
 - **Programs** that are configured ask once at first run. Most users have none configured (auto-detect). One box per configured program is cheap, and it reviews anything a settings import put there. The existing pre-connect approvals carry over as they are.
 
@@ -305,7 +305,9 @@ savedPathGrants: {
   all(): SavedPathGrant[];
   put(grant: SavedPathGrant): void;               // upsert on (kind, path)
   remove(kind: SavedPathKind, path: string): void;
-  takeSeedMarker(): boolean;                      // true once: deletes the saved_path_seed row
+  snapshotSeed(entries: readonly { kind: SavedPathKind; path: string }[]): boolean;  // true once: entries → saved_path_seed_pending, deletes the saved_path_seed row, one transaction
+  pendingSeed(): { kind: SavedPathKind; path: string }[];
+  removePendingSeed(kind: SavedPathKind, path: string): void;
 };
 programApprovals: { has(hash: string): boolean; add(hash: string): void };  // was preConnectApprovals
 ```
@@ -313,7 +315,7 @@ programApprovals: { has(hash: string): boolean; add(hash: string): void };  // w
 - [ ] **Step 1: Failing tests, run against both the sqlite and the memory store, like the existing repo tests.**
   - `put then named returns it by kind and name`: put `{kind:'key', path:'/a/id', …}`. `named('key','id')` has length 1, and `named('database','id')` has length 0.
   - `put replaces the same kind and path`: the second `chosenAt` wins.
-  - `takeSeedMarker is true once after the migration`: `true`, then `false`, also after reopening.
+  - `snapshotSeed is true once after the migration`: it stores the list in `pendingSeed()` and deletes the marker together; a second call is `false` and stores nothing, also after reopening.
   - `program approvals keep pre-connect hashes across the rename`: open a v8 database holding a `pre_connect_approvals` row and migrate. `programApprovals.has(hash)` is true.
 - [ ] **Step 2:** Run `pnpm test:unit packages/core/test/store/saved-path-grants.test.ts packages/core/test/store/program-approvals.test.ts`. Expected: FAIL.
 - [ ] **Step 3: Implement.**
@@ -356,7 +358,8 @@ export function expandHome(input: string, home?: string): string | null; // '~',
 export interface SavedPathGrants {
   grant(kind: SavedPathKind, paths: readonly string[]): Promise<void>;   // main's, over the parent port
   require(kind: SavedPathKind, input: string): Promise<string>;           // the checked real path
-  seed(): Promise<number>;                                                // once (takeSeedMarker); returns grants added
+  snapshotSeed(): boolean;                                                // sync, at the start: the store's snapshotSeed over the saved paths; false once taken
+  seed(): Promise<number>;                                                // grants only from pendingSeed(), removing each row once granted or never grantable; returns grants added
   sweep(): number;                                                        // returns grants dropped
 }
 export function createSavedPathGrants(deps: { store: AppStore; paths: CorePaths; now?: () => Date; home?: string }): SavedPathGrants;
@@ -524,6 +527,7 @@ export function ensureProgramApproved(use: ProgramUse, context: { windowId: stri
 - [ ] **Step 1: Failing tests.**
   - `a configured tool asks once, then runs without asking`.
   - `a declined tool does not run --version`: `execFile` is not called.
+  - `a declined program is not asked about again until a restart`: the decline is remembered for the core's session (security review of #115, ROB-121).
   - `an auto-detected tool never asks`.
   - `a configured path behind a link whose target changes is still approved`. This is Review Focus 4: the approval is keyed by the configured path.
   - `a changed configured path asks again`.
