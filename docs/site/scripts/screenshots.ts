@@ -1,7 +1,7 @@
 import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { chromium, type Page } from 'playwright';
+import { chromium, type Browser, type Page } from 'playwright';
 import { createServer } from 'vite';
 
 import { SCENES as CODE } from './screenshots/code.ts';
@@ -46,7 +46,14 @@ async function openApp(page: Page, url: string, scene: Scene): Promise<void> {
   // Timers run as usual, but Date stays at NOW: ages, timeline times and query durations read the same on every run.
   // A scene that needs time to pass opts out (Scene.liveClock).
   await page.clock.install({ time: NOW });
-  if (!scene.liveClock) await page.clock.setFixedTime(NOW);
+  if (!scene.liveClock) {
+    await page.clock.setFixedTime(NOW);
+    // The table browser times its pages with performance.now(), which setFixedTime leaves running.
+    await page.addInitScript(() => {
+      const now = performance.now();
+      performance.now = () => now;
+    });
+  }
   const scenario = scene.scenario ?? 'default';
   // On a cold cache the first load waits for Vite to pre-bundle the app's dependencies, which can take minutes.
   await page.goto(`${url}?scenario=${scenario}`, { timeout: 300_000 });
@@ -61,6 +68,38 @@ async function openApp(page: Page, url: string, scene: Scene): Promise<void> {
   await page.getByTestId('shell.root').waitFor();
   await page.waitForFunction(() => '__docs' in window);
   if (!scene.home) await leaveHome(page);
+}
+
+/** Sets up a scene in a new page and writes its pictures; a failure leaves <name>-failed.png beside the folder. */
+async function capture(browser: Browser, url: string, scene: Scene): Promise<void> {
+  const page = await browser.newPage({
+    viewport: { width: 1280, height: 800 },
+    colorScheme: 'light',
+    locale: 'en-GB',
+    timezoneId: 'UTC',
+  });
+  page.setDefaultTimeout(60_000);
+  try {
+    await openApp(page, url, scene);
+    await scene.run(page);
+  } catch (error) {
+    await page.screenshot({ path: `${outDir}/../${scene.name}-failed.png` });
+    await page.close();
+    throw error;
+  }
+  for (const theme of THEMES) {
+    await page.emulateMedia({ colorScheme: theme });
+    await page.evaluate((dark) => document.documentElement.classList.toggle('dark', dark), theme === 'dark');
+    await page.waitForTimeout(300); // let transitions settle
+    // Without animations: the editor's caret doesn't blink, and transitions end before the picture.
+    await page.screenshot({
+      path: `${outDir}/${scene.name}-${theme}.png`,
+      clip: scene.clip,
+      animations: 'disabled',
+    });
+  }
+  await page.close();
+  rmSync(`${outDir}/../${scene.name}-failed.png`, { force: true });
 }
 
 async function main(): Promise<void> {
@@ -83,31 +122,12 @@ async function main(): Promise<void> {
   try {
     for (const scene of SCENES) {
       if (only.length > 0 && !only.includes(scene.name)) continue;
-      const page = await browser.newPage({
-        viewport: { width: 1280, height: 800 },
-        colorScheme: 'light',
-        locale: 'en-GB',
-        timezoneId: 'UTC',
+      await capture(browser, url, scene).catch(async (error: unknown) => {
+        // On a busy machine a load can miss its timeout (a slow first load, Vite reloading the page): try once more.
+        console.log(`↻ ${scene.name}: ${String(error).split('\n')[0]}`);
+        await capture(browser, url, scene);
       });
-      page.setDefaultTimeout(60_000);
-      try {
-        await openApp(page, url, scene);
-        await scene.run(page);
-      } catch (error) {
-        await page.screenshot({ path: `${outDir}/../${scene.name}-failed.png` });
-        throw error;
-      }
-      for (const theme of THEMES) {
-        await page.emulateMedia({ colorScheme: theme });
-        await page.evaluate(
-          (dark) => document.documentElement.classList.toggle('dark', dark),
-          theme === 'dark',
-        );
-        await page.waitForTimeout(300); // let transitions settle
-        await page.screenshot({ path: `${outDir}/${scene.name}-${theme}.png`, clip: scene.clip });
-      }
       console.log(`✓ ${scene.name}`);
-      await page.close();
     }
   } finally {
     await browser.close();
