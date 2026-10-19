@@ -13,7 +13,8 @@
       "saveFailed": "The scratchpad couldn’t be saved",
       "savedToRepository": "Saved to the Project folder",
       "runCancelled": "The run was cancelled",
-      "runFailed": "The run couldn’t start"
+      "runFailed": "The run couldn’t start",
+      "applyFailed": "The apply couldn’t start"
     },
     "category": "{applet.code}",
     "command": {
@@ -84,16 +85,13 @@
       "saveTarget": "The target couldn’t be saved",
       "writeFile": "The project file couldn’t be written"
     },
-    "rollback": {
-      "note": "{applet.code} rolls back database changes only"
-    },
     "toolbar": {
       "label": "Scratchpad",
       "run": "Run",
       "cancel": "Cancel",
-      "rollback": "Roll back",
       "save": "Save",
-      "saveCopy": "Save as personal copy"
+      "saveCopy": "Save as personal copy",
+      "lint": "{n} lint finding | {n} lint findings"
     },
     "editor": {
       "label": "PHP code of {name}"
@@ -151,7 +149,9 @@
       "running": "Running",
       "php": "PHP {version}",
       "rolledBack": "rolled back",
-      "separator": "·"
+      "separator": "·",
+      "applied": "applied",
+      "notApplied": "not applied"
     },
     "outcome": {
       "ok": "Done",
@@ -222,13 +222,21 @@
       "note": {
         "relation": "relation",
         "protected": "protected",
-        "private": "private"
+        "private": "private",
+        "hidden": "hidden"
       },
       "expand": "Expand {name}",
       "collapse": "Collapse {name}",
       "viewTable": "View as table",
       "more": "Show {count} more ({left} left)",
-      "cut": "{count} more not shown: the list was cut at 500 items"
+      "cut": "{count} more not shown: the list was cut at 500 items",
+      "redacted": "redacted",
+      "redactedReason": {
+        "key": "Redacted: its key looks like a secret",
+        "hidden": "Redacted: the model hides this attribute",
+        "pattern": "Redacted: it looks like a private key"
+      },
+      "hiddenTitle": "The model’s $hidden lists this attribute"
     },
     "output": {
       "label": "Run output",
@@ -238,7 +246,9 @@
         "dumpsCount": "Dumps ({n})",
         "output": "Output",
         "queries": "Queries",
-        "queriesCount": "Queries ({n})"
+        "queriesCount": "Queries ({n})",
+        "writes": "Writes",
+        "writesCount": "Writes ({n})"
       },
       "empty": "Nothing was echoed.",
       "stderr": "Written to stderr"
@@ -257,8 +267,7 @@
       "none": "Run the scratchpad to see what it returns.",
       "empty": "The code returned nothing.",
       "waiting": "Waiting for the result…",
-      "truncated": "Some {what} were left out: the run hit its limit.",
-      "rollbackUnavailable": "Nothing was rolled back: this is plain PHP, without Laravel’s database."
+      "truncated": "Some {what} were left out: the run hit its limit."
     },
     "failure": {
       "phpNotFound": "PHP wasn’t found. Install it, or set its path in Settings.",
@@ -268,7 +277,11 @@
       "serviceNotRunning": "The Compose service isn’t running. Start it, then run again.",
       "sshFailed": "The SSH connection to the Server failed.",
       "bootFailed": "The app failed to boot.",
-      "targetInvalid": "This environment’s target can’t run. Check it with Configure target…"
+      "targetInvalid": "This environment’s target can’t run. Check it with Configure target…",
+      "rollbackUnavailable": "Nothing ran: a dry run needs Laravel’s database layer to roll back, and this is plain PHP (or no folder).",
+      "readOnlyUnavailable": "Nothing ran: Read-only needs Laravel’s database layer, and this is plain PHP (or no folder).",
+      "applyMismatch": "Nothing was applied: the code made other changes than its dry run. See Writes.",
+      "applyFailed": "A commit failed partway through the Apply. These connections had committed:"
     },
     "exception": {
       "trace": "Trace",
@@ -285,6 +298,138 @@
     },
     "settings": {
       "title": "{applet.code}"
+    },
+    "lintList": {
+      "note": "The lint is advisory: it can miss dynamic calls and code in app files.",
+      "line": "Line {line}"
+    },
+    "lint": {
+      "truncate": "Truncates a table: every row in it goes.",
+      "forceDelete": "Force-deletes: soft deletes are skipped, so the rows are gone.",
+      "rawStatement": "Runs raw SQL or reaches the database connection directly, past the query builder.",
+      "migrate": "Runs migrations, or wipes or seeds the database.",
+      "schema": "Changes the database schema.",
+      "shell": "Runs a shell command.",
+      "transactionControl": "Commits or rolls back by hand: Read-only, Dry run and Apply refuse what would end their transaction.",
+      "artisan": "Runs an Artisan command.",
+      "sideEffect": "Has effects outside the database (mail, jobs, events, HTTP calls, files or the cache) that no level rolls back."
+    },
+    "level": {
+      "label": "Safety level",
+      "readOnly": "Read-only",
+      "dryRun": "Dry run",
+      "write": "Write",
+      "help": "About the safety levels",
+      "current": "(selected)",
+      "plainPhp": "Read-only and Dry run need Laravel’s database layer, so plain PHP runs only at Write.",
+      "guard": "These checks guard against accidents; they aren’t a sandbox. The code runs with the app’s own credentials and can still reach the database directly.",
+      "does": {
+        "readOnly": "The database refuses writes and schema changes, and the transaction is rolled back.",
+        "dryRun": "Writes happen inside transactions that are rolled back, and the Writes tab lists them. Apply can then run the code again for real.",
+        "write": "Writes are committed."
+      },
+      "notCovered": {
+        "readOnly": "Not covered: mail, notifications, queues outside the database, HTTP calls, the cache, files and shell commands.",
+        "dryRun": "Not covered: the same as Read-only. The writes also hold row locks until the run ends.",
+        "write": "Nothing is protected."
+      },
+      "apply": "Apply"
+    },
+    "refusal": {
+      "previewRequired": "This environment needs a dry run first.",
+      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here.",
+      "dryRun": "Dry run"
+    },
+    "hint": {
+      "readOnlyBlocked": "The database refused a write because this run is read-only. Use Dry run to see what it would change.",
+      "statementBlocked": "The run refused {detail}: it would have ended the transaction that protects this run.",
+      "protectionLost": "The connection {detail} left its transaction, so the run stopped there: nothing ran unprotected after it."
+    },
+    "lens": {
+      "summary": {
+        "queries": "{n} query | {n} queries",
+        "duplicates": "{n} duplicate | {n} duplicates",
+        "duplicatesN1": "{n} duplicate (N+1 on {tables}) | {n} duplicates (N+1 on {tables})",
+        "slow": "{n} slow | {n} slow",
+        "time": "{ms}"
+      },
+      "badge": {
+        "slow": "slow",
+        "n1": "N+1",
+        "duplicate": "duplicate ×{k}",
+        "duplicateExact": "duplicate ×{k} · same values",
+        "write": "{operation} · {rows}",
+        "rows": "{n} row | {n} rows",
+        "rowsUnknown": "rows unknown"
+      },
+      "group": "{table} · ×{n} · {time}",
+      "unknownTable": "unknown table",
+      "filters": "Filter queries",
+      "filter": {
+        "slow": "Slow",
+        "duplicates": "Duplicates",
+        "n1": "N+1",
+        "writes": "Writes"
+      },
+      "sort": {
+        "order": "In order",
+        "slowest": "Slowest first"
+      },
+      "filteredOut": "No query matches these filters."
+    },
+    "origin": {
+      "line": "line {line}",
+      "file": "{file}:{line}",
+      "reveal": "Show this line in the editor",
+      "copied": "Copied {place}"
+    },
+    "writes": {
+      "state": {
+        "dryRun": "Dry run, rolled back",
+        "applied": "Applied",
+        "notApplied": "Not applied"
+      },
+      "rows": "{n} row | {n} rows",
+      "someRows": "rows",
+      "rowsUnknown": "rows unknown",
+      "unknownTable": "an unknown table",
+      "statements": "{n} statement | {n} statements",
+      "mismatch": "The Apply’s writes didn’t match its dry run’s, so everything was rolled back.",
+      "expected": "The dry run",
+      "actual": "The Apply",
+      "op": {
+        "insert": {
+          "dry": "would insert {rows} into {table}",
+          "done": "inserted {rows} into {table}"
+        },
+        "update": {
+          "dry": "would update {rows} in {table}",
+          "done": "updated {rows} in {table}"
+        },
+        "delete": {
+          "dry": "would delete {rows} in {table}",
+          "done": "deleted {rows} in {table}"
+        },
+        "truncate": {
+          "dry": "would truncate {table}",
+          "done": "truncated {table}"
+        },
+        "ddl": {
+          "dry": "would change the schema of {table}",
+          "done": "changed the schema of {table}"
+        },
+        "other": {
+          "dry": "would write {rows} in {table}",
+          "done": "wrote {rows} in {table}"
+        }
+      }
+    },
+    "apply": {
+      "to": "Apply to {environment}…",
+      "here": "Apply…",
+      "again": "Dry-run again",
+      "age": "dry run {age}",
+      "warning": "Apply runs your code again: mail, jobs, HTTP calls and file changes from this dry run already happened and happen again."
     }
   },
   "settings": {
@@ -297,6 +442,12 @@
         "phpBinary": {
           "label": "PHP binary",
           "description": "The php to run local scratchpads with. Leave it empty to find one on PATH, in Herd, Homebrew or /usr/bin/php."
+        },
+        "lens": {
+          "slowQueryMs": {
+            "label": "Slow query threshold (ms)",
+            "description": "A query that takes at least this long is marked slow in the Queries tab."
+          }
         }
       }
     }

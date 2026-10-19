@@ -17,7 +17,7 @@ import RowsTable from './RowsTable.vue';
 
 // One node of the value tree (run-code design §6 "Output"): its key, a one-line summary, and children that render only
 // once opened, a page at a time, so a 500-item collection costs one level of rows. A list of rows also opens as a
-// table (View as table).
+// table (View as table). A stored run's redacted value is a muted pill whose tooltip says why.
 const props = defineProps<{
   node: CodeValueNode;
   /** The key or property name; null for the root. */
@@ -88,13 +88,27 @@ function toggleTable(): void {
       <span v-else class="w-5 shrink-0" aria-hidden="true" />
       <span v-if="label !== null" class="text-text-2 shrink-0 after:content-[':']">{{ label }}</span>
       <span
+        v-if="node.type === 'redacted'"
+        class="bg-surface-2 text-text-3 shrink-0 rounded-full px-1.5 text-xs"
+        :title="t(`code.value.redactedReason.${node.reason}`)"
+        :data-testid="`code.value.${path}.redacted`"
+        >{{ summary }}</span
+      >
+      <span
+        v-else
         class="min-w-0 truncate"
         :class="TONE[node.type] ?? 'text-text'"
         :title="summary"
         :data-testid="`code.value.${path}.summary`"
         >{{ summary }}</span
       >
-      <span v-if="note" class="text-text-3 shrink-0 text-xs">{{ t(`code.value.note.${note}`) }}</span>
+      <span
+        v-if="note"
+        class="text-text-3 shrink-0 text-xs"
+        :title="note === 'hidden' ? t('code.value.hiddenTitle') : undefined"
+        :data-testid="`code.value.${path}.note`"
+        >{{ t(`code.value.note.${note}`) }}</span
+      >
       <CommonButton
         v-if="tabular"
         variant="ghost"

@@ -7,10 +7,12 @@ import { useI18n } from 'vue-i18n';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { formatDuration } from '../composables/format';
+import { runLens, summaryText, useSlowMs } from '../composables/lens';
 import type { RunRecord } from '../stores/runs';
 
-// The run's status line (run-code design §6): while it runs, the time so far; then its outcome, duration, PHP
-// version, where it ran and whether it was rolled back.
+// The run's status line (run-code design §6, query-lens design §8): while it runs, the time so far; then its outcome,
+// level, duration, PHP version, where it ran, the lens summary when it queried, and whether it was rolled back,
+// applied or not applied.
 const props = defineProps<{ record: RunRecord | null; starting: boolean; targetLabel: string }>();
 const { t } = useI18n();
 
@@ -41,6 +43,19 @@ const elapsed = computed(() =>
   props.record ? formatDuration(Math.max(0, now.value - props.record.startedAt)) : '',
 );
 const separator = 'text-text-3';
+const slowMs = useSlowMs();
+const summary = computed(() => {
+  const record = props.record;
+  if (!record || record.output.queries.length === 0) return null;
+  return summaryText(runLens(record, slowMs.value), t);
+});
+/** What became of the run's transaction: rolled back, or an Apply's commit (applied, or not). */
+const ending = computed(() => {
+  const record = props.record;
+  if (!record) return null;
+  if (record.level === 'apply') return record.output.applied ? 'applied' : 'notApplied';
+  return record.output.rolledBack ? 'rolledBack' : null;
+});
 </script>
 
 <template>
@@ -69,6 +84,8 @@ const separator = 'text-text-3';
         :label="t(`code.outcome.${record.finished.outcome}`)"
         data-testid="code.status.outcome"
       />
+      <span data-testid="code.status.level">{{ t(`code.level.${record.level}`) }}</span>
+      <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
       <span class="font-mono" data-testid="code.status.duration">{{
         formatDuration(record.finished.durationMs)
       }}</span>
@@ -80,9 +97,13 @@ const separator = 'text-text-3';
       </template>
       <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
       <span class="min-w-0 truncate" data-testid="code.status.target">{{ targetLabel }}</span>
-      <template v-if="record.output.rolledBack">
+      <template v-if="summary">
         <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span data-testid="code.status.rolledBack">{{ t('code.status.rolledBack') }}</span>
+        <span class="min-w-0 truncate" data-testid="code.status.lens">{{ summary }}</span>
+      </template>
+      <template v-if="ending">
+        <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
+        <span class="shrink-0" :data-testid="`code.status.${ending}`">{{ t(`code.status.${ending}`) }}</span>
       </template>
     </span>
     <template v-else>

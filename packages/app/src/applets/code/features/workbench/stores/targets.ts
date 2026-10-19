@@ -22,6 +22,11 @@ export interface Detected {
   dockerServices: string[];
 }
 
+export interface EnvironmentPolicy {
+  protected: boolean;
+  readOnlyByDefault: boolean;
+}
+
 export const sameTarget = (a: TargetChoice, b: TargetChoice): boolean =>
   JSON.stringify(a) === JSON.stringify(b);
 
@@ -66,9 +71,13 @@ export const useTargetsStore = defineStore('code.targets', () => {
   const classNames = (projectId: string): Promise<string[]> =>
     cached(classCache, projectId, () => workbench().core.code.classNames({ projectId }));
 
-  /** Whether runs in this environment default to rolling back: its effective `execute` rung asks first. */
-  async function isProtected(projectId: string, environmentKey: string): Promise<boolean> {
-    return (await workbench().core.safety.effectivePolicy({ projectId, environmentKey })).protected;
+  /**
+   * What the environment's effective policy says about runs there (as Settings → Protected environments shows it):
+   * whether it is protected (its `execute` rung asks first) and whether runs start Read-only.
+   */
+  async function policy(projectId: string, environmentKey: string): Promise<EnvironmentPolicy> {
+    const effective = await workbench().core.safety.effectivePolicy({ projectId, environmentKey });
+    return { protected: effective.protected, readOnlyByDefault: effective.flags.readOnlyByDefault };
   }
 
   /** Drops what is cached about a Project (or everything); returns nothing. */
@@ -100,5 +109,5 @@ export const useTargetsStore = defineStore('code.targets', () => {
     };
   }
 
-  return { revision, environments, detect, classNames, isProtected, forget, listen };
+  return { revision, environments, detect, classNames, policy, forget, listen };
 });

@@ -1,6 +1,7 @@
+import type { CodeScratchpadRef } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AUTOSAVE_MS, useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
+import { AUTOSAVE_MS, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
 import {
   mountCode,
@@ -24,7 +25,7 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function personal(name: string): Promise<ScratchpadRef & { source: 'personal' }> {
+async function personal(name: string): Promise<CodeScratchpadRef & { source: 'personal' }> {
   const store = useScratchpadsStore();
   await until(() => store.list.personal.some((pad) => pad.name === name));
   const id = store.list.personal.find((pad) => pad.name === name)?.id ?? '';
@@ -145,7 +146,7 @@ describe('autosave', () => {
   it('never saves a shared scratchpad by itself', async () => {
     app = await mountCode();
     const store = useScratchpadsStore();
-    const ref: ScratchpadRef = {
+    const ref: CodeScratchpadRef = {
       source: 'shared',
       projectId: PROJECT_IDS.shop,
       fileName: 'top-customers.php',
@@ -167,7 +168,7 @@ describe('autosave', () => {
   it('saves an edited shared scratchpad as a personal copy in its Project', async () => {
     app = await mountCode();
     const store = useScratchpadsStore();
-    const ref: ScratchpadRef = {
+    const ref: CodeScratchpadRef = {
       source: 'shared',
       projectId: PROJECT_IDS.shop,
       fileName: 'top-customers.php',

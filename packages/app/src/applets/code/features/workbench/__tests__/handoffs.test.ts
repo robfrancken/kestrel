@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
-import { click, mountCode, PROJECT_IDS, until, waitFor, type TestApp } from './helpers';
+import { click, mountCode, PROJECT_IDS, shownLevel, until, waitFor, type TestApp } from './helpers';
 
 // Run-code C4 task 6 (suite integration §5.5, suite principles §5.1): the Project overview's hand-offs into the code
 // applet — Open on a scratchpad link, "New scratchpad" on an environment — and code.newScratchpad as a link.
@@ -58,7 +58,7 @@ describe('hand-offs from the Project overview', () => {
 });
 
 describe('code.newScratchpad as a hand-off', () => {
-  it('prefills the code and name, and a dry run turns rollback on', async () => {
+  it('prefills the code and name, and starts at the level it asks for', async () => {
     app = await mountCode();
     await app.shell.commands.execute('code.newScratchpad', {
       projectId: PROJECT_IDS.shop,
@@ -66,8 +66,8 @@ describe('code.newScratchpad as a hand-off', () => {
       payload: { code: 'return 42;', name: 'fix orders', level: 'dryRun' },
     });
     await until(() => useWorkbenchTabsStore().active?.title === 'fix orders');
-    await waitFor('code.toolbar.rollback');
-    await until(() => byRollback() === 'true');
+    await waitFor('code.level.group');
+    await until(() => shownLevel() === 'dryRun');
     const tab = useWorkbenchTabsStore().active;
     expect(useScratchpadsStore().text(tab?.ref ?? { source: 'personal', scratchpadId: '' })).toBe(
       'return 42;',
@@ -88,6 +88,3 @@ describe('code.newScratchpad as a hand-off', () => {
     expect(handoff?.describe?.({ code: 'return 1;' }, (key) => key)).toBe('code.handoff.describeWithCode');
   });
 });
-
-const byRollback = (): string | null =>
-  document.querySelector('[data-testid="code.toolbar.rollback"]')?.getAttribute('aria-checked') ?? null;

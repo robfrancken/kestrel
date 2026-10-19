@@ -1,7 +1,8 @@
+import type { CodeRunLevel, CodeScratchpadRef } from '@suite/contracts';
 import { FilePlus, FolderOpen, Pencil, Trash2, Upload, X } from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
-import { personalRef, useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
+import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 import { attempt, workbench } from './context';
@@ -14,7 +15,7 @@ import { initialTarget, targetKey } from './target';
 export interface NewScratchpadPayload {
   code?: string;
   name?: string;
-  level?: 'readOnly' | 'dryRun' | 'write';
+  level?: CodeRunLevel;
 }
 
 /** The shown tab's personal scratchpad id, or null. */
@@ -30,12 +31,9 @@ function nameOf(id: string): string {
   return useScratchpadsStore().title(personalRef(id)) || (useWorkbenchTabsStore().active?.title ?? '');
 }
 
-/** The level a hand-off asks for, as the rollback toggle has it: a dry run (or read-only) rolls back. */
-function rollbackFor(
-  level: NewScratchpadPayload['level'],
-  target: TargetChoice,
-): Pick<WorkbenchTab, 'rollback'> {
-  return level === undefined ? {} : { rollback: { on: level !== 'write', for: targetKey(target) } };
+/** The level a hand-off asks for, chosen for its target. */
+function levelFor(level: NewScratchpadPayload['level'], target: TargetChoice): Pick<WorkbenchTab, 'level'> {
+  return level === undefined ? {} : { level: { level, for: targetKey(target) } };
 }
 
 export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Promise<void> {
@@ -59,7 +57,7 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
   await attempt('code.error.open', () =>
     useWorkbenchTabsStore().open(ref, {
       title: created.name,
-      ...(target ? { target, ...rollbackFor(payload.level, target) } : {}),
+      ...(target ? { target, ...levelFor(payload.level, target) } : {}),
     }),
   );
 }
@@ -68,7 +66,7 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
  * Opens a scratchpad: `{ ref }` from the sidebar, or a hand-off's envelope whose targetId is a personal scratchpad
  * (link kind code/scratchpad); an envelope's environment becomes the tab's target.
  */
-export async function openScratchpad(args: { ref: ScratchpadRef } | HandoffArgs): Promise<void> {
+export async function openScratchpad(args: { ref: CodeScratchpadRef } | HandoffArgs): Promise<void> {
   if ('ref' in args) {
     await attempt('code.error.open', () => useWorkbenchTabsStore().open(args.ref));
     return;
@@ -142,7 +140,7 @@ export function scratchpadCommands(): CommandDefinition<unknown>[] {
       icon: FolderOpen,
       palette: false,
       handoff: { kinds: [{ applet: 'code', kind: 'scratchpad' }] },
-      run: (args) => openScratchpad(args as { ref: ScratchpadRef } | HandoffArgs),
+      run: (args) => openScratchpad(args as { ref: CodeScratchpadRef } | HandoffArgs),
     },
     {
       id: 'code.renameScratchpad',

@@ -1,26 +1,40 @@
 <script setup lang="ts">
-import type { CodeEnvironmentInfo, Project, ProjectEnvironment } from '@suite/contracts';
-import { CopyPlus, Play, Save, Square } from '@lucide/vue';
-import { CommonButton, CommonLabel, CommonSwitch, CommonTooltipProvider } from '@suite/ui-kit';
+import type {
+  CodeEnvironmentInfo,
+  CodeLintFinding,
+  CodeRunLevel,
+  Project,
+  ProjectEnvironment,
+} from '@suite/contracts';
+import { CopyPlus, Play, Save, Square, TriangleAlert } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonPopover,
+  CommonPopoverContent,
+  CommonPopoverTrigger,
+  CommonTooltipProvider,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { attempt } from '../composables/context';
-import { targetKey } from '../composables/target';
+import { useTabActions } from '../composables/tab-actions';
 import { useRunsStore } from '../stores/runs';
 import { personalRef, useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
+import LevelControl from './LevelControl.vue';
 import TargetChip from './TargetChip.vue';
 import ToolbarButton from './ToolbarButton.vue';
 
 defineOptions({ name: 'ScratchpadToolbar' });
 
-// The scratchpad toolbar (run-code design §6 "Toolbar"): the target chip, Run (the one primary action), Cancel while a
-// run is going, and the rollback toggle with its note; an edited shared scratchpad adds Save and Save as personal
-// copy. It stays on one line: as it narrows (container queries on the toolbar's own width) the note goes, then the
-// keycap and the secondary buttons' labels, then the toggle's and Run's labels; the chip truncates down to its minimum.
+// The scratchpad toolbar (run-code design §6 "Toolbar", query-lens design §8): the target chip, Run (the one primary
+// action), Cancel while a run is going, the safety level, and the lint's findings (⚠ n, listed on click); an edited
+// shared scratchpad adds Save and Save as personal copy. It stays on one line: as it narrows (container queries on the
+// toolbar's own width) the keycap and the secondary buttons' labels go, then the levels' and Run's labels; the chip
+// truncates down to its minimum.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -28,8 +42,10 @@ const props = defineProps<{
   environments: readonly CodeEnvironmentInfo[];
   environment: ProjectEnvironment | null;
   info: CodeEnvironmentInfo | null;
-  laravel: boolean | null;
-  rollback: boolean;
+  level: CodeRunLevel;
+  levels: readonly CodeRunLevel[];
+  isProtected: boolean;
+  findings: readonly CodeLintFinding[];
 }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -37,18 +53,15 @@ const runs = useRunsStore();
 const tabs = useWorkbenchTabsStore();
 const scratchpads = useScratchpadsStore();
 
+const actions = useTabActions();
+
 const running = computed(() => runs.running(props.tab.id));
-const plainPhp = computed(() => props.laravel === false);
 const shared = computed(() => (props.tab.ref.source === 'shared' ? props.tab.ref : null));
 const edited = computed(() => shared.value !== null && scratchpads.dirty(shared.value));
-const switchId = computed(() => `code-rollback-${props.tab.id}`);
+const dangers = computed(() => props.findings.some((finding) => finding.severity === 'danger'));
 
 function run(commandId: string): void {
   void shell.commands.execute(commandId, { tabId: props.tab.id }).catch(() => undefined);
-}
-
-function setRollback(on: boolean): void {
-  tabs.update(props.tab.id, { rollback: { on, for: targetKey(props.target) } });
 }
 
 async function save(): Promise<void> {
@@ -100,27 +113,54 @@ async function saveCopy(): Promise<void> {
         data-testid="code.toolbar.cancel"
         @click="run('code.cancel')"
       />
-      <div class="flex shrink-0 items-center gap-2">
-        <CommonSwitch
-          :id="switchId"
-          :model-value="rollback"
-          :disabled="plainPhp"
-          :aria-describedby="`${switchId}-note`"
-          data-testid="code.toolbar.rollback"
-          @update:model-value="setRollback"
-        />
-        <CommonLabel :for="switchId" class="shrink-0 text-xs whitespace-nowrap @max-sm:sr-only">{{
-          t('code.toolbar.rollback')
-        }}</CommonLabel>
-      </div>
-      <!-- Its own flex item, so it gives way before the toggle does. -->
-      <span
-        :id="`${switchId}-note`"
-        class="text-text-3 min-w-0 truncate text-xs @max-3xl:sr-only"
-        :title="t('code.rollback.note')"
-        data-testid="code.toolbar.rollback.note"
-        >{{ t('code.rollback.note') }}</span
-      >
+      <LevelControl
+        :tab="tab"
+        :target="target"
+        :level="level"
+        :levels="levels"
+        :is-protected="isProtected"
+        :environment="environment"
+      />
+      <CommonPopover v-if="findings.length > 0">
+        <CommonPopoverTrigger as-child>
+          <CommonButton
+            variant="ghost"
+            size="sm"
+            class="h-[30px] shrink-0 gap-1 px-1.5 text-xs tabular-nums"
+            :class="dangers ? 'text-danger' : 'text-warning'"
+            :aria-label="t('code.toolbar.lint', { n: findings.length }, findings.length)"
+            :title="t('code.toolbar.lint', { n: findings.length }, findings.length)"
+            data-testid="code.toolbar.lint"
+          >
+            <TriangleAlert class="size-3.5" aria-hidden="true" />
+            {{ findings.length }}
+          </CommonButton>
+        </CommonPopoverTrigger>
+        <CommonPopoverContent class="w-80 p-1" align="start" data-testid="code.toolbar.lint.list">
+          <p class="text-text-3 px-2 py-1 text-xs">{{ t('code.lintList.note') }}</p>
+          <ul class="grid">
+            <li v-for="(finding, index) in findings" :key="index">
+              <CommonButton
+                variant="ghost"
+                size="sm"
+                class="h-auto w-full justify-start gap-2 px-2 py-1 text-left text-xs whitespace-normal"
+                :data-testid="`code.toolbar.lint.${index}`"
+                @click="actions?.revealLine(finding.line)"
+              >
+                <TriangleAlert
+                  class="size-3.5 shrink-0"
+                  :class="finding.severity === 'danger' ? 'text-danger' : 'text-warning'"
+                  aria-hidden="true"
+                />
+                <span class="text-text-3 shrink-0 tabular-nums">{{
+                  t('code.lintList.line', { line: finding.line })
+                }}</span>
+                <span class="text-text min-w-0">{{ t(`code.lint.${finding.rule}`) }}</span>
+              </CommonButton>
+            </li>
+          </ul>
+        </CommonPopoverContent>
+      </CommonPopover>
       <template v-if="edited">
         <CommonButton
           variant="outline"

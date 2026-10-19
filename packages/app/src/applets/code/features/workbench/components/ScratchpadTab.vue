@@ -6,26 +6,33 @@ import {
   CommonResizablePanel,
   CommonResizablePanelGroup,
 } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, provide, shallowRef, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
+import { gutterMarks } from '../lens';
+import { formatMs } from '../composables/format';
+import { runLens, useSlowMs } from '../composables/lens';
+import { useLint } from '../composables/lint';
+import { dryRunTab } from '../composables/run';
+import { TAB_ACTIONS } from '../composables/tab-actions';
 import { folderName, targetKey } from '../composables/target';
 import { useTargetFacts } from '../composables/target-facts';
 import { useRunsStore } from '../stores/runs';
 import { refKey, useScratchpadsStore } from '../stores/scratchpads';
 import type { WorkbenchTab } from '../stores/tabs';
-import { useTargetsStore, type TargetChoice } from '../stores/targets';
-import { PhpEditor, type PhpEditorSettings } from './PhpEditor';
+import { sameTarget, useTargetsStore, type TargetChoice } from '../stores/targets';
+import { PhpEditor, type LensMark, type PhpEditorSettings } from './PhpEditor';
 import HistoryMenu from './HistoryMenu.vue';
 import OutputPanel from './OutputPanel.vue';
 import StatusLine from './StatusLine.vue';
 import Toolbar from './Toolbar.vue';
 
 // A scratchpad's tab (run-code design §6): the toolbar, the PHP editor beside the run's output, and the status line.
-// A shared scratchpad says it saves only on request.
+// A shared scratchpad says it saves only on request. Query-lens design §3.1, §5.6 and amendment 5: the editor shows the
+// lint's findings and the latest run's lens; a Write the environment refuses without a dry run says so here.
 const props = defineProps<{ tab: WorkbenchTab }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -46,6 +53,8 @@ watch(
 
 const facts = useTargetFacts(() => props.tab);
 const text = computed(() => scratchpads.text(props.tab.ref));
+const { findings } = useLint(() => text.value);
+const slowMs = useSlowMs();
 const current = computed(() => runs.current(props.tab.id));
 const history = computed(() => runs.history(refKey(props.tab.ref)));
 /** A run picked from the history, shown read-only until the next run or Back to the latest run. */
@@ -88,6 +97,43 @@ watch(
 const errorLine = computed(() => {
   const exception = current.value?.output.exception;
   return exception?.file?.startsWith('code://') && exception.line !== null ? exception.line : null;
+});
+
+/** One line of SQL, cut for a tooltip. */
+function oneLine(sql: string): string {
+  const flat = sql.replace(/\s+/g, ' ').trim();
+  return flat.length > 120 ? `${flat.slice(0, 119)}…` : flat;
+}
+
+/** The gutter's marks: the latest run's only, so an older run never marks the editor. */
+const lensMarks = computed<LensMark[]>(() => {
+  const latest = current.value;
+  if (!latest) return [];
+  const lens = runLens(latest, slowMs.value);
+  return [...gutterMarks(lens)].map(([line, mark]) => ({
+    line,
+    count: mark.count,
+    warn: mark.warn,
+    title: mark.queries
+      .map((index) => {
+        const query = lens.queries[index]?.event;
+        return query ? `${oneLine(query.sql)} · ${formatMs(query.timeMs)}` : '';
+      })
+      .join('\n'),
+  }));
+});
+
+/** The core refused the last Write here: it needs a dry run first (the safety ladder's preview rung). */
+const refusal = computed(() => {
+  const found = runs.refusal(props.tab.id);
+  return found && sameTarget(found.target, facts.target.value) ? found : null;
+});
+
+const editor = useTemplateRef<{ revealLine(line: number): void }>('editor');
+provide(TAB_ACTIONS, {
+  tabId: props.tab.id,
+  revealLine: (line) => editor.value?.revealLine(line),
+  dryRun: () => void dryRunTab(props.tab),
 });
 
 function describe(target: TargetChoice): string {
@@ -133,8 +179,10 @@ function close(): void {
         :environments="facts.environments.value"
         :environment="facts.environment.value"
         :info="facts.info.value"
-        :laravel="facts.laravel.value"
-        :rollback="facts.rollback.value"
+        :level="facts.level.value"
+        :levels="facts.levels.value"
+        :is-protected="facts.isProtected.value"
+        :findings="findings"
       >
         <template #end>
           <HistoryMenu :runs="history" @select="viewing = $event" />
@@ -145,10 +193,13 @@ function close(): void {
           <div class="h-full min-h-0" data-testid="code.scratchpad.editor">
             <PhpEditor
               v-if="text !== undefined"
+              ref="editor"
               :model-value="text"
               :settings="editorSettings"
               :class-names="classNames"
               :error-line="errorLine"
+              :lens-marks="lensMarks"
+              :findings="findings"
               :label="t('code.editor.label', { name: tab.title })"
               @update:model-value="scratchpads.editCode(tab.ref, $event)"
             />
@@ -175,8 +226,31 @@ function close(): void {
                 >{{ t('code.history.latest') }}</CommonButton
               >
             </div>
+            <div
+              v-if="refusal"
+              class="bg-warning-soft text-text border-line flex shrink-0 items-center gap-2 border-b px-3 py-1.5 text-xs"
+              role="alert"
+              data-testid="code.refusal"
+            >
+              <span class="min-w-0 flex-1">{{
+                t(
+                  facts.laravel.value === false
+                    ? 'code.refusal.previewRequiredPlain'
+                    : 'code.refusal.previewRequired',
+                )
+              }}</span>
+              <CommonButton
+                v-if="facts.laravel.value !== false"
+                variant="outline"
+                size="xs"
+                class="shrink-0"
+                data-testid="code.refusal.dryRun"
+                @click="dryRunTab(tab)"
+                >{{ t('code.refusal.dryRun') }}</CommonButton
+              >
+            </div>
             <div class="min-h-0 flex-1">
-              <OutputPanel :record="record" />
+              <OutputPanel :record="record" :environment="facts.environment.value" />
             </div>
             <StatusLine :record="record" :starting="runs.starting(tab.id)" :target-label="targetLabel" />
           </div>
