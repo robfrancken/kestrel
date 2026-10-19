@@ -38,6 +38,15 @@ const outline = (run: ScriptRun) =>
     );
 
 const PROTECTION = 'SuiteCode\\ProtectionException';
+
+/** Statement::blocked for each case's SQL and driver, next to the expected detail. */
+async function blocked(cases: Array<[string, string, string | null]>): Promise<{ actual: unknown; expected: unknown }> {
+  const input = Buffer.from(JSON.stringify(cases)).toString('base64');
+  const run = await runScript(
+    `echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::blocked($s[0], $s[1]), json_decode(base64_decode('${input}'), true)));`,
+  );
+  return { actual: JSON.parse(stdout(run)), expected: cases.map((c) => c[2]) };
+}
 const PLAIN = join(LARAVEL_FIXTURE, '..', 'plain');
 
 it.runIf(!phpPresent)('the loader levels (skipped: no php)', (ctx) => ctx.skip(NO_PHP_NOTICE));
@@ -218,11 +227,23 @@ describe.skipIf(!phpPresent)('the loader levels', () => {
       ['SELECT /*+ BKA(t) */ * FROM t', 'mysql', null],
       ['/*!40101 SET NAMES utf8mb4 */', 'pgsql', null],
     ];
-    const input = Buffer.from(JSON.stringify(cases)).toString('base64');
-    const run = await runScript(
-      `echo json_encode(array_map(fn ($s) => \\SuiteCode\\Statement::blocked($s[0], $s[1]), json_decode(base64_decode('${input}'), true)));`,
-    );
-    expect(JSON.parse(stdout(run))).toEqual(cases.map((c) => c[2]));
+    const { actual, expected } = await blocked(cases);
+    expect(actual).toEqual(expected);
+  });
+
+  it('refuses statements on MySQL and MariaDB that can commit or run anything: CALL, PREPARE, EXECUTE', async () => {
+    const { actual, expected } = await blocked([
+      ['CALL archive_orders()', 'mysql', 'CALL'],
+      ["PREPARE s FROM 'COMMIT'", 'mariadb', 'PREPARE'],
+      ['EXECUTE s', 'mysql', 'EXECUTE'],
+      ["EXECUTE IMMEDIATE 'COMMIT'", 'mariadb', 'EXECUTE'],
+      ["SET PASSWORD = 'x'", 'mysql', 'SET PASSWORD'],
+      ["SET PASSWORD FOR 'app'@'%' = 'x'", 'mariadb', 'SET PASSWORD'],
+      ['SET DEFAULT ROLE ALL TO app', 'mysql', 'SET DEFAULT ROLE'],
+      ['CALL archive_orders()', 'pgsql', null],
+      ['SET ROLE reporting', 'mysql', null],
+    ]);
+    expect(actual).toEqual(expected);
   });
 
   it('refuses a COMMIT after another statement in one SQL text, so nothing commits', async () => {

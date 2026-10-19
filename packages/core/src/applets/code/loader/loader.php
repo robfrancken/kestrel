@@ -764,6 +764,9 @@ final class Statement
         'ALTER', 'CREATE', 'DROP', 'RENAME', 'TRUNCATE', 'GRANT', 'REVOKE', 'INSTALL', 'UNINSTALL', 'LOCK', 'UNLOCK',
         'ANALYZE', 'CACHE', 'CHECK', 'FLUSH', 'OPTIMIZE', 'REPAIR', 'RESET', 'CHANGE', 'LOAD', 'START', 'STOP',
     ];
+    /** MySQL and MariaDB statements that run other SQL a guard can't read: a stored procedure (which can commit or run
+     *  DDL) and a prepared statement. */
+    private const RUNS_OTHER_SQL = ['CALL', 'PREPARE', 'EXECUTE'];
     /** Session variables that would end or loosen the run's transaction. */
     private const SET_VARIABLES = [
         'TRANSACTION', 'CHARACTERISTICS', 'AUTOCOMMIT', 'TRANSACTION_READ_ONLY', 'TX_READ_ONLY',
@@ -832,10 +835,20 @@ final class Statement
                 $to = $word(1) === 'TO' || (\in_array($word(1), ['WORK', 'TRANSACTION'], true) && $word(2) === 'TO');
                 return $to ? null : $detail();
             case 'SET':
+                // Account changes commit implicitly on MySQL and MariaDB.
+                if ($mysql && $word(1) === 'PASSWORD') {
+                    return 'SET PASSWORD';
+                }
+                if ($mysql && $word(1) === 'DEFAULT' && $word(2) === 'ROLE') {
+                    return 'SET DEFAULT ROLE';
+                }
                 return self::blockedSet($words);
             case 'PRAGMA':
                 $name = $word(1) !== null && ($words[2][1] ?? null) === '.' ? $word(3) : $word(1);
                 return $name === 'QUERY_ONLY' ? 'PRAGMA QUERY_ONLY' : null;
+        }
+        if ($mysql && \in_array($word(0), self::RUNS_OTHER_SQL, true)) {
+            return $word(0);
         }
         if (!$mysql || !\in_array($word(0), self::IMPLICIT_COMMIT, true)) {
             return null;
