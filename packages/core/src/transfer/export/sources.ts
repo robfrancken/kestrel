@@ -190,7 +190,11 @@ export async function resolveSource(services: CoreServices, source: ExportSource
           tableName: info.editable?.table.name ?? 'result',
           total: info.complete ? info.rowCount : null,
           ddl: () => Promise.resolve(null),
-          insertColumns: () => resultInsertColumns(services, source.resultId),
+          insertColumns: () =>
+            resultInsertColumns(services, source.resultId, {
+              indices: info.columns.map((_, index) => index),
+              intoTable: info.editable !== null,
+            }),
           async feed(job, sink) {
             await sink.columns(info.columns.map((c) => c.name));
             for await (const rows of services.results.iterate(source.resultId, RESULT_BATCH_ROWS)) {

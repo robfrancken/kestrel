@@ -703,13 +703,29 @@ async function editableResult(
   rows: CellValue[][],
   savedAt = SAVED_AT,
 ): Promise<string> {
+  const resultId = await sourcedResult(t, table, columns, rows, savedAt);
+  t.core.services.results.setEditable(resultId, { table: ref(table), keyColumns: ['id'] });
+  return resultId;
+}
+
+/**
+ * A result of conn-1 that isn't editable (a read-only connection, no key): each column is [its name, the column of
+ * `table` it was read from, or null for a computed one].
+ */
+async function sourcedResult(
+  t: Transfer,
+  table: string,
+  columns: [name: string, from: string | null][],
+  rows: CellValue[][],
+  savedAt = SAVED_AT,
+): Promise<string> {
   const writer = t.core.services.results.create({
     columns: columns.map(([name, from]) => ({
       name,
       typeName: 'INTEGER',
       kind: 'number',
       nullable: true,
-      source: { database: 'main', schema: null, table, column: from },
+      source: from === null ? null : { database: 'main', schema: null, table, column: from },
     })),
     runId: null,
     statementIndex: null,
@@ -718,19 +734,27 @@ async function editableResult(
   });
   await writer.append(rows);
   writer.complete({ truncated: false });
-  t.core.services.results.setEditable(writer.id, { table: ref(table), keyColumns: ['id'] });
   return writer.id;
 }
 
-/** Copy as SQL INSERT of every row of `resultId` and columns [colStart, colEnd), into `table`. */
-async function copyInsert(t: Transfer, resultId: string, table: string, colStart = 0, colEnd?: number) {
+/**
+ * Copy as SQL INSERT of every row of `resultId` and columns [colStart, colEnd), into `table`, or with no table named
+ * (null), as the renderer copies a result whose columns don't all come from one table.
+ */
+async function copyInsert(
+  t: Transfer,
+  resultId: string,
+  table: string | null,
+  colStart = 0,
+  colEnd?: number,
+) {
   const { rowCount, columns } = t.core.services.results.info(resultId);
   const { text } = await t.client.results.copy({
     resultId,
     ranges: [{ rowStart: 0, rowEnd: rowCount, colStart, colEnd: colEnd ?? columns.length }],
     format: 'sqlInsert',
     includeHeaders: false,
-    tableName: table,
+    ...(table === null ? {} : { tableName: table }),
   });
   return text;
 }
@@ -884,6 +908,139 @@ describe('SQL INSERTs of editable results (ROB-112)', () => {
       [[1, 2, 4]],
       '2026-09-01T00:00:00.000Z',
     );
+    const insert = 'INSERT INTO "t" ("id", "a", "g") VALUES (1, 2, 4);';
+    expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
+    expect(await copyInsert(t, resultId, 't')).toBe(insert);
+  });
+});
+
+// ROB-112 re-check: a Copy range is applied before generated columns and repeats are left out, so a range never
+// loses a column to one outside it, and one that keeps no column is refused: MySQL and MariaDB run
+// INSERT INTO t () VALUES () and add a row of defaults.
+describe('Copy as SQL INSERT of part of a result (ROB-112)', () => {
+  it("refuses a range that holds only a generated column's cells", async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'a'],
+        ['g', 'g'],
+      ],
+      [[1, 2, 4]],
+    );
+    await expect(copyInsert(t, resultId, 't', 2, 3)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('writes a repeated column in a range without its first occurrence', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT id, a AS b, b AS a, a AS a2 FROM pair
+    const resultId = await editableResult(
+      t,
+      'pair',
+      [
+        ['id', 'id'],
+        ['b', 'a'],
+        ['a', 'b'],
+        ['a2', 'a'],
+      ],
+      [[1, 'x', 'y', 'x']],
+    );
+    expect(await copyInsert(t, resultId, 'pair', 3, 4)).toBe(`INSERT INTO "pair" ("a") VALUES ('x');`);
+    // SELECT a AS x, id, a AS y FROM pair, columns 1–2: y is the range's only `a`.
+    const second = await editableResult(
+      t,
+      'pair',
+      [
+        ['x', 'a'],
+        ['id', 'id'],
+        ['y', 'a'],
+      ],
+      [['x', 1, 'x']],
+    );
+    expect(await copyInsert(t, second, 'pair', 1, 3)).toBe(`INSERT INTO "pair" ("id", "a") VALUES (1, 'x');`);
+  });
+
+  // The renderer copies a result read from one table into that table even when it isn't editable (a read-only
+  // connection, no key, a self-join), so the names are the table's columns, never the aliases.
+  it('writes a result that is not editable, read from one table, into the columns it was read from', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT a AS b, b AS a, a AS a2 FROM pair on a read-only connection
+    const resultId = await sourcedResult(
+      t,
+      'pair',
+      [
+        ['b', 'a'],
+        ['a', 'b'],
+        ['a2', 'a'],
+      ],
+      [['x', 'y', 'x']],
+    );
+    expect(await copyInsert(t, resultId, 'pair')).toBe(`INSERT INTO "pair" ("a", "b") VALUES ('x', 'y');`);
+    // The export writes such a result into the generic `result`, under its own names.
+    expect(await exportResult(t, resultId, {})).toBe(
+      `INSERT INTO "result" ("b", "a", "a2") VALUES ('x', 'y', 'x');\n`,
+    );
+  });
+
+  it('writes a result with a computed column into the generic result, under its own names', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // SELECT id, price * qty AS total FROM prices
+    const resultId = await sourcedResult(
+      t,
+      'prices',
+      [
+        ['id', 'id'],
+        ['total', null],
+      ],
+      [[1, 30]],
+    );
+    expect(await copyInsert(t, resultId, null)).toBe('INSERT INTO "result" ("id", "total") VALUES (1, 30);');
+    // Without one source table, an INSERT into the table a caller names keeps the result's own names.
+    expect(await copyInsert(t, resultId, 'totals')).toBe(
+      'INSERT INTO "totals" ("id", "total") VALUES (1, 30);',
+    );
+  });
+
+  // The table browser names the object it shows. A view's page reports its base table's columns, but the page's names
+  // are the view's own, so an INSERT into the view keeps them.
+  it('writes a page of a view, read from one table, into the view under its own names', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    // CREATE VIEW swapped AS SELECT id, a AS b, b AS a FROM pair
+    const resultId = await sourcedResult(
+      t,
+      'pair',
+      [
+        ['id', 'id'],
+        ['b', 'a'],
+        ['a', 'b'],
+      ],
+      [[1, 'x', 'y']],
+    );
+    expect(await copyInsert(t, resultId, 'swapped')).toBe(
+      `INSERT INTO "swapped" ("id", "b", "a") VALUES (1, 'x', 'y');`,
+    );
+    expect(await copyInsert(t, resultId, null)).toBe(
+      `INSERT INTO "pair" ("id", "a", "b") VALUES (1, 'x', 'y');`,
+    );
+  });
+
+  it('writes every column when the table was dropped while the connection is open', async () => {
+    const t = setupTransfer({ init: ALIASED });
+    await t.core.services.connections.open('conn-1', t.origin);
+    const resultId = await editableResult(
+      t,
+      't',
+      [
+        ['id', 'id'],
+        ['a', 'a'],
+        ['g', 'g'],
+      ],
+      [[1, 2, 4]],
+    );
+    t.sql('DROP TABLE t');
     const insert = 'INSERT INTO "t" ("id", "a", "g") VALUES (1, 2, 4);';
     expect(await exportResult(t, resultId, {})).toBe(`${insert}\n`);
     expect(await copyInsert(t, resultId, 't')).toBe(insert);

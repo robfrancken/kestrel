@@ -2,9 +2,16 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
-import { suiteError, type CellValue, type ResultInfo, type RowRange } from '@suite/contracts';
+import {
+  suiteError,
+  type CellValue,
+  type ColumnMeta,
+  type ResultInfo,
+  type RowRange,
+} from '@suite/contracts';
 
 import { createFormatter, textOf, type RowFormat } from '../formats';
+import { resultSource } from '../runtime/editability';
 import { defineHandlers } from '../server/handlers';
 import type { CoreServices } from '../services';
 import { portableDialect } from '../transfer/common';
@@ -37,6 +44,24 @@ const tooLarge = () =>
     hint: 'Export the result to a file instead.',
   });
 
+/**
+ * Where Copy as SQL INSERT writes the `copied` columns (ROB-112). An editable result goes into its table, as the
+ * renderer names it. Columns all read from one table go into that table, under its column names, unless the caller
+ * names another object: a table page of a view reports the view's base table, but its names are the view's own.
+ * Anything else goes into the table the caller names, or the generic `result`, under the result's own names.
+ */
+function copyTarget(
+  info: ResultInfo,
+  copied: ColumnMeta[],
+  tableName: string | undefined,
+): { intoTable: boolean; tableName: string | undefined } {
+  if (info.editable) return { intoTable: true, tableName };
+  const read = resultSource(copied);
+  if ('table' in read && (tableName === undefined || tableName === read.table.table))
+    return { intoTable: true, tableName: read.table.table };
+  return { intoTable: false, tableName };
+}
+
 async function copy(
   services: CoreServices,
   signal: AbortSignal,
@@ -57,19 +82,21 @@ async function copy(
     params.format === 'sqlInsert'
       ? portableDialect(services, results.sourceOf(resultId)?.engine ?? null)
       : undefined;
-  // An INSERT writes no generated column, and an editable result's columns under its table's names, as the export
-  // does (ROB-112). Other formats write every column under its own name.
-  const written = dialect
-    ? await resultInsertColumns(services, resultId)
-    : info.columns.map((column, index) => ({ index, name: column.name }));
   const parts: string[] = [];
   let size = 0;
   for (const range of ranges) {
-    const columns = written.filter((c) => c.index >= range.colStart && c.index < range.colEnd);
+    const copied = info.columns.slice(range.colStart, range.colEnd);
+    const indices = copied.map((_, i) => range.colStart + i);
+    const { intoTable, tableName } = copyTarget(info, copied, params.tableName);
+    // The range comes first: an INSERT leaves out generated columns and repeats among the copied columns only, so no
+    // column is lost to one outside the range (ROB-112). Other formats write every column under its own name.
+    const columns = dialect
+      ? await resultInsertColumns(services, resultId, { indices, intoTable })
+      : copied.map((column, i) => ({ index: range.colStart + i, name: column.name }));
     const formatter = createFormatter(params.format, {
       columns: columns.map((c) => c.name),
       includeHeaders: params.includeHeaders,
-      ...(params.tableName !== undefined ? { tableName: params.tableName } : {}),
+      ...(tableName !== undefined ? { tableName } : {}),
       ...(dialect ? { dialect } : {}),
     });
     let text = formatter.begin();
