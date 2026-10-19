@@ -167,7 +167,7 @@ export async function resolveSource(services: CoreServices, source: ExportSource
       const info = services.results.info(source.resultId);
       return [
         {
-          connectionId: info.editable?.table.connectionId ?? null,
+          connectionId: services.results.connectionOf(source.resultId),
           tableName: info.editable?.table.name ?? 'result',
           total: info.complete ? info.rowCount : null,
           ddl: () => Promise.resolve(null),

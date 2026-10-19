@@ -7,6 +7,7 @@ import {
   parseVersion,
   realFileSystem,
   serverMajor,
+  TOOL_PATHS_SETTING,
   toolVersion,
   type ToolSearch,
 } from './detect';
@@ -59,7 +60,7 @@ export async function toolStatus(
   const text = await toolVersion(file);
   if (text === null)
     return { name, path: file, version: null, compatible: null, note: `${file} --version failed.` };
-  const { compatible, note } = compatibility(name, parseVersion(text).major, server, engine);
+  const { compatible, note } = compatibility(name, parseVersion(text).major, server, engine, text);
   return { name, path: file, version: text, compatible, ...(note ? { note } : {}) };
 }
 
@@ -86,7 +87,7 @@ export async function chooseTool(
   services: CoreServices,
   connectionId: string,
   names: string[],
-): Promise<{ name: string; path: string }> {
+): Promise<{ name: string; path: string; version: string | null }> {
   const config = configOf(services, connectionId);
   const info = services.connections.info(connectionId);
   const server = info ? serverMajor(config.engine, info.serverVersionNumber) : null;
@@ -99,10 +100,10 @@ export async function chooseTool(
       tooOld ??= status;
       continue;
     }
-    return { name, path: status.path };
+    return { name, path: status.path, version: status.version };
   }
   if (tooOld) throw suiteError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} doesn't suit this server`);
   throw suiteError('TOOL_NOT_FOUND', `${names.join(' or ')} was not found`, {
-    hint: 'Install it, or set its path in Settings → Transfer.',
+    hint: `Install it, or set its path in ${TOOL_PATHS_SETTING}.`,
   });
 }

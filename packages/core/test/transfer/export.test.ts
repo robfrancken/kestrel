@@ -16,6 +16,60 @@ import { setupTransfer } from './setup';
 
 const COLUMNS = ['id', 'value'];
 
+type Transfer = ReturnType<typeof setupTransfer>;
+
+/** A string that breaks out of a MySQL literal whose quotes are only doubled (ROB-107). */
+const HOSTILE = "x\\'); DROP TABLE t; -- ";
+const hex = (text: string): string => Buffer.from(text).toString('hex');
+
+/** A complete result of `id` and `label` holding `rows`, from connection `my` on `engine`, or from none (null). */
+async function labelResult(
+  t: Transfer,
+  engine: 'mysql' | 'mariadb' | null,
+  rows: CellValue[][],
+): Promise<string> {
+  if (engine) t.core.services.store.connections.save(connectionConfig({ id: 'my', engine, port: 3306 }));
+  const writer = t.core.services.results.create({
+    columns: [
+      { name: 'id', typeName: 'int', kind: 'number', nullable: false, source: null },
+      { name: 'label', typeName: 'varchar', kind: 'text', nullable: true, source: null },
+    ],
+    runId: null,
+    statementIndex: null,
+    origin: t.origin,
+    ...(engine ? { connectionId: 'my' } : {}),
+  });
+  await writer.append(rows);
+  writer.complete({ truncated: false });
+  return writer.id;
+}
+
+/** The file a SQL export of result `resultId` writes. */
+async function exportResult(t: Transfer, resultId: string, options: ExportOptions): Promise<string> {
+  const filePath = path.join(t.dir, 'r.sql');
+  const { jobId } = await startExport(
+    t.core.services,
+    { source: { kind: 'result', resultId }, format: 'sql', options, filePath },
+    t.origin,
+  );
+  expect((await t.finished(jobId)).status).toBe('ok');
+  return readFileSync(filePath, 'utf8');
+}
+
+/** What a MySQL or MariaDB SQL export starts and ends with (ROB-107). */
+const MYSQL_HEADER =
+  'SET @OLD_CHARACTER_SET_CLIENT = @@CHARACTER_SET_CLIENT;\n' +
+  'SET @OLD_CHARACTER_SET_RESULTS = @@CHARACTER_SET_RESULTS;\n' +
+  'SET @OLD_COLLATION_CONNECTION = @@COLLATION_CONNECTION;\n' +
+  'SET NAMES utf8mb4;\n' +
+  'SET @OLD_SQL_MODE = @@SQL_MODE;\n' +
+  "SET SQL_MODE = 'NO_AUTO_VALUE_ON_ZERO';\n\n";
+const MYSQL_FOOTER =
+  '\nSET SQL_MODE = @OLD_SQL_MODE;\n' +
+  'SET CHARACTER_SET_CLIENT = @OLD_CHARACTER_SET_CLIENT;\n' +
+  'SET CHARACTER_SET_RESULTS = @OLD_CHARACTER_SET_RESULTS;\n' +
+  'SET COLLATION_CONNECTION = @OLD_COLLATION_CONNECTION;\n';
+
 /** One row per CellValue kind (spec 02 §2.5), keyed by the kind's name. */
 const SAMPLES: [string, CellValue][] = [
   ['null', null],
@@ -336,42 +390,69 @@ describe('startExport sources', () => {
   it("writes a MySQL table's rows with literals that read the same under every sql_mode", async () => {
     // ROB-100: the file runs in another session or client, whatever NO_BACKSLASH_ESCAPES the connection has.
     const t = setupTransfer();
-    t.core.services.store.connections.save(connectionConfig({ id: 'my', engine: 'mysql', port: 3306 }));
-    const writer = t.core.services.results.create({
-      columns: [
-        { name: 'id', typeName: 'int', kind: 'number', nullable: false, source: null },
-        { name: 'label', typeName: 'varchar', kind: 'text', nullable: true, source: null },
-      ],
-      runId: null,
-      statementIndex: null,
-      origin: t.origin,
-    });
-    await writer.append([
-      [1, "x\\'); DROP TABLE t; -- "],
+    const resultId = await labelResult(t, 'mysql', [
+      [1, HOSTILE],
       [2, "it's"],
     ]);
-    writer.complete({ truncated: false });
-    t.core.services.results.setEditable(writer.id, {
+    t.core.services.results.setEditable(resultId, {
       table: { connectionId: 'my', database: 'db', schema: null, name: 't', kind: 'table' },
       keyColumns: ['id'],
     });
-    const filePath = path.join(t.dir, 't.sql');
+    expect(await exportResult(t, resultId, { sqlRowsPerInsert: 1 })).toBe(
+      MYSQL_HEADER +
+        `INSERT INTO \`t\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');\n` +
+        "INSERT INTO `t` (`id`, `label`) VALUES (2, 'it''s');\n" +
+        MYSQL_FOOTER,
+    );
+  });
+
+  // ROB-107: a result that isn't editable (a join, any result of a read-only connection) is written for the
+  // connection it came from, and a MySQL file sets up the session that reads it: SHOW CREATE output and its own
+  // literals read as they were written only without NO_BACKSLASH_ESCAPES and ANSI_QUOTES.
+  it.each(['mysql', 'mariadb'] as const)(
+    'writes a %s result that is not editable in the engine quoting, inside a session set-up',
+    async (engine) => {
+      const t = setupTransfer();
+      const resultId = await labelResult(t, engine, [
+        [1, HOSTILE],
+        [2, 'emoji 😀'],
+      ]);
+      t.core.services.results.setEditable(resultId, null, 'multipleTables');
+      expect(await exportResult(t, resultId, { sqlRowsPerInsert: 1, lineEnding: 'crlf' })).toBe(
+        (
+          MYSQL_HEADER +
+          `INSERT INTO \`result\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex(HOSTILE)}');\n` +
+          "INSERT INTO `result` (`id`, `label`) VALUES (2, 'emoji 😀');\n" +
+          MYSQL_FOOTER
+        ).replaceAll('\n', '\r\n'),
+      );
+    },
+  );
+
+  it('refuses a SQL export of a result whose connection is not known before the job starts', async () => {
+    const t = setupTransfer();
+    const resultId = await labelResult(t, null, [[1, 'a']]);
+    await expect(
+      startExport(
+        t.core.services,
+        {
+          source: { kind: 'result', resultId },
+          format: 'sql',
+          options: {},
+          filePath: path.join(t.dir, 'r.sql'),
+        },
+        t.origin,
+      ),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    expect(t.core.services.jobs.list()).toEqual([]);
+    const csv = path.join(t.dir, 'r.csv');
     const { jobId } = await startExport(
       t.core.services,
-      {
-        source: { kind: 'result', resultId: writer.id },
-        format: 'sql',
-        options: { sqlRowsPerInsert: 1 },
-        filePath,
-      },
+      { source: { kind: 'result', resultId }, format: 'csv', options: { header: false }, filePath: csv },
       t.origin,
     );
     expect((await t.finished(jobId)).status).toBe('ok');
-    const hex = Buffer.from("x\\'); DROP TABLE t; -- ").toString('hex');
-    expect(readFileSync(filePath, 'utf8')).toBe(
-      `INSERT INTO \`t\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex}');\n` +
-        "INSERT INTO `t` (`id`, `label`) VALUES (2, 'it''s');\n",
-    );
+    expect(readFileSync(csv, 'utf8')).toBe('1,a\n');
   });
 
   it('removes the temporary file when the export fails', async () => {

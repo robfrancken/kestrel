@@ -158,8 +158,12 @@ export interface ResultStore {
     runId: string | null;
     statementIndex: number | null;
     origin: OriginPort;
+    /** The connection the rows come from; a result without one can't be copied or exported as SQL (ROB-107). */
+    connectionId?: string;
   }): ResultWriter;
   info(resultId: string): ResultInfo;
+  /** The connection the result's rows came from, which copied and exported SQL is written for; null when unknown. */
+  connectionOf(resultId: string): string | null;
   rows(resultId: string, offset: number, limit: number): CellValue[][];
   cell(resultId: string, row: number, column: number): CellValue;
   view(resultId: string, sort: SortSpec[], filterText: string | null): Promise<ResultInfo>;

@@ -56,15 +56,24 @@ export function closeSessionOnAbort(
 /**
  * The dialect for SQL text that leaves the session it was written for, to run in another session or another client
  * (copied and exported INSERTs, ROB-100): the engine's dialect for no session, whose literals read the same under
- * every session setting (MySQL's sql_mode, Postgres's standard_conforming_strings). Undefined for an unknown
- * connection. The connection needn't be open.
+ * every session setting (MySQL's sql_mode, Postgres's standard_conforming_strings). The connection needn't be open.
+ * Without a known connection there is no such dialect, and no standard SQL to fall back on: MySQL reads a backslash
+ * in a quoted string as an escape, so doubled quotes alone can break out. That is refused (ROB-107).
  */
 export function portableDialect(
   services: Pick<CoreServices, 'store' | 'drivers'>,
   connectionId: string | null,
-): Dialect | undefined {
+): Dialect {
   const config = connectionId === null ? null : services.store.connections.get(connectionId);
-  return config ? services.drivers.get(config.engine).createDialect(null) : undefined;
+  if (!config)
+    throw suiteError(
+      'UNSUPPORTED',
+      "These rows can't be written as SQL: the connection they came from isn't known",
+      {
+        hint: 'Run the query again on a saved connection, or use another format.',
+      },
+    );
+  return services.drivers.get(config.engine).createDialect(null);
 }
 
 /** Splits and classifies `sql` with the connection's dialect. */

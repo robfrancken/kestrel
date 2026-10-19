@@ -309,6 +309,12 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     execute(sql, opts) {
+      // The facts as the statement is queued, not as its caller took dialect(): app callers await the safety gate in
+      // between (table/page.ts, table/count.ts, transfer/export/sources.ts). That gap is safe. App SQL runs on a job
+      // session, which nothing else uses, or on `browse`, which runs only app reads, and no read changes sql_mode.
+      // What's left is a reconnect by a statement queued earlier on `browse` just as the server's global sql_mode
+      // changed; the statement is then still the one read the gate passed, as the driver sends one statement per
+      // call, so a literal read differently can change the rows it returns, never what it does (ROB-107).
       const writtenFor = driver.server;
       return enqueue(() => run(sql, opts, writtenFor));
     },

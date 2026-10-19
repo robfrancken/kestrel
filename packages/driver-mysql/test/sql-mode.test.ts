@@ -3,7 +3,7 @@ import { EventEmitter } from 'node:events';
 import type { ExecuteOptions } from '@suite/driver-api';
 import { describe, expect, it, vi } from 'vitest';
 
-import { executeStatement, maySetSqlMode } from '../src/execute';
+import { executeStatement, maySetSqlMode, SERVER_REREAD_TIMEOUT_MS } from '../src/execute';
 import type { MysqlSession } from '../src/session';
 
 // Which statements make the session read its server facts again (ROB-96): the dialect escapes literals for the
@@ -105,6 +105,23 @@ describe('reading sql_mode again', () => {
     query.emit('end');
     expect(await done).toEqual({ outcome: 'CANCELLED', sqlMode: '' });
     expect(fake.readServer).toHaveBeenCalledOnce();
+  });
+
+  it('gives up on a re-read that hangs after a cancel, reading sql_mode as the escaping mode', async () => {
+    vi.useFakeTimers();
+    try {
+      const { fake, session, query } = fakeSession();
+      fake.readServer.mockImplementation(() => new Promise<void>(() => undefined));
+      const abort = new AbortController();
+      const done = settled(fake, executeStatement(session, SET, options(abort.signal)));
+      abort.abort();
+      query.emit('result', { affectedRows: 0, insertId: 0, serverStatus: 0, warningStatus: 0 });
+      query.emit('end');
+      await vi.advanceTimersByTimeAsync(SERVER_REREAD_TIMEOUT_MS);
+      expect(await done).toEqual({ outcome: 'CANCELLED', sqlMode: '' });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('never for a statement that cannot change it', async () => {

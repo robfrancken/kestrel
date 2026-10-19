@@ -269,6 +269,26 @@ describe.each(SERVERS)('introspection: $label', (server: TestServer) => {
     if (mariadb) expect(await session.introspector.ddl(ref('seq', 'sequence'))).toMatch(/SEQUENCE `seq`/);
   });
 
+  // ROB-107: the SQL export replays DDL on a session without ANSI_QUOTES, so it is read with backticks whatever the
+  // session's sql_mode, which is left as it was.
+  it.each(['ANSI', 'ANSI_QUOTES,NO_BACKSLASH_ESCAPES'])(
+    'gives DDL with backtick-quoted names on a session in %s, leaving its sql_mode as it was',
+    async (mode) => {
+      const [[original]] = (await session.query('SELECT @@SESSION.sql_mode')) as [[string]];
+      await session.execute(`SET SESSION sql_mode = '${mode}'`, options());
+      try {
+        const [[before]] = (await session.query('SELECT @@SESSION.sql_mode')) as [[string]];
+        expect(before).toContain('ANSI_QUOTES');
+        expect(await session.introspector.ddl(ref('customers'))).toMatch(/^CREATE TABLE `customers`/);
+        expect(await session.introspector.ddl(ref('big_orders', 'view'))).toMatch(/VIEW `big_orders`/);
+        const [[after]] = (await session.query('SELECT @@SESSION.sql_mode')) as [[string]];
+        expect(after).toBe(before);
+      } finally {
+        await session.execute(`SET SESSION sql_mode = '${original}'`, options());
+      }
+    },
+  );
+
   it('recreates each table from its DDL with the same structure', async () => {
     const copy = `${database}_copy`;
     await asRoot(server, [`CREATE DATABASE \`${copy}\``]);

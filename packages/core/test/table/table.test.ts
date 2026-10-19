@@ -59,6 +59,8 @@ describe('table.page', () => {
       { sessionKey: 'browse', origin: 'app', status: 'ok', rowCount: 1 },
     ]);
     expect(setup.runtime.results.rows(page.result.resultId, 0, 10)).toEqual([['row 7', 7]]);
+    // Copied and exported SQL is written for the connection the rows came from (ROB-107).
+    expect(setup.runtime.results.connectionOf(page.result.resultId)).toBe('conn-1');
   });
 
   it('honours offset and limit, and returns the first window of at most 5,000 rows', async () => {

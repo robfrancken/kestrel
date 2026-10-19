@@ -52,7 +52,13 @@ export async function page(
       signal: signal ?? new AbortController().signal,
       batchSize: 1000,
       onColumns(columns) {
-        writer = results.create({ columns, runId: null, statementIndex: null, origin });
+        writer = results.create({
+          columns,
+          runId: null,
+          statementIndex: null,
+          origin,
+          connectionId: ref.connectionId,
+        });
       },
       async onRows(rows) {
         await writer?.append(rows);

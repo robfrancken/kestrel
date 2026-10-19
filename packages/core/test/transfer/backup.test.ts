@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { startBackup } from '#core/transfer/backup';
 import { startRestore } from '#core/transfer/restore';
-import { toolStatuses } from '#core/transfer/tools/status';
+import { chooseTool, toolStatuses } from '#core/transfer/tools/status';
 import { setupTransfer } from './setup';
 
 // Backup and restore as jobs (WP 2.5 item 5, acceptance criteria 6 and 7), on SQLite; the engines' tools run in the
@@ -61,6 +61,47 @@ describe('transfer.tools', () => {
       compatible: null,
     });
     expect(statuses[1]).toMatchObject({ name: 'pg_restore', compatible: null });
+  });
+
+  // ROB-108: MySQL 9 clients can't sign in to MariaDB accounts, which use mysql_native_password by default.
+  it("reports MySQL 9's mysqldump and mysql unsuitable for MariaDB, and never chooses them", async () => {
+    const t = setupTransfer({ config: { engine: 'mariadb', id: 'conn-1', file: null } });
+    const fake = (name: string, version: string): string => {
+      const file = path.join(t.dir, name);
+      writeFileSync(file, `#!/bin/sh\necho "${version}"\n`, { mode: 0o755 });
+      return file;
+    };
+    const toolPaths = {
+      mysqldump: fake('mysqldump', 'mysqldump  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)'),
+      mysql: fake('mysql', 'mysql  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)'),
+    };
+    t.core.services.store.settings.set('transfer.toolPaths', toolPaths);
+    const statuses = await toolStatuses(t.core.services, 'conn-1', { pathEnv: '', platform: 'linux' });
+    expect(statuses.map((s) => s.name)).toEqual(['mariadb-dump', 'mysqldump', 'mariadb', 'mysql']);
+    for (const name of ['mysqldump', 'mysql'] as const)
+      expect(statuses.find((s) => s.name === name)).toEqual({
+        name,
+        path: toolPaths[name],
+        version: `${name}  Ver 9.3.0 for macos14.7 on arm64 (Homebrew)`,
+        compatible: false,
+        note:
+          `${name} 9 is MySQL's client, which can't sign in to MariaDB; install MariaDB's client tools ` +
+          '(brew install mariadb on macOS), or set its path in Settings → Import and export.',
+      });
+    await expect(chooseTool(t.core.services, 'conn-1', ['mysqldump'])).rejects.toMatchObject({
+      code: 'TOOL_FAILED',
+      message: statuses.find((s) => s.name === 'mysqldump')?.note,
+    });
+
+    // MariaDB's own build of mysql, as its packages install it, suits.
+    t.core.services.store.settings.set('transfer.toolPaths', {
+      mysql: fake('mysql', 'mysql from 11.8.2-MariaDB, client 15.2 for linux-systemd (x86_64)'),
+    });
+    expect(await chooseTool(t.core.services, 'conn-1', ['mysql'])).toEqual({
+      name: 'mysql',
+      path: path.join(t.dir, 'mysql'),
+      version: 'mysql from 11.8.2-MariaDB, client 15.2 for linux-systemd (x86_64)',
+    });
   });
 });
 
