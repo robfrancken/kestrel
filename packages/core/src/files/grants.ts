@@ -4,7 +4,17 @@ import type { CorePaths } from '../services';
 import type { AppStore, SqlFileGrant } from '../store/types';
 import { invalidFile } from './errors';
 import { identityOf } from './identity';
-import { realPathOf, requireAbsolute, resolveFile } from './paths';
+import {
+  foldsCase,
+  pathOf,
+  realPathOf,
+  remoteLocation,
+  requireAbsolute,
+  resolveFile,
+  type RemoteAllowed,
+} from './paths';
+
+export { remoteLocation } from './paths';
 
 // ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
 // the parent port, for the .sql files its dialogs with a filter for .sql alone returned and the OS opened with the app
@@ -13,7 +23,8 @@ import { realPathOf, requireAbsolute, resolveFile } from './paths';
 // so a link changed later can't widen it; another path to the same folder (identity.ts) still matches. It lasts
 // GRANT_DAYS from when the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget
 // (Clear recent files) ends every one no window's file tab holds. Before any of that touches the disk, the text of
-// the path must fit a grant (couldMatch; review of #102).
+// the path must fit a grant (couldMatch; review of #102), and a link on its way may lead into a remote location only
+// where a grant is (remoteAllowed; follow-up A of #106).
 
 export const GRANT_DAYS = 90;
 const isSqlPath = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
@@ -28,6 +39,8 @@ export interface SqlFileGrants {
   grant(paths: readonly string[]): Promise<void>;
   /** Whether a live grant could match `input`, from its text alone (couldMatch): nothing on the disk is touched. */
   couldMatch(input: string): boolean;
+  /** The remote locations a link on `input`'s way may lead into: those of the live grants (remoteAllowed). */
+  remoteAllowedFor(input: string): RemoteAllowed;
   /** INVALID_INPUT `notChosen` unless the file at `real` was chosen and in use within GRANT_DAYS; refreshes it. */
   require(real: string, name: string): Promise<void>;
   /** sqlFiles.forget: ends every grant except those of the files in `keep` and in any window's saved tabs. */
@@ -40,12 +53,18 @@ export interface ChosenPath {
   folderId: string | null;
 }
 
-/** The chosen path an absolute input names; null when it isn't absolute or can't be resolved. */
-export async function chosenPathOf(input: string): Promise<ChosenPath | null> {
+/**
+ * The chosen path an absolute input names; null when it isn't absolute or can't be resolved. Main's dialog already
+ * reached the path, so a link on its way may lead anywhere (`remote`) but /proc.
+ */
+export async function chosenPathOf(
+  input: string,
+  remote: RemoteAllowed = () => true,
+): Promise<ChosenPath | null> {
   if (!path.isAbsolute(input)) return null;
   let real: string;
   try {
-    real = await realPathOf(path.resolve(input));
+    real = await realPathOf(path.resolve(input), remote);
   } catch {
     return null;
   }
@@ -58,29 +77,9 @@ export interface GrantText {
   chosen?: string;
 }
 
-const pathOf = (platform: NodeJS.Platform) => (platform === 'win32' ? path.win32 : path.posix);
-const foldsCase = (platform: NodeJS.Platform): boolean => platform === 'darwin' || platform === 'win32';
-
-/**
- * Where a path's disk access goes when that isn't a local folder, as a key, judged on `path.resolve(file)`: the text the
- * disk access uses (review of #106: `\\?\C:\..\UNC\host` and `/tmp/../net/host` resolve into remote paths). On
- * Windows `unc:<host>` for a UNC path in any spelling, and `device:<folder>` for any other `\\?\` or `\\.\` path
- * but a drive's (GLOBALROOT, Global, a volume, a device: MUP can route those to a share too), which only a grant in
- * that very folder shares. Elsewhere `net:<host>` under the automounter's /net, case-folded where the file system
- * folds case. Null for a local path.
- */
-export function remoteLocation(file: string, platform: NodeJS.Platform = process.platform): string | null {
-  const resolved = pathOf(platform).resolve(file);
-  if (platform === 'win32') {
-    const host = (/^\\\\[?.]\\UNC\\([^\\]+)/i.exec(resolved) ??
-      /^\\\\(?![?.]\\)([^\\]+)/.exec(resolved))?.[1];
-    if (host !== undefined) return `unc:${host.toLowerCase()}`;
-    const device = /^\\\\[?.]\\/.test(resolved) && !/^\\\\[?.]\\[a-z]:(\\|$)/i.test(resolved);
-    return device ? `device:${path.win32.dirname(resolved).toLowerCase()}` : null;
-  }
-  const host = (foldsCase(platform) ? /^\/net\/([^/]+)/i : /^\/net\/([^/]+)/).exec(resolved)?.[1];
-  return host === undefined ? null : `net:${host.toLowerCase()}`;
-}
+/** The paths a grant has as text: its real path, and the one it was chosen by where that is known. */
+const textsOf = (grant: GrantText): string[] =>
+  grant.chosen === undefined ? [grant.path] : [grant.path, grant.chosen];
 
 /**
  * Whether one of `grants` could match `input`, judged from the text alone (review of #102), as `path.resolve` leaves
@@ -99,11 +98,24 @@ export function couldMatch(
   const name = fold(paths.basename(paths.resolve(input)));
   const remote = remoteLocation(input, platform);
   return grants.some((grant) =>
-    [grant.path, ...(grant.chosen === undefined ? [] : [grant.chosen])].some(
+    textsOf(grant).some(
       (text) =>
         fold(paths.basename(text)) === name && (remote === null || remoteLocation(text, platform) === remote),
     ),
   );
+}
+
+/**
+ * Follow-up A of #106: the remote locations (remoteLocation) a link on the way to one of `grants` may lead into, for
+ * realPathOf: those of the grants' own paths, real or as chosen. A link anywhere else remote is refused before it is
+ * followed, so a link to / can't take a granted name to /net/<host>/….
+ */
+export function remoteAllowed(
+  grants: readonly GrantText[],
+  platform: NodeJS.Platform = process.platform,
+): RemoteAllowed {
+  const locations = new Set(grants.flatMap(textsOf).flatMap((text) => remoteLocation(text, platform) ?? []));
+  return (location) => locations.has(location);
 }
 
 /** INVALID_INPUT `notChosen` for a SQL file. */
@@ -138,7 +150,7 @@ export async function resolveChosenFile(
 ): Promise<{ path: string; real: string; id: string | null }> {
   requireAbsolute(input);
   if (!deps.grants.couldMatch(input)) throw sqlNotChosen(path.basename(input));
-  const resolved = await resolveFile(input, deps.paths);
+  const resolved = await resolveFile(input, deps.paths, deps.grants.remoteAllowedFor(input));
   await deps.grants.require(resolved.real, path.basename(resolved.path));
   return resolved;
 }
@@ -169,13 +181,16 @@ export function createSqlFileGrants(deps: {
   // The paths main chose this session's grants by, which the store doesn't keep: a .sql link chosen by its own name
   // fits the text check by that name. After a restart only the stored real names do.
   let chosenNow: GrantText[] = [];
-  const fits = (input: string): boolean => {
+  /** The live grants a check of `input` goes by: the stored ones with its name, and this session's choices. */
+  const live = (input: string): GrantText[] => {
     const since = cutoff();
     const stored = grants
       .named(path.basename(path.resolve(input)))
       .filter((grant) => grant.openedAt >= since);
-    return couldMatch(input, [...stored, ...chosenNow]);
+    return [...stored, ...chosenNow];
   };
+  const fits = (input: string): boolean => couldMatch(input, live(input));
+  const remoteFor = (input: string): RemoteAllowed => remoteAllowed(live(input));
 
   /**
    * The live grant for the file at `real`: same name, and the same folder by real path or by identity. Never for a
@@ -205,6 +220,7 @@ export function createSqlFileGrants(deps: {
       grants.prune(cutoff());
     },
     couldMatch: fits,
+    remoteAllowedFor: remoteFor,
     async require(real, name) {
       const grant = await find(real);
       if (grant === null) throw sqlNotChosen(name);
@@ -218,7 +234,7 @@ export function createSqlFileGrants(deps: {
         try {
           requireAbsolute(input);
           if (!fits(input)) continue;
-          const grant = await find(await realPathOf(path.resolve(input)));
+          const grant = await find(await realPathOf(path.resolve(input), remoteFor(input)));
           if (grant !== null) kept.push(grant.path);
         } catch {
           // A path that can't be resolved keeps nothing.

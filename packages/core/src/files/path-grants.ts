@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import type { CorePaths } from '../services';
 import { invalidFile } from './errors';
-import { chosenPathOf, couldMatch, matchChosen, type ChosenPath } from './grants';
+import { chosenPathOf, couldMatch, matchChosen, remoteAllowed, type ChosenPath } from './grants';
 import { requireAbsolute, resolveFile } from './paths';
 
 // ROB-99: the transfer and import/export methods (transfer.*, results.saveCell, connections.exportFile, .importFile,
@@ -12,7 +12,8 @@ import { requireAbsolute, resolveFile } from './paths';
 // from a renderer, and match as SQL file grants do (grants.ts): the real path when chosen, or the same name in the same
 // folder by identity, so a link changed later can't widen one. Unlike those they live in the core's memory only, for an
 // hour from the choice: no transfer or import/export dialog restores a path, and a new core starts with none.
-// Before any check touches the disk, the text of the path must fit a grant of that kind (couldMatch; review of #102).
+// Before any check touches the disk, the text of the path must fit a grant of that kind (couldMatch; review of #102),
+// and a link on its way may lead into a remote location only where a grant of that kind is (follow-up A of #106).
 //
 // A grant also covers the files the core derives from a chosen one, never the renderer: an export's and a backup's
 // `.part` temp file beside the target, CSV import's `<file>.errors.csv`, and what the importers read beside a chosen
@@ -69,7 +70,7 @@ export function createPathGrants(deps: { paths: CorePaths; now?: () => Date }): 
       for (const [key, grant] of grants) if (grant.at <= since) grants.delete(key);
       const live = [...grants.values()].filter((grant) => grant.kind === kind);
       if (!couldMatch(input, live)) throw notChosen(path.basename(input));
-      const { path: resolved, real } = await resolveFile(input, deps.paths);
+      const { path: resolved, real } = await resolveFile(input, deps.paths, remoteAllowed(live));
       const name = path.basename(real);
       const named = live.filter((grant) => path.basename(grant.path) === name);
       if ((await matchChosen(real, named)) === null) throw notChosen(path.basename(resolved));

@@ -9,10 +9,11 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createPathGrants,
@@ -22,6 +23,9 @@ import {
   type PathGrants,
 } from '#core/files/path-grants';
 import type { CorePaths } from '#core/services';
+import { clearTouched, offLimits, touchedPaths, useLinksOut } from './fs-guard';
+
+vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 
 // ROB-99: the transfer and import/export methods touch only what the user chose in a dialog with `grant`: an open
 // dialog's files to read, a save dialog's path to write, a directory dialog's folder to export into. By real path or
@@ -188,6 +192,67 @@ describe('path grants', () => {
         firmlinked(work('a.csv')),
       );
       await expect(grants.require(firmlinked(work('b.csv')), 'read')).rejects.toMatchObject(notChosen);
+    },
+  );
+});
+
+// Follow-up A of #106: a link on the way is checked before it is followed, so a link to / can't lead a granted name
+// into /net/<host>/…, where the automounter would mount the host.
+describe('links into a network or system location', () => {
+  const underNet = (file: string) => file === '/net' || file.startsWith('/net/');
+  const leadsAway = {
+    ...notChosen,
+    message: "people.csv leads to a network or system location that wasn't chosen",
+  };
+
+  const linkOrSkip = useLinksOut();
+
+  it.skipIf(process.platform === 'win32')(
+    'a link to / followed by net/<host>/… is refused before anything under /net is touched',
+    async ({ skip }) => {
+      writeFileSync(work('people.csv'), 'id\n');
+      await grants.grant('read', [work('people.csv')]);
+      linkOrSkip('/', path.join(root, 'disk'), skip);
+      clearTouched();
+      await expect(
+        grants.require(path.join(root, 'disk', 'net', 'evil', 's', 'people.csv'), 'read'),
+      ).rejects.toMatchObject(leadsAway);
+      expect(offLimits()).toEqual([]);
+      expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
+    },
+  );
+
+  it.runIf(process.platform !== 'win32')('a path under /proc/ is refused without I/O', async () => {
+    writeFileSync(work('people.csv'), 'id\n');
+    await grants.grant('read', [work('people.csv')]);
+    clearTouched();
+    await expect(grants.require('/proc/self/root/net/evil/s/people.csv', 'read')).rejects.toMatchObject(
+      leadsAway,
+    );
+    expect(touchedPaths(fsPromises)).toEqual([]);
+  });
+
+  it.skipIf(process.platform === 'win32')(
+    'a granted file reached through a link into a granted remote location still resolves',
+    async ({ skip }) => {
+      // This test's fs finds nothing under /net (as a share not mounted yet), so the grant is the path as chosen.
+      await grants.grant('read', ['/net/nas/s/people.csv']);
+      writeFileSync(work('people.csv'), 'id\n');
+      await grants.grant('read', [work('people.csv')]);
+      linkOrSkip('/net/nas', path.join(root, 'nas'), skip);
+      linkOrSkip('/net/evil', path.join(root, 'evil'), skip);
+      clearTouched();
+      await expect(grants.require(path.join(root, 'evil', 's', 'people.csv'), 'read')).rejects.toMatchObject(
+        leadsAway,
+      );
+      // The read grant there allows nothing to write.
+      await expect(grants.require(path.join(root, 'nas', 's', 'people.csv'), 'write')).rejects.toMatchObject(
+        notChosen,
+      );
+      expect(offLimits()).toEqual([]);
+      await expect(grants.require(path.join(root, 'nas', 's', 'people.csv'), 'read')).resolves.toBe(
+        '/net/nas/s/people.csv',
+      );
     },
   );
 });

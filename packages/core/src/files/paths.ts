@@ -1,5 +1,5 @@
 import type { BigIntStats } from 'node:fs';
-import { lstat, realpath } from 'node:fs/promises';
+import { lstat, readlink, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
@@ -12,9 +12,12 @@ import { chainOf, identityFrom, identityOf, type Link } from './identity';
 // {brand}'s own data, temp, logs or install folders, also through a symlink or another path to the same folder
 // (identity.ts).
 
+/** The path functions of `platform`, so a check can be tested for another one. */
+export const pathOf = (platform: NodeJS.Platform) => (platform === 'win32' ? path.win32 : path.posix);
 /** macOS and Windows file systems ignore case by default, so the folder check does too. */
-const fold = (value: string): string =>
-  process.platform === 'darwin' || process.platform === 'win32' ? value.toLowerCase() : value;
+export const foldsCase = (platform: NodeJS.Platform): boolean =>
+  platform === 'darwin' || platform === 'win32';
+const fold = (value: string): string => (foldsCase(process.platform) ? value.toLowerCase() : value);
 
 const within = (folder: string, candidate: string): boolean => {
   const [root, target] = [fold(folder), fold(candidate)];
@@ -22,13 +25,99 @@ const within = (folder: string, candidate: string): boolean => {
 };
 
 /**
+ * Lower case for ASCII letters only (follow-up B of #106): toLowerCase() also folds others into ASCII, as the Kelvin
+ * sign (U+212A) into `k`, and a host or device named with one is another host or device.
+ */
+const foldAscii = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
+
+/**
+ * Where a path's disk access goes when that isn't a local folder, as a key, judged on `path.resolve(file)`: the text the
+ * disk access uses (review of #106: `\\?\C:\..\UNC\host` and `/tmp/../net/host` resolve into remote paths). On
+ * Windows `unc:<host>` for a UNC path in any spelling, and `device:<folder>` for any other `\\?\` or `\\.\` path
+ * but a drive's (GLOBALROOT, Global, a volume, a device: MUP can route those to a share too), which only a grant in
+ * that very folder shares. Elsewhere `net:<host>` under the automounter's /net, case-folded where the file system
+ * folds case. Null for a local path.
+ */
+export function remoteLocation(file: string, platform: NodeJS.Platform = process.platform): string | null {
+  const resolved = pathOf(platform).resolve(file);
+  if (platform === 'win32') {
+    const host = (/^\\\\[?.]\\UNC\\([^\\]+)/i.exec(resolved) ??
+      /^\\\\(?![?.]\\)([^\\]+)/.exec(resolved))?.[1];
+    if (host !== undefined) return `unc:${foldAscii(host)}`;
+    const device = /^\\\\[?.]\\/.test(resolved) && !/^\\\\[?.]\\[a-z]:(\\|$)/i.test(resolved);
+    return device ? `device:${foldAscii(path.win32.dirname(resolved))}` : null;
+  }
+  const host = (foldsCase(platform) ? /^\/net\/([^/]+)/i : /^\/net\/([^/]+)/).exec(resolved)?.[1];
+  return host === undefined ? null : `net:${foldAscii(host)}`;
+}
+
+/** Whether to follow a link into a remote location (remoteLocation's key): realPathOf refuses one this says no to. */
+export type RemoteAllowed = (location: string) => boolean;
+
+/** The most links one path may pass through (Linux's MAXSYMLINKS); more is ELOOP. */
+const MAX_LINKS = 40;
+
+/** Whether a POSIX path is in /proc, whose magic links (/proc/self/root, …/cwd, …/fd/N) lead anywhere. */
+const inProc = (file: string): boolean =>
+  process.platform !== 'win32' && (file === '/proc' || file.startsWith('/proc/'));
+
+/**
+ * `target` with each link on its way followed, as text, up to its first missing part (follow-up A of #106). The parts
+ * are lstat'ed from the root down, and a link's target, joined to the parts after it, is checked before anything there
+ * is touched: INVALID_INPUT `notChosen` when it is in /proc, or in a remote location `remoteAllowed` refuses. A link to
+ * / at /proc/self/root or at macOS's /Volumes/<startup disk> otherwise lets a local-looking path reach /net/<host>/…,
+ * which realpath follows and the automounter mounts. A path in /proc is refused before any disk access.
+ */
+async function followLinks(target: string, remoteAllowed: RemoteAllowed): Promise<string> {
+  const refuse = () =>
+    invalidFile(
+      'notChosen',
+      `${path.basename(target)} leads to a network or system location that wasn't chosen`,
+    );
+  let current = path.resolve(target);
+  if (inProc(current)) throw refuse();
+  let links = 0;
+  for (;;) {
+    const { root } = path.parse(current);
+    const parts = current
+      .slice(root.length)
+      .split(path.sep)
+      .filter((part) => part !== '');
+    let next: string | null = null;
+    for (let index = 0; index < parts.length && next === null; index++) {
+      const at = path.join(root, ...parts.slice(0, index + 1));
+      let link: string | null;
+      try {
+        // Windows reports a junction as a link too.
+        link = (await lstat(at)).isSymbolicLink() ? await readlink(at) : null;
+      } catch (error) {
+        if (errnoCode(error) === 'ENOENT' || errnoCode(error) === 'ENOTDIR') return current;
+        throw fileError(error, target, 'opened');
+      }
+      if (link === null) continue;
+      if (++links > MAX_LINKS) throw fileError({ code: 'ELOOP' }, target, 'opened');
+      next = path.resolve(path.dirname(at), link, ...parts.slice(index + 1));
+    }
+    if (next === null) return current;
+    const location = remoteLocation(next);
+    if (inProc(next) || (location !== null && !remoteAllowed(location))) throw refuse();
+    current = next;
+  }
+}
+
+/**
  * The real path of an absolute path; for one that doesn't exist (yet), its nearest existing folder's plus the rest.
  * Fails closed: a path that can't be resolved (a link loop, a folder it can't search) is IO_ERROR, never checked
- * unresolved.
+ * unresolved. Links on the way are followed one by one first (followLinks), so one into /proc, or into a remote
+ * location `remoteAllowed` refuses, is INVALID_INPUT `notChosen` before it is touched; realpath then normalizes the
+ * path that has none left.
  */
-export async function realPathOf(target: string): Promise<string> {
+export async function realPathOf(
+  target: string,
+  remoteAllowed: RemoteAllowed = () => false,
+): Promise<string> {
   const missing: string[] = [];
-  let current = target;
+  let current = await followLinks(target, remoteAllowed);
   for (;;) {
     try {
       return path.join(await realpath(current), ...missing.reverse());
@@ -107,11 +196,12 @@ async function ownIdentityOf(real: string, name: string): Promise<string | null>
 export async function resolveFile(
   input: string,
   paths: CorePaths,
+  remoteAllowed?: RemoteAllowed,
 ): Promise<{ path: string; real: string; id: string | null }> {
   requireAbsolute(input);
   const resolved = path.resolve(input);
   const name = path.basename(resolved);
-  const real = await realPathOf(resolved);
+  const real = await realPathOf(resolved, remoteAllowed);
   const [id, above, folders] = await Promise.all([
     ownIdentityOf(real, name),
     chainOf(path.dirname(real)),

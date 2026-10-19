@@ -8,13 +8,17 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { resolveFile } from '#core/files/paths';
+import { realPathOf, resolveFile } from '#core/files/paths';
 import type { CorePaths } from '#core/services';
+import { clearTouched, offLimits, touchedPaths, useLinksOut } from './fs-guard';
+
+vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 
 // Database 1.x §6.3: SQL file paths come back absolute (the link's own path) and never lead into {brand}'s folders,
 // also by another path to the same folder (ROB-89).
@@ -229,5 +233,87 @@ describe("the app's install folders", () => {
     expect((await resolveFile(path.join(root, 'app', 'x.sql'), withApp)).path).toBe(
       path.join(root, 'app', 'x.sql'),
     );
+  });
+});
+
+// Follow-up A of #106: a path whose text is local can still lead into a remote mount through a link (Linux
+// /proc/self/root/net/<host>/…, macOS /Volumes/<startup disk>/net/<host>/…, where the startup disk's entry is a link to
+// /). realpath follows it, and the automounter mounts the host. So each link's target is checked before it is touched.
+describe('links into a network or system location', () => {
+  const leadsAway = {
+    code: 'INVALID_INPUT',
+    message: "people.csv leads to a network or system location that wasn't chosen",
+    data: { reason: 'notChosen' },
+  };
+  const underNet = (file: string) => file === '/net' || file.startsWith('/net/');
+
+  const linkOrSkip = useLinksOut();
+
+  it.skipIf(process.platform === 'win32')(
+    'a link to / followed by net/<host>/… is refused before anything under /net is touched',
+    async ({ skip }) => {
+      linkOrSkip('/', path.join(root, 'work', 'disk'), skip);
+      const file = path.join(root, 'work', 'disk', 'net', 'evil', 's', 'people.csv');
+      clearTouched();
+      await expect(resolveFile(file, paths)).rejects.toMatchObject(leadsAway);
+      await expect(realPathOf(file)).rejects.toMatchObject(leadsAway);
+      expect(offLimits()).toEqual([]);
+      expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
+    },
+  );
+
+  it.runIf(process.platform !== 'win32')('a path under /proc/ is refused without I/O', async () => {
+    clearTouched();
+    for (const file of ['/proc/self/root/net/evil/s/people.csv', '/tmp/../proc/1/root/people.csv']) {
+      await expect(resolveFile(file, paths), file).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+      await expect(
+        realPathOf(file, () => true),
+        file,
+      ).rejects.toMatchObject({ data: { reason: 'notChosen' } });
+    }
+    expect(touchedPaths(fsPromises)).toEqual([]);
+  });
+
+  it.runIf(process.platform !== 'win32')(
+    'a link into /proc is refused before it is followed',
+    async ({ skip }) => {
+      linkOrSkip('/proc/self/root', path.join(root, 'work', 'self'), skip);
+      clearTouched();
+      await expect(
+        resolveFile(path.join(root, 'work', 'self', 'net', 'evil', 's', 'people.csv'), paths),
+      ).rejects.toMatchObject(leadsAway);
+      expect(offLimits()).toEqual([]);
+    },
+  );
+
+  it.skipIf(process.platform === 'win32')(
+    'a granted file reached through a link into a granted remote location still resolves',
+    async ({ skip }) => {
+      linkOrSkip('/net/nas', path.join(root, 'work', 'nas'), skip);
+      const file = path.join(root, 'work', 'nas', 's', 'people.csv');
+      clearTouched();
+      await expect(realPathOf(file)).rejects.toMatchObject(leadsAway);
+      await expect(realPathOf(file, (location) => location === 'net:other')).rejects.toMatchObject(leadsAway);
+      expect(offLimits()).toEqual([]);
+      // Allowed, the walk goes on there (where this test's fs finds nothing, as on a share not mounted yet).
+      await expect(realPathOf(file, (location) => location === 'net:nas')).resolves.toBe(
+        '/net/nas/s/people.csv',
+      );
+      expect(offLimits().filter(underNet)).not.toEqual([]);
+    },
+  );
+
+  it('follows at most 40 links on the way (ELOOP), also where realpath alone allows fewer', async ({
+    skip,
+  }) => {
+    const link = (index: number) => path.join(root, 'work', `l${index}`);
+    writeFileSync(path.join(root, 'work', 'people.csv'), 'id\n');
+    symlinkOrSkip(path.join(root, 'work', 'people.csv'), link(40), skip);
+    for (let index = 39; index >= 0; index--) symlinkSync(link(index + 1), link(index));
+    await expect(realPathOf(link(1))).resolves.toBe(path.join(root, 'work', 'people.csv'));
+    await expect(realPathOf(link(0))).rejects.toMatchObject({ code: 'IO_ERROR', data: { code: 'ELOOP' } });
   });
 });
