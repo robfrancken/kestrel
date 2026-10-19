@@ -11,6 +11,7 @@ import {
 
 import { existingFolder, sameLink, type ProjectsService } from '#core/projects/service';
 import type { CoreServices } from '#core/services';
+import type { CodeHistory } from './history';
 import { projectRecord } from './project';
 import { listShared, sharedExists, sharedFilePath, writeSharedFile } from './shared-files';
 
@@ -30,6 +31,8 @@ export interface ScratchpadService {
 export function createScratchpadService(deps: {
   services: CoreServices;
   projects: ProjectsService;
+  /** A deleted scratchpad's runs leave memory too; the store deletes their rows with it. */
+  history: Pick<CodeHistory, 'forgetScratchpad'>;
 }): ScratchpadService {
   const { services, projects } = deps;
   const { store, events } = services;
@@ -118,6 +121,7 @@ export function createScratchpadService(deps: {
     remove(id) {
       scratchpad(id);
       store.codeScratchpads.remove(id);
+      deps.history.forgetScratchpad({ source: 'personal', scratchpadId: id });
       syncLink(id, null);
     },
 

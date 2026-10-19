@@ -1,7 +1,9 @@
 import type {
+  CodeRunSummary,
   CodeScratchpad,
   CodeScratchpadDraft,
   CodeScratchpadPatch,
+  CodeScratchpadRef,
   ConnectionConfig,
   ConnectionGroup,
   Draft,
@@ -50,6 +52,19 @@ export interface ProjectRecord {
 export interface StoredSecret {
   ciphertext: string;
   backend: string;
+}
+
+/** One string per scratchpad, for comparing and grouping refs. */
+export const scratchpadKey = (ref: CodeScratchpadRef): string =>
+  ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}:${ref.fileName}`;
+
+/** A stored code run (query-lens design §6.1). The store keeps `snapshot` as given: the caller compresses it. */
+export interface CodeRunRow {
+  runId: string;
+  scratchpad: CodeScratchpadRef;
+  summary: CodeRunSummary;
+  code: string;
+  snapshot: Buffer;
 }
 
 /**
@@ -164,6 +179,26 @@ export interface AppStore {
     /** Throws NOT_FOUND for an unknown id; bumps updatedAt. */
     update(id: string, patch: CodeScratchpadPatch): CodeScratchpad;
     remove(id: string): void;
+  };
+  /**
+   * Query-lens design §6.1: each scratchpad's run history, ordered by when runs were stored (`seq`). Deleting a
+   * scratchpad deletes its runs; removing a Project deletes the runs of its shared files. The scratchpad or Project must
+   * exist.
+   */
+  codeRuns: {
+    insert(row: CodeRunRow): void;
+    /** Newest first: up to `limit` runs older than `beforeSeq`; `nextSeq` continues, null at the end. */
+    list(
+      ref: CodeScratchpadRef,
+      page: { beforeSeq?: number; limit: number },
+    ): { runs: Array<{ seq: number; summary: CodeRunSummary }>; nextSeq: number | null };
+    get(runId: string): (CodeRunRow & { seq: number }) | null;
+    remove(runId: string): void;
+    clear(ref: CodeScratchpadRef): void;
+    /** Keeps the newest `keep` runs of `ref`, or of every scratchpad when `ref` is omitted; returns how many went. */
+    pruneScratchpads(keep: number, ref?: CodeScratchpadRef): number;
+    /** Deletes the oldest runs, across scratchpads, until the stored snapshots total at most `maxBytes`. */
+    pruneTotal(maxBytes: number): number;
   };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {
