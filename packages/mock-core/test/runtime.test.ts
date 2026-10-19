@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { matches } from '../src/runtime/filters';
+import { windowValue } from '../src/runtime/results';
 import { uuidv7, seededRng } from '../src/runtime/random';
 import {
   blankComments,
@@ -154,5 +155,46 @@ describe('ids', () => {
     expect(uuidv7(Date.UTC(2026, 9, 2), seededRng(1))).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
     );
+  });
+});
+
+// Windows show values as the core's do (packages/core/src/runtime/results/values.ts): text and JSON over 256 KB as
+// `large` previews, and full bytes as a `binary` preview of the first 64, or a `large` one over 256 KB.
+describe('result windows', () => {
+  const bytes = (size: number) => {
+    let binary = '';
+    for (let i = 0; i < size; i++) binary += String.fromCharCode(i % 256);
+    return { $t: 'bytes' as const, base64: btoa(binary) };
+  };
+  const first = (count: number): string =>
+    Array.from({ length: count }, (_, i) => i.toString(16).padStart(2, '0')).join('');
+
+  it('shows bytes as a binary preview of their first 64 bytes', () => {
+    expect(windowValue(bytes(3))).toEqual({ $t: 'binary', size: 3, hex: '000102' });
+    expect(windowValue(bytes(10 * 1024))).toEqual({ $t: 'binary', size: 10 * 1024, hex: first(64) });
+    expect(windowValue(bytes(256 * 1024))).toEqual({ $t: 'binary', size: 256 * 1024, hex: first(64) });
+  });
+
+  it('shows bytes over 256 KB as a large binary preview', () => {
+    expect(windowValue(bytes(300 * 1024))).toEqual({
+      $t: 'large',
+      kind: 'binary',
+      size: 300 * 1024,
+      preview: first(64),
+    });
+  });
+
+  it('leaves other values as they are, and shows text over 256 KB as a large preview', () => {
+    expect(windowValue('short')).toBe('short');
+    expect(windowValue({ $t: 'binary', size: 2048, hex: '00ff' })).toEqual({
+      $t: 'binary',
+      size: 2048,
+      hex: '00ff',
+    });
+    expect(windowValue('x'.repeat(300 * 1024))).toMatchObject({
+      $t: 'large',
+      kind: 'text',
+      size: 300 * 1024,
+    });
   });
 });

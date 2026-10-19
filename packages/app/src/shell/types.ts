@@ -432,9 +432,10 @@ export interface ActiveRow {
   rowIndex: number;
   values: readonly CellValue[];
   editable: boolean;
-  /** A commit changed this row: its values are laid over the stored result, so results.cell and saveCell would read
-   *  the old ones. */
-  committed?: boolean;
+  /** Where results.cell and saveCell read this row's values: absent, `resultId` at `rowIndex`. An owner that shows
+   *  rows elsewhere than its stored result has them (a derived view, rows moved up by a deleted one) says where; null
+   *  when no stored row holds them (a commit updated or inserted the row). */
+  stored?: { resultId: string; row: number } | null;
   /** Stages an edit when editable. */
   setValue?(columnKey: string, value: EditValue): void;
   // Database 1.x §3.3 (WP 10.1): foreign keys, offered by an owner that knows its table's structure.
