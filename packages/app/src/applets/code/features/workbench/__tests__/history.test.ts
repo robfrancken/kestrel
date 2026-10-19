@@ -238,8 +238,10 @@ describe('Markdown', () => {
     await openHistory(app);
     await runAction(NEWER, 'saveMarkdown');
     await until(() => toasts.some((toast) => toast.kind === 'error'));
+    // The core writes only the path picked here (review of #102).
     expect(saveFile.mock.calls[0]?.[0]).toMatchObject({
       filters: [{ name: 'Markdown', extensions: ['md'] }],
+      grant: true,
     });
     expect(toasts).toContainEqual(
       expect.objectContaining({ kind: 'error', title: 'The Markdown couldn’t be saved' }),
