@@ -27,7 +27,10 @@
       "run": "Run scratchpad",
       "cancel": "Cancel run",
       "pickFolder": "Run in a local folder…",
-      "configureTarget": "Configure target…"
+      "configureTarget": "Configure target…",
+      "explainInDatabase": "Explain in {applet.database}",
+      "openInDatabase": "Open in {applet.database}",
+      "openFailingSql": "Open failing SQL in {applet.database}"
     },
     "verb": {
       "tinker": "tinker here"
@@ -261,7 +264,13 @@
       "empty": "No queries ran.",
       "open": "Open in {applet.database}",
       "bindings": "Bindings {values}",
-      "connection": "on {name}"
+      "connection": "on {name}",
+      "explain": "Explain in {applet.database}",
+      "actions": "Actions for query {n}",
+      "copySql": "Copy SQL",
+      "copyValues": "Copy values",
+      "copiedSql": "Copied the SQL",
+      "copiedValues": "Copied the values"
     },
     "result": {
       "none": "Run the scratchpad to see what it returns.",
@@ -288,7 +297,8 @@
       "previous": "Caused by",
       "place": "{file}, line {line}",
       "unknownPlace": "Unknown place",
-      "vendorFrames": "{count} vendor frame | {count} vendor frames"
+      "vendorFrames": "{count} vendor frame | {count} vendor frames",
+      "openFailingSql": "Open failing SQL in {applet.database}"
     },
     "history": {
       "label": "History",
@@ -427,6 +437,44 @@
       "again": "Dry-run again",
       "age": "dry run {age}",
       "warning": "Apply runs your code again: mail, jobs, HTTP calls and file changes from this dry run already happened and happen again."
+    },
+    "explain": {
+      "off": {
+        "altered": "Off: a value was cut or changed when it was captured, so the plan would be for other values.",
+        "namedPlaceholders": "Off: the query uses named placeholders, and the run doesn’t keep their names."
+      },
+      "notInlined": "The values weren’t filled in",
+      "reason": {
+        "altered": "A value was cut or changed when it was captured, so the query keeps its placeholders.",
+        "namedPlaceholders": "The query uses named placeholders, and the run doesn’t keep their names.",
+        "placeholderCount": "The query has a different number of placeholders than values.",
+        "unsupportedValue": "A value can’t be written as SQL for this database.",
+        "verifyFailed": "The filled-in query didn’t check out, so the placeholders stay."
+      },
+      "error": {
+        "link": "The connection couldn’t be linked",
+        "inline": "The values couldn’t be filled in",
+        "open": "The query couldn’t be opened in {applet.database}",
+        "run": "The run isn’t in the history any more"
+      }
+    },
+    "picker": {
+      "title": "Choose a connection",
+      "titleMenu": "Choose a linked connection",
+      "label": "Connections",
+      "reason": {
+        "menu": "{environment} links several connections that fit this query.",
+        "engineMismatch": "This query ran on {driver}, and no connection linked to {environment} runs that. Choose one that does.",
+        "noLinks": "{environment} has no database connection linked yet. Choose a saved one.",
+        "noProject": "This run wasn’t in a Project environment. Choose a saved connection to open the query on."
+      },
+      "empty": "No saved connection fits this query ({driver}).",
+      "newConnection": "New connection…",
+      "noDatabase": "default database",
+      "matches": "Same database as the run",
+      "link": "Link to {project} · {environment}",
+      "cancel": "Cancel",
+      "continue": "Continue"
     }
   },
   "settings": {

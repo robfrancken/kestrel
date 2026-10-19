@@ -3,6 +3,7 @@ import {
   toSuiteError,
   type CodeRecordedLevel,
   type CodeRunEvent,
+  type CodeRunRecord,
   type CodeValueNode,
   type CodeWrite,
   type CoreMethods,
@@ -121,6 +122,36 @@ export function foldEvent(output: RunOutput, event: CodeRunEvent): RunOutput {
   }
 }
 
+/**
+ * A stored run (code.history.get) as the output views show it: its events folded, its target from its Project
+ * environment. A run in a folder or in no folder has none, so it counts as outside any Project.
+ */
+export function storedRun(stored: CodeRunRecord, scratchpad = ''): RunRecord {
+  const startedAt = Date.parse(stored.startedAt);
+  const events = markRaw([...stored.events]);
+  return {
+    runId: stored.runId,
+    startedAt,
+    events,
+    finished: {
+      runId: stored.runId,
+      durationMs: stored.durationMs,
+      php: stored.php === null ? null : { version: stored.php },
+      outcome: stored.outcome,
+    },
+    finishedAt: startedAt + stored.durationMs,
+    target:
+      stored.projectId !== null && stored.environment !== null
+        ? { kind: 'environment', projectId: stored.projectId, environmentKey: stored.environment.key }
+        : { kind: 'none' },
+    level: stored.level,
+    applyOf: stored.applyOf,
+    expectWrites: null,
+    scratchpad,
+    output: events.reduce(foldEvent, EMPTY),
+  };
+}
+
 export interface RunMeta {
   /** The scratchpad's refKey. */
   scratchpad: string;
@@ -140,6 +171,9 @@ export const useRunsStore = defineStore('code.runs', () => {
   const refusals = shallowReactive(new Map<string, RunRefusal>());
 
   const current = (key: string): RunRecord | null => currents.get(key) ?? null;
+  /** A run a tab shows or that is still going, by its id. */
+  const find = (runId: string): RunRecord | null =>
+    live.get(runId) ?? [...currents.values()].find((record) => record.runId === runId) ?? null;
   const starting = (key: string): boolean => pending.has(key);
   const running = (key: string): boolean => {
     const record = currents.get(key);
@@ -291,6 +325,7 @@ export const useRunsStore = defineStore('code.runs', () => {
 
   return {
     current,
+    find,
     starting,
     running,
     history,

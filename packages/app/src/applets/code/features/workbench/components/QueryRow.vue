@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { ExternalLink } from '@lucide/vue';
-import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -8,23 +6,22 @@ import { formatMs } from '../composables/format';
 import type { LensQuery } from '../lens';
 import type { TargetChoice } from '../stores/targets';
 import OriginChip from './OriginChip.vue';
+import QueryActions from './QueryActions.vue';
 import TimeBar from './TimeBar.vue';
 
 // One query of the Queries tab (query-lens design §3.1 "Badges"): its SQL on one line (the full text on hover), its
-// values in their own cell, a time bar scaled to the run's slowest query, its badges, its origin and its connection.
-// SQL and values are shown as text, never as HTML.
+// values in their own cell, a time bar scaled to the run's slowest query, its badges, its origin and its connection,
+// and its ⋯ menu (Explain and Open in the database applet, Copy). SQL and values are shown as text, never as HTML.
 const props = defineProps<{
   query: LensQuery;
   /** How many queries of this run share its shape. */
   shapeCount: number;
   maxMs: number;
   target: TargetChoice;
-  /** Whether "Open in {applet.database}" is offered. */
-  canOpen: boolean;
+  runId: string;
   /** Indented under its N+1 group. */
   member?: boolean;
 }>();
-const emit = defineEmits<{ open: [] }>();
 const { t } = useI18n();
 
 const event = computed(() => props.query.event);
@@ -81,17 +78,7 @@ const rows = computed(() => {
           >{{ t('code.lens.badge.write', { operation: query.write.operation, rows }) }}</span
         >
       </span>
-      <CommonButton
-        v-if="canOpen"
-        variant="ghost"
-        size="xs"
-        class="text-text-2 shrink-0"
-        :data-testid="`${id}.open`"
-        @click="emit('open')"
-      >
-        <ExternalLink class="size-3" aria-hidden="true" />
-        {{ t('code.queries.open') }}
-      </CommonButton>
+      <QueryActions :run-id="runId" :query="query" :test-id="id" />
     </div>
     <div class="text-text-3 flex min-w-0 items-center gap-x-3 text-xs tabular-nums">
       <span

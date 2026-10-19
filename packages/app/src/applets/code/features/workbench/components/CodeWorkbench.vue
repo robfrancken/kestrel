@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useWorkbenchTabsStore } from '../stores/tabs';
+import ConnectionPicker from './ConnectionPicker.vue';
 import ScratchpadSidebar from './ScratchpadSidebar.vue';
 import ScratchpadTab from './ScratchpadTab.vue';
 import TargetDialog from './TargetDialog.vue';
@@ -53,5 +54,6 @@ function onResize(size: number): void {
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
     <TargetDialog />
+    <ConnectionPicker />
   </div>
 </template>

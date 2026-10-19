@@ -3,29 +3,23 @@ import { CommonButton, CommonToggle } from '@suite/ui-kit';
 import { computed, shallowReactive, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
 import { runLens, summaryText, useSlowMs } from '../composables/lens';
-import { targetKey } from '../composables/target';
 import type { LensGroup, LensQuery } from '../lens';
-import type { QueryEvent, RunRecord } from '../stores/runs';
+import type { RunRecord } from '../stores/runs';
 import QueryGroupRow from './QueryGroupRow.vue';
 import QueryRow from './QueryRow.vue';
 
 // The queries Laravel ran (run-code design §6 "Output"), through the query lens (query-lens design §3.1): the summary
 // line, filter chips (Slow, Duplicates, N+1, Writes; a query shows when it matches any chip on), execution order or
-// slowest first, and each N+1 group as one collapsed row. "Open in" the database applet shows only when the run's
-// environment links a database connection and that applet's query tabs are there; it opens the SQL with its
-// placeholders in a new query tab on that connection.
-const NEW_TAB = 'query.newTab';
+// slowest first, and each N+1 group as one collapsed row. Each query's ⋯ menu hands it to the database applet
+// (query-lens design §4, explain/handoff.ts); a group's acts on its first member.
 const FILTERS = ['slow', 'duplicates', 'n1', 'writes'] as const;
 type Filter = (typeof FILTERS)[number];
 type Row = { kind: 'query'; query: LensQuery } | { kind: 'group'; group: LensGroup; members: LensQuery[] };
 
 const props = defineProps<{ record: RunRecord }>();
 const { t } = useI18n();
-const shell = useShell();
 const slowMs = useSlowMs();
-const connectionId = shallowRef<string | null>(null);
 const filters = shallowReactive(new Set<Filter>());
 const slowestFirst = shallowRef(false);
 const opened = shallowReactive(new Set<number>());
@@ -86,30 +80,6 @@ watch(
   () => opened.clear(),
 );
 
-watch(
-  () => targetKey(props.record.target),
-  async () => {
-    connectionId.value = null;
-    const target = props.record.target;
-    if (target.kind !== 'environment' || !shell.commands.exists(NEW_TAB)) return;
-    const asked = targetKey(target);
-    const resolved = await shell.core.projects
-      .resolve({ projectId: target.projectId, environmentKey: target.environmentKey })
-      .catch(() => null);
-    if (asked !== targetKey(props.record.target)) return;
-    connectionId.value =
-      resolved?.links.find((link) => link.applet === 'database' && link.kind === 'connection')?.targetId ??
-      null;
-  },
-  { immediate: true },
-);
-
-function open(query: QueryEvent): void {
-  if (connectionId.value === null) return;
-  void shell.commands
-    .execute(NEW_TAB, { sql: query.sql, connectionId: connectionId.value })
-    .catch(() => undefined);
-}
 </script>
 
 <template>
@@ -157,12 +127,13 @@ function open(query: QueryEvent): void {
           :shape-count="shapeCounts.get(row.query.key) ?? 1"
           :max-ms="lens.maxMs"
           :target="record.target"
-          :can-open="connectionId !== null"
-          @open="open(row.query.event)"
+          :run-id="record.runId"
         />
         <template v-else>
           <QueryGroupRow
             :group="row.group"
+            :first="row.members[0]!"
+            :run-id="record.runId"
             :max-ms="lens.maxMs"
             :open="opened.has(row.group.id)"
             :target="record.target"
@@ -176,9 +147,8 @@ function open(query: QueryEvent): void {
               :shape-count="shapeCounts.get(member.key) ?? 1"
               :max-ms="lens.maxMs"
               :target="record.target"
-              :can-open="connectionId !== null"
+              :run-id="record.runId"
               member
-              @open="open(member.event)"
             />
           </template>
         </template>

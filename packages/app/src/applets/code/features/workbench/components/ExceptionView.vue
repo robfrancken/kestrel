@@ -4,12 +4,25 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed, shallowReactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useShell } from '#app/shell/use-shell';
+import { canHandOff } from '../explain/handoff';
 import type { ExceptionEvent } from '../stores/runs';
 
 // An exception (run-code design §3.2 "Exceptions"): class, message and where it came from, the trace with each run of
-// vendor frames folded behind one button, and the exceptions that caused it.
-const props = defineProps<{ exception: ExceptionEvent }>();
+// vendor frames folded behind one button, and the exceptions that caused it. A QueryException's statement opens in the
+// database applet at its error (hand-off #2, query-lens design amendment 5).
+const props = defineProps<{ exception: ExceptionEvent; runId: string }>();
 const { t } = useI18n();
+const shell = useShell();
+const failing = computed(() =>
+  props.exception.query && canHandOff('failing', props.exception.query.driver) ? props.exception.query : null,
+);
+
+function openFailing(): void {
+  void shell.commands
+    .execute('code.openFailingSql', { payload: { runId: props.runId } })
+    .catch(() => undefined);
+}
 
 /** Frames grouped: each of the scratchpad's or the app's own, and each run of vendor frames as one group. */
 const groups = computed(() => {
@@ -48,6 +61,15 @@ function toggle(start: number): void {
       <p class="text-text-2 font-mono text-xs" data-testid="code.exception.where">
         {{ where(exception.file, exception.line) }}
       </p>
+      <CommonButton
+        v-if="failing"
+        variant="outline"
+        size="sm"
+        class="justify-self-start"
+        data-testid="code.exception.openFailingSql"
+        @click="openFailing"
+        >{{ t('code.exception.openFailingSql') }}</CommonButton
+      >
     </div>
     <section v-if="exception.trace.length > 0" class="grid gap-1">
       <h3 class="text-text-3 text-xs font-medium">{{ t('code.exception.trace') }}</h3>

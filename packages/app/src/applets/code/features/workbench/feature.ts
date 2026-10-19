@@ -2,6 +2,7 @@ import { defineFeature } from '#app/shell/types';
 import { scratchpadCommands } from './composables/commands';
 import { attachWorkbench } from './composables/context';
 import { runCommands } from './composables/run';
+import { explainCommands } from './explain/handoff';
 import { useRunsStore } from './stores/runs';
 import { useScratchpadsStore } from './stores/scratchpads';
 import { useWorkbenchTabsStore } from './stores/tabs';
@@ -13,7 +14,7 @@ import { useTargetsStore } from './stores/targets';
 export default defineFeature({
   id: 'workbench',
   welcomeView: () => import('./components/CodeWorkbench.vue'),
-  commands: [...scratchpadCommands(), ...runCommands()],
+  commands: [...scratchpadCommands(), ...runCommands(), ...explainCommands()],
   // Run-code design §5 and §10: the timeout and the PHP binary; query-lens design §7: the slow-query threshold. All
   // rendered from the settings schema.
   settingsSections: [

@@ -140,7 +140,7 @@ const TAB_CLASS = {
           <p class="text-danger font-medium">{{ t(`code.failure.${failure.code}`) }}</p>
           <p v-if="failure.detail" class="text-text-2 font-mono text-xs break-words">{{ failure.detail }}</p>
         </div>
-        <ExceptionView v-else-if="output.exception" :exception="output.exception" />
+        <ExceptionView v-else-if="output.exception" :exception="output.exception" :run-id="record.runId" />
         <div v-else-if="output.result" class="p-2">
           <ValueTree :key="record.runId" :node="output.result" />
         </div>
