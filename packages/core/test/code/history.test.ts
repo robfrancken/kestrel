@@ -331,6 +331,8 @@ describe('code run history', () => {
     store.settings.set('code.history.maxRuns', 0);
     const done = await run({ scratchpad: ref });
     expect(store.codeRuns.get(done.runId)).toBeNull();
+    // The scratchpad's next run prunes what it had stored (§6.6).
+    expect(store.codeRuns.list(ref, { limit: 20 }).runs).toEqual([]);
     // Still this session's within the hour.
     expect((await history.get(done.runId)).runId).toBe(done.runId);
   });

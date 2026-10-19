@@ -111,6 +111,14 @@ export function createCodeHistory(deps: {
     return policy === 'all' || (policy === 'unprotected' && !record.protectedEnvironment);
   };
 
+  /** Prunes the scratchpad to code.history.maxRuns and the store to the total budget. */
+  const pruneStore = (ref: CodeScratchpadRef): void => {
+    const pruned =
+      store.codeRuns.pruneScratchpads(store.settings.get()['code.history.maxRuns'], ref) +
+      store.codeRuns.pruneTotal(CODE_HISTORY_LIMITS.totalBytes);
+    if (pruned > 0) logger.debug('Pruned code run history', { pruned });
+  };
+
   /** Compresses outside the store (its calls stay synchronous and short), then inserts and prunes. */
   async function persist(
     entry: PendingInsert,
@@ -122,16 +130,15 @@ export function createCodeHistory(deps: {
     const snapshot = await deflated(JSON.stringify({ events, snapshotTruncated }));
     if (entry.cancelled) return;
     store.codeRuns.insert({ runId: summary.runId, scratchpad: entry.ref, summary, code, snapshot });
-    const pruned =
-      store.codeRuns.pruneScratchpads(store.settings.get()['code.history.maxRuns'], entry.ref) +
-      store.codeRuns.pruneTotal(CODE_HISTORY_LIMITS.totalBytes);
-    if (pruned > 0) logger.debug('Pruned code run history', { pruned });
+    pruneStore(entry.ref);
   }
 
   /** Stores a scratchpad's run; runs without a scratchpad live only in memory. */
   function save(record: RunRecord, run: CodeRunRecord): void {
     const ref = record.scratchpad;
-    if (!ref || store.settings.get()['code.history.maxRuns'] === 0) return;
+    if (!ref) return;
+    // With maxRuns 0 nothing more is stored, and the scratchpad's next run prunes what it had (§6.6).
+    if (store.settings.get()['code.history.maxRuns'] === 0) return pruneStore(ref);
     const { code, events, snapshotTruncated, ...summary } = run;
     const kept = keepsValues(record);
     const entry: PendingInsert = { ref, done: Promise.resolve(), cancelled: false };
