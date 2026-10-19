@@ -127,7 +127,8 @@ describe('readSqlFile', () => {
   });
 
   it('refuses a file in the data folder as appData, also through a symlink', async () => {
-    const inside = path.join(paths.dataDir, 'app.sqlite');
+    // A .sql file, so it is granted and gets past the text check to the folder check (a path no grant fits stops there).
+    const inside = path.join(paths.dataDir, 'app.sql');
     writeFileSync(inside, 'x');
     await expect(read(inside)).rejects.toMatchObject({ data: { reason: 'appData' } });
     try {

@@ -223,12 +223,15 @@ describe('SQL file grants', () => {
     },
   );
 
-  it('forgets every grant except the files kept, also when kept by a link', async ({ skip }) => {
+  it('forgets every grant except the files kept, also when kept through a link to their folder', async ({
+    skip,
+  }) => {
     const [kept, dropped] = [work('kept.sql'), work('dropped.sql')];
     for (const file of [kept, dropped]) writeFileSync(file, '');
     await files.grant([kept, dropped]);
-    symlinkOrSkip(kept, work('kept-link.sql'), skip);
-    await files.forget([work('kept-link.sql'), work('never.sql'), 'relative.sql']);
+    // A kept path must fit a grant by its text first (its name), so a link of another name keeps nothing.
+    symlinkOrSkip(work(), path.join(root, 'alias'), skip);
+    await files.forget([path.join(root, 'alias', 'kept.sql'), work('never.sql'), 'relative.sql']);
     await expect(files.read(kept)).resolves.toMatchObject({ path: kept });
     await expect(files.read(dropped)).rejects.toMatchObject(notChosen);
     await files.forget([]);
