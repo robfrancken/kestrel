@@ -68,7 +68,7 @@ const savedGrants = new WeakMap<CoreServices, SavedPathGrants>();
 export function savedGrantsOf(services: CoreServices): SavedPathGrants {
   let grants = savedGrants.get(services);
   if (grants === undefined) {
-    grants = createSavedPathGrants({ store: services.store, paths: services.paths });
+    grants = createSavedPathGrants({ store: services.store, paths: services.paths, logger: services.logger });
     savedGrants.set(services, grants);
   }
   return grants;

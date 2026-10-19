@@ -23,7 +23,7 @@ import {
   type PathGrants,
 } from '#core/files/path-grants';
 import type { CorePaths } from '#core/services';
-import { clearTouched, offLimits, touchedPaths, useLinksOut } from './fs-guard';
+import { clearTouched, offLimits, symlinkOrSkip, touchedPaths, underNet, useLinksOut } from './fs-guard';
 
 vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 
@@ -51,15 +51,6 @@ afterEach(() => {
 const work = (...names: string[]) => path.join(root, 'work', ...names);
 const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
 const KINDS: PathGrantKind[] = ['read', 'write', 'folder'];
-
-function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
-  try {
-    symlinkSync(target, at);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
-    else throw error;
-  }
-}
 
 describe('path grants', () => {
   it('refuses a path the user never chose, for every kind', async () => {
@@ -178,6 +169,20 @@ describe('path grants', () => {
         notChosen,
       );
     });
+
+    it("a save through a dangling link is granted, and checked, as the link's target", async ({ skip }) => {
+      mkdirSync(work('out'));
+      symlinkOrSkip(work('out', 'target.csv'), work('export.csv'), skip);
+      await grants.grant('write', [work('export.csv')]);
+      await expect(grants.require(work('export.csv'), 'write')).resolves.toBe(work('out', 'target.csv'));
+      // So one into the data folder is refused there, though nothing is there yet.
+      symlinkSync(path.join(paths.dataDir, 'core.db'), work('innocent.csv'));
+      await grants.grant('write', [work('innocent.csv')]);
+      await expect(grants.require(work('innocent.csv'), 'write')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'appData' },
+      });
+    });
   });
 
   it.runIf(process.platform === 'darwin')(
@@ -199,7 +204,6 @@ describe('path grants', () => {
 // Follow-up A of #106: a link on the way is checked before it is followed, so a link to / can't lead a granted name
 // into /net/<host>/…, where the automounter would mount the host.
 describe('links into a network or system location', () => {
-  const underNet = (file: string) => file === '/net' || file.startsWith('/net/');
   const leadsAway = {
     ...notChosen,
     message: "people.csv leads to a network or system location that wasn't chosen",

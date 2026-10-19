@@ -3,8 +3,8 @@ import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
 
-import type { CorePaths } from '../services';
-import type { AppStore, SavedPathKind } from '../store/types';
+import type { CorePaths, Logger } from '../services';
+import type { AppStore, SavedPathGrant, SavedPathKind } from '../store/types';
 import { invalidFile } from './errors';
 import { chosenPathOf, couldMatch, matchChosen, remoteAllowed } from './grants';
 import { remoteLocation, resolveFile, type RemoteAllowed } from './paths';
@@ -21,7 +21,9 @@ import { savedPaths } from './saved-paths';
 //
 // The first start after the upgrade grants the paths saved connections and servers hold (seed). Before, the core
 // opened all of them, so that loses nothing. It runs once, keyed by the store's seed marker, never by uiState: the
-// renderer can write that (uiState.set), and resetting a marker there would turn planted paths into grants.
+// renderer can write that (uiState.set), and resetting a marker there would turn planted paths into grants. The marker
+// goes only once every path is granted, so a seed cut short (a quit, a store error) runs again in full; granting a
+// path twice changes nothing.
 
 /** How long a grant no saved record holds is kept from its choice: long enough for a pick the form hasn't saved yet. */
 export const UNHELD_GRANT_MS = 60 * 60 * 1000;
@@ -57,7 +59,10 @@ export interface SavedPathGrants {
    * path the user chose).
    */
   require(kind: SavedPathKind, input: string): Promise<string>;
-  /** Once per data folder (the store's seed marker): grants the paths connections and servers hold; returns how many. */
+  /**
+   * Once per data folder (the store's seed marker, cleared when done): grants the paths connections and servers hold;
+   * returns how many.
+   */
   seed(): Promise<number>;
   /** Drops the grants no saved record holds, chosen UNHELD_GRANT_MS ago or more; returns how many. Touches no disk. */
   sweep(): number;
@@ -68,22 +73,30 @@ export function createSavedPathGrants(deps: {
   paths: CorePaths;
   now?: () => Date;
   home?: string;
+  logger?: Logger;
 }): SavedPathGrants {
   const grants = deps.store.savedPathGrants;
   const now = deps.now ?? (() => new Date());
   const home = deps.home ?? homedir();
 
-  /** Grants `kind` for the absolute `input` as it resolves now; its real path, or null when it was skipped. */
-  async function record(kind: SavedPathKind, input: string, remote?: RemoteAllowed): Promise<string | null> {
+  /** The grant of `kind` for the absolute `input` as it resolves now; null when it can't be resolved. */
+  async function grantFor(
+    kind: SavedPathKind,
+    input: string,
+    remote?: RemoteAllowed,
+  ): Promise<SavedPathGrant | null> {
     const chosen = await chosenPathOf(input, remote);
-    if (chosen === null) return null;
-    grants.put({ kind, ...chosen, chosen: path.resolve(input), chosenAt: now().toISOString() });
-    return chosen.path;
+    return chosen === null
+      ? null
+      : { kind, ...chosen, chosen: path.resolve(input), chosenAt: now().toISOString() };
   }
 
   return {
     async grant(kind, paths) {
-      for (const input of paths) await record(kind, input);
+      for (const input of paths) {
+        const grant = await grantFor(kind, input);
+        if (grant !== null) grants.put(grant);
+      }
     },
     async require(kind, input) {
       const expanded = expandHome(input, home);
@@ -96,17 +109,33 @@ export function createSavedPathGrants(deps: {
       return real;
     },
     async seed() {
-      if (!grants.takeSeedMarker()) return 0;
+      if (!grants.hasSeedMarker()) return 0;
       const added = new Set<string>();
       for (const { kind, path: held } of savedPaths(deps.store)) {
         // Projects are trusted from the store, and code folder tabs are window state: those ask again (plan §2.9).
         if (kind === 'project') continue;
-        // A network path needs a pick: the seed reaches no host, also through a link on the way (remote: never).
-        const expanded = expandHome(held, home);
-        if (expanded === null || remoteLocation(expanded) !== null) continue;
-        const real = await record(kind, expanded, () => false);
-        if (real !== null) added.add(`${kind}:${real}`);
+        let grant: SavedPathGrant | null;
+        try {
+          // A network path needs a pick: the seed reaches no host, also through a link on the way (remote: never).
+          const expanded = expandHome(held, home);
+          grant =
+            expanded === null || remoteLocation(expanded) !== null
+              ? null
+              : await grantFor(kind, expanded, () => false);
+        } catch (error) {
+          // One record's path skips only itself (named never: it may be anything). A store error below stops the
+          // seed, which then runs again at the next start.
+          deps.logger?.warn('A saved path could not be granted', {
+            kind,
+            name: error instanceof Error ? error.name : typeof error,
+          });
+          continue;
+        }
+        if (grant === null) continue;
+        grants.put(grant);
+        added.add(`${kind}:${grant.path}`);
       }
+      grants.clearSeedMarker();
       return added.size;
     },
     sweep() {

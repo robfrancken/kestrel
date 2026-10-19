@@ -47,32 +47,39 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
     expect(f.store.savedPathGrants.all()).toEqual([grant({ kind: 'project' })]);
   });
 
-  it('takeSeedMarker is true once', () => {
-    expect(f.store.savedPathGrants.takeSeedMarker()).toBe(true);
-    expect(f.store.savedPathGrants.takeSeedMarker()).toBe(false);
+  it('has the seed marker until it is cleared, and clearing it twice is a no-op', () => {
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
+    f.store.savedPathGrants.clearSeedMarker();
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(false);
+    f.store.savedPathGrants.clearSeedMarker();
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(false);
   });
 
   it('fails once the store is closed', () => {
     f.store.close();
     expect(() => f.store.savedPathGrants.all()).toThrow(/closed/);
-    expect(() => f.store.savedPathGrants.takeSeedMarker()).toThrow(/closed/);
+    expect(() => f.store.savedPathGrants.hasSeedMarker()).toThrow(/closed/);
+    expect(() => f.store.savedPathGrants.clearSeedMarker()).toThrow(/closed/);
   });
 });
 
 describe('sqlite store: saved-path grants on disk', () => {
   const f = useStore((options, dir) => createSqliteStore(path.join(dir, 'suite.db'), options));
 
-  it('takeSeedMarker is true once after the migration, also after reopening', () => {
-    expect(f.store.savedPathGrants.takeSeedMarker()).toBe(true);
+  it('has the seed marker after the migration until it is cleared, also after reopening', () => {
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
+    f.store.savedPathGrants.clearSeedMarker();
     f.store.close();
     f.store = createSqliteStore(path.join(f.dir, 'suite.db'));
-    expect(f.store.savedPathGrants.takeSeedMarker()).toBe(false);
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(false);
   });
 
-  it('keeps an untaken marker across reopening', () => {
+  it('keeps an uncleared marker across reopening', () => {
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
     f.store.close();
     f.store = createSqliteStore(path.join(f.dir, 'suite.db'));
-    expect(f.store.savedPathGrants.takeSeedMarker()).toBe(true);
+    expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
   });
 
   it('keeps grants across reopening and stores the name for lookups', () => {

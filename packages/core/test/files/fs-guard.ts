@@ -9,7 +9,8 @@ import { afterEach, vi } from 'vitest';
 //   vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 //
 // lstat, readlink, realpath and stat are then spies (`touchedPaths`). A call that would reach /net or /proc, by its
-// text or through a link on its way, fails ENOENT without touching anything and is listed in `offLimits()`.
+// text or through a link a test made out of its temp folder (useLinksOut), fails ENOENT without touching anything and
+// is listed in `offLimits()`. Other paths aren't walked, so the guard costs nothing where no such link is.
 
 type FsPromises = typeof import('node:fs/promises');
 type Spied = 'lstat' | 'readlink' | 'realpath' | 'stat';
@@ -20,6 +21,11 @@ const OFF_LIMITS = /^\/(?:net|proc)(?:\/|$)/;
 const MAX_LINKS = 40;
 
 const attempts: string[] = [];
+/** The links useLinksOut made, which lead out of their test's temp folder. */
+const linksOut = new Set<string>();
+/** Whether `file` is one of linksOut or under one. */
+const throughLinkOut = (file: string): boolean =>
+  [...linksOut].some((link) => file === link || file.startsWith(link + path.sep));
 
 /** The paths of the calls refused since `clearTouched()` because they would have reached /net or /proc. */
 export const offLimits = (): string[] => [...attempts];
@@ -59,9 +65,10 @@ export function guardedFs(real: FsPromises): FsPromises {
     const call = real[name] as (file: unknown, ...rest: unknown[]) => Promise<unknown>;
     return vi.fn(async (file: unknown, ...rest: unknown[]) => {
       const target = path.resolve(String(file));
-      const off = FOLLOWS[name]
-        ? await leadsOffLimits(target, real)
-        : OFF_LIMITS.test(target) || (await leadsOffLimits(path.dirname(target), real));
+      const off =
+        OFF_LIMITS.test(target) ||
+        (throughLinkOut(target) &&
+          (await leadsOffLimits(FOLLOWS[name] ? target : path.dirname(target), real)));
       if (off) {
         attempts.push(target);
         throw Object.assign(new Error(`ENOENT: not touched in tests, ${name} '${target}'`), {
@@ -86,22 +93,34 @@ export const touchedPaths = (fs: FsPromises): string[] =>
     vi.mocked(fs[name] as (file: unknown) => Promise<unknown>).mock.calls.map((call) => String(call[0])),
   );
 
+/** Whether `file` is /net or under it, where the automounter mounts hosts. */
+export const underNet = (file: string): boolean => file === '/net' || file.startsWith('/net/');
+
+/** A link at `at` to `target`, skipping the test where links need a privilege (Windows without developer mode). */
+export function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
+  try {
+    symlinkSync(target, at);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
+    else throw error;
+  }
+}
+
 /**
- * For a describe block whose tests link out of their temp folder (to / or /net): a function that makes the link at `at`
- * (skipping the test where links need a privilege), removed after each test, before the outer blocks' clean-up.
+ * For a describe block whose tests link out of their temp folder (to / or /net): symlinkOrSkip, with each link removed
+ * after its test, before the outer blocks' clean-up.
  */
 export function useLinksOut(): (target: string, at: string, skip: (note: string) => void) => void {
   const made: string[] = [];
   afterEach(() => {
-    for (const at of made.splice(0)) unlinkSync(at);
+    for (const at of made.splice(0)) {
+      unlinkSync(at);
+      linksOut.delete(at);
+    }
   });
   return (target, at, skip) => {
-    try {
-      symlinkSync(target, at);
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
-      throw error;
-    }
+    symlinkOrSkip(target, at, skip);
     made.push(at);
+    linksOut.add(path.resolve(at));
   };
 }

@@ -59,6 +59,12 @@ export interface CoreHandle {
   close(): void;
 }
 
+/**
+ * ROB-121: how long calls wait at start for the saved-path seed and sweep. A saved path on a hung mount can hold the
+ * seed up for much longer; calls are served after this while it carries on.
+ */
+export const SEED_WAIT_MS = 10_000;
+
 /** `handlers`, each answering only once `ready` has settled. */
 function after(ready: Promise<void>, handlers: CoreHandlers): CoreHandlers {
   const gated: Record<string, unknown> = {};
@@ -107,7 +113,8 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   };
 
   // ROB-121: once per data folder, the paths saved connections and servers hold become grants (the seed); then grants
-  // no saved record holds any more go. Every call waits for both, so the first connect finds its grants.
+  // no saved record holds any more go. Calls wait for both, so the first connect finds its grants, but at most
+  // SEED_WAIT_MS: a saved path on a hung mount mustn't stall the app. The seed and sweep go on after that.
   const savedGrants = savedGrantsOf(services);
   const seeded = (async () => {
     try {
@@ -120,6 +127,17 @@ export function startCore(options: StartCoreOptions): CoreHandle {
       });
     }
   })();
+  const ready = new Promise<void>((resolve) => {
+    const timer = setTimeout(() => {
+      logger.warn('Serving calls before the saved-path seed is done', { waitedMs: SEED_WAIT_MS });
+      resolve();
+    }, SEED_WAIT_MS);
+    timer.unref();
+    void seeded.then(() => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;
@@ -146,7 +164,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
 
   const handlers = collectHandlers(loadHandlerModules());
   server = createCoreServer({
-    handlers: after(seeded, toRpcHandlers(handlers, services)),
+    handlers: after(ready, toRpcHandlers(handlers, services)),
     validateResults: options.validateResults ?? false,
     toError(error) {
       if (!isSuiteError(error)) {

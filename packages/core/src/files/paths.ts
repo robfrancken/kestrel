@@ -58,8 +58,39 @@ export type RemoteAllowed = (location: string) => boolean;
 const MAX_LINKS = 40;
 
 /** Whether a POSIX path is in /proc, whose magic links (/proc/self/root, …/cwd, …/fd/N) lead anywhere. */
-const inProc = (file: string): boolean =>
-  process.platform !== 'win32' && (file === '/proc' || file.startsWith('/proc/'));
+const inProc = (file: string, platform: NodeJS.Platform): boolean =>
+  platform !== 'win32' && (file === '/proc' || file.startsWith('/proc/'));
+
+/** Whether a link may lead to `file`: not in /proc, and not in a remote location `remoteAllowed` refuses. */
+function mayLeadTo(file: string, remoteAllowed: RemoteAllowed, platform: NodeJS.Platform): boolean {
+  const location = remoteLocation(file, platform);
+  return !inProc(file, platform) && (location === null || remoteAllowed(location));
+}
+
+/** INVALID_INPUT `notChosen`: a link on the way to `target` leads where it may not. */
+const leadsAway = (target: string) =>
+  invalidFile(
+    'notChosen',
+    `${path.basename(target)} leads to a network or system location that wasn't chosen`,
+  );
+
+/**
+ * Where the walk starts: the path's root, and on Windows the share of a `\\?\UNC\` or `\\.\UNC\` path (path.parse
+ * stops at `\\?\UNC\`), as it is for a `\\host\share\` path. A server alone is never looked at.
+ */
+function rootOf(file: string, platform: NodeJS.Platform): string {
+  const share = platform === 'win32' ? /^\\\\[?.]\\UNC\\[^\\]+\\[^\\]+\\?/i.exec(file)?.[0] : undefined;
+  return share ?? pathOf(platform).parse(file).root;
+}
+
+/** What the link walk needs of the platform and the file system; tests give their own. */
+export interface LinkIo {
+  platform: NodeJS.Platform;
+  lstat(file: string): Promise<{ isSymbolicLink(): boolean }>;
+  readlink(file: string): Promise<string>;
+}
+
+const hostIo: LinkIo = { platform: process.platform, lstat, readlink };
 
 /**
  * `target` with each link on its way followed, as text, up to its first missing part (follow-up A of #106). The parts
@@ -68,39 +99,43 @@ const inProc = (file: string): boolean =>
  * / at /proc/self/root or at macOS's /Volumes/<startup disk> otherwise lets a local-looking path reach /net/<host>/…,
  * which realpath follows and the automounter mounts. A path in /proc is refused before any disk access.
  */
-async function followLinks(target: string, remoteAllowed: RemoteAllowed): Promise<string> {
-  const refuse = () =>
-    invalidFile(
-      'notChosen',
-      `${path.basename(target)} leads to a network or system location that wasn't chosen`,
-    );
-  let current = path.resolve(target);
-  if (inProc(current)) throw refuse();
+export async function followLinks(
+  target: string,
+  remoteAllowed: RemoteAllowed,
+  io: LinkIo = hostIo,
+): Promise<string> {
+  const paths = pathOf(io.platform);
+  let current = paths.resolve(target);
+  if (inProc(current, io.platform)) throw leadsAway(target);
   let links = 0;
   for (;;) {
-    const { root } = path.parse(current);
+    const root = rootOf(current, io.platform);
     const parts = current
       .slice(root.length)
-      .split(path.sep)
+      .split(paths.sep)
       .filter((part) => part !== '');
     let next: string | null = null;
     for (let index = 0; index < parts.length && next === null; index++) {
-      const at = path.join(root, ...parts.slice(0, index + 1));
+      const at = paths.join(root, ...parts.slice(0, index + 1));
       let link: string | null;
       try {
         // Windows reports a junction as a link too.
-        link = (await lstat(at)).isSymbolicLink() ? await readlink(at) : null;
+        link = (await io.lstat(at)).isSymbolicLink() ? await io.readlink(at) : null;
       } catch (error) {
         if (errnoCode(error) === 'ENOENT' || errnoCode(error) === 'ENOTDIR') return current;
         throw fileError(error, target, 'opened');
       }
       if (link === null) continue;
       if (++links > MAX_LINKS) throw fileError({ code: 'ELOOP' }, target, 'opened');
-      next = path.resolve(path.dirname(at), link, ...parts.slice(index + 1));
+      // A Windows target in the kernel's \??\ spelling is the \\?\ path it names (a device, a share), never a folder
+      // named ?? on this drive.
+      if (io.platform === 'win32') link = link.replace(/^\\\?\?\\/, '\\\\?\\');
+      // `..` in the target is folded as text, not by the disk. That is safe: the walked text is what the checks, realpath
+      // and every caller then use.
+      next = paths.resolve(paths.dirname(at), link, ...parts.slice(index + 1));
     }
     if (next === null) return current;
-    const location = remoteLocation(next);
-    if (inProc(next) || (location !== null && !remoteAllowed(location))) throw refuse();
+    if (!mayLeadTo(next, remoteAllowed, io.platform)) throw leadsAway(target);
     current = next;
   }
 }
@@ -110,7 +145,8 @@ async function followLinks(target: string, remoteAllowed: RemoteAllowed): Promis
  * Fails closed: a path that can't be resolved (a link loop, a folder it can't search) is IO_ERROR, never checked
  * unresolved. Links on the way are followed one by one first (followLinks), so one into /proc, or into a remote
  * location `remoteAllowed` refuses, is INVALID_INPUT `notChosen` before it is touched; realpath then normalizes the
- * path that has none left.
+ * path that has none left. The real path is checked again, so a link swapped in between the walk and realpath can't
+ * lead there unseen either.
  */
 export async function realPathOf(
   target: string,
@@ -118,9 +154,11 @@ export async function realPathOf(
 ): Promise<string> {
   const missing: string[] = [];
   let current = await followLinks(target, remoteAllowed);
+  let real: string;
   for (;;) {
     try {
-      return path.join(await realpath(current), ...missing.reverse());
+      real = path.join(await realpath(current), ...missing.reverse());
+      break;
     } catch (error) {
       const parent = path.dirname(current);
       if ((errnoCode(error) !== 'ENOENT' && errnoCode(error) !== 'ENOTDIR') || parent === current)
@@ -129,11 +167,14 @@ export async function realPathOf(
       current = parent;
     }
   }
+  if (!mayLeadTo(real, remoteAllowed, process.platform)) throw leadsAway(target);
+  return real;
 }
 
 /** A folder by its real path and its identity. */
 async function folderOf(folder: string): Promise<Link> {
-  const real = await realPathOf(path.resolve(folder));
+  // The core chose its own folders: where they lead (a home folder on /net, say) must not make every path fail.
+  const real = await realPathOf(path.resolve(folder), () => true);
   return { path: real, id: await identityOf(real) };
 }
 

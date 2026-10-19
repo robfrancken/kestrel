@@ -19,7 +19,7 @@ import { createSavedPathGrants, expandHome, type SavedPathGrants } from '#core/f
 import type { CorePaths } from '#core/services';
 import type { SavedPathKind } from '#core/store/types';
 import { connection, STORES, useStore } from '../store/fixtures';
-import { clearTouched, offLimits, touchedPaths, useLinksOut } from './fs-guard';
+import { clearTouched, offLimits, symlinkOrSkip, touchedPaths, underNet, useLinksOut } from './fs-guard';
 
 vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 
@@ -36,16 +36,6 @@ const HINTS: Record<SavedPathKind, string> = {
 };
 const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
 const HOUR = 60 * 60 * 1000;
-const underNet = (file: string) => file === '/net' || file.startsWith('/net/');
-
-function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
-  try {
-    symlinkSync(target, at);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
-    else throw error;
-  }
-}
 
 const server = (keyPath: string | null): ServerDraft => ({
   name: 'web-1',
@@ -350,6 +340,57 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       expect(f.store.savedPathGrants.all()).toEqual([]);
       expect(offLimits()).toEqual([]);
       expect(touchedPaths(fsPromises).filter(underNet)).toEqual([]);
+    });
+
+    it('a seed that throws midway leaves the marker, and the next seed() grants everything', async () => {
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      writeFileSync(work('id_a'), 'A');
+      writeFileSync(work('id_b'), 'B');
+      f.store.connections.save(
+        connection('c1', {
+          engine: 'sqlite',
+          file: '~/db.sqlite',
+          ssh: { hops: [hop(work('id_a')), hop(work('id_b'))] },
+        }),
+      );
+      // The store fails on the second grant (a quit mid-seed leaves the same state).
+      const put = f.store.savedPathGrants.put.bind(f.store.savedPathGrants);
+      let puts = 0;
+      const failing = vi.spyOn(f.store.savedPathGrants, 'put').mockImplementation((grant) => {
+        if (++puts === 2) throw new Error('disk I/O error');
+        put(grant);
+      });
+      await expect(saved.seed()).rejects.toThrow('disk I/O error');
+      expect(f.store.savedPathGrants.hasSeedMarker()).toBe(true);
+      failing.mockRestore();
+      expect(await saved.seed()).toBe(3);
+      expect(f.store.savedPathGrants.hasSeedMarker()).toBe(false);
+      expect(await saved.seed()).toBe(0);
+      await expect(saved.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
+      for (const key of [work('id_a'), work('id_b')])
+        await expect(saved.require('key', key)).resolves.toBe(key);
+    });
+
+    it('a saved path that is not text skips only itself, and the sweep still runs', async () => {
+      writeFileSync(path.join(home, 'db.sqlite'), '');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
+      // Records come back from the store unvalidated: a key path left out, and one that is a number.
+      f.store.connections.save(
+        connection('c2', { ssh: { hops: [hop(undefined as never), hop(7 as never)] } }),
+      );
+      f.store.servers.insert(server(7 as never));
+      expect(await saved.seed()).toBe(1);
+      f.store.savedPathGrants.put({
+        kind: 'key',
+        path: '/keys/old',
+        chosen: '/keys/old',
+        folderId: null,
+        chosenAt: '2026-01-01T00:00:00.000Z',
+      });
+      expect(saved.sweep()).toBe(1);
+      expect(f.store.savedPathGrants.all().map((grant) => grant.path)).toEqual([
+        path.join(home, 'db.sqlite'),
+      ]);
     });
 
     it('seed ignores uiState', async () => {

@@ -769,11 +769,13 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         savedGrants.delete(savedKey(kind, file));
       },
-      takeSeedMarker() {
+      hasSeedMarker() {
         open();
-        const pending = seedPending;
+        return seedPending;
+      },
+      clearSeedMarker() {
+        open();
         seedPending = false;
-        return pending;
       },
     },
     sqlFileGrants: {

@@ -286,8 +286,10 @@ export interface AppStore {
     /** Adds a grant, or replaces the one for its kind and path. */
     put(grant: SavedPathGrant): void;
     remove(kind: SavedPathKind, path: string): void;
-    /** True once: the first start after the migration takes the marker (deletes its row) and seeds the grants. */
-    takeSeedMarker(): boolean;
+    /** Whether the one-time seed is still to run: the migration adds the marker, and the seed clears it once done. */
+    hasSeedMarker(): boolean;
+    /** Ends the one-time seed, once it has granted every path (clearing it again is a no-op). */
+    clearSeedMarker(): void;
   };
   /**
    * ROB-89: the SQL files the user chose. Only the core writes them: main's grants over the parent port, and

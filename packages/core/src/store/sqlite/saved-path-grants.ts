@@ -33,7 +33,8 @@ export function createSavedPathGrantsRepo({ db, open }: RepoContext): AppStore['
        name = excluded.name, chosen = excluded.chosen, folder_id = excluded.folder_id, chosen_at = excluded.chosen_at`,
   );
   const remove = db.prepare<[string, string]>('DELETE FROM saved_path_grants WHERE kind = ? AND path = ?');
-  const takeMarker = db.prepare('DELETE FROM saved_path_seed');
+  const hasMarker = db.prepare<[], { pending: number }>('SELECT pending FROM saved_path_seed LIMIT 1');
+  const clearMarker = db.prepare('DELETE FROM saved_path_seed');
 
   return {
     named(kind, name) {
@@ -59,9 +60,13 @@ export function createSavedPathGrantsRepo({ db, open }: RepoContext): AppStore['
       open();
       remove.run(kind, file);
     },
-    takeSeedMarker() {
+    hasSeedMarker() {
       open();
-      return takeMarker.run().changes > 0;
+      return hasMarker.get() !== undefined;
+    },
+    clearSeedMarker() {
+      open();
+      clearMarker.run();
     },
   };
 }

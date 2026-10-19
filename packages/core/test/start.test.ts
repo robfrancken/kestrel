@@ -1,9 +1,10 @@
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { createCoreClient, createMemoryPair, type ElectronPortLike, type RpcTransport } from '@suite/rpc';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createMemoryStore,
@@ -14,7 +15,13 @@ import {
   type ParentPortLike,
 } from '../src';
 import { pathGrantsOf, savedGrantsOf } from '#core/files';
+import { SEED_WAIT_MS } from '#core/start';
 import { connection } from './store/fixtures';
+
+// Spies over the real file system, so one test can make a saved path's folder hang as a dead mount does.
+vi.mock('node:fs/promises', async (original) =>
+  (await import('./files/fs-guard')).guardedFs(await original()),
+);
 
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
@@ -252,6 +259,48 @@ describe('startCore', () => {
       await connectedClient(handle).settings.get();
       expect(seen[0]).toEqual([`database ${file}`]);
     } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('serves calls after SEED_WAIT_MS while a saved path on a hung mount holds the seed up (ROB-121)', async () => {
+    const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'start-hung-')));
+    const hung = path.join(dir, 'mount');
+    const lstat = vi.mocked(fsPromises.lstat);
+    const spied = lstat.getMockImplementation()!;
+    lstat.mockImplementation(((file: unknown, ...rest: unknown[]) =>
+      String(file).startsWith(hung)
+        ? new Promise(() => undefined)
+        : (spied as (...args: unknown[]) => unknown)(file, ...rest)) as typeof spied);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const store = createMemoryStore();
+      store.connections.save(connection('c1', { engine: 'sqlite', file: path.join(hung, 'app.sqlite') }));
+      // A grant nothing holds, chosen long ago: the sweep drops it, but only once the seed is done.
+      store.savedPathGrants.put({
+        kind: 'key',
+        path: '/keys/old',
+        chosen: '/keys/old',
+        folderId: null,
+        chosenAt: '2026-01-01T00:00:00.000Z',
+      });
+      const handle = startCore({ parentPort: null, paths, store, logger: silentLogger });
+      handles.push(handle);
+      let answered = false;
+      const call = connectedClient(handle)
+        .drivers.list()
+        .then(() => (answered = true));
+      await vi.advanceTimersByTimeAsync(SEED_WAIT_MS - 1);
+      expect(answered).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      await call;
+      expect(answered).toBe(true);
+      // The seed carries on: its marker stays until it completes, and the sweep waits for it.
+      expect(store.savedPathGrants.hasSeedMarker()).toBe(true);
+      expect(store.savedPathGrants.all().map((grant) => grant.path)).toEqual(['/keys/old']);
+    } finally {
+      vi.useRealTimers();
+      lstat.mockImplementation(spied);
       rmSync(dir, { recursive: true, force: true });
     }
   });

@@ -1,5 +1,6 @@
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -31,7 +32,7 @@ import type { CorePaths } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
 import { createSqliteStore } from '#core/store/sqlite';
 import type { AppStore } from '#core/store/types';
-import { clearTouched, offLimits, touchedPaths, useLinksOut } from './fs-guard';
+import { clearTouched, offLimits, symlinkOrSkip, touchedPaths, underNet, useLinksOut } from './fs-guard';
 
 vi.mock('node:fs/promises', async (original) => (await import('./fs-guard')).guardedFs(await original()));
 
@@ -61,15 +62,6 @@ afterEach(() => {
 const work = (...names: string[]) => path.join(root, 'work', ...names);
 const utf8 = { encoding: 'utf8', eol: 'lf' } as const;
 const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
-
-function symlinkOrSkip(target: string, at: string, skip: (note: string) => void): void {
-  try {
-    symlinkSync(target, at);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'EPERM') skip('symlinks need a privilege here');
-    else throw error;
-  }
-}
 
 describe('SQL file grants', () => {
   it('refuses a file the user never chose for read, write and stat, and writes nothing', async () => {
@@ -219,6 +211,22 @@ describe('SQL file grants', () => {
       await expect(files.read(path.join(root, 'alias', 'a.sql'))).resolves.toMatchObject({ text: 'mine' });
       await expect(files.read(path.join(root, 'alias', 'b.sql'))).rejects.toMatchObject(notChosen);
     });
+
+    it("saves through a dangling link to the link's target, checked as that file", async ({ skip }) => {
+      mkdirSync(work('made'));
+      symlinkOrSkip(work('made', 'target.sql'), work('new.sql'), skip);
+      await files.grant([work('new.sql')]);
+      await files.write({ path: work('new.sql'), text: 'select 1;\n', ...utf8, expect: 'new' });
+      expect(readFileSync(work('made', 'target.sql'), 'utf8')).toBe('select 1;\n');
+      expect(lstatSync(work('new.sql')).isSymbolicLink()).toBe(true);
+      // So one into the data folder is refused there, though nothing is there yet.
+      symlinkSync(path.join(paths.dataDir, 'x.sql'), work('innocent.sql'));
+      await files.grant([work('innocent.sql')]);
+      await expect(
+        files.write({ path: work('innocent.sql'), text: 'x', ...utf8, expect: 'new' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'appData' } });
+      expect(existsSync(path.join(paths.dataDir, 'x.sql'))).toBe(false);
+    });
   });
 
   it.runIf(process.platform === 'darwin')(
@@ -353,7 +361,6 @@ describe(`grants expire ${GRANT_DAYS} days after the file's last use`, () => {
 // granted name into /net/<host>/…, where the automounter would mount the host.
 describe('links into a network or system location', () => {
   const linkOrSkip = useLinksOut();
-  const underNet = (file: string) => file === '/net' || file.startsWith('/net/');
 
   it.skipIf(process.platform === 'win32')(
     'a link to / followed by net/<host>/… is refused before anything under /net is touched',

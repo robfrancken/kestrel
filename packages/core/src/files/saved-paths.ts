@@ -25,14 +25,15 @@ function codeFolderTargets(data: unknown): string[] {
 /**
  * Every path a saved record holds, by the grant kind it needs: connections' SQLite `file` (database); their TLS files
  * and SSH hop keys, and servers' and their jump hosts' keys (key); Projects' folders, and the local folders every
- * window's code tabs target (project). Empty paths are left out.
+ * window's code tabs target (project). Records come back from the store's JSON unvalidated, so anything there but a
+ * non-empty string is left out.
  */
 export function savedPaths(
   store: Pick<AppStore, 'connections' | 'servers' | 'projects' | 'workspace'>,
 ): SavedPath[] {
   const found: SavedPath[] = [];
-  const add = (kind: SavedPathKind, held: string | null): void => {
-    if (held !== null && held !== '') found.push({ kind, path: held });
+  const add = (kind: SavedPathKind, held: unknown): void => {
+    if (typeof held === 'string' && held !== '') found.push({ kind, path: held });
   };
   for (const connection of store.connections.list()) {
     add('database', connection.file);
