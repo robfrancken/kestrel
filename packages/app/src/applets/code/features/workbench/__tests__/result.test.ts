@@ -361,6 +361,7 @@ describe('what the safety levels stopped', () => {
           { type: 'status', code: 'protectionLost', detail: 'second' },
           { type: 'status', code: 'rolledBack' },
         ],
+        target: { kind: 'none' },
       },
       global: { plugins: [i18n] },
       attachTo: document.body,
@@ -405,6 +406,31 @@ describe('what the safety levels stopped', () => {
     await until(() => shownLevel() === 'dryRun');
     await click('projects.confirm.run');
     await until(() => useRunsStore().current(tabId)?.level === 'dryRun');
+  });
+
+  it('offers that Dry run only while the chip is still where the run ran', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'orders');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await openMenu('code.target.trigger');
+    await click('code.target.environment.production');
+    await until(() => shownLevel() === 'readOnly');
+    const view = await editorView();
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: "User::where('email', 'linus@example.test')->delete();",
+      },
+    });
+    await click('code.toolbar.run');
+    await click('projects.confirm.run');
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    await waitFor('code.hint.readOnlyBlocked.dryRun');
+    await openMenu('code.target.trigger');
+    await click('code.target.environment.local');
+    await until(() => byTestId('code.hint.readOnlyBlocked.dryRun') === null);
+    expect(byTestId('code.hint.readOnlyBlocked')).not.toBeNull();
   });
 
   it('says a Dry run without Laravel’s database layer stopped before the code ran', async () => {

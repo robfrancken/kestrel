@@ -135,7 +135,7 @@ const TAB_CLASS = {
         >
           {{ t('code.result.truncated', { what: note.detail ?? '' }) }}
         </div>
-        <RunHints :statuses="output.statuses" />
+        <RunHints :statuses="output.statuses" :target="record.target" />
         <div v-if="failure" class="grid gap-1 p-3 text-sm" data-testid="code.result.failure">
           <p class="text-danger font-medium">{{ t(`code.failure.${failure.code}`) }}</p>
           <p v-if="failure.detail" class="text-text-2 font-mono text-xs break-words">{{ failure.detail }}</p>

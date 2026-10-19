@@ -111,6 +111,7 @@ const refusal = computed(() => {
 const editor = useTemplateRef<{ revealLine(line: number): void }>('editor');
 provide(TAB_ACTIONS, {
   tabId: props.tab.id,
+  target: () => facts.target.value,
   revealLine: (line) => editor.value?.revealLine(line),
   dryRun: () => void dryRunTab(props.tab),
 });

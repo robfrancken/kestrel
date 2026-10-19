@@ -7,11 +7,13 @@ import { useI18n } from 'vue-i18n';
 
 import { useTabActions } from '../composables/tab-actions';
 import { useRunsStore, type RunRecord } from '../stores/runs';
+import { sameTarget } from '../stores/targets';
 
 // The Writes tab (query-lens design §5.4, §5.5, §8): one line per connection, table and operation, worded for a Dry
 // run ("would delete 1 row in users") or for a Write and an Apply ("deleted 1 row in users"). A Dry run that finished
 // ok offers Apply to its environment, with the side-effect warning and the dry run's age (refreshed every 30 s); past
-// the apply window it offers Dry-run again. An Apply whose writes didn't match shows the dry run's against its own.
+// the apply window it offers Dry-run again, while the tab's chip still points where the dry run ran (it runs there). An
+// Apply whose writes didn't match shows the dry run's against its own.
 const AGE_REFRESH_MS = 30_000;
 const props = defineProps<{ record: RunRecord; environment: ProjectEnvironment | null }>();
 const { t } = useI18n();
@@ -31,6 +33,7 @@ const applicable = computed(
 );
 const age = computed(() => Math.max(0, now.value - (props.record.finishedAt ?? now.value)));
 const expired = computed(() => age.value > CODE_APPLY_WINDOW_MS);
+const here = computed(() => actions !== null && sameTarget(props.record.target, actions.target()));
 const running = computed(() => (actions ? runs.running(actions.tabId) : true));
 const relative = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto' });
 const ageText = computed(() => {
@@ -123,7 +126,7 @@ function apply(): void {
           place ? t('code.apply.to', { environment: place }) : t('code.apply.here')
         }}</CommonButton>
         <CommonButton
-          v-else
+          v-else-if="here"
           variant="outline"
           size="sm"
           :disabled="running"

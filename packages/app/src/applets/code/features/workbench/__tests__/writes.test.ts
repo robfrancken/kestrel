@@ -92,6 +92,10 @@ describe('the Writes tab', () => {
     await click('code.output.tab.writes');
     expect(await waitFor('code.apply.again')).not.toBeNull();
     expect(byTestId('code.apply')).toBeNull();
+    // Dry-run again runs where the chip points: once it points elsewhere, it's no longer offered here.
+    await openMenu('code.target.trigger');
+    await click('code.target.environment.local');
+    await until(() => byTestId('code.apply.again') === null);
   });
 });
 
