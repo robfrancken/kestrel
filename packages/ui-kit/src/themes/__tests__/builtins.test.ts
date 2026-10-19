@@ -10,9 +10,6 @@ import { validateTheme } from '../validate';
 // plan's Review Focus 4 and D5's Review Focus 1: production stays red in every built-in, readable as a filled badge
 // and as a pill on its wash, and visible on the panel and the frame.
 
-const WHITE = { r: 1, g: 1, b: 1, a: 1 };
-const BLACK = { r: 0, g: 0, b: 0, a: 1 };
-
 const parse = (value: string): Rgba => {
   const color = parseColor(value);
   if (!color) throw new Error(`"${value}" did not parse`);
@@ -45,22 +42,6 @@ describe.each(BUILTIN_THEME_IDS)('the %s theme', (id) => {
     expect(contrastRatio(parse(theme.env['production-foreground']), production)).toBeGreaterThanOrEqual(4.5);
     expect(contrastRatio(production, parse(theme.tokens.background))).toBeGreaterThanOrEqual(3);
   });
-
-  // The filled pill (design-language design §3 item 5, amended 2026-10-19): production and staging draw their
-  // -foreground on their colour, white or near-black, whichever stands out more (staging's amber takes near-black).
-  it.each(['staging', 'production'] as const)(
-    'fills the %s pill with white or near-black text, by contrast',
-    (tag) => {
-      const fill = parse(theme.env[tag]);
-      const text = parse(theme.env[`${tag}-foreground`]);
-      if (contrastRatio(WHITE, fill) >= contrastRatio(BLACK, fill)) {
-        expect(theme.env[`${tag}-foreground`]).toBe('#ffffff');
-      } else {
-        expect(contrastRatio(text, BLACK), 'near-black: luminance under 5 %').toBeLessThan(2);
-      }
-      expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(4.5);
-    },
-  );
 });
 
 describe('validation options', () => {

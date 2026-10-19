@@ -4,9 +4,9 @@ import { cssColor, type MockApp, openApp, openPalette, test } from './_harness';
 import { openConnection, openSqlite, openTable, PROD_EU } from './a11y/screens';
 
 // Design-language design §3 item 5, DL7 and §7 item 7, SAFE-4 (amended 2026-10-19): production and staging get a
-// solid 3 px top line, the whole title bar tinted in the cue colour and a filled pill; local gets the neutral pill
-// only. Production is always red; a staging connection's own colour draws the line and the tint, never the pill.
-// The title bar's text is measured as the page paints it. Screenshots at 1280 px go to test-results/.
+// solid 3 px top line, the whole title bar tinted in the cue colour and the outlined pill with a ringed dot; local gets
+// the neutral pill only. Production is always red; a staging connection's own colour draws the line and the tint,
+// never the pill. The title bar's text is measured as the page paints it. Screenshots at 1280 px go to test-results/.
 
 let app: MockApp;
 test.beforeAll(({ mockApp }) => {
@@ -91,13 +91,14 @@ for (const [theme, kind] of [
       });
       await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
-      // Production: the red line, the whole title bar tinted red and the filled production pill.
+      // Production: the red line, the whole title bar tinted red and the outlined production pill.
       await openConnection(page, 'prod-eu', PROD_EU);
       await expectLoudCue(page, 'var(--env-production)');
       const pill = page.getByTestId('shared.environmentBadge.production').first();
       await expect(pill).toBeVisible();
-      await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-production)'));
-      await expect(pill).toHaveCSS('color', await cssColor(page, 'var(--env-production-foreground)'));
+      await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-production-soft)'));
+      await expect(pill).toHaveCSS('border-top-color', await cssColor(page, 'var(--env-production-border)'));
+      await expect(pill).toHaveCSS('color', await cssColor(page, 'var(--env-production-text)'));
       await expect(page.getByTestId('shell.inset')).toBeVisible();
       await page.screenshot({ path: testInfo.outputPath(`production-${theme}-${shape}.png`) });
 
@@ -112,12 +113,12 @@ for (const [theme, kind] of [
       await page.screenshot({ path: testInfo.outputPath(`palette-${theme}-${shape}.png`) });
       await page.keyboard.press('Escape');
 
-      // Staging without a colour of its own: the amber line and tint, the filled amber pill.
+      // Staging without a colour of its own: the amber line and tint, the outlined amber pill.
       await openConnection(page, 'staging-shop', STAGING_SHOP);
       await expectLoudCue(page, 'var(--env-staging)');
       await expect(page.getByTestId('shared.environmentBadge.staging').first()).toHaveCSS(
         'color',
-        await cssColor(page, 'var(--env-staging-foreground)'),
+        await cssColor(page, 'var(--env-staging-text)'),
       );
       await page.screenshot({ path: testInfo.outputPath(`staging-${theme}-${shape}.png`) });
 
@@ -163,7 +164,7 @@ for (const [theme, kind] of [
     await openConnection(page, 'staging-shop', STAGING_SHOP);
     await expectLoudCue(page, '#7c3aed');
     const pill = page.getByTestId('shared.environmentBadge.staging').first();
-    await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-staging)'));
+    await expect(pill).toHaveCSS('background-color', await cssColor(page, 'var(--env-staging-soft)'));
     await expect(page.getByTestId('shell.inset')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`staging-violet-${theme}.png`) });
   });
