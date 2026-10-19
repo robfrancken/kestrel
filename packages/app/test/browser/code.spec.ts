@@ -110,14 +110,17 @@ test('at 640 px the toolbar stays on one line and the chip truncates with a titl
   await page.setViewportSize({ width: 640, height: 600 });
   await openCode(page);
   await openScratchpad(page, USERS);
+  // With a lint finding, the widest the toolbar gets.
+  await setCode(page, 'User::truncate();');
+  await expect(page.getByTestId('code.toolbar.lint')).toBeVisible();
   // One line: every control sits inside the toolbar's single row, side by side, none over another.
   const toolbar = await page.getByTestId('code.toolbar').boundingBox();
   const controls = [
     'code.target.trigger',
     'code.toolbar.run',
-    'code.toolbar.cancel',
     'code.level.group',
     'code.level.help',
+    'code.toolbar.lint',
     'code.toolbar.history',
   ];
   let right = (toolbar?.x ?? 0) - 1;

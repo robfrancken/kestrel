@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { CONNECTION_IDS } from '#app/shell/__tests__/harness';
 import { runLens } from '../composables/lens';
+import { editorArgs } from '../composables/origins';
 import { useRunsStore } from '../stores/runs';
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
@@ -181,7 +182,7 @@ describe('the origin chip', () => {
     await until(() => view.state.doc.lineAt(view.state.selection.main.head).number === 3);
   });
 
-  it("opens an app file through shell.openInEditor, joined to the run's Project folder", async () => {
+  it("opens an app file through shell.openInEditor, relative to the run's Project", async () => {
     app = await mountCode();
     const execute = vi.spyOn(app.shell.commands, 'execute');
     await openScratchpad(app, 'users');
@@ -191,8 +192,28 @@ describe('the origin chip', () => {
     await until(() => execute.mock.calls.some(([id]) => id === 'shell.openInEditor'));
     expect(execute).toHaveBeenCalledWith('shell.openInEditor', {
       projectId: PROJECT_IDS.shop,
-      payload: { path: '/Users/dev/Code/shop/app/Support/Reports.php', line: 14 },
+      payload: { path: 'app/Support/Reports.php', line: 14 },
     });
+  });
+
+  it('keeps an origin inside the run’s Project or folder', () => {
+    const origin = (file: string) => ({ file, line: 7 });
+    const env = { kind: 'environment', projectId: 'shop', environmentKey: 'local' } as const;
+    const folder = { kind: 'folder', path: '/tmp/app/' } as const;
+    // The core maps a Project's relative path onto its folder and refuses one that leaves it.
+    expect(editorArgs(origin('app/A.php'), env)).toEqual({
+      projectId: 'shop',
+      payload: { path: 'app/A.php', line: 7 },
+    });
+    expect(editorArgs(origin('app/A.php'), folder)).toEqual({
+      payload: { path: '/tmp/app/app/A.php', line: 7 },
+    });
+    expect(editorArgs(origin('../../etc/passwd'), folder)).toBeNull();
+    expect(editorArgs(origin('app\\..\\..\\x.php'), folder)).toBeNull();
+    expect(editorArgs(origin('/srv/app/A.php'), { kind: 'none' })).toEqual({
+      payload: { path: '/srv/app/A.php', line: 7 },
+    });
+    expect(editorArgs(origin('app/A.php'), { kind: 'none' })).toBeNull();
   });
 
   it('copies path:line when nothing opens files', async () => {

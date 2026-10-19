@@ -10,6 +10,7 @@ import {
   openMenu,
   openScratchpad,
   otherWindow,
+  plainPhpProject,
   settle,
   showCode,
   shownLevel,
@@ -117,16 +118,7 @@ describe('the level control', () => {
     app = await mountCode();
     const other = otherWindow(app);
     // blog's folder isn't a Laravel app; its production runs on a Server, where the app is.
-    const blog = await other.projects.create({ rootPath: '/Users/dev/Code/blog' });
-    await other.projects.update({
-      projectId: blog.id,
-      patch: {
-        environments: [
-          { key: 'local', name: 'Local', tag: 'local' },
-          { key: 'production', name: 'Production', tag: 'production' },
-        ],
-      },
-    });
+    const blog = { id: await plainPhpProject(app) };
     await other.projects.writeFile({ projectId: blog.id });
     await other.code.environments.save({
       projectId: blog.id,

@@ -14,7 +14,7 @@ import {
   CommonPopoverTrigger,
   CommonTooltipProvider,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, nextTick, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
@@ -31,10 +31,10 @@ import ToolbarButton from './ToolbarButton.vue';
 defineOptions({ name: 'ScratchpadToolbar' });
 
 // The scratchpad toolbar (run-code design §6 "Toolbar", query-lens design §8): the target chip, Run (the one primary
-// action), Cancel while a run is going, the safety level, and the lint's findings (⚠ n, listed on click); an edited
-// shared scratchpad adds Save and Save as personal copy. It stays on one line: as it narrows (container queries on the
-// toolbar's own width) the keycap and the secondary buttons' labels go, then the levels' and Run's labels; the chip
-// truncates down to its minimum.
+// action), which Cancel replaces while a run is going, the safety level, and the lint's findings (⚠ n, listed on
+// click); an edited shared scratchpad adds Save and Save as personal copy. It stays on one line: as it narrows
+// (container queries on the toolbar's own width) the keycap goes, then the levels' labels, then Run's label and some
+// spacing; the chip truncates down to its minimum.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -55,7 +55,19 @@ const scratchpads = useScratchpadsStore();
 
 const actions = useTabActions();
 
+const root = useTemplateRef<HTMLElement>('root');
 const running = computed(() => runs.running(props.tab.id));
+// Cancel takes Run's place while a run is going: the focus moves with it, so the keyboard never loses its place.
+watch(running, async (now) => {
+  const focused = document.activeElement?.closest(
+    '[data-testid="code.toolbar.run"], [data-testid="code.toolbar.cancel"]',
+  );
+  if (!focused || !root.value?.contains(focused)) return;
+  await nextTick();
+  root.value
+    .querySelector<HTMLElement>(`[data-testid="${now ? 'code.toolbar.cancel' : 'code.toolbar.run'}"]`)
+    ?.focus();
+});
 const shared = computed(() => (props.tab.ref.source === 'shared' ? props.tab.ref : null));
 const edited = computed(() => shared.value !== null && scratchpads.dirty(shared.value));
 const dangers = computed(() => props.findings.some((finding) => finding.severity === 'danger'));
@@ -80,7 +92,8 @@ async function saveCopy(): Promise<void> {
 <template>
   <CommonTooltipProvider :delay-duration="400">
     <div
-      class="border-line @container flex h-11 shrink-0 items-center gap-1.5 overflow-hidden border-b px-3 @xl:gap-2"
+      ref="root"
+      class="border-line @container flex h-11 shrink-0 items-center gap-0.5 overflow-hidden border-b px-2 @sm:gap-1 @sm:px-3 @md:gap-1.5 @xl:gap-2"
       role="toolbar"
       :aria-label="t('code.toolbar.label')"
       data-testid="code.toolbar"
@@ -94,22 +107,23 @@ async function saveCopy(): Promise<void> {
         :info="info"
       />
       <ToolbarButton
+        v-if="!running"
         :label="t('code.toolbar.run')"
         :icon="Play"
         command-id="code.run"
         primary
         label-class="@max-xs:sr-only"
         keycap-class="@max-2xl:hidden"
-        :disabled="running"
         data-testid="code.toolbar.run"
         @click="run('code.run')"
       />
       <ToolbarButton
+        v-else
         :label="t('code.toolbar.cancel')"
         :icon="Square"
         command-id="code.cancel"
-        label-class="@max-2xl:sr-only"
-        :disabled="!running"
+        label-class="@max-xs:sr-only"
+        keycap-class="@max-2xl:hidden"
         data-testid="code.toolbar.cancel"
         @click="run('code.cancel')"
       />
@@ -126,7 +140,7 @@ async function saveCopy(): Promise<void> {
           <CommonButton
             variant="ghost"
             size="sm"
-            class="h-[30px] shrink-0 gap-1 px-1.5 text-xs tabular-nums"
+            class="h-[30px] shrink-0 gap-0.5 px-1 text-xs tabular-nums has-[>svg]:px-1"
             :class="dangers ? 'text-danger' : 'text-warning'"
             :aria-label="t('code.toolbar.lint', { n: findings.length }, findings.length)"
             :title="t('code.toolbar.lint', { n: findings.length }, findings.length)"

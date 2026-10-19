@@ -11,7 +11,7 @@ import {
   mountCode,
   openMenu,
   openScratchpad,
-  otherWindow,
+  plainPhpProject,
   PROJECT_IDS,
   settle,
   showCode,
@@ -244,19 +244,9 @@ describe('a Write the environment needs a dry run for', () => {
 
   it('says plain PHP has no dry run, and offers none', async () => {
     app = await mountCode();
-    const other = otherWindow(app);
     // blog's folder isn't a Laravel app, and its production runs locally: plain PHP, so only Write.
-    const blog = await other.projects.create({ rootPath: '/Users/dev/Code/blog' });
-    await other.projects.update({
-      projectId: blog.id,
-      patch: {
-        environments: [
-          { key: 'local', name: 'Local', tag: 'local' },
-          { key: 'production', name: 'Production', tag: 'production' },
-        ],
-      },
-    });
-    app.shell.workspace.setActiveProject({ projectId: blog.id, environmentKey: 'local' });
+    const blog = await plainPhpProject(app);
+    app.shell.workspace.setActiveProject({ projectId: blog, environmentKey: 'local' });
     await settle(50);
     await showCode(app);
     await app.shell.commands.execute('code.newScratchpad');

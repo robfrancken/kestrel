@@ -8,6 +8,7 @@ import { formatMs } from '../composables/format';
 import type { LensQuery } from '../lens';
 import type { TargetChoice } from '../stores/targets';
 import OriginChip from './OriginChip.vue';
+import TimeBar from './TimeBar.vue';
 
 // One query of the Queries tab (query-lens design §3.1 "Badges"): its SQL on one line (the full text on hover), its
 // values in their own cell, a time bar scaled to the run's slowest query, its badges, its origin and its connection.
@@ -28,13 +29,12 @@ const { t } = useI18n();
 
 const event = computed(() => props.query.event);
 const id = computed(() => `code.queries.${props.query.index}`);
-const bar = computed(() => (props.maxMs > 0 ? Math.max(1, (event.value.timeMs / props.maxMs) * 100) : 0));
 const rows = computed(() => {
   const write = props.query.write;
   if (!write) return null;
   return write.rows === null
-    ? t('code.lens.badge.rowsUnknown')
-    : t('code.lens.badge.rows', { n: write.rows }, write.rows);
+    ? t('code.writes.rowsUnknown')
+    : t('code.writes.rows', { n: write.rows }, write.rows);
 });
 </script>
 
@@ -102,14 +102,12 @@ const rows = computed(() => {
         >{{ t('code.queries.bindings', { values: JSON.stringify(event.bindings) }) }}</span
       >
       <span class="ml-auto flex shrink-0 items-center gap-1.5">
-        <span class="bg-surface-2 relative h-1.5 w-16 overflow-hidden rounded-full" aria-hidden="true">
-          <span
-            class="absolute inset-y-0 left-0 rounded-full"
-            :class="query.slow ? 'bg-warning' : 'bg-text-3'"
-            :style="{ width: `${bar}%` }"
-            :data-testid="`${id}.bar`"
-          />
-        </span>
+        <TimeBar
+          :ms="event.timeMs"
+          :max-ms="maxMs"
+          :tone="query.slow ? 'slow' : 'idle'"
+          :test-id="`${id}.bar`"
+        />
         <span :data-testid="`${id}.time`">{{ formatMs(event.timeMs) }}</span>
       </span>
       <span class="shrink-0" :data-testid="`${id}.connection`">{{

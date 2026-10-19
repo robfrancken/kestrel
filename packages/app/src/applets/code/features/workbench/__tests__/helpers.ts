@@ -154,3 +154,19 @@ export function levelOffered(level: string): boolean {
 
 /** A second window's client on the same mock core, for changes made elsewhere. */
 export const otherWindow = (app: TestApp) => app.mock.createClient();
+
+/** A Project whose folder isn't a Laravel app (plain PHP when run there), with local and production environments. */
+export async function plainPhpProject(app: TestApp): Promise<string> {
+  const other = otherWindow(app);
+  const blog = await other.projects.create({ rootPath: '/Users/dev/Code/blog' });
+  await other.projects.update({
+    projectId: blog.id,
+    patch: {
+      environments: [
+        { key: 'local', name: 'Local', tag: 'local' },
+        { key: 'production', name: 'Production', tag: 'production' },
+      ],
+    },
+  });
+  return blog.id;
+}

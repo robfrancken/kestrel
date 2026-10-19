@@ -75,7 +75,7 @@ const writeStyle = computed<StyleValue>(() => {
         :value="value"
         :disabled="!levels.includes(value)"
         :aria-label="t(`code.level.${value}`)"
-        class="h-[30px] gap-1 px-2 text-xs"
+        class="h-[30px] min-w-7 gap-1 px-1.5 text-xs @xl:px-2"
         :style="value === 'write' ? writeStyle : undefined"
         :data-testid="`code.level.${value}`"
       >

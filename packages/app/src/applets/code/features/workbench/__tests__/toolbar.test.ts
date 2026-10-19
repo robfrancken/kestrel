@@ -112,20 +112,21 @@ describe('Run', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('offers Cancel only while running', async () => {
+  it('offers Cancel in place of Run while running, and keeps the focus on it', async () => {
     app = await mountCode();
     await openScratchpad(app, 'scratch');
     const view = shownTab();
-    const cancel = (): HTMLButtonElement | null =>
-      byTestId('code.toolbar.cancel') as HTMLButtonElement | null;
-    expect(cancel()?.disabled).toBe(true);
+    expect(byTestId('code.toolbar.cancel')).toBeNull();
     useScratchpadsStore().editCode(view?.ref ?? { source: 'personal', scratchpadId: '' }, 'sleep(60);');
+    byTestId('code.toolbar.run')?.focus();
     await click('code.toolbar.run');
-    await until(() => cancel()?.disabled === false);
-    expect((byTestId('code.toolbar.run') as HTMLButtonElement).disabled).toBe(true);
+    await until(() => byTestId('code.toolbar.cancel') !== null);
+    expect(byTestId('code.toolbar.run')).toBeNull();
+    await until(() => document.activeElement === byTestId('code.toolbar.cancel'));
     await click('code.toolbar.cancel');
     await until(() => useRunsStore().current(view?.id ?? '')?.finished?.outcome === 'cancelled');
-    expect(cancel()?.disabled).toBe(true);
+    await until(() => byTestId('code.toolbar.run') !== null);
+    expect(byTestId('code.toolbar.cancel')).toBeNull();
   });
 
   it('asks before running in production, and Cancel leaves the tab idle with an info toast', async () => {

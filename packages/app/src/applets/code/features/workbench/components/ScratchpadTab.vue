@@ -12,9 +12,7 @@ import { useI18n } from 'vue-i18n';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useShell } from '#app/shell/use-shell';
-import { gutterMarks } from '../lens';
-import { formatMs } from '../composables/format';
-import { runLens, useSlowMs } from '../composables/lens';
+import { lensMarksOf, useSlowMs } from '../composables/lens';
 import { useLint } from '../composables/lint';
 import { dryRunTab } from '../composables/run';
 import { TAB_ACTIONS } from '../composables/tab-actions';
@@ -99,29 +97,10 @@ const errorLine = computed(() => {
   return exception?.file?.startsWith('code://') && exception.line !== null ? exception.line : null;
 });
 
-/** One line of SQL, cut for a tooltip. */
-function oneLine(sql: string): string {
-  const flat = sql.replace(/\s+/g, ' ').trim();
-  return flat.length > 120 ? `${flat.slice(0, 119)}…` : flat;
-}
-
 /** The gutter's marks: the latest run's only, so an older run never marks the editor. */
-const lensMarks = computed<LensMark[]>(() => {
-  const latest = current.value;
-  if (!latest) return [];
-  const lens = runLens(latest, slowMs.value);
-  return [...gutterMarks(lens)].map(([line, mark]) => ({
-    line,
-    count: mark.count,
-    warn: mark.warn,
-    title: mark.queries
-      .map((index) => {
-        const query = lens.queries[index]?.event;
-        return query ? `${oneLine(query.sql)} · ${formatMs(query.timeMs)}` : '';
-      })
-      .join('\n'),
-  }));
-});
+const lensMarks = computed<readonly LensMark[]>(() =>
+  current.value ? lensMarksOf(current.value, slowMs.value) : [],
+);
 
 /** The core refused the last Write here: it needs a dry run first (the safety ladder's preview rung). */
 const refusal = computed(() => {
@@ -246,7 +225,7 @@ function close(): void {
                 class="shrink-0"
                 data-testid="code.refusal.dryRun"
                 @click="dryRunTab(tab)"
-                >{{ t('code.refusal.dryRun') }}</CommonButton
+                >{{ t('code.level.dryRun') }}</CommonButton
               >
             </div>
             <div class="min-h-0 flex-1">

@@ -337,8 +337,7 @@
     },
     "refusal": {
       "previewRequired": "This environment needs a dry run first.",
-      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here.",
-      "dryRun": "Dry run"
+      "previewRequiredPlain": "This environment needs a dry run before a write, and plain PHP has no dry run, so this code can’t write here."
     },
     "hint": {
       "readOnlyBlocked": "The database refused a write because this run is read-only. Use Dry run to see what it would change.",
@@ -358,9 +357,7 @@
         "n1": "N+1",
         "duplicate": "duplicate ×{k}",
         "duplicateExact": "duplicate ×{k} · same values",
-        "write": "{operation} · {rows}",
-        "rows": "{n} row | {n} rows",
-        "rowsUnknown": "rows unknown"
+        "write": "{operation} · {rows}"
       },
       "group": "{table} · ×{n} · {time}",
       "unknownTable": "unknown table",

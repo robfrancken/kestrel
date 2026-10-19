@@ -1,7 +1,8 @@
 import { computed, type ComputedRef } from 'vue';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
-import { analyse, summaryParts, type Lens } from '../lens';
+import type { LensMark } from '../components/PhpEditor';
+import { analyse, gutterMarks, summaryParts, type Lens } from '../lens';
 import type { RunRecord } from '../stores/runs';
 import { formatMs } from './format';
 
@@ -32,4 +33,26 @@ export function summaryText(lens: Lens, t: Translate): string {
       return t(key, params, typeof params['n'] === 'number' ? params['n'] : 2);
     })
     .join(` ${t('code.status.separator')} `);
+}
+
+/** One line of SQL, cut for a tooltip. */
+function oneLine(sql: string): string {
+  const flat = sql.replace(/\s+/g, ' ').trim();
+  return flat.length > 120 ? `${flat.slice(0, 119)}…` : flat;
+}
+
+/** The editor gutter's marks for a run: per scratchpad line, its queries' SQL and time as the hover text. */
+export function lensMarksOf(record: RunRecord, slowMs: number): LensMark[] {
+  const lens = runLens(record, slowMs);
+  return [...gutterMarks(lens)].map(([line, mark]) => ({
+    line,
+    count: mark.count,
+    warn: mark.warn,
+    title: mark.queries
+      .flatMap((index) => {
+        const query = lens.queries[index]?.event;
+        return query ? [`${oneLine(query.sql)} · ${formatMs(query.timeMs)}`] : [];
+      })
+      .join('\n'),
+  }));
 }

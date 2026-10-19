@@ -61,7 +61,7 @@ const ending = computed(() => {
 <template>
   <!-- Only the state is a live region: the ticking time beside it would be read out four times a second. -->
   <div
-    class="border-line text-text-2 flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-xs tabular-nums"
+    class="border-line text-text-2 flex h-8 shrink-0 items-center gap-2 overflow-hidden border-t px-3 text-xs whitespace-nowrap tabular-nums"
     data-testid="code.status"
   >
     <template v-if="starting">
@@ -84,22 +84,22 @@ const ending = computed(() => {
         :label="t(`code.outcome.${record.finished.outcome}`)"
         data-testid="code.status.outcome"
       />
-      <span data-testid="code.status.level">{{ t(`code.level.${record.level}`) }}</span>
+      <span class="shrink-0" data-testid="code.status.level">{{ t(`code.level.${record.level}`) }}</span>
       <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-      <span class="font-mono" data-testid="code.status.duration">{{
+      <span class="shrink-0 font-mono" data-testid="code.status.duration">{{
         formatDuration(record.finished.durationMs)
       }}</span>
       <template v-if="record.finished.php">
         <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span data-testid="code.status.php">{{
+        <span class="shrink-0" data-testid="code.status.php">{{
           t('code.status.php', { version: record.finished.php.version })
         }}</span>
       </template>
       <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-      <span class="min-w-0 truncate" data-testid="code.status.target">{{ targetLabel }}</span>
+      <span class="min-w-8 truncate" data-testid="code.status.target">{{ targetLabel }}</span>
       <template v-if="summary">
         <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>
-        <span class="min-w-0 truncate" data-testid="code.status.lens">{{ summary }}</span>
+        <span class="min-w-0 shrink-[4] truncate" data-testid="code.status.lens">{{ summary }}</span>
       </template>
       <template v-if="ending">
         <span :class="separator" aria-hidden="true">{{ t('code.status.separator') }}</span>

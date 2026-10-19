@@ -7,6 +7,7 @@ import { formatMs } from '../composables/format';
 import type { LensGroup } from '../lens';
 import type { TargetChoice } from '../stores/targets';
 import OriginChip from './OriginChip.vue';
+import TimeBar from './TimeBar.vue';
 
 // An N+1 group of the Queries tab (query-lens design §3.1 "List"): one collapsed row, `N+1 · posts · ×10 · 31 ms ·
 // line 3`, that expands to its members (the view renders them under it).
@@ -17,7 +18,6 @@ const { t } = useI18n();
 const id = computed(() => `code.queries.group.${props.group.id}`);
 /** A `code://` origin's chip already names the scratchpad line. */
 const inScratchpad = computed(() => props.group.origin?.file.startsWith('code://') === true);
-const bar = computed(() => (props.maxMs > 0 ? Math.min(100, (props.group.totalMs / props.maxMs) * 100) : 0));
 </script>
 
 <template>
@@ -49,9 +49,7 @@ const bar = computed(() => (props.maxMs > 0 ? Math.min(100, (props.group.totalMs
         })
       }}</span>
     </button>
-    <span class="bg-surface-2 relative h-1.5 w-16 shrink-0 overflow-hidden rounded-full" aria-hidden="true">
-      <span class="bg-danger absolute inset-y-0 left-0 rounded-full" :style="{ width: `${bar}%` }" />
-    </span>
+    <TimeBar :ms="group.totalMs" :max-ms="maxMs" tone="group" />
     <span
       v-if="group.scratchpadLine !== null && !inScratchpad"
       class="text-text-3 shrink-0 tabular-nums"

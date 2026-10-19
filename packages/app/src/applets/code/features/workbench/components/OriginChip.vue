@@ -5,13 +5,14 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
+import { editorArgs } from '../composables/origins';
 import { useTabActions } from '../composables/tab-actions';
 import type { QueryEvent } from '../stores/runs';
 import type { TargetChoice } from '../stores/targets';
 
 // Where a query came from (query-lens design §3.1 "Origin chip"): `code://<scratchpad>:3` moves the editor to that
-// line; any other file opens through shell.openInEditor when that command is there (a relative origin joined to the
-// run's Project folder), else `path:line` is copied. An origin is never opened any other way.
+// line; any other file opens through shell.openInEditor when that command is there (a relative origin inside the run's
+// Project or folder), else `path:line` is copied. An origin is never opened any other way.
 const OPEN_IN_EDITOR = 'shell.openInEditor';
 const props = defineProps<{
   origin: NonNullable<QueryEvent['origin']>;
@@ -28,35 +29,16 @@ const label = computed(() =>
     ? t('code.origin.line', { line: props.origin.line })
     : t('code.origin.file', { file: props.origin.file, line: props.origin.line }),
 );
-const absolute = (path: string): boolean => /^(?:[A-Za-z]:)?[\\/]/.test(path);
-
-/** The run's folder: its environment's Project folder, or the picked folder; null for a run in no folder. */
-async function runRoot(): Promise<{ root: string; projectId?: string } | null> {
-  const target = props.target;
-  if (target.kind === 'folder') return { root: target.path };
-  if (target.kind !== 'environment') return null;
-  const project = await shell.core.projects.get({ projectId: target.projectId }).catch(() => null);
-  return project ? { root: project.rootPath, projectId: project.id } : null;
-}
-
 async function follow(): Promise<void> {
   const { file, line } = props.origin;
   if (scratchpad.value) {
     actions?.revealLine(line);
     return;
   }
-  if (shell.commands.exists(OPEN_IN_EDITOR)) {
-    const place = await runRoot();
-    const path = absolute(file) || !place ? file : `${place.root.replace(/[\\/]+$/, '')}/${file}`;
-    if (absolute(path)) {
-      await shell.commands
-        .execute(OPEN_IN_EDITOR, {
-          ...(place?.projectId === undefined ? {} : { projectId: place.projectId }),
-          payload: { path, line },
-        })
-        .catch(() => undefined);
-      return;
-    }
+  const args = shell.commands.exists(OPEN_IN_EDITOR) ? editorArgs(props.origin, props.target) : null;
+  if (args) {
+    await shell.commands.execute(OPEN_IN_EDITOR, args).catch(() => undefined);
+    return;
   }
   await shell.platform.clipboard.writeText(`${file}:${line}`);
   shell.toasts.show({ kind: 'success', title: t('code.origin.copied', { place: `${file}:${line}` }) });

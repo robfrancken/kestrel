@@ -39,7 +39,7 @@ const hints = computed(() =>
       class="shrink-0"
       :data-testid="`code.hint.${hint.code}.dryRun`"
       @click="actions.dryRun()"
-      >{{ t('code.refusal.dryRun') }}</CommonButton
+      >{{ t('code.level.dryRun') }}</CommonButton
     >
   </div>
 </template>
