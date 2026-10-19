@@ -54,6 +54,7 @@ async function setup(key: 'tab:t1' | 'meta' = 'tab:t1') {
     database: 'postgres',
     driver: first,
     connect,
+    createDialect: (server) => fake.descriptor.createDialect(server),
     events,
   });
   const entries = () => events.of('console.entry').map((e) => e.payload as ConsoleEntry);
@@ -306,6 +307,7 @@ describe('managed session: read-only follows the connection', () => {
       database: 'postgres',
       driver: await connect(),
       connect,
+      createDialect: (server) => fake.descriptor.createDialect(server),
       events,
       readOnly: () => mode.on,
       readOnlyStatements: statements,

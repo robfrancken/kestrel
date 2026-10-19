@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type { ConfirmationRequired, ObjectRef, StatementSummary, StructureOperation } from '@suite/contracts';
 
 import { statementsDigest } from '../edits/preview';
+import type { RuntimeSession } from '../managed-session';
 import { summaries } from '../table/statements';
 import type { StructureDeps } from './index';
 
@@ -23,6 +24,22 @@ export function refOf(op: StructureOperation): ObjectRef | null {
     : null;
 }
 
+/** The database an operation runs in: the one asked for, else the one it names; null for the default one. */
+export const targetDatabase = (database: string | null, op: StructureOperation): string | null =>
+  database ?? refOf(op)?.database ?? (op.kind === 'createTable' ? op.table.database : null) ?? null;
+
+/** The `browse` session an operation's statements run on, in its target database. */
+export function structureSession(
+  deps: StructureDeps,
+  connectionId: string,
+  database: string | null,
+  op: StructureOperation,
+): Promise<RuntimeSession> {
+  return deps.connections.session(connectionId, 'browse', {
+    database: targetDatabase(database, op) ?? deps.connections.ready(connectionId).defaultDatabase(),
+  });
+}
+
 export const previewKey = (connectionId: string, database: string | null, op: StructureOperation): string =>
   createHash('sha256')
     .update(JSON.stringify([connectionId, database, op]))
@@ -40,7 +57,8 @@ export async function generate(
   op: StructureOperation,
 ): Promise<GeneratedStructure> {
   const { connections, schema } = deps;
-  const dialect = connections.dialect(connectionId);
+  // Written for the session they run on, as it reads literals (ROB-96).
+  const dialect = (await structureSession(deps, connectionId, database, op)).dialect();
   const current =
     op.kind === 'alterTable'
       ? // The table in the database the statements will run in.

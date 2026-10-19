@@ -43,6 +43,25 @@ describe.each(SERVERS)('connect: $label', (server) => {
     expect(session.server.sqlMode).toBe(await scalar(session, 'SELECT @@SESSION.sql_mode'));
   });
 
+  it('reads sql_mode again after a statement changes it, a prepared one included (ROB-96)', async () => {
+    const session = await connect(server);
+    const run = (sql: string) =>
+      session.execute(sql, {
+        signal: new AbortController().signal,
+        batchSize: 10,
+        onColumns: () => undefined,
+        onRows: () => Promise.resolve(),
+      });
+    const before = session.server;
+    await run("SET SESSION sql_mode = 'STRICT_ALL_TABLES,NO_BACKSLASH_ESCAPES'");
+    expect(session.server.sqlMode).toBe(await scalar(session, 'SELECT @@SESSION.sql_mode'));
+    expect(session.server.sqlMode).toMatch(/\bNO_BACKSLASH_ESCAPES\b/);
+    expect({ ...session.server, sqlMode: before.sqlMode }).toEqual(before);
+    await run("PREPARE reset_mode FROM 'SET SESSION sql_mode = ''STRICT_ALL_TABLES'''");
+    await run('EXECUTE reset_mode');
+    expect(session.server.sqlMode).toBe('STRICT_ALL_TABLES');
+  });
+
   it("uses the connection's thread id as backendId", async () => {
     const session = await connect(server);
     expect(session.backendId).toBe(String(await scalar(session, 'SELECT CONNECTION_ID()')));

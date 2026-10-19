@@ -17,9 +17,9 @@ export type SqlParams = ParsedParamsOf<typeof CORE_METHODS, 'table.sql'>;
 /** Rows returned with the page; the rest come from results.rows (spec 02 §5.12). */
 const FIRST_WINDOW = 5000;
 
-/** The page's SELECT, exactly as table.page runs it. */
-export function pageSql(deps: TableDeps, params: SqlParams & { columns?: string[] }): string {
-  return deps.connections.dialect(params.ref.connectionId).select({
+/** The page's SELECT, exactly as table.page runs it: written for the `browse` session it runs on (ROB-96). */
+export async function pageSql(deps: TableDeps, params: SqlParams & { columns?: string[] }): Promise<string> {
+  return (await browseSession(deps.connections, params.ref)).dialect().select({
     ref: params.ref,
     columns: params.columns && params.columns.length > 0 ? params.columns : null,
     filters: params.filters,
@@ -41,7 +41,7 @@ export async function page(
 ): Promise<{ result: ResultInfo; sql: string; rows: CellValue[][] }> {
   const { connections, results, safety, schema } = deps;
   const { ref } = params;
-  const sql = pageSql(deps, params);
+  const sql = await pageSql(deps, params);
   const dialect = connections.dialect(ref.connectionId);
   await checkAppReads(safety, ref.connectionId, 'browse', summaries([sql], dialect.sqlToolsDialect));
   const session = await browseSession(connections, ref);

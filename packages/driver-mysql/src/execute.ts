@@ -11,6 +11,20 @@ import { toCellValue } from './values';
 // awaited `onRows` returns, so a slow consumer holds the rows in the server's socket buffer, not in memory here.
 // Warnings are read with SHOW WARNINGS when the statement reports any, and passed to onNotice.
 
+/**
+ * Whether a statement may change the session's sql_mode, after which the session reads its server facts again
+ * (ROB-96): it names sql_mode, or runs a prepared or dynamic statement (EXECUTE). A routine gets the caller's sql_mode
+ * back when it returns. A match inside a string or a comment only costs one more read.
+ */
+export const maySetSqlMode = (sql: string): boolean => /\b(sql_mode|execute)\b/i.test(sql);
+
+/** Reads the server facts again; when that fails, sql_mode is unknown and read as the escaping mode, the safe one. */
+async function readServerAgain(session: MysqlSession): Promise<void> {
+  await session.readServer().catch(() => {
+    session.server = { ...session.server, sqlMode: '' };
+  });
+}
+
 export function executeStatement(
   session: MysqlSession,
   sql: string,
@@ -98,6 +112,7 @@ export function executeStatement(
             if (typeof message === 'string') opts.onNotice(message);
           }
         }
+        if (maySetSqlMode(sql)) await readServerAgain(session);
         const insertId = header ? Number(header.insertId) : 0;
         return {
           returnedRows,

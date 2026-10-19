@@ -7,7 +7,7 @@ import { count, type CountParams } from './count';
 import { keyColumns } from './key';
 import { page, pageSql, type PageParams, type SqlParams } from './page';
 
-// table.* (spec 01 §4.4, 02 §5.12): browsing on the `browse` session, with the connection's Dialect.
+// table.* (spec 01 §4.4, 02 §5.12): browsing on the `browse` session, with that session's Dialect.
 
 export interface TableDeps {
   connections: RuntimeConnectionManager;
@@ -30,7 +30,7 @@ export interface TableService {
 export function createTableService(deps: TableDeps): TableService {
   return {
     page: (params, origin, signal) => page(deps, params, origin, signal),
-    sql: (params) => Promise.resolve().then(() => pageSql(deps, params)),
+    sql: (params) => pageSql(deps, params),
     count: (params, signal) => count(deps, params, signal),
     async key(ref) {
       if (ref.kind !== 'table' && ref.kind !== 'partition') return { keyColumns: null, reason: 'noKey' };
