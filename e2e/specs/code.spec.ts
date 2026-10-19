@@ -12,7 +12,7 @@ import { sqliteConnection, sshKeyFile } from '../seed/connections';
 import { openConnection, runSql } from '../seed/fixtures';
 import { answerHostKeys, fingerprintSha256 } from '../seed/host-keys';
 import { testEnv } from '../seed/test-env';
-import { stubFileDialogs } from './helpers';
+import { stubFileDialogs, userFolder } from './helpers';
 
 // Run-code design §7 "e2e" (C4): a Project whose environments run on the test environment's php-app container over
 // SSH (a local php may be a containerised wrapper that can't run the runner's scripts, so the e2e doesn't use one).
@@ -386,7 +386,7 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await expect(page.getByTestId('code.diff.result.root')).toHaveAttribute('data-kind', 'changed');
   await expect(page.getByTestId('code.diff.result.root')).toContainText(/3\s*→.*2/);
   await page.getByTestId('code.diff.close').click();
-  const file = path.join(dataDir, 'run.md');
+  const file = path.join(userFolder(), 'run.md');
   await stubFileDialogs(app, { save: file });
   await code.historyAction(newest, 'saveMarkdown');
   await expect.poll(() => existsSync(file)).toBe(true);
