@@ -12,6 +12,9 @@ export const SecretStorageStatusSchema = z.object({
   weak: z.boolean(),
 });
 
+/** A native confirmation's answer: `true` only when the user chose Run. */
+const ConfirmedSchema = z.object({ confirmed: z.boolean() });
+
 export const MAIN_METHODS = {
   'main.secrets.encrypt': method(
     z.object({ plaintext: z.string() }),
@@ -39,7 +42,20 @@ export const MAIN_METHODS = {
       env: z.record(z.string(), z.string()), // the user's variables
       cwd: z.string(),
     }),
-    z.object({ confirmed: z.boolean() }),
+    ConfirmedSchema,
+    '10.5',
+  ),
+  // ROB-121: the same approval for a configured program (a transfer tool, the PHP binary, the editor command) before
+  // its first run. Programs the core finds itself (PATH, the usual install folders) never ask.
+  'main.confirmProgram': method(
+    z.object({
+      windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
+      use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor']), // main words the dialog from it
+      name: z.string().max(100), // the tool's name ('pg_dump'); '' for php and editor
+      program: z.string(), // the resolved absolute path
+      args: z.array(z.string()).max(40), // the editor: [its command template]; [] otherwise
+    }),
+    ConfirmedSchema,
     '10.5',
   ),
 } as const;
