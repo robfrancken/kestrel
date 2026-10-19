@@ -1,8 +1,13 @@
+import path from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
+  cleanFileName,
+  dialogDefaultPath,
   dialogGrants,
   isAllowedExternalUrl,
+  lastGrantedFolder,
   openDialogOptions,
   openResult,
   saveResult,
@@ -126,5 +131,57 @@ describe('which dialog results the core may read or write (ROB-99)', () => {
 
   it('grants nothing when the dialog was cancelled', () => {
     expect(dialogGrants({ grant: true, filters: [{ extensions: ['sql'] }] }, 'open', [])).toEqual([]);
+  });
+});
+
+describe('where a granting dialog opens (review of #102)', () => {
+  const exports = path.resolve('/Users/me/exports');
+
+  it('keeps a clean file name from defaultPath, in the last granted folder or the system default', () => {
+    for (const aimed of [
+      path.resolve('/Users/me/Library/LaunchAgents/orders.csv'),
+      '../../Library/LaunchAgents/orders.csv',
+      'C:\\Users\\me\\AppData\\orders.csv',
+      'orders.csv',
+    ]) {
+      expect(dialogDefaultPath({ defaultPath: aimed, grant: true }, 'save', null), aimed).toBe('orders.csv');
+      expect(dialogDefaultPath({ defaultPath: aimed, grant: true }, 'save', exports), aimed).toBe(
+        path.join(exports, 'orders.csv'),
+      );
+    }
+    expect(dialogDefaultPath({ grant: true }, 'save', exports)).toBe(exports);
+    expect(dialogDefaultPath({ grant: true }, 'save', null)).toBeUndefined();
+  });
+
+  it('never preselects a file the renderer names in an open dialog, or opens in its folder', () => {
+    const key = path.resolve('/Users/me/.ssh/id_ed25519');
+    expect(dialogDefaultPath({ defaultPath: key, grant: true }, 'open', null)).toBeUndefined();
+    expect(dialogDefaultPath({ defaultPath: key, grant: true }, 'open', exports)).toBe(exports);
+    expect(dialogDefaultPath({ grant: true }, 'directory', exports)).toBe(exports);
+  });
+
+  it("leaves a dialog that grants nothing where it asks (the SQL file dialogs open in the tab file's folder)", () => {
+    const queries = path.resolve('/Users/me/queries');
+    expect(dialogDefaultPath({ defaultPath: queries }, 'open', exports)).toBe(queries);
+    expect(dialogDefaultPath({ defaultPath: 'q.sql' }, 'save', exports)).toBe('q.sql');
+    expect(dialogDefaultPath({}, 'save', exports)).toBeUndefined();
+  });
+
+  it('cleans a file name: no folder, no leading dots, nothing Windows refuses', () => {
+    expect(cleanFileName('.bashrc')).toBe('bashrc');
+    expect(cleanFileName('../..')).toBeNull();
+    expect(cleanFileName('a<b>:c"|?*\u0001.csv')).toBe('a_b__c_____.csv');
+    expect(cleanFileName('report. ')).toBe('report');
+    expect(cleanFileName(undefined)).toBeNull();
+    expect(cleanFileName('x'.repeat(300))).toHaveLength(255);
+  });
+
+  it('remembers the folder of what a granting dialog returned, and nothing else', () => {
+    const file = path.join(exports, 'orders.csv');
+    expect(lastGrantedFolder({ grant: true }, 'save', [file], null)).toBe(exports);
+    expect(lastGrantedFolder({ grant: true }, 'open', [file], null)).toBe(exports);
+    expect(lastGrantedFolder({ grant: true }, 'directory', [exports], null)).toBe(exports);
+    expect(lastGrantedFolder({ grant: true }, 'save', [], exports)).toBe(exports);
+    expect(lastGrantedFolder({}, 'save', [path.resolve('/tmp/x.sql')], exports)).toBe(exports);
   });
 });

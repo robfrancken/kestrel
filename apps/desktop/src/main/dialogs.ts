@@ -2,41 +2,75 @@ import { dialog, shell } from 'electron';
 
 import { IPC } from '../shared/handshake';
 import * as check from '../shared/validate';
-import { dialogGrants, openDialogOptions, openResult, saveResult } from './dialog-options';
+import {
+  dialogDefaultPath,
+  dialogGrants,
+  lastGrantedFolder,
+  openDialogOptions,
+  openResult,
+  saveResult,
+} from './dialog-options';
 import type { FileGrants } from './file-grants';
 import { onInvoke, onMessage, type IpcDeps } from './ipc';
 import { openExternalUrl } from './open-external';
 
 // Dialogs and the shell (WP 1.8 item 7): native open, save and directory dialogs attached to the asking window,
 // external links limited to https: and mailto:, and reveal in folder. What the user picks is granted to the core
-// before the page gets the paths (dialog-options.ts `dialogGrants`, file-grants.ts; ROB-89, ROB-99).
+// before the page gets the paths (dialog-options.ts `dialogGrants`, file-grants.ts; ROB-89, ROB-99), and a dialog that
+// grants opens where main decides, never in a folder the page names (`dialogDefaultPath`, review of #102).
 
 export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGrants, 'grant'>): void {
-  const granted = (grants: ReturnType<typeof dialogGrants>): Promise<unknown> =>
-    Promise.all(grants.map(({ access, paths }) => deps.grant(access, paths)));
+  // The folder the last granting dialog returned, where the next one opens (dialog-options.ts `dialogDefaultPath`).
+  let lastFolder: string | null = null;
+  /** The request with the folder or file the dialog opens on, as main decides for a granting dialog. */
+  const placed = <T extends { defaultPath?: string; grant?: boolean }>(
+    request: T,
+    kind: 'open' | 'save' | 'directory',
+  ): T => {
+    const defaultPath = dialogDefaultPath(request, kind, lastFolder);
+    const copy = { ...request };
+    delete copy.defaultPath;
+    return defaultPath === undefined ? copy : { ...copy, defaultPath };
+  };
+  /** Grants what the user picked, then remembers its folder for the next granting dialog. */
+  const granted = async (
+    request: { filters?: readonly { extensions: readonly string[] }[]; grant?: boolean },
+    kind: 'open' | 'save' | 'directory',
+    paths: readonly string[],
+  ): Promise<void> => {
+    await Promise.all(
+      dialogGrants(request, kind, paths).map(({ access, paths: some }) => deps.grant(access, some)),
+    );
+    lastFolder = lastGrantedFolder(request, kind, paths, lastFolder);
+  };
   onInvoke(deps, IPC.openFile, async ({ window }, options) => {
     const request = check.openFileOptions(options);
-    const paths = openResult(await dialog.showOpenDialog(window, openDialogOptions(request, 'file')));
-    await granted(dialogGrants(request, 'open', paths ?? []));
+    const paths = openResult(
+      await dialog.showOpenDialog(window, openDialogOptions(placed(request, 'open'), 'file')),
+    );
+    await granted(request, 'open', paths ?? []);
     return paths;
   });
   onInvoke(deps, IPC.openDirectory, async ({ window }, options) => {
     const request = check.openDirectoryOptions(options);
     const path =
-      openResult(await dialog.showOpenDialog(window, openDialogOptions(request, 'directory')))?.[0] ?? null;
-    await granted(dialogGrants(request, 'directory', path === null ? [] : [path]));
+      openResult(
+        await dialog.showOpenDialog(window, openDialogOptions(placed(request, 'directory'), 'directory')),
+      )?.[0] ?? null;
+    await granted(request, 'directory', path === null ? [] : [path]);
     return path;
   });
   onInvoke(deps, IPC.saveFile, async ({ window }, options) => {
     const request = check.saveFileOptions(options);
+    const { title, defaultPath, filters } = placed(request, 'save');
     const path = saveResult(
       await dialog.showSaveDialog(window, {
-        ...(request.title === undefined ? {} : { title: request.title }),
-        ...(request.defaultPath === undefined ? {} : { defaultPath: request.defaultPath }),
-        ...(request.filters === undefined ? {} : { filters: request.filters }),
+        ...(title === undefined ? {} : { title }),
+        ...(defaultPath === undefined ? {} : { defaultPath }),
+        ...(filters === undefined ? {} : { filters }),
       }),
     );
-    await granted(dialogGrants(request, 'save', path === null ? [] : [path]));
+    await granted(request, 'save', path === null ? [] : [path]);
     return path;
   });
   onInvoke(deps, IPC.openExternal, (_sender, value) => openExternalUrl(check.url(value)));
