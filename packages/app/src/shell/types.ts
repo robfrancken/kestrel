@@ -85,6 +85,11 @@ export interface CommandDefinition<A> {
   /** i18n key. */
   title: string;
   category?: string;
+  /**
+   * i18n key of the other words people search the palette for this command by, comma-separated ("dump, pg_dump" for
+   * Back up…). They match from the start of a word, and rank below every title match.
+   */
+  keywords?: string;
   icon?: Component;
   keybinding?: KeybindingSpec;
   /**

@@ -11,7 +11,8 @@ export interface ConnectionTarget {
   database: string | null;
 }
 
-export function connectionTarget(connectionId: string): ConnectionTarget {
+/** `database`, when given, is the one to work on; else the connection's current database. */
+export function connectionTarget(connectionId: string, database?: string | null): ConnectionTarget {
   const store = useConnectionsStore();
   const config = store.byId(connectionId);
   const info = store.infos[connectionId];
@@ -19,6 +20,6 @@ export function connectionTarget(connectionId: string): ConnectionTarget {
     connectionId,
     name: config?.name ?? connectionId,
     engine: info?.engine ?? config?.engine ?? null,
-    database: info?.currentDatabase ?? config?.database ?? null,
+    database: database ?? info?.currentDatabase ?? config?.database ?? null,
   };
 }

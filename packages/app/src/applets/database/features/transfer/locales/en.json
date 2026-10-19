@@ -8,6 +8,11 @@
       "backup": "Back up…",
       "restore": "Restore…"
     },
+    "keywords": {
+      "backup": "dump, backup, back up, pg_dump, mysqldump, mariadb-dump, export database, save database",
+      "restore": "restore, load dump, import dump, restore dump, pg_restore, import database, load backup"
+    },
+    "openFirst": "Open a connection first, or right-click one in the connection list and choose {action}",
     "menu": {
       "exportSeveral": "Export selected tables…"
     },

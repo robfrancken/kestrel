@@ -20,12 +20,23 @@ export interface SqlFileVersion {
 export const SQL_FILE_MAX_BYTES = 5 * 1024 * 1024;
 /** Paths per sqlFiles.stat call. */
 export const SQL_FILE_STAT_MAX = 100;
+/** Paths sqlFiles.forget keeps: the file tabs of one window. */
+export const SQL_FILE_FORGET_KEEP_MAX = 1000;
 
 /**
  * `data.reason` of INVALID_INPUT: not a regular file, over SQL_FILE_MAX_BYTES, binary content, an encoding other than
- * UTF-8 or UTF-16, or a path inside {brand}'s data, temp or logs folder (after resolving symlinks).
+ * UTF-8 or UTF-16, a path inside {brand}'s data, temp or logs folder (after resolving symlinks), or a file the user
+ * didn't choose (`notChosen`: never picked in the open or save dialog or opened by the OS, not opened for 90 days, or
+ * forgotten by sqlFiles.forget).
  */
-export const SQL_FILE_INVALID_REASONS = ['notAFile', 'tooLarge', 'binary', 'encoding', 'appData'] as const;
+export const SQL_FILE_INVALID_REASONS = [
+  'notAFile',
+  'tooLarge',
+  'binary',
+  'encoding',
+  'appData',
+  'notChosen',
+] as const;
 export type SqlFileInvalidReason = (typeof SQL_FILE_INVALID_REASONS)[number];
 
 /** `data` of INVALID_INPUT from sqlFiles.read and sqlFiles.write. */

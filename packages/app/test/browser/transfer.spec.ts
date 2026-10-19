@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 
 import { expect, type Page, type TestInfo } from '@playwright/test';
 
-import { leaveHome, type MockApp, runFromPalette, test } from './_harness';
+import { leaveHome, type MockApp, openApp, openPalette, runFromPalette, test } from './_harness';
 
 // WP 2.5 item 6 (acceptance criterion 10): export, CSV import, SQL file, backup and restore on the mock core, with
 // a keyboard-only walkthrough (focus and keys; nothing is clicked) and light and dark screenshots in test-results/.
@@ -11,6 +11,7 @@ import { leaveHome, type MockApp, runFromPalette, test } from './_harness';
 // entry script is swapped for one that hands the test the shell, and export starts from its command.
 
 const PROD_EU = '0191f0a0-0000-7000-8000-000000000001';
+const STAGING_SHOP = '0191f0a0-0000-7000-8000-000000000002';
 const styles = fileURLToPath(new URL('../../../ui-kit/src/styles.css', import.meta.url));
 
 test.describe.configure({ timeout: 180_000 });
@@ -272,5 +273,43 @@ test("the import review's Import button takes a mouse click", async ({ page }) =
   await page.getByTestId('edits.review.commit').click({ timeout: 5_000 });
   await confirmSafety(page, /prod-eu/);
   await expect(page.getByTestId('transfer.import.dialog')).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+// Back up… and Restore… where people look for them: a connection list row (which opens the connection first), the
+// explorer's database node, and the palette by the words people use ("dump").
+test('Back up… from the connection list, the explorer and the palette', async ({ page }) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+
+  // The start page's connection list: staging-shop isn't open; Back up… opens it, then the dialog.
+  await page.getByTestId(`connections.tree.row.${STAGING_SHOP}`).click({ button: 'right' });
+  await page.getByTestId('connections.tree.menuItem.transfer.backup').click();
+  await expect(page.getByTestId('transfer.backup.dialog')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('transfer.backup.target')).toHaveText('On staging-shop, database shop');
+  await press(page, 'transfer.backup.cancel');
+  await expect(page.getByTestId('transfer.backup.dialog')).toBeHidden();
+
+  // The explorer: right-click a database node, Back up… backs up that database. Collapse the open shop database
+  // first, which puts shop_archive on screen.
+  await page.getByTestId('explorer.tree').focus();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('ArrowLeft');
+  await page.getByTestId('explorer.node.database.shop_archive').click({ button: 'right' });
+  await expect(page.getByTestId('explorer.menu.item.transfer.restore')).toBeVisible();
+  await page.getByTestId('explorer.menu.item.transfer.backup').click();
+  await expect(page.getByTestId('transfer.backup.dialog')).toBeVisible();
+  await expect(page.getByTestId('transfer.backup.target')).toHaveText(
+    'On staging-shop, database shop_archive',
+  );
+  await press(page, 'transfer.backup.cancel');
+  await expect(page.getByTestId('transfer.backup.dialog')).toBeHidden();
+
+  // ⌘K "dump" lists Back up…, and Enter on it opens the dialog.
+  await openPalette(page);
+  await page.getByTestId('shell.palette.input').fill('dump');
+  await expect(page.getByTestId('shell.palette.item.transfer.backup')).toBeVisible();
+  await page.getByTestId('shell.palette.item.transfer.backup').click();
+  await expect(page.getByTestId('transfer.backup.dialog')).toBeVisible();
   expect(errors).toEqual([]);
 });

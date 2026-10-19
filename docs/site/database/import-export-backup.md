@@ -60,7 +60,7 @@ When safe mode asks you to confirm, nothing runs until you do: the confirmation 
 
 ## Back up and restore
 
-Choose **File → Back up…** or **File → Restore…**.
+Choose **File → Back up…** or **File → Restore…**, or right-click a database in the explorer (a schema on PostgreSQL) or a connection on the start page, which opens it first. In the command palette, "dump" finds **Back up…** and "load dump" finds **Restore…**.
 
 **PostgreSQL** uses `pg_dump`, `pg_restore` and `psql`. **MySQL and MariaDB** use `mysqldump` and `mysql`, or `mariadb-dump` and `mariadb`. These tools need to be installed on your computer:
 
