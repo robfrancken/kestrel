@@ -53,6 +53,28 @@ export function createCodeRunsRepo({ db, open }: RepoContext): AppStore['codeRun
      VALUES (@id, @scratchpadId, @projectId, @fileName, @summary, @code, @snapshot, @snapshotBytes)`,
   );
   const get = db.prepare<[string], Row>('SELECT * FROM code_runs WHERE id = ?');
+
+  /**
+   * Runs a write to code_runs with secure_delete on: SQLite zeroes what it frees, overflow pages included, also when an
+   * insert splits a page and moves rows, which would otherwise leave copies of them behind.
+   */
+  const secure = <T>(write: () => T): T => {
+    db.pragma('secure_delete = ON');
+    try {
+      return write();
+    } finally {
+      // The store's default.
+      db.pragma('secure_delete = OFF');
+    }
+  };
+  /**
+   * A delete the user asked for (§6.6 "Deletes are real"): zeroed, then checkpointed, which writes the zeroed pages
+   * into the file and empties the WAL that still held the old ones.
+   */
+  const erase = (write: () => void): void => {
+    secure(write);
+    db.pragma('wal_checkpoint(TRUNCATE)');
+  };
   const remove = db.prepare<[string]>('DELETE FROM code_runs WHERE id = ?');
   const pruneTotal = db.prepare<[number]>(
     `DELETE FROM code_runs WHERE seq IN (
@@ -63,16 +85,18 @@ export function createCodeRunsRepo({ db, open }: RepoContext): AppStore['codeRun
   return {
     insert({ runId, scratchpad, summary, code, snapshot }) {
       open();
-      insert.run({
-        id: runId,
-        scratchpadId: scratchpad.source === 'personal' ? scratchpad.scratchpadId : null,
-        projectId: scratchpad.source === 'shared' ? scratchpad.projectId : null,
-        fileName: scratchpad.source === 'shared' ? scratchpad.fileName : null,
-        summary: toJson(summary),
-        code,
-        snapshot,
-        snapshotBytes: snapshot.byteLength,
-      });
+      secure(() =>
+        insert.run({
+          id: runId,
+          scratchpadId: scratchpad.source === 'personal' ? scratchpad.scratchpadId : null,
+          projectId: scratchpad.source === 'shared' ? scratchpad.projectId : null,
+          fileName: scratchpad.source === 'shared' ? scratchpad.fileName : null,
+          summary: toJson(summary),
+          code,
+          snapshot,
+          snapshotBytes: snapshot.byteLength,
+        }),
+      );
     },
     list(ref, { beforeSeq, limit }) {
       open();
@@ -93,28 +117,31 @@ export function createCodeRunsRepo({ db, open }: RepoContext): AppStore['codeRun
     },
     remove(runId) {
       open();
-      remove.run(runId);
+      erase(() => remove.run(runId));
     },
     clear(ref) {
       open();
       const { where, params } = scope(ref);
-      statement(`DELETE FROM code_runs WHERE ${where}`).run(...params);
+      erase(() => statement(`DELETE FROM code_runs WHERE ${where}`).run(...params));
     },
     pruneScratchpads(keep, ref) {
       open();
       const { where, params } = ref ? scope(ref) : ALL;
-      return statement(
-        `DELETE FROM code_runs WHERE seq IN (
+      return secure(
+        () =>
+          statement(
+            `DELETE FROM code_runs WHERE seq IN (
            SELECT seq FROM (
              SELECT seq, ROW_NUMBER() OVER (
                PARTITION BY scratchpad_id, project_id, shared_file_name ORDER BY seq DESC) AS n
              FROM code_runs WHERE ${where})
            WHERE n > ?)`,
-      ).run(...params, keep).changes;
+          ).run(...params, keep).changes,
+      );
     },
     pruneTotal(maxBytes) {
       open();
-      return pruneTotal.run(maxBytes).changes;
+      return secure(() => pruneTotal.run(maxBytes).changes);
     },
   };
 }

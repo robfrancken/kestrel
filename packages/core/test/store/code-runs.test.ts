@@ -1,3 +1,6 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { CodeRunSummary, CodeScratchpadRef } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -182,5 +185,43 @@ describe.each(STORES)('%s store: code runs', (_name, make) => {
     const stored = f.store.codeRuns.get('a');
     expect(stored?.summary.durationMs).toBe(12);
     expect(stored?.snapshot.equals(row('a', personal).snapshot)).toBe(true);
+  });
+});
+
+describe('sqlite store: deleted code runs on disk', () => {
+  const f = useStore((STORES[1] as (typeof STORES)[number])[1]);
+
+  /** The database file and its WAL, as bytes. */
+  const onDisk = (): Buffer =>
+    Buffer.concat(
+      ['suite.db', 'suite.db-wal']
+        .map((name) => path.join(f.dir, name))
+        .filter((file) => existsSync(file))
+        .map((file) => readFileSync(file)),
+    );
+
+  it('overwrites removed and cleared runs in the file and the WAL, leaving the others', () => {
+    const { personal, shared } = refs(f);
+    // Larger than a page, so the snapshot also fills overflow pages.
+    const secret = (runId: string): CodeRunRow => ({
+      ...row(runId, runId === 'run_b' || runId === 'run_d' ? shared : personal),
+      code: `secret code of ${runId}`,
+      snapshot: Buffer.from(`secret output of ${runId};`.repeat(400)),
+    });
+    // Enough rows that inserting them splits pages and moves rows.
+    const runIds = ['run_a', 'run_b', 'run_c', 'run_d', 'run_e', 'run_f', 'run_g', 'run_h'];
+    for (const runId of runIds) f.store.codeRuns.insert(secret(runId));
+    f.store.codeRuns.remove('run_a');
+    f.store.codeRuns.clear(shared);
+
+    const bytes = onDisk();
+    for (const gone of ['run_a', 'run_b', 'run_d']) {
+      expect(bytes.includes(`secret code of ${gone}`), gone).toBe(false);
+      expect(bytes.includes(`secret output of ${gone}`), gone).toBe(false);
+    }
+    for (const kept of ['run_c', 'run_e', 'run_f', 'run_g', 'run_h']) {
+      expect(bytes.includes(`secret output of ${kept}`), kept).toBe(true);
+      expect(f.store.codeRuns.get(kept)?.snapshot, kept).toEqual(secret(kept).snapshot);
+    }
   });
 });
