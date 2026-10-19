@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import { X } from '@lucide/vue';
+import { CommonButton } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { atErrorText, showPlan } from '../composables/handoff';
+import type { QueryTab } from '../composables/tab-controller';
+
+// The banner of a tab a hand-off opened (database.openSqlWithPlan, database.openSqlAtError): what it's for, that nothing
+// has run, how many values weren't filled in, and for a plan the Show plan button, which is the only thing that runs
+// anything. Closed by its × or by Show plan; never saved.
+const props = defineProps<{ tab: QueryTab }>();
+const { t } = useI18n();
+const note = computed(() => props.tab.handoff.value);
+const message = computed(() =>
+  note.value?.mode === 'plan' ? 'query.handoff.plan' : atErrorText(note.value?.marked === true),
+);
+
+function close(): void {
+  props.tab.handoff.value = null;
+}
+</script>
+
+<template>
+  <div
+    v-if="note"
+    class="bg-surface-2 border-line flex flex-wrap items-center gap-2 border-b px-3 py-1.5 text-sm"
+    role="status"
+    data-testid="query.handoff.banner"
+  >
+    <span class="text-text min-w-0 flex-1">
+      {{ t(message) }} {{ t('query.handoff.notRun') }}
+      <span v-if="note.unfilled > 0" class="text-text-2 block text-xs" data-testid="query.handoff.unfilled">{{
+        t('query.handoff.unfilled', { n: note.unfilled }, note.unfilled)
+      }}</span>
+    </span>
+    <CommonButton
+      v-if="note.mode === 'plan'"
+      size="sm"
+      data-testid="query.handoff.showPlan"
+      @click="void showPlan(tab).catch(() => undefined)"
+    >
+      {{ t('query.handoff.showPlan') }}
+    </CommonButton>
+    <CommonButton
+      size="icon-sm"
+      variant="ghost"
+      :aria-label="t('query.handoff.close')"
+      :title="t('query.handoff.close')"
+      data-testid="query.handoff.close"
+      @click="close"
+    >
+      <X class="size-4" aria-hidden="true" />
+    </CommonButton>
+  </div>
+</template>
