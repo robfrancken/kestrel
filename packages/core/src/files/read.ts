@@ -2,11 +2,11 @@ import { constants, type Stats } from 'node:fs';
 import { open } from 'node:fs/promises';
 import path from 'node:path';
 
-import { SQL_FILE_MAX_BYTES, suiteError, SuiteErrorException, type SqlFileRead } from '@suite/contracts';
+import { SQL_FILE_MAX_BYTES, SuiteErrorException, type SqlFileRead } from '@suite/contracts';
 
 import type { CorePaths } from '../services';
 import { decode } from './encoding';
-import { fileError, invalidFile, MAX_MB } from './errors';
+import { changedFile, errnoCode, fileError, invalidFile, MAX_MB } from './errors';
 import { sha256, type HashCache } from './hash-cache';
 import { identityFrom } from './identity';
 import { resolveChosenFile, type SqlFileGrants } from './grants';
@@ -16,21 +16,21 @@ import { resolveChosenFile, type SqlFileGrants } from './grants';
 /**
  * Reads a regular file of at most SQL_FILE_MAX_BYTES. Opened without blocking (a FIFO would wait for a writer) and
  * checked on the open handle, so a folder, device or FIFO is refused unread and a file that grows is cut off. The
- * handle must be the file the checks saw (`checked`, its identity then): one swapped for a link since is refused
- * unread (review of #78, L2).
+ * handle must be the file the checks saw (`checked`, its own identity then): one swapped for a link since is refused
+ * unread (review of #78, L2). On POSIX the open doesn't follow a link at all (O_NOFOLLOW: ELOOP); Windows has no
+ * such flag, and there the handle has the target's identity, never the link's own the checks took.
  */
 async function readBytes(
   real: string,
   name: string,
   checked: string | null,
 ): Promise<{ bytes: Uint8Array; info: Stats }> {
-  const handle = await open(real, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
+  const flags = constants.O_RDONLY | (constants.O_NONBLOCK ?? 0) | (constants.O_NOFOLLOW ?? 0);
+  const handle = await open(real, flags).catch((error: unknown) => {
+    throw errnoCode(error) === 'ELOOP' ? changedFile(name) : error;
+  });
   try {
-    if (identityFrom(await handle.stat({ bigint: true })) !== checked)
-      throw suiteError('IO_ERROR', `${name} changed while it was opened (EAGAIN)`, {
-        data: { code: 'EAGAIN' },
-        hint: 'Open it again.',
-      });
+    if (identityFrom(await handle.stat({ bigint: true })) !== checked) throw changedFile(name);
     const info = await handle.stat();
     if (!info.isFile()) throw invalidFile('notAFile', `${name} is not a file`);
     const tooLarge = () =>

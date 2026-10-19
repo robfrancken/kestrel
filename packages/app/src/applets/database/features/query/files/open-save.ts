@@ -49,6 +49,15 @@ export const openFilePaths = (): string[] =>
     ),
   ].slice(0, SQL_FILE_FORGET_KEEP_MAX);
 
+/**
+ * Saves the window's layout now, not after the shell's debounce: Clear recent files, in any window, has the core keep
+ * the files in every window's saved layout (sqlFiles.forget), so a tab that gains a file must be in it at once (ROB-98).
+ * The change also schedules the shell's own save, which retries until it lands.
+ */
+function saveLayoutNow(ctx: FeatureContext): void {
+  void ctx.core.workspace.save({ state: useWorkspaceStore().snapshot() }).catch(() => undefined);
+}
+
 /** Whether any of the window's tabs is backed by a file, for the file commands' `when`. */
 export const anyFileTab = (): boolean =>
   useWorkspaceStore().connections.some((bucket) => bucket.tabs.some((tab) => fileOf(tab) !== undefined));
@@ -141,6 +150,7 @@ export async function openFiles(
   const platform = ctx.platform.platform;
   let replaceId = emptyUntitled(ctx, tabs);
   let shown: string | null = null;
+  let added = false;
   for (const path of paths) {
     let read: SqlFileRead;
     try {
@@ -163,9 +173,11 @@ export async function openFiles(
         ...(replaceId === undefined ? {} : { replaceId }),
       });
       replaceId = undefined;
+      added = true;
     }
     rememberFile(ctx, read.path);
   }
+  if (added) saveLayoutNow(ctx);
   return shown;
 }
 
@@ -232,5 +244,6 @@ export async function saveFileAs(
   if (saved === null) return null;
   // One backing: the file now; the tab's title follows it.
   ctx.tabs.update(tab.id, { title: fileName(saved.path), payload: { ...tab.payload(), savedQueryId: null } });
+  saveLayoutNow(ctx);
   return saved;
 }

@@ -1,3 +1,4 @@
+import type { WorkspaceState } from '@suite/contracts';
 import { MOCK_SQL_FILE_PATHS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -32,6 +33,34 @@ const titleOf = (a: TestApp, tabId: string): string => {
   const tab = a.shell.workspace.tabs.find((candidate) => candidate.id === tabId);
   return tab ? (a.shell.registry.tabTypes.get(tab.type)?.title(tab) ?? '') : '';
 };
+
+/**
+ * The requests the window sends from now on. The RPC client's methods are proxies vi.spyOn can't wrap: the requests
+ * are read off the transport.
+ */
+function recordRequests(a: TestApp): { method: string; params: unknown }[] {
+  const transport = a.transport();
+  const send = transport.send.bind(transport);
+  const sent: { method: string; params: unknown }[] = [];
+  transport.send = (message) => {
+    sent.push(message as { method: string; params: unknown });
+    send(message);
+  };
+  return sent;
+}
+
+/** The file tabs in the layouts the window saved. */
+const savedFiles = (sent: readonly { method: string; params: unknown }[]): string[] =>
+  sent.flatMap(({ method, params }) =>
+    method === 'workspace.save'
+      ? (params as { state: WorkspaceState }).state.database.connections.flatMap((bucket) =>
+          bucket.tabs.flatMap((tab) => {
+            const path = (tab.payload as Partial<QueryTabPayload>).file?.path;
+            return path === undefined ? [] : [path];
+          }),
+        )
+      : [],
+  );
 
 describe('opening SQL files', () => {
   it('opens a file clean in a tab named after it, replacing an empty untitled tab', async () => {
@@ -129,14 +158,7 @@ describe('opening SQL files', () => {
     item.click();
     await until(() => titleOf(app!, app!.shell.tabs.active()?.id ?? '') === 'monthly.sql');
     await app.shell.commands.execute('query.openRecentFile');
-    // The RPC client's methods are proxies vi.spyOn can't wrap: the requests are read off the transport.
-    const transport = app.transport();
-    const send = transport.send.bind(transport);
-    const sent: unknown[] = [];
-    transport.send = (message) => {
-      sent.push(message);
-      send(message);
-    };
+    const sent = recordRequests(app);
     (await waitFor('query.file.recent.clear')).click();
     await settle(50);
     expect((await app.shell.core.client.uiState.get({ key: RECENT_KEY })).value).toEqual([]);
@@ -144,6 +166,21 @@ describe('opening SQL files', () => {
     expect(sent).toContainEqual(
       expect.objectContaining({ method: 'sqlFiles.forget', params: { keep: [MONTHLY] } }),
     );
+  });
+
+  // ROB-98: Clear recent files in another window keeps the files in every window's saved layout, so a file tab is
+  // saved at once, not after the layout's debounce (500 ms).
+  it('saves the layout as soon as a tab gains a file, opened or saved as', async () => {
+    app = await mountQuery({ scenario: 'files' });
+    const sent = recordRequests(app);
+    await open(app, ORDERS);
+    await settle(50);
+    expect(savedFiles(sent)).toContain(ORDERS);
+
+    const tab = await newTab(app, { sql: 'SELECT 7;\n' });
+    await app.shell.commands.execute('query.saveFileAs', { tabId: tab.id, path: '/mock/new/seven.sql' });
+    await settle(50);
+    expect(savedFiles(sent)).toContain('/mock/new/seven.sql');
   });
 });
 

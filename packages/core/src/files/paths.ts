@@ -1,11 +1,12 @@
-import { realpath } from 'node:fs/promises';
+import type { BigIntStats } from 'node:fs';
+import { lstat, realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
 import type { CorePaths } from '../services';
-import { errnoCode, fileError, invalidFile } from './errors';
-import { chainOf, identityOf, type Link } from './identity';
+import { changedFile, errnoCode, fileError, invalidFile } from './errors';
+import { chainOf, identityFrom, identityOf, type Link } from './identity';
 
 // Database 1.x §6.4: SQL files never lead into {brand}'s own data, temp, logs or install folders, also through a
 // symlink or another path to the same folder (identity.ts).
@@ -82,8 +83,23 @@ export function requireAbsolute(input: string): void {
 }
 
 /**
+ * The identity of the file at `real` itself (lstat), never of what a link there leads to; null when nothing is there.
+ * realpath resolved every link, so a link there now was swapped in since: IO_ERROR EAGAIN (re-check of #78).
+ */
+async function ownIdentityOf(real: string, name: string): Promise<string | null> {
+  let info: BigIntStats;
+  try {
+    info = await lstat(real, { bigint: true });
+  } catch {
+    return null;
+  }
+  if (info.isSymbolicLink()) throw changedFile(name);
+  return identityFrom(info);
+}
+
+/**
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
- * checks and the write, and the identity of what is there now (null: nothing), so a read can tell the file it opens is
+ * checks and the write, and the file's own identity now (null: nothing there), so a read can tell the file it opens is
  * the one checked. INVALID_INPUT `appData` when the real path is inside the data, temp, logs, install or resources
  * folder, or an earlier core's temp folder, by path or by folder identity.
  */
@@ -93,16 +109,19 @@ export async function resolveSqlFile(
 ): Promise<{ path: string; real: string; id: string | null }> {
   requireAbsolute(input);
   const resolved = path.resolve(input);
+  const name = path.basename(resolved);
   const real = await realPathOf(resolved);
-  const [chain, folders] = await Promise.all([
-    chainOf(real),
+  const [id, above, folders] = await Promise.all([
+    ownIdentityOf(real, name),
+    chainOf(path.dirname(real)),
     Promise.all(
       [paths.dataDir, paths.tempDir, paths.logsDir, ...(paths.appDirs ?? [])].map((folder) =>
         folderOf(folder),
       ),
     ),
   ]);
+  const chain = [{ path: real, id }, ...above];
   if (folders.some((folder) => inside(folder, chain)) || (await inTempSibling(chain, paths.tempDir)))
-    throw invalidFile('appData', `${path.basename(resolved)} is in one of the app's own folders`);
-  return { path: resolved, real, id: chain[0]!.id };
+    throw invalidFile('appData', `${name} is in one of the app's own folders`);
+  return { path: resolved, real, id };
 }

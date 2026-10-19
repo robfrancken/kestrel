@@ -7,12 +7,12 @@ import { identityOf } from './identity';
 import { realPathOf, requireAbsolute, resolveSqlFile } from './paths';
 
 // ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
-// the parent port, for the .sql files its SQL file dialogs returned and the OS opened with the app (server/ports.ts):
-// never from a renderer. Only a real path (links resolved) ending in .sql is granted, so a key or script picked in
-// another dialog, or a .sql link to one, never is. A grant is the file's real path when it was chosen, so a link changed
-// later can't widen it; another path to the same folder (identity.ts) still matches. It lasts GRANT_DAYS from when
-// the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget (Clear recent files)
-// ends every one no window's file tab holds.
+// the parent port, for the .sql files its dialogs with a filter for .sql alone returned and the OS opened with the app
+// (server/ports.ts): never from a renderer. Only a real path (links resolved) ending in .sql is granted, so a key or
+// script picked in another dialog, or a .sql link to one, never is. A grant is the file's real path when it was chosen,
+// so a link changed later can't widen it; another path to the same folder (identity.ts) still matches. It lasts
+// GRANT_DAYS from when the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget
+// (Clear recent files) ends every one no window's file tab holds.
 
 export const GRANT_DAYS = 90;
 const isSqlPath = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';

@@ -60,14 +60,16 @@ describe('which dialog results become SQL file grants (ROB-89)', () => {
     { name: 'All files', extensions: ['*'] },
   ];
 
-  it('grants only what the SQL file dialog returns, and only .sql files', () => {
+  it('grants only what a dialog whose filter is .sql alone returns, and only .sql files', () => {
     expect(sqlFileGrants({ filters: sqlFilters }, ['/q/a.sql', '/q/B.SQL', '/q/notes.txt'])).toEqual([
       '/q/a.sql',
       '/q/B.SQL',
     ]);
+    // Run SQL file and the SQL-format export have that filter too.
+    expect(sqlFileGrants({ filters: [{ extensions: ['SQL'] }] }, ['/q/a.sql'])).toEqual(['/q/a.sql']);
   });
 
-  it("grants nothing from the app's other pickers: keys, tools, scripts, imports, exports", () => {
+  it('grants nothing from a dialog without a filter for .sql alone: keys, tools, scripts, imports, exports', () => {
     for (const request of [
       {},
       { title: 'SSH key' },
@@ -75,6 +77,7 @@ describe('which dialog results become SQL file grants (ROB-89)', () => {
       { filters: [{ name: 'All files', extensions: ['*'] }] },
       { filters: [{ name: 'CSV', extensions: ['csv'] }] },
       { filters: [{ name: 'SQL dumps', extensions: ['sql', 'dump'] }] },
+      { filters: [{ name: 'SQL or anything', extensions: ['sql', '*'] }] },
     ])
       expect(
         sqlFileGrants(request, ['/home/me/.ssh/id_ed25519', '/q/dump.sql']),
