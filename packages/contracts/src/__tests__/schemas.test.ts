@@ -112,8 +112,8 @@ describe('schemas parse what the spec allows and reject the rest', () => {
     expect(ConnectionDraftSchema.safeParse({ ...draft, color: 'blue' }).success).toBe(false);
   });
 
-  it('the contract version is 2.7.0', () => {
-    expect(CONTRACT_VERSION).toBe('2.7.0');
+  it('the contract version is 2.8.0', () => {
+    expect(CONTRACT_VERSION).toBe('2.8.0');
     expect(contractMajor('2.3.4')).toBe(2);
     expect(contractMajor('banana')).toBeNull();
   });
@@ -498,7 +498,14 @@ describe('SQL files on disk (database 1.x §6.2)', () => {
   it('caps files at 5 MB and a stat call at 100 paths, and names the reasons a file is refused', () => {
     expect(SQL_FILE_MAX_BYTES).toBe(5 * 1024 * 1024);
     expect(SQL_FILE_STAT_MAX).toBe(100);
-    expect(SQL_FILE_INVALID_REASONS).toEqual(['notAFile', 'tooLarge', 'binary', 'encoding', 'appData']);
+    expect(SQL_FILE_INVALID_REASONS).toEqual([
+      'notAFile',
+      'tooLarge',
+      'binary',
+      'encoding',
+      'appData',
+      'notChosen',
+    ]);
     for (const reason of SQL_FILE_INVALID_REASONS)
       expect(SqlFileInvalidDataSchema.safeParse({ reason }).success, reason).toBe(true);
     expect(SqlFileInvalidDataSchema.safeParse({ reason: 'tooBig' }).success).toBe(false);

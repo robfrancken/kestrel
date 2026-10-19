@@ -383,6 +383,7 @@ describe('every RPC method', () => {
     );
     await call('sqlFiles.read', () => core.sqlFiles.read({ path: sqlFile }));
     await call('sqlFiles.stat', () => core.sqlFiles.stat({ paths: [sqlFile] }));
+    await call('sqlFiles.forget', () => core.sqlFiles.forget({ keep: [sqlFile] }));
     await call('egress.ledger', () => core.egress.ledger());
     await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
