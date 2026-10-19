@@ -12,15 +12,27 @@ To go back to your tabs, click **{applet.database}** in the rail, or press <kbd>
 
 ## What it shows
 
-At the top, **Jump to a project, database, table or server** opens the command palette (<kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>), and **New project** and **New connection** add one.
+<DocsScreenshot name="home" alt="Home with three Projects, four databases with their environments, recent activity for shop, and one server" caption="Home" />
 
-| Section             | What's in it                                                                                                             | Click a card or row to…                   | Section link     |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------- | ---------------- |
-| **Projects**        | Each Project with its folder, its environments, how many databases and servers it links, and when it last had activity   | open the Project overview                 | **All projects** |
-| **Databases**       | Your saved connections, the ones you opened most recently first: engine, name, where it points, environment, when opened | open the connection                       | **Show all**     |
-| **Recent activity** | The ten newest events across your Projects: what happened, in which environment, and when                                | open the Project's **Timeline**           | **Timeline**     |
-| **Servers**         | Your saved SSH servers, with their address and environment                                                               | edit the server in **Settings → Servers** | **Add server**   |
+At the top, **Jump to a project, database, table or server** opens the [command palette](./command-palette.md) (<kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd>), and **New project** and **New connection** add one.
 
-Recent activity sits beside Databases in a wide window and below it in a narrow one. The Databases section shows twelve connections at first; **Show all** lists the rest. The connection you have open is selected, and your current Project is marked **Active**. Point at a Project's card for **Open in editor** and **Timeline**; a Project whose folder has moved says **Folder not found**, and clicking it lets you locate the folder. Projects, Servers and Recent activity appear when Projects are turned on, and Recent activity only once something has happened. A section with nothing in it says so, with a button to add the first one.
+| Section             | What's in it                                                                                                             | Click a card or row to…                                           | Section link     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------- | ---------------- |
+| **Projects**        | Each Project with its folder, its environments, how many databases and servers it links, and when it last had activity   | open the [Projects overview](./projects.md#the-projects-overview) | **All projects** |
+| **Databases**       | Your saved connections, the ones you opened most recently first: engine, name, where it points, environment, when opened | open the connection                                               | **Show all**     |
+| **Recent activity** | The ten newest events across your Projects: what happened, in which environment, and when                                | open the Project's [timeline](./projects.md#the-project-timeline) | **Timeline**     |
+| **Servers**         | Your saved [servers](./servers.md), with their address and environment                                                   | edit the server in **Settings → Servers**                         | **Add server**   |
 
-The first time you open {brand}, Home welcomes you with three ways to start: **Connect a database**, **Import connections** from another app, or **Create a project**.
+Recent activity sits beside Databases in a wide window and below it in a narrow one. The Databases section shows twelve connections at first; **Show all** lists the rest. The connection you have open is selected, and your current Project is marked **Active**. Point at a Project's card for **Open in editor** and **Timeline**; a Project whose folder has moved says **Folder not found**, and **Locate folder…** lets you point it at the folder's new place. Recent activity appears only once something has happened. A section with nothing in it says so, with a button to add the first one.
+
+## The first time
+
+The first time you open {brand}, Home welcomes you with three ways to start:
+
+<DocsScreenshot name="home-first-run" alt="Welcome to {brand}: three cards, Connect a database with New connection, Import connections with Import…, and Create a project with New project, and the shortcuts for the command palette and Home" caption="Home, the first time" />
+
+- **Connect a database**: **New connection** opens the connection form. PostgreSQL, MySQL, MariaDB or SQLite; paste a connection URL or fill in the details. [Getting started](../getting-started.md) walks you through it.
+- **Import connections**: **Import…** brings them over from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace. Nothing leaves your computer. See [Switching to {brand}](../database/migrate/tableplus.md).
+- **Create a project**: **New project** opens a codebase's folder as a [Project](./projects.md), to group its databases, servers and environments, with safety rules for production.
+
+Under them, Home reminds you of two shortcuts: <kbd>⌘K</kbd> / <kbd>Ctrl+K</kbd> to search or run any command, and <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd> to come back Home.

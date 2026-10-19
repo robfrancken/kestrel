@@ -1,8 +1,8 @@
 # Troubleshooting
 
-Start with **Test** in the connection form. It tries each step in turn (every SSH hop, the TCP connection, TLS, then authentication) and shows which one failed, with a hint.
+Start with **Test** in the connection form. It tries each step in turn (every SSH hop, the TCP connection, TLS, then authentication) and shows which one failed, with a hint. For a [server](./guide/servers.md), **Test** in **Settings → Servers** does the same through its jump hosts.
 
-<DocsScreenshot name="test-connection" alt="The connection test listing each step: two SSH hops, TCP, TLS, authentication and ready" />
+<DocsScreenshot name="test-connection" alt="The connection test listing each step: two SSH hops, TCP, TLS, authentication and ready" caption="Test connection" />
 
 ## SSH
 
@@ -66,6 +66,24 @@ To fix it, install and unlock a keyring, then restart {brand}:
 - **Window managers without a desktop:** start `gnome-keyring-daemon` from your session, or keep using **Ask every time**.
 
 Passwords stored while the storage was weak stay obfuscated only. Save them again after setting up the keyring.
+
+## Projects
+
+### "The project file is invalid"
+
+The Projects overview shows the line and the problem. Until you fix the file, the Project keeps working with the last good version of it. Common causes:
+
+- The file isn't valid JSON: a missing comma or quote, or a comma after the last item.
+- It contains something that must never be committed, such as a `password`, `token`, `user` or a connection id. Remove it: each person links their own connections and servers.
+- A team floor under `safety` names an environment the file doesn't have, or a rung or kind of action {brand} doesn't know. See [Team floors](./guide/safety.md#team-floors).
+
+### "Folder not found"
+
+The Project's folder was moved, renamed or deleted. Click **Locate…** in the Projects overview, or **Locate folder…** on Home, and choose where it is now. Until then, the Project can't be chosen in the title bar.
+
+### An action is refused: "… doesn't allow … actions"
+
+The [safety ladder](./guide/safety.md) blocks that kind of action in that environment, by your setting in **Settings → Protected environments** or by a team floor in the project file. The message says which. You can loosen your own setting, but never below the team's floor.
 
 ## The app
 

@@ -63,7 +63,7 @@ Saved passwords are encrypted with your desktop's keyring, such as GNOME Keyring
 <command> ./app.sqlite
 ```
 
-A URL opens a filled-in connection form and never connects without asking. A file opens straight away. If {brand} is already running, the request goes to its open window. See [From the command line](./guide/connections-and-ssh.md#from-the-command-line).
+A URL opens a filled-in connection form and never connects without asking. A file opens straight away. If {brand} is already running, the request goes to its open window. See [From the command line](./database/connections.md#from-the-command-line).
 
 Quote a URL that has a query string (`?…&…`), or the shell splits it at the `&`. In Windows PowerShell, put it in double quotes inside single quotes, because PowerShell drops the quotes it passes to the command:
 
@@ -99,8 +99,8 @@ In **Settings → General**:
 
 ## Uninstall
 
-Remove the app the usual way for your system. Your connections, history and settings stay in {brand}'s data folder, in case you reinstall; the [FAQ](./faq.md#where-is-my-data-stored) says where it is, so you can delete it too.
+Remove the app the usual way for your system. Your connections, Projects, history and settings stay in {brand}'s data folder, in case you reinstall; the [FAQ](./faq.md#where-is-my-data-stored) says where it is, so you can delete it too.
 
 ## Next
 
-[Getting started](./getting-started.md) walks you through your first connection.
+[Getting started](./getting-started.md) takes you from Home to your first connection.

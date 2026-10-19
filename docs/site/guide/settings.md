@@ -1,28 +1,29 @@
 # Settings
 
-Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, or from the **File** menu. Changes apply straight away; there's no Save button.
+Open settings with <kbd>⌘,</kbd> on macOS or <kbd>Ctrl+,</kbd> on Windows and Linux, with the gear at the bottom of the applet rail, or from the **File** menu. Changes apply straight away; there's no Save button.
 
-<DocsScreenshot name="settings" alt="The settings window with the General section open" />
-
-- **Search settings** at the top of the list finds a setting by its name or its key, across every section.
-- Each setting changed from its default has **Reset to default** next to it.
-- **Export settings** and **Import settings**, at the bottom of the list, save your settings to a `settings.json` file and load them on another computer. An import changes nothing if any value in the file is wrong, and tells you which one.
+- The sections are listed on the left. Click one to show it.
+- **Search settings**, above the list, finds a setting by its name or its key, across every section.
+- Each setting has **Reset to default**, which you can click once you've changed it.
+- **Export settings** and **Import settings**, at the bottom of the list, save your settings to a `settings.json` file and load them on another computer. An import changes nothing if any value in the file is wrong, and tells you which one. Your keyboard shortcuts go with them; passwords never do, because settings hold none.
 
 ## General
 
-| Setting                                            | What it does                                                                                                      |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                                            |
-| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                                  |
-| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub.                |
-| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                                   |
-| **Editor command**                                 | How {brand} opens a file in your editor. See [Opening files in your editor](#opening-files-in-your-editor).       |
-| **System notifications**                           | Show a notification from your operating system when a long job finishes while no {brand} window is focused.       |
-| **Project timeline**                               | How long each Project keeps its timeline: days, and at most how many entries (90 days, 5,000 entries by default). |
+<DocsScreenshot name="settings-general" alt="Settings, General section: Restore tabs on startup, Confirm closing a tab with an open transaction, Check for updates, Update channel, Editor command and System notifications" caption="Settings: General" />
+
+| Setting                                            | What it does                                                                                                                                                                             |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Restore tabs on startup**                        | Reopen the tabs you had open when {brand} last closed.                                                                                                                                   |
+| **Confirm closing a tab with an open transaction** | Ask before closing a tab whose transaction hasn't been committed or rolled back.                                                                                                         |
+| **Check for updates**                              | Ask GitHub for a newer version when {brand} starts. Turn it off and {brand} never contacts GitHub.                                                                                       |
+| **Update channel**                                 | **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.                                                                                                          |
+| **Editor command**                                 | How {brand} opens a file in your editor. See [Opening files in your editor](#opening-files-in-your-editor).                                                                              |
+| **System notifications**                           | Show a notification from your operating system when a long job such as a backup finishes while no {brand} window is focused. They're always listed under the bell in the status bar too. |
+| **Project timeline**                               | How long each Project keeps its [timeline](./projects.md#the-project-timeline): days, and at most how many entries (90 days, 5,000 entries by default).                                  |
 
 ### Opening files in your editor
 
-Some hand-offs open a file in your own editor, at the right line: a file a failed deploy names, for example. {brand} runs the **Editor command** you set, without a shell: it splits the command into words (quotes group words), and replaces `{path}`, `{line}` and `{column}` in each word, so a path with spaces or shell characters stays one argument. Without `{path}`, the path is added at the end.
+Some hand-offs and links open a file in your own editor, at the right line: a file a failed deploy names, for example. {brand} runs the **Editor command** you set, without a shell: it splits the command into words (quotes group words), and replaces `{path}`, `{line}` and `{column}` in each word, so a path with spaces or shell characters stays one argument. Without `{path}`, the path is added at the end.
 
 | Editor       | Editor command                   |
 | ------------ | -------------------------------- |
@@ -34,44 +35,92 @@ A path relative to a Project, or on a server, opens the same file in the Project
 
 ## Appearance
 
-| Setting                 | What it does                                                                                  |
-| ----------------------- | --------------------------------------------------------------------------------------------- |
-| **Theme**               | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode. |
-| **Shape**               | **Crisp** or **Soft** corners on cards, buttons and fields.                                   |
-| **Density**             | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.      |
-| **Interface font size** | Text size of menus, lists and dialogs, in pixels.                                             |
-| **Reduced motion**      | Turn off animations, even when your operating system doesn't ask for that.                    |
+How {brand} looks: its light and dark themes, the shape of its controls, and how much fits on screen.
+
+<DocsScreenshot name="settings-appearance" alt="Settings, Appearance section scrolled to the Dark theme cards: Graphite, Indigo night, Glacier, Plum, High contrast dark, Solarized dark, Nord, Dracula-style and a custom theme, Midnight, then Import VS Code theme…, New from current… and Open themes folder" caption="Settings: Appearance" />
+
+| Setting                 | What it does                                                                                                    |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------- |
+| **Theme**               | **System**, **Light** or **Dark**. System follows your operating system's light or dark mode.                   |
+| **Shape**               | **Crisp** has tight corners; **Soft** rounds controls, menus and dialogs more. Each is a card showing the look. |
+| **Light theme**         | The theme used in light mode, and in system mode while your operating system is light.                          |
+| **Dark theme**          | The theme used in dark mode, and in system mode while your operating system is dark.                            |
+| **Density**             | **Compact** fits more rows and controls on screen; **Comfortable** gives them more room.                        |
+| **Interface font size** | Text size of menus, lists and dialogs, in pixels.                                                               |
+| **Reduce motion**       | Turn off animations, even when your operating system allows them.                                               |
 
 To switch between light and dark quickly, run **Toggle light and dark theme** from the command palette.
 
+### Themes
+
+Each theme is a card: a small window drawn in the theme's own colours. Click a card to use it. {brand} comes with these:
+
+| Light                                                                                                   | Dark                                                                                                                                         |
+| ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Graphite Light** (the default), **Daylight**, **Paper**, **High contrast light**, **Solarized light** | **Graphite** (the default), **Indigo night**, **Glacier**, **Plum**, **High contrast dark**, **Solarized dark**, **Nord**, **Dracula-style** |
+
+Every theme keeps production unmistakable: its colour is always red.
+
+### Custom themes
+
+Your own themes sit among the built-in ones, marked **Custom**. A custom theme is a JSON file in the `themes` folder of [{brand}'s data folder](../faq.md#where-is-my-data-stored). It starts from a built-in theme and changes only the colours you list:
+
+```json
+{
+  "version": 1,
+  "name": "Midnight",
+  "kind": "dark",
+  "extends": "nord",
+  "tokens": { "primary": "#88c0d0" },
+  "editor": { "keyword": "#bf99b8" }
+}
+```
+
+Under the cards:
+
+- **Import VS Code theme…** reads a VS Code colour theme (a `.json` file, or a `.vsix` extension) and converts it. A preview shows the converted theme and any problems; choose its **Name** and **File name**, then **Save**. Nothing in the file is run. This needs the desktop app.
+- **New from current…** writes the theme you're using as a new file in the themes folder, to start from.
+- **Open themes folder** shows the folder in your file manager.
+- **Remove…**, on a custom theme's card, deletes its file.
+
+{brand} picks up changes to the files as you save them. It checks each custom theme and lists any problems on its card: text without enough contrast to read, a colour it can't read, a setting it doesn't know, or a production colour that isn't red. A theme with problems still works, but environment colours that break the rules are replaced by the base theme's. If a file stops being valid JSON, {brand} keeps using its last good version.
+
 ## Editor
 
-| Setting                          | What it does                                                                                                  |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| **Editor font family**           | Leave empty to use the system monospace font.                                                                 |
-| **Editor font size**             | In pixels.                                                                                                    |
-| **Tab size**                     | Spaces per indentation level.                                                                                 |
-| **Line numbers**                 | Show line numbers in the SQL editor.                                                                          |
-| **Word wrap**                    | Wrap long lines instead of scrolling sideways.                                                                |
-| **Autocomplete**                 | Suggest keywords, tables and columns as you type.                                                             |
-| **Key bindings**                 | **Default**, or **Vim** for Vim's modes and commands in query tabs. See [Vim mode](./sql-editor.md#vim-mode). |
-| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**.         |
+The SQL editor in {applet.database}, and how its statements run.
+
+<DocsScreenshot name="settings-editor" alt="Settings, Editor section: Editor font family, Editor font size, Tab size, Line numbers, Word wrap and Autocomplete" caption="Settings: Editor" />
+
+| Setting                          | What it does                                                                                                                         |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| **Editor font family**           | Leave empty to use Geist Mono, the default.                                                                                          |
+| **Editor font size**             | In pixels.                                                                                                                           |
+| **Tab size**                     | Spaces per indentation level.                                                                                                        |
+| **Line numbers**                 | Show line numbers in the SQL editor.                                                                                                 |
+| **Word wrap**                    | Wrap long lines instead of scrolling sideways.                                                                                       |
+| **Autocomplete**                 | Suggest keywords, tables and columns as you type.                                                                                    |
+| **Key bindings**                 | **Default**, or **Vim** for Vim's normal, insert and visual modes in query tabs. See [Vim mode](../database/sql-editor.md#vim-mode). |
+| **Keyword case when formatting** | How Format SQL writes keywords such as `SELECT`: **UPPER CASE**, **lower case** or **Keep as typed**.                                |
+| **Stop on error**                | When running several statements, stop at the first one that fails.                                                                   |
+| **Statement timeout**            | Cancel a statement after this many seconds. 0 means no timeout.                                                                      |
 
 ## Data grid
 
+<DocsScreenshot name="settings-grid" alt="Settings, Data grid section: Grid font family, Grid font size, NULL text, Page size, Row numbers and Alternate row shading" caption="Settings: Data grid" />
+
 | Setting                   | What it does                                                        |
 | ------------------------- | ------------------------------------------------------------------- |
-| **Grid font family**      | Leave empty to use the system monospace font.                       |
+| **Grid font family**      | Leave empty to use Geist Mono, the default.                         |
 | **Grid font size**        | In pixels.                                                          |
 | **NULL text**             | What a NULL cell shows.                                             |
 | **Page size**             | Rows loaded per page when browsing a table (1,000 by default).      |
 | **Row numbers**           | Show a row number column.                                           |
 | **Alternate row shading** | Shade every other row.                                              |
 | **Maximum result rows**   | Stop reading a query result after this many rows. 0 means no limit. |
-| **Stop on error**         | When running several statements, stop at the first one that fails.  |
-| **Statement timeout**     | Cancel a statement after this many seconds. 0 means no timeout.     |
 
 ## Connections
+
+<DocsScreenshot name="settings-connections" alt="Settings, Connections section: Connect timeout, SSH keepalive and Maximum sessions per connection" caption="Settings: Connections" />
 
 | Setting                             | What it does                                                                                      |
 | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
@@ -79,40 +128,66 @@ To switch between light and dark quickly, run **Toggle light and dark theme** fr
 | **SSH keepalive**                   | Seconds between keepalive messages on SSH tunnels. A tunnel that misses three replies reconnects. |
 | **Maximum sessions per connection** | Database sessions one connection may open at once.                                                |
 
+## Safety
+
+How careful {applet.database} is with SQL. [Safe mode](../database/safety.md) explains the levels.
+
+<DocsScreenshot name="settings-safety" alt="Settings, Safety section: the default safe mode for each environment, and Type the connection name for destructive statements on production" caption="Settings: Safety" />
+
+| Setting                                                               | What it does                                                                                           |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Default safe mode per environment**                                 | The level used by connections whose safe mode is **Use environment default**, for each environment.    |
+| **Type the connection name for destructive statements on production** | Asks you to type the connection's name before a destructive statement runs on a production connection. |
+
+Lowering the production default asks you first, and turning it off asks you to type `production`.
+
+## Protected environments
+
+How careful {brand} is before a risky action outside SQL, such as running code, deploying or creating a server: a rung of [the safety ladder](./safety.md) for each environment tag and kind of action.
+
+<DocsScreenshot name="settings-protection" alt="Settings, Protected environments: a grid of rungs for each environment tag and kind of action, a Code runs start read-only switch per tag, what each rung means, and Reset to defaults" caption="Settings: Protected environments" />
+
+| Setting or action             | What it does                                                                                                                                                                                                                          |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Rung per environment**      | For each environment tag and kind of action (**Write**, **Destructive**, **Run code**, **Deploy**, **Provision**): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so. |
+| **Code runs start read-only** | Per environment tag: code runs start in a read-only transaction, and writing needs a dry run first. On for production. Takes effect once {applet.code} has its run levels.                                                            |
+| **Reset to defaults**         | Puts the whole ladder back to its defaults.                                                                                                                                                                                           |
+| **Team floors**               | With a Project chosen, the rungs its project file sets for each of its environments, and where each rung in force comes from. Read-only: edit the project file to change them.                                                        |
+
+SQL in {applet.database} follows each connection's safe mode instead; team floors only make it stricter. **Safety settings** goes to the [Safety](#safety) section.
+
 ## History
+
+<DocsScreenshot name="settings-history" alt="Settings, History section: Keep history for, Maximum entries and Clear all history" caption="Settings: History" />
 
 | Setting              | What it does                                              |
 | -------------------- | --------------------------------------------------------- |
 | **Keep history for** | Days to keep query history. 0 keeps it forever.           |
 | **Maximum entries**  | Oldest entries are removed beyond this. 0 means no limit. |
 
-**Clear all history** deletes the query history of every connection. It asks first, and it can't be undone.
+**Clear all history** deletes the query history of every connection. It asks first, and it can't be undone. [History and saved queries](../database/history.md) explains the history.
 
-## Safety
+## Servers
 
-| Setting                                                               | What it does                                                                              |
-| --------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| **Default safe mode per environment**                                 | The level used by connections whose safe mode is **Use environment default**.             |
-| **Type the connection name for destructive statements on production** | Asks you to type the connection's name before a destructive statement runs on production. |
+The SSH servers every applet can use: **New server**, and for each server **Test**, **Edit** and **Remove**. [Servers](./servers.md) explains them.
 
-[Safety](./safety.md) explains the levels.
+<DocsScreenshot name="settings-servers" alt="Settings, Servers section: New server, and the server shop-prod with its address, Production tag, Test, Edit and Remove, after a successful test" caption="Settings: Servers" />
 
-## Protected environments
+## Import and export
 
-How careful {brand} is before a risky action outside SQL: running code, deploying, provisioning servers.
+<DocsScreenshot name="settings-transfer" alt="Settings, Import and export section: Tool paths, a list of tool names and paths with Add entry" caption="Settings: Import and export" />
 
-| Setting or action             | What it does                                                                                                                                                                                                  |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Rung per environment**      | For each environment and kind of action (write, destructive, run code, deploy, provision): **Allow**, **Confirm**, **Preview first**, **Type the name** or **Block**. A rung looser than the default says so. |
-| **Code runs start read-only** | Per environment: code runs start in a read-only transaction, and writing needs a dry run first. On for production. Takes effect with the code applet's run levels.                                            |
-| **Reset to defaults**         | Puts the whole ladder back to its defaults.                                                                                                                                                                   |
-| **Team floors**               | With a Project open, the rungs its project file sets for each of its environments, and where each rung came from. Read-only: edit the project file to change them.                                            |
+| Setting        | What it does                                                                                                                                                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Tool paths** | Where to find the tools that backups and restores use, such as `pg_dump`, by tool name. **Add entry** adds one. The backup and restore dialogs fill this in when you choose **Set path…** for a tool {brand} can't find. |
 
-SQL in {applet.database} follows each connection's safe mode instead; team floors only make it stricter. [The safety ladder](./safety.md#the-safety-ladder-every-applet-every-risky-action) explains the rungs and team floors.
+[Import, export and backup](../database/import-export-backup.md) explains when you need them.
 
 ## Keyboard shortcuts
 
 Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
+
+<DocsScreenshot name="settings-keymap" alt="Settings, Keyboard shortcuts section: a search field, Reset all shortcuts, and commands by category with their shortcuts and Change buttons" caption="Settings: Keyboard shortcuts" />
 
 - **Search by command or shortcut** filters the list.
 - **Change** records a new shortcut: press the keys, or Escape to cancel.
@@ -122,9 +197,22 @@ Every action in {brand} is a command, and every command can have a shortcut. Thi
 
 Shortcuts you've changed are marked **Custom**. They are saved with your settings, so **Export settings** takes them along.
 
+## {applet.code} {#code}
+
+<DocsScreenshot name="settings-code" alt="Settings, {applet.code} section: Run time limit (seconds) and PHP binary" caption="Settings: {applet.code}" />
+
+| Setting                      | What it does                                                                                                                                 |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Run time limit (seconds)** | A run that takes longer is stopped. 30 seconds by default, at most 3,600.                                                                    |
+| **PHP binary**               | The `php` that runs scratchpads in a local folder. Leave it empty and {brand} finds one on your `PATH`, in Herd, Homebrew or `/usr/bin/php`. |
+
+[Targets](../code/targets.md) explains where scratchpads run.
+
 ## Privacy and diagnostics
 
 {brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
+
+<DocsScreenshot name="settings-privacy" alt="Settings, Privacy and diagnostics section: the no-telemetry statement, Log level, the logs folder, Copy diagnostics and the secret storage in use" caption="Settings: Privacy and diagnostics" />
 
 | Setting or action    | What it does                                                                                                                                               |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -138,6 +226,8 @@ If the Linux secret storage is weak or missing, this section says so and what to
 ## Network
 
 Every host {brand} has connected to, or tried to reach, grouped by applet. It's kept on your computer and never sent anywhere.
+
+<DocsScreenshot name="settings-network" alt="Settings, Network section: Refresh, Export…, and tables of hosts by applet with their reason, what configured them, and when they were first seen and last used" caption="Settings: Network" />
 
 | Column                        | What it shows                                                                                            |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------- |

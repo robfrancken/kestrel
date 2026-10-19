@@ -32,7 +32,7 @@ Kestrel starts with **Nebula**, a fast, safe desktop app for PostgreSQL, MySQL, 
 | Applet              | What it does                                                                                                | Status              |
 | ------------------- | ----------------------------------------------------------------------------------------------------------- | ------------------- |
 | **Kestrel Nebula**  | Databases: a database client                                                                                | In development (v1) |
-| **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | Planned             |
+| **Kestrel Comet**   | Run code: PHP and Laravel, locally or over SSH                                                              | In progress         |
 | **Kestrel Outpost** | Local sites: a local PHP development environment                                                            | Planned             |
 | **Kestrel Orbit**   | Servers & deploys: provision servers and deploy apps                                                        | Planned             |
 | **Kestrel Airlock** | Test & approve: developers, QA and designers run a branch locally and approve it, with GitHub as the record | Planned             |
@@ -56,8 +56,8 @@ Kestrel has no release yet. When it does, it will be on the [releases page](http
 The documentation site is built from [`docs/site`](docs/site):
 
 - [Install](https://robfrancken.github.io/kestrel/install) and [getting started](https://robfrancken.github.io/kestrel/getting-started)
-- [User guide](https://robfrancken.github.io/kestrel/guide/connections-and-ssh) and [keyboard shortcuts](https://robfrancken.github.io/kestrel/shortcuts)
-- [Switching from another app](https://robfrancken.github.io/kestrel/migrate/tableplus)
+- User guides for [Nebula](https://robfrancken.github.io/kestrel/database/) and [Comet](https://robfrancken.github.io/kestrel/code/), and [keyboard shortcuts](https://robfrancken.github.io/kestrel/shortcuts)
+- [Switching from another app](https://robfrancken.github.io/kestrel/database/migrate/tableplus)
 - [FAQ](https://robfrancken.github.io/kestrel/faq) and [troubleshooting](https://robfrancken.github.io/kestrel/troubleshooting)
 
 ## Contributing
