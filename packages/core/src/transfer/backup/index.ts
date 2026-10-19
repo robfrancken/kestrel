@@ -29,10 +29,12 @@ export interface BackupParams {
 const tempNear = (file: string): string =>
   path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString('hex')}.part`);
 
+/** `signal`: the request's, which closes a "Run a program?" box for the dump tool when the window goes away. */
 export async function startBackup(
   services: CoreServices,
   params: BackupParams,
   origin: OriginPort,
+  signal?: AbortSignal,
 ): Promise<{ jobId: string }> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
@@ -55,7 +57,10 @@ export async function startBackup(
   const { dump } = toolsOf(config.engine);
   if (dump.length === 0) throw suiteError('UNSUPPORTED', `Backup is not available for ${config.engine}`);
   const endpoint = await services.connections.toolEndpoint(connectionId, params.database, origin);
-  const tool = await chooseTool(services, connectionId, dump);
+  const tool = await chooseTool(services, connectionId, dump, 'dumpTool', {
+    windowId: origin.windowId,
+    signal,
+  });
   const database = params.database ?? endpoint.database;
   if (database === null && config.engine !== 'postgres')
     throw suiteError('INVALID_INPUT', 'Choose the database to back up');

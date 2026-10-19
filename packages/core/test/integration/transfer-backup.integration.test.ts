@@ -164,7 +164,7 @@ describe.each([server('pg14'), server('mysql80'), mysql9, server('mariadb118')])
         const t = await liveTransfer(target);
         cleanups.push(t.cleanup);
         t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
-        const tools = await toolStatuses(t.services, 'db');
+        const tools = await toolStatuses(t.services, 'db', { windowId: null });
         const needed =
           target.engine === 'postgres'
             ? ['pg_dump', format === 'custom' ? 'pg_restore' : 'psql']
@@ -241,7 +241,7 @@ describe.each([server('pg14'), server('mysql80')])(
       const t = await liveTransfer(target);
       cleanups.push(t.cleanup);
       t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
-      skipUnlessUsable(ctx, await toolStatuses(t.services, 'db'), [
+      skipUnlessUsable(ctx, await toolStatuses(t.services, 'db', { windowId: null }), [
         target.engine === 'postgres' ? 'pg_dump' : 'mysqldump',
       ]);
 
@@ -361,7 +361,7 @@ describe('backup → restore through bastion-a → bastion-b → pg-private', ()
     await s.connections.open('admin', windowA);
     await admin(`CREATE DATABASE "${stamp}"`);
     await s.connections.open('src', windowA);
-    skipUnlessUsable(ctx, await toolStatuses(s, 'src'), ['pg_dump', 'psql']);
+    skipUnlessUsable(ctx, await toolStatuses(s, 'src', { windowId: null }), ['pg_dump', 'psql']);
 
     const src = await runtimeInternals(s).connections.session('src', 'tab:setup');
     for (const sql of SETUP.postgres) await src.execute(sql, setupRun());
@@ -392,7 +392,7 @@ describe('restore with a pg_restore newer than the server', () => {
     const t = await liveTransfer(server('pg14'));
     cleanups.push(t.cleanup);
     t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
-    const tools = await toolStatuses(t.services, 'db');
+    const tools = await toolStatuses(t.services, 'db', { windowId: null });
     const dump = tools.find((s) => s.name === 'pg_dump');
     const restoreTool = tools.find((s) => s.name === 'pg_restore');
     const major = parseVersion(restoreTool?.version ?? '').major;
@@ -434,7 +434,7 @@ describe('a MySQL 9 client on mariadb118', () => {
     const t = await liveTransfer(server('mariadb118'));
     cleanups.push(t.cleanup);
     t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
-    const tools = await toolStatuses(t.services, 'db');
+    const tools = await toolStatuses(t.services, 'db', { windowId: null });
     const status = (name: string) => tools.find((s) => s.name === name);
     const mysql = status('mysql');
     const major = parseVersion(mysql?.version ?? '').major;

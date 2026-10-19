@@ -10,7 +10,7 @@ import {
   type PreConnectCommand,
 } from '@suite/contracts';
 
-import { which, type ToolFileSystem } from '#core/util/which';
+import { isAbsoluteProgram as isAbsolute, which, type ToolFileSystem } from '#core/util/which';
 
 // Database 1.x §7.1, §7.4 rows 6–7, §7.5 and amendment 2: a connection's pre-connect command, checked when it is saved
 // and resolved into exactly what runs. No shell is ever involved: the program is found here, each argument is one argv
@@ -52,11 +52,6 @@ const BATCH_FILE = /\.(cmd|bat)[. ]*$/i; // Windows ignores trailing dots and sp
 const POWERSHELL_SCRIPT = /\.ps1[. ]*$/i;
 const PROGRAM_FILE = /\.(exe|com)$/i;
 const PROGRAM_EXTENSIONS = ['.exe', '.com'];
-
-/** POSIX `/…`; Windows a drive path (`C:\…`, `C:/…`) only: never rooted without a drive, never UNC. */
-function isAbsolute(file: string, platform: NodeJS.Platform): boolean {
-  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(file) : file.startsWith('/');
-}
 
 /**
  * Windows UNC and device paths (`\\server\share`, `\\?\…`, `\\.\…`). Refused before any file system call: checking one

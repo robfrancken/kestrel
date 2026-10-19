@@ -5,6 +5,7 @@ import path from 'node:path';
 import { CONTRACT_VERSION } from '@suite/contracts';
 
 import { openInEditor } from '../editor/open';
+import { programApprover } from '../programs/approve';
 import { defineHandlers } from '../server/handlers';
 import { redact } from '../server/logger';
 import type { CoreServices } from '../services';
@@ -85,5 +86,9 @@ export default defineHandlers({
   }),
   'app.diagnostics': async (_params, { services }) => ({ text: await diagnostics(services) }),
   // Suite principles §5.3: shell.openInEditor's core side.
-  'app.openInEditor': (params, { services }) => openInEditor(params, { store: services.store }),
+  'app.openInEditor': (params, { services, origin, signal }) =>
+    openInEditor(params, {
+      store: services.store,
+      approve: programApprover({ windowId: origin.windowId, signal }, services),
+    }),
 });

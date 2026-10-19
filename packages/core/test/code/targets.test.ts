@@ -1,4 +1,4 @@
-import { existsSync, realpathSync, rmSync } from 'node:fs';
+import { existsSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -21,7 +21,7 @@ async function project(t: ReturnType<typeof start>, section?: unknown) {
 }
 
 const plan = (t: ReturnType<typeof start>, params: Record<string, unknown>) =>
-  planRun({ code, rollback: false, ...params }, { services: t.core.services });
+  planRun({ code, rollback: false, ...params }, { services: t.core.services, windowId: 'w1' });
 
 describe('planRun', () => {
   it('runs a global scratchpad locally in a folder of its own, without a root', async () => {
@@ -32,6 +32,20 @@ describe('planRun', () => {
     expect(existsSync(path.join(t.core.services.paths.tempDir, 'code-global'))).toBe(true);
     expect(planned.target).toMatchObject({ kind: 'failed', status: 'phpNotFound' });
   });
+
+  // ROB-121: the PHP setting runs only once the user approved it; this core has no main process to ask, so it never
+  // runs, and the run is refused rather than planned as "php not found".
+  it.skipIf(process.platform === 'win32')(
+    'refuses a PHP setting no one could approve, running nothing',
+    async () => {
+      const t = start();
+      const php = path.join(t.folder(), 'php');
+      writeFileSync(php, '#!/bin/sh\ntouch "$0.ran"\necho 8.3.1\n', { mode: 0o755 });
+      t.store.settings.set('code.phpBinary', php);
+      await expect(plan(t, {})).rejects.toMatchObject({ code: 'UNSUPPORTED', data: { use: 'php' } });
+      expect(existsSync(`${php}.ran`)).toBe(false);
+    },
+  );
 
   it('runs "Local folder…" there, with no confirmation', async () => {
     const t = start();

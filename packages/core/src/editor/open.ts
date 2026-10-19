@@ -6,8 +6,10 @@ import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
+import type { ApproveProgram } from '../programs/approve';
 import type { AppStore } from '../store/types';
 import { resolveInside } from '../util/inside-root';
+import { isAbsoluteProgram } from '../util/which';
 import { editorArgv, editorNotSet, posixProgram, windowsLaunch, type Launch } from './argv';
 
 // app.openInEditor (suite principles §5.3, shell.openInEditor's core side): opens a file in the user's editor command.
@@ -15,7 +17,8 @@ import { editorArgv, editorNotSet, posixProgram, windowsLaunch, type Launch } fr
 // or under the server folder (`remoteRoot`) a deploy reported, map onto the Project's folder and never leave it. The
 // paths come from user code and the servers it runs against, so they are hostile: network and device paths are refused
 // before any file-system call, a Project's paths must really (links resolved) be inside its folder, and only a regular
-// file opens, or the Project's own folder.
+// file opens, or the Project's own folder. ROB-121: the editor command is a program the user configured, so it starts
+// only once they approved that program with that command template in main's "Run a program?" box.
 
 export type SpawnLike = (
   command: string,
@@ -36,6 +39,8 @@ export interface OpenInEditorParams {
 
 export interface EditorDeps {
   store: AppStore;
+  /** Asks main's "Run a program?" box, on the asking window. */
+  approve: ApproveProgram;
   /** Test seams. */
   spawn?: SpawnLike;
   platform?: NodeJS.Platform;
@@ -120,6 +125,11 @@ export async function resolveEditorPath(
   return file;
 }
 
+const notStarted = (program: string) =>
+  suiteError('TOOL_NOT_FOUND', `The editor command ${program} could not be started`, {
+    hint: 'Check Settings → General → Editor command, or give the program’s full path.',
+  });
+
 /** Starts the editor and resolves once it has started; TOOL_NOT_FOUND names a program that can't be run. */
 function start(launch: Launch, program: string, spawn: SpawnLike): Promise<void> {
   return new Promise((resolve, reject) => {
@@ -133,9 +143,7 @@ function start(launch: Launch, program: string, spawn: SpawnLike): Promise<void>
       const code = error?.code;
       reject(
         code === 'ENOENT' || code === 'EACCES'
-          ? suiteError('TOOL_NOT_FOUND', `The editor command ${program} could not be started`, {
-              hint: 'Check Settings → General → Editor command, or give the program’s full path.',
-            })
+          ? notStarted(program)
           : suiteError('TOOL_FAILED', `The editor command ${program} failed to start (${code ?? 'error'})`),
       );
     });
@@ -154,13 +162,14 @@ export async function openInEditor(params: OpenInEditorParams, deps: EditorDeps)
   const argv = editorArgv(template, { path: file, line: params.line ?? 1, column: params.column ?? 1 });
   const [program = '', ...args] = argv;
   const lookup = { env: deps.env ?? process.env, exists: deps.exists ?? isFile };
-  const launch =
-    platform === 'win32'
-      ? windowsLaunch(argv, lookup)
-      : {
-          command: posixProgram(program, platform, { ...lookup, home: deps.home ?? os.homedir() }),
-          args,
-          verbatim: false,
-        };
+  let launch: Launch;
+  if (platform === 'win32') launch = windowsLaunch(argv, lookup);
+  else {
+    const command = posixProgram(program, platform, { ...lookup, home: deps.home ?? os.homedir() });
+    launch = { command, args, verbatim: false, program: command };
+  }
+  // What is approved is a path: a program found nowhere would only fail to start, so it is refused before asking.
+  if (!isAbsoluteProgram(launch.program, platform)) throw notStarted(program);
+  await deps.approve({ use: 'editor', name: '', program: launch.program, args: [template] });
   await start(launch, program, deps.spawn ?? nodeSpawn);
 }

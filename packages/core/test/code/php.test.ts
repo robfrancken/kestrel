@@ -1,8 +1,25 @@
-import { describe, expect, it } from 'vitest';
+import { suiteError } from '@suite/contracts';
+import { describe, expect, it, vi } from 'vitest';
 
 import { findPhp, phpCandidates, phpVersion, phpVersionId, type PhpSearch } from '#core/applets/code/php';
+import type { ApproveProgram, ProgramUse } from '#core/programs/approve';
 
 // Run-code design §3.3: finding the local php.
+
+/** Detection, and a setting that names no file, never ask (ROB-121). */
+const notAsked: ApproveProgram = (use) => Promise.reject(new Error(`asked to run ${use.program}`));
+
+/** Approves every program, recording each one asked about. */
+function approving(): ApproveProgram & { asked: ProgramUse[] } {
+  const asked: ProgramUse[] = [];
+  return Object.assign(
+    (use: ProgramUse) => {
+      asked.push(use);
+      return Promise.resolve();
+    },
+    { asked },
+  );
+}
 
 const fakeFs = (files: string[]) => ({ isFile: (file: string) => files.includes(file), list: () => [] });
 
@@ -45,7 +62,7 @@ describe('phpCandidates', () => {
 describe('findPhp', () => {
   it('detects the first candidate that runs', async () => {
     const versions: Record<string, string | null> = { '/a/php': null, '/b/php': '8.3.1' };
-    const found = await findPhp('', {
+    const found = await findPhp('', notAsked, {
       run: (binary) => Promise.resolve(versions[binary] ?? null),
       search: search('linux', ['/a/php', '/b/php'], '/a:/b'),
     });
@@ -54,23 +71,58 @@ describe('findPhp', () => {
 
   it('gives null when detection finds nothing', async () => {
     expect(
-      await findPhp('', { run: () => Promise.resolve(null), search: search('linux', [], '') }),
+      await findPhp('', notAsked, { run: () => Promise.resolve(null), search: search('linux', [], '') }),
     ).toBeNull();
   });
 
-  it('uses the setting, and rejects TOOL_NOT_FOUND when it does not run', async () => {
-    expect(await findPhp('/opt/php', { run: () => Promise.resolve('8.2.0') })).toEqual({
+  it('uses the setting once approved, and rejects TOOL_NOT_FOUND when it does not run', async () => {
+    const approve = approving();
+    const opt = { search: search('linux', ['/opt/php']) };
+    expect(await findPhp('/opt/php', approve, { ...opt, run: () => Promise.resolve('8.2.0') })).toEqual({
       binary: '/opt/php',
       version: '8.2.0',
     });
-    await expect(findPhp('/missing/php', { run: () => Promise.resolve(null) })).rejects.toMatchObject({
+    expect(approve.asked).toEqual([{ use: 'php', name: '', program: '/opt/php', args: [] }]);
+    await expect(
+      findPhp('/opt/php', approve, { ...opt, run: () => Promise.resolve(null) }),
+    ).rejects.toMatchObject({
       code: 'TOOL_NOT_FOUND',
     });
   });
 
+  it('runs nothing the user declined', async () => {
+    const run = vi.fn(() => Promise.resolve('8.2.0'));
+    const declined: ApproveProgram = () => Promise.reject(suiteError('PROMPT_CANCELLED', 'declined'));
+    await expect(
+      findPhp('/opt/php', declined, { run, search: search('linux', ['/opt/php']) }),
+    ).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  // ROB-121: what is approved is an absolute path, so a bare name is found on PATH first, as pre-connect does.
+  it('finds a bare name in the setting on PATH, and asks about that path', async () => {
+    const approve = approving();
+    const found = await findPhp('php', approve, {
+      run: () => Promise.resolve('8.4.0'),
+      search: search('linux', ['/usr/local/bin/php'], 'bin:/usr/local/bin'),
+    });
+    expect(found).toEqual({ binary: '/usr/local/bin/php', version: '8.4.0' });
+    expect(approve.asked.map((use) => use.program)).toEqual(['/usr/local/bin/php']);
+  });
+
+  it('rejects TOOL_NOT_FOUND without asking for a setting that names no file, or a relative path', async () => {
+    const run = vi.fn(() => Promise.resolve('8.2.0'));
+    const files = search('linux', ['bin/php', 'php'], 'bin');
+    for (const setting of ['/missing/php', 'bin/php', 'php'])
+      await expect(findPhp(setting, notAsked, { run, search: files })).rejects.toMatchObject({
+        code: 'TOOL_NOT_FOUND',
+      });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it('runs a real missing binary as not found', async () => {
     expect(await phpVersion('/definitely/not/php')).toBeNull();
-    await expect(findPhp('/definitely/not/php')).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
+    await expect(findPhp('/definitely/not/php', notAsked)).rejects.toMatchObject({ code: 'TOOL_NOT_FOUND' });
   });
 });
 

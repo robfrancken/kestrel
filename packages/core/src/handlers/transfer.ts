@@ -34,16 +34,18 @@ export default defineHandlers({
     const filePath = await pathGrantsOf(services).require(params.filePath, 'read');
     return startRunSqlFile(services, { ...params, filePath }, origin);
   },
-  'transfer.tools': ({ connectionId }, { services }) => toolStatuses(services, connectionId),
-  'transfer.backup': async (params, { services, origin }) => {
+  // ROB-121: a configured tool asks before its `--version` runs, on the window that opened the dialog.
+  'transfer.tools': ({ connectionId }, { services, origin, signal }) =>
+    toolStatuses(services, connectionId, { windowId: origin.windowId, signal }),
+  'transfer.backup': async (params, { services, origin, signal }) => {
     const filePath = await pathGrantsOf(services).require(params.filePath, 'write');
-    return startBackup(services, { ...params, filePath }, origin);
+    return startBackup(services, { ...params, filePath }, origin, signal);
   },
-  'transfer.restore': async (params, { services, origin }) => {
+  'transfer.restore': async (params, { services, origin, signal }) => {
     const filePath =
       configOf(services, params.connectionId).engine === 'sqlite'
         ? await savedGrantsOf(services).require('database', params.filePath, RESTORE_HINT)
         : await pathGrantsOf(services).require(params.filePath, 'read');
-    return startRestore(services, { ...params, filePath }, origin);
+    return startRestore(services, { ...params, filePath }, origin, signal);
   },
 });

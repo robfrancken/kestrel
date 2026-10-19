@@ -121,22 +121,27 @@ export interface FakeMainOptions {
   decryptFails?: boolean;
   /** The pre-connect confirmation dialog's answer (default Run). */
   confirmCommand?: boolean;
+  /** The "Run a program?" box's answer (default Run). */
+  confirmProgram?: boolean;
 }
 
 type ConfirmCommandParams = MainMethods['main.confirmCommand']['params'];
+type ConfirmProgramParams = MainMethods['main.confirmProgram']['params'];
 
 /**
- * A main client whose secret storage "encrypts" by prefixing `enc:`; records the plaintexts it was given, and every
- * pre-connect confirmation it was asked for.
+ * A main client whose secret storage "encrypts" by prefixing `enc:`; records the plaintexts it was given, every
+ * pre-connect confirmation and every "Run a program?" box it was asked for.
  */
 export function fakeMain(options: FakeMainOptions = {}): {
   main: MainClient;
   encrypted: string[];
   confirmations: ConfirmCommandParams[];
+  programs: ConfirmProgramParams[];
 } {
   const status = options.status ?? { available: true, backend: 'keychain', weak: false };
   const encrypted: string[] = [];
   const confirmations: ConfirmCommandParams[] = [];
+  const programs: ConfirmProgramParams[] = [];
   const [client, server] = createMemoryPair();
   createMainServer({
     handlers: {
@@ -154,9 +159,13 @@ export function fakeMain(options: FakeMainOptions = {}): {
         confirmations.push(params);
         return { confirmed: options.confirmCommand ?? true };
       },
+      'main.confirmProgram': (params) => {
+        programs.push(params);
+        return { confirmed: options.confirmProgram ?? true };
+      },
     },
   }).connect(server);
-  return { main: createMainClient(client), encrypted, confirmations };
+  return { main: createMainClient(client), encrypted, confirmations, programs };
 }
 
 export interface FakeTunnel {

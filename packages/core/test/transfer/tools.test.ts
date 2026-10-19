@@ -1,9 +1,10 @@
-import { existsSync, readdirSync, writeFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { existsSync, mkdirSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { BackupOptions, RestoreOptions } from '@suite/contracts';
 import Database from 'better-sqlite3';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { dumpToolFlags, mysqlDumpArgs } from '#core/transfer/backup/mysql';
 import { pgConnectionArgs, pgDumpArgs } from '#core/transfer/backup/postgres';
@@ -15,13 +16,23 @@ import {
   commonLocations,
   locateTool,
   parseVersion,
+  realFileSystem,
   serverMajor,
   type ToolFileSystem,
+  type ToolSearch,
 } from '#core/transfer/tools/detect';
 import { runTool } from '#core/transfer/tools/run';
+import { chooseTool, toolStatuses } from '#core/transfer/tools/status';
+import { fakeMain } from '../runtime/fakes';
 import { setupTransfer } from './setup';
 
 // Backup and restore tools (WP 2.5 item 5): detection, versions, arguments, the runner, and SQLite's online backup.
+
+// Every `--version` check the code under test starts, so a declined tool can be shown never to run.
+vi.mock('node:child_process', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:child_process')>();
+  return { ...real, execFile: vi.fn(real.execFile) };
+});
 
 function fakeFs(files: string[]): ToolFileSystem {
   const set = new Set(files);
@@ -128,10 +139,152 @@ describe('locateTool', () => {
     expect(locateTool('pg_dump', { ...base, fs: fakeFs([]) })).toBeNull();
   });
 
+  // ROB-121: only an absolute path is a configured program; anything else falls back, as a missing file does.
+  it('ignores a configured path that is not absolute, then searches PATH', () => {
+    const fs = fakeFs(['custom/pg_dump', '/usr/bin/pg_dump']);
+    expect(locateTool('pg_dump', { ...base, toolPaths: { pg_dump: 'custom/pg_dump' }, fs })).toBe(
+      '/usr/bin/pg_dump',
+    );
+  });
+
+  it('never looks at a configured network path on Windows', () => {
+    const fs = fakeFs(['C:\\Program Files\\PostgreSQL\\16\\bin\\pg_dump.exe']);
+    const isFile = vi.spyOn(fs, 'isFile');
+    const toolPaths = { pg_dump: '\\\\attacker\\share\\pg_dump.exe' };
+    const win = { toolPaths, pathEnv: '', platform: 'win32' as const, fs, programFiles: 'C:\\Program Files' };
+    expect(locateTool('pg_dump', win)).toBe('C:\\Program Files\\PostgreSQL\\16\\bin\\pg_dump.exe');
+    expect(isFile.mock.calls.map(([file]) => file)).not.toContain(toolPaths.pg_dump);
+  });
+
   it('lists macOS install locations', () => {
     expect(commonLocations('darwin', fakeFs([]))).toEqual(
       expect.arrayContaining(['/opt/homebrew/bin', '/usr/local/bin', '/opt/homebrew/opt/libpq/bin']),
     );
+  });
+});
+
+// ROB-121: a configured tool runs only after the user approved it in main's "Run a program?" box, keyed by the path as
+// configured; a tool the core finds itself never asks.
+describe.skipIf(process.platform === 'win32')('configured tools ask before they run', () => {
+  const POSTGRES = { config: { engine: 'postgres' as const, id: 'conn-1', file: null } };
+
+  /** A tool printing `version`, which leaves `<file>.ran` behind when it runs. */
+  function fakeTool(file: string, version: string): string {
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, `#!/bin/sh\ntouch "$0.ran"\necho "${version}"\n`, { mode: 0o755 });
+    return file;
+  }
+
+  /** Only `dir`'s files exist, and PATH is `pathEnv`: the machine's own tools stay out of it. */
+  const only = (dir: string, pathEnv = ''): Partial<ToolSearch> => ({
+    pathEnv,
+    platform: 'linux',
+    fs: { isFile: (file) => file.startsWith(dir) && realFileSystem.isFile(file), list: () => [] },
+  });
+
+  it('a configured tool asks once, then runs without asking', async () => {
+    const main = fakeMain();
+    const t = setupTransfer({ ...POSTGRES, main: main.main });
+    const pgDump = fakeTool(path.join(t.dir, 'pg_dump'), 'pg_dump (PostgreSQL) 16.4');
+    const psql = fakeTool(path.join(t.dir, 'psql'), 'psql (PostgreSQL) 16.4');
+    t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: pgDump, psql });
+    const statuses = await toolStatuses(t.core.services, 'conn-1', { windowId: 'w1' }, only(t.dir));
+    expect(statuses.find((s) => s.name === 'pg_dump')).toMatchObject({
+      path: pgDump,
+      version: 'pg_dump (PostgreSQL) 16.4',
+    });
+    expect(main.programs).toEqual([
+      { windowId: 'w1', use: 'dumpTool', name: 'pg_dump', program: pgDump, args: [] },
+      { windowId: 'w1', use: 'restoreTool', name: 'psql', program: psql, args: [] },
+    ]);
+    await toolStatuses(t.core.services, 'conn-1', { windowId: 'w1' }, only(t.dir));
+    const chosen = await chooseTool(t.core.services, 'conn-1', ['pg_dump'], 'dumpTool', { windowId: 'w1' });
+    expect(chosen).toMatchObject({ name: 'pg_dump', path: pgDump });
+    expect(main.programs).toHaveLength(2);
+  });
+
+  it('a declined tool does not run --version', async () => {
+    const main = fakeMain({ confirmProgram: false });
+    const t = setupTransfer({ ...POSTGRES, main: main.main });
+    const pgDump = fakeTool(path.join(t.dir, 'pg_dump'), 'pg_dump (PostgreSQL) 16.4');
+    t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: pgDump });
+    vi.mocked(execFile).mockClear();
+    const statuses = await toolStatuses(t.core.services, 'conn-1', { windowId: 'w1' }, only(t.dir));
+    expect(statuses.find((s) => s.name === 'pg_dump')).toEqual({
+      name: 'pg_dump',
+      path: null,
+      version: null,
+      compatible: null,
+      note: 'Run a program? was declined for pg_dump',
+    });
+    // A backup asking for it again is refused when declined, and nothing runs either way.
+    await expect(
+      chooseTool(t.core.services, 'conn-1', ['pg_dump'], 'dumpTool', { windowId: 'w1' }),
+    ).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+    expect(execFile).not.toHaveBeenCalled();
+    expect(existsSync(`${pgDump}.ran`)).toBe(false);
+    expect(main.programs).toHaveLength(2);
+  });
+
+  it('an auto-detected tool never asks', async () => {
+    const main = fakeMain({ confirmProgram: false });
+    const t = setupTransfer({ ...POSTGRES, main: main.main });
+    const pgDump = fakeTool(path.join(t.dir, 'bin', 'pg_dump'), 'pg_dump (PostgreSQL) 16.4');
+    const statuses = await toolStatuses(
+      t.core.services,
+      'conn-1',
+      { windowId: 'w1' },
+      only(t.dir, path.dirname(pgDump)),
+    );
+    expect(statuses.find((s) => s.name === 'pg_dump')).toMatchObject({
+      path: pgDump,
+      version: 'pg_dump (PostgreSQL) 16.4',
+    });
+    expect(main.programs).toEqual([]);
+  });
+
+  // Review Focus 4: a package manager's upgrade repoints its links (Homebrew's bin/pg_dump → Cellar/<version>/…).
+  it('a configured path behind a link whose target changes is still approved', async () => {
+    const main = fakeMain();
+    const t = setupTransfer({ ...POSTGRES, main: main.main });
+    const v16 = fakeTool(path.join(t.dir, 'Cellar', '16', 'pg_dump'), 'pg_dump (PostgreSQL) 16.4');
+    const v17 = fakeTool(path.join(t.dir, 'Cellar', '17', 'pg_dump'), 'pg_dump (PostgreSQL) 17.2');
+    const link = path.join(t.dir, 'bin', 'pg_dump');
+    mkdirSync(path.dirname(link));
+    symlinkSync(v16, link);
+    t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: link });
+    const version = async () =>
+      (await toolStatuses(t.core.services, 'conn-1', { windowId: 'w1' }, only(t.dir))).find(
+        (s) => s.name === 'pg_dump',
+      )?.version;
+    expect(await version()).toBe('pg_dump (PostgreSQL) 16.4');
+    rmSync(link);
+    symlinkSync(v17, link);
+    expect(await version()).toBe('pg_dump (PostgreSQL) 17.2');
+    expect(main.programs.map((p) => p.program)).toEqual([link]);
+  });
+
+  it('a changed configured path asks again', async () => {
+    const main = fakeMain();
+    const t = setupTransfer({ ...POSTGRES, main: main.main });
+    const first = fakeTool(path.join(t.dir, 'a', 'pg_dump'), 'pg_dump (PostgreSQL) 16.4');
+    const second = fakeTool(path.join(t.dir, 'b', 'pg_dump'), 'pg_dump (PostgreSQL) 17.2');
+    for (const pgDump of [first, second, first]) {
+      t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: pgDump });
+      await toolStatuses(t.core.services, 'conn-1', { windowId: 'w1' }, only(t.dir));
+    }
+    expect(main.programs.map((p) => p.program)).toEqual([first, second]);
+  });
+
+  it('transfer.tools asks on the window that called it', async () => {
+    const main = fakeMain();
+    const t = setupTransfer({ ...POSTGRES, main: main.main });
+    const pgDump = fakeTool(path.join(t.dir, 'pg_dump'), 'pg_dump (PostgreSQL) 16.4');
+    t.core.services.store.settings.set('transfer.toolPaths', { pg_dump: pgDump });
+    await t.client.transfer.tools({ connectionId: 'conn-1' });
+    expect(main.programs).toEqual([
+      { windowId: 'w1', use: 'dumpTool', name: 'pg_dump', program: pgDump, args: [] },
+    ]);
   });
 });
 

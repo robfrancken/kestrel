@@ -52,10 +52,12 @@ function namingStatement(sql: string, destructive: boolean): StatementSummary {
 const reindexed = (statements: StatementSummary[]): StatementSummary[] =>
   statements.map((s, index) => ({ ...s, index }));
 
+/** `signal`: the request's, which closes a "Run a program?" box for the restore tool when the window goes away. */
 export async function startRestore(
   services: CoreServices,
   params: RestoreParams,
   origin: OriginPort,
+  signal?: AbortSignal,
 ): Promise<{ jobId: string } | ConfirmationRequired> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
@@ -108,6 +110,8 @@ export async function startRestore(
     services,
     connectionId,
     config.engine === 'postgres' ? [custom ? 'pg_restore' : 'psql'] : restore,
+    'restoreTool',
+    { windowId: origin.windowId, signal },
   );
 
   // The job creates the target database first (pg_restore --create would restore into the archive's own database).

@@ -26,6 +26,14 @@ export const realFileSystem: ToolFileSystem = {
   },
 };
 
+/**
+ * Whether `file` is an absolute program path: POSIX `/…`; Windows a drive path (`C:\…`, `C:/…`) only, never rooted
+ * without a drive, and never a UNC or device path, whose lookup alone can reach the network.
+ */
+export function isAbsoluteProgram(file: string, platform: NodeJS.Platform): boolean {
+  return platform === 'win32' ? /^[A-Za-z]:[\\/]/.test(file) : file.startsWith('/');
+}
+
 export interface WhichSearch {
   pathEnv: string | undefined;
   platform: NodeJS.Platform;
