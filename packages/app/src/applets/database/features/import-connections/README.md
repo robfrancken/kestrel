@@ -13,7 +13,9 @@ and parses the other apps' files (`packages/core/src/importers/`); this feature 
 ## The wizard
 
 1. **Choose an app**: the sources `connections.external.detect` found, with their counts, and "Choose file…" for a
-   file somewhere else (the system file dialog in the desktop app, a path prompt in the browser).
+   file somewhere else (the system file dialog in the desktop app, a path prompt in the browser). Detection never
+   looks in a folder macOS asks about first, such as Sequel Ace's app container, so that source shows as not found
+   and its file is read only once chosen (ROB-129).
 2. **Choose connections**: the candidates from `connections.external.read`, with engine, host and warnings. Supported
    ones start selected; unsupported engines are shown but can't be selected.
 3. **Passwords**: "Also import saved passwords" only for sources that store them readably (DBeaver). Opting in reads

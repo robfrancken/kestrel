@@ -110,15 +110,31 @@ describe('connections.external.detect', () => {
   it('lists every source with whether it was found, where and how many connections it holds', async () => {
     const { sources } = await call('connections.external.detect', undefined);
     expect(sources).toEqual([
-      { source: 'tableplus', found: false, path: null, count: null },
-      { source: 'dbeaver', found: true, path: path.join(home, DBEAVER_DIR, 'data-sources.json'), count: 5 },
+      { source: 'tableplus', status: 'notFound', found: false, path: null, count: null },
+      {
+        source: 'dbeaver',
+        status: 'found',
+        found: true,
+        path: path.join(home, DBEAVER_DIR, 'data-sources.json'),
+        count: 5,
+      },
       {
         source: 'beekeeper',
+        status: 'found',
         found: true,
         path: path.join(home, 'Library/Application Support/beekeeper-studio/app.db'),
         count: 6,
       },
-      { source: 'sequelAce', found: false, path: null, count: null },
+      {
+        source: 'sequelAce',
+        status: 'chooseFile',
+        found: false,
+        path: path.join(
+          home,
+          'Library/Containers/com.sequel-ace.sequel-ace/Data/Library/Application Support/Sequel Ace/Data/Favorites.plist',
+        ),
+        count: null,
+      },
     ]);
   });
 });

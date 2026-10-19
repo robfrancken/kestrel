@@ -9,6 +9,7 @@ import {
   ConnectionGroupSchema,
   ConnectionInfoSchema,
   ConnectionStateSchema,
+  DetectedExternalSourceSchema,
   ExternalSourceSchema,
   ImportCandidateSchema,
   KnownHostSchema,
@@ -160,16 +161,7 @@ export const CORE_METHODS = {
   ),
   'connections.external.detect': method(
     NoParams,
-    z.object({
-      sources: z.array(
-        z.object({
-          source: ExternalSourceSchema,
-          found: z.boolean(),
-          path: z.string().nullable(),
-          count: z.number().nullable(),
-        }),
-      ),
-    }),
+    z.object({ sources: z.array(DetectedExternalSourceSchema) }),
     '2.8',
   ),
   'connections.external.read': method(

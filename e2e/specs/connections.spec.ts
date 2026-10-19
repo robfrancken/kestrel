@@ -466,8 +466,8 @@ test(
     const file = path.join(userFolder(), 'exported.json');
     await stubFileDialogs(app, { save: file, open: [file] });
     await welcome.rowMenu('exported', 'export');
-    await expect.poll(() => existsSync(file)).toBe(true);
-    expect(readFileSync(file, 'utf8')).toContain('db.example.com');
+    // The file can exist before its contents are written: wait for them.
+    await expect.poll(() => (existsSync(file) ? readFileSync(file, 'utf8') : '')).toContain('db.example.com');
     expect(readFileSync(file, 'utf8')).not.toContain('file-s3cret');
 
     await welcome.importFile();
