@@ -378,6 +378,39 @@ describe.each(ENGINES)('safety levels on $service', (target) => {
       }
     });
 
+  // Each SQL text (a PHP double-quoted string) commits on this server when the guard reads it differently.
+  const SERVER_READINGS: Record<Engine, Array<[method: string, sql: string, detail: string]>> = {
+    // Postgres ends a -- comment at a carriage return.
+    postgres: [['select', '--\\rCOMMIT', 'COMMIT']],
+    // MySQL and MariaDB start a -- comment before DEL.
+    mysql: [['select', '--\\x7f\\nCOMMIT', 'COMMIT']],
+    // MariaDB runs a compound statement outside a routine as one statement.
+    mariadb: [
+      ['select', '--\\x7f\\nCOMMIT', 'COMMIT'],
+      ['unprepared', 'REPEAT COMMIT; UNTIL 1 END REPEAT', 'REPEAT'],
+    ],
+  };
+
+  it('Dry run: refuses a COMMIT the server reads past a comment or inside a compound statement', async () => {
+    const { db, t, count } = await setup();
+    try {
+      for (const [method, sql, detail] of SERVER_READINGS[target.engine]) {
+        const { events } = await runOn(
+          t,
+          `${db.prelude}${db.table}->insert(['label' => 'd']);\nDB::connection('${target.name}')->${method}("${sql}");`,
+          { level: 'dryRun' },
+        );
+        expect(statusesOf(events)).toContainEqual({ type: 'status', code: 'statementBlocked', detail });
+        expect(events.find((e) => e.type === 'exception')).toMatchObject({
+          class: 'SuiteCode\\ProtectionException',
+        });
+        expect(await count()).toEqual({ type: 'result', node: { type: 'int', value: '3' } });
+      }
+    } finally {
+      await db.live.cleanup();
+    }
+  });
+
   it('Apply commits a reviewed dry run, and refuses when another connection inserted a matching row', async () => {
     const { db, t, count } = await setup();
     try {
