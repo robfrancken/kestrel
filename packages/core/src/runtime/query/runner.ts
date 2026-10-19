@@ -223,7 +223,13 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         signal: controller.signal,
         batchSize: BATCH_SIZE,
         onColumns(columns) {
-          const opened = results.create({ columns, runId, statementIndex: statement.index, origin });
+          const opened = results.create({
+            columns,
+            runId,
+            statementIndex: statement.index,
+            origin,
+            connectionId: params.connectionId,
+          });
           writer = opened;
           let announced = false;
           /** The latest count while resultOpened waits; sent once it went out. */
