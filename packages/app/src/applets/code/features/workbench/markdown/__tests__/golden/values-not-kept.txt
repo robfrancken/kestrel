@@ -1,0 +1,43 @@
+# users · 2026-10-19 14:03:05 UTC
+
+shop · Local · docker laravel.test · Dry run · Exception · 41 ms · PHP 8.3.12
+
+This run’s values weren’t kept: no result, dumps, output, bindings or exception message.
+
+## Code
+
+````php
+User::all()->each(fn ($u) => $u->posts->count());
+// a fence: ```
+return User::find(42);
+````
+
+## Queries
+
+6 queries · 2 duplicates · 1 slow · 123.2 ms
+
+| # | SQL | Time | Badges | Origin | Values |
+| --- | --- | --- | --- | --- | --- |
+| 1 | select \* from "users" | 0.5 ms |  | code://users:1 |  |
+| 2 | select \* from "posts" where "posts"."user\_id" = ? and "posts"."user\_id" is not null | 0.5 ms |  | code://users:1 |  |
+| 3 | select \* from "posts" where "posts"."user\_id" = ? and "posts"."user\_id" is not null | 0.5 ms | duplicate ×3 · same values | code://users:1 |  |
+| 4 | select \* from "posts" where "posts"."user\_id" = ? and "posts"."user\_id" is not null | 0.5 ms | duplicate ×3 · same values | code://users:1 |  |
+| 5 | select 'a\|b' as pipe,<br>  'Zoë 🚀' as name | 120 ms | slow | app/Models/User.php:42 |  |
+| 6 | delete from "users" where "id" = ? | 1.2 ms | delete · 1 row |  |  |
+
+## Writes
+
+- would delete 1 row in users (on sqlite, 1 statement)
+
+## Exception
+
+```text
+Illuminate\Database\QueryException: 
+code://users:3
+```
+
+```text
+2 vendor frames
+{main} code://users:3
+Caused by: PDOException: no such table (Unknown place)
+```
