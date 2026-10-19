@@ -34,6 +34,7 @@ import {
   recordedMessageBoxes,
   stubFileDialogs,
   stubMessageBoxes,
+  userFolder,
 } from './helpers';
 
 // Connections (00 §4 CONN-1…4, 6, 7, 9…12; APP-1): the welcome view, the connection form, its test, files and
@@ -439,7 +440,7 @@ test.describe('startup SQL and the pre-connect command on Postgres', () => {
 test(
   '{brand} connection files: export and import, without secrets',
   { tag: ['@CONN-9'] },
-  async ({ page, app, core, dataDir }) => {
+  async ({ page, app, core }) => {
     const { welcome } = pagesFor(page);
     await saveConnection(
       core,
@@ -454,7 +455,8 @@ test(
       }),
     );
     await reloadApp(page);
-    const file = path.join(dataDir, 'exported.json');
+    // Outside the app's data folder: the core refuses that one even for a file the user chose (ROB-99).
+    const file = path.join(userFolder(), 'exported.json');
     await stubFileDialogs(app, { save: file, open: [file] });
     await welcome.rowMenu('exported', 'export');
     await expect.poll(() => existsSync(file)).toBe(true);

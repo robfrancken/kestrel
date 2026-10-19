@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { ConnectionDraft } from '@suite/contracts';
@@ -7,7 +7,7 @@ import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { databaseEndpoint, draft, saveConnection } from '../seed/connections';
 import { loadFixture, querySql } from '../seed/fixtures';
-import { newQuery, openNewWindow, openSaved } from './helpers';
+import { chooseFiles, newQuery, openNewWindow, openSaved, userFolder } from './helpers';
 
 // Safety (00 §4 SAFE-1…4; SAFE-5 is tagged where each GUI write shows its SQL): safe-mode levels and their defaults,
 // the confirmation dialog, the core's enforcement on every path, and environment cues.
@@ -94,7 +94,7 @@ test(
 test(
   'read-only is enforced by the core on every path: editor, grid edits, structure, CSV import, SQL files, restore',
   { tag: ['@SAFE-3'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, app, core, dataDir }) => {
     const id = await sqliteWith(core, dataDir, 'locked', { environment: 'local', safeMode: 'readOnly' });
     await reloadApp(page);
     await openSaved(page, 'locked');
@@ -124,9 +124,15 @@ test(
     await expect(structure.applyButton()).toBeDisabled();
     await structure.cancel();
 
-    // CSV import, a SQL file and a restore, straight at the core.
-    const csv = path.join(dataDir, 'rows.csv');
+    // CSV import, a SQL file and a restore, straight at the core, on files the user picked (ROB-99).
+    const folder = userFolder();
+    const csv = path.join(folder, 'rows.csv');
     writeFileSync(csv, 'id,email,name\n9,x@example.com,X\n');
+    const sqlFile = path.join(folder, 'script.sql');
+    writeFileSync(sqlFile, 'DELETE FROM suite_orders;\n');
+    const backup = path.join(folder, 'backup.sqlite');
+    copyFileSync(path.join(dataDir, 'locked.sqlite'), backup);
+    await chooseFiles(app, page, [csv, sqlFile, backup]);
     await expect(
       core.transfer.importCsv({
         filePath: csv,
@@ -153,8 +159,6 @@ test(
         },
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
-    const sqlFile = path.join(dataDir, 'script.sql');
-    writeFileSync(sqlFile, 'DELETE FROM suite_orders;\n');
     await expect(
       core.transfer.runSqlFile({ connectionId: id, database: null, filePath: sqlFile, stopOnError: true }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
@@ -165,7 +169,7 @@ test(
       core.transfer.restore({
         connectionId: spare,
         database: null,
-        filePath: path.join(dataDir, 'locked.sqlite'),
+        filePath: backup,
         options: { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] },
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);

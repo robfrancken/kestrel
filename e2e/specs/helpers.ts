@@ -1,5 +1,7 @@
+import { mkdirSync, realpathSync } from 'node:fs';
+
 import { _electron as electron, type ElectronApplication, type Page } from '@playwright/test';
-import type { ConnectionConfig } from '@suite/contracts';
+import type { ConnectionConfig, PreloadApi } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
 import {
@@ -11,6 +13,7 @@ import {
   reloadApp,
   waitForStart,
   waitForWelcome,
+  test,
 } from '../fixtures/app';
 import { type Editor, pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
@@ -43,6 +46,28 @@ export async function stubFileDialogs(
         return Promise.resolve({ canceled: paths.length === 0, filePaths: paths });
       };
   }, answers);
+}
+
+/**
+ * A folder for the files a test picks in a file dialog: the test's own output folder. The core refuses the app's own
+ * folders even for a file the user chose, and the test's `dataDir` is the app's data folder, as is any <tmp>/suite-*
+ * folder to the core (ROB-89, ROB-99).
+ */
+export function userFolder(): string {
+  const folder = test.info().outputPath('user-files');
+  mkdirSync(folder, { recursive: true });
+  return realpathSync(folder);
+}
+
+/**
+ * Picks `files` in main's open dialog with `grant`, as the transfer and import dialogs do, so the core may read them
+ * (ROB-99): for a test that calls those methods through `core` instead of the dialogs.
+ */
+export async function chooseFiles(app: ElectronApplication, page: Page, files: string[]): Promise<void> {
+  await stubFileDialogs(app, { open: files });
+  await page.evaluate(() =>
+    (window as unknown as { suite: PreloadApi }).suite.dialogs.openFile({ grant: true, multiple: true }),
+  );
 }
 
 /** What a native message box showed, as `stubMessageBoxes` records it. */

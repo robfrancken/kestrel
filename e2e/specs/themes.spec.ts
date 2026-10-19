@@ -40,7 +40,8 @@ test(
   'a VS Code theme is imported and picked, follows its file live, and falls back when removed',
   { tag: ['@APP-3'] },
   async ({ page, app, core, dataDir }) => {
-    const folder = mkdtempSync(path.join(tmpdir(), 'suite-e2e-theme-'));
+    // Not <tmp>/suite-*: the core refuses those as an earlier core's temp folder, even for a file the user chose.
+    const folder = mkdtempSync(path.join(tmpdir(), 'e2e-theme-'));
     try {
       const source = path.join(folder, 'dark_vs.json');
       copyFileSync(VS_CODE_THEME, source);
