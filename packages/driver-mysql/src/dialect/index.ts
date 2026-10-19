@@ -10,13 +10,15 @@ import { structureSql, type StructureContext } from './structure';
 import { typeCatalog } from './types';
 
 // The MySQL and MariaDB dialect (spec 02 §7.5, WP 1.2 item 10). `noBackslashEscapes` is the session's
-// NO_BACKSLASH_ESCAPES as it last read it (at connect, and after a statement that may change sql_mode); `version` is
-// ServerInfo.versionNumber (major × 10000 + minor × 100 + patch).
+// NO_BACKSLASH_ESCAPES as it last read it (at connect, and after a statement that may change sql_mode), or null when
+// there is no session to read it from: the dialect then writes values that read the same under every sql_mode, for SQL
+// text that leaves the session it was written for (ROB-100). `version` is ServerInfo.versionNumber (major × 10000 +
+// minor × 100 + patch).
 
 export interface MysqlDialectOptions {
   flavor: Flavor;
   version: number | null;
-  noBackslashEscapes: boolean;
+  noBackslashEscapes: boolean | null;
 }
 
 export function createMysqlDialect({ flavor, version, noBackslashEscapes }: MysqlDialectOptions): Dialect {
@@ -24,7 +26,9 @@ export function createMysqlDialect({ flavor, version, noBackslashEscapes }: Mysq
   const ctx: StructureContext = {
     flavor,
     version,
-    str: (value) => stringLiteral(value, noBackslashEscapes),
+    // A comment or an ENUM value takes a quoted string, never hex. For no session it is escaped, which still
+    // reads as one string under NO_BACKSLASH_ESCAPES (its quotes are doubled), only with each backslash doubled.
+    str: (value) => stringLiteral(value, noBackslashEscapes ?? false),
     lit,
   };
   const canReturn = hasReturning(flavor, version);

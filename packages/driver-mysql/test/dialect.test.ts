@@ -16,6 +16,7 @@ import { createMysqlDialect } from '../src/dialect';
 
 const mysql = createMysqlDialect({ flavor: 'mysql', version: 80043, noBackslashEscapes: false });
 const mysqlNbe = createMysqlDialect({ flavor: 'mysql', version: 80043, noBackslashEscapes: true });
+const portable = createMysqlDialect({ flavor: 'mysql', version: 80043, noBackslashEscapes: null });
 const mariadb = createMysqlDialect({ flavor: 'mariadb', version: 110803, noBackslashEscapes: false });
 const mysql57 = createMysqlDialect({ flavor: 'mysql', version: 50744, noBackslashEscapes: false });
 const mariadb104 = createMysqlDialect({ flavor: 'mariadb', version: 100434, noBackslashEscapes: false });
@@ -141,6 +142,33 @@ describe('literals', () => {
     const value = "it's C:\\path\0end";
     expect(mysql.literal(value)).toBe("'it''s C:\\\\path\\0end'");
     expect(mysqlNbe.literal(value)).toBe("'it''s C:\\path\0end'");
+  });
+
+  it('writes strings that read the same under every sql_mode for no session in particular', () => {
+    // ROB-100: SQL text that leaves its session. Doubled quotes read the same everywhere; a backslash or a control
+    // character makes the string UTF-8 hex with its character set.
+    expect(portable.literal("it's")).toBe("'it''s'");
+    expect(portable.literal('a\\b')).toBe("_utf8mb4 X'615c62'");
+    expect(portable.literal('é\0')).toBe("_utf8mb4 X'c3a900'");
+    expect(portable.literal('two\nlines')).toBe("_utf8mb4 X'74776f0a6c696e6573'");
+    expect(portable.literal("x\\'); DROP TABLE t; -- ")).toBe(
+      `_utf8mb4 X'${Buffer.from("x\\'); DROP TABLE t; -- ").toString('hex')}'`,
+    );
+    expect(portable.literal({ $t: 'json', v: '{"a":"b\\"c"}' })).toBe(
+      `_utf8mb4 X'${Buffer.from('{"a":"b\\"c"}').toString('hex')}'`,
+    );
+    expect(portable.literal({ $t: 'other', v: 'C:\\x', typeName: 'SET' })).toBe("_utf8mb4 X'433a5c78'");
+    expect(portable.literal({ $t: 'bytes', base64: Buffer.from([0, 255]).toString('base64') })).toBe(
+      "X'00ff'",
+    );
+  });
+
+  it('writes comments and ENUM values escaped for no session: they take a quoted string, not hex', () => {
+    const [sql] = portable.structure(
+      { kind: 'alterTable', ref: ref(), changes: [{ kind: 'setComment', comment: "a\\'b" }] },
+      null,
+    ).statements;
+    expect(sql).toBe("ALTER TABLE `db`.`t` COMMENT = 'a\\\\''b'");
   });
 
   it('writes binary as X…', () => {
@@ -531,7 +559,14 @@ describe('explain, types and descriptors', () => {
       sqlMode: 'STRICT_TRANS_TABLES,NO_BACKSLASH_ESCAPES',
     } as never);
     expect(nbe.literal('a\\b')).toBe("'a\\b'");
-    expect(mysqlDescriptor.createDialect(null).literal('a\\b')).toBe("'a\\\\b'");
+    // A session's facts without sql_mode read as the default, escaping mode; no facts at all is SQL for no session
+    // in particular, written to read the same under every mode (ROB-100).
+    expect(
+      mysqlDescriptor
+        .createDialect({ version: '8.0.43', versionNumber: 80043, flavor: 'mysql' })
+        .literal('a\\b'),
+    ).toBe("'a\\\\b'");
+    expect(mysqlDescriptor.createDialect(null).literal('a\\b')).toBe("_utf8mb4 X'615c62'");
     expect(mariadbDescriptor.createDialect(null).engine).toBe('mariadb');
   });
 });

@@ -75,9 +75,11 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
       createMysqlDialect({
         flavor: flavorOf(server, flavor),
         version: server?.versionNumber ?? null,
-        noBackslashEscapes: /\bNO_BACKSLASH_ESCAPES\b/i.test(
-          (server as { sqlMode?: string } | null)?.sqlMode ?? '',
-        ),
+        // No server facts: the SQL is for no session in particular, so it is written for every sql_mode (ROB-100).
+        noBackslashEscapes:
+          server === null
+            ? null
+            : /\bNO_BACKSLASH_ESCAPES\b/i.test((server as { sqlMode?: string }).sqlMode ?? ''),
       }),
     connect: (params, signal) => connectMysql(params, signal, flavor),
     cancel: cancelMysql,

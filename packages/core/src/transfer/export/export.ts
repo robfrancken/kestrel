@@ -3,9 +3,9 @@ import path from 'node:path';
 import type { ExportFormat, ExportOptions, ExportSource } from '@suite/contracts';
 
 import type { CoreServices, JobHandle, OriginPort } from '#core/services';
-import { ensureOpen, plural, throwIfCancelled } from '../common';
+import { ensureOpen, plural, portableDialect, throwIfCancelled } from '../common';
 import { requireFolder } from '../io';
-import { dialectFor, resolveSource, type ExportUnit } from './sources';
+import { resolveSource, type ExportUnit } from './sources';
 import { createExportFormatter, createTempFileWriter, EXTENSIONS } from './writer';
 
 // transfer.export (spec 02 §5.19, WP 2.5 item 2): rows stream from the source through a formatter into a temporary
@@ -79,7 +79,7 @@ async function exportUnit(
     let formatter: ReturnType<typeof createExportFormatter> | null = null;
     await unit.feed(job, {
       columns: async (names) => {
-        const dialect = dialectFor(services, unit);
+        const dialect = portableDialect(services, unit.connectionId);
         formatter = createExportFormatter(params.format, params.options, {
           columns: names,
           tableName: unit.tableName,

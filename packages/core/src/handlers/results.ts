@@ -4,9 +4,10 @@ import { setImmediate as yieldToLoop } from 'node:timers/promises';
 
 import { suiteError, type CellValue, type ResultInfo, type RowRange } from '@suite/contracts';
 
-import { createFormatter, textOf, type FormatOptions, type RowFormat } from '../formats';
+import { createFormatter, textOf, type RowFormat } from '../formats';
 import { defineHandlers } from '../server/handlers';
 import type { CoreServices } from '../services';
+import { portableDialect } from '../transfer/common';
 
 // results.* (spec 02 §5.11, 01 §4.3). WP 1.6 owns this file.
 
@@ -30,16 +31,6 @@ function checkRange(range: RowRange, info: ResultInfo): RowRange {
   return { rowStart, rowEnd: Math.min(rowEnd, info.rowCount), colStart, colEnd };
 }
 
-/** The engine's quoting for SQL INSERT when the result is known to come from one table. */
-function dialectFor(services: CoreServices, info: ResultInfo): FormatOptions['dialect'] {
-  if (!info.editable) return undefined;
-  try {
-    return services.connections.dialect(info.editable.table.connectionId);
-  } catch {
-    return undefined;
-  }
-}
-
 const tooLarge = () =>
   suiteError('INVALID_INPUT', 'That is too much to copy to the clipboard (more than 50 MB)', {
     hint: 'Export the result to a file instead.',
@@ -60,7 +51,11 @@ async function copy(
   const { resultId } = params;
   const info = results.info(resultId);
   const ranges = params.ranges.map((r) => checkRange(r, info));
-  const dialect = params.format === 'sqlInsert' ? dialectFor(services, info) : undefined;
+  // The engine's quoting when the result is known to come from one table.
+  const dialect =
+    params.format === 'sqlInsert'
+      ? portableDialect(services, info.editable?.table.connectionId ?? null)
+      : undefined;
   const parts: string[] = [];
   let size = 0;
   for (const range of ranges) {

@@ -7,6 +7,7 @@ import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
+import { connectionConfig } from '../runtime/fakes';
 import { column, origin } from './helpers';
 
 // results.* through startCore (spec 02 §5.11). Results come from services.results.create, as the query runner (1.6c)
@@ -135,6 +136,38 @@ describe('results.copy', () => {
       tableName: 'people',
     });
     expect(text).toBe(expected);
+  });
+
+  it("copies a MySQL table's rows with literals that read the same under every sql_mode, open or not", async () => {
+    // ROB-100: the INSERTs run in another session or client, whatever NO_BACKSLASH_ESCAPES the connection has.
+    core.services.store.connections.save(connectionConfig({ id: 'my', engine: 'mysql', port: 3306 }));
+    const writer = core.services.results.create({
+      columns: [column('id', 'number'), column('label')],
+      runId: null,
+      statementIndex: null,
+      origin,
+    });
+    await writer.append([
+      [1, "x\\'); DROP TABLE t; -- "],
+      [2, "it's"],
+    ]);
+    writer.complete({ truncated: false });
+    core.services.results.setEditable(writer.id, {
+      table: { connectionId: 'my', database: 'db', schema: null, name: 't', kind: 'table' },
+      keyColumns: ['id'],
+    });
+    const { text } = await client.results.copy({
+      resultId: writer.id,
+      ranges: [range(0, 2)],
+      format: 'sqlInsert',
+      includeHeaders: false,
+      tableName: 't',
+    });
+    const hex = Buffer.from("x\\'); DROP TABLE t; -- ").toString('hex');
+    expect(text).toBe(
+      `INSERT INTO \`t\` (\`id\`, \`label\`) VALUES (1, _utf8mb4 X'${hex}');\n` +
+        "INSERT INTO `t` (`id`, `label`) VALUES (2, 'it''s');",
+    );
   });
 
   it('copies full values, not previews, and joins several ranges', async () => {

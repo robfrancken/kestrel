@@ -1,4 +1,5 @@
 import { suiteError, type StatementSummary } from '@suite/contracts';
+import type { Dialect } from '@suite/driver-api';
 
 import { jobSessionKey } from '../jobs';
 import { summarize } from '../runtime/safety';
@@ -50,6 +51,20 @@ export function closeSessionOnAbort(
   };
   job.signal.addEventListener('abort', onAbort, { once: true });
   return () => job.signal.removeEventListener('abort', onAbort);
+}
+
+/**
+ * The dialect for SQL text that leaves the session it was written for, to run in another session or another client
+ * (copied and exported INSERTs, ROB-100): the engine's dialect for no session, whose literals read the same under
+ * every session setting (MySQL's sql_mode, Postgres's standard_conforming_strings). Undefined for an unknown
+ * connection. The connection needn't be open.
+ */
+export function portableDialect(
+  services: Pick<CoreServices, 'store' | 'drivers'>,
+  connectionId: string | null,
+): Dialect | undefined {
+  const config = connectionId === null ? null : services.store.connections.get(connectionId);
+  return config ? services.drivers.get(config.engine).createDialect(null) : undefined;
 }
 
 /** Splits and classifies `sql` with the connection's dialect. */
