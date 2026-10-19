@@ -4,7 +4,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createFileGrants, isSqlFile } from '../src/main/file-grants';
 import type { UtilityProcessLike } from '../src/main/main-rpc';
-import { SQL_FILE_GRANT_MESSAGE, SQL_FILE_GRANT_RESULT_MESSAGE } from '../src/shared/handshake';
+import {
+  SQL_FILE_GRANT_MESSAGE,
+  SQL_FILE_GRANT_PATHS_MAX,
+  SQL_FILE_GRANT_RESULT_MESSAGE,
+} from '../src/shared/handshake';
 
 // ROB-89: main grants the core the files the user chose over its parent port, and waits for the answer.
 
@@ -46,6 +50,20 @@ describe('file grants', () => {
     grants.attach(next);
     await pending;
     expect(next.sent).toEqual([{ type: SQL_FILE_GRANT_MESSAGE, id: 1, paths: ['/q/a.sql'] }]);
+  });
+
+  it('sends many paths in batches the core takes, and resolves once every batch is answered', async () => {
+    const grants = createFileGrants();
+    const core = new FakeCore();
+    grants.attach(core);
+    const paths = Array.from({ length: 2 * SQL_FILE_GRANT_PATHS_MAX + 500 }, (_, index) => `/q/${index}.sql`);
+    await grants.grant(paths);
+    expect(core.sent.map((message) => message.paths.length)).toEqual([
+      SQL_FILE_GRANT_PATHS_MAX,
+      SQL_FILE_GRANT_PATHS_MAX,
+      500,
+    ]);
+    expect(core.sent.flatMap((message) => message.paths)).toEqual(paths);
   });
 
   it('gives up after the timeout, so a dialog never hangs', async () => {

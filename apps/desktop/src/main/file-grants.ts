@@ -1,6 +1,10 @@
 import path from 'node:path';
 
-import { SQL_FILE_GRANT_MESSAGE, SQL_FILE_GRANT_RESULT_MESSAGE } from '../shared/handshake';
+import {
+  SQL_FILE_GRANT_MESSAGE,
+  SQL_FILE_GRANT_PATHS_MAX,
+  SQL_FILE_GRANT_RESULT_MESSAGE,
+} from '../shared/handshake';
 import type { UtilityProcessLike } from './main-rpc';
 
 // ROB-89: the core only touches the SQL files the user chose, and the main process tells it which: what its open and
@@ -49,19 +53,27 @@ export function createFileGrants(options: { timeoutMs?: number } = {}): FileGran
       // A grant the previous core never answered (it crashed, or none was running) goes to this one.
       for (const [id, entry] of waiting) send(id, entry.paths);
     },
-    grant(paths) {
-      if (paths.length === 0) return Promise.resolve();
-      return new Promise<void>((resolve) => {
-        const id = nextId++;
-        const done = (): void => {
-          clearTimeout(timer);
-          waiting.delete(id);
-          resolve();
-        };
-        const timer = setTimeout(done, timeoutMs);
-        waiting.set(id, { paths: [...paths], done });
-        send(id, [...paths]);
-      });
+    async grant(paths) {
+      // One message per batch the core takes; it drops a longer one.
+      const batches: string[][] = [];
+      for (let start = 0; start < paths.length; start += SQL_FILE_GRANT_PATHS_MAX)
+        batches.push(paths.slice(start, start + SQL_FILE_GRANT_PATHS_MAX));
+      await Promise.all(
+        batches.map(
+          (batch) =>
+            new Promise<void>((resolve) => {
+              const id = nextId++;
+              const done = (): void => {
+                clearTimeout(timer);
+                waiting.delete(id);
+                resolve();
+              };
+              const timer = setTimeout(done, timeoutMs);
+              waiting.set(id, { paths: batch, done });
+              send(id, batch);
+            }),
+        ),
+      );
     },
   };
 }

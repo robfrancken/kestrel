@@ -11,8 +11,8 @@ export const WINDOW_PORT_MESSAGE = 'window-port';
 export const SQL_FILE_GRANT_MESSAGE = 'sql-file-grant';
 export const SQL_FILE_GRANT_RESULT_MESSAGE = 'sql-file-grant-result';
 
-/** The most paths one grant message carries (an open dialog with many files selected). */
-const GRANT_PATHS_MAX = 1000;
+/** The most paths one grant message carries; main sends more in batches. A longer one is dropped. */
+export const SQL_FILE_GRANT_PATHS_MAX = 1000;
 
 /** A grant message's id and paths, or null when the message is not a valid one. */
 export function sqlFileGrantMessage(data: unknown): { id: number; paths: string[] } | null {
@@ -20,7 +20,7 @@ export function sqlFileGrantMessage(data: unknown): { id: number; paths: string[
   const message = data as { type?: unknown; id?: unknown; paths?: unknown };
   if (message.type !== SQL_FILE_GRANT_MESSAGE || typeof message.id !== 'number') return null;
   const { paths } = message;
-  if (!Array.isArray(paths) || paths.length > GRANT_PATHS_MAX) return null;
+  if (!Array.isArray(paths) || paths.length > SQL_FILE_GRANT_PATHS_MAX) return null;
   if (!paths.every((entry): entry is string => typeof entry === 'string')) return null;
   return { id: message.id, paths };
 }
