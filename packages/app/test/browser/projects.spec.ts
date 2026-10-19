@@ -1,6 +1,6 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
-import { leaveHome, type MockApp, openApp, openPalette, test } from './_harness';
+import { leaveHome, type MockApp, openApp, openPalette, runFromPalette, test } from './_harness';
 
 // Suite integration I4 (§5.1, §5.6), Review Focus 3, and design language D3: the pickers behind labs.projects in the
 // always-shown title bar, in a narrow window, and the accent following the environment. Light and dark screenshots go
@@ -81,6 +81,44 @@ test('pickers truncate in a narrow window, the bar never wraps, and the accent f
   await page.screenshot({ path: testInfo.outputPath('titlebar-light.png') });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: testInfo.outputPath('titlebar-dark.png') });
+});
+
+/** Whether the element's content runs past its box. */
+const overflows = (locator: Locator): Promise<boolean> =>
+  locator.evaluate((el) => el.scrollWidth > el.clientWidth);
+
+test('a long folder path stays inside the Open folder dialog and the Project overview', async ({ page }) => {
+  await withProjects(page);
+  const rootPath = `/tmp/${'nested-folder/'.repeat(20)}project-shop-01`;
+  expect(rootPath).toHaveLength(300);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId('projects.picker.openFolder').click();
+  await page.getByTestId('shell.dialog.input').fill(rootPath);
+  await page.getByTestId('shell.dialog.confirm').click();
+
+  // Nothing in the dialog runs past it, and the dialog stays in the window.
+  const dialog = page.getByTestId('projects.openFolder');
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  expect(await overflows(dialog)).toBe(false);
+  // The path line keeps its start and the folder name, elides the middle, and shows the whole path on hover.
+  const path = page.getByTestId('projects.openFolder.path');
+  await expect(path).toHaveAttribute('title', rootPath);
+  expect(await overflows(path.locator('span').first())).toBe(true);
+  expect(await overflows(path.locator('span').last())).toBe(false);
+  await expect(path.locator('span').last()).toHaveText('/project-shop-01');
+
+  const create = page.getByTestId('projects.openFolder.create');
+  await expect(create).toBeInViewport({ ratio: 1 });
+  await create.click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId('projects.picker.trigger')).toContainText('project-shop-01');
+
+  // The overview's path line doesn't push its controls out of the window either.
+  await runFromPalette(page, 'Show Project overview');
+  const overview = page.getByTestId('projects.overview');
+  await expect(overview).toBeInViewport({ ratio: 1 });
+  expect(await overflows(overview)).toBe(false);
+  await expect(page.getByTestId('projects.file.save')).toBeInViewport({ ratio: 1 });
 });
 
 test('switching environment changes the accent; This project follows', async ({ page }) => {
