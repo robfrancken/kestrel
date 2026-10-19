@@ -45,7 +45,8 @@ export function createFileGrants(options: { timeoutMs?: number } = {}): FileGran
       core = child;
       child.on('message', (message) => {
         const data = message as { type?: unknown; id?: unknown } | null;
-        if (data?.type === FILE_GRANT_RESULT_MESSAGE && typeof data.id === 'number') waiting.get(data.id)?.done();
+        if (data?.type === FILE_GRANT_RESULT_MESSAGE && typeof data.id === 'number')
+          waiting.get(data.id)?.done();
       });
       child.on('exit', () => {
         if (core === child) core = null;

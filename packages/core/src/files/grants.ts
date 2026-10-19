@@ -51,7 +51,10 @@ export async function chosenPathOf(input: string): Promise<ChosenPath | null> {
  * The grant among `named` (those with the name of the file at `real`) for that file: the same real path, or the same
  * folder by identity (another path to it, identity.ts).
  */
-export async function matchChosen<T extends ChosenPath>(real: string, named: readonly T[]): Promise<T | null> {
+export async function matchChosen<T extends ChosenPath>(
+  real: string,
+  named: readonly T[],
+): Promise<T | null> {
   const exact = named.find((grant) => grant.path === real);
   if (exact !== undefined || named.length === 0) return exact ?? null;
   const folderId = await identityOf(path.dirname(real));

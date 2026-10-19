@@ -19,7 +19,9 @@ export type FileGrantAccess = (typeof FILE_GRANT_ACCESS)[number];
 export const FILE_GRANT_PATHS_MAX = 1000;
 
 /** A grant message's id, access and paths, or null when the message is not a valid one. */
-export function fileGrantMessage(data: unknown): { id: number; access: FileGrantAccess; paths: string[] } | null {
+export function fileGrantMessage(
+  data: unknown,
+): { id: number; access: FileGrantAccess; paths: string[] } | null {
   if (typeof data !== 'object' || data === null) return null;
   const message = data as { type?: unknown; id?: unknown; access?: unknown; paths?: unknown };
   if (message.type !== FILE_GRANT_MESSAGE || typeof message.id !== 'number') return null;

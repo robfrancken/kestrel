@@ -104,7 +104,9 @@ describe('path grants', () => {
     await expect(grants.require(work('exports'), 'write')).rejects.toMatchObject(notChosen);
   });
 
-  it('grants only absolute paths, skips one it cannot resolve, and refuses a relative one', async ({ skip }) => {
+  it('grants only absolute paths, skips one it cannot resolve, and refuses a relative one', async ({
+    skip,
+  }) => {
     symlinkOrSkip(work('loop'), work('loop'), skip);
     await grants.grant('read', ['relative.csv', path.join(work('loop'), 'x.csv'), work('ok.csv')]);
     await expect(grants.require(work('ok.csv'), 'read')).resolves.toBe(work('ok.csv'));
@@ -168,7 +170,9 @@ describe('path grants', () => {
       await grants.grant('read', [work('a.csv')]);
       symlinkOrSkip(work(), path.join(root, 'alias'), skip);
       await expect(grants.require(path.join(root, 'alias', 'a.csv'), 'read')).resolves.toBe(work('a.csv'));
-      await expect(grants.require(path.join(root, 'alias', 'b.csv'), 'read')).rejects.toMatchObject(notChosen);
+      await expect(grants.require(path.join(root, 'alias', 'b.csv'), 'read')).rejects.toMatchObject(
+        notChosen,
+      );
     });
   });
 
@@ -180,7 +184,9 @@ describe('path grants', () => {
       writeFileSync(work('a.csv'), 'mine');
       writeFileSync(work('b.csv'), 'sibling');
       await grants.grant('read', [work('a.csv')]);
-      await expect(grants.require(firmlinked(work('a.csv')), 'read')).resolves.toBe(firmlinked(work('a.csv')));
+      await expect(grants.require(firmlinked(work('a.csv')), 'read')).resolves.toBe(
+        firmlinked(work('a.csv')),
+      );
       await expect(grants.require(firmlinked(work('b.csv')), 'read')).rejects.toMatchObject(notChosen);
     },
   );

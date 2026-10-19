@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -27,7 +35,13 @@ afterEach(() => {
 
 const at = (...names: string[]) => path.join(work, ...names);
 const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
-const people: ObjectRef = { connectionId: 'conn-1', database: null, schema: null, name: 'people', kind: 'table' };
+const people: ObjectRef = {
+  connectionId: 'conn-1',
+  database: null,
+  schema: null,
+  name: 'people',
+  kind: 'table',
+};
 const conn = { connectionId: 'conn-1', database: null };
 const CSV: CsvImportOptions = {
   encoding: 'auto',
@@ -65,7 +79,12 @@ const exportTable = (filePath: string) =>
     filePath,
   });
 const exportTables = (filePath: string) =>
-  t.client.transfer.export({ source: { kind: 'tables', refs: [people] }, format: 'csv', options: {}, filePath });
+  t.client.transfer.export({
+    source: { kind: 'tables', refs: [people] },
+    format: 'csv',
+    options: {},
+    filePath,
+  });
 const importCsv = (filePath: string) =>
   t.client.transfer.importCsv({
     filePath,
@@ -138,9 +157,16 @@ describe('transfer.* paths', () => {
     writeFileSync(at('backup.db'), readFileSync(t.dbFile));
     await pathGrantsOf(t.core.services).grant('read', [at('people.csv'), at('more.sql'), at('backup.db')]);
     // Replacing the database asks first (and only while the connection is closed, so before the others open it).
-    const restored = await t.client.transfer.restore({ ...conn, filePath: at('backup.db'), options: RESTORE });
+    const restored = await t.client.transfer.restore({
+      ...conn,
+      filePath: at('backup.db'),
+      options: RESTORE,
+    });
     expect(restored).toMatchObject({ status: 'needsConfirmation' });
-    const preview = await t.client.transfer.csvPreview({ filePath: at('people.csv'), targetEngine: 'sqlite' });
+    const preview = await t.client.transfer.csvPreview({
+      filePath: at('people.csv'),
+      targetEngine: 'sqlite',
+    });
     expect(preview.sample).toEqual([['Grace']]);
     const imported = await importCsv(at('people.csv'));
     expect('jobId' in imported || 'status' in imported).toBe(true);

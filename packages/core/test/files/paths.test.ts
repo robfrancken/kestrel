@@ -184,9 +184,9 @@ describe("an earlier core's temp folders", () => {
     const live = { ...paths, tempDir: path.join(root, 'suite-123') };
     mkdirSync(path.join(root, 'suite-456'));
     for (const file of [path.join(root, 'suite-456', 'x.sql'), path.join(root, 'suite-789', 'new.sql')])
-      await expect(resolveFile(path.join('/System/Volumes/Data', file), live), file).rejects.toMatchObject(
-        { data: { reason: 'appData' } },
-      );
+      await expect(resolveFile(path.join('/System/Volumes/Data', file), live), file).rejects.toMatchObject({
+        data: { reason: 'appData' },
+      });
   });
 
   it.runIf(process.platform !== 'win32')(

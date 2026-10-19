@@ -99,7 +99,11 @@ function setup(main: 'answers' | 'unsupported' | 'hangs' = 'answers') {
     drivers: createDriverRegistry([createFakeDriver().descriptor]),
     events: recordingEvents(),
     logger: recordingLogger(),
-    paths: { dataDir: path.join(dir, 'data'), tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
   };
   const services = { ...deps, ...createRuntime(deps, { ssh: fakeSsh() }) } as unknown as CoreServices;
   const ctx: HandlerContext = { services, origin: windowA, signal: new AbortController().signal };

@@ -62,9 +62,9 @@ describe('dialog options grant', () => {
 
   it('refuses a grant that is not a boolean', () => {
     for (const grant of ['yes', 1, null, { read: true }]) {
-      expect(() => openFileOptions({ grant }), String(grant)).toThrow(TypeError);
-      expect(() => saveFileOptions({ grant }), String(grant)).toThrow(TypeError);
-      expect(() => openDirectoryOptions({ grant }), String(grant)).toThrow(TypeError);
+      expect(() => openFileOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
+      expect(() => saveFileOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
+      expect(() => openDirectoryOptions({ grant }), JSON.stringify(grant)).toThrow(TypeError);
     }
   });
 });

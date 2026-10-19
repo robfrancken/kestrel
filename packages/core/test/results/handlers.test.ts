@@ -22,7 +22,11 @@ beforeEach(() => {
   root = mkdtempSync(path.join(tmpdir(), 'suite-results-handlers-'));
   core = startCore({
     parentPort: null,
-    paths: { dataDir: path.join(root, 'data'), tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+    paths: {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'tmp'),
+      logsDir: path.join(root, 'logs'),
+    },
     logger: silentLogger,
     validateResults: true,
   });
@@ -319,13 +323,13 @@ describe('results.saveCell', () => {
     const id = await result();
     const file = path.join(root, 'cell.txt');
     const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
-    await expect(client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: file })).rejects.toMatchObject(
-      notChosen,
-    );
+    await expect(
+      client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: file }),
+    ).rejects.toMatchObject(notChosen);
     await pathGrantsOf(core.services).grant('read', [file]);
-    await expect(client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: file })).rejects.toMatchObject(
-      notChosen,
-    );
+    await expect(
+      client.results.saveCell({ resultId: id, row: 0, column: 1, filePath: file }),
+    ).rejects.toMatchObject(notChosen);
     expect(existsSync(file)).toBe(false);
   });
 });
@@ -334,7 +338,12 @@ describe('results.saveCell with only a preview', () => {
   it('refuses to save a fragment of a binary value', async () => {
     const id = await result([[1, 'x', { $t: 'binary', size: 100, hex: 'ab'.repeat(64) }]]);
     await expect(
-      client.results.saveCell({ resultId: id, row: 0, column: 2, filePath: await chosen(path.join(root, 'part.bin')) }),
+      client.results.saveCell({
+        resultId: id,
+        row: 0,
+        column: 2,
+        filePath: await chosen(path.join(root, 'part.bin')),
+      }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 });
@@ -354,7 +363,12 @@ describe('results.close and unknown ids', () => {
       client.results.copy({ resultId: id, ranges: [], format: 'csv', includeHeaders: true }),
     ).rejects.toMatchObject(notFound);
     await expect(
-      client.results.saveCell({ resultId: id, row: 0, column: 0, filePath: await chosen(path.join(root, 'x')) }),
+      client.results.saveCell({
+        resultId: id,
+        row: 0,
+        column: 0,
+        filePath: await chosen(path.join(root, 'x')),
+      }),
     ).rejects.toMatchObject(notFound);
   });
 });

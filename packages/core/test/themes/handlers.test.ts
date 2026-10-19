@@ -38,7 +38,7 @@ function start(): {
   client: CoreClient;
   dataDir: string;
   changes: CoreEvents['themes.changed'][];
-  choose(file: string): Promise<string>;
+  choose: (file: string) => Promise<string>;
 } {
   const dataDir = temp();
   const core = startCore({
