@@ -25,7 +25,7 @@ import { server, type Server } from './live';
 import { liveTransfer } from './transfer-live';
 
 // Backup → restore into a new database gives identical row counts and structure (WP 2.5 acceptance criterion 5), on
-// Postgres and MySQL with the engines' own tools, and through the two-hop SSH tunnel to pg-private. Each case skips
+// Postgres, MySQL and MariaDB with the engines' own tools, and through the two-hop SSH tunnel to pg-private. Each case skips
 // when the tools aren't installed (or are too old for the server); CI's Linux image has them.
 
 const BACKUP: BackupOptions = {
@@ -66,6 +66,13 @@ function skipUnlessUsable(
     (s) => needed.includes(s.name) && (s.path === null || s.compatible === false),
   );
   if (unusable.length > 0) ctx.skip(`tools unavailable: ${unusable.map((s) => s.note ?? s.name).join('; ')}`);
+}
+
+/** The one of `names` a job would run, as chooseTool picks it: the first found that suits the server. */
+function chosen(tools: Awaited<ReturnType<typeof toolStatuses>>, names: string[]): string {
+  const usable = (name: string) =>
+    tools.some((s) => s.name === name && s.path !== null && s.compatible !== false);
+  return names.find(usable) ?? names[0]!;
 }
 
 /** Execute options for setup statements, whose rows nobody reads. */
@@ -121,7 +128,16 @@ async function snapshot(services: CoreServices, connectionId: string, engine: Se
   return { columns, counts };
 }
 
-const SETUP: Record<'postgres' | 'mysql', string[]> = {
+/** MySQL's and MariaDB's tables; each raises its own recursion limit first. */
+const MYSQL_TABLES = [
+  'CREATE TABLE customers (id int PRIMARY KEY, name varchar(100) NOT NULL, joined date)',
+  'CREATE TABLE orders (id bigint AUTO_INCREMENT PRIMARY KEY, customer int, total decimal(10,2), FOREIGN KEY (customer) REFERENCES customers(id))',
+  `INSERT INTO customers WITH RECURSIVE g(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 500) SELECT n, CONCAT('Customer ', n), DATE_ADD('2026-01-01', INTERVAL n DAY) FROM g`,
+  `INSERT INTO orders (customer, total) WITH RECURSIVE g(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 2000) SELECT (n % 500) + 1, n * 1.25 FROM g`,
+  'CREATE VIEW big_orders AS SELECT * FROM orders WHERE total > 100',
+];
+
+const SETUP: Record<Server['engine'], string[]> = {
   postgres: [
     'CREATE TABLE customers (id integer PRIMARY KEY, name text NOT NULL, joined date)',
     'CREATE TABLE orders (id bigserial PRIMARY KEY, customer integer REFERENCES customers(id), total numeric(10,2))',
@@ -129,89 +145,90 @@ const SETUP: Record<'postgres' | 'mysql', string[]> = {
     'INSERT INTO orders (customer, total) SELECT (g % 500) + 1, g * 1.25 FROM generate_series(1, 2000) g',
     'CREATE VIEW big_orders AS SELECT * FROM orders WHERE total > 100',
   ],
-  mysql: [
-    'SET SESSION cte_max_recursion_depth = 10000',
-    'CREATE TABLE customers (id int PRIMARY KEY, name varchar(100) NOT NULL, joined date)',
-    'CREATE TABLE orders (id bigint AUTO_INCREMENT PRIMARY KEY, customer int, total decimal(10,2), FOREIGN KEY (customer) REFERENCES customers(id))',
-    `INSERT INTO customers WITH RECURSIVE g(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 500) SELECT n, CONCAT('Customer ', n), DATE_ADD('2026-01-01', INTERVAL n DAY) FROM g`,
-    `INSERT INTO orders (customer, total) WITH RECURSIVE g(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM g WHERE n < 2000) SELECT (n % 500) + 1, n * 1.25 FROM g`,
-    'CREATE VIEW big_orders AS SELECT * FROM orders WHERE total > 100',
-  ],
+  mysql: ['SET SESSION cte_max_recursion_depth = 10000', ...MYSQL_TABLES],
+  mariadb: ['SET SESSION max_recursive_iterations = 10000', ...MYSQL_TABLES],
 };
 
 /** MySQL 9 (test/env), for tool versions that need a server at least as new. */
 const mysql9: Server = { label: 'mysql9', engine: 'mysql', port: 33090 };
 
-describe.each([server('pg14'), server('mysql80'), mysql9])('backup → restore on $label', (target) => {
-  const formats: BackupOptions['format'][] = target.engine === 'postgres' ? ['plain', 'custom'] : ['plain'];
-  for (const format of formats)
-    it(`restores a ${format} backup into a new database with the same rows and structure`, async (ctx) => {
-      const t = await liveTransfer(target);
-      cleanups.push(t.cleanup);
-      t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
-      const tools = await toolStatuses(t.services, 'db');
-      const needed =
-        target.engine === 'postgres'
-          ? ['pg_dump', format === 'custom' ? 'pg_restore' : 'psql']
-          : ['mysqldump', 'mysql'];
-      skipUnlessUsable(ctx, tools, needed);
-      // Tools newer than the server can emit what it doesn't know. Postgres 17's send SET transaction_timeout: a plain
-      // restore steps over that one statement, a custom one (pg_restore fails on any error) needs tools of the
-      // server's version. MySQL 9.x's mysqldump reads INFORMATION_SCHEMA.LIBRARIES, which 8.x lacks.
-      const toolMajor = parseVersion(tools.find((s) => s.name === needed[0])?.version ?? '').major;
-      const server = serverMajor(
-        target.engine,
-        t.services.connections.info('db')?.serverVersionNumber ?? null,
-      );
-      const newerTools = toolMajor !== null && server !== null && toolMajor > server;
-      if (newerTools && (format === 'custom' || target.engine !== 'postgres'))
-        ctx.skip(`${needed[0]} ${toolMajor} is newer than the server (${server})`);
-
-      await t.sql(...SETUP[target.engine === 'postgres' ? 'postgres' : 'mysql']);
-      const file = path.join(t.dir, `backup.${format === 'custom' ? 'dump' : 'sql'}`);
-      const backup = await startBackup(
-        t.services,
-        { connectionId: 'db', database: t.database, filePath: file, options: { ...BACKUP, format } },
-        windowA,
-      );
-      expect(await t.finished(backup.jobId, 600_000)).toMatchObject({
-        status: 'ok',
-        error: null,
-        outputPath: file,
-      });
-
-      const restoredName = `${t.database}_r`;
-      cleanups.push(() =>
-        t.sql(
+// On mariadb118 the job runs MariaDB's tools when they are installed, else MySQL 8's: point SUITE_TOOL_PATHS at
+// Homebrew's mysql-client@8.4 to cover its mysqldump, which needs --column-statistics=0 there (ROB-111).
+describe.each([server('pg14'), server('mysql80'), mysql9, server('mariadb118')])(
+  'backup → restore on $label',
+  (target) => {
+    const formats: BackupOptions['format'][] = target.engine === 'postgres' ? ['plain', 'custom'] : ['plain'];
+    for (const format of formats)
+      it(`restores a ${format} backup into a new database with the same rows and structure`, async (ctx) => {
+        const t = await liveTransfer(target);
+        cleanups.push(t.cleanup);
+        t.store.settings.set('transfer.toolPaths', toolPathsFromEnv());
+        const tools = await toolStatuses(t.services, 'db');
+        const needed =
           target.engine === 'postgres'
-            ? `DROP DATABASE IF EXISTS "${restoredName}" WITH (FORCE)`
-            : `DROP DATABASE IF EXISTS \`${restoredName}\``,
-        ),
-      );
-      const restore = await startRestore(
-        t.services,
-        {
-          connectionId: 'db',
-          database: restoredName,
-          filePath: file,
-          options: { ...RESTORE, stopOnError: !newerTools },
-        },
-        windowA,
-      );
-      if (!('jobId' in restore)) throw new Error('expected a job (safe mode is off)');
-      expect(await t.finished(restore.jobId, 600_000)).toMatchObject({ status: 'ok', error: null });
+            ? ['pg_dump', format === 'custom' ? 'pg_restore' : 'psql']
+            : target.engine === 'mariadb'
+              ? [chosen(tools, ['mariadb-dump', 'mysqldump']), chosen(tools, ['mariadb', 'mysql'])]
+              : ['mysqldump', 'mysql'];
+        skipUnlessUsable(ctx, tools, needed);
+        // Tools newer than the server can emit what it doesn't know. Postgres 17's send SET transaction_timeout: a plain
+        // restore steps over that one statement, a custom one (pg_restore fails on any error) needs tools of the
+        // server's version. MySQL 9.x's mysqldump reads INFORMATION_SCHEMA.LIBRARIES, which 8.x lacks.
+        const toolMajor = parseVersion(tools.find((s) => s.name === needed[0])?.version ?? '').major;
+        const server = serverMajor(
+          target.engine,
+          t.services.connections.info('db')?.serverVersionNumber ?? null,
+        );
+        const newerTools = toolMajor !== null && server !== null && toolMajor > server;
+        if (newerTools && (format === 'custom' || target.engine !== 'postgres'))
+          ctx.skip(`${needed[0]} ${toolMajor} is newer than the server (${server})`);
 
-      const db = t.store.connections.get('db')!;
-      t.store.connections.save({ ...db, id: 'restored', name: 'restored', database: restoredName });
-      t.store.secrets.copy('db', 'restored');
-      await t.services.connections.open('restored', windowA);
-      cleanups.push(() => t.services.connections.close('restored', windowA));
-      const before = await snapshot(t.services, 'db', target.engine);
-      const after = await snapshot(t.services, 'restored', target.engine);
-      expect(before.counts).toMatchObject({ customers: 500, orders: 2000 });
-      expect(after).toEqual(before);
-    });
-});
+        await t.sql(...SETUP[target.engine]);
+        const file = path.join(t.dir, `backup.${format === 'custom' ? 'dump' : 'sql'}`);
+        const backup = await startBackup(
+          t.services,
+          { connectionId: 'db', database: t.database, filePath: file, options: { ...BACKUP, format } },
+          windowA,
+        );
+        expect(await t.finished(backup.jobId, 600_000)).toMatchObject({
+          status: 'ok',
+          error: null,
+          outputPath: file,
+        });
+
+        const restoredName = `${t.database}_r`;
+        cleanups.push(() =>
+          t.sql(
+            target.engine === 'postgres'
+              ? `DROP DATABASE IF EXISTS "${restoredName}" WITH (FORCE)`
+              : `DROP DATABASE IF EXISTS \`${restoredName}\``,
+          ),
+        );
+        const restore = await startRestore(
+          t.services,
+          {
+            connectionId: 'db',
+            database: restoredName,
+            filePath: file,
+            options: { ...RESTORE, stopOnError: !newerTools },
+          },
+          windowA,
+        );
+        if (!('jobId' in restore)) throw new Error('expected a job (safe mode is off)');
+        expect(await t.finished(restore.jobId, 600_000)).toMatchObject({ status: 'ok', error: null });
+
+        const db = t.store.connections.get('db')!;
+        t.store.connections.save({ ...db, id: 'restored', name: 'restored', database: restoredName });
+        t.store.secrets.copy('db', 'restored');
+        await t.services.connections.open('restored', windowA);
+        cleanups.push(() => t.services.connections.close('restored', windowA));
+        const before = await snapshot(t.services, 'db', target.engine);
+        const after = await snapshot(t.services, 'restored', target.engine);
+        expect(before.counts).toMatchObject({ customers: 500, orders: 2000 });
+        expect(after).toEqual(before);
+      });
+  },
+);
 
 // A database and a table named like options, as a hostile or compromised server could name them, are dumped as
 // names. Read as an option, `--result-file=…` makes mysqldump write a file the user never chose; read as connection

@@ -87,7 +87,7 @@ export async function chooseTool(
   services: CoreServices,
   connectionId: string,
   names: string[],
-): Promise<{ name: string; path: string }> {
+): Promise<{ name: string; path: string; version: string | null }> {
   const config = configOf(services, connectionId);
   const info = services.connections.info(connectionId);
   const server = info ? serverMajor(config.engine, info.serverVersionNumber) : null;
@@ -100,7 +100,7 @@ export async function chooseTool(
       tooOld ??= status;
       continue;
     }
-    return { name, path: status.path };
+    return { name, path: status.path, version: status.version };
   }
   if (tooOld) throw suiteError('TOOL_FAILED', tooOld.note ?? `${tooOld.name} doesn't suit this server`);
   throw suiteError('TOOL_NOT_FOUND', `${names.join(' or ')} was not found`, {

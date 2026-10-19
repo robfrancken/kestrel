@@ -100,6 +100,7 @@ describe('transfer.tools', () => {
     expect(await chooseTool(t.core.services, 'conn-1', ['mysql'])).toEqual({
       name: 'mysql',
       path: path.join(t.dir, 'mysql'),
+      version: 'mysql from 11.8.2-MariaDB, client 15.2 for linux-systemd (x86_64)',
     });
   });
 });

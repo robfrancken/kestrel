@@ -10,7 +10,7 @@ import { ioError, removeQuietly, requireFolder } from '../io';
 import { runToolInJob, toolTempDir } from '../tools/job';
 import { pgEnvironment, withMysqlOptionFile } from '../tools/secrets';
 import { chooseTool, configOf, toolsOf } from '../tools/status';
-import { mysqlDumpArgs } from './mysql';
+import { dumpToolFlags, mysqlDumpArgs } from './mysql';
 import { pgDumpArgs } from './postgres';
 import { backupSqlite } from './sqlite';
 
@@ -82,9 +82,14 @@ export async function startBackup(
             {
               name: tool.name,
               command: tool.path,
-              args: mysqlDumpArgs(optionFile, endpoint, database!, options, temp, {
-                gtidPurgedOff: tool.name === 'mysqldump' && config.engine === 'mysql',
-              }),
+              args: mysqlDumpArgs(
+                optionFile,
+                endpoint,
+                database!,
+                options,
+                temp,
+                dumpToolFlags(config.engine, tool),
+              ),
               env: {},
               secrets: [endpoint.password],
             },
