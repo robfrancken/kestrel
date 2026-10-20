@@ -41,6 +41,7 @@ function sourceOf(kind: string, id: string): EgressSource | null {
     case 'account':
     case 'provider':
     case 'tunnel':
+    case 'site':
       return { kind, id };
     default:
       return null;

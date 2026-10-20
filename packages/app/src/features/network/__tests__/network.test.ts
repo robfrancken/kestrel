@@ -75,6 +75,8 @@ describe('ownerOf', () => {
       [{ source: { kind: 'server', id: 's1' }, sourceName: null }, 'serverGone'],
       [{ source: { kind: 'update' }, sourceName: null }, 'update'],
       [{ source: { kind: 'download', jobId: 'j1' }, sourceName: null }, 'download'],
+      [{ source: { kind: 'site', id: 'site-1' }, sourceName: 'feature-x' }, 'site'],
+      [{ source: { kind: 'site', id: 'site-1' }, sourceName: null }, 'siteGone'],
     ];
     for (const [overrides, key] of cases) expect(ownerOf(row(overrides)).key, key).toBe(key);
   });

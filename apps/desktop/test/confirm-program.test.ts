@@ -83,6 +83,29 @@ describe('createProgramConfirmer', () => {
         expect(text).not.toMatch(/\{\w+\}/);
   });
 
+  it('lists a branch recipe’s commands, quoted, with the Project and its folder (local sites design D8)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'siteCommand',
+      name: 'shop',
+      program: '/Users/me/Code/shop',
+      args: ["'{php}' artisan storage:link", "'{pm}' run build; echo '‮done'"],
+    });
+    expect(s.options()?.message).toBe(
+      withBrand(
+        '{brand} will run these commands in branch checkouts of shop. They come from the project file, which anyone who can change the repository can edit.',
+      ),
+    );
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/Users/me/Code/shop"',
+      '',
+      'Commands:',
+      `"'{php}' artisan storage:link"`,
+      `"'{pm}' run build; echo '\\u{202E}done'"`,
+    ]);
+  });
+
   it('lists a deploy recipe’s repository, health check and commands, quoted, with where it deploys', async () => {
     const s = setup();
     const recipe = {

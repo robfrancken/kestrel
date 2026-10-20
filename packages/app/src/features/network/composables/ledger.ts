@@ -50,7 +50,9 @@ export type OwnerKey =
   | 'providerGone'
   | 'download'
   | 'update'
-  | 'tunnel';
+  | 'tunnel'
+  | 'site'
+  | 'siteGone';
 
 /** The locale key (network.owner.<key>) and name for what configured a row. */
 export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null } {
@@ -66,6 +68,8 @@ export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null 
       return { key: name === null ? 'accountGone' : 'account', name };
     case 'provider':
       return { key: name === null ? 'providerGone' : 'provider', name };
+    case 'site':
+      return { key: name === null ? 'siteGone' : 'site', name };
     default:
       return { key: source.kind, name };
   }

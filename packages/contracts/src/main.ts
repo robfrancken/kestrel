@@ -53,15 +53,17 @@ export const MAIN_METHODS = {
   // deploy path on the Server. Review of #154: the box also shows what the server fetches (`repository`) and the URL it
   // checks after the switch (`healthCheckUrl`), null when the recipe fetches nothing (the script strategy) or checks
   // nothing. A recipe that fetches code is approved even with no command line, since the code it fetches runs too.
+  // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
+  // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
   'main.confirmProgram': method(
     z
       .object({
         windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
         // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
-        use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin', 'deployRecipe']),
+        use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin', 'deployRecipe', 'siteCommand']),
         name: z.string().max(100), // the tool's name ('pg_dump'); '' for php, editor and deployRecipe
         program: z.string(), // the resolved absolute path
-        args: z.array(z.string()).max(40), // the editor: [its command template]; [] otherwise
+        args: z.array(z.string()).max(40), // the editor: [its command template]; siteCommand: its lines; [] otherwise
         recipe: z
           .object({
             project: z.string().max(200),

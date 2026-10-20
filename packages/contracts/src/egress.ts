@@ -16,7 +16,9 @@ export type EgressSource =
   | { kind: 'provider'; id: string }
   | { kind: 'download'; jobId: string }
   | { kind: 'update' }
-  | { kind: 'tunnel'; id: string };
+  | { kind: 'tunnel'; id: string }
+  // Local sites design §4.8 (WP 13.6): a site's run branch, whose `git fetch` reaches the remote's host.
+  | { kind: 'site'; id: string };
 
 /** Why a connection is made (§3.2). `applet` is an applet id, 'shell' or 'core'. */
 export interface EgressPurpose {
@@ -62,6 +64,7 @@ export const EgressSourceSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('download'), jobId: z.string() }),
   z.object({ kind: z.literal('update') }),
   z.object({ kind: z.literal('tunnel'), id: z.string() }),
+  z.object({ kind: z.literal('site'), id: z.string() }),
 ]);
 
 const reason = z.string().min(1).max(200);
