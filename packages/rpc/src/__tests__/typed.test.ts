@@ -41,7 +41,7 @@ describe('typed helpers', () => {
           throw suiteError('NOT_FOUND', `No connection ${id}`);
         },
         'connections.external.detect': () => ({
-          sources: [{ source: 'tableplus', found: false, path: null, count: null }],
+          sources: [{ source: 'tableplus', status: 'notFound', found: false, path: null, count: null }],
         }),
       },
       validateResults: true,
@@ -51,7 +51,7 @@ describe('typed helpers', () => {
 
     await expect(core.settings.get()).resolves.toEqual(defaultSettings());
     await expect(core.connections.external.detect()).resolves.toEqual({
-      sources: [{ source: 'tableplus', found: false, path: null, count: null }],
+      sources: [{ source: 'tableplus', status: 'notFound', found: false, path: null, count: null }],
     });
     await expect(core.drivers.list()).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     await expect(core.connections.get({ id: 'c1' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
