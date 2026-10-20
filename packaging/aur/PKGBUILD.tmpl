@@ -1,0 +1,44 @@
+# The AUR -bin package (WP 5.21): the release's .deb for each architecture, repackaged. Rendered by
+# packaging/render.mjs from the release's SHA256SUMS.txt: edit packaging/aur/PKGBUILD.tmpl, not this file.
+# pacman updates this install, so the app never checks for updates itself.
+pkgname='{{aurPackage}}'
+pkgver='{{version}}'
+pkgrel=1
+pkgdesc='Free and open-source desktop developer tools'
+arch=('x86_64' 'aarch64')
+url='{{repositoryUrl}}'
+license=('MIT')
+depends=('alsa-lib' 'at-spi2-core' 'gtk3' 'libnotify' 'libsecret' 'libxss' 'libxtst' 'mesa' 'nss' 'util-linux-libs' 'xdg-utils')
+optdepends=(
+  'postgresql-libs: PostgreSQL backup and restore (pg_dump, psql)'
+  'mariadb-clients: MySQL and MariaDB backup and restore (mysqldump, mysql)'
+  'gnome-keyring: saved passwords, on GNOME and most other desktops'
+  'kwallet: saved passwords, on KDE Plasma'
+  'php: running PHP code'
+  'docker: running code in Docker containers'
+  'docker-compose: running code in Docker Compose projects'
+)
+# Both own /usr/bin/{{executableName}}.
+conflicts=('{{executableName}}')
+options=('!strip' '!debug')
+source=('LICENSE')
+source_x86_64=('{{debAmd64}}::{{debAmd64Url}}')
+source_aarch64=('{{debArm64}}::{{debArm64Url}}')
+sha256sums=('{{sha256License}}')
+sha256sums_x86_64=('{{sha256DebAmd64}}')
+sha256sums_aarch64=('{{sha256DebArm64}}')
+
+package() {
+  # makepkg has already split the .deb; its data goes in as it is. pacman hooks refresh the desktop and MIME
+  # databases, which the deb's post-install script does on Debian.
+  bsdtar -xf data.tar.* -C "$pkgdir"
+  local app="$pkgdir"'{{installDir}}'
+  # electron-builder writes the deb's package type here. The app reads pacman as "pacman updates this install".
+  printf 'pacman\n' >"$app/resources/package-type"
+  # Chromium's setuid sandbox helper, as Arch's chromium package installs it. It only runs where unprivileged user
+  # namespaces are off, such as on linux-hardened.
+  chmod 4755 "$app/chrome-sandbox"
+  install -d "$pkgdir/usr/bin"
+  ln -s '{{installDir}}/{{executableName}}' "$pkgdir/usr/bin/{{executableName}}"
+  install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
