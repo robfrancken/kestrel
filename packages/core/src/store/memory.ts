@@ -36,6 +36,8 @@ import {
   type ProjectRecord,
   type SavedPathGrant,
   type SavedPathKind,
+  type SiteProcessRow,
+  type SiteRecord,
   type SqlFileGrant,
   type StoredSecret,
 } from './types';
@@ -88,6 +90,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const servers = new Map<string, Server>();
   const serverSecrets = new Map<string, StoredSecret>();
   const scratchpads = new Map<string, CodeScratchpad>();
+  const sites = new Map<string, SiteRecord>();
+  const siteProcesses = new Map<string, SiteProcessRow>();
+  const siteProcessKey = (siteId: string, processKey: string): string => `${siteId}\0${processKey}`;
   // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
   let timeline: { seq: number; event: TimelineEvent }[] = [];
   let timelineSeq = 0;
@@ -450,6 +455,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         for (const pad of scratchpads.values())
           if (pad.projectId === id)
             scratchpads.set(pad.id, { ...pad, projectId: null, environmentKey: null });
+        for (const site of sites.values())
+          if (site.projectId === id) sites.set(site.id, { ...site, projectId: null, environmentKey: null });
       },
     },
     projectLinks: {
@@ -587,6 +594,64 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         scratchpads.delete(id);
         dropRuns(({ scratchpad }) => scratchpad.source === 'personal' && scratchpad.scratchpadId === id);
+      },
+    },
+    sites: {
+      list() {
+        open();
+        return [...sites.values()]
+          .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+          .map(copy);
+      },
+      get(id) {
+        open();
+        const site = sites.get(id);
+        return site ? copy(site) : null;
+      },
+      insert(draft) {
+        open();
+        // A site's Project must exist, as the SQLite store's foreign key requires.
+        if (draft.projectId !== null && !projects.has(draft.projectId))
+          throw suiteError('INTERNAL', `No Project with id ${draft.projectId}`);
+        const at = now();
+        const site: SiteRecord = { id: newId(), ...copy(draft), createdAt: at, updatedAt: at };
+        sites.set(site.id, site);
+        return copy(site);
+      },
+      update(id, patch) {
+        open();
+        const current = sites.get(id);
+        if (!current) throw notFound('Site', id);
+        const next: SiteRecord = { ...current, ...copy(definedOnly(patch)), updatedAt: now() };
+        sites.set(id, next);
+        return copy(next);
+      },
+      remove(id) {
+        open();
+        sites.delete(id);
+        for (const [key, row] of siteProcesses) if (row.siteId === id) siteProcesses.delete(key);
+      },
+    },
+    siteProcesses: {
+      list() {
+        open();
+        return [...siteProcesses.values()]
+          .sort((a, b) => a.siteId.localeCompare(b.siteId) || a.processKey.localeCompare(b.processKey))
+          .map(copy);
+      },
+      put(row) {
+        open();
+        // As the SQLite store's foreign key requires.
+        if (!sites.has(row.siteId)) throw suiteError('INTERNAL', `No site with id ${row.siteId}`);
+        siteProcesses.set(siteProcessKey(row.siteId, row.processKey), copy(row));
+      },
+      remove(siteId, processKey) {
+        open();
+        siteProcesses.delete(siteProcessKey(siteId, processKey));
+      },
+      requestStopAll() {
+        open();
+        for (const row of siteProcesses.values()) row.stopRequested = true;
       },
     },
     codeRuns: {

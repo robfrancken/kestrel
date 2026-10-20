@@ -11,7 +11,6 @@ const MAX_FILE_BYTES = 1024 * 1024;
 
 /** The .env keys detection reads. DB_PASSWORD is deliberately absent: it is never read into memory here. */
 const ENV_KEYS = ['DB_CONNECTION', 'DB_HOST', 'DB_PORT', 'DB_DATABASE', 'DB_USERNAME'] as const;
-type EnvKey = (typeof ENV_KEYS)[number];
 
 /** A regular file's text, or null when it is missing, not a file or bigger than `maxBytes`. */
 export async function readSmall(file: string, maxBytes = MAX_FILE_BYTES): Promise<string | null> {
@@ -24,7 +23,8 @@ export async function readSmall(file: string, maxBytes = MAX_FILE_BYTES): Promis
   }
 }
 
-async function readJsonObject(file: string): Promise<Record<string, unknown> | null> {
+/** A JSON file's top-level object, or null when it is missing, too big, malformed or not an object. */
+export async function readJsonObject(file: string): Promise<Record<string, unknown> | null> {
   const text = await readSmall(file);
   if (text === null) return null;
   try {
@@ -37,14 +37,15 @@ async function readJsonObject(file: string): Promise<Record<string, unknown> | n
   }
 }
 
-const field = (value: unknown, ...keys: string[]): unknown =>
+/** The value at `keys` in parsed JSON, or undefined where a level is missing. */
+export const field = (value: unknown, ...keys: string[]): unknown =>
   keys.reduce<unknown>(
     (current, key) =>
       typeof current === 'object' && current !== null ? (current as Record<string, unknown>)[key] : undefined,
     value,
   );
 
-const stringOrNull = (value: unknown): string | null =>
+export const stringOrNull = (value: unknown): string | null =>
   typeof value === 'string' && value !== '' ? value : null;
 
 /** The value of a `KEY=value` line: quotes removed, or an unquoted value cut at ` #`. */
@@ -57,22 +58,23 @@ function envValue(raw: string): string {
 }
 
 /** Only the allow-listed keys of a .env file; every other line is skipped without keeping its value. */
-function parseEnv(text: string): Partial<Record<EnvKey, string>> {
-  const wanted = new Set<string>(ENV_KEYS);
-  const found: Partial<Record<EnvKey, string>> = {};
+export function parseEnv<K extends string>(text: string, keys: readonly K[]): Partial<Record<K, string>> {
+  const wanted = new Set<string>(keys);
+  const found: Partial<Record<K, string>> = {};
   for (const line of text.split(/\r?\n/)) {
     const match = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=(.*)$/.exec(line);
     const key = match?.[1];
     if (key === undefined || !wanted.has(key)) continue;
-    found[key as EnvKey] = envValue(match?.[2] ?? '');
+    found[key as K] = envValue(match?.[2] ?? '');
   }
   return found;
 }
 
-async function envDatabase(root: string): Promise<ProjectFacts['envDatabase']> {
+/** The .env database settings: never its password (DB_PASSWORD is never read). */
+export async function envDatabase(root: string): Promise<ProjectFacts['envDatabase']> {
   const text = await readSmall(path.join(root, '.env'));
   if (text === null) return null;
-  const env = parseEnv(text);
+  const env = parseEnv(text, ENV_KEYS);
   const driver = stringOrNull(env.DB_CONNECTION);
   if (driver === null) return null;
   const port = Number(env.DB_PORT);

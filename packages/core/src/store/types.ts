@@ -22,6 +22,7 @@ import type {
   ServerSecretKey,
   SettingKey,
   Settings,
+  SiteBranch,
   SuiteNotification,
   TimelineEvent,
   TimelineFilter,
@@ -84,6 +85,51 @@ export interface ProjectRecord {
 export interface StoredSecret {
   ciphertext: string;
   backend: string;
+}
+
+/** A site's switch and preferred port for one detected process (local sites design §4.4). */
+export interface SiteProcessSetting {
+  enabled: boolean;
+  /** Handed out once from sites.basePort; null for a process that takes no port. */
+  preferredPort: number | null;
+}
+
+/**
+ * A site's personal record (local sites design §4.4). What the folder says (kind, docroot, processes) is detected
+ * again on every read; the record keeps only the user's choices. `branch` is Phase 2's (§9.3).
+ */
+export interface SiteRecord {
+  id: string;
+  name: string;
+  slug: string;
+  rootPath: string;
+  projectId: string | null;
+  environmentKey: string | null;
+  phpSetting: string;
+  processes: Record<string, SiteProcessSetting>;
+  branch: SiteBranch | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>;
+export type SiteRecordPatch = Partial<
+  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes'>
+>;
+
+/** A process the core started and still runs (§5.3): what re-adoption and orphan clean-up read at the next start. */
+export interface SiteProcessRow {
+  siteId: string;
+  processKey: string;
+  pid: number;
+  /** When it was spawned (ISO). */
+  startedAt: string;
+  /** The program as the OS names it (identity.ts); '' until it was read. */
+  program: string;
+  port: number | null;
+  logPath: string;
+  /** A quit asked it to stop: the next start stops it if it still runs. */
+  stopRequested: boolean;
 }
 
 /** One string per scratchpad, for comparing and grouping refs. */
@@ -231,6 +277,29 @@ export interface AppStore {
     pruneScratchpads(keep: number, ref?: CodeScratchpadRef): number;
     /** Deletes the oldest runs, across scratchpads, until the stored snapshots total at most `maxBytes`. */
     pruneTotal(maxBytes: number): number;
+  };
+  /**
+   * Local sites design §4.4. Removing a Project keeps its sites (projectId and environmentKey become null); removing a
+   * site removes its siteProcesses rows.
+   */
+  sites: {
+    /** By name, then id. */
+    list(): SiteRecord[];
+    get(id: string): SiteRecord | null;
+    /** The Project must exist. */
+    insert(draft: SiteRecordDraft): SiteRecord;
+    /** Throws NOT_FOUND for an unknown id; bumps updatedAt. */
+    update(id: string, patch: SiteRecordPatch): SiteRecord;
+    remove(id: string): void;
+  };
+  /** §5.3: what the core runs now, one row per site and process. */
+  siteProcesses: {
+    list(): SiteProcessRow[];
+    /** Adds the row, or replaces the one for its site and process. The site must exist. */
+    put(row: SiteProcessRow): void;
+    remove(siteId: string, processKey: string): void;
+    /** A quit: marks every row stopRequested. */
+    requestStopAll(): void;
   };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {

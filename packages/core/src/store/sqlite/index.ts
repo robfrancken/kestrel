@@ -22,6 +22,7 @@ import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
 import { createSavedPathGrantsRepo } from './saved-path-grants';
+import { createSiteProcessesRepo, createSitesRepo } from './sites';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -62,6 +63,8 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     serverSecrets: createServerSecretsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     codeRuns: createCodeRunsRepo(ctx),
+    sites: createSitesRepo(ctx),
+    siteProcesses: createSiteProcessesRepo(ctx),
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
