@@ -38,14 +38,15 @@ export async function startBackup(
 ): Promise<{ jobId: string }> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
-  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  // ROB-121: the database file of an engine that opens one, the one the user chose (by its real path), before anything
+  // is touched. Only SQLite's file goes to SQLite's backup (ROB-138): another such engine has no backup yet.
   const source = engineUsesFile(services.drivers, config.engine)
     ? await requireDatabaseFile(config, savedGrantsOf(services))
     : null;
   await requireFolder(path.dirname(filePath));
   const title = `Back up ${config.name} to ${path.basename(filePath)}`;
 
-  if (source !== null) {
+  if (config.engine === 'sqlite' && source !== null) {
     const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
       const { pages, pageSize } = await backupSqlite(source, filePath, job.signal, (done, total, size) =>
         job.progress({ processed: done * size, total: total * size, unit: 'bytes' }),
