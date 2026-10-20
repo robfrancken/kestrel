@@ -76,14 +76,38 @@ tab; never read-only viewers or dialogs, where Escape and Enter belong to the di
 - **Status line:** the mode and pending keys in Vim notation (`--INSERT--`, `"a2d`), in the editor's colours, with
   `role="status"` and `aria-live="polite"` (`data-testid="sql-editor.vimStatus"`).
 
+### `<SqlDiffView>` (WP 5.12)
+
+```ts
+import { SqlDiffView, type SqlDiffViewProps } from '@suite/sql-editor';
+```
+
+Two read-only SQL texts side by side ([`@codemirror/merge`](https://github.com/codemirror/merge)), lines aligned,
+long unchanged runs collapsed ("20 unchanged lines"; a click opens one). The schema diff tab shows an object's DDL
+in it, source left, target right. Like `SqlEditor`, it is an async component, and the merge package loads with the
+first diff view, never with the editor (`bundle.test.ts`).
+
+| Prop                      | Type                     | Notes                                                              |
+| ------------------------- | ------------------------ | ------------------------------------------------------------------ |
+| `left`, `right`           | `string`                 | The two texts. A change builds the view anew                       |
+| `dialect`                 | `SqlDialect`             | Highlighting                                                       |
+| `settings`                | `EditorSettings`         | Font, size, tab size, line numbers, word wrap; autocomplete is off |
+| `leftLabel`, `rightLabel` | `string`                 | Each side's accessible name (localized by the host)                |
+| `phrases`                 | `Record<string, string>` | CodeMirror's texts (`'$ unchanged lines'`), for localization       |
+
+Both sides mark differences the same way, in theme tokens (`src/diff/theme.ts`): the changed lines get
+`--warning-soft`, the changed text a `--warning` underline, and the gutter a `--warning` bar. Red and green would
+say one side is newer, which a comparison doesn't. The view scrolls in its own box (`data-testid="sql-diff-view"`),
+which takes focus so the keyboard can scroll it.
+
 ## Commands
 
-| Command                                     | What it does                                                                                    |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `pnpm --filter @suite/sql-editor dev`       | The demo harness: fake schema provider, dialect switcher, 5 MB loader, themes (`?theme=dark`)   |
-| `pnpm vitest run --project sql-editor`      | Component and unit tests (happy-dom)                                                            |
-| `pnpm --filter @suite/sql-editor test:web`  | The demo in Chromium: run events, completion, error markers, benchmarks, light/dark screenshots |
-| `pnpm --filter @suite/sql-editor typecheck` | vue-tsc                                                                                         |
+| Command                                     | What it does                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm --filter @suite/sql-editor dev`       | The demo harness: fake schema provider, dialect switcher, 5 MB loader, themes (`?theme=dark`), the diff view (`?diff=1`) |
+| `pnpm vitest run --project sql-editor`      | Component and unit tests (happy-dom)                                                                                     |
+| `pnpm --filter @suite/sql-editor test:web`  | The demo in Chromium: run events, completion, error markers, benchmarks, light/dark screenshots                          |
+| `pnpm --filter @suite/sql-editor typecheck` | vue-tsc                                                                                                                  |
 
 The browser tests write screenshots and `benchmarks.json` (5 MB open time, typing latency) to
 `test-results/sql-editor/`.
@@ -100,4 +124,5 @@ The browser tests write screenshots and `benchmarks.json` (5 MB open time, typin
 | `src/cm/keymap.ts`            | Default keys (03 §7.2) and overrides                                                 |
 | `src/cm/vim.ts`               | Vim mode: the on-demand load, key routing, ex commands, clipboard register, status   |
 | `src/cm/theme.ts`             | Theme and syntax colours from ui-kit tokens                                          |
+| `src/diff/`                   | `<SqlDiffView>` and its difference marks                                             |
 | `dev/`                        | The demo harness and its fake schema                                                 |

@@ -35,8 +35,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7 and sqlFiles.ts (database 1.x §6.2)", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(37);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2) and WP 4.1's 4 stubs", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(41);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -79,5 +79,21 @@ describe('handler discovery', () => {
       code: 'UNSUPPORTED',
       message: 'jobs.list is not implemented yet (WP 2.5)',
     });
+  });
+
+  it("answers WP 4.1's methods UNSUPPORTED until WPs 5.9–5.12 build them", async () => {
+    const owners: Record<string, string> = { explain: '5.9', activity: '5.10', users: '5.11', diff: '5.12' };
+    for (const [method, { handler }] of handlers) {
+      const namespace = method.split('.')[0] ?? '';
+      if (!(namespace in owners)) continue;
+      const wp = method === 'explain.running' ? '5.10' : owners[namespace];
+      await expect(
+        Promise.resolve().then(() => handler(undefined as never, {} as never)),
+        method,
+      ).rejects.toMatchObject({
+        code: 'UNSUPPORTED',
+        message: `${method} is not implemented yet (WP ${wp})`,
+      });
+    }
   });
 });

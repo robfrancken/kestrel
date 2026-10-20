@@ -1,11 +1,12 @@
 import type {
-  ConfirmationRequired,
   EnvironmentTag,
   SafetyOrigin,
   SafetyReason,
   StatementKind,
   StatementSummary,
 } from '@suite/contracts';
+
+import type { ExecutionConfirmRequest } from '#app/shell/types';
 
 // Test-only stand-ins for the features that will call executionConfirm (query workspace, table browser, structure
 // editor, transfer): ConfirmationRequired payloads as the core's gate returns them (spec 02 §2.8).
@@ -34,9 +35,7 @@ export function statement(
   };
 }
 
-export function confirmation(
-  overrides: Partial<ConfirmationRequired> & { origin?: SafetyOrigin } = {},
-): ConfirmationRequired & { origin: SafetyOrigin } {
+export function confirmation(overrides: Partial<ExecutionConfirmRequest> = {}): ExecutionConfirmRequest {
   return {
     status: 'needsConfirmation',
     token: 'token-1',
@@ -54,7 +53,7 @@ export function confirmation(
 export function destructiveOnProduction(
   origin: SafetyOrigin = 'editor',
   environment: EnvironmentTag = 'production',
-): ConfirmationRequired & { origin: SafetyOrigin } {
+): ExecutionConfirmRequest {
   return confirmation({
     origin,
     environment,

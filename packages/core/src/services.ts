@@ -129,12 +129,21 @@ export interface ConnectionManager {
   }>;
 }
 
+/**
+ * Told when a session's call reaches the front of its queue. `onDriver()` stays true until the call settles: a cancel
+ * uses it to reach only its own call, as a server cancel stops whatever the driver runs.
+ */
+export type SlotStart = (onDriver: () => boolean) => void;
+
 export interface ManagedSession {
   readonly connectionId: string;
   readonly key: InternalSessionKey;
   readonly database: string | null;
   /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
-  execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
+  execute(
+    sql: string,
+    opts: ExecuteOptions & { origin: SafetyOrigin; onStart?: SlotStart },
+  ): Promise<ExecuteResult>;
   /**
    * The dialect for SQL this session runs: built from its driver session's server facts as last read, after its
    * startup SQL, so literals are written as this session reads them (MySQL's NO_BACKSLASH_ESCAPES). Sessions of one
@@ -193,26 +202,30 @@ export interface ResultStore {
   close(resultIds: string[]): void;
 }
 
+/** What the safety gate judges: the statements, where they came from, and the session they would run on. */
+export interface SafetyGateInput {
+  connectionId: string;
+  sessionKey: InternalSessionKey;
+  statements: StatementSummary[];
+  origin: SafetyOrigin;
+  /**
+   * The caller's own floor: `'confirm'` asks where the level and team floors would allow (WP 5.9: EXPLAIN ANALYZE on
+   * a protected connection). It never changes a rejection or a confirmation already asked for.
+   */
+  atLeast?: 'confirm';
+}
+
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
   /** Throws READ_ONLY_VIOLATION, CONFIRMATION_INVALID, or UNSUPPORTED for SQL that opens files by name. */
-  check(input: {
-    connectionId: string;
-    sessionKey: InternalSessionKey;
-    statements: StatementSummary[];
-    origin: SafetyOrigin;
-    confirmationToken?: string;
-  }): Promise<{ allowed: true } | ConfirmationRequired>;
+  check(
+    input: SafetyGateInput & { confirmationToken?: string },
+  ): Promise<{ allowed: true } | ConfirmationRequired>;
   /**
    * For previews: the confirmation (with token) when the level requires one, otherwise null. Throws
    * READ_ONLY_VIOLATION, or UNSUPPORTED for SQL that opens files by name.
    */
-  confirmationFor(input: {
-    connectionId: string;
-    sessionKey: InternalSessionKey;
-    statements: StatementSummary[];
-    origin: SafetyOrigin;
-  }): ConfirmationRequired | null;
+  confirmationFor(input: SafetyGateInput): ConfirmationRequired | null;
 }
 
 export interface JobManager {

@@ -4,12 +4,13 @@ import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@sui
 import { computed, nextTick, onMounted, ref, shallowRef, useTemplateRef } from 'vue';
 
 import type { CursorChangeEvent, ErrorMarker, RunEvent, SqlEditorApi } from '../src/api';
-import { SqlEditor } from '../src/index';
+import { SqlDiffView, SqlEditor } from '../src/index';
 import type { EditorSettings } from '../src/types';
-import { demoSchemaProvider, largeScript, SAMPLE } from './fixture';
+import { demoSchemaProvider, DIFF_LEFT, DIFF_RIGHT, largeScript, SAMPLE } from './fixture';
 
 // The demo harness (WP 1.10 item 10): `pnpm --filter @suite/sql-editor dev`. Query string: ?theme=dark,
-// ?dialect=mysql, ?vim=1. The browser tests (test/browser/editor.spec.ts) drive it through its data-testids.
+// ?dialect=mysql, ?vim=1, ?diff=1 (<SqlDiffView> in place of the editor). The browser tests (test/browser/) drive it
+// through its data-testids.
 
 const params = new URLSearchParams(location.search);
 const DIALECTS: SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'generic'];
@@ -21,6 +22,7 @@ const dialect = ref<SqlDialect>(
 );
 const dark = ref(params.get('theme') === 'dark');
 const vim = ref(params.get('vim') === '1');
+const diff = params.get('diff') === '1';
 /** A sample of the chords a host reserves in Vim mode (the query tab passes its app commands' chords). */
 const RESERVED_KEYS = ['Mod+W', 'Mod+T', 'Ctrl+B'];
 const lastExCommand = ref('');
@@ -154,7 +156,17 @@ const lastRunText = computed(() => (lastRun.value ? JSON.stringify(lastRun.value
       </CommonButton>
     </header>
     <main class="min-h-0 flex-1">
+      <SqlDiffView
+        v-if="diff"
+        :left="DIFF_LEFT"
+        :right="DIFF_RIGHT"
+        :dialect="dialect"
+        :settings="settings"
+        left-label="Source"
+        right-label="Target"
+      />
       <SqlEditor
+        v-else
         :key="editorKey"
         ref="editor"
         :model-value="value"

@@ -8,6 +8,8 @@ WP 1.4 replaced WP 0.2's placeholder internals without changing the API; `src/__
 
 ## Dialect rules
 
+Each dialect is one file in `src/dialects/`: a `DialectRules` object that overrides `generic` (or the dialect it is built on, as MariaDB is on MySQL) and is listed in `RULES`. The lexer, splitter, classifier, quoting, startup rule and formatter read its flags and never test the dialect itself; `test/dialect-rules.test.ts` keeps it that way. Adding a dialect means adding its `SqlDialect` value, one file here and its `RULES` entry.
+
 |                    | Postgres                                                                      | MySQL / MariaDB                                 | SQLite                                     | Generic          |
 | ------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ | ---------------- |
 | Strings            | `'…'` (backslash literal), `E'…'` (backslash escapes), `$$…$$`, `$tag$…$tag$` | `'…'` and `"…"`, backslash escapes on           | `'…'`                                      | `'…'`            |

@@ -4,6 +4,7 @@ import {
   type ColumnDefinition,
   type DataTypeSpec,
   type EditValue,
+  type ObjectKind,
   type ObjectRef,
   type StructureOperation,
   type TableChange,
@@ -12,6 +13,7 @@ import {
 import type { Dialect } from '../types';
 import { renderFilter, type FilterSql } from './filters';
 import { withOp, type FakeRef } from './ops';
+import { createFakeSecurity } from './security';
 
 // The FakeDriver's dialect: Postgres-flavoured readable SQL plus the `-- fake:` trailer the engine executes.
 
@@ -234,6 +236,11 @@ const TYPES: DataTypeSpec[] = [
 
 /** The FakeDriver's dialect. Deterministic: the same input gives byte-identical SQL. */
 export function createFakeDialect(engine = 'fake'): Dialect {
+  const security = createFakeSecurity({
+    quoteIdentifier: quote,
+    qualify,
+    literal: (value) => literal(value),
+  });
   return {
     engine,
     sqlToolsDialect: 'postgres',
@@ -328,6 +335,10 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     structure: (op) => structure(op),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => structuredClone(TYPES),
+    security,
+    // fake_cancel and fake_terminate take the backend id as a string literal.
+    kill: ({ processId, mode }) =>
+      `SELECT ${mode === 'query' ? 'fake_cancel' : 'fake_terminate'}(${literal(processId)})`,
     parameterStyle: 'questionMark',
   };
 }

@@ -13,7 +13,7 @@ import {
 import { CodeRecordedLevelSchema, type CodeRecordedLevel } from './levels';
 import { CodeLintRuleSchema, type CodeLintRule } from './lint';
 import { LocalAbsolutePathSchema } from './targets';
-import { utf8Text } from './text';
+import { utf8Text } from '#contracts/text';
 
 // Query-lens design §6.1 and §6.3: each scratchpad's run history and the Markdown export. Amendments 4–5: the code
 // applet's entries in the Project timeline.

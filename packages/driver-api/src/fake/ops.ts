@@ -3,6 +3,7 @@ import {
   type CellValue,
   type EditValue,
   type FilterGroup,
+  type SecurityOperation,
   type SortSpec,
   type TableChange,
   type TableDefinition,
@@ -48,7 +49,9 @@ export type FakeOp =
   | { op: 'dropSchema'; name: string }
   | { op: 'createDatabase'; name: string }
   | { op: 'dropDatabase'; name: string }
-  | { op: 'generate'; ref: FakeRef; rows: number };
+  | { op: 'generate'; ref: FakeRef; rows: number }
+  /** Role and privilege changes; null for a step the fake has nothing to do for (`REASSIGN OWNED`, `DROP OWNED`). */
+  | { op: 'security'; operation: SecurityOperation | null; command: string };
 
 const TRAILER = '\n-- fake:';
 

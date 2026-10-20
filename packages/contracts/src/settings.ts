@@ -90,6 +90,10 @@ export const SettingsSchema = z.object({
   'notifications.os': z.boolean().default(true),
   // §5.3: the command that opens a file in your editor; '' = not set. Placeholders {path}, {line}, {column}.
   'shell.editorCommand': z.string().max(1000).default(''),
+  // WP 4.1 for WP 5.9 (Visual EXPLAIN). No setting remembers ANALYZE (query lens C8b).
+  'explain.layout': z.enum(['tree', 'flame']).default('tree'),
+  'explain.widthBy': z.enum(['time', 'cost']).default('time'), // without ANALYZE there is no time: cost is used
+  'explain.estimateMissFactor': int(2, 1000).default(10), // actual ÷ estimated rows (either way) that flags a node
   // WP 4.1 for WP 5.22: the interface language, 'system' or a BCP 47 tag ('pt-BR').
   'general.language': z
     .string()

@@ -1,6 +1,13 @@
-import { suiteError, SuiteErrorException, type DriverCapabilities, type DriverInfo } from '@suite/contracts';
+import {
+  DRIVER_FEATURES,
+  suiteError,
+  SuiteErrorException,
+  type DriverCapabilities,
+  type DriverInfo,
+} from '@suite/contracts';
 
 import type { DriverDescriptor } from '../types';
+import { createFakeAdmin } from './admin';
 import { createFakeDialect } from './dialect';
 import { FakeServer, type FakeServerOptions } from './server';
 import { FakeSession } from './session';
@@ -30,12 +37,14 @@ const CAPABILITIES: DriverCapabilities = {
   objectKinds: ['database', 'schema', 'table', 'view'],
   backup: null,
   identifierMaxLength: 63,
+  features: [...DRIVER_FEATURES],
 };
 
 /**
  * A complete in-memory driver for tests (spec 01 §3, `driver-api`). It behaves like a small Postgres: sessions are
  * bound to one database, transactions are transactional (DDL included), errors carry SQLSTATE codes, statements
- * stream in batches with backpressure, and `cancel` goes through an auxiliary session. Latency and failures are
+ * stream in batches with backpressure, and `cancel` goes through an auxiliary session. It has every optional
+ * method of WP 4.1 (plans, server activity, roles and grants) and declares their features. Latency and failures are
  * set through `server`.
  */
 export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
@@ -114,6 +123,7 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       }
     },
     capabilitiesFor: () => structuredClone(CAPABILITIES),
+    ...createFakeAdmin(server, engine),
   };
   return { descriptor, server };
 }

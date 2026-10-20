@@ -42,6 +42,7 @@ The installer installs {brand} for your user only and doesn't need administrator
 | AppImage                                | Coming soon |
 | `.deb` package (Debian, Ubuntu)         | Coming soon |
 | `.rpm` package (Fedora, RHEL, openSUSE) | Coming soon |
+| AUR package (Arch Linux)                | Coming soon |
 
 To run the AppImage, make it executable and start it:
 
@@ -71,12 +72,12 @@ Quote a URL that has a query string (`?…&…`), or the shell splits it at the 
 <command> '"postgres://me@db.example.com/sales?sslmode=require&application_name=me"'
 ```
 
-| System                 | How the command gets on your `PATH`                                                                         |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------- |
-| macOS                  | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
-| Windows                | The installer adds it to your user `PATH`; open a new terminal afterwards. Uninstalling {brand} removes it. |
-| Linux (`.deb`, `.rpm`) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
-| Linux (AppImage)       | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
+| System                      | How the command gets on your `PATH`                                                                         |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| macOS                       | Choose **{brand} → Install Command-Line Tool…**. **Uninstall Command-Line Tool** removes it.                |
+| Windows                     | The installer adds it to your user `PATH`; open a new terminal afterwards. Uninstalling {brand} removes it. |
+| Linux (`.deb`, `.rpm`, AUR) | The package installs `/usr/bin/<command>` and removes it when you uninstall.                                |
+| Linux (AppImage)            | Link the AppImage into a folder on your `PATH` yourself, as shown below.                                    |
 
 On macOS, install the command from the copy of {brand} in your **Applications** folder, not from the disk image. The command goes in `/usr/local/bin`. If {brand} can't write there (on a new Mac the folder may not exist), it goes in `~/.local/bin` instead, and {brand} tells you so: add that folder to your `PATH` if your terminal can't find the command.
 

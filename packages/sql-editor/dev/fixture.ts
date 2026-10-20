@@ -98,6 +98,24 @@ SELECT p.sku, sum(oi.quantity) AS sold
 UPDATE orders SET status = 'shipped' WHERE id = 42;
 `;
 
+/** A table's DDL on two sides (?diff=1): a changed column, a dropped one, and a long unchanged run between them. */
+const COLUMNS_UNCHANGED = Array.from({ length: 12 }, (_, i) => `  note_${i} text,`).join('\n');
+export const DIFF_LEFT = `CREATE TABLE public.orders (
+  id bigint NOT NULL,
+  total numeric(12, 2) NOT NULL,
+${COLUMNS_UNCHANGED}
+  placed_at timestamptz NOT NULL DEFAULT now(),
+  CONSTRAINT orders_pkey PRIMARY KEY (id)
+);`;
+export const DIFF_RIGHT = `CREATE TABLE public.orders (
+  id integer NOT NULL,
+  total numeric(12, 2) NOT NULL,
+${COLUMNS_UNCHANGED}
+  placed_at timestamptz NOT NULL DEFAULT now(),
+  legacy_code varchar(10),
+  CONSTRAINT orders_pkey PRIMARY KEY (id)
+);`;
+
 /** About `bytes` of SQL: many short statements, the shape of a large migration script. */
 export function largeScript(bytes = 5 * 1024 * 1024): string {
   const parts: string[] = [];

@@ -1,41 +1,15 @@
-/// <reference types="node" />
-import { fileURLToPath } from 'node:url';
-
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
-import { createServer, type ViteDevServer } from 'vite';
 
 import { SAMPLE } from '../../dev/fixture';
+import { demoHarness } from './demo';
 
 // The demo harness in Chromium (WP 1.10 acceptance criteria 1, 2, 4, 5 and 6; WP 10.3, SQL-16: Vim mode).
 
-let server: ViteDevServer;
-let baseUrl: string;
-
-test.beforeAll(async () => {
-  // Port 0: the OS picks a free port, so parallel worktrees never collide (spec 04 §2.4).
-  server = await createServer({
-    configFile: fileURLToPath(new URL('../../vite.config.ts', import.meta.url)),
-    server: { port: 0 },
-    logLevel: 'error',
-  });
-  await server.listen();
-  const url = server.resolvedUrls?.local[0];
-  if (!url) throw new Error('The demo dev server did not report a URL.');
-  baseUrl = url;
-});
-
-test.afterAll(async () => {
-  await server.close();
-});
+const demo = demoHarness();
 
 async function open(page: Page, query = ''): Promise<string[]> {
-  const errors: string[] = [];
-  page.on('console', (message) => {
-    if (message.type() === 'error') errors.push(message.text());
-  });
-  page.on('pageerror', (error) => errors.push(error.message));
-  await page.goto(`${baseUrl}${query}`);
+  const errors = await demo.open(page, query);
   await expect(page.locator('.cm-content')).toBeVisible();
   return errors;
 }

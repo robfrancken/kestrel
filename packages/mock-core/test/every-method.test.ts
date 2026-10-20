@@ -386,6 +386,44 @@ describe('every RPC method', () => {
     await call('sqlFiles.forget', () => core.sqlFiles.forget({ keep: [sqlFile] }));
     await call('egress.ledger', () => core.egress.ledger());
     await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
+
+    // explain, activity, users, diff (WP 4.1 for WPs 5.9–5.12), on prod-eu (opened above)
+    const admin = { connectionId: ids.prodEu };
+    await call('explain.plan', () =>
+      core.explain.plan({ ...admin, sessionKey: tab, sql: 'SELECT * FROM orders' }),
+    );
+    await call('explain.running', () => core.explain.running({ ...admin, processId: '4102' }));
+    await call('activity.list', () => core.activity.list({ ...admin, includeIdle: true }));
+    await call('activity.locks', () => core.activity.locks(admin));
+    await call('activity.kill', () => core.activity.kill({ ...admin, processId: '4103', mode: 'query' }));
+    await call('activity.status', () => core.activity.status(admin));
+    await call('activity.variables', () => core.activity.variables({ ...admin, kind: 'variables' }));
+    await call('users.list', () => core.users.list(admin));
+    await call('users.privileges', () => core.users.privileges({ ...admin, principal: { name: 'readers' } }));
+    const grantRole = [
+      { kind: 'grantRole' as const, role: { name: 'readers' }, member: { name: 'shop_app' } },
+    ];
+    await call('users.preview', () => core.users.preview({ ...admin, operations: grantRole }));
+    await call('users.apply', () => core.users.apply({ ...admin, operations: grantRole }));
+    const scope = { ...admin, database: 'shop', schema: 'public' };
+    const diff = await call('diff.compare', () =>
+      core.diff.compare({
+        source: scope,
+        target: scope,
+        options: {
+          ignoreWhitespace: true,
+          ignoreColumnOrder: true,
+          ignoreComments: false,
+          ignoreOwner: true,
+          ignoreGrants: true,
+          ignoreTablespace: true,
+          kinds: ['table', 'column'],
+          renames: [],
+        },
+      }),
+    );
+    await call('diff.script', () => core.diff.script({ diffId: diff.diffId, selection: ['i1'] }));
+    await call('diff.apply', () => core.diff.apply({ diffId: diff.diffId, selection: ['i1'] }));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
     await core.settings.set({ key: 'shell.editorCommand', value: 'code -g {path}:{line}' });
     await call('app.openInEditor', () =>
