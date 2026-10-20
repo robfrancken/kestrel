@@ -1,0 +1,42 @@
+import { sql } from 'sql-formatter';
+
+import type { DialectRules } from './index';
+
+/** Standard SQL, and the base every other dialect overrides. */
+export const rules: DialectRules = {
+  dialect: 'generic',
+  identifierQuote: '"',
+  backtickIdentifiers: true,
+  bracketIdentifiers: false,
+  doubleQuotedStrings: false,
+  backslashEscapes: false,
+  escapeStrings: false,
+  dollarQuotes: false,
+  hashComments: false,
+  dashCommentNeedsSpace: false,
+  nestedComments: false,
+  executableComments: false,
+  mariadbExecutableComments: false,
+  userVariables: false,
+  namedParameterPrefixes: ':@$',
+  unicodeIdentifiers: false,
+  parenthesesHoldDelimiter: false,
+  atomicBodies: false,
+  triggerBodies: false,
+  copy: false,
+  metaCommands: false,
+  delimiterDirective: false,
+  selectInto: 'createsTable',
+  sideEffectFunctions: new Set(),
+  setConfig: false,
+  mysqlExplain: false,
+  explainAnalyzeRuns: true,
+  pragmas: false,
+  attach: false,
+  setPassword: false,
+  settingsDecideBackslash: false,
+  mysqlSet: false,
+  refusedStartupFunctions: new Set(),
+  formatter: sql,
+  formatterParams: { positional: true, named: [':'] },
+};

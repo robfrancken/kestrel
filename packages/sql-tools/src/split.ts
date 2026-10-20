@@ -1,5 +1,6 @@
 import { suiteError } from '@suite/contracts';
 
+import { rulesFor, type DialectRules } from './dialects';
 import { Lexer } from './lexer';
 import { significant, tokenize } from './tokenize';
 import type { SqlDialect, StatementRange } from './types';
@@ -27,9 +28,9 @@ interface Piece {
 
 class Splitter {
   private readonly lexer: Lexer;
-  private readonly postgres: boolean;
-  private readonly mysql: boolean;
-  private readonly sqlite: boolean;
+  private readonly rules: DialectRules;
+  /** The dialect has statements whose words decide where they end: bodies, or COPY's data lines. */
+  private readonly tracksWords: boolean;
   /** Absolute offset of the next token. */
   position = 0;
 
@@ -47,9 +48,8 @@ class Splitter {
 
   constructor(dialect: SqlDialect) {
     this.lexer = new Lexer(dialect, true);
-    this.postgres = dialect === 'postgres';
-    this.mysql = dialect === 'mysql' || dialect === 'mariadb';
-    this.sqlite = dialect === 'sqlite';
+    this.rules = rulesFor(dialect);
+    this.tracksWords = this.rules.atomicBodies || this.rules.triggerBodies || this.rules.copy;
   }
 
   /** The earliest absolute offset whose text is still needed. */
@@ -105,9 +105,9 @@ class Splitter {
    */
   private directive(out: Piece[], start: number, end: number, type: string): 'no' | 'done' | 'wait' {
     const lexer = this.lexer;
-    const meta = this.postgres && type === 'other' && lexer.slice(start, end) === '\\';
+    const meta = this.rules.metaCommands && type === 'other' && lexer.slice(start, end) === '\\';
     const delimiter =
-      this.mysql &&
+      this.rules.delimiterDirective &&
       end - start === 9 &&
       type === 'identifier' &&
       lexer.slice(start, end).toUpperCase() === 'DELIMITER';
@@ -135,13 +135,13 @@ class Splitter {
    * (BEGIN ATOMIC bodies, triggers) or a COPY (FROM STDIN).
    */
   private plain(): boolean {
-    if (!this.postgres && !this.sqlite) return true;
+    if (!this.tracksWords) return true;
     return this.words > 0 && this.first !== 'CREATE' && this.first !== 'COPY';
   }
 
   /** Follows the words and brackets that decide whether a delimiter ends the statement. */
   private track(start: number, end: number, type: string): void {
-    if (type === 'punctuation' && this.postgres) {
+    if (type === 'punctuation' && this.rules.parenthesesHoldDelimiter) {
       const char = this.lexer.slice(start, end);
       if (char === '(') this.parens++;
       else if (char === ')') this.parens = Math.max(0, this.parens - 1);
@@ -162,14 +162,21 @@ class Splitter {
     const word = this.lexer.slice(start, end).toUpperCase();
     if (this.words === 1) this.first = word;
     else if (this.words === 2) this.second = word;
-    if (this.postgres) {
+    if (this.rules.atomicBodies) {
       if (word === 'ATOMIC' && this.previous === 'BEGIN') this.blocks++;
       else if (this.blocks > 0 && word === 'CASE') this.blocks++;
       else if (this.blocks > 0 && word === 'END') this.blocks--;
-      if (this.first === 'COPY' && this.parens === 0 && word === 'STDIN' && this.previous === 'FROM') {
-        this.copyStdin = true;
-      }
-    } else if (this.sqlite) {
+    }
+    if (
+      this.rules.copy &&
+      this.first === 'COPY' &&
+      this.parens === 0 &&
+      word === 'STDIN' &&
+      this.previous === 'FROM'
+    ) {
+      this.copyStdin = true;
+    }
+    if (this.rules.triggerBodies) {
       if (
         this.first === 'CREATE' &&
         word === 'TRIGGER' &&
