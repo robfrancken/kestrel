@@ -12,20 +12,20 @@ pnpm test:env:down           # stop — this affects every worktree
 
 ## Services
 
-| Service       | Reach it at                                     | Notes                                                                                                                               |
-| ------------- | ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| pg14          | 127.0.0.1:54314                                 | Postgres 14                                                                                                                         |
-| pg18          | 127.0.0.1:54318                                 | Postgres 18, TLS                                                                                                                    |
-| mysql80       | 127.0.0.1:33080                                 | MySQL 8.0                                                                                                                           |
-| mysql84       | 127.0.0.1:33084                                 | MySQL 8.4, TLS                                                                                                                      |
-| mysql9        | 127.0.0.1:33090                                 | MySQL 9.x                                                                                                                           |
-| mariadb1011   | 127.0.0.1:33111                                 | MariaDB 10.11                                                                                                                       |
-| mariadb118    | 127.0.0.1:33118                                 | MariaDB 11.8                                                                                                                        |
-| bastion-a     | 127.0.0.1:22022                                 | SSH, first hop                                                                                                                      |
-| bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                                                                                                     |
-| pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                                                                                             |
-| mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                                                                                               |
-| php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current` |
+| Service       | Reach it at                                     | Notes                                                                                                                                                                                                     |
+| ------------- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| pg14          | 127.0.0.1:54314                                 | Postgres 14                                                                                                                                                                                               |
+| pg18          | 127.0.0.1:54318                                 | Postgres 18, TLS                                                                                                                                                                                          |
+| mysql80       | 127.0.0.1:33080                                 | MySQL 8.0                                                                                                                                                                                                 |
+| mysql84       | 127.0.0.1:33084                                 | MySQL 8.4, TLS                                                                                                                                                                                            |
+| mysql9        | 127.0.0.1:33090                                 | MySQL 9.x                                                                                                                                                                                                 |
+| mariadb1011   | 127.0.0.1:33111                                 | MariaDB 10.11                                                                                                                                                                                             |
+| mariadb118    | 127.0.0.1:33118                                 | MariaDB 11.8                                                                                                                                                                                              |
+| bastion-a     | 127.0.0.1:22022                                 | SSH, first hop                                                                                                                                                                                            |
+| bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                                                                                                                                                                           |
+| pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                                                                                                                                                                   |
+| mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                                                                                                                                                                     |
+| php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current`; the deploy fixture's repository `/srv/git/app.git` and `/srv/deploy` |
 
 Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
 
@@ -50,6 +50,14 @@ ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22023 suite@127.0.0.1
 ## PHP app server
 
 `php-app` runs the code runner's tests against a real server (run-code spec §7). Its build context is the fixture app in `packages/core/test/code/fixtures/laravel` (the Dockerfile stays in `php-app/`; its entrypoint and sshd config are mounted from there at run time, so Compose before 2.17 can build it). The image copies the app to `/var/www/app`, drops any local `vendor/` and SQLite files, then runs `composer install --no-dev` and `php artisan migrate:fresh --seed --force`. It adds `pdo_mysql` and `pdo_pgsql`, so scratchpads can define connections to `pg18`, `mysql84` and `mariadb118` (their Compose host names, port 5432 or 3306), and a `/var/www/current` symlink to the app, like a deploy behind a `current` link. The entrypoint gives `suite` write access to `database/`, `storage/` and `bootstrap/cache/`. Runs change the seeded SQLite data, so after editing the fixture run `pnpm test:env:up` again to rebuild it, and `docker rm -f suite-test-php-app-1 && pnpm test:env:up` resets the data.
+
+It also serves the deploy applet's tests (deploy applet design §5):
+
+- **Tools:** `git` and `curl`, which the deploy stages run on the server.
+- **Repository:** a bare repository, `/srv/git/app.git`, whose `main` holds the fixture app's committed files plus `public/up` (the health check's `200`), as one commit. Recipes in tests use `repository: "/srv/git/app.git"`, so no test reaches a real git host. Tests add commits by cloning it **on the server over SSH**, committing and pushing to a branch of their own, so no local git is needed.
+- **Deploy folder:** `/srv/deploy`, writable by `suite`. Each test deploys to its own `/srv/deploy/<test id>`, so parallel workers never share a lock.
+- **Composer cache:** the image's `composer install` fills `/srv/composer-cache`, and `/etc/profile.d/composer-cache.sh` sets `COMPOSER_CACHE_DIR` for login shells, so a release's `composer install --prefer-dist` doesn't depend on Packagist.
+- **Health checks:** PHP's built-in server listens on `127.0.0.1:8080` inside the container, with `php-app/router.php`. `http://<test id>.deploy.test:8080/<file>` serves `/srv/deploy/<test id>/current/public/<file>`, and answers `503` while there's no release, so each test's health check runs for real against its own release.
 
 ## Test databases
 

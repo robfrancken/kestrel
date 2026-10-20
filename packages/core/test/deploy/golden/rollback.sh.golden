@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# deploy d-0b5e0c7a, stage rollback: written by the deploy applet, run detached on this server.
+DEPLOY_STAGE='rollback'
+DEPLOY_ID='d-0b5e0c7a'
+DEPLOY_MARKER='0123456789abcdef0123456789abcdef'
+DEPLOY_PATH='/srv/deploy/shop'
+DEPLOY_META='/srv/deploy/shop/.<executableName>'
+DEPLOY_ENVIRONMENT='production'
+DEPLOY_BRANCH='main'
+DEPLOY_REF='20261019-090000-9f8e7d6'
+DEPLOY_REPOSITORY='git@github.com:acme/shop.git'
+DEPLOY_COMMIT=''
+DEPLOY_RELEASE_ID='20261019-090000-9f8e7d6'
+DEPLOY_PHP='8.3'
+DEPLOY_MIGRATE='php artisan migrate --force'
+DEPLOY_MASK_PROGRAM='# … mask.awk …'
+DEPLOY_BY_JSON='"Ada Lovelace"'
+DEPLOY_META_HEAD='"branch":"main","deployId":"d-0b5e0c7a","by":"Ada Lovelace"'
+DEPLOY_HISTORY_HEAD='"deployId":"d-0b5e0c7a","kind":"rollback","branch":"main","by":"Ada Lovelace","startedAt":"2026-10-20T10:42:12.000Z"'
+DEPLOY_HEALTH_URL='https://shop.example.com/up'
+DEPLOY_HEALTH_RESOLVE='shop.example.com:443:127.0.0.1'
+DEPLOY_HEALTH_EXPECT=200
+DEPLOY_HEALTH_TIMEOUT=30
+DEPLOY_TIMEOUT_MINUTES=30
+DEPLOY_KEEP_RELEASES=5
+DEPLOY_MIGRATION_COUNT=0
+DEPLOY_RUNS_KEPT=20
+DEPLOY_ABANDONED_MINUTES=30
+DEPLOY_SHARED_PATHS=('.env' 'storage')
+DEPLOY_BUILD=('composer install --no-dev --no-interaction' 'npm ci && npm run build')
+DEPLOY_BEFORE_SWITCH=('php artisan optimize')
+DEPLOY_AFTER_SWITCH=('php artisan queue:restart')
+DEPLOY_STEPS=()
+# … stage.sh …
+deploy_lock activating
+DEPLOY_COMMIT=$(deploy_meta_field "$DEPLOY_META/releases/$DEPLOY_RELEASE_ID.json" sha)
+DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"
+DEPLOY_WORKDIR=$DEPLOY_RELEASE
+export DEPLOY_COMMIT DEPLOY_RELEASE DEPLOY_WORKDIR
+deploy_set_previous
+[ "$DEPLOY_RELEASE_ID" != "$DEPLOY_PREVIOUS_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is already live."
+deploy_link_php
+deploy_switch
+deploy_run_list afterSwitch ${DEPLOY_AFTER_SWITCH[@]+"${DEPLOY_AFTER_SWITCH[@]}"}
+deploy_health
+deploy_unlock
+DEPLOY_DONE=true

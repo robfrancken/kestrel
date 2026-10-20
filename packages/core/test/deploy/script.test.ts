@@ -1,0 +1,195 @@
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+import { describe, expect, it } from 'vitest';
+
+import { buildStageScript } from '#core/applets/deploy/runner/script';
+import { shellQuote } from '#core/util/shell-quote';
+import type { StageInput } from '#core/applets/deploy/runner/types';
+
+// Deploy applet design §3.4: the stage scripts. The golden files hold each stage's assignments and body; the static
+// library (stage.sh) between them is checked once.
+
+const posix = process.platform !== 'win32';
+const source = (file: string): string =>
+  readFileSync(fileURLToPath(new URL(`../../src/applets/deploy/runner/${file}`, import.meta.url)), 'utf8');
+const library = source('stage.sh').trimEnd();
+const maskProgram = source('mask.awk');
+
+const HOSTILE = "'; rm -rf / #";
+
+const input = (extra: Partial<StageInput> = {}): StageInput => ({
+  stage: 'prepare',
+  deployId: 'd-0b5e0c7a',
+  marker: '0123456789abcdef0123456789abcdef',
+  path: '/srv/deploy/shop',
+  strategy: 'releases',
+  recipe: {
+    repository: 'git@github.com:acme/shop.git',
+    php: '8.3',
+    keepReleases: 5,
+    shared: ['.env', 'storage'],
+    build: ['composer install --no-dev --no-interaction', 'npm ci && npm run build'],
+    migrate: { run: 'php artisan migrate --force', preview: 'laravel' },
+    beforeSwitch: ['php artisan optimize'],
+    afterSwitch: ['php artisan queue:restart'],
+    healthCheck: { url: 'https://shop.example.com/up', expectStatus: 200, timeoutSeconds: 30 },
+    timeoutMinutes: 30,
+    steps: [],
+  },
+  environmentKey: 'production',
+  branch: 'main',
+  ref: 'main',
+  releaseId: null,
+  sha: null,
+  by: 'Ada Lovelace',
+  startedAt: '2026-10-20T10:42:12.000Z',
+  migrationCount: 0,
+  ...extra,
+});
+
+/** The script without the library and the mask program, which every stage shares. */
+const outline = (text: string): string =>
+  text.replace(library, '# … stage.sh …').replace(shellQuote(maskProgram), "'# … mask.awk …'");
+
+const sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
+const activate = input({ stage: 'activate', releaseId: '20261020-104212-a1b2c3d', sha, migrationCount: 2 });
+const rollback = input({
+  stage: 'rollback',
+  releaseId: '20261019-090000-9f8e7d6',
+  ref: '20261019-090000-9f8e7d6',
+});
+const scriptStage = input({
+  stage: 'script',
+  strategy: 'script',
+  recipe: { ...input().recipe, steps: ['git pull --ff-only', 'php artisan migrate --force'] },
+});
+
+/** Runs the script's assignments in bash and prints the named variables, NUL-separated (arrays element by element). */
+function assigned(text: string, names: string[]): string[] {
+  const head = text.slice(0, text.indexOf(library));
+  const print = names.map((name) => `printf '%s\\0' "\${${name}[@]}"`).join('; ');
+  return execFileSync('bash', [], { input: `${head}\n${print}\n`, encoding: 'utf8' })
+    .split('\0')
+    .slice(0, -1);
+}
+
+describe('buildStageScript', () => {
+  it.each([
+    ['prepare', input()],
+    ['activate', activate],
+    ['rollback', rollback],
+    ['script', scriptStage],
+  ] as const)('writes the %s stage', async (name, stage) => {
+    const { text, runDir, metaDir, stage: built } = buildStageScript(stage);
+    expect(built).toBe(stage.stage);
+    expect(text.startsWith('#!/usr/bin/env bash\n')).toBe(true);
+    expect(text).toContain(library);
+    expect(runDir).toBe(`${metaDir}/runs/d-0b5e0c7a`);
+    expect(metaDir).toMatch(/^\/srv\/deploy\/shop\/\.[a-z0-9-]+$/);
+    await expect(outline(text).replace(metaDir, '/srv/deploy/shop/.<executableName>')).toMatchFileSnapshot(
+      `golden/${name}.sh.golden`,
+    );
+  });
+
+  it('includes the migration preview only for prepare with the laravel preview', () => {
+    expect(buildStageScript(input()).text).toContain("<<'DEPLOY_PRETEND_PHP_END'");
+    const none = input({
+      recipe: { ...input().recipe, migrate: { run: 'php artisan migrate --force', preview: 'none' } },
+    });
+    expect(buildStageScript(none).text).not.toContain('deploy_pretend\n');
+    expect(buildStageScript(activate).text).not.toContain('DEPLOY_PRETEND_PHP_END');
+    expect(buildStageScript(input({ recipe: { ...input().recipe, migrate: null } })).text).not.toContain(
+      'deploy_pretend\n',
+    );
+  });
+
+  it('skips migrate when the recipe has none', () => {
+    expect(buildStageScript(activate).text).toContain('deploy_run migrate "$DEPLOY_MIGRATE"');
+    const plain = { ...activate, recipe: { ...activate.recipe, migrate: null } };
+    expect(buildStageScript(plain).text).not.toContain('deploy_run migrate');
+  });
+
+  it.runIf(posix)('parses as bash', () => {
+    for (const stage of [input(), activate, rollback, scriptStage])
+      execFileSync('bash', ['-n'], { input: buildStageScript(stage).text });
+  });
+
+  it.runIf(posix)('passes every value through as data, byte for byte', () => {
+    const hostile = input({
+      by: `Ada "$(id)" '\`whoami\`' \\ ${HOSTILE}`,
+      recipe: {
+        ...input().recipe,
+        build: [HOSTILE, 'echo "$HOME" `id` $(id) && exit 1', "printf '%s' \"a'b\""],
+        afterSwitch: [HOSTILE],
+        shared: ['.env', 'storage/app/public'],
+      },
+    });
+    const { text } = buildStageScript(hostile);
+    expect(assigned(text, ['DEPLOY_BUILD'])).toEqual(hostile.recipe.build);
+    expect(assigned(text, ['DEPLOY_AFTER_SWITCH', 'DEPLOY_SHARED_PATHS'])).toEqual([
+      HOSTILE,
+      '.env',
+      'storage/app/public',
+    ]);
+    const [byJson, historyHead] = assigned(text, ['DEPLOY_BY_JSON', 'DEPLOY_HISTORY_HEAD']);
+    expect(JSON.parse(byJson ?? '')).toBe(hostile.by);
+    expect(JSON.parse(`{${historyHead ?? ''}}`)).toEqual({
+      deployId: 'd-0b5e0c7a',
+      kind: 'deploy',
+      branch: 'main',
+      by: hostile.by,
+      startedAt: '2026-10-20T10:42:12.000Z',
+    });
+    // A hostile value is never part of the script's own syntax: it appears only inside quoted assignments.
+    const lines = text.split('\n').filter((line) => line.includes('rm -rf / #'));
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((line) => /^DEPLOY_[A-Z_]+=/.test(line))).toBe(true);
+  });
+
+  it.runIf(posix)('resolves the health check to this server and keeps the URL as given', () => {
+    const http = input({
+      recipe: {
+        ...input().recipe,
+        healthCheck: { url: 'http://t-1.deploy.test:8080/up', expectStatus: 204, timeoutSeconds: 5 },
+      },
+    });
+    expect(
+      assigned(buildStageScript(http).text, [
+        'DEPLOY_HEALTH_URL',
+        'DEPLOY_HEALTH_RESOLVE',
+        'DEPLOY_HEALTH_EXPECT',
+        'DEPLOY_HEALTH_TIMEOUT',
+      ]),
+    ).toEqual(['http://t-1.deploy.test:8080/up', 't-1.deploy.test:8080:127.0.0.1', '204', '5']);
+    expect(assigned(buildStageScript(input()).text, ['DEPLOY_HEALTH_RESOLVE'])).toEqual([
+      'shop.example.com:443:127.0.0.1',
+    ]);
+  });
+
+  it('refuses values it would have to trust', () => {
+    expect(() => buildStageScript(input({ marker: 'x' }))).toThrow(/marker/);
+    expect(() => buildStageScript(input({ deployId: 'a/b' }))).toThrow(/deploy id/);
+    expect(() => buildStageScript(input({ deployId: 'a\nrm -rf /' }))).toThrow(/deploy id/);
+    expect(() => buildStageScript(input({ path: '/var/www/../etc' }))).toThrow(/path/);
+    expect(() => buildStageScript({ ...activate, releaseId: null })).toThrow(/release/);
+    expect(() => buildStageScript(input({ ref: '--upload-pack=id' }))).toThrow(/ref/);
+    expect(() => buildStageScript(input({ branch: 'main..dev' }))).toThrow(/branch/);
+    expect(() => buildStageScript({ ...rollback, ref: 'main' })).toThrow(/ref/);
+    expect(() => buildStageScript({ ...activate, sha: 'HEAD' })).toThrow(/SHA/);
+    const recipe = input().recipe;
+    expect(() => buildStageScript(input({ recipe: { ...recipe, shared: ['../../etc'] } }))).toThrow(/shared/);
+    expect(() => buildStageScript(input({ recipe: { ...recipe, repository: 'ext::sh -c id' } }))).toThrow(
+      /repository/,
+    );
+    expect(() => buildStageScript(input({ recipe: { ...recipe, php: '8.3 && id' } }))).toThrow(/PHP/);
+    expect(() => buildStageScript(input({ recipe: { ...recipe, build: ['a\nb'] } }))).toThrow(/one line/);
+    expect(() => buildStageScript(input({ recipe: { ...input().recipe, timeoutMinutes: 0 } }))).toThrow(
+      /timeoutMinutes/,
+    );
+    expect(() => buildStageScript(input({ recipe: { ...input().recipe, keepReleases: 1.5 } }))).toThrow(
+      /keepReleases/,
+    );
+  });
+});

@@ -1,0 +1,224 @@
+import {
+  DEPLOY_ID_PATTERN,
+  DeployCommandSchema,
+  DeployPathSchema,
+  DeployRefSchema,
+  DeployReleaseIdSchema,
+  DeploySharedPathSchema,
+  isDeployRepository,
+} from '@suite/contracts';
+
+import { shellQuote } from '#core/util/shell-quote';
+import { ABANDONED_AFTER_MINUTES, deployMetaDir, deployRunDir, RUN_FOLDERS_KEPT } from './layout';
+import type { StageInput, StageScript } from './types';
+
+// The stage script builder (deploy applet design §3.4): one pure function from the run's values to the bash text that
+// runs on the server. It is the named builder `suite/no-shell-string` asks for. Every value goes into a DEPLOY_*
+// assignment as one shellQuote'd word (arrays as a list of them), JSON fragments are JSON.stringify'd before quoting,
+// and numbers are checked integers. stage.sh, the static library after the assignments, only reads those variables
+// inside double quotes, and passes recipe lines to `eval` in each step's own `bash -lc` as data: a line such as
+// `'; rm -rf / #` stays that step's text. pretend.php goes in through a quoted here-document.
+
+const STAGE_LIBRARY = loadText('./stage.sh');
+const MASK_PROGRAM = loadText('./mask.awk');
+const PRETEND_HELPER = loadText('../php/pretend.php');
+
+/** The here-document terminator around pretend.php; the helper must not contain it as a line. */
+const PRETEND_END = 'DEPLOY_PRETEND_PHP_END';
+
+function loadText(path: './stage.sh' | './mask.awk' | '../php/pretend.php'): string {
+  // Bundled as text through Vite's `?raw`, like the code applet's PHP loader.
+  const files = {
+    ...import.meta.glob<string>(['./stage.sh', './mask.awk'], {
+      eager: true,
+      query: '?raw',
+      import: 'default',
+    }),
+    ...import.meta.glob<string>('../php/pretend.php', { eager: true, query: '?raw', import: 'default' }),
+  };
+  const text = files[path];
+  if (text === undefined) throw new Error(`${path} is missing from the bundle`);
+  return text;
+}
+
+const MARKER = /^[0-9a-f]{32}$/;
+
+function integer(value: number, min: number, max: number, what: string): string {
+  if (!Number.isInteger(value) || value < min || value > max)
+    throw new Error(`${what} must be ${min}–${max}`);
+  return String(value);
+}
+
+const assign = (name: string, value: string): string => `${name}=${shellQuote(value)}`;
+const assignList = (name: string, values: readonly string[]): string =>
+  `${name}=(${values.map((value) => shellQuote(value)).join(' ')})`;
+
+/** JSON members without the braces, for the lines stage.sh completes on the server. */
+const jsonMembers = (members: Record<string, string>): string => JSON.stringify(members).slice(1, -1);
+
+/** `host:port:127.0.0.1` for curl --resolve, so the check reaches this server's own web server. */
+function healthResolve(url: string): string {
+  const parsed = new URL(url);
+  const port = parsed.port !== '' ? parsed.port : parsed.protocol === 'https:' ? '443' : '80';
+  return `${parsed.hostname}:${port}:127.0.0.1`;
+}
+
+function body(input: StageInput): string[] {
+  const { recipe } = input;
+  const lists = (list: string, variable: string): string =>
+    `deploy_run_list ${list} \${${variable}[@]+"\${${variable}[@]}"}`;
+  switch (input.stage) {
+    case 'prepare': {
+      const lines = ['deploy_lock preparing', 'deploy_fetch', 'deploy_checkout', 'deploy_shared'];
+      lines.push(lists('build', 'DEPLOY_BUILD'));
+      if (recipe.migrate?.preview === 'laravel') {
+        if (PRETEND_HELPER.split('\n').some((line) => line.trim() === PRETEND_END))
+          throw new Error('pretend.php contains its here-document terminator');
+        lines.push(
+          `cat > "$DEPLOY_RUN/pretend.php" <<'${PRETEND_END}'`,
+          PRETEND_HELPER.trimEnd(),
+          PRETEND_END,
+        );
+        lines.push('deploy_pretend');
+      }
+      return [...lines, 'DEPLOY_KEEP_LOCK=true'];
+    }
+    case 'activate':
+      return [
+        'deploy_resume_lock',
+        'DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"',
+        'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
+        'export DEPLOY_RELEASE DEPLOY_WORKDIR',
+        '[ -d "$DEPLOY_RELEASE" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."',
+        'deploy_set_previous',
+        'deploy_link_php',
+        ...(recipe.migrate === null ? [] : ['deploy_run migrate "$DEPLOY_MIGRATE"']),
+        lists('beforeSwitch', 'DEPLOY_BEFORE_SWITCH'),
+        'deploy_switch',
+        lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
+        'deploy_health',
+        'deploy_prune',
+        'deploy_unlock',
+      ];
+    case 'rollback':
+      return [
+        'deploy_lock activating',
+        'DEPLOY_COMMIT=$(deploy_meta_field "$DEPLOY_META/releases/$DEPLOY_RELEASE_ID.json" sha)',
+        'DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"',
+        'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
+        'export DEPLOY_COMMIT DEPLOY_RELEASE DEPLOY_WORKDIR',
+        'deploy_set_previous',
+        '[ "$DEPLOY_RELEASE_ID" != "$DEPLOY_PREVIOUS_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is already live."',
+        'deploy_link_php',
+        'deploy_switch',
+        lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
+        'deploy_health',
+        'deploy_unlock',
+      ];
+    case 'script':
+      return ['deploy_lock activating', 'deploy_link_php', lists('steps', 'DEPLOY_STEPS'), 'deploy_unlock'];
+  }
+}
+
+const valid = (schema: { safeParse(value: unknown): { success: boolean } }, value: unknown): boolean =>
+  schema.safeParse(value).success;
+
+/**
+ * The contract's rules again, here where the values meet bash: quoting already keeps them data, and these keep git
+ * from reading a ref as an option and `rm -rf` in the shared step inside the release.
+ */
+function check(input: StageInput): void {
+  const { recipe } = input;
+  if (!MARKER.test(input.marker)) throw new Error('A stage marker is 32 hex characters');
+  // The id also names the run folder and the header comment, so it must be one plain path segment.
+  if (!DEPLOY_ID_PATTERN.test(input.deployId)) throw new Error('A deploy id is one path segment');
+  if (!valid(DeployPathSchema, input.path)) throw new Error('A deploy path is absolute and plain');
+  if (!valid(DeployRefSchema, input.branch)) throw new Error('Not a branch name');
+  const ref = input.stage === 'rollback' ? DeployReleaseIdSchema : DeployRefSchema;
+  if (!valid(ref, input.ref)) throw new Error('Not a ref');
+  if (input.releaseId !== null && !valid(DeployReleaseIdSchema, input.releaseId))
+    throw new Error('Not a release id');
+  if (input.sha !== null && !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(input.sha))
+    throw new Error('Not a full SHA');
+  if (!isDeployRepository(recipe.repository)) throw new Error('Not a repository the server can fetch');
+  if (recipe.php !== null && !/^\d+\.\d+$/.test(recipe.php)) throw new Error('Not a PHP version');
+  if (!recipe.shared.every((path) => valid(DeploySharedPathSchema, path)))
+    throw new Error('A shared path leaves the release');
+  const lines = [...recipe.build, ...recipe.beforeSwitch, ...recipe.afterSwitch, ...recipe.steps];
+  if (recipe.migrate !== null) lines.push(recipe.migrate.run);
+  if (!lines.every((line) => valid(DeployCommandSchema, line)))
+    throw new Error('A command line is not one line of text');
+}
+
+/** The stage's bash script. Pure: the same input gives the same text. */
+export function buildStageScript(input: StageInput): StageScript {
+  check(input);
+  const { recipe } = input;
+  const metaDir = deployMetaDir(input.path);
+  const runDir = deployRunDir(input.path, input.deployId);
+  const releaseId = input.stage === 'activate' || input.stage === 'rollback' ? (input.releaseId ?? '') : '';
+  if ((input.stage === 'activate' || input.stage === 'rollback') && releaseId === '')
+    throw new Error(`The ${input.stage} stage needs a release`);
+  const health = recipe.healthCheck;
+  const kind = input.stage === 'rollback' ? 'rollback' : 'deploy';
+  const assignments = [
+    assign('DEPLOY_STAGE', input.stage),
+    assign('DEPLOY_ID', input.deployId),
+    assign('DEPLOY_MARKER', input.marker),
+    assign('DEPLOY_PATH', input.path),
+    assign('DEPLOY_META', metaDir),
+    assign('DEPLOY_ENVIRONMENT', input.environmentKey),
+    assign('DEPLOY_BRANCH', input.branch),
+    assign('DEPLOY_REF', input.ref),
+    assign('DEPLOY_REPOSITORY', recipe.repository),
+    assign('DEPLOY_COMMIT', input.stage === 'activate' ? (input.sha ?? '') : ''),
+    assign('DEPLOY_RELEASE_ID', releaseId),
+    assign('DEPLOY_PHP', recipe.php ?? ''),
+    assign('DEPLOY_MIGRATE', recipe.migrate?.run ?? ''),
+    assign('DEPLOY_MASK_PROGRAM', MASK_PROGRAM),
+    assign('DEPLOY_BY_JSON', JSON.stringify(input.by)),
+    assign('DEPLOY_META_HEAD', jsonMembers({ branch: input.branch, deployId: input.deployId, by: input.by })),
+    assign(
+      'DEPLOY_HISTORY_HEAD',
+      jsonMembers({
+        deployId: input.deployId,
+        kind,
+        branch: input.branch,
+        by: input.by,
+        startedAt: input.startedAt,
+      }),
+    ),
+    assign('DEPLOY_HEALTH_URL', health?.url ?? ''),
+    assign('DEPLOY_HEALTH_RESOLVE', health === null ? '' : healthResolve(health.url)),
+    `DEPLOY_HEALTH_EXPECT=${integer(health?.expectStatus ?? 200, 100, 599, 'expectStatus')}`,
+    `DEPLOY_HEALTH_TIMEOUT=${integer(health?.timeoutSeconds ?? 30, 1, 300, 'timeoutSeconds')}`,
+    `DEPLOY_TIMEOUT_MINUTES=${integer(recipe.timeoutMinutes, 1, 240, 'timeoutMinutes')}`,
+    `DEPLOY_KEEP_RELEASES=${integer(recipe.keepReleases, 2, 50, 'keepReleases')}`,
+    `DEPLOY_MIGRATION_COUNT=${integer(input.migrationCount, 0, 100_000, 'migrationCount')}`,
+    `DEPLOY_RUNS_KEPT=${RUN_FOLDERS_KEPT}`,
+    `DEPLOY_ABANDONED_MINUTES=${ABANDONED_AFTER_MINUTES}`,
+    assignList('DEPLOY_SHARED_PATHS', recipe.shared),
+    assignList('DEPLOY_BUILD', recipe.build),
+    assignList('DEPLOY_BEFORE_SWITCH', recipe.beforeSwitch),
+    assignList('DEPLOY_AFTER_SWITCH', recipe.afterSwitch),
+    assignList('DEPLOY_STEPS', recipe.steps),
+  ];
+  const text = [
+    '#!/usr/bin/env bash',
+    `# deploy ${input.deployId}, stage ${input.stage}: written by the deploy applet, run detached on this server.`,
+    ...assignments,
+    STAGE_LIBRARY.trimEnd(),
+    ...body(input),
+    'DEPLOY_DONE=true',
+    '',
+  ].join('\n');
+  return {
+    stage: input.stage,
+    deployId: input.deployId,
+    runDir,
+    path: input.path,
+    metaDir,
+    marker: input.marker,
+    text,
+  };
+}
