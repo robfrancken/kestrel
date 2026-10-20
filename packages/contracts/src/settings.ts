@@ -96,6 +96,11 @@ export const SettingsSchema = z.object({
   'explain.layout': z.enum(['tree', 'flame']).default('tree'),
   'explain.widthBy': z.enum(['time', 'cost']).default('time'), // without ANALYZE there is no time: cost is used
   'explain.estimateMissFactor': int(2, 1000).default(10), // actual ÷ estimated rows (either way) that flags a node
+  // Local sites design §4.2 and §5: preferred ports are handed out from basePort upward (a busy one moves up to
+  // basePort + 799); stopOnQuit stops every site when {brand} quits (D7); autoRestart restarts a crashed process.
+  'sites.basePort': int(1024, 64_000).default(8200),
+  'sites.stopOnQuit': z.boolean().default(true),
+  'sites.autoRestart': z.boolean().default(true),
   // WP 4.1 for WP 5.22: the interface language, 'system' or a BCP 47 tag ('pt-BR').
   'general.language': z
     .string()

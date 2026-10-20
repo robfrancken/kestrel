@@ -181,6 +181,26 @@ const SPEC_METHODS = [
   'diff.compare',
   'diff.script',
   'diff.apply',
+  // Local sites design §4.2 and §9.2 (WP 13.1)
+  'sites.list',
+  'sites.get',
+  'sites.detect',
+  'sites.create',
+  'sites.update',
+  'sites.remove',
+  'sites.start',
+  'sites.restart',
+  'sites.stop',
+  'sites.logs.read',
+  'sites.logs.follow',
+  'sites.logs.unfollow',
+  'sites.logs.clear',
+  'sites.runtimes',
+  'sites.checks',
+  'sites.branches.plan',
+  'sites.branches.apply',
+  'sites.branches.cancel',
+  'sites.branches.get',
 ];
 
 const BROADCAST = [
@@ -194,6 +214,8 @@ const BROADCAST = [
   'themes.changed',
   'timeline.appended',
   'notification.posted',
+  'sites.changed',
+  'sites.state',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -207,12 +229,15 @@ const ORIGIN_ROUTED = [
   'job.finished',
   'code.run.event',
   'code.run.finished',
+  'sites.log',
+  'sites.branches.progress',
+  'sites.branches.finished',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(156);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(175);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -459,6 +484,8 @@ describe('derived catalog types', () => {
       | 'themes.changed'
       | 'timeline.appended'
       | 'notification.posted'
+      | 'sites.changed'
+      | 'sites.state'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

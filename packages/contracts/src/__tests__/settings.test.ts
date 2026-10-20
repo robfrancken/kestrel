@@ -71,11 +71,14 @@ describe('settings (spec 02 §11)', () => {
       'explain.layout': 'tree',
       'explain.widthBy': 'time',
       'explain.estimateMissFactor': 10,
+      'sites.basePort': 8200,
+      'sites.stopOnQuit': true,
+      'sites.autoRestart': true,
       'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
       'connections.ssmPluginPath': '',
       'general.language': 'system',
     });
-    expect(SETTING_KEYS).toHaveLength(55);
+    expect(SETTING_KEYS).toHaveLength(58);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
