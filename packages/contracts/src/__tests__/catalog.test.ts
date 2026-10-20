@@ -407,17 +407,30 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(confirm.result.parse({ confirmed: false })).toEqual({ confirmed: false });
     expect(confirm.result.safeParse({}).success).toBe(false);
     // Review of #147: a deploy recipe names its commands, the Project environment and the Server; nothing else does.
+    // Review of #154: and what the server fetches and checks, null when it fetches or checks nothing.
     const recipe = {
       project: 'shop',
       environment: 'Production',
       server: 'web-1',
+      repository: 'git@github.com:acme/shop.git',
+      healthCheckUrl: 'https://shop.example.com/up',
       commands: ['composer install'],
     };
     const deploy = { ...params, use: 'deployRecipe', name: '', program: '/var/www/shop', recipe };
     expect(confirm.params.safeParse(deploy).success).toBe(true);
     expect(confirm.params.safeParse({ ...deploy, recipe: undefined }).success).toBe(false);
     expect(confirm.params.safeParse({ ...params, recipe }).success).toBe(false);
-    expect(confirm.params.safeParse({ ...deploy, recipe: { ...recipe, commands: [] } }).success).toBe(false);
+    for (const key of ['repository', 'healthCheckUrl'] as const) {
+      const { [key]: _omitted, ...without } = recipe;
+      void _omitted;
+      expect(confirm.params.safeParse({ ...deploy, recipe: without }).success, key).toBe(false);
+    }
+    // Fetched code runs too: a recipe with no command line is still approved, unless it fetches nothing.
+    const fetchOnly = { ...recipe, commands: [], healthCheckUrl: null };
+    expect(confirm.params.safeParse({ ...deploy, recipe: fetchOnly }).success).toBe(true);
+    expect(confirm.params.safeParse({ ...deploy, recipe: { ...fetchOnly, repository: null } }).success).toBe(
+      false,
+    );
   });
 
   it('reads, writes and stats SQL files, owned by WP 10.4 (database 1.x §6.2)', () => {
