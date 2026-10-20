@@ -22,7 +22,8 @@ import StatementList from './StatementList.vue';
 
 // The rich executionConfirm dialog (WP 2.6 item 1, SAFE-1, SAFE-2). Default focus is Cancel; with
 // `requireTypedName`, nothing confirms (button, Enter, double-click) until the exact connection name is typed. A team
-// floor that asked for more (suite principles §4.3) gets one line naming the Project environment.
+// floor that asked for more (suite principles §4.3) gets one line naming the Project environment. A caller's `note`
+// shows under the origin line, as text.
 const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
 const ctx = useSafetyContext();
 const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -106,6 +107,9 @@ function focusCancel(event: Event): void {
         <CommonAlertDialogDescription class="text-text-2" data-testid="safety.confirm.origin">{{
           t(originKey(request.origin))
         }}</CommonAlertDialogDescription>
+        <p v-if="request.note" class="text-sm" role="note" data-testid="safety.confirm.note">
+          {{ request.note }}
+        </p>
       </CommonAlertDialogHeader>
       <StatementList :statements="request.statements" :t="t" />
       <p v-if="request.teamFloor" class="text-sm" data-testid="safety.confirm.teamFloor">

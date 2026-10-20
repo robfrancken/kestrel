@@ -1,9 +1,11 @@
-import type { ConfirmationRequired, EnvironmentTag, SafeModeLevel, SafetyOrigin } from '@suite/contracts';
+import type { EnvironmentTag, SafeModeLevel } from '@suite/contracts';
 import { shallowRef, type ShallowRef } from 'vue';
+
+import type { ExecutionConfirmRequest } from '#app/shell/types';
 
 // Requests for the feature's dialogs wait here; each dialog shows the first one of its queue and answers it.
 
-export type ExecutionRequest = ConfirmationRequired & { origin: SafetyOrigin };
+export type ExecutionRequest = ExecutionConfirmRequest;
 
 /**
  * Lowering safe mode on a production connection, or the default level for production connections (WP 2.6 item 2).
