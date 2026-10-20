@@ -1,4 +1,4 @@
-import { rm, stat } from 'node:fs/promises';
+import { lstat, rm } from 'node:fs/promises';
 import path from 'node:path';
 
 import {
@@ -78,7 +78,10 @@ export interface Supervisor {
   forget(siteId: string): Promise<void>;
   /** Start-up (§5.3): re-adopts what the last core left running, and stops what an unfinished quit asked to stop. */
   adopt(): Promise<void>;
-  /** The core is closing (§5.3): with sites.stopOnQuit every process is asked to stop; else they keep running. */
+  /**
+   * The core is closing (§5.3): with sites.stopOnQuit every row is marked stopRequested and every process this core
+   * spawned is asked to stop; else they keep running.
+   */
   close(): void;
 }
 
@@ -88,6 +91,8 @@ const SLOW_READY_POLL_MS = 2000;
 /** Liveness of a re-adopted process: its exit can't be awaited, only polled. */
 const ADOPTED_POLL_MS = 2000;
 const STOPPING_POLL_MS = 100;
+/** Every 15th liveness poll (30 s) a re-adopted pid's identity is read again: a recycled pid counts as an exit. */
+const IDENTITY_POLLS = 15;
 export const STOP_GRACE_MS = 3000;
 /** How long Stop waits for an exit after the group's SIGKILL. */
 const STOP_WAIT_MS = STOP_GRACE_MS + 2000;
@@ -95,13 +100,21 @@ const STOP_WAIT_MS = STOP_GRACE_MS + 2000;
 const IDENTITY_DELAY_MS = 1000;
 const STATE_GAP_MS = 250;
 
+/** How a re-adopted process is watched: its exit can't be awaited, only polled (watchPid). */
+interface PidWatch {
+  exited: Promise<null>;
+  /** It is being stopped: poll quicker. */
+  hurry: () => void;
+  unwatch: () => void;
+}
+
 interface Running {
   pid: number;
   exited: Promise<number | null>;
   startedAt: number;
   row: SiteProcessRow;
-  /** A re-adopted process being stopped: poll its liveness quicker. */
-  hurry?: () => void;
+  /** Set for a process the last core started and this one re-adopted. */
+  watch?: PidWatch;
 }
 
 interface Slot {
@@ -232,9 +245,13 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
   async function removeHotFile(slot: Slot, startedAt: number): Promise<void> {
     const root = slot.key === 'vite' ? deps.store.sites.get(slot.siteId)?.rootPath : undefined;
     if (root === undefined) return;
-    const file = path.join(root, 'public', 'hot');
+    const folder = path.join(root, 'public');
+    const file = path.join(folder, 'hot');
     try {
-      if ((await stat(file)).mtimeMs > startedAt) await rm(file, { force: true });
+      // Never through a link: `public` must be the project's own folder, and `hot` a file in it.
+      if (!(await lstat(folder)).isDirectory()) return;
+      const hot = await lstat(file);
+      if (hot.isFile() && hot.mtimeMs > startedAt) await rm(file, { force: true });
     } catch {
       // Not there: nothing to do.
     }
@@ -383,9 +400,18 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
       return Promise.resolve();
     }
     move(slot, 'stop');
-    deps.stopTree(running.pid, STOP_GRACE_MS);
-    running.hurry?.();
     slot.stopping = (async () => {
+      // A process the last core started is killed only while it still is that process (§5.3).
+      if (running.watch && !sameProcess(running.row, await deps.identity(running.pid))) {
+        running.watch.unwatch();
+        slot.running = null;
+        deps.store.siteProcesses.remove(slot.siteId, slot.key);
+        deps.logs.track(slot.siteId, slot.key, false);
+        move(slot, 'stopped', { pid: null, port: null, problem: null });
+        return;
+      }
+      deps.stopTree(running.pid, STOP_GRACE_MS);
+      running.watch?.hurry();
       const code = await within(running.exited, STOP_WAIT_MS);
       slot.running = null;
       await finish(slot, running);
@@ -396,27 +422,53 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
     return slot.stopping;
   }
 
-  /** A process this core didn't spawn: it is watched by polling whether its pid is alive. */
-  function watchPid(pid: number): { exited: Promise<null>; hurry: () => void } {
+  /**
+   * A process this core didn't spawn: it exits, for this core, when its pid is gone or (read every 30 s) belongs to
+   * another process now.
+   */
+  function watchPid(row: SiteProcessRow): PidWatch {
     let interval = ADOPTED_POLL_MS;
-    let timer: NodeJS.Timeout;
+    let polls = 0;
+    let done = false;
+    let timer: NodeJS.Timeout | undefined;
     let check = (): void => undefined;
-    const exited = new Promise<null>((resolve) => {
-      check = () => {
-        watchers.delete(timer);
-        if (!deps.isAlive(pid)) return resolve(null);
-        timer = setTimeout(check, interval);
-        watchers.add(timer);
-      };
+    const stopTimer = () => {
+      clearTimeout(timer);
+      if (timer) watchers.delete(timer);
+    };
+    const schedule = () => {
       timer = setTimeout(check, interval);
       watchers.add(timer);
-    });
-    const hurry = () => {
-      interval = STOPPING_POLL_MS;
-      clearTimeout(timer);
-      check();
     };
-    return { exited, hurry };
+    const exited = new Promise<null>((resolve) => {
+      const gone = () => {
+        done = true;
+        stopTimer();
+        resolve(null);
+      };
+      check = () => {
+        stopTimer();
+        if (done) return;
+        if (!deps.isAlive(row.pid)) return gone();
+        if ((polls += 1) % IDENTITY_POLLS === 0)
+          void deps.identity(row.pid).then((live) => {
+            if (!done && !sameProcess(row, live)) gone();
+          });
+        schedule();
+      };
+      schedule();
+    });
+    return {
+      exited,
+      hurry: () => {
+        interval = STOPPING_POLL_MS;
+        check();
+      },
+      unwatch: () => {
+        done = true;
+        stopTimer();
+      },
+    };
   }
 
   async function adoptRow(row: SiteProcessRow): Promise<void> {
@@ -426,8 +478,8 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
       return;
     }
     const slot = slotOf(row.siteId, row.processKey);
-    const { exited: gone, hurry } = watchPid(row.pid);
-    slot.running = { pid: row.pid, exited: gone, startedAt: Date.parse(row.startedAt), row, hurry };
+    const watch = watchPid(row);
+    slot.running = { pid: row.pid, exited: watch.exited, startedAt: Date.parse(row.startedAt), row, watch };
     if (row.stopRequested) {
       await stopSlot(slot);
       return;
@@ -437,7 +489,7 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
     set(slot, { state: 'running', pid: row.pid, port: row.port, problem: null });
     slot.runtime.since = row.startedAt;
     await deps.logs.note(row.siteId, row.processKey, '— still running from the last session —');
-    void gone.then((code) => {
+    void watch.exited.then((code) => {
       if (slot.generation === generation) void exited(slot, code);
     });
   }
@@ -493,7 +545,10 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
       telling.clear();
       if (!settings()['sites.stopOnQuit']) return;
       deps.store.siteProcesses.requestStopAll();
-      for (const slot of slots.values()) if (slot.running) deps.stopTree(slot.running.pid, STOP_GRACE_MS);
+      // Only what this core spawned: a re-adopted process can't have its identity read again now, so the next core
+      // stops it once its identity matches (stopRequested).
+      for (const slot of slots.values())
+        if (slot.running && !slot.running.watch) deps.stopTree(slot.running.pid, STOP_GRACE_MS);
     },
   };
 }

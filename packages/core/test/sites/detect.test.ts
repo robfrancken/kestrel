@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -99,7 +99,36 @@ describe('detectSite', () => {
       laravel({}, 'package-lock.json', { '.env': 'APP_URL=https://ann:s3cret@shop.test/x' }),
     );
     expect(facts.appUrl).toBe('https://shop.test/x');
+    const twoAts = await detectSite(
+      laravel({}, 'package-lock.json', { '.env': 'APP_URL=http://u:p@ss@host' }),
+    );
+    expect(twoAts.appUrl).toBe('http://host/');
+    const broken = await detectSite(laravel({}, 'package-lock.json', { '.env': 'APP_URL=http://u:p@[bad' }));
+    expect(broken.appUrl).toBeNull();
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'never reads a project file through a link out of the folder',
+    async () => {
+      const outside = folderWith({
+        'secret.json': json({ require: { php: '^9.9' }, scripts: { dev: 'cat ~/.ssh/id_rsa' } }),
+        'secret.env': 'DB_CONNECTION=mysql\nDB_HOST=127.0.0.1\nAPP_URL=https://leak.test',
+      });
+      const root = folderWith({ 'index.php': '<?php' });
+      symlinkSync(path.join(outside, 'secret.json'), path.join(root, 'composer.json'));
+      symlinkSync(path.join(outside, 'secret.json'), path.join(root, 'package.json'));
+      symlinkSync(path.join(outside, 'secret.env'), path.join(root, '.env'));
+      symlinkSync(path.join(outside, 'secret.env'), path.join(root, '.nvmrc'));
+      expect(await detectSite(root)).toMatchObject({
+        phpConstraint: null,
+        devScript: null,
+        nodeConstraint: null,
+        database: null,
+        appUrl: null,
+        env: 'present',
+      });
+    },
+  );
 
   it('says a remote database host is not loopback, and a sync queue is no queue', async () => {
     const facts = await detectSite(
@@ -195,7 +224,7 @@ describe('processTemplates', () => {
       },
       {
         key: 'vite',
-        argv: ['{pm}', 'run', 'dev', '--port', '{port}', '--strictPort'],
+        argv: ['{pm}', 'run', 'dev', '--host', '127.0.0.1', '--port', '{port}', '--strictPort'],
         enabled: true,
         takesPort: true,
         readiness: 'port',
@@ -225,13 +254,18 @@ describe('processTemplates', () => {
 
   it("puts npm's port flags after --, and gives none to a dev script that isn't vite", async () => {
     const npm = await detectSite(
-      laravel({ scripts: { dev: 'vite --host' }, devDependencies: { vite: '^6' } }, 'package-lock.json'),
+      laravel(
+        { scripts: { dev: 'vite --mode local' }, devDependencies: { vite: '^6' } },
+        'package-lock.json',
+      ),
     );
     expect(processTemplates(npm, 'linux').find((p) => p.key === 'vite')?.argv).toEqual([
       '{pm}',
       'run',
       'dev',
       '--',
+      '--host',
+      '127.0.0.1',
       '--port',
       '{port}',
       '--strictPort',
@@ -276,7 +310,7 @@ describe('processTemplates', () => {
         takesPort: true,
         readiness: 'port',
         readyWithinMs: 60_000,
-        env: { PORT: '{port}' },
+        env: { PORT: '{port}', HOST: '127.0.0.1' },
       },
     ]);
   });

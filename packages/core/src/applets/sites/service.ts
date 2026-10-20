@@ -224,18 +224,20 @@ export function sitesService(core: CoreServices): SitesService {
   const viewOf = async (record: SiteRecord): Promise<Site> =>
     siteView(await contextOf(record), runtimeOf(record.id));
 
-  /** ROB-121: a folder the caller names is used only when it is a Project's root or the user chose it. */
+  /**
+   * ROB-121: a folder the caller names is used only when it is a Project's root (trusted as stored) or the user chose
+   * it, and then as the real path the grant check resolved, so a link changed later can't move the site.
+   */
   async function chosenRoot(rootPath: string): Promise<string> {
     if (!path.isAbsolute(rootPath))
       throw suiteError('INVALID_INPUT', 'A site folder must be an absolute path');
     const root = path.resolve(rootPath);
-    if (store.projects.byRoot(root) === null)
-      await savedGrantsOf(core).require(
-        'project',
-        root,
-        'Choose the folder again with Add site’s Choose folder…',
-      );
-    return root;
+    if (store.projects.byRoot(root) !== null) return root;
+    return savedGrantsOf(core).require(
+      'project',
+      root,
+      'Choose the folder again with Add site’s Choose folder…',
+    );
   }
 
   /** '' and detected runtimes need no approval; a binary the user picked is approved once and must run (§6.2). */

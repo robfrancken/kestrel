@@ -1,16 +1,18 @@
-import { readdir, stat } from 'node:fs/promises';
+import { lstat, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { SiteDetection } from '@suite/contracts';
 import { isLoopback } from '@suite/egress';
 
-import { envDatabase, field, parseEnv, readJsonObject, readSmall, stringOrNull } from '#core/projects/detect';
+import { readTextNoFollow } from '#core/files/read';
+import { envDatabase, field, parseEnv, readJsonObject, stringOrNull } from '#core/projects/detect';
 import { isFolder } from '#core/projects/service';
 import { packageManagerOf } from '#core/runtimes';
 
 // Local sites design §3.1 (SITES-1): what a folder is and how to serve it. Detection reads files only: it runs no
 // project code, and of .env it keeps the database's driver, host and port, APP_URL and the queue driver, never a
 // username or password (§4.9). A missing folder or a malformed file gives "unknown" and null facts, never an error.
+// The folder's contents are the project's, so its files are read without following a link out of it (POSIX).
 
 /** What detection found: the contract's SiteDetection less its process list, plus what the processes and checks need. */
 export interface SiteFacts extends Omit<SiteDetection, 'processes' | 'managers'> {
@@ -35,6 +37,20 @@ export interface ProcessTemplate {
 }
 
 const ENV_KEYS = ['APP_URL', 'QUEUE_CONNECTION'] as const;
+/** Files bigger than this are not project metadata. */
+const MAX_FILE_BYTES = 1024 * 1024;
+
+const readText = (file: string) => readTextNoFollow(file, MAX_FILE_BYTES);
+
+/** Whether anything is at `file`: a link counts, though it is never read. */
+async function exists(file: string): Promise<boolean> {
+  try {
+    await lstat(file);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 async function isFile(file: string): Promise<boolean> {
   try {
@@ -54,24 +70,37 @@ async function entriesOf(root: string): Promise<string[]> {
 
 /** The first line of a version file (`.nvmrc`, `.node-version`), or null. */
 async function versionFile(file: string): Promise<string | null> {
-  return stringOrNull((await readSmall(file, 1024))?.split(/\r?\n/)[0]?.trim());
+  return stringOrNull((await readTextNoFollow(file, 1024))?.split(/\r?\n/)[0]?.trim());
 }
 
-/** A URL without its user name and password: APP_URL reaches the renderer in the checks (§4.9). */
-const withoutCredentials = (url: string | null): string | null =>
-  url?.replace(/^([a-z][a-z0-9+.-]*:\/\/)[^/?#@\s]*@/i, '$1') ?? null;
+/**
+ * APP_URL without its user name and password, as the URL parser reads them (everything before the last `@`): it
+ * reaches the renderer in the checks (§4.9). A value with credentials that doesn't parse is dropped.
+ */
+function withoutCredentials(url: string | null): string | null {
+  if (url === null || !/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*@/i.test(url)) return url;
+  try {
+    const parsed = new URL(url);
+    parsed.username = '';
+    parsed.password = '';
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
 
 const dependsOn = (pkg: unknown, name: string): boolean =>
   field(pkg, 'dependencies', name) !== undefined || field(pkg, 'devDependencies', name) !== undefined;
 
 export async function detectSite(rootPath: string): Promise<SiteFacts> {
   const at = (...parts: string[]) => path.join(rootPath, ...parts);
-  const [entries, composer, pkg, envText, database] = await Promise.all([
+  const [entries, composer, pkg, envText, database, envFile] = await Promise.all([
     entriesOf(rootPath),
-    readJsonObject(at('composer.json')),
-    readJsonObject(at('package.json')),
-    readSmall(at('.env')),
-    envDatabase(rootPath),
+    readJsonObject(at('composer.json'), readText),
+    readJsonObject(at('package.json'), readText),
+    readText(at('.env')),
+    envDatabase(rootPath, readText),
+    exists(at('.env')),
   ]);
   const names = new Set(entries);
   const scripts = {
@@ -111,7 +140,7 @@ export async function detectSite(rootPath: string): Promise<SiteFacts> {
     vite: scripts.dev !== null && dependsOn(pkg, 'vite'),
     vendor,
     nodeModules,
-    env: envText !== null ? 'present' : exampleEnv ? 'exampleOnly' : 'missing',
+    env: envFile ? 'present' : exampleEnv ? 'exampleOnly' : 'missing',
     database: database && {
       driver: database.driver,
       host: database.host,
@@ -131,7 +160,10 @@ const phpServerEnv = (platform: NodeJS.Platform): Record<string, string> =>
 const WEB_READY_MS = 30_000;
 const DEV_READY_MS = 60_000;
 
-/** A dev script Vite runs itself, so it honours `--port` and `--strictPort` (§3.1). */
+/**
+ * A dev script Vite runs itself, so it honours `--host`, `--port` and `--strictPort` (§3.1). `--host 127.0.0.1` keeps it
+ * on loopback even when the project's config says `server.host: true`.
+ */
 const runsVite = (script: string | null): boolean =>
   script === 'vite' || (script?.startsWith('vite ') ?? false);
 
@@ -163,7 +195,7 @@ export function processTemplates(facts: SiteFacts, platform: NodeJS.Platform): P
         const port = runsVite(facts.devScript);
         // npm passes a script's own arguments only after `--`; pnpm, yarn and bun take them directly.
         const dashes = (facts.packageManager ?? 'npm') === 'npm' ? ['--'] : [];
-        const flags = port ? [...dashes, '--port', '{port}', '--strictPort'] : [];
+        const flags = port ? [...dashes, '--host', '127.0.0.1', '--port', '{port}', '--strictPort'] : [];
         list.push(proc('vite', ['{pm}', 'run', 'dev', ...flags], { port }));
       }
       list.push(proc('queue', ['{php}', 'artisan', 'queue:listen', '--tries=1'], { enabled: facts.queue }));
@@ -179,7 +211,13 @@ export function processTemplates(facts: SiteFacts, platform: NodeJS.Platform): P
         }),
       ];
     case 'node':
-      return [proc('dev', ['{pm}', 'run', facts.script ?? 'dev'], { port: true, env: { PORT: '{port}' } })];
+      // HOST beside PORT: servers that read one usually read the other, and it keeps them on loopback.
+      return [
+        proc('dev', ['{pm}', 'run', facts.script ?? 'dev'], {
+          port: true,
+          env: { PORT: '{port}', HOST: '127.0.0.1' },
+        }),
+      ];
     case 'unknown':
       return [];
   }

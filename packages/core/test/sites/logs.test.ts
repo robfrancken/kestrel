@@ -19,21 +19,27 @@ const windowB: OriginPort = { id: 'b', windowId: 'b' };
 let dataDir: string;
 let sent: { origin: string; payload: LogEvent }[];
 let logs: SiteLogs;
+/** Runs after each event goes out: a process that keeps writing. */
+let onSent: (() => void) | null = null;
 
-const make = (rotateBytes?: number): SiteLogs =>
+const make = (rotateBytes?: number, eventGapMs = 0): SiteLogs =>
   createSiteLogs({
     dataDir,
     events: {
-      toOrigin: (origin, _event, payload) => sent.push({ origin: origin.id, payload: payload as LogEvent }),
+      toOrigin: (origin, _event, payload) => {
+        sent.push({ origin: origin.id, payload: payload as LogEvent });
+        onSent?.();
+      },
     },
     pollMs: 60_000,
-    eventGapMs: 0,
+    eventGapMs,
     ...(rotateBytes === undefined ? {} : { rotateBytes }),
   });
 
 beforeEach(() => {
   dataDir = mkdtempSync(path.join(tmpdir(), 'suite-sites-logs-'));
   sent = [];
+  onSent = null;
   logs = make();
 });
 
@@ -99,6 +105,38 @@ describe('site logs', () => {
     const { lines } = await logs.read('s1', 'web', undefined, 10);
     expect(lines[0]).toEqual({ offset: 0, text: 'GET / 200' });
     expect(lines[1]?.text).toHaveLength(8192);
+  });
+
+  it('cuts a long line of multi-byte characters at 8 KB in UTF-8, on a character boundary', async () => {
+    write('é'.repeat(100_000) + '\n');
+    const { lines } = await logs.read('s1', 'web', undefined, 10);
+    expect(lines[0]?.text).toBe('é'.repeat(4096));
+  });
+
+  it('rotates while a window follows a process that writes faster than events go out', async () => {
+    logs.close();
+    logs = make(64 * 1024);
+    logs.track('s1', 'web', true);
+    await logs.follow('s1', 'web', windowA);
+    const file = logs.pathOf('s1', 'web');
+    const burst = `${'z'.repeat(1023)}\n`.repeat(128);
+    let largest = 0;
+    let bursts = 0;
+    // Each event that goes out (at most 64 KB) finds 128 KB more written: the follower never catches up until it stops.
+    onSent = () => {
+      largest = Math.max(largest, statSync(file).size);
+      if ((bursts += 1) <= 20) write(burst);
+    };
+    // Under the limit, so only a rotation inside the follow loop can keep the file small.
+    write(`${'z'.repeat(1023)}\n`.repeat(32));
+    await logs.poke('s1', 'web');
+    expect(largest).toBeLessThanOrEqual(64 * 1024 + burst.length);
+    expect(existsSync(`${file}.1`)).toBe(true);
+    // The follower hears about the rotation with the next line.
+    onSent = null;
+    write('after\n');
+    await logs.poke('s1', 'web');
+    expect(sent.at(-1)?.payload).toMatchObject({ reset: true, lines: [{ text: 'after' }] });
   });
 
   it('rotates past the size limit and pages on through the rotated file', async () => {

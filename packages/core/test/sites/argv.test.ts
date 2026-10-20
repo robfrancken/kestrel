@@ -50,14 +50,14 @@ describe('commandFor', () => {
   });
 
   it('runs a .cmd or .bat shim through cmd.exe /d /s /c, quoting each argument for cmd.exe', () => {
-    expect(
-      commandFor(
-        'C:\\Program Files\\nodejs\\npm.cmd',
-        ['run', 'dev', '--', '--port', '8201', '--strictPort'],
-        'win32',
-      ),
-    ).toEqual({
-      command: 'cmd.exe',
+    const shim = commandFor(
+      'C:\\Program Files\\nodejs\\npm.cmd',
+      ['run', 'dev', '--', '--port', '8201', '--strictPort'],
+      'win32',
+    );
+    // System32's own cmd.exe, by its full path.
+    expect(shim.command).toMatch(/\\System32\\cmd\.exe$/);
+    expect(shim).toMatchObject({
       args: ['/d', '/s', '/c', '""C:\\Program Files\\nodejs\\npm.cmd" run dev -- --port 8201 --strictPort"'],
       verbatim: true,
     });

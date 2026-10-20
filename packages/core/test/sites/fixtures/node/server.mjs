@@ -1,4 +1,4 @@
-// The local sites integration test's Node site (local sites design §12): answers on the PORT the core gives it.
+// The local sites integration test's Node site (local sites design §12): answers on the HOST and PORT the core gives it.
 import http from 'node:http';
 
 http
@@ -6,4 +6,4 @@ http
     console.log(`${request.method} ${request.url}`);
     response.end('node ok');
   })
-  .listen(Number(process.env.PORT), '127.0.0.1');
+  .listen(Number(process.env.PORT), process.env.HOST);

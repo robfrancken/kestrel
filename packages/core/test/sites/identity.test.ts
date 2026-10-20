@@ -79,10 +79,15 @@ describe('processIdentity', () => {
     const identity = await processIdentity(4242, 'win32', (command) => {
       calls.push(command);
       return Promise.resolve(
-        command === 'tasklist' ? '"php.exe","4242","Console","1","1 K"' : '2026-10-21T12:00:00.0000000Z\r\n',
+        command.endsWith('tasklist.exe')
+          ? '"php.exe","4242","Console","1","1 K"'
+          : '2026-10-21T12:00:00.0000000Z\r\n',
       );
     });
-    expect(calls).toEqual(['tasklist', 'powershell.exe']);
+    expect(calls).toEqual([
+      expect.stringMatching(/\\System32\\tasklist\.exe$/),
+      expect.stringMatching(/\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/),
+    ]);
     expect(identity).toEqual({ program: 'php.exe', startedAt: new Date('2026-10-21T12:00:00Z') });
   });
 

@@ -23,9 +23,15 @@ export async function readSmall(file: string, maxBytes = MAX_FILE_BYTES): Promis
   }
 }
 
+/** Reads a small text file, or gives null. */
+export type ReadText = (file: string) => Promise<string | null>;
+
 /** A JSON file's top-level object, or null when it is missing, too big, malformed or not an object. */
-export async function readJsonObject(file: string): Promise<Record<string, unknown> | null> {
-  const text = await readSmall(file);
+export async function readJsonObject(
+  file: string,
+  read: ReadText = readSmall,
+): Promise<Record<string, unknown> | null> {
+  const text = await read(file);
   if (text === null) return null;
   try {
     const value: unknown = JSON.parse(text);
@@ -71,8 +77,11 @@ export function parseEnv<K extends string>(text: string, keys: readonly K[]): Pa
 }
 
 /** The .env database settings: never its password (DB_PASSWORD is never read). */
-export async function envDatabase(root: string): Promise<ProjectFacts['envDatabase']> {
-  const text = await readSmall(path.join(root, '.env'));
+export async function envDatabase(
+  root: string,
+  read: ReadText = readSmall,
+): Promise<ProjectFacts['envDatabase']> {
+  const text = await read(path.join(root, '.env'));
   if (text === null) return null;
   const env = parseEnv(text, ENV_KEYS);
   const driver = stringOrNull(env.DB_CONNECTION);

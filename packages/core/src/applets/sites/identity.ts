@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import path from 'node:path';
 
 import { childEnv } from '#core/runtimes';
+import { windowsSystemProgram } from '#core/util/which';
 
 // Local sites design §5.3: a recorded pid is the same process only while it is alive, the same program, and started
 // within 2 s of the recorded time. POSIX asks `ps -o lstart=,comm= -p <pid>`; Windows asks `tasklist` for the image
@@ -66,10 +67,16 @@ export async function processIdentity(
     const output = await run('ps', ['-o', 'lstart=,comm=', '-p', String(pid)]);
     return output === null ? null : parsePs(output);
   }
-  const listed = await run('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH']);
+  const listed = await run(windowsSystemProgram('tasklist.exe'), [
+    '/FI',
+    `PID eq ${pid}`,
+    '/FO',
+    'CSV',
+    '/NH',
+  ]);
   const program = listed === null ? null : parseTasklist(listed);
   if (program === null) return null;
-  const started = await run('powershell.exe', [
+  const started = await run(windowsSystemProgram('WindowsPowerShell\\v1.0\\powershell.exe'), [
     '-NoProfile',
     '-NonInteractive',
     '-Command',

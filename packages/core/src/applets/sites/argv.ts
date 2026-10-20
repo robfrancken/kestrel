@@ -1,5 +1,7 @@
 import { suiteError } from '@suite/contracts';
 
+import { windowsSystemProgram } from '#core/util/which';
+
 // Local sites design §3.1 and §5.6: a detected process's argv with its placeholders filled, and how the core runs it.
 // Node refuses to spawn a `.cmd` or `.bat` shim without a shell, so on Windows one runs as
 // `cmd.exe /d /s /c "<shim> <args>"` with every argument quoted here; an argument cmd.exe would read as syntax is
@@ -69,5 +71,9 @@ function cmdLine(program: string, args: readonly string[]): string {
 export function commandFor(program: string, args: readonly string[], platform: NodeJS.Platform): Command {
   if (platform !== 'win32' || !/\.(?:cmd|bat)$/i.test(program))
     return { command: program, args: [...args], verbatim: false };
-  return { command: 'cmd.exe', args: ['/d', '/s', '/c', cmdLine(program, args)], verbatim: true };
+  return {
+    command: windowsSystemProgram('cmd.exe'),
+    args: ['/d', '/s', '/c', cmdLine(program, args)],
+    verbatim: true,
+  };
 }

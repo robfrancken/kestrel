@@ -11,6 +11,14 @@ describe('childEnv', () => {
       HOME: '/h',
     });
   });
+
+  it('drops the database secrets a child must never inherit, whatever their case', () => {
+    expect(
+      childEnv({ PATH: '/bin', PGPASSWORD: 'p', PGPASSFILE: '/f', MYSQL_PWD: 'm', pgpassword: 'q' }),
+    ).toEqual({
+      PATH: '/bin',
+    });
+  });
 });
 
 describe('withRuntimePath', () => {

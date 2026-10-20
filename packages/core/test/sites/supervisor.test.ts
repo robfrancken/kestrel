@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, utimesSync, writeFileSync, existsSync } from 'node:fs';
 import type { FileHandle } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -52,6 +52,8 @@ interface Harness {
   /** A stopped process exits at once unless this is false. */
   exitOnStop: { value: boolean };
   plan: Partial<LaunchPlan> & { error?: Error };
+  /** What a pid's identity reads as: change the program to play a recycled pid. */
+  identity: { program: string; startedAt: Date };
 }
 
 let roots: string[] = [];
@@ -84,6 +86,7 @@ function harness(settings: Partial<Record<'sites.autoRestart' | 'sites.stopOnQui
     ready: { value: false },
     busy: new Set<number>(),
     exitOnStop: { value: true },
+    identity: { program: '/usr/bin/php', startedAt: new Date() },
     plan: {},
   } as unknown as Harness;
   let pid = 1000;
@@ -128,7 +131,7 @@ function harness(settings: Partial<Record<'sites.autoRestart' | 'sites.stopOnQui
     isAlive: (checked) => h.alive.has(checked),
     probe: (port) => Promise.resolve(!h.busy.has(port)),
     answers: () => Promise.resolve(h.ready.value),
-    identity: () => Promise.resolve({ program: '/usr/bin/php', startedAt: new Date() }),
+    identity: () => Promise.resolve({ ...h.identity }),
     changed: () => void (h.changed += 1),
     crashLoop: (_siteId, key) => void h.loops.push(key),
     platform: 'darwin',
@@ -330,6 +333,20 @@ describe('supervisor', () => {
     expect(existsSync(hot)).toBe(true);
   });
 
+  it.skipIf(process.platform === 'win32')('never deletes a public/hot reached through a link', async () => {
+    const h = harness();
+    const elsewhere = mkdtempSync(path.join(tmpdir(), 'suite-sites-elsewhere-'));
+    roots.push(elsewhere);
+    symlinkSync(elsewhere, path.join(h.root, 'public'));
+    const hot = path.join(elsewhere, 'hot');
+    h.plan = { argv: ['/usr/bin/npm', 'run', 'dev'] };
+    await h.supervisor.start(h.siteId, ['vite']);
+    writeFileSync(hot, 'http://127.0.0.1:8200');
+    utimesSync(hot, new Date(Date.now() + 5000), new Date(Date.now() + 5000));
+    await h.supervisor.stop(h.siteId);
+    expect(existsSync(hot)).toBe(true);
+  });
+
   it('on quit with sites.stopOnQuit, marks every process and signals it', async () => {
     const h = harness();
     await h.supervisor.start(h.siteId, ['web', 'queue']);
@@ -353,7 +370,7 @@ describe('supervisor re-adoption', () => {
     siteId: h.siteId,
     processKey: 'web',
     pid: 777,
-    startedAt: new Date().toISOString(),
+    startedAt: h.identity.startedAt.toISOString(),
     program: '/usr/bin/php',
     port: 8200,
     logPath: '/data/web.log',
@@ -382,6 +399,47 @@ describe('supervisor re-adoption', () => {
     expect(rows(h)).toEqual([]);
     expect(h.stops).toEqual([]);
     expect(state(h)).toBeNull();
+  });
+
+  it('kills nothing when a re-adopted pid is another program by the time it is stopped', async () => {
+    const h = harness();
+    h.store.siteProcesses.put(row(h));
+    h.alive.add(777);
+    await h.supervisor.adopt();
+    h.identity.program = '/usr/bin/vim';
+    await h.supervisor.stop(h.siteId);
+    expect(h.stops).toEqual([]);
+    expect(rows(h)).toEqual([]);
+    expect(state(h)).toMatchObject({ state: 'stopped', pid: null });
+  });
+
+  it('takes a re-adopted pid that became another program for an exit, and restarts', async () => {
+    const h = harness();
+    h.store.siteProcesses.put(row(h));
+    h.alive.add(777);
+    await h.supervisor.adopt();
+    h.identity.program = '/usr/bin/vim';
+    await advance(30_000);
+    expect(rows(h)).toEqual([]);
+    expect(state(h)).toMatchObject({ state: 'restarting', restarts: 1 });
+    expect(h.stops).toEqual([]);
+  });
+
+  it('on quit, leaves a re-adopted process for the next core to stop once its identity matches', async () => {
+    const h = harness();
+    h.store.siteProcesses.put(row(h));
+    h.alive.add(777);
+    await h.supervisor.adopt();
+    await h.supervisor.start(h.siteId, ['queue']);
+    h.exitOnStop.value = false;
+    h.supervisor.close();
+    expect(h.stops.map((stop) => stop.pid)).toEqual([h.spawned[0]?.pid]);
+    expect(rows(h).every((r) => r.stopRequested)).toBe(true);
+    expect(
+      rows(h)
+        .map((r) => r.processKey)
+        .sort(),
+    ).toEqual(['queue', 'web']);
   });
 
   it('stops what a quit asked to stop, once it is gone', async () => {

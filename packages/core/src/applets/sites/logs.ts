@@ -110,13 +110,21 @@ async function readRange(file: string, from: number, to: number): Promise<Buffer
   }
 }
 
+/** How much of a line is decoded: enough for 8 KB of text after colour codes are stripped. */
+const LINE_DECODE_BYTES = SITE_LOG_LINE_BYTES * 8;
+
+/** A code point's length in UTF-8. */
+const utf8Length = (code: number): number => (code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4);
+
 /** A line as text: no colour codes or control characters (a tab stays), at most 8 KB in UTF-8. */
 function lineText(raw: Buffer): string {
   let text = '';
-  for (const char of stripVTControlCharacters(raw.toString('utf8'))) {
-    const code = char.charCodeAt(0);
+  let bytes = 0;
+  for (const char of stripVTControlCharacters(raw.subarray(0, LINE_DECODE_BYTES).toString('utf8'))) {
+    const code = char.codePointAt(0)!;
     if (code !== 9 && (code < 32 || code === 127)) continue;
-    if (Buffer.byteLength(text) + Buffer.byteLength(char) > SITE_LOG_LINE_BYTES) break;
+    bytes += utf8Length(code);
+    if (bytes > SITE_LOG_LINE_BYTES) break;
     text += char;
   }
   return text;
@@ -252,8 +260,9 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
   async function drain(tail: Tail): Promise<void> {
     const flush = tail.flush;
     tail.flush = false;
-    await rotateIfDue(tail);
     for (;;) {
+      // Checked before every event: a process that writes faster than its followers read still rotates.
+      await rotateIfDue(tail);
       if (tail.followers.size === 0) return;
       const [base, size] = await Promise.all([sizeOf(tail.rotated), sizeOf(tail.file)]);
       if (size < tail.position) {

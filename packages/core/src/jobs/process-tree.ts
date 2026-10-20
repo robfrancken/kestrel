@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 
+import { windowsSystemProgram } from '#core/util/which';
+
 // Child processes a job can cancel as a whole (spec 01 §4.9): a tool like pg_dump may start helpers of its own, so
 // cancel kills the process tree, not just the direct child.
 
@@ -37,10 +39,10 @@ export function killProcessTree(child: ChildProcess, graceMs = 500): void {
 /** killProcessTree by pid, for a process group this core didn't spawn (a site's re-adopted process). */
 export function killPidTree(pid: number, graceMs = 500): void {
   if (isWindows) {
-    spawn('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true }).on(
-      'error',
-      () => undefined,
-    );
+    spawn(windowsSystemProgram('taskkill.exe'), ['/pid', String(pid), '/T', '/F'], {
+      stdio: 'ignore',
+      windowsHide: true,
+    }).on('error', () => undefined);
     return;
   }
   signalGroup(pid, 'SIGTERM');
