@@ -120,6 +120,10 @@ test(
   'a 10,000-table SQLite database: the tree stays virtualized and the filter finds one table',
   { tag: ['@NAV-1'] },
   async ({ page, core, pick }) => {
+    // Slow on a busy machine: in the dev run of 2026-10-20, writing the 10,000 tables took 51 s, and the open 6.5 s,
+    // more than the 5 s an expect waits (ROB-135). The open and the tree's first listing get longer.
+    test.slow();
+    const loaded = { timeout: 30_000 };
     const file = path.join(userFolder(), 'huge.sqlite');
     const db = new DatabaseSync(file);
     db.exec('BEGIN');
@@ -129,9 +133,10 @@ test(
     db.close();
     await sqliteConnection(core, pick, { name: 'huge', file });
     await reloadApp(page);
-    await openSaved(page, 'huge');
-    const { explorer } = pagesFor(page);
-    await expect(explorer.node('t_00000')).toBeVisible();
+    const { welcome, explorer } = pagesFor(page);
+    await welcome.connect('huge');
+    await expect(explorer.connectionName).toHaveText('huge', loaded);
+    await expect(explorer.node('t_00000')).toBeVisible(loaded);
     expect(await explorer.tree.getByRole('treeitem').count()).toBeLessThan(500);
     await explorer.filter('t_09999');
     await expect(explorer.node('t_09999')).toBeVisible();

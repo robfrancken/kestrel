@@ -4,6 +4,7 @@ import path from 'node:path';
 import { expect, test } from '@playwright/test';
 
 import { connectCoreClient } from '../../../e2e/fixtures/core-client';
+import { pathPicker, userFolder } from '../../../e2e/fixtures/dialogs';
 import { freshDataDir, launch, mainHook, removeDataDir } from './launch';
 
 // WP 1.8 item 1 and acceptance criterion 2 (window part): window ids, state restore, and workspace clean-up.
@@ -120,6 +121,10 @@ test('a window opened for a connection shows that connection (C2 gap 1, CONN-8)'
   try {
     const first = await app.firstWindow();
     const core = await connectCoreClient(first);
+    // ROB-121: the core opens a SQLite file only where the user chose it in main's dialog, and never in the app's own
+    // folders, so the file is picked outside the data folder, as the form's Browse… does (ROB-135).
+    const file = path.join(userFolder(), 'new-window.sqlite');
+    await pathPicker(app, first)('database', [file]);
     const saved = await core.connections.save({
       draft: {
         name: 'new-window',
@@ -133,7 +138,7 @@ test('a window opened for a connection shows that connection (C2 gap 1, CONN-8)'
         socketPath: null,
         database: null,
         user: null,
-        file: path.join(dataDir, 'new-window.sqlite'),
+        file,
         ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
         ssh: null,
         options: { create: 'true' },
