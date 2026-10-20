@@ -1,0 +1,94 @@
+{
+  "accounts": {
+    "category": "Accounts",
+    "command": {
+      "signIn": "Sign in to GitHub…",
+      "manage": "Manage accounts"
+    },
+    "settings": {
+      "title": "Accounts"
+    },
+    "login": "{'@'}{login}",
+    "separator": "·",
+    "section": {
+      "intro": "Sign-ins to GitHub that {brand} uses to read pull requests and post your sign-offs under your own name. Tokens stay encrypted on this computer and are never shown again.",
+      "signIn": "Sign in to GitHub",
+      "empty": "You aren’t signed in to GitHub.",
+      "loadFailed": "Couldn’t load your accounts"
+    },
+    "auth": {
+      "app": "Signed in with a code",
+      "token": "Personal access token"
+    },
+    "expiry": {
+      "until": "Signed in until {date}",
+      "appUnknown": "Stays signed in while {brand} uses it",
+      "tokenUnknown": "Lasts until the token expires on GitHub",
+      "memoryOnly": "Until you quit {brand}",
+      "expired": "This sign-in has expired"
+    },
+    "expired": "Expired",
+    "signInAgain": "Sign in again",
+    "test": "Test",
+    "testOk": "Signed in as {'@'}{login}. {remaining} requests left until {time}.",
+    "testFailed": "The sign-in didn’t work",
+    "signOut": "Sign out",
+    "signOutTitle": "Sign out of {host}?",
+    "signOutMessage": "{brand} forgets this sign-in and stops contacting {host} for it. GitHub keeps the authorization until you revoke it there.",
+    "signOutFailed": "Couldn’t sign out",
+    "signedOut": "Signed out of {host}. To revoke the authorization on GitHub too, open GitHub’s settings.",
+    "openRevoke": "Open GitHub settings",
+    "replace": {
+      "title": "Replace the sign-in to {host}?",
+      "message": "You’re signed in to {host} as {'@'}{login}. Signing in again replaces that sign-in.",
+      "confirm": "Replace"
+    },
+    "signIn": {
+      "title": "Sign in to GitHub",
+      "description": "Sign in with a code on GitHub, or paste a personal access token.",
+      "hostKind": "Where your repositories are",
+      "github": "GitHub.com",
+      "enterprise": "GitHub Enterprise…",
+      "host": "Host name",
+      "hostPlaceholder": "github.acme.internal",
+      "hostInvalid": "Enter a host name such as github.acme.internal. {brand} connects to it over HTTPS only.",
+      "clientId": "Client ID of your organisation’s GitHub App",
+      "clientIdPlaceholder": "Iv1.0123456789abcdef",
+      "clientIdHint": "Your GitHub administrator finds it on the App’s settings page. It isn’t a secret.",
+      "clientIdInvalid": "Enter the client ID, or use a token instead.",
+      "memoryOnly": "Keep me signed in only until I quit",
+      "memoryOnlyHint": "This computer can’t keep the sign-in safely, so {brand} holds it in memory until you quit.",
+      "start": "Sign in with a code",
+      "starting": "Asking GitHub for a code…",
+      "useToken": "Use a token instead",
+      "useCode": "Sign in with a code instead",
+      "codeLabel": "Your code",
+      "codeHelp": "Open GitHub, enter this code and approve the sign-in.",
+      "copy": "Copy",
+      "copied": "Copied",
+      "open": "Open GitHub",
+      "waiting": "Waiting for you to approve the sign-in on GitHub…",
+      "slowDown": "GitHub asked {brand} to check less often. Still waiting…",
+      "expires": "The code works until {time}.",
+      "done": "Signed in to {host} as {'@'}{login}.",
+      "doneNoAccount": "You’re signed in.",
+      "denied": "The sign-in was declined on GitHub.",
+      "expired": "The code ran out before the sign-in was approved.",
+      "failed": "The sign-in failed",
+      "failedUnknown": "The sign-in stopped without saying why.",
+      "startFailed": "Couldn’t sign in",
+      "tryAgain": "Try again",
+      "close": "Close",
+      "cancel": "Cancel",
+      "token": "Personal access token",
+      "tokenHint": "Paste it once. {brand} checks it with GitHub, then stores it encrypted.",
+      "tokenScopes": "The token needs:",
+      "tokenClassic": "A classic token: the repo scope (public_repo for public repositories only).",
+      "tokenFineGrained": "A fine-grained token: Pull requests read and write, Commit statuses read and write, Contents read and Metadata read. Your organisation may need to approve it.",
+      "tokenNoChecks": "GitHub lets only Apps create check runs, so a sign-off with a token posts a commit status instead.",
+      "tokenSubmit": "Sign in with the token",
+      "tokenChecking": "Checking the token with GitHub…",
+      "openFailed": "Couldn’t open GitHub"
+    }
+  }
+}
