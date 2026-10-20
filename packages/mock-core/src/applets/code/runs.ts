@@ -10,6 +10,7 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { sha256Hex } from '#mock-core/runtime/hash';
 import { projectRecord } from '#mock-core/runtime/projects';
 import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
@@ -17,7 +18,6 @@ import { appliableRun, rememberRun, type CodeRunParams, type RunRecord } from '.
 import { cannedRun, PHP_VERSION, type CannedContext, type CannedStep, type QueryFacts } from './canned';
 import { environmentTarget } from './environments';
 import { FAKE_CODE_FOLDERS, FAKE_PHP, type FakeCodeFolder, type FakePhp } from './fixtures';
-import { sha256Hex } from './hash';
 import { recordHistory } from './history';
 import { approvalSummary, previewHash, riskClassFor } from './levels';
 import { lint } from './lint';

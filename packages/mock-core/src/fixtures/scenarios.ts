@@ -15,6 +15,7 @@ export const SCENARIO_NAMES = [
   'code',
   'themes',
   'files',
+  'deploy',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -28,6 +29,11 @@ export interface Scenario {
   projects: boolean;
   /** Start with the code applet's scratchpads (run-code design §7 "Mock core"); needs `projects`. */
   code: boolean;
+  /**
+   * Start with the deploy applet's fixtures (deploy applet design §2.1): a Server linked to shop's staging, releases and
+   * history on both of shop's Servers, a stale lock on production and two local runs; needs `projects`.
+   */
+  deploy: boolean;
   /** Start with two custom themes, one of them with problems (theming design §5). */
   customThemes: boolean;
   /** Start with SQL files in /mock/project/queries (database 1.x §6.3). */
@@ -71,6 +77,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: none,
@@ -84,6 +91,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: none,
@@ -97,6 +105,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: true,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: none,
@@ -110,6 +119,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
@@ -123,6 +133,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: none,
@@ -141,6 +152,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: true,
     code: false,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: none,
@@ -154,6 +166,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: true,
     code: true,
+    deploy: false,
     customThemes: false,
     files: false,
     latency: none,
@@ -167,6 +180,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: true,
     files: false,
     latency: none,
@@ -180,8 +194,23 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     huge: false,
     projects: false,
     code: false,
+    deploy: false,
     customThemes: false,
     files: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  deploy: {
+    name: 'deploy',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: true,
+    customThemes: false,
+    files: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},

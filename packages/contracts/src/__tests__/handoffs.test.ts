@@ -63,6 +63,10 @@ describe('the hand-off catalogue (§5.3)', () => {
       'code.newScratchpad',
       'database.openConnection',
       'shell.openTimeline',
+      'deploy.deploy',
+      'deploy.openDeploy',
+      'deploy.previewMigrations',
+      'deploy.openFailedDeploy',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
     for (const id of [
@@ -70,6 +74,7 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.openSqlReview',
       'database.cloneTables',
       'review.approvalFor',
+      'deploy.runSmokeChecks',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(true);
   });

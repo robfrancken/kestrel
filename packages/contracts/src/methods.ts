@@ -10,6 +10,7 @@ import {
   ServerVariableSchema,
 } from './activity';
 import { CODE_METHODS } from './applets/code/methods';
+import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -814,6 +815,8 @@ export const CORE_METHODS = {
 
   // Run-code design §5 and §10.
   ...CODE_METHODS,
+  // Deploy applet design §3.8.
+  ...DEPLOY_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

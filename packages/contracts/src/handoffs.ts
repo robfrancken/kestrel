@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { DeployRefSchema } from './applets/deploy/recipe';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
@@ -160,11 +161,11 @@ const ENTRIES: readonly HandoffSpec[] = [
     provisional: true,
     payload: z.strictObject({ findingId: id }),
   }),
+  // Deploy applet design §3.10: opens the run's plan at its migrations.
   handoff('deploy.previewMigrations', {
     workflows: [8],
     link: true,
-    provisional: true,
-    payload: z.strictObject({ siteId: id }),
+    payload: z.strictObject({ deployId: id }),
   }),
   handoff('database.openSqlReview', {
     workflows: [8],
@@ -185,10 +186,10 @@ const ENTRIES: readonly HandoffSpec[] = [
     provisional: true,
     payload: z.strictObject({ environments: z.tuple([EnvironmentKeySchema, EnvironmentKeySchema]) }),
   }),
+  // Opens the run at its failing step; it reads the run, it never acts on it.
   handoff('deploy.openFailedDeploy', {
     workflows: [9],
     link: true,
-    provisional: true,
     payload: z.strictObject({ deployId: id }),
   }),
   handoff('database.openConnection', {
@@ -197,6 +198,15 @@ const ENTRIES: readonly HandoffSpec[] = [
     target: connectionTarget,
     payload: z.strictObject({}),
   }),
+  // Deploy applet design §3.6 and §3.10: the envelope's environment, with the Deploy sheet pre-filled (`review`'s
+  // "Deploy this" passes the signed-off SHA). It never starts a deploy.
+  handoff('deploy.deploy', {
+    workflows: [10],
+    link: true,
+    payload: z.strictObject({ ref: DeployRefSchema.optional() }),
+  }),
+  // Opens a run (notifications link here).
+  handoff('deploy.openDeploy', { workflows: [], link: true, payload: z.strictObject({ deployId: id }) }),
   handoff('deploy.runSmokeChecks', {
     workflows: [10],
     link: false,

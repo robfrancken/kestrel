@@ -127,6 +127,9 @@ describe('typed helpers', () => {
         | 'job.finished'
         | 'code.run.event'
         | 'code.run.finished'
+        | 'deploy.run.changed'
+        | 'deploy.run.output'
+        | 'deploy.run.step'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

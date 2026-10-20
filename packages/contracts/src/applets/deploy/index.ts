@@ -1,0 +1,7 @@
+// The deploy applet's contracts (deploy applet design §3.8): its methods and events are spread into CORE_METHODS and
+// CORE_EVENTS.
+export * from './events';
+export * from './methods';
+export * from './recipe';
+export * from './runs';
+export * from './targets';

@@ -181,6 +181,24 @@ const SPEC_METHODS = [
   'diff.compare',
   'diff.script',
   'diff.apply',
+  // Deploy applet design §3.8
+  'deploy.recipe.get',
+  'deploy.recipe.suggest',
+  'deploy.recipe.save',
+  'deploy.targets.list',
+  'deploy.inspect',
+  'deploy.start',
+  'deploy.rollback',
+  'deploy.approve',
+  'deploy.refreshPlan',
+  'deploy.cancel',
+  'deploy.runs.list',
+  'deploy.runs.get',
+  'deploy.runs.watch',
+  'deploy.runs.unwatch',
+  'deploy.runs.log',
+  'deploy.releases.list',
+  'deploy.lock.break',
 ];
 
 const BROADCAST = [
@@ -194,6 +212,7 @@ const BROADCAST = [
   'themes.changed',
   'timeline.appended',
   'notification.posted',
+  'deploy.run.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -207,12 +226,14 @@ const ORIGIN_ROUTED = [
   'job.finished',
   'code.run.event',
   'code.run.finished',
+  'deploy.run.output',
+  'deploy.run.step',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(156);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(173);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -459,6 +480,7 @@ describe('derived catalog types', () => {
       | 'themes.changed'
       | 'timeline.appended'
       | 'notification.posted'
+      | 'deploy.run.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

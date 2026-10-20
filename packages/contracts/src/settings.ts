@@ -88,6 +88,8 @@ export const SettingsSchema = z.object({
   'explain.layout': z.enum(['tree', 'flame']).default('tree'),
   'explain.widthBy': z.enum(['time', 'cost']).default('time'), // without ANALYZE there is no time: cost is used
   'explain.estimateMissFactor': int(2, 1000).default(10), // actual ÷ estimated rows (either way) that flags a node
+  // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
+  'deploy.historyLimit': int(10, 10_000).default(200),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;
