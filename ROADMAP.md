@@ -1,6 +1,6 @@
 # Kestrel roadmap
 
-Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Outpost**, **Airlock** and **Orbit**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
+Kestrel is a free, open-source suite of desktop developer tools for macOS, Windows and Linux. It is five applets in one app, **Nebula**, **Comet**, **Orbit**, **Airlock** and **Outpost**, that work together through **Projects**: a Project ties a code folder to its environments, databases and servers, so every applet knows what it's working on and how careful to be.
 
 This file lays out the plan for the suite and for each applet, and says where each part stands. Read it top to bottom: first what every applet shares, then the applets in the order they ship, then what a release still needs. It lists features, not dates, and it isn't a promise: the order can change as people use Kestrel and tell us what they need.
 
@@ -109,7 +109,7 @@ Run PHP against your own projects, locally, in a container or on a server, and s
 - **History in the app.**
 - **Fixing data through the app:** a workflow that runs across applets.
 
-## Outpost: Local sites
+## Orbit: Local sites
 
 **Needs a spec.** Next after Comet.
 
@@ -126,12 +126,12 @@ Local development sites, in the spirit of Laravel Herd and Lerd, without leaving
 
 Branch testing and approval for developers, QA and designers.
 
-- **Run any branch locally in one click,** through Outpost: fetch it, set up its runtimes, dependencies, `.env` and services, migrate and seed, and open its URL. Each branch gets its own databases through Nebula, and the steps live in a run recipe committed to the repository.
+- **Run any branch locally in one click,** through Orbit: fetch it, set up its runtimes, dependencies, `.env` and services, migrate and seed, and open its URL. Each branch gets its own databases through Nebula, and the steps live in a run recipe committed to the repository.
 - **Work through checklists, then approve.**
 - **GitHub holds the record:** check runs and a summary comment, with approvals as pull request reviews. Sign-in uses GitHub's device flow.
 - **GitLab** later.
 
-## Orbit: Servers & deploys
+## Outpost: Servers & deploys
 
 **Needs a spec.**
 

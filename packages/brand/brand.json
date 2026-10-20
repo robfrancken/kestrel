@@ -14,11 +14,11 @@
       "descriptor": "Run code"
     },
     "sites": {
-      "name": "Outpost",
+      "name": "Orbit",
       "descriptor": "Local sites"
     },
     "deploy": {
-      "name": "Orbit",
+      "name": "Outpost",
       "descriptor": "Servers & deploys"
     },
     "review": {
