@@ -6,6 +6,7 @@ import type { NodeSource, PhpSource, RuntimeWrapper } from '@suite/contracts';
 
 import { isAbsoluteProgram } from '#core/util/which';
 import { compareVersions } from './constraints';
+import { childEnv } from './env';
 import { classifyScript, realRuntimeFileSystem, type RuntimeFileSystem } from './wrappers';
 
 // Local sites design §3.2: where each OS keeps PHP and Node. PATH comes first, in its own order, then the install
@@ -197,12 +198,13 @@ export function nodeRuntimeCandidates(search: RuntimeSearch): Array<Candidate<No
 }
 
 /**
- * The one way discovery runs a candidate: execFile with the version flag `args` (never a shell), at most 5 s. Its
- * trimmed stdout, or null when it fails.
+ * The one way discovery runs a candidate: execFile with the version flag `args` (never a shell), at most 5 s, with the
+ * child environment (no ELECTRON_* or SUITE_* variables, local sites design §4.9). Its trimmed stdout, or null when it
+ * fails.
  */
 export function versionOutput(binary: string, args: readonly string[]): Promise<string | null> {
   return new Promise((resolve) => {
-    execFile(binary, args, { timeout: 5000, windowsHide: true }, (error, stdout) => {
+    execFile(binary, args, { timeout: 5000, windowsHide: true, env: childEnv() }, (error, stdout) => {
       resolve(error ? null : stdout.trim());
     });
   });
