@@ -13,6 +13,7 @@ import {
 } from '@suite/egress';
 
 import type { MainLogger } from './logging';
+import { checksForUpdates, type InstallKind } from './updater/install-kind';
 
 // The main process's egress gate (suite principles §3.2, §3.3). The main process opens no sockets of its own; its
 // network traffic is Electron's `net` (electron-updater), which a webRequest filter on each session judges against the
@@ -93,8 +94,12 @@ export function updateHostsFrom(appUpdateYml: string | null): string[] {
   }
 }
 
-/** The update hosts of this build: app-update.yml sits in the resources folder of a packaged app. */
-export function readUpdateHosts(resourcesPath: string): string[] {
+/**
+ * The update hosts of this build: app-update.yml sits in the resources folder of a packaged app. None for a Flatpak
+ * or an AUR install, which never checks: its package manager updates it.
+ */
+export function readUpdateHosts(resourcesPath: string, installKind: InstallKind): string[] {
+  if (!checksForUpdates(installKind)) return [];
   let yml: string | null = null;
   try {
     yml = readFileSync(path.join(resourcesPath, 'app-update.yml'), 'utf8');

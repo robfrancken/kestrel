@@ -51,7 +51,7 @@ import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
 import { focusTestWindow, installTestHooks, isTestBuild, raiseWindow, readWindowMode } from './test-hooks';
-import { initUpdater } from './updater';
+import { currentInstallKind, initUpdater } from './updater';
 import { createWindowManager } from './windows';
 
 // The main process (spec 01 §2.1): windows, the core supervisor, the secret service, menus, dialogs, open requests
@@ -126,9 +126,11 @@ function main(): void {
   const listedLoopback = testBuild && process.env['SUITE_EGRESS_LOOPBACK'] === 'listed';
   const egressRecord = testBuild ? process.env['SUITE_EGRESS_RECORD'] : undefined;
   if (egressRecord) installRecorder({ file: egressRecord, loopback: listedLoopback });
+  // Read once: a Flatpak or an AUR install gets no update host and never loads the updater.
+  const installKind = currentInstallKind();
   const egress = startMainEgress({
     dataDir,
-    updateHosts: readUpdateHosts(process.resourcesPath),
+    updateHosts: readUpdateHosts(process.resourcesPath, installKind),
     log,
     loopback: listedLoopback ? 'listed' : 'exempt',
     dev: !app.isPackaged,
@@ -474,6 +476,7 @@ function main(): void {
     log,
     dataDir,
     testBuild,
+    installKind,
     callCore,
     openCoreClient() {
       const port = supervisor.connectMain();

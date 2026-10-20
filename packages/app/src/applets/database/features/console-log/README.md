@@ -5,7 +5,10 @@ the active connection, from `console.entry` events (spec 02 §2.13, §5.20), new
 
 - The feature subscribes in `setup`, so statements sent while the panel is closed are there when it opens.
 - The store (`stores/console.ts`) keeps the last **5,000** entries per window across all connections, oldest dropped
-  first. Bursts are appended once per microtask, and the list is a `shallowRef` that is replaced, never mutated.
+  first. Entries are applied once per animation frame: each port message is a task of its own, so a SQL file's
+  statements arrive one per task, and applying each on its own redrew the open panel once per statement (ROB-137).
+  A hidden window draws no frames, so its entries wait for the next one. The list is a `shallowRef` that is
+  replaced, never mutated.
 - Each row shows time, origin, status, duration, rows, the SQL on one line and any error, with "Copy SQL".
 - Filters: origin (`editor`, `grid`, `structure`, `import`, `sqlFile`, `restore`, `app`, and `startup` for a
   connection's startup SQL, run on every new session: database 1.x §7.1) and status.
