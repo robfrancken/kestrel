@@ -6,6 +6,7 @@ import {
   SETTING_KEYS,
   SettingsSchema,
   defaultSettings,
+  NON_PORTABLE_SETTINGS,
   parseSettingValue,
 } from '../index';
 
@@ -73,8 +74,16 @@ describe('settings (spec 02 §11)', () => {
       'sites.basePort': 8200,
       'sites.stopOnQuit': true,
       'sites.autoRestart': true,
+      'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
+      'connections.ssmPluginPath': '',
+      'general.language': 'system',
     });
-    expect(SETTING_KEYS).toHaveLength(55);
+    expect(SETTING_KEYS).toHaveLength(58);
+  });
+
+  it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
+    expect(NON_PORTABLE_SETTINGS).toContain('connections.ssmPluginPath');
+    for (const key of NON_PORTABLE_SETTINGS) expect(SETTING_KEYS, key).toContain(key);
   });
 
   it('returns a fresh object every time', () => {

@@ -344,7 +344,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       args: [],
     };
     expect(confirm.params.parse(params)).toEqual(params);
-    for (const use of ['restoreTool', 'php', 'editor'])
+    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin'])
       expect(confirm.params.safeParse({ ...params, use }).success, use).toBe(true);
     expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
     expect(

@@ -140,4 +140,49 @@ contract('connections.runtime', ({ test }) => {
     });
     for (const step of result.steps.slice(1)) expect(step.status).toBe('skipped');
   });
+  test(
+    'tests a kubernetes tunnel step by step (WP 4.1 for 5.19)',
+    async ({ core }) => {
+      const result = await core.connections.test({
+        draft: {
+          name: 'Cluster',
+          engine: 'postgres',
+          groupId: null,
+          color: null,
+          environment: 'staging',
+          safeMode: 'default',
+          host: 'localhost',
+          port: 5432,
+          socketPath: null,
+          database: 'app',
+          user: 'app',
+          file: null,
+          ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+          ssh: null,
+          options: {},
+          secretPolicy: {},
+          secrets: { dbPassword: 'pw' },
+          tunnel: {
+            kind: 'kubernetes',
+            kubeconfig: null,
+            context: 'staging',
+            namespace: 'data',
+            resource: { kind: 'service', name: 'postgres' },
+            remotePort: 5432,
+          },
+          auth: { kind: 'awsRdsIam', accessKeyId: null, profile: null, region: 'eu-west-1' },
+        },
+      });
+      expect(result.steps.map((s) => `${s.step}:${s.status}`)).toEqual([
+        'tunnel:ok',
+        'tcp:ok',
+        'tls:skipped',
+        'token:ok',
+        'auth:ok',
+        'ready:ok',
+      ]);
+      expect(result.steps[0]?.message).toContain('service/postgres in data');
+    },
+    { mockOnly: '5.19' },
+  );
 });

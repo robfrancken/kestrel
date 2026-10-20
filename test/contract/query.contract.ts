@@ -115,4 +115,61 @@ contract('query', ({ test }) => {
     expect((await opened).result).toMatchObject({ editable: null, notEditableReason: 'unknownSource' });
     await runFinished;
   });
+  // WP 4.1 for WP 5.13: query parameters. The core refuses them until 5.13; the mock inlines them.
+  test(
+    'binds named and positional params',
+    async ({ core, target }) => {
+      const connectionId = await openSqlite(core, target);
+      const finished = nextEvent(core, 'query.statementFinished');
+      const opened = nextEvent(core, 'query.resultOpened');
+      const started = await core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: 'SELECT ? AS a, :name AS b',
+        sqlOffset: 0,
+        params: { '1': 42, name: "Ada's" },
+      });
+      if (started.status !== 'started') throw new Error('a read starts at once');
+      // The statements keep their placeholders; only what runs holds the values.
+      expect(started.statements[0]?.sql).toBe('SELECT ? AS a, :name AS b');
+      const { resultId } = (await opened).result;
+      expect((await core.results.rows({ resultId, offset: 0, limit: 1 })).rows).toEqual([[42, "Ada's"]]);
+      expect(await finished).toMatchObject({ status: 'ok', paramsInlined: true });
+    },
+    { mockOnly: '5.13' },
+  );
+
+  test(
+    'records params in history',
+    async ({ core, target }) => {
+      const connectionId = await openSqlite(core, target);
+      const runFinished = nextEvent(core, 'query.runFinished');
+      await core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: 'SELECT :id AS id, :password AS p',
+        sqlOffset: 0,
+        params: { id: 7, password: 'hunter2' },
+      });
+      await runFinished;
+      const [entry] = await core.history.search({ connectionId, limit: 1 });
+      expect(entry?.params).toEqual({ id: 7, password: '[redacted]' });
+      expect(JSON.stringify(entry)).not.toContain('hunter2');
+    },
+    { mockOnly: '5.13' },
+  );
+
+  test('a TaggedValue param crosses the transport', async ({ core, target }) => {
+    const connectionId = await openSqlite(core, target);
+    const run = core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'SELECT ? AS big',
+      sqlOffset: 0,
+      params: { '1': { $t: 'bigint', v: '9007199254740993' } },
+    });
+    // The params are validated on both; the core then refuses them until WP 5.13, so its SQL never runs.
+    if (target === 'core') await expect(run).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    else await expect(run).resolves.toMatchObject({ status: 'started' });
+  });
 });

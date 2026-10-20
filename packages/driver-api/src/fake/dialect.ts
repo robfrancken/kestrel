@@ -4,7 +4,6 @@ import {
   type ColumnDefinition,
   type DataTypeSpec,
   type EditValue,
-  type ObjectKind,
   type ObjectRef,
   type StructureOperation,
   type TableChange,
@@ -339,5 +338,6 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     // fake_cancel and fake_terminate take the backend id as a string literal.
     kill: ({ processId, mode }) =>
       `SELECT ${mode === 'query' ? 'fake_cancel' : 'fake_terminate'}(${literal(processId)})`,
+    parameterStyle: 'questionMark',
   };
 }

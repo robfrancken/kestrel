@@ -10,6 +10,7 @@ import {
   type ResultInfo,
   type SessionKey,
   type SessionState,
+  type QueryParams,
   type StatementSummary,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
@@ -18,6 +19,7 @@ import { asMockEngine, isMysqlFamily, type MockEngine } from '../fixtures/engine
 import { lazyRows, schemaKey, structureOf, type MockRelation, type MockRows } from '../fixtures/servers';
 import { configureSession, sessionState, updateSession, type OpenConnection } from './connections';
 import { sleep } from './latency';
+import { historyParams, inlineParams } from './params';
 import { arrayRows } from './results';
 import { effectiveLevel, summarize } from './safety';
 import { keyOf } from './tables';
@@ -49,6 +51,7 @@ export interface RunParams {
   database?: string | null | undefined;
   sql: string;
   sqlOffset: number;
+  params?: QueryParams | undefined;
   options?:
     | { stopOnError?: boolean | undefined; maxRows?: number | undefined; explain?: boolean | undefined }
     | undefined;
@@ -337,6 +340,7 @@ async function runAll(
   run: Run,
   params: RunParams,
   statements: StatementSummary[],
+  inlined: string[] | null,
 ): Promise<void> {
   const started = mock.now().getTime();
   const signal = run.controller.signal;
@@ -386,7 +390,7 @@ async function runAll(
         mock,
         open,
         session,
-        statement,
+        inlined === null ? statement : { ...statement, sql: inlined[statement.index] ?? statement.sql },
         magic,
         params.options?.explain ?? false,
         signal,
@@ -441,6 +445,7 @@ async function runAll(
       error,
       resultId,
       command: outcome?.command ?? commandOf(statement.sql),
+      ...(hasParams(params) ? { paramsInlined: true } : {}),
     });
     mock.console({
       connectionId: params.connectionId,
@@ -467,6 +472,7 @@ async function runAll(
       rowsAffected: outcome?.rowsAffected ?? null,
       errorMessage: error?.message ?? null,
       origin: 'editor',
+      ...(hasParams(params) ? { params: historyParams(params.params) } : {}),
     });
   }
   const status = halted ?? (anyError ? 'error' : 'ok');
@@ -485,6 +491,9 @@ async function runAll(
   });
 }
 
+const hasParams = (params: RunParams): params is RunParams & { params: QueryParams } =>
+  params.params !== undefined && Object.keys(params.params).length > 0;
+
 /** query.run: returns at once; the statements run afterwards and report through events. */
 export function startRun(
   mock: MockState,
@@ -500,6 +509,10 @@ export function startRun(
       database: params.database,
     });
   const statements = summarize(params.sql, asMockEngine(connection.engine));
+  // The mock can't bind, so it runs each statement with its values inlined; everything else keeps the placeholders.
+  const inlined = hasParams(params)
+    ? inlineParams(statements, asMockEngine(connection.engine), params.params)
+    : null;
   const gate = mock.tokens.check({
     connectionId: params.connectionId,
     sessionKey: params.sessionKey,
@@ -516,7 +529,7 @@ export function startRun(
   mock.runs.set(run.runId, run);
   // After the response: events for this run must not arrive before the window knows its runId.
   setTimeout(() => {
-    void runAll(mock, origin, run, params, statements).catch(() => {
+    void runAll(mock, origin, run, params, statements, inlined).catch(() => {
       mock.runs.delete(run.runId);
       mock.events.toOrigin(origin, 'query.runFinished', { runId: run.runId, status: 'error', durationMs: 0 });
     });
