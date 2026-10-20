@@ -1,0 +1,228 @@
+import { brand } from '@suite/brand';
+import {
+  POSTED_BODY_MAX,
+  SUMMARY_COMMENT_MARKER,
+  type ReviewSession,
+  type ReviewStep,
+  type StepResult,
+} from '@suite/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { signOffText, tally } from '../markdown';
+import { sha, shop } from './fakes';
+
+// Review design §3.5: what a sign-off posts. Tables are escaped, HTML can't get in, a mention in repository text never
+// pings anyone (the tester's own words keep theirs), the tester's steps and the checklist's source are named, and every
+// body stays below GitHub's limit.
+
+const ZWNJ = '‌';
+
+const step = (
+  id: string,
+  title: string,
+  result: StepResult | null,
+  extra: Partial<ReviewStep> = {},
+): ReviewStep => ({
+  id,
+  title,
+  detail: null,
+  paths: [],
+  addedByTester: false,
+  result,
+  note: '',
+  ...extra,
+});
+
+const session = (patch: Partial<ReviewSession> = {}): ReviewSession => ({
+  id: 's1',
+  repository: shop,
+  number: 128,
+  title: 'Add bulk refunds',
+  author: 'bob',
+  mine: false,
+  baseRef: 'main',
+  testedSha: `3f2a1c0${sha('a').slice(7)}`,
+  headSha: `3f2a1c0${sha('a').slice(7)}`,
+  checklist: {
+    kind: 'file',
+    id: 'smoke',
+    name: 'Smoke test',
+    check: 'QA',
+    source: { ref: 'main', sha: 'blob' },
+  },
+  steps: [
+    step('a', 'Sign in', 'pass'),
+    step('b', 'Refund', 'pass'),
+    step('c', 'Totals', 'pass'),
+    step('d', 'Email', 'pass'),
+    step('e', 'Export', 'pass'),
+    step('f', 'Print', 'pass'),
+    step('g', 'Dark mode', 'na'),
+  ],
+  target: { kind: 'url', url: 'https://staging.acme.test/orders' },
+  environment: { os: 'macOS 26', browser: 'Safari' },
+  projectId: null,
+  environmentKey: null,
+  state: 'open',
+  submissions: [],
+  createdAt: '2026-10-21T10:00:00.000Z',
+  updatedAt: '2026-10-21T10:00:00.000Z',
+  ...patch,
+});
+
+const text = (s: ReviewSession, extra: Partial<Parameters<typeof signOffText>[0]> = {}) =>
+  signOffText({
+    session: s,
+    account: { login: 'ana', auth: 'app' },
+    verdict: 'approve',
+    summary: '',
+    history: [],
+    ...extra,
+  });
+
+describe('signOffText', () => {
+  it('heads every part with the verdict, the tested commit and the tally', () => {
+    const posted = text(session());
+    expect(posted.review.event).toBe('APPROVE');
+    expect(posted.review.body.split('\n')[0]).toBe('**Approved** · Tested 3f2a1c0 · 6 of 7 passed · 1 N/A');
+    expect(posted.record).toMatchObject({
+      kind: 'checkRun',
+      name: 'QA',
+      conclusion: 'success',
+      title: '6 of 7 passed · 1 N/A',
+    });
+    expect(posted.comment.body.startsWith(`${SUMMARY_COMMENT_MARKER}\n**Approved** · Tested 3f2a1c0`)).toBe(
+      true,
+    );
+  });
+
+  it("names the checklist's source, the tester, the environment and the target in everything posted", () => {
+    const posted = text(session());
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body]) {
+      expect(body).toContain("Checklist: Smoke test, from the team's project file on main");
+      expect(body).toContain('Tested by @ana on macOS 26 · Safari, at https://staging.acme.test/orders');
+    }
+    expect(record).toContain(brand.name);
+    expect(
+      text(session({ checklist: { ...session().checklist, kind: 'builtIn', source: null } })).review.body,
+    ).toContain('Checklist: Smoke test (built in)');
+    expect(
+      text(session({ checklist: { kind: 'adhoc', id: null, name: 'Quick', check: 'QA', source: null } }))
+        .review.body,
+    ).toContain('Checklist: Quick (added by the tester)');
+  });
+
+  it("lists the failing and blocked steps with their notes in the review, after the tester's summary", () => {
+    const posted = text(
+      session({
+        steps: [
+          step('a', 'Refund two orders', 'fail', { note: 'Second\nstays paid' }),
+          step('b', 'Export', 'blocked'),
+          step('c', 'Print', 'pass'),
+          step('d', 'Totals', null, { addedByTester: true }),
+        ],
+      }),
+      { verdict: 'requestChanges', summary: 'Nearly there, @bob.' },
+    );
+    expect(posted.review.event).toBe('REQUEST_CHANGES');
+    expect(posted.review.body).toContain(
+      '**Changes requested** · Tested 3f2a1c0 · 1 of 4 passed · 1 failed · 1 blocked · 1 not tested',
+    );
+    expect(posted.review.body).toContain('Nearly there, @bob.');
+    expect(posted.review.body).toContain(
+      '- Failed: Refund two orders — Second stays paid\n- Blocked: Export',
+    );
+    expect(posted.comment.body).toContain('| Totals · *Added by the tester* | Not tested |  |');
+  });
+
+  it('escapes tables and HTML, and neutralises mentions in repository text only', () => {
+    const posted = text(
+      session({
+        checklist: {
+          kind: 'file',
+          id: 'smoke',
+          name: 'Ping @team',
+          check: 'QA',
+          source: { ref: 'main', sha: 'b' },
+        },
+        steps: [
+          step('a', 'Ask @ana | <b>bold</b> \\ done', 'pass', { note: 'see <script> | @cy' }),
+          step('b', 'Mine for @dee', 'pass', { addedByTester: true }),
+        ],
+      }),
+      { summary: 'Thanks @bob <3' },
+    );
+    const body = posted.comment.body;
+    expect(body).toContain(
+      `| Ask @${ZWNJ}ana \\| &lt;b>bold&lt;/b> \\\\ done | Passed | see &lt;script> \\| @cy |`,
+    );
+    expect(body).toContain(`Checklist: Ping @${ZWNJ}team`);
+    expect(body).toContain('| Mine for @dee · *Added by the tester* |');
+    expect(posted.review.body).toContain('Thanks @bob &lt;3');
+    // Only the marker itself opens an HTML comment.
+    expect(body.split('<!--')).toHaveLength(2);
+  });
+
+  it("never posts a target URL's query or fragment", () => {
+    const posted = text(
+      session({ target: { kind: 'url', url: 'https://staging.acme.test/orders?token=s3cret#t=1' } }),
+    );
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body]) {
+      expect(body).toMatch(/at https:\/\/staging\.acme\.test\/orders(?:\n|$)/);
+      expect(body).not.toContain('s3cret');
+    }
+  });
+
+  it('posts a commit status signed in with a token, and nothing for Comment only', () => {
+    const token = { login: 'ana', auth: 'token' as const };
+    expect(text(session(), { account: token }).record).toEqual({
+      kind: 'status',
+      context: 'QA',
+      state: 'success',
+      description: '6 of 7 passed · 1 N/A',
+    });
+    expect(text(session(), { account: token, verdict: 'requestChanges' }).record).toMatchObject({
+      state: 'failure',
+    });
+    expect(text(session(), { account: token, verdict: 'comment' }).record).toEqual({ kind: 'none' });
+    expect(text(session(), { verdict: 'comment' })).toMatchObject({
+      review: { event: 'COMMENT' },
+      record: { kind: 'checkRun', conclusion: 'neutral' },
+    });
+  });
+
+  it("keeps a short history of the tester's earlier sign-offs in the summary comment", () => {
+    const posted = text(session(), {
+      history: [
+        { verdict: 'requestChanges', sha: sha('9'), at: '2026-10-20T15:00:00.000Z' },
+        { verdict: 'comment', sha: sha('8'), at: '2026-10-19T15:00:00.000Z' },
+      ],
+    });
+    expect(posted.comment.body).toContain(
+      '**Earlier sign-offs**\n- Changes requested on 9999999, 2026-10-20\n- Commented on 8888888, 2026-10-19',
+    );
+    expect(posted.review.body).not.toContain('Earlier sign-offs');
+  });
+
+  it('caps every body below GitHub’s limit, saying how many steps were left out', () => {
+    const steps = Array.from({ length: 200 }, (_, i) =>
+      step(`s${i}`, `Step ${i}`, 'fail', { note: 'n'.repeat(3_990) }),
+    );
+    const posted = text(session({ steps }), { verdict: 'requestChanges', summary: '<'.repeat(4_000) });
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body]) {
+      expect(body.length).toBeLessThanOrEqual(POSTED_BODY_MAX);
+      expect(body).toMatch(/… and \d+ more steps/);
+    }
+    expect(posted.comment.body).toContain('Tested by @ana');
+  });
+});
+
+describe('tally', () => {
+  it('counts what was answered', () => {
+    expect(tally({ total: 7, pass: 6, fail: 0, blocked: 0, na: 1 })).toBe('6 of 7 passed · 1 N/A');
+    expect(tally({ total: 3, pass: 0, fail: 0, blocked: 0, na: 0 })).toBe('0 of 3 passed · 3 not tested');
+  });
+});

@@ -1,0 +1,329 @@
+import {
+  BUILT_IN_CHECKLIST,
+  PULL_TITLE_MAX,
+  SESSIONS_LIST_MAX,
+  stepCounts,
+  SUBMISSIONS_MAX,
+  suiteError,
+  uniqueStepId,
+  type Account,
+  type ChecklistChoice,
+  type PullSummary,
+  type RepoRef,
+  type ReviewChecklist,
+  type ReviewSession,
+  type ReviewSessionState,
+  type ReviewSessionSummary,
+  type SessionPatchSchema,
+  type StepResult,
+  type Verdict,
+} from '@suite/contracts';
+import type { z } from 'zod';
+
+import type { AppStore, ReviewSessionRow, ReviewStepRow } from '#core/store/types';
+import { baseChecklists } from './checklists';
+import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { cut } from './text';
+
+// Review design §3.3 and the plan's §2 items 7 and 8: a session pins the pull request's head as the tested commit and
+// snapshots its checklist, so later edits to the file don't change it. A pull request's current session is the latest
+// one that isn't superseded (open, or submitted and so signed off at least once); Start over supersedes it. Results are
+// the tester's working copy; once posted, GitHub is authoritative. Every change is broadcast, so two windows agree.
+
+type SessionChangeReason = 'created' | 'updated' | 'removed' | 'submitted' | 'superseded';
+/** What a change to a session may set; updatedAt follows the clock. */
+type SessionChange = Omit<Parameters<AppStore['reviewSessions']['update']>[1], 'updatedAt'>;
+
+export interface StartParams {
+  repository: RepoRef;
+  number: number;
+  checklist: ChecklistChoice;
+  projectId?: string;
+  environmentKey?: string;
+  restart?: boolean;
+}
+
+export interface Sessions {
+  list(filter: { repository?: RepoRef; state?: ReviewSessionState }): ReviewSessionSummary[];
+  /** The session, its head refreshed from the pull request when an account can read it. */
+  get(sessionId: string, signal: AbortSignal): Promise<ReviewSession>;
+  remove(sessionId: string): void;
+  start(params: StartParams, signal: AbortSignal): Promise<ReviewSession>;
+  update(sessionId: string, patch: z.infer<typeof SessionPatchSchema>): ReviewSession;
+  setStep(params: { sessionId: string; stepId: string; result: StepResult | null; note?: string }): void;
+  /** PullSummary.lastSession for a pull request. */
+  lastSession(repository: RepoRef, number: number): PullSummary['lastSession'];
+  /** A session that may still change; INVALID_INPUT (data.reason 'superseded') once it was started over. */
+  live(sessionId: string): ReviewSessionRow;
+  /** The session with its head as the pull request has it now; GitHub's errors are passed on. */
+  refreshHead(row: ReviewSessionRow, account: Account, signal: AbortSignal): Promise<ReviewSessionRow>;
+  view(row: ReviewSessionRow): ReviewSession;
+  /** Stores the change, bumps updatedAt and broadcasts review.sessions.changed. */
+  changed(row: ReviewSessionRow, patch: SessionChange, reason: SessionChangeReason): ReviewSessionRow;
+}
+
+const latestVerdict = (deps: ReviewDeps, sessionId: string): Verdict | null =>
+  deps.store.reviewSubmissions.list(sessionId).at(-1)?.submission.verdict ?? null;
+
+const toSteps = (checklist: ReviewChecklist): ReviewStepRow[] =>
+  checklist.steps.map((step) => ({ ...step, addedByTester: false, extra: false }));
+
+/** The tester's extra steps, after the checklist's: ids `added-<slug>`, so a step's result follows its title. */
+function withExtraSteps(steps: readonly ReviewStepRow[], titles: readonly string[]): ReviewStepRow[] {
+  const own = steps.filter((step) => !step.extra);
+  const taken = new Set(own.map((step) => step.id));
+  return [
+    ...own,
+    ...titles.map((title) => ({
+      id: uniqueStepId(`added ${title}`, taken),
+      title,
+      detail: null,
+      paths: [],
+      addedByTester: true,
+      extra: true,
+    })),
+  ];
+}
+
+export function createSessions(deps: ReviewDeps): Sessions {
+  const { store, events, github } = deps;
+  const iso = (): string => deps.now().toISOString();
+
+  const find = (sessionId: string): ReviewSessionRow => {
+    const row = store.reviewSessions.get(sessionId);
+    if (!row) throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
+    return row;
+  };
+
+  const view = (row: ReviewSessionRow): ReviewSession => {
+    const results = new Map(store.reviewResults.list(row.id).map((result) => [result.stepId, result]));
+    return {
+      id: row.id,
+      repository: row.repository,
+      number: row.number,
+      title: row.title,
+      author: row.author,
+      mine: row.mine,
+      baseRef: row.baseRef,
+      testedSha: row.testedSha,
+      headSha: row.headSha,
+      checklist: row.checklist,
+      steps: row.steps.map((step) => ({
+        id: step.id,
+        title: step.title,
+        detail: step.detail,
+        paths: step.paths,
+        addedByTester: step.addedByTester,
+        result: results.get(step.id)?.result ?? null,
+        note: results.get(step.id)?.note ?? '',
+      })),
+      target: row.target,
+      environment: row.environment,
+      projectId: row.projectId,
+      environmentKey: row.environmentKey,
+      state: row.state,
+      submissions: store.reviewSubmissions
+        .list(row.id)
+        .map((stored) => stored.submission)
+        .slice(-SUBMISSIONS_MAX),
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  };
+
+  const changed: Sessions['changed'] = (row, patch, reason) => {
+    const change = { ...patch, updatedAt: iso() };
+    store.reviewSessions.update(row.id, change);
+    const next = { ...row, ...change };
+    events.broadcast('review.sessions.changed', { sessionId: row.id, reason });
+    return next;
+  };
+
+  const live = (sessionId: string): ReviewSessionRow => {
+    const row = find(sessionId);
+    if (row.state === 'superseded')
+      throw suiteError('INVALID_INPUT', 'This session was started over', { data: { reason: 'superseded' } });
+    return row;
+  };
+
+  const refreshHead: Sessions['refreshHead'] = async (row, account, signal) => {
+    const pull = await github.pull(account.id, row.repository, row.number, signal);
+    const title = cut(pull.title, PULL_TITLE_MAX);
+    // Read again: the session may have changed while GitHub answered.
+    const current = find(row.id);
+    if (current.state === 'superseded' || (pull.headSha === current.headSha && title === current.title))
+      return current;
+    return changed(current, { headSha: pull.headSha, title }, 'updated');
+  };
+
+  /** The checklist a new session snapshots, and where it came from. */
+  async function chosen(
+    account: Account,
+    repository: RepoRef,
+    baseRef: string,
+    choice: ChecklistChoice,
+    signal: AbortSignal,
+  ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps'>> {
+    const base = await baseChecklists(github, account.id, repository, baseRef, signal);
+    if (choice.kind === 'file') {
+      const found = base.checklists.find((checklist) => checklist.id === choice.id);
+      if (!found) throw suiteError('NOT_FOUND', `Checklist ${choice.id} not found on ${baseRef}`);
+      return {
+        checklist: { kind: 'file', id: found.id, name: found.name, check: found.check, source: base.source },
+        steps: toSteps(found),
+      };
+    }
+    if (choice.kind === 'builtIn')
+      return {
+        checklist: {
+          kind: 'builtIn',
+          id: null,
+          name: BUILT_IN_CHECKLIST.name,
+          check: base.check,
+          source: null,
+        },
+        steps: toSteps(BUILT_IN_CHECKLIST),
+      };
+    const taken = new Set<string>();
+    return {
+      checklist: { kind: 'adhoc', id: null, name: choice.name, check: base.check, source: null },
+      steps: choice.steps.map((title) => ({
+        id: uniqueStepId(title, taken),
+        title,
+        detail: null,
+        paths: [],
+        addedByTester: true,
+        extra: false,
+      })),
+    };
+  }
+
+  const get: Sessions['get'] = async (sessionId, signal) => {
+    let row = find(sessionId);
+    const account = deps.accounts.forHost('github', row.repository.host);
+    if (row.state !== 'superseded' && account) {
+      try {
+        row = await refreshHead(row, account, signal);
+      } catch (error) {
+        // Offline or signed out: the session is the tester's working copy, so it still opens.
+        deps.logger.debug('Kept the last head seen for a review session', {
+          sessionId,
+          code: (error as { code?: unknown } | null)?.code,
+        });
+        row = find(sessionId);
+      }
+    }
+    return view(row);
+  };
+
+  return {
+    list({ repository, state }) {
+      return store.reviewSessions.list({ repository, state }, SESSIONS_LIST_MAX).map((row) => {
+        const session = view(row);
+        return {
+          id: row.id,
+          repository: row.repository,
+          number: row.number,
+          title: row.title,
+          testedSha: row.testedSha,
+          headSha: row.headSha,
+          state: row.state,
+          verdict: session.submissions.at(-1)?.verdict ?? null,
+          counts: stepCounts(session.steps),
+          createdAt: row.createdAt,
+          updatedAt: row.updatedAt,
+        };
+      });
+    },
+
+    get,
+
+    remove(sessionId) {
+      find(sessionId);
+      store.reviewSessions.remove(sessionId);
+      events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
+    },
+
+    async start(params, signal) {
+      const { repository, number } = params;
+      const account = requireAccount(deps.accounts, repository.host);
+      if (params.projectId !== undefined && !store.projects.get(params.projectId))
+        throw suiteError('NOT_FOUND', `Project ${params.projectId} not found`);
+      const existing = store.reviewSessions.current(repository, number);
+      if (existing && !params.restart) return get(existing.id, signal);
+
+      const pull = await github.pull(account.id, repository, number, signal);
+      const { checklist, steps } = await chosen(account, repository, pull.baseRef, params.checklist, signal);
+      // Read again after GitHub answered: another start may have made the current session meanwhile.
+      const current = store.reviewSessions.current(repository, number);
+      if (current && !params.restart) return get(current.id, signal);
+
+      const at = iso();
+      const row: ReviewSessionRow = {
+        id: deps.newId(),
+        repository,
+        number,
+        title: cut(pull.title, PULL_TITLE_MAX),
+        author: pull.author.login,
+        mine: sameLogin(pull.author.login, account.login),
+        baseRef: pull.baseRef,
+        testedSha: pull.headSha,
+        headSha: pull.headSha,
+        checklist,
+        steps,
+        target: { kind: 'none' },
+        environment: { os: deps.os, browser: null },
+        projectId: params.projectId ?? null,
+        environmentKey: params.projectId === undefined ? null : (params.environmentKey ?? null),
+        state: 'open',
+        closedAt: null,
+        createdAt: at,
+        updatedAt: at,
+      };
+      store.reviewSessions.insert(row, current?.id);
+      if (current)
+        events.broadcast('review.sessions.changed', { sessionId: current.id, reason: 'superseded' });
+      events.broadcast('review.sessions.changed', { sessionId: row.id, reason: 'created' });
+      return view(row);
+    },
+
+    update(sessionId, patch) {
+      const row = live(sessionId);
+      const next: SessionChange = {};
+      if (patch.target !== undefined) next.target = patch.target;
+      if (patch.environment !== undefined) next.environment = { ...row.environment, ...patch.environment };
+      if (patch.extraSteps !== undefined) {
+        next.steps = withExtraSteps(row.steps, patch.extraSteps);
+        store.reviewResults.retain(
+          row.id,
+          next.steps.map((step) => step.id),
+        );
+      }
+      return view(changed(row, next, 'updated'));
+    },
+
+    setStep({ sessionId, stepId, result, note }) {
+      const row = live(sessionId);
+      if (!row.steps.some((step) => step.id === stepId))
+        throw suiteError('NOT_FOUND', `Step ${stepId} not found`);
+      store.reviewResults.set(row.id, stepId, result, note, iso());
+      changed(row, {}, 'updated');
+    },
+
+    lastSession(repository, number) {
+      const current = store.reviewSessions.current(repository, number);
+      if (!current || current.state === 'superseded') return null;
+      return {
+        id: current.id,
+        testedSha: current.testedSha,
+        verdict: latestVerdict(deps, current.id),
+        state: current.state,
+      };
+    },
+
+    live,
+    refreshHead,
+    view,
+    changed,
+  };
+}

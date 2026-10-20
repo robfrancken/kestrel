@@ -1,0 +1,246 @@
+import {
+  suiteError,
+  type Account,
+  type BroadcastEvent,
+  type EventPayload,
+  type RepoRef,
+} from '@suite/contracts';
+
+import { silentLogger } from '#core/server/logger';
+import type { EventBus } from '#core/services';
+import { createMemoryStore } from '#core/store/memory';
+import type { AppStore, ProjectRecordData } from '#core/store/types';
+import { createTimelineService } from '#core/timeline/service';
+import type { ReviewAccounts } from '../deps';
+import type { GitHubApi, PostedItem, RawPullDetail } from '../github/api';
+import { createReviewService, type ReviewService } from '../service';
+
+// The review service's tests run on an in-memory GitHub (review design §5.2, 14.3): acme/shop with a few pull
+// requests, project files per ref, and every post recorded. `failNext` makes one call reject.
+
+export const shop: RepoRef = { host: 'github.com', owner: 'acme', name: 'shop' };
+export const sha = (c: string): string => c.repeat(40);
+
+export const ana: Account = {
+  id: 'acc-ana',
+  kind: 'github',
+  host: 'github.com',
+  login: 'ana',
+  name: 'Ana',
+  auth: 'app',
+  state: 'ok',
+  refreshExpiresAt: null,
+  memoryOnly: false,
+};
+
+const pullOf = (number: number, patch: Partial<RawPullDetail> = {}): RawPullDetail => ({
+  number,
+  title: `Pull request ${number}`,
+  url: `https://github.com/acme/shop/pull/${number}`,
+  author: { login: 'bob', association: 'CONTRIBUTOR' },
+  headRef: `feature/${number}`,
+  headSha: sha('a'),
+  baseRef: 'main',
+  fork: false,
+  draft: false,
+  updatedAt: '2026-10-21T09:00:00.000Z',
+  body: 'Adds things.',
+  commits: 3,
+  changedFiles: 5,
+  ...patch,
+});
+
+export const PROJECT_FILE = JSON.stringify({
+  version: 1,
+  environments: [{ key: 'local', name: 'Local', tag: 'local' }],
+  review: {
+    checklists: [
+      {
+        id: 'smoke',
+        name: 'Smoke test',
+        default: true,
+        steps: ['Sign in as the seeded admin', { id: 'refunds', title: 'Refund two orders at once' }],
+      },
+      { id: 'design', name: 'Design review', check: 'Design', steps: ['Dark mode reads well'] },
+    ],
+  },
+});
+
+/** A Project record with no facts but its git remote. */
+export const projectData = (gitRemote: string | null = null): ProjectRecordData => ({
+  name: 'shop',
+  color: null,
+  environments: [{ key: 'local', name: 'Local', tag: 'local' }],
+  detected: {
+    laravel: false,
+    phpConstraint: null,
+    nodeEngines: null,
+    gitRemote,
+    defaultBranch: null,
+    envDatabase: null,
+  },
+  lastGoodFile: null,
+});
+
+export interface Posted {
+  kind: 'review' | 'checkRun' | 'status' | 'comment';
+  number?: number;
+  sha?: string;
+  data: Record<string, unknown>;
+}
+
+export interface FakeGitHub extends GitHubApi {
+  pullRequests: RawPullDetail[];
+  requested: number[];
+  /** Project file text per ref. */
+  files: Map<string, string>;
+  canPush: boolean | null;
+  defaultBranch: string;
+  comments: { id: string; url: string; body: string; login: string; number: number }[];
+  posts: Posted[];
+  calls: string[];
+  /** The next call of this method rejects with `error`. */
+  failNext(method: keyof GitHubApi, error: unknown): void;
+}
+
+export function fakeGitHub(): FakeGitHub {
+  let ids = 1000;
+  const failures = new Map<string, unknown>();
+  /** Records the call, then answers (or rejects once, after failNext), asynchronously as GitHub would. */
+  const answer = <T>(method: keyof GitHubApi, respond: () => T): Promise<T> =>
+    Promise.resolve().then(() => {
+      fake.calls.push(method);
+      if (failures.has(method)) {
+        const error = failures.get(method);
+        failures.delete(method);
+        throw error;
+      }
+      return respond();
+    });
+  const posted = (url: string | null): PostedItem => ({ id: String(++ids), url });
+  const pullUrl = (number: number) => `https://github.com/acme/shop/pull/${number}`;
+  const find = (number: number): RawPullDetail => {
+    const found = fake.pullRequests.find((p) => p.number === number);
+    if (!found) throw suiteError('NOT_FOUND', `Pull request ${number} not found`);
+    return found;
+  };
+  const fake: FakeGitHub = {
+    pullRequests: [
+      pullOf(128),
+      pullOf(131, { fork: true, author: { login: 'cy', association: 'NONE' } }),
+      pullOf(134, { author: { login: 'ana', association: 'MEMBER' }, baseRef: 'release/1.x' }),
+    ],
+    requested: [128],
+    files: new Map([['main', PROJECT_FILE]]),
+    canPush: true,
+    defaultBranch: 'main',
+    comments: [],
+    posts: [],
+    calls: [],
+    failNext(method, error) {
+      failures.set(method, error);
+    },
+    repository: () =>
+      answer('repository', () => ({ defaultBranch: fake.defaultBranch, canPush: fake.canPush })),
+    installedRepositories: () => answer('installedRepositories', () => ({ items: [shop], truncated: false })),
+    // A detail is a RawPull too.
+    pulls: () => answer('pulls', () => fake.pullRequests.map((p) => ({ ...p }))),
+    reviewRequested: () => answer('reviewRequested', () => [...fake.requested]),
+    pull: (_account, _repo, number) => answer('pull', () => ({ ...find(number) })),
+    file: (_account, _repo, path, ref) =>
+      answer('file', () => {
+        fake.calls.push(`file:${path}@${ref}`);
+        const text = fake.files.get(ref);
+        return text === undefined ? null : { text, sha: `blob-${ref}` };
+      }),
+    createReview: (_account, _repo, number, review) =>
+      answer('createReview', () => {
+        const item = posted(null);
+        fake.posts.push({ kind: 'review', number, sha: review.commitId, data: { ...review } });
+        return { ...item, url: `${pullUrl(number)}#pullrequestreview-${item.id}` };
+      }),
+    createCheckRun: (_account, _repo, run) =>
+      answer('createCheckRun', () => {
+        const item = posted(null);
+        fake.posts.push({ kind: 'checkRun', sha: run.headSha, data: { ...run } });
+        return { ...item, url: `https://github.com/acme/shop/runs/${item.id}` };
+      }),
+    createStatus: (_account, _repo, sha, status) =>
+      answer('createStatus', () => {
+        fake.posts.push({ kind: 'status', sha, data: { ...status } });
+        return posted(null);
+      }),
+    findMarkedComment: (_account, _repo, number, marker, login) =>
+      answer('findMarkedComment', () => {
+        const found = fake.comments.find(
+          (c) => c.number === number && c.login === login && c.body.includes(marker),
+        );
+        return found ? { id: found.id, url: found.url, body: found.body } : null;
+      }),
+    upsertComment: (_account, _repo, number, comment) =>
+      answer('upsertComment', () => {
+        fake.posts.push({ kind: 'comment', number, data: { ...comment } });
+        if (comment.id !== null) {
+          const found = fake.comments.find((c) => c.id === comment.id)!;
+          found.body = comment.body;
+          return { id: found.id, url: found.url };
+        }
+        const id = String(++ids);
+        const url = `${pullUrl(number)}#issuecomment-${id}`;
+        fake.comments.push({ id, url, body: comment.body, login: 'ana', number });
+        return { id, url };
+      }),
+  };
+  return fake;
+}
+
+export function fakeAccounts(accounts: Account[] = [ana]): ReviewAccounts & { accounts: Account[] } {
+  return {
+    accounts,
+    list: () => accounts.map((a) => ({ ...a })),
+    forHost: (kind, host) => accounts.find((a) => a.kind === kind && a.host === host) ?? null,
+    request: () => Promise.reject(new Error('The review service calls GitHub only through GitHubApi')),
+  };
+}
+
+export interface Harness {
+  service: ReviewService;
+  store: AppStore;
+  github: FakeGitHub;
+  accounts: ReviewAccounts & { accounts: Account[] };
+  events: { event: BroadcastEvent; payload: unknown }[];
+  clock: { now: Date };
+  signal: AbortSignal;
+}
+
+export function harness(accounts: Account[] = [ana]): Harness {
+  const clock = { now: new Date('2026-10-21T10:00:00.000Z') };
+  let ids = 0;
+  const store = createMemoryStore({ now: () => clock.now.toISOString() });
+  const events: Harness['events'] = [];
+  const bus: EventBus = {
+    broadcast<E extends BroadcastEvent>(event: E, payload: EventPayload<E>) {
+      events.push({ event, payload });
+    },
+    toOrigin() {},
+  };
+  const github = fakeGitHub();
+  const fakes = fakeAccounts(accounts);
+  const timeline = createTimelineService({ store, events: bus, logger: silentLogger, now: () => clock.now });
+  const service = createReviewService({
+    store,
+    events: bus,
+    logger: silentLogger,
+    timeline,
+    accounts: fakes,
+    github,
+    os: 'macOS 26',
+    now: () => clock.now,
+    newId: () => `id-${++ids}`,
+  });
+  return { service, store, github, accounts: fakes, events, clock, signal: new AbortController().signal };
+}
+
+/** The `review.sessions.changed` reasons broadcast so far. */
+export const sessionEvents = (h: Harness) =>
+  h.events.filter((e) => e.event === 'review.sessions.changed').map((e) => e.payload);

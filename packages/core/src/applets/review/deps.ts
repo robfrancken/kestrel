@@ -1,0 +1,41 @@
+import { suiteError, type Account } from '@suite/contracts';
+
+import type { AccountsApi } from '#core/accounts/api';
+import type { EventBus, Logger } from '#core/services';
+import type { AppStore } from '#core/store/types';
+import type { TimelineService } from '#core/timeline/service';
+import type { GitHubApi } from './github/api';
+
+// What the review service (review design §3.1) works with: the app store, the accounts that sign its requests and the
+// GitHub client over them (both injectable, so the tests run on in-memory ones), and a clock.
+
+/**
+ * beyond spec §3.7: the accounts service also lists its accounts (as accounts.list does), so review.repositories.list
+ * can find an account's host by its id.
+ */
+export interface ReviewAccounts extends AccountsApi {
+  list(): Account[];
+}
+
+export interface ReviewDeps {
+  store: AppStore;
+  events: EventBus;
+  logger: Logger;
+  timeline: Pick<TimelineService, 'append'>;
+  accounts: ReviewAccounts;
+  github: GitHubApi;
+  /** The OS and its version, as a session's environment names it ("macOS 26"). */
+  os: string;
+  now: () => Date;
+  newId: () => string;
+}
+
+/** The account for the repository's host; ACCOUNT_REQUIRED (data.host) when there is none. */
+export function requireAccount(accounts: AccountsApi, host: string): Account {
+  const account = accounts.forHost('github', host);
+  if (!account) throw suiteError('ACCOUNT_REQUIRED', `Sign in to ${host} first`, { data: { host } });
+  return account;
+}
+
+/** GitHub logins are case-insensitive. */
+export const sameLogin = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();

@@ -1,0 +1,181 @@
+import { suiteError, type RepoRef, type ReviewSessionState } from '@suite/contracts';
+import type Database from 'better-sqlite3';
+
+import { definedOnly } from '../patch';
+import type { AppStore, ReviewSessionRow } from '../types';
+import { fromJson, toJson, type RepoContext } from './context';
+
+// Review design §3.3: test sessions. The unique index lets a pull request have one session that isn't superseded;
+// project_id is a foreign key (ON DELETE SET NULL) and environment_key isn't, so a session whose Project is gone
+// reports no environment either. Results and submissions go with their session (ON DELETE CASCADE).
+
+interface Row {
+  id: string;
+  host: string;
+  owner: string;
+  repo: string;
+  number: number;
+  title: string;
+  author: string;
+  mine: number;
+  base_ref: string;
+  tested_sha: string;
+  head_sha: string;
+  checklist: string;
+  steps: string;
+  target: string;
+  environment: string;
+  project_id: string | null;
+  environment_key: string | null;
+  state: ReviewSessionState;
+  closed_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+const toSession = (row: Row): ReviewSessionRow => ({
+  id: row.id,
+  repository: { host: row.host, owner: row.owner, name: row.repo },
+  number: row.number,
+  title: row.title,
+  author: row.author,
+  mine: row.mine === 1,
+  baseRef: row.base_ref,
+  testedSha: row.tested_sha,
+  headSha: row.head_sha,
+  checklist: fromJson(row.checklist),
+  steps: fromJson(row.steps),
+  target: fromJson(row.target),
+  environment: fromJson(row.environment),
+  projectId: row.project_id,
+  environmentKey: row.project_id === null ? null : row.environment_key,
+  state: row.state,
+  closedAt: row.closed_at,
+  createdAt: row.created_at,
+  updatedAt: row.updated_at,
+});
+
+const NEWEST_FIRST = 'ORDER BY updated_at DESC, id DESC';
+
+export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['reviewSessions'] {
+  const insert = db.prepare(
+    `INSERT INTO review_sessions (id, host, owner, repo, number, title, author, mine, base_ref, tested_sha, head_sha,
+       checklist, steps, target, environment, project_id, environment_key, state, closed_at, created_at, updated_at)
+     VALUES (@id, @host, @owner, @repo, @number, @title, @author, @mine, @baseRef, @testedSha, @headSha, @checklist,
+       @steps, @target, @environment, @projectId, @environmentKey, @state, @closedAt, @createdAt, @updatedAt)`,
+  );
+  const supersede = db.prepare<[string, string]>(
+    "UPDATE review_sessions SET state = 'superseded', updated_at = ? WHERE id = ?",
+  );
+  const get = db.prepare<[string], Row>('SELECT * FROM review_sessions WHERE id = ?');
+  const current = db.prepare<[string, string, string, number], Row>(
+    `SELECT * FROM review_sessions WHERE host = ? AND owner = ? AND repo = ? AND number = ? AND state <> 'superseded'`,
+  );
+  const update = db.prepare(
+    `UPDATE review_sessions SET title = @title, head_sha = @headSha, steps = @steps, target = @target,
+       environment = @environment, state = @state, closed_at = @closedAt, updated_at = @updatedAt WHERE id = @id`,
+  );
+  const remove = db.prepare<[string]>('DELETE FROM review_sessions WHERE id = ?');
+  const pruneClosed = db.prepare<[string]>('DELETE FROM review_sessions WHERE closed_at < ?');
+  const lists = new Map<string, Database.Statement<unknown[], Row>>();
+  const listStatement = (where: string): Database.Statement<unknown[], Row> => {
+    let prepared = lists.get(where);
+    if (!prepared)
+      lists.set(
+        where,
+        (prepared = db.prepare<unknown[], Row>(
+          `SELECT * FROM review_sessions WHERE ${where} ${NEWEST_FIRST} LIMIT ?`,
+        )),
+      );
+    return prepared;
+  };
+
+  const insertOne = db.transaction((row: ReviewSessionRow, supersedes: string | undefined) => {
+    if (supersedes !== undefined) supersede.run(row.createdAt, supersedes);
+    insert.run({
+      id: row.id,
+      host: row.repository.host,
+      owner: row.repository.owner,
+      repo: row.repository.name,
+      number: row.number,
+      title: row.title,
+      author: row.author,
+      mine: row.mine ? 1 : 0,
+      baseRef: row.baseRef,
+      testedSha: row.testedSha,
+      headSha: row.headSha,
+      checklist: toJson(row.checklist),
+      steps: toJson(row.steps),
+      target: toJson(row.target),
+      environment: toJson(row.environment),
+      projectId: row.projectId,
+      environmentKey: row.environmentKey,
+      state: row.state,
+      closedAt: row.closedAt,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    });
+  });
+
+  const read = (id: string): ReviewSessionRow | null => {
+    const row = get.get(id);
+    return row ? toSession(row) : null;
+  };
+
+  return {
+    insert(row, supersedes) {
+      open();
+      insertOne(row, supersedes);
+    },
+    get(id) {
+      open();
+      return read(id);
+    },
+    current(repository: RepoRef, number: number) {
+      open();
+      const row = current.get(repository.host, repository.owner, repository.name, number);
+      return row ? toSession(row) : null;
+    },
+    list({ repository, state }, limit) {
+      open();
+      const where: string[] = [];
+      const params: unknown[] = [];
+      if (repository) {
+        where.push('host = ? AND owner = ? AND repo = ?');
+        params.push(repository.host, repository.owner, repository.name);
+      }
+      if (state) {
+        where.push('state = ?');
+        params.push(state);
+      }
+      return listStatement(where.length > 0 ? where.join(' AND ') : '1')
+        .all(...params, limit)
+        .map(toSession);
+    },
+    update(id, patch) {
+      open();
+      const found = read(id);
+      if (!found) throw suiteError('NOT_FOUND', `No review session with id ${id}`);
+      const next = { ...found, ...definedOnly(patch) };
+      update.run({
+        id,
+        title: next.title,
+        headSha: next.headSha,
+        steps: toJson(next.steps),
+        target: toJson(next.target),
+        environment: toJson(next.environment),
+        state: next.state,
+        closedAt: next.closedAt,
+        updatedAt: next.updatedAt,
+      });
+    },
+    remove(id) {
+      open();
+      remove.run(id);
+    },
+    pruneClosed(before) {
+      open();
+      return pruneClosed.run(before).changes;
+    },
+  };
+}
