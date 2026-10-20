@@ -7,7 +7,7 @@ import { suiteError, type CellValue, type SuiteErrorException } from '@suite/con
 export type PlainStatement =
   | { kind: 'begin' | 'commit' | 'rollback' | 'set' }
   | { kind: 'sleep'; seconds: number }
-  | { kind: 'cancel'; backendId: string }
+  | { kind: 'cancel' | 'terminate'; backendId: string }
   | { kind: 'notice'; message: string }
   | { kind: 'explain'; sql: string }
   | { kind: 'literals'; columns: { name: string; value: CellValue }[] };
@@ -99,8 +99,12 @@ export function parsePlain(input: string): PlainStatement {
   if (/^EXPLAIN\s/i.test(body)) return { kind: 'explain', sql: body.slice(8) };
   const sleep = /^SELECT\s+fake_sleep\(\s*(\d+(?:\.\d+)?)\s*\)$/i.exec(body);
   if (sleep) return { kind: 'sleep', seconds: Number(sleep[1]) };
-  const cancel = /^SELECT\s+fake_cancel\(\s*'?([\w-]+)'?\s*\)$/i.exec(body);
-  if (cancel) return { kind: 'cancel', backendId: cancel[1] ?? '' };
+  const cancel = /^SELECT\s+fake_(cancel|terminate)\(\s*'?([\w-]+)'?\s*\)$/i.exec(body);
+  if (cancel)
+    return {
+      kind: cancel[1]?.toLowerCase() === 'terminate' ? 'terminate' : 'cancel',
+      backendId: cancel[2] ?? '',
+    };
   const notice = /^SELECT\s+fake_notice\('((?:[^']|'')*)'\)$/is.exec(body);
   if (notice) return { kind: 'notice', message: (notice[1] ?? '').replaceAll("''", "'") };
   const select = /^SELECT\s+/i.exec(body);

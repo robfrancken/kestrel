@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Not exported from the package: the byte bounds the code applet's text fields share.
+// Not exported from the package: the byte bounds that text fields share.
 
 /** A string of at most `maxBytes` in UTF-8, so a bound holds for every script, not just ASCII. */
 export function utf8Text(maxBytes: number, what: string) {

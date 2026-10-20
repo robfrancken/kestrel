@@ -161,3 +161,89 @@ describe('the fake dialect', () => {
     );
   });
 });
+
+describe('the fake security DDL and admin methods (WP 4.1)', () => {
+  const dialect = createFakeDialect();
+
+  it('quotes role names and escapes values, and masks passwords in display text and the trailer', () => {
+    const { statements } = dialect.security?.({
+      kind: 'setPassword',
+      name: 'we"ird',
+      password: "it's-s3cret",
+    }) ?? {
+      statements: [],
+    };
+    expect(statements).toHaveLength(1);
+    const [statement] = statements;
+    expect(statement?.sql.split('\n')[0]).toBe(`ALTER ROLE "we""ird" WITH PASSWORD 'it''s-s3cret'`);
+    expect(statement?.display).toBe(`ALTER ROLE "we""ird" WITH PASSWORD '********'`);
+    expect(statement?.sql.split('\n').slice(1).join('\n')).not.toContain('s3cret');
+  });
+
+  it('refuses a privilege that is not plain keywords', () => {
+    const grant = (privilege: string) =>
+      dialect.security?.({
+        kind: 'grant',
+        grants: [
+          {
+            principal: 'app',
+            privilege,
+            grantable: false,
+            grantor: null,
+            object: { kind: 'schema', name: 'public', pattern: null },
+          },
+        ],
+      });
+    expect(grant('USAGE')?.statements[0]?.display).toBe('GRANT USAGE ON SCHEMA "public" TO "app"');
+    expect(() => grant('SELECT; DROP TABLE x')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
+  });
+
+  it('drops tables and views for diff scripts, and nothing it has no objects for', () => {
+    const ref = { connectionId: '', database: null, schema: 'public', name: 'old', kind: 'table' as const };
+    expect(dialect.dropObject?.(ref, 'view').split('\n')[0]).toBe('DROP VIEW "public"."old"');
+    expect(() => dialect.dropObject?.(ref, 'sequence')).toThrow(
+      expect.objectContaining({ code: 'UNSUPPORTED' }),
+    );
+  });
+
+  it('plans a read without running it, and ANALYZE runs it', async () => {
+    const { descriptor, server } = createFakeDriver();
+    const session = await descriptor.connect(params(), new AbortController().signal);
+    await query(session, fakeSql.generate({ schema: 'public', name: 'big' }, 50));
+    const sql = dialect.count({
+      ref: { connectionId: '', database: null, schema: 'public', name: 'big', kind: 'table' },
+      filters: null,
+    });
+    const plan = await descriptor.explainPlan?.(session, sql, {
+      analyze: false,
+      signal: new AbortController().signal,
+    });
+    expect(plan?.root).toMatchObject({
+      type: 'Aggregate',
+      children: [{ type: 'Seq Scan', estimatedRows: 50 }],
+    });
+    expect(plan?.analyzed).toBe(false);
+    const analyzed = await descriptor.explainPlan?.(session, sql, {
+      analyze: true,
+      signal: new AbortController().signal,
+    });
+    expect(analyzed).toMatchObject({ analyzed: true, root: { actualRows: 1, loops: 1 } });
+    expect(server.openSessions()).toBe(1);
+  });
+
+  it('kills only the session it names', async () => {
+    const { descriptor, server } = createFakeDriver();
+    const connect = () => descriptor.connect(params(), new AbortController().signal);
+    const [keep, victim] = [await connect(), await connect()];
+    await descriptor.killProcess?.({ processId: victim.backendId ?? '', mode: 'connection' }, connect);
+    expect(victim.isAlive()).toBe(false);
+    expect(keep.isAlive()).toBe(true);
+    expect(server.openSessions()).toBe(1);
+    // A process id goes into the kill statement as a literal, so a quote can't end it.
+    await expect(
+      descriptor.killProcess?.({ processId: "1'); DROP", mode: 'query' }, connect),
+    ).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+    });
+  });
+});

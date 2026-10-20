@@ -17,7 +17,7 @@ import type {
   TestEnv,
 } from '../types';
 
-/** Every group of spec 02 §7.6, in the order the suite runs them. */
+/** Every group of spec 02 §7.6 and WP 4.1, in the order the suite runs them. */
 export const CONFORMANCE_GROUPS = [
   'connect',
   'errors',
@@ -37,6 +37,10 @@ export const CONFORMANCE_GROUPS = [
   'readOnly',
   'notices',
   'timestamps',
+  'features',
+  'explainPlan',
+  'activity',
+  'principals',
   'socketFactory',
 ] as const;
 

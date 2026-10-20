@@ -60,6 +60,10 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   savedQueries: 'database',
   transfer: 'database',
   sqlFiles: 'database', // database 1.x §6.2
+  explain: 'database', // WP 4.1 for WPs 5.9–5.12
+  activity: 'database',
+  users: 'database',
+  diff: 'database',
 };
 
 /**

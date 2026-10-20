@@ -4,6 +4,7 @@ import {
   type ColumnDefinition,
   type DataTypeSpec,
   type EditValue,
+  type ObjectKind,
   type ObjectRef,
   type StructureOperation,
   type TableChange,
@@ -12,6 +13,7 @@ import {
 import type { Dialect } from '../types';
 import { renderFilter, type FilterSql } from './filters';
 import { withOp, type FakeRef } from './ops';
+import { createFakeSecurity } from './security';
 
 // The FakeDriver's dialect: Postgres-flavoured readable SQL plus the `-- fake:` trailer the engine executes.
 
@@ -232,8 +234,16 @@ const TYPES: DataTypeSpec[] = [
   { name: 'bytea', category: 'binary', params: 'none' },
 ];
 
+/** Kinds `dropObject` writes; the fake has no other objects. */
+const DROPPABLE = new Set<ObjectKind>(['table', 'view', 'schema', 'database']);
+
 /** The FakeDriver's dialect. Deterministic: the same input gives byte-identical SQL. */
 export function createFakeDialect(engine = 'fake'): Dialect {
+  const security = createFakeSecurity({
+    quoteIdentifier: quote,
+    qualify,
+    literal: (value) => literal(value),
+  });
   return {
     engine,
     sqlToolsDialect: 'postgres',
@@ -328,5 +338,15 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     structure: (op) => structure(op),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => structuredClone(TYPES),
+    security,
+    dropObject(ref, kind) {
+      if (!DROPPABLE.has(kind)) throw suiteError('UNSUPPORTED', `FakeDriver has no ${kind} objects to drop`);
+      const [statement = ''] = structure({
+        kind: 'dropObject',
+        ref: { ...ref, kind },
+        cascade: false,
+      }).statements;
+      return statement;
+    },
   };
 }

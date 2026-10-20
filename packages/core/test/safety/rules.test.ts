@@ -16,7 +16,16 @@ import { applyFloor, decide, requiresTypedName } from '#core/runtime/safety/rule
 // The gate's rules (spec 01 §4.5, acceptance criterion 2): level × origin × statement kind.
 
 const LEVELS: SafeModeLevel[] = ['off', 'confirmDestructive', 'confirmWrites', 'confirmAll', 'readOnly'];
-const ORIGINS: SafetyOrigin[] = ['editor', 'grid', 'structure', 'import', 'sqlFile', 'restore', 'app'];
+const ORIGINS: SafetyOrigin[] = [
+  'editor',
+  'grid',
+  'structure',
+  'import',
+  'sqlFile',
+  'restore',
+  'app',
+  'admin',
+];
 
 function statement(
   kind: StatementKind,
@@ -78,6 +87,14 @@ function outcome(level: SafeModeLevel, origin: SafetyOrigin, statements: Stateme
 }
 
 describe('decide', () => {
+  it('decides admin (kills, user changes; WP 4.1) as it decides structure, at every level', () => {
+    for (const level of LEVELS)
+      for (const [mix, statements] of Object.entries(MIXES))
+        expect(outcome(level, 'admin', statements), `${level} ${mix}`).toBe(
+          outcome(level, 'structure', statements),
+        );
+  });
+
   for (const level of LEVELS)
     for (const origin of ORIGINS)
       it(`${level} × ${origin}`, () => {

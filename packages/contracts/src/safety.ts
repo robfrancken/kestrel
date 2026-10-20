@@ -22,8 +22,10 @@ export interface Classification {
 }
 
 // 'startup' (database 1.x §7.3): a connection's startup SQL, allowed or rejected at every level, never confirmed.
+// 'admin' (WP 4.1): `activity.kill` and `users.apply`. The gate decides it as it does `structure`; the console log
+// shows it apart from structure edits.
 export type SafetyOrigin =
-  'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app' | 'startup';
+  'editor' | 'grid' | 'structure' | 'import' | 'sqlFile' | 'restore' | 'app' | 'startup' | 'admin';
 
 export interface StatementSummary {
   index: number;
@@ -81,6 +83,7 @@ export const SafetyOriginSchema = z.enum([
   'restore',
   'app',
   'startup',
+  'admin',
 ]);
 
 export const StatementSummarySchema = z.object({

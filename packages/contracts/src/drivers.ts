@@ -19,6 +19,25 @@ export type ObjectKind =
   | 'type'
   | 'index';
 
+/**
+ * Optional driver abilities beyond spec 02 §7 (WP 4.1, for WPs 5.9–5.11). The UI can't see a driver's methods, so a
+ * driver declares the ones it has here; the UI hides what isn't listed.
+ */
+export const DRIVER_FEATURES = [
+  'explainPlan',
+  'explainAnalyze',
+  'explainRunning',
+  'processList',
+  'locks',
+  'killProcess',
+  'serverStatus',
+  'serverVariables',
+  'principals',
+  'privileges',
+  'securityDdl',
+] as const;
+export type DriverFeature = (typeof DRIVER_FEATURES)[number];
+
 export interface DriverCapabilities {
   schemas: boolean; // Postgres true; MySQL/MariaDB/SQLite false
   multipleDatabases: boolean; // Postgres, MySQL true; SQLite false
@@ -31,6 +50,7 @@ export interface DriverCapabilities {
   objectKinds: ObjectKind[]; // what the explorer shows for this engine
   backup: { kind: 'external'; dump: string[]; restore: string[] } | { kind: 'builtin' } | null;
   identifierMaxLength: number;
+  features?: DriverFeature[]; // absent = none
 }
 
 export interface ConnectionFieldSpec {
@@ -76,6 +96,8 @@ export const ObjectKindSchema = z.enum([
   'index',
 ]);
 
+export const DriverFeatureSchema = z.enum(DRIVER_FEATURES);
+
 export const DriverCapabilitiesSchema = z.object({
   schemas: z.boolean(),
   multipleDatabases: z.boolean(),
@@ -93,6 +115,7 @@ export const DriverCapabilitiesSchema = z.object({
     ])
     .nullable(),
   identifierMaxLength: z.number().int().positive(),
+  features: z.array(DriverFeatureSchema).optional(),
 });
 
 export const ConnectionFieldSpecSchema = z.object({

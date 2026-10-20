@@ -301,4 +301,25 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeRunRecordSchema>>().toEqualTypeOf<c.CodeRunRecord>();
     expectTypeOf<Out<typeof c.CodeTimelineDataSchema>>().toEqualTypeOf<c.CodeTimelineData>();
   });
+
+  it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
+    expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
+    expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();
+    expectTypeOf<Out<typeof c.ExplainHighlightSchema>>().toEqualTypeOf<c.ExplainHighlight>();
+    expectTypeOf<Out<typeof c.ExplainPlanSchema>>().toEqualTypeOf<c.ExplainPlan>();
+    expectTypeOf<Out<typeof c.ServerProcessSchema>>().toEqualTypeOf<c.ServerProcess>();
+    expectTypeOf<Out<typeof c.ServerLockSchema>>().toEqualTypeOf<c.ServerLock>();
+    expectTypeOf<Out<typeof c.ServerStatusSchema>>().toEqualTypeOf<c.ServerStatus>();
+    expectTypeOf<Out<typeof c.ServerVariableSchema>>().toEqualTypeOf<c.ServerVariable>();
+    expectTypeOf<Out<typeof c.DbPrincipalSchema>>().toEqualTypeOf<c.DbPrincipal>();
+    expectTypeOf<Out<typeof c.PrivilegeGrantSchema>>().toEqualTypeOf<c.PrivilegeGrant>();
+    expectTypeOf<Out<typeof c.PrincipalDraftSchema>>().toEqualTypeOf<c.PrincipalDraft>();
+    expectTypeOf<Out<typeof c.SecurityOperationSchema>>().toEqualTypeOf<c.SecurityOperation>();
+    expectTypeOf<Out<typeof c.SchemaScopeSchema>>().toEqualTypeOf<c.SchemaScope>();
+    expectTypeOf<Out<typeof c.DiffObjectKindSchema>>().toEqualTypeOf<c.DiffObjectKind>();
+    expectTypeOf<(typeof c.DIFF_OBJECT_KINDS)[number]>().toEqualTypeOf<c.DiffObjectKind>();
+    expectTypeOf<Out<typeof c.DiffOptionsSchema>>().toEqualTypeOf<c.DiffOptions>();
+    expectTypeOf<Out<typeof c.DiffItemSchema>>().toEqualTypeOf<c.DiffItem>();
+    expectTypeOf<Out<typeof c.SchemaDiffSchema>>().toEqualTypeOf<c.SchemaDiff>();
+  });
 });
