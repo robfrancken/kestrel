@@ -3,7 +3,7 @@ import { homedir } from 'node:os';
 
 import { app, dialog, shell } from 'electron';
 
-import { IPC, type FileGrantAccess } from '../shared/handshake';
+import { IPC } from '../shared/handshake';
 import * as check from '../shared/validate';
 import {
   dialogDefaultPath,
@@ -15,6 +15,7 @@ import {
   openResult,
   purposeText,
   saveResult,
+  type DialogGrant,
 } from './dialog-options';
 import type { FileGrants } from './file-grants';
 import { onInvoke, onMessage, type IpcDeps } from './ipc';
@@ -31,10 +32,10 @@ export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGr
   let lastFolder: string | null = null;
   const startFolder = (): string => grantStartFolder(() => app.getPath('documents'), homedir(), existsSync);
   /** ~/.ssh for a key dialog (main's choice, ROB-121), where there is one. */
-  const keyFolder = (request: { grant?: boolean | string }): string | null =>
+  const keyFolder = (request: { grant?: DialogGrant }): string | null =>
     request.grant === 'key' ? keyStartFolder(homedir(), existsSync) : null;
   /** The request with the folder or file the dialog opens on, as main decides for a granting dialog. */
-  const placed = <T extends { defaultPath?: string; grant?: boolean | string }>(
+  const placed = <T extends { defaultPath?: string; grant?: DialogGrant }>(
     request: T,
     kind: 'open' | 'save' | 'directory',
   ): T => {
@@ -45,10 +46,7 @@ export function registerDialogIpc(deps: Pick<IpcDeps, 'windowFor'> & Pick<FileGr
   };
   /** Grants what the user picked, then remembers its folder for the next granting dialog. */
   const granted = async (
-    request: {
-      filters?: readonly { extensions: readonly string[] }[];
-      grant?: boolean | FileGrantAccess;
-    },
+    request: { filters?: readonly { extensions: readonly string[] }[]; grant?: DialogGrant },
     kind: 'open' | 'save' | 'directory',
     paths: readonly string[],
   ): Promise<void> => {
