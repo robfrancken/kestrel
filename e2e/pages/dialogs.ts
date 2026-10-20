@@ -116,18 +116,14 @@ export class Prompts {
     this.keyboardInteractive = page.getByTestId('connections.prompt.keyboardInteractive');
   }
 
-  /**
-   * Answers the host-key prompt on screen and waits for that prompt's dialog to go. Each prompt gets a dialog of its
-   * own (PromptHost keys them by prompt id), and a two-hop connection asks the next hop's key as soon as the first is
-   * answered, so waiting for "no host-key dialog" could see the next hop's dialog and wait forever.
-   */
+  /** Answers the host-key prompt on screen and waits for that prompt's dialog to go. */
   async answerHostKey(decision: 'acceptOnce' | 'acceptAndSave' | 'cancel'): Promise<string> {
     await expect(this.hostKey).toBeVisible();
-    const dialog = await this.hostKey.elementHandle();
     const shown = await this.hostKey.innerText();
-    await this.page.getByTestId(`connections.prompt.hostKey.${decision}`).click();
-    await dialog.waitForElementState('hidden');
-    await dialog.dispose();
+    await this.clickAndWaitGone(
+      this.hostKey,
+      this.page.getByTestId(`connections.prompt.hostKey.${decision}`),
+    );
     return shown;
   }
 
@@ -141,7 +137,7 @@ export class Prompts {
 
   /**
    * Answers one keyboard-interactive round, choosing each answer from its prompt's text ("Password:",
-   * "Verification code:"…). Returns without waiting for the dialog to close: a server may ask another round at once.
+   * "Verification code:"…), and waits for that round's dialog to go. The next round's dialog may already be showing.
    */
   async answerKeyboardInteractiveBy(answer: (prompt: string) => string): Promise<void> {
     await expect(this.keyboardInteractive).toBeVisible();
@@ -153,14 +149,21 @@ export class Prompts {
       const label = await input.evaluate((el) => (el as HTMLInputElement).labels?.[0]?.textContent ?? '');
       await input.fill(answer(label));
     }
-    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
+    await this.clickAndWaitGone(
+      this.keyboardInteractive,
+      this.page.getByTestId('connections.prompt.keyboardInteractive.submit'),
+    );
   }
 
-  async answerKeyboardInteractive(answers: string[]): Promise<void> {
-    await expect(this.keyboardInteractive).toBeVisible();
-    for (const [index, answer] of answers.entries())
-      await this.page.getByTestId(`connections.prompt.keyboardInteractive.answer.${index}`).fill(answer);
-    await this.page.getByTestId('connections.prompt.keyboardInteractive.submit').click();
-    await expect(this.keyboardInteractive).toBeHidden();
+  /**
+   * Clicks `button` and waits for the prompt dialog on screen to go. Each prompt gets a dialog of its own (PromptHost
+   * keys them by prompt id), and the core can ask the next prompt as soon as this one is answered (the next hop's host
+   * key, the server's next keyboard-interactive round), so waiting for "no such dialog" could see the next one.
+   */
+  private async clickAndWaitGone(dialog: Locator, button: Locator): Promise<void> {
+    const shown = await dialog.elementHandle();
+    await button.click();
+    await shown.waitForElementState('hidden');
+    await shown.dispose();
   }
 }

@@ -16,9 +16,12 @@ for key in /run/hostkeys-src/ssh_host_*_key; do
 done
 install -m 644 -o root -g root "/run/authorized-keys-src/$SUITE_SSH_USER" "/etc/ssh/authorized_keys/$SUITE_SSH_USER"
 
-# TOTP secret for the two-factor user (google-authenticator file format). RATE_LIMIT allows many test logins.
+# TOTP secret for the two-factor user (google-authenticator file format). No RATE_LIMIT line, so tests may log in
+# as often as they like, and a correct code changes nothing in the file. With RATE_LIMIT every login rewrites the file,
+# and pam_google_authenticator denies a login whose rewrite finds another login changed the file first, so two tests
+# logging in at once could fail with the right code.
 secret_file="/home/$SUITE_2FA_USER/.google_authenticator"
-printf '%s\n" RATE_LIMIT 100 30\n" WINDOW_SIZE 3\n" TOTP_AUTH\n' "$SUITE_TOTP_SECRET" > "$secret_file"
+printf '%s\n" WINDOW_SIZE 3\n" TOTP_AUTH\n' "$SUITE_TOTP_SECRET" > "$secret_file"
 chown "$SUITE_2FA_USER:$SUITE_2FA_USER" "$secret_file"
 chmod 400 "$secret_file"
 
