@@ -99,7 +99,9 @@ export interface BranchPlan {
 export type BranchStepState = 'running' | 'done' | 'failed' | 'skipped';
 export type BranchRunOutcome = 'ok' | 'failed' | 'cancelled';
 
-const NUL_OR_CONTROL = /[\0-\x1f\x7f]/;
+/** A control character (C0 or DEL): never part of a branch name. */
+const hasControl = (text: string): boolean =>
+  [...text].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f);
 
 /**
  * A branch name or ref as typed or sent by a hand-off: never an option (no leading `-`), no whitespace or control
@@ -109,7 +111,7 @@ export const BranchNameSchema = z
   .string()
   .min(1)
   .max(256)
-  .refine((name) => !name.startsWith('-') && !/\s/.test(name) && !NUL_OR_CONTROL.test(name), {
+  .refine((name) => !name.startsWith('-') && !/\s/.test(name) && !hasControl(name), {
     message: 'Not a branch name',
   });
 

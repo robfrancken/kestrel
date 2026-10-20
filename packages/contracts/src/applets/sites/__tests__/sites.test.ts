@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { CORE_METHODS, parseSettingValue } from '../../../index';
+import { CORE_METHODS, parseSettingValue } from '#contracts/index';
 import { BranchNameSchema, BranchPlanRequestSchema } from '../branches';
 import { SiteLogLineSchema, SITE_LOG_LINE_BYTES } from '../logs';
 import { SitePatchSchema, SiteProcessPatchesSchema } from '../methods';
