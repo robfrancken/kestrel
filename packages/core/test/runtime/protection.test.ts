@@ -20,7 +20,14 @@ import { createPromptManager } from '#core/runtime/prompts';
 import { createProtection, type ApprovalDecision } from '#core/runtime/protection';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore } from '#core/store/types';
-import { grantProjectFolder, recordingEvents, recordingLogger, savedGrants, windowA } from './fakes';
+import {
+  connectionConfig,
+  grantProjectFolder,
+  recordingEvents,
+  recordingLogger,
+  savedGrants,
+  windowA,
+} from './fakes';
 import { checkRung, HASH_A, LADDER_CASES } from './ladder-cases';
 
 // The safety ladder in the core (suite principles §4.4, F3 Review Focus 1 and 2): requireApproval, registerPreview,
@@ -482,6 +489,69 @@ describe('team floors (Review Focus 2)', () => {
       rungs: { write: 'preview' },
       sources: { write: 'default' },
     });
+  });
+});
+
+// WP 5.9: whether a database connection is protected (effective `execute` rung above `allow`), for EXPLAIN ANALYZE.
+describe('connectionPolicy', () => {
+  const save = (store: AppStore, environment: EnvironmentTag) =>
+    store.connections.save(connectionConfig({ environment }));
+  const link = (store: AppStore, projectId: string, environmentKey: string) =>
+    store.projectLinks.add({
+      projectId,
+      environmentKey,
+      applet: 'database',
+      kind: 'connection',
+      targetId: 'conn-1',
+    });
+
+  it('a production connection is protected by default', () => {
+    const { store, protection } = setup();
+    save(store, 'production');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      tag: 'production',
+      environment: null,
+      team: null,
+      protected: true,
+      rungs: { execute: 'confirm' },
+      sources: { execute: 'default' },
+    });
+    store.settings.set('safety.ladder', ladderWith('production', { execute: 'allow' }));
+    expect(protection.connectionPolicy('conn-1').protected).toBe(false);
+  });
+
+  it('a local connection linked to a protected Project environment is protected', () => {
+    const { store, protection } = setup();
+    save(store, 'local');
+    const shop = insertProject(store, fileWith({ local: { execute: 'confirm' } }), 'shop');
+    const blog = insertProject(store, fileWith({ local: { execute: 'typed' } }), 'blog');
+    link(store, shop.id, 'local');
+    link(store, blog.id, 'local');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      tag: 'local',
+      protected: true,
+      rungs: { execute: 'typed' },
+      sources: { execute: 'team' },
+      team: { projectName: 'shop', environmentKey: 'local' },
+    });
+  });
+
+  it('a local connection is not', () => {
+    const { store, protection } = setup();
+    save(store, 'local');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      tag: 'local',
+      protected: false,
+      team: null,
+    });
+    // A floor that leaves `execute` alone doesn't protect it either.
+    const project = insertProject(store, fileWith({ local: { write: 'typed' } }));
+    link(store, project.id, 'local');
+    expect(protection.connectionPolicy('conn-1')).toMatchObject({
+      protected: false,
+      rungs: { write: 'typed' },
+    });
+    expect(() => protection.connectionPolicy('nope')).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
   });
 });
 

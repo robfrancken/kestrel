@@ -193,26 +193,30 @@ export interface ResultStore {
   close(resultIds: string[]): void;
 }
 
+/** What the safety gate judges: the statements, where they came from, and the session they would run on. */
+export interface SafetyGateInput {
+  connectionId: string;
+  sessionKey: InternalSessionKey;
+  statements: StatementSummary[];
+  origin: SafetyOrigin;
+  /**
+   * The caller's own floor: `'confirm'` asks where the level and team floors would allow (WP 5.9: EXPLAIN ANALYZE on
+   * a protected connection). It never changes a rejection or a confirmation already asked for.
+   */
+  atLeast?: 'confirm';
+}
+
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
   /** Throws READ_ONLY_VIOLATION, CONFIRMATION_INVALID, or UNSUPPORTED for SQL that opens files by name. */
-  check(input: {
-    connectionId: string;
-    sessionKey: InternalSessionKey;
-    statements: StatementSummary[];
-    origin: SafetyOrigin;
-    confirmationToken?: string;
-  }): Promise<{ allowed: true } | ConfirmationRequired>;
+  check(
+    input: SafetyGateInput & { confirmationToken?: string },
+  ): Promise<{ allowed: true } | ConfirmationRequired>;
   /**
    * For previews: the confirmation (with token) when the level requires one, otherwise null. Throws
    * READ_ONLY_VIOLATION, or UNSUPPORTED for SQL that opens files by name.
    */
-  confirmationFor(input: {
-    connectionId: string;
-    sessionKey: InternalSessionKey;
-    statements: StatementSummary[];
-    origin: SafetyOrigin;
-  }): ConfirmationRequired | null;
+  confirmationFor(input: SafetyGateInput): ConfirmationRequired | null;
 }
 
 export interface JobManager {

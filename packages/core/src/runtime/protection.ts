@@ -72,6 +72,12 @@ export interface Protection {
   effective(context: PolicyContext): Promise<EffectiveSafetyPolicy>;
   /** The merged floor of every Project environment linked to a database connection (sync, from lastGoodFile). */
   floorForConnection(connectionId: string): ConnectionFloor | null;
+  /**
+   * A database connection's policy: its own environment tag under the personal `safety.ladder`, tightened by
+   * `floorForConnection` (the team named is the first linked environment with a floor). `protected` is what WP 5.9
+   * asks before EXPLAIN ANALYZE. Throws NOT_FOUND for an unknown connection.
+   */
+  connectionPolicy(connectionId: string): EffectiveSafetyPolicy;
   setRecorder(recorder: ApprovalRecorder): void;
 }
 
@@ -150,6 +156,22 @@ export function createProtection(deps: {
         (p.applet === request.applet && p.riskClass === request.riskClass && p.target === request.target),
     );
     throw fail(known ? 'mismatch' : 'missing');
+  };
+
+  const floorForConnection = (connectionId: string): ConnectionFloor | null => {
+    const found = store.projectLinks.forTarget('database', 'connection', connectionId).flatMap((link) => {
+      const floor = projects.floorFor(link.projectId, link.environmentKey);
+      return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
+    });
+    if (found.length === 0) return null;
+    return {
+      floor: mergeFloors(found.map((f) => f.rungs)),
+      from: found.map((f) => ({
+        projectName: f.projectName,
+        environmentKey: f.environmentKey,
+        rungs: f.rungs,
+      })),
+    };
   };
 
   const record = (decision: ApprovalDecision): void => {
@@ -285,20 +307,22 @@ export function createProtection(deps: {
       return (await resolve(context)).policy;
     },
 
-    floorForConnection(connectionId) {
-      const found = store.projectLinks.forTarget('database', 'connection', connectionId).flatMap((link) => {
-        const floor = projects.floorFor(link.projectId, link.environmentKey);
-        return floor ? [{ ...floor, environmentKey: link.environmentKey }] : [];
+    floorForConnection,
+
+    connectionPolicy(connectionId) {
+      const config = store.connections.get(connectionId);
+      if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
+      const floors = floorForConnection(connectionId);
+      const team = floors?.from[0];
+      return effectivePolicy({
+        tag: config.environment,
+        environment: null,
+        personal: store.settings.get()['safety.ladder'],
+        floor:
+          floors && team
+            ? { projectName: team.projectName, environmentKey: team.environmentKey, rungs: floors.floor }
+            : null,
       });
-      if (found.length === 0) return null;
-      return {
-        floor: mergeFloors(found.map((f) => f.rungs)),
-        from: found.map((f) => ({
-          projectName: f.projectName,
-          environmentKey: f.environmentKey,
-          rungs: f.rungs,
-        })),
-      };
     },
 
     setRecorder(next) {
