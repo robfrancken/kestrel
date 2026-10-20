@@ -4,8 +4,8 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectRecordData, StoredDeployRun } from '#core/store/types';
 import { STORES, useStore, type StoreFixture } from './fixtures';
 
-// Deploy applet design §3.9: this machine's deploy runs, in both stores. Runs go with their Project, keep their Server's
-// name once the Server is gone, page newest first, and prune to a limit that spares unfinished runs.
+// Deploy applet design §3.9: this machine's deploy runs, in both stores. Runs go with their Project, keep their
+// Server's name once the Server is gone, page newest first, and prune to a limit that spares unfinished runs.
 
 const data: ProjectRecordData = {
   name: 'shop',

@@ -32,8 +32,9 @@ import { projectFilePath } from '#core/projects/file';
 import { createSqliteStore } from '#core/store/sqlite';
 import { grantProjectFolder } from '../../runtime/fakes';
 
-// The deploy service's tests: a core with a SQLite store (so a restart can reopen it), the fake deploy server in place of SSH and WP 15.2's runner,
-// and a stand-in for main's "Run a program?" box that answers as the test says and records what it was shown.
+// The deploy service's tests: a core with a SQLite store (so a restart can reopen it), the fake deploy server in place
+// of SSH and WP 15.2's runner, and a stand-in for main's "Run a program?" box that answers as the test says and records
+// what it was shown.
 
 export type ProgramCall = MainMethods['main.confirmProgram']['params'];
 
