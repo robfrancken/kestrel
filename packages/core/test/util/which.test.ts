@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { which, type ToolFileSystem } from '#core/util/which';
+import { which, windowsSystemProgram, type ToolFileSystem } from '#core/util/which';
 
 const fsWith = (files: string[]): ToolFileSystem => ({
   isFile: (file) => files.includes(file),
@@ -59,5 +59,19 @@ describe('which', () => {
     expect(which('a\\tool', { pathEnv: '/a', platform: 'linux', fs: fsWith(['/a/a\\tool']) })).toBe(
       '/a/a\\tool',
     );
+  });
+});
+
+describe('windowsSystemProgram', () => {
+  it("names a program of Windows by its full path under %SystemRoot%'s System32", () => {
+    expect(windowsSystemProgram('cmd.exe', { SystemRoot: 'D:\\Win' })).toBe('D:\\Win\\System32\\cmd.exe');
+    expect(
+      windowsSystemProgram('WindowsPowerShell\\v1.0\\powershell.exe', { SYSTEMROOT: 'C:\\WINDOWS' }),
+    ).toBe('C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe');
+  });
+
+  it('falls back to C:\\Windows when %SystemRoot% is missing or not a drive path', () => {
+    for (const env of [{}, { SystemRoot: 'Windows' }, { SystemRoot: '\\\\server\\share' }])
+      expect(windowsSystemProgram('taskkill.exe', env)).toBe('C:\\Windows\\System32\\taskkill.exe');
   });
 });

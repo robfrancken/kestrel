@@ -24,12 +24,12 @@ function codeFolderTargets(data: unknown): string[] {
 
 /**
  * Every path a saved record holds, by the grant kind it needs: connections' SQLite `file` (database); their TLS files
- * and SSH hop keys, and servers' and their jump hosts' keys (key); Projects' folders, and the local folders every
- * window's code tabs target (project). Records come back from the store's JSON unvalidated, so anything there but a
- * non-empty string is left out.
+ * and SSH hop keys, and servers' and their jump hosts' keys (key); Projects' and sites' folders, and the local folders
+ * every window's code tabs target (project). Records come back from the store's JSON unvalidated, so anything there
+ * but a non-empty string is left out.
  */
 export function savedPaths(
-  store: Pick<AppStore, 'connections' | 'servers' | 'projects' | 'workspace'>,
+  store: Pick<AppStore, 'connections' | 'servers' | 'projects' | 'sites' | 'workspace'>,
 ): SavedPath[] {
   const found: SavedPath[] = [];
   const add = (kind: SavedPathKind, held: unknown): void => {
@@ -46,6 +46,8 @@ export function savedPaths(
     for (const hop of server.jumpHosts) add('key', hop.keyFile);
   }
   for (const project of store.projects.list()) add('project', project.rootPath);
+  // Local sites design §4.4: a site's folder was chosen for it (or is a Project's).
+  for (const site of store.sites.list()) add('project', site.rootPath);
   // A window saved before applets had parts of their own has no `applets`.
   for (const windowId of store.workspace.listWindows())
     for (const folder of codeFolderTargets(store.workspace.load(windowId)?.applets?.['code']?.data))
