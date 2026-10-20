@@ -173,4 +173,39 @@ describe('couldMatch: the text a grant has to share', () => {
     await expect(files.read('/./net/evil.example/s/query.sql')).rejects.toMatchObject(notChosen);
     expect(touched()).toBe(0);
   });
+
+  // #115's review: macOS's automounter also mounts a host's shares under /Network/Servers (auto_master's -fstab map).
+  it('on macOS, the host under /Network/Servers, as under /net', () => {
+    const local = [grant('/Users/me/people.csv')];
+    for (const input of [
+      '/Network/Servers/evil.example/s/people.csv',
+      '/network/servers/EVIL.example/s/people.csv',
+      '/tmp/../Network/Servers/evil.example/s/people.csv',
+    ]) {
+      expect(remoteLocation(input, 'darwin'), input).toBe('net:evil.example');
+      expect(couldMatch(input, local, 'darwin'), input).toBe(false);
+    }
+    // Only a grant on the same host matches, by either folder of the automounter.
+    const nas = '/Network/Servers/nas/s/people.csv';
+    expect(couldMatch('/Network/Servers/NAS/s/people.csv', [grant(nas)], 'darwin')).toBe(true);
+    expect(couldMatch(nas, [grant('/net/nas/s/people.csv')], 'darwin')).toBe(true);
+    expect(couldMatch('/Network/Servers/evil/s/people.csv', [grant(nas)], 'darwin')).toBe(false);
+    // The folder itself names no host, and Linux has no such folder.
+    expect(remoteLocation('/Network/Servers', 'darwin')).toBeNull();
+    expect(remoteLocation(nas, 'linux')).toBeNull();
+    expect(touched()).toBe(0);
+  });
+
+  it.runIf(process.platform === 'darwin')(
+    'on macOS, a /Network/Servers path no grant is on is refused before any disk access',
+    async () => {
+      for (const input of [
+        '/Network/Servers/evil.example/s/people.csv',
+        '/NETWORK/Servers/evil.example/s/people.csv',
+      ])
+        await expect(grants.require(input, 'read'), input).rejects.toMatchObject(notChosen);
+      await expect(files.read('/Network/Servers/evil.example/s/query.sql')).rejects.toMatchObject(notChosen);
+      expect(touched()).toBe(0);
+    },
+  );
 });

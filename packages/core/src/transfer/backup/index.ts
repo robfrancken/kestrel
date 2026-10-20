@@ -5,7 +5,7 @@ import path from 'node:path';
 import { suiteError, type BackupOptions } from '@suite/contracts';
 
 import { savedGrantsOf } from '#core/files';
-import { requireDatabaseFile } from '#core/runtime/connection-files';
+import { engineUsesFile, requireDatabaseFile } from '#core/runtime/connection-files';
 import type { CoreServices, OriginPort } from '#core/services';
 import { throwIfCancelled } from '../common';
 import { ioError, removeQuietly, requireFolder } from '../io';
@@ -39,8 +39,9 @@ export async function startBackup(
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
   // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
-  const source =
-    config.engine === 'sqlite' ? await requireDatabaseFile(config, savedGrantsOf(services)) : null;
+  const source = engineUsesFile(services.drivers, config.engine)
+    ? await requireDatabaseFile(config, savedGrantsOf(services))
+    : null;
   await requireFolder(path.dirname(filePath));
   const title = `Back up ${config.name} to ${path.basename(filePath)}`;
 

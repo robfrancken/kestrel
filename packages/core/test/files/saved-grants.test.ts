@@ -13,7 +13,7 @@ import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
 import type { ServerDraft, WorkspaceState } from '@suite/contracts';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 import { createSavedPathGrants, expandHome, type SavedPathGrants } from '#core/files/saved-grants';
 import { silentLogger } from '#core/server/logger';
@@ -391,20 +391,17 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
           ssh: { hops: [hop(work('id_a')), hop(work('id_b'))] },
         }),
       );
-      // The store fails on the second grant (a quit mid-seed leaves the same state).
+      // The store fails on one grant (a quit mid-seed leaves the same state). The paths resolve together, so it fails
+      // by path: the others are already under way and finish.
       const put = f.store.savedPathGrants.put.bind(f.store.savedPathGrants);
-      let puts = 0;
       const failing = vi.spyOn(f.store.savedPathGrants, 'put').mockImplementation((grant) => {
-        if (++puts === 2) throw new Error('disk I/O error');
+        if (grant.path === work('id_a')) throw new Error('disk I/O error');
         put(grant);
       });
       expect(saved.snapshotSeed()).toBe(true);
       await expect(saved.seed()).rejects.toThrow('disk I/O error');
       failing.mockRestore();
-      expect(f.store.savedPathGrants.pendingSeed()).toEqual([
-        { kind: 'key', path: work('id_a') },
-        { kind: 'key', path: work('id_b') },
-      ]);
+      expect(f.store.savedPathGrants.pendingSeed()).toEqual([{ kind: 'key', path: work('id_a') }]);
       // Meanwhile the records change: a hop's key is swapped and a connection is added.
       f.store.connections.save(
         connection('c1', {
@@ -416,7 +413,7 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       f.store.connections.save(connection('c2', { engine: 'sqlite', file: work('planted.db') }));
       const restarted = createSavedPathGrants({ store: f.store, paths, home });
       expect(restarted.snapshotSeed()).toBe(false);
-      expect(await restarted.seed()).toBe(2);
+      expect(await restarted.seed()).toBe(1);
       expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
       expect(await restarted.seed()).toBe(0);
       await expect(restarted.require('database', '~/db.sqlite')).resolves.toBe(path.join(home, 'db.sqlite'));
@@ -431,7 +428,7 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       writeFileSync(work('id_b'), 'B');
       f.store.connections.save(connection('c1', { ssh: { hops: [hop(work('id_a')), hop(work('id_b'))] } }));
       const warn = vi.fn();
-      // The clock fails once, for the first path, after it was resolved.
+      // The clock fails once, for the first path resolved: the paths resolve together, so either may be that one.
       let reads = 0;
       const flaky = createSavedPathGrants({
         store: f.store,
@@ -445,7 +442,9 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       });
       expect(flaky.snapshotSeed()).toBe(true);
       expect(await flaky.seed()).toBe(1);
-      expect(f.store.savedPathGrants.pendingSeed()).toEqual([{ kind: 'key', path: work('id_a') }]);
+      const left = f.store.savedPathGrants.pendingSeed();
+      expect(left).toHaveLength(1);
+      expect([work('id_a'), work('id_b')]).toContain(left[0]?.path);
       // Logged without the path, which may be anything.
       expect(warn).toHaveBeenCalledExactlyOnceWith('A saved path could not be granted', {
         kind: 'key',
@@ -455,6 +454,49 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
       for (const key of [work('id_a'), work('id_b')])
         await expect(flaky.require('key', key)).resolves.toBe(key);
+    });
+
+    // #115's review: the paths resolve a few at a time, so one on a hung mount holds up only its own turn.
+    it('a path whose resolve never settles does not stop the others being granted', async () => {
+      mkdirSync(work('hung'));
+      writeFileSync(work('hung', 'id_hung'), 'PRIVATE KEY');
+      const keys = ['id_1', 'id_2', 'id_3', 'id_4', 'id_5'].map((name) => work(name));
+      for (const key of keys) writeFileSync(key, 'PRIVATE KEY');
+      // First on the list: one at a time, it would hold up all the others.
+      f.store.connections.save(
+        connection('c1', { ssh: { hops: [hop(work('hung', 'id_hung')), ...keys.map((key) => hop(key))] } }),
+      );
+      // Its folder doesn't answer, as on a hung mount, until the test lets it.
+      const lstat = vi.mocked(fsPromises.lstat) as unknown as Mock<
+        (file: unknown, ...rest: unknown[]) => Promise<unknown>
+      >;
+      const guarded = lstat.getMockImplementation()!;
+      let answer = (): void => {};
+      const answered = new Promise<void>((resolve) => {
+        answer = resolve;
+      });
+      lstat.mockImplementation(async (file, ...rest) => {
+        if (path.resolve(String(file)).startsWith(work('hung'))) await answered;
+        return guarded(file, ...rest);
+      });
+      try {
+        expect(saved.snapshotSeed()).toBe(true);
+        const seeding = saved.seed();
+        await vi.waitFor(
+          () =>
+            expect(f.store.savedPathGrants.pendingSeed()).toEqual([
+              { kind: 'key', path: work('hung', 'id_hung') },
+            ]),
+          { timeout: 4000 },
+        );
+        for (const key of keys) await expect(saved.require('key', key)).resolves.toBe(key);
+        answer();
+        expect(await seeding).toBe(6);
+        expect(f.store.savedPathGrants.pendingSeed()).toEqual([]);
+      } finally {
+        answer();
+        lstat.mockImplementation(guarded);
+      }
     });
 
     it('a saved path that is not text skips only itself, and the sweep still runs', async () => {
@@ -557,6 +599,30 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
         'key /real/id_work',
         'project /code/tab',
       ]);
+    });
+
+    // #115's review: require's text check folds case where the file system does, so the sweep compares that way too.
+    // A record holding ~/DB/app.sqlite keeps the grant chosen as …/db/app.sqlite there.
+    it.for([
+      ['darwin', true],
+      ['win32', true],
+      ['linux', false],
+    ] as const)('on %s, sweep folds case as require does', ([platform, folds]) => {
+      put('database', path.join(home, 'db', 'app.sqlite'), 2 * HOUR);
+      put('key', '/real/id_work', 2 * HOUR, '/Keys/ID_work');
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/DB/app.sqlite' }));
+      f.store.servers.insert(server('/keys/id_WORK'));
+      const swept = createSavedPathGrants({
+        store: f.store,
+        paths,
+        home,
+        platform,
+        now: () => new Date(clock.now),
+      });
+      clearTouched();
+      expect(swept.sweep()).toBe(folds ? 0 : 2);
+      expect(touchedPaths(fsPromises)).toEqual([]);
+      expect(f.store.savedPathGrants.all()).toHaveLength(folds ? 2 : 0);
     });
   });
 });

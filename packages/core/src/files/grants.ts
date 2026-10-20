@@ -5,13 +5,14 @@ import type { AppStore, SqlFileGrant } from '../store/types';
 import { invalidFile } from './errors';
 import { identityOf } from './identity';
 import {
-  foldsCase,
+  foldCase,
   pathOf,
   realPathOf,
   remoteLocation,
   requireAbsolute,
   resolveFile,
   type RemoteAllowed,
+  type ResolvedFile,
 } from './paths';
 
 // ROB-89: the core reads, writes and stats only the SQL files the user chose. Grants come from the main process, over
@@ -22,7 +23,8 @@ import {
 // GRANT_DAYS from when the file was last chosen, read or written, survives restarts (the store), and sqlFiles.forget
 // (Clear recent files) ends every one no window's file tab holds. Before any of that touches the disk, the text of
 // the path must fit a grant (couldMatch; review of #102), and a link on its way may lead into a remote location only
-// where a grant is (remoteAllowed; re-check of #106 (ROB-121)).
+// where such a grant is (remoteAllowed; re-check of #106 (ROB-121)). resolveGranted makes those checks for every kind
+// of grant: these, the transfer and import/export methods' (path-grants.ts) and saved paths' (saved-grants.ts).
 
 export const GRANT_DAYS = 90;
 const isSqlPath = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
@@ -35,12 +37,17 @@ const CHOSEN_NOW_MAX = 1000;
 export interface SqlFileGrants {
   /** Main's: the user chose these files. Paths that aren't absolute, can't be resolved or aren't .sql are skipped. */
   grant(paths: readonly string[]): Promise<void>;
-  /** Whether a live grant could match `input`, from its text alone (couldMatch): nothing on the disk is touched. */
-  couldMatch(input: string): boolean;
-  /** The remote locations a link on `input`'s way may lead into: those of the live grants (remoteAllowed). */
+  /**
+   * The file `input` names, checked (resolveGranted): `notChosen` from its text alone when no live grant could match
+   * it, nothing touched; `appData` inside the app's own folders, also for a file the user chose; then `notChosen` for
+   * a file the user didn't choose. Refreshes the grant it matched.
+   */
+  resolve(input: string, paths: CorePaths): Promise<ResolvedFile>;
+  /**
+   * The remote locations a link on `input`'s way may lead into: those of the live grants that could match it
+   * (remoteAllowed).
+   */
   remoteAllowedFor(input: string): RemoteAllowed;
-  /** INVALID_INPUT `notChosen` unless the file at `real` was chosen and in use within GRANT_DAYS; refreshes it. */
-  require(real: string, name: string): Promise<void>;
   /** sqlFiles.forget: ends every grant except those of the files in `keep` and in any window's saved tabs. */
   forget(keep: readonly string[]): Promise<void>;
 }
@@ -80,28 +87,35 @@ const textsOf = (grant: GrantText): string[] =>
   grant.chosen === undefined ? [grant.path] : [grant.path, grant.chosen];
 
 /**
- * Whether one of `grants` could match `input`, judged from the text alone (review of #102), as `path.resolve` leaves
- * it, since that is what the disk access uses: one has its file name (folded where the platform folds case), and for a
- * remote path (remoteLocation) also its location. The checks after this resolve the path on the disk, so a path no
- * grant could match never makes the core reach an SMB share (on Windows that sends the user's NTLM hash) or mount an
- * automounted folder.
+ * The grants among `grants` that could match `input`, judged from the text alone (review of #102), as `path.resolve`
+ * leaves it, since that is what the disk access uses: those with its file name (folded where the platform folds case),
+ * and for a remote path (remoteLocation) also its location. The checks after this resolve the path on the disk, so a
+ * path no grant could match never makes the core reach an SMB share (on Windows that sends the user's NTLM hash) or
+ * mount an automounted folder.
  */
-export function couldMatch(
+export function fittingGrants<T extends GrantText>(
   input: string,
-  grants: readonly GrantText[],
+  grants: readonly T[],
   platform: NodeJS.Platform = process.platform,
-): boolean {
+): T[] {
   const paths = pathOf(platform);
-  const fold = (text: string): string => (foldsCase(platform) ? text.toLowerCase() : text);
-  const name = fold(paths.basename(paths.resolve(input)));
+  const name = foldCase(paths.basename(paths.resolve(input)), platform);
   const remote = remoteLocation(input, platform);
-  return grants.some((grant) =>
+  return grants.filter((grant) =>
     textsOf(grant).some(
       (text) =>
-        fold(paths.basename(text)) === name && (remote === null || remoteLocation(text, platform) === remote),
+        foldCase(paths.basename(text), platform) === name &&
+        (remote === null || remoteLocation(text, platform) === remote),
     ),
   );
 }
+
+/** Whether one of `grants` could match `input`, judged from the text alone (fittingGrants). */
+export const couldMatch = (
+  input: string,
+  grants: readonly GrantText[],
+  platform: NodeJS.Platform = process.platform,
+): boolean => fittingGrants(input, grants, platform).length > 0;
 
 /**
  * Re-check of #106 (ROB-121): the remote locations (remoteLocation) a link on the way to one of `grants` may lead into,
@@ -139,19 +153,40 @@ export async function matchChosen<T extends ChosenPath>(
 }
 
 /**
- * resolveFile, then the grant: a path no grant could match is refused from its text (`notChosen`, nothing touched),
- * then the app's own folders (also for a file the user chose), then a file the user didn't choose (`notChosen`).
+ * The checks every kind of grant makes of a path, in this order, so a path no grant could match touches nothing on
+ * the disk: INVALID_INPUT unless `input` is absolute; `notChosen` unless one of the `live` grants could match its text
+ * (fittingGrants; review of #102); resolveFile, where a link on the way may lead into a remote location only where one
+ * of those grants is (remoteAllowed; re-check of #106 (ROB-121)), and `appData` inside the app's own folders, also for
+ * a path the user chose; then `notChosen` unless one of the grants `named` gives for the real path's name has it
+ * (matchChosen). Each caller gives only its own grants and its own `notChosen`, which names the file and says where
+ * to choose it again; `platform` is whose text rules apply (the host's; tests give another).
  */
-export async function resolveChosenFile(
+export async function resolveGranted<T extends ChosenPath>(
+  input: string,
+  check: {
+    paths: CorePaths;
+    /** The caller's live grants, as text. */
+    live: readonly GrantText[];
+    /** The caller's live grants for files named `name`. */
+    named(name: string): readonly T[];
+    notChosen(name: string): Error;
+    platform?: NodeJS.Platform;
+  },
+): Promise<ResolvedFile & { grant: T }> {
+  requireAbsolute(input);
+  const fitting = fittingGrants(input, check.live, check.platform);
+  if (fitting.length === 0) throw check.notChosen(path.basename(input));
+  const resolved = await resolveFile(input, check.paths, remoteAllowed(fitting, check.platform));
+  const grant = await matchChosen(resolved.real, check.named(path.basename(resolved.real)));
+  if (grant === null) throw check.notChosen(path.basename(resolved.path));
+  return { ...resolved, grant };
+}
+
+/** The SQL file `input` names, checked against the user's choices (SqlFileGrants.resolve). */
+export const resolveChosenFile = (
   input: string,
   deps: { paths: CorePaths; grants: SqlFileGrants },
-): Promise<{ path: string; real: string; id: string | null }> {
-  requireAbsolute(input);
-  if (!deps.grants.couldMatch(input)) throw sqlNotChosen(path.basename(input));
-  const resolved = await resolveFile(input, deps.paths, deps.grants.remoteAllowedFor(input));
-  await deps.grants.require(resolved.real, path.basename(resolved.path));
-  return resolved;
-}
+): Promise<ResolvedFile> => deps.grants.resolve(input, deps.paths);
 
 /**
  * The files the saved windows' tabs are backed by (a query tab's payload `file.path`, database 1.x §6.2): every
@@ -179,30 +214,28 @@ export function createSqlFileGrants(deps: {
   // The paths main chose this session's grants by, which the store doesn't keep: a .sql link chosen by its own name
   // fits the text check by that name. After a restart only the stored real names do.
   let chosenNow: GrantText[] = [];
-  /** The live grants a check of `input` goes by: the stored ones with its name, and this session's choices. */
-  const live = (input: string): GrantText[] => {
+  /** The stored grants for files named `name` that are still live (GRANT_DAYS). */
+  const stored = (name: string): SqlFileGrant[] => {
     const since = cutoff();
-    const stored = grants
-      .named(path.basename(path.resolve(input)))
-      .filter((grant) => grant.openedAt >= since);
-    return [...stored, ...chosenNow];
+    return grants.named(name).filter((grant) => grant.openedAt >= since);
   };
+  /** The live grants a check of `input` goes by: the stored ones with its name, and this session's choices. */
+  const live = (input: string): GrantText[] => [...stored(path.basename(path.resolve(input))), ...chosenNow];
   const fits = (input: string): boolean => couldMatch(input, live(input));
-  const remoteFor = (input: string): RemoteAllowed => remoteAllowed(live(input));
-
+  const remoteFor = (input: string): RemoteAllowed => remoteAllowed(fittingGrants(input, live(input)));
   /**
-   * The live grant for the file at `real`: same name, and the same folder by real path or by identity. Never for a
-   * real path that isn't .sql, whatever the store holds (an OS-opened .sql link to another file, granted as its target
-   * before grants needed .sql).
+   * The live grants that may be for a file named `name`. None for a name that isn't .sql, whatever the store holds (an
+   * OS-opened .sql link to another file, granted as its target before grants needed .sql).
    */
-  async function find(real: string): Promise<SqlFileGrant | null> {
-    if (!isSqlPath(real)) return null;
-    const since = cutoff();
-    return matchChosen(
-      real,
-      grants.named(path.basename(real)).filter((grant) => grant.openedAt >= since),
-    );
-  }
+  const named = (name: string): SqlFileGrant[] => (isSqlPath(name) ? stored(name) : []);
+  /** The live grant for the file at `real`: same name, and the same folder by real path or by identity. */
+  const find = (real: string): Promise<SqlFileGrant | null> => matchChosen(real, named(path.basename(real)));
+  /** Starts a grant's GRANT_DAYS again, writing it back at most once a day (REFRESH_MS). */
+  const refresh = (grant: SqlFileGrant): void => {
+    const at = now();
+    if (at.getTime() - Date.parse(grant.openedAt) >= REFRESH_MS)
+      grants.put({ ...grant, openedAt: at.toISOString() });
+  };
 
   grants.prune(cutoff());
   return {
@@ -217,15 +250,17 @@ export function createSqlFileGrants(deps: {
       chosenNow = chosenNow.slice(-CHOSEN_NOW_MAX);
       grants.prune(cutoff());
     },
-    couldMatch: fits,
-    remoteAllowedFor: remoteFor,
-    async require(real, name) {
-      const grant = await find(real);
-      if (grant === null) throw sqlNotChosen(name);
-      const at = now();
-      if (at.getTime() - Date.parse(grant.openedAt) >= REFRESH_MS)
-        grants.put({ ...grant, openedAt: at.toISOString() });
+    async resolve(input, paths) {
+      const { grant, ...resolved } = await resolveGranted(input, {
+        paths,
+        live: live(input),
+        named,
+        notChosen: sqlNotChosen,
+      });
+      refresh(grant);
+      return resolved;
     },
+    remoteAllowedFor: remoteFor,
     async forget(keep) {
       const kept: string[] = [];
       for (const input of new Set([...keep, ...savedFileTabs(deps.store.workspace)])) {

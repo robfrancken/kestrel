@@ -293,6 +293,9 @@ test(
   'run a SQL file: it streams, shows progress, and can stop on the first error',
   { tag: ['@XFER-3'] },
   async ({ page, app, core, pick }) => {
+    // The file runs twice, 5,000 commits and console entries each. In the dev run of 2026-10-20, a busy machine took
+    // 44 s over the first run, and the window answered no call for a minute after it (ROB-135).
+    test.slow();
     const connection = await openSqlite(page, core, pick);
     const { shell, transfer } = pagesFor(page);
     const file = path.join(userFolder(), 'script.sql');

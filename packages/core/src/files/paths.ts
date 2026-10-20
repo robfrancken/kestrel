@@ -17,10 +17,12 @@ export const pathOf = (platform: NodeJS.Platform) => (platform === 'win32' ? pat
 /** macOS and Windows file systems ignore case by default, so the folder check does too. */
 export const foldsCase = (platform: NodeJS.Platform): boolean =>
   platform === 'darwin' || platform === 'win32';
-const fold = (value: string): string => (foldsCase(process.platform) ? value.toLowerCase() : value);
+/** `text` as `platform`'s file system compares it: lower case where it folds case (foldsCase). */
+export const foldCase = (text: string, platform: NodeJS.Platform = process.platform): string =>
+  foldsCase(platform) ? text.toLowerCase() : text;
 
 const within = (folder: string, candidate: string): boolean => {
-  const [root, target] = [fold(folder), fold(candidate)];
+  const [root, target] = [foldCase(folder), foldCase(candidate)];
   return target === root || target.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 };
 
@@ -35,8 +37,9 @@ const foldAscii = (text: string): string => text.replace(/[A-Z]/g, (letter) => l
  * disk access uses (review of #106: `\\?\C:\..\UNC\host` and `/tmp/../net/host` resolve into remote paths). On
  * Windows `unc:<host>` for a UNC path in any spelling, and `device:<folder>` for any other `\\?\` or `\\.\` path
  * but a drive's (GLOBALROOT, Global, a volume, a device: MUP can route those to a share too), which only a grant in
- * that very folder shares. Elsewhere `net:<host>` under the automounter's /net, case-folded where the file system
- * folds case. Null for a local path.
+ * that very folder shares. Elsewhere `net:<host>` under the automounter's /net, and on macOS also under
+ * /Network/Servers (its -fstab map, which mounts the host's shares there), case-folded where the file system folds
+ * case. Null for a local path.
  */
 export function remoteLocation(file: string, platform: NodeJS.Platform = process.platform): string | null {
   const resolved = pathOf(platform).resolve(file);
@@ -47,7 +50,9 @@ export function remoteLocation(file: string, platform: NodeJS.Platform = process
     const device = /^\\\\[?.]\\/.test(resolved) && !/^\\\\[?.]\\[a-z]:(\\|$)/i.test(resolved);
     return device ? `device:${foldAscii(path.win32.dirname(resolved))}` : null;
   }
-  const host = (foldsCase(platform) ? /^\/net\/([^/]+)/i : /^\/net\/([^/]+)/).exec(resolved)?.[1];
+  const host = (platform === 'darwin' ? /^\/(?:net|network\/servers)\/([^/]+)/i : /^\/net\/([^/]+)/).exec(
+    resolved,
+  )?.[1];
   return host === undefined ? null : `net:${foldAscii(host)}`;
 }
 
@@ -201,10 +206,10 @@ async function inTempSibling(chain: readonly Link[], tempDir: string): Promise<b
     [path.dirname(path.resolve(tempDir)), ...TEMP_PARENTS].map((folder) => folderOf(folder)),
   );
   return chain.slice(0, -1).some((link, index) => {
-    if (!fold(path.basename(link.path)).startsWith(fold(prefix))) return false;
+    if (!foldCase(path.basename(link.path)).startsWith(foldCase(prefix))) return false;
     const parent = chain[index + 1]!;
     return parents.some(
-      (temp) => fold(temp.path) === fold(parent.path) || (temp.id !== null && temp.id === parent.id),
+      (temp) => foldCase(temp.path) === foldCase(parent.path) || (temp.id !== null && temp.id === parent.id),
     );
   });
 }
@@ -229,6 +234,13 @@ async function ownIdentityOf(real: string, name: string): Promise<string | null>
   return identityFrom(info);
 }
 
+/** A path resolveFile checked: as given (path.resolve'd), its real path, and the file's own identity then. */
+export interface ResolvedFile {
+  path: string;
+  real: string;
+  id: string | null;
+}
+
 /**
  * The input as an absolute path (path.resolve: a symlink's own path, not its target) and its real path, for the
  * checks and the write, and the file's own identity now (null: nothing there), so a read can tell the file it opens is
@@ -239,7 +251,7 @@ export async function resolveFile(
   input: string,
   paths: CorePaths,
   remoteAllowed?: RemoteAllowed,
-): Promise<{ path: string; real: string; id: string | null }> {
+): Promise<ResolvedFile> {
   requireAbsolute(input);
   const resolved = path.resolve(input);
   const name = path.basename(resolved);
