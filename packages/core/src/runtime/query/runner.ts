@@ -20,12 +20,13 @@ import { tokenize } from '@suite/sql-tools';
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
-import { notOpenError, type ConnectionRuntime } from '../connection-runtime';
+import type { ConnectionRuntime } from '../connection-runtime';
 import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import type { SchemaService } from '../schema/service';
 import { keyColumns } from '../table/key';
+import { CANCEL_FALLBACK_MS, cancelOnServer } from './cancel';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
 import { markFirstRows, markResultOpened } from './test-timings';
@@ -72,10 +73,6 @@ export interface QueryRunnerDeps {
 
 /** Rows per driver batch. */
 const BATCH_SIZE = 1000;
-/** How long a cancel waits for the driver's own cancel before the core stops waiting for the statement. */
-const CANCEL_FALLBACK_MS = 500;
-/** How long a cancel waits for the server at all; past it the session is closed instead. */
-const CANCEL_GIVE_UP_MS = 2000;
 
 interface Run {
   runId: string;
@@ -478,7 +475,11 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
       let stopped = false;
       try {
-        stopped = await cancelOnServer(run, session, seq);
+        stopped = await cancelOnServer(
+          connections.ready(run.connectionId),
+          session,
+          () => run.current === session && run.seq === seq,
+        );
       } catch (caught) {
         logger.warn('Cancelling a statement on the server failed', { code: toSuiteError(caught).code });
       } finally {
@@ -497,40 +498,4 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       }
     },
   };
-
-  /**
-   * descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. True
-   * when the server answered in time. The auxiliary connection is only used while the same statement still runs, so
-   * a late cancel can't stop the next one.
-   */
-  async function cancelOnServer(run: Run, session: RuntimeSession, seq: number): Promise<boolean> {
-    const runtime = connections.ready(run.connectionId);
-    const giveUp = new AbortController();
-    const stillRunning = (): boolean => !giveUp.signal.aborted && run.current === session && run.seq === seq;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<false>((resolve) => {
-      timer = setTimeout(() => {
-        giveUp.abort();
-        resolve(false);
-      }, CANCEL_GIVE_UP_MS);
-    });
-    const cancelled = runtime.descriptor
-      .cancel(session.driver, async () => {
-        const connector = runtime.connector;
-        if (!connector) throw notOpenError(run.connectionId);
-        const aux = await runtime.descriptor.connect(await connector.params(session.database), giveUp.signal);
-        if (!stillRunning()) {
-          await aux.close().catch(() => undefined);
-          throw suiteError('CANCELLED', 'The statement already ended');
-        }
-        return aux;
-      })
-      .then(() => true as const);
-    try {
-      return await Promise.race([cancelled, timedOut]);
-    } finally {
-      clearTimeout(timer);
-      cancelled.catch(() => undefined);
-    }
-  }
 }
