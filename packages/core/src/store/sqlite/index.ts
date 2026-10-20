@@ -16,6 +16,9 @@ import { createNotificationsRepo } from './notifications';
 import { createProgramApprovalsRepo } from './program-approvals';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
+import { createReviewResultsRepo } from './review-results';
+import { createReviewSessionsRepo } from './review-sessions';
+import { createReviewSubmissionsRepo } from './review-submissions';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
 import { createServerSecretsRepo } from './server-secrets';
@@ -68,6 +71,9 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     programApprovals: createProgramApprovalsRepo(ctx),
     savedPathGrants: createSavedPathGrantsRepo(ctx),
     sqlFileGrants: createSqlFileGrantsRepo(ctx),
+    reviewSessions: createReviewSessionsRepo(ctx),
+    reviewResults: createReviewResultsRepo(ctx),
+    reviewSubmissions: createReviewSubmissionsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;

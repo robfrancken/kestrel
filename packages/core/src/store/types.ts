@@ -14,14 +14,24 @@ import type {
   ProjectFacts,
   ProjectFile,
   ProjectLinkRef,
+  RepoRef,
+  ReviewChecklistStep,
+  ReviewEnvironment,
+  ReviewSessionState,
+  ReviewSubmission,
+  ReviewTarget,
   SavedQuery,
   SavedQueryFolder,
   SecretKey,
   Server,
   ServerDraft,
   ServerSecretKey,
+  SessionChecklist,
   SettingKey,
   Settings,
+  StepResult,
+  SubmitPreview,
+  SubmitRecord,
   SuiteNotification,
   TimelineEvent,
   TimelineFilter,
@@ -97,6 +107,60 @@ export interface CodeRunRow {
   summary: CodeRunSummary;
   code: string;
   snapshot: Buffer;
+}
+
+/** A step a review session snapshotted: its checklist's, or one the tester added (`extra`, after the checklist's). */
+export interface ReviewStepRow extends ReviewChecklistStep {
+  addedByTester: boolean;
+  extra: boolean;
+}
+
+/**
+ * Review design §3.3: a test session as the store keeps it. Its results and submissions are rows of their own, so a
+ * result is written without rewriting the session.
+ */
+export interface ReviewSessionRow {
+  id: string;
+  repository: RepoRef;
+  number: number;
+  title: string;
+  author: string;
+  mine: boolean;
+  baseRef: string;
+  testedSha: string;
+  headSha: string;
+  checklist: SessionChecklist;
+  steps: ReviewStepRow[];
+  target: ReviewTarget;
+  environment: ReviewEnvironment;
+  projectId: string | null;
+  environmentKey: string | null;
+  state: ReviewSessionState;
+  /** When its pull request was first seen closed (it is pruned 90 days later); null while it is open. */
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewResultRow {
+  stepId: string;
+  result: StepResult | null;
+  note: string;
+  updatedAt: string;
+}
+
+/** Exactly what a sign-off posts, kept with it so Retry the rest posts the same text after a restart. */
+export interface ReviewPostedText {
+  review: SubmitPreview['review'];
+  record: SubmitRecord;
+  comment: { body: string };
+}
+
+export interface ReviewSubmissionRow {
+  submission: ReviewSubmission;
+  posted: ReviewPostedText;
+  /** The tester's summary as they typed it. */
+  summary: string;
 }
 
 /**
@@ -310,6 +374,60 @@ export interface AppStore {
     prune(before: string): number;
     /** Removes every grant whose path is not in `keep`. */
     retain(keep: readonly string[]): void;
+  };
+  /**
+   * Review design §3.3: test sessions. A pull request has at most one session that isn't superseded; removing a
+   * Project keeps its sessions (projectId and environmentKey become null).
+   */
+  reviewSessions: {
+    /**
+     * Stores a new session; with `supersedes`, marks that session superseded in the same transaction. Refuses
+     * (INTERNAL) a second current session of a pull request. The Project, when given, must exist.
+     */
+    insert(row: ReviewSessionRow, supersedes?: string): void;
+    get(id: string): ReviewSessionRow | null;
+    /** The pull request's session that isn't superseded. */
+    current(repository: RepoRef, number: number): ReviewSessionRow | null;
+    /** Newest updatedAt first, at most `limit`. */
+    list(filter: { repository?: RepoRef; state?: ReviewSessionState }, limit: number): ReviewSessionRow[];
+    /** Throws NOT_FOUND for an unknown id. A session never becomes current again once superseded. */
+    update(
+      id: string,
+      patch: Partial<
+        Pick<
+          ReviewSessionRow,
+          'title' | 'headSha' | 'steps' | 'target' | 'environment' | 'state' | 'closedAt'
+        >
+      > & { updatedAt: string },
+    ): void;
+    /** Removes the session with its results and submissions; an unknown id is a no-op. */
+    remove(id: string): void;
+    /** Removes the sessions whose pull request closed before `before` (ISO); returns how many. */
+    pruneClosed(before: string): number;
+  };
+  /** A result and a note per step of a session; they go with their session. */
+  reviewResults: {
+    list(sessionId: string): ReviewResultRow[];
+    /** Sets one step's result, and its note when given (else the note stays). The session must exist. */
+    set(
+      sessionId: string,
+      stepId: string,
+      result: StepResult | null,
+      note: string | undefined,
+      at: string,
+    ): void;
+    /** Drops the results of steps not in `stepIds`. */
+    retain(sessionId: string, stepIds: readonly string[]): void;
+  };
+  /** Each sign-off of a session, with what it posts; they go with their session. */
+  reviewSubmissions: {
+    /** Oldest first. */
+    list(sessionId: string): ReviewSubmissionRow[];
+    get(id: string): ReviewSubmissionRow | null;
+    /** The session must exist. */
+    insert(row: ReviewSubmissionRow): void;
+    /** Records what has been posted so far; throws NOT_FOUND for an unknown id. */
+    update(submission: ReviewSubmission): void;
   };
   close(): void;
 }

@@ -8,7 +8,8 @@ import { afterAll, expect } from 'vitest';
 
 import { chosenFolder, contract, nextEvent } from './_harness';
 
-// review.* (review design §3.3–§3.6). Owner: WP 14.3, which runs the core against the fake GitHub (test/fake-github).
+// review.* (review design §3.3–§3.6). Owner: WP 14.3, which runs the core against the fake GitHub (test/fake-github);
+// the cases that sign in stay mock-only until WP 14.2's accounts service and fake GitHub are merged.
 // Both serve acme/shop with the same pull requests: #128 asks for the user's review, #134 is the user's own and its
 // base (release/1.x) has an invalid checklist; main's project file has the Smoke test and Design review checklists.
 
@@ -49,24 +50,20 @@ async function passedSession(
 const SLOW = { mockOnly: '14.3', timeout: 15_000 };
 
 contract('review', ({ test }) => {
-  test(
-    'needs an account for the repository host, and says which host',
-    async ({ core }) => {
-      await expect(core.review.pulls.list({ repository: shop, filter: 'all' })).rejects.toMatchObject({
-        code: 'ACCOUNT_REQUIRED',
-        data: { host: 'github.com' },
-      });
-      expect(
-        await core.review.repositories.resolve({ text: 'https://github.com/acme/shop/pull/128' }),
-      ).toEqual({
+  test('needs an account for the repository host, and says which host', async ({ core }) => {
+    await expect(core.review.pulls.list({ repository: shop, filter: 'all' })).rejects.toMatchObject({
+      code: 'ACCOUNT_REQUIRED',
+      data: { host: 'github.com' },
+    });
+    expect(await core.review.repositories.resolve({ text: 'https://github.com/acme/shop/pull/128' })).toEqual(
+      {
         repository: shop,
         accountId: null,
         defaultBranch: null,
         canPush: null,
-      });
-    },
-    { mockOnly: '14.3' },
-  );
+      },
+    );
+  });
 
   test(
     'resolves a repository and lists its open pull requests by filter',
