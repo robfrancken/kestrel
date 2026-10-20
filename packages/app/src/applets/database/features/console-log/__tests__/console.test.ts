@@ -1,6 +1,7 @@
 import type { ConsoleEntry } from '@suite/contracts';
 import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { watch } from 'vue';
 
 import {
   byTestId,
@@ -33,32 +34,96 @@ const entry = (n: number, extra: Partial<ConsoleEntry> = {}): ConsoleEntry => ({
 });
 
 describe('console store', () => {
-  it('keeps arrival order, batching additions', async () => {
-    setActivePinia(createPinia());
-    const store = useConsoleLogStore();
-    store.add(entry(1));
-    store.add(entry(2));
-    await Promise.resolve();
-    expect(store.entries.map((e) => e.id)).toEqual(['e1', 'e2']);
+  /** Frames drawn on demand: happy-dom's requestAnimationFrame is a setImmediate, a "frame" after every task. */
+  function frames(): { draw(): void; requested(): number } {
+    const callbacks = new Map<number, FrameRequestCallback>();
+    let next = 0;
+    let requested = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      requested++;
+      callbacks.set(++next, callback);
+      return next;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => void callbacks.delete(id));
+    return {
+      draw() {
+        const due = [...callbacks.values()];
+        callbacks.clear();
+        for (const callback of due) callback(performance.now());
+      },
+      requested: () => requested,
+    };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
-  it(`keeps at most ${MAX_ENTRIES} entries, dropping the oldest`, async () => {
+  const ids = (from: number, to: number): string[] =>
+    Array.from({ length: to - from }, (_, i) => `e${from + i}`);
+
+  // ROB-137: a SQL file's statements arrive one port message (one task) each; applying them one by one redrew the
+  // panel 5,000 times.
+  it('applies everything that arrived since the last frame at once, in arrival order', async () => {
     setActivePinia(createPinia());
     const store = useConsoleLogStore();
+    const frame = frames();
+    let updates = 0;
+    watch(
+      () => store.entries,
+      () => updates++,
+      { flush: 'sync' },
+    );
+    for (let n = 0; n < 5000; n++) {
+      store.add(entry(n));
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(store.entries).toHaveLength(0);
+    expect(frame.requested()).toBe(1);
+    frame.draw();
+    expect(updates).toBe(1);
+    expect(store.entries.map((e) => e.id)).toEqual(ids(0, 5000));
+    store.add(entry(5000));
+    frame.draw();
+    expect(updates).toBe(2);
+    expect(store.entries.at(-1)?.id).toBe('e5000');
+  });
+
+  it(`keeps at most ${MAX_ENTRIES} entries, dropping the oldest`, () => {
+    setActivePinia(createPinia());
+    const store = useConsoleLogStore();
+    const frame = frames();
     for (let n = 0; n < MAX_ENTRIES + 5; n++) store.add(entry(n));
-    await Promise.resolve();
+    frame.draw();
     expect(store.entries).toHaveLength(MAX_ENTRIES);
     expect(store.entries[0]?.id).toBe('e5');
     expect(store.entries.at(-1)?.id).toBe(`e${MAX_ENTRIES + 4}`);
+    store.add(entry(MAX_ENTRIES + 5));
+    frame.draw();
+    expect(store.entries).toHaveLength(MAX_ENTRIES);
+    expect(store.entries[0]?.id).toBe('e6');
   });
 
-  it('clears one connection', async () => {
+  it('keeps the newest entries while no frame is drawn (a hidden window)', () => {
     setActivePinia(createPinia());
     const store = useConsoleLogStore();
+    const frame = frames();
+    for (let n = 0; n < 3 * MAX_ENTRIES + 7; n++) store.add(entry(n));
+    frame.draw();
+    expect(store.entries.map((e) => e.id)).toEqual(ids(2 * MAX_ENTRIES + 7, 3 * MAX_ENTRIES + 7));
+  });
+
+  it('clears one connection, including entries not applied yet', () => {
+    setActivePinia(createPinia());
+    const store = useConsoleLogStore();
+    const frame = frames();
     store.add(entry(1));
+    frame.draw();
     store.add(entry(2, { connectionId: 'c2' }));
+    store.add(entry(3));
     store.clear('c1');
-    await Promise.resolve();
+    expect(store.entries.map((e) => e.id)).toEqual(['e2']);
+    frame.draw();
     expect(store.entries.map((e) => e.id)).toEqual(['e2']);
   });
 });
