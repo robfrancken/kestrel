@@ -1,11 +1,15 @@
 // Renders the package-manager manifests for a release (WP 3.4 item 5.3): the Homebrew cask, the winget manifests
-// (schema 1.6) and the Scoop manifest, from the templates next to this file. Names come from brand.json; every URL
-// and hash comes from the inputs. The release workflow runs it after a release is published:
+// (schema 1.6) and the Scoop manifest, from the templates next to this file, and the AUR package (WP 5.21). Names
+// come from brand.json; every URL and hash comes from the inputs. The release workflow runs it after a release is
+// published:
 //
 //   node packaging/render.mjs --version 1.2.0 --sums SHA256SUMS.txt --out manifests [--owner o --repo r]
+//     [--aur-package name]
 //
 // The owner and repo default to SUITE_RELEASE_OWNER / SUITE_RELEASE_REPO, then the root package.json `repository`
-// field, then the brand website, as in apps/desktop/electron-builder.config.mjs.
+// field, then the brand website, as in apps/desktop/electron-builder.config.mjs. The AUR package name defaults to
+// SUITE_AUR_PACKAGE, then `<executable>-bin`.
+import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -26,6 +30,15 @@ export function parseChecksums(text) {
   return checksums;
 }
 
+/**
+ * `value`, when it matches `pattern`. For what goes into the PKGBUILD, which makepkg runs as bash on users' machines:
+ * nothing may leave its quotes.
+ */
+function pkgbuildValue(value, pattern, what) {
+  if (!pattern.test(value)) throw new Error(`${what} can't go into the PKGBUILD: ${JSON.stringify(value)}`);
+  return value;
+}
+
 function fill(text, values) {
   return text.replace(/\{\{(\w+)\}\}/g, (_, key) => {
     if (!(key in values)) throw new Error(`Template placeholder {{${key}}} has no value`);
@@ -35,10 +48,11 @@ function fill(text, values) {
 
 /**
  * @param {{ brand: { name: string, appId: string, executableName: string, dataFolder: string },
- *   version: string, owner: string, repo: string, checksums: Map<string, string> }} release
+ *   version: string, owner: string, repo: string, checksums: Map<string, string>, licenseText: string,
+ *   aurPackage?: string }} release
  * @returns {Record<string, string>} manifest path (relative to the output directory) → content
  */
-export function renderManifests({ brand, version, owner, repo, checksums }) {
+export function renderManifests({ brand, version, owner, repo, checksums, licenseText, aurPackage }) {
   const exe = brand.executableName;
   const hashOf = (file) => {
     const hash = checksums.get(file);
@@ -68,7 +82,34 @@ export function renderManifests({ brand, version, owner, repo, checksums }) {
   const wingetDir = `winget/manifests/${values.wingetId[0].toLowerCase()}/${values.wingetId.replace('.', '/')}/${version}`;
   const scoop = fill(template('scoop/manifest.json.tmpl'), values);
   JSON.parse(scoop); // fails here, not in Scoop, if a value ever breaks the JSON
+  const debAmd64 = `${exe}-${version}-linux-amd64.deb`;
+  const debArm64 = `${exe}-${version}-linux-arm64.deb`;
+  const pkgbuild = fill(template('aur/PKGBUILD.tmpl'), {
+    aurPackage: pkgbuildValue(
+      aurPackage ?? `${values.token}-bin`,
+      /^[a-z0-9][a-z0-9@._+-]*$/,
+      'The AUR package name',
+    ),
+    version: pkgbuildValue(
+      version,
+      /^\d+\.\d+\.\d+$/,
+      'The version (stable releases only: pkgver has no hyphen)',
+    ),
+    repositoryUrl: `https://github.com/${pkgbuildValue(`${owner}/${repo}`, /^[\w.-]+\/[\w.-]+$/, 'The GitHub repository')}`,
+    executableName: pkgbuildValue(exe, /^[\w.-]+$/, 'The executable name'),
+    // electron-builder's deb installs into /opt/<product name>.
+    installDir: `/opt/${pkgbuildValue(brand.name, /^[\w .-]+$/, 'The product name')}`,
+    debAmd64,
+    debArm64,
+    debAmd64Url: `${releaseBase}/v${version}/${debAmd64}`,
+    debArm64Url: `${releaseBase}/v${version}/${debArm64}`,
+    sha256DebAmd64: hashOf(debAmd64),
+    sha256DebArm64: hashOf(debArm64),
+    sha256License: createHash('sha256').update(licenseText).digest('hex'),
+  });
   return {
+    'aur/PKGBUILD': pkgbuild,
+    'aur/LICENSE': licenseText,
     [`homebrew/Casks/${values.token}.rb`]: fill(template('homebrew/cask.rb.tmpl'), values),
     [`${wingetDir}/${values.wingetId}.yaml`]: fill(template('winget/version.yaml.tmpl'), values),
     [`${wingetDir}/${values.wingetId}.installer.yaml`]: fill(template('winget/installer.yaml.tmpl'), values),
@@ -92,11 +133,12 @@ function main() {
       out: { type: 'string' },
       owner: { type: 'string' },
       repo: { type: 'string' },
+      'aur-package': { type: 'string' },
     },
   });
   if (!values.version || !values.sums || !values.out)
     throw new Error(
-      'Usage: render.mjs --version <x.y.z> --sums <SHA256SUMS.txt> --out <dir> [--owner o --repo r]',
+      'Usage: render.mjs --version <x.y.z> --sums <SHA256SUMS.txt> --out <dir> [--owner o --repo r] [--aur-package name]',
     );
   const root = path.join(here, '..');
   const brand = JSON.parse(readFileSync(path.join(root, 'packages/brand/brand.json'), 'utf8'));
@@ -113,6 +155,8 @@ function main() {
     version: values.version.replace(/^v/, ''),
     ...target,
     checksums: parseChecksums(readFileSync(values.sums, 'utf8')),
+    licenseText: readFileSync(path.join(root, 'LICENSE'), 'utf8'),
+    aurPackage: values['aur-package'] || process.env.SUITE_AUR_PACKAGE || undefined,
   });
   writeManifests(manifests, values.out);
   for (const file of Object.keys(manifests)) console.log(path.join(values.out, file));
