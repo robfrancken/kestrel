@@ -38,7 +38,7 @@ const foldAscii = (text: string): string => text.replace(/[A-Z]/g, (letter) => l
  * Servers and ﬆ the st of System, which JavaScript's /i misses. Compatibility forms, marks and ignorable characters
  * fold away too: folding further only makes more paths count as remote, which fails closed.
  */
-const looseName = (name: string): string =>
+export const looseName = (name: string): string =>
   name
     .normalize('NFKD')
     .toUpperCase()

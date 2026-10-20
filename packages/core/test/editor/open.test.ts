@@ -274,13 +274,18 @@ describe('openInEditor', () => {
   });
 
   // The same paths the grants refuse (files/paths.ts remoteLocation and inMagicFolder, ROB-138): APFS folds the
-  // Kelvin sign and ſ into ASCII letters, and /.vol/<device>/<file id> reaches /net by the root folder's id.
+  // Kelvin sign and ſ into ASCII letters, and /.vol/<device>/<file id> reaches /net by the root folder's id. All of
+  // /Network too, where directory services can mount more than Servers.
   it.each([
+    ['/net'],
     ['/net/attacker/a.php'],
     ['/NET/attacker/a.php'],
     ['/Network/Servers/attacker/a.php'],
     ['/NetworK/Servers/h/x'],
     ['/Network/ſervers/h/x'],
+    ['/Network/Library/x'],
+    ['/NetworK/Users/x'],
+    ['/System/Volumes/Data/Network/Applications/x'],
     ['/private/../net/attacker/a.php'],
     ['/System/Volumes/Data/net/attacker/a.php'],
     ['/System/Volumes/Data/Network/Servers/attacker/a.php'],
