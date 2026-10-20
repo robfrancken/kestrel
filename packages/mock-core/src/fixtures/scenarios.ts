@@ -15,6 +15,7 @@ export const SCENARIO_NAMES = [
   'code',
   'themes',
   'files',
+  'sites',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -32,6 +33,8 @@ export interface Scenario {
   customThemes: boolean;
   /** Start with SQL files in /mock/project/queries (database 1.x §6.3). */
   files: boolean;
+  /** Start with the sites applet's sites and its fuller runtime list (local sites design §12); needs `projects`. */
+  sites: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -73,6 +76,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -86,6 +90,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -99,6 +104,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -112,6 +118,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: false,
+    sites: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
     stepMs: 600,
     connectFailures: {},
@@ -125,6 +132,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: ERRORS,
@@ -143,6 +151,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -156,6 +165,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: true,
     customThemes: false,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -169,6 +179,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: true,
     files: false,
+    sites: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -182,6 +193,21 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     code: false,
     customThemes: false,
     files: true,
+    sites: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  sites: {
+    name: 'sites',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    customThemes: false,
+    files: false,
+    sites: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

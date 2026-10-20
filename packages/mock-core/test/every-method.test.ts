@@ -507,6 +507,48 @@ describe('every RPC method', () => {
     );
     await call('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: pad.id }));
 
+    // sites.* (local sites design §4.2, §9): a site of the shop Project, started, logged, branched and removed.
+    const shopFolder = '/Users/dev/Code/shop';
+    await call('sites.detect', () => core.sites.detect({ rootPath: shopFolder }));
+    await call('sites.runtimes', () => core.sites.runtimes({ refresh: true }));
+    const site = await call('sites.create', () =>
+      core.sites.create({ rootPath: shopFolder, projectId: codeProject.id }),
+    );
+    await call('sites.list', () => core.sites.list({ projectId: codeProject.id }));
+    await call('sites.get', () => core.sites.get({ siteId: site.id }));
+    await call('sites.update', () =>
+      core.sites.update({ siteId: site.id, patch: { processes: { schedule: { enabled: true } } } }),
+    );
+    await call('sites.checks', () => core.sites.checks({ siteId: site.id }));
+    await call('sites.start', () => core.sites.start({ siteId: site.id }));
+    await call('sites.restart', () => core.sites.restart({ siteId: site.id, process: 'web' }));
+    await call('sites.logs.follow', () => core.sites.logs.follow({ siteId: site.id, process: 'web' }));
+    await call('sites.logs.read', () => core.sites.logs.read({ siteId: site.id, process: 'web' }));
+    await call('sites.logs.unfollow', () => core.sites.logs.unfollow({ siteId: site.id, process: 'web' }));
+    await call('sites.logs.clear', () => core.sites.logs.clear({ siteId: site.id, process: 'web' }));
+    const branchesDone = new Set<string>();
+    const offBranch = core.on('sites.branches.finished', (p) => branchesDone.add(p.runId));
+    const plan = await call('sites.branches.plan', () =>
+      core.sites.branches.plan({ kind: 'create', projectId: codeProject.id, branch: 'feature-y' }),
+    );
+    const branchRun = await call('sites.branches.apply', () =>
+      core.sites.branches.apply({ planId: plan.planId }),
+    );
+    await until(() => branchesDone.has(branchRun.runId));
+    await call('sites.branches.get', () =>
+      core.sites.branches.get({ projectId: codeProject.id, branch: 'feature-y' }),
+    );
+    const second = await core.sites.branches.plan({
+      kind: 'create',
+      projectId: codeProject.id,
+      branch: 'feature-z',
+    });
+    const cancelled = await core.sites.branches.apply({ planId: second.planId });
+    await call('sites.branches.cancel', () => core.sites.branches.cancel({ runId: cancelled.runId }));
+    offBranch();
+    await call('sites.stop', () => core.sites.stop({ siteId: site.id }));
+    await call('sites.remove', () => core.sites.remove({ siteId: site.id }));
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);
 });

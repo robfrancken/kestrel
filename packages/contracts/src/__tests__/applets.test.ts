@@ -14,8 +14,8 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists the database and code applets, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toEqual(['database', 'code']);
+  it('lists the database, code and sites applets in rail order, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toEqual(['database', 'code', 'sites']);
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });

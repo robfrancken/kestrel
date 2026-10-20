@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CODE_EVENTS } from './applets/code/events';
+import { SITES_EVENTS } from './applets/sites/events';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -116,6 +117,8 @@ export const CORE_EVENTS = {
   ),
   // Run-code design §3.4 and §5.
   ...CODE_EVENTS,
+  // Local sites design §4.2.
+  ...SITES_EVENTS,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;
