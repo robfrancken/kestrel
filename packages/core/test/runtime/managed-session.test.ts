@@ -8,7 +8,7 @@ import {
 } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
-import { createManagedSession } from '#core/runtime/managed-session';
+import { createManagedSession, type SlotTools } from '#core/runtime/managed-session';
 import { recordingEvents } from './fakes';
 
 /** A write the FakeDriver understands (it refuses writes on a read-only session). */
@@ -431,6 +431,96 @@ describe('managed session: exclusive', () => {
       message: expect.stringContaining('transaction rolled back') as string,
     });
     await expect(session.execute('SELECT 1 AS a', opts())).resolves.toMatchObject({ returnedRows: true });
+  });
+
+  // Review of #139: the scrub covers every statement whose error isn't known to be mapped.
+  const SECRET = 'dsn=postgres://u:hunter2@h';
+  /** Makes the driver fail `sql` with an error it didn't map, holding a secret. */
+  function failUnmapped(session: Awaited<ReturnType<typeof setup>>['session'], sql: string): void {
+    const execute = session.driver.execute.bind(session.driver);
+    session.driver.execute = (text, o) =>
+      text === sql ? Promise.reject(new Error(SECRET)) : execute(text, o);
+  }
+
+  it('an unmapped exec error the caller swallows never reaches the console; a mapped one keeps its text', async () => {
+    const { session, entries, fake } = await setup();
+    failUnmapped(session, 'BEGIN');
+    fake.server.failures.execute = (sql) =>
+      sql === 'SAVEPOINT x' ? { code: 'QUERY_ERROR', message: 'no transaction', retryable: false } : null;
+    await session.exclusive('editor', async (_driver, { exec }) => {
+      await exec('BEGIN', signal).catch(() => undefined);
+      await exec('SAVEPOINT x', signal).catch(() => undefined);
+    });
+    expect(entries().map((e) => [e.sql, e.status, e.error])).toEqual([
+      ['BEGIN', 'error', 'The database driver failed unexpectedly'],
+      ['SAVEPOINT x', 'error', 'no transaction'],
+    ]);
+    expect(JSON.stringify(entries())).not.toContain('hunter2');
+  });
+
+  it('an unmapped driver error followed by a mapped failure is scrubbed; the mapped one stays', async () => {
+    const { session, entries, fake } = await setup();
+    fake.server.failures.execute = (sql) =>
+      sql === 'ROLLBACK' ? { code: 'QUERY_ERROR', message: 'rollback failed', retryable: false } : null;
+    await expect(
+      session.exclusive('editor', async (_driver, { opts: o, exec }) => {
+        try {
+          await reportStatement(
+            o,
+            'EXPLAIN ANALYZE SELECT 1',
+            () => Promise.reject(new Error(SECRET)),
+            () => 0,
+          );
+        } finally {
+          await exec('ROLLBACK', signal);
+        }
+      }),
+    ).rejects.toMatchObject({ code: 'QUERY_ERROR', message: 'rollback failed' });
+    expect(entries().map((e) => [e.sql, e.status, e.error])).toEqual([
+      ['EXPLAIN ANALYZE SELECT 1', 'error', 'The database driver failed unexpectedly'],
+      ['ROLLBACK', 'error', 'rollback failed'],
+    ]);
+    expect(JSON.stringify(entries())).not.toContain('hunter2');
+  });
+
+  it('exec throws once its slot has ended, and sends nothing', async () => {
+    const { session, fake } = await setup();
+    let late: SlotTools['exec'] | null = null;
+    await session.exclusive('editor', (_driver, { exec }) => {
+      late = exec;
+      return Promise.resolve();
+    });
+    const sent: string[] = [];
+    fake.server.failures.execute = (sql) => (sent.push(sql), null);
+    await expect(late!('SELECT 1 AS a', signal)).rejects.toMatchObject({ code: 'INTERNAL' });
+    expect(sent).toEqual([]);
+  });
+
+  it('onStart tells a call when it reaches the driver, and onDriver() holds until it settles', async () => {
+    const { session } = await setup();
+    const seen: string[] = [];
+    let first: (() => boolean) | null = null;
+    let second: (() => boolean) | null = null;
+    const running = session.execute('SELECT fake_sleep(0.03)', {
+      ...opts(),
+      onStart: (onDriver) => ((first = onDriver), seen.push('execute')),
+    });
+    const slot = session.exclusive(
+      'editor',
+      () => {
+        seen.push('slot runs');
+        return Promise.resolve();
+      },
+      { onStart: (onDriver) => ((second = onDriver), seen.push('exclusive')) },
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(seen).toEqual(['execute']);
+    expect(first!()).toBe(true);
+    expect(second).toBeNull();
+    await Promise.all([running, slot]);
+    expect(seen).toEqual(['execute', 'exclusive', 'slot runs']);
+    expect(first!()).toBe(false);
+    expect(second!()).toBe(false);
   });
 });
 

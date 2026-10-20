@@ -23,7 +23,7 @@ import {
   type ServerInfo,
 } from '@suite/driver-api';
 
-import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
+import type { EventBus, InternalSessionKey, ManagedSession, SlotStart } from '../services';
 import type { ReadOnlyStatements } from './session-read-only';
 
 type Transaction = SessionState['transaction'];
@@ -56,7 +56,10 @@ export interface ManagedSessionDeps {
 export interface SlotTools {
   /** For driver calls that report their statements (`reportStatement`): each becomes a console entry. */
   opts: IntrospectOptions;
-  /** Runs a statement of the caller's own (BEGIN, SAVEPOINT, ROLLBACK) on the driver, recorded the same way. */
+  /**
+   * Runs a statement of the caller's own (BEGIN, SAVEPOINT, ROLLBACK) on the driver, recorded the same way. Rejects
+   * with a SuiteError; INTERNAL once the slot has ended, without sending anything.
+   */
   exec: (sql: string, signal: AbortSignal) => Promise<void>;
 }
 
@@ -74,11 +77,16 @@ export interface RuntimeSession extends ManagedSession {
    * Runs `run` in one queue slot, after the alive and read-only checks every statement gets, so no other statement
    * of the session comes between its steps (WP 5.9: EXPLAIN ANALYZE inside a transaction it rolls back). Statements
    * the driver reports through `tools.opts`, and those `tools.exec` runs, become console entries with `origin`. The
-   * transaction state is read afterwards, as `execute` does.
+   * transaction state is read afterwards, as `execute` does. `opts.onStart` is told when the slot starts, as for
+   * `execute`.
+   *
+   * `run` must use only `driver` and `tools`: any method of this session called inside it queues behind the slot,
+   * which waits for `run`, so the tab deadlocks.
    */
   exclusive<T>(
     origin: SafetyOrigin,
     run: (driver: DriverSession, tools: SlotTools) => Promise<T>,
+    opts?: { onStart?: SlotStart },
   ): Promise<T>;
   /** Not busy and not inside a transaction: safe to close for the LRU limit. */
   isIdle(): boolean;
@@ -116,11 +124,14 @@ const reportingIntrospector = (introspector: Introspector, opts: IntrospectOptio
 
 const inTransaction = (state: Transaction): boolean => state === 'active' || state === 'failed';
 
+/** What an error the driver didn't map says instead of its own text. */
+const DRIVER_FAILED = 'The database driver failed unexpectedly';
+
 /** Errors keep their SuiteError shape; anything else becomes INTERNAL, so its text (which may hold secrets) is dropped. */
 export function asSuiteError(error: unknown): SuiteErrorException {
   if (error instanceof SuiteErrorException) return error;
   if (isSuiteError(error)) return new SuiteErrorException(toPlainSuiteError(error));
-  return suiteError('INTERNAL', 'The database driver failed unexpectedly');
+  return suiteError('INTERNAL', DRIVER_FAILED);
 }
 
 /**
@@ -215,10 +226,16 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       retryable: true,
     });
 
-  /** Runs `task` after everything queued before it. */
-  const enqueue = <T>(task: () => Promise<T>): Promise<T> => {
+  /** Runs `task` after everything queued before it; `onStart` is told when it starts (see SlotStart). */
+  const enqueue = <T>(task: () => Promise<T>, onStart?: SlotStart): Promise<T> => {
     pending += 1;
-    const run = queue.then(task, task).finally(() => {
+    let settled = false;
+    const start = (): Promise<T> => {
+      onStart?.(() => !settled);
+      return task();
+    };
+    const run = queue.then(start, start).finally(() => {
+      settled = true;
       pending -= 1;
       lastUsedAt = Date.now();
     });
@@ -326,11 +343,14 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     origin: SafetyOrigin,
     label: string | null,
     task: (driver: DriverSession, tools: SlotTools) => Promise<T>,
+    onStart?: SlotStart,
   ): Promise<T> => {
     const statements: IntrospectionStatement[] = [];
+    /** Error texts known to be mapped, so free of secrets: `exec`'s, and the call's own. */
+    const mapped = new Set<string>();
+    let ended = false;
     const flush = (failure: SuiteErrorException | null): void => {
-      // An error the driver didn't map may hold secrets: the call's own error replaces its text.
-      const scrub = failure?.code === 'INTERNAL';
+      if (failure) mapped.add(failure.message);
       for (const statement of statements)
         record({
           origin,
@@ -340,15 +360,24 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           status: statement.status,
           rowCount: statement.rowCount,
           rowsAffected: null,
-          error: statement.error !== null && scrub ? failure.message : statement.error,
+          // A driver reports its raw error text, which may hold secrets (a DSN): only a mapped text is shown, even
+          // for a failure the call swallowed or one a later statement's error replaced.
+          error: statement.error === null || mapped.has(statement.error) ? statement.error : DRIVER_FAILED,
         });
     };
     const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
     const exec = async (sql: string, signal: AbortSignal): Promise<void> => {
+      // After the slot, the driver may already run the next statement of the queue.
+      if (ended) throw suiteError('INTERNAL', 'The call this statement belonged to has ended');
       await reportStatement(
         opts,
         sql,
-        () => driver.execute(sql, discarding(signal)),
+        () =>
+          driver.execute(sql, discarding(signal)).catch((error: unknown) => {
+            const failure = asSuiteError(error);
+            mapped.add(failure.message);
+            throw failure;
+          }),
         () => null,
       );
     };
@@ -360,11 +389,13 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       } catch (error) {
         flush(asSuiteError(error));
         throw error;
+      } finally {
+        ended = true;
       }
     };
     const labelled = (failed: boolean): boolean =>
       label !== null && (statements.length === 0 || (failed && statements.every((s) => s.status === 'ok')));
-    return enqueue(() => timed(`-- ${label ?? ''}`, origin, reported, noCounts, labelled));
+    return enqueue(() => timed(`-- ${label ?? ''}`, origin, reported, noCounts, labelled), onStart);
   };
 
   const session: RuntimeSession = {
@@ -380,7 +411,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       return lastUsedAt;
     },
 
-    execute(sql, opts) {
+    execute(sql, { onStart, ...opts }) {
       // The facts as the statement is queued, not as its caller took dialect(): app callers await the safety gate in
       // between (table/page.ts, table/count.ts, transfer/export/sources.ts). That gap is safe. App SQL runs on a job
       // session, which nothing else uses, or on `browse`, which runs only app reads, and no read changes sql_mode.
@@ -388,7 +419,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       // changed; the statement is then still the one read the gate passed, as the driver sends one statement per
       // call, so a literal read differently can change the rows it returns, never what it does (ROB-107).
       const writtenFor = driver.server;
-      return enqueue(() => run(sql, opts, writtenFor));
+      return enqueue(() => run(sql, opts, writtenFor), onStart);
     },
 
     dialect() {
@@ -404,8 +435,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       );
     },
 
-    exclusive(origin, run) {
-      return slot(origin, null, run);
+    exclusive(origin, run, opts) {
+      return slot(origin, null, run, opts?.onStart);
     },
 
     state() {

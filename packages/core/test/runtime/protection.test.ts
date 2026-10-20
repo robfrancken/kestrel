@@ -523,16 +523,19 @@ describe('connectionPolicy', () => {
   it('a local connection linked to a protected Project environment is protected', () => {
     const { store, protection } = setup();
     save(store, 'local');
+    const docs = insertProject(store, fileWith({ local: { write: 'typed' } }), 'docs');
     const shop = insertProject(store, fileWith({ local: { execute: 'confirm' } }), 'shop');
     const blog = insertProject(store, fileWith({ local: { execute: 'typed' } }), 'blog');
+    link(store, docs.id, 'local');
     link(store, shop.id, 'local');
     link(store, blog.id, 'local');
+    // The team named is the one whose `execute` rung is the merged one (review of #139), not the first linked.
     expect(protection.connectionPolicy('conn-1')).toMatchObject({
       tag: 'local',
       protected: true,
-      rungs: { execute: 'typed' },
+      rungs: { execute: 'typed', write: 'typed' },
       sources: { execute: 'team' },
-      team: { projectName: 'shop', environmentKey: 'local' },
+      team: { projectName: 'blog', environmentKey: 'local' },
     });
   });
 

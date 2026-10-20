@@ -13,8 +13,8 @@ export const CANCEL_GIVE_UP_MS = 2000;
 /**
  * descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. True
  * when the server answered in time; false after CANCEL_GIVE_UP_MS, when the caller closes the session instead. The
- * auxiliary connection is only used while `still()` says the same statement runs, so a late cancel can't stop the
- * next one.
+ * auxiliary connection is only used while `still()` says the caller's own call is on the driver (its SlotStart
+ * `onDriver`), so a late cancel can't stop the next call, nor one queued ahead of the caller's.
  */
 export async function cancelOnServer(
   runtime: ConnectionRuntime,

@@ -122,6 +122,27 @@ describe('query.cancel', () => {
     expect(sessions.filter((sent) => sent[0] === "SET TIME ZONE 'UTC'")).toHaveLength(2);
   });
 
+  it('cancelling a query queued behind an exclusive slot leaves the slot alone (review of #139)', async () => {
+    const cancels: DriverSession[] = [];
+    const setup = await setupQuery({ descriptor: recordingCancel(cancels) });
+    const session = await runtimeInternals(setup.runtime).connections.session('conn-1', 'tab:t1');
+    const slot = session.exclusive('editor', (driver) =>
+      driver.execute(fakeSql.sleep(0.3), {
+        signal: new AbortController().signal,
+        batchSize: 1,
+        onColumns: () => undefined,
+        onRows: () => Promise.resolve(),
+      }),
+    );
+    const runId = await startSleeping(setup, 'SELECT 1 AS a');
+    await setup.runner.cancel(runId, windowA);
+    expect(cancels).toEqual([]);
+    // The slot's statement ran to its end: no server cancel reached it.
+    await expect(slot).resolves.toMatchObject({ returnedRows: false });
+    expect((await waitForRun(setup.events, runId)).runFinished.status).toBe('cancelled');
+    expect(session.isClosed()).toBe(false);
+  });
+
   it('cancels the runs of a window that disconnects', async () => {
     const setup = await setupQuery();
     const runId = await startSleeping(setup);

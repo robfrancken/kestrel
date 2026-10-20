@@ -129,12 +129,21 @@ export interface ConnectionManager {
   }>;
 }
 
+/**
+ * Told when a session's call reaches the front of its queue. `onDriver()` stays true until the call settles: a cancel
+ * uses it to reach only its own call, as a server cancel stops whatever the driver runs.
+ */
+export type SlotStart = (onDriver: () => boolean) => void;
+
 export interface ManagedSession {
   readonly connectionId: string;
   readonly key: InternalSessionKey;
   readonly database: string | null;
   /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
-  execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
+  execute(
+    sql: string,
+    opts: ExecuteOptions & { origin: SafetyOrigin; onStart?: SlotStart },
+  ): Promise<ExecuteResult>;
   /**
    * The dialect for SQL this session runs: built from its driver session's server facts as last read, after its
    * startup SQL, so literals are written as this session reads them (MySQL's NO_BACKSLASH_ESCAPES). Sessions of one

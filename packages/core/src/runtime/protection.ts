@@ -74,8 +74,9 @@ export interface Protection {
   floorForConnection(connectionId: string): ConnectionFloor | null;
   /**
    * A database connection's policy: its own environment tag under the personal `safety.ladder`, tightened by
-   * `floorForConnection` (the team named is the first linked environment with a floor). `protected` is what WP 5.9
-   * asks before EXPLAIN ANALYZE. Throws NOT_FOUND for an unknown connection.
+   * `floorForConnection` (the team named is the linked environment whose `execute` rung is the merged one, else the
+   * first with a floor). `protected` is what WP 5.9 asks before EXPLAIN ANALYZE. Throws NOT_FOUND for an unknown
+   * connection.
    */
   connectionPolicy(connectionId: string): EffectiveSafetyPolicy;
   setRecorder(recorder: ApprovalRecorder): void;
@@ -313,7 +314,8 @@ export function createProtection(deps: {
       const config = store.connections.get(connectionId);
       if (!config) throw suiteError('NOT_FOUND', `Connection ${connectionId} not found`);
       const floors = floorForConnection(connectionId);
-      const team = floors?.from[0];
+      // The team named is the one whose `execute` rung is the merged one: that rung decides `protected`.
+      const team = floors?.from.find((f) => f.rungs.execute === floors.floor.execute) ?? floors?.from[0];
       return effectivePolicy({
         tag: config.environment,
         environment: null,

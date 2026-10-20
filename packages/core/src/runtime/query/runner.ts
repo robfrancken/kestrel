@@ -84,9 +84,10 @@ interface Run {
   /** Aborted once the run is cancelled: the running statement's signal and the loop both follow it. */
   controller: AbortController;
   cancelRequested: boolean;
-  /** The session running (or queued to run) a statement right now, and that statement's place in line. */
+  /** The session running (or queued to run) a statement right now. */
   current: RuntimeSession | null;
-  seq: number;
+  /** Whether that statement's call is on the session's driver; null until it reaches the front of the queue. */
+  onDriver: (() => boolean) | null;
   /** Table keys looked up during this run, by table: one lookup per table per run. */
   keys: Map<string, Promise<string[] | null>>;
 }
@@ -108,7 +109,6 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const keyLookupTimeoutMs = deps.keyLookupTimeoutMs ?? 2000;
   const runs = new Map<string, Run>();
   /** Orders statements handed to sessions: a session runs them first come, first served. */
-  let nextSeq = 0;
 
   /**
    * A result's editability (WP 3.1): the safe-mode level as it is now, the one table its columns come from, and
@@ -216,9 +216,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const sql = params.options?.explain ? runtime.dialect().explain(statement.sql) : statement.sql;
       attempted = true;
       run.current = session;
-      run.seq = ++nextSeq;
+      run.onDriver = null;
       result = await session.execute(sql, {
         origin: 'editor',
+        onStart: (onDriver) => (run.onDriver = onDriver),
         signal: controller.signal,
         batchSize: BATCH_SIZE,
         onColumns(columns) {
@@ -314,6 +315,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (timer) clearTimeout(timer);
       run.controller.signal.removeEventListener('abort', stop);
       run.current = null;
+      run.onDriver = null;
     }
 
     await (opening as Promise<void> | null);
@@ -433,7 +435,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         database: runtime.selectedDatabase(params.sessionKey),
-        seq: 0,
+        onDriver: null,
         controller: new AbortController(),
         cancelRequested: false,
         current: null,
@@ -463,11 +465,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (run.cancelRequested) return;
       run.cancelRequested = true;
       const session = run.current;
-      const seq = run.seq;
-      // A statement still queued behind another one never reached the driver: its aborted signal is enough, and a
-      // server cancel would stop the statement ahead of it.
-      const queued = [...runs.values()].some((r) => r !== run && r.current === session && r.seq < seq);
-      if (!session || queued) {
+      const onDriver = run.onDriver;
+      // A statement still queued behind another call on its session (another run's, or an explain's exclusive slot)
+      // never reached the driver: its aborted signal is enough, and a server cancel would stop the call ahead of it.
+      if (!session || !onDriver?.()) {
         run.controller.abort();
         return;
       }
@@ -475,11 +476,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
       let stopped = false;
       try {
-        stopped = await cancelOnServer(
-          connections.ready(run.connectionId),
-          session,
-          () => run.current === session && run.seq === seq,
-        );
+        stopped = await cancelOnServer(connections.ready(run.connectionId), session, onDriver);
       } catch (caught) {
         logger.warn('Cancelling a statement on the server failed', { code: toSuiteError(caught).code });
       } finally {
