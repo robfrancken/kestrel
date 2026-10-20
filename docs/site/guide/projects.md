@@ -102,7 +102,7 @@ A Project's environments can live in a file committed to the repository, so the 
 
 - **Save to repository**, in the overview, writes the file from the environments you set up. It never commits or stages anything; that's up to you.
 - Once the file exists, it's where the environments come from. Edit them in {brand} or in the file: {brand} notices changes to the file and keeps the parts it doesn't know as they are.
-- Each applet keeps its own settings for the Project in its own key: `safety` holds the [team floors](./safety.md#team-floors), and `code` says where {applet.code} runs scratchpads in each environment (see [Targets](../code/targets.md)).
+- Each applet keeps its own settings for the Project in its own key: `safety` holds the [team floors](./safety.md#team-floors), `code` says where {applet.code} runs scratchpads in each environment (see [Targets](../code/targets.md)), `review` holds the team's [checklists](../review/checklists.md), and `deploy` holds the [deploy recipe](../deploy/recipe.md).
 - **No secrets.** The file must not contain passwords, tokens, passphrases, private keys, user names, or connection and server ids, at any depth: a file that does is invalid. Host names are fine. Each person links their own connections and servers.
 - If the file is invalid, the overview says **The project file is invalid** with the line and the problem, and the Project keeps working with the last good version.
 

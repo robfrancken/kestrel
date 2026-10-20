@@ -24,7 +24,7 @@ The tag decides how careful {brand} is there, and how it looks: each tag has its
 | **Deploy**      | A release, a rollback, running migrations                                                        |
 | **Provision**   | Creating, resizing or destroying servers; firewall and key changes                               |
 
-A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** and **Provision** are for applets still to come; you can set their rungs already.
+A scratchpad run in {applet.code} is **Run code** at the **Read-only** and **Dry run** levels, and **Write** at the **Write** level or when it applies a dry run. On production, runs start at **Read-only**. [Run levels](../code/query-lens.md#run-levels) explains them. **Deploy** covers a deploy or a rollback in [{applet.deploy}](../deploy/index.md), whose plan is its preview (see [Approve and go live](../deploy/deploying.md#approve-and-go-live)). **Provision** is for an applet still to come; you can set its rungs already.
 
 ## The rungs
 
