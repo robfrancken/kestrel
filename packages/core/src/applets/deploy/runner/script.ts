@@ -10,6 +10,7 @@ import {
 
 import { shellQuote } from '#core/util/shell-quote';
 import { ABANDONED_AFTER_MINUTES, deployMetaDir, deployRunDir, RUN_FOLDERS_KEPT } from './layout';
+import { DEPLOY_EVENT_LINE_MAX_BYTES } from './stream';
 import type { StageInput, StageScript } from './types';
 
 // The stage script builder (deploy applet design §3.4): one pure function from the run's values to the bash text that
@@ -136,6 +137,9 @@ function check(input: StageInput): void {
   if (!valid(DeployRefSchema, input.branch)) throw new Error('Not a branch name');
   const ref = input.stage === 'rollback' ? DeployReleaseIdSchema : DeployRefSchema;
   if (!valid(ref, input.ref)) throw new Error('Not a ref');
+  // Only branches and tags are deployed: never a code host's other refs (refs/pull/*), which nobody merged.
+  if (/^refs\//.test(input.ref) && !/^refs\/(?:heads|tags)\//.test(input.ref))
+    throw new Error('Not a ref: only branches, tags and commits deploy');
   if (input.releaseId !== null && !valid(DeployReleaseIdSchema, input.releaseId))
     throw new Error('Not a release id');
   if (input.sha !== null && !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(input.sha))
@@ -196,6 +200,7 @@ export function buildStageScript(input: StageInput): StageScript {
     `DEPLOY_KEEP_RELEASES=${integer(recipe.keepReleases, 2, 50, 'keepReleases')}`,
     `DEPLOY_MIGRATION_COUNT=${integer(input.migrationCount, 0, 100_000, 'migrationCount')}`,
     `DEPLOY_RUNS_KEPT=${RUN_FOLDERS_KEPT}`,
+    `DEPLOY_EVENT_MAX_BYTES=${DEPLOY_EVENT_LINE_MAX_BYTES}`,
     `DEPLOY_ABANDONED_MINUTES=${ABANDONED_AFTER_MINUTES}`,
     assignList('DEPLOY_SHARED_PATHS', recipe.shared),
     assignList('DEPLOY_BUILD', recipe.build),

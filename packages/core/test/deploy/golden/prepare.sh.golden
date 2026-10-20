@@ -25,6 +25,7 @@ DEPLOY_TIMEOUT_MINUTES=30
 DEPLOY_KEEP_RELEASES=5
 DEPLOY_MIGRATION_COUNT=0
 DEPLOY_RUNS_KEPT=20
+DEPLOY_EVENT_MAX_BYTES=4194304
 DEPLOY_ABANDONED_MINUTES=30
 DEPLOY_SHARED_PATHS=('.env' 'storage')
 DEPLOY_BUILD=('composer install --no-dev --no-interaction' 'npm ci && npm run build')
@@ -50,10 +51,24 @@ cat > "$DEPLOY_RUN/pretend.php" <<'DEPLOY_PRETEND_PHP_END'
 declare(strict_types=1);
 
 $marker = $argv[1] ?? '';
+// The longest event line the core reads whole (DEPLOY_EVENT_LINE_MAX_BYTES): a longer preview would arrive as output
+// and be lost, so it is reported as an error instead, which the plan treats as no preview.
+$maxBytes = max(1024, (int) ($argv[2] ?? 4 * 1024 * 1024));
 
-$emit = static function (array $event) use ($marker): void {
+$emit = static function (array $event) use ($marker, $maxBytes): void {
     $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_PARTIAL_OUTPUT_ON_ERROR;
-    fwrite(STDOUT, "\x1e" . $marker . "\x1f" . json_encode(['type' => 'migrations'] + $event, $flags) . "\n");
+    $line = "\x1e" . $marker . "\x1f" . json_encode(['type' => 'migrations'] + $event, $flags) . "\n";
+    if (strlen($line) > $maxBytes) {
+        $tooLarge = [
+            'type' => 'migrations',
+            'driver' => $event['driver'] ?? null,
+            'pending' => [],
+            'tableMissing' => $event['tableMissing'] ?? false,
+            'error' => sprintf('The migration preview is larger than %d KiB, so it is not shown.', intdiv($maxBytes, 1024)),
+        ];
+        $line = "\x1e" . $marker . "\x1f" . json_encode($tooLarge, $flags) . "\n";
+    }
+    fwrite(STDOUT, $line);
 };
 
 $failed = static function (string $message) use ($emit): void {

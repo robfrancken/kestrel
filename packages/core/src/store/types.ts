@@ -18,14 +18,25 @@ import type {
   ProjectFacts,
   ProjectFile,
   ProjectLinkRef,
+  RepoRef,
+  ReviewChecklistStep,
+  ReviewEnvironment,
+  ReviewSessionState,
+  ReviewSubmission,
+  ReviewTarget,
   SavedQuery,
   SavedQueryFolder,
   SecretKey,
   Server,
   ServerDraft,
   ServerSecretKey,
+  SessionChecklist,
   SettingKey,
   Settings,
+  SiteBranch,
+  StepResult,
+  SubmitPreview,
+  SubmitRecord,
   SuiteNotification,
   TimelineEvent,
   TimelineFilter,
@@ -90,6 +101,51 @@ export interface StoredSecret {
   backend: string;
 }
 
+/** A site's switch and preferred port for one detected process (local sites design §4.4). */
+export interface SiteProcessSetting {
+  enabled: boolean;
+  /** Handed out once from sites.basePort; null for a process that takes no port. */
+  preferredPort: number | null;
+}
+
+/**
+ * A site's personal record (local sites design §4.4). What the folder says (kind, docroot, processes) is detected
+ * again on every read; the record keeps only the user's choices. `branch` is Phase 2's (§9.3).
+ */
+export interface SiteRecord {
+  id: string;
+  name: string;
+  slug: string;
+  rootPath: string;
+  projectId: string | null;
+  environmentKey: string | null;
+  phpSetting: string;
+  processes: Record<string, SiteProcessSetting>;
+  branch: SiteBranch | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>;
+export type SiteRecordPatch = Partial<
+  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes'>
+>;
+
+/** A process the core started and still runs (§5.3): what re-adoption and orphan clean-up read at the next start. */
+export interface SiteProcessRow {
+  siteId: string;
+  processKey: string;
+  pid: number;
+  /** When it was spawned (ISO). */
+  startedAt: string;
+  /** The program as the OS names it (identity.ts); '' until it was read. */
+  program: string;
+  port: number | null;
+  logPath: string;
+  /** A quit asked it to stop: the next start stops it if it still runs. */
+  stopRequested: boolean;
+}
+
 /**
  * Review design §3.3: a saved code-host sign-in. Its tokens are in `accountSecrets`; the renderer's Account view adds
  * `memoryOnly` (always false here: memory-only sign-ins are never stored).
@@ -122,6 +178,62 @@ export interface CodeRunRow {
   summary: CodeRunSummary;
   code: string;
   snapshot: Buffer;
+}
+
+/** A step a review session snapshotted: its checklist's, or one the tester added (`extra`, after the checklist's). */
+export interface ReviewStepRow extends ReviewChecklistStep {
+  addedByTester: boolean;
+  extra: boolean;
+}
+
+/**
+ * Review design §3.3: a test session as the store keeps it. Its results and submissions are rows of their own, so a
+ * result is written without rewriting the session.
+ */
+export interface ReviewSessionRow {
+  id: string;
+  repository: RepoRef;
+  number: number;
+  title: string;
+  author: string;
+  mine: boolean;
+  baseRef: string;
+  testedSha: string;
+  headSha: string;
+  checklist: SessionChecklist;
+  steps: ReviewStepRow[];
+  target: ReviewTarget;
+  environment: ReviewEnvironment;
+  projectId: string | null;
+  environmentKey: string | null;
+  state: ReviewSessionState;
+  /** When its pull request was first seen closed (it is pruned 90 days later); null while it is open. */
+  closedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewResultRow {
+  stepId: string;
+  result: StepResult | null;
+  note: string;
+  updatedAt: string;
+}
+
+/** Exactly what a sign-off posts, kept with it so Retry the rest posts the same text after a restart. */
+export interface ReviewPostedText {
+  review: SubmitPreview['review'];
+  record: SubmitRecord;
+  comment: { body: string };
+}
+
+export interface ReviewSubmissionRow {
+  submission: ReviewSubmission;
+  posted: ReviewPostedText;
+  /** The tester's summary as they typed it. */
+  summary: string;
+  /** The login it was posted as: only that account retries it, since the text says who tested. */
+  login: string;
 }
 
 /**
@@ -313,6 +425,29 @@ export interface AppStore {
     /** Deletes the oldest runs, across scratchpads, until the stored snapshots total at most `maxBytes`. */
     pruneTotal(maxBytes: number): number;
   };
+  /**
+   * Local sites design §4.4. Removing a Project keeps its sites (projectId and environmentKey become null); removing a
+   * site removes its siteProcesses rows.
+   */
+  sites: {
+    /** By name, then id. */
+    list(): SiteRecord[];
+    get(id: string): SiteRecord | null;
+    /** The Project must exist. */
+    insert(draft: SiteRecordDraft): SiteRecord;
+    /** Throws NOT_FOUND for an unknown id; bumps updatedAt. */
+    update(id: string, patch: SiteRecordPatch): SiteRecord;
+    remove(id: string): void;
+  };
+  /** §5.3: what the core runs now, one row per site and process. */
+  siteProcesses: {
+    list(): SiteProcessRow[];
+    /** Adds the row, or replaces the one for its site and process. The site must exist. */
+    put(row: SiteProcessRow): void;
+    remove(siteId: string, processKey: string): void;
+    /** A quit: marks every row stopRequested. */
+    requestStopAll(): void;
+  };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {
     /** The Project must exist. */
@@ -391,6 +526,60 @@ export interface AppStore {
     prune(before: string): number;
     /** Removes every grant whose path is not in `keep`. */
     retain(keep: readonly string[]): void;
+  };
+  /**
+   * Review design §3.3: test sessions. A pull request has at most one session that isn't superseded; removing a
+   * Project keeps its sessions (projectId and environmentKey become null).
+   */
+  reviewSessions: {
+    /**
+     * Stores a new session; with `supersedes`, marks that session superseded in the same transaction. Refuses
+     * (INTERNAL) a second current session of a pull request. The Project, when given, must exist.
+     */
+    insert(row: ReviewSessionRow, supersedes?: string): void;
+    get(id: string): ReviewSessionRow | null;
+    /** The pull request's session that isn't superseded. */
+    current(repository: RepoRef, number: number): ReviewSessionRow | null;
+    /** Newest updatedAt first, at most `limit`. */
+    list(filter: { repository?: RepoRef; state?: ReviewSessionState }, limit: number): ReviewSessionRow[];
+    /** Throws NOT_FOUND for an unknown id. A session never becomes current again once superseded. */
+    update(
+      id: string,
+      patch: Partial<
+        Pick<
+          ReviewSessionRow,
+          'title' | 'headSha' | 'steps' | 'target' | 'environment' | 'state' | 'closedAt'
+        >
+      > & { updatedAt: string },
+    ): void;
+    /** Removes the session with its results and submissions; an unknown id is a no-op. */
+    remove(id: string): void;
+    /** Removes the sessions whose pull request closed before `before` (ISO); returns how many. */
+    pruneClosed(before: string): number;
+  };
+  /** A result and a note per step of a session; they go with their session. */
+  reviewResults: {
+    list(sessionId: string): ReviewResultRow[];
+    /** Sets one step's result, and its note when given (else the note stays). The session must exist. */
+    set(
+      sessionId: string,
+      stepId: string,
+      result: StepResult | null,
+      note: string | undefined,
+      at: string,
+    ): void;
+    /** Drops the results of steps not in `stepIds`. */
+    retain(sessionId: string, stepIds: readonly string[]): void;
+  };
+  /** Each sign-off of a session, with what it posts; they go with their session. */
+  reviewSubmissions: {
+    /** Oldest first. */
+    list(sessionId: string): ReviewSubmissionRow[];
+    get(id: string): ReviewSubmissionRow | null;
+    /** The session must exist. */
+    insert(row: ReviewSubmissionRow): void;
+    /** Records what has been posted so far; throws NOT_FOUND for an unknown id. */
+    update(submission: ReviewSubmission): void;
   };
   close(): void;
 }

@@ -107,7 +107,7 @@ describe('the deploy runner', () => {
   it('uploads the script and marker over stdin, starts it detached and follows the log to its stage event', async () => {
     let uploaded = '';
     const { fake, execs, spawns } = session({
-      exec: (body) => (body.includes('setsid nohup bash') ? { stdout: '4242\n' } : {}),
+      exec: (body) => (body.includes('setsid nohup bash') ? { stdout: '0\n4242\n' } : {}),
       onSpawn: (body, proc) => {
         if (body.includes('cat >')) {
           proc.stdin.on('finish', () => {
@@ -139,7 +139,7 @@ describe('the deploy runner', () => {
     const { fake } = session({
       exec: (body) =>
         body.includes('setsid')
-          ? { stdout: '7\n' }
+          ? { stdout: '0\n7\n' }
           : body.includes('prepare.status')
             ? { stdout: JSON.stringify(ok) }
             : {},
@@ -161,7 +161,7 @@ describe('the deploy runner', () => {
 
   it('reports a dropped connection as retryable, to attach at offset()', async () => {
     const { fake } = session({
-      exec: (body) => (body.includes('setsid') ? { stdout: '7\n' } : {}),
+      exec: (body) => (body.includes('setsid') ? { stdout: '0\n7\n' } : {}),
       onSpawn: (body, proc) => {
         if (body.includes('cat >')) proc.stdin.on('finish', () => proc.finish(0));
         else {
@@ -177,7 +177,7 @@ describe('the deploy runner', () => {
 
   it('attaches with the marker and pid the server kept, from the given offset', async () => {
     const { fake, spawns } = session({
-      exec: (body) => (body.includes('prepare.marker') ? { stdout: `${MARKER}\n99\n` } : {}),
+      exec: (body) => (body.includes('prepare.marker') ? { stdout: `${MARKER}\n99\nours\n` } : {}),
       onSpawn: (_body, proc) => proc.stdoutStream.write(frame({ type: 'stage', outcome: ok })),
     });
     const handle = await createDeployRunner().attach({
@@ -190,6 +190,47 @@ describe('the deploy runner', () => {
     expect((await collect(handle.events)).at(-1)).toEqual({ type: 'stage', outcome: ok });
     expect(spawns[0]).toBe(`exec tail -c +'121' -s 0.5 -F --pid='99' -- '${RUN}/log'`);
     expect(handle.offset()).toBe(120 + Buffer.byteLength(frame({ type: 'stage', outcome: ok })));
+  });
+
+  it('follows an activate stage from the log size at its launch, so prepare is not read again', async () => {
+    const { fake, spawns } = session({
+      exec: (body) => (body.includes('setsid') ? { stdout: '5120\n4242\n' } : {}),
+      onSpawn: (body, proc) => {
+        if (body.includes('cat >')) proc.stdin.on('finish', () => proc.finish(0));
+        else proc.stdoutStream.write(frame({ type: 'stage', outcome: ok }));
+      },
+    });
+    const handle = await createDeployRunner().start({
+      session: fake,
+      script: { ...script, stage: 'activate' },
+    });
+    await collect(handle.events);
+    expect(spawns[1]).toBe(`exec tail -c +'5121' -s 0.5 -F --pid='4242' -- '${RUN}/log'`);
+  });
+
+  it('reads a re-attached stage to the end without following a pid that is no longer its script', async () => {
+    const { fake, spawns } = session({
+      exec: (body) => (body.includes('prepare.marker') ? { stdout: `${MARKER}\n99\n` } : {}),
+      onSpawn: (_body, proc) => {
+        proc.stdoutStream.write(frame({ type: 'stage', outcome: ok }));
+        proc.finish(0);
+      },
+    });
+    const handle = await createDeployRunner().attach({
+      session: fake,
+      runDir: RUN,
+      stage: 'prepare',
+      fromOffset: 7,
+    });
+    await collect(handle.events);
+    expect(spawns[0]).toBe(`exec tail -c +'8' -- '${RUN}/log'`);
+  });
+
+  it('refuses a recorded pid of 1 or less', async () => {
+    const { fake } = session({ exec: () => ({ stdout: `${MARKER}\n1\nours\n` }), onSpawn: () => undefined });
+    await expect(
+      createDeployRunner().attach({ session: fake, runDir: RUN, stage: 'prepare', fromOffset: 0 }),
+    ).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
   it('refuses to attach to a stage the server has no record of', async () => {
@@ -211,8 +252,8 @@ describe('the deploy runner', () => {
     let terminated = false;
     const { fake, execs } = session({
       exec: (body) => {
-        if (body.includes('setsid')) return { stdout: '4242\n' };
-        if (body.startsWith('kill -TERM')) terminated = true;
+        if (body.includes('setsid')) return { stdout: '0\n4242\n' };
+        if (body.includes('kill -TERM')) terminated = true;
         if (body.includes('prepare.status') && terminated)
           return { stdout: JSON.stringify({ ...ok, result: 'cancelled' }) };
         return {};
@@ -223,15 +264,18 @@ describe('the deploy runner', () => {
     });
     const handle = await createDeployRunner().start({ session: fake, script });
     await handle.cancel();
-    expect(execs).toContain(`kill -TERM -- '-4242' 2>/dev/null; true`);
-    expect(execs.some((body) => body.startsWith('kill -KILL'))).toBe(false);
+    // Only while the pid is still the stage's script.
+    expect(execs).toContain(
+      `S='${RUN}/prepare.sh'; case "$(ps -o args= -p '4242' 2>/dev/null)" in *"$S"*) kill -TERM -- '-4242' 2>/dev/null ;; esac; true`,
+    );
+    expect(execs.some((body) => body.includes('kill -KILL'))).toBe(false);
   });
 
   it('sends KILL after the grace period, then cleans up and records the cancel itself', async () => {
     vi.useFakeTimers();
     try {
       const { fake, execs } = session({
-        exec: (body) => (body.includes('setsid') ? { stdout: '4242\n' } : {}),
+        exec: (body) => (body.includes('setsid') ? { stdout: '0\n4242\n' } : {}),
         onSpawn: (body, proc) => {
           if (body.includes('cat >')) proc.stdin.on('finish', () => proc.finish(0));
         },
@@ -240,8 +284,12 @@ describe('the deploy runner', () => {
       const cancelled = handle.cancel();
       await vi.advanceTimersByTimeAsync(CANCEL_GRACE_MS + 1000);
       await cancelled;
-      expect(execs).toContain(`kill -KILL -- '-4242' 2>/dev/null; true`);
+      expect(
+        execs.some((body) => body.includes(`kill -KILL -- '-4242'`) && body.includes('ps -o args=')),
+      ).toBe(true);
       const cleanup = execs.find((body) => body.includes('rm -rf -- "$M/lock"'));
+      // A prepare's release may be unknown to this follower: the cleanup finds it by its metadata.
+      expect(cleanup).toContain('grep -qF -- "\\"deployId\\":\\"$D\\"" "$f"');
       expect(cleanup).toContain(`D='d1'`);
       const record = execs.at(-1) ?? '';
       expect(record).toContain(`> '${RUN}/prepare.status'`);

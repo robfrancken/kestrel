@@ -18,8 +18,13 @@ import type { StageEvent, StageMigrations, StageOutcome, StageStepState } from '
 const RS = 0x1e;
 const US = 0x1f;
 const LF = 0x0a;
-/** A line longer than this is passed on as output in pieces rather than held. */
+/** An output line longer than this is passed on in pieces rather than held. */
 const MAX_LINE_BYTES = 64 * 1024;
+/**
+ * An event line (one that starts with the marker) may be this long, so a large `migrations` event arrives whole.
+ * pretend.php gets the same number (DEPLOY_EVENT_MAX_BYTES) and reports a preview that would be longer as an error.
+ */
+export const DEPLOY_EVENT_LINE_MAX_BYTES = 4 * 1024 * 1024;
 
 const STEP_STATES: readonly StageStepState[] = ['running', 'ok', 'failed', 'skipped', 'cancelled'];
 const RESULTS: readonly StageOutcome['result'][] = ['ok', 'failed', 'cancelled', 'timeout', 'locked'];
@@ -35,6 +40,12 @@ const isStringOrNull = (value: unknown): value is string | null =>
 const isStepId = (value: unknown): value is string => DeployStepIdSchema.safeParse(value).success;
 const isReleaseId = (value: unknown): value is string => DeployReleaseIdSchema.safeParse(value).success;
 const isCommit = (value: unknown): value is DeployCommit => DeployCommitSchema.safeParse(value).success;
+
+/** The server cuts subjects and authors already; this keeps a multi-byte cut within the contract's limits too. */
+const clampCommit = (value: unknown): unknown =>
+  isObject(value) && typeof value['subject'] === 'string' && typeof value['author'] === 'string'
+    ? { ...value, subject: value['subject'].slice(0, 1000), author: value['author'].slice(0, 256) }
+    : value;
 
 /** A `stage` event's outcome, or the `<stage>.status` file's: null when it isn't one. */
 export function parseStageOutcome(value: unknown): StageOutcome | null {
@@ -90,9 +101,10 @@ function toEvent(value: unknown): StageEvent | null {
       return { type: 'release', releaseId, sha, previousReleaseId };
     }
     case 'commits': {
-      const { commit, commits, more } = value;
-      if (!isCommit(commit) || !Array.isArray(commits) || commits.length > DEPLOY_PLAN_COMMITS_MAX)
-        return null;
+      const { more } = value;
+      const commit = clampCommit(value['commit']);
+      const commits = Array.isArray(value['commits']) ? value['commits'].map(clampCommit) : null;
+      if (!isCommit(commit) || commits === null || commits.length > DEPLOY_PLAN_COMMITS_MAX) return null;
       if (!commits.every(isCommit) || !isInteger(more) || more < 0) return null;
       return { type: 'commits', commit, commits, more };
     }
@@ -151,7 +163,7 @@ export class StageStreamParser {
       start = end + 1;
     }
     this.pending = this.pending.subarray(start);
-    if (this.pending.length > MAX_LINE_BYTES) {
+    if (this.pending.length > this.lineLimit()) {
       this.line(this.pending, this.pending.length, events, false);
       this.pending = Buffer.alloc(0);
     }
@@ -167,9 +179,19 @@ export class StageStreamParser {
     return events;
   }
 
+  /** How long the unfinished line may grow: an event line's cap once it starts with the marker, else output's. */
+  private lineLimit(): number {
+    const head = this.pending.subarray(0, this.prefix.length);
+    return this.prefix.subarray(0, head.length).equals(head) ? DEPLOY_EVENT_LINE_MAX_BYTES : MAX_LINE_BYTES;
+  }
+
   private line(bytes: Buffer, size: number, events: StageEvent[], newline = true): void {
     this.consumed += size;
-    if (bytes.subarray(0, this.prefix.length).equals(this.prefix)) {
+    // An event line past the cap is output, whole or in pieces, however it arrived.
+    if (
+      bytes.length <= DEPLOY_EVENT_LINE_MAX_BYTES &&
+      bytes.subarray(0, this.prefix.length).equals(this.prefix)
+    ) {
       const event = parseEvent(bytes.subarray(this.prefix.length).toString('utf8'));
       if (event !== null) {
         if (event.type === 'step') this.step = event.state === 'running' ? event.id : null;

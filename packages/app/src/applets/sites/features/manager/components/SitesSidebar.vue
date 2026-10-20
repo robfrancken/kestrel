@@ -1,0 +1,74 @@
+<script setup lang="ts">
+import { Plus } from '@lucide/vue';
+import { CommonButton } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { sidebarGroups } from '../composables/view';
+import { useSitesStore } from '../stores/sites';
+import { useManagerUiStore } from '../stores/ui';
+import SiteItem from './SiteItem.vue';
+
+// The sites sidebar (local sites design §4.5, §11.1): "This project" first while a Project is active, then the other
+// sites; nothing is hidden. Branch sites sit under their main site.
+const { t } = useI18n();
+const store = useSitesStore();
+const ui = useManagerUiStore();
+const groups = computed(() => sidebarGroups(store.sites, store.projectId));
+
+const HEADING = 'text-text-3 px-3 pt-3 pb-1 text-xs font-medium';
+const EMPTY = 'text-text-3 px-3 py-1 text-xs';
+</script>
+
+<template>
+  <aside
+    class="flex h-full min-h-0 flex-col"
+    :aria-label="t('sites.sidebar.label')"
+    data-testid="sites.sidebar"
+  >
+    <div class="flex h-[40px] shrink-0 items-center justify-between pr-1.5 pl-3">
+      <h2 class="text-text-3 text-xs font-medium">{{ t('sites.sidebar.label') }}</h2>
+      <CommonButton
+        size="icon-xs"
+        variant="ghost"
+        class="text-text-2"
+        :aria-label="t('sites.add.title')"
+        :title="t('sites.add.title')"
+        data-testid="sites.sidebar.add"
+        @click="ui.openAdd()"
+      >
+        <Plus class="size-3.5" aria-hidden="true" />
+      </CommonButton>
+    </div>
+    <div class="min-h-0 flex-1 overflow-auto px-1.5 pb-2">
+      <section v-if="store.projectId !== null" data-testid="sites.sidebar.section.project">
+        <h3 :class="HEADING">{{ t('sites.sidebar.project') }}</h3>
+        <ul>
+          <SiteItem
+            v-for="site in groups.project"
+            :key="site.id"
+            :site="site"
+            :active="site.id === ui.shownId"
+          />
+        </ul>
+        <p v-if="groups.project.length === 0 && store.loaded" :class="EMPTY">
+          {{ t('sites.sidebar.projectEmpty') }}
+        </p>
+      </section>
+      <section data-testid="sites.sidebar.section.other">
+        <h3 v-if="store.projectId !== null" :class="HEADING">{{ t('sites.sidebar.other') }}</h3>
+        <ul>
+          <SiteItem
+            v-for="site in groups.other"
+            :key="site.id"
+            :site="site"
+            :active="site.id === ui.shownId"
+          />
+        </ul>
+        <p v-if="groups.other.length === 0 && store.loaded" :class="EMPTY">
+          {{ t('sites.sidebar.otherEmpty') }}
+        </p>
+      </section>
+    </div>
+  </aside>
+</template>

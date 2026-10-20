@@ -58,20 +58,34 @@ async function upload(session: SshSession, script: StageScript, signal?: AbortSi
 }
 
 /** Starts the stage detached and answers its pid, which the script writes first thing. */
-async function launch(session: SshSession, script: StageScript): Promise<number> {
+/**
+ * Starts the stage detached and answers its pid, which the script writes first thing, and the log's size before it
+ * started: an activate stage follows the run's log from there, so prepare's lines aren't read again.
+ */
+async function launch(session: SshSession, script: StageScript): Promise<{ pid: number; offset: number }> {
   const files = stageFiles(script.runDir, script.stage);
+  const log = shellQuote(files.log);
   const out = await run(
     session,
     `cd -- ${shellQuote(script.path)} && rm -f -- ${shellQuote(files.status)} ${shellQuote(files.pid)} && ` +
-      `(setsid nohup bash ${shellQuote(files.script)} </dev/null >>${shellQuote(files.log)} 2>&1 &) && ` +
+      `if [ -f ${log} ]; then wc -c < ${log}; else echo 0; fi && ` +
+      `(setsid nohup bash ${shellQuote(files.script)} </dev/null >>${log} 2>&1 &) && ` +
       `for _ in $(seq ${PID_WAIT_TRIES}); do [ -s ${shellQuote(files.pid)} ] && break; sleep 0.1; done; ` +
       `cat -- ${shellQuote(files.pid)}`,
     `start the ${script.stage} stage`,
   );
-  const pid = Number(out.trim());
-  if (!Number.isInteger(pid) || pid <= 1)
+  const [offset = '', pid = ''] = out.split('\n').map((line) => line.trim());
+  if (!/^\d+$/.test(offset) || !/^\d+$/.test(pid) || Number(pid) <= 1)
     throw suiteError('TOOL_FAILED', `The ${script.stage} stage did not start.`);
-  return pid;
+  return { pid: Number(pid), offset: Number(offset) };
+}
+
+/**
+ * Bash that runs `command` only while the process `pidWord` names is still this stage's script (`ps` shows its path):
+ * a pid can be reused. `pidWord` is a shell word: a quoted number, or "$p".
+ */
+function ifOurs(pidWord: string, scriptPath: string, command: string): string {
+  return `S=${shellQuote(scriptPath)}; case "$(ps -o args= -p ${pidWord} 2>/dev/null)" in *"$S"*) ${command} ;; esac; true`;
 }
 
 async function readStatus(session: SshSession, status: string): Promise<StageOutcome | null> {
@@ -83,8 +97,12 @@ async function readStatus(session: SshSession, status: string): Promise<StageOut
   }
 }
 
-/** Removes the run's unfinished release (never the live one) and its lock, if the lock is the run's. */
-function cleanupScript(path: string, deployId: string, releaseId: string | null): string {
+/**
+ * Removes the run's unfinished release (never the live one) and its lock, if the lock is the run's. `unfinished` also
+ * removes every release this run prepared and never activated, by its metadata: a prepare killed before its trap ran,
+ * when the release id never reached this follower (it re-attached after the `release` event).
+ */
+function cleanupScript(path: string, deployId: string, releaseId: string | null, unfinished = false): string {
   const meta = deployMetaDir(path);
   const lines = [
     `P=${shellQuote(path)}; M=${shellQuote(meta)}; D=${shellQuote(deployId)}`,
@@ -96,6 +114,14 @@ function cleanupScript(path: string, deployId: string, releaseId: string | null)
       `R=${shellQuote(releaseId)}`,
       `if [ "$(readlink -- "$P/current" 2>/dev/null)" != "releases/$R" ]; then rm -rf -- "$P/releases/$R" "$M/releases/$R.json"; fi`,
     );
+  if (unfinished)
+    lines.push(
+      'shopt -s nullglob',
+      `for f in "$M"/releases/*.json; do r=$(basename -- "$f" .json);` +
+        ` [[ "$r" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}$ ]] || continue;` +
+        ` grep -qF -- "\\"deployId\\":\\"$D\\"" "$f" && grep -qF -- '"activatedAt":null' "$f" || continue;` +
+        ` [ "$(readlink -- "$P/current" 2>/dev/null)" != "releases/$r" ] && rm -rf -- "$P/releases/$r" "$f"; done`,
+    );
   return lines.join('\n');
 }
 
@@ -106,15 +132,20 @@ function follow(
   pid: number,
   marker: string,
   fromOffset: number,
+  live: boolean,
 ) {
   const files = stageFiles(runDir, stage);
   const parser = new StageStreamParser(marker, fromOffset);
   let cancelling: Promise<void> | null = null;
 
   async function* events(): AsyncGenerator<StageEvent> {
+    // A stage that is still running is followed until its process ends; one that has ended is read to the end.
+    const from = `-c +${shellQuote(String(fromOffset + 1))}`;
     const tail = await session.spawn(
       bash(
-        `exec tail -c +${shellQuote(String(fromOffset + 1))} -s 0.5 -F --pid=${shellQuote(String(pid))} -- ${shellQuote(files.log)}`,
+        live
+          ? `exec tail ${from} -s 0.5 -F --pid=${shellQuote(String(pid))} -- ${shellQuote(files.log)}`
+          : `exec tail ${from} -- ${shellQuote(files.log)}`,
       ),
     );
     tail.stderr.resume();
@@ -152,15 +183,29 @@ function follow(
 
   const cancel = (path: string, deployId: string, releaseId: () => string | null): Promise<void> =>
     (cancelling ??= (async () => {
-      const group = shellQuote(`-${pid}`);
-      await session.exec(bash(`kill -TERM -- ${group} 2>/dev/null; true`));
+      // Signals go to the stage's process group only while its pid is still the stage's script.
+      const signal = (name: 'TERM' | 'KILL') =>
+        session.exec(
+          bash(
+            ifOurs(
+              shellQuote(String(pid)),
+              files.script,
+              `kill -${name} -- ${shellQuote(`-${pid}`)} 2>/dev/null`,
+            ),
+          ),
+        );
+      await signal('TERM');
       for (let waited = 0; waited < CANCEL_GRACE_MS; waited += STATUS_POLL_MS) {
         if ((await readStatus(session, files.status)) !== null) return;
         await sleep(STATUS_POLL_MS);
       }
-      await session.exec(bash(`kill -KILL -- ${group} 2>/dev/null; true`));
+      await signal('KILL');
       if ((await readStatus(session, files.status)) !== null) return;
-      await run(session, cleanupScript(path, deployId, releaseId()), 'clean up the cancelled deploy');
+      await run(
+        session,
+        cleanupScript(path, deployId, releaseId(), stage === 'prepare'),
+        'clean up the cancelled deploy',
+      );
       const outcome: StageOutcome = {
         result: 'cancelled',
         failedStep: null,
@@ -186,11 +231,20 @@ function handle(
     pid: number;
     marker: string;
     fromOffset: number;
+    live: boolean;
     path: string;
     deployId: string;
   },
 ): StageHandle {
-  const followed = follow(session, input.runDir, input.stage, input.pid, input.marker, input.fromOffset);
+  const followed = follow(
+    session,
+    input.runDir,
+    input.stage,
+    input.pid,
+    input.marker,
+    input.fromOffset,
+    input.live,
+  );
   let releaseId: string | null = null;
   const events = (async function* () {
     for await (const event of followed.events()) {
@@ -226,13 +280,14 @@ export function createDeployRunner(): DeployRunner {
     async start({ session, script, signal }) {
       await upload(session, script, signal);
       if (signal?.aborted) throw suiteError('CANCELLED', 'The deploy was cancelled before it started.');
-      const pid = await launch(session, script);
+      const { pid, offset } = await launch(session, script);
       return handle(session, {
         runDir: script.runDir,
         stage: script.stage,
         pid,
         marker: script.marker,
-        fromOffset: 0,
+        fromOffset: offset,
+        live: true,
         path: script.path,
         deployId: script.deployId,
       });
@@ -241,15 +296,27 @@ export function createDeployRunner(): DeployRunner {
     async attach({ session, runDir, stage, fromOffset }) {
       const { path, deployId } = parseRunDir(runDir);
       const files = stageFiles(runDir, stage);
+      // The marker, the pid, and whether that pid is still this stage's script (a pid can be reused).
       const out = await run(
         session,
-        `cat -- ${shellQuote(files.marker)}; cat -- ${shellQuote(files.pid)}`,
+        `cat -- ${shellQuote(files.marker)}; cat -- ${shellQuote(files.pid)}; ` +
+          `p=$(head -n 1 -- ${shellQuote(files.pid)} 2>/dev/null); ` +
+          `if [[ "$p" =~ ^[0-9]+$ ]]; then ${ifOurs('"$p"', files.script, 'echo ours')}; fi`,
         'read the deploy on the server',
       );
-      const [marker = '', pid = ''] = out.split('\n').map((line) => line.trim());
-      if (!/^[0-9a-f]{32}$/.test(marker) || !/^\d+$/.test(pid))
+      const [marker = '', pid = '', ours = ''] = out.split('\n').map((line) => line.trim());
+      if (!/^[0-9a-f]{32}$/.test(marker) || !/^\d+$/.test(pid) || Number(pid) <= 1)
         throw suiteError('NOT_FOUND', 'The server has no record of this deploy stage.');
-      return handle(session, { runDir, stage, pid: Number(pid), marker, fromOffset, path, deployId });
+      return handle(session, {
+        runDir,
+        stage,
+        pid: Number(pid),
+        marker,
+        fromOffset,
+        live: ours === 'ours',
+        path,
+        deployId,
+      });
     },
 
     async read({ session, path }) {

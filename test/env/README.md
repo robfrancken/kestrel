@@ -57,7 +57,7 @@ It also serves the deploy applet's tests (deploy applet design §5):
 - **Repository:** a bare repository, `/srv/git/app.git`, whose `main` holds the fixture app's committed files plus `public/up` (the health check's `200`), as one commit. Recipes in tests use `repository: "/srv/git/app.git"`, so no test reaches a real git host. Tests add commits by cloning it **on the server over SSH**, committing and pushing to a branch of their own, so no local git is needed.
 - **Deploy folder:** `/srv/deploy`, writable by `suite`. Each test deploys to its own `/srv/deploy/<test id>`, so parallel workers never share a lock.
 - **Composer cache:** the image's `composer install` fills `/srv/composer-cache`, and `/etc/profile.d/composer-cache.sh` sets `COMPOSER_CACHE_DIR` for login shells, so a release's `composer install --prefer-dist` doesn't depend on Packagist.
-- **Health checks:** PHP's built-in server listens on `127.0.0.1:8080` inside the container, with `php-app/router.php`. `http://<test id>.deploy.test:8080/<file>` serves `/srv/deploy/<test id>/current/public/<file>`, and answers `503` while there's no release, so each test's health check runs for real against its own release.
+- **Health checks:** PHP's built-in server listens on `127.0.0.1:8080` inside the container, as `suite` (never root), with `php-app/router.php`. `http://<test id>.deploy.test:8080/<file>` serves `/srv/deploy/<test id>/current/public/<file>`, and answers `503` while there's no release, so each test's health check runs for real against its own release.
 
 ## Test databases
 

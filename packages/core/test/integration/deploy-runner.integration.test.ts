@@ -426,12 +426,15 @@ describe('the deploy runner on php-app', () => {
     async () => {
       const session = await connect();
       const t = await target(session);
-      const fast = recipe(t, { build: [], migrate: null, keepReleases: 2 });
+      const fast = recipe(t, { build: ['echo prepared-in-build'], migrate: null, keepReleases: 2 });
       const releases: string[] = [];
       for (let i = 0; i < 3; i += 1) {
         await commit(session, t.branch, `Change ${i}`, { [`notes/${i}.txt`]: `change ${i}\n` });
         const done = await deploy(session, t, fast);
         expect(outcomeOf(done.activate), output(done.activate)).toMatchObject({ result: 'ok' });
+        // Activate follows the run's log from its own start: prepare's lines aren't read again.
+        expect(output(done.prepare)).toContain('prepared-in-build');
+        expect(output(done.activate)).not.toContain('prepared-in-build');
         releases.push(done.releaseId);
       }
       // keepReleases 2: the live release and the one before it.
@@ -518,6 +521,88 @@ describe('the deploy runner on php-app', () => {
       const text = output([...seen, ...rest]);
       expect(text.match(/before/g)).toHaveLength(1);
       expect(text).toContain('after');
+    },
+    TIMEOUT,
+  );
+
+  it(
+    "never deploys a pull request's ref: the mirror holds branches and tags only (review of #151)",
+    async () => {
+      const session = await connect();
+      const t = await target(session);
+      // A commit published only as refs/pull/1/head, as GitHub publishes a pull request.
+      const pr = (
+        await sh(
+          session,
+          [
+            'set -e',
+            'd=$(mktemp -d)',
+            `git clone -q --branch ${shellQuote(t.branch)} /srv/git/app.git "$d"`,
+            'cd "$d"',
+            'echo untrusted > untrusted.txt',
+            'git add -A',
+            'git -c user.name=Contributor -c user.email=c@example.com commit -qm "Untrusted change"',
+            `git push -q origin ${shellQuote(`HEAD:refs/pull/${t.id}/head`)}`,
+            'git rev-parse HEAD',
+            'rm -rf "$d"',
+          ].join('\n'),
+        )
+      ).trim();
+      const rec = recipe(t, { build: [], migrate: null, healthCheck: null });
+      const refused = await collect(
+        await runner.start({ session, script: stage(t, 'prepare', `${t.id}-pr`, rec, { ref: pr }) }),
+      );
+      expect(outcomeOf(refused)).toMatchObject({ result: 'failed', failedStep: 'fetch' });
+      expect(await releaseFolders(session, t)).toEqual([]);
+      const refs = await sh(
+        session,
+        `git --git-dir=${shellQuote(`${deployMetaDir(t.path)}/repo`)} for-each-ref --format='%(refname)'`,
+      );
+      expect(
+        refs
+          .split('\n')
+          .filter(Boolean)
+          .every((ref) => /^refs\/(?:heads|tags)\//.test(ref)),
+      ).toBe(true);
+      await sh(
+        session,
+        `git --git-dir=/srv/git/app.git update-ref -d ${shellQuote(`refs/pull/${t.id}/head`)}`,
+      );
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'removes the half-built release when a re-attached prepare has to be killed (review of #151)',
+    async () => {
+      const first = await connect();
+      const t = await target(first);
+      const deployId = `${t.id}-k`;
+      // A build line that outlives TERM, so the cancel ends in KILL and the stage's own trap never runs.
+      const rec = recipe(t, {
+        build: ["trap '' TERM; echo stubborn; while :; do sleep 1; done"],
+        migrate: null,
+        healthCheck: null,
+      });
+      const handle = await runner.start({ session: first, script: stage(t, 'prepare', deployId, rec) });
+      await expect(
+        collect(handle, (event) => {
+          if (event.type === 'output' && event.text.includes('stubborn')) void first.close();
+        }),
+      ).rejects.toBeDefined();
+      expect(await releaseFolders(await connect(), t)).toHaveLength(1);
+      const second = await connect();
+      const attached = await runner.attach({
+        session: second,
+        runDir: deployRunDir(t.path, deployId),
+        stage: 'prepare',
+        fromOffset: handle.offset(),
+      });
+      const done = collect(attached);
+      await attached.cancel();
+      expect(outcomeOf(await done)?.result).toBe('cancelled');
+      expect(await releaseFolders(second, t)).toEqual([]);
+      expect((await runner.read({ session: second, path: t.path, strategy: 'releases' })).lock).toBeNull();
     },
     TIMEOUT,
   );

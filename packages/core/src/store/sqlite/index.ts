@@ -19,12 +19,16 @@ import { createNotificationsRepo } from './notifications';
 import { createProgramApprovalsRepo } from './program-approvals';
 import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
+import { createReviewResultsRepo } from './review-results';
+import { createReviewSessionsRepo } from './review-sessions';
+import { createReviewSubmissionsRepo } from './review-submissions';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
 import { createSavedPathGrantsRepo } from './saved-path-grants';
+import { createSiteProcessesRepo, createSitesRepo } from './sites';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -68,12 +72,17 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     deployRuns: createDeployRunsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     codeRuns: createCodeRunsRepo(ctx),
+    sites: createSitesRepo(ctx),
+    siteProcesses: createSiteProcessesRepo(ctx),
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
     programApprovals: createProgramApprovalsRepo(ctx),
     savedPathGrants: createSavedPathGrantsRepo(ctx),
     sqlFileGrants: createSqlFileGrantsRepo(ctx),
+    reviewSessions: createReviewSessionsRepo(ctx),
+    reviewResults: createReviewResultsRepo(ctx),
+    reviewSubmissions: createReviewSubmissionsRepo(ctx),
     close() {
       if (closed) return;
       closed = true;
