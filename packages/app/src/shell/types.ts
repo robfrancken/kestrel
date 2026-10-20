@@ -415,9 +415,19 @@ export type MenuContext = ContextKeys & {
   };
 };
 
+/** What `executionConfirm` asks about: the core's `ConfirmationRequired`, and where the statements came from. */
+export type ExecutionConfirmRequest = ConfirmationRequired & {
+  origin: SafetyOrigin;
+  /**
+   * One sentence from the caller, already translated, shown under the origin line as plain text (WP 5.9: "EXPLAIN
+   * ANALYZE runs the statement"). `ConfirmationRequired` carries no text of its own.
+   */
+  note?: string;
+};
+
 export interface ExecutionConfirmService {
   /** Show the confirmation; resolves true if the user confirmed. */
-  confirm(request: ConfirmationRequired & { origin: SafetyOrigin }): Promise<boolean>;
+  confirm(request: ExecutionConfirmRequest): Promise<boolean>;
 }
 
 export interface ActiveRowContext {
