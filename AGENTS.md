@@ -21,6 +21,7 @@
 - **New or updated dependencies must be at least 48 hours old** (`minimumReleaseAge` in `pnpm-workspace.yaml`). Never add `minimumReleaseAgeExclude` entries without the maintainer's OK (see CONTRIBUTING.md, "Adding or updating dependencies").
 - **All user-facing text** goes in the feature's `locales/en.json`. Every interactive element gets a `data-testid`.
 - **Definition of Done** (`04-quality.md` §8) before opening a PR. PR titles use Conventional Commits and list the requirement IDs covered.
+- **Never run e2e tests in a feature branch.** The Playwright app suites (`pnpm test:e2e`, `pnpm test:electron`, `pnpm test:packaged`, and any single spec under `e2e/`) run only on `dev`, once a day, after that day's feature PRs have merged into it. That daily run is the full check chain, e2e included. When it passes, `dev` merges into `main`; each failure it finds comes back as a fix task. In a feature branch, write or update the e2e specs your change needs, but don't run them, and say in the PR that e2e was left for the dev run.
 - **Before opening a PR, review your diff with the `designing-solid-dry` and `reviewing-for-security` skills** (`.claude/skills/`). Fix what they flag, or say in the PR why it doesn't apply.
 
 ## Commands
