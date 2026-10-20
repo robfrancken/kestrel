@@ -38,6 +38,7 @@ The spec made the design calls. Where it left a choice, these are the calls made
 9. **`APPLET_IDS`** is `['database', 'code', 'sites']`. Rail order is fixed (coordinator, 2026-10-20): database 1, code 2, sites 3, review 4, deploy 5. Whichever of the `sites`, `review` and `deploy` contract PRs merges later keeps that order in the list.
 10. **The mock picks a branch run's failure from the branch name**: a branch named `fail-<step>` (for example `fail-migrate`) fails at that step, so `review`'s browser specs can show both outcomes without a mock switch.
 11. **The mock's `?scenario=sites`** adds the spec's fixtures on top of `projects` (§3.3 below). Every other scenario has no sites and a plain runtime list, so existing specs are unchanged.
+12. **Review fixes on #143 (2026-10-21):** branch names follow git's `check-ref-format` rules, and `remoteRef` is only `refs/pull/<n>/head` or `refs/heads/<name>` (`isRefName`, `RemoteRefSchema`); `sites.branches.progress` carries `siteId`; pull-request authors may be bots (`dependabot[bot]`); log events and pages are capped in UTF-8 bytes and lines; lists, records and values are capped; a masked `.env` row has `from` and `to` null, and secret-looking keys and URLs with a password are always masked (`hasUrlCredentials`); `SiteBranch.run` keeps the last run (`running`, `done`, `failed`, `cancelled`), and a failed create run keeps its site. **For 13.7:** `sites.branches.cancel` answers `NOT_FOUND` to any window other than the one that applied the plan (the mock does); `progress.detail` is written by the core, never raw tool output, with URL credentials redacted.
 
 ## 3. WP 13.1 — contracts, mock and contract cases
 
@@ -121,7 +122,7 @@ export function resolveSiteTarget(query: { siteId: string } | { projectId: strin
 
 ### 4.3 Tests (write first)
 
-- [ ] `runtimes/__tests__/candidates.test.ts`: a fake filesystem per OS: Homebrew `php` and the `php@8.3` keg, MacPorts `php82`/`php83`, Herd on macOS and Windows, distro names `/usr/bin/php8.3`, Scoop, Laragon, XAMPP; each once, in order, with its source.
+- [ ] `packages/core/test/runtimes/candidates.test.ts` (the core keeps tests in `test/`, not `__tests__`): a fake filesystem per OS: Homebrew `php` and the `php@8.3` keg, MacPorts `php82`/`php83`, Herd on macOS and Windows, distro names `/usr/bin/php8.3`, Scoop, Laragon, XAMPP; each once, in order, with its source.
 - [ ] `wrappers.test.ts`: Lerd's `php` script is `lerd`; a `sail` script is `sail`; a `docker run … php` script is `container`; Herd's `php.bat` resolves to `php8x\php.exe`; a binary (not a script) is no wrapper; only the first 4 KB is read.
 - [ ] `constraints.test.ts`: each constraint form; the highest usable match wins; a wrapper never wins; none → `phpMismatch` with the closest; no runtime → `phpNotFound`; Node ranges and `.nvmrc` forms (`20`, `v20.11.0`, `lts/*` → no constraint).
 - [ ] `node.test.ts`: discovery with a fake filesystem; `packageManagerOf` for each lockfile and for none.
@@ -131,7 +132,7 @@ export function resolveSiteTarget(query: { siteId: string } | { projectId: strin
 
 ### 4.4 Done
 
-- [ ] `pnpm test:unit packages/core/src/runtimes packages/core/src/applets/code`; `rg "applets/code/php" packages/core` finds nothing outside `code`'s own re-export.
+- [ ] `pnpm test:unit packages/core/test/runtimes packages/core/test/code`; `rg "applets/code/php" packages/core` finds nothing outside `code`'s own re-export.
 - [ ] PR against dev: `feat(core): shared PHP and Node runtimes (SITES-2)`.
 
 ## 5. WP 13.3 — core (`packages/core/src/applets/sites/**`)

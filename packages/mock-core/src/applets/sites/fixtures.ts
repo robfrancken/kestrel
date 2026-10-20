@@ -148,6 +148,7 @@ export const FEATURE_X_BRANCH: SiteBranch = {
     file: null,
     createdBy: 'sites',
   },
+  run: { runId: 'branch-seed', step: 'start', state: 'done' },
 };
 
 export const SEED_SITES: readonly SeedSite[] = [

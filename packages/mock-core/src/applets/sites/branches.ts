@@ -3,6 +3,9 @@ import {
   type BranchPlan,
   type BranchPlanRequest,
   type BranchPlanStep,
+  type BranchRunOutcome,
+  type BranchRunState,
+  type BranchStepState,
   type BranchWarning,
   type PreviewRequiredData,
   type RiskClass,
@@ -147,8 +150,15 @@ async function createPlan(
   const steps = [
     ...(request.remoteRef === undefined
       ? []
-      : [step('fetch', 'Fetch the branch', ['git', 'fetch', 'origin', '--', request.remoteRef], true)]),
-    step('worktree', 'Create the worktree', ['git', 'worktree', 'add', '--', worktreePath, request.branch]),
+      : [step('fetch', 'Fetch the branch', ['git', 'fetch', '--', 'origin', request.remoteRef], true)]),
+    // A pull request is checked out detached at what was fetched, so its name never clashes with a local branch.
+    step(
+      'worktree',
+      'Create the worktree',
+      request.remoteRef?.startsWith('refs/pull/')
+        ? ['git', 'worktree', 'add', '--detach', '--', worktreePath, 'FETCH_HEAD']
+        : ['git', 'worktree', 'add', '--', worktreePath, request.branch],
+    ),
     step('env', 'Write the branch’s .env'),
     step('vendor', 'Install Composer packages', ['composer', 'install', '--no-interaction'], true),
     ...(folder?.packageManager ? [step('nodeModules', 'Install npm packages', [pm, 'ci'], true)] : []),
@@ -168,6 +178,8 @@ async function createPlan(
       { key: 'APP_URL', from: folder?.appUrl ?? null, to: url, masked: false },
       { key: 'DB_DATABASE', from: project.name, to: name, masked: false },
       { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
+      // A URL with a password: shown masked, with no values (§4.9).
+      ...(folder?.database ? [{ key: 'DATABASE_URL', from: null, to: null, masked: true }] : []),
     ],
     database: {
       engine: 'mysql',
@@ -297,16 +309,86 @@ export async function applyBranch(
     signal,
   );
   plansOf(mock).plans.delete(params.planId);
-  const siteId = request.kind === 'create' ? mock.id() : request.siteId;
+  const siteId = request.kind === 'create' ? createBranchSite(mock, plan, request) : request.siteId;
   const run: BranchRun = { runId: mock.runtimeId('branch'), siteId, timers: new Set(), origin, step: null };
   plansOf(mock).runs.set(run.runId, run);
   play(mock, run, plan, request, 0);
   return { runId: run.runId, siteId };
 }
 
+/**
+ * A create run's branch site, recorded before its first step: a run that fails keeps it, with `branch.run` saying
+ * where, so its remove plan can clean up and `review` can show "failed at migrate" after a reload.
+ */
+function createBranchSite(
+  mock: MockState,
+  plan: BranchPlan,
+  request: Extract<BranchPlanRequest, { kind: 'create' }>,
+): string {
+  const main = mainSiteOf(mock, request.projectId);
+  const id = mock.id();
+  const record: SiteRecord = {
+    id,
+    name: plan.site.name,
+    slug: uniqueSlug(mock, `${plan.site.slug}-${main?.slug ?? 'site'}`),
+    rootPath: plan.site.worktreePath,
+    projectId: request.projectId,
+    environmentKey: request.environmentKey ?? main?.environmentKey ?? null,
+    phpSetting: main?.phpSetting ?? '',
+    processes: {},
+    branch: {
+      name: request.branch,
+      slug: plan.site.slug,
+      ref: plan.head.ref,
+      head: {
+        sha: plan.head.sha ?? 'a'.repeat(40),
+        subject: request.pullRequest
+          ? `Pull request #${request.pullRequest.number}`
+          : `Head of ${request.branch}`,
+        fetchedAt: request.remoteRef === undefined ? null : mock.iso(),
+      },
+      mainSiteId: main?.id ?? id,
+      worktreePath: plan.site.worktreePath,
+      database: plan.database
+        ? {
+            engine: plan.database.engine,
+            name: plan.database.name,
+            connectionId: plan.database.connectionId,
+            file: null,
+            createdBy: 'sites',
+          }
+        : null,
+      run: null,
+    },
+  };
+  assignPorts(mock, record);
+  sitesOf(mock).records.set(id, record);
+  broadcastChanged(mock, id, 'created');
+  return id;
+}
+
+/** Records where the run is on its site; `announce` persists it and tells every window. */
+function track(mock: MockState, run: BranchRun, state: BranchRunState, announce: boolean): void {
+  const branch = sitesOf(mock).records.get(run.siteId)?.branch;
+  if (!branch || run.step === null) return;
+  branch.run = { runId: run.runId, step: run.step, state };
+  if (announce) broadcastChanged(mock, run.siteId, 'updated');
+}
+
 /** The step a `fail-<step>` branch fails at. */
 const failingStep = (plan: BranchPlan): string | null =>
   /^fail-([a-zA-Z]+)/.exec(plan.site.name)?.[1] ?? null;
+
+function progress(mock: MockState, run: BranchRun, state: BranchStepState, detail?: string): void {
+  if (run.step === null) return;
+  mock.events.toOrigin(run.origin, 'sites.branches.progress', {
+    runId: run.runId,
+    siteId: run.siteId,
+    step: run.step,
+    state,
+    ...(detail === undefined ? {} : { detail }),
+  });
+}
 
 function play(
   mock: MockState,
@@ -317,101 +399,60 @@ function play(
 ): void {
   const current = plan.steps[index];
   if (!current) {
-    finish(mock, run, plan, request);
+    finish(mock, run, request);
     return;
   }
   run.step = current.id;
-  mock.events.toOrigin(run.origin, 'sites.branches.progress', {
-    runId: run.runId,
-    step: current.id,
-    state: 'running',
-  });
+  track(mock, run, 'running', index === 0);
+  progress(mock, run, 'running');
   const timer = setTimeout(() => {
     run.timers.delete(timer);
     if (failingStep(plan) === current.id) {
-      mock.events.toOrigin(run.origin, 'sites.branches.progress', {
-        runId: run.runId,
-        step: current.id,
-        state: 'failed',
-        detail: `${current.title} failed`,
-      });
-      end(mock, run, 'failed', current.id);
+      progress(mock, run, 'failed', `${current.title} failed`);
+      end(mock, run, 'failed');
       return;
     }
-    mock.events.toOrigin(run.origin, 'sites.branches.progress', {
-      runId: run.runId,
-      step: current.id,
-      state: 'done',
-    });
+    progress(mock, run, 'done');
     play(mock, run, plan, request, index + 1);
   }, mock.scenario.stepMs);
   run.timers.add(timer);
 }
 
-function end(mock: MockState, run: BranchRun, outcome: 'ok' | 'failed' | 'cancelled', failed?: string): void {
+const RUN_STATE: Readonly<Record<BranchRunOutcome, BranchRunState>> = {
+  ok: 'done',
+  failed: 'failed',
+  cancelled: 'cancelled',
+};
+
+function end(mock: MockState, run: BranchRun, outcome: BranchRunOutcome): void {
   for (const timer of run.timers) clearTimeout(timer);
   plansOf(mock).runs.delete(run.runId);
+  track(mock, run, RUN_STATE[outcome], true);
   mock.events.toOrigin(run.origin, 'sites.branches.finished', {
     runId: run.runId,
     siteId: run.siteId,
     outcome,
-    ...(failed === undefined ? {} : { step: failed }),
+    ...(outcome === 'ok' || run.step === null ? {} : { step: run.step }),
   });
 }
 
-/** The run's effect on the records: a new branch site that starts, a reset, or a removed site. */
-function finish(mock: MockState, run: BranchRun, plan: BranchPlan, request: BranchPlanRequest): void {
+/** The run's effect on the records: the branch site starts, or it goes. A reset keeps it as it is. */
+function finish(mock: MockState, run: BranchRun, request: BranchPlanRequest): void {
   if (request.kind === 'remove') {
     stop(mock, run.siteId);
     forgetSite(mock, run.siteId);
   } else if (request.kind === 'create') {
-    const main = mainSiteOf(mock, request.projectId);
-    const record: SiteRecord = {
-      id: run.siteId,
-      name: plan.site.name,
-      slug: uniqueSlug(mock, `${plan.site.slug}-${main?.slug ?? 'site'}`),
-      rootPath: plan.site.worktreePath,
-      projectId: request.projectId,
-      environmentKey: request.environmentKey ?? main?.environmentKey ?? null,
-      phpSetting: main?.phpSetting ?? '',
-      processes: {},
-      branch: {
-        name: request.branch,
-        slug: plan.site.slug,
-        ref: plan.head.ref,
-        head: {
-          sha: plan.head.sha ?? 'a'.repeat(40),
-          subject: request.pullRequest
-            ? `Pull request #${request.pullRequest.number}`
-            : `Head of ${request.branch}`,
-          fetchedAt: request.remoteRef === undefined ? null : mock.iso(),
-        },
-        mainSiteId: main?.id ?? run.siteId,
-        worktreePath: plan.site.worktreePath,
-        database: plan.database
-          ? {
-              engine: plan.database.engine,
-              name: plan.database.name,
-              connectionId: plan.database.connectionId,
-              file: null,
-              createdBy: 'sites',
-            }
-          : null,
-      },
-    };
-    assignPorts(mock, record);
-    sitesOf(mock).records.set(record.id, record);
-    broadcastChanged(mock, record.id, 'created');
-    startProcesses(mock, record);
+    const record = sitesOf(mock).records.get(run.siteId);
+    if (record) startProcesses(mock, record);
   }
   end(mock, run, 'ok');
 }
 
-/** sites.branches.cancel: stops the running step and keeps what was done. */
-export function cancelBranch(mock: MockState, runId: string): void {
+/** sites.branches.cancel: stops the running step and keeps what was done. Only the window that applied may cancel. */
+export function cancelBranch(mock: MockState, runId: string, origin: OriginPort): void {
   const run = plansOf(mock).runs.get(runId);
-  if (!run) throw suiteError('NOT_FOUND', `Branch run ${runId} not found`);
-  end(mock, run, 'cancelled', run.step ?? undefined);
+  if (!run || run.origin.id !== origin.id) throw suiteError('NOT_FOUND', `Branch run ${runId} not found`);
+  end(mock, run, 'cancelled');
 }
 
 /** sites.branches.get: how `review` finds the site it ran. */

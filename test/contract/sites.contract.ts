@@ -203,11 +203,18 @@ contract('sites', ({ test }) => {
       expect(plan).toMatchObject({ kind: 'create', head: { ref: 'refs/pull/7/head', sha: null } });
       expect(plan.warnings).toContain('fork');
       expect(plan.steps.map((step) => step.id)).toContain('worktree');
+      const progress: CoreEvents['sites.branches.progress'][] = [];
+      core.on('sites.branches.progress', (payload) => progress.push(payload));
       const finished = nextEvent(core, 'sites.branches.finished', 10_000);
       const run = await core.sites.branches.apply({ planId: plan.planId });
       expect(await finished).toMatchObject({ runId: run.runId, siteId: run.siteId, outcome: 'ok' });
+      expect(progress.length).toBeGreaterThan(0);
+      expect(progress.every((p) => p.runId === run.runId && p.siteId === run.siteId)).toBe(true);
       const site = await core.sites.branches.get({ projectId: project.id, branch: 'pr-7' });
-      expect(site).toMatchObject({ id: run.siteId, branch: { name: 'pr-7', ref: 'refs/pull/7/head' } });
+      expect(site).toMatchObject({
+        id: run.siteId,
+        branch: { name: 'pr-7', ref: 'refs/pull/7/head', run: { runId: run.runId, state: 'done' } },
+      });
       expect(await core.sites.branches.get({ projectId: project.id, branch: 'other' })).toBeNull();
     },
     CORE_13_7,

@@ -314,6 +314,7 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.SiteProcessSchema>>().toEqualTypeOf<c.SiteProcess>();
     expectTypeOf<Out<typeof c.SiteProcessRuntimeSchema>>().toEqualTypeOf<c.SiteProcessRuntime>();
     expectTypeOf<Out<typeof c.SiteRuntimeSchema>>().toEqualTypeOf<c.SiteRuntime>();
+    expectTypeOf<Out<typeof c.SiteBranchRunSchema>>().toEqualTypeOf<c.SiteBranchRun>();
     expectTypeOf<Out<typeof c.SiteBranchSchema>>().toEqualTypeOf<c.SiteBranch>();
     expectTypeOf<Out<typeof c.SiteSchema>>().toEqualTypeOf<c.Site>();
     expectTypeOf<Out<typeof c.SiteDetectionSchema>>().toEqualTypeOf<c.SiteDetection>();

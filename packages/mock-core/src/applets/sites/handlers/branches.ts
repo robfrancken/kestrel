@@ -6,6 +6,6 @@ import { applyBranch, branchSiteOf, cancelBranch, planBranch } from '../branches
 export default defineMockHandlers({
   'sites.branches.plan': (request, { mock }) => planBranch(mock, request),
   'sites.branches.apply': (params, { mock, origin, signal }) => applyBranch(mock, params, origin, signal),
-  'sites.branches.cancel': ({ runId }, { mock }) => cancelBranch(mock, runId),
+  'sites.branches.cancel': ({ runId }, { mock, origin }) => cancelBranch(mock, runId, origin),
   'sites.branches.get': ({ projectId, branch }, { mock }) => branchSiteOf(mock, projectId, branch),
 });

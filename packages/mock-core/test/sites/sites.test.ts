@@ -196,6 +196,22 @@ describe('run branch', () => {
     });
     expect(plan.planId).toMatch(/^[0-9a-f]{64}$/);
     expect(plan.steps[0]).toMatchObject({ id: 'fetch', network: true });
+    expect(plan.steps[1]?.argv).toEqual([
+      'git',
+      'worktree',
+      'add',
+      '--detach',
+      '--',
+      plan.site.worktreePath,
+      'FETCH_HEAD',
+    ]);
+    expect(plan.env.find((row) => row.key === 'DATABASE_URL')).toEqual({
+      key: 'DATABASE_URL',
+      from: null,
+      to: null,
+      masked: true,
+    });
+    expect(progress.every((p) => p.siteId === run.siteId)).toBe(true);
     expect(plan.warnings).toContain('fork');
     expect(plan.head.sha).toBeNull();
     expect(progress.filter((p) => p.state === 'done').map((p) => p.step)).toEqual(
@@ -203,13 +219,43 @@ describe('run branch', () => {
     );
     expect(finished[0]).toMatchObject({ runId: run.runId, siteId: run.siteId, outcome: 'ok' });
     const site = await core.sites.branches.get({ projectId: SHOP_PROJECT, branch: 'pr-42' });
-    expect(site).toMatchObject({ id: run.siteId, branch: { mainSiteId: SITE_IDS.shop, name: 'pr-42' } });
+    expect(site).toMatchObject({
+      id: run.siteId,
+      branch: {
+        mainSiteId: SITE_IDS.shop,
+        name: 'pr-42',
+        run: { runId: run.runId, step: 'start', state: 'done' },
+      },
+    });
   });
 
   it('fails at the step a fail-<step> branch names', async () => {
-    const { core, finished } = await runBranch('fail-migrate');
+    const { core, finished, run } = await runBranch('fail-migrate');
     expect(finished[0]).toMatchObject({ outcome: 'failed', step: 'migrate' });
-    expect(await core.sites.branches.get({ projectId: SHOP_PROJECT, branch: 'fail-migrate' })).toBeNull();
+    // The site stays, saying where its run failed, so its remove plan can clean up after it.
+    const site = await core.sites.branches.get({ projectId: SHOP_PROJECT, branch: 'fail-migrate' });
+    expect(site?.branch?.run).toEqual({ runId: run.runId, step: 'migrate', state: 'failed' });
+    expect(site?.runtime.state).toBe('stopped');
+  });
+
+  it('lets only the window that applied the plan cancel its run', async () => {
+    const { core, mock } = sites();
+    const other = mock.createClient({ windowId: 'w2', validateResults: true });
+    const plan = await core.sites.branches.plan({
+      kind: 'create',
+      projectId: SHOP_PROJECT,
+      branch: 'slow-one',
+    });
+    const run = await core.sites.branches.apply({ planId: plan.planId });
+    await expect(other.sites.branches.cancel({ runId: run.runId })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    const finished = new Promise<CoreEvents['sites.branches.finished']>((resolve) =>
+      core.on('sites.branches.finished', resolve),
+    );
+    await core.sites.branches.cancel({ runId: run.runId });
+    expect(await finished).toMatchObject({ outcome: 'cancelled' });
+    expect((await core.sites.get({ siteId: run.siteId })).branch?.run?.state).toBe('cancelled');
   });
 
   it('refuses a plan id it never made', async () => {

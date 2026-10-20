@@ -93,6 +93,14 @@ describe('the hand-off catalogue (§5.3)', () => {
     for (const branch of ['', '-x', '--upload-pack=evil', 'a b', 'a\nb', 'x'.repeat(257)])
       expect(run.safeParse({ branch }).success, branch).toBe(false);
     expect(run.safeParse({ branch: 'pr-1', remoteRef: '--output=/tmp/x' }).success).toBe(false);
+    expect(run.safeParse({ branch: 'pr-1', remoteRef: '+refs/pull/1/head:refs/heads/release' }).success).toBe(
+      false,
+    );
+    expect(run.safeParse({ branch: 'a..b' }).success).toBe(false);
+    expect(
+      run.safeParse({ branch: 'pr-1', pullRequest: { number: 1, author: 'dependabot[bot]', fork: false } })
+        .success,
+    ).toBe(true);
     for (const pullRequest of [
       { number: 0, author: 'bob', fork: true },
       { number: 1, author: '@bob', fork: true },

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { EnvironmentKeySchema } from '#contracts/projects';
+import { EnvironmentKeySchema, isSecretKeyName } from '#contracts/projects';
 import {
   RiskClassSchema,
   RungSchema,
@@ -9,7 +9,7 @@ import {
   type Rung,
 } from '#contracts/protection';
 import { ConfirmationRequiredSchema, type ConfirmationRequired } from '#contracts/safety';
-import { SiteSlugSchema } from './sites';
+import { BranchStepIdSchema, SiteSlugSchema } from './sites';
 
 // Local sites design §9: run branch's plan and apply ("what you review is what runs"). Frozen in Phase 1 (WP 13.1) as
 // the seam the `review` applet builds against; the core implements it in WP 13.7, the mock answers until then.
@@ -17,7 +17,7 @@ import { SiteSlugSchema } from './sites';
 /** A pull request a branch run serves (review design §3.4): the plan warns when it comes from a fork. */
 export interface BranchPullRequest {
   number: number;
-  author: string; // the host's login, shown as "@bob"
+  author: string; // the host's login, shown as "@bob"; a bot's ends in [bot]
   fork: boolean;
 }
 
@@ -84,7 +84,7 @@ export interface BranchPlan {
   head: { ref: string; sha: string | null }; // null until fetched
   pullRequest: BranchPullRequest | null;
   steps: BranchPlanStep[];
-  env: { key: string; from: string | null; to: string | null; masked: boolean }[];
+  env: { key: string; from: string | null; to: string | null; masked: boolean }[]; // masked: from and to are null
   database: {
     engine: string;
     name: string;
@@ -99,25 +99,46 @@ export interface BranchPlan {
 export type BranchStepState = 'running' | 'done' | 'failed' | 'skipped';
 export type BranchRunOutcome = 'ok' | 'failed' | 'cancelled';
 
-/** A control character (C0 or DEL): never part of a branch name. */
+/** A control character (C0 or DEL): never part of a ref name. */
 const hasControl = (text: string): boolean =>
   [...text].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f);
 
 /**
- * A branch name or ref as typed or sent by a hand-off: never an option (no leading `-`), no whitespace or control
- * characters. The core still runs `git check-ref-format --branch` and passes it after `--` (§9.1).
+ * Git's `check-ref-format --branch` rules, and never an option or a refspec: no leading `-` or `+`, no `:` (a refspec
+ * like `+refs/pull/1/head:refs/heads/main` would overwrite a local branch), no `..`, `@{` or lone `@`, none of
+ * `~ ^ ? * [ \`, no `//`, no leading or trailing `/`, no trailing `.`, no component that starts with `.` or ends with
+ * `.lock`, no whitespace or control characters. The core still runs `git check-ref-format` and passes refs after `--`.
  */
+export function isRefName(name: string): boolean {
+  if (name === '' || name === '@' || /^[-+]/.test(name)) return false;
+  if (/\s/.test(name) || hasControl(name) || /[:~^?*[\\]/.test(name)) return false;
+  if (name.includes('..') || name.includes('@{') || name.includes('//')) return false;
+  if (name.startsWith('/') || name.endsWith('/') || name.endsWith('.')) return false;
+  return name.split('/').every((part) => !part.startsWith('.') && !part.endsWith('.lock'));
+}
+
+/** A branch name as typed or sent by a hand-off. */
 export const BranchNameSchema = z
   .string()
   .min(1)
   .max(256)
-  .refine((name) => !name.startsWith('-') && !/\s/.test(name) && !hasControl(name), {
-    message: 'Not a branch name',
+  .refine(isRefName, { message: 'Not a branch name' });
+
+/** What run branch may fetch: a pull request's head, or a branch. Never a refspec, a tag or another namespace. */
+export const REMOTE_REF_PATTERN = /^refs\/(?:pull\/[1-9][0-9]{0,9}\/head|heads\/.+)$/;
+
+export const RemoteRefSchema = z
+  .string()
+  .min(1)
+  .max(256)
+  .refine((ref) => REMOTE_REF_PATTERN.test(ref) && isRefName(ref), {
+    message: 'Not refs/pull/<n>/head or refs/heads/<branch>',
   });
 
 export const BranchPullRequestSchema = z.strictObject({
   number: z.number().int().min(1).max(2_147_483_647),
-  author: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/),
+  // A login, or a bot's (dependabot[bot], renovate[bot]).
+  author: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\[bot\])?$/),
   fork: z.boolean(),
 });
 
@@ -129,7 +150,7 @@ export const BranchPlanRequestSchema = z.discriminatedUnion('kind', [
     projectId: z.string(),
     environmentKey: EnvironmentKeySchema.optional(),
     branch: BranchNameSchema,
-    remoteRef: BranchNameSchema.optional(),
+    remoteRef: RemoteRefSchema.optional(),
     database: BranchDatabaseModeSchema.optional(),
     pullRequest: BranchPullRequestSchema.optional(),
   }),
@@ -137,9 +158,32 @@ export const BranchPlanRequestSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('remove'), siteId: z.string() }),
 ]);
 
-export const BranchStepIdSchema = z.string().regex(/^[a-z][A-Za-z]{0,31}(?:\.[1-9][0-9]{0,2})?$/);
 export const BranchStepStateSchema = z.enum(['running', 'done', 'failed', 'skipped']);
 export const BranchRunOutcomeSchema = z.enum(['ok', 'failed', 'cancelled']);
+
+/** A URL that carries a password (`mysql://shop:secret@127.0.0.1/shop`, `redis://:secret@host`). */
+export function hasUrlCredentials(value: string): boolean {
+  return /^[a-z][a-z0-9+.-]*:\/\/[^/?#@\s]*:[^/?#@\s]*@/i.test(value);
+}
+
+/**
+ * One `.env` change of a branch plan. A masked row shows no value at all (`from` and `to` are null); a key that looks
+ * secret, or a value that is a URL with a password (DATABASE_URL), is always masked (local sites design §4.9).
+ */
+export const BranchEnvChangeSchema = z
+  .object({
+    key: z.string().min(1).max(256),
+    from: z.string().max(4096).nullable(),
+    to: z.string().max(4096).nullable(),
+    masked: z.boolean(),
+  })
+  .refine(
+    (row) =>
+      row.masked
+        ? row.from === null && row.to === null
+        : !isSecretKeyName(row.key) && ![row.from, row.to].some((v) => v !== null && hasUrlCredentials(v)),
+    { message: 'A secret .env value is masked, with from and to null' },
+  );
 
 export const BranchPlanStepSchema = z.object({
   id: BranchStepIdSchema,
@@ -166,20 +210,13 @@ export const BranchPlanSchema = z.object({
   }),
   pullRequest: BranchPullRequestSchema.nullable(),
   steps: z.array(BranchPlanStepSchema).max(200),
-  env: z.array(
-    z.object({
-      key: z.string().min(1).max(256),
-      from: z.string().max(4096).nullable(),
-      to: z.string().max(4096).nullable(),
-      masked: z.boolean(),
-    }),
-  ),
+  env: z.array(BranchEnvChangeSchema).max(256),
   database: z
     .object({
       engine: z.string(),
       name: z.string().min(1).max(128),
       connectionId: z.string().nullable(),
-      statements: z.array(z.string()),
+      statements: z.array(z.string().max(65_536)).max(100),
       confirmation: ConfirmationRequiredSchema.nullable(),
     })
     .nullable(),
@@ -188,5 +225,5 @@ export const BranchPlanSchema = z.object({
     rung: RungSchema,
     typedText: z.string().max(256).nullable(),
   }),
-  warnings: z.array(z.enum(BRANCH_WARNINGS)),
+  warnings: z.array(z.enum(BRANCH_WARNINGS)).max(BRANCH_WARNINGS.length),
 });

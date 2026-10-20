@@ -6,8 +6,10 @@ import { Sha256HexSchema } from '#contracts/protection';
 import { BranchNameSchema, BranchPlanRequestSchema, BranchPlanSchema } from './branches';
 import { SITE_LOG_PAGE_LINES, SiteLogOffsetSchema, SiteLogPageSchema } from './logs';
 import {
-  MAX_SITE_PROCESSES,
+  MAX_RUNTIMES,
+  MAX_SITES,
   NodeRuntimeSchema,
+  perProcess,
   PhpRuntimeSchema,
   ProcessKeySchema,
   SiteCheckSchema,
@@ -28,17 +30,12 @@ const name = z.string().trim().min(1).max(200);
 const phpSetting = z.string().max(4096);
 
 /** Per detected process: switch it on or off, change its preferred port. */
-export const SiteProcessPatchesSchema = z
-  .record(
-    ProcessKeySchema,
-    z.strictObject({
-      enabled: z.boolean().optional(),
-      preferredPort: z.number().int().min(1024).max(65_535).optional(),
-    }),
-  )
-  .refine((patches) => Object.keys(patches).length <= MAX_SITE_PROCESSES, {
-    message: `At most ${MAX_SITE_PROCESSES} processes`,
-  });
+export const SiteProcessPatchesSchema = perProcess(
+  z.strictObject({
+    enabled: z.boolean().optional(),
+    preferredPort: z.number().int().min(1024).max(65_535).optional(),
+  }),
+);
 
 export const SitePatchSchema = z.strictObject({
   name: name.optional(),
@@ -49,7 +46,11 @@ export const SitePatchSchema = z.strictObject({
 
 export const SITES_METHODS = {
   // That Project's sites first, then the rest; a branch site comes right after its main site.
-  'sites.list': method(z.object({ projectId: z.string().optional() }), z.array(SiteSchema), '13.3'),
+  'sites.list': method(
+    z.object({ projectId: z.string().optional() }),
+    z.array(SiteSchema).max(MAX_SITES),
+    '13.3',
+  ),
   'sites.get': method(bySite, SiteSchema, '13.3'),
   // Reads files only. rootPath must be a Project's root or a folder granted by main's dialog (purpose 'project').
   'sites.detect': method(z.object({ rootPath }), SiteDetectionSchema, '13.3'),
@@ -91,11 +92,14 @@ export const SITES_METHODS = {
   // Every host runtime found, with versions; cached for the core's lifetime unless refresh is set.
   'sites.runtimes': method(
     z.object({ refresh: z.boolean().optional() }),
-    z.object({ php: z.array(PhpRuntimeSchema), node: z.array(NodeRuntimeSchema) }),
+    z.object({
+      php: z.array(PhpRuntimeSchema).max(MAX_RUNTIMES),
+      node: z.array(NodeRuntimeSchema).max(MAX_RUNTIMES),
+    }),
     '13.3',
   ),
   // beyond spec §4.2: SITES-6's checks, in SITE_CHECK_IDS order. Probes loopback ports only.
-  'sites.checks': method(bySite, z.array(SiteCheckSchema), '13.3'),
+  'sites.checks': method(bySite, z.array(SiteCheckSchema).max(64), '13.3'),
 
   // §9.2: the plan reads only (no fetch, no writes); apply rebuilds it, rejects PREVIEW_REQUIRED when it changed,
   // asks requireApproval, and runs. Progress arrives as sites.branches.progress and sites.branches.finished.
@@ -105,6 +109,7 @@ export const SITES_METHODS = {
     z.object({ runId: z.string(), siteId: z.string() }),
     '13.7',
   ),
+  // Only the window that applied the plan may cancel its run: another origin gets NOT_FOUND.
   'sites.branches.cancel': method(z.object({ runId: z.string() }), VoidResult, '13.7'),
   // The branch site of that Project's branch, or null: how `review` finds what it ran (§4.6).
   'sites.branches.get': method(

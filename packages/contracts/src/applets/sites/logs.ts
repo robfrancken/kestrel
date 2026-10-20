@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { utf8Text } from '#contracts/text';
+
 // Local sites design §5.2: one log file per process, stdout and stderr interleaved as written. Offsets are byte
 // positions in the process's log stream: the rotated `<process>.log.1` followed by `<process>.log`. A rotation or a
 // clear renumbers them.
@@ -7,6 +9,7 @@ import { z } from 'zod';
 export const SITE_LOG_PAGE_LINES = 2000;
 export const SITE_LOG_PAGE_BYTES = 1024 * 1024;
 export const SITE_LOG_EVENT_BYTES = 64 * 1024;
+export const SITE_LOG_EVENT_LINES = 1000;
 /** Lines longer than this are cut, in pages and in events. */
 export const SITE_LOG_LINE_BYTES = 8 * 1024;
 
@@ -25,11 +28,21 @@ export interface SiteLogPage {
 }
 
 const offset = z.number().int().nonnegative();
+const encoder = new TextEncoder();
 
-export const SiteLogLineSchema = z.object({ offset, text: z.string().max(SITE_LOG_LINE_BYTES) });
+export const SiteLogLineSchema = z.object({ offset, text: utf8Text(SITE_LOG_LINE_BYTES, 'A log line') });
+
+/** At most `maxLines` lines whose text is at most `maxBytes` in UTF-8 altogether. */
+export const siteLogLines = (maxLines: number, maxBytes: number) =>
+  z
+    .array(SiteLogLineSchema)
+    .max(maxLines)
+    .refine((lines) => lines.reduce((sum, line) => sum + encoder.encode(line.text).length, 0) <= maxBytes, {
+      message: `Log lines may be at most ${maxBytes} bytes together`,
+    });
 
 export const SiteLogPageSchema = z.object({
-  lines: z.array(SiteLogLineSchema).max(SITE_LOG_PAGE_LINES),
+  lines: siteLogLines(SITE_LOG_PAGE_LINES, SITE_LOG_PAGE_BYTES),
   start: offset,
   end: offset,
   rotated: z.boolean(),

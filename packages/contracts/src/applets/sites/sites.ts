@@ -120,6 +120,17 @@ export interface SiteRuntime {
   processes: Record<ProcessKey, SiteProcessRuntime>;
 }
 
+// beyond spec §9.3: the last run on a branch site, so after a reload `review` can tell "failed at migrate" from
+// "stopped". A run that fails keeps its site, so its plan for remove can clean up.
+export const BRANCH_RUN_STATES = ['running', 'done', 'failed', 'cancelled'] as const;
+export type BranchRunState = (typeof BRANCH_RUN_STATES)[number];
+
+export interface SiteBranchRun {
+  runId: string;
+  step: string; // the step running now, or the last one: a BranchStep, or setup.<n> / build.<n>
+  state: BranchRunState;
+}
+
 /** A branch site's checkout (§9.3, Phase 2): null for a main site. */
 export interface SiteBranch {
   name: string;
@@ -135,6 +146,7 @@ export interface SiteBranch {
     file: string | null;
     createdBy: 'sites';
   } | null;
+  run: SiteBranchRun | null;
 }
 
 export interface Site {
@@ -219,6 +231,8 @@ export type SitesReason = (typeof SITES_REASONS)[number];
 export const MAX_ARGV_TOKENS = 64;
 export const MAX_ARGV_TOKEN_LENGTH = 4096;
 export const MAX_SITE_PROCESSES = 32;
+export const MAX_SITES = 1000;
+export const MAX_RUNTIMES = 64;
 
 const NUL = /\0/;
 const ISO = z.string().min(1).max(64);
@@ -287,9 +301,24 @@ export const SiteProcessRuntimeSchema = z.object({
   logPath: path,
 });
 
+/** A record keyed by process, at most MAX_SITE_PROCESSES entries. */
+export const perProcess = <S extends z.ZodType>(value: S) =>
+  z.record(ProcessKeySchema, value).refine((record) => Object.keys(record).length <= MAX_SITE_PROCESSES, {
+    message: `At most ${MAX_SITE_PROCESSES} processes`,
+  });
+
 export const SiteRuntimeSchema = z.object({
   state: SiteStateSchema,
-  processes: z.record(ProcessKeySchema, SiteProcessRuntimeSchema),
+  processes: perProcess(SiteProcessRuntimeSchema),
+});
+
+/** `fetch`, `migrate`, … or `setup.<n>` / `build.<n>` (local sites design §9.1). */
+export const BranchStepIdSchema = z.string().regex(/^[a-z][A-Za-z]{0,31}(?:\.[1-9][0-9]{0,2})?$/);
+
+export const SiteBranchRunSchema = z.object({
+  runId: z.string(),
+  step: BranchStepIdSchema,
+  state: z.enum(BRANCH_RUN_STATES),
 });
 
 export const SiteBranchSchema = z.object({
@@ -312,6 +341,7 @@ export const SiteBranchSchema = z.object({
       createdBy: z.literal('sites'),
     })
     .nullable(),
+  run: SiteBranchRunSchema.nullable(),
 });
 
 export const SiteSchema = z.object({
@@ -357,7 +387,9 @@ export const SiteDetectionSchema = z.object({
     })
     .nullable(),
   processes: z.array(SiteProcessSchema).max(MAX_SITE_PROCESSES),
-  managers: z.array(z.object({ tool: z.enum(SITE_MANAGER_TOOLS), url: z.string().max(2048).nullable() })),
+  managers: z
+    .array(z.object({ tool: z.enum(SITE_MANAGER_TOOLS), url: z.string().max(2048).nullable() }))
+    .max(16),
 });
 
 export const SiteCheckSchema = z.object({
@@ -365,5 +397,7 @@ export const SiteCheckSchema = z.object({
   process: ProcessKeySchema.nullable(),
   state: z.enum(['ok', 'warning', 'problem', 'skipped']),
   problem: SiteProblemSchema.nullable(),
-  values: z.record(z.string(), z.union([z.string().max(4096), z.number()])),
+  values: z
+    .record(z.string().max(64), z.union([z.string().max(4096), z.number()]))
+    .refine((values) => Object.keys(values).length <= 16, { message: 'At most 16 values' }),
 });
