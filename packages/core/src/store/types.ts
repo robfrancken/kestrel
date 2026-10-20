@@ -8,6 +8,8 @@ import type {
   CodeScratchpadRef,
   ConnectionConfig,
   ConnectionGroup,
+  DeployMigrations,
+  DeployRun,
   Draft,
   HistoryEntry,
   HistoryQuery,
@@ -235,6 +237,18 @@ export interface ReviewSubmissionRow {
 }
 
 /**
+ * Deploy applet design §3.9: one of this machine's deploy runs. The plan stays in the core's memory; the store keeps
+ * its hash, its migrations (SQL text only: the deploy service drops the bindings) and the recipe the run resolved, as
+ * JSON text.
+ */
+export interface StoredDeployRun {
+  run: Omit<DeployRun, 'plan'>;
+  planHash: string | null;
+  migrations: DeployMigrations | null;
+  recipe: string;
+}
+
+/**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
  * complete in-memory version for tests.
@@ -357,6 +371,29 @@ export interface AppStore {
   accountSecrets: {
     get(accountId: string, key: AccountSecretKey): StoredSecret | null;
     set(accountId: string, key: AccountSecretKey, value: StoredSecret | null): void;
+  };
+  /**
+   * Deploy applet design §3.9: this machine's deploy runs, newest first by start time (then by when they were put).
+   * Removing a Project removes its runs; removing a Server keeps them with `serverId` null.
+   */
+  deployRuns: {
+    /** Inserts the run, or replaces the one with its deployId. The Project must exist. */
+    put(row: StoredDeployRun): void;
+    get(deployId: string): StoredDeployRun | null;
+    /**
+     * Up to `limit` of the Project's runs (one environment's, when given), after the run `after`; `more` when others
+     * follow. Null when `after` isn't one of those runs (pruned, or another list's).
+     */
+    list(
+      projectId: string,
+      page: { environmentKey?: string; after?: string; limit: number },
+    ): { runs: StoredDeployRun[]; more: boolean } | null;
+    /** Every run that isn't in a final state (DEPLOY_FINAL_STATES), oldest first. */
+    unfinished(): StoredDeployRun[];
+    /** The environment's newest deploy (not rollback) that succeeded. */
+    lastSucceeded(projectId: string, environmentKey: string): StoredDeployRun | null;
+    /** Keeps the Project's newest `keep` runs, and every unfinished one; returns how many went. */
+    prune(projectId: string, keep: number): number;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {
