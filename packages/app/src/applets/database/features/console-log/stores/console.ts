@@ -11,22 +11,26 @@ export const useConsoleLogStore = defineStore('console-log', () => {
   /** Oldest first. Replaced, never mutated, so a shallow ref is enough. */
   const entries = shallowRef<readonly ConsoleEntry[]>([]);
   let pending: ConsoleEntry[] = [];
-  let scheduled = false;
+  let frame: number | null = null;
 
   function flush(): void {
-    scheduled = false;
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
     if (pending.length === 0) return;
     const next = entries.value.concat(pending);
     pending = [];
     entries.value = next.length > MAX_ENTRIES ? next.slice(next.length - MAX_ENTRIES) : next;
   }
 
-  /** Bursts (introspection, a SQL file) arrive many per tick: they are appended once per microtask. */
+  /**
+   * Each port message is a task of its own, so a SQL file's statements arrive one per task. They are applied once per
+   * animation frame, so the panel redraws once per frame, not once per statement (ROB-137).
+   */
   function add(entry: ConsoleEntry): void {
     pending.push(entry);
-    if (scheduled) return;
-    scheduled = true;
-    queueMicrotask(flush);
+    // A hidden window draws no frames, so nothing is applied: drop what the list couldn't keep anyway.
+    if (pending.length >= 2 * MAX_ENTRIES) pending.splice(0, pending.length - MAX_ENTRIES);
+    frame ??= requestAnimationFrame(flush);
   }
 
   /** Clears one connection's entries, or all of them. */
