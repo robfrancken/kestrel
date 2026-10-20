@@ -24,7 +24,8 @@
       "notAPullRequest": "That isn’t a pull request link or number.",
       "noRepository": "Choose a repository first, or use the pull request’s link.",
       "pulls": "The pull requests couldn’t be listed",
-      "pull": "The pull request couldn’t be opened"
+      "pull": "The pull request couldn’t be opened",
+      "runLocally": "The pull request couldn’t be handed to {applet.sites}"
     },
     "toast": {
       "copied": "Copied the address"
@@ -112,7 +113,41 @@
       "open": "Open",
       "copy": "Copy",
       "change": "Change…",
-      "site": "Branch site {branch}"
+      "runLocally": "Run locally",
+      "openProject": "Open folder as Project…",
+      "waiting": "Press Run in {applet.sites} to set up {branch}.",
+      "running": "{step}…",
+      "progress": "Setting up {branch}",
+      "failed": "{step} failed",
+      "cancelled": "{step} was cancelled",
+      "idle": "{branch} · {state}",
+      "openSite": "Open site",
+      "openInSites": "Open in {applet.sites}",
+      "served": "{applet.sites} serves {served}, not the tested commit {tested}.",
+      "startOver": "Start over at {sha}",
+      "step": {
+        "fetch": "Fetching the pull request",
+        "worktree": "Creating the worktree",
+        "env": "Writing the .env",
+        "vendor": "Installing Composer packages",
+        "nodeModules": "Installing npm packages",
+        "database": "Creating the database",
+        "migrate": "Migrating",
+        "seed": "Seeding",
+        "setup": "Running the setup commands",
+        "build": "Building the assets",
+        "start": "Starting the site",
+        "other": "Step {step}"
+      },
+      "siteState": {
+        "stopped": "Stopped",
+        "starting": "Starting",
+        "running": "Running",
+        "stopping": "Stopping",
+        "restarting": "Restarting",
+        "crashed": "Crashed",
+        "partial": "Partly running"
+      }
     },
     "checklist": {
       "label": "Checklist",

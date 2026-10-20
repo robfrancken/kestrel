@@ -9,7 +9,12 @@ import {
   waitFor as waitForElement,
   type TestApp,
 } from '#app/shell/__tests__/harness';
-import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import {
+  discoverApplets,
+  discoverFeatureLocales,
+  discoverFeatures,
+  type FeatureEntry,
+} from '#app/shell/registry';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -20,14 +25,22 @@ vi.setConfig({ testTimeout: 30_000 });
 export { byTestId, settle, type TestApp };
 
 export async function mountReview(
-  options: { scenario?: 'review' | 'review-empty'; project?: boolean } = {},
+  options: {
+    /** `sites` has the shop Project's main site (WP 14.7), and a token account in place of ana's. */
+    scenario?: 'review' | 'review-empty' | 'sites';
+    project?: boolean;
+    /** Features beside the discovered ones, such as a stand-in for another applet's hand-off. */
+    features?: FeatureEntry[];
+  } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
     applets: discoverApplets(),
-    features: discoverFeatures(),
+    features: [...discoverFeatures(), ...(options.features ?? [])],
     catalogs: discoverFeatureLocales(),
     scenario: options.scenario ?? 'review',
   });
+  if (options.scenario === 'sites')
+    await app.shell.core.client.accounts.addToken({ kind: 'github', token: 'ghp_review_tests' });
   if (options.project !== false && options.scenario !== 'review-empty')
     app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
   // Every feature's overlays load lazily: let them finish before a test can end.
