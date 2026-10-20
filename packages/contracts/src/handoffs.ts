@@ -141,11 +141,11 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: true,
     payload: z.strictObject({ requestId: id }),
   }),
-  // A pull request's URL, or its number as text.
+  // A pull request's URL, or its number as text with the envelope's projectId (parsePullText). Opens the pull
+  // request's panel; it starts no session and no run (review design §3.9).
   handoff('review.testPullRequest', {
     workflows: [7],
     link: true,
-    provisional: true,
     payload: z.strictObject({ pr: z.string().min(1).max(2048) }),
   }),
   // Opens the Run branch dialog with its plan; the user presses Run (local sites design §9). A pull request's run

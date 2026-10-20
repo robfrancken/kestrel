@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
+import { ACCOUNTS_EVENTS } from './accounts';
 import { CODE_EVENTS } from './applets/code/events';
 import { SITES_EVENTS } from './applets/sites/events';
+import { REVIEW_EVENTS } from './applets/review/events';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -87,6 +89,8 @@ export const CORE_EVENTS = {
       error: SuiteErrorSchema.nullable(),
       resultId: z.string().nullable(),
       command: z.string().nullable(),
+      // WP 4.1 for WP 5.13: the core inlined the parameters as literals (the driver can't bind them); the UI says so.
+      paramsInlined: z.boolean().optional(),
     }),
     'origin',
   ),
@@ -119,6 +123,9 @@ export const CORE_EVENTS = {
   ...CODE_EVENTS,
   // Local sites design §4.2.
   ...SITES_EVENTS,
+  // Review design §3.6.
+  ...ACCOUNTS_EVENTS,
+  ...REVIEW_EVENTS,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;

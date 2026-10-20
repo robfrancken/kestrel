@@ -31,7 +31,7 @@ x-mariadb: &mariadb
 
 x-bastion: &bastion
   build: ./ssh
-  image: suite-test-bastion:1
+  image: suite-test-bastion:2
   environment:
     SUITE_SSH_USER: ${SUITE_SSH_USER}
     SUITE_SSH_PASSWORD: ${SUITE_SSH_PASSWORD}

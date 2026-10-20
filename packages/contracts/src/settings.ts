@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { EnvironmentTagSchema, SafeModeLevelSchema, type EnvironmentTag } from './connections';
 import { suiteError } from './errors';
+import { PARAMETER_STYLES, ParameterStyleSchema, type ParameterStyle } from './params';
 import { DEFAULT_SAFETY_LADDER, SafetyLadderSchema } from './protection';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
 import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
@@ -45,11 +46,18 @@ export const SettingsSchema = z.object({
   'query.stopOnError': z.boolean().default(true),
   'query.statementTimeoutSeconds': int(0).default(0), // 0 = none
   'query.confirmCloseWithTransaction': z.boolean().default(true),
+  // WP 4.1 for WP 5.13: the placeholder styles the editor treats as parameters.
+  'query.parameterStyles': z
+    .array(ParameterStyleSchema)
+    .max(PARAMETER_STYLES.length)
+    .refine((styles) => new Set(styles).size === styles.length, 'Each style at most once')
+    .default((): ParameterStyle[] => [...PARAMETER_STYLES]),
   'history.maxEntries': int(0).default(100_000), // 0 = unlimited
   'history.retentionDays': int(0).default(180), // 0 = keep forever
   'connections.connectTimeoutSeconds': int(1).default(15),
   'connections.sshKeepaliveSeconds': int(1).default(15),
   'connections.maxSessions': int(2, 32).default(8),
+  'connections.ssmPluginPath': z.string().max(1000).default(''), // WP 4.1 for 5.19; '' = detect the AWS SSM plugin
   'safety.defaultLevels': z
     .object({
       local: SafeModeLevelSchema,
@@ -93,12 +101,32 @@ export const SettingsSchema = z.object({
   'sites.basePort': int(1024, 64_000).default(8200),
   'sites.stopOnQuit': z.boolean().default(true),
   'sites.autoRestart': z.boolean().default(true),
+  // WP 4.1 for WP 5.22: the interface language, 'system' or a BCP 47 tag ('pt-BR').
+  'general.language': z
+    .string()
+    .max(35)
+    .regex(/^(?:system|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/)
+    .default('system'),
+  // Review design §3.1: how often the review applet refreshes its pull requests while it is on screen; 0 = manual.
+  'review.refreshMinutes': int(0, 60).default(5),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;
 export type SettingKey = keyof Settings;
 
 export const SETTING_KEYS = Object.keys(SettingsSchema.shape) as SettingKey[];
+
+/**
+ * Settings that name a program to run, a path on this computer or this machine's own diagnostics: an import of
+ * settings, and sync (WP 5.20), never carry them (WP 4.1).
+ */
+export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
+  'transfer.toolPaths',
+  'code.phpBinary',
+  'shell.editorCommand',
+  'connections.ssmPluginPath',
+  'privacy.logLevel',
+];
 
 export const SettingKeySchema = z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]]);
 

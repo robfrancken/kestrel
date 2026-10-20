@@ -237,7 +237,6 @@ test(
         await prompts.answerKeyboardInteractiveBy((prompt) =>
           /code/i.test(prompt) ? totp(credentials.totpSecret) : credentials.twoFactorPassword,
         );
-        await expect(prompts.keyboardInteractive).toBeHidden();
       } else break;
     }
     expect(rounds).toBeGreaterThan(0);

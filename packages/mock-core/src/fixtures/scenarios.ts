@@ -16,6 +16,8 @@ export const SCENARIO_NAMES = [
   'themes',
   'files',
   'sites',
+  'review',
+  'review-empty',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -35,6 +37,8 @@ export interface Scenario {
   files: boolean;
   /** Start with the sites applet's sites and its fuller runtime list (local sites design §12); needs `projects`. */
   sites: boolean;
+  /** Start signed in to github.com as ana (review design §5.2). */
+  accounts: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -77,6 +81,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -91,6 +96,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -105,6 +111,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -119,6 +126,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
     stepMs: 600,
     connectFailures: {},
@@ -133,6 +141,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: ERRORS,
@@ -152,6 +161,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -166,6 +176,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -180,6 +191,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: true,
     files: false,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -194,6 +206,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: true,
     sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -208,6 +221,38 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: true,
+    accounts: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  // Review design §5.2: the shop Project, a signed-in account and the mock's GitHub; review-empty is signed out.
+  review: {
+    name: 'review',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: true,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  'review-empty': {
+    name: 'review-empty',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},

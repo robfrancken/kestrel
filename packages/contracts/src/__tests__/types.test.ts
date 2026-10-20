@@ -331,6 +331,48 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.BranchRunOutcomeSchema>>().toEqualTypeOf<c.BranchRunOutcome>();
   });
 
+  it('accounts and the review applet (review design §3.3–§3.6)', () => {
+    expectTypeOf<Out<typeof c.AccountKindSchema>>().toEqualTypeOf<c.AccountKind>();
+    expectTypeOf<Out<typeof c.AccountAuthSchema>>().toEqualTypeOf<c.AccountAuth>();
+    expectTypeOf<Out<typeof c.AccountSchema>>().toEqualTypeOf<c.Account>();
+    expectTypeOf<Out<typeof c.DeviceFlowSchema>>().toEqualTypeOf<c.DeviceFlow>();
+    expectTypeOf<Out<typeof c.SignInStateSchema>>().toEqualTypeOf<c.SignInState>();
+    expectTypeOf<Out<typeof c.AccountChangeReasonSchema>>().toEqualTypeOf<c.AccountChangeReason>();
+    expectTypeOf<Out<typeof c.AccountAuthFailedDataSchema>>().toEqualTypeOf<c.AccountAuthFailedData>();
+    expectTypeOf<Out<typeof c.AccountRequiredDataSchema>>().toEqualTypeOf<c.AccountRequiredData>();
+    expectTypeOf<Out<typeof c.RemoteForbiddenDataSchema>>().toEqualTypeOf<c.RemoteForbiddenData>();
+    expectTypeOf<Out<typeof c.RateLimitedDataSchema>>().toEqualTypeOf<c.RateLimitedData>();
+    expectTypeOf<Out<typeof c.RepoRefSchema>>().toEqualTypeOf<c.RepoRef>();
+    expectTypeOf<Out<typeof c.GateModeSchema>>().toEqualTypeOf<c.GateMode>();
+    expectTypeOf<Out<typeof c.ReviewSectionSchema>>().toEqualTypeOf<c.ReviewSection>();
+    expectTypeOf<Out<typeof c.ReviewChecklistStepSchema>>().toEqualTypeOf<c.ReviewChecklistStep>();
+    expectTypeOf<Out<typeof c.ReviewChecklistSchema>>().toEqualTypeOf<c.ReviewChecklist>();
+    expectTypeOf<Out<typeof c.StepResultSchema>>().toEqualTypeOf<c.StepResult>();
+    expectTypeOf<Out<typeof c.VerdictSchema>>().toEqualTypeOf<c.Verdict>();
+    expectTypeOf<Out<typeof c.ReviewSessionStateSchema>>().toEqualTypeOf<c.ReviewSessionState>();
+    expectTypeOf<Out<typeof c.ReviewTargetSchema>>().toEqualTypeOf<c.ReviewTarget>();
+    expectTypeOf<Out<typeof c.ChecklistChoiceSchema>>().toEqualTypeOf<c.ChecklistChoice>();
+    expectTypeOf<Out<typeof c.ReviewEnvironmentSchema>>().toEqualTypeOf<c.ReviewEnvironment>();
+    expectTypeOf<Out<typeof c.SessionChecklistSchema>>().toEqualTypeOf<c.SessionChecklist>();
+    expectTypeOf<Out<typeof c.ReviewStepSchema>>().toEqualTypeOf<c.ReviewStep>();
+    expectTypeOf<Out<typeof c.StepCountsSchema>>().toEqualTypeOf<c.StepCounts>();
+    expectTypeOf<Out<typeof c.ReviewSubmissionSchema>>().toEqualTypeOf<c.ReviewSubmission>();
+    expectTypeOf<Out<typeof c.ReviewSessionSchema>>().toEqualTypeOf<c.ReviewSession>();
+    expectTypeOf<Out<typeof c.ReviewSessionSummarySchema>>().toEqualTypeOf<c.ReviewSessionSummary>();
+    expectTypeOf<Out<typeof c.PullFilterSchema>>().toEqualTypeOf<c.PullFilter>();
+    expectTypeOf<Out<typeof c.PullSummarySchema>>().toEqualTypeOf<c.PullSummary>();
+    expectTypeOf<Out<typeof c.PullDetailSchema>>().toEqualTypeOf<c.PullDetail>();
+    expectTypeOf<Out<typeof c.BaseChecklistsSchema>>().toEqualTypeOf<c.BaseChecklists>();
+    expectTypeOf<Out<typeof c.SubmitWarningSchema>>().toEqualTypeOf<c.SubmitWarning>();
+    expectTypeOf<Out<typeof c.SubmitRecordSchema>>().toEqualTypeOf<c.SubmitRecord>();
+    expectTypeOf<Out<typeof c.SubmitPreviewSchema>>().toEqualTypeOf<c.SubmitPreview>();
+    expectTypeOf<
+      Out<typeof c.SignOffPreviewRequiredDataSchema>
+    >().toEqualTypeOf<c.SignOffPreviewRequiredData>();
+    expectTypeOf<Out<typeof c.ReviewStaleDataSchema>>().toEqualTypeOf<c.ReviewStaleData>();
+    expectTypeOf<Out<typeof c.ReviewSignOffDataSchema>>().toEqualTypeOf<c.ReviewSignOffData>();
+  });
+
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
     expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
     expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();
@@ -356,5 +398,14 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ServerLockListSchema>>().toEqualTypeOf<c.BoundedList<c.ServerLock>>();
     expectTypeOf<Out<typeof c.DbPrincipalListSchema>>().toEqualTypeOf<c.BoundedList<c.DbPrincipal>>();
     expectTypeOf<Out<typeof c.PrivilegeGrantListSchema>>().toEqualTypeOf<c.BoundedList<c.PrivilegeGrant>>();
+  });
+
+  it('query parameters, cloud connections, editor groups and chart metadata (WP 4.1 for WPs 5.13–5.15, 5.19)', () => {
+    expectTypeOf<Out<typeof c.ParameterStyleSchema>>().toEqualTypeOf<c.ParameterStyle>();
+    expectTypeOf<Out<typeof c.QueryParamsSchema>>().toEqualTypeOf<c.QueryParams>();
+    expectTypeOf<Out<typeof c.TunnelConfigSchema>>().toEqualTypeOf<c.TunnelConfig>();
+    expectTypeOf<Out<typeof c.AuthConfigSchema>>().toEqualTypeOf<c.AuthConfig>();
+    expectTypeOf<Out<typeof c.ChartSpecSchema>>().toEqualTypeOf<c.ChartSpec>();
+    expectTypeOf<Out<typeof c.SavedQueryMetaSchema>>().toEqualTypeOf<c.SavedQueryMeta>();
   });
 });

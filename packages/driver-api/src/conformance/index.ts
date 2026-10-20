@@ -13,6 +13,7 @@ import {
   structureGroup,
 } from './schema-groups';
 import {
+  bindParametersGroup,
   cancelGroup,
   connectGroup,
   errorsGroup,
@@ -56,6 +57,7 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   explainPlan: explainPlanGroup,
   activity: activityGroup,
   principals: principalsGroup,
+  bindParameters: bindParametersGroup,
   socketFactory: socketFactoryGroup,
 };
 

@@ -201,6 +201,26 @@ const SPEC_METHODS = [
   'sites.branches.apply',
   'sites.branches.cancel',
   'sites.branches.get',
+  // Review design §3.6 (WP 14.1): the shared accounts.* namespace and the review applet's
+  'accounts.list',
+  'accounts.signIn.start',
+  'accounts.signIn.cancel',
+  'accounts.addToken',
+  'accounts.test',
+  'accounts.remove',
+  'review.repositories.resolve',
+  'review.repositories.list',
+  'review.pulls.list',
+  'review.pulls.get',
+  'review.checklists.list',
+  'review.sessions.list',
+  'review.sessions.get',
+  'review.sessions.remove',
+  'review.sessions.start',
+  'review.sessions.update',
+  'review.sessions.setStep',
+  'review.submit.preview',
+  'review.submit.post',
 ];
 
 const BROADCAST = [
@@ -216,6 +236,8 @@ const BROADCAST = [
   'notification.posted',
   'sites.changed',
   'sites.state',
+  'accounts.changed',
+  'review.sessions.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -232,12 +254,13 @@ const ORIGIN_ROUTED = [
   'sites.log',
   'sites.branches.progress',
   'sites.branches.finished',
+  'accounts.signIn.changed',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(175);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(194);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -344,7 +367,7 @@ describe('RPC catalog (spec 02 §5)', () => {
       args: [],
     };
     expect(confirm.params.parse(params)).toEqual(params);
-    for (const use of ['restoreTool', 'php', 'editor'])
+    for (const use of ['restoreTool', 'php', 'editor', 'ssmPlugin'])
       expect(confirm.params.safeParse({ ...params, use }).success, use).toBe(true);
     expect(confirm.params.safeParse({ ...params, windowId: null }).success).toBe(true);
     expect(
@@ -486,6 +509,8 @@ describe('derived catalog types', () => {
       | 'notification.posted'
       | 'sites.changed'
       | 'sites.state'
+      | 'accounts.changed'
+      | 'review.sessions.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });
