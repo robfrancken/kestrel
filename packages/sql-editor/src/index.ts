@@ -4,6 +4,9 @@ import { defineAsyncComponent } from 'vue';
 // (spec 03 §12).
 export const SqlEditor = defineAsyncComponent(() => import('./SqlEditorImpl.vue'));
 
+// <SqlDiffView> (WP 5.12): two read-only SQL texts side by side. Async too; @codemirror/merge loads with the first one.
+export const SqlDiffView = defineAsyncComponent(() => import('./diff/SqlDiffView.vue'));
+
 export type {
   CursorChangeEvent,
   ErrorMarker,
@@ -11,6 +14,7 @@ export type {
   KeyBindings,
   RunEvent,
   RunMode,
+  SqlDiffViewProps,
   SqlEditorApi,
   SqlEditorProps,
 } from './api';
