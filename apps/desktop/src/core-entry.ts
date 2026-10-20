@@ -41,6 +41,8 @@ if (process.env['SUITE_TEST'] === '1') {
   const file = process.env['SUITE_EGRESS_RECORD'];
   if (file) installRecorder({ file, loopback: listed });
   // Review design §5.1: github.com is the fake GitHub on loopback (test/fake-github), so the e2e never reaches GitHub.
+  // useTestGitHub throws unless the URL is plain http on a loopback address: even a packaged build started with these
+  // variables can't send a github.com token to another machine.
   const github = process.env['SUITE_TEST_GITHUB_URL'];
   if (github) useTestGitHub(github);
 }

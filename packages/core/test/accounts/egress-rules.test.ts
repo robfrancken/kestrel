@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 
-import { hostEndpoints, useTestGitHub } from '#core/accounts/hosts';
+import { defaultClientId, hostEndpoints, isHostPage, useTestGitHub } from '#core/accounts/hosts';
 import { createAccountsService } from '#core/accounts/service';
 import { createMemoryStore } from '#core/store/memory';
 import { harness, signIn, testSecrets, type Harness } from './helpers';
@@ -44,6 +44,50 @@ describe('egress rules per account host', () => {
       rules: [{ host: '127.0.0.1', port: 4567, protocol: 'https' }],
     });
     expect(hostEndpoints('acme.ghe.com').rules).toEqual([https('acme.ghe.com'), https('api.acme.ghe.com')]);
+  });
+
+  it.each([
+    'https://attacker.example',
+    'http://attacker.example:8080',
+    'https://127.0.0.1:4567',
+    'http://10.0.0.5:4567',
+    'not a url',
+  ])('refuses %s as the fake GitHub: only http on loopback', (url) => {
+    expect(() => useTestGitHub(url)).toThrow();
+    expect(hostEndpoints('github.com').api).toBe('https://api.github.com');
+    expect(defaultClientId('github.com')).not.toBe('Iv1.test');
+  });
+
+  it('accepts the fake GitHub on any loopback address', () => {
+    for (const url of ['http://127.0.0.1:4567', 'http://localhost:4567/', 'http://[::1]:4567']) {
+      useTestGitHub(url);
+      expect(hostEndpoints('github.com').web).toBe(url.replace(/\/$/, ''));
+    }
+  });
+
+  it("knows a page on the account's host from one elsewhere", () => {
+    expect(isHostPage('github.com', 'https://github.com/acme/shop/pull/1')).toBe(true);
+    expect(isHostPage('github.com', 'https://GitHub.com:443/login/device')).toBe(true);
+    expect(isHostPage('acme.ghe.com', 'https://acme.ghe.com/acme/shop/pull/1')).toBe(true);
+    for (const url of [
+      'https://github.com.evil.example/acme/shop/pull/1',
+      'https://evil.example/login/device',
+      'http://github.com/login/device',
+      'https://github.com:8443/login/device',
+      'https://api.github.com/repos/acme/shop',
+      'https://ana@github.com/login/device',
+      'javascript:alert(1)',
+      'github.com/login/device',
+    ])
+      expect(isHostPage('github.com', url), url).toBe(false);
+    expect(isHostPage('github.acme.internal', 'https://github.com/acme/shop/pull/1')).toBe(false);
+  });
+
+  it("takes the fake GitHub's sign-in pages, and its links to github.com, in tests", () => {
+    useTestGitHub('http://127.0.0.1:4567');
+    expect(isHostPage('github.com', 'http://127.0.0.1:4567/login/device')).toBe(true);
+    expect(isHostPage('github.com', 'https://github.com/acme/shop/pull/1')).toBe(true);
+    expect(isHostPage('github.com', 'http://127.0.0.1:4568/login/device')).toBe(false);
   });
 
   it('gives a sign-in in progress one-off rules that end with it, and a saved account standing ones until removed', async () => {

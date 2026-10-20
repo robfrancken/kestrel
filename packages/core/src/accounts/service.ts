@@ -86,6 +86,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
   const calls = createHostCalls(gate, now);
   const flows = new Map<string, { origin: OriginPort; controller: AbortController }>();
   const refreshing = new Map<string, Promise<void>>();
+  const removedListeners = new Set<(accountId: string) => void>();
 
   const registerRules = (a: StoredAccount) =>
     gate.allowFor(accountOwner(a.id), hostEndpoints(a.host).rules, { applet: 'core', reason: 'api' });
@@ -106,6 +107,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
     vault.remove(id);
     gate.revokeOwner(accountOwner(id));
     events.broadcast('accounts.changed', { accountId: id, reason: 'removed' });
+    for (const listener of removedListeners) listener(id);
   }
 
   /** Saves a new sign-in, replacing the one for the same kind and host (§3.2: one account per host). */
@@ -132,7 +134,10 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
     return vault.view(account);
   }
 
-  /** Refreshes the access token, single-flight per account (§3.2). A refused refresh marks the account expired. */
+  /**
+   * Refreshes the access token, single-flight per account (§3.2). A refused refresh (a 4xx, or an answer without
+   * tokens) marks the account expired; a host error (5xx) is only retried later.
+   */
   function refresh(id: string, signal: AbortSignal): Promise<void> {
     const running = refreshing.get(id);
     if (running) return running;
@@ -150,6 +155,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
         { client_id: account.clientId, grant_type: 'refresh_token', refresh_token: refreshToken },
         signal,
       );
+      if (result.status >= 500) throw hostError(account.host, result, now());
       const tokens = result.status === 200 ? calls.tokensFrom(result.body) : null;
       if (tokens === null) {
         expire(id);
@@ -200,6 +206,13 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
 
     request,
 
+    onRemoved(listener) {
+      removedListeners.add(listener);
+      return () => {
+        removedListeners.delete(listener);
+      };
+    },
+
     async startSignIn({ kind, host = DEFAULT_ACCOUNT_HOST, clientId, memoryOnly = false }, origin) {
       const client = clientId ?? defaultClientId(host);
       if (client === '')
@@ -219,6 +232,8 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
         flows.delete(flowId);
         grant.end();
       };
+      // Registered before the first request, so a window that closes or cancels while the host answers stops it.
+      flows.set(flowId, flow);
       try {
         const started = await startDeviceFlow(
           {
@@ -239,7 +254,6 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
           { flowId, host, clientId: client, signal: flow.controller.signal },
           end,
         );
-        flows.set(flowId, flow);
         return started;
       } catch (error) {
         end();
