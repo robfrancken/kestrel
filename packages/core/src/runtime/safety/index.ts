@@ -9,7 +9,7 @@ import {
 import type { SqlDialect } from '@suite/driver-api';
 import { classify, splitStatements } from '@suite/sql-tools';
 
-import type { DriverRegistry, SafetyGate } from '#core/services';
+import type { DriverRegistry, SafetyGate, SafetyGateInput } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { effectiveLevel } from '../levels';
 import type { Protection } from '../protection';
@@ -67,10 +67,8 @@ export function createSafetyGate(deps: {
     return config;
   };
 
-  type Input = Parameters<SafetyGate['confirmationFor']>[0];
-
   /** The level and the rules' decision; throws READ_ONLY_VIOLATION. */
-  function evaluate(input: Input) {
+  function evaluate(input: SafetyGateInput) {
     const config = configOf(input.connectionId);
     const settings = store.settings.get();
     const { level } = effectiveLevel(config, settings);
@@ -88,7 +86,9 @@ export function createSafetyGate(deps: {
             team,
           })
         : { decision: base, rung: null, typed: false, raised: false };
-    const { decision } = floored;
+    // The caller's floor only turns an allow into a confirmation.
+    const decision =
+      floored.decision === 'allow' && input.atLeast === 'confirm' ? 'confirm' : floored.decision;
     if (typeof decision === 'object') throw new SuiteErrorException(decision.reject);
     const binding = {
       connectionId: input.connectionId,
@@ -100,7 +100,7 @@ export function createSafetyGate(deps: {
     return { config, settings, level, decision, binding, floored, team };
   }
 
-  function confirmationFor(input: Input): ConfirmationRequired | null {
+  function confirmationFor(input: SafetyGateInput): ConfirmationRequired | null {
     const { config, settings, level, decision, binding, floored, team } = evaluate(input);
     if (decision === 'allow') return null;
     const typedBySafeMode = requiresTypedName(
