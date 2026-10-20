@@ -1,0 +1,139 @@
+import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Square } from '@lucide/vue';
+
+import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
+import { useRunStore } from '../stores/run';
+import { useTargetsStore } from '../stores/targets';
+import { useDeployUiStore, type TargetTab } from '../stores/ui';
+import { isFinal } from './view';
+
+// The deploys feature's commands (deploy applet design §4.3) and its hand-offs (§3.10). Keys are the applet's own:
+// commands are active only while the deploy applet is on screen (spec 03 §7.1). No command starts a deploy on arrival:
+// Deploy opens the Deploy sheet, whose button starts prepare, which changes nothing live; going live always takes
+// deploy.approve.
+
+type Envelope<P = Record<string, never>> = Partial<HandoffArgs<P>> | undefined;
+
+/** The environment a command acts on: the envelope's, else the one on screen. */
+function environmentOf(args: Envelope<unknown>): string | null {
+  const ui = useDeployUiStore();
+  const key = args?.environmentKey;
+  return key !== undefined && useTargetsStore().target(key) ? key : ui.shownKey;
+}
+
+function showTarget(args: Envelope<unknown>, tab: TargetTab): void {
+  const key = environmentOf(args);
+  if (key !== null) useDeployUiStore().select(key, tab);
+}
+
+/** Opens a run by id (a notification, a link, the Activity list). */
+function openRun(args: Envelope<{ deployId: string }>): void {
+  const deployId = args?.payload?.deployId;
+  if (deployId !== undefined) useDeployUiStore().openRun(deployId);
+}
+
+const shownRun = () => useRunStore().run;
+const hasTarget = (): boolean => useDeployUiStore().shown !== null;
+
+export function deploysCommands(): CommandDefinition<unknown>[] {
+  return [
+    {
+      // Workflow 10 and the toolbar's Deploy: the Deploy sheet, pre-filled with the envelope's ref (review's "Deploy
+      // this" passes the signed-off SHA), else the environment's branch.
+      id: 'deploy.deploy',
+      title: 'deploy.command.deploy',
+      category: 'deploy.category',
+      icon: Rocket,
+      keybinding: { key: 'Mod+Shift+D' },
+      handoff: {
+        kinds: 'environment',
+        describe: (payload, t) =>
+          (payload as { ref?: string } | undefined)?.ref === undefined
+            ? t('deploy.handoff.deploy')
+            : t('deploy.handoff.deployRef', { ref: (payload as { ref: string }).ref }),
+      },
+      verb: { phrase: 'deploy.verb.deploy' },
+      run: (args) => {
+        const envelope = args as Envelope<{ ref?: string }>;
+        const environmentKey = environmentOf(envelope);
+        if (environmentKey === null) return;
+        const settings = useTargetsStore().target(environmentKey)?.settings ?? null;
+        const ref = envelope?.payload?.ref ?? settings?.branch ?? '';
+        useDeployUiStore().sheet = { environmentKey, ref };
+      },
+    },
+    {
+      id: 'deploy.cancel',
+      title: 'deploy.command.cancel',
+      category: 'deploy.category',
+      icon: Square,
+      keybinding: { key: 'Mod+.' },
+      when: () => {
+        const run = shownRun();
+        return run !== null && !isFinal(run.state);
+      },
+      run: () => useRunStore().cancel(),
+    },
+    {
+      // Roll back: the environment's Releases, where each kept release has Roll back to this.
+      id: 'deploy.rollback',
+      title: 'deploy.command.rollback',
+      category: 'deploy.category',
+      icon: RotateCcw,
+      when: hasTarget,
+      verb: { phrase: 'deploy.verb.rollback' },
+      run: (args) => showTarget(args as Envelope, 'releases'),
+    },
+    {
+      id: 'deploy.openTarget',
+      title: 'deploy.command.openTarget',
+      category: 'deploy.category',
+      icon: FolderGit2,
+      verb: { phrase: 'deploy.verb.open' },
+      run: (args) => showTarget(args as Envelope, 'activity'),
+    },
+    {
+      id: 'deploy.runChecks',
+      title: 'deploy.command.runChecks',
+      category: 'deploy.category',
+      icon: ListChecks,
+      when: hasTarget,
+      run: (args) => {
+        const key = environmentOf(args as Envelope);
+        if (key === null) return;
+        const ui = useDeployUiStore();
+        ui.select(key, 'checks');
+        ui.checksAsked = key;
+      },
+    },
+    {
+      // Notifications and links: a run, read-only until the user acts on it.
+      id: 'deploy.openDeploy',
+      title: 'deploy.command.openDeploy',
+      category: 'deploy.category',
+      icon: Play,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.openDeploy') },
+      run: (args) => openRun(args as Envelope<{ deployId: string }>),
+    },
+    {
+      // Workflow 9: the run at its failing step (the step list marks it; the log ends with its last lines).
+      id: 'deploy.openFailedDeploy',
+      title: 'deploy.command.openFailedDeploy',
+      category: 'deploy.category',
+      icon: Play,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.openFailedDeploy') },
+      run: (args) => openRun(args as Envelope<{ deployId: string }>),
+    },
+    {
+      // Workflow 8: the run's plan at its migrations.
+      id: 'deploy.previewMigrations',
+      title: 'deploy.command.previewMigrations',
+      category: 'deploy.category',
+      icon: Play,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.previewMigrations') },
+      run: (args) => openRun(args as Envelope<{ deployId: string }>),
+    },
+  ];
+}

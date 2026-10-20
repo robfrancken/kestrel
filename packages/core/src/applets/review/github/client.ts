@@ -12,22 +12,42 @@ import {
 
 import type { AccountRequest, AccountsApi } from '#core/accounts/api';
 import type { GitHubApi, PostedItem, RawPullDetail } from './api';
-import { idOf, int, list, malformed, obj, posted, rawPull, str, type Json } from './json';
+import { hostPage, idOf, int, list, malformed, obj, posted, rawPull, str, type Json } from './json';
 
 // Review design §3.2 and §3.7: GitHub's REST API, typed, over the accounts service (which signs, refreshes and maps
 // errors). Lists are cached per account and request with their ETags, so a refresh that finds nothing new costs no
-// rate limit. What GitHub sends is read in json.ts.
+// rate limit; the cache is bounded, and an account's entries go when the account does. What GitHub sends is read in
+// json.ts.
 
 /** The project file is read through the contents API; a larger one is refused. */
 const FILE_MAX_BYTES = 1024 * 1024;
 /** Pages read at most when a list is paged (100 items each). */
 const MAX_PAGES = 10;
+/** Answers kept for their ETags at most; the least recently used goes first. */
+export const ETAG_CACHE_MAX = 100;
+
+interface Cached {
+  accountId: string;
+  etag: string;
+  body: unknown;
+}
 
 const enc = encodeURIComponent;
 const repoPath = (repo: RepoRef): string => `/repos/${enc(repo.owner)}/${enc(repo.name)}`;
 
 export function createGitHubApi(accounts: AccountsApi): GitHubApi {
-  const cache = new Map<string, { etag: string; body: unknown }>();
+  const cache = new Map<string, Cached>();
+  accounts.onRemoved((accountId) => {
+    for (const [key, cached] of cache) if (cached.accountId === accountId) cache.delete(key);
+  });
+
+  /** Keeps `cached` as the most recently used answer, dropping the least recently used past ETAG_CACHE_MAX. */
+  function remember(key: string, cached: Cached): void {
+    cache.delete(key);
+    cache.set(key, cached);
+    const [oldest] = cache.keys();
+    if (cache.size > ETAG_CACHE_MAX && oldest !== undefined) cache.delete(oldest);
+  }
 
   /** The account must sign in to the repository's host: a token never goes to another host. */
   function check(accountId: string, host: string) {
@@ -62,8 +82,11 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       { method: 'GET', path, ...(query ? { query } : {}), etag: cached?.etag ?? null, reason: 'api' },
       signal,
     );
-    if (response.status === 304 && cached) return cached.body;
-    if (response.etag !== null) cache.set(key, { etag: response.etag, body: response.body });
+    if (response.status === 304 && cached) {
+      remember(key, cached);
+      return cached.body;
+    }
+    if (response.etag !== null) remember(key, { accountId, etag: response.etag, body: response.body });
     return response.body;
   }
 
@@ -164,7 +187,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       const answer = await orNotInstalled(accountId, repo, signal, () =>
         cachedGet(accountId, `${repoPath(repo)}/pulls`, query, signal),
       );
-      return list(answer).flatMap((item) => rawPull(item) ?? []);
+      return list(answer).flatMap((item) => rawPull(item, repo.host) ?? []);
     },
 
     async reviewRequested(accountId, repo, signal) {
@@ -179,7 +202,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       const answer = await orNotInstalled(accountId, repo, signal, () =>
         cachedGet(accountId, `${repoPath(repo)}/pulls/${number}`, undefined, signal),
       );
-      const pull = rawPull(answer);
+      const pull = rawPull(answer, repo.host);
       if (pull === null) malformed(`pull request #${number}`);
       const detail = obj(answer)!;
       return {
@@ -236,7 +259,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
         },
         signal,
       );
-      return posted(answer, 'the review');
+      return posted(answer, 'the review', repo.host);
     },
 
     async createCheckRun(accountId, repo, run, signal) {
@@ -257,7 +280,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
         },
         signal,
       );
-      return posted(answer, 'the check run');
+      return posted(answer, 'the check run', repo.host);
     },
 
     async createStatus(accountId, repo, sha, status, signal): Promise<PostedItem> {
@@ -299,7 +322,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
         for (const item of comments) {
           const comment = obj(item);
           const body = str(comment?.['body']);
-          const url = str(comment?.['html_url']);
+          const url = hostPage(comment?.['html_url'], repo.host);
           const id = idOf(comment);
           // Another tester's summary has the same marker; only the signed-in user's own one is updated (§3.5).
           if (
@@ -337,7 +360,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
               },
               signal,
             );
-      const item = posted(answer, 'the comment');
+      const item = posted(answer, 'the comment', repo.host);
       return { id: item.id, url: item.url ?? malformed('the comment') };
     },
   };
