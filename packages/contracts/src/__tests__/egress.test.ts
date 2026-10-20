@@ -14,6 +14,7 @@ describe('egress purposes (§3.2)', () => {
       { kind: 'download', jobId: 'j1' },
       { kind: 'update' },
       { kind: 'tunnel', id: 't1' },
+      { kind: 'site', id: 'site-1' },
     ];
     for (const source of sources) expect(EgressSourceSchema.parse(source), source.kind).toEqual(source);
     expect(EgressSourceSchema.safeParse({ kind: 'telemetry' }).success).toBe(false);

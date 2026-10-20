@@ -172,6 +172,34 @@ describe('egress.ledger', () => {
     expect(rows).toContainEqual(['github.example.org', null, false]);
   });
 
+  it('names a site’s git fetch after the site, never allowed afterwards (local sites design §4.8)', async () => {
+    const { store, ctx } = setup();
+    const site = store.sites.insert({
+      name: 'feature-x',
+      slug: 'feature-x-shop',
+      rootPath: '/Users/me/Code/shop.worktrees/feature-x',
+      projectId: null,
+      environmentKey: null,
+      phpSetting: '',
+      processes: {},
+      branch: null,
+    });
+    const fetched = (id: string) =>
+      store.egressLedger.record({
+        host: `${id}.example.com`,
+        port: 443,
+        protocol: 'https',
+        purpose: { applet: 'sites', reason: 'git', source: { kind: 'site', id } },
+        at: '2026-10-21T10:00:00.000Z',
+        outcome: 'connected',
+      });
+    fetched(site.id);
+    fetched('site-gone');
+    const rows = summary(await call<LedgerEntry[]>('egress.ledger', {}, ctx));
+    expect(rows).toContainEqual([`${site.id}.example.com`, 'feature-x', false]);
+    expect(rows).toContainEqual(['site-gone.example.com', null, false]);
+  });
+
   it('lists only the core’s rows when main has none to give', async () => {
     const { ctx } = setup('unsupported');
     expect((await call<LedgerEntry[]>('egress.ledger', {}, ctx)).map((row) => row.host)).toEqual([

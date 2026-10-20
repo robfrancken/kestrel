@@ -26,6 +26,7 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   editor: 'program.message.editor',
   ssmPlugin: 'program.message.ssmPlugin',
   deployRecipe: 'program.message.deployRecipe',
+  siteCommand: 'program.message.siteCommand',
 };
 
 /** The program, and the editor's command template when there is one, values quoted; a recipe's path and lines. */
@@ -37,9 +38,13 @@ function detail(params: ProgramParams): string {
     ]
       .map((lines) => lines.join('\n'))
       .join('\n\n');
+  // A branch recipe's program is the folder its lines run in, and its args are those lines.
+  const site = params.use === 'siteCommand';
   const sections = [
-    [t('program.program'), quoted(params.program)],
-    ...(params.args.length > 0 ? [[t('program.arguments'), ...params.args.map(quoted)]] : []),
+    [t(site ? 'program.deployPath' : 'program.program'), quoted(params.program)],
+    ...(params.args.length > 0
+      ? [[t(site ? 'program.commands' : 'program.arguments'), ...params.args.map(quoted)]]
+      : []),
   ];
   return sections.map((lines) => lines.join('\n')).join('\n\n');
 }

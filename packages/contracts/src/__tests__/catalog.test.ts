@@ -418,6 +418,16 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(confirm.params.safeParse({ ...deploy, recipe: undefined }).success).toBe(false);
     expect(confirm.params.safeParse({ ...params, recipe }).success).toBe(false);
     expect(confirm.params.safeParse({ ...deploy, recipe: { ...recipe, commands: [] } }).success).toBe(false);
+    // Local sites design D8 (WP 13.6): a Project's branch recipe, its command lines as args, in its folder.
+    const site = {
+      ...params,
+      use: 'siteCommand',
+      name: 'shop',
+      program: '/Users/me/Code/shop',
+      args: ["'{php}' artisan storage:link", "'{pm}' run build"],
+    };
+    expect(confirm.params.safeParse(site).success).toBe(true);
+    expect(confirm.params.safeParse({ ...site, recipe }).success).toBe(false);
   });
 
   it('reads, writes and stats SQL files, owned by WP 10.4 (database 1.x §6.2)', () => {

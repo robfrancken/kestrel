@@ -59,6 +59,9 @@ async function ownerOf(
       const where = account.host === 'github.com' ? '' : ` ${account.host}`;
       return { name: `GitHub${where} (${account.login})`, needs: hostEndpoints(account.host).rules };
     }
+    case 'site':
+      // Local sites design §4.8: a branch run's git fetch, whose one-off rule ended with it.
+      return { name: store.sites.get(source.id)?.name ?? null, needs: [] };
     default:
       return { name: null, needs: [] };
   }

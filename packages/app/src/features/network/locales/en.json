@@ -35,6 +35,7 @@
       "tool": "Backup or restore",
       "api": "Code host API",
       "signIn": "Signing in",
+      "git": "Fetching a branch",
       "update": "Update check"
     },
     "owner": {
@@ -49,7 +50,9 @@
       "providerGone": "A provider that no longer exists",
       "download": "A download",
       "update": "The update check",
-      "tunnel": "A tunnel"
+      "tunnel": "A tunnel",
+      "site": "Site {name}",
+      "siteGone": "A site that no longer exists"
     }
   }
 }

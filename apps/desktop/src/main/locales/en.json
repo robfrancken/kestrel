@@ -42,6 +42,7 @@
   "program.message.editor": "{brand} will run this program as your editor.",
   "program.message.ssmPlugin": "{brand} will run this program as the AWS Session Manager plugin, for cloud tunnels.",
   "program.message.deployRecipe": "{brand} will run these commands on the server {server}, to deploy {project} · {environment}. They come from the project file, which anyone who can change the repository can edit.",
+  "program.message.siteCommand": "{brand} will run these commands in branch checkouts of {name}. They come from the project file, which anyone who can change the repository can edit.",
   "program.program": "Program:",
   "program.arguments": "Arguments:",
   "program.deployPath": "In:",
