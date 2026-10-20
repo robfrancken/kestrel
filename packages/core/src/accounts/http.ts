@@ -37,6 +37,30 @@ function causeCode(error: unknown): string | undefined {
   return typeof cause?.code === 'string' ? cause.code : undefined;
 }
 
+/** The answer's text, refused once it passes MAX_BODY_BYTES: by its declared length, else while it is read. */
+async function readText(response: Response, host: string): Promise<string> {
+  const tooLarge = () => suiteError('IO_ERROR', `${host} sent too large an answer`);
+  if (Number(response.headers.get('content-length')) > MAX_BODY_BYTES) {
+    await response.body?.cancel();
+    throw tooLarge();
+  }
+  if (response.body === null) return '';
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BODY_BYTES) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
+
 /** Sends `request` to `url` through the gate and reads the JSON answer, whatever its status. */
 export async function sendJson(
   gate: EgressGate,
@@ -47,9 +71,16 @@ export async function sendJson(
 ): Promise<HttpResult> {
   const host = new URL(url).hostname;
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
-  let response: Response;
   try {
-    response = await gate.fetch(url, { ...request, signal: AbortSignal.any([signal, timeout]) }, purpose);
+    const response = await gate.fetch(
+      url,
+      { ...request, signal: AbortSignal.any([signal, timeout]) },
+      purpose,
+    );
+    if (response.status === 304 || response.status === 204)
+      return { status: response.status, headers: response.headers, body: null };
+    const text = await readText(response, host);
+    return { status: response.status, headers: response.headers, body: parseJson(text) };
   } catch (error) {
     if (isSuiteError(error)) throw error;
     if (signal.aborted) throw suiteError('CANCELLED', 'The request was cancelled');
@@ -57,11 +88,6 @@ export async function sendJson(
     const code = NETWORK_CODES[causeCode(error) ?? ''] ?? 'CONNECTION_REFUSED';
     throw suiteError(code, `Couldn't reach ${host}`, { retryable: true });
   }
-  if (response.status === 304 || response.status === 204)
-    return { status: response.status, headers: response.headers, body: null };
-  const text = await response.text();
-  if (text.length > MAX_BODY_BYTES) throw suiteError('IO_ERROR', `${host} sent too large an answer`);
-  return { status: response.status, headers: response.headers, body: parseJson(text) };
 }
 
 /** The answer's JSON, or null when it has none (an empty body, an HTML error page). */

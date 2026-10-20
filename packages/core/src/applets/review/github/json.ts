@@ -1,8 +1,11 @@
-import { GitShaSchema, isRefName, suiteError } from '@suite/contracts';
+import { GitShaSchema, PULL_TITLE_MAX, URL_MAX, isRefName, suiteError } from '@suite/contracts';
 
+import { isHostPage } from '#core/accounts/hosts';
+import { cut } from '../text';
 import type { PostedItem, RawPull } from './api';
 
-// Review design §3.2: reading what GitHub sends, defensively. A malformed item is skipped or refused, never trusted.
+// Review design §3.2: reading what GitHub sends, defensively. A malformed item is skipped or refused, never trusted;
+// a page it links to must be on the repository's host.
 
 export type Json = Record<string, unknown>;
 
@@ -17,17 +20,24 @@ export const idOf = (value: unknown): string | null => {
   return typeof id === 'number' || typeof id === 'string' ? String(id) : null;
 };
 
+/** A page on `host` (an html_url) of at most URL_MAX characters; anything else is no page. */
+export function hostPage(value: unknown, host: string): string | null {
+  const url = str(value);
+  return url !== null && url.length <= URL_MAX && isHostPage(host, url) ? url : null;
+}
+
 export function malformed(what: string): never {
   throw suiteError('IO_ERROR', `GitHub sent an unexpected answer for ${what}`);
 }
 
-export function rawPull(value: unknown): RawPull | null {
+/** A pull request on `host`, or null when GitHub sent something else. */
+export function rawPull(value: unknown, host: string): RawPull | null {
   const pull = obj(value);
   const head = obj(pull?.['head']);
   const base = obj(pull?.['base']);
   const number = int(pull?.['number']);
   const title = str(pull?.['title']);
-  const url = str(pull?.['html_url']);
+  const url = hostPage(pull?.['html_url'], host);
   const login = str(obj(pull?.['user'])?.['login']);
   const headRef = str(head?.['ref']);
   const headSha = str(head?.['sha']);
@@ -51,7 +61,7 @@ export function rawPull(value: unknown): RawPull | null {
   const baseRepo = str(obj(base?.['repo'])?.['full_name']);
   return {
     number,
-    title,
+    title: cut(title, PULL_TITLE_MAX),
     url,
     author: { login, association: str(pull?.['author_association']) ?? 'NONE' },
     headRef,
@@ -64,8 +74,9 @@ export function rawPull(value: unknown): RawPull | null {
   };
 }
 
-export function posted(answer: unknown, what: string): PostedItem {
+/** What a post created on `host`: its id, and its page when it has one there. */
+export function posted(answer: unknown, what: string, host: string): PostedItem {
   const id = idOf(answer);
   if (id === null) malformed(what);
-  return { id, url: str(obj(answer)?.['html_url']) };
+  return { id, url: hostPage(obj(answer)?.['html_url'], host) };
 }

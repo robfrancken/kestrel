@@ -60,6 +60,39 @@ describe('token refresh', () => {
     expect(h.fake.requests).toHaveLength(sent);
   });
 
+  it('keeps the account when the host fails a refresh (5xx), and refreshes on the next request', async () => {
+    h = await harness();
+    const id = await signIn(h);
+    h.fake.expireAccessTokens();
+    h.fake.respondNext(
+      { method: 'POST', path: '/login/oauth/access_token' },
+      { status: 503, body: { message: 'Service unavailable' } },
+    );
+    await expect(h.service.request(id, user, AbortSignal.timeout(5_000))).rejects.toMatchObject({
+      code: 'IO_ERROR',
+      retryable: true,
+    });
+    expect(h.service.list()[0]?.state).toBe('ok');
+    expect(h.broadcasts.map((b) => b.payload)).not.toContainEqual({ accountId: id, reason: 'expired' });
+    const answer = await h.service.request(id, user, AbortSignal.timeout(5_000));
+    expect(answer.body).toMatchObject({ login: 'ana' });
+  });
+
+  it('marks the account expired when the host refuses a refresh (4xx)', async () => {
+    h = await harness();
+    const id = await signIn(h);
+    h.fake.expireAccessTokens();
+    h.fake.respondNext(
+      { method: 'POST', path: '/login/oauth/access_token' },
+      { status: 400, body: { message: 'Bad request' } },
+    );
+    await expect(h.service.request(id, user, AbortSignal.timeout(5_000))).rejects.toMatchObject({
+      code: 'AUTH_FAILED',
+      data: { reason: 'expired' },
+    });
+    expect(h.service.list()[0]?.state).toBe('expired');
+  });
+
   it('gives up after a second 401, and marks a refused token revoked', async () => {
     h = await harness();
     const id = await signIn(h);

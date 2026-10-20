@@ -200,6 +200,7 @@ export function fakeAccounts(accounts: Account[] = [ana]): ReviewAccounts & { ac
     list: () => accounts.map((a) => ({ ...a })),
     forHost: (kind, host) => accounts.find((a) => a.kind === kind && a.host === host) ?? null,
     request: () => Promise.reject(new Error('The review service calls GitHub only through GitHubApi')),
+    onRemoved: () => () => undefined,
   };
 }
 

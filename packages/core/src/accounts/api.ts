@@ -35,4 +35,9 @@ export interface AccountsApi {
    * token ever does. Never follows a redirect to another host.
    */
   request(accountId: string, req: AccountRequest, signal: AbortSignal): Promise<AccountResponse>;
+  /**
+   * Calls `listener` with each account that goes away: removed, or replaced by a new sign-in to its host. What other
+   * code keeps per account (a cache) goes with it. Returns the function that stops listening.
+   */
+  onRemoved(listener: (accountId: string) => void): () => void;
 }
