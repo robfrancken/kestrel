@@ -147,20 +147,21 @@ contract('connections.store', ({ test }) => {
   }) => {
     const filePath = path.join(tmpdir(), `suite-contract-${process.pid}-${Date.now()}.json`);
     const saved = await core.connections.save({ draft: draft({ name: 'Exported' }) });
-    // The core writes only the save dialog's path and reads only the open dialog's file (ROB-99).
+    // The core writes only the save dialog's path and reads only the open dialog's file (ROB-99), chosen to import
+    // connections from: a plain open dialog's file doesn't serve an import (ROB-121).
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
     if (target === 'core')
-      await expect(core.connections.exportFile({ ids: [saved.id], filePath })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'notChosen' },
-      });
+      await expect(core.connections.exportFile({ ids: [saved.id], filePath })).rejects.toMatchObject(
+        notChosen,
+      );
     await chooseFiles([filePath], 'write');
     expect(await core.connections.exportFile({ ids: [saved.id], filePath })).toEqual({ count: 1 });
-    if (target === 'core')
-      await expect(core.connections.importFile({ filePath })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'notChosen' },
-      });
-    await chooseFiles([filePath], 'read');
+    if (target === 'core') {
+      await expect(core.connections.importFile({ filePath })).rejects.toMatchObject(notChosen);
+      await chooseFiles([filePath], 'read');
+      await expect(core.connections.importFile({ filePath })).rejects.toMatchObject(notChosen);
+    }
+    await chooseFiles([filePath], 'import');
     const { imported, skipped } = await core.connections.importFile({ filePath });
     expect(skipped).toEqual([]);
     expect(imported).toHaveLength(1);
@@ -224,7 +225,7 @@ contract('connections.store', ({ test }) => {
   }) => {
     const filePath = tempFile('export.json');
     await chooseFiles([filePath], 'write');
-    await chooseFiles([filePath], 'read');
+    await chooseFiles([filePath], 'import');
     const saved = await core.connections.save({
       draft: draft({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT }),
     });
@@ -249,7 +250,7 @@ contract('connections.store', ({ test }) => {
     // Only the core reads a file written by hand; the mock reads back only what it exported itself.
     if (target !== 'core') return;
     const filePath = tempFile('crafted.json');
-    await chooseFiles([filePath], 'read');
+    await chooseFiles([filePath], 'import');
     writeFileSync(
       filePath,
       JSON.stringify({
