@@ -1,3 +1,4 @@
+import { CODE_RUN_LEVELS, type CodeRunLevel, type CodeScratchpadRef } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { v7 as uuidv7 } from 'uuid';
 import { computed, shallowRef, watch } from 'vue';
@@ -7,26 +8,34 @@ import { DEFAULT_LAYOUT, plain, useWorkspaceStore } from '#app/shell/stores/work
 import { workbench } from '../composables/context';
 import { targetKey, targetOf } from '../composables/target';
 import { useRunsStore } from './runs';
-import { refKey, useScratchpadsStore, type ScratchpadRef } from './scratchpads';
+import { refKey, useScratchpadsStore } from './scratchpads';
 import type { TargetChoice } from './targets';
 
 // The workbench's tabs (run-code design §6). The shell keeps tabs for the database applet only and leaves a later
 // applet's to the applet (WorkspaceState.applets, spec 02 §2.10), so the open scratchpads live here and are saved in
 // the window's `applets.code.data`. One tab per scratchpad. Showing another scratchpad, or closing one, saves the
-// text it leaves first.
+// text it leaves first. Query-lens design §6.1 (C8b): a stored run opens read-only in a tab of its own (code.openRun),
+// one per run; those aren't saved, as a stored run can be opened again from where it was found.
 
 export interface WorkbenchTab {
   id: string;
-  ref: ScratchpadRef;
+  ref: CodeScratchpadRef;
   /** The scratchpad's name when last seen, so a tab restored before the list loads has one. */
   title: string;
   /** The target chip's choice; unset until the tab has made its first one. */
   target?: TargetChoice;
   /**
-   * The rollback toggle as the user (or a hand-off) set it, and the target (targetKey) it was set for: it counts only
-   * while the tab still runs there, so it follows the chip.
+   * The safety level as the user (or a hand-off) chose it, and the target (targetKey) it was chosen for: it counts only
+   * while the tab still runs there, so it follows the chip and is never carried to another environment.
    */
-  rollback?: { on: boolean; for: string };
+  level?: { level: CodeRunLevel; for: string };
+}
+
+/** A stored run, shown read-only (RunView.vue). */
+export interface RunViewTab {
+  id: string;
+  runId: string;
+  title: string;
 }
 
 interface Saved {
@@ -36,7 +45,7 @@ interface Saved {
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 
-function isRef(value: unknown): value is ScratchpadRef {
+function isRef(value: unknown): value is CodeScratchpadRef {
   const ref = value as Record<string, unknown> | null;
   if (typeof ref !== 'object' || ref === null) return false;
   return ref['source'] === 'personal'
@@ -59,13 +68,13 @@ function isTarget(value: unknown): value is TargetChoice {
   }
 }
 
-function isRollback(value: unknown): value is { on: boolean; for: string } {
-  const rollback = value as Record<string, unknown> | null;
+function isLevel(value: unknown): value is { level: CodeRunLevel; for: string } {
+  const level = value as Record<string, unknown> | null;
   return (
-    typeof rollback === 'object' &&
-    rollback !== null &&
-    typeof rollback['on'] === 'boolean' &&
-    isString(rollback['for'])
+    typeof level === 'object' &&
+    level !== null &&
+    (CODE_RUN_LEVELS as readonly unknown[]).includes(level['level']) &&
+    isString(level['for'])
   );
 }
 
@@ -82,7 +91,8 @@ export function parseSaved(data: unknown): Saved {
           ref: tab['ref'],
           title: isString(tab['title']) ? tab['title'] : '',
           ...(isTarget(tab['target']) ? { target: tab['target'] } : {}),
-          ...(isRollback(tab['rollback']) ? { rollback: tab['rollback'] } : {}),
+          // A run-code tab's `rollback` choice is dropped: the tab starts from its target's default level.
+          ...(isLevel(tab['level']) ? { level: tab['level'] } : {}),
         },
       ];
     },
@@ -92,9 +102,9 @@ export function parseSaved(data: unknown): Saved {
   return { tabs, activeId: activeId ?? tabs[0]?.id ?? null };
 }
 
-function withoutRollback(tab: WorkbenchTab): WorkbenchTab {
+function withoutLevel(tab: WorkbenchTab): WorkbenchTab {
   const copy = { ...tab };
-  delete copy.rollback;
+  delete copy.level;
   return copy;
 }
 
@@ -103,11 +113,16 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   const scratchpads = useScratchpadsStore();
   const runs = useRunsStore();
   const tabs = shallowRef<WorkbenchTab[]>([]);
+  const runTabs = shallowRef<RunViewTab[]>([]);
   const activeId = shallowRef<string | null>(null);
+  /** The shown scratchpad's tab; null while a run view (or nothing) is shown. */
   const active = computed(() => tabs.value.find((tab) => tab.id === activeId.value) ?? null);
+  const activeRun = computed(() => runTabs.value.find((tab) => tab.id === activeId.value) ?? null);
+  /** The strip's tabs in order: the scratchpads, then the run views. */
+  const strip = computed<readonly (WorkbenchTab | RunViewTab)[]>(() => [...tabs.value, ...runTabs.value]);
 
   const find = (id: string): WorkbenchTab | undefined => tabs.value.find((tab) => tab.id === id);
-  const findRef = (ref: ScratchpadRef): WorkbenchTab | undefined =>
+  const findRef = (ref: CodeScratchpadRef): WorkbenchTab | undefined =>
     tabs.value.find((tab) => refKey(tab.ref) === refKey(ref));
 
   /** Saves the shown scratchpad's pending text before something else takes its place. */
@@ -117,15 +132,29 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   }
 
   async function activate(id: string): Promise<void> {
-    if (id === activeId.value || !find(id)) return;
+    if (id === activeId.value || !strip.value.some((tab) => tab.id === id)) return;
     await flushActive();
     activeId.value = id;
   }
 
+  /** Shows a stored run in its tab, opening one when needed; resolves the tab's id. */
+  async function openRun(runId: string, title: string): Promise<string> {
+    const existing = runTabs.value.find((tab) => tab.runId === runId);
+    if (existing) {
+      await activate(existing.id);
+      return existing.id;
+    }
+    await flushActive();
+    const tab: RunViewTab = { id: uuidv7(), runId, title };
+    runTabs.value = [...runTabs.value, tab];
+    activeId.value = tab.id;
+    return tab.id;
+  }
+
   /** Opens a scratchpad, or shows its tab when it is open already; resolves the tab's id. */
   async function open(
-    ref: ScratchpadRef,
-    options: { title?: string; target?: TargetChoice; rollback?: WorkbenchTab['rollback'] } = {},
+    ref: CodeScratchpadRef,
+    options: { title?: string; target?: TargetChoice; level?: WorkbenchTab['level'] } = {},
   ): Promise<string> {
     const { title, ...state } = options;
     const existing = findRef(ref);
@@ -146,13 +175,14 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     tabs.value = tabs.value.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab));
   }
 
-  /** Removes a tab without saving anything (its scratchpad is gone). */
+  /** Removes a tab without saving anything (its scratchpad is gone, or it shows a stored run). */
   function drop(id: string): void {
-    const index = tabs.value.findIndex((tab) => tab.id === id);
+    const index = strip.value.findIndex((tab) => tab.id === id);
     if (index < 0) return;
     runs.forget(id);
     tabs.value = tabs.value.filter((tab) => tab.id !== id);
-    if (activeId.value === id) activeId.value = (tabs.value[index] ?? tabs.value[index - 1])?.id ?? null;
+    runTabs.value = runTabs.value.filter((tab) => tab.id !== id);
+    if (activeId.value === id) activeId.value = (strip.value[index] ?? strip.value[index - 1])?.id ?? null;
   }
 
   /**
@@ -160,6 +190,10 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
    * the tab stays open.
    */
   async function close(id: string): Promise<boolean> {
+    if (runTabs.value.some((tab) => tab.id === id)) {
+      drop(id);
+      return true;
+    }
     const tab = find(id);
     if (!tab) return false;
     if (tab.ref.source === 'shared' && scratchpads.dirty(tab.ref)) {
@@ -180,14 +214,14 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
   }
 
   /** Closes the tabs of a scratchpad that no longer exists. */
-  function dropRef(ref: ScratchpadRef): void {
+  function dropRef(ref: CodeScratchpadRef): void {
     const tab = findRef(ref);
     if (tab) drop(tab.id);
   }
 
   function save(): void {
     const part = workspace.applets['code'];
-    const data: Saved = { tabs: plain(tabs.value), activeId: activeId.value };
+    const data: Saved = { tabs: plain(tabs.value), activeId: active.value?.id ?? null };
     workspace.applets = {
       ...workspace.applets,
       code: { layout: part?.layout ?? structuredClone(DEFAULT_LAYOUT), data },
@@ -202,15 +236,15 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     tabs.value = restored.tabs;
     activeId.value = restored.activeId;
     const offs = [
-      watch([tabs, activeId], save),
-      // A rollback choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming
+      watch([tabs, active], save),
+      // A level choice holds for the target it was made for: once the tab runs elsewhere, it is forgotten, so coming
       // back starts from that target's default again.
       watch(
         () => tabs.value.map((tab) => targetKey(targetOf(tab))),
         (keys) => {
-          if (tabs.value.some((tab, index) => tab.rollback && tab.rollback.for !== keys[index]))
+          if (tabs.value.some((tab, index) => tab.level && tab.level.for !== keys[index]))
             tabs.value = tabs.value.map((tab, index) =>
-              tab.rollback && tab.rollback.for !== keys[index] ? withoutRollback(tab) : tab,
+              tab.level && tab.level.for !== keys[index] ? withoutLevel(tab) : tab,
             );
         },
       ),
@@ -235,5 +269,21 @@ export const useWorkbenchTabsStore = defineStore('code.tabs', () => {
     };
   }
 
-  return { tabs, activeId, active, find, activate, open, update, close, drop, dropRef, listen };
+  return {
+    tabs,
+    runTabs,
+    strip,
+    activeId,
+    active,
+    activeRun,
+    find,
+    activate,
+    open,
+    openRun,
+    update,
+    close,
+    drop,
+    dropRef,
+    listen,
+  };
 });

@@ -4,7 +4,7 @@ import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suit
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
-import FileInput from './FileInput.vue';
+import FileInput from '#app/shared/components/FileInput.vue';
 
 // TLS: the mode, and the CA, client-certificate and client-key files (WP 1.11 scope item 2).
 const store = useConnectionDraftStore();
@@ -34,6 +34,7 @@ const FILES = ['caFile', 'certFile', 'keyFile'] as const;
       <FileInput
         :id="`connections-form-tls-${file}`"
         :test-id="`connections.form.tls.${file}`"
+        grant="key"
         :model-value="store.draft.ssl[file]"
         @update:model-value="(v) => store.draft && (store.draft.ssl[file] = v)"
       />

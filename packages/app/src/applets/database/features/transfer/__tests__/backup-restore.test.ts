@@ -66,10 +66,12 @@ describe('tool status', () => {
     const a = await openBackup(CONNECTION_IDS.devMaria);
     expect(text('transfer.tools.mysqldump')).toContain('Not found');
     Object.assign(a.shell.platform, { isElectron: true });
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/opt/mysql/bin/mysqldump']);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/opt/mysql/bin/mysqldump']);
     const calls = watchRequests(a);
     await click('transfer.tools.mysqldump.setPath');
     await settle(30);
+    // A tool the core runs is a setting, not a file it reads or writes: its picker grants nothing (ROB-99).
+    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
     expect(paramsOf(calls, 'settings.set')).toContainEqual({
       key: 'transfer.toolPaths',
       value: { mysqldump: '/opt/mysql/bin/mysqldump' },
@@ -145,6 +147,29 @@ describe('tool status', () => {
   });
 });
 
+describe('a declined program', () => {
+  // ROB-121: the core reports why a configured tool isn't usable in its note.
+  it("shows the core's reason in the missing-tool alert", async () => {
+    const a = await mountTransfer(CONNECTION_IDS.prodEu);
+    app = a;
+    overrideCore(a, {
+      'transfer.tools': () => [
+        {
+          name: 'pg_dump',
+          path: null,
+          version: null,
+          compatible: null,
+          note: 'Run a program? was declined for pg_dump',
+        },
+      ],
+    });
+    void run(a, 'transfer.backup', {});
+    await waitFor('transfer.backup.dialog');
+    await settle(20);
+    expect(text('transfer.backup.toolMissing')).toContain('Run a program? was declined for pg_dump');
+  });
+});
+
 describe('dialog state', () => {
   it('keeps what the user typed when the connection store updates', async () => {
     const a = await openBackup(CONNECTION_IDS.prodEu);
@@ -208,7 +233,7 @@ describe('backup', () => {
     const saveFile = vi.spyOn(a.shell.platform, 'saveFile').mockResolvedValue('/backups/shop.dump');
     await type('transfer.backup.format', 'custom');
     await click('transfer.backup.path.browse');
-    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'shop.dump' }));
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'shop.dump', grant: true }));
     await click('transfer.backup.noOwner');
     await type('transfer.backup.exclude', 'audit_log, sessions');
     await click('transfer.backup.start');
@@ -255,9 +280,17 @@ describe('restore', () => {
 
   it('picks the file through the open dialog', async () => {
     const a = await openRestore(CONNECTION_IDS.prodEu);
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop.sql']);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop.sql']);
     await click('transfer.restore.path.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect((byTestId('transfer.restore.path') as HTMLInputElement).value).toBe('/backups/shop.sql');
+  });
+
+  it('Restore grants database for a SQLite target and read otherwise', async () => {
+    const a = await openRestore(CONNECTION_IDS.localSqlite);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/backups/shop-copy.sqlite']);
+    await click('transfer.restore.path.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: 'database' }));
   });
 
   it('confirms through executionConfirm on prod-eu, then restores with the token', async () => {

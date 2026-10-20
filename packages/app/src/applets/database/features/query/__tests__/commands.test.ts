@@ -95,9 +95,42 @@ describe('saved queries and history', () => {
     const tab = await newTab(app, { sql: 'SELECT 1' });
     await app.shell.commands.execute('query.save', { tabId: tab.id });
     expect(saveDialog).toHaveBeenCalledWith(
-      { sql: 'SELECT 1', connectionId: CONNECTION_IDS.localSqlite, tabId: tab.id },
+      { sql: 'SELECT 1', connectionId: CONNECTION_IDS.localSqlite },
       expect.anything(),
     );
+  });
+
+  it('links the tab to the query the save dialog saved, so the next save updates it', async () => {
+    let core: TestApp['shell']['core']['client'] | null = null;
+    const saveDialog = vi.fn((args: unknown) => {
+      const { sql, connectionId } = args as { sql: string; connectionId: string | null };
+      return core?.savedQueries.save({
+        query: { name: 'Answer', sql, folderId: null, connectionId, order: 0 },
+      });
+    });
+    const savedQueries = defineFeature({
+      id: 'saved-queries',
+      commands: [{ id: 'savedQueries.saveDialog', title: 'query.category', run: saveDialog }],
+    });
+    app = await mountTestApp({
+      features: [
+        { feature, applet: 'database' },
+        { feature: savedQueries, applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    core = app.shell.core.client;
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    const tab = await newTab(app, { sql: 'SELECT 1' });
+    await app.shell.commands.execute('query.save', { tabId: tab.id });
+    const created = (await core.savedQueries.list()).queries.find((q) => q.name === 'Answer');
+    expect(activeTab(app)).toMatchObject({ title: 'Answer', payload: { savedQueryId: created?.id } });
+
+    tab.setText('SELECT 42');
+    await app.shell.commands.execute('query.save', { tabId: tab.id });
+    expect(saveDialog).toHaveBeenCalledOnce();
+    const after = (await core.savedQueries.list()).queries.filter((q) => q.name === 'Answer');
+    expect(after).toEqual([expect.objectContaining({ id: created?.id, sql: 'SELECT 42' })]);
   });
 
   it('query.openHistoryEntry opens a tab with that SQL', async () => {
@@ -205,12 +238,12 @@ describe('menus', () => {
     expect(entry?.args?.(context)).toMatchObject({ sql: 'SELECT * FROM `shop_dev`.`orders` LIMIT 100' });
   });
 
-  it('lists every query command in the app.query menu, or app.edit for find and replace', async () => {
+  it('lists every query command in the app.query menu, app.edit for find and replace, or app.file for files', async () => {
     app = await mountQuery();
     await settle();
     const inMenu = new Set(
       app.shell.registry.menus
-        .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit')
+        .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit' || m.menu === 'app.file')
         .map((m) => m.command),
     );
     // Undo and redo are the native Edit menu's own roles.

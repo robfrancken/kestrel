@@ -85,6 +85,11 @@ export interface CommandDefinition<A> {
   /** i18n key. */
   title: string;
   category?: string;
+  /**
+   * i18n key of the other words people search the palette for this command by, comma-separated ("dump, pg_dump" for
+   * Back up…). They match from the start of a word, and rank below every title match.
+   */
+  keywords?: string;
   icon?: Component;
   keybinding?: KeybindingSpec;
   /**
@@ -402,6 +407,8 @@ export type MenuContext = ContextKeys & {
     connectionId?: string;
     tabId?: string;
     resultId?: string;
+    /** The query result has commits laid over it: its stored rows, which Export… exports, are from before them. */
+    committed?: boolean;
     /** The table browser's applied filters and sort, as plain data (its toolbar's Export… exports what it shows). */
     filters?: FilterGroup | null;
     sort?: SortSpec[];
@@ -427,6 +434,10 @@ export interface ActiveRow {
   rowIndex: number;
   values: readonly CellValue[];
   editable: boolean;
+  /** Where results.cell and saveCell read this row's values: absent, `resultId` at `rowIndex`. An owner that shows
+   *  rows elsewhere than its stored result has them (a derived view, rows moved up by a deleted one) says where; null
+   *  when no stored row holds them (a commit updated or inserted the row). */
+  stored?: { resultId: string; row: number } | null;
   /** Stages an edit when editable. */
   setValue?(columnKey: string, value: EditValue): void;
   // Database 1.x §3.3 (WP 10.1): foreign keys, offered by an owner that knows its table's structure.

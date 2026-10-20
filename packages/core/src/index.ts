@@ -1,10 +1,16 @@
 // @suite/core: the core process (spec 01 §2.2). apps/desktop's core-entry calls startCore().
 export { startCore } from './start';
 export type { CoreHandle, StartCoreOptions } from './start';
-export { WINDOW_PORT_MESSAGE } from './server/ports';
+export {
+  FILE_GRANT_ACCESS,
+  FILE_GRANT_MESSAGE,
+  FILE_GRANT_PATHS_MAX,
+  FILE_GRANT_RESULT_MESSAGE,
+  WINDOW_PORT_MESSAGE,
+} from './server/ports';
 export { enableQueryTimings, queryTimings } from './runtime/query/test-timings';
 export type { QueryTiming } from './runtime/query/test-timings';
-export type { ParentPortLike } from './server/ports';
+export type { FileGrantAccess, ParentPortLike } from './server/ports';
 export { defineHandlers, pendingHandlers } from './server/handlers';
 export type { CoreHandler, CoreHandlerMap, HandlerContext } from './server/handlers';
 export { createFileLogger, silentLogger } from './server/logger';

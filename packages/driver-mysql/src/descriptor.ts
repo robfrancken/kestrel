@@ -9,7 +9,7 @@ import { flavorOf, type Flavor } from './flavor';
 import { parseMysqlUrl } from './url';
 
 // The MySQL and MariaDB descriptors (spec 02 §7.1, WP 1.2 item 1): one package, two engine ids. The dialect is
-// built from the session's server facts: flavour, version and NO_BACKSLASH_ESCAPES at connect.
+// built from the session's server facts: flavour, version and NO_BACKSLASH_ESCAPES as the session last read them.
 
 const fields: DriverInfo['fields'] = [
   { key: 'host', label: 'Host', kind: 'text', required: true, group: 'main', placeholder: 'localhost' },
@@ -75,9 +75,11 @@ function descriptorFor(info: DriverInfo, flavor: Flavor): DriverDescriptor {
       createMysqlDialect({
         flavor: flavorOf(server, flavor),
         version: server?.versionNumber ?? null,
-        noBackslashEscapes: /\bNO_BACKSLASH_ESCAPES\b/i.test(
-          (server as { sqlMode?: string } | null)?.sqlMode ?? '',
-        ),
+        // No server facts: the SQL is for no session in particular, so it is written for every sql_mode (ROB-100).
+        noBackslashEscapes:
+          server === null
+            ? null
+            : /\bNO_BACKSLASH_ESCAPES\b/i.test((server as { sqlMode?: string }).sqlMode ?? ''),
       }),
     connect: (params, signal) => connectMysql(params, signal, flavor),
     cancel: cancelMysql,

@@ -18,7 +18,7 @@ import {
   useConnectionDraftStore,
 } from '#app/applets/database/features/connections/stores/draft';
 import { looksLikeUrl } from '#app/applets/database/features/connections/composables/url-paste';
-import FileInput from './FileInput.vue';
+import FileInput from '#app/shared/components/FileInput.vue';
 import SecretField from './SecretField.vue';
 
 // The engine's own fields, rendered from DriverInfo.fields: main ones, then an "Advanced" group (WP 1.11 scope item
@@ -50,6 +50,11 @@ const value = (field: ConnectionFieldSpec): string | number | null =>
   store.draft ? fieldValue(store.draft, field.key) : null;
 const set = (field: ConnectionFieldSpec, next: string | number | null): void => {
   if (store.draft) setFieldValue(store.draft, field.key, next);
+};
+// New… names a file that does not exist yet, so the driver has to create it when it opens (ROB-121).
+const createFile = (): void => {
+  const create = fields.value.find((f) => f.key === 'options.create');
+  if (create) set(create, 'true');
 };
 const inputId = (field: ConnectionFieldSpec): string => `connections-form-${field.key.replace('.', '-')}`;
 </script>
@@ -85,7 +90,10 @@ const inputId = (field: ConnectionFieldSpec): string => `connections-form-${fiel
             :model-value="value(field) === null ? null : String(value(field))"
             :placeholder="field.placeholder"
             :invalid="props.errors[field.key] !== undefined"
+            :grant="field.key === 'file' ? 'database' : undefined"
+            :new-file="field.key === 'file' && field.fileMode === 'openOrCreate'"
             @update:model-value="(v) => set(field, v)"
+            @created="createFile"
           />
           <CommonNativeSelect
             v-else-if="field.kind === 'select'"

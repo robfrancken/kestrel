@@ -24,6 +24,39 @@ function connectionOf(given: string | undefined): string {
   return id;
 }
 
+/**
+ * The connection a backup or restore works on, open in this window. A connection list row names one that isn't, so it
+ * opens first, through the connections feature (its progress, prompts and errors). Null when that open failed or was
+ * cancelled: the connections feature has said why.
+ */
+async function openHere(given: string | undefined): Promise<string | null> {
+  const { commands, context } = transferContext();
+  const id = connectionOf(given);
+  if (id === context.get('connection.id') || !commands.exists('connections.open')) return id;
+  return (await commands.execute('connections.open', { connectionId: id })) === false ? null : id;
+}
+
+type DatabaseArgs = { connectionId?: string; database?: string | null } | undefined;
+
+/**
+ * Back up… or Restore… (XFER-4) on the connection and database a menu names, else the window's connection. They run
+ * from the connection list, where no connection is open, so they have no `when`: from the palette there, they say how
+ * to pick one.
+ */
+const openDialog =
+  (kind: 'backup' | 'restore') =>
+  async (args: unknown): Promise<void> => {
+    const given = args as DatabaseArgs;
+    const { context, toasts, i18n } = transferContext();
+    if (!given?.connectionId && context.get('connection.id') === null) {
+      const action = i18n.t(`transfer.command.${kind}`);
+      toasts.show({ kind: 'info', title: action, description: i18n.t('transfer.openFirst', { action }) });
+      return;
+    }
+    const connectionId = await openHere(given?.connectionId);
+    if (connectionId) useTransferUiStore().open({ kind, connectionId, database: given?.database });
+  };
+
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
 
 /** Objects whose rows can be exported. */
@@ -44,12 +77,29 @@ const tableSource = (c: MenuContext): { source: ExportSource } | undefined => {
     : undefined;
 };
 
-/** The result a result toolbar names, when it names one; otherwise the toolbar adds `resultId` to the args itself. */
-const resultSource = (c: MenuContext): { source: ExportSource } | Record<string, never> =>
-  c.target?.resultId ? { source: { kind: 'result', resultId: c.target.resultId } } : {};
+/** The result a result toolbar names, when it names one; otherwise the toolbar adds `resultId` to the args itself. A
+ *  query result with commits laid over it exports the rows from before them: the dialog says so. */
+const resultSource = (c: MenuContext): { source?: ExportSource; committed?: true } => ({
+  ...(c.target?.resultId ? { source: { kind: 'result' as const, resultId: c.target.resultId } } : {}),
+  ...(c.target?.committed ? { committed: true as const } : {}),
+});
 
 const onConnection = (c: MenuContext): { connectionId: string } | undefined =>
   c['connection.id'] ? { connectionId: c['connection.id'] } : undefined;
+
+/** A database node, or a schema node on Postgres: the backup dialog takes no schema, so it works on its database. */
+const databaseNode = (c: MenuContext): boolean => {
+  const kind = targetRef(c)?.kind;
+  return kind === 'database' || (kind === 'schema' && c['connection.engine'] === 'postgres');
+};
+const nodeDatabase = (c: MenuContext): DatabaseArgs => {
+  const ref = targetRef(c);
+  return ref ? { connectionId: ref.connectionId, database: ref.database } : undefined;
+};
+
+/** A connection list row (connectionContext), open or not. */
+const listedConnection = (c: MenuContext): { connectionId: string } | undefined =>
+  c.target?.connectionId ? { connectionId: c.target.connectionId } : undefined;
 
 export default defineFeature({
   id: 'transfer',
@@ -61,11 +111,15 @@ export default defineFeature({
       icon: Download,
       palette: false,
       run: (args) => {
-        const given = args as { source?: ExportSource; resultId?: string } | undefined;
+        const given = args as { source?: ExportSource; resultId?: string; committed?: boolean } | undefined;
         const source: ExportSource | undefined =
           given?.source ?? (given?.resultId ? { kind: 'result', resultId: given.resultId } : undefined);
         if (!source) throw suiteError('INVALID_INPUT', 'Nothing to export was given');
-        useTransferUiStore().open({ kind: 'export', source });
+        useTransferUiStore().open({
+          kind: 'export',
+          source,
+          ...(given?.committed ? { committed: true } : {}),
+        });
       },
     },
     {
@@ -94,23 +148,17 @@ export default defineFeature({
       id: 'transfer.backup',
       title: 'transfer.command.backup',
       category: 'transfer.category',
+      keywords: 'transfer.keywords.backup',
       icon: DatabaseBackup,
-      when: hasConnection,
-      run: (args) => {
-        const given = (args as { connectionId?: string } | undefined)?.connectionId;
-        useTransferUiStore().open({ kind: 'backup', connectionId: connectionOf(given) });
-      },
+      run: openDialog('backup'),
     },
     {
       id: 'transfer.restore',
       title: 'transfer.command.restore',
       category: 'transfer.category',
+      keywords: 'transfer.keywords.restore',
       icon: ArchiveRestore,
-      when: hasConnection,
-      run: (args) => {
-        const given = (args as { connectionId?: string } | undefined)?.connectionId;
-        useTransferUiStore().open({ kind: 'restore', connectionId: connectionOf(given) });
-      },
+      run: openDialog('restore'),
     },
   ],
   menus: [
@@ -138,6 +186,38 @@ export default defineFeature({
       args: (c) => ({ ref: targetRef(c) }),
       when: (c) => targetRef(c)?.kind === 'table',
       group: '5-transfer',
+      order: 2,
+    },
+    {
+      menu: 'objectContext',
+      command: 'transfer.backup',
+      args: nodeDatabase,
+      when: databaseNode,
+      group: '5-transfer',
+      order: 3,
+    },
+    {
+      menu: 'objectContext',
+      command: 'transfer.restore',
+      args: nodeDatabase,
+      when: databaseNode,
+      group: '5-transfer',
+      order: 4,
+    },
+    {
+      menu: 'connectionContext',
+      command: 'transfer.backup',
+      args: listedConnection,
+      when: (c) => listedConnection(c) !== undefined,
+      group: '3-transfer',
+      order: 1,
+    },
+    {
+      menu: 'connectionContext',
+      command: 'transfer.restore',
+      args: listedConnection,
+      when: (c) => listedConnection(c) !== undefined,
+      group: '3-transfer',
       order: 2,
     },
     {

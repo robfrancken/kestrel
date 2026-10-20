@@ -73,8 +73,9 @@ describe('import wizard: file and preview', () => {
 
   it('picks the file through the open dialog', async () => {
     const a = await openWizard(CONNECTION_IDS.prodEu);
-    vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/data/picked.csv']);
+    const openFile = vi.spyOn(a.shell.platform, 'openFile').mockResolvedValue(['/data/picked.csv']);
     await click('transfer.import.file.browse');
+    expect(openFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
     expect(value('transfer.import.file')).toBe('/data/picked.csv');
   });
 
@@ -86,7 +87,7 @@ describe('import wizard: file and preview', () => {
       filePath: '/data/people.csv',
       targetEngine: 'postgres',
     });
-    expect(text('transfer.import.detected')).toContain('utf8');
+    expect(text('transfer.import.detected')).toContain('Detected UTF-8,');
     expect(all('transfer.import.sample.row').length).toBeGreaterThan(0);
     expect(text('transfer.import.sample.head')).toContain('email');
     expect(text('transfer.import.estimate')).toContain('1,200');

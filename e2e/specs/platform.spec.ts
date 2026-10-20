@@ -24,11 +24,11 @@ const chrome = (page: import('@playwright/test').Page) =>
 test(
   'macOS: drag regions on the welcome view and in a workspace, nothing under the traffic lights',
   { tag: ['@APP-1'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     test.skip(process.platform !== 'darwin', 'macOS window chrome');
     await pagesFor(page).welcome.root.waitFor();
     expect(await chrome(page)).toEqual({ drags: 1, corner: 0, titlebar: 44 });
-    await openSqlite(page, core, dataDir);
+    await openSqlite(page, core, pick);
     expect(await chrome(page)).toEqual({ drags: 1, corner: 0, titlebar: 44 });
   },
 );

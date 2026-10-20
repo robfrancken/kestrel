@@ -344,6 +344,67 @@ describe('startImportCsv', () => {
     ]);
   });
 
+  it("refuses to run DDL the gate never saw: the job's session writes it differently (ROB-100)", async () => {
+    const t = setupTransfer();
+    const file = path.join(t.dir, 'in.csv');
+    writeFileSync(file, 'n\n1\n');
+    const table: TableDefinition = {
+      database: null,
+      schema: null,
+      name: 'fresh',
+      columns: [
+        {
+          name: 'n',
+          dataType: 'INTEGER',
+          nullable: true,
+          default: { kind: 'none' },
+          autoIncrement: false,
+          comment: null,
+          collation: null,
+        },
+      ],
+      primaryKey: null,
+      indexes: [],
+      foreignKeys: [],
+      checks: [],
+      uniques: [],
+      comment: null,
+      options: {},
+    };
+    await t.core.services.connections.open('conn-1', t.origin);
+    // Meta writes the plan the gate checks; the job's session reads literals another way (MySQL's sql_mode, say).
+    const { connections } = t.core.services;
+    const real = connections.dialect.bind(connections);
+    vi.spyOn(connections, 'dialect').mockImplementation((id) => {
+      const dialect = real(id);
+      return {
+        ...dialect,
+        structure: (op, current) => {
+          const written = dialect.structure(op, current);
+          return { ...written, statements: written.statements.map((sql) => `${sql} /* meta */`) };
+        },
+      };
+    });
+    const check = vi.spyOn(t.core.services.safety, 'check');
+    const started = await startImportCsv(
+      t.core.services,
+      {
+        filePath: file,
+        target: { kind: 'new', table, connectionId: 'conn-1' },
+        mapping: [{ source: 0, target: 'n' }],
+        options: OPTIONS,
+      },
+      t.origin,
+    );
+    if (!('jobId' in started)) throw new Error('expected a job');
+    expect(check.mock.calls[0]?.[0].statements[0]?.sql).toMatch(/ \/\* meta \*\/$/);
+    expect(await t.finished(started.jobId)).toMatchObject({
+      status: 'error',
+      error: { code: 'QUERY_ERROR', retryable: true },
+    });
+    expect(rowsOf(t.dbFile, "SELECT name FROM sqlite_master WHERE name = 'fresh'")).toEqual([]);
+  });
+
   it('batches rows into multi-row INSERTs, capped by batchRows and statement size', async () => {
     const t = setupTransfer({ init: PEOPLE_TABLE });
     const inserts: string[] = [];

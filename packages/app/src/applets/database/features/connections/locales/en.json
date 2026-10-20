@@ -113,7 +113,7 @@
     "form": {
       "newTitle": "New connection",
       "editTitle": "Edit connection",
-      "description": "Saved connections appear on the welcome screen. Passwords are stored in your system's secret storage.",
+      "description": "Saved connections appear on Home and on the {applet.database} start page. Passwords are stored in your system's secret storage.",
       "engine": "Database engine",
       "name": "Name",
       "group": "Group",
@@ -124,8 +124,6 @@
       "color": "Colour",
       "colorNone": "No colour (use the environment's)",
       "advanced": "Advanced",
-      "browse": "Browse…",
-      "chooseFile": "Choose a file",
       "notSet": "Not set",
       "cancel": "Cancel",
       "save": "Save",
@@ -242,7 +240,8 @@
         "disablesReadOnly": "Statement {n}: {keyword} would turn read-only mode off.",
         "changesServer": "Statement {n}: {keyword} changes the server's settings, not this session's.",
         "switchesDatabase": "Statement {n}: {keyword} switches databases; choose the connection's database instead.",
-        "executableComment": "Statement {n}: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL."
+        "executableComment": "Statement {n}: executable comments (/*! … */ or /*M! … */) aren't allowed in startup SQL.",
+        "unsafeCharset": "Statement {n}: {keyword} sets a character set that breaks the escaping of quotes (big5, cp932, gb18030, gbk or sjis), or one that can't be read as a name."
       }
     },
     "preConnect": {
@@ -416,7 +415,8 @@
       "action": "Import",
       "actionLabel": "Import from {name}",
       "file": "Import a file…",
-      "notFound": "Not found"
+      "notFound": "Not found",
+      "chooseFile": "Import from {name}…"
     },
     "keys": {
       "title": "Keyboard",

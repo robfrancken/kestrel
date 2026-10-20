@@ -97,6 +97,23 @@ describe('code.run', () => {
     close();
   });
 
+  it('refuses a run that names both an environment and a local folder', async () => {
+    const { core, close } = setup({ scenario: 'code' });
+    const seen = watch(core);
+    await expect(
+      core.code.run({
+        code: 'return 1;',
+        projectId: SHOP,
+        environmentKey: 'local',
+        target: { kind: 'local', path: BLOG_FOLDER },
+        level: 'write',
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(seen).toEqual([]);
+    close();
+  });
+
   it('streams echoed string literals as stdout', async () => {
     const { core, close } = setup();
     const run = await runLocal(core, 'echo "hi\\n"; print \'there\';');
@@ -117,6 +134,7 @@ describe('code.run', () => {
       'dump',
       'output',
       'result',
+      'writes',
       'status:rolledBack',
       'status:complete',
     ]);
@@ -127,10 +145,16 @@ describe('code.run', () => {
     close();
   });
 
-  it('says rollback is unavailable for plain PHP', async () => {
+  it('says rollback is unavailable for plain PHP, and runs it on the old rollback flag outside a Project', async () => {
     const { core, close } = setup();
     const run = await runLocal(core, 'return 1;', BLOG_FOLDER, true);
-    expect(run.events.at(-2)).toEqual({ type: 'status', code: 'rollbackUnavailable' });
+    expect(run.events).toEqual([
+      { type: 'status', code: 'started', detail: '8.3.12' },
+      { type: 'status', code: 'rollbackUnavailable' },
+      { type: 'result', node: { type: 'int', value: '1' } },
+      { type: 'status', code: 'complete' },
+    ]);
+    expect(run.finished.outcome).toBe('ok');
     close();
   });
 
@@ -181,7 +205,7 @@ describe('code.run', () => {
     });
     const failureIn = async (environmentKey: string) => {
       const seen = watch(errors.core);
-      await errors.core.code.run({ code: '1;', projectId: shop.id, environmentKey, rollback: false });
+      await errors.core.code.run({ code: '1;', projectId: shop.id, environmentKey, level: 'readOnly' });
       await done(seen);
       return events(seen);
     };
@@ -281,8 +305,8 @@ describe('protected environments (Review Focus 3)', () => {
       expect.objectContaining({
         kind: 'confirm',
         applet: 'code',
-        action: 'scratchpad on shop-prod:/var/www/shop/current',
-        target: 'shop-prod:/var/www/shop/current',
+        action: 'dryRun · return 1;',
+        target: 'shop · Production (server shop-prod:/var/www/shop/current)',
         environment: { name: 'Production', tag: 'production' },
         riskClass: 'execute',
         rung: 'confirm',
@@ -341,22 +365,8 @@ describe('protected environments (Review Focus 3)', () => {
   });
 });
 
-// Query-lens design §5.1 (Review Focus 5): the levels, with Read-only failing closed until C7.
+// Query-lens design §5.1: the old rollback flag maps onto the levels.
 describe('run levels', () => {
-  it('rejects a Read-only run UNSUPPORTED, asks nothing and sends no run event', async () => {
-    const { core, close } = setup({ scenario: 'code' });
-    const seen = watch(core);
-    let asked = 0;
-    core.on('prompt.request', () => asked++);
-    await expect(
-      core.code.run({ code: 'return 1;', projectId: SHOP, environmentKey: 'production', level: 'readOnly' }),
-    ).rejects.toMatchObject({ code: 'UNSUPPORTED', message: 'Read-only runs arrive with WP 8.7' });
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(asked).toBe(0);
-    expect(seen).toEqual([]);
-    close();
-  });
-
   it('plays a Dry run exactly as the rollback flag did, and a Write run without rolling back', async () => {
     const { core, close } = setup({ scenario: 'code' });
     const play = async (level: { level: 'dryRun' | 'write' } | { rollback: boolean }) => {
@@ -380,7 +390,15 @@ describe('run levels', () => {
 });
 
 describe('cannedRun', () => {
-  const ctx = { laravel: false, rollback: false, failure: null, name: 'x', delay: () => 0 };
+  const ctx = {
+    laravel: false,
+    level: 'write' as const,
+    rollbackOptional: false,
+    failure: null,
+    name: 'x',
+    facts: { connection: 'sqlite', driver: 'sqlite', database: null },
+    delay: () => 0,
+  };
 
   it('waits forever on sleep(', () => {
     expect(cannedRun('sleep(5);', ctx).at(-1)).toEqual({ delayMs: 0, wait: 'forever' });

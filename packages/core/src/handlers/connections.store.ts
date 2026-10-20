@@ -14,6 +14,7 @@ import type { DriverDescriptor } from '@suite/driver-api';
 import { startupProblems } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 
+import { pathGrantsOf } from '../files';
 import { uniqueName } from '../importers/common';
 import { removeTargetLinks } from '../projects/service';
 import { preConnectProblems } from '../runtime/pre-connect';
@@ -328,6 +329,9 @@ export default defineHandlers({
   'connections.duplicate': ({ id }, { services }) => duplicate(services.store, id),
   'connections.move': ({ items }, { services }) => services.store.connections.move(items),
   'connections.parseUrl': ({ url }, { services }) => parseUrl(services, url),
-  'connections.exportFile': ({ ids, filePath }, { services }) => exportFile(services.store, ids, filePath),
-  'connections.importFile': ({ filePath }, { services }) => importFile(services, filePath),
+  // The save dialog's path and the open dialog's file only (ROB-99), chosen to import connections from (ROB-121).
+  'connections.exportFile': async ({ ids, filePath }, { services }) =>
+    exportFile(services.store, ids, await pathGrantsOf(services).require(filePath, 'write')),
+  'connections.importFile': async ({ filePath }, { services }) =>
+    importFile(services, await pathGrantsOf(services).require(filePath, 'import')),
 });

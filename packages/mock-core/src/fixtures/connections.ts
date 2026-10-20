@@ -4,6 +4,7 @@ import type {
   ConnectionDraft,
   ConnectionGroup,
   ExternalSource,
+  ExternalSourceStatus,
   ImportCandidate,
   KnownHost,
   SshConfigHost,
@@ -196,12 +197,22 @@ const draft = (
   secretPolicy: {},
 });
 
-/** Connections other apps hold (WP 2.8), by source. */
+/** In the errors scenario Beekeeper Studio's file doesn't answer, as one on a hung disk wouldn't (ROB-130). */
+export const FIXTURE_EXTERNAL_UNAVAILABLE: { source: ExternalSource; reason: string } = {
+  source: 'beekeeper',
+  reason: "app.db didn't answer within 5 seconds",
+};
+
+/**
+ * Connections other apps hold (WP 2.8), by source, with what detection reports of each (ROB-130). Sequel Ace keeps
+ * its favorites where macOS asks first, so it is read only from a chosen file; `path` is where it usually is.
+ */
 export const FIXTURE_EXTERNAL: Record<
   ExternalSource,
-  { path: string | null; candidates: ImportCandidate[] }
+  { status: ExternalSourceStatus; path: string | null; candidates: ImportCandidate[] }
 > = {
   tableplus: {
+    status: 'found',
     path: '~/Library/Application Support/com.tinyapp.TablePlus/Data/Connections.plist',
     candidates: [
       {
@@ -233,8 +244,9 @@ export const FIXTURE_EXTERNAL: Record<
       },
     ],
   },
-  dbeaver: { path: null, candidates: [] },
+  dbeaver: { status: 'notFound', path: null, candidates: [] },
   beekeeper: {
+    status: 'found',
     path: '~/.config/beekeeper-studio/app.db',
     candidates: [
       {
@@ -248,5 +260,19 @@ export const FIXTURE_EXTERNAL: Record<
       },
     ],
   },
-  sequelAce: { path: null, candidates: [] },
+  sequelAce: {
+    status: 'chooseFile',
+    path: '~/Library/Containers/com.sequel-ace.sequel-ace/Data/Library/Application Support/Sequel Ace/Data/Favorites.plist',
+    candidates: [
+      {
+        key: 'sa-1',
+        name: 'Shop (Sequel Ace)',
+        engine: 'mysql',
+        draft: draft('Shop', 'mysql', 'shop.example.com', 3306, 'shop'),
+        warnings: ['Sequel Ace keeps this password in the macOS keychain; enter it again after importing.'],
+        secretsIncluded: false,
+        supported: true,
+      },
+    ],
+  },
 };

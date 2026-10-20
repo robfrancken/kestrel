@@ -16,6 +16,7 @@ import {
   fakeSsh,
   recordingEvents,
   recordingLogger,
+  savedGrants,
   windowA,
   windowB,
   type FakeSshOptions,
@@ -119,6 +120,7 @@ function setup(options: SetupOptions = {}) {
     applicationName: 'App',
     main,
     safety: createSafetyGate({ store }),
+    savedGrants: savedGrants(store),
     readFile: () => Promise.reject(new Error('no files')),
     preConnect: { spawn: command.spawn, kill: command.kill, now: () => clock, build: buildDeps() },
   });

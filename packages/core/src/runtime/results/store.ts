@@ -10,7 +10,7 @@ import {
   type SortSpec,
 } from '@suite/contracts';
 
-import type { CorePaths, Logger, OriginPort, ResultStore, ResultWriter } from '#core/services';
+import type { CorePaths, Logger, OriginPort, ResultSource, ResultStore, ResultWriter } from '#core/services';
 import { newResultId } from './ids';
 import { MemoryTier } from './memory-tier';
 import { removeStaleSpillDirs, SpillDb } from './spill-db';
@@ -76,6 +76,7 @@ type ResultMeta = Parameters<ResultStore['create']>[0];
 export interface Entry {
   info: ResultInfo;
   origin: OriginPort;
+  source: ResultSource | null;
   memory: MemoryTier | null;
   spill: SpillTier | null;
   /** Set while the result moves to the spill tier. */
@@ -300,6 +301,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
         notEditableReason: null,
       },
       origin: meta.origin,
+      source: meta.source ? { ...meta.source } : null,
       memory,
       spill: null,
       migrating: null,
@@ -331,6 +333,11 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
     },
 
     info: (resultId) => structuredClone(get(resultId).info),
+
+    sourceOf: (resultId) => {
+      const { source } = get(resultId);
+      return source ? { ...source } : null;
+    },
 
     rows(resultId, offset, limit) {
       const entry = get(resultId);
@@ -386,6 +393,7 @@ export function createResultStore(deps: ResultStoreDeps): ResultStoreHandle {
           runId: source.info.runId,
           statementIndex: source.info.statementIndex,
           origin: source.origin,
+          ...(source.source ? { source: source.source } : {}),
         },
         null,
       );

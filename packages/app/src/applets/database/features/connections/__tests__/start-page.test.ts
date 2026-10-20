@@ -49,11 +49,19 @@ function recorder(ids: string[], ran: [string, unknown][], answers: Record<strin
   };
 }
 
+/** One app in each state importConnections.detect reports (ROB-130). */
 const APPS = [
-  { source: 'tableplus', name: 'TablePlus', found: true, count: 6 },
-  { source: 'dbeaver', name: 'DBeaver', found: true, count: 1 },
-  { source: 'beekeeper', name: 'Beekeeper Studio', found: false, count: null },
-  { source: 'sequelAce', name: 'Sequel Ace', found: false, count: null },
+  { source: 'tableplus', name: 'TablePlus', status: 'found', found: true, count: 6 },
+  { source: 'dbeaver', name: 'DBeaver', status: 'notFound', found: false, count: null },
+  {
+    source: 'beekeeper',
+    name: 'Beekeeper Studio',
+    status: 'unavailable',
+    found: true,
+    count: null,
+    reason: "app.db didn't answer within 5 seconds",
+  },
+  { source: 'sequelAce', name: 'Sequel Ace', status: 'chooseFile', found: false, count: null },
 ];
 
 /** Marks connections as opened, newest first, ten minutes apart. */
@@ -175,6 +183,18 @@ describe('Jump back in', () => {
     expect(card).toContain('Staging');
     expect(card).toContain('Confirm writes');
     expect(card).toMatch(/Opened \d+ minutes ago/);
+  });
+
+  it('says "just now" and "yesterday" as part of the sentence', async () => {
+    app = await mountConnections();
+    const now = Date.now();
+    const config = (id: string) => app?.mock.state.connections.get(id) as ConnectionConfig;
+    config(stagingShop).lastUsedAt = new Date(now).toISOString();
+    config(devMaria).lastUsedAt = new Date(now - 30 * 3_600_000).toISOString();
+    await app.shell.connections.refresh(app.shell.core.client);
+    await settle();
+    expect(text(`connections.recent.card.${stagingShop}`)).toContain('Opened just now');
+    expect(text(`connections.recent.card.${devMaria}`)).toContain('Opened yesterday');
   });
 
   it('never shows more than four', async () => {
@@ -327,10 +347,44 @@ describe('the side column', () => {
     await waitFor('connections.import.app.tableplus');
     expect(text('connections.import.app.tableplus')).toContain('TablePlus');
     expect(text('connections.import.app.tableplus')).toContain('6 connections');
-    expect(text('connections.import.app.dbeaver')).toContain('1 connection');
-    expect(text('connections.import.notFound')).toContain('Beekeeper Studio, Sequel Ace');
+    expect(text('connections.import.notFound')).toContain('DBeaver');
+    expect(byTestId('connections.import.app.dbeaver')).toBeNull();
     await click('connections.import.app.tableplus.import');
     expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'tableplus' }]);
+  });
+
+  it('says why an app it found is unavailable, and still offers Import to try again', async () => {
+    const ran: [string, unknown][] = [];
+    app = await mountConnections({
+      extra: [
+        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
+          'importConnections.detect': APPS,
+        }),
+      ],
+      catalogs: [{ x: { command: 'X' } }],
+    });
+    await waitFor('connections.import.app.beekeeper.reason');
+    expect(text('connections.import.app.beekeeper.reason')).toBe("app.db didn't answer within 5 seconds");
+    await click('connections.import.app.beekeeper.import');
+    expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'beekeeper' }]);
+  });
+
+  it('offers Import from an app whose file the user chooses, which opens the wizard at it', async () => {
+    const ran: [string, unknown][] = [];
+    app = await mountConnections({
+      extra: [
+        recorder(['importConnections.detect', 'connections.importExternal'], ran, {
+          'importConnections.detect': APPS,
+        }),
+      ],
+      catalogs: [{ x: { command: 'X' } }],
+    });
+    await waitFor('connections.import.app.sequelAce.chooseFile');
+    expect(text('connections.import.app.sequelAce.chooseFile')).toBe('Import from Sequel Ace…');
+    expect(byTestId('connections.import.app.sequelAce.import')).toBeNull();
+    expect(text('connections.import.notFound')).not.toContain('Sequel Ace');
+    await click('connections.import.app.sequelAce.chooseFile');
+    expect(ran.at(-1)).toEqual(['connections.importExternal', { source: 'sequelAce' }]);
   });
 
   it('still offers Import a file without the import feature', async () => {
@@ -405,9 +459,11 @@ describe('the first run', () => {
       extra: [recorder(['importConnections.detect'], [], { 'importConnections.detect': APPS })],
       catalogs: [{ x: { command: 'X' } }],
     });
-    await waitFor('connections.import.app.sequelAce');
-    expect(text('connections.import.app.sequelAce')).toContain('Not found');
-    expect(byTestId('connections.import.app.sequelAce.import')).toBeNull();
+    await waitFor('connections.import.app.dbeaver');
+    expect(text('connections.import.app.dbeaver')).toContain('Not found');
+    expect(byTestId('connections.import.app.dbeaver.import')).toBeNull();
+    expect(text('connections.import.app.beekeeper.reason')).toBe("app.db didn't answer within 5 seconds");
+    expect(text('connections.import.app.sequelAce.chooseFile')).toBe('Import from Sequel Ace…');
     expect(byTestId('connections.import.file')).not.toBeNull();
     const keys = byTestId('connections.firstRun.keys');
     expect(keys?.querySelector('[data-testid="shared.shortcut.connections.new"]')).not.toBeNull();

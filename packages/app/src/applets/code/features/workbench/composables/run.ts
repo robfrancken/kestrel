@@ -7,7 +7,7 @@ import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import { useTargetsStore } from '../stores/targets';
 import { useWorkbenchUiStore } from '../stores/ui';
 import { attempt, workbench } from './context';
-import { effectiveRollback, laravelAt, runParams, targetOf } from './target';
+import { environmentPolicy, laravelAt, runParams, tabLevel, targetKey, targetOf } from './target';
 
 // Run, Cancel and the target commands (run-code design §6 "Toolbar"). ⌘↵ and ⌘. are the code applet's own (the
 // database applet's query keys don't reach here), and work with the focus anywhere in the workbench, the editor
@@ -20,7 +20,7 @@ function tabOf(args: unknown): WorkbenchTab | null {
   return id === null ? null : (tabs.find(id) ?? null);
 }
 
-/** Runs the tab's text where its chip says, rolling back as its toggle says (resolved now, not from a stale view). */
+/** Runs the tab's text where its chip says, at the level its control says (resolved now, not from a stale view). */
 export async function runTab(tab: WorkbenchTab): Promise<void> {
   const runs = useRunsStore();
   if (!runs.claim(tab.id)) return;
@@ -29,6 +29,14 @@ export async function runTab(tab: WorkbenchTab): Promise<void> {
   } finally {
     runs.release(tab.id);
   }
+}
+
+/** Switches the tab to Dry run where it runs now, then runs it (the dry-run-first and read-only hints' action). */
+export async function dryRunTab(tab: WorkbenchTab): Promise<void> {
+  const tabs = useWorkbenchTabsStore();
+  tabs.update(tab.id, { level: { level: 'dryRun', for: targetKey(targetOf(tab)) } });
+  const updated = tabs.find(tab.id);
+  if (updated) await runTab(updated);
 }
 
 /** Resolves where and how the tab runs, then starts it (the tab is already claimed). */
@@ -40,7 +48,8 @@ async function startRun(tab: WorkbenchTab): Promise<void> {
     scratchpads.text(tab.ref) ?? (await attempt('code.error.load', () => scratchpads.load(tab.ref)));
   if (code === undefined) return;
   const target = targetOf(tab);
-  const [detected, info] = await Promise.all([
+  // The toolbar's answers (cached in the targets store), so Run sends the level the toolbar shows.
+  const [detected, info, { readOnlyByDefault }] = await Promise.all([
     targets.detect(target).catch(() => null),
     target.kind === 'environment'
       ? targets
@@ -48,17 +57,10 @@ async function startRun(tab: WorkbenchTab): Promise<void> {
           .then((infos) => infos.find((e) => e.environmentKey === target.environmentKey) ?? null)
           .catch(() => null)
       : Promise.resolve(null),
+    environmentPolicy(target),
   ]);
-  // Unknown counts as protected: rolling back by mistake is the safe side.
-  const isProtected =
-    target.kind === 'environment'
-      ? await targets.isProtected(target.projectId, target.environmentKey).catch(() => true)
-      : false;
-  const rollback = effectiveRollback(tab, target, {
-    laravel: laravelAt(target, info, detected),
-    protected: isProtected,
-  });
-  await runs.run(tab.id, runParams(code, tab.ref, target, rollback), { scratchpad: refKey(tab.ref), target });
+  const level = tabLevel(tab, target, { laravel: laravelAt(target, info, detected), readOnlyByDefault });
+  await runs.run(tab.id, runParams(code, tab.ref, target, level), { scratchpad: refKey(tab.ref), target });
 }
 
 /** "Local folder…": the native folder dialog in the desktop app, a typed path in a browser. */
@@ -66,7 +68,7 @@ async function pickFolder(tab: WorkbenchTab): Promise<void> {
   const ctx = workbench();
   const title = ctx.i18n.t('code.target.pickFolder');
   const path = ctx.platform.isElectron
-    ? await ctx.platform.openDirectory({ title })
+    ? await ctx.platform.openDirectory({ title, grant: 'project' })
     : ((await ctx.dialogs.prompt({ title, label: ctx.i18n.t('code.target.folderPath') }))?.trim() ?? null);
   if (path) useWorkbenchTabsStore().update(tab.id, { target: { kind: 'folder', path } });
 }

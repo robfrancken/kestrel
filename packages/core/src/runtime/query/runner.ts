@@ -211,6 +211,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
 
     try {
       runtime = connections.ready(params.connectionId);
+      const { engine, updatedAt } = runtime.config;
+      const source = { connectionId: params.connectionId, engine, savedAt: updatedAt };
       session = await connections.session(params.connectionId, params.sessionKey, {
         database: run.database,
       });
@@ -223,7 +225,13 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         signal: controller.signal,
         batchSize: BATCH_SIZE,
         onColumns(columns) {
-          const opened = results.create({ columns, runId, statementIndex: statement.index, origin });
+          const opened = results.create({
+            columns,
+            runId,
+            statementIndex: statement.index,
+            origin,
+            source,
+          });
           writer = opened;
           let announced = false;
           /** The latest count while resultOpened waits; sent once it went out. */

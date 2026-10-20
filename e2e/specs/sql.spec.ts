@@ -1,3 +1,4 @@
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, reloadApp, test } from '../fixtures/app';
@@ -5,9 +6,19 @@ import { reconnectingCoreClient } from '../fixtures/core-client';
 import { pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture, runSql } from '../seed/fixtures';
-import { closeApp, launchWith, newQuery, openNewWindow, openSaved, openSqlite } from './helpers';
+import {
+  closeApp,
+  launchWith,
+  newQuery,
+  openNewWindow,
+  openSaved,
+  openSqlite,
+  pathPicker,
+  stubFileDialogs,
+  userFolder,
+} from './helpers';
 
-// The SQL editor and query workspace (00 §4 SQL-1…14, SQL-16). SQL-15, editable query results, is WP 3.1's
+// The SQL editor and query workspace (00 §4 SQL-1…14, SQL-16, SQL-17). SQL-15, editable query results, is WP 3.1's
 // e2e/specs/query-edit.spec.ts.
 
 test(
@@ -18,7 +29,7 @@ test(
     let running = await launchWith(appDir);
     try {
       const core = reconnectingCoreClient(running.page);
-      await sqliteConnection(core, dataDir, { name: 'drafts' });
+      await sqliteConnection(core, pathPicker(running.app, running.page), { name: 'drafts' });
       await reloadApp(running.page);
       await openSaved(running.page, 'drafts');
       const first = await newQuery(running.page);
@@ -72,8 +83,8 @@ test(
 test(
   'syntax highlighting, and autocomplete of keywords, tables and alias-aware columns',
   { tag: ['@SQL-2'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const editor = await newQuery(page);
     await editor.type('SELECT name FROM suite_customers');
     await expect.poll(() => editor.tokenColor('SELECT')).not.toBe(await editor.tokenColor('suite_customers'));
@@ -152,8 +163,8 @@ const SCRIPT =
 test(
   'run the statement at the cursor, a selection, or everything; a result tab per statement and messages',
   { tag: ['@SQL-3', '@SQL-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     let editor = await newQuery(page);
     await editor.type(SCRIPT);
@@ -187,8 +198,8 @@ test(
 test(
   'running again in the same tab shows the new result',
   { tag: ['@SQL-3'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type(SCRIPT);
@@ -204,8 +215,8 @@ test(
 test(
   'results stream in with a live count and elapsed time, and a running query can be cancelled',
   { tag: ['@SQL-5'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     // Slow enough to cancel: 50,000,000 rows of recursion.
@@ -225,8 +236,8 @@ test(
 test(
   'errors show the database message and mark the position in the editor',
   { tag: ['@SQL-6'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     // SQLite reports a place for syntax errors (`near "suite_customers": syntax error`).
@@ -241,8 +252,8 @@ test(
 test(
   'history records every statement run; it can be searched, filtered by connection and reopened',
   { tag: ['@SQL-7'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type(
@@ -271,11 +282,11 @@ test(
 test(
   'saved queries in folders, global or tied to a connection',
   { tag: ['@SQL-8'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     const folder = await core.savedQueries.saveFolder({
       folder: { name: 'Reports', parentId: null, order: 0 },
     });
-    const connection = await openSqlite(page, core, dataDir);
+    const connection = await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type('SELECT count(*) FROM suite_orders');
@@ -300,8 +311,8 @@ test(
 test(
   'format SQL for the dialect, and text EXPLAIN of the current statement',
   { tag: ['@SQL-9', '@SQL-13'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type('select id, email from suite_customers where id < 3');
@@ -318,8 +329,8 @@ test(
 test(
   'editor basics: find and replace, multiple cursors, comment toggle',
   { tag: ['@SQL-10'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const editor = await newQuery(page);
     await editor.type('SELECT name FROM suite_customers WHERE name = name');
 
@@ -346,7 +357,7 @@ test(
 test(
   'Vim key bindings from Settings: normal-mode editing, run with Mod+Enter, :w saves and :q closes',
   { tag: ['@SQL-16'] },
-  async ({ page, core, dataDir }) => {
+  async ({ page, core, pick }) => {
     const saved = await core.savedQueries.save({
       query: {
         name: 'Vim draft',
@@ -356,7 +367,7 @@ test(
         order: 0,
       },
     });
-    await openSqlite(page, core, dataDir);
+    await openSqlite(page, core, pick);
     const { shell, settings } = pagesFor(page);
     await settings.open();
     await settings.section('editor');
@@ -394,8 +405,8 @@ test(
 test(
   'shortcuts are configurable: Run rebound in the keymap runs with the new keys',
   { tag: ['@SQL-10', '@APP-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell, settings } = pagesFor(page);
     await settings.open();
     await settings.rebind('query.run', 'ControlOrMeta+Alt+R');
@@ -413,8 +424,8 @@ test(
 test(
   'the console log shows the statements the app sends: editor SQL and GUI edits',
   { tag: ['@SQL-12'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell, explorer, grid, tableBrowser, editsReview } = pagesFor(page);
     await shell.openConsoleLog();
     const editor = await newQuery(page);
@@ -436,8 +447,8 @@ test(
 test(
   'the console log shows the introspection queries themselves',
   { tag: ['@SQL-12'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     await shell.openConsoleLog();
     await shell.runCommand('Refresh', 'explorer.refresh');
@@ -452,8 +463,8 @@ test(
 test(
   'query results are sorted locally and filtered with a quick text filter',
   { tag: ['@SQL-14', '@DATA-3'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell } = pagesFor(page);
     const editor = await newQuery(page);
     await editor.type('SELECT id, name FROM suite_customers');
@@ -469,8 +480,8 @@ test(
   },
 );
 
-test('SQLite autocomplete offers functions', { tag: ['@SQL-2'] }, async ({ page, core, dataDir }) => {
-  await openSqlite(page, core, dataDir);
+test('SQLite autocomplete offers functions', { tag: ['@SQL-2'] }, async ({ page, core, pick }) => {
+  await openSqlite(page, core, pick);
   const editor = await newQuery(page);
   await editor.type('SELECT lowe');
   await expect(
@@ -482,11 +493,141 @@ test('SQLite autocomplete offers functions', { tag: ['@SQL-2'] }, async ({ page,
 });
 
 test.describe('a second window', () => {
-  test('has its own query tabs', { tag: ['@SQL-1'] }, async ({ page, app, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  test('has its own query tabs', { tag: ['@SQL-1'] }, async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     await newQuery(page);
     const second = await openNewWindow(app);
     await expect(pagesFor(second).shell.tabs()).toHaveCount(0);
     await expect(pagesFor(page).shell.tabs()).toHaveCount(1);
   });
 });
+
+const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+
+test(
+  'SQL files: open, edit and save byte for byte, outside changes on focus, Save as file, Reveal in folder and Recent',
+  { tag: ['@SQL-17'] },
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
+    const { shell } = pagesFor(page);
+    const folder = userFolder();
+    const file = path.join(folder, 'orders.sql');
+    writeFileSync(file, Buffer.concat([BOM, Buffer.from('SELECT 1 AS one;\r\nSELECT 0;')]));
+
+    await stubFileDialogs(app, { open: [file] });
+    await page.keyboard.press('ControlOrMeta+O');
+    const tab = shell.tab(/^orders\.sql/);
+    await expect(tab).toBeVisible();
+    await expect(shell.fileBar()).toContainText('UTF-8 with BOM · CRLF');
+    const editor = shell.queryEditor();
+    await expect.poll(() => editor.text()).toBe('SELECT 1 AS one;\nSELECT 0;');
+
+    // Edit: the dot; ⌘S writes the file in its own encoding and line endings, byte for byte.
+    await editor.type('SELECT 2 AS two;\nSELECT 3 AS three;');
+    await expect(shell.modifiedDot(tab)).toBeAttached();
+    await page.keyboard.press('ControlOrMeta+S');
+    await expect
+      .poll(() => readFileSync(file).toString('hex'))
+      .toBe(Buffer.concat([BOM, Buffer.from('SELECT 2 AS two;\r\nSELECT 3 AS three;')]).toString('hex'));
+    await expect(shell.modifiedDot(tab)).toHaveCount(0);
+
+    // Changed in another editor while modified here: the banner on window focus, never a silent reload.
+    await editor.type('SELECT 4 AS mine;');
+    writeFileSync(file, 'SELECT 5 AS theirs;');
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect(shell.fileBanner()).toHaveAttribute('data-banner', 'changedOnDisk');
+    await expect.poll(() => editor.text()).toBe('SELECT 4 AS mine;');
+    await shell.fileBannerAction('reload');
+    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;');
+    await expect(shell.fileBanner()).toHaveCount(0);
+
+    // Save as file: a new UTF-8 file with the platform's line endings; the tab follows it.
+    const copy = path.join(folder, 'orders-copy.sql');
+    await stubFileDialogs(app, { save: copy });
+    await page.keyboard.press('ControlOrMeta+Shift+S');
+    await expect(shell.tab(/^orders-copy\.sql/)).toBeVisible();
+    await expect.poll(() => readFileSync(copy, 'utf8')).toBe('SELECT 5 AS theirs;');
+
+    // Reveal in folder: the main process gets the file's path (recorded instead of opening a file manager).
+    await app.evaluate(({ shell: electronShell }) => {
+      const revealed: string[] = [];
+      (globalThis as unknown as { e2eRevealed: string[] }).e2eRevealed = revealed;
+      electronShell.showItemInFolder = (target: string) => void revealed.push(target);
+    });
+    await shell.tabMenu(shell.tab(/^orders-copy\.sql/), 'query.revealFile');
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as unknown as { e2eRevealed: string[] }).e2eRevealed))
+      .toEqual([copy]);
+
+    // Recent: both files, newest first. The tab moved to the copy, so opening orders.sql opens it again.
+    await shell.openRecentFile('orders.sql');
+    await expect(shell.activeTab()).toHaveAccessibleName(/^orders\.sql/);
+    await expect.poll(() => editor.text()).toBe('SELECT 5 AS theirs;');
+  },
+);
+
+test(
+  'SQL files: unsaved changes survive a quit, also with startup.restoreTabs off, and the file is untouched',
+  { tag: ['@SQL-17'] },
+  async ({ dataDir }) => {
+    const appDir = path.join(dataDir, 'app');
+    const folder = userFolder();
+    const file = path.join(folder, 'monthly.sql');
+    writeFileSync(file, 'SELECT 1 AS saved;\n');
+    let running = await launchWith(appDir);
+    try {
+      const core = reconnectingCoreClient(running.page);
+      await sqliteConnection(core, pathPicker(running.app, running.page), { name: 'files' });
+      await reloadApp(running.page);
+      await openSaved(running.page, 'files');
+      await stubFileDialogs(running.app, { open: [file] });
+      await running.page.keyboard.press('ControlOrMeta+O');
+      const { shell } = pagesFor(running.page);
+      await expect(shell.tab(/^monthly\.sql/)).toBeVisible();
+      await shell.queryEditor().type('SELECT 2 AS unsaved;');
+      await newQuery(running.page);
+      await expect(shell.modifiedDot(shell.tab(/^monthly\.sql/))).toBeAttached();
+      // Drafts and the tab layout are saved within a second: wait for both before quitting.
+      const [fileTab] = await shell.tabIds();
+      await expect
+        .poll(async () => (await core.drafts.get({ tabId: fileTab ?? '' }))?.content ?? '')
+        .toBe('SELECT 2 AS unsaved;');
+      await expect
+        .poll(async () => {
+          const windows = await core.workspace.listWindows();
+          return JSON.stringify(
+            await Promise.all(windows.map((windowId) => core.workspace.load({ windowId }))),
+          );
+        })
+        .toContain('"modified":true');
+      await core.settings.set({ key: 'startup.restoreTabs', value: false });
+      core.close();
+    } finally {
+      // Quitting never asks (E11).
+      await closeApp(running.app);
+    }
+    expect(readFileSync(file, 'utf8')).toBe('SELECT 1 AS saved;\n');
+
+    running = await launchWith(appDir, { welcome: false });
+    try {
+      // restoreTabs is off: only the modified file tab came back, behind the welcome view, and a toast offers Open.
+      const { shell } = pagesFor(running.page);
+      await shell
+        .toast(/Unsaved changes in SQL files of files/)
+        .getByRole('button', { name: 'Open', exact: true })
+        .click();
+      await expect(shell.tabs()).toHaveCount(1);
+      await expect(shell.tab(/^monthly\.sql/)).toBeVisible();
+      await expect.poll(() => shell.queryEditor().text()).toBe('SELECT 2 AS unsaved;');
+      await expect(shell.modifiedDot(shell.tab(/^monthly\.sql/))).toBeAttached();
+      // Closing it asks; Don't save leaves the file as it was.
+      await shell.tab(/^monthly\.sql/).hover();
+      await running.page.getByTestId(`shell.tab.${(await shell.tabIds())[0]}.close`).click();
+      await shell.answerSaveChanges('discard');
+      await expect(shell.tabs()).toHaveCount(0);
+      expect(readFileSync(file, 'utf8')).toBe('SELECT 1 AS saved;\n');
+    } finally {
+      await closeApp(running.app);
+    }
+  },
+);

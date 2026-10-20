@@ -1,13 +1,14 @@
-import { writeFileSync } from 'node:fs';
+import { copyFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import type { ConnectionDraft } from '@suite/contracts';
 
 import { expect, reloadApp, test } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { databaseEndpoint, draft, saveConnection } from '../seed/connections';
+import { databaseEndpoint, draft, saveConnection, sqliteConnection } from '../seed/connections';
 import { loadFixture, querySql } from '../seed/fixtures';
-import { newQuery, openNewWindow, openSaved } from './helpers';
+import { newQuery, openNewWindow, openSaved, userFolder } from './helpers';
 
 // Safety (00 §4 SAFE-1…4; SAFE-5 is tagged where each GUI write shows its SQL): safe-mode levels and their defaults,
 // the confirmation dialog, the core's enforcement on every path, and environment cues.
@@ -15,25 +16,24 @@ import { newQuery, openNewWindow, openSaved } from './helpers';
 /** A SQLite connection with the fixture tables, safe mode as given; seeded with safe mode off first. */
 async function sqliteWith(
   core: Parameters<typeof saveConnection>[0],
-  dataDir: string,
+  pick: PickPaths,
   name: string,
   fields: Partial<ConnectionDraft>,
 ): Promise<string> {
-  const file = path.join(dataDir, `${name}.sqlite`);
-  const seeded = await saveConnection(core, draft('sqlite', { name, file, options: { create: 'true' } }));
+  const seeded = await sqliteConnection(core, pick, { name });
   await loadFixture(core, seeded.id, 'sqlite');
   await core.connections.close({ id: seeded.id });
-  await saveConnection(core, { ...draft('sqlite', { name, file }), ...fields, id: seeded.id });
+  await saveConnection(core, { ...draft('sqlite', { name, file: seeded.file }), ...fields, id: seeded.id });
   return seeded.id;
 }
 
 test(
   'safe-mode levels per connection, with the default taken from the environment tag',
   { tag: ['@SAFE-1'] },
-  async ({ page, app, core, dataDir }) => {
-    await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'default' });
-    await sqliteWith(core, dataDir, 'dev', { environment: 'development', safeMode: 'default' });
-    await sqliteWith(core, dataDir, 'pinned', { environment: 'local', safeMode: 'confirmAll' });
+  async ({ page, app, core, pick }) => {
+    await sqliteWith(core, pick, 'prod', { environment: 'production', safeMode: 'default' });
+    await sqliteWith(core, pick, 'dev', { environment: 'development', safeMode: 'default' });
+    await sqliteWith(core, pick, 'pinned', { environment: 'local', safeMode: 'confirmAll' });
     await reloadApp(page);
     await openSaved(page, 'dev');
     await expect(pagesFor(page).safety.statusLabel).toHaveText('Confirm destructive statements');
@@ -58,8 +58,8 @@ test(
 test(
   'the confirmation lists the exact statements with their classification; destructive on production needs the name typed',
   { tag: ['@SAFE-2', '@SAFE-1'] },
-  async ({ page, core, dataDir }) => {
-    const id = await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'default' });
+  async ({ page, core, pick }) => {
+    const id = await sqliteWith(core, pick, 'prod', { environment: 'production', safeMode: 'default' });
     await reloadApp(page);
     await openSaved(page, 'prod');
     const { reviewSql } = pagesFor(page);
@@ -94,8 +94,8 @@ test(
 test(
   'read-only is enforced by the core on every path: editor, grid edits, structure, CSV import, SQL files, restore',
   { tag: ['@SAFE-3'] },
-  async ({ page, core, dataDir }) => {
-    const id = await sqliteWith(core, dataDir, 'locked', { environment: 'local', safeMode: 'readOnly' });
+  async ({ page, core, pick }) => {
+    const id = await sqliteWith(core, pick, 'locked', { environment: 'local', safeMode: 'readOnly' });
     await reloadApp(page);
     await openSaved(page, 'locked');
     const { shell, explorer, grid, tableBrowser, structure } = pagesFor(page);
@@ -124,9 +124,17 @@ test(
     await expect(structure.applyButton()).toBeDisabled();
     await structure.cancel();
 
-    // CSV import, a SQL file and a restore, straight at the core.
-    const csv = path.join(dataDir, 'rows.csv');
+    // CSV import, a SQL file and a restore, straight at the core, on files the user picked (ROB-99).
+    const folder = userFolder();
+    const csv = path.join(folder, 'rows.csv');
     writeFileSync(csv, 'id,email,name\n9,x@example.com,X\n');
+    const sqlFile = path.join(folder, 'script.sql');
+    writeFileSync(sqlFile, 'DELETE FROM suite_orders;\n');
+    const backup = path.join(folder, 'backup.sqlite');
+    copyFileSync(path.join(folder, 'locked.sqlite'), backup);
+    await pick(true, [csv, sqlFile]);
+    // A SQLite restore reads a backup chosen as a database file (ROB-121).
+    await pick('database', [backup]);
     await expect(
       core.transfer.importCsv({
         filePath: csv,
@@ -153,19 +161,17 @@ test(
         },
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
-    const sqlFile = path.join(dataDir, 'script.sql');
-    writeFileSync(sqlFile, 'DELETE FROM suite_orders;\n');
     await expect(
       core.transfer.runSqlFile({ connectionId: id, database: null, filePath: sqlFile, stopOnError: true }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
     // A SQLite restore replaces the file, which the core refuses while a window has it open (a known gap at C2), so the
     // restore goes to a second read-only connection that no window opened.
-    const spare = await sqliteWith(core, dataDir, 'spare', { environment: 'local', safeMode: 'readOnly' });
+    const spare = await sqliteWith(core, pick, 'spare', { environment: 'local', safeMode: 'readOnly' });
     await expect(
       core.transfer.restore({
         connectionId: spare,
         database: null,
-        filePath: path.join(dataDir, 'locked.sqlite'),
+        filePath: backup,
         options: { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] },
       }),
     ).rejects.toThrow(/READ_ONLY|read-only/i);
@@ -233,18 +239,19 @@ test.describe('on Postgres', () => {
 });
 
 test(
-  'environment cues: the hairline uses the connection colour, else the environment colour; the pill uses its tag tokens; production is always red',
+  'environment cues: the top line and the title-bar tint use the connection colour, else the environment colour; the pill uses its tag tokens; production is always red',
   { tag: ['@SAFE-4'] },
-  async ({ page, app, core, dataDir }) => {
-    await sqliteWith(core, dataDir, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
-    await sqliteWith(core, dataDir, 'prod', { environment: 'production', safeMode: 'off', color: '#16a34a' });
-    await sqliteWith(core, dataDir, 'dev', { environment: 'development', safeMode: 'off', color: null });
+  async ({ page, app, core, pick }) => {
+    await sqliteWith(core, pick, 'violet', { environment: 'staging', safeMode: 'off', color: '#7c3aed' });
+    await sqliteWith(core, pick, 'prod', { environment: 'production', safeMode: 'off', color: '#16a34a' });
+    await sqliteWith(core, pick, 'dev', { environment: 'development', safeMode: 'off', color: null });
 
     await reloadApp(page);
     await openSaved(page, 'violet');
     const violet = pagesFor(page).safety;
-    await expect.poll(() => violet.hairlineImage()).toContain('rgb(124, 58, 237)');
-    // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the hairline.
+    await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
+    await expect(violet.titleBar).toHaveCSS('background-color', await violet.tintOf('#7c3aed'));
+    // Staging's pill is always in the staging tokens (amber); the connection's violet stays on the line and the tint.
     await expect(violet.badge).toHaveCSS(
       'background-color',
       await violet.cssColor('var(--env-staging-soft)'),
@@ -254,25 +261,26 @@ test(
       await violet.cssColor('var(--env-staging)'),
     );
 
-    // Development is quiet: no hairline, and each window keeps its own cue.
+    // Development is quiet: no line, no tint, and each window keeps its own cue.
     const devWindow = await openNewWindow(app);
     await openSaved(devWindow, 'dev');
     await expect(pagesFor(devWindow).safety.hairline).toHaveCount(0);
+    await expect(pagesFor(devWindow).safety.titleBar).not.toHaveAttribute('data-env-tint');
     // The quiet pill's dot takes the connection colour, else the tag's (dev has none).
     const devSafety = pagesFor(devWindow).safety;
     await expect(devSafety.badge.getByTestId('shared.environmentBadge.dot')).toHaveCSS(
       'background-color',
       await devSafety.cssColor('var(--env-development)'),
     );
-    await expect.poll(() => violet.hairlineImage()).toContain('rgb(124, 58, 237)');
+    await expect.poll(() => violet.lineColor()).toBe('rgb(124, 58, 237)');
 
-    // Production ignores its own green: the hairline is the production red.
+    // Production ignores its own green: the line and the tint are the production red.
     const prodWindow = await openNewWindow(app);
     await openSaved(prodWindow, 'prod');
     const { safety } = pagesFor(prodWindow);
     const red = await safety.cssColor('var(--env-production)');
-    await expect.poll(() => safety.hairlineImage()).toContain(red);
-    expect(await safety.hairlineImage()).not.toContain('rgb(22, 163, 74)');
+    await expect.poll(() => safety.lineColor()).toBe(red);
+    await expect(safety.titleBar).toHaveCSS('background-color', await safety.tintOf('var(--env-production)'));
     await expect(safety.badge).toHaveAttribute('data-emphasis', 'production');
     await expect(safety.badge).toContainText(/production/i);
   },

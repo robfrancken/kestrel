@@ -1,15 +1,16 @@
-import type { CodeEnvironmentInfo } from '@suite/contracts';
+import type { CodeEnvironmentInfo, CodeRunLevel, CodeScratchpadRef } from '@suite/contracts';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import type { CodeRunParams } from '../stores/runs';
-import { useScratchpadsStore, type ScratchpadRef } from '../stores/scratchpads';
+import { useScratchpadsStore } from '../stores/scratchpads';
 import type { WorkbenchTab } from '../stores/tabs';
-import type { TargetChoice } from '../stores/targets';
+import { useTargetsStore, type EnvironmentPolicy, type TargetChoice } from '../stores/targets';
+import { effectiveLevel } from './levels';
 
-// Where a tab runs and whether it rolls back (run-code design §6 "Toolbar", CM6): plain functions over the stores, so
-// the toolbar shows exactly what Run will send.
+// Where a tab runs and at which safety level (run-code design §6 "Toolbar", query-lens design §5.1): plain functions
+// over the stores, so the toolbar shows exactly what Run will send.
 
-/** One string per target, for comparing choices and for what a rollback choice was made for. */
+/** One string per target, for comparing choices and for what a level choice was made for. */
 export function targetKey(target: TargetChoice): string {
   switch (target.kind) {
     case 'environment':
@@ -22,7 +23,7 @@ export function targetKey(target: TargetChoice): string {
 }
 
 /** The Project a scratchpad belongs to: a shared file's, a personal scratchpad's; null for a global one. */
-export function scratchpadProject(ref: ScratchpadRef): string | null {
+export function scratchpadProject(ref: CodeScratchpadRef): string | null {
   if (ref.source === 'shared') return ref.projectId;
   return useScratchpadsStore().personal(ref.scratchpadId)?.projectId ?? null;
 }
@@ -31,7 +32,7 @@ export function scratchpadProject(ref: ScratchpadRef): string | null {
  * A tab's target until the user picks one: the window's environment when the scratchpad belongs to the window's
  * Project, else the scratchpad's own environment, else no folder.
  */
-export function initialTarget(ref: ScratchpadRef): TargetChoice {
+export function initialTarget(ref: CodeScratchpadRef): TargetChoice {
   const scratchpads = useScratchpadsStore();
   const active = scratchpads.projectId === null ? null : useWorkspaceStore().activeProject;
   const projectId = scratchpadProject(ref);
@@ -53,23 +54,43 @@ export function chipProject(tab: WorkbenchTab): string | null {
 }
 
 /**
- * The rollback toggle (CM6): what the user (or a hand-off) chose for this very target, else on in a protected
- * environment and off elsewhere. Plain PHP has nothing to roll back, so it is off there whatever was chosen.
+ * The tab's safety level (query-lens design §5.1): what the user (or a hand-off) chose for this very target, else that
+ * target's default. Plain PHP starts at Write and offers nothing else, but a level chosen for it still goes as chosen,
+ * for the core to refuse; a target whose app the renderer can't see (null) offers every level.
  */
-export function effectiveRollback(
+export function tabLevel(
   tab: WorkbenchTab,
   target: TargetChoice,
-  facts: { laravel: boolean | null; protected: boolean },
-): boolean {
-  if (facts.laravel === false) return false;
-  const chosen = tab.rollback?.for === targetKey(target) ? tab.rollback.on : undefined;
-  return chosen ?? (target.kind === 'environment' && facts.protected);
+  facts: { laravel: boolean | null; readOnlyByDefault: boolean },
+): CodeRunLevel {
+  const chosen = tab.level?.for === targetKey(target) ? tab.level.level : undefined;
+  return effectiveLevel(chosen, {
+    readOnlyByDefault: facts.readOnlyByDefault,
+    inProject: target.kind === 'environment',
+    laravel: facts.laravel !== false,
+  });
+}
+
+/** Outside a Project environment nothing asks first, and runs start at Write. */
+const UNPROTECTED: EnvironmentPolicy = { protected: false, readOnlyByDefault: false };
+/** A policy the core can't give counts as protected and Read-only by default: the safe side. */
+const UNKNOWN_POLICY: EnvironmentPolicy = { protected: true, readOnlyByDefault: true };
+
+/**
+ * The target's policy as the toolbar and Run both read it: one cached answer (the targets store drops it when a safety
+ * setting or the Project changes) and the same fallback when it can't be had, so Run sends the level the toolbar shows.
+ */
+export function environmentPolicy(target: TargetChoice): Promise<EnvironmentPolicy> {
+  if (target.kind !== 'environment') return Promise.resolve(UNPROTECTED);
+  return useTargetsStore()
+    .policy(target.projectId, target.environmentKey)
+    .catch(() => UNKNOWN_POLICY);
 }
 
 /**
  * Whether the target runs Laravel, as far as the renderer can tell: code.detect reads the local folder, which is the
  * app only for a folder, no folder, or an environment that runs locally. A server or Docker target runs the app
- * somewhere else, so that's unknown (null): its default stays, and the core reports rollbackUnavailable if it must.
+ * somewhere else, so that's unknown (null): every level stays on offer, and the core fails closed if it must.
  */
 export function laravelAt(
   target: TargetChoice,
@@ -80,19 +101,33 @@ export function laravelAt(
   return remote ? null : (detected?.laravel ?? null);
 }
 
-/** What Run sends: the code, the scratchpad, and the environment or the picked folder. */
+/**
+ * What Run sends: the code, the level, the scratchpad, and the environment or the picked folder. A shared scratchpad
+ * names its file (for its `code://<name>` traces and its history), which needs its Project in the params: there is
+ * none to send for a run in no folder, which then runs as an unnamed scratchpad.
+ */
 export function runParams(
   code: string,
-  ref: ScratchpadRef,
+  ref: CodeScratchpadRef,
   target: TargetChoice,
-  rollback: boolean,
+  level: CodeRunLevel,
 ): CodeRunParams {
-  const base = { code, rollback, ...(ref.source === 'personal' ? { scratchpadId: ref.scratchpadId } : {}) };
+  const base = { code, level, ...(ref.source === 'personal' ? { scratchpadId: ref.scratchpadId } : {}) };
+  const shared = ref.source === 'shared' ? ref : null;
   switch (target.kind) {
     case 'environment':
-      return { ...base, projectId: target.projectId, environmentKey: target.environmentKey };
+      return {
+        ...base,
+        projectId: target.projectId,
+        environmentKey: target.environmentKey,
+        ...(shared?.projectId === target.projectId ? { sharedFileName: shared.fileName } : {}),
+      };
     case 'folder':
-      return { ...base, target: { kind: 'local', path: target.path } };
+      return {
+        ...base,
+        target: { kind: 'local', path: target.path },
+        ...(shared ? { projectId: shared.projectId, sharedFileName: shared.fileName } : {}),
+      };
     default:
       return base;
   }

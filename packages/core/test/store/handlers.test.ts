@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -16,6 +16,7 @@ import type { OpenSshKnownHost } from '@suite/ssh';
 import Database from 'better-sqlite3';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pathGrantsOf } from '#core/files';
 import app from '#core/handlers/app';
 import connections from '#core/handlers/connections.store';
 import groups from '#core/handlers/groups';
@@ -60,6 +61,10 @@ interface Harness {
   status: { available: boolean; backend: string; weak: boolean } | null;
   encrypt: ReturnType<typeof vi.fn>;
   call<M extends CoreMethodName>(method: M, params: ParsedParamsOf<typeof CORE_METHODS, M>): Promise<unknown>;
+  /**
+   * The file picked in the open (`read`), save (`write`) or import (`import`, ROB-121) dialog (ROB-99).
+   */
+  choose(kind: 'read' | 'write' | 'import', file: string): Promise<string>;
 }
 
 let h: Harness;
@@ -92,7 +97,11 @@ beforeEach(() => {
   };
   const services = {
     store,
-    paths: { dataDir: dir, tempDir: path.join(dir, 'tmp'), logsDir: path.join(dir, 'logs') },
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
     secrets: {
       encrypt,
       get: () => Promise.reject(new Error('unused')),
@@ -132,6 +141,10 @@ beforeEach(() => {
       const handler = HANDLERS[method] as ((p: unknown, c: HandlerContext) => unknown) | undefined;
       if (!handler) throw new Error(`No handler for ${method}`);
       return (await handler(params, ctx)) ?? null;
+    },
+    async choose(kind, file) {
+      await pathGrantsOf(services).grant(kind, [file]);
+      return file;
     },
   };
   openssh.entries = [];
@@ -291,7 +304,7 @@ describe('connections.save', () => {
     expect(JSON.stringify(saved)).not.toMatch(/approv/i);
     const db = new Database(path.join(h.dir, 'suite.db'), { readonly: true });
     try {
-      expect(db.prepare('SELECT count(*) AS n FROM pre_connect_approvals').get()).toEqual({ n: 0 });
+      expect(db.prepare('SELECT count(*) AS n FROM program_approvals').get()).toEqual({ n: 0 });
     } finally {
       db.close();
     }
@@ -369,6 +382,7 @@ describe('connections.exportFile and importFile', () => {
     await h.call('groups.save', { group: { name: 'Unrelated', parentId: null, order: 1, collapsed: false } });
     const a = await save({ groupId: child.id, secrets: { dbPassword: PASSWORD } });
     await save({ name: 'Not exported' });
+    await h.choose('write', exportPath());
     expect(await h.call('connections.exportFile', { ids: [a.id], filePath: exportPath() })).toEqual({
       count: 1,
     });
@@ -398,7 +412,9 @@ describe('connections.exportFile and importFile', () => {
       group: { name: 'Work', parentId: null, order: 0, collapsed: false },
     })) as { id: string };
     const a = await save({ name: 'Shop', groupId: group.id, secrets: { dbPassword: PASSWORD } });
+    await h.choose('write', exportPath());
     await h.call('connections.exportFile', { ids: [a.id], filePath: exportPath() });
+    await h.choose('import', exportPath());
     const file = JSON.parse(readFileSync(exportPath(), 'utf8')) as { connections: object[] };
     file.connections.push({ name: 'Broken', engine: 'postgres' });
     file.connections.push({ ...(file.connections[0] as object), name: 'Oracle', engine: 'oracle' });
@@ -425,18 +441,50 @@ describe('connections.exportFile and importFile', () => {
 
   it('rejects a file that is missing or not a connections file', async () => {
     await expect(
-      h.call('connections.importFile', { filePath: path.join(h.dir, 'none.json') }),
+      h.call('connections.importFile', { filePath: await h.choose('import', path.join(h.dir, 'none.json')) }),
     ).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
     mkdirSync(path.join(h.dir, 'out'), { recursive: true });
     writeFileSync(exportPath(), '{"format":"other"}');
+    await h.choose('import', exportPath());
     await expect(h.call('connections.importFile', { filePath: exportPath() })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });
     writeFileSync(exportPath(), 'not json');
     await expect(h.call('connections.importFile', { filePath: exportPath() })).rejects.toMatchObject({
       code: 'INVALID_INPUT',
+    });
+  });
+
+  it("exports only to the save dialog's path and imports only the open dialog's file", async () => {
+    const a = await save({ name: 'Shop' });
+    const notChosen = { code: 'INVALID_INPUT', data: { reason: 'notChosen' } };
+    await expect(
+      h.call('connections.exportFile', { ids: [a.id], filePath: exportPath() }),
+    ).rejects.toMatchObject(notChosen);
+    expect(existsSync(path.join(h.dir, 'out'))).toBe(false);
+    mkdirSync(path.join(h.dir, 'out'));
+    writeFileSync(exportPath(), '{"format":"suite-connections","version":1,"groups":[],"connections":[]}');
+    await h.choose('write', exportPath());
+    await expect(h.call('connections.importFile', { filePath: exportPath() })).rejects.toMatchObject(
+      notChosen,
+    );
+  });
+
+  it('connections.importFile and external.read refuse a read grant and accept import', async () => {
+    // ROB-121: a file the core parses into connections is chosen for that (`import`), not to read into a database.
+    mkdirSync(path.join(h.dir, 'out'));
+    writeFileSync(exportPath(), '{"format":"suite-connections","version":1,"groups":[],"connections":[]}');
+    await h.choose('read', exportPath());
+    await expect(h.call('connections.importFile', { filePath: exportPath() })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notChosen' },
+    });
+    await h.choose('import', exportPath());
+    expect(await h.call('connections.importFile', { filePath: exportPath() })).toEqual({
+      imported: [],
+      skipped: [],
     });
   });
 });
@@ -680,7 +728,7 @@ describe('app', () => {
       contractVersion: CONTRACT_VERSION,
       platform: process.platform,
       arch: process.arch,
-      dataDir: h.dir,
+      dataDir: path.join(h.dir, 'data'),
       homeDir: homedir(),
       secretStorage: { available: true, backend: 'keychain', weak: false },
     });

@@ -5,6 +5,12 @@ import { ConnectionForm } from './connection-form';
 // The database applet's start page (WP 1.11, redesigned 2026-10-18): saved connections, recent cards, and the way into
 // the connection form.
 
+/** A connection row's name, which opens it on a click. */
+const NAME_CELL = '[data-testid^="connections.tree.name."]';
+
+/** A pattern for `text` and nothing more. */
+const exactly = (text: string): RegExp => new RegExp(`^${text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+
 export class Welcome {
   readonly root: Locator;
   readonly search: Locator;
@@ -34,24 +40,33 @@ export class Welcome {
     await this.page.getByTestId('connections.welcome.importFile').click();
   }
 
-  /** A saved connection's row, by its name. */
+  /** A row, a connection's or a group's, whose text has `name`: its target and badges count too. */
   connection(name: string): Locator {
     return this.tree.getByRole('treeitem').filter({ hasText: name }).first();
   }
 
+  /**
+   * A saved connection's row by its name alone. The row also shows the connection's target, and a SQLite file's path
+   * can hold any word: in a run whose output folder is `devtest`, every SQLite row has `dev` in it (ROB-135).
+   */
+  named(name: string): Locator {
+    const nameCell = this.page.locator(NAME_CELL).filter({ hasText: exactly(name) });
+    return this.tree.getByRole('treeitem').filter({ has: nameCell }).first();
+  }
+
   /** Opens a saved connection in this window, as a double-click on its row does. */
   async connect(name: string): Promise<void> {
-    await this.connection(name).dblclick();
+    await this.named(name).dblclick();
   }
 
   /** Opens a saved connection with a click on its name in the list. */
   async openFromList(name: string): Promise<void> {
-    await this.connection(name).locator('[data-testid^="connections.tree.name."]').click();
+    await this.named(name).locator(NAME_CELL).click();
   }
 
   /** Focuses a connection's row and presses Delete; the confirmation dialog follows. */
   async deleteConnection(name: string): Promise<void> {
-    await this.connection(name).focus();
+    await this.named(name).focus();
     await this.page.keyboard.press('Delete');
   }
 
@@ -67,14 +82,14 @@ export class Welcome {
 
   /** Opens a row's menu from the keyboard (Shift+F10) and picks an item: `duplicate`, `export`, `delete`… */
   async rowMenu(name: string, item: string): Promise<void> {
-    await this.connection(name).focus();
+    await this.named(name).focus();
     await this.page.keyboard.press('Shift+F10');
     await this.page.getByTestId(`connections.tree.menuItem.${item}`).click();
   }
 
   /** Opens the connection form for a saved connection (F2 on its row). */
   async edit(name: string): Promise<ConnectionForm> {
-    await this.connection(name).focus();
+    await this.named(name).focus();
     await this.page.keyboard.press('F2');
     const form = new ConnectionForm(this.page);
     await expect(form.body).toBeVisible();
@@ -91,9 +106,12 @@ export class Welcome {
     await this.recent(connectionId).click();
   }
 
-  /** The drop position on a row is taken from the pointer: the middle of a group row drops inside it. */
+  /**
+   * Drags the connection `name` onto the row `onto`, a group's or a connection's. The drop position on a row is taken
+   * from the pointer: the middle of a group row drops inside it.
+   */
   async drag(name: string, onto: string): Promise<void> {
-    await this.connection(name).dragTo(this.connection(onto));
+    await this.named(name).dragTo(this.connection(onto));
   }
 
   /**

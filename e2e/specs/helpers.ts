@@ -12,38 +12,13 @@ import {
   waitForStart,
   waitForWelcome,
 } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { type Editor, pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture } from '../seed/fixtures';
 
 // Shared steps of the requirement specs (WP 3.2). Page objects stay the only place that finds elements; these
 // helpers only chain their methods and the harness's seeding.
-
-/**
- * Answers the next native file dialogs in the main process: Electron's own dialogs can't be driven, so the test
- * replaces them. `save` is the path a save dialog returns, `open` the files an open dialog returns, `directory` the
- * folder; null cancels.
- */
-export async function stubFileDialogs(
-  app: ElectronApplication,
-  answers: { save?: string | null; open?: string[] | null; directory?: string | null },
-): Promise<void> {
-  await app.evaluate(({ dialog }, stub) => {
-    if (stub.save !== undefined)
-      dialog.showSaveDialog = () =>
-        Promise.resolve({ canceled: stub.save === null, filePath: stub.save ?? '' });
-    if (stub.open !== undefined || stub.directory !== undefined)
-      dialog.showOpenDialog = (...args: unknown[]) => {
-        const options = args.at(-1) as { properties?: string[] };
-        const paths = options.properties?.includes('openDirectory')
-          ? stub.directory === null || stub.directory === undefined
-            ? []
-            : [stub.directory]
-          : (stub.open ?? []);
-        return Promise.resolve({ canceled: paths.length === 0, filePaths: paths });
-      };
-  }, answers);
-}
 
 /** What a native message box showed, as `stubMessageBoxes` records it. */
 export interface RecordedMessageBox {
@@ -110,15 +85,16 @@ export async function openNewWindow(app: ElectronApplication): Promise<Page> {
 }
 
 export { closeApp };
+export { pathPicker, stubFileDialogs, userFolder } from '../fixtures/dialogs';
 
 /** Seeds a SQLite connection with the fixture tables, reloads the UI and opens it in this window. */
 export async function openSqlite(
   page: Page,
   core: CoreClient,
-  dataDir: string,
+  pick: PickPaths,
   name = 'shop',
 ): Promise<ConnectionConfig> {
-  const connection = await sqliteConnection(core, dataDir, { name });
+  const connection = await sqliteConnection(core, pick, { name });
   await loadFixture(core, connection.id, 'sqlite');
   await reloadApp(page);
   await openSaved(page, name);

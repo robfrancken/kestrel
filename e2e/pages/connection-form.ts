@@ -58,6 +58,16 @@ export class ConnectionForm {
     for (const [key, value] of Object.entries(fields)) await this.field(key).fill(String(value));
   }
 
+  /**
+   * Chooses a file as the user does, so the core may use it for what the field is for (ROB-121): with the field's
+   * Browse…, or its New… for a SQLite file to create, once the test answered the dialog (stubFileDialogs); waits for
+   * the field to show `filePath`. `field` is its test id under the form: `field.file`, `tls.caFile`, `ssh.0.keyFile`.
+   */
+  async chooseFile(field: string, filePath: string, button: 'browse' | 'new' = 'browse'): Promise<void> {
+    await this.page.getByTestId(`connections.form.${field}.${button}`).click();
+    await expect(this.page.getByTestId(`connections.form.${field}`)).toHaveValue(filePath);
+  }
+
   /** Shows the advanced driver fields (SQLite's "create the file", MySQL's socket…). */
   async showAdvanced(): Promise<void> {
     const toggle = this.page.getByTestId('connections.form.advanced');

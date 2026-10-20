@@ -1,7 +1,9 @@
 import type {
+  CodeRunSummary,
   CodeScratchpad,
   CodeScratchpadDraft,
   CodeScratchpadPatch,
+  CodeScratchpadRef,
   ConnectionConfig,
   ConnectionGroup,
   Draft,
@@ -28,6 +30,38 @@ import type {
 } from '@suite/contracts';
 import type { LedgerRow, LedgerUse } from '@suite/egress';
 
+/**
+ * ROB-89: a SQL file the user chose in main's open or save dialog (or the OS opened with the app), by its real path.
+ * sqlFiles.* touch only these (files/grants.ts).
+ */
+export interface SqlFileGrant {
+  /** The real path (symlinks resolved) when it was chosen. */
+  path: string;
+  /** Its folder's identity (files/identity.ts); null when none was known. */
+  folderId: string | null;
+  /** When it was chosen, read or written last (ISO). */
+  openedAt: string;
+}
+
+/** ROB-121: what a saved path is for. */
+export type SavedPathKind = 'database' | 'key' | 'project';
+
+/**
+ * ROB-121: a database file, key or project folder the user chose in main's native dialog (or that a saved connection
+ * or project held before the grants existed). The core checks a saved path against these before it reads or runs it.
+ */
+export interface SavedPathGrant {
+  kind: SavedPathKind;
+  /** The real path (symlinks resolved) when it was chosen. */
+  path: string;
+  /** The absolute path as picked (path.resolve): the text check that does no disk access, and the sweep, use it. */
+  chosen: string;
+  /** Its folder's identity (files/identity.ts); null when none was known. */
+  folderId: string | null;
+  /** When it was chosen (ISO). */
+  chosenAt: string;
+}
+
 /** What the app store keeps of a Project (suite integration design §3.1); `missing` and the file state are live. */
 export interface ProjectRecordData {
   name: string;
@@ -50,6 +84,19 @@ export interface ProjectRecord {
 export interface StoredSecret {
   ciphertext: string;
   backend: string;
+}
+
+/** One string per scratchpad, for comparing and grouping refs. */
+export const scratchpadKey = (ref: CodeScratchpadRef): string =>
+  ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}:${ref.fileName}`;
+
+/** A stored code run (query-lens design §6.1). The store keeps `snapshot` as given: the caller compresses it. */
+export interface CodeRunRow {
+  runId: string;
+  scratchpad: CodeScratchpadRef;
+  summary: CodeRunSummary;
+  code: string;
+  snapshot: Buffer;
 }
 
 /**
@@ -165,6 +212,26 @@ export interface AppStore {
     update(id: string, patch: CodeScratchpadPatch): CodeScratchpad;
     remove(id: string): void;
   };
+  /**
+   * Query-lens design §6.1: each scratchpad's run history, ordered by when runs were stored (`seq`). Deleting a
+   * scratchpad deletes its runs; removing a Project deletes the runs of its shared files. The scratchpad or Project must
+   * exist.
+   */
+  codeRuns: {
+    insert(row: CodeRunRow): void;
+    /** Newest first: up to `limit` runs older than `beforeSeq`; `nextSeq` continues, null at the end. */
+    list(
+      ref: CodeScratchpadRef,
+      page: { beforeSeq?: number; limit: number },
+    ): { runs: Array<{ seq: number; summary: CodeRunSummary }>; nextSeq: number | null };
+    get(runId: string): (CodeRunRow & { seq: number }) | null;
+    remove(runId: string): void;
+    clear(ref: CodeScratchpadRef): void;
+    /** Keeps the newest `keep` runs of `ref`, or of every scratchpad when `ref` is omitted; returns how many went. */
+    pruneScratchpads(keep: number, ref?: CodeScratchpadRef): number;
+    /** Deletes the oldest runs, across scratchpads, until the stored snapshots total at most `maxBytes`. */
+    pruneTotal(maxBytes: number): number;
+  };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {
     /** The Project must exist. */
@@ -199,13 +266,50 @@ export interface AppStore {
     list(): LedgerRow[];
   };
   /**
-   * Database 1.x amendment 2: pre-connect invocations the user approved in main's native dialog, by `invocationHash`.
-   * Only runtime/pre-connect/confirm.ts adds one, after the user chose Run; no RPC method writes it.
+   * Database 1.x amendment 2: programs the user approved in main's native dialog (pre-connect invocations, by
+   * `invocationHash`; since ROB-121 also transfer tools, PHP and the editor command). Only the core adds one, after
+   * the user chose Run; no RPC method writes it.
    */
-  preConnectApprovals: {
+  programApprovals: {
     has(hash: string): boolean;
     /** Adding a hash already approved is a no-op. */
     add(hash: string): void;
+  };
+  /**
+   * ROB-121: the saved paths the user chose, by kind and real path. Only the core writes them: main's grants over the
+   * parent port, the one-time seed and the sweep. No RPC method does.
+   */
+  savedPathGrants: {
+    /** The grants of `kind` for files named `name` (the real path's last segment), in any folder. */
+    named(kind: SavedPathKind, name: string): SavedPathGrant[];
+    all(): SavedPathGrant[];
+    /** Adds a grant, or replaces the one for its kind and path. */
+    put(grant: SavedPathGrant): void;
+    remove(kind: SavedPathKind, path: string): void;
+    /**
+     * Fixes the one-time seed's list (ROB-121, the security review of #115): in one transaction, while the migration's
+     * marker is there, stores `entries` (a kind and path once) and deletes the marker; returns whether it did. Every
+     * later call, also after a restart, stores nothing and returns false.
+     */
+    snapshotSeed(entries: readonly { kind: SavedPathKind; path: string }[]): boolean;
+    /** The seed's list as snapshotSeed stored it, in its order, less what removePendingSeed removed. */
+    pendingSeed(): { kind: SavedPathKind; path: string }[];
+    /** Removes one path from the seed's list (removing one not there is a no-op). */
+    removePendingSeed(kind: SavedPathKind, path: string): void;
+  };
+  /**
+   * ROB-89: the SQL files the user chose. Only the core writes them: main's grants over the parent port, and
+   * sqlFiles.forget, which only removes.
+   */
+  sqlFileGrants: {
+    /** The grants for files named `name` (the real path's last segment), in any folder. */
+    named(name: string): SqlFileGrant[];
+    /** Adds a grant, or replaces the one for its path. */
+    put(grant: SqlFileGrant): void;
+    /** Removes the grants opened before `before` (ISO); returns how many. */
+    prune(before: string): number;
+    /** Removes every grant whose path is not in `keep`. */
+    retain(keep: readonly string[]): void;
   };
   close(): void;
 }

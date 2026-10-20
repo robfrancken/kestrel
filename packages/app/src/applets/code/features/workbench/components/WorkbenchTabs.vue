@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { FileCode, X } from '@lucide/vue';
+import { FileCode, History, X } from '@lucide/vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
+import { useWorkbenchTabsStore, type RunViewTab, type WorkbenchTab } from '../stores/tabs';
 
 // The workbench's tab strip (spec 03 §9: a WAI-ARIA tablist), in the shell's look: a 2 px selection-bar underline under
-// the active tab. Close with the ×, a middle click or ⌘W.
+// the active tab. Close with the ×, a middle click or ⌘W. Scratchpads first, then the stored runs shown read-only.
 const { t } = useI18n();
 const shell = useShell();
 const tabs = useWorkbenchTabsStore();
 
-function close(tab: WorkbenchTab): void {
+type Tab = WorkbenchTab | RunViewTab;
+
+function close(tab: Tab): void {
   void shell.commands.execute('code.closeTab', { tabId: tab.id }).catch(() => undefined);
 }
 
-function activate(tab: WorkbenchTab): void {
+function activate(tab: Tab): void {
   void tabs.activate(tab.id);
 }
 
@@ -24,7 +26,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (step === 0) return;
   event.preventDefault();
-  const list = tabs.tabs;
+  const list = tabs.strip;
   const next = list[(index + step + list.length) % list.length];
   if (!next) return;
   void tabs.activate(next.id);
@@ -45,7 +47,7 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       class="flex min-w-0 flex-1 items-end overflow-x-auto"
     >
       <div
-        v-for="(tab, index) in tabs.tabs"
+        v-for="(tab, index) in tabs.strip"
         :key="tab.id"
         role="tab"
         :aria-selected="tab.id === tabs.activeId"
@@ -58,7 +60,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         @auxclick.prevent="(e: MouseEvent) => e.button === 1 && close(tab)"
         @keydown="(e: KeyboardEvent) => onKeydown(e, index)"
       >
-        <FileCode
+        <component
+          :is="'runId' in tab ? History : FileCode"
           class="size-[13px]"
           :class="{ 'text-accent-strong': tab.id === tabs.activeId }"
           aria-hidden="true"

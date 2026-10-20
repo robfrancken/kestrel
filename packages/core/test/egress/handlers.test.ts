@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -7,6 +7,7 @@ import { createFakeDriver } from '@suite/driver-api';
 import { createMainClient, createMainServer, createMemoryPair } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
+import { pathGrantsOf } from '#core/files';
 import { createRuntime } from '#core/runtime';
 import { collectHandlers, loadHandlerModules, type HandlerContext } from '#core/server/handlers';
 import { createDriverRegistry } from '#core/server/drivers';
@@ -98,11 +99,21 @@ function setup(main: 'answers' | 'unsupported' | 'hangs' = 'answers') {
     drivers: createDriverRegistry([createFakeDriver().descriptor]),
     events: recordingEvents(),
     logger: recordingLogger(),
-    paths: { dataDir: dir, tempDir: dir, logsDir: dir },
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
   };
   const services = { ...deps, ...createRuntime(deps, { ssh: fakeSsh() }) } as unknown as CoreServices;
   const ctx: HandlerContext = { services, origin: windowA, signal: new AbortController().signal };
   return { store, ctx };
+}
+
+/** A path the user chose in the save dialog (ROB-99). */
+async function chosen(ctx: HandlerContext, file: string): Promise<string> {
+  await pathGrantsOf(ctx.services).grant('write', [file]);
+  return file;
 }
 
 const summary = (rows: LedgerEntry[]) => rows.map((row) => [row.host, row.sourceName, row.allowed]);
@@ -151,7 +162,7 @@ describe('egress.ledger', () => {
 describe('egress.export', () => {
   it('writes the ledger as JSON with the app version, and reports the count', async () => {
     const { ctx } = setup();
-    const filePath = path.join(dir, 'ledger.json');
+    const filePath = await chosen(ctx, path.join(dir, 'ledger.json'));
     expect(await call('egress.export', { filePath }, ctx)).toEqual({ count: 5 });
     const written = JSON.parse(readFileSync(filePath, 'utf8')) as {
       exportedAt: string;
@@ -165,7 +176,7 @@ describe('egress.export', () => {
 
   it('holds no user name, password or other connection field', async () => {
     const { ctx } = setup();
-    const filePath = path.join(dir, 'ledger.json');
+    const filePath = await chosen(ctx, path.join(dir, 'ledger.json'));
     await call('egress.export', { filePath }, ctx);
     const text = readFileSync(filePath, 'utf8');
     for (const secret of ['ada', 'hunter2', 'password', '"user"', 'enc:']) expect(text).not.toContain(secret);
@@ -174,7 +185,18 @@ describe('egress.export', () => {
   it('reports a folder it cannot write to as IO_ERROR', async () => {
     const { ctx } = setup();
     await expect(
-      call('egress.export', { filePath: path.join(dir, 'missing', 'ledger.json') }, ctx),
+      call('egress.export', { filePath: await chosen(ctx, path.join(dir, 'missing', 'ledger.json')) }, ctx),
     ).rejects.toMatchObject({ code: 'IO_ERROR' });
+  });
+
+  it('refuses a path the user never chose in the save dialog, and writes nothing', async () => {
+    const { ctx } = setup();
+    const filePath = path.join(dir, 'ledger.json');
+    await pathGrantsOf(ctx.services).grant('read', [filePath]);
+    await expect(call('egress.export', { filePath }, ctx)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notChosen' },
+    });
+    expect(existsSync(filePath)).toBe(false);
   });
 });

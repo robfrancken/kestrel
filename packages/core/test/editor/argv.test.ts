@@ -61,6 +61,7 @@ describe('windowsLaunch', () => {
       command: 'C:\\bin\\subl.exe',
       args: ['C:\\shop\\a.php:3'],
       verbatim: false,
+      program: 'C:\\bin\\subl.exe',
     });
   });
 
@@ -68,6 +69,8 @@ describe('windowsLaunch', () => {
     const launch = windowsLaunch(['code', '-g', 'C:\\a b & calc "x" %OS%.php:1'], { env, exists });
     expect(launch.command).toBe('C:\\WINDOWS\\cmd.exe');
     expect(launch.verbatim).toBe(true);
+    // ROB-121: the program the user is asked about is the launcher itself.
+    expect(launch.program).toBe('C:\\code\\bin\\code.cmd');
     expect(launch.args.slice(0, 3)).toEqual(['/d', '/s', '/c']);
     expect(launch.args[3]).toBe(
       '"C:\\code\\bin\\code.cmd ^"-g^" ^"C:\\a^ b^ ^&^ calc^ \\^"x\\^"^ ^%OS^%.php:1^""',
@@ -79,6 +82,7 @@ describe('windowsLaunch', () => {
       command: 'nope',
       args: ['a'],
       verbatim: false,
+      program: 'nope',
     });
   });
 });

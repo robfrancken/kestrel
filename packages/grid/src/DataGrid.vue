@@ -189,11 +189,6 @@ const orderedColumns = computed(() => {
   return columnOrder.value.flatMap((key) => byKey.get(key) ?? []);
 });
 
-const layout = computed(() =>
-  layoutColumns(props.source.columns.value, {
-    state: { ...columnState.value, hidden: hiddenKeys.value, pinned: pinnedKeys.value },
-  }),
-);
 // Rows shown: the source's, then the owner's inserted rows (editState). Inserted rows need the gutter for their
 // "+", so it shows whenever there are any, even without row numbers.
 const totalRows = computed(() => displayRowCount(props.source.rowCount.value, props.editState));
@@ -202,6 +197,26 @@ const showGutter = computed(() => props.rowNumbers || (props.editState?.inserted
 const digitWidth = computed(() => Math.ceil(documentFontSize.value * 0.65));
 const gutterWidth = computed(() =>
   showGutter.value ? Math.max(40, String(totalRows.value).length * digitWidth.value + 16) : 0,
+);
+
+const viewport = ref<HTMLElement | null>(null);
+// Columns narrower than the viewport stretch to its edge (columns.ts), so the layout follows the viewport's
+// inner width: read on mount, then on every resize (window, panels, a scrollbar coming or going). The columns
+// never grow past it, so filling never brings in a scrollbar that would resize it again.
+const viewportWidth = ref(0);
+let viewportObserver: ResizeObserver | null = null;
+onMounted(() => {
+  viewportWidth.value = viewportSize().width;
+  if (!viewport.value || typeof ResizeObserver === 'undefined') return;
+  viewportObserver = new ResizeObserver(() => (viewportWidth.value = viewportSize().width));
+  viewportObserver.observe(viewport.value);
+});
+
+const layout = computed(() =>
+  layoutColumns(props.source.columns.value, {
+    state: { ...columnState.value, hidden: hiddenKeys.value, pinned: pinnedKeys.value },
+    fillWidth: viewportWidth.value - gutterWidth.value,
+  }),
 );
 const frozenWidth = computed(() => gutterWidth.value + layout.value.pinnedWidth);
 const totalWidth = computed(() => frozenWidth.value + layout.value.scrollingWidth);
@@ -216,7 +231,6 @@ const pinnedColumns = computed(() => {
   });
 });
 
-const viewport = ref<HTMLElement | null>(null);
 const {
   virtualizer: rowVirtualizer,
   shift: rowShift,
@@ -320,6 +334,7 @@ onBeforeUnmount(() => {
   fetchWindow.dispose();
   stopSelecting();
   densityObserver?.disconnect();
+  viewportObserver?.disconnect();
 });
 
 function onSort(column: string, additive: boolean): void {

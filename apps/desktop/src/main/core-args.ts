@@ -12,10 +12,36 @@ export interface CoreArgs {
   logLevel: CoreLogLevel;
   /** The main process's log, which the core includes in diagnostics (spec 01 §4.10). */
   mainLogFile: string | null;
+  /** The app's install and resources folders, which SQL files can't lead into (database 1.x §6.4). */
+  appDirs: string[];
 }
 
-export function coreArgs(args: { dataDir: string; logLevel: CoreLogLevel; mainLogFile: string }): string[] {
-  return [`--data-dir=${args.dataDir}`, `--log-level=${args.logLevel}`, `--main-log=${args.mainLogFile}`];
+/**
+ * The install folders SQL files can't lead into: the resources folder and the executable's. On macOS the whole `.app`
+ * (execPath is <App>.app/Contents/MacOS/<name>), so Contents/Frameworks' helpers and Info.plist are refused too.
+ */
+export function appDirsOf(app: {
+  platform: NodeJS.Platform;
+  execPath: string;
+  resourcesPath: string;
+}): string[] {
+  const bundle =
+    app.platform === 'darwin' ? path.resolve(app.execPath, '../../..') : path.dirname(app.execPath);
+  return [app.resourcesPath, bundle];
+}
+
+export function coreArgs(args: {
+  dataDir: string;
+  logLevel: CoreLogLevel;
+  mainLogFile: string;
+  appDirs: readonly string[];
+}): string[] {
+  return [
+    `--data-dir=${args.dataDir}`,
+    `--log-level=${args.logLevel}`,
+    `--main-log=${args.mainLogFile}`,
+    ...args.appDirs.map((dir) => `--app-dir=${dir}`),
+  ];
 }
 
 export function parseCoreArgs(argv: readonly string[], env: Record<string, string | undefined>): CoreArgs {
@@ -27,6 +53,10 @@ export function parseCoreArgs(argv: readonly string[], env: Record<string, strin
     dataDir: path.resolve(value('data-dir') ?? env['SUITE_DATA_DIR'] ?? path.join(tmpdir(), 'suite-data')),
     logLevel: LEVELS.find((l) => l === level) ?? 'info',
     mainLogFile: mainLog ? path.resolve(mainLog) : null,
+    appDirs: argv
+      .filter((arg) => arg.startsWith('--app-dir='))
+      .map((arg) => arg.slice('--app-dir='.length))
+      .filter((dir) => path.isAbsolute(dir)),
   };
 }
 

@@ -1,3 +1,4 @@
+import type { RowRange } from '@suite/contracts';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
@@ -8,7 +9,8 @@ import {
   until,
   waitFor,
 } from '#app/applets/database/features/query/__tests__/helpers';
-import { findResultEditing } from '../use-result-editing';
+import type { ActiveRow } from '#app/shell/types';
+import { findResultEditing, type ResultEditing } from '../use-result-editing';
 import { emitFromGrid, runResult } from './helpers';
 
 // Editing query results in place (WP 3.1 acceptance criteria 2 and 3, SQL-15, SAFE-5): grid edits go into the
@@ -88,6 +90,109 @@ describe('editing a query result', () => {
     expect(editing.source.value.getRow(0)).toEqual(second);
     expect(editing.source.value.getRow(count - 1)).toEqual(['ZZ', 'Zedland']);
     expect(text(`query.result.${resultId}.edits.pending`)).toBe('');
+    // The row detail reads the stored result where the active row says: nowhere for an inserted row.
+    const select = async (row: number): Promise<void> => {
+      emitFromGrid(resultId, 'selection-change', {
+        ranges: [{ rowStart: row, rowEnd: row + 1, colStart: 0, colEnd: 1 }],
+        active: { row, column: 'code' },
+      });
+      await settle();
+    };
+    await select(count - 1);
+    expect(app.shell.services.get('activeRow').get()).toMatchObject({ rowIndex: count - 1, stored: null });
+    await select(0);
+    // The first row shown is the stored result's second: the first was deleted.
+    expect(app.shell.services.get('activeRow').get()).toMatchObject({
+      rowIndex: 0,
+      stored: { resultId, row: 1 },
+    });
+  });
+
+  // The stored result never changes: after a delete, the rows below it are shown one place up. Row detail (through
+  // the active row's `stored`) and Copy read the stored result at the rows that hold the shown values.
+  describe('after a delete, reading the stored result', () => {
+    const tsv = (row: readonly unknown[] | undefined): string => (row ?? []).join('\t');
+    const range = (rowStart: number, rowEnd: number) => ({ rowStart, rowEnd, colStart: 0, colEnd: 2 });
+
+    async function deleteAndCommit(editing: ResultEditing, rows: number[]): Promise<void> {
+      await editing.onDeleteRows({ rows });
+      await editing.review.start();
+      await editing.commit();
+      await until(() => editing.edits.pending.value === 0);
+      await settle();
+    }
+
+    async function select(target: TestApp, resultId: string, row: number): Promise<ActiveRow | null> {
+      emitFromGrid(resultId, 'selection-change', {
+        ranges: [range(row, row + 1)],
+        active: { row, column: 'code' },
+      });
+      await settle();
+      return target.shell.services.get('activeRow').get();
+    }
+
+    /** What Copy as TSV puts on the clipboard (null when it refuses), and the toast it shows. */
+    async function copy(
+      target: TestApp,
+      resultId: string,
+      ranges: RowRange[],
+    ): Promise<{ text: string | null; toast: unknown }> {
+      const writeText = vi
+        .spyOn(target.shell.platform.clipboard, 'writeText')
+        .mockClear()
+        .mockResolvedValue();
+      const toasts = vi.spyOn(target.shell.toasts, 'show').mockClear();
+      emitFromGrid(resultId, 'copy', { ranges, format: 'tsv', includeHeaders: false });
+      await until(() => writeText.mock.calls.length > 0 || toasts.mock.calls.length > 0);
+      return { text: writeText.mock.calls[0]?.[0] ?? null, toast: toasts.mock.calls[0]?.[0] };
+    }
+    const copied = async (target: TestApp, resultId: string, ranges: RowRange[]): Promise<string | null> =>
+      (await copy(target, resultId, ranges)).text;
+
+    it('reads stored row 3 for the row shown at 2 once row 2 is deleted', async () => {
+      app = await mountQuery();
+      const { resultId, editing } = await runResult(app, 'SELECT * FROM countries LIMIT 5');
+      const before = [0, 1, 2, 3, 4].map((i) => editing.source.value.getRow(i));
+      await deleteAndCommit(editing, [2]);
+      const active = await select(app, resultId, 2);
+      expect(active).toMatchObject({ rowIndex: 2, stored: { resultId, row: 3 }, values: before[3] });
+      expect(await copied(app, resultId, [range(2, 3)])).toBe(tsv(before[3]));
+      expect(await copied(app, resultId, [range(1, 3)])).toBe([tsv(before[1]), tsv(before[3])].join('\n'));
+    });
+
+    it('reads past several deleted rows', async () => {
+      app = await mountQuery();
+      const { resultId, editing } = await runResult(app, 'SELECT * FROM countries LIMIT 5');
+      const before = [0, 1, 2, 3, 4].map((i) => editing.source.value.getRow(i));
+      await deleteAndCommit(editing, [0, 2, 3]);
+      expect(await select(app, resultId, 1)).toMatchObject({
+        stored: { resultId, row: 4 },
+        values: before[4],
+      });
+      expect(await copied(app, resultId, [range(0, 2)])).toBe([tsv(before[1]), tsv(before[4])].join('\n'));
+    });
+
+    it('reads past a deleted row after an insert, and refuses to copy the inserted row', async () => {
+      app = await mountQuery();
+      const { resultId, editing } = await runResult(app, 'SELECT * FROM countries LIMIT 5');
+      const before = [0, 1, 2, 3, 4].map((i) => editing.source.value.getRow(i));
+      const added = editing.addRow();
+      if (added === null) throw new Error('could not add a row');
+      editing.onEdit({ row: added, column: 'code', value: 'ZZ' });
+      editing.onEdit({ row: added, column: 'name', value: 'Zedland' });
+      await editing.review.start();
+      await editing.commit();
+      await until(() => editing.edits.pending.value === 0);
+      await deleteAndCommit(editing, [2]);
+      expect(await select(app, resultId, 2)).toMatchObject({ stored: { resultId, row: 3 } });
+      expect(await select(app, resultId, 4)).toMatchObject({ stored: null, values: ['ZZ', 'Zedland'] });
+      expect(await copied(app, resultId, [range(3, 4)])).toBe(tsv(before[4]));
+      // The inserted row has no stored row: Copy says to run the query again instead of copying other values.
+      expect(await copy(app, resultId, [range(3, 5)])).toMatchObject({
+        text: null,
+        toast: { kind: 'error', description: 'Run the query again to copy these rows.' },
+      });
+    });
   });
 
   it('keeps the staged edits and shows the error when the commit fails', async () => {

@@ -1,5 +1,3 @@
-import { readFile } from 'node:fs/promises';
-
 import { withBrand } from '@suite/brand';
 import {
   suiteError,
@@ -14,7 +12,8 @@ import {
 } from '@suite/contracts';
 import { DOMParser } from '@xmldom/xmldom';
 
-// Helpers every importer shares: candidate keys, an empty draft, tolerant field readers and file loading.
+// Helpers every importer shares: candidate keys, an empty draft and tolerant field readers. Files are read through
+// source-file.ts.
 
 /** Engines v1 can import; any other engine becomes a candidate with `supported: false`. */
 const SUPPORTED: readonly EngineId[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
@@ -164,22 +163,6 @@ const ENVIRONMENTS: readonly EnvironmentTag[] = ['local', 'development', 'testin
 export function environment(value: unknown): EnvironmentTag | null {
   const t = text(value)?.toLowerCase();
   return ENVIRONMENTS.find((e) => e === t) ?? null;
-}
-
-/** How every source reports a failed read of `file`: NOT_FOUND when it doesn't exist, IO_ERROR otherwise. */
-export function sourceFileError(file: string, error: unknown): Error {
-  if ((error as NodeJS.ErrnoException).code === 'ENOENT')
-    return suiteError('NOT_FOUND', `No file at ${file}`);
-  return suiteError('IO_ERROR', `Could not read ${file}`, { detail: (error as Error).message });
-}
-
-/** A file's contents: NOT_FOUND when it doesn't exist, IO_ERROR when it can't be read. */
-export async function readSourceFile(file: string): Promise<Buffer> {
-  try {
-    return await readFile(file);
-  } catch (error) {
-    throw sourceFileError(file, error);
-  }
 }
 
 /** `name`, or the first of `name (imported)`, `name (imported 2)`, … that isn't in `taken`. */

@@ -14,7 +14,7 @@ import { createProtection } from '#core/runtime/protection';
 import { createMemoryStore } from '#core/store/memory';
 import { timelineApprovalRecorder } from '#core/timeline/approvals';
 import { createTimelineService } from '#core/timeline/service';
-import { recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
+import { recordingEvents, recordingLogger, savedGrants, windowA } from '../runtime/fakes';
 
 // Approvals and blocks on protected Project environments go to the Project's timeline (suite principles §4.4, §6; F4
 // task 11): approved, blocked and cancelled, with the rung and where it came from. Unprotected environments and bare
@@ -34,7 +34,7 @@ function setup(
     const request = payload as ConfirmRequest;
     queueMicrotask(() => prompts.respond(origin, request.promptId, answer(request)));
   };
-  const projects = createProjectsService({ store, events, logger });
+  const projects = createProjectsService({ store, events, logger, grants: savedGrants(store) });
   const timeline = createTimelineService({ store, events, logger });
   const protection = createProtection({ store, prompts, projects, logger });
   protection.setRecorder(timelineApprovalRecorder(timeline, logger));

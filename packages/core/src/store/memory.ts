@@ -1,6 +1,9 @@
+import path from 'node:path';
+
 import {
   defaultSettings,
   type CodeScratchpad,
+  type CodeScratchpadRef,
   suiteError,
   parseSettingValue,
   type ConnectionConfig,
@@ -25,7 +28,17 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { folderTaken, notFound } from './errors';
 import { definedOnly } from './patch';
-import { TIMELINE_EXPORT_MAX, type AppStore, type ProjectRecord, type StoredSecret } from './types';
+import {
+  TIMELINE_EXPORT_MAX,
+  type AppStore,
+  scratchpadKey,
+  type CodeRunRow,
+  type ProjectRecord,
+  type SavedPathGrant,
+  type SavedPathKind,
+  type SqlFileGrant,
+  type StoredSecret,
+} from './types';
 
 export interface MemoryStoreOptions {
   /** ISO timestamp source; tests pin it. */
@@ -36,6 +49,9 @@ export interface MemoryStoreOptions {
 
 const byOrder = <T extends { order: number; name: string }>(a: T, b: T): number =>
   a.order - b.order || a.name.localeCompare(b.name);
+
+const sameScratchpad = (a: CodeScratchpadRef, b: CodeScratchpadRef): boolean =>
+  scratchpadKey(a) === scratchpadKey(b);
 
 const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean =>
   (filter.environmentKey === undefined || event.environmentKey === filter.environmentKey) &&
@@ -48,6 +64,9 @@ const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean 
  * Everything going in and out is copied, so callers can't change stored state by mutating what they hold.
  * Deleting a connection also deletes its secrets, as the SQLite store's foreign keys will.
  */
+/** The map key for a saved-path grant: its primary key. */
+const savedKey = (kind: string, file: string): string => `${kind}\0${file}`;
+
 export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const now = options.now ?? (() => new Date().toISOString());
   const newId = options.newId ?? (() => uuidv7());
@@ -72,10 +91,30 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
   let timeline: { seq: number; event: TimelineEvent }[] = [];
   let timelineSeq = 0;
+  // Oldest first; seq is one more than the newest stored run's, as SQLite's INTEGER PRIMARY KEY gives it.
+  let codeRuns: Array<CodeRunRow & { seq: number }> = [];
+  const copyRun = (run: CodeRunRow): CodeRunRow => ({
+    runId: run.runId,
+    scratchpad: copy(run.scratchpad),
+    summary: copy(run.summary),
+    code: run.code,
+    snapshot: Buffer.from(run.snapshot),
+  });
+  /** Drops the runs `drop` picks; returns how many went. */
+  const dropRuns = (drop: (run: CodeRunRow & { seq: number }) => boolean): number => {
+    const before = codeRuns.length;
+    codeRuns = codeRuns.filter((run) => !drop(run));
+    return before - codeRuns.length;
+  };
   // Newest first.
   let notifications: SuiteNotification[] = [];
   const ledger = memoryLedgerSink();
   const approvals = new Set<string>();
+  const grants = new Map<string, SqlFileGrant>();
+  const savedGrants = new Map<string, SavedPathGrant>();
+  let seedMarker = true;
+  // The seed's list, by savedKey, in the order it was stored.
+  const seedList = new Map<string, { kind: SavedPathKind; path: string }>();
   let closed = false;
 
   const open = (): void => {
@@ -406,6 +445,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         projects.delete(id);
         links = links.filter((link) => link.projectId !== id);
         timeline = timeline.filter((row) => row.event.projectId !== id);
+        dropRuns(({ scratchpad }) => scratchpad.source === 'shared' && scratchpad.projectId === id);
         // As the SQLite store's ON DELETE SET NULL does; environmentKey goes with it.
         for (const pad of scratchpads.values())
           if (pad.projectId === id)
@@ -546,6 +586,73 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(id) {
         open();
         scratchpads.delete(id);
+        dropRuns(({ scratchpad }) => scratchpad.source === 'personal' && scratchpad.scratchpadId === id);
+      },
+    },
+    codeRuns: {
+      insert(row) {
+        open();
+        // As the SQLite store's foreign keys and unique id require.
+        const { scratchpad } = row;
+        if (
+          scratchpad.source === 'personal'
+            ? !scratchpads.has(scratchpad.scratchpadId)
+            : !projects.has(scratchpad.projectId)
+        )
+          throw suiteError('INTERNAL', 'No such scratchpad or Project');
+        if (codeRuns.some((run) => run.runId === row.runId))
+          throw suiteError('INTERNAL', `A code run ${row.runId} is already stored`);
+        codeRuns.push({ ...copyRun(row), seq: (codeRuns.at(-1)?.seq ?? 0) + 1 });
+      },
+      list(ref, { beforeSeq, limit }) {
+        open();
+        const rows = codeRuns
+          .filter(
+            (run) => sameScratchpad(run.scratchpad, ref) && (beforeSeq === undefined || run.seq < beforeSeq),
+          )
+          .reverse()
+          .slice(0, limit + 1);
+        const kept = rows.slice(0, limit);
+        return {
+          runs: kept.map((run) => ({ seq: run.seq, summary: copy(run.summary) })),
+          nextSeq: rows.length > limit ? (kept.at(-1)?.seq ?? null) : null,
+        };
+      },
+      get(runId) {
+        open();
+        const run = codeRuns.find((stored) => stored.runId === runId);
+        return run ? { ...copyRun(run), seq: run.seq } : null;
+      },
+      remove(runId) {
+        open();
+        dropRuns((run) => run.runId === runId);
+      },
+      clear(ref) {
+        open();
+        dropRuns((run) => sameScratchpad(run.scratchpad, ref));
+      },
+      pruneScratchpads(keep, ref) {
+        open();
+        const counts = new Map<string, number>();
+        const drop = new Set<number>();
+        for (const run of [...codeRuns].reverse()) {
+          if (ref && !sameScratchpad(run.scratchpad, ref)) continue;
+          const key = scratchpadKey(run.scratchpad);
+          const count = (counts.get(key) ?? 0) + 1;
+          counts.set(key, count);
+          if (count > keep) drop.add(run.seq);
+        }
+        return dropRuns((run) => drop.has(run.seq));
+      },
+      pruneTotal(maxBytes) {
+        open();
+        let total = 0;
+        const drop = new Set<number>();
+        for (const run of [...codeRuns].reverse()) {
+          total += run.snapshot.byteLength;
+          if (total > maxBytes) drop.add(run.seq);
+        }
+        return dropRuns((run) => drop.has(run.seq));
       },
     },
     timeline: {
@@ -631,7 +738,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           );
       },
     },
-    preConnectApprovals: {
+    programApprovals: {
       has(hash) {
         open();
         return approvals.has(hash);
@@ -639,6 +746,72 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       add(hash) {
         open();
         approvals.add(hash);
+      },
+    },
+    savedPathGrants: {
+      named(kind, name) {
+        open();
+        return [...savedGrants.values()]
+          .filter((grant) => grant.kind === kind && path.basename(grant.path) === name)
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+          .map((grant) => ({ ...grant }));
+      },
+      all() {
+        open();
+        return [...savedGrants.values()]
+          .sort((a, b) =>
+            a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
+          )
+          .map((grant) => ({ ...grant }));
+      },
+      put(grant) {
+        open();
+        savedGrants.set(savedKey(grant.kind, grant.path), { ...grant });
+      },
+      remove(kind, file) {
+        open();
+        savedGrants.delete(savedKey(kind, file));
+      },
+      snapshotSeed(entries) {
+        open();
+        if (!seedMarker) return false;
+        // Copied before anything changes, so a failing entry leaves the marker, as SQLite's rollback does.
+        const rows = entries.map(({ kind, path: file }) => ({ kind, path: file }));
+        for (const row of rows) seedList.set(savedKey(row.kind, row.path), row);
+        seedMarker = false;
+        return true;
+      },
+      pendingSeed() {
+        open();
+        return [...seedList.values()].map((row) => ({ ...row }));
+      },
+      removePendingSeed(kind, file) {
+        open();
+        seedList.delete(savedKey(kind, file));
+      },
+    },
+    sqlFileGrants: {
+      named(name) {
+        open();
+        return [...grants.values()]
+          .filter((grant) => path.basename(grant.path) === name)
+          .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+          .map((grant) => ({ ...grant }));
+      },
+      put(grant) {
+        open();
+        grants.set(grant.path, { ...grant });
+      },
+      prune(before) {
+        open();
+        const old = [...grants.values()].filter((grant) => grant.openedAt < before);
+        for (const grant of old) grants.delete(grant.path);
+        return old.length;
+      },
+      retain(keep) {
+        open();
+        const kept = new Set(keep);
+        for (const key of [...grants.keys()]) if (!kept.has(key)) grants.delete(key);
       },
     },
     close() {

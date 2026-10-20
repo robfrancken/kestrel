@@ -3,6 +3,7 @@ import type { EgressGate } from '@suite/egress';
 
 import { createNotificationsService } from '../notifications/service';
 import { createCoreEgress } from '../egress';
+import { savedGrantsOf } from '../files';
 import { createProjectsService } from '../projects/service';
 import { createServersService } from '../servers/service';
 import type { CoreServices } from '../services';
@@ -50,7 +51,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
   const results = createResultStore({ paths: deps.paths, logger });
   // The safety gate, with the ladder and the Projects it reads, needs no connection, and the connection manager runs
   // startup SQL through it (database 1.x §7.3): they come first.
-  const projects = createProjectsService({ store, events, logger });
+  const projects = createProjectsService({ store, events, logger, grants: savedGrantsOf(deps) });
   // The gate reads team floors from the safety ladder, so the ladder comes first.
   const protection = createProtection({ store, prompts, projects, logger, ...now });
   const safety = createSafetyGate({
@@ -71,6 +72,7 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     applicationName: brand.name,
     main,
     safety,
+    savedGrants: savedGrantsOf(deps),
   });
   const invalidateRuntime = connections.invalidate.bind(connections);
   const schema = createSchemaService({ connections, events, invalidateRuntime });
@@ -90,7 +92,15 @@ export function createRuntime(deps: RuntimeDeps, overrides: RuntimeOverrides = {
     edits: createEditsService({ connections, safety, schema }),
     structure: createStructureService({ connections, safety, schema, events }),
     projects,
-    servers: createServersService({ store, events, ssh, prompts, secrets, egress }),
+    servers: createServersService({
+      store,
+      events,
+      ssh,
+      prompts,
+      secrets,
+      egress,
+      savedGrants: savedGrantsOf(deps),
+    }),
     protection,
     timeline,
     notifications: createNotificationsService({ store, events, ...now }),

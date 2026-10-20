@@ -1,4 +1,12 @@
-import { MenuModelSchema, OpenRequestSchema, type MenuModel, type OpenRequest } from '@suite/contracts';
+import {
+  MenuModelSchema,
+  OpenRequestSchema,
+  type MenuModel,
+  type OpenDirectoryGrant,
+  type OpenFileGrant,
+  type OpenRequest,
+  type SaveFileGrant,
+} from '@suite/contracts';
 
 // Argument checks for the preload API (spec 01 §7: "the main process validates every argument"). The preload runs
 // them before anything reaches IPC, and the main process runs them again on what arrives, since a compromised page
@@ -11,18 +19,23 @@ const MAX_FILTERS = 50;
 const MAX_MENU_JSON = 512 * 1024;
 
 export type FileFilter = { name: string; extensions: string[] };
+/** `grant` (ROB-99): main grants the core what the user picks (main/dialog-options.ts `dialogGrants`). */
 export interface OpenFileOptions {
   title?: string;
+  defaultPath?: string;
   filters?: FileFilter[];
   multiple?: boolean;
+  grant?: boolean | OpenFileGrant;
 }
 export interface SaveFileOptions {
   title?: string;
   defaultPath?: string;
   filters?: FileFilter[];
+  grant?: boolean | SaveFileGrant;
 }
 export interface OpenDirectoryOptions {
   title?: string;
+  grant?: boolean | OpenDirectoryGrant;
 }
 
 function fail(what: string): never {
@@ -50,6 +63,16 @@ function optionalText(value: unknown, what: string, max = MAX_TEXT): string | un
 export function filePath(value: unknown, what = 'path'): string {
   const path = text(value, what, MAX_PATH);
   if (path === '' || path.includes('\0')) fail(`${what} must be a non-empty path`);
+  return path;
+}
+
+/**
+ * An absolute path in a form some OS uses: POSIX `/…`, a drive `C:\…` or `C:/…`, or UNC `\\server\…`. A regex,
+ * because the sandboxed preload can't load `node:path`.
+ */
+export function absolutePath(value: unknown, what = 'path'): string {
+  const path = filePath(value, what);
+  if (!/^(\/|[A-Za-z]:[\\/]|\\\\[^\\])/.test(path)) fail(`${what} must be an absolute path`);
   return path;
 }
 
@@ -88,28 +111,45 @@ function defined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
 
+function optionalBoolean(value: unknown, what: string): boolean | undefined {
+  if (value !== undefined && typeof value !== 'boolean') fail(`${what} must be a boolean`);
+  return value;
+}
+
+/** `true`, `false`, or one of the purposes this dialog offers (ROB-121); anything else is refused. */
+function grantOption<T extends string>(value: unknown, purposes: readonly T[]): boolean | T | undefined {
+  if (value === undefined || typeof value === 'boolean') return value;
+  if (typeof value === 'string' && (purposes as readonly string[]).includes(value)) return value as T;
+  return fail(`grant must be a boolean or one of ${purposes.join(', ')}`);
+}
+
 export function openFileOptions(value: unknown): OpenFileOptions {
-  const o = options(value, ['title', 'filters', 'multiple'], 'openFile options');
-  if (o['multiple'] !== undefined && typeof o['multiple'] !== 'boolean') fail('multiple must be a boolean');
+  const o = options(value, ['title', 'defaultPath', 'filters', 'multiple', 'grant'], 'openFile options');
   return defined({
     title: optionalText(o['title'], 'title'),
+    defaultPath: o['defaultPath'] === undefined ? undefined : absolutePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
-    multiple: o['multiple'],
+    multiple: optionalBoolean(o['multiple'], 'multiple'),
+    grant: grantOption(o['grant'], ['import', 'database', 'key'] as const),
   });
 }
 
 export function saveFileOptions(value: unknown): SaveFileOptions {
-  const o = options(value, ['title', 'defaultPath', 'filters'], 'saveFile options');
+  const o = options(value, ['title', 'defaultPath', 'filters', 'grant'], 'saveFile options');
   return defined({
     title: optionalText(o['title'], 'title'),
     defaultPath: o['defaultPath'] === undefined ? undefined : filePath(o['defaultPath'], 'defaultPath'),
     filters: filters(o['filters']),
+    grant: grantOption(o['grant'], ['database'] as const),
   });
 }
 
 export function openDirectoryOptions(value: unknown): OpenDirectoryOptions {
-  const o = options(value, ['title'], 'openDirectory options');
-  return defined({ title: optionalText(o['title'], 'title') });
+  const o = options(value, ['title', 'grant'], 'openDirectory options');
+  return defined({
+    title: optionalText(o['title'], 'title'),
+    grant: grantOption(o['grant'], ['project'] as const),
+  });
 }
 
 export function newWindowOptions(value: unknown): { connectionId?: string } {

@@ -20,12 +20,32 @@ export interface SqlFileVersion {
 export const SQL_FILE_MAX_BYTES = 5 * 1024 * 1024;
 /** Paths per sqlFiles.stat call. */
 export const SQL_FILE_STAT_MAX = 100;
+/** Paths sqlFiles.forget keeps: the file tabs of one window. */
+export const SQL_FILE_FORGET_KEEP_MAX = 1000;
 
 /**
  * `data.reason` of INVALID_INPUT: not a regular file, over SQL_FILE_MAX_BYTES, binary content, an encoding other than
- * UTF-8 or UTF-16, or a path inside {brand}'s data, temp or logs folder (after resolving symlinks).
+ * UTF-8 or UTF-16, a path inside {brand}'s data, temp or logs folder (after resolving symlinks), or a file the user
+ * didn't choose (`notChosen`: never picked in the open or save dialog or opened by the OS, not opened for 90 days, or
+ * forgotten by sqlFiles.forget). The transfer and import/export methods that take a path (transfer.*, results.saveCell,
+ * connections.exportFile, .importFile, .external.read, themes.import, egress.export, timeline.export) refuse one with
+ * `notChosen` too: not picked in a dialog with `grant` of the kind the method needs (open to read, save to write,
+ * directory for an export of several tables), or picked over an hour ago. connections.importFile and .external.read
+ * need `grant: 'import'`, and transfer.restore to a SQLite connection needs `'database'` (ROB-121).
+ *
+ * ROB-121: saved paths are refused with `notChosen` where the core uses them, when no dialog granted them for that use:
+ * a connection's SQLite file (`database`), TLS files and SSH keys (`key`) when connections.open or .test connect and
+ * when transfer.backup or .restore use the file; a server's SSH keys (`key`) when it connects; a folder (`project`) in
+ * projects.detect, .create, .update (rootPath), code.detect ({ path }), code.run and code.apply (a local folder target).
  */
-export const SQL_FILE_INVALID_REASONS = ['notAFile', 'tooLarge', 'binary', 'encoding', 'appData'] as const;
+export const SQL_FILE_INVALID_REASONS = [
+  'notAFile',
+  'tooLarge',
+  'binary',
+  'encoding',
+  'appData',
+  'notChosen',
+] as const;
 export type SqlFileInvalidReason = (typeof SQL_FILE_INVALID_REASONS)[number];
 
 /** `data` of INVALID_INPUT from sqlFiles.read and sqlFiles.write. */

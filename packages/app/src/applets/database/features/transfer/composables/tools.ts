@@ -47,9 +47,12 @@ export function toolReady(tools: readonly ToolStatus[], needed: readonly string[
 export function toolProblem(
   tools: readonly ToolStatus[],
   needed: readonly string[],
-): { kind: 'missing' } | { kind: 'unsuitable'; name: string; note: string } {
+): { kind: 'missing'; note: string } | { kind: 'unsuitable'; name: string; note: string } {
   const found = tools.find((t) => needed.includes(t.name) && t.path !== null && t.compatible === false);
-  return found ? { kind: 'unsuitable', name: found.name, note: found.note ?? '' } : { kind: 'missing' };
+  if (found) return { kind: 'unsuitable', name: found.name, note: found.note ?? '' };
+  // A configured tool the user declined to run shows as not found, with the core's reason as its note (ROB-121).
+  const noted = tools.find((t) => needed.includes(t.name) && t.path === null && t.note);
+  return { kind: 'missing', note: noted?.note ?? '' };
 }
 
 export interface Tools {

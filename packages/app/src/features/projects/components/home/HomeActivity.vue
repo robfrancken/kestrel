@@ -15,6 +15,7 @@ import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { formatDateTime } from '#app/shared/dates';
 import { ICONS } from '#app/shared/icons';
 import { homeAge, useNow } from '#app/shell/components/home/age';
 import { useActivityStore } from '#app/features/projects/stores/activity';
@@ -64,7 +65,7 @@ const rows = computed(() =>
         now: t('shell.home.age.now'),
         yesterday: t('shell.home.age.yesterday'),
       }),
-      full: new Date(event.at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+      full: formatDateTime(event.at),
     };
   }),
 );

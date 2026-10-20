@@ -4,13 +4,15 @@ import path from 'node:path';
 
 import { suiteError, type BackupOptions } from '@suite/contracts';
 
+import { savedGrantsOf } from '#core/files';
+import { engineUsesFile, requireDatabaseFile } from '#core/runtime/connection-files';
 import type { CoreServices, OriginPort } from '#core/services';
 import { throwIfCancelled } from '../common';
 import { ioError, removeQuietly, requireFolder } from '../io';
 import { runToolInJob, toolTempDir } from '../tools/job';
 import { pgEnvironment, withMysqlOptionFile } from '../tools/secrets';
 import { chooseTool, configOf, toolsOf } from '../tools/status';
-import { mysqlDumpArgs } from './mysql';
+import { dumpToolFlags, mysqlDumpArgs } from './mysql';
 import { pgDumpArgs } from './postgres';
 import { backupSqlite } from './sqlite';
 
@@ -27,19 +29,23 @@ export interface BackupParams {
 const tempNear = (file: string): string =>
   path.join(path.dirname(file), `.${path.basename(file)}.${randomBytes(6).toString('hex')}.part`);
 
+/** `signal`: the request's, which closes a "Run a program?" box for the dump tool when the window goes away. */
 export async function startBackup(
   services: CoreServices,
   params: BackupParams,
   origin: OriginPort,
+  signal?: AbortSignal,
 ): Promise<{ jobId: string }> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
+  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  const source = engineUsesFile(services.drivers, config.engine)
+    ? await requireDatabaseFile(config, savedGrantsOf(services))
+    : null;
   await requireFolder(path.dirname(filePath));
   const title = `Back up ${config.name} to ${path.basename(filePath)}`;
 
-  if (config.engine === 'sqlite') {
-    const source = config.file;
-    if (!source) throw suiteError('INVALID_INPUT', `${config.name} has no database file`);
+  if (source !== null) {
     const info = services.jobs.start('backup', { connectionId, title, origin }, async (job) => {
       const { pages, pageSize } = await backupSqlite(source, filePath, job.signal, (done, total, size) =>
         job.progress({ processed: done * size, total: total * size, unit: 'bytes' }),
@@ -52,7 +58,10 @@ export async function startBackup(
   const { dump } = toolsOf(config.engine);
   if (dump.length === 0) throw suiteError('UNSUPPORTED', `Backup is not available for ${config.engine}`);
   const endpoint = await services.connections.toolEndpoint(connectionId, params.database, origin);
-  const tool = await chooseTool(services, connectionId, dump);
+  const tool = await chooseTool(services, connectionId, dump, 'dumpTool', {
+    windowId: origin.windowId,
+    signal,
+  });
   const database = params.database ?? endpoint.database;
   if (database === null && config.engine !== 'postgres')
     throw suiteError('INVALID_INPUT', 'Choose the database to back up');
@@ -82,9 +91,14 @@ export async function startBackup(
             {
               name: tool.name,
               command: tool.path,
-              args: mysqlDumpArgs(optionFile, endpoint, database!, options, temp, {
-                gtidPurgedOff: tool.name === 'mysqldump' && config.engine === 'mysql',
-              }),
+              args: mysqlDumpArgs(
+                optionFile,
+                endpoint,
+                database!,
+                options,
+                temp,
+                dumpToolFlags(config.engine, tool),
+              ),
               env: {},
               secrets: [endpoint.password],
             },

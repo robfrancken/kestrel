@@ -233,8 +233,8 @@ test.describe('on MySQL', () => {
 test(
   'create a table with the same editor, then rename, truncate and drop it',
   { tag: ['@STRUCT-3', '@SAFE-5'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, structure, explorer } = pagesFor(page);
     await shell.runCommand('Create table', 'structure.createTable');
     await structure.createTableNamed('suite_wishlist');
@@ -279,8 +279,8 @@ test(
 test(
   "SQLite: a change ALTER TABLE can't express rebuilds the table, with a warning in the preview",
   { tag: ['@STRUCT-5'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  async ({ page, core, pick }) => {
+    const connection = await sqliteConnection(core, pick, { name: 'shop' });
     await loadFixture(core, connection.id, 'sqlite');
     await reloadApp(page);
     await openSaved(page, 'shop');
@@ -312,8 +312,8 @@ test(
   {
     tag: ['@STRUCT-3', '@NAV-1'],
   },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { structure, explorer } = pagesFor(page);
     await explorer.filter('suite_orders');
     await explorer.menu('suite_orders', 'structure.rename');

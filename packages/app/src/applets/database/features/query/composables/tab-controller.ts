@@ -13,6 +13,9 @@ import type { useConnectionsStore } from '#app/shell/stores/connections';
 import type { useSettingsStore } from '#app/shell/stores/settings';
 import type { FeatureContext } from '#app/shell/types';
 import { disposePendingPrompt, settlePendingEdits } from '../editing/pending';
+import { createFileBacking, type FileBacking, type QueryFile } from '../files/backing';
+import { confirmFileClose, type SaveChangesPrompt } from '../files/close';
+import { fileName } from '../files/paths';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
 import { markersFromMessages, updateMarkers } from './error-markers';
@@ -32,9 +35,23 @@ export interface QueryTabPayload {
   savedQueryId: string | null;
   /** The text of a closed tab, so "Reopen closed tab" brings it back after its draft is deleted. */
   closedText?: string;
+  /** The SQL file this tab edits (database 1.x §6.2); a tab has at most one backing, this or `savedQueryId`. */
+  file?: QueryFile;
 }
 
 export const DEFAULT_PAYLOAD: QueryTabPayload = { split: 50, orientation: 'vertical', savedQueryId: null };
+
+/**
+ * What a hand-off said when it opened the tab (database.openSqlWithPlan, database.openSqlAtError): its banner, shown
+ * until closed. Never saved: a restored tab is an ordinary one.
+ */
+export interface HandoffNote {
+  mode: 'plan' | 'atError';
+  /** How many values the sender couldn't fill in: their placeholders stay in the SQL. */
+  unfilled: number;
+  /** An error marker shows where the statement failed. */
+  marked: boolean;
+}
 
 export interface QueryTabDeps {
   ctx: FeatureContext;
@@ -42,6 +59,8 @@ export interface QueryTabDeps {
   connections: ReturnType<typeof useConnectionsStore>;
   schema: SchemaCache;
   closePrompt: ClosePrompt;
+  /** File tabs (database 1.x §6): the close question, and recent files and the last folder after an open or save. */
+  files: { prompt: SaveChangesPrompt; remember(path: string): void };
 }
 
 export interface QueryTab {
@@ -65,9 +84,16 @@ export interface QueryTab {
   readonly views: RunFlow['views'];
   /** Markers for errors with a position (WP 2.3 item 5). */
   readonly errorMarkers: ShallowRef<ErrorMarker[]>;
+  /** The banner of the hand-off that opened the tab, until it closes. */
+  readonly handoff: ShallowRef<HandoffNote | null>;
   /** Autocomplete for the session's database and schema (WP 2.3 item 10). */
   readonly schemaProvider: SchemaProvider;
-  /** Asks before closing mid-transaction; false keeps the tab open (WP 2.3 item 6). */
+  /** The SQL file behind the tab, if any (database 1.x §6). */
+  readonly file: FileBacking;
+  /**
+   * Asks before closing a modified file, then before closing with pending result edits or mid-transaction; false
+   * keeps the tab open (WP 2.3 item 6, database 1.x §6.1).
+   */
   canClose(title: string): Promise<boolean>;
   /** Shows a statement's error (or the statement) in the editor. */
   jumpToMessage(message: StatementMessage): void;
@@ -79,6 +105,8 @@ export interface QueryTab {
   dialect(): SqlDialect;
   payload(): QueryTabPayload;
   setText(text: string): void;
+  /** Markers that come from outside the tab's runs (a hand-off's failing statement); they clear on edit, as its own do. */
+  setOutsideMarkers(markers: ErrorMarker[]): void;
   setCursor(event: CursorChangeEvent): void;
   /** Called by the tab component when its editor mounts (or with null when it unmounts). */
   attachEditor(api: SqlEditorApi | null): void;
@@ -110,6 +138,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
   const session = createTabSession(core, connectionId, id);
   const tracker = createRunTracker(core);
   const errorMarkers = shallowRef<ErrorMarker[]>([]);
+  const handoff = shallowRef<HandoffNote | null>(null);
   /** How to end an open transaction when the tab closes, as the user chose. */
   let closeTransaction: Exclude<CloseChoice, 'cancel'> | null = null;
   let markerRun: string | null = null;
@@ -167,10 +196,28 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     snapshot,
   });
 
+  function setText(value: string): void {
+    if (value === text.value) return;
+    errorMarkers.value = updateMarkers(errorMarkers.value, text.value, value);
+    text.value = value;
+    saver.schedule();
+  }
+
+  const file = createFileBacking({
+    ctx,
+    text,
+    setText,
+    file: () => payload().file,
+    setFile: (value) => patchPayload({ file: value }),
+    remember: (path) => deps.files.remember(path),
+  });
+
   async function load(): Promise<void> {
     if (initialText !== undefined) {
       saver.schedule();
       void saver.flush();
+      // The tab isn't in the workspace yet: its own payload says whether it opened a file.
+      if ((tab.payload as Partial<QueryTabPayload> | undefined)?.file) file.opened(initialText);
     } else {
       const draft = await core.drafts.get({ tabId: id }).catch(() => null);
       const closedText = payload().closedText;
@@ -182,6 +229,14 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
         saver.schedule();
       }
       if (closedText !== undefined) patchPayload({});
+      // A file tab after a restart or Reopen closed tab: its text against the disk (§6.3's restore table). A file
+      // that can't be read now keeps the payload's "modified" until the next check.
+      if (payload().file) {
+        const before = text.value;
+        await file.restore(draft?.content ?? closedText ?? null).catch(() => undefined);
+        // Reloaded from disk: the draft's cursor belongs to other text.
+        if (text.value !== before) restore = null;
+      }
     }
     loaded.value = true;
   }
@@ -227,8 +282,13 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     flow,
     views: flow.views,
     errorMarkers,
+    handoff,
     schemaProvider,
+    file,
     async canClose(title) {
+      const backing = file.current();
+      if (!(await confirmFileClose(deps.files.prompt, file, backing ? fileName(backing.path) : title)))
+        return false;
       if (!(await settlePendingEdits(ctx, id, showResult))) return false;
       const transaction = session.state.value?.transaction;
       const open = transaction === 'active' || transaction === 'failed';
@@ -251,11 +311,9 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     deps,
     dialect: () => dialectOf(connections.byId(connectionId)?.engine),
     payload,
-    setText(value) {
-      if (value === text.value) return;
-      errorMarkers.value = updateMarkers(errorMarkers.value, text.value, value);
-      text.value = value;
-      saver.schedule();
+    setText,
+    setOutsideMarkers(markers) {
+      errorMarkers.value = markers;
     },
     setCursor(event) {
       restore = null;
@@ -277,6 +335,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
       tracker.dispose();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);
       saver.dispose();
+      file.dispose();
       disposePendingPrompt(id);
       if (!closing) {
         await saver.flush();

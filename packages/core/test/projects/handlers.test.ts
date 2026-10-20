@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { createMemoryStore, silentLogger, startCore, type AppStore, type CoreHandle } from '#core/index';
 import { runtimeInternals } from '#core/runtime/internals';
-import { connectionConfig } from '../runtime/fakes';
+import { connectionConfig, grantProjectFolder } from '../runtime/fakes';
 
 // projects.* wiring through startCore and a real RPC client: handlers, start-up sweep, connection clean-up and the
 // workspace hooks.
@@ -16,7 +16,9 @@ import { connectionConfig } from '../runtime/fakes';
 const paths = { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' };
 const handles: CoreHandle[] = [];
 const dirs: string[] = [];
+const stores: AppStore[] = [];
 afterEach(() => {
+  stores.length = 0;
   for (const handle of handles.splice(0)) handle.close();
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -24,6 +26,7 @@ afterEach(() => {
 function start(store: AppStore = createMemoryStore()): { core: CoreHandle; client: CoreClient } {
   const core = startCore({ parentPort: null, paths, store, logger: silentLogger, validateResults: true });
   handles.push(core);
+  stores.push(store);
   const [client, server] = createMemoryPair();
   core.connect(server);
   return { core, client: createCoreClient(client, { windowId: 'w1', validateResults: true }) };
@@ -32,6 +35,8 @@ function start(store: AppStore = createMemoryStore()): { core: CoreHandle; clien
 function folder(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'suite-project-handlers-'));
   dirs.push(dir);
+  // The user chose it in the Locate… dialog (ROB-121).
+  for (const store of stores) grantProjectFolder(store, dir);
   return dir;
 }
 

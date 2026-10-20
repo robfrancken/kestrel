@@ -32,11 +32,13 @@ import * as check from '../shared/validate';
 import { appIcon } from './app-icon';
 import { commandLineTool } from './cli';
 import { cliDirs } from './cli-install';
-import { createCommandConfirmer } from './confirm-command';
+import { createCommandConfirmer, type ConfirmerDeps } from './confirm-command';
+import { createProgramConfirmer } from './confirm-program';
 import { forkCoreProcess } from './core-process';
 import { createCoreSupervisor } from './core-supervisor';
 import { resolveDataDir } from './data-dir';
 import { registerDialogIpc } from './dialogs';
+import { createFileGrants, osOpenGrants } from './file-grants';
 import { readUpdateHosts, startMainEgress, UPDATER_PARTITION, UPDATER_SESSION_OPTIONS } from './egress';
 import { showFatalScreen, type FatalScreen } from './fatal';
 import { onMessage, registerWindowIpc } from './ipc';
@@ -85,16 +87,32 @@ const icon = appIcon({
 /** Every window's icon, where the platform takes it from the window. */
 const windowIcon = icon.window ? { icon: icon.path } : {};
 
+/** The SQL files the user chose, granted to each core as it starts (ROB-89). */
+const fileGrants = createFileGrants();
 /** Open requests that arrive before the windows exist (macOS `open-file` at launch). */
 let routeOpenRequest: ((request: OpenRequest) => void) | null = null;
 const earlyOpenRequests: OpenRequest[] = [];
+/** Requests go out in the order they came; a .sql or database file waits for its grant, so the window can read it. */
+let opening = Promise.resolve();
 const openRequest = (request: OpenRequest): void => {
   log.info('Open request', {
     kind: request.kind,
     target: request.kind === 'url' ? request.url : request.path,
   });
-  if (routeOpenRequest) routeOpenRequest(request);
-  else earlyOpenRequests.push(request);
+  opening = opening
+    .then(async () => {
+      if (request.kind === 'file')
+        for (const { access, paths } of osOpenGrants([request.path])) await fileGrants.grant(access, paths);
+      if (routeOpenRequest) routeOpenRequest(request);
+      else earlyOpenRequests.push(request);
+    })
+    // One request that fails to route must not hold up the ones after it.
+    .catch((error: unknown) =>
+      log.warn('Open request failed', {
+        kind: request.kind,
+        error: error instanceof Error ? error.name : typeof error,
+      }),
+    );
 };
 
 function main(): void {
@@ -130,9 +148,10 @@ function main(): void {
     });
   // OS notifications for finished jobs (suite principles §7); started once the core and the windows are up.
   let notifier: Notifier | null = null;
-  // Database 1.x amendment 2: the native dialog that approves a new or changed pre-connect command, on the asking
-  // window, else the focused or last focused or first open one. Nothing about the command is logged.
-  const confirmCommand = createCommandConfirmer({
+  // Database 1.x amendment 2 and ROB-121: the native boxes that approve a new or changed pre-connect command, or a
+  // configured program, on the asking window, else the focused or last focused or first open one. Nothing about the
+  // command or the program is logged.
+  const confirmerDeps: ConfirmerDeps = {
     windowById: (windowId) => windows.byId(windowId),
     focusedWindow() {
       const focused = BrowserWindow.getFocusedWindow();
@@ -149,7 +168,9 @@ function main(): void {
       show: (parent, options) =>
         parent ? dialog.showMessageBox(parent, options) : dialog.showMessageBox(options),
     },
-  });
+  };
+  const confirmCommand = createCommandConfirmer(confirmerDeps);
+  const confirmProgram = createProgramConfirmer(confirmerDeps);
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
@@ -159,7 +180,14 @@ function main(): void {
       log.info('Core started', { pid: currentCore.pid });
       // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
       stopMainRpc?.();
-      stopMainRpc = serveMainRpc(utilityProcessTransport(currentCore), secrets, egress, confirmCommand);
+      stopMainRpc = serveMainRpc(
+        utilityProcessTransport(currentCore),
+        secrets,
+        egress,
+        confirmCommand,
+        confirmProgram,
+      );
+      fileGrants.attach(currentCore);
     },
     onCrash: (exitCode) => log.error('Core crashed', { exitCode }),
     onRestart() {
@@ -292,7 +320,7 @@ function main(): void {
     isTestBuild: testBuild,
     crashCore: () => supervisor.crash(),
   });
-  registerDialogIpc(fromWindows);
+  registerDialogIpc({ ...fromWindows, grant: (access, paths) => fileGrants.grant(access, paths) });
   onMessage(fromWindows, IPC.setMenuModel, ({ id, window }, model) =>
     menus.setModel(id, window, check.menuModel(model)),
   );

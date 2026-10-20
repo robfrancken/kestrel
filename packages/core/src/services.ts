@@ -51,6 +51,8 @@ export interface CorePaths {
   dataDir: string;
   tempDir: string;
   logsDir: string;
+  /** The app's install and resources folders, from main: SQL files can't lead into them. None in tests and the browser. */
+  appDirs?: readonly string[];
 }
 
 export interface SecretBroker {
@@ -100,6 +102,14 @@ export interface ConnectionManager {
     key: InternalSessionKey,
     transaction?: 'commit' | 'rollback',
   ): Promise<void>;
+  /**
+   * The connection's dialect: meta's, read after its startup SQL and again after it reconnects. It is for what reads
+   * the same on every session (quoting, statement splitting, the type catalog), for checking SQL that a job writes
+   * again for its own session, and for the code applet's inlined queries, which check their literals under both
+   * readings. SQL that runs on a session takes that session's dialect (ManagedSession.dialect). SQL text written to
+   * run in another session or client (copied or exported INSERTs) takes the engine's dialect for no session
+   * (portableDialect in transfer/common.ts), whose literals read the same under every session setting (ROB-100).
+   */
   dialect(connectionId: string): Dialect;
   /** Cached introspection. */
   structure(ref: ObjectRef): Promise<TableStructure>;
@@ -125,6 +135,12 @@ export interface ManagedSession {
   readonly database: string | null;
   /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
   execute(sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult>;
+  /**
+   * The dialect for SQL this session runs: built from its driver session's server facts as last read, after its
+   * startup SQL, so literals are written as this session reads them (MySQL's NO_BACKSLASH_ESCAPES). Sessions of one
+   * connection can differ: one opened after the startup SQL or the server's settings changed reads them its own way.
+   */
+  dialect(): Dialect;
   state(): SessionState;
 }
 
@@ -136,14 +152,33 @@ export interface ResultWriter {
   fail(error: SuiteError): void;
 }
 
+/**
+ * Where a result's rows came from: the connection, and the engine its session ran, which copied and exported SQL is
+ * written for. Recorded when the result is created, so re-saving the connection with another engine, or deleting
+ * it, doesn't change how the rows are written (ROB-112).
+ */
+export interface ResultSource {
+  connectionId: string;
+  engine: EngineId;
+  /**
+   * The saved connection's `updatedAt` as the open connection read it. A lookup for these rows (an INSERT's generated
+   * columns) runs only while the connection is open with this version, never on one re-saved to another host since.
+   */
+  savedAt: string;
+}
+
 export interface ResultStore {
   create(meta: {
     columns: ColumnMeta[];
     runId: string | null;
     statementIndex: number | null;
     origin: OriginPort;
+    /** Where the rows come from; a result without it can't be copied or exported as SQL (ROB-107). */
+    source?: ResultSource;
   }): ResultWriter;
   info(resultId: string): ResultInfo;
+  /** Where the result's rows came from, as recorded when it was created; null when unknown. */
+  sourceOf(resultId: string): ResultSource | null;
   rows(resultId: string, offset: number, limit: number): CellValue[][];
   cell(resultId: string, row: number, column: number): CellValue;
   view(resultId: string, sort: SortSpec[], filterText: string | null): Promise<ResultInfo>;
@@ -160,7 +195,7 @@ export interface ResultStore {
 
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
-  /** Throws READ_ONLY_VIOLATION or CONFIRMATION_INVALID. */
+  /** Throws READ_ONLY_VIOLATION, CONFIRMATION_INVALID, or UNSUPPORTED for SQL that opens files by name. */
   check(input: {
     connectionId: string;
     sessionKey: InternalSessionKey;
@@ -168,7 +203,10 @@ export interface SafetyGate {
     origin: SafetyOrigin;
     confirmationToken?: string;
   }): Promise<{ allowed: true } | ConfirmationRequired>;
-  /** For previews: the confirmation (with token) when the level requires one, otherwise null. Throws READ_ONLY_VIOLATION. */
+  /**
+   * For previews: the confirmation (with token) when the level requires one, otherwise null. Throws
+   * READ_ONLY_VIOLATION, or UNSUPPORTED for SQL that opens files by name.
+   */
   confirmationFor(input: {
     connectionId: string;
     sessionKey: InternalSessionKey;

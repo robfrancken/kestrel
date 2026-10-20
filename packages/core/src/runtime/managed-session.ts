@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   suiteError,
@@ -11,12 +12,14 @@ import {
   type SessionState,
 } from '@suite/contracts';
 import type {
+  Dialect,
   DriverSession,
   ExecuteOptions,
   ExecuteResult,
   IntrospectionStatement,
   IntrospectOptions,
   Introspector,
+  ServerInfo,
 } from '@suite/driver-api';
 
 import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
@@ -36,6 +39,8 @@ export interface ManagedSessionDeps {
    * session opener, so it runs the startup SQL again (database 1.x §7.3).
    */
   connect(): Promise<DriverSession>;
+  /** The engine's dialect for a driver session's server facts (DriverDescriptor.createDialect). */
+  createDialect(server: ServerInfo): Dialect;
   events: EventBus;
   now?: () => number;
   /** Whether the session should be read-only now (the connection's effective level); checked before each statement. */
@@ -113,6 +118,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
   let readOnly = deps.initialReadOnly ?? deps.readOnly?.() ?? false;
   /** The mode the current driver was connected with (a SQLite file opened read-only can't be switched back). */
   let openedReadOnly = readOnly;
+  /** The dialect of the server facts it was built from; see `dialect()`. */
+  let built: { server: ServerInfo; dialect: Dialect } | null = null;
 
   const record = (entry: Omit<ConsoleEntry, 'id' | 'connectionId' | 'sessionKey'>): void =>
     events.broadcast('console.entry', { id: randomUUID(), connectionId, sessionKey: key, ...entry });
@@ -248,20 +255,39 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     }
   };
 
-  /** Runs one statement through the driver, counting rows for its console entry. */
-  const run = (sql: string, opts: ExecuteOptions & { origin: SafetyOrigin }): Promise<ExecuteResult> => {
+  /**
+   * Runs one statement through the driver, counting rows for its console entry. `writtenFor` is the server facts the
+   * statement was queued with: the app writes its SQL from dialect() just before, so when a reconnect or an earlier
+   * statement has changed them (MySQL's sql_mode), the app's SQL isn't run on facts it wasn't written for (ROB-100).
+   * They are compared by value: a reconnect brings a new, usually equal, copy.
+   */
+  const run = (
+    sql: string,
+    opts: ExecuteOptions & { origin: SafetyOrigin },
+    writtenFor: ServerInfo,
+  ): Promise<ExecuteResult> => {
     let rowCount = 0;
     return timed(
       sql,
       opts.origin,
-      () =>
-        driver.execute(sql, {
+      () => {
+        if (opts.origin === 'app' && !isDeepStrictEqual(driver.server, writtenFor))
+          throw suiteError(
+            'QUERY_ERROR',
+            "The session's settings changed before the statement ran, so it wasn't run",
+            {
+              hint: 'Try again.',
+              retryable: true,
+            },
+          );
+        return driver.execute(sql, {
           ...opts,
           onRows: (rows) => {
             rowCount += rows.length;
             return opts.onRows(rows);
           },
-        } satisfies ExecuteOptions),
+        } satisfies ExecuteOptions);
+      },
       (result: ExecuteResult) => ({
         rowCount: result.returnedRows ? rowCount : null,
         rowsAffected: result.rowsAffected,
@@ -283,7 +309,21 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     execute(sql, opts) {
-      return enqueue(() => run(sql, opts));
+      // The facts as the statement is queued, not as its caller took dialect(): app callers await the safety gate in
+      // between (table/page.ts, table/count.ts, transfer/export/sources.ts). That gap is safe. App SQL runs on a job
+      // session, which nothing else uses, or on `browse`, which runs only app reads, and no read changes sql_mode.
+      // What's left is a reconnect by a statement queued earlier on `browse` just as the server's global sql_mode
+      // changed; the statement is then still the one read the gate passed, as the driver sends one statement per
+      // call, so a literal read differently can change the rows it returns, never what it does (ROB-107).
+      const writtenFor = driver.server;
+      return enqueue(() => run(sql, opts, writtenFor));
+    },
+
+    dialect() {
+      // A driver reads its facts again when a statement may have changed them, and a reconnect brings new ones.
+      const server = driver.server;
+      if (built?.server !== server) built = { server, dialect: deps.createDialect(server) };
+      return built.dialect;
     },
 
     introspect(label, run) {
@@ -383,13 +423,18 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
         // Checked when its turn comes: the transaction state is only known once earlier statements finished.
         await enqueue(async () => {
           if (!driver.isAlive() || !inTransaction(driver.transactionState())) return;
-          await run(transaction === 'commit' ? 'COMMIT' : 'ROLLBACK', {
-            origin: 'app',
-            signal: new AbortController().signal,
-            batchSize: 1,
-            onColumns: () => undefined,
-            onRows: () => Promise.resolve(),
-          });
+          // COMMIT and ROLLBACK read the same on any server facts: written for the ones the session has now.
+          await run(
+            transaction === 'commit' ? 'COMMIT' : 'ROLLBACK',
+            {
+              origin: 'app',
+              signal: new AbortController().signal,
+              batchSize: 1,
+              onColumns: () => undefined,
+              onRows: () => Promise.resolve(),
+            },
+            driver.server,
+          );
         }).catch(() => undefined);
       }
       // A running statement is not waited for: closing the driver ends it (the server rolls back what it had).

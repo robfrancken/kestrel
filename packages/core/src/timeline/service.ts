@@ -10,7 +10,7 @@ import {
 } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
-import { writeAtomically } from '../projects/file';
+import { writeAtomically } from '../util/atomic-write';
 import type { EventBus, Logger } from '../services';
 import type { AppStore } from '../store/types';
 import { invalidInput } from '../util/invalid-input';
@@ -124,7 +124,7 @@ export function createTimelineService(deps: TimelineDeps): TimelineService {
       if (!path.isAbsolute(filePath)) throw suiteError('INVALID_INPUT', 'Export to an absolute path');
       const found = store.timeline.all(projectId, filter);
       const text = format === 'json' ? timelineJson(found) : timelineMarkdown(found);
-      await writeAtomically(filePath, text, 'The timeline export');
+      await writeAtomically(filePath, text, { what: 'The timeline export', followLinks: true });
       return { count: found.length };
     },
 

@@ -13,6 +13,8 @@ export interface SyntheticSourceOptions {
   seed?: number;
   /** Rows kept in the cache; the oldest are evicted first. */
   cacheRows?: number;
+  /** Only the first this many columns: a table narrower than the window. */
+  columns?: number;
 }
 
 export interface SyntheticSource extends RowSource {
@@ -172,7 +174,7 @@ export function createSyntheticSource(options: SyntheticSourceOptions = {}): Syn
   const { rows = 1_000_000, latencyMs = 30, seed = 1, cacheRows = 20_000 } = options;
   // Row data stays out of Vue's reactivity (03 §12): a plain Map, with `version` as the only signal.
   const cache = new Map<number, readonly CellValue[]>();
-  const columns = shallowRef(SYNTHETIC_COLUMNS);
+  const columns = shallowRef(SYNTHETIC_COLUMNS.slice(0, options.columns));
   const rowCount = ref(rows);
   const complete = ref(true);
   const version = ref(0);

@@ -2,8 +2,9 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 import { Shell } from './shell';
 
-// Import, export, backup and restore (WP 2.5): their dialogs, and the jobs they start. File paths are typed into the
-// dialogs' path fields; the browse buttons open native dialogs.
+// Import, export, backup and restore (WP 2.5): their dialogs, and the jobs they start. In the desktop app a path comes
+// only from Browse, which grants it to the core (ROB-99): the test answers the native dialog first (stubFileDialogs),
+// and these methods click Browse and check the field shows the path.
 
 export class Transfer {
   constructor(readonly page: Page) {}
@@ -12,15 +13,21 @@ export class Transfer {
     return this.page.getByTestId(testId);
   }
 
+  /** Clicks the path field's Browse and waits for the path the stubbed dialog answers. */
+  private async browse(field: string, filePath: string): Promise<void> {
+    await this.id(`${field}.browse`).click();
+    await expect(this.id(field)).toHaveValue(filePath);
+  }
+
   // Export (XFER-1).
 
   readonly exportDialog = (): Locator => this.id('transfer.export.dialog');
 
-  /** Fills the open export dialog and starts it. */
+  /** Fills the open export dialog and starts it; the save (or, for several tables, directory) dialog answers `filePath`. */
   async exportTo(format: 'csv' | 'tsv' | 'json' | 'ndjson' | 'sql', filePath: string): Promise<void> {
     await expect(this.exportDialog()).toBeVisible();
     await this.id('transfer.export.format').selectOption(format);
-    await this.id('transfer.export.path').fill(filePath);
+    await this.browse('transfer.export.path', filePath);
     await this.id('transfer.export.start').click();
     await expect(this.exportDialog()).toBeHidden();
   }
@@ -33,10 +40,10 @@ export class Transfer {
 
   readonly importDialog = (): Locator => this.id('transfer.import.dialog');
 
-  /** Picks the file and moves to the preview. */
+  /** Picks the file (the open dialog answers `filePath`) and moves to the preview. */
   async importFile(filePath: string): Promise<void> {
     await expect(this.importDialog()).toBeVisible();
-    await this.id('transfer.import.file').fill(filePath);
+    await this.browse('transfer.import.file', filePath);
     await this.next();
     await expect(this.id('transfer.import.preview')).toBeVisible();
   }
@@ -85,7 +92,7 @@ export class Transfer {
 
   async runSqlFile(filePath: string, stopOnError: boolean): Promise<void> {
     await expect(this.sqlFileDialog()).toBeVisible();
-    await this.id('transfer.sqlFile.path').fill(filePath);
+    await this.browse('transfer.sqlFile.path', filePath);
     const toggle = this.id('transfer.sqlFile.stopOnError');
     if (((await toggle.getAttribute('aria-checked')) === 'true') !== stopOnError) await toggle.click();
     await this.id('transfer.sqlFile.start').click();
@@ -104,7 +111,7 @@ export class Transfer {
   async backupTo(filePath: string, format?: string): Promise<void> {
     await expect(this.backupDialog()).toBeVisible();
     if (format) await this.id('transfer.backup.format').selectOption(format);
-    await this.id('transfer.backup.path').fill(filePath);
+    await this.browse('transfer.backup.path', filePath);
     await this.id('transfer.backup.start').click();
     await expect(this.backupDialog()).toBeHidden();
   }
@@ -112,7 +119,7 @@ export class Transfer {
   /** Restores from a file; for SQLite, `sqlite` chooses between opening the backup and replacing the database. */
   async restoreFrom(filePath: string, sqlite?: 'open' | 'replace'): Promise<void> {
     await expect(this.restoreDialog()).toBeVisible();
-    await this.id('transfer.restore.path').fill(filePath);
+    await this.browse('transfer.restore.path', filePath);
     if (sqlite) await this.id(`transfer.restore.sqlite.${sqlite}`).click();
     await this.id('transfer.restore.start').click();
   }

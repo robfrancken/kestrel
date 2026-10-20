@@ -2,11 +2,12 @@ import { checkServerIdentity, type TLSSocket } from 'node:tls';
 
 import { suiteError } from '@suite/contracts';
 import type { ConnectParams, ServerInfo } from '@suite/driver-api';
+import { breaksEscaping } from '@suite/sql-tools';
 import mysql, { type AuthPlugin, type Connection, type ConnectionOptions, type SslOptions } from 'mysql2';
 
 import { ed25519AuthPlugin } from './auth/ed25519';
 import { mapConnectionError, PublicKeyRetrievalRefused } from './errors';
-import { flavorOf, serverInfoFor, type Flavor } from './flavor';
+import type { Flavor } from './flavor';
 import { MysqlSession } from './session';
 import { rawTypeCast } from './type-cast';
 
@@ -17,7 +18,10 @@ export { MysqlSession } from './session';
 
 export interface MysqlServerInfo extends ServerInfo {
   flavor: Flavor;
-  /** `@@SESSION.sql_mode` at connect; the dialect escapes literals for NO_BACKSLASH_ESCAPES. */
+  /**
+   * `@@SESSION.sql_mode` at connect, read again after a statement that may change it (execute.ts); the dialect escapes
+   * literals for NO_BACKSLASH_ESCAPES.
+   */
   sqlMode: string;
 }
 
@@ -165,6 +169,14 @@ export async function connectMysql(
   signal: AbortSignal,
   flavor: Flavor,
 ): Promise<MysqlSession> {
+  // mysql2 sends the character set in the handshake, so it's the session's from the start. One whose multi-byte
+  // characters can end in 0x5C (`\`) breaks the escaping of quotes; the startup rule refuses SET NAMES to it too.
+  if (breaksEscaping(params.options['charset'] ?? ''))
+    throw suiteError(
+      'INVALID_INPUT',
+      "The character set can't be big5, cp932, gb18030, gbk or sjis: they break the escaping of quotes",
+      { hint: 'Choose another character set for the connection, such as utf8mb4' },
+    );
   let connection: Connection;
   try {
     connection = await open(params, sslOptions(params.ssl), signal).catch((error: unknown) => {
@@ -177,19 +189,11 @@ export async function connectMysql(
   }
   const session = new MysqlSession(connection, flavor);
   try {
-    const [row] = await session.query(
-      'SELECT @@version, @@version_comment, @@SESSION.sql_mode, CONNECTION_ID()',
-    );
-    const [version, comment, sqlMode, id] = (row ?? []).map((v) =>
-      typeof v === 'string' || typeof v === 'number' ? String(v) : '',
-    );
-    const info = serverInfoFor(version ?? '', comment ?? '');
-    const server: MysqlServerInfo = { ...info, flavor: flavorOf(info, flavor), sqlMode: sqlMode ?? '' };
-    session.ready(server, id ?? null);
+    await session.readServer();
     if (params.readOnly) await session.query('SET SESSION TRANSACTION READ ONLY');
     if (params.statementTimeoutMs !== null && params.statementTimeoutMs > 0) {
       await session.query(
-        server.flavor === 'mariadb'
+        session.server.flavor === 'mariadb'
           ? `SET SESSION max_statement_time = ${params.statementTimeoutMs / 1000}`
           : `SET SESSION max_execution_time = ${Math.round(params.statementTimeoutMs)}`,
       );

@@ -5,7 +5,7 @@ import path from 'node:path';
 import { DEFAULT_SAFETY_LADDER, type ConnectionDraft, type SafetyLadder } from '@suite/contracts';
 import { afterAll, expect } from 'vitest';
 
-import { contract } from './_harness';
+import { chosenFolder, contract } from './_harness';
 
 // safety.* (spec 02 §5.15). Owner: WP 1.6. Classifying uses the driver's dialect (the built-in drivers' since WP 1.3).
 // safety.effectivePolicy (suite principles §4, coordinator decision 2026-10-14): owner F3 (WP 11.3). The core needs a
@@ -119,7 +119,7 @@ contract('safety', ({ test }) => {
   test('effectivePolicy of a Project environment without a project file has no team floor', async ({
     core,
   }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     const policy = await core.safety.effectivePolicy({ projectId: project.id, environmentKey: 'local' });
     expect(policy).toMatchObject({
       tag: 'local',
@@ -131,7 +131,7 @@ contract('safety', ({ test }) => {
   });
 
   test('effectivePolicy answers NOT_FOUND for an unknown Project or environment', async ({ core }) => {
-    const project = await core.projects.create({ rootPath: folder() });
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
     await expect(
       core.safety.effectivePolicy({ projectId: project.id, environmentKey: 'nope' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });

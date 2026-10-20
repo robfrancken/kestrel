@@ -8,6 +8,7 @@ import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc'
 import { afterEach } from 'vitest';
 
 import { createMemoryStore, silentLogger, startCore, type AppStore, type CoreHandle } from '#core/index';
+import { grantProjectFolder } from '../runtime/fakes';
 
 // The code applet's tests through startCore and a real RPC client.
 
@@ -27,25 +28,31 @@ export interface TestCore {
   store: AppStore;
   /** Connects one more window. */
   window: (windowId?: string) => Window;
-  /** A temp folder removed after the test. */
-  folder: () => string;
+  /** A temp folder removed after the test; the user chose it for a Project or a code run (ROB-121), unless `granted` is false. */
+  folder: (granted?: boolean) => string;
 }
 
 /** Registers clean-up and returns a starter: each call starts a core with a memory store and one window. */
 export function useCore(): (opts?: { store?: AppStore; tempDir?: string }) => TestCore & Window {
   const handles: CoreHandle[] = [];
   const dirs: string[] = [];
+  const stores: AppStore[] = [];
   afterEach(() => {
+    stores.length = 0;
     for (const handle of handles.splice(0)) handle.close();
     for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   });
-  const folder = (): string => {
+  const folder = (granted = true): string => {
     const dir = mkdtempSync(path.join(tmpdir(), 'suite-code-'));
     dirs.push(dir);
+    if (granted) for (const store of stores) grantProjectFolder(store, dir);
     return dir;
   };
   return (opts = {}) => {
     const store = opts.store ?? createMemoryStore();
+    // The folders made so far were chosen too, for the stores started after them.
+    for (const dir of dirs) grantProjectFolder(store, dir);
+    stores.push(store);
     const tempDir = opts.tempDir ?? folder();
     const core = startCore({
       parentPort: null,

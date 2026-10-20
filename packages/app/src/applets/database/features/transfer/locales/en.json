@@ -8,6 +8,11 @@
       "backup": "Back up…",
       "restore": "Restore…"
     },
+    "keywords": {
+      "backup": "dump, backup, back up, pg_dump, mysqldump, mariadb-dump, export database, save database",
+      "restore": "restore, load dump, import dump, restore dump, pg_restore, import database, load backup"
+    },
+    "openFirst": "Open a connection first, or right-click one in the connection list and choose {action}",
     "menu": {
       "exportSeveral": "Export selected tables…"
     },
@@ -45,6 +50,7 @@
       "directory": "Save into folder",
       "start": "Export",
       "ndjson": "NDJSON has no options: one JSON object per line.",
+      "committed": "This exports the rows as they were when the query ran, without the changes you saved since. Run the query again to include them.",
       "csv": {
         "delimiter": "Delimiter",
         "quote": "Quote",
@@ -158,6 +164,7 @@
       "choose": "Choose {name}",
       "pathLabel": "Path to {name}",
       "missing": "{name} was not found. Install it, or set its path above.",
+      "missingWithNote": "{name} was not found. {note}",
       "unsuitable": "{name} was found, but it doesn't suit this server. {note}"
     },
     "backup": {

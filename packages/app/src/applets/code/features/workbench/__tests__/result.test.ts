@@ -5,6 +5,7 @@ import { markRaw } from 'vue';
 
 import { createShellI18n } from '#app/i18n';
 import { discoverFeatureLocales } from '#app/shell/registry';
+import RunHints from '../components/RunHints.vue';
 import StatusLine from '../components/StatusLine.vue';
 import ValueTree from '../components/ValueTree.vue';
 import { tableFromNode } from '../composables/rows';
@@ -19,13 +20,15 @@ import {
   openMenu,
   openScratchpad,
   settle,
+  shownLevel,
   until,
   waitFor,
   type TestApp,
 } from './helpers';
 
 // Run-code C4 task 5, Review Focus 5: the value tree's summaries, big results that stay responsive, View as table for
-// lists of rows, and the output tabs after a run.
+// lists of rows, and the output tabs after a run. Code C8a task 5: what the safety levels stopped, a Dry run that
+// couldn't run, and the value tree's redacted and hidden marks.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -264,29 +267,6 @@ describe('the output tabs', () => {
     await click('code.exception.vendor.1');
     expect(byTestId('code.exception.frame.1')?.textContent).toContain('BoundMethod');
   });
-
-  it("shows an earlier run's output from the history, then the latest again", async () => {
-    app = await mountCode();
-    await openScratchpad(app, 'scratch');
-    const tabId = useWorkbenchTabsStore().activeId ?? '';
-    const runs = useRunsStore();
-    await click('code.toolbar.run');
-    await until(() => runs.current(tabId)?.finished != null);
-    const first = runs.current(tabId)?.runId ?? '';
-    const view = await editorView();
-    view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'return 3;' } });
-    await click('code.toolbar.run');
-    await until(() => runs.current(tabId)?.runId !== first && runs.current(tabId)?.finished != null);
-    await settle();
-    expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
-    await openMenu('code.toolbar.history');
-    await click(`code.history.${first}`);
-    expect((await waitFor('code.history.viewing')).textContent).not.toBe('');
-    expect(byTestId('code.value.root.summary')?.textContent).toBe('2');
-    await click('code.history.latest');
-    expect(byTestId('code.history.viewing')).toBeNull();
-    expect(byTestId('code.value.root.summary')?.textContent).toBe('3');
-  });
 });
 
 describe('the status line', () => {
@@ -296,8 +276,11 @@ describe('the status line', () => {
       startedAt: Date.now(),
       events: [],
       finished: null,
+      finishedAt: null,
       target: { kind: 'none' as const },
-      rollback: false,
+      level: 'write' as const,
+      applyOf: null,
+      expectWrites: null,
       scratchpad: 'personal:a',
       output: {
         result: null,
@@ -308,6 +291,8 @@ describe('the status line', () => {
         statuses: [],
         php: null,
         rolledBack: false,
+        applied: false,
+        writes: null,
       },
     };
     const wrapper = mount(StatusLine, {
@@ -321,5 +306,123 @@ describe('the status line', () => {
     const live = wrapper.findAll('[role="status"]').filter((el) => el.attributes('aria-hidden') !== 'true');
     expect(live.map((el) => el.text())).toEqual(['Running']);
     wrapper.unmount();
+  });
+});
+
+describe('marks in the value tree', () => {
+  it('shows a redacted value as a muted pill that says why', () => {
+    const wrapper = mountTree(assoc({ password: { type: 'redacted', reason: 'key' } }));
+    const pill = wrapper.find('[data-testid="code.value.root.password.redacted"]');
+    expect(pill.text()).toBe('redacted');
+    expect(pill.attributes('title')).toBe('Redacted: its key looks like a secret');
+    expect(wrapper.find('[data-testid="code.value.root.password.summary"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+
+  it("marks a model's attributes that Laravel hides", () => {
+    const user = { ...model(1, { name: str('Ada'), remember_token: str('x') }), hidden: ['remember_token'] };
+    const wrapper = mountTree(user);
+    expect(wrapper.find('[data-testid="code.value.root.remember_token.note"]').text()).toBe('hidden');
+    expect(wrapper.find('[data-testid="code.value.root.name.note"]').exists()).toBe(false);
+    wrapper.unmount();
+  });
+});
+
+describe('what the safety levels stopped', () => {
+  it('says why each status stopped the run, naming the statement or the connection', () => {
+    const wrapper = mount(RunHints, {
+      props: {
+        statuses: [
+          { type: 'status', code: 'readOnlyBlocked', detail: 'mysql' },
+          { type: 'status', code: 'statementBlocked', detail: 'COMMIT' },
+          { type: 'status', code: 'protectionLost', detail: 'second' },
+          { type: 'status', code: 'rolledBack' },
+        ],
+        target: { kind: 'none' },
+      },
+      global: { plugins: [i18n] },
+      attachTo: document.body,
+    });
+    expect(wrapper.find('[data-testid="code.hint.readOnlyBlocked"]').text()).toContain(
+      'The database refused a write because this run is read-only. Use Dry run to see what it would change.',
+    );
+    expect(wrapper.find('[data-testid="code.hint.statementBlocked"]').text()).toContain(
+      'The run refused COMMIT',
+    );
+    expect(wrapper.find('[data-testid="code.hint.protectionLost"]').text()).toContain(
+      'The connection second left its transaction',
+    );
+    expect(wrapper.find('[data-testid="code.hint.protectionLost"]').text()).toContain(
+      'nothing ran unprotected',
+    );
+    expect(wrapper.findAll('[data-testid^="code.hint."]')).toHaveLength(3);
+    wrapper.unmount();
+  });
+
+  it('offers Dry run after a read-only run hit a write, which switches the level and runs', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'orders');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await openMenu('code.target.trigger');
+    await click('code.target.environment.production');
+    await until(() => shownLevel() === 'readOnly');
+    const view = await editorView();
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: "User::where('email', 'linus@example.test')->delete();",
+      },
+    });
+    await click('code.toolbar.run');
+    await click('projects.confirm.run');
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    await waitFor('code.hint.readOnlyBlocked');
+    expect(byTestId('code.exception')).not.toBeNull();
+    await click('code.hint.readOnlyBlocked.dryRun');
+    await until(() => shownLevel() === 'dryRun');
+    await click('projects.confirm.run');
+    await until(() => useRunsStore().current(tabId)?.level === 'dryRun');
+  });
+
+  it('offers that Dry run only while the chip is still where the run ran', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'orders');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    await openMenu('code.target.trigger');
+    await click('code.target.environment.production');
+    await until(() => shownLevel() === 'readOnly');
+    const view = await editorView();
+    view.dispatch({
+      changes: {
+        from: 0,
+        to: view.state.doc.length,
+        insert: "User::where('email', 'linus@example.test')->delete();",
+      },
+    });
+    await click('code.toolbar.run');
+    await click('projects.confirm.run');
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    await waitFor('code.hint.readOnlyBlocked.dryRun');
+    await openMenu('code.target.trigger');
+    await click('code.target.environment.local');
+    await until(() => byTestId('code.hint.readOnlyBlocked.dryRun') === null);
+    expect(byTestId('code.hint.readOnlyBlocked')).not.toBeNull();
+  });
+
+  it('says a Dry run without Laravel’s database layer stopped before the code ran', async () => {
+    app = await mountCode();
+    await openScratchpad(app, 'scratch');
+    const tabId = useWorkbenchTabsStore().activeId ?? '';
+    // The control offers only Write here; any other caller can still ask the core for a Dry run.
+    await useRunsStore().run(
+      tabId,
+      { code: 'return 1;', level: 'dryRun' },
+      { scratchpad: 'personal:x', target: { kind: 'none' } },
+    );
+    await until(() => useRunsStore().current(tabId)?.finished != null);
+    expect(useRunsStore().current(tabId)?.finished?.outcome).toBe('failed');
+    expect((await waitFor('code.result.failure')).textContent).toContain('Nothing ran: a dry run needs');
+    expect(byTestId('code.value.root.summary')).toBeNull();
   });
 });

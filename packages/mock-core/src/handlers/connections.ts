@@ -9,7 +9,7 @@ import {
 } from '@suite/contracts';
 import { startupProblems } from '@suite/sql-tools';
 
-import { FIXTURE_EXTERNAL } from '../fixtures/connections';
+import { FIXTURE_EXTERNAL, FIXTURE_EXTERNAL_UNAVAILABLE } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
 import { asMockEngine, sqlDialect } from '../fixtures/engines';
 import { closeConnection, openConnection, testConnection } from '../runtime/connections';
@@ -18,6 +18,12 @@ import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
 import { removeLinks } from '../runtime/projects';
 import { parseConnectionUrl } from '../runtime/urls';
+
+/** Why `source` can't be read in this scenario, or null when it can. */
+const unavailable = (mock: MockState, source: ExternalSource): string | null =>
+  mock.scenario.name === 'errors' && source === FIXTURE_EXTERNAL_UNAVAILABLE.source
+    ? FIXTURE_EXTERNAL_UNAVAILABLE.reason
+    : null;
 
 const nextOrder = (mock: MockState, groupId: string | null): number =>
   Math.max(-1, ...[...mock.connections.values()].filter((c) => c.groupId === groupId).map((c) => c.order)) +
@@ -168,19 +174,28 @@ export default defineMockHandlers({
     const open = mock.open.get(id);
     return { state: open?.state ?? 'closed', error: open?.error ?? null };
   },
-  'connections.external.detect': () => ({
+  'connections.external.detect': (_, { mock }) => ({
     sources: (
       Object.entries(FIXTURE_EXTERNAL) as [ExternalSource, (typeof FIXTURE_EXTERNAL)[ExternalSource]][]
-    ).map(([source, found]) => ({
-      source,
-      found: found.path !== null,
-      path: found.path,
-      count: found.path === null ? null : found.candidates.length,
-    })),
+    ).map(([source, { status, path, candidates }]) => {
+      const reason = unavailable(mock, source);
+      if (reason !== null) return { source, status: 'unavailable', found: true, path, count: null, reason };
+      return {
+        source,
+        status,
+        found: status === 'found' || status === 'unavailable',
+        path,
+        count: status === 'found' ? candidates.length : null,
+      };
+    }),
   }),
-  'connections.external.read': ({ source }) => {
+  // Like the core: a source is read from where it usually is only when detection found it there; a chosen file is
+  // read for any source the fixture holds connections for.
+  'connections.external.read': ({ source, path }, { mock }) => {
+    const reason = path === undefined ? unavailable(mock, source) : null;
+    if (reason !== null) throw suiteError('TIMEOUT', reason, { retryable: true });
     const found = FIXTURE_EXTERNAL[source];
-    if (found.path === null)
+    if (path === undefined ? found.status !== 'found' : found.candidates.length === 0)
       throw suiteError('NOT_FOUND', `No ${source} connections were found on this computer`);
     return {
       candidates: structuredClone(found.candidates).map((c) => ({

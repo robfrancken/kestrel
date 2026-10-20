@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -11,8 +11,9 @@ import {
 } from '@suite/contracts';
 import Database from 'better-sqlite3';
 
-import { CandidateList, emptyDraft, flag, hop, port, sourceFileError, text } from './common';
+import { CandidateList, emptyDraft, flag, hop, port, text } from './common';
 import { appDataDir } from './paths';
+import { copySourceFile } from './source-file';
 import type { ImportEnvironment, Importer, ImportResult } from './types';
 
 // Beekeeper Studio. Written against Beekeeper Studio 4.x and 5.x. To be confirmed against real data at checkpoint C2.
@@ -153,15 +154,14 @@ export const beekeeper: Importer = {
   },
 };
 
-/** Copies `file` and its WAL, if any, into `dir`. NOT_FOUND / IO_ERROR as for every source. */
+/** app.db also keeps Beekeeper's query history, so it can be far larger than the other sources' files. */
+const DATABASE_MAX_BYTES = 512 * 1024 * 1024;
+
+/** Copies `file` and its WAL, if any, into `dir`. Fails as every source's read does (source-file.ts). */
 async function copyDatabase(file: string, dir: string): Promise<string> {
   const copy = path.join(dir, path.basename(file));
-  try {
-    await copyFile(file, copy);
-  } catch (error) {
-    throw sourceFileError(file, error);
-  }
-  await copyFile(`${file}-wal`, `${copy}-wal`).catch(() => undefined);
+  await copySourceFile(file, copy, DATABASE_MAX_BYTES);
+  await copySourceFile(`${file}-wal`, `${copy}-wal`, DATABASE_MAX_BYTES).catch(() => undefined);
   return copy;
 }
 

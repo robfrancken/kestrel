@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import {
   CodeProjectSectionSchema,
+  isSuiteError,
   suiteError,
   type CORE_METHODS,
   type ParsedParamsOf,
@@ -14,6 +15,8 @@ import {
 } from '@suite/contracts';
 import type { z } from 'zod';
 
+import { savedGrantsOf } from '#core/files';
+import { programApprover, type ProgramContext } from '#core/programs/approve';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -54,7 +57,7 @@ export interface RunPlan {
   protection: { projectId: string; environmentKey: string } | null;
   /** The confirm prompt's target, e.g. "shop · Production (server shop-prod:/var/www/shop/current)". */
   label: string;
-  /** For code:// traces; 'scratchpad' when none. */
+  /** For code:// traces: the scratchpad's name, or a shared file's without `.php`; 'scratchpad' when none. */
   scratchpadName: string;
   /** The local php's version, when the plan found it. */
   php: { version: string } | null;
@@ -110,16 +113,26 @@ export async function environmentTarget(
   return { project, environment, settings, source: entry ? 'file' : 'default', server, problem };
 }
 
-/** The local php, or why a local run can't start. */
+/** What planRun needs: the core's services, and the asking window for the PHP setting's "Run a program?" box. */
+export interface PlanDeps extends ProgramContext {
+  services: CoreServices;
+}
+
+/**
+ * The local php, or why a local run can't start. The PHP setting runs only once the user approved it (ROB-121): a
+ * refusal rejects, so the run isn't created, rather than planning one that fails.
+ */
 async function localTarget(
-  services: CoreServices,
+  deps: PlanDeps,
   cwd: string,
 ): Promise<{ target: ResolvedTarget | FailedTarget; php: { version: string } | null }> {
+  const { services, ...context } = deps;
   let php: PhpBinary | null;
   try {
-    php = await findPhp(services.store.settings.get()['code.phpBinary']);
+    php = await findPhp(services.store.settings.get()['code.phpBinary'], programApprover(context, services));
   } catch (error) {
-    return { target: { kind: 'failed', status: 'phpNotFound', detail: (error as Error).message }, php: null };
+    if (!isSuiteError(error) || error.code !== 'TOOL_NOT_FOUND') throw error;
+    return { target: { kind: 'failed', status: 'phpNotFound', detail: error.message }, php: null };
   }
   if (php === null) return { target: { kind: 'failed', status: 'phpNotFound' }, php: null };
   if (phpVersionId(php.version) < MIN_PHP)
@@ -136,7 +149,7 @@ const invalid = (detail: CodeEnvironmentProblem): FailedTarget => ({
   detail,
 });
 
-export async function planRun(params: CodeRunParams, deps: { services: CoreServices }): Promise<RunPlan> {
+export async function planRun(params: CodeRunParams, deps: PlanDeps): Promise<RunPlan> {
   const { services } = deps;
   let scratchpadName = 'scratchpad';
   if (params.scratchpadId !== undefined) {
@@ -144,14 +157,19 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
     if (!pad) throw suiteError('NOT_FOUND', `Scratchpad ${params.scratchpadId} not found`);
     scratchpadName = pad.name;
   }
+  if (params.sharedFileName !== undefined) scratchpadName = params.sharedFileName.replace(/\.php$/, '');
   if (params.projectId !== undefined) projectRecord(services.store, params.projectId);
 
-  // "Local folder…": runs there, with or without a Project.
+  // "Local folder…": runs there, with or without a Project, but never in place of an environment's protection.
+  if (params.target !== undefined && params.environmentKey !== undefined)
+    throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
   if (params.target !== undefined) {
     const folder = path.resolve(params.target.path);
+    // ROB-121: the user chose this folder for a code run ("Local folder…"). Checked at every plan, so Apply's re-plan too.
+    await savedGrantsOf(services).require('project', folder);
     const base = { root: folder, protection: null, label: `local ${folder}`, scratchpadName };
     if (!(await isFolder(folder))) return { ...base, target: invalid('folderMissing'), php: null };
-    return { ...base, ...(await localTarget(services, folder)) };
+    return { ...base, ...(await localTarget(deps, folder)) };
   }
 
   // A global scratchpad: a folder of the core's own, no autoload.
@@ -163,7 +181,7 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
       protection: null,
       label: 'local',
       scratchpadName,
-      ...(await localTarget(services, folder)),
+      ...(await localTarget(deps, folder)),
     };
   }
 
@@ -204,8 +222,23 @@ export async function planRun(params: CodeRunParams, deps: { services: CoreServi
         },
       };
     case 'local':
-      return { ...base, root: project.rootPath, ...(await localTarget(services, project.rootPath)) };
+      return { ...base, root: project.rootPath, ...(await localTarget(deps, project.rootPath)) };
     default:
       return { ...base, root: null, target: invalid('unsupportedTarget') };
+  }
+}
+
+/** Stable text naming where a run executes: equal for equal targets, never holding secrets. Null for a failed plan. */
+export function targetIdentity(plan: RunPlan): string | null {
+  const { target } = plan;
+  switch (target.kind) {
+    case 'local':
+      return JSON.stringify(['local', target.cwd]);
+    case 'server':
+      return JSON.stringify(['server', target.serverId, target.path]);
+    case 'docker':
+      return JSON.stringify(['docker', target.projectPath, target.composeFile, target.service, target.path]);
+    case 'failed':
+      return null;
   }
 }

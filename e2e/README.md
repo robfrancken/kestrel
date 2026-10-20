@@ -70,9 +70,9 @@ import { loadFixture } from '../seed/fixtures';
 
 test.use({ requires: ['postgres'] }); // skipped, with the reason, where Postgres isn't available
 
-test('opens a seeded table', async ({ page, core, dataDir, databases }) => {
+test('opens a seeded table', async ({ page, core, pick, databases }) => {
   const { welcome, explorer } = pagesFor(page);
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop' }); // picks its file as the user would
   await loadFixture(core, connection.id, 'sqlite');
   const pg = await databases.create('postgres'); // a fresh suite_… database, dropped after the test
   await loadFixture(core, pg.connection.id, 'postgres');
@@ -84,7 +84,13 @@ test('opens a seeded table', async ({ page, core, dataDir, databases }) => {
 
 - **Fixtures** (`fixtures/app.ts`): `page` (the first window, welcome view interactive), `core` (a typed
   `@suite/rpc` client over a window port, with result validation), `app` (the `ElectronApplication`), `mainHook`
-  (the main process's test hooks, e.g. `clipboardText`), `dataDir`, and `databases` (per-test databases).
+  (the main process's test hooks, e.g. `clipboardText`), `pick` (picks paths in the main process's dialogs, as the
+  user does), `dataDir`, and `databases` (per-test databases).
+- **Paths come from the dialogs.** The core uses a saved file or folder (a SQLite file, a TLS file or SSH key, a
+  Project folder, a file to import or restore) only where the user picked it in one of the main process's dialogs,
+  for that use, and never inside the app's own folders, `dataDir` among them. Put such files in `userFolder()`. A
+  spec that seeds one through `core` picks it first, `await pick('key', [keyFile])`; one that drives a Browse… button
+  answers its dialog with `stubFileDialogs(app, …)` (`fixtures/dialogs.ts`).
 - **Seed through `core`, then act through the page objects.** Seeding helpers save connections with safe mode off
   and stored passwords; pass your own draft fields to test the safety gate or prompts. The UI doesn't hear about
   connections saved after it started: call `reloadApp(page)` before you use them in the UI.

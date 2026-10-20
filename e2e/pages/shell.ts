@@ -134,6 +134,44 @@ export class Shell {
     return this.page.getByTestId('query.tab').filter({ visible: true });
   }
 
+  /** A file tab's bar: its path, encoding and line endings (database 1.x §6.1). */
+  fileBar(): Locator {
+    return this.queryTab().getByTestId('query.file.bar');
+  }
+
+  /** The banner a file tab shows when the disk disagrees; `data-banner` says which. */
+  fileBanner(): Locator {
+    return this.queryTab().getByTestId('query.file.banner');
+  }
+
+  async fileBannerAction(action: 'reload' | 'keep' | 'save' | 'saveAs' | 'close' | 'overwrite' | 'cancel') {
+    await this.fileBanner().getByTestId(`query.file.banner.${action}`).click();
+  }
+
+  /** A tab's modified dot. */
+  modifiedDot(tab: Locator): Locator {
+    return tab.locator('[data-testid$=".modified"]');
+  }
+
+  /** Answers "Save changes to …?" when a modified file tab closes. */
+  async answerSaveChanges(choice: 'save' | 'discard' | 'cancel'): Promise<void> {
+    const dialog = this.page.getByTestId('query.file.saveChanges');
+    await expect(dialog).toBeVisible();
+    await dialog.getByTestId(`query.file.saveChanges.${choice}`).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  /** A toast (Sonner) whose text matches. */
+  toast(text: string | RegExp): Locator {
+    return this.page.locator('[data-sonner-toast]').filter({ hasText: text });
+  }
+
+  /** Opens a file from Open recent SQL file, by its name. */
+  async openRecentFile(name: string): Promise<void> {
+    await this.runCommand('Open recent SQL file', 'query.openRecentFile');
+    await this.page.getByTestId('query.file.recent.list').getByText(name, { exact: true }).click();
+  }
+
   /** The editor of the query tab on screen. */
   queryEditor(): Editor {
     return new Editor(this.page, this.queryTab().getByTestId('sql-editor'));

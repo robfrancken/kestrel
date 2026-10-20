@@ -2,15 +2,17 @@ import type { CodeEnvironmentInfo, Project } from '@suite/contracts';
 import { computed, shallowRef, watch } from 'vue';
 
 import type { WorkbenchTab } from '../stores/tabs';
-import { useTargetsStore, type Detected } from '../stores/targets';
+import { useTargetsStore, type Detected, type EnvironmentPolicy } from '../stores/targets';
 import { workbench } from './context';
-import { chipProject, effectiveRollback, laravelAt, targetKey, targetOf } from './target';
+import { availableLevels } from './levels';
+import { chipProject, environmentPolicy, laravelAt, tabLevel, targetKey, targetOf } from './target';
 
 // What a tab's toolbar shows about where it runs (run-code design §6): the Project and its environments, the target's
-// settings and problems, what its folder holds, and the rollback toggle's state, all as Run will see them.
+// settings and problems, what its folder holds, and its safety level, all as Run will see them.
 
-/** Until the safety policy answers, production and staging count as protected. */
+/** Until the safety policy answers, production and staging count as protected, and production starts Read-only. */
 const LOUD = new Set(['production', 'staging']);
+const READ_ONLY = new Set(['production']);
 
 export function useTargetFacts(tab: () => WorkbenchTab) {
   const targets = useTargetsStore();
@@ -19,7 +21,7 @@ export function useTargetFacts(tab: () => WorkbenchTab) {
   const project = shallowRef<Project | null>(null);
   const environments = shallowRef<CodeEnvironmentInfo[]>([]);
   const detected = shallowRef<Detected | null>(null);
-  const policy = shallowRef<boolean | null>(null);
+  const policy = shallowRef<EnvironmentPolicy | null>(null);
   let projectRequest = 0;
   let factsRequest = 0;
 
@@ -52,15 +54,13 @@ export function useTargetFacts(tab: () => WorkbenchTab) {
       const current = target.value;
       detected.value = null;
       policy.value = null;
-      const [found, isProtected] = await Promise.all([
+      const [found, effective] = await Promise.all([
         targets.detect(current).catch(() => null),
-        current.kind === 'environment'
-          ? targets.isProtected(current.projectId, current.environmentKey).catch(() => null)
-          : Promise.resolve(false),
+        environmentPolicy(current),
       ]);
       if (mine !== factsRequest) return;
       detected.value = found;
-      policy.value = isProtected;
+      policy.value = effective;
     },
     { immediate: true },
   );
@@ -78,10 +78,24 @@ export function useTargetFacts(tab: () => WorkbenchTab) {
       : null;
   });
   const laravel = computed(() => laravelAt(target.value, info.value, detected.value));
-  const isProtected = computed(() => policy.value ?? LOUD.has(environment.value?.tag ?? ''));
-  const rollback = computed(() =>
-    effectiveRollback(tab(), target.value, { laravel: laravel.value, protected: isProtected.value }),
+  const tag = computed(() => environment.value?.tag ?? '');
+  const isProtected = computed(() => policy.value?.protected ?? LOUD.has(tag.value));
+  const readOnlyByDefault = computed(() => policy.value?.readOnlyByDefault ?? READ_ONLY.has(tag.value));
+  const levels = computed(() => availableLevels(laravel.value !== false));
+  const level = computed(() =>
+    tabLevel(tab(), target.value, { laravel: laravel.value, readOnlyByDefault: readOnlyByDefault.value }),
   );
 
-  return { target, project, environments, environment, info, detected, laravel, rollback };
+  return {
+    target,
+    project,
+    environments,
+    environment,
+    info,
+    detected,
+    laravel,
+    isProtected,
+    levels,
+    level,
+  };
 }

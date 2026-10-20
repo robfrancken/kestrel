@@ -3,7 +3,14 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { MainMethods } from '@suite/contracts';
-import { silentLogger, startCore } from '@suite/core';
+import {
+  FILE_GRANT_MESSAGE,
+  FILE_GRANT_RESULT_MESSAGE,
+  silentLogger,
+  startCore,
+  type FileGrantAccess,
+  type ParentPortLike,
+} from '@suite/core';
 import { createMockCore } from '@suite/mock-core';
 import {
   createCoreClient,
@@ -30,15 +37,36 @@ export interface Target {
   readonly confirmCommandCalls: readonly ConfirmCommandCall[];
   /** Connects another window to the same target, for broadcast and origin-routing cases. */
   openWindow(windowId?: string): CoreClient;
+  /**
+   * The user chose these files in main's open or save dialog (ROB-89): on the core, main's grant over the parent port,
+   * once the core answered; nothing on the mock, which has no dialogs and refuses no path.
+   */
+  chooseFiles(paths: readonly string[], access?: FileGrantAccess): Promise<void>;
   close(): void;
+}
+
+/** Each window's target's chooseFiles, for helpers that get only the window (live.ts). */
+const choosers = new WeakMap<CoreClient, Target['chooseFiles']>();
+
+/** The user chose these files in one of main's dialogs of the target `core` is connected to (Target.chooseFiles). */
+export function chooseFilesFor(core: CoreClient): Target['chooseFiles'] {
+  const choose = choosers.get(core);
+  if (choose === undefined) throw new Error('Not a contract target window');
+  return choose;
 }
 
 function mockTarget(): Target {
   const mock = createMockCore({ validateResults: true });
+  const chooseFiles = () => Promise.resolve();
   return {
     name: 'mock',
     confirmCommandCalls: [],
-    openWindow: (windowId = 'contract') => mock.createClient({ windowId, validateResults: true }),
+    openWindow(windowId = 'contract') {
+      const client = mock.createClient({ windowId, validateResults: true });
+      choosers.set(client, chooseFiles);
+      return client;
+    },
+    chooseFiles,
     close: () => mock.close(),
   };
 }
@@ -68,6 +96,31 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
   return createMainClient(client);
 }
 
+/** The main process's side of the core's parent port, for its grants (apps/desktop's file-grants.ts). */
+function testParentPort(): ParentPortLike & {
+  grant(access: FileGrantAccess, paths: readonly string[]): Promise<void>;
+} {
+  const listeners = new Set<Parameters<ParentPortLike['on']>[1]>();
+  const answers = new Map<number, () => void>();
+  let nextId = 1;
+  return {
+    postMessage(message) {
+      const { type, id } = message as { type?: unknown; id?: unknown };
+      if (type === FILE_GRANT_RESULT_MESSAGE && typeof id === 'number') answers.get(id)?.();
+    },
+    on: (_event, listener) => listeners.add(listener),
+    off: (_event, listener) => listeners.delete(listener),
+    grant(access, paths) {
+      const id = nextId++;
+      return new Promise((resolve) => {
+        answers.set(id, resolve);
+        for (const listener of listeners)
+          listener({ data: { type: FILE_GRANT_MESSAGE, id, access, paths: [...paths] }, ports: [] });
+      });
+    },
+  };
+}
+
 /**
  * The real core with a fresh data directory, so WP 1.7's SQLite store (which replaces the memory store behind
  * `openStore`) gets an empty database for every case without changes here.
@@ -75,21 +128,26 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
 function coreTarget(): Target {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'suite-contract-'));
   const confirmCommandCalls: ConfirmCommandCall[] = [];
+  const parent = testParentPort();
   const core = startCore({
-    parentPort: null,
+    parentPort: parent,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
     logger: silentLogger,
     main: testMainClient(confirmCommandCalls),
     validateResults: true,
   });
+  const chooseFiles: Target['chooseFiles'] = (paths, access = 'sql') => parent.grant(access, paths);
   return {
     name: 'core',
     confirmCommandCalls,
     openWindow(windowId = 'contract') {
-      const [client, server] = createMemoryPair();
+      const [transport, server] = createMemoryPair();
       core.connect(server);
-      return createCoreClient(client, { windowId, validateResults: true });
+      const client = createCoreClient(transport, { windowId, validateResults: true });
+      choosers.set(client, chooseFiles);
+      return client;
     },
+    chooseFiles,
     close() {
       core.close();
       rmSync(dataDir, { recursive: true, force: true });

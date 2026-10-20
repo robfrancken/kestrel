@@ -5,8 +5,8 @@ import { createFormatter, type RowFormat, type RowFormatter } from '#core/format
 
 export { createTempFileWriter, type TempFileWriter } from '../io';
 
-// The export formats (WP 2.5 item 2) over the shared row formatters, with the export options mapped onto them: a BOM
-// when asked, and a final line ending so the file ends like a text file.
+// The export formats (WP 2.5 item 2) over the shared row formatters, with the export options mapped onto them, and a
+// final line ending so the file ends like a text file. The BOM starts the file, so the export writes it (export.ts).
 
 const FORMATS: Record<ExportFormat, RowFormat> = {
   csv: 'csv',
@@ -53,7 +53,7 @@ export function createExportFormatter(
     return text;
   };
   return {
-    begin: () => (options.bom ? '﻿' : '') + track(inner.begin()),
+    begin: () => track(inner.begin()),
     rows: (rows: CellValue[][]) => track(inner.rows(rows)),
     end: () => {
       const text = track(inner.end());

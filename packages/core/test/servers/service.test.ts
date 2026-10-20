@@ -1,6 +1,13 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { withBrand } from '@suite/brand';
 import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contracts';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { createSavedPathGrants } from '#core/files/saved-grants';
 
 import { createPromptManager } from '#core/runtime/prompts';
 import { createSecretBroker } from '#core/runtime/secrets';
@@ -27,6 +34,23 @@ const draft = (extra: Partial<ServerDraft> = {}): ServerDraft => ({
   ...extra,
 });
 
+let root: string;
+beforeEach(() => {
+  root = realpathSync(mkdtempSync(path.join(tmpdir(), 'servers-service-')));
+  mkdirSync(path.join(root, 'data'));
+  mkdirSync(path.join(root, 'work'));
+});
+afterEach(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+/** A new empty key file in the work folder (which is also the home folder). */
+const keyFile = (name: string): string => {
+  const file = path.join(root, 'work', name);
+  writeFileSync(file, '');
+  return file;
+};
+
 /** A service whose prompts are answered by `answer`; host keys are accepted once unless `answer` says otherwise. */
 function setup(answer: (request: PromptRequest) => PromptResponse | null = () => null) {
   const store = createMemoryStore();
@@ -47,6 +71,15 @@ function setup(answer: (request: PromptRequest) => PromptResponse | null = () =>
     if (response) queueMicrotask(() => prompts.respond(origin, request.promptId, response));
   };
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers: createDriverRegistry([]) });
+  const savedGrants = createSavedPathGrants({
+    store,
+    paths: {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'temp'),
+      logsDir: path.join(root, 'logs'),
+    },
+    home: path.join(root, 'work'),
+  });
   const service = createServersService({
     store,
     events,
@@ -54,8 +87,9 @@ function setup(answer: (request: PromptRequest) => PromptResponse | null = () =>
     prompts,
     secrets,
     egress: createEgressGate({ sink: memoryLedgerSink() }),
+    savedGrants,
   });
-  return { store, events, logger, ssh, requests, service };
+  return { store, events, logger, ssh, requests, service, savedGrants };
 }
 
 const typed = (value: string | null, remember = false): PromptResponse => ({
@@ -132,6 +166,67 @@ describe('servers CRUD', () => {
       },
     });
     expect(service.get(server.id)).toEqual(server);
+  });
+});
+
+// ROB-121: a Server signs in with only the keys the user chose for it in one of main's dialogs, jump hosts' too.
+describe('servers keys', () => {
+  const hint = 'Edit the connection or server and choose the key with Browse…';
+
+  it('servers.test refuses an ungranted keyPath, naming it', async () => {
+    const { service, ssh } = setup();
+    const key = keyFile('id_unchosen');
+    const server = service.create(draft({ auth: 'key', keyPath: key }));
+    await expect(service.test(server.id, windowA)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notChosen' },
+      message: withBrand("id_unchosen wasn't chosen in {brand}"),
+      hint,
+    });
+    expect(ssh.sessions).toEqual([]);
+  });
+
+  it('a key grant lets it sign in, with the checked real path', async () => {
+    const { service, ssh, savedGrants } = setup();
+    const key = keyFile('id_chosen');
+    await savedGrants.grant('key', [key]);
+    const server = service.create(draft({ auth: 'key', keyPath: key }));
+    await expect(service.test(server.id, windowA)).resolves.toMatchObject({ ok: true });
+    expect(ssh.sessions[0]?.options.hops.map((hop) => hop.keyFiles)).toEqual([[key]]);
+  });
+
+  it('refuses an ungranted key when an applet opens a session', async () => {
+    const { service } = setup();
+    const server = service.create(draft({ auth: 'key', keyPath: keyFile('id_unchosen') }));
+    await expect(service.open(server.id, windowA)).rejects.toMatchObject({
+      data: { reason: 'notChosen' },
+    });
+  });
+
+  it('checks jump host keys too', async () => {
+    const { service, ssh, savedGrants } = setup();
+    const own = keyFile('id_own');
+    const jump = keyFile('id_jump');
+    await savedGrants.grant('key', [own]);
+    const server = service.create(
+      draft({
+        auth: 'key',
+        keyPath: own,
+        jumpHosts: [{ alias: null, host: 'bastion', port: 22, user: 'jump', auth: 'key', keyFile: jump }],
+      }),
+    );
+    await expect(service.test(server.id, windowA)).rejects.toMatchObject({
+      message: withBrand("id_jump wasn't chosen in {brand}"),
+    });
+    await savedGrants.grant('key', [jump]);
+    await expect(service.test(server.id, windowA)).resolves.toMatchObject({ ok: true, hops: 2 });
+    expect(ssh.sessions[0]?.options.hops.map((hop) => hop.keyFiles)).toEqual([[jump], [own]]);
+  });
+
+  it('ignores a leftover key the sign-in does not read', async () => {
+    const { service } = setup();
+    const server = service.create(draft({ auth: 'agent', keyPath: keyFile('id_leftover') }));
+    await expect(service.test(server.id, windowA)).resolves.toMatchObject({ ok: true });
   });
 });
 

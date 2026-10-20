@@ -1,5 +1,7 @@
+import { withBrand } from '@suite/brand';
 import { suiteError, type MainMethods, type SuiteErrorException } from '@suite/contracts';
 
+import { askOnce, REVIEW_LIMIT, type Refusal } from '#core/programs/ask-once';
 import type { MainClient } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { clampText } from '#core/timeline/text';
@@ -18,10 +20,6 @@ type ConfirmParams = MainMethods['main.confirmCommand']['params'];
 const CONNECTION_NAME_MAX = 200;
 const DESTINATION_MAX = 1_000;
 
-/** The most the dialog may show: characters and lines of the pieces it lists (see `shownPieces`). */
-const CONFIRM_MAX_CHARACTERS = 2_048;
-const CONFIRM_MAX_LINES = 40;
-
 export interface ConfirmContext {
   connectionName: string;
   /** 'user@host:port/database' from the configured values; for context only. */
@@ -32,26 +30,38 @@ export interface ConfirmContext {
 }
 
 export interface ConfirmDeps {
-  store: Pick<AppStore, 'preConnectApprovals'>;
+  store: Pick<AppStore, 'programApprovals'>;
   main: MainClient;
 }
 
-const failure = (
-  code: 'CANCELLED' | 'PROMPT_CANCELLED' | 'UNSUPPORTED',
-  message: string,
-): SuiteErrorException => suiteError(code, message, { data: { phase: 'preConnect' } });
-
-const cancelled = () => failure('CANCELLED', 'The pre-connect command was cancelled');
-
-const tooLongToConfirm = (): SuiteErrorException =>
-  suiteError(
-    'INVALID_INPUT',
-    `The pre-connect command is too long to review before it runs (over ${CONFIRM_MAX_CHARACTERS.toLocaleString('en')} characters or ${CONFIRM_MAX_LINES} lines)`,
-    {
-      hint: 'Put the command and its arguments in a script file, and make that the command.',
-      data: { phase: 'preConnect', reason: 'tooLongToConfirm' },
-    },
-  );
+/** The pre-connect command's errors, each with `data.phase: 'preConnect'` and never the arguments or variables. */
+function refused(reason: Refusal): SuiteErrorException {
+  const data = { phase: 'preConnect' };
+  switch (reason) {
+    case 'CANCELLED':
+      return suiteError('CANCELLED', 'The pre-connect command was cancelled', { data });
+    case 'PROMPT_CANCELLED':
+      return suiteError('PROMPT_CANCELLED', "The pre-connect command wasn't approved", { data });
+    case 'declinedBefore':
+      return suiteError('PROMPT_CANCELLED', "The pre-connect command wasn't approved", {
+        hint: withBrand('Change the pre-connect command, or restart {brand} to be asked again'),
+        data,
+      });
+    case 'UNSUPPORTED':
+      return suiteError('UNSUPPORTED', 'Running a pre-connect command needs the confirmation dialog', {
+        data,
+      });
+    case 'tooLongToConfirm':
+      return suiteError(
+        'INVALID_INPUT',
+        `The pre-connect command is too long to review before it runs (${REVIEW_LIMIT})`,
+        {
+          hint: 'Put the command and its arguments in a script file, and make that the command.',
+          data: { ...data, reason },
+        },
+      );
+  }
+}
 
 /** What main's dialog lists, each on its own line: the program, each argument, the folder and each `NAME=value`. */
 const shownPieces = (invocation: Invocation): string[] => [
@@ -61,32 +71,19 @@ const shownPieces = (invocation: Invocation): string[] => [
   ...Object.entries(invocation.env).map(([name, value]) => `${name}=${value}`),
 ];
 
-/** Whether the dialog could show all of `invocation` at once (security review M1; the schema allows far more). */
-function reviewable(invocation: Invocation): boolean {
-  const pieces = shownPieces(invocation);
-  const characters = pieces.reduce((sum, piece) => sum + piece.length, 0);
-  return pieces.length <= CONFIRM_MAX_LINES && characters <= CONFIRM_MAX_CHARACTERS;
-}
-
 /**
  * Returns once `invocation` is approved: at once when its hash was approved before, otherwise after the user chose
  * Run in `main.confirmCommand` (which closes when `signal` aborts), and only then stores the hash. Rejects, each with
  * `data.phase: 'preConnect'` and never the arguments or variables: INVALID_INPUT (`data.reason: 'tooLongToConfirm'`)
  * without asking when the dialog would show over 2,048 characters or 40 lines, PROMPT_CANCELLED when the user
- * declined, CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or any other failure).
+ * declined, and without asking, with a hint, when they declined this invocation earlier in the core's session;
+ * CANCELLED when `signal` aborts, UNSUPPORTED when main can't ask (no main process, or any other failure).
  */
 export async function ensureApproved(
   invocation: Invocation,
   context: ConfirmContext,
   deps: ConfirmDeps,
 ): Promise<void> {
-  const { signal } = context;
-  if (signal.aborted) throw cancelled();
-  // Before the approvals: a command no one could review never runs.
-  if (!reviewable(invocation)) throw tooLongToConfirm();
-  const hash = invocationHash(invocation);
-  if (deps.store.preConnectApprovals.has(hash)) return;
-
   const params: ConfirmParams = {
     windowId: context.windowId,
     connectionName: clampText(context.connectionName, CONNECTION_NAME_MAX),
@@ -96,16 +93,14 @@ export async function ensureApproved(
     env: invocation.env, // the user's variables; SUITE_DB_* follow from the destination
     cwd: invocation.cwd,
   };
-  // The production client doesn't validate results, so the answer is typed loosely and only `true` approves.
-  let confirmed: unknown;
-  try {
-    ({ confirmed } = await deps.main.main.confirmCommand(params, { signal }));
-  } catch {
-    if (signal.aborted) throw cancelled();
-    // Main's error is dropped: whatever it says, the command can't be approved here.
-    throw failure('UNSUPPORTED', 'Running a pre-connect command needs the confirmation dialog');
-  }
-  if (signal.aborted) throw cancelled();
-  if (confirmed !== true) throw failure('PROMPT_CANCELLED', "The pre-connect command wasn't approved");
-  deps.store.preConnectApprovals.add(hash);
+  await askOnce(
+    {
+      hash: invocationHash(invocation),
+      shown: shownPieces(invocation),
+      signal: context.signal,
+      ask: (signal) => deps.main.main.confirmCommand(params, { signal }),
+      refused,
+    },
+    deps.store,
+  );
 }

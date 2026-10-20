@@ -1,4 +1,4 @@
-import { CellKindSchema, type ObjectRef } from '@suite/contracts';
+import { CellKindSchema, type ColumnDefinition, type ObjectRef } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -193,6 +193,25 @@ describe('edits', () => {
     expect(page.rows.find((r) => r[0] === 1)?.[2]).toBe("O'Brien Ltd");
   });
 
+  it('returns the committed rows windowed as table pages show them, so large values stay previews', async () => {
+    const ref = pg('products');
+    const page = await core.table.page({ ref, filters: null, sort: [], offset: 0, limit: 1 });
+    const columns = page.result.columns.map((c) => c.name);
+    const before = Object.fromEntries(columns.map((name, i) => [name, page.rows[0]?.[i] ?? null]));
+    expect(before.description).toMatchObject({ $t: 'large', kind: 'text' });
+    const changes = [{ op: 'update' as const, key: { id: before.id ?? null }, set: { name: 'Renamed' } }];
+    const { confirmation } = await core.edits.preview({ ref, changes });
+    const commit = await core.edits.commit({
+      ref,
+      changes,
+      ...(confirmation ? { confirmationToken: confirmation.token } : {}),
+    });
+    expect(commit).toEqual({
+      status: 'applied',
+      results: [{ index: 0, rowsAffected: 1, row: { ...before, name: 'Renamed' } }],
+    });
+  });
+
   it('needs the preview token on production, and refuses tables without a key', async () => {
     const changes = [{ op: 'update' as const, key: { id: 1 }, set: { full_name: 'x' } }];
     const preview = await core.edits.preview({ ref: pg('customers'), changes });
@@ -264,6 +283,50 @@ describe('structure', () => {
     ]);
     await core.drivers.list();
     expect(invalidated).toHaveLength(1);
+  });
+
+  it('previews only what a Postgres alterColumn changes, as the core does', async () => {
+    const ref = pg('customers');
+    const current = (await core.schema.table({ ref })).columns.find((c) => c.name === 'phone');
+    if (!current) throw new Error('customers has no phone column');
+    const column: ColumnDefinition = {
+      name: 'phone',
+      dataType: current.dataType,
+      nullable: current.nullable,
+      default:
+        current.default === null
+          ? { kind: 'none' as const }
+          : { kind: 'expression' as const, sql: current.default },
+      autoIncrement: current.autoIncrement,
+      comment: current.comment,
+      collation: current.collation,
+    };
+    const preview = (changes: Partial<ColumnDefinition>) =>
+      core.structure.preview({
+        connectionId: ids.prodEu,
+        database: 'shop',
+        op: {
+          kind: 'alterTable',
+          ref,
+          changes: [{ kind: 'alterColumn', name: 'phone', column: { ...column, ...changes } }],
+        },
+      });
+    expect(await preview({})).toMatchObject({ statements: [], warnings: [] });
+    expect(await preview({ nullable: !current.nullable, comment: 'Mobile', name: 'mobile' })).toMatchObject({
+      statements: [
+        `ALTER TABLE "public"."customers" ALTER COLUMN "phone" ${current.nullable ? 'SET NOT NULL' : 'DROP NOT NULL'}`,
+        `COMMENT ON COLUMN "public"."customers"."phone" IS 'Mobile'`,
+        'ALTER TABLE "public"."customers" RENAME COLUMN "phone" TO "mobile"',
+      ],
+      warnings: [],
+    });
+    expect(await preview({ dataType: 'text', default: { kind: 'literal', value: 'none' } })).toMatchObject({
+      statements: [
+        'ALTER TABLE "public"."customers" ALTER COLUMN "phone" TYPE text USING "phone"::text',
+        `ALTER TABLE "public"."customers" ALTER COLUMN "phone" SET DEFAULT 'none'`,
+      ],
+      warnings: ['Changing the type of "phone" may fail or lose precision for existing rows.'],
+    });
   });
 
   it('creates and drops tables', async () => {

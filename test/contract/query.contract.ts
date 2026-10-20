@@ -1,7 +1,11 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
-import { openSqlite, withItems } from './_harness/live';
+import { openSqlite, setSafeMode, withItems } from './_harness/live';
 
 // query.* (spec 02 §5.10). Owner: WP 1.6. Live cases run on a SQLite connection on both targets.
 
@@ -44,6 +48,41 @@ contract('query', ({ test }) => {
     if (started.status !== 'started') return;
     expect(await statementFinished).toMatchObject({ runId: started.runId, index: 0, status: 'ok' });
     expect(await runFinished).toMatchObject({ runId: started.runId, status: 'ok' });
+  });
+
+  test('refuses SQLite ATTACH and VACUUM INTO even at level off, runs nothing, and still runs VACUUM', async ({
+    core,
+    target,
+  }) => {
+    const connectionId = await openSqlite(core, target);
+    await setSafeMode(core, connectionId, 'off');
+    // Real paths: on the core, a statement that ran would leave its file here.
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-attach-'));
+    try {
+      for (const sql of [
+        `ATTACH '${path.join(dir, 'attached.db')}' AS y`,
+        `VACUUM INTO '${path.join(dir, 'copy.db')}'`,
+      ])
+        await expect(
+          core.query.run({ connectionId, sessionKey: 'tab:contract', sql, sqlOffset: 0 }),
+        ).rejects.toMatchObject({
+          code: 'UNSUPPORTED',
+          message:
+            "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
+        });
+      expect(readdirSync(dir)).toEqual([]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+    const runFinished = nextEvent(core, 'query.runFinished');
+    const started = await core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'VACUUM',
+      sqlOffset: 0,
+    });
+    expect(started).toMatchObject({ status: 'started' });
+    expect(await runFinished).toMatchObject({ status: 'ok' });
   });
 
   test('marks a single-table select with its key editable (WP 3.1)', async ({ core, target }) => {

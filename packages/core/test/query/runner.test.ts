@@ -107,6 +107,12 @@ describe('query.run: events', () => {
       truncated: false,
     });
     expect(runtime.results.rows(opened.result.resultId, 2499, 1)).toEqual([[2500, expect.anything()]]);
+    // Copied and exported SQL is written for the engine the rows came from (ROB-107), recorded with them (ROB-112).
+    expect(runtime.results.sourceOf(opened.result.resultId)).toEqual({
+      connectionId: 'conn-1',
+      engine: 'fake',
+      savedAt: '2026-10-01T00:00:00.000Z',
+    });
   });
 
   it('collects notices', async () => {

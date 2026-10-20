@@ -27,6 +27,7 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import FileInput from '#app/shared/components/FileInput.vue';
 import { useShell } from '#app/shell/use-shell';
 import {
   draftOf,
@@ -193,11 +194,12 @@ async function test(): Promise<void> {
           </div>
           <div v-if="draft.auth === 'auto' || draft.auth === 'key'" class="col-span-2 grid gap-1">
             <CommonLabel for="projects-server-key">{{ t('projects.servers.form.keyPath') }}</CommonLabel>
-            <CommonInput
+            <FileInput
               id="projects-server-key"
-              :model-value="draft.keyPath ?? ''"
-              data-testid="projects.servers.form.keyPath"
-              @update:model-value="(v) => set('keyPath', text(v).trim() || null)"
+              test-id="projects.servers.form.keyPath"
+              grant="key"
+              :model-value="draft.keyPath"
+              @update:model-value="(v) => set('keyPath', v?.trim() || null)"
             />
           </div>
           <div class="grid gap-1">

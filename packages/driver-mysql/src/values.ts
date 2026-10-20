@@ -56,7 +56,6 @@ const T = {
 const FLAG = { UNSIGNED: 32, ENUM: 256, SET: 2048 } as const;
 /** The `binary` character set: BLOB/BINARY/VARBINARY rather than TEXT/CHAR/VARCHAR. */
 export const BINARY_CHARSET = 63;
-const BINARY_PREVIEW_BYTES = 64;
 
 const STRING_TYPES = new Set<number>([
   T.VARCHAR,
@@ -119,12 +118,9 @@ const isBinaryString = (f: FieldInfo) => STRING_TYPES.has(f.columnType) && f.cha
 const isEnum = (f: FieldInfo) =>
   f.columnType === T.ENUM || f.columnType === T.SET || (f.flags & (FLAG.ENUM | FLAG.SET)) !== 0;
 
+/** Every byte, as `bytes`: the core's result store keeps it for results.cell and shows the grid a preview. */
 export function binaryValue(raw: Buffer): CellValue {
-  return {
-    $t: 'binary',
-    size: raw.length,
-    hex: raw.subarray(0, BINARY_PREVIEW_BYTES).toString('hex'),
-  };
+  return { $t: 'bytes', base64: raw.toString('base64') };
 }
 
 function integerValue(text: string): CellValue {

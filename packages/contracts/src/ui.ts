@@ -27,6 +27,22 @@ export type MenuId =
   | 'resultToolbar'
   | 'welcomeActions';
 
+/**
+ * ROB-121: what an open dialog's pick is for. `import`: a file of connections the core parses (connections.importFile,
+ * .external.read); the renderer never sees its bytes, and it lasts an hour. `database`: a SQLite file to open, create,
+ * back up and restore over. `key`: a TLS or SSH key to sign in with. Main words a `database` or `key` dialog itself,
+ * and those grants last while a saved connection or server holds the path.
+ */
+export type OpenFileGrant = 'import' | 'database' | 'key';
+/** ROB-121: a save dialog's pick is a new SQLite file to create (as OpenFileGrant's `database`). */
+export type SaveFileGrant = 'database';
+/**
+ * ROB-121: a directory dialog's pick is a folder for a Project or a code run: the core reads it, writes its project
+ * file there and runs code in it. Main words the dialog itself; the grant lasts while a Project or a window's code tab
+ * holds the folder.
+ */
+export type OpenDirectoryGrant = 'project';
+
 export interface PreloadApi {
   platform: 'darwin' | 'win32' | 'linux';
   versions: { app: string; electron: string; chrome: string; node: string };
@@ -34,6 +50,11 @@ export interface PreloadApi {
   isTestBuild: boolean;
   connectCore(): Promise<MessagePort>; // call again after a core restart
   onCoreRestart(cb: () => void): () => void;
+  // `grant` (ROB-99, ROB-121): main grants the core what the user picks, before the paths come back, and each grant
+  // serves only its own use. `true` is for the transfer and import/export dialogs, for an hour: open lets the core read
+  // the chosen files, save write the chosen path, directory create files in the chosen folder. The others name what
+  // the pick is for (OpenFileGrant, SaveFileGrant, OpenDirectoryGrant). Command and tool pickers never grant: the core
+  // asks main before a configured program first runs (main.confirmProgram).
   dialogs: {
     openFile(opts: {
       title?: string;
@@ -41,13 +62,15 @@ export interface PreloadApi {
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
       multiple?: boolean;
+      grant?: boolean | OpenFileGrant;
     }): Promise<string[] | null>;
     saveFile(opts: {
       title?: string;
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
+      grant?: boolean | SaveFileGrant;
     }): Promise<string | null>;
-    openDirectory(opts: { title?: string }): Promise<string | null>;
+    openDirectory(opts: { title?: string; grant?: boolean | OpenDirectoryGrant }): Promise<string | null>;
   };
   shell: { openExternal(url: string): Promise<void>; showItemInFolder(path: string): void };
   menu: {

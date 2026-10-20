@@ -377,15 +377,13 @@ describe('every RPC method', () => {
     );
     await call('themes.remove', () => core.themes.remove({ id: 'custom:midnight' }));
     await call('themes.reveal', () => core.themes.reveal());
-    // sqlFiles: UNSUPPORTED until WP 10.4 implements them.
-    const unsupported = async (method: CoreMethodName, run: () => Promise<unknown>) =>
-      expect(call(method, run), method).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    const sqlFile = '/mock/project/queries/orders.sql';
-    await unsupported('sqlFiles.read', () => core.sqlFiles.read({ path: sqlFile }));
-    await unsupported('sqlFiles.write', () =>
+    const sqlFile = '/mock/project/queries/new.sql';
+    await call('sqlFiles.write', () =>
       core.sqlFiles.write({ path: sqlFile, text: 'select 1;\n', encoding: 'utf8', eol: 'lf', expect: 'new' }),
     );
-    await unsupported('sqlFiles.stat', () => core.sqlFiles.stat({ paths: [sqlFile] }));
+    await call('sqlFiles.read', () => core.sqlFiles.read({ path: sqlFile }));
+    await call('sqlFiles.stat', () => core.sqlFiles.stat({ paths: [sqlFile] }));
+    await call('sqlFiles.forget', () => core.sqlFiles.forget({ keep: [sqlFile] }));
     await call('egress.ledger', () => core.egress.ledger());
     await call('egress.export', () => core.egress.export({ filePath: '/tmp/ledger.json' }));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
@@ -443,18 +441,30 @@ describe('every RPC method', () => {
     await call('code.cancel', () => core.code.cancel({ runId }));
     await call('code.detect', () => core.code.detect({ projectId: codeProject.id }));
     await call('code.classNames', () => core.code.classNames({ projectId: codeProject.id }));
-    // The query-lens methods: UNSUPPORTED until WP 8.7 implements them.
-    const personal = { source: 'personal', scratchpadId: pad.id } as const;
-    await unsupported('code.apply', () => core.code.apply({ runId }));
-    await unsupported('code.lint', () => core.code.lint({ code: 'User::truncate();' }));
-    await unsupported('code.queries.inline', () =>
-      core.code.queries.inline({ connectionId: 'c1', sql: 'select ?', bindings: [1] }),
+    // The query-lens methods (WP 8.7): a dry run of the scratchpad that writes, its Apply, its history.
+    const runsDone = new Set<string>();
+    const offFinished = core.on('code.run.finished', (p) => runsDone.add(p.runId));
+    const dryRun = await core.code.run({
+      code: "User::where('id', 1)->delete();",
+      scratchpadId: pad.id,
+      target: { kind: 'local', path: '/Users/dev/Code/shop' },
+      level: 'dryRun',
+    });
+    await until(() => runsDone.has(dryRun.runId));
+    const applied = await call('code.apply', () => core.code.apply({ runId: dryRun.runId }));
+    await until(() => runsDone.has(applied.runId));
+    offFinished();
+    await call('code.lint', () => core.code.lint({ code: 'User::truncate();' }));
+    await open(core, ids.localSqlite);
+    await call('code.queries.inline', () =>
+      core.code.queries.inline({ connectionId: ids.localSqlite, sql: 'select ?', bindings: [1] }),
     );
-    await unsupported('code.history.list', () => core.code.history.list({ scratchpad: personal }));
-    await unsupported('code.history.get', () => core.code.history.get({ runId }));
-    await unsupported('code.history.remove', () => core.code.history.remove({ runId }));
-    await unsupported('code.history.clear', () => core.code.history.clear({ scratchpad: personal }));
-    await unsupported('code.exportMarkdown', () =>
+    const personal = { source: 'personal', scratchpadId: pad.id } as const;
+    await call('code.history.list', () => core.code.history.list({ scratchpad: personal }));
+    await call('code.history.get', () => core.code.history.get({ runId: dryRun.runId }));
+    await call('code.history.remove', () => core.code.history.remove({ runId: dryRun.runId }));
+    await call('code.history.clear', () => core.code.history.clear({ scratchpad: personal }));
+    await call('code.exportMarkdown', () =>
       core.code.exportMarkdown({ path: '/tmp/run.md', markdown: '# Run' }),
     );
     await call('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: pad.id }));

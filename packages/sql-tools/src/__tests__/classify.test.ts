@@ -1,7 +1,7 @@
 import type { Classification, SafetyReason, StatementKind } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { classify, type SqlDialect } from '../index';
+import { classify, opensFiles, type SqlDialect } from '../index';
 
 // The classifier table lives in the corpus (test/corpus/*/classify.cases.sql). These tests cover what the corpus can't
 // (text a splitter would trim) and the invariant every version must keep: nothing that can modify data is a read.
@@ -81,5 +81,48 @@ describe('classify', () => {
     ['generic', 'SELECT * INTO t2 FROM t'],
   ])('never calls a data-modifying statement a read (%s: %s)', (dialect, statement) => {
     expect(classify(statement, dialect).kind).not.toBe('read');
+  });
+});
+
+describe('opensFiles', () => {
+  // ROB-124: the safety gate refuses these at every level, so user SQL can't open or write a file the user never chose.
+  it.each([
+    "ATTACH 'x' AS y",
+    "ATTACH DATABASE 'x' AS y",
+    "attach database 'x' as y",
+    "aTtAcH 'x' AS y",
+    "/* first */ ATTACH 'x' AS y",
+    "-- first\nATTACH 'x' AS y",
+    "ATTACH /* between */ DATABASE -- words\n 'x' AS y",
+    "SELECT 1; ATTACH 'x' AS y",
+    "ATTACH 'a' || 'b' AS y",
+    "ATTACH ('a' || 'b') AS y",
+    "VACUUM INTO 'x'",
+    "VACUUM main INTO 'x'",
+    'vacuum "main" into \'x\'',
+    "VACUUM /* c */ INTO 'a' || 'b'",
+    "SELECT 1; VACUUM INTO 'x'",
+  ])('is true for SQLite %j', (sql) => {
+    expect(opensFiles(sql, 'sqlite')).toBe(true);
+  });
+
+  it.each([
+    'VACUUM',
+    'VACUUM main',
+    'DETACH y',
+    'DETACH DATABASE y',
+    "SELECT 'ATTACH x AS y'",
+    "-- ATTACH 'x' AS y",
+    'SELECT attach FROM t',
+    'INSERT INTO t VALUES (1)',
+    // SQLite's EXPLAIN only compiles the statement: it never opens the file.
+    "EXPLAIN ATTACH 'x' AS y",
+  ])('is false for SQLite %j', (sql) => {
+    expect(opensFiles(sql, 'sqlite')).toBe(false);
+  });
+
+  it.each<SqlDialect>(['postgres', 'mysql', 'mariadb', 'generic'])('is false on %s', (dialect) => {
+    expect(opensFiles('VACUUM t', dialect)).toBe(false);
+    expect(opensFiles("ATTACH 'x' AS y", dialect)).toBe(false);
   });
 });

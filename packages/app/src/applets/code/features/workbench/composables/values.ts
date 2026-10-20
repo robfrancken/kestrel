@@ -1,6 +1,7 @@
 import type { CodeValueNode } from '@suite/contracts';
 
 // How the value tree reads a node (run-code design §3.2 "Encodes", §6 "Output"): a one-line summary, and its children.
+// Query-lens design §6.1: a model's attributes Laravel hides are marked, and a stored run's redacted values say so.
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 
@@ -11,8 +12,8 @@ export interface ValueChild {
   /** Stable within its parent: the key or property name. */
   key: string;
   node: CodeValueNode;
-  /** A relation of a model, or a property's visibility when it isn't public. */
-  note: 'relation' | 'protected' | 'private' | null;
+  /** A relation of a model, an attribute its `$hidden` lists, or a property's visibility when it isn't public. */
+  note: 'relation' | 'hidden' | 'protected' | 'private' | null;
 }
 
 /** The class name without its namespace. */
@@ -24,12 +25,13 @@ export function childrenOf(node: CodeValueNode): ValueChild[] | null {
     case 'array':
     case 'collection':
       return node.items.map((entry) => ({ key: String(entry.key), node: entry.value, note: null }));
-    case 'model':
+    case 'model': {
+      const hidden = new Set(node.hidden ?? []);
       return [
         ...node.attributes.map((entry): ValueChild => ({
           key: String(entry.key),
           node: entry.value,
-          note: null,
+          note: hidden.has(String(entry.key)) ? 'hidden' : null,
         })),
         ...node.relations.map((entry): ValueChild => ({
           key: String(entry.key),
@@ -37,6 +39,7 @@ export function childrenOf(node: CodeValueNode): ValueChild[] | null {
           note: 'relation',
         })),
       ];
+    }
     case 'object':
       return node.properties.map((property) => ({
         key: property.name,
@@ -91,6 +94,6 @@ export function summarize(node: CodeValueNode, t: Translate): string {
     case 'truncated':
       return t(`code.value.truncated.${node.reason}`, { class: node.class ?? t('code.value.aValue') });
     case 'redacted':
-      return ''; // only in stored runs, which C8 shows
+      return t('code.value.redacted');
   }
 }

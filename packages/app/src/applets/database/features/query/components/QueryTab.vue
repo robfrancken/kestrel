@@ -12,11 +12,14 @@ import { reservedKeys } from '../composables/reserved-keys';
 import type { QueryTabPayload } from '../composables/tab-controller';
 import { queryTabs } from '../stores/query-tabs';
 import PendingEditsDialog from '../editing/PendingEditsDialog.vue';
+import FileBanner from '../files/components/FileBanner.vue';
+import FileBar from '../files/components/FileBar.vue';
+import HandoffBanner from './HandoffBanner.vue';
 import ResultsArea from './ResultsArea.vue';
 import Toolbar from './Toolbar.vue';
 
-// The query tab (WP 2.3 items 1–2): a read-only banner, the toolbar, and the editor over the results in a split
-// whose size persists in the tab payload.
+// The query tab (WP 2.3 items 1–2): a read-only banner, the toolbar, a file tab's bar and banners (database 1.x
+// §6.1), a hand-off's banner (code C8b), and the editor over the results in a split whose size persists in the tab payload.
 const props = defineProps<{ tab: TabOf<QueryTabPayload> }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -85,6 +88,9 @@ function onLayout(sizes: number[]): void {
       {{ t('query.readOnlyBanner') }}
     </div>
     <Toolbar :tab="controller" />
+    <FileBar :tab="controller" />
+    <FileBanner :tab="controller" />
+    <HandoffBanner :tab="controller" />
     <CommonResizablePanelGroup
       :key="orientation"
       :direction="orientation"

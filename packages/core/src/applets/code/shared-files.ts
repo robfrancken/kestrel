@@ -1,10 +1,11 @@
-import { lstat, mkdir, readdir, readFile, realpath } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
 import { SHARED_FILE_NAME_PATTERN, suiteError, type CodeSharedScratchpad } from '@suite/contracts';
 
-import { writeAtomically } from '#core/projects/file';
+import { writeAtomically } from '#core/util/atomic-write';
+import { ensureFolderInside, resolveInside } from '#core/util/inside-root';
 
 // Shared scratchpads (run-code design §4): `*.php` files in <rootPath>/.<executableName>/code/. Writes never leave the
 // Project folder (a symlinked folder pointing outside is refused), are atomic, and never touch git.
@@ -18,41 +19,23 @@ export const sharedFolder = (rootPath: string): string => path.join(rootPath, ..
 export const sharedFilePath = (rootPath: string, fileName: string): string =>
   path.join(sharedFolder(rootPath), fileName);
 
-const errorCode = (error: unknown): string | undefined => (error as NodeJS.ErrnoException | null)?.code;
-
-const inside = (root: string, candidate: string): boolean =>
-  candidate === root || candidate.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
-
 const outside = () =>
   suiteError('INVALID_INPUT', 'The shared scratchpads folder points outside the Project folder', {
     hint: `Replace the ${SEGMENTS.join('/')} link in the Project with a real folder.`,
   });
 
 /** The shared folder, created segment by segment, each checked to resolve inside the Project before it is used. */
-async function ensureFolder(rootPath: string): Promise<string> {
-  const root = await realpath(rootPath);
-  let current = rootPath;
-  for (const segment of SEGMENTS) {
-    current = path.join(current, segment);
-    try {
-      await mkdir(current);
-    } catch (error) {
-      if (errorCode(error) !== 'EEXIST')
-        throw suiteError(
-          'IO_ERROR',
-          `The shared scratchpads folder could not be created (${errorCode(error) ?? 'error'})`,
-        );
-    }
-    if (!inside(root, await realpath(current))) throw outside();
-  }
-  return current;
-}
+const ensureFolder = (rootPath: string): Promise<string> =>
+  ensureFolderInside(rootPath, SEGMENTS, {
+    create: (code) => suiteError('IO_ERROR', `The shared scratchpads folder could not be created (${code})`),
+    outside,
+  });
 
 /** Whether the shared folder exists and resolves inside the Project; listing never follows it elsewhere. */
 async function readableFolder(rootPath: string): Promise<string | null> {
   try {
-    const [root, folder] = await Promise.all([realpath(rootPath), realpath(sharedFolder(rootPath))]);
-    return inside(root, folder) ? folder : null;
+    const folder = await resolveInside(rootPath, sharedFolder(rootPath));
+    return folder.state === 'inside' ? folder.real : null;
   } catch {
     return null;
   }
@@ -111,7 +94,7 @@ export async function writeSharedFile(
     throw suiteError('INVALID_INPUT', 'Not a shared scratchpad file name');
   const folder = await ensureFolder(rootPath);
   const target = path.join(folder, fileName);
-  await writeAtomically(target, code, 'The shared scratchpad');
+  await writeAtomically(target, code, { what: 'The shared scratchpad' });
   const info = await lstat(target);
   return {
     path: sharedFilePath(rootPath, fileName),

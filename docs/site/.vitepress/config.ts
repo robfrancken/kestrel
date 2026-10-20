@@ -1,12 +1,26 @@
-import { brand, withBrand } from '@suite/brand';
+import { appletName, appletTitle, brand, withBrand } from '@suite/brand';
 import { iconSvg } from '@suite/brand/icon';
 import { defineConfig } from 'vitepress';
 
+import { BUILT_APPLETS } from './applets';
 import { brandData, brandIcon, brandPageData, brandPlugin, ICON_FILE } from './brand-plugin';
 
 // The docs site (WP 3.5). Every name comes from @suite/brand; pages write {brand} and {applet.<id>} (see brand-plugin.ts).
 // DOCS_BASE is the path the site is served under: '/<repo>/' on GitHub Pages, '/' on a custom domain.
 const base = process.env['DOCS_BASE'] ?? '/';
+
+// An applet's sidebar ends with the suite pages it relies on, so a reader can reach them without leaving it.
+const SUITE_LINKS = {
+  text: brand.name,
+  collapsed: true,
+  items: [
+    { text: 'Home', link: '/guide/home' },
+    { text: 'Projects and environments', link: '/guide/projects' },
+    { text: 'The safety ladder', link: '/guide/safety' },
+    { text: 'Settings and themes', link: '/guide/settings' },
+    { text: 'Keyboard shortcuts', link: '/shortcuts' },
+  ],
+};
 
 export default defineConfig({
   title: brand.name,
@@ -33,11 +47,14 @@ export default defineConfig({
     socialLinks: [{ icon: 'github', link: brand.website }],
     nav: [
       { text: 'Install', link: '/install' },
-      { text: 'Guide', link: '/getting-started' },
+      { text: 'Guide', link: '/getting-started', activeMatch: '^/(getting-started|guide/)' },
+      { text: appletName('database'), link: '/database/', activeMatch: '^/database/' },
+      { text: appletName('code'), link: '/code/', activeMatch: '^/code/' },
       { text: 'Shortcuts', link: '/shortcuts' },
       { text: 'FAQ', link: '/faq' },
       { text: 'Contributing', link: '/contributing/architecture' },
     ],
+    // One sidebar per section: the suite (everything outside the others), each built applet, and contributing.
     sidebar: {
       '/contributing/': [
         {
@@ -52,6 +69,46 @@ export default defineConfig({
           ],
         },
       ],
+      '/database/': [
+        {
+          text: appletTitle('database'),
+          items: [
+            { text: 'Overview', link: '/database/' },
+            { text: 'Connections and SSH', link: '/database/connections' },
+            { text: 'Navigation', link: '/database/navigation' },
+            { text: 'Data grid and editing', link: '/database/data-grid' },
+            { text: 'SQL editor', link: '/database/sql-editor' },
+            { text: 'SQL files', link: '/database/sql-files' },
+            { text: 'History and saved queries', link: '/database/history' },
+            { text: 'Structure', link: '/database/structure' },
+            { text: 'Import, export and backup', link: '/database/import-export-backup' },
+            { text: 'Safe mode', link: '/database/safety' },
+          ],
+        },
+        {
+          text: withBrand('Switching to {brand}'),
+          items: [
+            { text: 'From TablePlus', link: '/database/migrate/tableplus' },
+            { text: 'From DBeaver', link: '/database/migrate/dbeaver' },
+            { text: 'From Beekeeper Studio', link: '/database/migrate/beekeeper-studio' },
+            { text: 'From Sequel Ace', link: '/database/migrate/sequel-ace' },
+          ],
+        },
+        SUITE_LINKS,
+      ],
+      '/code/': [
+        {
+          text: appletTitle('code'),
+          items: [
+            { text: 'Overview', link: '/code/' },
+            { text: 'Scratchpads', link: '/code/scratchpads' },
+            { text: 'Runs and their output', link: '/code/runs' },
+            { text: 'The query lens', link: '/code/query-lens' },
+            { text: 'Targets', link: '/code/targets' },
+          ],
+        },
+        SUITE_LINKS,
+      ],
       '/': [
         {
           text: 'Start',
@@ -61,28 +118,21 @@ export default defineConfig({
           ],
         },
         {
-          text: 'User guide',
+          text: brand.name,
           items: [
             { text: 'Home', link: '/guide/home' },
-            { text: 'Connections and SSH', link: '/guide/connections-and-ssh' },
-            { text: 'Navigation', link: '/guide/navigation' },
-            { text: 'Data grid and editing', link: '/guide/data-grid' },
-            { text: 'SQL editor', link: '/guide/sql-editor' },
-            { text: 'Structure', link: '/guide/structure' },
-            { text: 'Safety', link: '/guide/safety' },
-            { text: 'Import, export and backup', link: '/guide/import-export-backup' },
-            { text: 'Settings', link: '/guide/settings' },
+            { text: 'The window', link: '/guide/window' },
+            { text: 'Command palette and keyboard', link: '/guide/command-palette' },
+            { text: 'Projects and environments', link: '/guide/projects' },
+            { text: 'Servers', link: '/guide/servers' },
+            { text: 'The safety ladder', link: '/guide/safety' },
+            { text: 'Settings and themes', link: '/guide/settings' },
             { text: 'Keyboard shortcuts', link: '/shortcuts' },
           ],
         },
         {
-          text: withBrand('Switching to {brand}'),
-          items: [
-            { text: 'From TablePlus', link: '/migrate/tableplus' },
-            { text: 'From DBeaver', link: '/migrate/dbeaver' },
-            { text: 'From Beekeeper Studio', link: '/migrate/beekeeper-studio' },
-            { text: 'From Sequel Ace', link: '/migrate/sequel-ace' },
-          ],
+          text: 'Applets',
+          items: BUILT_APPLETS.map((id) => ({ text: appletTitle(id), link: `/${id}/` })),
         },
         {
           text: 'Help',

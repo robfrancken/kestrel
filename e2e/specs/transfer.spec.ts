@@ -11,7 +11,7 @@ import { draft, saveConnection, sshKeyFile } from '../seed/connections';
 import { loadFixture, querySql, runSql } from '../seed/fixtures';
 import { answerHostKeys } from '../seed/host-keys';
 import { testEnv } from '../seed/test-env';
-import { newQuery, openSaved, openSqlite } from './helpers';
+import { newQuery, openSaved, openSqlite, stubFileDialogs, userFolder } from './helpers';
 
 // Import, export, backup (00 §4 XFER-1…4): every export format and source, CSV import with preview, mapping and
 // options, SQL files, and backup and restore with the engines' tools (and SQLite's online backup API).
@@ -56,9 +56,10 @@ async function dumpToolProblem(core: CoreClient, connectionId: string, tool: str
 test(
   'export a table to CSV, TSV, JSON, NDJSON and SQL INSERT, with the job in the jobs panel',
   { tag: ['@XFER-1'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { explorer, transfer } = pagesFor(page);
+    const folder = userFolder();
     const expected: Record<string, (text: string) => void> = {
       csv: (text) => expect(text).toMatch(/^id,email,name\r?\n1,ada@example\.com,Ada/),
       tsv: (text) => expect(text).toMatch(/^id\temail\tname\r?\n1\tada@example\.com\tAda/),
@@ -73,7 +74,8 @@ test(
       sql: (text) => expect(text).toMatch(/INSERT INTO .*suite_customers.*'ada@example\.com'/s),
     };
     for (const [format, check] of Object.entries(expected)) {
-      const file = path.join(dataDir, `customers.${format}`);
+      const file = path.join(folder, `customers.${format}`);
+      await stubFileDialogs(app, { save: file });
       await explorer.menu('suite_customers', 'transfer.export');
       await expect(transfer.exportSource()).toContainText('suite_customers');
       await transfer.exportTo(format as 'csv', file);
@@ -85,8 +87,8 @@ test(
   },
 );
 
-test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, core, dataDir }) => {
-  await openSqlite(page, core, dataDir);
+test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, app, core, pick }) => {
+  await openSqlite(page, core, pick);
   const { transfer, shell } = pagesFor(page);
   const editor = await newQuery(page);
   await editor.type('SELECT id, amount FROM suite_orders WHERE amount > 10');
@@ -96,7 +98,8 @@ test('export an existing query result', { tag: ['@XFER-1'] }, async ({ page, cor
   // Known gap at C2 (docs/checkpoints/c2.md): the result toolbar's Export… appears once a cell is selected.
   await results.select(0, 'id');
   await shell.resultAction('transfer.export').click();
-  const fromResult = path.join(dataDir, 'result.json');
+  const fromResult = path.join(userFolder(), 'result.json');
+  await stubFileDialogs(app, { save: fromResult });
   await transfer.exportTo('json', fromResult);
   expect(await lastJobStatus(core)).toBe('ok');
   expect(JSON.parse(readFileSync(fromResult, 'utf8'))).toEqual([
@@ -110,15 +113,16 @@ test(
   {
     tag: ['@XFER-1'],
   },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { explorer, tableBrowser, grid, transfer } = pagesFor(page);
     await explorer.open('suite_customers');
     await grid.waitForRows();
     await grid.menu(0, 'name', 'filter.eq');
     await tableBrowser.expectSql(/WHERE/);
     await tableBrowser.contribution('transfer.export').click();
-    const filtered = path.join(dataDir, 'filtered.csv');
+    const filtered = path.join(userFolder(), 'filtered.csv');
+    await stubFileDialogs(app, { save: filtered });
     await transfer.exportTo('csv', filtered);
     expect(await lastJobStatus(core)).toBe('ok');
     expect(readFileSync(filtered, 'utf8').trim().split(/\r?\n/)).toEqual([
@@ -131,8 +135,8 @@ test(
 test(
   'an export streams with progress and can be cancelled',
   { tag: ['@XFER-1'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     await runSql(
       core,
       connection.id,
@@ -144,7 +148,9 @@ test(
     const { explorer, transfer } = pagesFor(page);
     await explorer.filter('suite_big');
     await explorer.menu('suite_big', 'transfer.export');
-    await transfer.exportTo('csv', path.join(dataDir, 'big.csv'));
+    const big = path.join(userFolder(), 'big.csv');
+    await stubFileDialogs(app, { save: big });
+    await transfer.exportTo('csv', big);
     await transfer.openJobs();
     await expect.poll(async () => (await core.jobs.list()).at(-1)?.processed ?? 0).toBeGreaterThan(0);
     await transfer.cancelFirstJob();
@@ -165,11 +171,12 @@ async function exportBothTables(page: Page): Promise<void> {
 test(
   'export several tables selected in the explorer, one file each',
   { tag: ['@XFER-1'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     await exportBothTables(page);
-    const folder = path.join(dataDir, 'both');
+    const folder = path.join(userFolder(), 'both');
     mkdirSync(folder);
+    await stubFileDialogs(app, { directory: folder });
     await pagesFor(page).transfer.exportTo('csv', folder);
     expect(await lastJobStatus(core)).toBe('ok');
     expect(readdirSync(folder).sort()).toEqual(['suite_customers.csv', 'suite_orders.csv']);
@@ -182,11 +189,12 @@ test(
   {
     tag: ['@XFER-1'],
   },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     await exportBothTables(page);
-    const folder = path.join(dataDir, 'both');
+    const folder = path.join(userFolder(), 'both');
     mkdirSync(folder);
+    await stubFileDialogs(app, { directory: folder });
     await pagesFor(page).transfer.exportTo('sql', folder);
     expect(await lastJobStatus(core)).toBe('ok');
     expect(readFileSync(path.join(folder, 'suite_orders.sql'), 'utf8')).toMatch(/INSERT INTO "suite_orders"/);
@@ -196,14 +204,15 @@ test(
 test(
   'import a CSV into an existing table and into a new one: preview, mapping, type inference, transaction, error policy',
   { tag: ['@XFER-2', '@SAFE-5'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer, editsReview } = pagesFor(page);
-    const csv = path.join(dataDir, 'people.csv');
+    const csv = path.join(userFolder(), 'people.csv');
     writeFileSync(
       csv,
       'email,full_name,joined\nkay@example.com,Kay,2026-01-02\nlee@example.com,Lee,2026-02-03\n',
     );
+    await stubFileDialogs(app, { open: [csv] });
 
     // Into suite_customers, mapping full_name → name.
     await shell.runCommand('Import CSV', 'transfer.importCsv');
@@ -258,11 +267,12 @@ test(
   {
     tag: ['@XFER-2', '@SAFE-5'],
   },
-  async ({ page, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer, editsReview } = pagesFor(page);
-    const csv = path.join(dataDir, 'people.csv');
+    const csv = path.join(userFolder(), 'people.csv');
     writeFileSync(csv, 'id,email,name\n7,kay@example.com,Kay\n');
+    await stubFileDialogs(app, { open: [csv] });
     await shell.runCommand('Import CSV', 'transfer.importCsv');
     await transfer.importFile(csv);
     await transfer.next();
@@ -282,14 +292,18 @@ test(
 test(
   'run a SQL file: it streams, shows progress, and can stop on the first error',
   { tag: ['@XFER-3'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    // The file runs twice, 5,000 commits and console entries each. In the dev run of 2026-10-20, a busy machine took
+    // 44 s over the first run, and the window answered no call for a minute after it (ROB-135).
+    test.slow();
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer } = pagesFor(page);
-    const file = path.join(dataDir, 'script.sql');
+    const file = path.join(userFolder(), 'script.sql');
     const lines = ['CREATE TABLE suite_script (n INTEGER);'];
     for (let i = 0; i < 5000; i++) lines.push(`INSERT INTO suite_script VALUES (${i});`);
     lines.push('INSERT INTO nope VALUES (1);', 'INSERT INTO suite_script VALUES (-1);');
     writeFileSync(file, lines.join('\n'));
+    await stubFileDialogs(app, { open: [file] });
 
     await shell.runCommand('Run SQL file', 'transfer.runSqlFile');
     await transfer.runSqlFile(file, true);
@@ -312,10 +326,11 @@ test(
 test(
   'SQLite: back up with the online backup API, then restore by opening the backup',
   { tag: ['@XFER-4'] },
-  async ({ page, core, dataDir }) => {
-    await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    await openSqlite(page, core, pick);
     const { shell, transfer, explorer } = pagesFor(page);
-    const backup = path.join(dataDir, 'backup.sqlite');
+    const backup = path.join(userFolder(), 'backup.sqlite');
+    await stubFileDialogs(app, { save: backup, open: [backup] });
     await shell.runCommand('Back up', 'transfer.backup');
     await transfer.backupTo(backup);
     expect(await lastJobStatus(core)).toBe('ok');
@@ -333,10 +348,11 @@ test(
 test(
   'SQLite: restore by replacing the open database with the backup',
   { tag: ['@XFER-4'] },
-  async ({ page, core, dataDir }) => {
-    const connection = await openSqlite(page, core, dataDir);
+  async ({ page, app, core, pick }) => {
+    const connection = await openSqlite(page, core, pick);
     const { shell, transfer, confirm } = pagesFor(page);
-    const backup = path.join(dataDir, 'backup.sqlite');
+    const backup = path.join(userFolder(), 'backup.sqlite');
+    await stubFileDialogs(app, { save: backup, open: [backup] });
     await shell.runCommand('Back up', 'transfer.backup');
     await transfer.backupTo(backup);
     expect(await lastJobStatus(core)).toBe('ok');
@@ -365,16 +381,17 @@ test.describe('MySQL with mysqldump and mysql', () => {
   test(
     'back up a database, lose rows, restore it',
     { tag: ['@XFER-4'] },
-    async ({ page, core, databases, dataDir }) => {
+    async ({ page, app, core, databases }) => {
       const db = await databases.create('mysql');
       const problem = await dumpToolProblem(core, db.connection.id, 'mysqldump');
       test.skip(problem !== null, problem ?? '');
       await loadFixture(core, db.connection.id, 'mysql');
       const { shell, transfer } = pagesFor(page);
-      const file = path.join(dataDir, 'mysql.sql');
+      const file = path.join(userFolder(), 'mysql.sql');
 
       await reloadApp(page);
       await openSaved(page, db.connection.name);
+      await stubFileDialogs(app, { save: file, open: [file] });
       await shell.runCommand('Back up', 'transfer.backup');
       await expect(transfer.tool('mysqldump')).toBeVisible();
       await transfer.backupTo(file);
@@ -396,15 +413,16 @@ test.describe('Postgres with pg_dump and pg_restore', () => {
   test(
     'back up a database, lose rows, restore it',
     { tag: ['@XFER-4'] },
-    async ({ page, core, databases, dataDir }) => {
+    async ({ page, app, core, databases }) => {
       const db = await databases.create('postgres');
       const problem = await dumpToolProblem(core, db.connection.id, 'pg_dump');
       test.skip(problem !== null, problem ?? '');
       await loadFixture(core, db.connection.id, 'postgres');
       const { shell, transfer } = pagesFor(page);
-      const file = path.join(dataDir, 'pg.dump');
+      const file = path.join(userFolder(), 'pg.dump');
       await reloadApp(page);
       await openSaved(page, db.connection.name);
+      await stubFileDialogs(app, { save: file, open: [file] });
       await shell.runCommand('Back up', 'transfer.backup');
       await transfer.backupTo(file, 'custom');
       expect(await lastJobStatus(core)).toBe('ok');
@@ -426,12 +444,13 @@ test.describe('through an SSH tunnel', () => {
   test(
     'mysqldump reaches mysql-private through the bastions',
     { tag: ['@XFER-4', '@CONN-5'] },
-    async ({ page, core, dataDir }) => {
+    async ({ page, app, core, pick }) => {
       const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
       const credentials = testCredentials();
       const target = PRIVATE_DATABASES.find((database) => database.service === 'mysql-private');
       if (!target) throw new Error('mysql-private is missing.');
       const keyFile = await sshKeyFile();
+      await pick('key', [keyFile]);
       const connection = await saveConnection(
         core,
         draft('mysql', {
@@ -478,7 +497,8 @@ test.describe('through an SSH tunnel', () => {
         if (!(await prompts.hostKey.isVisible())) break;
         await prompts.answerHostKey('acceptOnce');
       }
-      const file = path.join(dataDir, 'private.sql');
+      const file = path.join(userFolder(), 'private.sql');
+      await stubFileDialogs(app, { save: file });
       await shell.runCommand('Back up', 'transfer.backup');
       await transfer.backupTo(file);
       expect(await lastJobStatus(core)).toBe('ok');

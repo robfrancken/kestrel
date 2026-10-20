@@ -571,6 +571,66 @@
       "menus": []
     },
     {
+      "id": "code.explainInDatabase",
+      "title": "Explain in {applet.database}",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openInDatabase",
+      "title": "Open in {applet.database}",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openFailingSql",
+      "title": "Open failing SQL in {applet.database}",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.openRun",
+      "title": "Open a stored run…",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "code.showRunLog",
+      "title": "Show the run log",
+      "category": "{applet.code}",
+      "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.new",
       "title": "New connection…",
       "category": "Connections",
@@ -1123,6 +1183,10 @@
         {
           "menu": "app.query",
           "title": null
+        },
+        {
+          "menu": "app.file",
+          "title": null
         }
       ]
     },
@@ -1142,6 +1206,144 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "query.openFile",
+      "title": "Open SQL file…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘O",
+        "win": "Ctrl+O",
+        "linux": "Ctrl+O"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.openRecentFile",
+      "title": "Open recent SQL file…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.saveFileAs",
+      "title": "Save as file…",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": "⇧⌘S",
+        "win": "Ctrl+Shift+S",
+        "linux": "Ctrl+Shift+S"
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.revealFile",
+      "title": "Reveal in folder",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "tabContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.copyFilePath",
+      "title": "Copy file path",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "tabContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.revertFile",
+      "title": "Revert file",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.file",
+          "title": null
+        },
+        {
+          "menu": "tabContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "database.openSqlWithPlan",
+      "title": "Open SQL with its plan",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "database.openSqlAtError",
+      "title": "Open SQL at its error",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "query.run",
@@ -1755,6 +1957,14 @@
       },
       "menus": [
         {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        },
+        {
           "menu": "app.file",
           "title": null
         }
@@ -1771,6 +1981,14 @@
         "linux": null
       },
       "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        },
         {
           "menu": "app.file",
           "title": null

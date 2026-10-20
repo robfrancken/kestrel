@@ -279,6 +279,9 @@ describe('the pre-connect command', () => {
     await click('connections.form.preConnect.cwd.choose');
     expect(openFile).toHaveBeenCalled();
     expect(openDirectory).toHaveBeenCalled();
+    // A command and its folder are settings the core runs, not files it reads or writes: no grant (ROB-99).
+    expect(openFile.mock.calls[0]?.[0]).not.toHaveProperty('grant');
+    expect(openDirectory.mock.calls[0]?.[0]).not.toHaveProperty('grant');
     expect(input('connections.form.preConnect.command').value).toBe('/usr/local/bin/vault');
     expect(input('connections.form.preConnect.cwd').value).toBe('/Users/me/work');
   });

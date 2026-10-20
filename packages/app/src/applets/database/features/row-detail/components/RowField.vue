@@ -36,7 +36,14 @@ const testId = computed(() => `rowDetail.field.${props.column.key}`);
 /** The full value, after "Load full value". */
 const loaded = shallowRef<CellValue | null>(null);
 watch(
-  () => [props.row.resultId, props.row.rowIndex, props.column.key] as const,
+  () =>
+    [
+      props.row.resultId,
+      props.row.rowIndex,
+      props.row.stored?.resultId,
+      props.row.stored?.row,
+      props.column.key,
+    ] as const,
   () => (loaded.value = null),
 );
 const value = computed<CellValue>(() => {
@@ -121,9 +128,17 @@ const binary = computed(() => {
 const sizeLabel = computed(() =>
   t('rowDetail.field.bytes', { count: new Intl.NumberFormat().format(binary.value.size) }, binary.value.size),
 );
-/** results.cell and results.saveCell address the result's rows; rows a grid inserted aren't there yet. In bulk mode
- *  the value isn't one row's. */
-const inResult = computed(() => props.row.resultId !== null && props.row.values.length > 0 && !bulk.value);
+/** Where results.cell and results.saveCell read this row: where the owner says (`stored`), else the result's own row
+ *  at the shown position. Rows a grid inserted aren't there yet; in bulk mode the value isn't one row's. */
+const storedAt = computed<{ resultId: string; row: number } | null>(() => {
+  if (bulk.value || props.row.values.length === 0) return null;
+  if (props.row.stored !== undefined) return props.row.stored;
+  return props.row.resultId === null ? null : { resultId: props.row.resultId, row: props.row.rowIndex };
+});
+const inResult = computed(() => storedAt.value !== null);
+/** A commit changed the row: no stored row holds its values, so only running the query again shows them in full.
+ *  Load and Save aren't offered; a hint says so instead. */
+const committed = computed(() => props.row.stored === null && !bulk.value);
 
 /** The rows an edit began on (null: one row), while focus is in the field; undefined when it isn't. */
 let openedFor: readonly number[] | null | undefined;
@@ -194,12 +209,12 @@ function toggleNull(on: boolean): void {
 }
 
 async function loadFull(): Promise<void> {
-  const resultId = props.row.resultId;
-  if (!resultId) return;
+  const at = storedAt.value;
+  if (!at) return;
   try {
     const { value: full } = await shell.core.results.cell({
-      resultId,
-      row: props.row.rowIndex,
+      resultId: at.resultId,
+      row: at.row,
       column: props.index,
     });
     loaded.value = full;
@@ -209,11 +224,13 @@ async function loadFull(): Promise<void> {
 }
 
 async function save(): Promise<void> {
-  const resultId = props.row.resultId;
-  if (!resultId) return;
+  const at = storedAt.value;
+  if (!at) return;
   let path = await shell.platform.saveFile({
     title: t('rowDetail.field.saveTitle', { column: props.column.name }),
     defaultPath: `${props.column.name}.bin`,
+    // The core writes only the path picked here (ROB-99).
+    grant: true,
   });
   // A browser can't hand out paths: ask for one (the mock core keeps the file in memory).
   if (path === null && !shell.platform.isElectron)
@@ -225,8 +242,8 @@ async function save(): Promise<void> {
   if (!path) return;
   try {
     await shell.core.results.saveCell({
-      resultId,
-      row: props.row.rowIndex,
+      resultId: at.resultId,
+      row: at.row,
       column: props.index,
       filePath: path,
     });
@@ -298,7 +315,9 @@ async function save(): Promise<void> {
     </p>
     <p v-if="large" class="text-text-2 flex items-center gap-2 text-xs" :data-testid="`${testId}.large`">
       {{ t('rowDetail.field.large', { size: new Intl.NumberFormat().format(large.size) }) }}
+      <span v-if="committed" :data-testid="`${testId}.hint`">{{ t('rowDetail.field.rerun') }}</span>
       <CommonButton
+        v-else
         size="xs"
         variant="link"
         :disabled="!inResult"
@@ -313,6 +332,7 @@ async function save(): Promise<void> {
       :size="binary.size"
       :hex="binary.hex"
       :can-save="inResult"
+      :hint="committed ? t('rowDetail.field.rerun') : undefined"
       :test-id="testId"
       :size-label="sizeLabel"
       :save-label="t('rowDetail.field.save')"

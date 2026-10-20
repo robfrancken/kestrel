@@ -1,6 +1,11 @@
 // The duplication gate in `pnpm lint` (scripts/check-duplication.mjs): jscpd over shipped TypeScript and Vue. Tests,
 // fixtures and generated code are left out, duplication that is there on purpose is recorded below with its reason,
 // and the rest must stay at or under THRESHOLD.
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import os from 'node:os';
+import path from 'node:path';
 
 /** What jscpd scans: the shipped source of every package and app, relative to the repository root. */
 export const PATTERN = '{packages,apps}/*/src/**/*.{ts,vue}';
@@ -80,14 +85,17 @@ export const ISOLATED = [
 export const THRESHOLD = 0.5;
 
 /**
- * jscpd's arguments for the gate: scan `root` and write the JSON report into `outputDir`.
- * @param {string} root
+ * jscpd's arguments for the gate: scan the working directory, which must be the repository root, and write the JSON
+ * report into `outputDir`. jscpd matches the ignore globs against the paths it walks, so they must be relative: from
+ * an absolute root, the glob for `test` folders matches every file of a checkout inside a `test/` folder (a worktree
+ * such as `worktrees/<repo>/test/parallel-browser`). A scan that finds no file fails rather than passes.
  * @param {string} outputDir
  */
-export function jscpdArgs(root, outputDir) {
+export function jscpdArgs(outputDir) {
   return [
     '--no-tips',
     '--silent',
+    '--fail-on-empty',
     '--format',
     FORMATS.join(','),
     '--pattern',
@@ -100,7 +108,7 @@ export function jscpdArgs(root, outputDir) {
     'json',
     '--output',
     outputDir,
-    root,
+    '.',
   ];
 }
 
@@ -110,6 +118,28 @@ export function jscpdArgs(root, outputDir) {
  * @typedef {{ duplicates: Clone[], statistics: { total: { clones: number, duplicatedLines: number, lines: number,
  *   percentage: number } } }} Report
  */
+
+/**
+ * Runs jscpd over the checkout at `root`, from `root`, and returns its JSON report. Throws when jscpd fails, or finds
+ * no file to scan.
+ * @param {string} root
+ * @returns {Report}
+ */
+export function scan(root) {
+  const jscpd = createRequire(import.meta.url).resolve('jscpd/run-jscpd.js');
+  const outputDir = mkdtempSync(path.join(os.tmpdir(), 'suite-jscpd-'));
+  try {
+    const result = spawnSync(process.execPath, [jscpd, ...jscpdArgs(outputDir)], {
+      cwd: root,
+      encoding: 'utf8',
+    });
+    if (result.status !== 0)
+      throw new Error(result.error?.message || result.stderr || result.stdout || 'jscpd failed');
+    return JSON.parse(readFileSync(path.join(outputDir, 'jscpd-report.json'), 'utf8'));
+  } finally {
+    rmSync(outputDir, { recursive: true, force: true });
+  }
+}
 
 /**
  * The gate's verdict on a jscpd JSON report: a summary line, and the clones (largest first) when it fails.

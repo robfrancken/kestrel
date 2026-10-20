@@ -79,7 +79,9 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
 
   for (const noBackslashEscapes of [false, true]) {
     it(`round-trips adversarial literals with NO_BACKSLASH_ESCAPES ${noBackslashEscapes ? 'on' : 'off'}`, async () => {
-      const modes = session.server.sqlMode.split(',').filter((m) => m !== '' && m !== 'NO_BACKSLASH_ESCAPES');
+      // The session reads its sql_mode again after each SET, so the mode to go back to is read first.
+      const original = session.server.sqlMode;
+      const modes = original.split(',').filter((m) => m !== '' && m !== 'NO_BACKSLASH_ESCAPES');
       if (noBackslashEscapes) modes.push('NO_BACKSLASH_ESCAPES');
       await rows(session, `SET SESSION sql_mode = '${modes.join(',')}'`);
       try {
@@ -98,10 +100,34 @@ describe.each(SERVERS)('dialect: $label', (server: TestServer) => {
         );
         expect(read).toBe('00FF10');
       } finally {
-        await rows(session, `SET SESSION sql_mode = ${dialect.literal(session.server.sqlMode)}`);
+        await rows(session, `SET SESSION sql_mode = ${dialect.literal(original)}`);
       }
     });
   }
+
+  it('writes literals for no session that read the same under every sql_mode (ROB-100)', async () => {
+    const portable = descriptor.createDialect(null);
+    const original = session.server.sqlMode;
+    const others = original
+      .split(',')
+      .filter((m) => m !== '' && m !== 'NO_BACKSLASH_ESCAPES' && m !== 'ANSI_QUOTES');
+    try {
+      for (const extra of [
+        [],
+        ['NO_BACKSLASH_ESCAPES'],
+        ['ANSI_QUOTES'],
+        ['ANSI_QUOTES', 'NO_BACKSLASH_ESCAPES'],
+      ]) {
+        await rows(session, `SET SESSION sql_mode = '${[...others, ...extra].join(',')}'`);
+        for (const value of ADVERSARIAL) {
+          const [[read] = []] = await rows(session, `SELECT ${portable.literal(value)} AS v`);
+          expect(read, `${value} under ${extra.join(',') || 'the default mode'}`).toBe(value);
+        }
+      }
+    } finally {
+      await rows(session, `SET SESSION sql_mode = ${dialect.literal(original)}`);
+    }
+  });
 
   it('builds the dialect for the session: NO_BACKSLASH_ESCAPES off by default', () => {
     expect(session.server.sqlMode).not.toMatch(/NO_BACKSLASH_ESCAPES/);

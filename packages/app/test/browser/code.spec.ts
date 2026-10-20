@@ -1,11 +1,16 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { openApp, runFromPalette, test, type MockApp } from './_harness';
 
 // Run-code C4 task 7 (run-code design §6, §7 "Mock core"): the code applet on the mock's `code` scenario. The showcase
 // run renders the model tree, three queries and a dump; the toolbar stays on one line at 640 px; Run and Cancel work
 // from the keyboard; axe passes. Screenshots in Graphite and Graphite Light go to test-results/ for the pull request.
+// Code C8a task 6 (query-lens design §9): the lens on the canned N+1 run, the level defaults, a Dry run's Writes tab
+// and Apply through the safety ladder's dialog, the dry-run-first message, lint diagnostics, and axe on the new views.
+// Code C8b task 7 (query-lens design §4, §6, §9): Explain, Open and Open failing SQL into the database applet's tab with
+// its banner and Show plan, the connection picker, the History panel with the seeded runs and their diff, Copy and
+// Save as Markdown, and axe on each new view.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -17,6 +22,9 @@ test.beforeAll(({ mockApp }) => {
 const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
 const USERS = '0191f0a0-0000-7000-8000-00000000d001';
 const SCRATCH = '0191f0a0-0000-7000-8000-00000000d003';
+const LOCAL_SQLITE = '0191f0a0-0000-7000-8000-000000000004';
+const NEWER_RUN = 'code-run-seed-users-2';
+const OLDER_RUN = 'code-run-seed-users-1';
 
 /** Opens the app on the code scenario with shop · Local active, and shows the code applet. */
 async function openCode(page: Page, settings: Record<string, unknown> = {}): Promise<void> {
@@ -33,6 +41,54 @@ async function openScratchpad(page: Page, id: string): Promise<void> {
   await expect(page.getByTestId('code.toolbar')).toBeVisible();
   await expect(page.getByTestId('code.editor')).toBeVisible();
 }
+
+/** Replaces the editor's text (typed as one insertion, so brackets aren't closed twice). */
+async function setCode(page: Page, code: string): Promise<void> {
+  await page.locator('[data-testid="code.editor"] .cm-content').click();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.insertText(code);
+  await expect(page.locator('[data-testid="code.editor"] .cm-content')).toHaveText(code);
+}
+
+async function chooseEnvironment(page: Page, key: string): Promise<void> {
+  await page.getByTestId('code.target.trigger').click();
+  await page.getByTestId(`code.target.environment.${key}`).click();
+  await expect(page.getByTestId('code.target.trigger')).toContainText(
+    key === 'production' ? 'Production' : 'Local',
+  );
+}
+
+const N_PLUS_ONE = 'User::all()->each(fn ($u) => $u->posts->count());';
+const DELETE = "User::where('email', 'linus@example.test')->delete();";
+
+/** Runs the canned N+1 run in users on shop · Local and shows its Queries tab. */
+async function runNPlusOne(page: Page): Promise<void> {
+  await openScratchpad(page, USERS);
+  await setCode(page, N_PLUS_ONE);
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.status.outcome')).toBeVisible();
+  await page.getByTestId('code.output.tab.queries').click();
+}
+
+/** A Dry run of a delete in users on shop · Production, approved in the ladder's dialog; shows its Writes tab. */
+async function dryRunDelete(page: Page): Promise<void> {
+  await openScratchpad(page, USERS);
+  await chooseEnvironment(page, 'production');
+  await setCode(page, DELETE);
+  await page.getByTestId('code.level.dryRun').click();
+  await page.getByTestId('code.toolbar.run').click();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
+  await page.getByTestId('code.output.tab.writes').click();
+}
+
+const serious = async (page: Page, include?: string): Promise<string[]> => {
+  const builder = new AxeBuilder({ page });
+  const results = await (include ? builder.include(include) : builder).analyze();
+  return results.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+};
 
 async function runShowcase(page: Page): Promise<void> {
   await openScratchpad(page, USERS);
@@ -60,14 +116,17 @@ test('at 640 px the toolbar stays on one line and the chip truncates with a titl
   await page.setViewportSize({ width: 640, height: 600 });
   await openCode(page);
   await openScratchpad(page, USERS);
+  // With a lint finding, the widest the toolbar gets.
+  await setCode(page, 'User::truncate();');
+  await expect(page.getByTestId('code.toolbar.lint')).toBeVisible();
   // One line: every control sits inside the toolbar's single row, side by side, none over another.
   const toolbar = await page.getByTestId('code.toolbar').boundingBox();
   const controls = [
     'code.target.trigger',
     'code.toolbar.run',
-    'code.toolbar.cancel',
-    'code.toolbar.rollback',
-    'code.toolbar.history',
+    'code.level.group',
+    'code.level.help',
+    'code.toolbar.lint',
   ];
   let right = (toolbar?.x ?? 0) - 1;
   for (const id of controls) {
@@ -106,9 +165,194 @@ test('runs and cancels from the keyboard alone', async ({ page }) => {
 test('the code applet passes axe with a run on screen', async ({ page }) => {
   await openCode(page);
   await runShowcase(page);
-  const results = await new AxeBuilder({ page }).analyze();
-  const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
-  expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+  expect(await serious(page)).toEqual([]);
+});
+
+test('the lens sums up the N+1 run, folds its group and marks line 1', async ({ page }) => {
+  await openCode(page);
+  await runNPlusOne(page);
+  await expect(page.getByTestId('code.queries.summary')).toHaveText(
+    '4 queries · 2 duplicates (N+1 on posts) · 2 ms',
+  );
+  await expect(page.getByTestId('code.queries.group.0.label')).toHaveText('posts · ×3 · 1.5 ms');
+  await expect(page.getByTestId('code.queries.1')).toHaveCount(0);
+  await page.getByTestId('code.queries.group.0.toggle').click();
+  await expect(page.getByTestId('code.queries.1.badge.n1')).toBeVisible();
+  const marker = page.getByTestId('code.editor.lens.1');
+  await expect(marker).toHaveText('▲4');
+  await expect(marker).toHaveAttribute('data-warn', 'true');
+  await expect(page.getByTestId('code.status.lens')).toHaveText(
+    '4 queries · 2 duplicates (N+1 on posts) · 2 ms',
+  );
+  expect(await serious(page)).toEqual([]);
+});
+
+test('production starts Read-only and local at Write', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await expect(page.getByTestId('code.level.write')).toHaveAttribute('data-state', 'on');
+  await chooseEnvironment(page, 'production');
+  await expect(page.getByTestId('code.level.readOnly')).toHaveAttribute('data-state', 'on');
+  await page.getByTestId('code.level.help').click();
+  await expect(page.getByTestId('code.level.helpPanel')).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+  await page.keyboard.press('Escape');
+  await chooseEnvironment(page, 'local');
+  await expect(page.getByTestId('code.level.write')).toHaveAttribute('data-state', 'on');
+});
+
+test("a Dry run lists its writes, and Apply goes through the ladder's dialog", async ({ page }) => {
+  await openCode(page);
+  await dryRunDelete(page);
+  await expect(page.getByTestId('code.writes.0.text')).toHaveText('would delete 1 row in users');
+  await expect(page.getByTestId('code.apply.warning')).toContainText('happen again');
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('code.apply').click();
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('code.status.applied')).toHaveText('applied');
+  await page.getByTestId('code.output.tab.writes').click();
+  await expect(page.getByTestId('code.writes.0.text')).toHaveText('deleted 1 row in users');
+});
+
+test('a Write on production says it needs a dry run first, and starts nothing', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await chooseEnvironment(page, 'production');
+  await setCode(page, DELETE);
+  await page.getByTestId('code.level.write').click();
+  await page.getByTestId('code.toolbar.run').click();
+  await expect(page.getByTestId('code.refusal')).toContainText('This environment needs a dry run first.');
+  await expect(page.getByTestId('projects.confirm')).toHaveCount(0);
+  await expect(page.getByTestId('code.status.outcome')).toHaveCount(0);
+  await page.getByTestId('code.refusal.dryRun').click();
+  await expect(page.getByTestId('code.level.dryRun')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+});
+
+test('the lint marks User::truncate() and counts it in the toolbar', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await setCode(page, 'User::truncate();');
+  await expect(page.locator('[data-testid="code.editor"] .cm-lintRange-error')).toHaveCount(1);
+  await expect(page.getByTestId('code.toolbar.lint')).toHaveText('1');
+  await page.getByTestId('code.toolbar.lint').click();
+  await expect(page.getByTestId('code.toolbar.lint.0')).toContainText('Truncates a table');
+});
+
+/** The database applet's query editor text. */
+const queryEditor = (page: Page) => page.locator('[data-testid="query.editor"] .cm-content');
+
+/** Opens the N+1 group's ⋯ menu and picks an action for its first member. */
+async function groupAction(page: Page, action: 'explain' | 'open'): Promise<void> {
+  await page.getByTestId('code.queries.group.0.menu').click();
+  await page.getByTestId(`code.queries.group.0.${action}`).click();
+}
+
+test('Explain opens the posts query with = 1 on the linked connection; Show plan shows its plan', async ({
+  page,
+}) => {
+  await openCode(page);
+  await runNPlusOne(page);
+  await groupAction(page, 'explain');
+  await expect(page.getByTestId('query.handoff.banner')).toContainText('Nothing has run yet');
+  await expect(queryEditor(page)).toContainText('"user_id" = 1 ');
+  await expect(
+    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])'),
+  ).toHaveCount(0);
+  expect(await serious(page, '[data-testid="query.handoff.banner"]')).toEqual([]);
+  await page.getByTestId('query.handoff.showPlan').click();
+  await expect(page.getByTestId('query.handoff.banner')).toHaveCount(0);
+  await expect(
+    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])').first(),
+  ).toContainText('EXPLAIN');
+});
+
+test('Open gives a plain query tab with the values filled in', async ({ page }) => {
+  await openCode(page);
+  await runNPlusOne(page);
+  await page.getByTestId('code.queries.0.menu').click();
+  await page.getByTestId('code.queries.0.open').click();
+  await expect(queryEditor(page)).toContainText('select * from "users"');
+  await expect(page.getByTestId('query.handoff.banner')).toHaveCount(0);
+});
+
+test('without a link, Explain asks for the connection and links it', async ({ page }) => {
+  await openCode(page);
+  await runFromPalette(page, 'Show Project overview');
+  await page.getByTestId(`projects.overview.unlink.${LOCAL_SQLITE}`).click();
+  await page.keyboard.press('Escape');
+  await runNPlusOne(page);
+  await groupAction(page, 'explain');
+  await expect(page.getByTestId('code.picker.reason')).toContainText(
+    'Local has no database connection linked',
+  );
+  await expect(page.getByTestId('code.picker.link')).toHaveAttribute('data-state', 'checked');
+  expect(await serious(page, '[data-testid="code.picker"]')).toEqual([]);
+  await page.getByTestId('code.picker.continue').click();
+  await expect(queryEditor(page)).toContainText('"user_id" = 1 ');
+  // Linked now: the next Explain needs no picker.
+  await page.getByTestId('shell.switcher.code').click();
+  await page.getByTestId('code.output.tab.queries').click();
+  await groupAction(page, 'explain');
+  await expect(page.getByTestId('code.picker')).toHaveCount(0);
+  await expect(page.getByTestId('query.handoff.banner')).toBeVisible();
+});
+
+test('Open failing SQL opens the missing_table statement with 5 filled in, marked', async ({ page }) => {
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await setCode(page, "DB::select('select * from missing_table where id = ?', [5]);");
+  await page.getByTestId('code.toolbar.run').click();
+  await page.getByTestId('code.exception.openFailingSql').click();
+  await expect(queryEditor(page)).toHaveText('select * from missing_table where id = 5');
+  await expect(page.getByTestId('query.handoff.banner')).toContainText('failed at the marked place');
+});
+
+test('the History panel lists the seeded runs, compares them, and exports Markdown', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openCode(page);
+  await openScratchpad(page, USERS);
+  await page.getByTestId('code.output.history').click();
+  const rows = page.locator('[data-testid="code.history.panel"] li[data-testid^="code.history.run."]');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toHaveAttribute('data-testid', `code.history.run.${NEWER_RUN}`);
+  expect(await serious(page, '[data-testid="code.history.panel"]')).toEqual([]);
+
+  await page.getByTestId(`code.history.run.${NEWER_RUN}.menu`).click();
+  await page.getByTestId(`code.history.run.${NEWER_RUN}.compare`).click();
+  await expect(page.getByTestId('code.diff.result.root')).toHaveAttribute('data-kind', 'changed');
+  await expect(page.getByTestId('code.diff.result.root')).toContainText(/3\s*→.*2/);
+  await expect(page.getByTestId('code.diff.before')).toHaveValue(OLDER_RUN);
+  // The run pickers show their whole text (ROB-119). A select reports no overflow when it cuts its text, so compare
+  // its content box with the height of its font's glyphs.
+  for (const side of ['before', 'after'])
+    expect(
+      await page.getByTestId(`code.diff.${side}`).evaluate((select) => {
+        const style = getComputedStyle(select);
+        const context = document.createElement('canvas').getContext('2d')!;
+        context.font = style.font;
+        const metrics = context.measureText(select.textContent ?? '');
+        const glyphs = metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent;
+        const content = select.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        return content >= glyphs;
+      }),
+    ).toBe(true);
+  expect(await serious(page, '[data-testid="code.diff"]')).toEqual([]);
+  await page.getByTestId('code.diff.close').click();
+
+  await page.getByTestId(`code.history.run.${OLDER_RUN}.menu`).click();
+  await page.getByTestId(`code.history.run.${OLDER_RUN}.copyMarkdown`).click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain('```php');
+
+  await page.getByTestId(`code.history.run.${OLDER_RUN}.menu`).click();
+  await page.getByTestId(`code.history.run.${OLDER_RUN}.saveMarkdown`).click();
+  await page.getByTestId('shell.dialog.input').fill('/Users/dev/Notes/users.md');
+  await page.keyboard.press('Enter');
+  await expect(page.getByText('Saved the run as Markdown')).toBeVisible();
 });
 
 for (const [theme, kind] of [
@@ -130,5 +374,48 @@ for (const [theme, kind] of [
     await page.getByTestId('code.target.trigger').click();
     await expect(page.getByTestId('code.target.environment.production')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`code-target-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    // Query-lens design §8: the N+1 group, the level control with its help, and a Dry run's Writes tab.
+    await setCode(page, N_PLUS_ONE);
+    await page.getByTestId('code.toolbar.run').click();
+    await expect(page.getByTestId('code.status.lens')).toBeVisible();
+    await page.getByTestId('code.output.tab.queries').click();
+    await page.getByTestId('code.queries.group.0.toggle').click();
+    await page.screenshot({ path: testInfo.outputPath(`code-lens-${theme}.png`) });
+    await chooseEnvironment(page, 'production');
+    await page.getByTestId('code.level.help').click();
+    await expect(page.getByTestId('code.level.helpPanel')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-levels-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    await setCode(page, DELETE);
+    await page.getByTestId('code.level.dryRun').click();
+    await page.getByTestId('code.toolbar.run').click();
+    await page.getByTestId('projects.confirm.run').click();
+    await expect(page.getByTestId('code.status.rolledBack')).toBeVisible();
+    await page.getByTestId('code.output.tab.writes').click();
+    await expect(page.getByTestId('code.apply')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-writes-${theme}.png`) });
+    // Code C8b: the History panel, a diff, the connection picker and the database tab's banner.
+    await chooseEnvironment(page, 'local');
+    await page.getByTestId('code.output.history').click();
+    await expect(page.getByTestId(`code.history.run.${NEWER_RUN}`)).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-history-${theme}.png`) });
+    await page.getByTestId(`code.history.run.${NEWER_RUN}.menu`).click();
+    await page.getByTestId(`code.history.run.${NEWER_RUN}.compare`).click();
+    await expect(page.getByTestId('code.diff.result.root')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-diff-${theme}.png`) });
+    await page.getByTestId('code.diff.close').click();
+    await page.getByTestId('code.history.close').click();
+    await openScratchpad(page, SCRATCH);
+    await setCode(page, N_PLUS_ONE);
+    await page.getByTestId('code.toolbar.run').click();
+    await expect(page.getByTestId('code.status.lens')).toBeVisible();
+    await page.getByTestId('code.output.tab.queries').click();
+    await groupAction(page, 'explain');
+    await expect(page.getByTestId('code.picker')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-picker-${theme}.png`) });
+    await page.getByTestId('code.picker.continue').click();
+    await expect(page.getByTestId('query.handoff.banner')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath(`code-handoff-banner-${theme}.png`) });
   });
 }

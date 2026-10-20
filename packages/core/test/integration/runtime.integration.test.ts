@@ -15,7 +15,14 @@ import { createSecretBroker } from '#core/runtime/secrets';
 import { defaultSshApi } from '#core/runtime/ssh-api';
 import { createDriverRegistry } from '#core/server/drivers';
 import { createMemoryStore } from '#core/store/memory';
-import { connectionConfig, fakeMain, recordingEvents, recordingLogger, windowA } from '../runtime/fakes';
+import {
+  connectionConfig,
+  fakeMain,
+  recordingEvents,
+  recordingLogger,
+  savedGrants,
+  windowA,
+} from '../runtime/fakes';
 
 // The connection runtime against the shared Docker environment (test/env, spec 04 §2): Postgres directly and
 // through the two-bastion topology, and reconnect after the server kills a backend (acceptance criteria 6 and 8).
@@ -89,6 +96,7 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
   const drivers = createDriverRegistry([postgresDescriptor]);
   const { main } = fakeMain();
   const secrets = createSecretBroker({ store, main, prompts, logger, drivers });
+  const grants = savedGrants(store);
   const manager = createConnectionManager({
     store,
     secrets,
@@ -101,9 +109,10 @@ function setup(config: Partial<Omit<ConnectionConfig, 'storedSecrets'>>) {
     applicationName: 'suite-integration',
     main,
     safety: createSafetyGate({ store }),
+    savedGrants: grants,
   });
   managers.push(manager);
-  return { manager, events };
+  return { manager, events, grants };
 }
 
 const run = {
@@ -162,14 +171,17 @@ describe.skipIf(!tunnels)('runtime through bastion-a → bastion-b → pg-privat
   };
 
   it('opens through both hops, reporting each', async () => {
-    const { manager, events } = setup(config);
+    const { manager, events, grants } = setup(config);
+    // ROB-121: the user chose the key in the connection form.
+    await grants.grant('key', [keyFile]);
     await expect(manager.open('pg', windowA)).resolves.toMatchObject({ engine: 'postgres' });
     const details = events.of('connection.state').map((e) => (e.payload as { state: string }).state);
     expect(details.filter((s) => s === 'sshConnecting')).toHaveLength(2);
   });
 
   it('tests the draft with a step per hop', async () => {
-    const { manager } = setup(config);
+    const { manager, grants } = setup(config);
+    await grants.grant('key', [keyFile]);
     const result = await manager.test(
       {
         ...connectionConfig({ engine: 'postgres', user: 'postgres', ...config }),

@@ -12,7 +12,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionDraftStore } from '#app/applets/database/features/connections/stores/draft';
-import FileInput from './FileInput.vue';
+import FileInput from '#app/shared/components/FileInput.vue';
 import SecretField from './SecretField.vue';
 
 // One SSH hop (WP 1.11 scope item 2): an ~/.ssh/config alias (its values show as placeholders; anything typed here
@@ -146,6 +146,7 @@ const usesPassword = computed(() => props.hop.auth === 'auto' || props.hop.auth 
         <FileInput
           :id="id('keyFile')"
           :test-id="`${base}.keyFile`"
+          grant="key"
           :model-value="hop.keyFile"
           :placeholder="config?.identityFiles[0] ?? ''"
           @update:model-value="(v) => set('keyFile', v)"

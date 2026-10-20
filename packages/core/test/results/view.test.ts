@@ -29,6 +29,7 @@ async function people(limits: Parameters<typeof testStore>[0] = {}) {
     runId: 'r',
     statementIndex: 2,
     origin,
+    source: { connectionId: 'conn-1', engine: 'mysql', savedAt: '2026-10-01T00:00:00.000Z' },
   });
   await w.append(PEOPLE);
   w.complete({ truncated: false });
@@ -51,6 +52,16 @@ describe('view', () => {
     });
     expect(info.columns.map((c) => c.name)).toEqual(['id', 'name', 'score']);
     expect(store.rows(info.resultId, 0, 10)).toEqual(PEOPLE);
+  });
+
+  it('keeps where the rows came from, which copied and exported SQL is written for (ROB-107, ROB-112)', async () => {
+    const { store, id } = await people();
+    const source = { connectionId: 'conn-1', engine: 'mysql', savedAt: '2026-10-01T00:00:00.000Z' };
+    expect(store.sourceOf(id)).toEqual(source);
+    const info = await store.view(id, [{ column: 'name', direction: 'asc' }], 'a');
+    expect(store.sourceOf(info.resultId)).toEqual(source);
+    const unknown = store.create({ columns: columns('id'), runId: null, statementIndex: null, origin });
+    expect(store.sourceOf(unknown.id)).toBeNull();
   });
 
   it('sorts numerically, with nulls last ascending and first descending', async () => {

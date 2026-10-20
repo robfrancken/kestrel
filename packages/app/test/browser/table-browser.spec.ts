@@ -1,5 +1,5 @@
 import AxeBuilder from '@axe-core/playwright';
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { openApp, runFromPalette, test, type MockApp } from './_harness';
 
@@ -49,16 +49,20 @@ async function openTable(page: Page, name: string): Promise<void> {
   await expect(page.getByTestId('tableBrowser.tab')).toBeVisible();
 }
 
-/** Presses Tab until the element is focused, proving it can be reached from the keyboard. */
-async function tabTo(page: Page, testId: string): Promise<void> {
-  const target = page.getByTestId(testId).first();
+/** Presses `key` until `target` holds the focus, proving it can be reached from the keyboard. */
+async function pressUntilFocused(page: Page, key: string, target: Locator, limit = 30): Promise<void> {
   await expect(target).toBeVisible();
-  for (let i = 0; i < 150; i++) {
+  for (let i = 0; i < limit; i++) {
     if (await target.evaluate((el) => el === document.activeElement || el.contains(document.activeElement)))
       return;
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(key);
   }
-  throw new Error(`Could not reach ${testId} with Tab`);
+  throw new Error(`Could not reach ${String(target)} with ${key}`);
+}
+
+/** Presses Tab until the element is focused, proving it can be reached from the keyboard. */
+async function tabTo(page: Page, testId: string): Promise<void> {
+  await pressUntilFocused(page, 'Tab', page.getByTestId(testId).first(), 150);
 }
 
 const sqlShown = (page: Page) => page.getByTestId('tableBrowser.status.sql');
@@ -318,6 +322,161 @@ test('foreign keys: pick a customer by name with the keyboard, review one UPDATE
   await expect(sqlShown(page)).toHaveAttribute('title', new RegExp(`WHERE .*"customer_id" = ${customer}`), {
     timeout: 30_000,
   });
+  expect(errors).toEqual([]);
+});
+
+/**
+ * The submenu `trigger` opened sits beside the trigger without covering it and inside the window: on the right when
+ * it fits there, else on the left.
+ */
+async function expectSubmenuBeside(page: Page, trigger: Locator): Promise<void> {
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const submenu = page.locator(`[id="${await trigger.getAttribute('aria-controls')}"]`);
+  await expect(submenu).toBeVisible();
+  const windowWidth = page.viewportSize()?.width ?? 0;
+  await expect
+    .poll(async () => {
+      const from = await trigger.boundingBox();
+      const box = await submenu.boundingBox();
+      if (!from || !box) return 'not shown';
+      if (box.x < 0 || box.x + box.width > windowWidth) return 'outside the window';
+      const fitsRight = from.x + from.width + box.width <= windowWidth;
+      if (box.x >= from.x + from.width - 1) return fitsRight ? 'beside' : 'right, with no room there';
+      if (box.x + box.width <= from.x + 1) return fitsRight ? 'left, with room on the right' : 'beside';
+      return 'over the menu';
+    })
+    .toBe('beside');
+}
+
+/** Moves the pointer from the middle of `from` to the middle of `to` in small steps, as a hand would. */
+async function glide(page: Page, from: Locator, to: Locator): Promise<void> {
+  const start = await from.boundingBox();
+  const end = await to.boundingBox();
+  if (!start || !end) throw new Error('glide: an element is not shown');
+  await page.mouse.move(start.x + start.width / 2, start.y + start.height / 2);
+  await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 20 });
+}
+
+/** Opens local.sqlite's customers table, with a marker on the clipboard that a copy replaces. */
+async function openCustomers(page: Page, errors: string[]): Promise<void> {
+  await openApp(page, app, { errors });
+  await openConnection(page, 'local.sqlite', LOCAL_SQLITE);
+  await openTable(page, 'customers');
+  await expect(page.getByTestId('tableBrowser.status.range')).toContainText('Rows 1–');
+  await copyToClipboard(page, 'nothing copied yet');
+}
+
+const submenuTrigger = (page: Page, label: string) =>
+  page.getByTestId('grid.menu.submenu').filter({ hasText: label });
+const menuItem = (page: Page, id: string) =>
+  page.getByTestId('grid.menu.item').and(page.locator(`[data-id="${id}"]`));
+const referencingOrders = (page: Page) =>
+  page.getByTestId('grid.menu.item').filter({ hasText: 'orders · customer_id' });
+const clipboard = (page: Page) => page.evaluate(() => navigator.clipboard.readText());
+
+test('a cell menu at the window’s right edge: Copy as and Referenced by open to its left, by mouse', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openCustomers(page, errors);
+  const copyAs = submenuTrigger(page, 'Copy as');
+  const referencedBy = submenuTrigger(page, 'Referenced by');
+
+  // With room on the right, a submenu opens there.
+  await cell(page, 0, 'id').click({ button: 'right' });
+  await copyAs.hover();
+  await expectSubmenuBeside(page, copyAs);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('grid.menu')).toBeHidden();
+
+  // Right-click against the right edge: once where the menu still fits right of the pointer, once where it flips left
+  // of it. Neither leaves the submenu room on the right. The pointer glides into it the first time, and jumps
+  // straight from the trigger to the item the second (a quick flick: a single move, as Playwright's click makes).
+  const grid = await page.getByTestId('grid.viewport').boundingBox();
+  const row = await cell(page, 0, 'id').boundingBox();
+  if (!grid || !row) throw new Error('The grid is not shown');
+  const y = row.y + row.height / 2;
+  for (const inset of [240, 24]) {
+    await page.mouse.click(grid.x + grid.width - inset, y, { button: 'right' });
+    await copyAs.click();
+    await expectSubmenuBeside(page, copyAs);
+    if (inset === 240) await glide(page, copyAs, menuItem(page, 'grid.copyAs.csv'));
+    await menuItem(page, 'grid.copyAs.csv').click();
+    await expect(page.getByTestId('grid.menu')).toBeHidden();
+    await expect.poll(() => clipboard(page)).not.toBe('nothing copied yet');
+    await copyToClipboard(page, 'nothing copied yet');
+  }
+
+  await page.mouse.click(grid.x + grid.width - 24, y, { button: 'right' });
+  await referencedBy.click();
+  await expectSubmenuBeside(page, referencedBy);
+  await referencingOrders(page).click();
+  await expect(sqlShown(page)).toHaveAttribute('title', /WHERE .*"customer_id" = /, { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test('a cell menu at the window’s right edge: Copy as and Referenced by open to its left, by keyboard', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openCustomers(page, errors);
+  const copyAs = submenuTrigger(page, 'Copy as');
+  const referencedBy = submenuTrigger(page, 'Referenced by');
+
+  // The last column sits at the right edge; Shift+F10 opens the menu at its active cell.
+  await tabTo(page, 'grid.viewport');
+  await page.keyboard.press('ControlOrMeta+Home');
+  await page.keyboard.press('ControlOrMeta+ArrowRight');
+  await page.keyboard.press('Shift+F10');
+  await pressUntilFocused(page, 'ArrowDown', copyAs);
+  await page.keyboard.press('ArrowRight');
+  await expectSubmenuBeside(page, copyAs);
+  await pressUntilFocused(page, 'ArrowDown', menuItem(page, 'grid.copyAs.csv'));
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('grid.menu')).toBeHidden();
+  await expect.poll(() => clipboard(page)).not.toBe('nothing copied yet');
+
+  await page.keyboard.press('Shift+F10');
+  await pressUntilFocused(page, 'ArrowDown', referencedBy);
+  await page.keyboard.press('ArrowRight');
+  await expectSubmenuBeside(page, referencedBy);
+  await pressUntilFocused(page, 'ArrowDown', referencingOrders(page));
+  await page.keyboard.press('Enter');
+  await expect(sqlShown(page)).toHaveAttribute('title', /WHERE .*"customer_id" = /, { timeout: 30_000 });
+  expect(errors).toEqual([]);
+});
+
+test('the columns menu with no room on its right: Pin opens to its left and takes a straight click', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openCustomers(page, errors);
+  const columns = page.getByTestId('tableBrowser.toolbar.columns');
+  const pin = page.getByTestId('tableBrowser.columns.pinMenu');
+  const pinEmail = page
+    .getByRole('menu', { name: 'Pin' })
+    .getByRole('menuitemcheckbox', { name: 'email', exact: true });
+
+  // Narrow the window until the menu still fits but its submenu doesn't on the right.
+  await columns.click();
+  const menu = await page.getByTestId('tableBrowser.columns.menu').boundingBox();
+  const height = page.viewportSize()?.height;
+  if (!menu || !height) throw new Error('The columns menu is not shown');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: Math.ceil(menu.x + menu.width) + 40, height });
+
+  // The pointer jumps straight from the trigger to the item (a single move, as Playwright's click makes).
+  await columns.click();
+  await pin.click();
+  await expectSubmenuBeside(page, pin);
+  const submenu = await page.locator(`[id="${await pin.getAttribute('aria-controls')}"]`).boundingBox();
+  const trigger = await pin.boundingBox();
+  expect(
+    submenu && trigger && submenu.x + submenu.width <= trigger.x + 1,
+    'the submenu opens on the left',
+  ).toBe(true);
+  await pinEmail.click();
+  await expect(pinEmail).toHaveAttribute('aria-checked', 'true');
   expect(errors).toEqual([]);
 });
 

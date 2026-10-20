@@ -51,6 +51,8 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.KnownHostSchema>>().toEqualTypeOf<c.KnownHost>();
     expectTypeOf<Out<typeof c.SshConfigHostSchema>>().toEqualTypeOf<c.SshConfigHost>();
     expectTypeOf<Out<typeof c.ExternalSourceSchema>>().toEqualTypeOf<c.ExternalSource>();
+    expectTypeOf<Out<typeof c.ExternalSourceStatusSchema>>().toEqualTypeOf<c.ExternalSourceStatus>();
+    expectTypeOf<Out<typeof c.DetectedExternalSourceSchema>>().toEqualTypeOf<c.DetectedExternalSource>();
     expectTypeOf<Out<typeof c.ImportCandidateSchema>>().branded.toEqualTypeOf<c.ImportCandidate>();
     expectTypeOf<Out<typeof c.PreConnectCommandSchema>>().toEqualTypeOf<c.PreConnectCommand>();
   });
@@ -245,6 +247,23 @@ describe('schemas match the spec types exactly', () => {
       defaultPath?: string;
       filters?: { name: string; extensions: string[] }[];
       multiple?: boolean;
+      grant?: boolean | 'import' | 'database' | 'key';
+    }>();
+  });
+
+  it('each dialog grants for one use or for a saved path (ROB-99, ROB-121)', () => {
+    expectTypeOf<c.OpenFileGrant>().toEqualTypeOf<'import' | 'database' | 'key'>();
+    expectTypeOf<c.SaveFileGrant>().toEqualTypeOf<'database'>();
+    expectTypeOf<c.OpenDirectoryGrant>().toEqualTypeOf<'project'>();
+    expectTypeOf<Parameters<c.PreloadApi['dialogs']['saveFile']>[0]>().toEqualTypeOf<{
+      title?: string;
+      defaultPath?: string;
+      filters?: { name: string; extensions: string[] }[];
+      grant?: boolean | 'database';
+    }>();
+    expectTypeOf<Parameters<c.PreloadApi['dialogs']['openDirectory']>[0]>().toEqualTypeOf<{
+      title?: string;
+      grant?: boolean | 'project';
     }>();
   });
 

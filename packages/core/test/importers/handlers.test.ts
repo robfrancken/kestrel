@@ -6,6 +6,7 @@ import type { CORE_METHODS, CoreMethodName, ParsedParamsOf, ResultOf } from '@su
 import { createFakeDriver } from '@suite/driver-api';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { pathGrantsOf } from '#core/files';
 import external from '#core/handlers/connections.external';
 import connections from '#core/handlers/connections.store';
 import type { CoreHandlerMap, HandlerContext } from '#core/server/handlers';
@@ -27,6 +28,8 @@ let call: <M extends CoreMethodName>(
   method: M,
   params: ParsedParamsOf<typeof CORE_METHODS, M>,
 ) => Promise<ResultOf<typeof CORE_METHODS, M>>;
+/** The file picked in the import wizard's open dialog (ROB-99), which grants it to import from (ROB-121). */
+let choose: (file: string, kind?: 'read' | 'import') => Promise<string>;
 
 beforeEach(() => {
   const dir = tempDir();
@@ -52,6 +55,11 @@ beforeEach(() => {
   );
   const services = {
     store,
+    paths: {
+      dataDir: path.join(dir, 'data'),
+      tempDir: path.join(dir, 'tmp'),
+      logsDir: path.join(dir, 'logs'),
+    },
     secrets: {
       encrypt,
       get: () => Promise.reject(new Error('unused')),
@@ -71,6 +79,10 @@ beforeEach(() => {
     signal: new AbortController().signal,
     origin: { id: 'o1', windowId: 'w1' },
     services,
+  };
+  choose = async (file, kind = 'import') => {
+    await pathGrantsOf(services).grant(kind, [file]);
+    return file;
   };
   call = async (method, params) => {
     const handler = HANDLERS[method] as ((p: unknown, c: HandlerContext) => unknown) | undefined;
@@ -98,15 +110,31 @@ describe('connections.external.detect', () => {
   it('lists every source with whether it was found, where and how many connections it holds', async () => {
     const { sources } = await call('connections.external.detect', undefined);
     expect(sources).toEqual([
-      { source: 'tableplus', found: false, path: null, count: null },
-      { source: 'dbeaver', found: true, path: path.join(home, DBEAVER_DIR, 'data-sources.json'), count: 5 },
+      { source: 'tableplus', status: 'notFound', found: false, path: null, count: null },
+      {
+        source: 'dbeaver',
+        status: 'found',
+        found: true,
+        path: path.join(home, DBEAVER_DIR, 'data-sources.json'),
+        count: 5,
+      },
       {
         source: 'beekeeper',
+        status: 'found',
         found: true,
         path: path.join(home, 'Library/Application Support/beekeeper-studio/app.db'),
         count: 6,
       },
-      { source: 'sequelAce', found: false, path: null, count: null },
+      {
+        source: 'sequelAce',
+        status: 'chooseFile',
+        found: false,
+        path: path.join(
+          home,
+          'Library/Containers/com.sequel-ace.sequel-ace/Data/Library/Application Support/Sequel Ace/Data/Favorites.plist',
+        ),
+        count: null,
+      },
     ]);
   });
 });
@@ -116,10 +144,34 @@ describe('connections.external.read', () => {
     expect((await read()).candidates).toHaveLength(5);
     const chosen = await call('connections.external.read', {
       source: 'sequelAce',
-      path: fixture('sequel-ace', 'Favorites.plist'),
+      path: await choose(fixture('sequel-ace', 'Favorites.plist')),
       includeSecrets: false,
     });
     expect(chosen.candidates).toHaveLength(5);
+  });
+
+  it('reads a file only when it was chosen in the open dialog', async () => {
+    await expect(
+      call('connections.external.read', {
+        source: 'sequelAce',
+        path: fixture('sequel-ace', 'Favorites.plist'),
+        includeSecrets: false,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notChosen' } });
+  });
+
+  it('connections.importFile and external.read refuse a read grant and accept import', async () => {
+    // ROB-121: another tool's file is chosen to import connections from, never to read into a database or a preview.
+    const favorites = fixture('sequel-ace', 'Favorites.plist');
+    const readFavorites = () =>
+      call('connections.external.read', { source: 'sequelAce', path: favorites, includeSecrets: false });
+    await choose(favorites, 'read');
+    await expect(readFavorites()).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notChosen' },
+    });
+    await choose(favorites, 'import');
+    expect((await readFavorites()).candidates).toHaveLength(5);
   });
 
   it('never sends a password to the window, even with secrets included', async () => {

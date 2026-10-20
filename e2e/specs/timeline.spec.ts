@@ -8,7 +8,7 @@ import { expect, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { sqliteConnection } from '../seed/connections';
 import { loadFixture, openConnection } from '../seed/fixtures';
-import { stubFileDialogs } from './helpers';
+import { stubFileDialogs, userFolder } from './helpers';
 
 // Suite principles §6 (F4): the local Project timeline, against the real core. A structure change on a connection linked
 // to a protected environment is recorded; the Timeline tab lists it and exports it as JSON.
@@ -17,9 +17,9 @@ test('a protected structure change is on the Project timeline, which exports as 
   app,
   page,
   core,
-  dataDir,
+  pick,
 }) => {
-  const root = path.join(dataDir, 'shop');
+  const root = path.join(userFolder(), 'shop');
   mkdirSync(path.join(root, `.${brand.executableName}`), { recursive: true });
   writeFileSync(
     path.join(root, `.${brand.executableName}`, 'project.json'),
@@ -29,9 +29,10 @@ test('a protected structure change is on the Project timeline, which exports as 
       environments: [{ key: 'production', name: 'Production', tag: 'production' }],
     }),
   );
-  const connection = await sqliteConnection(core, dataDir, { name: 'shop-prod' });
+  const connection = await sqliteConnection(core, pick, { name: 'shop-prod' });
   await openConnection(core, connection.id);
   await loadFixture(core, connection.id, 'sqlite');
+  await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root });
   await core.projects.link({
     projectId: project.id,
@@ -64,7 +65,8 @@ test('a protected structure change is on the Project timeline, which exports as 
   await expect(timeline.entries()).toHaveCount(1);
   await expect(timeline.entries().first()).toContainText('Renamed suite_orders (1 statement)');
 
-  const file = path.join(dataDir, 'timeline.json');
+  // Outside the app's data folder: the core refuses that one even for a path the user chose (ROB-99).
+  const file = path.join(userFolder(), 'timeline.json');
   await stubFileDialogs(app, { save: file });
   await timeline.export();
   await expect.poll(() => existsSync(file)).toBe(true);

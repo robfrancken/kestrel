@@ -4,21 +4,23 @@ Export, CSV import, SQL files, backup and restore for the database applet, and t
 
 ## Commands
 
-| Command               | Args                                         | What it does                                                    |
-| --------------------- | -------------------------------------------- | --------------------------------------------------------------- |
-| `transfer.export`     | `{ source: ExportSource }` or `{ resultId }` | Opens the export dialog (not in the palette: it needs a source) |
-| `transfer.importCsv`  | `{ ref?: ObjectRef }`                        | Opens the CSV import wizard, on `ref` as the existing table     |
-| `transfer.runSqlFile` | `{ connectionId?: string }`                  | Opens the run-SQL-file dialog                                   |
-| `transfer.backup`     | `{ connectionId?: string }`                  | Opens the backup dialog                                         |
-| `transfer.restore`    | `{ connectionId?: string }`                  | Opens the restore dialog                                        |
+| Command               | Args                                           | What it does                                                    |
+| --------------------- | ---------------------------------------------- | --------------------------------------------------------------- |
+| `transfer.export`     | `{ source: ExportSource }` or `{ resultId }`   | Opens the export dialog (not in the palette: it needs a source) |
+| `transfer.importCsv`  | `{ ref?: ObjectRef }`                          | Opens the CSV import wizard, on `ref` as the existing table     |
+| `transfer.runSqlFile` | `{ connectionId?: string }`                    | Opens the run-SQL-file dialog                                   |
+| `transfer.backup`     | `{ connectionId?: string, database?: string }` | Opens the backup dialog                                         |
+| `transfer.restore`    | `{ connectionId?: string, database?: string }` | Opens the restore dialog                                        |
 
-Without a `connectionId`, a command uses the active connection.
+Without a `connectionId`, a command uses the active connection. Back up… and Restore… open a `connectionId` that isn't the window's connection first, through `connections.open`, and show no dialog when that fails or is cancelled. They have no `when`, so the connection list can run them while no connection is open; from the palette with none open, they say how to pick one. A `database` (an explorer node's) replaces the connection's current database. The palette also finds them by their `keywords` ("dump", "pg_dump", "export database"; "load dump", "import dump").
 
 ## Menus, panel, status bar and settings
 
 - **`objectContext`:** "Export…" on tables, views, materialized views, foreign tables and partitions; "Import CSV…" on tables. While several objects are selected in the explorer (`target.refs`), "Export selected tables…" exports them all (a `tables` source, one file each into a directory) when every one has rows.
 - **`tableToolbar`:** "Export…" for the toolbar's table (`target.ref`). The menu context doesn't carry the table tab's filters and sort, so this exports the whole table. A table browser that wants its filtered view exported calls `transfer.export` with a full `table` source itself.
-- **`resultToolbar`:** "Export…" on every result toolbar, whether or not a cell is selected. The result comes from `target.resultId` when the toolbar names it, else from the `resultId` the query tab's toolbar adds to the command args.
+- **`resultToolbar`:** "Export…" on every result toolbar, whether or not a cell is selected. The result comes from `target.resultId` when the toolbar names it, else from the `resultId` the query tab's toolbar adds to the command args. When the target says `committed` (commits are laid over the query result, whose stored rows are from before them), the dialog warns that the export leaves out the changes saved since the query ran.
+- **`objectContext` (database and schema nodes):** "Back up…" and "Restore…" on a database node, and on a schema node on Postgres, for that node's database. The dialogs take no schema, so a schema node backs up or restores its whole database.
+- **`connectionContext`:** "Back up…" and "Restore…" on a connection list row, which opens the connection first.
 - **`app.file`:** "Run SQL file…", "Back up…" and "Restore…", while a connection is open.
 - **`jobs` bottom panel:** running and finished jobs with progress, Cancel (`jobs.cancel`), "Reveal in folder" for an output, and the error log of a failed job.
 - **`transfer.jobs` status bar item:** how many jobs are running. Click it to open the panel. It's hidden while nothing runs.

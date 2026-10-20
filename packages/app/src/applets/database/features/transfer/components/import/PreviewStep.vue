@@ -52,6 +52,11 @@ const header = computed({
   set: (v: string) => choose({ header: v === 'yes' ? 'yes' : v === 'no' ? 'no' : 'auto' }),
 });
 
+/** The detected encoding by the name the select gives it; the core's own word only for one the select doesn't list. */
+const encodingName = (value: string): string => {
+  const known = ENCODINGS.find((e) => e === value && e !== 'auto');
+  return known ? t(`transfer.encoding.${known}`) : value;
+};
 const delimiterName = (value: string): string =>
   t(`transfer.delimiter.${DELIMITERS.find((d) => d.value === value)?.key ?? 'comma'}`);
 const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
@@ -108,7 +113,7 @@ const rows = computed(() => preview.value?.sample.slice(0, SHOWN_ROWS) ?? []);
       <p class="text-xs text-muted-foreground" data-testid="transfer.import.detected">
         {{
           t('transfer.import.detected', {
-            encoding: preview.encoding,
+            encoding: encodingName(preview.encoding),
             delimiter: delimiterName(preview.delimiter),
             header: preview.header ? t('transfer.import.headerYes') : t('transfer.import.headerNo'),
           })

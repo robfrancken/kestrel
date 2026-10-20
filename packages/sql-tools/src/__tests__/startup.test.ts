@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  breaksEscaping,
   startupProblems,
   STARTUP_SQL_MAX_STATEMENTS,
   type SqlDialect,
@@ -37,6 +38,18 @@ const ALLOWED: [string, Engine[]][] = [
   ['# /*!99999 USE other */\nSELECT 1', MY],
   ['/* /*!99999 USE other */ SELECT 1', MY],
   ['/* ! not executable */ SELECT 1', MY],
+  // Character sets that keep the escaping of quotes intact, by name, in every form SET takes.
+  ["SET NAMES 'utf8mb4'", MY],
+  ['SET NAMES latin1 COLLATE latin1_swedish_ci', MY],
+  ['SET NAMES utf8mb4 COLLATE "utf8mb4_bin"', MY],
+  ['SET CHARACTER SET utf8mb4', MY],
+  ['SET CHARSET binary', MY],
+  ["SET character_set_results = 'utf8mb4'", MY],
+  ['SET @@session.character_set_client = utf8mb4, @x = 1', MY],
+  ['SET collation_connection = utf8mb4_0900_ai_ci', MY],
+  ["SET @character_set_client = 'gbk'", MY],
+  ["SET @x = 'gbk', @y = 'sjis'", MY],
+  ["SELECT 'SET NAMES gbk'", MY],
 ];
 
 const REFUSED: [string, Engine[], StartupProblemReason][] = [
@@ -91,6 +104,47 @@ const REFUSED: [string, Engine[], StartupProblemReason][] = [
   ['RESET ALL', PG, 'disablesReadOnly'],
   ["SELECT set_config('default_transaction_read_only', 'off', false)", PG, 'disablesReadOnly'],
   ['SET SESSION TRANSACTION READ WRITE', MY, 'disablesReadOnly'],
+  // A client character set whose multi-byte characters can end in 0x5C (`\`) breaks the escaping of quotes, in every
+  // form that sets it: NAMES, CHARACTER SET, CHARSET and the variables, quoted or not, in any case, in any assignment.
+  ['SET NAMES gbk', MY, 'unsafeCharset'],
+  ["SET NAMES 'sjis'", MY, 'unsafeCharset'],
+  ['SET NAMES `big5`', MY, 'unsafeCharset'],
+  ['SET NAMES "cp932"', MY, 'unsafeCharset'],
+  ['set names Gb18030', MY, 'unsafeCharset'],
+  ['SET /* x */ NAMES /* y */ gbk', MY, 'unsafeCharset'],
+  ['SET NAMES gbk COLLATE gbk_bin', MY, 'unsafeCharset'],
+  ['SET NAMES utf8mb4 COLLATE gbk_bin', MY, 'unsafeCharset'],
+  ['SET CHARACTER SET gbk', MY, 'unsafeCharset'],
+  ["SET CHARSET 'sjis'", MY, 'unsafeCharset'],
+  ['SET character_set_client = gbk', MY, 'unsafeCharset'],
+  ["SET SESSION character_set_connection = 'big5'", MY, 'unsafeCharset'],
+  ['SET LOCAL character_set_results = cp932', MY, 'unsafeCharset'],
+  ['SET @@session.character_set_client = gbk', MY, 'unsafeCharset'],
+  ['SET @@character_set_client = GBK', MY, 'unsafeCharset'],
+  ['SET @@local.character_set_client := sjis', MY, 'unsafeCharset'],
+  ['SET @@`session`.`character_set_client` = gbk', MY, 'unsafeCharset'],
+  ['SET @@session.`character_set_client` = gbk', MY, 'unsafeCharset'],
+  ['SET `Character_Set_Client` = gbk', MY, 'unsafeCharset'],
+  ['SET "character_set_client" = gbk', MY, 'unsafeCharset'],
+  ['SET collation_connection = gbk_chinese_ci', MY, 'unsafeCharset'],
+  ['SET @x = 1, NAMES gbk', MY, 'unsafeCharset'],
+  ["SET sql_mode = 'ANSI', character_set_client = gbk", MY, 'unsafeCharset'],
+  // A value the rule can't read as a name could be any character set: the server's default, a variable, a number
+  // (a collation id), a hex or introduced string, or an expression.
+  ['SET NAMES DEFAULT', MY, 'unsafeCharset'],
+  ['SET CHARACTER SET DEFAULT', MY, 'unsafeCharset'],
+  ['SET character_set_client = DEFAULT', MY, 'unsafeCharset'],
+  ['SET character_set_client = @cs', MY, 'unsafeCharset'],
+  ['SET character_set_client = @@character_set_server', MY, 'unsafeCharset'],
+  ['SET character_set_client = 28', MY, 'unsafeCharset'],
+  ['SET collation_connection = 28', MY, 'unsafeCharset'],
+  ["SET character_set_client = X'67626b'", MY, 'unsafeCharset'],
+  ['SET character_set_client = 0x67626b', MY, 'unsafeCharset'],
+  ["SET character_set_client = _latin1'gbk'", MY, 'unsafeCharset'],
+  ["SET character_set_client = 'gb' 'k'", MY, 'unsafeCharset'],
+  ["SET character_set_client = CONCAT('g', 'bk')", MY, 'unsafeCharset'],
+  ["SET NAMES X'67626b'", MY, 'unsafeCharset'],
+  ["SET NAMES N'gbk'", MY, 'unsafeCharset'],
   ['PRAGMA query_only = OFF', ['sqlite'], 'disablesReadOnly'],
   // A server runs an executable comment's content or skips it by its version: what the rule reads isn't what runs,
   // so it's refused outright.
@@ -231,6 +285,7 @@ describe('engineRefusal', () => {
     ],
     ['/*M!999999 SELECT 1 */ SET STATEMENT `tx_read_only`=0 FOR DELETE FROM t', ['mariadb'], 'notAllowed'],
     ['/*!99999 USE other */ SELECT 1', MY, 'switchesDatabase'],
+    ['/*!99999 SELECT 1 */ SET NAMES gbk', MY, 'unsafeCharset'],
   ];
 
   it.each(rows(HIDDEN))('%s refuses %s', (engine, sql, _engines, reason) => {
@@ -240,5 +295,37 @@ describe('engineRefusal', () => {
   it('refuses nothing a session statement or a read does in either reading', () => {
     for (const engine of MY)
       expect(engineRefusal('/*!99999 SELECT 1 */ SET NAMES utf8mb4', engine)).toBeNull();
+  });
+});
+
+// The character sets mysql's own escaping flags as dangerous: a multi-byte character can end in 0x5C (`\`).
+describe('breaksEscaping', () => {
+  it('names them and their collations, in any case', () => {
+    for (const name of [
+      'gbk',
+      'SJIS',
+      'cp932',
+      'Big5',
+      'gb18030',
+      'gbk_chinese_ci',
+      'SJIS_BIN',
+      'gb18030_unicode_520_ci',
+    ])
+      expect(breaksEscaping(name)).toBe(true);
+  });
+
+  it('leaves every other character set and collation alone', () => {
+    for (const name of [
+      'utf8mb4',
+      'UTF8MB4_GENERAL_CI',
+      'latin1',
+      'binary',
+      'gb2312',
+      'ujis',
+      'eucjpms',
+      'euckr',
+      'gbkx',
+    ])
+      expect(breaksEscaping(name)).toBe(false);
   });
 });

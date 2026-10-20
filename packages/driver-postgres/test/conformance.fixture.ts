@@ -85,7 +85,7 @@ export const TYPE_SAMPLES: ConformanceFixture['typeSamples'] = [
   sample('c_uuid', `'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11'`, 'a0eebc99-9c0b-4ef8-bb6d-6bb9bd380a11', 'uuid'),
   sample('c_json', `'{"a": [1,2]}'`, { $t: 'json', v: '{"a": [1,2]}' }, 'json'),
   sample('c_jsonb', `'{"b":1,"a":[1,2]}'`, { $t: 'json', v: '{"a": [1, 2], "b": 1}' }, 'json'),
-  sample('c_bytea', `'\\x00ff10'`, { $t: 'binary', size: 3, hex: '00ff10' }, 'binary'),
+  sample('c_bytea', `'\\x00ff10'`, { $t: 'bytes', base64: 'AP8Q' }, 'binary'),
   sample('c_date', `'2026-09-30'`, { $t: 'date', v: '2026-09-30' }, 'date'),
   sample('c_time', `'13:45:00.123456'`, { $t: 'time', v: '13:45:00.123456' }, 'time'),
   sample('c_timetz', `'13:45:00+02'`, { $t: 'time', v: '13:45:00+02' }, 'time'),

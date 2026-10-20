@@ -4,6 +4,7 @@ import {
   type DriverDescriptor,
   type ExecuteOptions,
   type ExecuteResult,
+  type ServerInfo,
 } from '@suite/driver-api';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { STARTUP_SQL_MAX_STATEMENTS, type SqlDialect } from '@suite/sql-tools';
@@ -12,13 +13,21 @@ import { describe, expect, it, vi } from 'vitest';
 import { createConnectionManager } from '#core/runtime/connection-manager';
 import { runtimeInternals } from '#core/runtime/internals';
 import { createPromptManager } from '#core/runtime/prompts';
-import { createSafetyGate, engineDialect } from '#core/runtime/safety';
+import { createSafetyGate, engineDialect, summarize } from '#core/runtime/safety';
 import { createSecretBroker } from '#core/runtime/secrets';
-import { STARTUP_MAX_ROWS } from '#core/runtime/startup';
+import { STARTUP_MAX_ROWS, startupRule } from '#core/runtime/startup';
 import { createDriverRegistry } from '#core/server/drivers';
 import type { SafetyGate } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
-import { connectionConfig, fakeMain, fakeSsh, recordingEvents, recordingLogger, windowA } from './fakes';
+import {
+  connectionConfig,
+  fakeMain,
+  fakeSsh,
+  recordingEvents,
+  recordingLogger,
+  savedGrants,
+  windowA,
+} from './fakes';
 
 // Startup SQL (database 1.x §7.1, §7.3, CONN-11): every new driver session runs the connection's startup statements
 // through the safety gate, logged with origin `startup`, then read-only again at level readOnly, then the window's
@@ -77,10 +86,16 @@ function setup(options: SetupOptions = {}) {
   const sessions: { sql: string[] }[] = [];
   const descriptor: DriverDescriptor = {
     ...fake.descriptor,
-    createDialect: (server) => ({
-      ...fake.descriptor.createDialect(server),
-      sqlToolsDialect: options.dialect ?? 'postgres',
-    }),
+    createDialect: (server) => {
+      const dialect = fake.descriptor.createDialect(server);
+      const mode = (server as { sqlMode?: string } | null)?.sqlMode;
+      return {
+        ...dialect,
+        sqlToolsDialect: options.dialect ?? 'postgres',
+        // The session's mode, once `SET sql_mode` set one, leads every literal: the dialect the session reads.
+        ...(mode === undefined ? {} : { literal: (value) => `${mode}:${dialect.literal(value)}` }),
+      };
+    },
     async connect(params, signal) {
       const driver = await fake.descriptor.connect(params, signal);
       const sent: string[] = [];
@@ -88,6 +103,10 @@ function setup(options: SetupOptions = {}) {
       const execute = driver.execute.bind(driver);
       driver.execute = (sql, opts) => {
         sent.push(sql);
+        // As the MySQL driver does (ROB-96): a statement that sets sql_mode makes the session read its facts again.
+        const mode = /^SET sql_mode = '(\w*)'$/.exec(sql)?.[1];
+        if (mode !== undefined)
+          Object.assign(driver, { server: { ...driver.server, sqlMode: mode } as ServerInfo });
         return answer(sql, opts) ?? execute(sql, opts);
       };
       return driver;
@@ -122,6 +141,7 @@ function setup(options: SetupOptions = {}) {
     applicationName: 'App',
     main,
     safety,
+    savedGrants: savedGrants(store),
     readFile: () => Promise.reject(new Error('no files')),
   });
   const entries = (key?: string) =>
@@ -244,6 +264,41 @@ describe('startup SQL: every new session (CONN-11)', () => {
       ['app', '-- Set schema staging'],
     ]);
     expect(tab.state().schema).toBe('staging');
+  });
+});
+
+describe("startup SQL: the session's dialect (ROB-96)", () => {
+  /** The mode a dialect writes literals for, as the fake descriptor above tags them. */
+  const modeOf = (dialect: { literal(value: string): string }): string =>
+    dialect.literal('x').split(':')[0] ?? '';
+
+  it("is read after the startup SQL: the connection's from meta, each session's from itself", async () => {
+    const env = setup({ config: { startupSql: "SET sql_mode = 'one'" } });
+    await env.manager.open('conn-1', windowA);
+    expect(modeOf(env.manager.dialect('conn-1'))).toBe('one');
+    env.editStartup("SET sql_mode = 'two'");
+    const browse = await env.manager.session('conn-1', 'browse');
+    expect(modeOf(browse.dialect())).toBe('two');
+    // Meta was opened before the change: it, and so the connection, still read the old mode.
+    expect(modeOf((await env.manager.session('conn-1', 'meta')).dialect())).toBe('one');
+    expect(modeOf(env.manager.dialect('conn-1'))).toBe('one');
+  });
+
+  it("follows a statement that changes the session's mode, and a reconnect", async () => {
+    const env = setup({ config: { startupSql: "SET sql_mode = 'one'" } });
+    await env.manager.open('conn-1', windowA);
+    const tab = await env.manager.session('conn-1', 'tab:x');
+    await tab.execute("SET sql_mode = 'mine'", run());
+    expect(modeOf(tab.dialect())).toBe('mine');
+    expect(modeOf(env.manager.dialect('conn-1'))).toBe('one');
+
+    env.editStartup("SET sql_mode = 'two'");
+    env.fake.server.dropAllSessions();
+    await tab.execute('SELECT 1 AS a', run());
+    expect(modeOf(tab.dialect())).toBe('two');
+    const meta = await env.manager.session('conn-1', 'meta');
+    await meta.execute('SELECT 1 AS a', run());
+    expect(modeOf(env.manager.dialect('conn-1'))).toBe('two');
   });
 });
 
@@ -491,5 +546,19 @@ describe('startup SQL: failures', () => {
       message: 'Startup SQL, statement 1: The database driver failed unexpectedly',
     });
     expect(JSON.stringify([failure, env.events.sent, env.logger.lines])).not.toContain('hunter2');
+  });
+});
+
+describe('startup SQL: the rule for a draft (Test connection)', () => {
+  it('refuses a MySQL or MariaDB character set that breaks the escaping of quotes, in words', () => {
+    for (const dialect of ['mysql', 'mariadb'] as const)
+      for (const statement of summarize('SET NAMES gbk', dialect))
+        expect(() => startupRule(dialect)(statement)).toThrow(
+          expect.objectContaining({
+            code: 'READ_ONLY_VIOLATION',
+            message:
+              "Startup SQL can't set a character set that breaks the escaping of quotes (big5, cp932, gb18030, gbk or sjis), or one it can't read as a name",
+          }),
+        );
   });
 });

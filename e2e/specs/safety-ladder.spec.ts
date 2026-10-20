@@ -5,10 +5,11 @@ import { brand } from '@suite/brand';
 import type { ConnectionDraft, ProjectEnvironment } from '@suite/contracts';
 
 import { expect, reloadApp, test } from '../fixtures/app';
+import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { draft, saveConnection } from '../seed/connections';
+import { draft, saveConnection, sqliteConnection } from '../seed/connections';
 import { loadFixture, querySql } from '../seed/fixtures';
-import { newQuery, openSaved } from './helpers';
+import { newQuery, openSaved, userFolder } from './helpers';
 
 // Suite principles §4.3 (F3): a team floor in the committed project file tightens SQL in the Project environment a
 // connection is linked to, never loosens it, and goes away with a valid file without it. Against the real core.
@@ -18,20 +19,19 @@ const ENVIRONMENTS: ProjectEnvironment[] = [{ key: 'production', name: 'Producti
 /** A SQLite connection with the fixture tables, safe mode as given; seeded with safe mode off first. */
 async function sqliteWith(
   core: Parameters<typeof saveConnection>[0],
-  dataDir: string,
+  pick: PickPaths,
   name: string,
   fields: Partial<ConnectionDraft>,
 ): Promise<string> {
-  const file = path.join(dataDir, `${name}.sqlite`);
-  const seeded = await saveConnection(core, draft('sqlite', { name, file, options: { create: 'true' } }));
+  const seeded = await sqliteConnection(core, pick, { name });
   await loadFixture(core, seeded.id, 'sqlite');
   await core.connections.close({ id: seeded.id });
-  await saveConnection(core, { ...draft('sqlite', { name, file }), ...fields, id: seeded.id });
+  await saveConnection(core, { ...draft('sqlite', { name, file: seeded.file }), ...fields, id: seeded.id });
   return seeded.id;
 }
 
-test('a team floor tightens SQL in a Project environment', async ({ page, core, dataDir }) => {
-  const root = path.join(dataDir, 'shop');
+test('a team floor tightens SQL in a Project environment', async ({ page, core, pick }) => {
+  const root = path.join(userFolder(), 'shop');
   const projectFile = path.join(root, `.${brand.executableName}`, 'project.json');
   mkdirSync(path.dirname(projectFile), { recursive: true });
   const writeFile = (safety?: unknown) =>
@@ -41,11 +41,12 @@ test('a team floor tightens SQL in a Project environment', async ({ page, core, 
     );
   writeFile({ production: { write: 'typed' } });
 
-  const id = await sqliteWith(core, dataDir, 'shop-prod', {
+  const id = await sqliteWith(core, pick, 'shop-prod', {
     environment: 'production',
     safeMode: 'confirmWrites',
   });
   await core.settings.set({ key: 'labs.projects', value: true });
+  await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root });
   await core.projects.link({
     projectId: project.id,

@@ -43,7 +43,7 @@ const ctx = useShell();
 const { t } = useI18n();
 
 const target = computed(() =>
-  ui.dialog?.kind === 'restore' ? connectionTarget(ui.dialog.connectionId) : null,
+  ui.dialog?.kind === 'restore' ? connectionTarget(ui.dialog.connectionId, ui.dialog.database) : null,
 );
 const engine = computed(() => target.value?.engine ?? null);
 const sqlite = computed(() => engine.value === 'sqlite');
@@ -183,7 +183,10 @@ const toolAlert = computed(() => {
   const problem = toolProblem(tools.tools.value, needed.value);
   return problem.kind === 'unsuitable'
     ? t('transfer.tools.unsuitable', { name: problem.name, note: problem.note })
-    : t('transfer.tools.missing', { name: needed.value.join(' / ') });
+    : t(problem.note ? 'transfer.tools.missingWithNote' : 'transfer.tools.missing', {
+        name: needed.value.join(' / '),
+        note: problem.note,
+      });
 });
 </script>
 
@@ -211,6 +214,7 @@ const toolAlert = computed(() => {
             test-id="transfer.restore.path"
             mode="open"
             :title="t('transfer.restore.title')"
+            :grant="sqlite ? 'database' : true"
           />
         </div>
         <CommonRadioGroup v-if="sqlite" v-model="sqliteChoice" class="grid gap-2">

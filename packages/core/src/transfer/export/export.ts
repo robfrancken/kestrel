@@ -1,11 +1,14 @@
+import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { ExportFormat, ExportOptions, ExportSource } from '@suite/contracts';
+import type { Dialect } from '@suite/driver-api';
 
 import type { CoreServices, JobHandle, OriginPort } from '#core/services';
-import { ensureOpen, plural, throwIfCancelled } from '../common';
-import { requireFolder } from '../io';
-import { dialectFor, resolveSource, type ExportUnit } from './sources';
+import { ensureOpen, plural, portableDialect, throwIfCancelled } from '../common';
+import { ioError, requireFolder } from '../io';
+import { mysqlScriptFrame } from './mysql';
+import { resolveSource, type ExportUnit } from './sources';
 import { createExportFormatter, createTempFileWriter, EXTENSIONS } from './writer';
 
 // transfer.export (spec 02 §5.19, WP 2.5 item 2): rows stream from the source through a formatter into a temporary
@@ -31,15 +34,17 @@ function fileSafe(name: string): string {
 
 /**
  * One file name per table for a several-table export: the table's name, the schema added when two tables share a
- * name, then a counter, so no file replaces another.
+ * name, then a counter, so no file replaces another or one of the folder's `existing` files, in any case (review of
+ * #102: the folder is one the user chose to create files in, and the renderer names the tables).
  */
 export function exportFileNames(
   refs: { schema: string | null; name: string }[],
   extension: string,
+  existing: Iterable<string> = [],
 ): string[] {
   const counts = new Map<string, number>();
   for (const ref of refs) counts.set(ref.name, (counts.get(ref.name) ?? 0) + 1);
-  const used = new Set<string>();
+  const used = new Set([...existing].map((name) => name.toLowerCase()));
   return refs.map((ref, i) => {
     const qualified =
       i > 0 && (counts.get(ref.name) ?? 0) > 1 && ref.schema ? `${ref.schema}.${ref.name}` : ref.name;
@@ -64,39 +69,55 @@ function connectionsOf(source: ExportSource): string[] {
   }
 }
 
-/** Writes one unit to `filePath`; returns the rows written. */
+/** The session set-up a SQL file written in `dialect` starts with, and its end; none for other files. */
+function scriptFrame(dialect: Dialect | undefined, nl: string): { header: string; footer: string } {
+  const mysql = dialect?.sqlToolsDialect === 'mysql' || dialect?.sqlToolsDialect === 'mariadb';
+  return mysql ? mysqlScriptFrame(nl) : { header: '', footer: '' };
+}
+
+/** Writes one unit to `filePath`, SQL in `dialect`; returns the rows written. */
 async function exportUnit(
-  services: CoreServices,
   unit: ExportUnit,
+  dialect: Dialect | undefined,
   params: ExportParams,
   filePath: string,
   job: JobHandle,
   progress: { done: number; total: number | null },
 ): Promise<number> {
-  const writer = await createTempFileWriter(filePath);
+  const nl = params.options.lineEnding === 'crlf' ? '\r\n' : '\n';
+  const frame = scriptFrame(dialect, nl);
+  // A save dialog's file asked the user about replacing it; a several-table export only creates files.
+  const writer = await createTempFileWriter(filePath, { replace: params.source.kind !== 'tables' });
   let rows = 0;
   try {
     let formatter: ReturnType<typeof createExportFormatter> | null = null;
+    /** The cells a SQL INSERT writes, by index, when it leaves some out; null: every cell. */
+    let cells: number[] | null = null;
+    // The BOM starts the file, before a SQL file's set-up and DDL.
+    await writer.write((params.options.bom ? '\uFEFF' : '') + frame.header);
     await unit.feed(job, {
       columns: async (names) => {
-        const dialect = dialectFor(services, unit);
+        // An INSERT writes no generated column, and an editable result's columns under its table's names (ROB-112).
+        const insert = params.format === 'sql' ? await unit.insertColumns(names) : null;
+        if (insert && insert.length < names.length) cells = insert.map((c) => c.index);
         formatter = createExportFormatter(params.format, params.options, {
-          columns: names,
+          columns: insert ? insert.map((c) => c.name) : names,
           tableName: unit.tableName,
           ...(dialect ? { dialect } : {}),
         });
         if (params.format === 'sql' && params.options.sqlIncludeCreate) {
           const ddl = (await unit.ddl())?.trim();
-          if (ddl) {
-            const nl = params.options.lineEnding === 'crlf' ? '\r\n' : '\n';
+          if (ddl)
             await writer.write(`${ddl.endsWith(';') ? ddl : `${ddl};`}${nl}${nl}`.replace(/\r?\n/g, nl));
-          }
         }
         await writer.write(formatter.begin());
       },
       rows: async (batch) => {
         if (!formatter) return;
-        await writer.write(formatter.rows(batch));
+        const picked = cells;
+        await writer.write(
+          formatter.rows(picked ? batch.map((row) => picked.map((i) => row[i] ?? null)) : batch),
+        );
         rows += batch.length;
         job.progress({ processed: progress.done + rows, total: progress.total, unit: 'rows' });
       },
@@ -107,6 +128,7 @@ async function exportUnit(
       formatter ??
       createExportFormatter(params.format, params.options, { columns: [], tableName: unit.tableName });
     await writer.write(formatter ? finalFormatter.end() : finalFormatter.begin() + finalFormatter.end());
+    await writer.write(frame.footer);
     await writer.commit();
     progress.done += rows;
     return rows;
@@ -127,9 +149,19 @@ export async function startExport(
   await requireFolder(several ? filePath : path.dirname(filePath));
   for (const connectionId of connectionsOf(source)) await ensureOpen(services, connectionId, origin);
   const units = await resolveSource(services, source);
+  // SQL is written for the engine its rows came from: one that isn't known is refused now (ROB-107).
+  const dialects = units.map((unit) =>
+    params.format === 'sql' ? portableDialect(services, unit.engine) : undefined,
+  );
   const targets =
     source.kind === 'tables'
-      ? exportFileNames(source.refs, EXTENSIONS[params.format]).map((name) => path.join(filePath, name))
+      ? exportFileNames(
+          source.refs,
+          EXTENSIONS[params.format],
+          await readdir(filePath).catch((error: unknown) => {
+            throw ioError(error, `Listing the folder ${filePath}`);
+          }),
+        ).map((name) => path.join(filePath, name))
       : [filePath];
   const known = units.map((u) => u.total);
   const total = known.every((t) => t !== null) ? known.reduce<number>((a, b) => a + (b ?? 0), 0) : null;
@@ -143,7 +175,7 @@ export async function startExport(
     job.progress({ processed: 0, total, unit: 'rows' });
     for (const [i, unit] of units.entries()) {
       throwIfCancelled(job.signal);
-      await exportUnit(services, unit, params, targets[i] ?? filePath, job, progress);
+      await exportUnit(unit, dialects[i], params, targets[i] ?? filePath, job, progress);
     }
     const what = plural(progress.done, 'row');
     return several

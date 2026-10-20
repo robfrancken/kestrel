@@ -1,3 +1,5 @@
+import { realpathSync } from 'node:fs';
+
 import {
   suiteError,
   SuiteErrorException,
@@ -21,9 +23,11 @@ import type {
   SshTunnelOptions,
 } from '@suite/ssh';
 
+import { createSavedPathGrants, type SavedPathGrants } from '#core/files/saved-grants';
 import type { SshApi } from '#core/runtime/ssh-api';
 
 import type { EventBus, Logger, MainClient, OriginPort } from '#core/services';
+import type { AppStore } from '#core/store/types';
 
 // Test doubles shared by the runtime tests.
 
@@ -63,6 +67,24 @@ export function recordingLogger(): Logger & { lines: string[] } {
 export const windowA: OriginPort = { id: 'c1', windowId: 'a' };
 export const windowB: OriginPort = { id: 'c2', windowId: 'b' };
 
+/** The saved-path grants on `store` (ROB-121): no file is chosen until a test grants it. */
+export const savedGrants = (store: AppStore): SavedPathGrants =>
+  createSavedPathGrants({
+    store,
+    paths: { dataDir: '/nowhere/data', tempDir: '/nowhere/tmp', logsDir: '/nowhere/logs' },
+  });
+
+/** The user chose the folder `dir` for a Project or a code run (main's dialog granted it as `project`; ROB-121). */
+export function grantProjectFolder(store: AppStore, dir: string): void {
+  store.savedPathGrants.put({
+    kind: 'project',
+    path: realpathSync(dir),
+    chosen: dir,
+    folderId: null,
+    chosenAt: new Date().toISOString(),
+  });
+}
+
 /** A connection config for the store, FakeDriver engine by default. */
 export function connectionConfig(
   overrides: Partial<Omit<ConnectionConfig, 'storedSecrets'>> = {},
@@ -99,22 +121,27 @@ export interface FakeMainOptions {
   decryptFails?: boolean;
   /** The pre-connect confirmation dialog's answer (default Run). */
   confirmCommand?: boolean;
+  /** The "Run a program?" box's answer (default Run). */
+  confirmProgram?: boolean;
 }
 
 type ConfirmCommandParams = MainMethods['main.confirmCommand']['params'];
+type ConfirmProgramParams = MainMethods['main.confirmProgram']['params'];
 
 /**
- * A main client whose secret storage "encrypts" by prefixing `enc:`; records the plaintexts it was given, and every
- * pre-connect confirmation it was asked for.
+ * A main client whose secret storage "encrypts" by prefixing `enc:`; records the plaintexts it was given, every
+ * pre-connect confirmation and every "Run a program?" box it was asked for.
  */
 export function fakeMain(options: FakeMainOptions = {}): {
   main: MainClient;
   encrypted: string[];
   confirmations: ConfirmCommandParams[];
+  programs: ConfirmProgramParams[];
 } {
   const status = options.status ?? { available: true, backend: 'keychain', weak: false };
   const encrypted: string[] = [];
   const confirmations: ConfirmCommandParams[] = [];
+  const programs: ConfirmProgramParams[] = [];
   const [client, server] = createMemoryPair();
   createMainServer({
     handlers: {
@@ -132,9 +159,13 @@ export function fakeMain(options: FakeMainOptions = {}): {
         confirmations.push(params);
         return { confirmed: options.confirmCommand ?? true };
       },
+      'main.confirmProgram': (params) => {
+        programs.push(params);
+        return { confirmed: options.confirmProgram ?? true };
+      },
     },
   }).connect(server);
-  return { main: createMainClient(client), encrypted, confirmations };
+  return { main: createMainClient(client), encrypted, confirmations, programs };
 }
 
 export interface FakeTunnel {

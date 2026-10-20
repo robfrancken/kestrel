@@ -4,6 +4,7 @@ import { GRID_LABEL_KEYS } from '#app/shared/grid/labels';
 import { byTestId, type TestApp } from '#app/shell/__tests__/harness';
 import { defineFeature } from '#app/shell/types';
 import type { QueryTab } from '../composables/tab-controller';
+import { findResultEditing } from '../editing/use-result-editing';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { mountTestApp } from '#app/shell/__tests__/harness';
@@ -248,6 +249,30 @@ describe('results area', () => {
     expect(active?.values[0]).toBe(3);
   });
 
+  // A sort or filter shows a derived result: row detail reads that one, at the row's position in it.
+  it('points the active row at the derived result a sort shows', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: '-- mock:rows=5\nSELECT * FROM generated;' });
+    await runAll(app, tab);
+    const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
+    await waitFor(`query.result.${resultId}`);
+    const view = tab.views.get(resultId);
+    view?.setSort([{ column: 'id', direction: 'desc' }]);
+    await until(() => view?.info.value.resultId !== resultId);
+    await view?.source.value.ensureRange(0, 5);
+    emitFromGrid(resultId, 'selection-change', {
+      ranges: [{ rowStart: 0, rowEnd: 1, colStart: 0, colEnd: 1 }],
+      active: { row: 0, column: 'id' },
+    });
+    await settle();
+    const active = app.shell.services.get('activeRow').get();
+    const derivedId = view?.info.value.resultId ?? '';
+    expect(active).toMatchObject({ resultId, rowIndex: 0, stored: { resultId: derivedId, row: 0 } });
+    expect(active?.values[0]).toBe(5);
+    const { value } = await app.shell.core.client.results.cell({ resultId: derivedId, row: 0, column: 0 });
+    expect(value).toBe(5);
+  });
+
   // WP 3.6, A11Y-2: a tab list holds only tabs; the pin button for the shown result sits beside it.
   it('keeps the pin button out of the results tab list', async () => {
     app = await mountQuery();
@@ -319,5 +344,49 @@ describe('results area', () => {
     await settle();
     expect(run).toHaveBeenCalledOnce();
     expect(run.mock.calls[0]?.[0]).toEqual({ tabId: tab.id, resultId });
+  });
+
+  // ROB-123: a result's commits are laid over its stored result, which Export exports: the toolbar says so.
+  it('tells resultToolbar contributions when commits are laid over the result', async () => {
+    const run = vi.fn();
+    const exporter = defineFeature({
+      id: 'exporter',
+      commands: [{ id: 'exporter.export', title: 'query.category', run }],
+      menus: [
+        {
+          menu: 'resultToolbar',
+          command: 'exporter.export',
+          args: (ctx) => ({ committed: ctx.target?.committed }),
+        },
+      ],
+    });
+    app = await mountTestApp({
+      features: [
+        { feature, applet: 'database' },
+        { feature: exporter, applet: 'database' },
+      ],
+      catalogs: [catalog],
+    });
+    await openAccepting(app, CONNECTION_IDS.localSqlite);
+    const tab = await newTab(app, { sql: 'SELECT * FROM countries' });
+    await runAll(app, tab);
+    const resultId = tab.run.value?.results[0]?.info.resultId ?? '';
+    const action = `query.result.${resultId}.action.exporter.export`;
+    (await waitFor(action)).click();
+    await settle();
+    expect(run.mock.calls[0]?.[0]).toEqual({ committed: false, resultId });
+
+    await until(() => findResultEditing(resultId) !== undefined);
+    const editing = findResultEditing(resultId);
+    if (!editing) throw new Error('no editing controller');
+    await editing.source.value.ensureRange(0, 5);
+    editing.onEdit({ row: 0, column: 'name', value: 'Renamed' });
+    await editing.review.start();
+    await editing.commit();
+    await until(() => editing.edits.pending.value === 0);
+    await settle();
+    (await waitFor(action)).click();
+    await settle();
+    expect(run.mock.calls[1]?.[0]).toEqual({ committed: true, resultId });
   });
 });

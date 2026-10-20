@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,6 +17,7 @@ import { createCoreClient, createMemoryPair, type CoreClient } from '@suite/rpc'
 import yazl from 'yazl';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { pathGrantsOf } from '#core/files';
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
 import { serializeThemeFile } from '#core/themes/files';
 
@@ -29,8 +39,16 @@ function temp(): string {
   return dir;
 }
 
-/** A core on a fresh data folder, a client, and the themes.changed events that client sees. */
-function start(): { client: CoreClient; dataDir: string; changes: CoreEvents['themes.changed'][] } {
+/**
+ * A core on a fresh data folder, a client, the themes.changed events that client sees, and `choose`: the file picked in
+ * the import's open dialog (ROB-99).
+ */
+function start(): {
+  client: CoreClient;
+  dataDir: string;
+  changes: CoreEvents['themes.changed'][];
+  choose: (file: string) => Promise<string>;
+} {
   const dataDir = temp();
   const core = startCore({
     parentPort: null,
@@ -44,7 +62,11 @@ function start(): { client: CoreClient; dataDir: string; changes: CoreEvents['th
   const typed = createCoreClient(client, { windowId: 'w1', validateResults: true });
   const changes: CoreEvents['themes.changed'][] = [];
   typed.on('themes.changed', (payload) => changes.push(payload));
-  return { client: typed, dataDir, changes };
+  const choose = async (file: string): Promise<string> => {
+    await pathGrantsOf(core.services).grant('read', [file]);
+    return file;
+  };
+  return { client: typed, dataDir, changes, choose };
 }
 
 const copy = (name: string, to = path.basename(name)): string => {
@@ -80,8 +102,8 @@ const midnight: ThemeFile = {
 
 describe('themes.import', () => {
   it('converts a VS Code JSON theme without saving it', async () => {
-    const { client } = start();
-    const result = await client.themes.import({ path: copy('vscode/dark_vs.json') });
+    const { client, choose } = start();
+    const result = await client.themes.import({ path: await choose(copy('vscode/dark_vs.json')) });
     expect(result).toMatchObject({
       format: 'vscode-json',
       fileName: 'dark-visual-studio',
@@ -95,8 +117,8 @@ describe('themes.import', () => {
   });
 
   it('returns a {brand} theme file as it is', async () => {
-    const { client } = start();
-    const file = copy('native/midnight.json');
+    const { client, choose } = start();
+    const file = await choose(copy('native/midnight.json'));
     const result = await client.themes.import({ path: file });
     expect(result.format).toBe('native');
     expect(result.file).toEqual(JSON.parse(readFileSync(file, 'utf8')));
@@ -104,11 +126,13 @@ describe('themes.import', () => {
   });
 
   it('offers the themes of a .vsix and converts the one picked', async () => {
-    const { client } = start();
-    const file = await vsix([
-      { label: 'Dark Modern', uiTheme: 'vs-dark', file: 'dark_vs.json' },
-      { label: 'Solarized Light', uiTheme: 'vs', file: 'solarized-light-color-theme.json' },
-    ]);
+    const { client, choose } = start();
+    const file = await choose(
+      await vsix([
+        { label: 'Dark Modern', uiTheme: 'vs-dark', file: 'dark_vs.json' },
+        { label: 'Solarized Light', uiTheme: 'vs', file: 'solarized-light-color-theme.json' },
+      ]),
+    );
     const first = await client.themes.import({ path: file });
     expect(first).toMatchObject({
       format: 'vscode-vsix',
@@ -127,38 +151,42 @@ describe('themes.import', () => {
   });
 
   it('refuses other file types, other JSON and broken JSON', async () => {
-    const { client } = start();
+    const { client, choose } = start();
     const dir = temp();
     const write = (name: string, text: string) => {
       writeFileSync(path.join(dir, name), text);
       return path.join(dir, name);
     };
-    await expect(client.themes.import({ path: write('theme.txt', '{}') })).rejects.toMatchObject({
+    await expect(
+      client.themes.import({ path: await choose(write('theme.txt', '{}')) }),
+    ).rejects.toMatchObject({
       code: 'THEME_INVALID',
       data: { reason: 'unsupportedType' },
     });
     await expect(
-      client.themes.import({ path: write('package.json', '{"name": "x"}') }),
+      client.themes.import({ path: await choose(write('package.json', '{"name": "x"}')) }),
     ).rejects.toMatchObject({
       code: 'THEME_INVALID',
       data: { reason: 'notATheme' },
     });
     await expect(
-      client.themes.import({ path: write('bad.json', '{\n  "colors": oops\n}') }),
+      client.themes.import({ path: await choose(write('bad.json', '{\n  "colors": oops\n}')) }),
     ).rejects.toMatchObject({
       code: 'THEME_INVALID',
       data: { reason: 'syntax', line: 2 },
     });
     await expect(
-      client.themes.import({ path: write('native.json', '{"version": 1, "kind": "dark", "name": ""}') }),
+      client.themes.import({
+        path: await choose(write('native.json', '{"version": 1, "kind": "dark", "name": ""}')),
+      }),
     ).rejects.toMatchObject({ code: 'THEME_INVALID', data: { reason: 'notATheme' } });
   });
 
   it('refuses JSON nested too deep as a syntax error', async () => {
-    const { client } = start();
+    const { client, choose } = start();
     const file = path.join(temp(), 'deep.json');
     writeFileSync(file, '['.repeat(100_000));
-    await expect(client.themes.import({ path: file })).rejects.toMatchObject({
+    await expect(client.themes.import({ path: await choose(file) })).rejects.toMatchObject({
       code: 'THEME_INVALID',
       data: { reason: 'syntax' },
     });
@@ -166,13 +194,16 @@ describe('themes.import', () => {
 
   it('refuses a path that is not a regular file without reading it', async ({ skip }) => {
     if (process.platform === 'win32') skip('no /dev/zero or FIFOs on Windows');
-    const { client } = start();
+    const { client, choose } = start();
     const dir = temp();
     symlinkSync('/dev/zero', path.join(dir, 'zero.json'));
     execFileSync('mkfifo', [path.join(dir, 'pipe.json')]);
     execFileSync('mkfifo', [path.join(dir, 'pipe.vsix')]);
     for (const name of ['zero.json', 'pipe.json', 'pipe.vsix']) {
-      await expect(client.themes.import({ path: path.join(dir, name) }), name).rejects.toMatchObject({
+      await expect(
+        client.themes.import({ path: await choose(path.join(dir, name)) }),
+        name,
+      ).rejects.toMatchObject({
         code: 'THEME_INVALID',
         data: { reason: 'notATheme' },
       });
@@ -180,19 +211,50 @@ describe('themes.import', () => {
   });
 
   it('refuses a .json over 1 MB', async () => {
-    const { client } = start();
+    const { client, choose } = start();
     const file = path.join(temp(), 'huge.json');
     writeFileSync(file, `{"colors": {}, "pad": "${'x'.repeat(1024 * 1024)}"}`);
-    await expect(client.themes.import({ path: file })).rejects.toMatchObject({
+    await expect(client.themes.import({ path: await choose(file) })).rejects.toMatchObject({
       code: 'THEME_INVALID',
       data: { reason: 'tooLarge' },
     });
   });
 
-  it('answers IO_ERROR for a file that is not there', async () => {
+  it('reads only a file chosen in the open dialog', async () => {
     const { client } = start();
+    await expect(client.themes.import({ path: copy('vscode/dark_vs.json') })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notChosen' },
+    });
+  });
+
+  it("reads the file it checked, not one a link's `..` leads to (review of #102)", async ({ skip }) => {
+    const { client, choose } = start();
+    const root = realpathSync(temp());
+    const [chosen, elsewhere] = [path.join(root, 'D'), path.join(root, 'W')];
+    mkdirSync(chosen);
+    mkdirSync(path.join(elsewhere, 'sub'), { recursive: true });
+    writeFileSync(path.join(chosen, 'theme.json'), serializeThemeFile({ ...midnight, name: 'Mine' }));
+    writeFileSync(path.join(elsewhere, 'theme.json'), serializeThemeFile({ ...midnight, name: 'Other' }));
+    try {
+      symlinkSync(path.join(elsewhere, 'sub'), path.join(chosen, 'L'));
+    } catch {
+      skip('symlinks need a privilege here');
+    }
+    await choose(path.join(chosen, 'theme.json'));
+    // Checked as D/theme.json (the text resolves `..`); the system resolves D/L/.. through the link, to W.
+    const result = await client.themes.import({
+      path: `${path.join(chosen, 'L')}${path.sep}..${path.sep}theme.json`,
+    });
+    expect(result.file.name).toBe('Mine');
+  });
+
+  it('answers IO_ERROR for a file that is not there', async () => {
+    const { client, choose } = start();
     for (const name of ['gone.json', 'gone.vsix']) {
-      await expect(client.themes.import({ path: path.join(temp(), name) })).rejects.toMatchObject({
+      await expect(
+        client.themes.import({ path: await choose(path.join(temp(), name)) }),
+      ).rejects.toMatchObject({
         code: 'IO_ERROR',
       });
     }

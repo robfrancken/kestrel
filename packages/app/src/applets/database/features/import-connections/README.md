@@ -5,15 +5,18 @@ and parses the other apps' files (`packages/core/src/importers/`); this feature 
 
 ## Commands
 
-| Id                           | What it does                                                                                                                                                                |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `connections.importExternal` | Opens the import wizard; `{ source }` opens it at that app's connections. The connections feature shows "Import from other apps…" when this exists.                         |
-| `importConnections.detect`   | Not in the palette. Returns the apps `connections.external.detect` checked, as `{ source, name, found, count }[]` with the app's name localized. The start page lists them. |
+| Id                           | What it does                                                                                                                                                                                               |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connections.importExternal` | Opens the import wizard; `{ source }` opens it at that app's connections, or asks for its file when it is a `chooseFile` source. The connections feature shows "Import from other apps…" when this exists. |
+| `importConnections.detect`   | Not in the palette. Returns the apps `connections.external.detect` checked, as `{ source, name, status, found, count, reason? }[]` with the app's name localized. The start page lists them.               |
 
 ## The wizard
 
 1. **Choose an app**: the sources `connections.external.detect` found, with their counts, and "Choose file…" for a
-   file somewhere else (the system file dialog in the desktop app, a path prompt in the browser).
+   file somewhere else (the system file dialog in the desktop app, a path prompt in the browser). A source found but
+   `unavailable` shows the core's reason instead of a count. Detection never looks in a folder macOS asks about
+   first, such as Sequel Ace's app container (`chooseFile`): that source's one button is "Import from <app>…", which
+   asks for the file, with where the app usually keeps it underneath (ROB-129, ROB-130).
 2. **Choose connections**: the candidates from `connections.external.read`, with engine, host and warnings. Supported
    ones start selected; unsupported engines are shown but can't be selected.
 3. **Passwords**: "Also import saved passwords" only for sources that store them readably (DBeaver). Opting in reads

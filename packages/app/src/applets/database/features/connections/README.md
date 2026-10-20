@@ -26,7 +26,8 @@ prompt dialogs the core relies on while connecting (WP 1.11).
     subgroup, rename and delete.
   - **Side column:** This project (with `labs.projects` and an active Project), Bring your connections (the apps the
     import feature's `importConnections.detect` command reports, each with Import →
-    `connections.importExternal { source }`, and "Import a file…"), and a Keyboard card built from the keymap.
+    `connections.importExternal { source }`, the reason for one found but unavailable, "Import from <app>…" for one
+    whose file the user chooses, and "Import a file…"), and a Keyboard card built from the keymap.
   - **First run** (no connections and no groups): one tile per driver from `drivers.list`, opening the form with that
     engine; "Or paste a connection URL" (`connections.parseUrl` fills the form; a password in the URL is set to "Ask
     every time", so it is stored only if the user chooses); the import list; the New connection and command palette

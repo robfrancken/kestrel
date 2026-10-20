@@ -10,6 +10,7 @@ import {
 } from '@suite/contracts';
 
 import type { RuntimeSession } from '../managed-session';
+import { windowRow } from '../results/values';
 import { browseSession, exclusive, rollbackQuietly, runCollecting, summaries } from '../table/statements';
 import type { EditsDeps } from './index';
 import { generate, previewKey, statementsDigest, type GeneratedEdits } from './preview';
@@ -69,8 +70,11 @@ const keyFilter = (key: Record<string, CellValue>): FilterGroup => ({
   })),
 });
 
-const toRecord = (columns: { name: string }[], row: CellValue[]): Record<string, CellValue> =>
-  Object.fromEntries(columns.map((c, i) => [c.name, row[i] ?? null]));
+/** A returned row as the grid gets it: windowed like a result page, so large text and binary stay previews. */
+const toRecord = (columns: { name: string }[], row: CellValue[]): Record<string, CellValue> => {
+  const shown = windowRow(row);
+  return Object.fromEntries(columns.map((c, i) => [c.name, shown[i] ?? null]));
+};
 
 /** Re-selects a row by key inside the transaction (engines without RETURNING). */
 async function reselect(
@@ -79,7 +83,7 @@ async function reselect(
   ref: ObjectRef,
   key: Record<string, CellValue>,
 ): Promise<Record<string, CellValue> | null> {
-  const dialect = deps.connections.dialect(ref.connectionId);
+  const dialect = session.dialect();
   const sql = dialect.select({ ref, columns: null, filters: keyFilter(key), sort: [], limit: 1, offset: 0 });
   await deps.safety.check({
     connectionId: ref.connectionId,

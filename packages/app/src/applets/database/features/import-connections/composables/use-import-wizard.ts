@@ -1,4 +1,9 @@
-import type { ConnectionConfig, ExternalSource, ImportCandidate } from '@suite/contracts';
+import type {
+  ConnectionConfig,
+  DetectedExternalSource,
+  ExternalSource,
+  ImportCandidate,
+} from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { computed, ref, shallowRef } from 'vue';
 
@@ -11,13 +16,6 @@ const STEPS: readonly Step[] = ['source', 'candidates', 'passwords', 'group', 's
 
 /** Sources whose saved passwords the core can read (the others keep them in the system keychain). */
 export const PASSWORD_SOURCES: readonly ExternalSource[] = ['dbeaver'];
-
-export interface DetectedSource {
-  source: ExternalSource;
-  found: boolean;
-  path: string | null;
-  count: number | null;
-}
 
 export interface Summary {
   imported: { id: string; name: string }[];
@@ -61,7 +59,7 @@ const message = (error: unknown): string => (error instanceof Error ? error.mess
 
 export function useImportWizard(core: CoreClient, options: { onImported?: () => Promise<void> } = {}) {
   const step = shallowRef<Step>('source');
-  const sources = shallowRef<DetectedSource[]>([]);
+  const sources = shallowRef<DetectedExternalSource[]>([]);
   const busy = shallowRef(false);
   const error = shallowRef<string | null>(null);
   const source = shallowRef<ExternalSource | null>(null);

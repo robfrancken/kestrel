@@ -14,6 +14,7 @@ import {
   type SafetyFloor,
 } from '@suite/contracts';
 
+import type { SavedPathGrants } from '../files/saved-grants';
 import type { EventBus, Logger } from '../services';
 import type { AppStore, ProjectRecord } from '../store/types';
 import { detectProject } from './detect';
@@ -57,6 +58,8 @@ export interface ProjectsDeps {
   store: AppStore;
   events: EventBus;
   logger: Logger;
+  /** ROB-121: a folder a method is given is used only when the user chose it for a Project (the `project` grants). */
+  grants: Pick<SavedPathGrants, 'require'>;
   /** Test seam; 250 ms by default. */
   watchDebounceMs?: number;
 }
@@ -134,7 +137,18 @@ export function removeTargetLinks(
 }
 
 export function createProjectsService(deps: ProjectsDeps): ProjectsService {
-  const { store, events, logger } = deps;
+  const { store, events, logger, grants } = deps;
+
+  /**
+   * ROB-121: the absolute `rootPath` as given, once the user has chosen that folder for a Project; INVALID_INPUT
+   * `notChosen` before any file-system call otherwise. The record keeps this path, not the real one: a stored root is
+   * trusted afterwards.
+   */
+  const chosenRoot = async (rootPath: string): Promise<string> => {
+    const root = normalRoot(rootPath);
+    await grants.require('project', root);
+    return root;
+  };
 
   const changed = (projectId: string, reason: 'record' | 'links' | 'file' | 'detected' | 'removed') =>
     events.broadcast('projects.changed', { projectId, reason });
@@ -262,11 +276,11 @@ export function createProjectsService(deps: ProjectsDeps): ProjectsService {
     },
 
     async detect(rootPath) {
-      return detectProject(await existingFolder(rootPath));
+      return detectProject(await existingFolder(await chosenRoot(rootPath)));
     },
 
     async create({ rootPath, name }) {
-      const root = await existingFolder(rootPath);
+      const root = await existingFolder(await chosenRoot(rootPath));
       if (store.projects.byRoot(root))
         throw suiteError('PROJECT_FOLDER_TAKEN', `Another Project already uses ${root}`);
       const [file, detected] = await Promise.all([readProjectFile(root), detectProject(root)]);
@@ -287,7 +301,10 @@ export function createProjectsService(deps: ProjectsDeps): ProjectsService {
 
     async update(projectId, patch) {
       const current = record(projectId);
-      const rootPath = patch.rootPath === undefined ? current.rootPath : await existingFolder(patch.rootPath);
+      const rootPath =
+        patch.rootPath === undefined
+          ? current.rootPath
+          : await existingFolder(await chosenRoot(patch.rootPath));
       const owner = store.projects.byRoot(rootPath);
       if (owner && owner.id !== projectId)
         throw suiteError('PROJECT_FOLDER_TAKEN', `Another Project already uses ${rootPath}`);

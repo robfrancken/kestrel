@@ -1,4 +1,5 @@
-import { suiteError, type StatementSummary } from '@suite/contracts';
+import { suiteError, type EngineId, type StatementSummary } from '@suite/contracts';
+import type { Dialect } from '@suite/driver-api';
 
 import { jobSessionKey } from '../jobs';
 import { summarize } from '../runtime/safety';
@@ -50,6 +51,26 @@ export function closeSessionOnAbort(
   };
   job.signal.addEventListener('abort', onAbort, { once: true });
   return () => job.signal.removeEventListener('abort', onAbort);
+}
+
+/**
+ * The dialect for SQL text that leaves the session it was written for, to run in another session or another client
+ * (copied and exported INSERTs, ROB-100): the engine's dialect for no session, whose literals read the same under
+ * every session setting (MySQL's sql_mode, Postgres's standard_conforming_strings). The connection needn't be open.
+ * `engine` is the one that produced the rows (a result records it, ROB-112), never the saved connection's as it is
+ * now. Without it there is no such dialect, and no standard SQL to fall back on: MySQL reads a backslash in a quoted
+ * string as an escape, so doubled quotes alone can break out. That is refused (ROB-107).
+ */
+export function portableDialect(services: Pick<CoreServices, 'drivers'>, engine: EngineId | null): Dialect {
+  if (engine === null)
+    throw suiteError(
+      'UNSUPPORTED',
+      "These rows can't be written as SQL: the connection they came from isn't known",
+      {
+        hint: 'Run the query again on a saved connection, or use another format.',
+      },
+    );
+  return services.drivers.get(engine).createDialect(null);
 }
 
 /** Splits and classifies `sql` with the connection's dialect. */

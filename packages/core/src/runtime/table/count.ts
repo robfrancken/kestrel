@@ -32,10 +32,11 @@ export async function count(
     const estimate = await meta.introspect(label, (i) => i.estimateCount({ ...ref, connectionId: '' }));
     if (estimate !== null) return { count: estimate, exact: false };
   }
-  const dialect = connections.dialect(ref.connectionId);
+  const session = await browseSession(connections, ref);
+  // Written for the session it runs on, as it reads literals (ROB-96).
+  const dialect = session.dialect();
   const sql = dialect.count({ ref, filters });
   await checkAppReads(safety, ref.connectionId, 'browse', summaries([sql], dialect.sqlToolsDialect));
-  const session = await browseSession(connections, ref);
   const { collected, options } = collect(signal);
   await session.execute(sql, { ...options, origin: 'app' });
   return { count: asCount(collected.rows[0]?.[0]), exact: true };

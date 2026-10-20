@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { ConnectionConfig, ConnectionDraft, EngineId } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 
+import { userFolder, type PickPaths } from '../fixtures/dialogs';
 import { testEnv } from './test-env';
 
 // Connections created through the core client (WP 2.9 item 2). Databases come from the Docker test environment
@@ -106,13 +107,17 @@ export async function saveConnection(
   return core.connections.save({ draft: connection });
 }
 
-/** A SQLite database file inside `dir` (the test's data directory), created on first open. */
-export function sqliteConnection(
+/**
+ * A SQLite database file, created on first open, that the user picked as the connection's database (ROB-121): by
+ * default a new one in the test's folder for picked files (userFolder), since the core refuses the app's own folders.
+ */
+export async function sqliteConnection(
   core: CoreClient,
-  dir: string,
+  pick: PickPaths,
   options: { name?: string; file?: string } = {},
 ): Promise<ConnectionConfig> {
-  const file = options.file ?? path.join(dir, `${options.name ?? `db-${++counter}`}.sqlite`);
+  const file = options.file ?? path.join(userFolder(), `${options.name ?? `db-${++counter}`}.sqlite`);
+  await pick('database', [file]);
   return saveConnection(
     core,
     draft('sqlite', { name: options.name ?? uniqueName('sqlite'), file, options: { create: 'true' } }),
@@ -168,11 +173,16 @@ export function mariadbConnection(
   return serverConnection(core, 'mariadb', database, name);
 }
 
-/** `pg-private`, reachable only through bastion-a → bastion-b (Docker environment only). */
-export async function sshPostgresConnection(core: CoreClient, name?: string): Promise<ConnectionConfig> {
+/** `pg-private`, reachable only through bastion-a → bastion-b with the test key, picked as a key (Docker only). */
+export async function sshPostgresConnection(
+  core: CoreClient,
+  pick: PickPaths,
+  name?: string,
+): Promise<ConnectionConfig> {
   const { BASTION_A, BASTION_B, PRIVATE_DATABASES, testCredentials } = await testEnv();
   const keyFile = await sshKeyFile();
   if (!existsSync(keyFile)) throw new Error(`No SSH key at ${keyFile}; run "pnpm test:env:up".`);
+  await pick('key', [keyFile]);
   const target = PRIVATE_DATABASES.find((database) => database.service === 'pg-private');
   if (!target) throw new Error('pg-private is missing from @suite/test-env.');
   const user = testCredentials().sshUser;

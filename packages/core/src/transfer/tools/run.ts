@@ -5,6 +5,7 @@ import { suiteError } from '@suite/contracts';
 
 import { killTreeOnAbort, spawnInGroup } from '#core/jobs/process-tree';
 import { childEnvironment } from '#core/util/child-env';
+import { MARIADB_TOOLS, TOOL_PATHS_SETTING } from './detect';
 import { scrub } from './secrets';
 
 // Running a backup or restore tool as a child process of the core (spec 01 §4.9): its output streams line by line
@@ -13,6 +14,39 @@ import { scrub } from './secrets';
 
 /** Output lines kept for the error message. */
 const TAIL_LINES = 8;
+
+// A sign-in refused for want of an authentication plugin (ROB-108): the client lacks it (MySQL 9 clients no longer
+// have mysql_native_password, which MariaDB accounts and some MySQL 8.4 ones use: error 2059), or the server does
+// (error 1524). Only the plugin's name is taken from the tool's output.
+const CLIENT_PLUGIN = /Authentication plugin '([\w.-]+)' cannot be loaded/;
+const SERVER_PLUGIN = /Plugin '([\w.-]+)' is not loaded/;
+
+/** TOOL_FAILED naming the cause and the fix, when `lines` show a missing authentication plugin. */
+function authPluginFailure(command: string, lines: readonly string[], detail: string): Error | null {
+  for (const line of lines) {
+    const client = CLIENT_PLUGIN.exec(line)?.[1];
+    if (client)
+      return suiteError(
+        'TOOL_FAILED',
+        `${command} can't sign in: it doesn't have the ${client} authentication plugin this account uses` +
+          (client === 'mysql_native_password' ? ', which MySQL 9 clients no longer include.' : '.'),
+        {
+          hint:
+            `Use ${MARIADB_TOOLS} for a MariaDB server, or a client of the server's version for MySQL, ` +
+            `or set the tool's path in ${TOOL_PATHS_SETTING}.`,
+          detail,
+        },
+      );
+    const server = SERVER_PLUGIN.exec(line)?.[1];
+    if (server)
+      return suiteError(
+        'TOOL_FAILED',
+        `${command} can't sign in: the server doesn't have the ${server} authentication plugin this account uses.`,
+        { hint: `Switch the account to caching_sha2_password, or load ${server} on the server.`, detail },
+      );
+  }
+  return null;
+}
 
 export interface ToolRun {
   command: string;
@@ -74,7 +108,7 @@ export function runTool(run: ToolRun): Promise<void> {
           return reject(
             spawnError.code === 'ENOENT' || spawnError.code === 'EACCES'
               ? suiteError('TOOL_NOT_FOUND', `${run.command} could not be started`, {
-                  hint: 'Set the tool’s path in Settings → Transfer.',
+                  hint: `Set the tool’s path in ${TOOL_PATHS_SETTING}.`,
                 })
               : suiteError(
                   'TOOL_FAILED',
@@ -82,14 +116,14 @@ export function runTool(run: ToolRun): Promise<void> {
                 ),
           );
         if (code === 0) return resolve();
+        const detail = tail.join('\n');
         reject(
-          suiteError(
-            'TOOL_FAILED',
-            `${run.command} failed (${code === null ? `signal ${signal}` : `exit code ${code}`})`,
-            {
-              detail: tail.join('\n'),
-            },
-          ),
+          authPluginFailure(run.command, tail, detail) ??
+            suiteError(
+              'TOOL_FAILED',
+              `${run.command} failed (${code === null ? `signal ${signal}` : `exit code ${code}`})`,
+              { detail },
+            ),
         );
       });
     });

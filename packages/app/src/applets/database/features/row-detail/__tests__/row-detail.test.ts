@@ -194,15 +194,19 @@ describe('row detail', () => {
       columns: page.result.columns.map((c) => col(c.name, c.kind)),
       values: page.rows[0] ?? [],
     });
-    vi.spyOn(app.shell.featureContext.platform, 'saveFile').mockResolvedValue('/tmp/thumbnail.bin');
+    const saveFile = vi
+      .spyOn(app.shell.featureContext.platform, 'saveFile')
+      .mockResolvedValue('/tmp/thumbnail.bin');
     await openPanel(app);
     expect(byTestId('rowDetail.field.thumbnail.size')?.textContent).toContain('2,048 bytes');
     expect(byTestId('rowDetail.field.thumbnail.hex')?.textContent?.replace(/\s/g, '')).toContain(
       typeof value === 'object' && value !== null && value.$t === 'binary' ? value.hex.slice(0, 16) : 'none',
     );
+    expect(byTestId('rowDetail.field.thumbnail.hint')).toBeNull();
     (byTestId('rowDetail.field.thumbnail.save') as HTMLElement).click();
     await settle(50);
     expect(app.mock.state.files.has('/tmp/thumbnail.bin')).toBe(true);
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ grant: true }));
   });
 
   it('loads a large value in full with results.cell', async () => {
@@ -232,8 +236,94 @@ describe('row detail', () => {
     });
     await openPanel(app);
     expect(byTestId('rowDetail.field.name.large')).not.toBeNull();
+    expect(byTestId('rowDetail.field.name.hint')).toBeNull();
     (byTestId('rowDetail.field.name.load') as HTMLElement).click();
     await settle(50);
     expect(editor<HTMLTextAreaElement>('name')?.value).toBe(full);
+  });
+
+  // The owner says where the stored result holds the row (`stored`): a query result shows rows one place up after a
+  // delete, and a sort or filter shows a derived result. Load and Save read there, not at the shown position.
+  it('loads and saves the row where the owner says the stored result holds it', async () => {
+    app = await mount();
+    const page = async (name: string) =>
+      app?.shell.core.client.table.page({
+        ref: {
+          connectionId: CONNECTION_IDS.localSqlite,
+          database: 'main',
+          schema: null,
+          name,
+          kind: 'table',
+        },
+        filters: null,
+        sort: [],
+        offset: 0,
+        limit: 5,
+      });
+    const countries = await page('countries');
+    const full = countries?.rows[3]?.[1] as string;
+    expect(full).not.toBe(countries?.rows[2]?.[1]);
+    publish(app, {
+      source: 'result',
+      resultId: 'shown',
+      rowIndex: 2,
+      stored: { resultId: countries?.result.resultId ?? '', row: 3 },
+      columns: [col('code', 'text'), col('name', 'text')],
+      values: [countries?.rows[3]?.[0] ?? null, { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' }],
+    });
+    await openPanel(app);
+    (byTestId('rowDetail.field.name.load') as HTMLElement).click();
+    await settle(50);
+    expect(editor<HTMLTextAreaElement>('name')?.value).toBe(full);
+
+    const images = await page('product_images');
+    const resultId = images?.result.resultId ?? '';
+    const column = images?.result.columns.findIndex((c) => c.name === 'thumbnail') ?? -1;
+    const saveCell = app.shell.core.client.results.saveCell;
+    await saveCell({ resultId, row: 3, column, filePath: '/tmp/row3.bin' });
+    await saveCell({ resultId, row: 2, column, filePath: '/tmp/row2.bin' });
+    const files = app.mock.state.files;
+    expect(files.get('/tmp/row3.bin')).not.toBe(files.get('/tmp/row2.bin'));
+    publish(app, {
+      source: 'result',
+      resultId: 'shown',
+      rowIndex: 2,
+      stored: { resultId, row: 3 },
+      columns: images?.result.columns.map((c) => col(c.name, c.kind)) ?? [],
+      values: images?.rows[3] ?? [],
+    });
+    vi.spyOn(app.shell.featureContext.platform, 'saveFile').mockResolvedValue('/tmp/thumbnail.bin');
+    await settle();
+    (byTestId('rowDetail.field.thumbnail.save') as HTMLElement).click();
+    await settle(50);
+    expect(files.get('/tmp/thumbnail.bin')).toBe(files.get('/tmp/row3.bin'));
+  });
+
+  // A row a commit changed is laid over the stored result, which still holds its old values (`stored: null`):
+  // results.cell and results.saveCell would read those, so the panel offers neither and says how to get them.
+  it('offers no Load or Save for a row a commit changed, and says to run the query again', async () => {
+    app = await mount();
+    publish(app, {
+      source: 'result',
+      resultId: 'r1',
+      stored: null,
+      columns: [col('name', 'text'), col('thumbnail', 'binary'), col('code', 'text')],
+      values: [
+        { $t: 'large', kind: 'text', size: 300_000, preview: 'ab' },
+        { $t: 'binary', size: 2048, hex: '0102' },
+        'NZ',
+      ],
+    });
+    await openPanel(app);
+    const hint = catalog.rowDetail.field.rerun;
+    expect(byTestId('rowDetail.field.name.large')).not.toBeNull();
+    expect(byTestId('rowDetail.field.name.load')).toBeNull();
+    expect(byTestId('rowDetail.field.name.hint')?.textContent?.trim()).toBe(hint);
+    expect(byTestId('rowDetail.field.thumbnail.hex')?.textContent?.replace(/\s/g, '')).toBe('0102');
+    expect(byTestId('rowDetail.field.thumbnail.save')).toBeNull();
+    expect(byTestId('rowDetail.field.thumbnail.hint')?.textContent?.trim()).toBe(hint);
+    // A value that isn't a preview shows as it is.
+    expect(editor<HTMLTextAreaElement>('code')?.value).toBe('NZ');
+    expect(byTestId('rowDetail.field.code.hint')).toBeNull();
   });
 });

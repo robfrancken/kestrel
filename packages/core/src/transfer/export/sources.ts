@@ -1,6 +1,7 @@
 import {
   suiteError,
   type CellValue,
+  type EngineId,
   type ExportSource,
   type FilterGroup,
   type ObjectRef,
@@ -8,9 +9,12 @@ import {
 } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 
+import { jobSessionKey } from '#core/jobs';
 import { runtimeInternals } from '#core/runtime/internals';
+import { checkAppReads, summaries } from '#core/runtime/table/statements';
 import type { CoreServices, JobHandle } from '#core/services';
 import { classifyFor, closeSessionOnAbort, jobSession, throwIfCancelled } from '../common';
+import { resultInsertColumns, tableInsertColumns, type InsertColumn } from '../insert-columns';
 
 // Where exported rows come from (WP 2.5 item 2): a table (Dialect.select with filters and sort, no limit), a query
 // streamed straight from the driver, or an existing result read back through ResultStore.iterate.
@@ -25,6 +29,10 @@ export const RESULT_BATCH_ROWS = 2000;
 /** A limit no table reaches: Dialect.select always writes one, and exports read every row. */
 const NO_LIMIT = Number.MAX_SAFE_INTEGER;
 
+/** The engine of an open connection, whose sessions read a table's or a query's rows. */
+const engineOf = (services: CoreServices, connectionId: string): EngineId | null =>
+  services.connections.info(connectionId)?.engine ?? null;
+
 export interface RowSink {
   /** Called once, before any rows. */
   columns(names: string[]): Promise<void>;
@@ -35,25 +43,42 @@ export interface RowSink {
 export interface ExportUnit {
   /** Connection the rows come from; null for a result whose connection isn't known. */
   connectionId: string | null;
+  /** The engine the rows come from, which SQL is written for; null for a result whose engine isn't known. */
+  engine: EngineId | null;
   /** The default table name for SQL INSERTs. */
   tableName: string;
   /** Row count when known up front. */
   total: number | null;
   /** The table's DDL, for `sqlIncludeCreate`; null when the source isn't a table. */
   ddl(): Promise<string | null>;
+  /**
+   * The columns a SQL INSERT writes for rows with these column `names` (ROB-112): never a generated one, and an
+   * editable result's columns into the table columns they were read from.
+   */
+  insertColumns(names: string[]): Promise<InsertColumn[]>;
   feed(job: JobHandle, sink: RowSink): Promise<void>;
 }
 
-/** Runs one read statement on the job's session, handing its rows to `sink`. */
+/** Runs one read statement on the job's session, written by `sqlFor` with its dialect, handing its rows to `sink`. */
 async function stream(
   services: CoreServices,
   connectionId: string,
   database: string | null,
-  sql: string,
+  sqlFor: (dialect: Dialect) => string,
   job: JobHandle,
   sink: RowSink,
 ): Promise<void> {
   const session = await jobSession(services, connectionId, job, database);
+  // A table's SELECT writes its filters' literals as this session reads them (ROB-96), and the gate sees exactly that
+  // text: the app origin lets reads through and nothing else (ROB-100).
+  const dialect = session.dialect();
+  const sql = sqlFor(dialect);
+  await checkAppReads(
+    services.safety,
+    connectionId,
+    jobSessionKey(job.jobId),
+    summaries([sql], dialect.sqlToolsDialect),
+  );
   const release = closeSessionOnAbort(services, connectionId, job);
   // The driver reports the columns synchronously; they go to the sink with the first rows (or after the last
   // statement, for no rows), so no sink promise is ever left unawaited. A sink failure is rethrown as itself, not as
@@ -104,15 +129,25 @@ function tableUnit(
   ref: ObjectRef,
   source: { filters: FilterGroup | null; sort: SortSpec[] },
 ): ExportUnit {
-  const sql = services.connections
-    .dialect(ref.connectionId)
-    .select({ ref, columns: null, filters: source.filters, sort: source.sort, limit: NO_LIMIT, offset: 0 });
+  const select = (dialect: Dialect): string =>
+    dialect.select({
+      ref,
+      columns: null,
+      filters: source.filters,
+      sort: source.sort,
+      limit: NO_LIMIT,
+      offset: 0,
+    });
+  // Built now so a bad filter fails before the job starts; the job writes it again for its own session.
+  select(services.connections.dialect(ref.connectionId));
   return {
     connectionId: ref.connectionId,
+    engine: engineOf(services, ref.connectionId),
     tableName: ref.name,
     total: null,
     ddl: () => runtimeInternals(services).schema.ddl(ref),
-    feed: (job, sink) => stream(services, ref.connectionId, ref.database, sql, job, sink),
+    insertColumns: (names) => tableInsertColumns(services, ref, names),
+    feed: (job, sink) => stream(services, ref.connectionId, ref.database, select, job, sink),
   };
 }
 
@@ -136,21 +171,30 @@ export async function resolveSource(services: CoreServices, source: ExportSource
       return [
         {
           connectionId,
+          engine: engineOf(services, connectionId),
           tableName: 'result',
           total: null,
           ddl: () => Promise.resolve(null),
-          feed: (job, sink) => stream(services, connectionId, database, sql, job, sink),
+          insertColumns: (names) => Promise.resolve(names.map((name, index) => ({ index, name }))),
+          feed: (job, sink) => stream(services, connectionId, database, () => sql, job, sink),
         },
       ];
     }
     case 'result': {
       const info = services.results.info(source.resultId);
+      const from = services.results.sourceOf(source.resultId);
       return [
         {
-          connectionId: info.editable?.table.connectionId ?? null,
+          connectionId: from?.connectionId ?? null,
+          engine: from?.engine ?? null,
           tableName: info.editable?.table.name ?? 'result',
           total: info.complete ? info.rowCount : null,
           ddl: () => Promise.resolve(null),
+          insertColumns: () =>
+            resultInsertColumns(services, source.resultId, {
+              indices: info.columns.map((_, index) => index),
+              intoTable: info.editable !== null,
+            }),
           async feed(job, sink) {
             await sink.columns(info.columns.map((c) => c.name));
             for await (const rows of services.results.iterate(source.resultId, RESULT_BATCH_ROWS)) {
@@ -161,15 +205,5 @@ export async function resolveSource(services: CoreServices, source: ExportSource
         },
       ];
     }
-  }
-}
-
-/** The dialect for SQL INSERTs, when the source's connection is open. */
-export function dialectFor(services: CoreServices, unit: ExportUnit): Dialect | undefined {
-  if (unit.connectionId === null) return undefined;
-  try {
-    return services.connections.dialect(unit.connectionId);
-  } catch {
-    return undefined;
   }
 }

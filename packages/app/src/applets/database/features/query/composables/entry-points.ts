@@ -56,7 +56,8 @@ export async function findHistoryEntry(ctx: FeatureContext, id: string): Promise
 
 /**
  * Saves the tab (WP 2.3 item 8). A tab opened from a saved query updates it; otherwise the saved-queries feature's
- * dialog takes over when it exists, else a name prompt saves it for the current connection.
+ * dialog takes over when it exists, else a name prompt saves it for the current connection. Either way the tab then
+ * follows the new query, so the next save updates it.
  */
 export async function saveTab(
   ctx: FeatureContext,
@@ -75,14 +76,15 @@ export async function saveTab(
     ctx.toasts.show({ kind: 'success', title: ctx.i18n.t('query.save.saved', { name: saved.name }) });
     return saved;
   }
+  const follow = (saved: SavedQuery): void =>
+    ctx.tabs.update(tab.id, { title: saved.name, payload: { ...tab.payload(), savedQueryId: saved.id } });
   if (options.name === undefined && ctx.commands.exists('savedQueries.saveDialog')) {
-    await ctx.commands.execute('savedQueries.saveDialog', {
+    const saved = (await ctx.commands.execute('savedQueries.saveDialog', {
       sql,
       connectionId: tab.connectionId,
-      tabId: tab.id,
-      ...(existing && !options.asNew ? { savedQueryId: existing.id } : {}),
-    });
-    return null;
+    })) as SavedQuery | null;
+    if (saved) follow(saved);
+    return saved;
   }
   const title = ctx.tabs.find((t) => t.id === tab.id)?.title ?? '';
   const name =
@@ -102,7 +104,7 @@ export async function saveTab(
       order: 0,
     },
   });
-  ctx.tabs.update(tab.id, { title: saved.name, payload: { ...payload, savedQueryId: saved.id } });
+  follow(saved);
   ctx.toasts.show({ kind: 'success', title: ctx.i18n.t('query.save.saved', { name: saved.name }) });
   return saved;
 }

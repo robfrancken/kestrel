@@ -498,7 +498,7 @@ describe('the Home view', () => {
     expect(view?.classList.contains('invisible')).toBe(true);
     expect(view?.hasAttribute('inert')).toBe(true);
     expect(view?.style.display).not.toBe('none');
-    // The status bar, the window's last row outside the view, too.
+    // The status bar, the applet column's last row outside the view, too.
     const bar = byTestId('shell.statusbar');
     expect(view?.contains(bar)).toBe(false);
     expect(bar?.classList.contains('invisible')).toBe(true);

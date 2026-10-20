@@ -11,11 +11,50 @@ import { toCellValue } from './values';
 // awaited `onRows` returns, so a slow consumer holds the rows in the server's socket buffer, not in memory here.
 // Warnings are read with SHOW WARNINGS when the statement reports any, and passed to onNotice.
 
-export function executeStatement(
+/**
+ * Whether a statement may change the session's sql_mode, after which the session reads its server facts again
+ * (ROB-96): it names sql_mode, or runs a prepared or dynamic statement (EXECUTE). A routine gets the caller's sql_mode
+ * back when it returns. A match inside a string or a comment only costs one more read.
+ */
+export const maySetSqlMode = (sql: string): boolean => /\b(sql_mode|execute)\b/i.test(sql);
+
+/** How long reading the server facts again may take: after a cancel the connection can stay busy for a while. */
+export const SERVER_REREAD_TIMEOUT_MS = 3000;
+
+/**
+ * Reads the server facts again; when that fails or takes longer than SERVER_REREAD_TIMEOUT_MS, sql_mode is unknown
+ * and read as the escaping mode, the safe one. A read that answers late still puts in the facts it read.
+ */
+async function readServerAgain(session: MysqlSession): Promise<void> {
+  const unknown = (): void => {
+    session.server = { ...session.server, sqlMode: '' };
+  };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timedOut = new Promise<void>((resolve) => {
+    timer = setTimeout(() => {
+      unknown();
+      resolve();
+    }, SERVER_REREAD_TIMEOUT_MS);
+  });
+  await Promise.race([session.readServer().catch(unknown), timedOut]);
+  clearTimeout(timer);
+}
+
+export async function executeStatement(
   session: MysqlSession,
   sql: string,
   opts: ExecuteOptions,
 ): Promise<ExecuteResult> {
+  try {
+    return await streamStatement(session, sql, opts);
+  } finally {
+    // However the statement ended: a SET that completes as the user cancels, or a batch that fails after changing
+    // sql_mode, still leaves the session in the new mode (ROB-100).
+    if (maySetSqlMode(sql)) await readServerAgain(session);
+  }
+}
+
+function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
   const { connection } = session;
   return new Promise<ExecuteResult>((resolve, reject) => {
     let fields: ColumnField[] | null = null;

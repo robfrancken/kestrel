@@ -2,41 +2,40 @@ import {
   CODE_FAILURE_STATUSES,
   runLevel,
   suiteError,
+  type CodeRecordedLevel,
   type CodeRunEvent,
-  type CodeRunLevel,
   type CodeRunOutcome,
-  type CodeRunTarget,
+  type CodeScratchpadRef,
+  type EnvironmentTag,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import { projectRecord } from '#mock-core/runtime/projects';
-import { requireApproval } from '#mock-core/runtime/protection';
+import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
-import { cannedRun, PHP_VERSION, type CannedContext, type CannedStep } from './canned';
+import { appliableRun, rememberRun, type CodeRunParams, type RunRecord } from './apply';
+import { cannedRun, PHP_VERSION, type CannedContext, type CannedStep, type QueryFacts } from './canned';
 import { environmentTarget } from './environments';
 import { FAKE_CODE_FOLDERS, FAKE_PHP, type FakeCodeFolder, type FakePhp } from './fixtures';
+import { sha256Hex } from './hash';
+import { recordHistory } from './history';
+import { approvalSummary, previewHash, riskClassFor } from './levels';
+import { lint } from './lint';
 import { scratchpad } from './scratchpads';
+import { recordTimeline } from './timeline';
 
-// code.run and code.cancel in the mock (run-code design §3.1, §3.3): the same target resolution, protection and event
-// routing as the core, playing a canned script instead of PHP.
+// code.run, code.apply and code.cancel in the mock (run-code design §3.1, §3.3; query-lens design §5): the same
+// target resolution, approvals and event routing as the core, playing a canned script instead of PHP.
 
-export interface CodeRunParams {
-  code: string;
-  scratchpadId?: string | undefined;
-  projectId?: string | undefined;
-  environmentKey?: string | undefined;
-  target?: CodeRunTarget | undefined;
-  level?: CodeRunLevel | undefined;
-  rollback?: boolean | undefined;
-}
+export type { CodeRunParams } from './apply';
 
 interface CodeRun {
-  runId: string;
   origin: OriginPort;
-  startedAt: number;
   timers: Set<ReturnType<typeof setTimeout>>;
-  php: boolean;
   outcome: CodeRunOutcome;
+  /** Whether a Dry run without the app's database layer goes ahead (CannedContext.rollbackOptional). */
+  rollbackOptional: boolean;
+  record: RunRecord;
 }
 
 const NO_FOLDER: FakeCodeFolder = { laravel: false, dockerServices: [], classNames: [], shared: [] };
@@ -65,7 +64,7 @@ const runStores = new WeakMap<MockState, Map<string, CodeRun>>();
 function stop(runs: Map<string, CodeRun>, run: CodeRun): void {
   for (const timer of run.timers) clearTimeout(timer);
   run.timers.clear();
-  runs.delete(run.runId);
+  runs.delete(run.record.runId);
 }
 
 /** The mock's live runs; the first use registers their clean-up with the mock's lifecycle. */
@@ -85,9 +84,38 @@ function runsOf(mock: MockState): Map<string, CodeRun> {
   return runs;
 }
 
-interface Plan extends Omit<CannedContext, 'rollback' | 'delay' | 'name'> {
-  /** The Project environment and the target as the prompt shows it; null for local and global runs. */
-  protect: { target: string; context: { projectId: string; environmentKey: string } } | null;
+interface Plan extends Pick<CannedContext, 'laravel' | 'failure' | 'facts'> {
+  /** The target as the approval shows it: the core's plan label. */
+  label: string;
+  /** Equal for equal targets (the core's targetIdentity); null for a failed plan. */
+  identity: string | null;
+  /** The Project environment whose rungs apply; null for local and global runs and for a failed plan. */
+  context: { projectId: string; environmentKey: string } | null;
+  environment: { key: string; name: string; tag: EnvironmentTag } | null;
+}
+
+const DRIVERS: Readonly<Record<string, string>> = {
+  postgres: 'pgsql',
+  mysql: 'mysql',
+  mariadb: 'mariadb',
+  sqlite: 'sqlite',
+};
+
+const NO_CONNECTION: QueryFacts = { connection: 'sqlite', driver: 'sqlite', database: null };
+
+/** The facts of the environment's linked database connection: Laravel names its default connection after the driver. */
+function queryFacts(mock: MockState, projectId: string, environmentKey: string): QueryFacts {
+  const link = mock.projectLinks.find(
+    (l) =>
+      l.projectId === projectId &&
+      l.environmentKey === environmentKey &&
+      l.applet === 'database' &&
+      l.kind === 'connection',
+  );
+  const connection = link && mock.connections.get(link.targetId);
+  const driver = connection && DRIVERS[connection.engine];
+  if (!connection || driver === undefined) return NO_CONNECTION;
+  return { connection: driver, driver, database: connection.database ?? connection.file ?? null };
 }
 
 /** Resolves where a run happens and what would make it fail before it starts (the core's planRun). */
@@ -95,36 +123,53 @@ function planRun(mock: MockState, params: CodeRunParams): Plan {
   const errors = mock.scenario.name === 'errors';
   const local = (): Plan['failure'] =>
     errors || configuredPhpOrNull(mock) === null ? { code: 'phpNotFound' } : null;
+  const outside = { context: null, environment: null, facts: NO_CONNECTION };
   if (params.projectId !== undefined) projectRecord(mock, params.projectId);
-  if (params.target)
-    return { laravel: codeFolder(params.target.path).laravel, failure: local(), protect: null };
+  // "Local folder…" never runs in place of an environment's protection.
+  if (params.target !== undefined && params.environmentKey !== undefined)
+    throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
+  if (params.target) {
+    const { path } = params.target;
+    const label = `local ${path}`;
+    return { ...outside, laravel: codeFolder(path).laravel, failure: local(), label, identity: label };
+  }
   if (params.projectId === undefined || params.environmentKey === undefined)
-    return { laravel: false, failure: local(), protect: null };
+    return { ...outside, laravel: false, failure: local(), label: 'local', identity: 'local' };
 
-  const { project, info } = environmentTarget(mock, params.projectId, params.environmentKey);
+  const { project, environment, info } = environmentTarget(mock, params.projectId, params.environmentKey);
   const { settings } = info;
   const laravel = codeFolder(project.rootPath).laravel;
-  if (info.problem !== null)
-    return { laravel, failure: { code: 'targetInvalid', detail: info.problem }, protect: null };
-  let failure: Plan['failure'] = null;
-  let target: string;
-  switch (settings.target) {
-    case 'server':
-      target = `${info.serverName ?? ''}:${settings.path}`;
-      if (errors) failure = { code: 'sshFailed', detail: 'SSH_AUTH_FAILED' };
-      break;
-    case 'docker':
-      target = `${settings.service}:${settings.path}`;
-      if (errors) failure = { code: 'serviceNotRunning', detail: settings.service };
-      break;
-    default:
-      target = project.rootPath;
-      failure = local();
-  }
-  return {
+  const where =
+    settings.target === 'server'
+      ? `server ${info.serverName ?? '?'}:${settings.path}`
+      : settings.target === 'docker'
+        ? `docker ${settings.service}:${settings.path}`
+        : settings.target === 'local'
+          ? `local ${project.rootPath}`
+          : settings.target;
+  const base = {
     laravel,
+    label: `${project.name} · ${environment.name} (${where})`,
+    environment: { key: environment.key, name: environment.name, tag: environment.tag },
+    facts: queryFacts(mock, params.projectId, params.environmentKey),
+  };
+  if (info.problem !== null)
+    return {
+      ...base,
+      failure: { code: 'targetInvalid', detail: info.problem },
+      identity: null,
+      context: null,
+    };
+  let failure: Plan['failure'] = null;
+  if (errors && settings.target === 'server') failure = { code: 'sshFailed', detail: 'SSH_AUTH_FAILED' };
+  else if (errors && settings.target === 'docker')
+    failure = { code: 'serviceNotRunning', detail: settings.service };
+  else if (settings.target === 'local') failure = local();
+  return {
+    ...base,
     failure,
-    protect: { target, context: { projectId: params.projectId, environmentKey: params.environmentKey } },
+    identity: JSON.stringify([project.rootPath, settings, info.serverName]),
+    context: { projectId: params.projectId, environmentKey: params.environmentKey },
   };
 }
 
@@ -136,21 +181,71 @@ function configuredPhpOrNull(mock: MockState): FakePhp | null {
   }
 }
 
+/** The scratchpad a run's history belongs to, and the name its traces use. */
+function scratchpadOf(
+  mock: MockState,
+  params: CodeRunParams,
+): { ref: CodeScratchpadRef | null; name: string } {
+  if (params.scratchpadId !== undefined)
+    return {
+      ref: { source: 'personal', scratchpadId: params.scratchpadId },
+      name: scratchpad(mock, params.scratchpadId).name,
+    };
+  if (params.sharedFileName !== undefined && params.projectId !== undefined)
+    return {
+      ref: { source: 'shared', projectId: params.projectId, fileName: params.sharedFileName },
+      name: params.sharedFileName.replace(/\.php$/, ''),
+    };
+  return { ref: null, name: 'scratchpad' };
+}
+
+/** Sends code.run.finished, then keeps the run for Apply, its preview, its history and its timeline entry. */
 function finish(mock: MockState, runs: Map<string, CodeRun>, run: CodeRun, outcome: CodeRunOutcome): void {
   stop(runs, run);
+  const { record } = run;
+  record.finishedAt = mock.now().getTime();
+  record.durationMs = Math.max(0, record.finishedAt - record.startedAt);
+  record.outcome = outcome;
   mock.events.toOrigin(run.origin, 'code.run.finished', {
-    runId: run.runId,
-    durationMs: Date.now() - run.startedAt,
-    php: run.php ? { version: PHP_VERSION } : null,
+    runId: record.runId,
+    durationMs: record.durationMs,
+    php: record.php === null ? null : { version: record.php },
     outcome,
   });
+  rememberRun(mock, record);
+  if (
+    record.level === 'dryRun' &&
+    record.context &&
+    record.previewHash !== null &&
+    outcome === 'ok' &&
+    record.writes?.length
+  )
+    registerPreview(mock, {
+      applet: 'code',
+      riskClass: record.applyRiskClass,
+      target: record.target.label,
+      payloadHash: record.previewHash,
+      summary: approvalSummary({
+        level: 'apply',
+        code: record.params.code,
+        findings: lint(record.params.code),
+        writes: record.writes,
+      }),
+    });
+  recordHistory(mock, record);
+  recordTimeline(mock, record);
 }
 
 function emit(mock: MockState, run: CodeRun, event: CodeRunEvent): void {
-  if (event.type === 'status' && event.code === 'started') run.php = true;
+  if (event.type === 'status' && event.code === 'started') run.record.php = PHP_VERSION;
   if (event.type === 'status' && CODE_FAILURE_STATUSES.has(event.code)) run.outcome = 'failed';
+  // A Dry run that couldn't roll back stopped before the code ran (the core's runs.ts).
+  if (event.type === 'status' && event.code === 'rollbackUnavailable' && !run.rollbackOptional)
+    run.outcome = 'failed';
   if (event.type === 'exception') run.outcome = 'exception';
-  mock.events.toOrigin(run.origin, 'code.run.event', { runId: run.runId, event });
+  if (event.type === 'writes') run.record.writes = event.items;
+  run.record.events.push(event);
+  mock.events.toOrigin(run.origin, 'code.run.event', { runId: run.record.runId, event });
 }
 
 /** Plays the steps one after another; the last one finishes the run unless it waits forever. */
@@ -172,47 +267,85 @@ function play(
   run.timers.add(timer);
 }
 
-/** Asks for confirmation if needed, then starts the run on the next tick so `{ runId }` arrives first. */
-export async function startRun(
+/**
+ * Plans the run, lints it in a Project environment and asks the ladder with the level's risk class (an Apply passes
+ * its dry run's preview hash), then starts it on the next tick so `{ runId }` arrives first. A refusal starts nothing.
+ */
+async function launch(
   mock: MockState,
-  params: CodeRunParams,
+  input: { params: CodeRunParams; level: CodeRecordedLevel; of: RunRecord | null },
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<{ runId: string }> {
-  // Fails closed until C7 plays Read-only runs (query-lens design §5.2).
-  if (runLevel(params) === 'readOnly') throw suiteError('UNSUPPORTED', 'Read-only runs arrive with WP 8.7');
-  const name = params.scratchpadId === undefined ? 'scratchpad' : scratchpad(mock, params.scratchpadId).name;
+  const { params, level, of } = input;
+  const { ref, name } = scratchpadOf(mock, params);
   const plan = planRun(mock, params);
-  if (plan.protect)
-    await requireApproval(
-      mock,
-      {
-        applet: 'code',
-        riskClass: 'execute',
-        target: plan.protect.target,
-        context: plan.protect.context,
-        summary: `${name} on ${plan.protect.target}`,
-      },
-      origin,
-      signal,
-    );
+  if (of && plan.identity !== of.target.identity)
+    throw suiteError('INVALID_INPUT', "The environment's target changed since the dry run", {
+      hint: 'Dry-run again.',
+    });
+  const findings = plan.context ? lint(params.code) : [];
+  const protectedEnvironment = plan.context ? effective(mock, plan.context).policy.protected : false;
+  const approval = plan.context
+    ? await requireApproval(
+        mock,
+        {
+          applet: 'code',
+          riskClass: riskClassFor(level, protectedEnvironment, findings),
+          target: plan.label,
+          context: plan.context,
+          summary: approvalSummary({ level, code: params.code, findings, writes: of?.writes ?? [] }),
+          ...(of?.previewHash ? { previewHash: of.previewHash } : {}),
+        },
+        origin,
+        signal,
+      )
+    : null;
+  // §5.1's one exception to a Dry run failing closed on plain PHP: the old rollback flag outside a Project, where no
+  // level asks for approval. Never in a Project environment, so a Dry run there can't commit under a weaker approval.
+  const rollbackOptional = level === 'dryRun' && params.level === undefined && plan.environment === null;
   const steps = cannedRun(params.code, {
     laravel: plan.laravel,
-    rollback: runLevel(params) === 'dryRun',
+    level,
+    rollbackOptional,
     failure: plan.failure,
     name,
+    facts: plan.facts,
     delay: () => 15 + Math.floor(mock.rng() * 26) + mock.scenario.latency(mock.rng),
   });
-  const runs = runsOf(mock);
-  const run: CodeRun = {
+  const writes = steps.flatMap((s) => ('event' in s && s.event.type === 'writes' ? s.event.items : []));
+  const hash =
+    level === 'dryRun' && plan.context && plan.identity !== null && writes.length > 0
+      ? await previewHash({ code: params.code, targetIdentity: plan.identity, writes })
+      : (of?.previewHash ?? null);
+  const record: RunRecord = {
     runId: mock.runtimeId('code-run'),
-    origin,
-    startedAt: Date.now(),
-    timers: new Set(),
-    php: false,
-    outcome: 'ok',
+    params,
+    level,
+    applyOf: of?.runId ?? null,
+    scratchpad: ref,
+    scratchpadName: name,
+    context: plan.context,
+    environment: plan.environment,
+    protectedEnvironment,
+    target: { label: plan.label, identity: plan.identity },
+    approvalId: approval?.approvalId ?? null,
+    lintRules: [...new Set(findings.map((f) => f.rule))],
+    applyRiskClass: riskClassFor('apply', protectedEnvironment, findings),
+    codeSha256: await sha256Hex(params.code),
+    previewHash: hash,
+    startedAt: mock.now().getTime(),
+    finishedAt: null,
+    durationMs: null,
+    outcome: null,
+    php: null,
+    writes: null,
+    events: [],
   };
-  runs.set(run.runId, run);
+  const runs = runsOf(mock);
+  const run: CodeRun = { origin, timers: new Set(), outcome: 'ok', rollbackOptional, record };
+  runs.set(record.runId, run);
+  recordTimeline(mock, record);
   const start = setTimeout(() => {
     run.timers.delete(start);
     const timeout = setTimeout(
@@ -223,7 +356,27 @@ export async function startRun(
     play(mock, runs, run, steps);
   }, 0);
   run.timers.add(start);
-  return { runId: run.runId };
+  return { runId: record.runId };
+}
+
+export function startRun(
+  mock: MockState,
+  params: CodeRunParams,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<{ runId: string }> {
+  return launch(mock, { params, level: runLevel(params), of: null }, origin, signal);
+}
+
+/** code.apply: reruns a reviewed dry run from its record, as an Apply in the window that asked. */
+export function applyRun(
+  mock: MockState,
+  runId: string,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<{ runId: string }> {
+  const of = appliableRun(mock, runId);
+  return launch(mock, { params: of.params, level: 'apply', of }, origin, signal);
 }
 
 /** Cancels a run of this window's; NOT_FOUND for an unknown, finished or another window's run. */
