@@ -1,11 +1,12 @@
 import { t } from '../strings';
-import type { InstallKind } from './install-kind';
+import { checksForUpdates, type InstallKind } from './install-kind';
 import { shouldShowWhatsNew } from './whats-new';
 
 // The update logic (WP 3.4 item 4), behind small interfaces so it runs in unit tests without Electron or the
 // network: check shortly after startup and every 6 hours while `updates.autoCheck` is on, follow
 // `updates.channel`, download in the background and offer a restart, or, on a deb/rpm install, only point at the
-// release page (deb/rpm, unsigned macOS). Contracts carry no update events, so the prompts are native (a notification, then a message box).
+// release page (deb/rpm, unsigned macOS). A Flatpak or an AUR install never checks: Flatpak and pacman update it.
+// Contracts carry no update events, so the prompts are native (a notification, then a message box).
 
 /** The part of electron-updater's AppUpdater this uses. Signature and checksum verification stay at their defaults. */
 export interface UpdaterLike {
@@ -26,7 +27,8 @@ export interface UpdateSettings {
 }
 
 export interface UpdaterDeps {
-  updater: UpdaterLike;
+  /** Null only for the installs a package manager updates (`checksForUpdates` is false): nothing loads it. */
+  updater: UpdaterLike | null;
   /** False in development, test builds (SUITE_TEST=1) and unpackaged runs: no checks, no What's new. */
   enabled: boolean;
   installKind: InstallKind;
@@ -60,11 +62,18 @@ export function startUpdater(deps: UpdaterDeps): { stop(): void } {
     return { stop: () => undefined };
   }
 
-  void showWhatsNew(deps).catch((error: unknown) =>
-    deps.log.warn('Could not show What’s new', { error: messageOf(error) }),
-  );
+  // A Flatpak is built from source, so its excerpt is the committed placeholder; software centres show the
+  // release notes from its AppStream metadata instead.
+  if (deps.installKind !== 'flatpak')
+    void showWhatsNew(deps).catch((error: unknown) =>
+      deps.log.warn('Could not show What’s new', { error: messageOf(error) }),
+    );
 
   const { updater } = deps;
+  if (!updater || !checksForUpdates(deps.installKind)) {
+    deps.log.info('Updates come from the package manager', { installKind: deps.installKind });
+    return { stop: () => undefined };
+  }
   const selfUpdates = deps.installKind === 'self-update';
   updater.autoDownload = selfUpdates;
   updater.autoInstallOnAppQuit = selfUpdates;
@@ -89,7 +98,7 @@ export function startUpdater(deps: UpdaterDeps): { stop(): void } {
     notifyOnce(`downloaded:${version}`, {
       title: t('update.ready.title'),
       body: t('update.ready.body', { version }),
-      click: () => void promptRestart(deps, version),
+      click: () => void promptRestart(deps, updater, version),
     });
   });
   updater.on('error', (error) => deps.log.warn('Update failed', { error: messageOf(error) }));
@@ -151,13 +160,13 @@ export function startUpdater(deps: UpdaterDeps): { stop(): void } {
   };
 }
 
-async function promptRestart(deps: UpdaterDeps, version: string): Promise<void> {
+async function promptRestart(deps: UpdaterDeps, updater: UpdaterLike, version: string): Promise<void> {
   const choice = await deps.showMessage({
     message: t('update.ready.title'),
     detail: t('update.ready.body', { version }),
     buttons: [t('update.restartNow'), t('update.later')],
   });
-  if (choice === 0) deps.updater.quitAndInstall();
+  if (choice === 0) updater.quitAndInstall();
 }
 
 async function showWhatsNew(deps: UpdaterDeps): Promise<void> {

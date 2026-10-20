@@ -9,8 +9,10 @@ How to cut a release, which secrets the release workflow uses, how to roll one b
 | macOS   | DMG and ZIP, arm64 and x64 (`<exe>-<version>-mac-<arch>.*`)      | Yes (signed builds only)              |
 | Windows | One NSIS installer for x64 and arm64 (`<exe>-<version>-win.exe`) | Yes                                   |
 | Linux   | AppImage, `.deb` and `.rpm`, x64 and arm64                       | AppImage yes; deb and rpm notify only |
+| AUR     | A `-bin` package that repackages the `.deb` (WP 5.21)            | No: pacman updates it                 |
+| Flathub | Built from source by Flathub (WP 5.21, not submitted yet)        | No: Flatpak updates it                |
 
-`<exe>` is `executableName` from `packages/brand/brand.json`. Every release also carries `SHA256SUMS.txt`, the `latest*.yml` update feeds electron-updater reads, and `.blockmap` files for differential downloads.
+`<exe>` is `executableName` from `packages/brand/brand.json`. AUR and Flatpak installs never check for updates and never contact GitHub: the app sees `/.flatpak-info` in a Flatpak, and `pacman` in `resources/package-type` in an AUR install. Every release also carries `SHA256SUMS.txt`, the `latest*.yml` update feeds electron-updater reads, and `.blockmap` files for differential downloads.
 
 Installs open `.sqlite`, `.sqlite3`, `.db` and `.db3` files on every OS (the open-request path from WP 1.8).
 

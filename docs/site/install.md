@@ -97,6 +97,8 @@ In **Settings → General**:
 - **Check for updates** turns the check off. {brand} then never contacts GitHub.
 - **Update channel** picks **Stable** or **Beta**. Beta gets new features earlier, with more risk of bugs.
 
+A Flatpak or an AUR install (both planned) is updated by Flatpak or pacman, so {brand} never checks GitHub at all. Update it with your package manager. **Check for updates** and **Update channel** have no effect there.
+
 ## Uninstall
 
 Remove the app the usual way for your system. Your connections, Projects, history and settings stay in {brand}'s data folder, in case you reinstall; the [FAQ](./faq.md#where-is-my-data-stored) says where it is, so you can delete it too.
