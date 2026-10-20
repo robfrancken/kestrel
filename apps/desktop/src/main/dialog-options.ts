@@ -9,10 +9,24 @@ import { t } from './strings';
 
 // Pure helpers for dialogs.ts (WP 1.8 item 7): request → Electron options, Electron result → path or null.
 
-/** `shell.openExternal` only opens web pages and mail: never files, other apps or scripts (spec 01 §7). */
+/**
+ * A local site's address (local sites design §11.1 and its coordinator approval): `127.0.0.1`, `[::1]`, `localhost` or
+ * a name under `.localhost`. URL has already lowercased the host and turned `127.1` or `0x7f.0.0.1` into `127.0.0.1`.
+ */
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|\[::1\]|(?:[a-z0-9-]+\.)*localhost)$/;
+
+/**
+ * `shell.openExternal` only opens web pages and mail: never files, other apps or scripts (spec 01 §7). Plain `http:`
+ * only reaches a site running on this machine: a loopback host with an explicit port and no credentials. URL drops a
+ * scheme's default port, so `http://localhost:80` has none and is refused: sites never take port 80 (local sites §1.4).
+ */
 export function isAllowedExternalUrl(value: string): boolean {
   try {
     const url = new URL(value);
+    if (url.protocol === 'http:')
+      return (
+        LOOPBACK_HOST.test(url.hostname) && url.port !== '' && url.username === '' && url.password === ''
+      );
     return url.protocol === 'https:' || url.protocol === 'mailto:';
   } catch {
     return false;

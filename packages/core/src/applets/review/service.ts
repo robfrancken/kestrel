@@ -1,13 +1,14 @@
 import os from 'node:os';
 
-import { suiteError, type BaseChecklists, type RepoRef } from '@suite/contracts';
+import type { BaseChecklists, RepoRef } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
+import { accountsService } from '#core/accounts';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices } from '#core/services';
 import { baseChecklists } from './checklists';
-import { requireAccount, type ReviewAccounts, type ReviewDeps } from './deps';
-import type { GitHubApi } from './github/api';
+import { requireAccount, type ReviewDeps } from './deps';
+import { createGitHubApi } from './github/client';
 import { createPulls, type Pulls } from './pulls';
 import { createRepositories, type Repositories } from './repository';
 import { createSessions, type Sessions } from './sessions';
@@ -52,27 +53,19 @@ export function osLabel(platform: NodeJS.Platform, release: string): string {
   return `${platform} ${release}`.slice(0, 80);
 }
 
-/**
- * Until WP 14.2 lands the accounts service and the GitHub client, the core has no GitHub accounts: every repository
- * resolves without one, and everything else answers ACCOUNT_REQUIRED before anything would be sent.
- */
-const pending = () =>
-  Promise.reject(suiteError('UNSUPPORTED', 'GitHub access is not implemented yet (WP 14.2)'));
-const NO_ACCOUNTS: ReviewAccounts = { forHost: () => null, list: () => [], request: pending };
-const NO_GITHUB = new Proxy({} as GitHubApi, { get: () => pending });
-
 const services = new WeakMap<CoreServices, ReviewService>();
 
 export function reviewService(core: CoreServices): ReviewService {
   const existing = services.get(core);
   if (existing) return existing;
+  const accounts = accountsService(core);
   const created = createReviewService({
     store: core.store,
     events: core.events,
     logger: core.logger,
     timeline: runtimeInternals(core).timeline,
-    accounts: NO_ACCOUNTS,
-    github: NO_GITHUB,
+    accounts,
+    github: createGitHubApi(accounts),
     os: osLabel(process.platform, os.release()),
     now: () => new Date(),
     newId: () => uuidv7(),

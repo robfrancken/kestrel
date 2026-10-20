@@ -16,13 +16,11 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'explain.layout': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
   'explain.widthBy': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
   'explain.estimateMissFactor': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
-  'sites.basePort': 'UI arrives with WP 13.5 (frozen by WP 13.1)',
-  'sites.stopOnQuit': 'UI arrives with WP 13.5 (frozen by WP 13.1)',
-  'sites.autoRestart': 'UI arrives with WP 13.5 (frozen by WP 13.1)',
   'query.parameterStyles': 'UI arrives with WP 5.13 (frozen by WP 4.1)',
   'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
   'general.language': 'UI arrives with WP 5.22 (frozen by WP 4.1)',
   'review.refreshMinutes': 'UI arrives with WP 14.6 (frozen by WP 14.1)',
+  'deploy.historyLimit': 'UI arrives with WP 15.5 (frozen by WP 15.1)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

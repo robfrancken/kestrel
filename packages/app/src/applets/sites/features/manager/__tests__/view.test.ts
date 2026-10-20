@@ -1,0 +1,171 @@
+import type { Site, SiteState } from '@suite/contracts';
+import { describe, expect, it } from 'vitest';
+
+import {
+  commandLine,
+  defaultSiteId,
+  hostsSites,
+  primaryAction,
+  processActions,
+  sidebarGroups,
+  stateTone,
+  uptime,
+  validName,
+  validPort,
+} from '../composables/view';
+
+// Local sites design §11.1–§11.2: the state pill per state, the header's one primary action, the per-process actions,
+// the sidebar's "This project" first, and the Add site and Settings fields' validation.
+
+const SHOP = 'project-shop';
+
+function site(
+  id: string,
+  options: { projectId?: string | null; state?: SiteState; url?: string | null; mainSiteId?: string } = {},
+): Site {
+  return {
+    id,
+    name: id,
+    slug: id,
+    rootPath: `/code/${id}`,
+    projectId: options.projectId ?? null,
+    environmentKey: options.projectId ? 'local' : null,
+    kind: 'laravel',
+    docroot: 'public',
+    php: { setting: '', runtime: null, problem: null },
+    node: null,
+    processes: [],
+    branch: options.mainSiteId
+      ? {
+          name: id,
+          slug: id,
+          ref: `refs/heads/${id}`,
+          head: { sha: 'a'.repeat(40), subject: '', fetchedAt: null },
+          mainSiteId: options.mainSiteId,
+          worktreePath: `/code/${id}`,
+          database: null,
+          run: null,
+        }
+      : null,
+    url: options.url ?? null,
+    missing: false,
+    runtime: { state: options.state ?? 'stopped', processes: {} },
+  };
+}
+
+describe('the state pill', () => {
+  it('is green running, amber on the way, red crashed and neutral stopped', () => {
+    expect(stateTone('running')).toBe('success');
+    for (const state of ['starting', 'restarting', 'stopping', 'partial'] as const)
+      expect(stateTone(state), state).toBe('warning');
+    expect(stateTone('crashed')).toBe('danger');
+    expect(stateTone('stopped')).toBe('neutral');
+  });
+});
+
+describe("the header's primary action", () => {
+  it('is Start site when stopped or crashed, Open in browser when it serves a URL', () => {
+    expect(primaryAction(site('a', { state: 'stopped' }))).toBe('start');
+    expect(primaryAction(site('a', { state: 'crashed' }))).toBe('start');
+    expect(primaryAction(site('a', { state: 'running', url: 'http://127.0.0.1:8200' }))).toBe('open');
+    expect(primaryAction(site('a', { state: 'partial', url: 'http://127.0.0.1:8200' }))).toBe('open');
+  });
+
+  it('is Start site for a partial site with no URL, and none while starting or stopping', () => {
+    expect(primaryAction(site('a', { state: 'partial' }))).toBe('start');
+    expect(primaryAction(site('a', { state: 'running' }))).toBeNull();
+    for (const state of ['starting', 'restarting', 'stopping'] as const)
+      expect(primaryAction(site('a', { state, url: 'http://127.0.0.1:8200' })), state).toBeNull();
+  });
+});
+
+describe("a process's actions", () => {
+  it('offers Start when stopped, Restart when crashed, Restart and Stop when running, Stop on the way up', () => {
+    expect(processActions('stopped')).toEqual(['start']);
+    expect(processActions('crashed')).toEqual(['restart']);
+    expect(processActions('running')).toEqual(['restart', 'stop']);
+    expect(processActions('starting')).toEqual(['stop']);
+    expect(processActions('restarting')).toEqual(['stop']);
+    expect(processActions('stopping')).toEqual([]);
+  });
+});
+
+describe('the sidebar', () => {
+  const sites = [
+    site('blog'),
+    site('shop', { projectId: SHOP }),
+    site('feature-x', { projectId: SHOP, mainSiteId: 'shop' }),
+    site('api'),
+  ];
+
+  it('lists the active Project’s sites first, branch sites with their main site, then the others', () => {
+    const groups = sidebarGroups(sites, SHOP);
+    expect(groups.project.map((s) => s.id)).toEqual(['shop', 'feature-x']);
+    expect(groups.other.map((s) => s.id)).toEqual(['blog', 'api']);
+  });
+
+  it('puts every site under Other sites without an active Project', () => {
+    const groups = sidebarGroups(sites, null);
+    expect(groups.project).toEqual([]);
+    expect(groups.other.map((s) => s.id)).toEqual(['blog', 'shop', 'feature-x', 'api']);
+  });
+
+  it("shows the active Project's first site, its empty state when it has none, else the first site", () => {
+    expect(defaultSiteId(sites, SHOP)).toBe('shop');
+    expect(defaultSiteId(sites, 'project-other')).toBeNull();
+    expect(defaultSiteId(sites, null)).toBe('blog');
+    expect(defaultSiteId([], null)).toBeNull();
+  });
+});
+
+describe('a process line', () => {
+  it('shows the argv as text with the port it runs on', () => {
+    expect(
+      commandLine(['/opt/homebrew/bin/php', 'artisan', 'serve', '--host=127.0.0.1', '--port={port}'], 8201),
+    ).toBe('/opt/homebrew/bin/php artisan serve --host=127.0.0.1 --port=8201');
+  });
+
+  it('leaves {port} until there is one, and quotes a token with a space', () => {
+    expect(commandLine(['npm', 'run', 'dev', '--', '--port', '{port}'], null)).toBe(
+      'npm run dev -- --port {port}',
+    );
+    expect(commandLine(['/Users/dev/My PHP/php', '-S', '127.0.0.1:{port}'], 8200)).toBe(
+      '"/Users/dev/My PHP/php" -S 127.0.0.1:8200',
+    );
+  });
+
+  it('counts uptime in seconds, minutes, hours and days', () => {
+    const now = Date.parse('2026-10-21T12:00:00Z');
+    expect(uptime(null, now)).toBeNull();
+    expect(uptime('2026-10-21T11:59:15Z', now)).toEqual({ unit: 'seconds', n: 45 });
+    expect(uptime('2026-10-21T11:48:00Z', now)).toEqual({ unit: 'minutes', n: 12 });
+    expect(uptime('2026-10-21T09:30:00Z', now)).toEqual({ unit: 'hours', n: 2 });
+    expect(uptime('2026-10-18T12:00:00Z', now)).toEqual({ unit: 'days', n: 3 });
+    expect(uptime('2026-10-21T12:00:05Z', now)).toEqual({ unit: 'seconds', n: 0 });
+  });
+});
+
+describe('environments', () => {
+  it('lets a site belong only to a local, development or testing environment', () => {
+    for (const tag of ['local', 'development', 'testing'] as const) expect(hostsSites(tag), tag).toBe(true);
+    for (const tag of ['staging', 'production'] as const) expect(hostsSites(tag), tag).toBe(false);
+  });
+});
+
+describe('field validation', () => {
+  it('takes a name of 1 to 200 characters once trimmed', () => {
+    expect(validName('shop')).toBe(true);
+    expect(validName('  shop  ')).toBe(true);
+    expect(validName('   ')).toBe(false);
+    expect(validName('x'.repeat(200))).toBe(true);
+    expect(validName('x'.repeat(201))).toBe(false);
+  });
+
+  it('takes a preferred port from 1024 to 65,535, whole numbers only', () => {
+    expect(validPort('8200')).toBe(8200);
+    expect(validPort(' 1024 ')).toBe(1024);
+    expect(validPort('65535')).toBe(65_535);
+    for (const text of ['', '80', '1023', '65536', '8200.5', '8e3', 'abc', '-8200'])
+      expect(validPort(text), text).toBeNull();
+  });
+});

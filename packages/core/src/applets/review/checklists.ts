@@ -49,11 +49,11 @@ export function checklistsFromFile(text: string, source: { ref: string; sha: str
   if (raw === undefined) return none(null);
   const section = ReviewSectionSchema.safeParse(raw);
   if (!section.success) return none({ message: issueText(['review'], section.error), line: null });
-  // The parsed value, not zod's output: reviewChecklists works on the section as written.
-  const written = raw as ReviewSection;
+  // zod's output, so titles, names and check names come trimmed.
+  const parsed: ReviewSection = section.data;
   return {
-    checklists: reviewChecklists(written),
-    check: written.check ?? DEFAULT_CHECK_NAME,
+    checklists: reviewChecklists(parsed),
+    check: parsed.check ?? DEFAULT_CHECK_NAME,
     source,
     problem: null,
   };

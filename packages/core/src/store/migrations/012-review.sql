@@ -1,8 +1,8 @@
 -- Review design §3.3: the tester's test sessions, a result per step, and each sign-off with what it posts. A pull
 -- request has at most one session that isn't superseded (Start over supersedes it). Removing a Project keeps its
--- sessions (the store reports environment_key as null once project_id is). Submissions keep the posted text and the
--- tester's summary, so Retry the rest posts the same text after a restart. closed_at is when the pull request was first
--- seen closed: sessions are pruned 90 days after it.
+-- sessions (the store reports environment_key as null once project_id is). Submissions keep the posted text, the
+-- tester's summary and the login it is posted as, so Retry the rest posts the same text, as the same tester, after a
+-- restart. closed_at is when the pull request was first seen closed: sessions are pruned 90 days after it.
 CREATE TABLE review_sessions (
   id TEXT PRIMARY KEY,
   host TEXT NOT NULL,
@@ -57,6 +57,7 @@ CREATE TABLE review_submissions (
   error TEXT,
   posted TEXT NOT NULL,
   summary TEXT NOT NULL,
+  login TEXT NOT NULL,
   at TEXT NOT NULL
 ) STRICT;
 

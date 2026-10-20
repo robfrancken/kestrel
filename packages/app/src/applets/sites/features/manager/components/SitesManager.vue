@@ -1,0 +1,57 @@
+<script setup lang="ts">
+import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { useSitesStore } from '../stores/sites';
+import { useManagerUiStore } from '../stores/ui';
+import AddSiteDialog from './AddSiteDialog.vue';
+import SitesEmpty from './SitesEmpty.vue';
+import SitesSidebar from './SitesSidebar.vue';
+import SiteView from './SiteView.vue';
+
+// The sites applet's whole view (local sites design §11.1): the shell renders a later applet only through its welcome
+// view, so the manager lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
+// the shown site, or the empty state, and the Add site dialog.
+const { t } = useI18n();
+const workspace = useWorkspaceStore();
+const store = useSitesStore();
+const ui = useManagerUiStore();
+const layout = computed(() => workspace.layout);
+
+function onResize(size: number): void {
+  // Splitters report 0 while hidden or before layout (and always in DOM-less tests): keep the saved size.
+  if (size > 0) layout.value.sidebarWidth = Math.round(size);
+}
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1" data-testid="sites.manager">
+    <h1 class="sr-only">{{ t('sites.fullTitle') }}</h1>
+    <CommonResizablePanelGroup direction="horizontal" class="min-h-0 flex-1">
+      <template v-if="layout.sidebarWidth > 0">
+        <CommonResizablePanel
+          id="sites-sidebar"
+          :order="1"
+          size-unit="px"
+          :default-size="layout.sidebarWidth"
+          :min-size="180"
+          :max-size="480"
+          class="border-line border-r"
+          @resize="onResize"
+        >
+          <SitesSidebar />
+        </CommonResizablePanel>
+        <CommonResizableHandle class="bg-transparent" data-testid="sites.sidebar.handle" />
+      </template>
+      <CommonResizablePanel id="sites-main" :order="2">
+        <div class="flex h-full min-h-0 flex-col">
+          <SiteView v-if="ui.shown" :key="ui.shown.id" :site="ui.shown" />
+          <SitesEmpty v-else-if="store.loaded" />
+        </div>
+      </CommonResizablePanel>
+    </CommonResizablePanelGroup>
+    <AddSiteDialog />
+  </div>
+</template>

@@ -8,9 +8,9 @@ import { afterAll, expect } from 'vitest';
 
 import { chosenFolder, contract, nextEvent, type TargetName } from './_harness';
 
-// sites.* (local sites design §4.2, §5, §9), against the mock and the core. The core answers UNSUPPORTED until WP 13.3
-// (run branch: WP 13.7), so every case is mock-only until then; those WPs remove the option case by case. The mock
-// reads no files, so a site that serves comes from its plain PHP fixture folder on the mock and from a temp folder
+// sites.* (local sites design §4.2, §5, §9), against the mock and the core. The core answers run branch UNSUPPORTED
+// until WP 13.7, so those cases are mock-only until then. Cases that serve a site need a usable PHP on the core. The
+// mock reads no files, so a site that serves comes from its plain PHP fixture folder on the mock and from a temp folder
 // with public/index.php on the core; expectations hold for both.
 
 const dirs: string[] = [];
@@ -54,72 +54,59 @@ function stateWhere(
   });
 }
 
-const CORE_13_3 = { mockOnly: '13.3' } as const;
-const SERVES = { mockOnly: '13.3', coreNeeds: 'php' } as const;
+const SERVES = { coreNeeds: 'php' } as const;
 const CORE_13_7 = { mockOnly: '13.7' } as const;
 
 contract('sites', ({ test }) => {
-  test(
-    'starts with no sites, and NOT_FOUND for an unknown one',
-    async ({ core }) => {
-      expect(await core.sites.list({})).toEqual([]);
-      await expect(core.sites.get({ siteId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    },
-    CORE_13_3,
-  );
+  test('starts with no sites, and NOT_FOUND for an unknown one', async ({ core }) => {
+    expect(await core.sites.list({})).toEqual([]);
+    await expect(core.sites.get({ siteId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 
-  test(
-    'detects an empty folder as unknown, with no processes',
-    async ({ core }) => {
-      const detection = await core.sites.detect({ rootPath: await chosenFolder(core, folder()) });
-      expect(detection).toMatchObject({ kind: 'unknown', processes: [], vendor: false, env: 'missing' });
-    },
-    CORE_13_3,
-  );
+  test('detects an empty folder as unknown, with no processes', async ({ core }) => {
+    const detection = await core.sites.detect({ rootPath: await chosenFolder(core, folder()) });
+    expect(detection).toMatchObject({ kind: 'unknown', processes: [], vendor: false, env: 'missing' });
+  });
 
-  test(
-    'creates, updates and removes a plain PHP site, telling every window',
-    async ({ core, target, openWindow }) => {
-      const other = openWindow('other');
-      const created = nextEvent(other, 'sites.changed');
-      const site = await core.sites.create({ rootPath: await plainFolder(core, target), name: 'Plain' });
-      expect(site).toMatchObject({
-        name: 'Plain',
-        slug: 'plain',
-        kind: 'php',
-        branch: null,
-        projectId: null,
-      });
-      expect(site.processes).toMatchObject([
-        { key: 'web', enabled: true, preferredPort: 8200, readiness: 'port' },
-      ]);
-      expect(await created).toEqual({ siteId: site.id, reason: 'created' });
-      expect((await core.sites.list({})).map((s) => s.id)).toEqual([site.id]);
+  test('creates, updates and removes a plain PHP site, telling every window', async ({
+    core,
+    target,
+    openWindow,
+  }) => {
+    const other = openWindow('other');
+    const created = nextEvent(other, 'sites.changed');
+    const site = await core.sites.create({ rootPath: await plainFolder(core, target), name: 'Plain' });
+    expect(site).toMatchObject({
+      name: 'Plain',
+      slug: 'plain',
+      kind: 'php',
+      branch: null,
+      projectId: null,
+    });
+    expect(site.processes).toMatchObject([
+      { key: 'web', enabled: true, preferredPort: 8200, readiness: 'port' },
+    ]);
+    expect(await created).toEqual({ siteId: site.id, reason: 'created' });
+    expect((await core.sites.list({})).map((s) => s.id)).toEqual([site.id]);
 
-      const updated = nextEvent(other, 'sites.changed');
-      expect((await core.sites.update({ siteId: site.id, patch: { name: 'Renamed' } })).name).toBe('Renamed');
-      expect((await updated).reason).toBe('updated');
+    const updated = nextEvent(other, 'sites.changed');
+    expect((await core.sites.update({ siteId: site.id, patch: { name: 'Renamed' } })).name).toBe('Renamed');
+    expect((await updated).reason).toBe('updated');
 
-      const removed = nextEvent(other, 'sites.changed');
-      await core.sites.remove({ siteId: site.id });
-      expect((await removed).reason).toBe('removed');
-      await expect(core.sites.get({ siteId: site.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    },
-    CORE_13_3,
-  );
+    const removed = nextEvent(other, 'sites.changed');
+    await core.sites.remove({ siteId: site.id });
+    expect((await removed).reason).toBe('removed');
+    await expect(core.sites.get({ siteId: site.id })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
 
-  test(
-    'links a Project site to its local environment',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
-      const site = await core.sites.create({ rootPath: project.rootPath, projectId: project.id });
-      expect(site.projectId).toBe(project.id);
-      const key = site.environmentKey ?? '';
-      const resolved = await core.projects.resolve({ projectId: project.id, environmentKey: key });
-      expect(resolved?.links.some((link) => link.applet === 'sites' && link.targetId === site.id)).toBe(true);
-    },
-    CORE_13_3,
-  );
+  test('links a Project site to its local environment', async ({ core }) => {
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
+    const site = await core.sites.create({ rootPath: project.rootPath, projectId: project.id });
+    expect(site.projectId).toBe(project.id);
+    const key = site.environmentKey ?? '';
+    const resolved = await core.projects.resolve({ projectId: project.id, environmentKey: key });
+    expect(resolved?.links.some((link) => link.applet === 'sites' && link.targetId === site.id)).toBe(true);
+  });
 
   test(
     'starts on its preferred port, runs, serves its URL and stops',
@@ -166,28 +153,21 @@ contract('sites', ({ test }) => {
     SERVES,
   );
 
-  test(
-    'lists runtimes with versions, and never a usable wrapper',
-    async ({ core }) => {
-      const { php, node } = await core.sites.runtimes({ refresh: true });
-      for (const runtime of [...php, ...node]) {
-        expect(runtime.version).not.toBe('');
-        if (runtime.wrapper !== null) expect(runtime.usable).toBe(false);
-      }
-    },
-    CORE_13_3,
-  );
+  test('lists runtimes with versions, and never a usable wrapper', async ({ core }) => {
+    const { php, node } = await core.sites.runtimes({ refresh: true });
+    for (const runtime of [...php, ...node]) {
+      // A wrapper is never run, not even for its version: that would start a container (local sites design §6.1).
+      if (runtime.wrapper === null) expect(runtime.version).not.toBe('');
+      else expect(runtime.usable).toBe(false);
+    }
+  });
 
-  test(
-    'checks the folder first, then PHP',
-    async ({ core, target }) => {
-      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
-      const checks = await core.sites.checks({ siteId: site.id });
-      expect(checks.slice(0, 2).map((check) => check.id)).toEqual(['folder', 'php']);
-      expect(checks[0]?.state).toBe('ok');
-    },
-    CORE_13_3,
-  );
+  test('checks the folder first, then PHP', async ({ core, target }) => {
+    const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+    const checks = await core.sites.checks({ siteId: site.id });
+    expect(checks.slice(0, 2).map((check) => check.id)).toEqual(['folder', 'php']);
+    expect(checks[0]?.state).toBe('ok');
+  });
 
   test(
     'plans a branch run, applies it step by step, and finds the branch site afterwards',

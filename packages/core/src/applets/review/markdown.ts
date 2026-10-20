@@ -77,6 +77,9 @@ function source(session: ReviewSession): string {
   return `Checklist: ${inline(name)} (added by the tester)`;
 }
 
+/** A target URL as posted: without its query or fragment, which may hold a token or a customer's data. */
+const postedUrl = (url: string): string => url.replace(/[?#][\s\S]*$/, '');
+
 /** Who tested, on what and where. */
 function testedBy(session: ReviewSession, login: string): string {
   const { os, browser } = session.environment;
@@ -84,7 +87,7 @@ function testedBy(session: ReviewSession, login: string): string {
   const { target } = session;
   const at =
     target.kind === 'url'
-      ? `, at ${inline(target.url)}`
+      ? `, at ${inline(postedUrl(target.url))}`
       : target.kind === 'site'
         ? `, on its local branch site ${inline(target.branch)}`
         : '';

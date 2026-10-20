@@ -15,7 +15,7 @@ import {
 
 import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
-import { requireAccount, type ReviewDeps } from './deps';
+import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { shortSha, signOffText } from './markdown';
 import type { Sessions } from './sessions';
 import { signOffEvent } from './timeline';
@@ -276,6 +276,12 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
         if (!stored || stored.submission.sessionId !== row.id)
           throw suiteError('NOT_FOUND', `Submission ${params.retry} not found`);
         if (stored.submission.state === 'posted') return stored.submission;
+        // Its text says who tested: another account would post it under the wrong name.
+        if (!sameLogin(stored.login, account.login))
+          throw suiteError(
+            'INVALID_INPUT',
+            `This sign-off was posted as @${stored.login}: sign in as them to retry it`,
+          );
         return postOnce(row, account, stored, signal);
       }
 
@@ -322,6 +328,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
           },
           posted,
           summary: preview.summary,
+          login: account.login,
         };
         store.reviewSubmissions.insert(stored);
       } catch (error) {

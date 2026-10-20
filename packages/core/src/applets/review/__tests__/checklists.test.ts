@@ -45,6 +45,27 @@ describe('review.checklists.list', () => {
     expect(listed.checklists[0]?.check).toBe('Acceptance');
   });
 
+  it('takes the values as the schema reads them, trimmed', async () => {
+    const h = harness();
+    h.github.files.set(
+      'padded',
+      file({
+        check: ' UAT ',
+        checklists: [{ id: 'a', name: ' Smoke ', steps: ['  Loads  ', { title: ' Pays ' }] }],
+      }),
+    );
+    const listed = await h.service.checklists(shop, 'padded', h.signal);
+    expect(listed.check).toBe('UAT');
+    expect(listed.checklists[0]).toMatchObject({
+      name: 'Smoke',
+      check: 'UAT',
+      steps: [
+        { id: 'loads', title: 'Loads' },
+        { id: 'pays', title: 'Pays' },
+      ],
+    });
+  });
+
   it('gives no checklists for a valid file without a review section', async () => {
     const h = harness();
     h.github.files.set('bare', file(undefined));

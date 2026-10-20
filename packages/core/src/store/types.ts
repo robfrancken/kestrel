@@ -1,4 +1,6 @@
 import type {
+  AccountAuth,
+  AccountKind,
   CodeRunSummary,
   CodeScratchpad,
   CodeScratchpadDraft,
@@ -29,6 +31,7 @@ import type {
   SessionChecklist,
   SettingKey,
   Settings,
+  SiteBranch,
   StepResult,
   SubmitPreview,
   SubmitRecord,
@@ -96,6 +99,72 @@ export interface StoredSecret {
   backend: string;
 }
 
+/** A site's switch and preferred port for one detected process (local sites design §4.4). */
+export interface SiteProcessSetting {
+  enabled: boolean;
+  /** Handed out once from sites.basePort; null for a process that takes no port. */
+  preferredPort: number | null;
+}
+
+/**
+ * A site's personal record (local sites design §4.4). What the folder says (kind, docroot, processes) is detected
+ * again on every read; the record keeps only the user's choices. `branch` is Phase 2's (§9.3).
+ */
+export interface SiteRecord {
+  id: string;
+  name: string;
+  slug: string;
+  rootPath: string;
+  projectId: string | null;
+  environmentKey: string | null;
+  phpSetting: string;
+  processes: Record<string, SiteProcessSetting>;
+  branch: SiteBranch | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>;
+export type SiteRecordPatch = Partial<
+  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes'>
+>;
+
+/** A process the core started and still runs (§5.3): what re-adoption and orphan clean-up read at the next start. */
+export interface SiteProcessRow {
+  siteId: string;
+  processKey: string;
+  pid: number;
+  /** When it was spawned (ISO). */
+  startedAt: string;
+  /** The program as the OS names it (identity.ts); '' until it was read. */
+  program: string;
+  port: number | null;
+  logPath: string;
+  /** A quit asked it to stop: the next start stops it if it still runs. */
+  stopRequested: boolean;
+}
+
+/**
+ * Review design §3.3: a saved code-host sign-in. Its tokens are in `accountSecrets`; the renderer's Account view adds
+ * `memoryOnly` (always false here: memory-only sign-ins are never stored).
+ */
+export interface StoredAccount {
+  id: string;
+  kind: AccountKind;
+  host: string;
+  login: string;
+  name: string | null;
+  auth: AccountAuth;
+  /** The GitHub App's client ID the device flow used: refreshing needs it. Null for a token. */
+  clientId: string | null;
+  accessExpiresAt: string | null;
+  refreshExpiresAt: string | null;
+  state: 'ok' | 'expired';
+  createdAt: string;
+}
+
+export type AccountSecretKey = 'accessToken' | 'refreshToken';
+
 /** One string per scratchpad, for comparing and grouping refs. */
 export const scratchpadKey = (ref: CodeScratchpadRef): string =>
   ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}:${ref.fileName}`;
@@ -161,6 +230,8 @@ export interface ReviewSubmissionRow {
   posted: ReviewPostedText;
   /** The tester's summary as they typed it. */
   summary: string;
+  /** The login it was posted as: only that account retries it, since the text says who tested. */
+  login: string;
 }
 
 /**
@@ -266,6 +337,27 @@ export interface AppStore {
     set(serverId: string, key: ServerSecretKey, value: StoredSecret | null): void;
     removeAll(serverId: string): void;
   };
+  /** Review design §3.3: code-host sign-ins, one per kind and host. */
+  accounts: {
+    list(): StoredAccount[];
+    get(id: string): StoredAccount | null;
+    /** Saves `account`, first removing (with its secrets) any other account of the same kind and host. */
+    put(account: StoredAccount): void;
+    /** Throws NOT_FOUND for an unknown id. */
+    update(
+      id: string,
+      patch: Partial<
+        Pick<StoredAccount, 'login' | 'name' | 'accessExpiresAt' | 'refreshExpiresAt' | 'state'>
+      >,
+    ): StoredAccount;
+    /** Also removes the account's secrets. */
+    remove(id: string): void;
+  };
+  /** Ciphertext only, keyed by (accountId, key); rows go with their account. */
+  accountSecrets: {
+    get(accountId: string, key: AccountSecretKey): StoredSecret | null;
+    set(accountId: string, key: AccountSecretKey, value: StoredSecret | null): void;
+  };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {
     /** projectId given: that Project's and the global ones; omitted: global only. Newest updatedAt first. */
@@ -295,6 +387,29 @@ export interface AppStore {
     pruneScratchpads(keep: number, ref?: CodeScratchpadRef): number;
     /** Deletes the oldest runs, across scratchpads, until the stored snapshots total at most `maxBytes`. */
     pruneTotal(maxBytes: number): number;
+  };
+  /**
+   * Local sites design §4.4. Removing a Project keeps its sites (projectId and environmentKey become null); removing a
+   * site removes its siteProcesses rows.
+   */
+  sites: {
+    /** By name, then id. */
+    list(): SiteRecord[];
+    get(id: string): SiteRecord | null;
+    /** The Project must exist. */
+    insert(draft: SiteRecordDraft): SiteRecord;
+    /** Throws NOT_FOUND for an unknown id; bumps updatedAt. */
+    update(id: string, patch: SiteRecordPatch): SiteRecord;
+    remove(id: string): void;
+  };
+  /** §5.3: what the core runs now, one row per site and process. */
+  siteProcesses: {
+    list(): SiteProcessRow[];
+    /** Adds the row, or replaces the one for its site and process. The site must exist. */
+    put(row: SiteProcessRow): void;
+    remove(siteId: string, processKey: string): void;
+    /** A quit: marks every row stopRequested. */
+    requestStopAll(): void;
   };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {

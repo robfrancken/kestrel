@@ -23,6 +23,7 @@ interface Row {
   error: string | null;
   posted: string;
   summary: string;
+  login: string;
   at: string;
 }
 
@@ -44,6 +45,7 @@ const toRow = (row: Row): ReviewSubmissionRow => ({
   },
   posted: fromJson<ReviewPostedText>(row.posted),
   summary: row.summary,
+  login: row.login,
 });
 
 /** The columns that change as parts are posted. */
@@ -66,9 +68,9 @@ export function createReviewSubmissionsRepo({ db, open }: RepoContext): AppStore
   const get = db.prepare<[string], Row>('SELECT * FROM review_submissions WHERE id = ?');
   const insert = db.prepare(
     `INSERT INTO review_submissions (id, session_id, verdict, sha, review_id, review_url, record_kind, record_id,
-       record_url, comment_id, comment_url, state, error, posted, summary, at)
+       record_url, comment_id, comment_url, state, error, posted, summary, login, at)
      VALUES (@id, @sessionId, @verdict, @sha, @reviewId, @reviewUrl, @recordKind, @recordId, @recordUrl, @commentId,
-       @commentUrl, @state, @error, @posted, @summary, @at)`,
+       @commentUrl, @state, @error, @posted, @summary, @login, @at)`,
   );
   const update = db.prepare(
     `UPDATE review_submissions SET review_id = @reviewId, review_url = @reviewUrl, record_id = @recordId,
@@ -86,7 +88,7 @@ export function createReviewSubmissionsRepo({ db, open }: RepoContext): AppStore
       const row = get.get(id);
       return row ? toRow(row) : null;
     },
-    insert({ submission, posted, summary }) {
+    insert({ submission, posted, summary, login }) {
       open();
       insert.run({
         ...parts(submission),
@@ -96,6 +98,7 @@ export function createReviewSubmissionsRepo({ db, open }: RepoContext): AppStore
         recordKind: posted.record.kind,
         posted: toJson(posted),
         summary,
+        login,
         at: submission.at,
       });
     },

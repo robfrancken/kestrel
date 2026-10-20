@@ -1,0 +1,140 @@
+import type {
+  DeployBinding,
+  DeployCommit,
+  DeployHealthCheck,
+  DeployHistoryEntry,
+  DeployLockedData,
+  DeployMigrate,
+  DeployStrategy,
+} from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+
+// The seam between the runner (WP 15.2) and the deploy service (WP 15.3), fixed by the Phase 1 plan §3 (deploy applet
+// design §3.4 and §6). A stage is one detached bash script on the server. The service builds it with buildStageScript,
+// starts it with DeployRunner.start, and turns the StageEvents into run records, plans and window events.
+
+export type StageName = 'prepare' | 'activate' | 'rollback' | 'script';
+
+/**
+ * The recipe as the service resolved it for one environment: the environment's overrides applied, `repository` and
+ * `migrate` defaulted from the Project's facts, and `php` and `healthCheck` as they will run.
+ */
+export interface ResolvedRecipe {
+  repository: string;
+  php: string | null;
+  keepReleases: number;
+  shared: readonly string[];
+  build: readonly string[];
+  migrate: DeployMigrate | null;
+  beforeSwitch: readonly string[];
+  afterSwitch: readonly string[];
+  healthCheck: DeployHealthCheck | null;
+  timeoutMinutes: number;
+  steps: readonly string[];
+}
+
+/** Everything a stage script inserts. The builder shell-quotes each value; none is trusted to be safe on its own. */
+export interface StageInput {
+  stage: StageName;
+  deployId: string; // DEPLOY_ID_PATTERN
+  marker: string; // 32 hex characters, random per stage
+  path: string; // the environment's path (DeployPathSchema)
+  strategy: DeployStrategy;
+  recipe: ResolvedRecipe;
+  environmentKey: string;
+  branch: string;
+  ref: string; // prepare and script: what to deploy (a branch, tag or SHA); rollback: the release id
+  releaseId: string | null; // activate and rollback: the release to switch to
+  sha: string | null; // activate: the prepared SHA
+  by: string; // who deploys (D12)
+  startedAt: string; // the run's start, for the server's history line
+  migrationCount: number; // activate: how many migrations the plan showed, for the release's metadata
+}
+
+/** A script ready to upload: `text` goes to `<runDir>/<stage>.sh` and runs with `path` as its working directory. */
+export interface StageScript {
+  stage: StageName;
+  deployId: string;
+  runDir: string;
+  path: string;
+  metaDir: string;
+  marker: string;
+  text: string;
+}
+
+export type StageStepState = 'running' | 'ok' | 'failed' | 'skipped' | 'cancelled';
+
+/** How a stage ended (`<stage>.status`, and the log's last event). */
+export interface StageOutcome {
+  result: 'ok' | 'failed' | 'cancelled' | 'timeout' | 'locked';
+  failedStep: string | null;
+  exitCode: number | null;
+  revertedTo: string | null; // the health check failed and `current` went back to this release
+  live: boolean; // `switch` ran and its release stayed live
+}
+
+export interface StageMigrations {
+  driver: string | null;
+  pending: { name: string; statements: { sql: string; bindings: DeployBinding[] }[] }[];
+  tableMissing: boolean;
+  error: string | null;
+}
+
+export type StageEvent =
+  | { type: 'step'; id: string; state: StageStepState; at: string; exitCode: number | null }
+  | { type: 'release'; releaseId: string; sha: string; previousReleaseId: string | null }
+  | { type: 'commits'; commit: DeployCommit; commits: DeployCommit[]; more: number }
+  | ({ type: 'migrations' } & StageMigrations)
+  | { type: 'output'; stepId: string | null; text: string }
+  | { type: 'stage'; outcome: StageOutcome };
+
+/** A release folder's metadata (`<meta>/releases/<id>.json`); null fields for a folder {brand} didn't write. */
+export interface ReleaseMeta {
+  releaseId: string;
+  sha: string | null;
+  branch: string | null;
+  deployId: string | null;
+  by: string | null;
+  preparedAt: string | null;
+  activatedAt: string | null;
+  migrationsRan: number;
+}
+
+/** What the server's metadata folder says (deploy.releases.list, lock checks, re-attach). */
+export interface ServerDeployState {
+  current: string | null; // the release `current` points to (`releases` strategy)
+  releases: ReleaseMeta[]; // newest first
+  // The owner as DEPLOY_LOCKED reports it (without its `reason`), plus what the server knows.
+  lock:
+    | (Omit<DeployLockedData, 'reason'> & { pid: number | null; alive: boolean; releaseId: string | null })
+    | null;
+  history: DeployHistoryEntry[]; // newest first, at most DEPLOY_HISTORY_MAX
+}
+
+export interface StageHandle {
+  pid: number;
+  /** Ends after the `stage` event, read from `<stage>.status` when the log lacks it (a hard kill). */
+  events: AsyncIterable<StageEvent>;
+  /** Log bytes consumed so far: attach's fromOffset after a dropped connection. */
+  offset(): number;
+  /** TERM to the stage's process group, KILL after 10 s, then cleanup if its trap didn't run. */
+  cancel(): Promise<void>;
+}
+
+export interface DeployRunner {
+  start(input: { session: SshSession; script: StageScript; signal?: AbortSignal }): Promise<StageHandle>;
+  attach(input: {
+    session: SshSession;
+    runDir: string;
+    stage: StageName;
+    fromOffset: number;
+  }): Promise<StageHandle>;
+  read(input: { session: SshSession; path: string; strategy: DeployStrategy }): Promise<ServerDeployState>;
+  /** After a hard kill or a discarded plan: removes the run's unfinished release and releases its lock, if it holds it. */
+  cleanup(input: {
+    session: SshSession;
+    path: string;
+    deployId: string;
+    releaseId: string | null;
+  }): Promise<void>;
+}

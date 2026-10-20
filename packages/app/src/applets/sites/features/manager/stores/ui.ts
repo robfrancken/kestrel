@@ -1,0 +1,91 @@
+import { PROCESS_KEY_PATTERN } from '@suite/contracts';
+import { defineStore } from 'pinia';
+import { computed, shallowRef, watch } from 'vue';
+
+import { DEFAULT_LAYOUT, useWorkspaceStore } from '#app/shell/stores/workspace';
+import { defaultSiteId } from '../composables/view';
+import { useSitesStore } from './sites';
+
+// What the window shows (local sites design §4.4 "Workspace", §11.1): the selected site, its tab and the process its
+// Logs tab follows, saved in the window's `applets.sites.data`; and the Add site dialog.
+
+export const SITE_TABS = ['overview', 'logs', 'settings'] as const;
+export type SiteTab = (typeof SITE_TABS)[number];
+
+interface Saved {
+  siteId: string | null;
+  tab: SiteTab;
+  process: string | null;
+}
+
+/** The saved choice, keeping only well-formed values: the data comes from disk. */
+export function parseSaved(data: unknown): Saved {
+  const saved = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
+  const siteId = saved['siteId'];
+  const tab = saved['tab'];
+  const process = saved['process'];
+  return {
+    siteId: typeof siteId === 'string' ? siteId : null,
+    tab: (SITE_TABS as readonly unknown[]).includes(tab) ? (tab as SiteTab) : 'overview',
+    process: typeof process === 'string' && PROCESS_KEY_PATTERN.test(process) ? process : null,
+  };
+}
+
+export const useManagerUiStore = defineStore('sites.manager.ui', () => {
+  const workspace = useWorkspaceStore();
+  const store = useSitesStore();
+  /** The site the user picked; null: the default (defaultSiteId). */
+  const chosenId = shallowRef<string | null>(null);
+  const tab = shallowRef<SiteTab>('overview');
+  /** The process the Logs tab shows; null: the site's first. */
+  const logProcess = shallowRef<string | null>(null);
+  /** The Add site dialog while open, with the folder it starts from (null: the active Project's, if it has no site). */
+  const addDialog = shallowRef<{ rootPath: string | null } | null>(null);
+
+  const shownId = computed(() =>
+    store.byId(chosenId.value) ? chosenId.value : defaultSiteId(store.sites, store.projectId),
+  );
+  const shown = computed(() => store.byId(shownId.value));
+
+  function select(siteId: string, show: SiteTab = 'overview'): void {
+    if (siteId !== chosenId.value) logProcess.value = null;
+    chosenId.value = siteId;
+    tab.value = show;
+  }
+
+  function openAdd(rootPath: string | null = null): void {
+    addDialog.value = { rootPath };
+  }
+
+  function save(): void {
+    const part = workspace.applets['sites'];
+    const data: Saved = { siteId: chosenId.value, tab: tab.value, process: logProcess.value };
+    workspace.applets = {
+      ...workspace.applets,
+      sites: { layout: part?.layout ?? structuredClone(DEFAULT_LAYOUT), data },
+    };
+  }
+
+  /** Restores the window's choice, then saves it as it changes. Another Project shows its own site first. */
+  function listen(): () => void {
+    const restored = parseSaved(workspace.applets['sites']?.data);
+    chosenId.value = restored.siteId;
+    tab.value = restored.tab;
+    logProcess.value = restored.process;
+    const offs = [
+      watch([chosenId, tab, logProcess], save),
+      watch(
+        () => store.projectId,
+        () => {
+          chosenId.value = null;
+          logProcess.value = null;
+        },
+      ),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }
+
+  return { chosenId, tab, logProcess, addDialog, shownId, shown, select, openAdd, listen };
+});

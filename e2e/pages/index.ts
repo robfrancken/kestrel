@@ -16,6 +16,7 @@ import { RowDetail } from './row-detail';
 import { Safety } from './safety';
 import { Settings } from './settings';
 import { Shell } from './shell';
+import { SitesApplet } from './sites';
 import { Structure } from './structure';
 import { TableBrowser } from './table-browser';
 import { Timeline } from './timeline';
@@ -40,7 +41,7 @@ export {
   ReviewSqlDialog,
   RowDetail,
 };
-export { Safety, Settings, Shell, Structure, TableBrowser, Timeline, Transfer, Welcome };
+export { Safety, Settings, Shell, SitesApplet, Structure, TableBrowser, Timeline, Transfer, Welcome };
 
 /** One of each page object for a window. */
 export function pagesFor(page: Page) {
@@ -69,6 +70,7 @@ export function pagesFor(page: Page) {
     links: new LinkSheet(page),
     timeline: new Timeline(page),
     code: new CodeApplet(page),
+    sites: new SitesApplet(page),
   };
 }
 

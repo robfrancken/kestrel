@@ -12,6 +12,7 @@ import {
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import type { RawPull } from './github/api';
 import type { Sessions } from './sessions';
+import { cut } from './text';
 
 // Review design §2.1 item 4: the 100 most recently updated open pull requests (the GitHub client answers a refresh
 // that finds nothing new from its ETag cache), filtered here: GitHub's search names the ones whose review is requested
@@ -24,13 +25,6 @@ const PRUNE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
 export interface Pulls {
   list(repository: RepoRef, filter: PullFilter, signal: AbortSignal): Promise<PullSummary[]>;
   get(repository: RepoRef, number: number, signal: AbortSignal): Promise<PullDetail>;
-}
-
-/** At most `max` UTF-16 units, never splitting a surrogate pair. */
-function cut(text: string, max: number): string {
-  if (text.length <= max) return text;
-  const end = /[\uD800-\uDBFF]/.test(text[max - 1] ?? '') ? max - 1 : max;
-  return text.slice(0, end);
 }
 
 export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSession'>): Pulls {

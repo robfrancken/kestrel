@@ -1,0 +1,213 @@
+import { spawn } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { deployMetaDir } from '#core/applets/deploy/runner/layout';
+import { buildStageScript } from '#core/applets/deploy/runner/script';
+import { parseStageOutcome, StageStreamParser } from '#core/applets/deploy/runner/stream';
+import type { StageEvent, StageInput } from '#core/applets/deploy/runner/types';
+
+// The stage library (stage.sh) run here with this machine's bash, on the `script` strategy, which needs only bash and
+// coreutils that macOS has too: locks, steps, the mask, the status file, history, cancel and the watchdog. The
+// `releases` strategy (git, GNU mv -T, tail --pid, curl) runs against the Docker test environment in
+// deploy-runner.integration.test.ts.
+
+const root = mkdtempSync(join(tmpdir(), 'deploy-stage-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const MARKER = 'abcdefabcdefabcdefabcdefabcdef12';
+let count = 0;
+
+function stage(steps: string[], extra: Partial<StageInput> = {}): { path: string; text: string } {
+  count += 1;
+  const path = join(root, `app${count}`);
+  // A script-strategy path is the app's checkout, so its .env sits at the top (review of #151).
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(path, '.env'), 'APP_KEY=base64:supersecretvalue\nDB_PASSWORD=hunter22\n');
+  const { text } = buildStageScript({
+    stage: 'script',
+    deployId: `d${count}`,
+    marker: MARKER,
+    path,
+    strategy: 'script',
+    recipe: {
+      repository: '/srv/git/app.git',
+      php: null,
+      keepReleases: 5,
+      shared: [],
+      build: [],
+      migrate: null,
+      beforeSwitch: [],
+      afterSwitch: [],
+      healthCheck: null,
+      timeoutMinutes: 5,
+      steps,
+    },
+    environmentKey: 'staging',
+    branch: 'main',
+    ref: 'main',
+    releaseId: null,
+    sha: null,
+    by: 'Ada "the first" Lovelace',
+    startedAt: '2026-10-20T10:42:12.000Z',
+    migrationCount: 0,
+    ...extra,
+  });
+  return { path, text };
+}
+
+interface Ran {
+  events: StageEvent[];
+  code: number | null;
+  meta: string;
+}
+
+function run(path: string, text: string, onEvent?: (event: StageEvent, pid: number) => void): Promise<Ran> {
+  const file = join(root, `stage-${Math.random().toString(36).slice(2)}.sh`);
+  writeFileSync(file, text);
+  return new Promise((resolve) => {
+    const child = spawn('bash', [file], { cwd: path, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const parser = new StageStreamParser(MARKER);
+    const events: StageEvent[] = [];
+    const take = (list: StageEvent[]) => {
+      for (const event of list) {
+        events.push(event);
+        onEvent?.(event, child.pid ?? 0);
+      }
+    };
+    child.stdout.on('data', (chunk: Buffer) => take(parser.push(chunk)));
+    child.stderr.on('data', (chunk: Buffer) => take(parser.push(chunk)));
+    child.on('close', (code) => {
+      take(parser.end());
+      resolve({ events, code, meta: deployMetaDir(path) });
+    });
+  });
+}
+
+const steps = (events: StageEvent[]) =>
+  events.flatMap((event) => (event.type === 'step' ? [`${event.id}:${event.state}`] : []));
+const output = (events: StageEvent[]) =>
+  events.flatMap((event) => (event.type === 'output' ? [event.text] : [])).join('');
+const outcome = (events: StageEvent[]) => {
+  const last = events.at(-1);
+  return last?.type === 'stage' ? last.outcome : null;
+};
+const history = (meta: string) =>
+  readFileSync(join(meta, 'history.jsonl'), 'utf8')
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line) as Record<string, unknown>);
+
+describe.runIf(process.platform !== 'win32')('the stage library', () => {
+  it('runs each line as data in its own step, masks secrets, and records the run', async () => {
+    const hostile = "'; echo injected #";
+    const { path, text } = stage(['echo "key is $(grep APP_KEY .env | cut -d= -f2-) in $PWD"', hostile]);
+    const ran = await run(path, text);
+    // The line is one step's text: bash reads it as an unterminated quote, so the step fails and nothing runs.
+    expect(steps(ran.events)).toEqual([
+      'lock:running',
+      'lock:ok',
+      'steps:1:running',
+      'steps:1:ok',
+      'steps:2:running',
+      'steps:2:failed',
+    ]);
+    const out = output(ran.events);
+    expect(out).toContain(`key is **** in ${path}`);
+    expect(out).not.toContain('supersecretvalue');
+    expect(out).not.toContain('injected');
+    expect(outcome(ran.events)?.result).toBe('failed');
+    expect(outcome(ran.events)?.failedStep).toBe('steps:2');
+  });
+
+  it('succeeds, unlocks and appends one history line', async () => {
+    const { path, text } = stage([
+      'echo one',
+      'echo "release=[$DEPLOY_RELEASE] env=$DEPLOY_ENVIRONMENT id=$DEPLOY_ID"',
+    ]);
+    const ran = await run(path, text);
+    expect(ran.code).toBe(0);
+    expect(steps(ran.events)).toEqual([
+      'lock:running',
+      'lock:ok',
+      'steps:1:running',
+      'steps:1:ok',
+      'steps:2:running',
+      'steps:2:ok',
+      'unlock:running',
+      'unlock:ok',
+    ]);
+    expect(output(ran.events)).toContain(`release=[] env=staging id=d${count}`);
+    expect(outcome(ran.events)).toEqual({
+      result: 'ok',
+      failedStep: null,
+      exitCode: null,
+      revertedTo: null,
+      live: false,
+    });
+    expect(existsSync(join(ran.meta, 'lock'))).toBe(false);
+    const status = parseStageOutcome(
+      JSON.parse(readFileSync(join(ran.meta, 'runs', `d${count}`, 'script.status'), 'utf8')),
+    );
+    expect(status?.result).toBe('ok');
+    expect(history(ran.meta)).toEqual([
+      expect.objectContaining({
+        deployId: `d${count}`,
+        kind: 'deploy',
+        branch: 'main',
+        by: 'Ada "the first" Lovelace',
+        releaseId: null,
+        sha: null,
+        outcome: 'succeeded',
+      }),
+    ]);
+  });
+
+  it('names a failed step and its exit code, and releases the lock', async () => {
+    const { path, text } = stage(['echo fine', 'echo broken >&2; exit 3', 'echo never']);
+    const ran = await run(path, text);
+    expect(ran.code).toBe(3);
+    expect(outcome(ran.events)).toMatchObject({ result: 'failed', failedStep: 'steps:2', exitCode: 3 });
+    expect(output(ran.events)).toContain('broken');
+    expect(output(ran.events)).not.toContain('never');
+    expect(existsSync(join(ran.meta, 'lock'))).toBe(false);
+    expect(history(ran.meta)[0]?.['outcome']).toBe('failed');
+  });
+
+  it('stops at a lock another deploy holds, and leaves it alone', async () => {
+    const { path, text } = stage(['echo never']);
+    const meta = deployMetaDir(path);
+    mkdirSync(join(meta, 'lock'), { recursive: true });
+    const owner =
+      '{"deployId":"other","by":"Bo","state":"activating","pid":1,"since":"2026-10-20T10:00:00.000Z","releaseId":null}\n';
+    writeFileSync(join(meta, 'lock', 'owner.json'), owner);
+    const ran = await run(path, text);
+    expect(ran.code).toBe(75);
+    expect(outcome(ran.events)).toMatchObject({ result: 'locked', failedStep: 'lock', exitCode: 75 });
+    expect(readFileSync(join(meta, 'lock', 'owner.json'), 'utf8')).toBe(owner);
+    expect(existsSync(join(meta, 'history.jsonl'))).toBe(false);
+  });
+
+  it('ends cancelled on TERM, with the running step cancelled and the lock released', async () => {
+    const { path, text } = stage(['echo started', 'sleep 30', 'echo never']);
+    const ran = await run(path, text, (event, pid) => {
+      if (event.type === 'step' && event.id === 'steps:2' && event.state === 'running')
+        setTimeout(() => process.kill(-pid, 'SIGTERM'), 200);
+    });
+    expect(outcome(ran.events)).toMatchObject({ result: 'cancelled', failedStep: null });
+    expect(steps(ran.events)).toContain('steps:2:cancelled');
+    expect(existsSync(join(ran.meta, 'lock'))).toBe(false);
+    expect(history(ran.meta)[0]?.['outcome']).toBe('cancelled');
+  }, 20_000);
+
+  it('ends `timeout` when the watchdog fires', async () => {
+    const built = stage(['sleep 30']);
+    // The builder allows 1–240 minutes; zero makes the watchdog fire at once.
+    const text = built.text.replace('DEPLOY_TIMEOUT_MINUTES=5', 'DEPLOY_TIMEOUT_MINUTES=0');
+    const ran = await run(built.path, text);
+    expect(outcome(ran.events)?.result).toBe('timeout');
+    expect(history(ran.meta)[0]?.['outcome']).toBe('failed');
+  }, 20_000);
+});

@@ -1,5 +1,6 @@
 import {
   BUILT_IN_CHECKLIST,
+  PULL_TITLE_MAX,
   SESSIONS_LIST_MAX,
   stepCounts,
   SUBMISSIONS_MAX,
@@ -22,6 +23,7 @@ import type { z } from 'zod';
 import type { AppStore, ReviewSessionRow, ReviewStepRow } from '#core/store/types';
 import { baseChecklists } from './checklists';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { cut } from './text';
 
 // Review design §3.3 and the plan's §2 items 7 and 8: a session pins the pull request's head as the tested commit and
 // snapshots its checklist, so later edits to the file don't change it. A pull request's current session is the latest
@@ -146,11 +148,12 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
   const refreshHead: Sessions['refreshHead'] = async (row, account, signal) => {
     const pull = await github.pull(account.id, row.repository, row.number, signal);
+    const title = cut(pull.title, PULL_TITLE_MAX);
     // Read again: the session may have changed while GitHub answered.
     const current = find(row.id);
-    if (current.state === 'superseded' || (pull.headSha === current.headSha && pull.title === current.title))
+    if (current.state === 'superseded' || (pull.headSha === current.headSha && title === current.title))
       return current;
-    return changed(current, { headSha: pull.headSha, title: pull.title }, 'updated');
+    return changed(current, { headSha: pull.headSha, title }, 'updated');
   };
 
   /** The checklist a new session snapshots, and where it came from. */
@@ -260,7 +263,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         id: deps.newId(),
         repository,
         number,
-        title: pull.title,
+        title: cut(pull.title, PULL_TITLE_MAX),
         author: pull.author.login,
         mine: sameLogin(pull.author.login, account.login),
         baseRef: pull.baseRef,

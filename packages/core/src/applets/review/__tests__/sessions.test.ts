@@ -1,4 +1,4 @@
-import { BUILT_IN_CHECKLIST } from '@suite/contracts';
+import { BUILT_IN_CHECKLIST, PULL_TITLE_MAX } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { osLabel } from '../service';
@@ -49,6 +49,15 @@ describe('review.sessions.start', () => {
     // Later edits to the file don't change a session in progress.
     h.github.files.delete('main');
     expect((await h.service.sessions.get(session.id, h.signal)).steps).toHaveLength(2);
+  });
+
+  it("caps the pull request's title, when the session starts and when it is refreshed", async () => {
+    const h = harness();
+    h.github.pullRequests[0]!.title = 't'.repeat(PULL_TITLE_MAX + 5);
+    const session = await start(h);
+    expect(session.title).toHaveLength(PULL_TITLE_MAX);
+    h.github.pullRequests[0]!.title = 'u'.repeat(PULL_TITLE_MAX + 5);
+    expect((await h.service.sessions.get(session.id, h.signal)).title).toBe('u'.repeat(PULL_TITLE_MAX));
   });
 
   it('marks the pull request as mine when the signed-in login opened it', async () => {

@@ -297,6 +297,30 @@ describe('review.submit.post', () => {
     });
   });
 
+  it('retries only as the account that posted it, since the text says who tested', async () => {
+    const h = harness();
+    const session = await passed(h);
+    const shown = await preview(h, session.id);
+    h.github.failNext('createCheckRun', { code: 'TIMEOUT', message: 'Timed out', retryable: true });
+    const partial = await h.service.submit.post(
+      { sessionId: session.id, previewHash: shown.previewHash },
+      h.signal,
+    );
+    h.accounts.accounts[0] = { ...ana, id: 'acc-bob', login: 'bob' };
+    const before = h.github.posts.length;
+    await expect(
+      h.service.submit.post({ sessionId: session.id, retry: partial.id }, h.signal),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', message: expect.stringContaining('@ana') as string });
+    expect(h.github.posts.length).toBe(before);
+    // Logins compare without case, as GitHub's do.
+    h.accounts.accounts[0] = { ...ana, login: 'ANA' };
+    expect(await h.service.submit.post({ sessionId: session.id, retry: partial.id }, h.signal)).toMatchObject(
+      {
+        state: 'posted',
+      },
+    );
+  });
+
   it('keeps the error a failed part gives, as a SuiteError without anything else', async () => {
     const h = harness();
     const session = await passed(h);

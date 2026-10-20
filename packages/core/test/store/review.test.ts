@@ -67,6 +67,7 @@ const submission = (id: string, sessionId: string): ReviewSubmissionRow => ({
     comment: { body: '<!-- suite:review-summary -->' },
   },
   summary: 'Lovely.',
+  login: 'ana',
 });
 
 describe.each(STORES)('review sessions (%s store)', (_name, make) => {

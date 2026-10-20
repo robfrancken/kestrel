@@ -164,6 +164,17 @@ describe('signOffText', () => {
     expect(body.split('<!--')).toHaveLength(2);
   });
 
+  it("never posts a target URL's query or fragment", () => {
+    const posted = text(
+      session({ target: { kind: 'url', url: 'https://staging.acme.test/orders?token=s3cret#t=1' } }),
+    );
+    const record = posted.record.kind === 'checkRun' ? posted.record.summary : '';
+    for (const body of [posted.review.body, record, posted.comment.body]) {
+      expect(body).toMatch(/at https:\/\/staging\.acme\.test\/orders(?:\n|$)/);
+      expect(body).not.toContain('s3cret');
+    }
+  });
+
   it('posts a commit status signed in with a token, and nothing for Comment only', () => {
     const token = { login: 'ana', auth: 'token' as const };
     expect(text(session(), { account: token }).record).toEqual({
