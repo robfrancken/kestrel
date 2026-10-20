@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { AuthConfigSchema, TunnelConfigSchema, type AuthConfig, type TunnelConfig } from './cloud';
 import { DriverCapabilitiesSchema, EngineIdSchema, type DriverCapabilities, type EngineId } from './drivers';
 import { SuiteErrorSchema, type SuiteError } from './errors';
 
@@ -7,7 +8,9 @@ import { SuiteErrorSchema, type SuiteError } from './errors';
 
 export type EnvironmentTag = 'local' | 'development' | 'testing' | 'staging' | 'production';
 export type SafeModeLevel = 'off' | 'confirmDestructive' | 'confirmWrites' | 'confirmAll' | 'readOnly';
-export type SecretKey = 'dbPassword' | `sshPassword:${number}` | `sshPassphrase:${number}`; // number = hop index
+// number = hop index. 'cloudSecret' (WP 4.1 for 5.19): the one cloud credential a user types in, an Azure client
+// secret or an AWS secret access key; profiles and SSO stay in the cloud's own tools.
+export type SecretKey = 'dbPassword' | `sshPassword:${number}` | `sshPassphrase:${number}` | 'cloudSecret';
 export type SecretPolicy = 'store' | 'ask';
 
 export interface SslConfig {
@@ -95,6 +98,10 @@ export interface ConnectionConfig {
   // Database 1.x §7.2: absent = none, so existing rows and producers stay valid.
   startupSql?: string | null; // run on every new session; session settings and reads only (the core checks)
   preConnect?: PreConnectCommand | null; // run before connecting; its output never leaves the core
+  // WP 4.1 for WP 5.19 (cloud.ts): absent or null = SSH or a direct connection, and the password. Never set from a URL
+  // or an imported file; the core refuses both until 5.19.
+  tunnel?: TunnelConfig | null;
+  auth?: AuthConfig | null;
 }
 
 export type ConnectionDraft = Omit<
@@ -137,7 +144,7 @@ export interface ConnectionInfo {
 }
 
 export interface TestStep {
-  step: 'preConnect' | 'sshHop' | 'tcp' | 'tls' | 'auth' | 'startup' | 'ready';
+  step: 'preConnect' | 'sshHop' | 'tunnel' | 'token' | 'tcp' | 'tls' | 'auth' | 'startup' | 'ready'; // tunnel, token: 5.19
   hop?: number;
   status: 'ok' | 'error' | 'skipped';
   durationMs: number;
@@ -212,6 +219,7 @@ export const SecretKeySchema = z.union([
   z.literal('dbPassword'),
   z.templateLiteral(['sshPassword:', z.number().int().nonnegative()]),
   z.templateLiteral(['sshPassphrase:', z.number().int().nonnegative()]),
+  z.literal('cloudSecret'),
 ]);
 export const SecretPolicySchema = z.enum(['store', 'ask']);
 
@@ -287,6 +295,8 @@ const connectionFields = {
   secretPolicy: z.partialRecord(SecretKeySchema, SecretPolicySchema),
   startupSql: z.string().max(STARTUP_SQL_MAX_LENGTH).nullable().optional(),
   preConnect: PreConnectCommandSchema.nullable().optional(),
+  tunnel: TunnelConfigSchema.nullable().optional(),
+  auth: AuthConfigSchema.nullable().optional(),
 };
 
 export const ConnectionConfigSchema = z.object({
@@ -343,7 +353,7 @@ export const ConnectionInfoSchema = z.object({
 });
 
 export const TestStepSchema = z.object({
-  step: z.enum(['preConnect', 'sshHop', 'tcp', 'tls', 'auth', 'startup', 'ready']),
+  step: z.enum(['preConnect', 'sshHop', 'tunnel', 'token', 'tcp', 'tls', 'auth', 'startup', 'ready']),
   hop: z.number().int().optional(),
   status: z.enum(['ok', 'error', 'skipped']),
   durationMs: z.number(),

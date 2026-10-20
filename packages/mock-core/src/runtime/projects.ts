@@ -94,6 +94,11 @@ export function linkTarget(
     const scratchpad = mock.codeScratchpads.get(link.targetId);
     return scratchpad && { name: scratchpad.name, environment: null };
   }
+  const resolve = mock.linkTargets.get(`${link.applet}/${link.kind}`);
+  if (resolve) {
+    const target = resolve(link.targetId);
+    return target && { name: target.name, environment: null };
+  }
   return null;
 }
 

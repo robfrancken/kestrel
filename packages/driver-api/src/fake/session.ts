@@ -17,8 +17,8 @@ import type {
 } from '../types';
 import { evaluateFilter } from './filters';
 import { createFakeIntrospector } from './introspector';
-import { readOp, type FakeOp } from './ops';
-import { parsePlain } from './plain';
+import { boundInsert, readOp, type FakeOp } from './ops';
+import { literalKind, parameterMismatch, parsePlain } from './plain';
 import { applySecurity } from './principals';
 import type { FakeServer, FakeSessionHandle } from './server';
 import {
@@ -221,8 +221,15 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   private async run(sql: string, opts: ExecuteOptions, run: Running): Promise<Output> {
-    const op = /^\s*EXPLAIN\s/i.test(sql) ? null : readOp(sql);
+    const explain = /^\s*EXPLAIN\s/i.test(sql);
+    const trailer = explain ? null : readOp(sql);
+    const params = opts.params ?? [];
+    // The one bound write the fake reads without a trailer: a single-value INSERT (conformance bindParameters).
+    const bound = explain || trailer || params.length !== 1 ? null : boundInsert(sql, params[0] ?? null);
+    const op = trailer ?? bound;
     if (op === null) return this.runPlain(sql, opts, run);
+    // A trailer statement has no placeholders.
+    if (trailer && params.length > 0) throw parameterMismatch(0, params.length);
     if (this.tx === 'failed')
       throw suiteError(
         'QUERY_ERROR',
@@ -244,7 +251,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   private async runPlain(sql: string, opts: ExecuteOptions, run: Running): Promise<Output> {
-    const statement = parsePlain(sql);
+    const statement = parsePlain(sql, opts.params);
     const none = (command: string): Output => ({
       columns: null,
       rows: [],
@@ -313,13 +320,11 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         };
       case 'literals':
         return {
-          columns: statement.columns.map(({ name, value }) => ({
-            name,
-            typeName: typeof value === 'number' ? 'numeric' : typeof value === 'boolean' ? 'bool' : 'text',
-            kind: typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'text',
-            nullable: null,
-            source: null,
-          })),
+          columns: statement.columns.map(({ name, value }) => {
+            const kind = literalKind(value);
+            const typeName = kind === 'number' ? 'numeric' : kind === 'boolean' ? 'bool' : kind;
+            return { name, typeName, kind, nullable: null, source: null };
+          }),
           rows: [statement.columns.map((c) => c.value)],
           result: { rowsAffected: null, command: 'SELECT', lastInsertId: null },
         };

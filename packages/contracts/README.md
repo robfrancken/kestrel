@@ -35,6 +35,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | `sql-files.ts`                                           | the `.sql` files behind query tabs (`sqlFiles.*`): encodings, line endings, file versions, write and stat results, `SQL_FILE_MAX_BYTES`, `SQL_FILE_STAT_MAX` and `SQL_FILE_INVALID_REASONS` (database 1.x §6.2)                                                |
 | `explain.ts`, `activity.ts`, `bounded.ts`                | normalised plans (`ExplainPlan`, `ExplainNode`, highlights, `EXPLAIN_*` limits, a depth-bounded node schema), server sessions, locks, status and variables, kill targets, and the capped `BoundedList` (WP 4.1 for WPs 5.9 and 5.10)                           |
 | `users.ts`, `diff.ts`                                    | principals, privileges and `SecurityOperation`s; schema scopes, diff options, items and results (WP 4.1 for WPs 5.11 and 5.12)                                                                                                                                 |
+| `params.ts`, `cloud.ts`                                  | query parameters (`QueryParams`, `PARAMETER_STYLES`, `QUERY_PARAM_KEY_PATTERN`, `QUERY_PARAMS_MAX`) and cloud tunnels and sign-in (`TunnelConfig`, `AuthConfig`, `cloudConflicts`) (WP 4.1 for WPs 5.13 and 5.19)                                              |
 
 ### Errors
 
@@ -62,5 +63,5 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Versions
 
-- `CONTRACT_VERSION`: the contract's semver, `2.12.0`.
+- `CONTRACT_VERSION`: the contract's semver, `2.14.0`.
 - `contractMajor(version)`: the major version, or `null` if the string isn't semver.

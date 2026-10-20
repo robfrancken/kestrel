@@ -6,4 +6,4 @@ export { createStatementStream, splitStatements, statementAt } from './split';
 export { breaksEscaping, STARTUP_SQL_MAX_STATEMENTS, startupProblems } from './startup';
 export type { StartupProblem, StartupProblemReason } from './startup';
 export { tokenize } from './tokenize';
-export type { SqlDialect, StatementRange, Token } from './types';
+export type { FoundParameter, ParameterStyle, SqlDialect, StatementRange, Token } from './types';

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CODE_EVENTS } from './applets/code/events';
+import { SITES_EVENTS } from './applets/sites/events';
 import { DEPLOY_EVENTS } from './applets/deploy/events';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
@@ -87,6 +88,8 @@ export const CORE_EVENTS = {
       error: SuiteErrorSchema.nullable(),
       resultId: z.string().nullable(),
       command: z.string().nullable(),
+      // WP 4.1 for WP 5.13: the core inlined the parameters as literals (the driver can't bind them); the UI says so.
+      paramsInlined: z.boolean().optional(),
     }),
     'origin',
   ),
@@ -117,6 +120,8 @@ export const CORE_EVENTS = {
   ),
   // Run-code design §3.4 and §5.
   ...CODE_EVENTS,
+  // Local sites design §4.2.
+  ...SITES_EVENTS,
   // Deploy applet design §3.8.
   ...DEPLOY_EVENTS,
 } as const;

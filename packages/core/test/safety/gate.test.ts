@@ -240,3 +240,51 @@ describe('origin startup', () => {
     expect(engineDialect(drivers, 'oracle')).toBe('generic');
   });
 });
+
+// WP 5.9: a caller's floor (EXPLAIN ANALYZE on a protected connection always asks).
+describe('atLeast', () => {
+  it('atLeast confirm asks for a read at confirmWrites, and at off', async () => {
+    for (const safeMode of ['confirmWrites', 'off'] as const) {
+      const { gate } = setup({ safeMode });
+      await expect(gate.check(input({ statements: SELECT }))).resolves.toEqual({ allowed: true });
+      const asked = await confirmation(gate, { statements: SELECT, atLeast: 'confirm' });
+      expect(asked).toMatchObject({
+        status: 'needsConfirmation',
+        statements: SELECT,
+        requireTypedName: false,
+      });
+      await expect(
+        gate.check(input({ statements: SELECT, atLeast: 'confirm', confirmationToken: asked.token })),
+      ).resolves.toEqual({ allowed: true });
+      expect(gate.confirmationFor(input({ statements: SELECT }))).toBeNull();
+      expect(gate.confirmationFor(input({ statements: SELECT, atLeast: 'confirm' }))).toMatchObject({
+        status: 'needsConfirmation',
+      });
+    }
+  });
+
+  it('atLeast never loosens readOnly', async () => {
+    const { gate } = setup({ safeMode: 'readOnly' });
+    await expect(gate.check(input({ atLeast: 'confirm' }))).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+    expect(() => gate.confirmationFor(input({ atLeast: 'confirm' }))).toThrow(
+      expect.objectContaining({ code: 'READ_ONLY_VIOLATION' }),
+    );
+    // A read stays allowed on readOnly; atLeast still asks for it.
+    await expect(confirmation(gate, { statements: SELECT, atLeast: 'confirm' })).resolves.toMatchObject({
+      level: 'readOnly',
+    });
+  });
+
+  it('atLeast is a no-op when the level already confirms', async () => {
+    const { gate } = setup();
+    const plain = await confirmation(gate);
+    const raised = await confirmation(gate, { atLeast: 'confirm' });
+    expect({ ...raised, token: '' }).toEqual({ ...plain, token: '' });
+    await expect(gate.check(input({ atLeast: 'confirm', confirmationToken: plain.token }))).resolves.toEqual({
+      allowed: true,
+    });
+    await expect(gate.check(input({ confirmationToken: raised.token }))).resolves.toEqual({ allowed: true });
+  });
+});

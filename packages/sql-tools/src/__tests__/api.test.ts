@@ -2,7 +2,7 @@ import type { Classification } from '@suite/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import * as sqlTools from '../index';
-import type { SqlDialect, StatementRange, Token } from '../index';
+import type { FoundParameter, ParameterStyle, SqlDialect, StatementRange, Token } from '../index';
 
 // Pins the public API to spec 02 §8. WP 1.4 replaces the internals; these tests must keep passing unchanged.
 describe('@suite/sql-tools API (spec 02 §8)', () => {
@@ -25,6 +25,17 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
   it('has the spec’s types and signatures', () => {
     expectTypeOf<SqlDialect>().toEqualTypeOf<'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic'>();
     expectTypeOf<StatementRange>().toEqualTypeOf<{ start: number; end: number; text: string }>();
+    // WP 4.1, for WP 5.13's findParameters.
+    expectTypeOf<ParameterStyle>().toEqualTypeOf<
+      'colonName' | 'dollarNumber' | 'questionMark' | 'dollarBrace'
+    >();
+    expectTypeOf<FoundParameter>().toEqualTypeOf<{
+      key: string;
+      style: ParameterStyle;
+      start: number;
+      end: number;
+      text: string;
+    }>();
     expectTypeOf<Token>().toEqualTypeOf<{
       type:
         | 'keyword'

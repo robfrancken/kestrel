@@ -10,6 +10,7 @@ import {
   ServerVariableSchema,
 } from './activity';
 import { CODE_METHODS } from './applets/code/methods';
+import { SITES_METHODS } from './applets/sites/methods';
 import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
@@ -51,6 +52,7 @@ import {
   ProjectSchema,
   ResolvedEnvironmentSchema,
 } from './projects';
+import { QueryParamsSchema } from './params';
 import { PromptResponseSchema } from './prompts';
 import { EffectiveSafetyPolicySchema } from './protection';
 import { ResultInfoSchema } from './results';
@@ -159,7 +161,11 @@ export const CORE_METHODS = {
   'connections.move': method(connectionMoves, VoidResult, '1.7'),
   'connections.parseUrl': method(
     z.object({ url: z.string() }),
-    z.object({ draft: ConnectionDraftSchema.partial(), warnings: z.array(z.string()) }),
+    // Neither a cloud tunnel nor cloud sign-in is ever set from a URL (WP 4.1, E16): the schema drops them.
+    z.object({
+      draft: ConnectionDraftSchema.omit({ tunnel: true, auth: true }).partial(),
+      warnings: z.array(z.string()),
+    }),
     '1.7',
   ),
   'connections.exportFile': method(
@@ -317,6 +323,8 @@ export const CORE_METHODS = {
       database: z.string().nullable().optional(),
       sql: z.string(),
       sqlOffset: z.number().int().nonnegative(),
+      // WP 4.1 for WP 5.13 (params.ts): values by key. The core refuses any until 5.13.
+      params: QueryParamsSchema.optional(),
       options: z
         .object({
           stopOnError: z.boolean().optional(),
@@ -815,6 +823,8 @@ export const CORE_METHODS = {
 
   // Run-code design §5 and §10.
   ...CODE_METHODS,
+  // Local sites design §4.2 and §9.2.
+  ...SITES_METHODS,
   // Deploy applet design §3.8.
   ...DEPLOY_METHODS,
 } as const;

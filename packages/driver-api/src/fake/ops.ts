@@ -71,6 +71,26 @@ export function readOp(sql: string): FakeOp | null {
   }
 }
 
+const NAME = '"((?:[^"]|"")+)"';
+const BOUND_INSERT = new RegExp(`^\\s*INSERT INTO ${NAME}\\.${NAME} \\(${NAME}\\) VALUES \\(\\?\\)\\s*$`);
+const unquote = (name: string): string => name.replaceAll('""', '"');
+
+/**
+ * A hand-written one-value INSERT with a `?` placeholder, `INSERT INTO "schema"."table" ("column") VALUES (?)`, as an
+ * insert op with `value` in the column: what the conformance bindParameters group sends. Null for any other text.
+ */
+export function boundInsert(sql: string, value: EditValue): FakeOp | null {
+  const match = BOUND_INSERT.exec(sql);
+  if (!match) return null;
+  const [, schema = '', name = '', column = ''] = match;
+  return {
+    op: 'insert',
+    ref: { schema: unquote(schema), name: unquote(name) },
+    values: { [unquote(column)]: value },
+    returning: false,
+  };
+}
+
 const quote = (name: string): string => `"${name.replaceAll('"', '""')}"`;
 
 /** FakeDriver-only statements, for fixtures and tests. */

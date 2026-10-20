@@ -178,6 +178,11 @@ export class MockState {
   /** Custom theme files (theming design §5), by file stem: the mock's pretend themes folder. */
   readonly customThemes = new Map<string, ThemeFile>();
   readonly lifecycle: MockLifecycle = { released: [], closed: [] };
+  /**
+   * Project link targets of later applets, by `<applet>/<kind>` (`sites/site`): each applet's state set-up registers
+   * how its kind resolves, so linkTarget needs no import of the applet.
+   */
+  readonly linkTargets = new Map<string, (targetId: string) => { name: string } | undefined>();
   readonly results: ResultStore;
   readonly jobs: JobStore;
   readonly prompts: PromptStore;

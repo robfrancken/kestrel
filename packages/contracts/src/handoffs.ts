@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
 import { DeployRefSchema } from './applets/deploy/recipe';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
@@ -48,6 +49,7 @@ const branch = z.string().min(1).max(256);
 const table = z.strictObject(ObjectRefSchema.shape);
 const cells = z.record(z.string(), CellValueSchema);
 const connectionTarget = { applet: 'database', kind: 'connection' };
+const siteTarget = { applet: 'sites', kind: 'site' };
 
 /** One catalogue entry; the receiving applet is the command id's namespace. */
 function handoff(
@@ -122,11 +124,10 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: false,
     payload: z.strictObject({ table, where: sql, changes: cells }),
   }),
-  // A local path: never from a link.
+  // A local path: never from a link. Opens Add site, pre-filled with the folder (local sites design §4.6).
   handoff('sites.openProject', {
     workflows: [5],
     link: false,
-    provisional: true,
     payload: z.strictObject({ rootPath: z.string().min(1) }),
   }),
   // Reads the Project's detected `.env`.
@@ -139,7 +140,6 @@ const ENTRIES: readonly HandoffSpec[] = [
   handoff('sites.openRequest', {
     workflows: [6],
     link: true,
-    provisional: true,
     payload: z.strictObject({ requestId: id }),
   }),
   // A pull request's URL, or its number as text.
@@ -149,11 +149,30 @@ const ENTRIES: readonly HandoffSpec[] = [
     provisional: true,
     payload: z.strictObject({ pr: z.string().min(1).max(2048) }),
   }),
+  // Opens the Run branch dialog with its plan; the user presses Run (local sites design §9). A pull request's run
+  // carries its ref (refs/pull/<n>/head) and the pull request, so the plan can warn about a fork (review design §3.4).
   handoff('sites.runBranch', {
     workflows: [7],
     link: true,
-    provisional: true,
-    payload: z.strictObject({ branch }),
+    payload: z.strictObject({
+      branch: BranchNameSchema,
+      remoteRef: BranchNameSchema.optional(),
+      pullRequest: BranchPullRequestSchema.optional(),
+    }),
+  }),
+  // The site's view; targetId is a site id: a main site's sites/site link, or the branch site a run returned.
+  handoff('sites.openSite', {
+    workflows: [7],
+    link: true,
+    target: siteTarget,
+    payload: z.strictObject({}),
+  }),
+  // The reset dialog for the branch site a run returned (Phase 2); sites asks its own confirmation. Destructive, so
+  // never from a link.
+  handoff('sites.resetBranchDatabase', {
+    workflows: [7],
+    link: false,
+    payload: z.strictObject({ siteId: id }),
   }),
   handoff('review.openFinding', {
     workflows: [7],
@@ -234,7 +253,6 @@ const ENTRIES: readonly HandoffSpec[] = [
   handoff('sites.compareEnvironment', {
     workflows: [12],
     link: true,
-    provisional: true,
     payload: z.strictObject({}),
   }),
   // The user's editor command (setting shell.editorCommand); a local path, so never from a link.

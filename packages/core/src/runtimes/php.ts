@@ -1,17 +1,23 @@
-import { execFile } from 'node:child_process';
-import os from 'node:os';
 import path from 'node:path';
 
-import { suiteError } from '@suite/contracts';
+import { suiteError, type PhpRuntime } from '@suite/contracts';
 
 import type { ApproveProgram } from '#core/programs/approve';
-import { realFileSystem, type ToolFileSystem } from '#core/transfer/tools/detect';
+import type { ToolFileSystem } from '#core/transfer/tools/detect';
 import { configuredProgram, programPath, which } from '#core/util/which';
+import {
+  defaultRuntimeSearch,
+  phpRuntimeCandidates,
+  runtimesOf,
+  versionOutput,
+  type RuntimeSearch,
+} from './candidates';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
 // and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`). ROB-121: the setting
 // is a program the user configured, so it runs nothing, not even that, before they approved it in main's "Run a
-// program?" box; a detected php never asks.
+// program?" box; a detected php never asks. Local sites design §6.1: `sites` lists every PHP on the machine instead
+// (phpRuntimes), with the same version check.
 
 export interface PhpBinary {
   binary: string;
@@ -24,13 +30,6 @@ export interface PhpSearch {
   home: string;
   fs: ToolFileSystem;
 }
-
-const defaultSearch = (): PhpSearch => ({
-  pathEnv: process.env['PATH'],
-  platform: process.platform,
-  home: os.homedir(),
-  fs: realFileSystem,
-});
 
 /** Where php may live, in the order detection tries them; only files that exist, each once. */
 export function phpCandidates(search: PhpSearch): string[] {
@@ -54,13 +53,17 @@ export function phpCandidates(search: PhpSearch): string[] {
 }
 
 /** The binary's PHP_VERSION, or null when it doesn't run within 5 s. */
-export function phpVersion(binary: string): Promise<string | null> {
-  return new Promise((resolve) => {
-    execFile(binary, ['-r', 'echo PHP_VERSION;'], { timeout: 5000, windowsHide: true }, (error, stdout) => {
-      const version = stdout.trim();
-      resolve(error || !/^\d+\.\d+/.test(version) ? null : version);
-    });
-  });
+export async function phpVersion(binary: string): Promise<string | null> {
+  const version = await versionOutput(binary, ['-r', 'echo PHP_VERSION;']);
+  return version !== null && /^\d+\.\d+/.test(version) ? version : null;
+}
+
+/** Every PHP on this machine (local sites design §3.2): each candidate with its version, source and wrapper. */
+export function phpRuntimes(
+  search: RuntimeSearch = defaultRuntimeSearch(),
+  run: typeof phpVersion = phpVersion,
+): Promise<PhpRuntime[]> {
+  return runtimesOf(phpRuntimeCandidates(search), search, run);
 }
 
 const phpNotFound = (message: string) =>
@@ -90,7 +93,7 @@ export async function findPhp(
   deps: { run?: typeof phpVersion; search?: PhpSearch } = {},
 ): Promise<PhpBinary | null> {
   const run = deps.run ?? phpVersion;
-  const search = deps.search ?? defaultSearch();
+  const search = deps.search ?? defaultRuntimeSearch();
   if (setting !== '') {
     const binary = configuredPhp(setting, search);
     await approve({ use: 'php', name: '', program: binary, args: [] });

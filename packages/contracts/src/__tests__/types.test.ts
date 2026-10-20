@@ -302,6 +302,35 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeTimelineDataSchema>>().toEqualTypeOf<c.CodeTimelineData>();
   });
 
+  it('the sites applet (local sites design §4.2, §9.2–§9.3)', () => {
+    expectTypeOf<Out<typeof c.SiteKindSchema>>().toEqualTypeOf<c.SiteKind>();
+    expectTypeOf<Out<typeof c.ProcessStateSchema>>().toEqualTypeOf<c.ProcessState>();
+    expectTypeOf<Out<typeof c.SiteStateSchema>>().toEqualTypeOf<c.SiteState>();
+    expectTypeOf<Out<typeof c.SiteProblemSchema>>().toEqualTypeOf<c.SiteProblem>();
+    expectTypeOf<Out<typeof c.RuntimeWrapperSchema>>().toEqualTypeOf<c.RuntimeWrapper>();
+    expectTypeOf<Out<typeof c.PackageManagerSchema>>().toEqualTypeOf<c.PackageManager>();
+    expectTypeOf<Out<typeof c.PhpRuntimeSchema>>().toEqualTypeOf<c.PhpRuntime>();
+    expectTypeOf<Out<typeof c.NodeRuntimeSchema>>().toEqualTypeOf<c.NodeRuntime>();
+    expectTypeOf<Out<typeof c.SiteProcessSchema>>().toEqualTypeOf<c.SiteProcess>();
+    expectTypeOf<Out<typeof c.SiteProcessRuntimeSchema>>().toEqualTypeOf<c.SiteProcessRuntime>();
+    expectTypeOf<Out<typeof c.SiteRuntimeSchema>>().toEqualTypeOf<c.SiteRuntime>();
+    expectTypeOf<Out<typeof c.SiteBranchRunSchema>>().toEqualTypeOf<c.SiteBranchRun>();
+    expectTypeOf<Out<typeof c.SiteBranchSchema>>().toEqualTypeOf<c.SiteBranch>();
+    expectTypeOf<Out<typeof c.SiteSchema>>().toEqualTypeOf<c.Site>();
+    expectTypeOf<Out<typeof c.SiteDetectionSchema>>().toEqualTypeOf<c.SiteDetection>();
+    expectTypeOf<Out<typeof c.SiteCheckSchema>>().toEqualTypeOf<c.SiteCheck>();
+    expectTypeOf<Out<typeof c.SitesReasonSchema>>().toEqualTypeOf<c.SitesReason>();
+    expectTypeOf<Out<typeof c.SiteLogLineSchema>>().toEqualTypeOf<c.SiteLogLine>();
+    expectTypeOf<Out<typeof c.SiteLogPageSchema>>().toEqualTypeOf<c.SiteLogPage>();
+    expectTypeOf<Out<typeof c.BranchPullRequestSchema>>().toEqualTypeOf<c.BranchPullRequest>();
+    expectTypeOf<Out<typeof c.BranchDatabaseModeSchema>>().toEqualTypeOf<c.BranchDatabaseMode>();
+    expectTypeOf<Out<typeof c.BranchPlanRequestSchema>>().toEqualTypeOf<c.BranchPlanRequest>();
+    expectTypeOf<Out<typeof c.BranchPlanStepSchema>>().toEqualTypeOf<c.BranchPlanStep>();
+    expectTypeOf<Out<typeof c.BranchPlanSchema>>().toEqualTypeOf<c.BranchPlan>();
+    expectTypeOf<Out<typeof c.BranchStepStateSchema>>().toEqualTypeOf<c.BranchStepState>();
+    expectTypeOf<Out<typeof c.BranchRunOutcomeSchema>>().toEqualTypeOf<c.BranchRunOutcome>();
+  });
+
   it('the deploy applet (deploy applet design §3.2–§3.9)', () => {
     expectTypeOf<Out<typeof c.DeployStrategySchema>>().toEqualTypeOf<c.DeployStrategy>();
     expectTypeOf<Out<typeof c.DeployMigratePreviewSchema>>().toEqualTypeOf<c.DeployMigratePreview>();
@@ -369,5 +398,14 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ServerLockListSchema>>().toEqualTypeOf<c.BoundedList<c.ServerLock>>();
     expectTypeOf<Out<typeof c.DbPrincipalListSchema>>().toEqualTypeOf<c.BoundedList<c.DbPrincipal>>();
     expectTypeOf<Out<typeof c.PrivilegeGrantListSchema>>().toEqualTypeOf<c.BoundedList<c.PrivilegeGrant>>();
+  });
+
+  it('query parameters, cloud connections, editor groups and chart metadata (WP 4.1 for WPs 5.13–5.15, 5.19)', () => {
+    expectTypeOf<Out<typeof c.ParameterStyleSchema>>().toEqualTypeOf<c.ParameterStyle>();
+    expectTypeOf<Out<typeof c.QueryParamsSchema>>().toEqualTypeOf<c.QueryParams>();
+    expectTypeOf<Out<typeof c.TunnelConfigSchema>>().toEqualTypeOf<c.TunnelConfig>();
+    expectTypeOf<Out<typeof c.AuthConfigSchema>>().toEqualTypeOf<c.AuthConfig>();
+    expectTypeOf<Out<typeof c.ChartSpecSchema>>().toEqualTypeOf<c.ChartSpec>();
+    expectTypeOf<Out<typeof c.SavedQueryMetaSchema>>().toEqualTypeOf<c.SavedQueryMeta>();
   });
 });
