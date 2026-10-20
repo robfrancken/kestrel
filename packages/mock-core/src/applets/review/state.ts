@@ -1,6 +1,7 @@
 import { MOCK_LOGIN } from '#mock-core/runtime/accounts';
 import type { MockAppletSetup } from '#mock-core/runtime/state';
-import { MOCK_HOST, mockGitHub, nextPostedId, pullKey, pullUrl, sha } from './github';
+import { MOCK_HOST, sha } from './fixtures';
+import { mockGitHub, nextPostedId, pullKey, pullUrl } from './github';
 import { mockReview, newSession } from './sessions';
 
 // The `review` scenario's history (review design §5.2): #131 was approved two commits before its head, so its row says

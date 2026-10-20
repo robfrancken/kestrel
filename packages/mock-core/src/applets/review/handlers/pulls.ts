@@ -3,7 +3,8 @@ import type { PullSummary } from '@suite/contracts';
 import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
 import type { MockState } from '#mock-core/runtime/state';
-import { baseChecklists, pull, pullUrl, repo, type MockPull } from '../github';
+import type { MockPull } from '../fixtures';
+import { baseChecklists, pull, pullUrl, repo } from '../github';
 import { lastSession } from '../sessions';
 
 // Open pull requests and their base branch's checklists (review design §2.1 items 4 and 6), from the mock's GitHub.

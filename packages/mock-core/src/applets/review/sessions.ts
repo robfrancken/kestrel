@@ -14,7 +14,8 @@ import {
 } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
-import { baseChecklists, pull, type MockPull } from './github';
+import type { MockPull } from './fixtures';
+import { baseChecklists, pull } from './github';
 
 // Review sessions in the mock (review design §3.3): in memory, like the GitHub they test against. A session's head is
 // refreshed from the pull request whenever it is read, so a push shows as headMoved.
