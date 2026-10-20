@@ -1,0 +1,501 @@
+# The stage library (deploy applet design §3.4): static text that script.ts appends after the values it sets. Nothing
+# here is interpolated by the core. Every value arrives in a DEPLOY_* variable, shell-quoted by the builder, and is used
+# only inside double quotes or as data passed to eval in a step's own bash (a recipe line is one step's text).
+#
+# The stage runs detached (setsid nohup bash) with its output appended to the run's log. Events are lines
+# "\x1e<marker>\x1f<JSON>"; everything else is output of the step that is running. On exit it writes <stage>.status
+# with the same JSON as its last event, and appends a line to history.jsonl when the run is over.
+
+set -Eeuo pipefail
+shopt -s nullglob
+
+DEPLOY_RUN="$DEPLOY_META/runs/$DEPLOY_ID"
+DEPLOY_SHARED="$DEPLOY_PATH/shared"
+DEPLOY_CURRENT="$DEPLOY_PATH/current"
+DEPLOY_RELEASE=''
+DEPLOY_PREVIOUS=''
+DEPLOY_PREVIOUS_ID=''
+DEPLOY_WORKDIR="$DEPLOY_PATH"
+DEPLOY_BIN=''
+# The app's .env: shared/ for releases, the checkout itself for the script strategy. Only the mask reads it, here.
+if [ "$DEPLOY_STAGE" = script ]; then DEPLOY_ENV_FILE="$DEPLOY_PATH/.env"; else DEPLOY_ENV_FILE="$DEPLOY_SHARED/.env"; fi
+DEPLOY_PGID=$$
+
+DEPLOY_STEP_NOW=''        # the step that is running, for the traps
+DEPLOY_DONE=false         # the stage body reached its end
+DEPLOY_INTERRUPTED=false  # TERM, INT or HUP arrived (a cancel or the watchdog)
+DEPLOY_RESULT=failed
+DEPLOY_FAILED_STEP=''
+DEPLOY_EXIT_CODE=''
+DEPLOY_REVERTED_TO=''
+DEPLOY_LIVE=false
+DEPLOY_LOCK_HELD=false    # this stage holds the server lock
+DEPLOY_KEEP_LOCK=false    # a prepared deploy keeps the lock for its activate stage
+DEPLOY_NEW_RELEASE=''     # prepare: the release folder being built, removed unless the stage succeeds
+DEPLOY_WATCHDOG=''
+
+export DEPLOY_PATH DEPLOY_SHARED DEPLOY_CURRENT DEPLOY_RELEASE DEPLOY_PREVIOUS DEPLOY_COMMIT DEPLOY_BRANCH
+export DEPLOY_ENVIRONMENT DEPLOY_ID DEPLOY_WORKDIR DEPLOY_BIN DEPLOY_MARKER DEPLOY_EVENT_MAX_BYTES
+
+deploy_now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
+
+# A JSON string literal for any text: backslash, quote and the common escapes; other control characters are dropped.
+deploy_json() {
+  local s=${1//\\/\\\\}
+  s=${s//\"/\\\"}
+  s=${s//$'\t'/\\t}
+  s=${s//$'\r'/\\r}
+  s=${s//$'\n'/\\n}
+  s=$(printf '%s' "$s" | tr -d '\000-\010\013\014\016-\037')
+  printf '"%s"' "$s"
+}
+
+# A value that is null when empty, else a JSON string; for values of known-safe characters (ids, SHAs, times).
+deploy_json_or_null() { if [ -z "$1" ]; then printf 'null'; else printf '"%s"' "$1"; fi; }
+
+deploy_event() { printf '\036%s\037%s\n' "$DEPLOY_MARKER" "$1"; }
+
+deploy_step() { # <id> <state> [exit code]
+  deploy_event "{\"type\":\"step\",\"id\":\"$1\",\"state\":\"$2\",\"at\":\"$(deploy_now)\",\"exitCode\":${3:-null}}"
+}
+
+deploy_begin() { DEPLOY_STEP_NOW=$1; deploy_step "$1" running; }
+
+deploy_end() { DEPLOY_STEP_NOW=''; deploy_step "$1" ok 0; }
+
+deploy_say() { printf '%s\n' "$*"; }
+
+# Fails the running step with a message and an exit code (default 1).
+deploy_fail() {
+  local code=${2:-1}
+  deploy_say "$1"
+  exit "$code"
+}
+
+# The output mask (DEPLOY-14): mask.awk, with the values of secret-looking keys in shared/.env. The file is read here,
+# on the server; its values never reach the log, the core or anything else.
+deploy_mask() {
+  if [ ! -f "$DEPLOY_ENV_FILE" ] || [ ! -r "$DEPLOY_ENV_FILE" ]; then
+    cat
+    return
+  fi
+  awk ${DEPLOY_AWK_FLAGS[@]+"${DEPLOY_AWK_FLAGS[@]}"} -v env="$DEPLOY_ENV_FILE" "$DEPLOY_MASK_PROGRAM"
+}
+
+# mawk (Ubuntu's and Debian's awk) reads a pipe in blocks unless it is interactive, which would hold a step's output
+# back until the step ends; gawk and BSD awk pass lines on as they come and don't know the flag.
+DEPLOY_AWK_FLAGS=()
+case "$(awk -W version 2>&1 || true)" in *mawk*) DEPLOY_AWK_FLAGS=(-W interactive) ;; esac
+
+# Runs one recipe line as its own step: a login shell (so PATH is the user's), in DEPLOY_WORKDIR, with the line as data
+# that bash evaluates. Output goes through the mask.
+deploy_run() { # <step id> <command line>
+  local code
+  deploy_begin "$1"
+  set +e
+  DEPLOY_STEP=$2 bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && eval "$DEPLOY_STEP"' \
+    </dev/null 2>&1 | deploy_mask
+  code=${PIPESTATUS[0]}
+  set -e
+  [ "$code" -eq 0 ] || exit "$code"
+  deploy_end "$1"
+}
+
+deploy_run_list() { # <list name> <command line>...
+  local list=$1 n=0 line
+  shift
+  for line in "$@"; do
+    n=$((n + 1))
+    deploy_run "$list:$n" "$line"
+  done
+}
+
+deploy_meta_field() { # <file> <key>: a string field of a JSON file this library wrote
+  sed -n "s/.*\"$2\":\"\([^\"]*\)\".*/\1/p" "$1" 2>/dev/null | head -n 1
+}
+
+# The release `current` points to, by id ('' when there is none).
+deploy_current_id() {
+  local target
+  target=$(readlink -- "$DEPLOY_CURRENT" 2>/dev/null) || return 0
+  case "$target" in releases/*) printf '%s' "${target#releases/}" ;; esac
+}
+
+deploy_set_previous() {
+  DEPLOY_PREVIOUS_ID=$(deploy_current_id)
+  if [ -n "$DEPLOY_PREVIOUS_ID" ]; then DEPLOY_PREVIOUS="$DEPLOY_PATH/releases/$DEPLOY_PREVIOUS_ID"; else DEPLOY_PREVIOUS=''; fi
+  export DEPLOY_PREVIOUS
+}
+
+deploy_owner_json() { # <state>
+  printf '{"deployId":"%s","by":%s,"state":"%s","pid":%s,"since":"%s","releaseId":%s}\n' \
+    "$DEPLOY_ID" "$DEPLOY_BY_JSON" "$1" "$$" "$(deploy_now)" "$(deploy_json_or_null "${DEPLOY_RELEASE_ID:-}")"
+}
+
+deploy_write_owner() { # <state>
+  deploy_owner_json "$1" > "$DEPLOY_META/lock/owner.json.tmp"
+  mv -f -- "$DEPLOY_META/lock/owner.json.tmp" "$DEPLOY_META/lock/owner.json"
+}
+
+# Takes the server lock (DEPLOY-12): mkdir is atomic, so one deploy holds it from any machine. A prepared deploy left
+# waiting for approval for 30 minutes is discarded first (its unfinished release removed). Anything else is `locked`.
+deploy_lock() { # <owner state>
+  local owner state since age release
+  deploy_begin lock
+  mkdir -p -- "$DEPLOY_META"
+  if ! mkdir -- "$DEPLOY_META/lock" 2>/dev/null; then
+    owner="$DEPLOY_META/lock/owner.json"
+    # A lock with no owner for over a minute was left by a stage killed between mkdir and writing owner.json.
+    if [ -z "$(deploy_meta_field "$owner" deployId)" ] && [ -n "$(find "$DEPLOY_META/lock" -maxdepth 0 -mmin +1)" ]; then
+      deploy_say "Removing a lock that has no owner."
+      rm -rf -- "$DEPLOY_META/lock"
+      mkdir -- "$DEPLOY_META/lock"
+      DEPLOY_LOCK_HELD=true
+      deploy_write_owner "$1"
+      deploy_end lock
+      return
+    fi
+    state=$(deploy_meta_field "$owner" state)
+    since=$(deploy_meta_field "$owner" since)
+    age=$(( $(date -u +%s) - $(date -u -d "${since:-now}" +%s 2>/dev/null || date -u +%s) ))
+    if [ "$state" = prepared ] && [ "$age" -ge $((DEPLOY_ABANDONED_MINUTES * 60)) ]; then
+      release=$(deploy_meta_field "$owner" releaseId)
+      deploy_say "Discarding the deploy prepared $((age / 60)) minutes ago and never approved."
+      deploy_remove_release "$release"
+      rm -rf -- "$DEPLOY_META/lock"
+      mkdir -- "$DEPLOY_META/lock"
+    else
+      deploy_say "Another deploy holds the lock on this path: $(cat -- "$owner" 2>/dev/null || true)"
+      DEPLOY_RESULT=locked
+      exit 75
+    fi
+  fi
+  DEPLOY_LOCK_HELD=true
+  deploy_write_owner "$1"
+  deploy_end lock
+}
+
+# Activate continues a prepared deploy: the lock must still be its own.
+deploy_resume_lock() {
+  local holder
+  holder=$(deploy_meta_field "$DEPLOY_META/lock/owner.json" deployId)
+  if [ "$holder" != "$DEPLOY_ID" ]; then
+    deploy_say "This deploy no longer holds the lock on this path."
+    DEPLOY_RESULT=locked
+    exit 75
+  fi
+  DEPLOY_LOCK_HELD=true
+  deploy_write_owner activating
+}
+
+deploy_unlock() {
+  deploy_begin unlock
+  rm -rf -- "$DEPLOY_META/lock"
+  DEPLOY_LOCK_HELD=false
+  deploy_end unlock
+}
+
+# Removes a release folder and its metadata, never the live one, and only names that look like release ids.
+deploy_remove_release() { # <release id>
+  [ -n "$1" ] || return 0
+  [[ "$1" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}$ ]] || return 0
+  [ "$1" != "$(deploy_current_id)" ] || return 0
+  rm -rf -- "$DEPLOY_PATH/releases/$1" "$DEPLOY_META/releases/$1.json"
+}
+
+deploy_git() { git --git-dir="$DEPLOY_META/repo" "$@"; }
+
+# One commit as JSON. The subject goes last, so a stray \x1f in it can't shift the other fields; it's cut to the
+# contract's 1000 characters, the author to 256, and deploy_json drops control characters.
+deploy_commit_line_json() { # <sha>\x1f<committer date>\x1f<author>\x1f<subject>
+  local sha at author subject
+  IFS=$'\037' read -r sha at author subject <<< "$1"
+  subject=${subject//$'\037'/ }
+  printf '{"sha":"%s","subject":%s,"author":%s,"at":"%s"}' "$sha" "$(deploy_json "${subject:0:1000}")" \
+    "$(deploy_json "${author:0:256}")" "$at"
+}
+
+DEPLOY_COMMIT_FORMAT='%H%x1f%cI%x1f%an%x1f%s'
+
+# The mirror holds branches and tags only: never a code host's other refs (GitHub's refs/pull/*), whose commits
+# nobody merged. An older mirror's refspecs and stray refs are reset on every fetch.
+deploy_mirror() {
+  local repo="$DEPLOY_META/repo" ref
+  [ -d "$repo" ] || git init -q --bare -- "$repo"
+  deploy_git config remote.origin.url "$DEPLOY_REPOSITORY"
+  deploy_git config --unset-all remote.origin.mirror 2>/dev/null || true
+  deploy_git config --replace-all remote.origin.fetch '+refs/heads/*:refs/heads/*'
+  deploy_git config --add remote.origin.fetch '+refs/tags/*:refs/tags/*'
+  deploy_git fetch --prune --no-tags origin
+  deploy_git for-each-ref --format='%(refname)' | while IFS= read -r ref; do
+    case "$ref" in refs/heads/* | refs/tags/*) ;; *) deploy_git update-ref -d "$ref" ;; esac
+  done
+}
+
+# A deploy ref names a branch, a tag (short or under refs/heads/ or refs/tags/), or a full SHA that a branch or tag
+# contains. Anything else is refused, whatever objects the mirror still holds.
+deploy_resolve_ref() { # <ref>: prints the commit's SHA
+  local ref=$1 prefix
+  if [[ "$ref" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+    deploy_git cat-file -e "$ref^{commit}" 2>/dev/null || return 1
+    [ -n "$(deploy_git for-each-ref --count=1 --contains "$ref" --format='%(refname)' refs/heads refs/tags)" ] || return 1
+    printf '%s\n' "$ref"
+    return 0
+  fi
+  case "$ref" in
+    refs/heads/* | refs/tags/*) deploy_git rev-parse --verify --quiet "$ref^{commit}"; return ;;
+    refs/*) return 1 ;;
+  esac
+  for prefix in refs/heads/ refs/tags/; do
+    deploy_git rev-parse --verify --quiet "$prefix$ref^{commit}" && return 0
+  done
+  return 1
+}
+
+# Updates the mirror, resolves the ref, and reports the commits since the live release (at most 50).
+deploy_fetch() {
+  local previous_sha='' range='' total=0 list='' first=true line
+  deploy_begin fetch
+  export GIT_TERMINAL_PROMPT=0
+  export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
+  deploy_mirror
+  DEPLOY_COMMIT=$(deploy_resolve_ref "$DEPLOY_REF") ||
+    deploy_fail "No branch, tag or commit named $DEPLOY_REF in the repository's branches and tags."
+  export DEPLOY_COMMIT
+  deploy_set_previous
+  if [ -n "$DEPLOY_PREVIOUS_ID" ]; then
+    previous_sha=$(deploy_meta_field "$DEPLOY_META/releases/$DEPLOY_PREVIOUS_ID.json" sha)
+    [ -n "$previous_sha" ] || previous_sha=$(deploy_git rev-parse --verify --quiet "${DEPLOY_PREVIOUS_ID##*-}^{commit}" || true)
+  fi
+  if [ -n "$previous_sha" ] && deploy_git cat-file -e "$previous_sha^{commit}" 2>/dev/null; then
+    range="$previous_sha..$DEPLOY_COMMIT"
+    total=$(deploy_git rev-list --count "$range" --)
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      $first || list="$list,"
+      first=false
+      list="$list$(deploy_commit_line_json "$line")"
+    done < <(deploy_git log -n 50 --format="$DEPLOY_COMMIT_FORMAT" "$range" --)
+  fi
+  line=$(deploy_git log -1 --format="$DEPLOY_COMMIT_FORMAT" "$DEPLOY_COMMIT" --)
+  deploy_event "{\"type\":\"commits\",\"commit\":$(deploy_commit_line_json "$line"),\"commits\":[$list],\"more\":$(( total > 50 ? total - 50 : 0 ))}"
+  deploy_end fetch
+}
+
+deploy_release_meta() { # <prepared at> <activated at or ''> <migrations ran>
+  printf '{"releaseId":"%s","sha":"%s",%s,"preparedAt":"%s","activatedAt":%s,"migrationsRan":%s}\n' \
+    "$DEPLOY_RELEASE_ID" "$DEPLOY_COMMIT" "$DEPLOY_META_HEAD" "$1" "$(deploy_json_or_null "$2")" "$3"
+}
+
+# A release folder named by UTC time and short SHA, with the commit's files and no .git (export-ignore doesn't apply).
+deploy_checkout() {
+  local tries=0
+  deploy_begin checkout
+  mkdir -p -- "$DEPLOY_PATH/releases" "$DEPLOY_SHARED" "$DEPLOY_META/releases"
+  while :; do
+    DEPLOY_RELEASE_ID="$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_COMMIT:0:7}"
+    mkdir -- "$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID" 2>/dev/null && break
+    tries=$((tries + 1))
+    [ "$tries" -lt 5 ] || deploy_fail "Could not create a release folder in $DEPLOY_PATH/releases."
+    sleep 1
+  done
+  DEPLOY_NEW_RELEASE=$DEPLOY_RELEASE_ID
+  DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"
+  DEPLOY_WORKDIR=$DEPLOY_RELEASE
+  export DEPLOY_RELEASE DEPLOY_WORKDIR
+  GIT_INDEX_FILE="$DEPLOY_RUN/index" deploy_git --work-tree="$DEPLOY_RELEASE" checkout --force "$DEPLOY_COMMIT" -- .
+  rm -f -- "$DEPLOY_RUN/index"
+  deploy_release_meta "$(deploy_now)" '' 0 > "$DEPLOY_META/releases/$DEPLOY_RELEASE_ID.json"
+  deploy_write_owner preparing
+  deploy_event "{\"type\":\"release\",\"releaseId\":\"$DEPLOY_RELEASE_ID\",\"sha\":\"$DEPLOY_COMMIT\",\"previousReleaseId\":$(deploy_json_or_null "$DEPLOY_PREVIOUS_ID")}"
+  deploy_end checkout
+}
+
+# Links each shared path into the release, seeding shared/ from the release the first time. With recipe.php, a `php`
+# link to that version goes first on PATH.
+deploy_shared() {
+  local path source target
+  deploy_begin shared
+  for path in ${DEPLOY_SHARED_PATHS[@]+"${DEPLOY_SHARED_PATHS[@]}"}; do
+    source="$DEPLOY_SHARED/$path"
+    target="$DEPLOY_RELEASE/$path"
+    if [ ! -e "$source" ] && [ ! -L "$source" ]; then
+      if [ -e "$target" ]; then
+        mkdir -p -- "$(dirname -- "$source")"
+        cp -a -- "$target" "$source"
+        deploy_say "Created shared/$path from the release."
+      else
+        deploy_fail "shared/$path is missing, and the release has no $path to start it from."
+      fi
+    fi
+    rm -rf -- "$target"
+    mkdir -p -- "$(dirname -- "$target")"
+    ln -s -- "$source" "$target"
+  done
+  deploy_link_php
+  deploy_end shared
+}
+
+deploy_link_php() {
+  local binary
+  [ -n "$DEPLOY_PHP" ] || return 0
+  binary=$(command -v "php$DEPLOY_PHP" || true)
+  [ -n "$binary" ] || deploy_fail "php$DEPLOY_PHP is not installed on this server."
+  mkdir -p -- "$DEPLOY_META/bin"
+  ln -sfn -- "$binary" "$DEPLOY_META/bin/php"
+  DEPLOY_BIN="$DEPLOY_META/bin"
+  export DEPLOY_BIN
+}
+
+# The migration preview (§3.5): the bundled helper, piped to php in the release, prints one `migrations` event. A
+# preview that fails still lets the deploy go on: the plan says so.
+deploy_pretend() {
+  local code
+  deploy_begin pretend
+  set +e
+  bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES"' \
+    < "$DEPLOY_RUN/pretend.php" 2>&1 | deploy_mask
+  code=${PIPESTATUS[0]}
+  set -e
+  if [ "$code" -ne 0 ]; then
+    deploy_event "{\"type\":\"migrations\",\"driver\":null,\"pending\":[],\"tableMissing\":false,\"error\":\"The migration preview exited with $code.\"}"
+  fi
+  deploy_end pretend
+}
+
+# One atomic rename (§3.4): `current` never points nowhere.
+deploy_switch_to() { # <release id>
+  ln -sfn -- "releases/$1" "$DEPLOY_PATH/.current.tmp"
+  mv -fT -- "$DEPLOY_PATH/.current.tmp" "$DEPLOY_CURRENT"
+}
+
+deploy_switch() {
+  local meta="$DEPLOY_META/releases/$DEPLOY_RELEASE_ID.json" prepared
+  deploy_begin switch
+  [ -d "$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."
+  deploy_switch_to "$DEPLOY_RELEASE_ID"
+  DEPLOY_LIVE=true
+  if [ "$DEPLOY_STAGE" = activate ] && [ -f "$meta" ]; then
+    prepared=$(deploy_meta_field "$meta" preparedAt)
+    deploy_release_meta "$prepared" "$(deploy_now)" "$DEPLOY_MIGRATION_COUNT" > "$meta.tmp" && mv -f -- "$meta.tmp" "$meta"
+  fi
+  deploy_end switch
+}
+
+# Checks this server's own web server for the health URL (curl --resolve to 127.0.0.1), every 2 s until the timeout.
+# On failure `current` goes back to the previous release and the after-switch lines run again there.
+deploy_health() {
+  local deadline status line
+  [ -n "$DEPLOY_HEALTH_URL" ] || return 0
+  deploy_begin health
+  deadline=$(( $(date +%s) + DEPLOY_HEALTH_TIMEOUT ))
+  while :; do
+    status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 --resolve "$DEPLOY_HEALTH_RESOLVE" -- "$DEPLOY_HEALTH_URL" 2>/dev/null || true)
+    [ "$status" = "$DEPLOY_HEALTH_EXPECT" ] && break
+    if [ "$(date +%s)" -ge "$deadline" ]; then
+      deploy_say "The health check answered ${status:-nothing} instead of $DEPLOY_HEALTH_EXPECT."
+      if [ -n "$DEPLOY_PREVIOUS_ID" ] && [ -d "$DEPLOY_PATH/releases/$DEPLOY_PREVIOUS_ID" ]; then
+        deploy_switch_to "$DEPLOY_PREVIOUS_ID"
+        DEPLOY_LIVE=false
+        DEPLOY_REVERTED_TO=$DEPLOY_PREVIOUS_ID
+        deploy_say "Switched back to $DEPLOY_PREVIOUS_ID."
+        DEPLOY_RELEASE=$DEPLOY_PREVIOUS
+        DEPLOY_WORKDIR=$DEPLOY_PREVIOUS
+        export DEPLOY_RELEASE DEPLOY_WORKDIR
+        for line in ${DEPLOY_AFTER_SWITCH[@]+"${DEPLOY_AFTER_SWITCH[@]}"}; do
+          DEPLOY_STEP=$line bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && eval "$DEPLOY_STEP"' \
+            </dev/null 2>&1 | deploy_mask || deploy_say "An after-switch line failed on the previous release."
+        done
+      fi
+      exit 1
+    fi
+    sleep 2
+  done
+  deploy_end health
+}
+
+# Keeps the newest keepReleases releases, never the live one or the one before it; and the 20 newest run folders.
+deploy_prune() {
+  local current kept=0 name runs=0
+  deploy_begin prune
+  current=$(deploy_current_id)
+  for name in $(ls -1 -- "$DEPLOY_PATH/releases" | sort -r); do
+    [[ "$name" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}$ ]] || continue
+    if [ "$name" = "$current" ] || [ "$name" = "$DEPLOY_PREVIOUS_ID" ]; then continue; fi
+    kept=$((kept + 1))
+    # current and the previous release count towards keepReleases too.
+    if [ "$kept" -gt $((DEPLOY_KEEP_RELEASES - 2)) ]; then
+      deploy_say "Removing release $name."
+      rm -rf -- "$DEPLOY_PATH/releases/$name" "$DEPLOY_META/releases/$name.json"
+    fi
+  done
+  for name in $(ls -1t -- "$DEPLOY_META/runs"); do
+    runs=$((runs + 1))
+    [ "$runs" -le "$DEPLOY_RUNS_KEPT" ] || [ "$name" = "$DEPLOY_ID" ] || rm -rf -- "$DEPLOY_META/runs/$name"
+  done
+  deploy_end prune
+}
+
+deploy_watchdog() {
+  local sleeper
+  trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+  sleep "$1" &
+  sleeper=$!
+  wait "$sleeper" || exit 0
+  : > "$DEPLOY_RUN/$DEPLOY_STAGE.timeout"
+  kill -TERM -- "-$DEPLOY_PGID" 2>/dev/null || true
+}
+
+deploy_on_term() {
+  DEPLOY_INTERRUPTED=true
+  if [ -e "$DEPLOY_RUN/$DEPLOY_STAGE.timeout" ]; then DEPLOY_RESULT=timeout; else DEPLOY_RESULT=cancelled; fi
+  exit 143
+}
+
+deploy_history_outcome() {
+  case "$DEPLOY_RESULT" in ok) printf succeeded ;; cancelled) printf cancelled ;; *) printf failed ;; esac
+}
+
+deploy_finish() {
+  local code=$? outcome
+  set +e
+  trap - ERR TERM INT HUP EXIT
+  [ -z "$DEPLOY_WATCHDOG" ] || kill "$DEPLOY_WATCHDOG" 2>/dev/null
+  if $DEPLOY_DONE && [ "$code" -eq 0 ]; then
+    DEPLOY_RESULT=ok
+  elif ! $DEPLOY_INTERRUPTED && [ "$DEPLOY_RESULT" != locked ]; then
+    DEPLOY_RESULT=failed
+  fi
+  if [ -n "$DEPLOY_STEP_NOW" ]; then
+    if $DEPLOY_INTERRUPTED; then
+      deploy_step "$DEPLOY_STEP_NOW" cancelled
+    else
+      deploy_step "$DEPLOY_STEP_NOW" failed "$code"
+      DEPLOY_FAILED_STEP=$DEPLOY_STEP_NOW
+      DEPLOY_EXIT_CODE=$code
+    fi
+  fi
+  # Prepare changes nothing live: whatever stopped it, its release folder goes.
+  if [ "$DEPLOY_RESULT" != ok ] && [ -n "$DEPLOY_NEW_RELEASE" ]; then deploy_remove_release "$DEPLOY_NEW_RELEASE"; fi
+  if $DEPLOY_LOCK_HELD; then
+    if [ "$DEPLOY_RESULT" = ok ] && $DEPLOY_KEEP_LOCK; then deploy_write_owner prepared; else rm -rf -- "$DEPLOY_META/lock"; fi
+  fi
+  outcome="{\"result\":\"$DEPLOY_RESULT\",\"failedStep\":$(deploy_json_or_null "$DEPLOY_FAILED_STEP"),\"exitCode\":${DEPLOY_EXIT_CODE:-null},\"revertedTo\":$(deploy_json_or_null "$DEPLOY_REVERTED_TO"),\"live\":$DEPLOY_LIVE}"
+  # The run is over unless a prepare succeeded (activate follows) or another deploy held the lock (nothing ran).
+  if [ "$DEPLOY_RESULT" != locked ] && { [ "$DEPLOY_STAGE" != prepare ] || [ "$DEPLOY_RESULT" != ok ]; }; then
+    printf '{%s,"releaseId":%s,"sha":%s,"finishedAt":"%s","outcome":"%s"}\n' "$DEPLOY_HISTORY_HEAD" \
+      "$(deploy_json_or_null "${DEPLOY_RELEASE_ID:-}")" "$(deploy_json_or_null "${DEPLOY_COMMIT:-}")" "$(deploy_now)" \
+      "$(deploy_history_outcome)" >> "$DEPLOY_META/history.jsonl"
+  fi
+  printf '%s\n' "$outcome" > "$DEPLOY_RUN/$DEPLOY_STAGE.status.tmp" && mv -f -- "$DEPLOY_RUN/$DEPLOY_STAGE.status.tmp" "$DEPLOY_RUN/$DEPLOY_STAGE.status"
+  deploy_event "{\"type\":\"stage\",\"outcome\":$outcome}"
+  exit "$code"
+}
+
+trap deploy_finish EXIT
+trap deploy_on_term TERM INT HUP
+mkdir -p -- "$DEPLOY_RUN"
+chmod 700 "$DEPLOY_META" "$DEPLOY_RUN" # absolute paths: no -- needed, and BSD chmod would take it as a file
+printf '%s\n' "$$" > "$DEPLOY_RUN/$DEPLOY_STAGE.pid"
+deploy_watchdog "$((DEPLOY_TIMEOUT_MINUTES * 60))" &
+DEPLOY_WATCHDOG=$!
