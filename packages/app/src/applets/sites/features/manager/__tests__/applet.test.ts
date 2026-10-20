@@ -22,7 +22,13 @@ afterEach(() => {
 describe('the sites applet', () => {
   it('shows on the rail after the code applet, and ⌥⌘3 switches to it', async () => {
     app = await mountSites();
-    expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database', 'code', 'sites']);
+    expect(app.shell.registry.applets.map((a) => a.id)).toEqual([
+      'database',
+      'code',
+      'sites',
+      'review',
+      'deploy',
+    ]);
     // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
     document.dispatchEvent(
       new KeyboardEvent('keydown', {

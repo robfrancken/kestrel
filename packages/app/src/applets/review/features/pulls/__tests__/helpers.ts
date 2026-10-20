@@ -1,0 +1,75 @@
+import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { flushPromises } from '@vue/test-utils';
+import { vi } from 'vitest';
+
+import {
+  byTestId,
+  mountTestApp,
+  settle,
+  waitFor as waitForElement,
+  type TestApp,
+} from '#app/shell/__tests__/harness';
+import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+
+vi.setConfig({ testTimeout: 30_000 });
+
+// Mounts the whole app (every applet and feature, from discovery) on the mock core's `review` scenario: ana signed in
+// to github.com, acme/shop with #128, #131 (a fork, approved two commits ago), #132 (a draft whose head moves once a
+// session starts) and #134 (ana's own, on release/1.x with an invalid checklist). `review-empty` is signed out.
+
+export { byTestId, settle, type TestApp };
+
+export async function mountReview(
+  options: { scenario?: 'review' | 'review-empty'; project?: boolean } = {},
+): Promise<TestApp> {
+  const app = await mountTestApp({
+    applets: discoverApplets(),
+    features: discoverFeatures(),
+    catalogs: discoverFeatureLocales(),
+    scenario: options.scenario ?? 'review',
+  });
+  if (options.project !== false && options.scenario !== 'review-empty')
+    app.shell.workspace.setActiveProject({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+  // Every feature's overlays load lazily: let them finish before a test can end.
+  await settle(200);
+  await app.shell.commands.execute('app.switchApplet', { appletId: 'review' });
+  await settle();
+  return app;
+}
+
+// Lazy components and the core's calls behind them can take a while in a busy full run.
+const WAIT_MS = 10_000;
+
+export const waitFor = (id: string, timeoutMs = WAIT_MS): Promise<HTMLElement> =>
+  waitForElement(id, timeoutMs);
+
+export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<void> {
+  const started = Date.now();
+  while (!check()) {
+    if (Date.now() - started > timeoutMs) throw new Error('timed out');
+    await settle(10);
+  }
+}
+
+export async function click(testId: string): Promise<void> {
+  (await waitFor(testId)).click();
+  await flushPromises();
+}
+
+/** Opens a pull request from the list and waits for its panel. */
+export async function openPull(number: number): Promise<void> {
+  await click(`review.pulls.item.${number}`);
+  await waitFor('review.session.header');
+}
+
+/** Opens a pull request and starts a session on it with its default checklist. */
+export async function startSession(number: number): Promise<void> {
+  await openPull(number);
+  await click('review.session.start');
+  await waitFor('review.checklist');
+}
+
+/** A keydown on an element, as the keyboard sends it. */
+export function press(element: Element, key: string, init: KeyboardEventInit = {}): void {
+  element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+}

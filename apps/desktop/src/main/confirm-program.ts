@@ -8,7 +8,9 @@ import { t, type StringKey } from './strings';
 // editor command) before its first run, and again when it changes (`main.confirmProgram`). Only the core can ask, as
 // for the pre-connect command (confirm-command.ts): it names the program by its quoted, escaped path and says what it
 // runs as. Cancel is the default; only Run approves. A deploy recipe (review of #147) is a list of command lines that
-// will run on a Server: the box names the Project environment and the Server, and lists every line, quoted.
+// will run on a Server: the box names the Project environment and the Server, and lists every line, quoted. Since the
+// review of #154 it also shows what the server fetches (the code it fetches runs too) and the URL it checks. A branch
+// recipe (siteCommand, local sites design D8) lists its lines and the Project folder whose branch checkouts run them.
 
 type ProgramParams = MainMethods['main.confirmProgram']['params'];
 
@@ -29,12 +31,18 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   siteCommand: 'program.message.siteCommand',
 };
 
-/** The program, and the editor's command template when there is one, values quoted; a recipe's path and lines. */
+/**
+ * The program, and the editor's command template when there is one, values quoted; a recipe's path, what it fetches
+ * from, its health check and its lines.
+ */
 function detail(params: ProgramParams): string {
-  if (params.recipe !== undefined)
+  const { recipe } = params;
+  if (recipe !== undefined)
     return [
       [t('program.deployPath'), quoted(params.program)],
-      [t('program.commands'), ...params.recipe.commands.map(quoted)],
+      ...(recipe.repository === null ? [] : [[t('program.fetchesFrom'), quoted(recipe.repository)]]),
+      ...(recipe.healthCheckUrl === null ? [] : [[t('program.healthCheck'), quoted(recipe.healthCheckUrl)]]),
+      ...(recipe.commands.length === 0 ? [] : [[t('program.commands'), ...recipe.commands.map(quoted)]]),
     ]
       .map((lines) => lines.join('\n'))
       .join('\n\n');

@@ -12,6 +12,7 @@ import { LinkSheet } from './links';
 import { Network } from './network';
 import { OpenAnything } from './open-anything';
 import { PasteRows } from './paste-rows';
+import { ReviewApplet } from './review';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
 import { Settings } from './settings';
@@ -38,6 +39,7 @@ export {
   OpenAnything,
   PasteRows,
   Prompts,
+  ReviewApplet,
   ReviewSqlDialog,
   RowDetail,
 };
@@ -70,6 +72,7 @@ export function pagesFor(page: Page) {
     links: new LinkSheet(page),
     timeline: new Timeline(page),
     code: new CodeApplet(page),
+    review: new ReviewApplet(page),
     sites: new SitesApplet(page),
   };
 }

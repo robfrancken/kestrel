@@ -1,0 +1,282 @@
+import {
+  BUILT_IN_CHECKLIST,
+  suiteError,
+  toSuiteError,
+  type BaseChecklists,
+  type PullSummary,
+  type ReviewSession,
+  type ReviewStep,
+} from '@suite/contracts';
+import { describe, expect, it } from 'vitest';
+
+import {
+  checklistChoiceOf,
+  defaultChecklistChoice,
+  defaultVerdict,
+  emptyState,
+  extraStepTitles,
+  headMoved,
+  pullPills,
+  sameRepo,
+  sha7,
+  stepKey,
+  targetAction,
+  withRecent,
+} from '../composables/model';
+
+// Review design §4.1–§4.2: what the sidebar's pills say, which empty state shows, the step row's keys, the verdict the
+// finish dialog starts on, the head-moved banner, and how Open or Copy is offered for a URL target.
+
+const SHOP = { host: 'github.com', owner: 'acme', name: 'shop' };
+const sha = (prefix: string): string => prefix.padEnd(40, '0');
+
+function pull(patch: Partial<PullSummary> = {}): PullSummary {
+  return {
+    repository: SHOP,
+    number: 128,
+    title: 'Add bulk refunds',
+    url: 'https://github.com/acme/shop/pull/128',
+    author: { login: 'ana-dev', association: 'MEMBER' },
+    headRef: 'feature/refunds',
+    headSha: sha('3f2a1c0'),
+    baseRef: 'main',
+    fork: false,
+    draft: false,
+    updatedAt: '2026-10-21T10:00:00.000Z',
+    reviewRequestedFromMe: true,
+    mine: false,
+    lastSession: null,
+    ...patch,
+  };
+}
+
+const step = (id: string, patch: Partial<ReviewStep> = {}): ReviewStep => ({
+  id,
+  title: id,
+  detail: null,
+  paths: [],
+  addedByTester: false,
+  result: null,
+  note: '',
+  ...patch,
+});
+
+function session(patch: Partial<ReviewSession> = {}): ReviewSession {
+  return {
+    id: 's1',
+    repository: SHOP,
+    number: 128,
+    title: 'Add bulk refunds',
+    author: 'ana-dev',
+    mine: false,
+    baseRef: 'main',
+    testedSha: sha('3f2a1c0'),
+    headSha: sha('3f2a1c0'),
+    checklist: { kind: 'file', id: 'smoke', name: 'Smoke test', check: 'QA', source: null },
+    steps: [step('a'), step('b')],
+    target: { kind: 'none' },
+    environment: { os: 'macOS 26', browser: null },
+    projectId: null,
+    environmentKey: null,
+    state: 'open',
+    submissions: [],
+    createdAt: '2026-10-21T10:00:00.000Z',
+    updatedAt: '2026-10-21T10:00:00.000Z',
+    ...patch,
+  };
+}
+
+describe('pull request pills', () => {
+  it('says nothing for an untested, ready pull request', () => {
+    expect(pullPills(pull())).toEqual([]);
+  });
+
+  it('marks a draft', () => {
+    expect(pullPills(pull({ draft: true }))).toEqual([{ key: 'draft', tone: 'neutral' }]);
+  });
+
+  it('says how the last sign-off went on the current head', () => {
+    const tested = (verdict: 'approve' | 'requestChanges' | 'comment' | null, state: 'open' | 'submitted') =>
+      pullPills(pull({ lastSession: { id: 's', testedSha: sha('3f2a1c0'), verdict, state } }));
+    expect(tested('approve', 'submitted')).toEqual([{ key: 'approved', tone: 'success' }]);
+    expect(tested('requestChanges', 'submitted')).toEqual([{ key: 'changesRequested', tone: 'danger' }]);
+    expect(tested('comment', 'submitted')).toEqual([{ key: 'commented', tone: 'neutral' }]);
+    expect(tested(null, 'open')).toEqual([{ key: 'testing', tone: 'neutral' }]);
+  });
+
+  it('says a sign-off is about an earlier commit once the head moved', () => {
+    const pills = pullPills(
+      pull({
+        draft: true,
+        lastSession: { id: 's', testedSha: sha('5c4d3e2'), verdict: 'approve', state: 'submitted' },
+      }),
+    );
+    expect(pills).toEqual([
+      { key: 'draft', tone: 'neutral' },
+      { key: 'testedEarlier', tone: 'warning' },
+    ]);
+  });
+});
+
+const err = (...args: Parameters<typeof suiteError>) => toSuiteError(suiteError(...args));
+
+describe('empty states', () => {
+  const base = {
+    signedIn: true,
+    repository: SHOP,
+    pullsError: null,
+    pullCount: 3,
+    selected: null,
+  };
+
+  it('asks to sign in first', () => {
+    expect(emptyState({ ...base, signedIn: false })).toBe('signedOut');
+    expect(emptyState({ ...base, pullsError: err('ACCOUNT_REQUIRED', 'No account') })).toBe('signedOut');
+    expect(emptyState({ ...base, pullsError: err('AUTH_FAILED', 'Expired') })).toBe('signedOut');
+  });
+
+  it('asks for a repository, then explains a missing App or a used-up limit', () => {
+    expect(emptyState({ ...base, repository: null })).toBe('noRepository');
+    expect(
+      emptyState({
+        ...base,
+        pullsError: err('REMOTE_FORBIDDEN', 'Not installed', { data: { reason: 'appNotInstalled' } }),
+      }),
+    ).toBe('notInstalled');
+    expect(
+      emptyState({ ...base, pullsError: err('RATE_LIMITED', 'Limit', { data: { resetAt: 'x' } }) }),
+    ).toBe('rateLimited');
+  });
+
+  it('shows an error it has no state for as an error', () => {
+    expect(emptyState({ ...base, pullsError: err('CONNECTION_REFUSED', 'Down') })).toBe('error');
+  });
+
+  it('says when the filter leaves nothing, and asks to pick one otherwise', () => {
+    expect(emptyState({ ...base, pullCount: 0 })).toBe('noPulls');
+    expect(emptyState(base)).toBe('noSelection');
+    expect(emptyState({ ...base, selected: 128 })).toBeNull();
+  });
+});
+
+describe('step row keys', () => {
+  const key = (k: string, mods: { metaKey?: boolean; ctrlKey?: boolean } = {}) =>
+    stepKey({ key: k, metaKey: false, ctrlKey: false, altKey: false, ...mods });
+
+  it('maps P, F, B and N to a result, either case', () => {
+    expect(key('p')).toEqual({ kind: 'result', result: 'pass' });
+    expect(key('F')).toEqual({ kind: 'result', result: 'fail' });
+    expect(key('b')).toEqual({ kind: 'result', result: 'blocked' });
+    expect(key('n')).toEqual({ kind: 'result', result: 'na' });
+  });
+
+  it('moves with the arrows and edits the note with Enter', () => {
+    expect(key('ArrowDown')).toEqual({ kind: 'move', by: 1 });
+    expect(key('ArrowUp')).toEqual({ kind: 'move', by: -1 });
+    expect(key('Enter')).toEqual({ kind: 'note' });
+  });
+
+  it('leaves chords and other keys alone', () => {
+    expect(key('p', { metaKey: true })).toBeNull();
+    expect(key('Enter', { ctrlKey: true })).toBeNull();
+    expect(key('x')).toBeNull();
+    expect(key('ArrowLeft')).toBeNull();
+  });
+});
+
+describe('the finish dialog’s first verdict', () => {
+  it('starts on Approve when it can, Request changes after a failure, else Comment only', () => {
+    expect(defaultVerdict(session({ steps: [step('a', { result: 'pass' })] }))).toBe('approve');
+    expect(defaultVerdict(session({ steps: [step('a', { result: 'fail' })] }))).toBe('requestChanges');
+    expect(defaultVerdict(session({ steps: [step('a')] }))).toBe('comment');
+    expect(defaultVerdict(session({ mine: true, steps: [step('a', { result: 'fail' })] }))).toBe('comment');
+  });
+});
+
+describe('the session', () => {
+  it('notices a head that moved, until the session is superseded', () => {
+    expect(headMoved(session())).toBe(false);
+    expect(headMoved(session({ headSha: sha('d4c3b2a') }))).toBe(true);
+    expect(headMoved(session({ headSha: sha('d4c3b2a'), state: 'superseded' }))).toBe(false);
+  });
+
+  it("lists the tester's own steps by title", () => {
+    const steps = [step('a'), step('added-check-emails', { title: 'Check emails', addedByTester: true })];
+    expect(extraStepTitles(steps)).toEqual(['Check emails']);
+  });
+
+  it('starts over with the checklist it has', () => {
+    expect(checklistChoiceOf(session())).toEqual({ kind: 'file', id: 'smoke' });
+    expect(
+      checklistChoiceOf(
+        session({ checklist: { kind: 'builtIn', id: null, name: 'Smoke test', check: 'QA', source: null } }),
+      ),
+    ).toEqual({ kind: 'builtIn' });
+    const adhoc = session({
+      checklist: { kind: 'adhoc', id: null, name: 'Quick look', check: 'QA', source: null },
+      steps: [
+        step('home', { title: 'Home loads', addedByTester: true }),
+        step('added-more', { title: 'More', addedByTester: true }),
+      ],
+    });
+    expect(checklistChoiceOf(adhoc)).toEqual({ kind: 'adhoc', name: 'Quick look', steps: ['Home loads'] });
+  });
+});
+
+describe('the checklist a session starts with', () => {
+  const lists = (patch: Partial<BaseChecklists> = {}): BaseChecklists => ({
+    checklists: [
+      { ...BUILT_IN_CHECKLIST, id: 'design', name: 'Design review', default: false },
+      { ...BUILT_IN_CHECKLIST, id: 'smoke', default: true },
+    ],
+    check: 'QA',
+    source: { ref: 'main', sha: 'abc' },
+    problem: null,
+    ...patch,
+  });
+
+  it("is the file's default, else its first, else the built-in one", () => {
+    expect(defaultChecklistChoice(lists())).toEqual({ kind: 'file', id: 'smoke' });
+    expect(
+      defaultChecklistChoice(
+        lists({ checklists: lists().checklists.map((c) => ({ ...c, default: false })) }),
+      ),
+    ).toEqual({ kind: 'file', id: 'design' });
+    expect(defaultChecklistChoice(lists({ checklists: [] }))).toEqual({ kind: 'builtIn' });
+    expect(defaultChecklistChoice(null)).toEqual({ kind: 'builtIn' });
+  });
+});
+
+describe('helpers', () => {
+  it('shortens a commit to seven characters', () => {
+    expect(sha7(sha('3f2a1c0'))).toBe('3f2a1c0');
+  });
+
+  it('opens what main opens, https and a local site, and offers Copy for the rest', () => {
+    expect(targetAction('https://staging.acme.com/')).toBe('open');
+    expect(targetAction('http://127.0.0.1:8000/')).toBe('open');
+    expect(targetAction('http://pr-128.shop.localhost:8080/')).toBe('open');
+    expect(targetAction('http://localhost/')).toBe('copy');
+    expect(targetAction('http://staging.acme.com:8080/')).toBe('copy');
+    expect(targetAction('not a url')).toBe('copy');
+  });
+
+  it('keeps recent repositories newest first, without duplicates, at most eight', () => {
+    const repo = (name: string) => ({ ...SHOP, name });
+    const recent = Array.from({ length: 8 }, (_, i) => repo(`r${i}`));
+    const next = withRecent(recent, repo('r3'));
+    expect(next.map((r) => r.name)).toEqual(['r3', 'r0', 'r1', 'r2', 'r4', 'r5', 'r6', 'r7']);
+    expect(withRecent(recent, repo('new')).map((r) => r.name)).toEqual([
+      'new',
+      'r0',
+      'r1',
+      'r2',
+      'r3',
+      'r4',
+      'r5',
+      'r6',
+    ]);
+    expect(sameRepo(SHOP, { ...SHOP })).toBe(true);
+    expect(sameRepo(SHOP, null)).toBe(false);
+  });
+});

@@ -171,7 +171,14 @@ describe('deploy contracts', () => {
         name: '',
         program: '/var/www/shop',
         args: [],
-        recipe: { project: 'shop', environment: 'Production', server: 'web-1', commands: ['npm ci'] },
+        recipe: {
+          project: 'shop',
+          environment: 'Production',
+          server: 'web-1',
+          repository: 'git@github.com:acme/shop.git',
+          healthCheckUrl: null,
+          commands: ['npm ci'],
+        },
       }).success,
     ).toBe(true);
     expect(
