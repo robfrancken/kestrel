@@ -9,6 +9,7 @@ function expectedFile(method: string): string {
   if (method.startsWith('code.')) return `applets/code/handlers/${codeFile(method)}`;
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
   if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
+  if (method.startsWith('deploy.')) return `applets/deploy/handlers/${deployFile(method)}`;
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
 }
@@ -39,6 +40,13 @@ function reviewFile(method: string): string {
   if (method.startsWith('review.pulls.') || method.startsWith('review.checklists.')) return 'pulls.ts';
   if (method.startsWith('review.sessions.')) return 'sessions.ts';
   return 'submit.ts';
+}
+
+// Deploy applet design §3.8: the same files as the core's.
+function deployFile(method: string): string {
+  if (method.startsWith('deploy.recipe.')) return 'recipe.ts';
+  const targets = ['deploy.targets.list', 'deploy.inspect', 'deploy.releases.list', 'deploy.lock.break'];
+  return targets.includes(method) ? 'targets.ts' : 'runs.ts';
 }
 
 describe('mock handler discovery', () => {

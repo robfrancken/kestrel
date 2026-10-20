@@ -135,6 +135,9 @@ describe('typed helpers', () => {
         | 'sites.branches.progress'
         | 'sites.branches.finished'
         | 'accounts.signIn.changed'
+        | 'deploy.run.changed'
+        | 'deploy.run.output'
+        | 'deploy.run.step'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

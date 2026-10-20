@@ -70,9 +70,18 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.openConnection',
       'shell.openTimeline',
       'review.testPullRequest',
+      'deploy.deploy',
+      'deploy.openDeploy',
+      'deploy.previewMigrations',
+      'deploy.openFailedDeploy',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    for (const id of ['database.openSqlReview', 'database.cloneTables', 'review.approvalFor'])
+    for (const id of [
+      'database.openSqlReview',
+      'database.cloneTables',
+      'review.approvalFor',
+      'deploy.runSmokeChecks',
+    ])
       expect(handoffSpec(id)?.provisional, id).toBe(true);
   });
 

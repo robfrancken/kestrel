@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { method, NoParams, type ParamsOf, type ResultOf } from './catalog';
 import { PRE_CONNECT_LIMITS } from './connections';
+import { DEPLOY_COMMAND_MAX_LENGTH, DEPLOY_RECIPE_COMMANDS_MAX } from './applets/deploy/recipe';
 import { LedgerEntrySchema } from './egress';
 
 // Spec 02 §5.21: methods the core calls on the main process over its parent port. The renderer cannot reach them.
@@ -47,15 +48,34 @@ export const MAIN_METHODS = {
   ),
   // ROB-121: the same approval for a configured program (a transfer tool, the PHP binary, the editor command) before
   // its first run. Programs the core finds itself (PATH, the usual install folders) never ask.
+  // deployRecipe (deploy applet design §3.2, review of #147): the command lines a Project environment's deploy recipe
+  // runs on its Server, exactly as they will run, before any of them does; `recipe` says where, and `program` is the
+  // deploy path on the Server.
   'main.confirmProgram': method(
-    z.object({
-      windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
-      // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
-      use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin']),
-      name: z.string().max(100), // the tool's name ('pg_dump'); '' for php and editor
-      program: z.string(), // the resolved absolute path
-      args: z.array(z.string()).max(40), // the editor: [its command template]; [] otherwise
-    }),
+    z
+      .object({
+        windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
+        // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
+        use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin', 'deployRecipe']),
+        name: z.string().max(100), // the tool's name ('pg_dump'); '' for php, editor and deployRecipe
+        program: z.string(), // the resolved absolute path
+        args: z.array(z.string()).max(40), // the editor: [its command template]; [] otherwise
+        recipe: z
+          .object({
+            project: z.string().max(200),
+            environment: z.string().max(200), // the environment's name
+            server: z.string().max(200), // the Server's name
+            commands: z
+              .array(z.string().max(DEPLOY_COMMAND_MAX_LENGTH))
+              .min(1)
+              .max(DEPLOY_RECIPE_COMMANDS_MAX),
+          })
+          .optional(),
+      })
+      .refine((params) => (params.use === 'deployRecipe') === (params.recipe !== undefined), {
+        message: 'A deploy recipe, and only a deploy recipe, names its recipe',
+        path: ['recipe'],
+      }),
     ConfirmedSchema,
     '10.5',
   ),

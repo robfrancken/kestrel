@@ -13,6 +13,7 @@ import { ACCOUNTS_METHODS } from './accounts';
 import { CODE_METHODS } from './applets/code/methods';
 import { SITES_METHODS } from './applets/sites/methods';
 import { REVIEW_METHODS } from './applets/review/methods';
+import { DEPLOY_METHODS } from './applets/deploy/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -829,6 +830,8 @@ export const CORE_METHODS = {
   // Review design §3.6: the shared accounts.* namespace, then the review applet's.
   ...ACCOUNTS_METHODS,
   ...REVIEW_METHODS,
+  // Deploy applet design §3.8.
+  ...DEPLOY_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

@@ -78,8 +78,9 @@ describe('settings (spec 02 §11)', () => {
       'connections.ssmPluginPath': '',
       'general.language': 'system',
       'review.refreshMinutes': 5,
+      'deploy.historyLimit': 200,
     });
-    expect(SETTING_KEYS).toHaveLength(59);
+    expect(SETTING_KEYS).toHaveLength(60);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {

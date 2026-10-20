@@ -1,6 +1,7 @@
 import { CORE_METHODS, type CoreMethodName, type ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { PROJECT_IDS } from '../src/testing';
 import { ids, open, setup, until } from './helpers';
 
 // WP 0.2 acceptance criterion 4: the mock implements every method of spec 02 §5. Each call below goes through the
@@ -589,6 +590,90 @@ describe('every RPC method', () => {
     );
     await call('review.sessions.remove', () => core.review.sessions.remove({ sessionId }));
     await call('accounts.remove', () => core.accounts.remove({ accountId: account.id }));
+    {
+      // The deploy applet (WP 15.4): shop's recipe gains a local environment, whose `allow` rung deploys and rolls back
+      // without asking; staging asks (confirm) before it activates.
+      const projectId = codeProject.id;
+      const { section } = await call('deploy.recipe.get', () => core.deploy.recipe.get({ projectId }));
+      await call('deploy.recipe.suggest', () => core.deploy.recipe.suggest({ projectId }));
+      await call('deploy.recipe.save', () =>
+        core.deploy.recipe.save({
+          projectId,
+          section: {
+            ...section!,
+            environments: { ...section!.environments, local: { path: '/var/www/shop-local' } },
+          },
+        }),
+      );
+      const box = await core.servers.create({ draft: { ...serverDraft, name: 'box', environment: 'local' } });
+      for (const environmentKey of ['local', 'staging'])
+        await core.projects.link({
+          projectId,
+          environmentKey,
+          applet: 'shared',
+          kind: 'server',
+          targetId: box.id,
+        });
+      // Main's "Run a program?" box approves each environment's recipe before it runs (the mock approves it).
+      await call('deploy.recipe.approve', () =>
+        core.deploy.recipe.approve({ projectId, environmentKey: 'local' }),
+      );
+      await core.deploy.recipe.approve({ projectId, environmentKey: 'staging' });
+      await call('deploy.targets.list', () => core.deploy.targets.list({ projectId }));
+      await call('deploy.inspect', () => core.deploy.inspect({ projectId, environmentKey: 'local' }));
+      const states = new Map<string, string>();
+      const offChanged = core.on('deploy.run.changed', ({ run }) => states.set(run.deployId, run.state));
+      const local = { projectId, environmentKey: 'local' };
+      const first = await call('deploy.start', () => core.deploy.start(local));
+      await until(() => states.get(first.deployId) === 'succeeded');
+      const second = await core.deploy.start(local);
+      await until(() => states.get(second.deployId) === 'succeeded');
+      const { releases } = await call('deploy.releases.list', () => core.deploy.releases.list(local));
+      const back = await call('deploy.rollback', () =>
+        core.deploy.rollback({ ...local, releaseId: releases.items.find((r) => !r.current)!.releaseId }),
+      );
+      await until(() => states.get(back.deployId) === 'succeeded');
+      const staging = { projectId, environmentKey: 'staging' };
+      const offApprove = core.on('prompt.request', (prompt) => {
+        if (prompt.kind === 'confirm')
+          void core.prompts.respond({
+            promptId: prompt.promptId,
+            response: { kind: 'confirm', confirmed: true },
+          });
+      });
+      const staged = await core.deploy.start(staging);
+      await until(() => states.get(staged.deployId) === 'awaitingApproval');
+      await call('deploy.runs.watch', () => core.deploy.runs.watch(staged));
+      const { hash } = await call('deploy.refreshPlan', () => core.deploy.refreshPlan(staged));
+      await call('deploy.approve', () => core.deploy.approve({ ...staged, planHash: hash }));
+      await until(() => states.get(staged.deployId) === 'succeeded');
+      await call('deploy.runs.unwatch', () => core.deploy.runs.unwatch(staged));
+      const discarded = await core.deploy.start(staging);
+      await until(() => states.get(discarded.deployId) === 'awaitingApproval');
+      await call('deploy.cancel', () => core.deploy.cancel(discarded));
+      await call('deploy.runs.list', () => core.deploy.runs.list({ projectId, limit: 2 }));
+      await call('deploy.runs.get', () => core.deploy.runs.get(first));
+      await call('deploy.runs.log', () => core.deploy.runs.log({ ...first, offset: 0 }));
+      offChanged();
+      // Breaking a lock needs an abandoned one: the deploy scenario's production holds a teammate's.
+      const seeded = setup({ scenario: 'deploy' });
+      try {
+        const shop = { projectId: PROJECT_IDS.shop, environmentKey: 'production' };
+        const checks = await seeded.core.deploy.inspect(shop);
+        const deployId = checks.find((c) => c.id === 'lock')?.lock?.deployId ?? '';
+        seeded.core.on('prompt.request', (prompt) => {
+          if (prompt.kind === 'confirm')
+            void seeded.core.prompts.respond({
+              promptId: prompt.promptId,
+              response: { kind: 'confirm', confirmed: true },
+            });
+        });
+        await call('deploy.lock.break', () => seeded.core.deploy.lock.break({ ...shop, deployId }));
+      } finally {
+        seeded.close();
+      }
+      offApprove();
+    }
 
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);

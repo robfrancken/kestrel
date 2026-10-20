@@ -4,6 +4,7 @@ import { ACCOUNTS_EVENTS } from './accounts';
 import { CODE_EVENTS } from './applets/code/events';
 import { SITES_EVENTS } from './applets/sites/events';
 import { REVIEW_EVENTS } from './applets/review/events';
+import { DEPLOY_EVENTS } from './applets/deploy/events';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -126,6 +127,8 @@ export const CORE_EVENTS = {
   // Review design §3.6.
   ...ACCOUNTS_EVENTS,
   ...REVIEW_EVENTS,
+  // Deploy applet design §3.8.
+  ...DEPLOY_EVENTS,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;
