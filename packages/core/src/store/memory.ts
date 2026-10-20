@@ -12,6 +12,7 @@ import {
   type HistoryEntry,
   type KnownHost,
   type ProjectLinkRef,
+  type RepoRef,
   type SavedQuery,
   type SavedQueryFolder,
   type SecretKey,
@@ -34,6 +35,9 @@ import {
   scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
+  type ReviewResultRow,
+  type ReviewSessionRow,
+  type ReviewSubmissionRow,
   type SavedPathGrant,
   type SavedPathKind,
   type SiteProcessRow,
@@ -55,6 +59,9 @@ const byOrder = <T extends { order: number; name: string }>(a: T, b: T): number 
 
 const sameScratchpad = (a: CodeScratchpadRef, b: CodeScratchpadRef): boolean =>
   scratchpadKey(a) === scratchpadKey(b);
+
+const sameRepository = (a: RepoRef, b: RepoRef): boolean =>
+  a.host === b.host && a.owner === b.owner && a.name === b.name;
 
 const matchesTimeline = (event: TimelineEvent, filter: TimelineFilter): boolean =>
   (filter.environmentKey === undefined || event.environmentKey === filter.environmentKey) &&
@@ -118,6 +125,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     const before = codeRuns.length;
     codeRuns = codeRuns.filter((run) => !drop(run));
     return before - codeRuns.length;
+  };
+  const reviewSessions = new Map<string, ReviewSessionRow>();
+  // Per session, by step id.
+  const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
+  // Oldest first.
+  let reviewSubmissions: ReviewSubmissionRow[] = [];
+  /** As the SQLite store reports it: no environment once the Project is gone. */
+  const readSession = (row: ReviewSessionRow): ReviewSessionRow => ({
+    ...copy(row),
+    environmentKey: row.projectId === null ? null : row.environmentKey,
+  });
+  const requireSession = (id: string): ReviewSessionRow => {
+    const found = reviewSessions.get(id);
+    if (!found) throw suiteError('NOT_FOUND', `No review session with id ${id}`);
+    return found;
+  };
+  const removeSession = (id: string): void => {
+    reviewSessions.delete(id);
+    reviewResults.delete(id);
+    reviewSubmissions = reviewSubmissions.filter((row) => row.submission.sessionId !== id);
   };
   // Newest first.
   let notifications: SuiteNotification[] = [];
@@ -465,6 +492,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
             scratchpads.set(pad.id, { ...pad, projectId: null, environmentKey: null });
         for (const site of sites.values())
           if (site.projectId === id) sites.set(site.id, { ...site, projectId: null, environmentKey: null });
+        for (const session of reviewSessions.values()) if (session.projectId === id) session.projectId = null;
       },
     },
     projectLinks: {
@@ -930,6 +958,119 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         const kept = new Set(keep);
         for (const key of [...grants.keys()]) if (!kept.has(key)) grants.delete(key);
+      },
+    },
+    reviewSessions: {
+      insert(row, supersedes) {
+        open();
+        // As the SQLite store's foreign key, primary key and unique index require.
+        if (row.projectId !== null && !projects.has(row.projectId))
+          throw suiteError('INTERNAL', 'No such Project');
+        if (reviewSessions.has(row.id))
+          throw suiteError('INTERNAL', `A review session ${row.id} is already stored`);
+        const current = [...reviewSessions.values()].find(
+          (session) =>
+            session.id !== supersedes &&
+            session.state !== 'superseded' &&
+            session.number === row.number &&
+            sameRepository(session.repository, row.repository),
+        );
+        if (current && row.state !== 'superseded')
+          throw suiteError('INTERNAL', 'The pull request already has a current review session');
+        const old = supersedes === undefined ? undefined : reviewSessions.get(supersedes);
+        if (old) Object.assign(old, { state: 'superseded', updatedAt: row.createdAt });
+        reviewSessions.set(row.id, copy(row));
+      },
+      get(id) {
+        open();
+        const found = reviewSessions.get(id);
+        return found ? readSession(found) : null;
+      },
+      current(repository, number) {
+        open();
+        const found = [...reviewSessions.values()].find(
+          (session) =>
+            session.state !== 'superseded' &&
+            session.number === number &&
+            sameRepository(session.repository, repository),
+        );
+        return found ? readSession(found) : null;
+      },
+      list({ repository, state }, limit) {
+        open();
+        return [...reviewSessions.values()]
+          .filter(
+            (session) =>
+              (repository === undefined || sameRepository(session.repository, repository)) &&
+              (state === undefined || session.state === state),
+          )
+          .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id))
+          .slice(0, limit)
+          .map(readSession);
+      },
+      update(id, patch) {
+        open();
+        Object.assign(requireSession(id), copy(definedOnly(patch)));
+      },
+      remove(id) {
+        open();
+        removeSession(id);
+      },
+      pruneClosed(before) {
+        open();
+        const old = [...reviewSessions.values()].filter(
+          (session) => session.closedAt !== null && session.closedAt < before,
+        );
+        for (const session of old) removeSession(session.id);
+        return old.length;
+      },
+    },
+    reviewResults: {
+      list(sessionId) {
+        open();
+        return [...(reviewResults.get(sessionId)?.values() ?? [])]
+          .sort((a, b) => (a.stepId < b.stepId ? -1 : a.stepId > b.stepId ? 1 : 0))
+          .map((row) => ({ ...row }));
+      },
+      set(sessionId, stepId, result, note, at) {
+        open();
+        requireSession(sessionId);
+        let results = reviewResults.get(sessionId);
+        if (!results) reviewResults.set(sessionId, (results = new Map<string, ReviewResultRow>()));
+        const previous = results.get(stepId);
+        results.set(stepId, { stepId, result, note: note ?? previous?.note ?? '', updatedAt: at });
+      },
+      retain(sessionId, keep) {
+        open();
+        const kept = new Set(keep);
+        const results = reviewResults.get(sessionId);
+        for (const stepId of [...(results?.keys() ?? [])]) if (!kept.has(stepId)) results?.delete(stepId);
+      },
+    },
+    reviewSubmissions: {
+      list(sessionId) {
+        open();
+        return reviewSubmissions.filter((row) => row.submission.sessionId === sessionId).map(copy);
+      },
+      get(id) {
+        open();
+        const found = reviewSubmissions.find((row) => row.submission.id === id);
+        return found ? copy(found) : null;
+      },
+      insert(row) {
+        open();
+        requireSession(row.submission.sessionId);
+        if (reviewSubmissions.some((stored) => stored.submission.id === row.submission.id))
+          throw suiteError('INTERNAL', `A review submission ${row.submission.id} is already stored`);
+        reviewSubmissions.push(copy(row));
+      },
+      update(submission) {
+        open();
+        const found = reviewSubmissions.find((row) => row.submission.id === submission.id);
+        if (!found) throw suiteError('NOT_FOUND', `No review submission with id ${submission.id}`);
+        // Only the parts and the state change, as the SQLite store's UPDATE writes them.
+        const { review, record, comment, state, error } = copy(submission);
+        Object.assign(found.submission, { review, record, comment, state, error });
       },
     },
     close() {

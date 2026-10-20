@@ -153,7 +153,8 @@ export interface ReleaseMeta {
 export interface ServerDeployState {
   current: string | null; // the release `current` points to (`releases` strategy)
   releases: ReleaseMeta[]; // newest first
-  lock: (DeployLockedData & { pid: number | null; alive: boolean; releaseId: string | null }) | null;
+  // The owner as DEPLOY_LOCKED reports it (without its `reason`), plus what the server knows.
+  lock: (Omit<DeployLockedData, 'reason'> & { pid: number | null; alive: boolean; releaseId: string | null }) | null;
   history: DeployHistoryEntry[]; // newest first, at most DEPLOY_HISTORY_MAX
 }
 
