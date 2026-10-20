@@ -83,6 +83,35 @@ describe('createProgramConfirmer', () => {
         expect(text).not.toMatch(/\{\w+\}/);
   });
 
+  it('lists a deploy recipe’s commands, quoted, with the Project environment, the Server and the path', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: {
+        project: 'shop',
+        environment: 'Production',
+        server: 'web-1',
+        commands: ['composer install --no-dev', "php artisan migrate --force; echo '\u202Edone'"],
+      },
+    });
+    expect(s.options()?.message).toBe(
+      withBrand(
+        '{brand} will run these commands on the server web-1, to deploy shop · Production. They come from the project file, which anyone who can change the repository can edit.',
+      ),
+    );
+    const detail = lines(s.options()?.detail);
+    expect(detail).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Commands:',
+      '"composer install --no-dev"',
+      '"php artisan migrate --force; echo \'\\u{202E}done\'"',
+    ]);
+  });
+
   it('hidden characters are shown escaped', async () => {
     const s = setup();
     await s.ask({ name: 'pg\u200Bdump\nrestore', program: '/tmp/\u202Eexe.sh  ' });

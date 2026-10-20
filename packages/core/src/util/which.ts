@@ -48,6 +48,16 @@ export function configuredProgram(setting: string, platform: NodeJS.Platform): s
   return (platform === 'win32' ? path.win32 : path.posix).resolve(setting);
 }
 
+/**
+ * A program of Windows itself (`cmd.exe`, `taskkill.exe`), by its full path in System32, so a same-named file earlier on
+ * PATH or in the working folder never runs instead: under %SystemRoot% when that is a drive path, else C:\Windows.
+ */
+export function windowsSystemProgram(relative: string, env: NodeJS.ProcessEnv = process.env): string {
+  const root = env['SystemRoot'] ?? env['SYSTEMROOT'];
+  const base = root !== undefined && isAbsoluteProgram(root, 'win32') ? root : 'C:\\Windows';
+  return path.win32.join(base, 'System32', relative);
+}
+
 /** Install folders a GUI app's PATH misses on macOS and Linux; searched after PATH and appended to the child's. */
 export const GUI_EXTRA_DIRS = (home: string) => ['/opt/homebrew/bin', '/usr/local/bin', `${home}/.local/bin`];
 

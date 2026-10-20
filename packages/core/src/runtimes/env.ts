@@ -1,12 +1,20 @@
 import path from 'node:path';
 
+import { INHERITED_SECRETS } from '#core/util/child-env';
+
 // A local child's environment (run-code design §3.3, local sites design §5.1): the core's own, without the app's
 // variables, and for a site with its PHP's and Node's folders first on PATH.
 
-/** The core's environment without the app's own variables. */
+/**
+ * The core's environment without the app's own variables, and without the database secrets a child must never
+ * inherit (INHERITED_SECRETS, whatever their case: Windows names ignore it).
+ */
 export function childEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const secrets = new Set(INHERITED_SECRETS);
   return Object.fromEntries(
-    Object.entries(env).filter(([key]) => !key.startsWith('ELECTRON_') && !key.startsWith('SUITE_')),
+    Object.entries(env).filter(
+      ([key]) => !key.startsWith('ELECTRON_') && !key.startsWith('SUITE_') && !secrets.has(key.toUpperCase()),
+    ),
   );
 }
 

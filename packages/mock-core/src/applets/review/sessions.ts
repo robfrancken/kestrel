@@ -1,0 +1,222 @@
+import {
+  BUILT_IN_CHECKLIST,
+  stepCounts,
+  suiteError,
+  uniqueStepId,
+  type ChecklistChoice,
+  type PullSummary,
+  type RepoRef,
+  type ReviewChecklist,
+  type ReviewSession,
+  type ReviewSessionSummary,
+  type ReviewStep,
+  type Verdict,
+} from '@suite/contracts';
+
+import type { MockState } from '#mock-core/runtime/state';
+import type { MockPull } from '#mock-core/fixtures/review';
+import { baseChecklists, pull } from './github';
+
+// Review sessions in the mock (review design §3.3): in memory, like the GitHub they test against. A session's head is
+// refreshed from the pull request whenever it is read, so a push shows as headMoved.
+
+export const MOCK_OS = 'macOS 26';
+
+export interface MockReview {
+  sessions: Map<string, ReviewSession>;
+  /** The last preview of each session: what review.submit.post compares its hash with. */
+  previews: Map<string, { hash: string; verdict: Verdict; summary: string; at: number }>;
+}
+
+const stores = new WeakMap<MockState, MockReview>();
+
+export function mockReview(mock: MockState): MockReview {
+  let review = stores.get(mock);
+  if (!review) {
+    review = { sessions: new Map(), previews: new Map() };
+    stores.set(mock, review);
+  }
+  return review;
+}
+
+export const sameRepo = (a: RepoRef, b: RepoRef): boolean =>
+  a.host === b.host && a.owner === b.owner && a.name === b.name;
+
+/** The session, with its head as the pull request has it now. NOT_FOUND for an unknown id. */
+export function session(mock: MockState, sessionId: string): ReviewSession {
+  const found = mockReview(mock).sessions.get(sessionId);
+  if (!found) throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
+  if (found.state !== 'superseded') found.headSha = pull(mock, found.repository, found.number).headSha;
+  return found;
+}
+
+/** A session that may still change: not superseded. */
+export function liveSession(mock: MockState, sessionId: string): ReviewSession {
+  const found = session(mock, sessionId);
+  if (found.state === 'superseded')
+    throw suiteError('INVALID_INPUT', 'This session was started over', { data: { reason: 'superseded' } });
+  return found;
+}
+
+/** The pull request's current session (open or submitted), if any. */
+export function currentSession(
+  mock: MockState,
+  repository: RepoRef,
+  number: number,
+): ReviewSession | undefined {
+  return [...mockReview(mock).sessions.values()]
+    .filter((s) => s.state !== 'superseded' && s.number === number && sameRepo(s.repository, repository))
+    .at(-1);
+}
+
+export function summary(s: ReviewSession): ReviewSessionSummary {
+  return {
+    id: s.id,
+    repository: s.repository,
+    number: s.number,
+    title: s.title,
+    testedSha: s.testedSha,
+    headSha: s.headSha,
+    state: s.state,
+    verdict: s.submissions.at(-1)?.verdict ?? null,
+    counts: stepCounts(s.steps),
+    createdAt: s.createdAt,
+    updatedAt: s.updatedAt,
+  };
+}
+
+/** PullSummary.lastSession for a pull request. */
+export function lastSession(
+  mock: MockState,
+  repository: RepoRef,
+  number: number,
+): PullSummary['lastSession'] {
+  const current = currentSession(mock, repository, number);
+  if (!current || current.state === 'superseded') return null;
+  return {
+    id: current.id,
+    testedSha: current.testedSha,
+    verdict: current.submissions.at(-1)?.verdict ?? null,
+    state: current.state,
+  };
+}
+
+const toSteps = (checklist: ReviewChecklist): ReviewStep[] =>
+  checklist.steps.map((step) => ({ ...step, addedByTester: false, result: null, note: '' }));
+
+/** The checklist a new session snapshots, and where it came from. */
+function chosenChecklist(
+  mock: MockState,
+  repository: RepoRef,
+  baseRef: string,
+  choice: ChecklistChoice,
+): { checklist: ReviewSession['checklist']; steps: ReviewStep[] } {
+  const base = baseChecklists(mock, repository, baseRef);
+  if (choice.kind === 'file') {
+    const found = base.checklists.find((c) => c.id === choice.id);
+    if (!found) throw suiteError('NOT_FOUND', `Checklist ${choice.id} not found on ${baseRef}`);
+    return {
+      checklist: { kind: 'file', id: found.id, name: found.name, check: found.check, source: base.source },
+      steps: toSteps(found),
+    };
+  }
+  if (choice.kind === 'builtIn')
+    return {
+      checklist: {
+        kind: 'builtIn',
+        id: null,
+        name: BUILT_IN_CHECKLIST.name,
+        check: base.check,
+        source: null,
+      },
+      steps: toSteps(BUILT_IN_CHECKLIST),
+    };
+  const taken = new Set<string>();
+  return {
+    checklist: { kind: 'adhoc', id: null, name: choice.name, check: base.check, source: null },
+    steps: choice.steps.map((title) => ({
+      id: uniqueStepId(title, taken),
+      title,
+      detail: null,
+      paths: [],
+      addedByTester: true,
+      result: null,
+      note: '',
+    })),
+  };
+}
+
+/** How many of a session's steps are its checklist's (they come first); the tester's extra steps follow. */
+const checklistSizes = new WeakMap<ReviewSession, number>();
+
+export interface StartOptions {
+  repository: RepoRef;
+  number: number;
+  checklist: ChecklistChoice;
+  login: string;
+  projectId: string | null;
+  environmentKey: string | null;
+}
+
+export function newSession(
+  mock: MockState,
+  options: StartOptions,
+  at: MockPull = pull(mock, options.repository, options.number),
+): ReviewSession {
+  const { checklist, steps } = chosenChecklist(mock, options.repository, at.baseRef, options.checklist);
+  const now = mock.iso();
+  const session: ReviewSession = {
+    id: mock.id(),
+    repository: options.repository,
+    number: at.number,
+    title: at.title,
+    author: at.author.login,
+    mine: at.author.login === options.login,
+    baseRef: at.baseRef,
+    testedSha: at.headSha,
+    headSha: at.headSha,
+    checklist,
+    steps,
+    target: { kind: 'none' },
+    environment: { os: MOCK_OS, browser: null },
+    projectId: options.projectId,
+    environmentKey: options.environmentKey,
+    state: 'open',
+    submissions: [],
+    createdAt: now,
+    updatedAt: now,
+  };
+  checklistSizes.set(session, steps.length);
+  return session;
+}
+
+/** The tester's extra steps, after the checklist's: ids `added-<slug>`, results kept for titles that stay. */
+export function withExtraSteps(s: ReviewSession, titles: readonly string[]): ReviewStep[] {
+  const size = checklistSizes.get(s) ?? s.steps.length;
+  const own = s.steps.slice(0, size);
+  const previous = new Map(s.steps.slice(size).map((step) => [step.id, step]));
+  const taken = new Set(own.map((step) => step.id));
+  const added = titles.map((title): ReviewStep => {
+    const id = uniqueStepId(`added ${title}`, taken);
+    const kept = previous.get(id);
+    return {
+      id,
+      title,
+      detail: null,
+      paths: [],
+      addedByTester: true,
+      result: kept?.result ?? null,
+      note: kept?.note ?? '',
+    };
+  });
+  return [...own, ...added];
+}
+
+export function touch(
+  mock: MockState,
+  s: ReviewSession,
+  reason: 'created' | 'updated' | 'submitted' | 'superseded',
+): void {
+  s.updatedAt = mock.iso();
+  mock.events.broadcast('review.sessions.changed', { sessionId: s.id, reason });
+}

@@ -72,7 +72,7 @@ const codeTab = (id: string, target: unknown) => ({
 describe.each(STORES)('%s store: savedPaths', (_name, make) => {
   const f = useStore(make);
 
-  it('lists the paths connections, servers, Projects and code folder tabs hold, by kind', () => {
+  it('lists the paths connections, servers, Projects, sites and code folder tabs hold, by kind', () => {
     f.store.connections.save(connection('c1', { engine: 'sqlite', file: '~/db.sqlite' }));
     f.store.connections.save(
       connection('c2', {
@@ -87,6 +87,16 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
     );
     f.store.servers.insert(server({ keyPath: '~/.ssh/id_deploy', jumpHosts: [hop('/keys/jump')] }));
     f.store.projects.insert({ rootPath: '/code/shop', data: project });
+    f.store.sites.insert({
+      name: 'blog',
+      slug: 'blog',
+      rootPath: '/code/blog',
+      projectId: null,
+      environmentKey: null,
+      phpSetting: '',
+      processes: {},
+      branch: null,
+    });
     f.store.workspace.save(
       windowWithCode('w1', {
         tabs: [codeTab('t1', { kind: 'folder', path: '/code/scratch' }), codeTab('t2', { kind: 'none' })],
@@ -104,10 +114,11 @@ describe.each(STORES)('%s store: savedPaths', (_name, make) => {
         { kind: 'key', path: '~/.ssh/id_deploy' },
         { kind: 'key', path: '/keys/jump' },
         { kind: 'project', path: '/code/shop' },
+        { kind: 'project', path: '/code/blog' },
         { kind: 'project', path: '/code/scratch' },
       ]),
     );
-    expect(savedPaths(f.store)).toHaveLength(10);
+    expect(savedPaths(f.store)).toHaveLength(11);
   });
 
   it('skips empty paths and code tab data that is not a folder target', () => {

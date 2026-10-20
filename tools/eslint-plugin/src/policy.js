@@ -57,7 +57,7 @@ export const BROWSER_SAFE = new Set([
 export const IMPORTABLE_ANYWHERE = new Set(['brand']);
 
 /** Workspace tooling that only test files may import. */
-export const TEST_ONLY = new Set(['test-env', 'mock-core']);
+export const TEST_ONLY = new Set(['test-env', 'mock-core', 'fake-github']);
 
 /** Third-party packages @suite/contracts may import (spec 01 §3.1). */
 export const CONTRACTS_EXTERNALS = new Set(['zod']);

@@ -1,0 +1,85 @@
+import type { EgressPurpose } from '@suite/contracts';
+import { listenLoopback, type EgressGate } from '@suite/egress';
+
+// Local sites design §5.1 and §5.5: each port-taking process has a preferred port, handed out once from
+// sites.basePort upward and unique across sites. At start the core probes it: a TCP connect through the egress gate
+// (anything answering means busy), then a bind on 127.0.0.1 that closes at once. A busy port moves to the next free
+// one up to basePort + 799; the preferred port doesn't change.
+
+/** How many ports a busy one may move through: basePort … basePort + 799. */
+export const PORT_RANGE = 800;
+/** Loopback only (§4.8): IPv4 and IPv6, since a dev server bound to `localhost` may listen on either. */
+export const LOOPBACK_HOSTS = ['127.0.0.1', '::1'] as const;
+const CONNECT_TIMEOUT_MS = 500;
+
+/** True when the port is free. */
+export type PortProbe = (port: number) => Promise<boolean>;
+
+/** `count` preferred ports: the lowest from basePort up that `held` (every site's preferred ports) hasn't. */
+export function preferredPorts(count: number, basePort: number, held: ReadonlySet<number>): number[] {
+  const ports: number[] = [];
+  for (let port = basePort; ports.length < count && port <= 65_535; port += 1)
+    if (!held.has(port)) ports.push(port);
+  return ports;
+}
+
+/** The ports a start tries, in order: the preferred one, then up to basePort + 799, then from basePort. */
+export function portCandidates(preferred: number, basePort: number): number[] {
+  const last = Math.min(basePort + PORT_RANGE - 1, 65_535);
+  const range = Array.from({ length: last - basePort + 1 }, (_, i) => basePort + i);
+  if (preferred < basePort || preferred > last) return [preferred, ...range];
+  const at = preferred - basePort;
+  return [...range.slice(at), ...range.slice(0, at)];
+}
+
+/** The first candidate that isn't `taken` (ports this core already gave a process) and probes free; null for none. */
+export async function freePort(
+  preferred: number,
+  basePort: number,
+  taken: ReadonlySet<number>,
+  probe: PortProbe,
+): Promise<number | null> {
+  for (const port of portCandidates(preferred, basePort))
+    if (!taken.has(port) && (await probe(port))) return port;
+  return null;
+}
+
+/** Whether something accepts a TCP connection on `host:port`, through the gate. */
+export async function answers(
+  gate: EgressGate,
+  purpose: EgressPurpose,
+  host: string,
+  port: number,
+): Promise<boolean> {
+  try {
+    const socket = await gate.connectTcp({ host, port }, purpose, AbortSignal.timeout(CONNECT_TIMEOUT_MS));
+    socket.destroy();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Whether something accepts connections on the loopback port, over IPv4 or IPv6. */
+export async function answersOnLoopback(
+  gate: EgressGate,
+  purpose: EgressPurpose,
+  port: number,
+): Promise<boolean> {
+  for (const host of LOOPBACK_HOSTS) if (await answers(gate, purpose, host, port)) return true;
+  return false;
+}
+
+/** The probe of §5.1: nothing answers on loopback, and 127.0.0.1 can be bound. */
+export function loopbackProbe(gate: EgressGate, purpose: EgressPurpose): PortProbe {
+  return async (port) => {
+    if (await answersOnLoopback(gate, purpose, port)) return false;
+    try {
+      const listener = await listenLoopback((socket) => socket.destroy(), port);
+      await listener.close();
+      return true;
+    } catch {
+      return false;
+    }
+  };
+}

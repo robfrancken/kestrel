@@ -33,6 +33,8 @@
       "ssh": "SSH hop",
       "server": "Server",
       "tool": "Backup or restore",
+      "api": "Code host API",
+      "signIn": "Signing in",
       "update": "Update check"
     },
     "owner": {

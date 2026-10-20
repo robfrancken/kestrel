@@ -80,6 +80,10 @@ const KNOWN_TARGETS: Record<string, TargetLookup> = {
     const pad = store.codeScratchpads.get(id);
     return pad && { name: pad.name, environment: null };
   },
+  'sites/site': (store, id) => {
+    const site = store.sites.get(id);
+    return site && { name: site.name, environment: null };
+  },
 };
 
 const lookupOf = (ref: Pick<ProjectLinkRef, 'applet' | 'kind'>): TargetLookup | undefined =>

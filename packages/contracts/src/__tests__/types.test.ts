@@ -331,6 +331,92 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.BranchRunOutcomeSchema>>().toEqualTypeOf<c.BranchRunOutcome>();
   });
 
+  it('accounts and the review applet (review design §3.3–§3.6)', () => {
+    expectTypeOf<Out<typeof c.AccountKindSchema>>().toEqualTypeOf<c.AccountKind>();
+    expectTypeOf<Out<typeof c.AccountAuthSchema>>().toEqualTypeOf<c.AccountAuth>();
+    expectTypeOf<Out<typeof c.AccountSchema>>().toEqualTypeOf<c.Account>();
+    expectTypeOf<Out<typeof c.DeviceFlowSchema>>().toEqualTypeOf<c.DeviceFlow>();
+    expectTypeOf<Out<typeof c.SignInStateSchema>>().toEqualTypeOf<c.SignInState>();
+    expectTypeOf<Out<typeof c.AccountChangeReasonSchema>>().toEqualTypeOf<c.AccountChangeReason>();
+    expectTypeOf<Out<typeof c.AccountAuthFailedDataSchema>>().toEqualTypeOf<c.AccountAuthFailedData>();
+    expectTypeOf<Out<typeof c.AccountRequiredDataSchema>>().toEqualTypeOf<c.AccountRequiredData>();
+    expectTypeOf<Out<typeof c.RemoteForbiddenDataSchema>>().toEqualTypeOf<c.RemoteForbiddenData>();
+    expectTypeOf<Out<typeof c.RateLimitedDataSchema>>().toEqualTypeOf<c.RateLimitedData>();
+    expectTypeOf<Out<typeof c.RepoRefSchema>>().toEqualTypeOf<c.RepoRef>();
+    expectTypeOf<Out<typeof c.GateModeSchema>>().toEqualTypeOf<c.GateMode>();
+    expectTypeOf<Out<typeof c.ReviewSectionSchema>>().toEqualTypeOf<c.ReviewSection>();
+    expectTypeOf<Out<typeof c.ReviewChecklistStepSchema>>().toEqualTypeOf<c.ReviewChecklistStep>();
+    expectTypeOf<Out<typeof c.ReviewChecklistSchema>>().toEqualTypeOf<c.ReviewChecklist>();
+    expectTypeOf<Out<typeof c.StepResultSchema>>().toEqualTypeOf<c.StepResult>();
+    expectTypeOf<Out<typeof c.VerdictSchema>>().toEqualTypeOf<c.Verdict>();
+    expectTypeOf<Out<typeof c.ReviewSessionStateSchema>>().toEqualTypeOf<c.ReviewSessionState>();
+    expectTypeOf<Out<typeof c.ReviewTargetSchema>>().toEqualTypeOf<c.ReviewTarget>();
+    expectTypeOf<Out<typeof c.ChecklistChoiceSchema>>().toEqualTypeOf<c.ChecklistChoice>();
+    expectTypeOf<Out<typeof c.ReviewEnvironmentSchema>>().toEqualTypeOf<c.ReviewEnvironment>();
+    expectTypeOf<Out<typeof c.SessionChecklistSchema>>().toEqualTypeOf<c.SessionChecklist>();
+    expectTypeOf<Out<typeof c.ReviewStepSchema>>().toEqualTypeOf<c.ReviewStep>();
+    expectTypeOf<Out<typeof c.StepCountsSchema>>().toEqualTypeOf<c.StepCounts>();
+    expectTypeOf<Out<typeof c.ReviewSubmissionSchema>>().toEqualTypeOf<c.ReviewSubmission>();
+    expectTypeOf<Out<typeof c.ReviewSessionSchema>>().toEqualTypeOf<c.ReviewSession>();
+    expectTypeOf<Out<typeof c.ReviewSessionSummarySchema>>().toEqualTypeOf<c.ReviewSessionSummary>();
+    expectTypeOf<Out<typeof c.PullFilterSchema>>().toEqualTypeOf<c.PullFilter>();
+    expectTypeOf<Out<typeof c.PullSummarySchema>>().toEqualTypeOf<c.PullSummary>();
+    expectTypeOf<Out<typeof c.PullDetailSchema>>().toEqualTypeOf<c.PullDetail>();
+    expectTypeOf<Out<typeof c.BaseChecklistsSchema>>().toEqualTypeOf<c.BaseChecklists>();
+    expectTypeOf<Out<typeof c.SubmitWarningSchema>>().toEqualTypeOf<c.SubmitWarning>();
+    expectTypeOf<Out<typeof c.SubmitRecordSchema>>().toEqualTypeOf<c.SubmitRecord>();
+    expectTypeOf<Out<typeof c.SubmitPreviewSchema>>().toEqualTypeOf<c.SubmitPreview>();
+    expectTypeOf<
+      Out<typeof c.SignOffPreviewRequiredDataSchema>
+    >().toEqualTypeOf<c.SignOffPreviewRequiredData>();
+    expectTypeOf<Out<typeof c.ReviewStaleDataSchema>>().toEqualTypeOf<c.ReviewStaleData>();
+    expectTypeOf<Out<typeof c.ReviewSignOffDataSchema>>().toEqualTypeOf<c.ReviewSignOffData>();
+  });
+
+  it('the deploy applet (deploy applet design §3.2–§3.9)', () => {
+    expectTypeOf<Out<typeof c.DeployStrategySchema>>().toEqualTypeOf<c.DeployStrategy>();
+    expectTypeOf<Out<typeof c.DeployMigratePreviewSchema>>().toEqualTypeOf<c.DeployMigratePreview>();
+    expectTypeOf<Out<typeof c.DeployMigrateSchema>>().toEqualTypeOf<c.DeployMigrate>();
+    expectTypeOf<Out<typeof c.DeployHealthCheckSchema>>().toEqualTypeOf<c.DeployHealthCheck>();
+    expectTypeOf<Out<typeof c.DeployOverridesSchema>>().toEqualTypeOf<c.DeployOverrides>();
+    expectTypeOf<Out<typeof c.DeployRecipeSchema>>().toEqualTypeOf<c.DeployRecipe>();
+    expectTypeOf<
+      Out<typeof c.DeployEnvironmentSettingsSchema>
+    >().toEqualTypeOf<c.DeployEnvironmentSettings>();
+    expectTypeOf<Out<typeof c.DeployProjectSectionSchema>>().toEqualTypeOf<c.DeployProjectSection>();
+    expectTypeOf<Out<typeof c.DeployRunKindSchema>>().toEqualTypeOf<c.DeployRunKind>();
+    expectTypeOf<Out<typeof c.DeployRunStateSchema>>().toEqualTypeOf<c.DeployRunState>();
+    expectTypeOf<Out<typeof c.DeployStageSchema>>().toEqualTypeOf<c.DeployStage>();
+    expectTypeOf<Out<typeof c.DeployStepStateSchema>>().toEqualTypeOf<c.DeployStepState>();
+    expectTypeOf<Out<typeof c.DeployStepSchema>>().toEqualTypeOf<c.DeployStep>();
+    expectTypeOf<Out<typeof c.DeployCommitSchema>>().toEqualTypeOf<c.DeployCommit>();
+    expectTypeOf<Out<typeof c.DeployMigrationsStatusSchema>>().toEqualTypeOf<c.DeployMigrationsStatus>();
+    expectTypeOf<Out<typeof c.DeployBindingSchema>>().toEqualTypeOf<c.DeployBinding>();
+    expectTypeOf<Out<typeof c.DeployStatementSchema>>().toEqualTypeOf<c.DeployStatement>();
+    expectTypeOf<Out<typeof c.DeployMigrationsSchema>>().toEqualTypeOf<c.DeployMigrations>();
+    expectTypeOf<Out<typeof c.DeployWarningSchema>>().toEqualTypeOf<c.DeployWarning>();
+    expectTypeOf<Out<typeof c.DeployRungInfoSchema>>().toEqualTypeOf<c.DeployRungInfo>();
+    expectTypeOf<Out<typeof c.DeployPlanStepSchema>>().toEqualTypeOf<c.DeployPlanStep>();
+    expectTypeOf<Out<typeof c.DeployPlanSchema>>().toEqualTypeOf<c.DeployPlan>();
+    expectTypeOf<Out<typeof c.DeployRunSummarySchema>>().toEqualTypeOf<c.DeployRunSummary>();
+    expectTypeOf<Out<typeof c.DeployRunSchema>>().toEqualTypeOf<c.DeployRun>();
+    expectTypeOf<Out<typeof c.DeployTimelineDataSchema>>().toEqualTypeOf<c.DeployTimelineData>();
+    expectTypeOf<Out<typeof c.DeployTargetProblemSchema>>().toEqualTypeOf<c.DeployTargetProblem>();
+    expectTypeOf<Out<typeof c.DeployTargetSchema>>().toEqualTypeOf<c.DeployTarget>();
+    expectTypeOf<Out<typeof c.DeployCheckIdSchema>>().toEqualTypeOf<c.DeployCheckId>();
+    expectTypeOf<Out<typeof c.DeployCheckStatusSchema>>().toEqualTypeOf<c.DeployCheckStatus>();
+    expectTypeOf<Out<typeof c.DeployLockStateSchema>>().toEqualTypeOf<c.DeployLockState>();
+    expectTypeOf<Out<typeof c.DeployLockSchema>>().toEqualTypeOf<c.DeployLock>();
+    expectTypeOf<Out<typeof c.DeployCheckSchema>>().toEqualTypeOf<c.DeployCheck>();
+    expectTypeOf<Out<typeof c.DeployReleaseSchema>>().toEqualTypeOf<c.DeployRelease>();
+    expectTypeOf<Out<typeof c.DeployHistoryOutcomeSchema>>().toEqualTypeOf<c.DeployHistoryOutcome>();
+    expectTypeOf<Out<typeof c.DeployHistoryEntrySchema>>().toEqualTypeOf<c.DeployHistoryEntry>();
+    expectTypeOf<Out<typeof c.DeployLockedDataSchema>>().toEqualTypeOf<c.DeployLockedData>();
+    expectTypeOf<Out<typeof c.DeployTargetInvalidDataSchema>>().toEqualTypeOf<c.DeployTargetInvalidData>();
+    expectTypeOf<Out<typeof c.DeployReasonSchema>>().toEqualTypeOf<c.DeployReason>();
+    expectTypeOf<Out<typeof c.DeployRefusalDataSchema>>().toEqualTypeOf<c.DeployRefusalData>();
+  });
+
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
     expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
     expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();

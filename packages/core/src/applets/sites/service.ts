@@ -1,0 +1,475 @@
+import path from 'node:path';
+
+import {
+  isSuiteError,
+  suiteError,
+  type CORE_METHODS,
+  type EgressPurpose,
+  type ParsedParamsOf,
+  type PhpRuntime,
+  type Site,
+  type SiteCheck,
+  type SiteDetection,
+  type SiteLogPage,
+  type SiteProcessRuntime,
+  type SiteRuntime,
+} from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
+
+import { savedGrantsOf } from '#core/files';
+import { killPidTree } from '#core/jobs/process-tree';
+import { isFolder } from '#core/projects/service';
+import { programApprover, programHash } from '#core/programs/approve';
+import { runtimeInternals } from '#core/runtime/internals';
+import { onLifecycle } from '#core/runtime/lifecycle';
+import { discoverRuntimes, findPhp, phpVersion, registerSiteTargets } from '#core/runtimes';
+import type { CoreServices } from '#core/services';
+import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
+import { siteChecks } from './checks';
+import { processIdentity } from './identity';
+import { createSiteLogs } from './logs';
+import { stoppedRuntime } from './machine';
+import { answers, answersOnLoopback, loopbackProbe } from './ports';
+import {
+  approvalContext,
+  assignPorts,
+  draftRecord,
+  environmentFor,
+  heldPorts,
+  linkOf,
+  uniqueSlug,
+  withPatches,
+} from './records';
+import { isAlive, spawnSiteProcess } from './spawn';
+import { createSupervisor } from './supervisor';
+import { siteTargetResolver } from './targets';
+import {
+  launchPlan,
+  processesOf,
+  siteContext,
+  siteRuntime,
+  sitesError,
+  siteView,
+  type ContextDeps,
+  type SiteContext,
+} from './view';
+
+// The sites applet's core service (local sites design §4, §5), created on first use per core, like the code applet's.
+// It keeps the records, builds each site's view from its folder, and runs processes through the one supervisor. On
+// creation it re-adopts what the last core left running (§5.3) and registers the site-target resolver (§6.3); when a
+// window goes away its log follows end, and when the core closes the supervisor stops every site (sites.stopOnQuit).
+
+type Methods = typeof CORE_METHODS;
+type CreateParams = ParsedParamsOf<Methods, 'sites.create'>;
+type SitePatch = ParsedParamsOf<Methods, 'sites.update'>['patch'];
+
+export interface SitesService {
+  list(projectId: string | undefined): Promise<Site[]>;
+  get(siteId: string): Promise<Site>;
+  detect(rootPath: string): Promise<SiteDetection>;
+  create(params: CreateParams, origin: OriginPort, signal: AbortSignal): Promise<Site>;
+  update(siteId: string, patch: SitePatch, origin: OriginPort, signal: AbortSignal): Promise<Site>;
+  remove(siteId: string): Promise<void>;
+  start(
+    siteId: string,
+    process: string | undefined,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<SiteRuntime>;
+  restart(
+    siteId: string,
+    process: string | undefined,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<SiteRuntime>;
+  stop(siteId: string, process: string | undefined): Promise<void>;
+  checks(siteId: string): Promise<SiteCheck[]>;
+  readLog(siteId: string, process: string, before: number | undefined, limit: number): Promise<SiteLogPage>;
+  followLog(siteId: string, process: string, origin: OriginPort): Promise<{ end: number }>;
+  unfollowLog(siteId: string, process: string, origin: OriginPort): Promise<void>;
+  clearLog(siteId: string, process: string): Promise<void>;
+}
+
+// Phase 1 has no `site` egress source (13.6 adds it); loopback is always allowed and never listed, so this only names
+// the applet's own probes in a test build's listed ledger.
+const LOOPBACK: EgressPurpose = {
+  applet: 'sites',
+  reason: 'loopback',
+  source: { kind: 'provider', id: 'sites' },
+};
+
+const errorCode = (error: unknown) => (isSuiteError(error) ? error.code : undefined);
+
+/** The SiteDetection part of what detection found. */
+const detectionOf = ({ facts }: SiteContext): Omit<SiteDetection, 'processes' | 'managers'> => ({
+  kind: facts.kind,
+  docroot: facts.docroot,
+  laravel: facts.laravel,
+  phpConstraint: facts.phpConstraint,
+  nodeConstraint: facts.nodeConstraint,
+  packageManager: facts.packageManager,
+  devScript: facts.devScript,
+  vite: facts.vite,
+  vendor: facts.vendor,
+  nodeModules: facts.nodeModules,
+  env: facts.env,
+  database: facts.database,
+});
+
+const services = new WeakMap<CoreServices, SitesService>();
+
+export function sitesService(core: CoreServices): SitesService {
+  const existing = services.get(core);
+  if (existing) return existing;
+  const internals = runtimeInternals(core);
+  const { store, events, logger } = core;
+  const platform = process.platform;
+  const gate = internals.egress;
+  const logs = createSiteLogs({ dataDir: core.paths.dataDir, events });
+  /** Per detected process its switch, and a preferred port when it takes one and has none yet (§5.1). */
+  const withPorts = (saved: SiteRecord['processes'], templates: SiteContext['templates']) =>
+    assignPorts(saved, templates, store.settings.get()['sites.basePort'], heldPorts(store.sites.list()));
+  const environmentOf = async (projectId: string, key: string | undefined) =>
+    environmentFor((await internals.projects.get(projectId)).environments, key);
+
+  // §6.2: a picked binary runs only once approved (in sites.create or sites.update); its version is asked once.
+  const pickedVersions = new Map<string, Promise<PhpRuntime | null>>();
+  const picked = (binary: string): Promise<PhpRuntime | null> => {
+    if (!store.programApprovals.has(programHash({ use: 'php', name: '', program: binary, args: [] })))
+      return Promise.resolve(null);
+    let found = pickedVersions.get(binary);
+    if (!found) {
+      found = phpVersion(binary).then((version) =>
+        version === null ? null : { binary, version, source: 'picked', wrapper: null, usable: true },
+      );
+      pickedVersions.set(binary, found);
+    }
+    return found;
+  };
+  const contextDeps: ContextDeps = { runtimes: () => discoverRuntimes(), picked, platform };
+  const contextOf = (record: SiteRecord) => siteContext(record, contextDeps);
+
+  const recordOf = (siteId: string): SiteRecord => {
+    const record = store.sites.get(siteId);
+    if (!record) throw suiteError('NOT_FOUND', `Site ${siteId} not found`);
+    return record;
+  };
+
+  const runtimeOf =
+    (siteId: string) =>
+    (key: string): SiteProcessRuntime =>
+      supervisor.runtime(siteId, key) ?? stoppedRuntime(logs.pathOf(siteId, key));
+
+  // sites.state goes out in order per site, each with the runtime as it is when it is built.
+  const stateQueues = new Map<string, Promise<void>>();
+  function broadcastState(siteId: string): void {
+    const next = (stateQueues.get(siteId) ?? Promise.resolve())
+      .then(async () => {
+        const record = store.sites.get(siteId);
+        if (!record) return;
+        const runtime = siteRuntime(processesOf(await contextOf(record)), runtimeOf(siteId));
+        events.broadcast('sites.state', { siteId, runtime });
+      })
+      .catch((error: unknown) => logger.warn('Telling a site’s state failed', { code: errorCode(error) }));
+    stateQueues.set(siteId, next);
+  }
+
+  function crashLoop(siteId: string, key: string): void {
+    const record = store.sites.get(siteId);
+    if (!record) return;
+    try {
+      internals.notifications.post({
+        applet: 'sites',
+        level: 'error',
+        title: `${record.name}’s ${key} process keeps crashing`.slice(0, 200),
+        body: 'It exited five times in two minutes, so it is no longer restarted. Its last lines are in its log.',
+        link: null,
+        projectId: record.projectId,
+        environmentKey: record.environmentKey,
+      });
+    } catch (error) {
+      logger.warn('Posting a crash-loop notification failed', { code: errorCode(error) });
+    }
+  }
+
+  const probe = loopbackProbe(gate, LOOPBACK);
+  const supervisor = createSupervisor({
+    store,
+    logs,
+    plan: async (siteId, key) => launchPlan(await contextOf(recordOf(siteId)), key, platform),
+    spawn: spawnSiteProcess,
+    stopTree: killPidTree,
+    isAlive,
+    probe,
+    answers: (port) => answersOnLoopback(gate, LOOPBACK, port),
+    identity: (pid) => processIdentity(pid, platform),
+    changed: broadcastState,
+    crashLoop,
+    platform,
+  });
+  // What runs from the last session is adopted before anything here starts, stops or reads a process.
+  const ready = supervisor
+    .adopt()
+    .catch((error: unknown) => logger.warn('Re-adopting site processes failed', { code: errorCode(error) }));
+  const unregister = registerSiteTargets(siteTargetResolver({ store, context: contextOf, platform }));
+  onLifecycle(core, {
+    releaseOrigin: (origin) => logs.releaseOrigin(origin),
+    close: () => {
+      supervisor.close();
+      logs.close();
+      unregister();
+    },
+  });
+
+  const viewOf = async (record: SiteRecord): Promise<Site> =>
+    siteView(await contextOf(record), runtimeOf(record.id));
+
+  /**
+   * ROB-121: a folder the caller names is used only when it is a Project's root (trusted as stored) or the user chose
+   * it, and then as the real path the grant check resolved, so a link changed later can't move the site.
+   */
+  async function chosenRoot(rootPath: string): Promise<string> {
+    if (!path.isAbsolute(rootPath))
+      throw suiteError('INVALID_INPUT', 'A site folder must be an absolute path');
+    const root = path.resolve(rootPath);
+    if (store.projects.byRoot(root) !== null) return root;
+    return savedGrantsOf(core).require(
+      'project',
+      root,
+      'Choose the folder again with Add site’s Choose folder…',
+    );
+  }
+
+  /** '' and detected runtimes need no approval; a binary the user picked is approved once and must run (§6.2). */
+  async function checkedPhp(setting: string, origin: OriginPort, signal: AbortSignal): Promise<string> {
+    if (setting === '' || (await discoverRuntimes()).php.some((php) => php.binary === setting))
+      return setting;
+    try {
+      const found = await findPhp(setting, programApprover({ windowId: origin.windowId, signal }, core));
+      return found!.binary;
+    } catch (error) {
+      if (isSuiteError(error) && error.code === 'TOOL_NOT_FOUND')
+        throw sitesError('TOOL_NOT_FOUND', error.message, 'phpNotFound', error.hint);
+      throw error;
+    }
+  }
+
+  /**
+   * The processes a start acts on, refused with a reason before anything runs (§5.1 step 1); preferred ports a newer
+   * detection needs are handed out first.
+   */
+  async function startable(
+    siteId: string,
+    process: string | undefined,
+  ): Promise<{ record: SiteRecord; keys: string[] }> {
+    await ready;
+    let record = recordOf(siteId);
+    const context = await contextOf(record);
+    if (context.missing)
+      throw sitesError('IO_ERROR', `The folder of ${record.name} is gone`, 'folderMissing');
+    const processes = withPorts(record.processes, context.templates);
+    if (JSON.stringify(processes) !== JSON.stringify(record.processes))
+      record = store.sites.update(siteId, { processes });
+    const current = { ...context, record };
+    const keys =
+      process !== undefined
+        ? [process]
+        : processesOf(current)
+            .filter((candidate) => candidate.enabled)
+            .map((candidate) => candidate.key);
+    for (const key of keys) launchPlan(current, key, platform);
+    return { record, keys };
+  }
+
+  async function approveStart(record: SiteRecord, verb: string, origin: OriginPort, signal: AbortSignal) {
+    await internals.protection.requireApproval(
+      {
+        applet: 'sites',
+        riskClass: 'execute',
+        target: record.name,
+        context: approvalContext(record),
+        summary: `${verb} ${record.name}`,
+      },
+      origin,
+      signal,
+    );
+  }
+
+  async function runtimeNow(siteId: string): Promise<SiteRuntime> {
+    return siteRuntime(processesOf(await contextOf(recordOf(siteId))), runtimeOf(siteId));
+  }
+
+  /** NOT_FOUND unless the site has (or runs) that process. */
+  async function checkProcess(siteId: string, key: string): Promise<void> {
+    const record = recordOf(siteId);
+    if (supervisor.runtime(siteId, key) !== null) return;
+    if (!(await contextOf(record)).templates.some((template) => template.key === key))
+      throw suiteError('NOT_FOUND', `${record.name} has no process ${key}`);
+  }
+
+  const service: SitesService = {
+    async list(projectId) {
+      await ready;
+      if (projectId !== undefined && store.projects.get(projectId) === null)
+        throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
+      const records = store.sites.list();
+      const ordered = [
+        ...records.filter((record) => projectId !== undefined && record.projectId === projectId),
+        ...records.filter((record) => projectId === undefined || record.projectId !== projectId),
+      ];
+      return Promise.all(ordered.map(viewOf));
+    },
+
+    async get(siteId) {
+      await ready;
+      return viewOf(recordOf(siteId));
+    },
+
+    async detect(rootPath) {
+      const context = await contextOf(draftRecord(await chosenRoot(rootPath)));
+      const processes = processesOf({
+        ...context,
+        record: { ...context.record, processes: withPorts({}, context.templates) },
+      });
+      return { ...detectionOf(context), processes, managers: [] };
+    },
+
+    async create(params, origin, signal) {
+      const root = await chosenRoot(params.rootPath);
+      if (!(await isFolder(root)))
+        throw sitesError('IO_ERROR', `There is no folder at ${root}`, 'folderMissing');
+      const taken = () =>
+        store.sites.list().some((record) => record.branch === null && record.rootPath === root);
+      if (taken()) throw suiteError('INVALID_INPUT', `A site already serves ${root}`);
+      const projectId = params.projectId ?? null;
+      const environmentKey =
+        projectId === null ? null : await environmentOf(projectId, params.environmentKey);
+      const phpSetting = await checkedPhp(params.phpSetting ?? '', origin, signal);
+      const name = params.name ?? draftRecord(root).name;
+      const { templates } = await contextOf(draftRecord(root, phpSetting));
+      const assigned = withPorts({}, templates);
+      const processes = params.processes
+        ? withPatches(assigned, templates, params.processes, name)
+        : assigned;
+      if (taken()) throw suiteError('INVALID_INPUT', `A site already serves ${root}`);
+      const record = store.sites.insert({
+        name,
+        slug: uniqueSlug(name, store.sites.list()),
+        rootPath: root,
+        projectId,
+        environmentKey,
+        phpSetting,
+        processes,
+        branch: null,
+      });
+      if (environmentKey !== null) {
+        try {
+          await internals.projects.link(linkOf(projectId!, environmentKey, record.id));
+        } catch (error) {
+          store.sites.remove(record.id);
+          throw error;
+        }
+      }
+      events.broadcast('sites.changed', { siteId: record.id, reason: 'created' });
+      return viewOf(record);
+    },
+
+    async update(siteId, patch, origin, signal) {
+      const record = recordOf(siteId);
+      const next: SiteRecordPatch = {};
+      if (patch.name !== undefined) {
+        next.name = patch.name;
+        next.slug = uniqueSlug(patch.name, store.sites.list(), siteId);
+      }
+      if (patch.environmentKey !== undefined) {
+        if (record.projectId === null)
+          throw suiteError('INVALID_INPUT', 'Only a site of a Project has an environment');
+        next.environmentKey = await environmentOf(record.projectId, patch.environmentKey);
+      }
+      if (patch.phpSetting !== undefined)
+        next.phpSetting = await checkedPhp(patch.phpSetting, origin, signal);
+      if (patch.processes !== undefined)
+        next.processes = withPatches(
+          record.processes,
+          (await contextOf(record)).templates,
+          patch.processes,
+          record.name,
+        );
+      const updated = store.sites.update(siteId, next);
+      if (next.environmentKey !== undefined && next.environmentKey !== record.environmentKey) {
+        const projectId = record.projectId!;
+        if (record.environmentKey !== null)
+          internals.projects.unlink(linkOf(projectId, record.environmentKey, siteId));
+        await internals.projects.link(linkOf(projectId, next.environmentKey!, siteId));
+      }
+      events.broadcast('sites.changed', { siteId, reason: 'updated' });
+      return viewOf(updated);
+    },
+
+    async remove(siteId) {
+      await ready;
+      const record = recordOf(siteId);
+      if (record.branch !== null)
+        throw suiteError('INVALID_INPUT', `${record.name} is a branch site: remove it with its plan`);
+      await supervisor.forget(siteId);
+      store.sites.remove(siteId);
+      internals.projects.targetRemoved('sites', 'site', siteId);
+      await logs.removeSite(siteId);
+      stateQueues.delete(siteId);
+      events.broadcast('sites.changed', { siteId, reason: 'removed' });
+    },
+
+    async start(siteId, process, origin, signal) {
+      const { record, keys } = await startable(siteId, process);
+      await approveStart(record, 'Start', origin, signal);
+      await supervisor.start(siteId, keys);
+      return runtimeNow(siteId);
+    },
+
+    async restart(siteId, process, origin, signal) {
+      const { record, keys } = await startable(siteId, process);
+      await approveStart(record, 'Restart', origin, signal);
+      await supervisor.stop(siteId, process === undefined ? undefined : [process]);
+      await supervisor.start(siteId, keys);
+      return runtimeNow(siteId);
+    },
+
+    async stop(siteId, process) {
+      await ready;
+      if (process !== undefined) await checkProcess(siteId, process);
+      else recordOf(siteId);
+      await supervisor.stop(siteId, process === undefined ? undefined : [process]);
+    },
+
+    async checks(siteId) {
+      await ready;
+      const context = await contextOf(recordOf(siteId));
+      return siteChecks(siteView(context, runtimeOf(siteId)), context.facts, {
+        answers: (host, port) => answers(gate, LOOPBACK, host, port),
+        free: probe,
+      });
+    },
+
+    async readLog(siteId, process, before, limit) {
+      await checkProcess(siteId, process);
+      return logs.read(siteId, process, before, limit);
+    },
+
+    async followLog(siteId, process, origin) {
+      await checkProcess(siteId, process);
+      return logs.follow(siteId, process, origin);
+    },
+
+    async unfollowLog(siteId, process, origin) {
+      await checkProcess(siteId, process);
+      logs.unfollow(siteId, process, origin);
+    },
+
+    async clearLog(siteId, process) {
+      await checkProcess(siteId, process);
+      await logs.clear(siteId, process);
+    },
+  };
+  services.set(core, service);
+  return service;
+}

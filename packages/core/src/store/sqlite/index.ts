@@ -4,6 +4,8 @@ import { v7 as uuidv7 } from 'uuid';
 import type { MemoryStoreOptions } from '../memory';
 import type { AppStore } from '../types';
 import type { RepoContext } from './context';
+import { createAccountSecretsRepo } from './account-secrets';
+import { createAccountsRepo } from './accounts';
 import { createCodeRunsRepo } from './code-runs';
 import { createCodeScratchpadsRepo } from './code-scratchpads';
 import { createConnectionsRepo } from './connections';
@@ -22,6 +24,7 @@ import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
 import { createSavedPathGrantsRepo } from './saved-path-grants';
+import { createSiteProcessesRepo, createSitesRepo } from './sites';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -60,8 +63,12 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     projectLinks: createProjectLinksRepo(ctx),
     servers: createServersRepo(ctx),
     serverSecrets: createServerSecretsRepo(ctx),
+    accounts: createAccountsRepo(ctx),
+    accountSecrets: createAccountSecretsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     codeRuns: createCodeRunsRepo(ctx),
+    sites: createSitesRepo(ctx),
+    siteProcesses: createSiteProcessesRepo(ctx),
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),

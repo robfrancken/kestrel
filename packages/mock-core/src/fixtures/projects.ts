@@ -60,6 +60,8 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
         version: 1,
         name: 'shop',
         environments: SHOP_ENVIRONMENTS,
+        // Review design §3.3: names the repository the mock's GitHub serves, ahead of the git remote.
+        review: { repository: 'github.com/acme/shop' },
         code: {
           environments: {
             local: { target: 'docker', service: 'laravel.test', path: '/var/www/html' },
@@ -67,6 +69,39 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
           },
         },
         sites: {},
+        // The deploy applet's recipe (deploy applet design §3.2): staging overrides the health check.
+        deploy: {
+          recipe: {
+            strategy: 'releases',
+            repository: 'git@github.com:example/shop.git',
+            php: '8.3',
+            keepReleases: 5,
+            shared: ['.env', 'storage'],
+            build: [
+              'composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader',
+              'npm ci && npm run build',
+            ],
+            migrate: { run: 'php artisan migrate --force', preview: 'laravel' },
+            beforeSwitch: ['php artisan optimize'],
+            afterSwitch: ['php artisan queue:restart'],
+            healthCheck: { url: 'https://shop.example.com/up', expectStatus: 200, timeoutSeconds: 30 },
+            timeoutMinutes: 30,
+          },
+          environments: {
+            staging: {
+              path: '/var/www/shop-staging',
+              branch: 'develop',
+              overrides: {
+                healthCheck: {
+                  url: 'https://staging.shop.example.com/up',
+                  expectStatus: 200,
+                  timeoutSeconds: 30,
+                },
+              },
+            },
+            production: { path: '/var/www/shop', branch: 'main' },
+          },
+        },
         // A team floor (suite principles §4.3) on classes no applet uses yet, so it shows in Settings without
         // changing what the database or code applets ask.
         safety: { production: { deploy: 'block' }, staging: { provision: 'typed' } },
@@ -108,6 +143,8 @@ export const PROJECT_IDS = {
 
 export const SAVED_SERVER_IDS = {
   shopProd: '0191f0a0-0000-7000-8000-00000000c001',
+  /** Only in the `deploy` scenario. */
+  shopStaging: '0191f0a0-0000-7000-8000-00000000c002',
 };
 
 const LOCAL_ONLY: ProjectEnvironment[] = [{ key: 'local', name: 'Local', tag: 'local' }];
@@ -126,7 +163,19 @@ const SHOP_PROD: Server = {
   secretPolicy: 'store',
 };
 
-/** The `projects` scenario: shop (valid file), broken (invalid file) and old-shop (folder gone), plus shop-prod. */
+const SHOP_STAGING: Server = {
+  ...SHOP_PROD,
+  id: SAVED_SERVER_IDS.shopStaging,
+  name: 'shop-staging',
+  host: 'staging.shop.example.com',
+  jumpHosts: [],
+  environment: 'staging',
+};
+
+/**
+ * The `projects` scenario: shop (valid file), broken (invalid file) and old-shop (folder gone), plus shop-prod. The
+ * `deploy` scenario adds shop-staging, linked to shop's staging.
+ */
 export function seedProjects(mock: MockState): void {
   const [shop, , broken] = FAKE_FOLDERS as [FakeFolder, FakeFolder, FakeFolder];
   const records: ProjectRecord[] = [
@@ -170,6 +219,10 @@ export function seedProjects(mock: MockState): void {
     link('production', 'database', 'connection', CONNECTION_IDS.prodEu),
     link('production', 'shared', 'server', SHOP_PROD.id),
   );
+  if (mock.scenario.deploy) {
+    mock.savedServers.set(SHOP_STAGING.id, structuredClone(SHOP_STAGING));
+    mock.projectLinks.push(link('staging', 'shared', 'server', SHOP_STAGING.id));
+  }
   seedTimeline(mock);
 }
 

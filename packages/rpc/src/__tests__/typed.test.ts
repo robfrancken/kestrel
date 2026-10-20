@@ -116,6 +116,8 @@ describe('typed helpers', () => {
         | 'themes.changed'
         | 'timeline.appended'
         | 'notification.posted'
+        | 'accounts.changed'
+        | 'review.sessions.changed'
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'
@@ -132,6 +134,10 @@ describe('typed helpers', () => {
         | 'sites.log'
         | 'sites.branches.progress'
         | 'sites.branches.finished'
+        | 'accounts.signIn.changed'
+        | 'deploy.run.changed'
+        | 'deploy.run.output'
+        | 'deploy.run.step'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

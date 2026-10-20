@@ -360,7 +360,7 @@ describe('links', () => {
     await expect(
       service.link({ ...ref(project.id, 'local', 'pad-1'), applet: 'code', kind: 'scratchpad' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await service.link({ ...ref(project.id, 'local', 'site-1'), applet: 'sites', kind: 'site' });
+    await service.link({ ...ref(project.id, 'local', 'thing-1'), applet: 'later', kind: 'thing' });
   });
 
   it('resolves links to summaries', async () => {
@@ -376,7 +376,7 @@ describe('links', () => {
     await service.link(ref(project.id, 'local', id));
     await service.link({ ...ref(project.id, 'local', 'c1'), applet: 'database', kind: 'connection' });
     await service.link({ ...ref(project.id, 'local', pad.id), applet: 'code', kind: 'scratchpad' });
-    await service.link({ ...ref(project.id, 'local', 'site-1'), applet: 'sites', kind: 'site' });
+    await service.link({ ...ref(project.id, 'local', 'thing-1'), applet: 'later', kind: 'thing' });
     const resolved = await service.resolve(project.id, 'local');
     expect(resolved.environment).toEqual(LOCAL);
     expect(resolved.project.id).toBe(project.id);
@@ -384,7 +384,7 @@ describe('links', () => {
       { applet: 'shared', kind: 'server', targetId: id, name: 'web-1', environment: 'production' },
       { applet: 'database', kind: 'connection', targetId: 'c1', name: 'shop-db', environment: 'staging' },
       { applet: 'code', kind: 'scratchpad', targetId: pad.id, name: 'users', environment: null },
-      { applet: 'sites', kind: 'site', targetId: 'site-1', name: 'site-1', environment: null },
+      { applet: 'later', kind: 'thing', targetId: 'thing-1', name: 'thing-1', environment: null },
     ]);
     await expect(service.resolve(project.id, 'nope')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
@@ -434,12 +434,12 @@ describe('links', () => {
     await service.link(ref(project.id, 'local', id));
     await service.link({ ...ref(project.id, 'local', 'c1'), applet: 'database', kind: 'connection' });
     await service.link({ ...ref(project.id, 'local', pad.id), applet: 'code', kind: 'scratchpad' });
-    await service.link({ ...ref(project.id, 'local', 'site-1'), applet: 'sites', kind: 'site' });
+    await service.link({ ...ref(project.id, 'local', 'thing-1'), applet: 'later', kind: 'thing' });
     store.servers.remove(id);
     store.connections.delete('c1');
     store.codeScratchpads.remove(pad.id);
     service.start();
-    expect(store.projectLinks.forProject(project.id).map((l) => l.kind)).toEqual(['site']);
+    expect(store.projectLinks.forProject(project.id).map((l) => l.kind)).toEqual(['thing']);
   });
 
   it('unlinks, telling windows only when something was removed', async () => {
