@@ -19,8 +19,14 @@ export function isAllowedExternalUrl(value: string): boolean {
   }
 }
 
+/**
+ * A dialog request's `grant` (shared/validate.ts): `true` grants its results as the dialog's kind (`GRANT_OF`), a purpose
+ * grants them for that purpose (ROB-121), and `false` or none grants nothing.
+ */
+export type DialogGrant = boolean | FileGrantAccess;
+
 /** Whether a dialog's result is granted to the core: `grant: true` (read, write, folder) or a purpose. */
-const isGranting = (request: { grant?: boolean | string }): boolean =>
+const isGranting = (request: { grant?: DialogGrant }): boolean =>
   request.grant === true || typeof request.grant === 'string';
 
 /**
@@ -29,7 +35,7 @@ const isGranting = (request: { grant?: boolean | string }): boolean =>
  * title stands for every other dialog.
  */
 export function purposeText(
-  request: { grant?: boolean | string; title?: string },
+  request: { grant?: DialogGrant; title?: string },
   kind: 'open' | 'save' | 'directory',
 ): { title?: string; message?: string } {
   let text: string | undefined;
@@ -84,7 +90,7 @@ const GRANT_OF = { open: 'read', save: 'write', directory: 'folder' } as const;
  * (ROB-121), for that purpose. Tool and command pickers don't ask, so they grant nothing. The core checks the real path again.
  */
 export function dialogGrants(
-  request: { filters?: readonly { extensions: readonly string[] }[]; grant?: boolean | FileGrantAccess },
+  request: { filters?: readonly { extensions: readonly string[] }[]; grant?: DialogGrant },
   kind: keyof typeof GRANT_OF,
   paths: readonly string[],
 ): { access: FileGrantAccess; paths: string[] }[] {
@@ -138,7 +144,7 @@ export function cleanFileName(value: string | undefined): string | null {
  * system chooses. Dialogs that grant nothing (the SQL file dialogs: a tab's folder) open where they ask.
  */
 export function dialogDefaultPath(
-  request: { defaultPath?: string; grant?: boolean | string },
+  request: { defaultPath?: string; grant?: DialogGrant },
   kind: keyof typeof GRANT_OF,
   lastFolder: string | null,
   keyFolder: string | null = null,
@@ -177,7 +183,7 @@ export function keyStartFolder(home: string, exists: (folder: string) => boolean
 
 /** The folder a granting dialog's result leaves for the next one: the folder chosen, or the chosen file's. */
 export function lastGrantedFolder(
-  request: { grant?: boolean | string },
+  request: { grant?: DialogGrant },
   kind: keyof typeof GRANT_OF,
   paths: readonly string[],
   previous: string | null,

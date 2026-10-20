@@ -339,12 +339,12 @@ describe(`grants expire ${GRANT_DAYS} days after the file's last use`, () => {
     const file = work('a.sql');
     await grants.grant([file]);
     clock.now = start + (GRANT_DAYS - 1) * DAY;
-    await expect(grants.require(file, 'a.sql')).resolves.toBeUndefined();
+    await expect(grants.resolve(file, paths)).resolves.toMatchObject({ real: file });
     // That use started the 90 days again.
     clock.now = start + (2 * GRANT_DAYS - 2) * DAY;
-    await expect(grants.require(file, 'a.sql')).resolves.toBeUndefined();
+    await expect(grants.resolve(file, paths)).resolves.toMatchObject({ real: file });
     clock.now += (GRANT_DAYS + 1) * DAY;
-    await expect(grants.require(file, 'a.sql')).rejects.toMatchObject(notChosen);
+    await expect(grants.resolve(file, paths)).rejects.toMatchObject(notChosen);
   });
 
   it('drops expired grants from the store when the core starts', async () => {

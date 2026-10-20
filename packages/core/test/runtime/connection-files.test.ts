@@ -11,7 +11,13 @@ import { createEgressGate, memoryLedgerSink } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSavedPathGrants, type SavedPathGrants } from '#core/files/saved-grants';
-import { requireConnectionFiles, requireHopKeys, requireLocalSocket } from '#core/runtime/connection-files';
+import {
+  engineUsesFile,
+  requireConnectionFiles,
+  requireHopKeys,
+  requireLocalSocket,
+  usesFile,
+} from '#core/runtime/connection-files';
 import { createConnectionManager } from '#core/runtime/connection-manager';
 import { createPromptManager } from '#core/runtime/prompts';
 import { createSafetyGate } from '#core/runtime/safety';
@@ -146,6 +152,25 @@ function managerOf(...configs: Omit<ConnectionConfig, 'storedSecrets'>[]) {
   });
   return { manager, connects, reads, ssh, egress };
 }
+
+// #115's review: one predicate decides whether a connection opens a database file, also where only its record is at
+// hand (backup, restore and transfer.restore).
+describe('usesFile: whether a connection opens a database file', () => {
+  it("decides by the driver's form, also from an engine alone, and is false for an engine no driver provides", () => {
+    const drivers = createDriverRegistry([
+      fakeDriver('postgres'),
+      fakeDriver('sqlite'),
+      { ...fakeDriver('fake'), info: { ...SQLITE, engine: 'fake' } },
+    ]);
+    expect(usesFile(SQLITE)).toBe(true);
+    expect(usesFile(POSTGRES)).toBe(false);
+    expect(engineUsesFile(drivers, 'sqlite')).toBe(true);
+    expect(engineUsesFile(drivers, 'postgres')).toBe(false);
+    // Any driver whose form has a file field opens one, whatever its name.
+    expect(engineUsesFile(drivers, 'fake')).toBe(true);
+    expect(engineUsesFile(drivers, 'mysql')).toBe(false);
+  });
+});
 
 describe('connections use only the files the user chose for them', () => {
   it('a SQLite file never chosen is refused, naming the file', async () => {

@@ -2,12 +2,14 @@ import {
   suiteError,
   type ConnectionConfig,
   type DriverInfo,
+  type EngineId,
   type SshAuthMethod,
   type SshHop,
 } from '@suite/contracts';
 
 import { pathOf, realPathOf, remoteLocation } from '../files/paths';
 import type { SavedPathGrants } from '../files/saved-grants';
+import type { DriverRegistry } from '../services';
 
 // ROB-121: a connection opens, tests, tunnels and backs up with only the files the user chose for it in one of main's
 // dialogs: its SQLite file as a `database`, its TLS files and SSH hop keys as `key`s. Records reach the store in many
@@ -29,6 +31,13 @@ const READS_KEY: ReadonlySet<SshAuthMethod> = new Set(['auto', 'key']);
 /** Whether a driver opens a database file: its form has a `file` field (SQLite). */
 export const usesFile = (driver: Pick<DriverInfo, 'fields'>): boolean =>
   driver.fields.some((field) => field.key === 'file');
+
+/**
+ * Whether a connection on `engine` opens a database file (usesFile), where only its record is at hand (backup,
+ * restore); false for an engine no driver provides.
+ */
+export const engineUsesFile = (drivers: Pick<DriverRegistry, 'list'>, engine: EngineId): boolean =>
+  drivers.list().some((info) => info.engine === engine && usesFile(info));
 
 /**
  * `config` with every file it will use replaced by its checked real path: the `file` of a driver that opens one
