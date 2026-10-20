@@ -107,6 +107,8 @@ export const SettingsSchema = z.object({
     .max(35)
     .regex(/^(?:system|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/)
     .default('system'),
+  // Review design §3.1: how often the review applet refreshes its pull requests while it is on screen; 0 = manual.
+  'review.refreshMinutes': int(0, 60).default(5),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;

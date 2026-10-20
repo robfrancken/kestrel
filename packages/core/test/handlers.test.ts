@@ -7,6 +7,7 @@ import { collectHandlers, loadHandlerModules, pendingHandlers } from '../src/ser
 function specFile(method: string): string {
   if (method.startsWith('code.')) return `applets/code/handlers/${codeFile(method)}`;
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
+  if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('connections.external.')) return 'connections.external.ts';
   if (['connections.test', 'connections.open', 'connections.close', 'connections.state'].includes(method))
     return 'connections.runtime.ts';
@@ -35,6 +36,14 @@ function sitesFile(method: string): string {
   return 'sites.ts';
 }
 
+// Review design §3.6: the review applet's handler files.
+function reviewFile(method: string): string {
+  if (method.startsWith('review.repositories.')) return 'repositories.ts';
+  if (method.startsWith('review.pulls.') || method.startsWith('review.checklists.')) return 'pulls.ts';
+  if (method.startsWith('review.sessions.')) return 'sessions.ts';
+  return 'submit.ts';
+}
+
 describe('handler discovery', () => {
   const handlers = collectHandlers(loadHandlerModules());
 
@@ -44,8 +53,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs and the sites applet's 4", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(45);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs the sites applet's 4, accounts.ts and the review applet's 4", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(50);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -62,10 +71,12 @@ describe('handler discovery', () => {
     expect(() => collectHandlers({ './y.ts': {} })).toThrow(/y\.ts has no default export/);
   });
 
-  it('finds applet handler files only for the code and sites applets: the database applet is grandfathered in src/handlers/', () => {
+  it('finds applet handler files only for the code, sites and review applets: the database applet is grandfathered in src/handlers/', () => {
     const applets = Object.keys(loadHandlerModules()).filter((path) => !path.startsWith('../handlers/'));
-    expect(applets.every((path) => /^\.\.\/applets\/(?:code|sites)\/handlers\//.test(path))).toBe(true);
-    expect(applets).toHaveLength(11);
+    expect(applets.every((path) => /^\.\.\/applets\/(?:code|sites|review)\/handlers\//.test(path))).toBe(
+      true,
+    );
+    expect(applets).toHaveLength(15);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {
@@ -94,6 +105,20 @@ describe('handler discovery', () => {
     for (const [method, { handler }] of handlers) {
       if (!method.startsWith('sites.')) continue;
       const wp = method.startsWith('sites.branches.') ? '13.7' : '13.3';
+      await expect(
+        Promise.resolve().then(() => handler(undefined as never, {} as never)),
+        method,
+      ).rejects.toMatchObject({
+        code: 'UNSUPPORTED',
+        message: `${method} is not implemented yet (WP ${wp})`,
+      });
+    }
+  });
+
+  it('answers accounts.* (WP 14.2) and review.* (WP 14.3) UNSUPPORTED until they are built: a v1 core fails closed', async () => {
+    for (const [method, { handler }] of handlers) {
+      const wp = method.startsWith('accounts.') ? '14.2' : method.startsWith('review.') ? '14.3' : null;
+      if (wp === null) continue;
       await expect(
         Promise.resolve().then(() => handler(undefined as never, {} as never)),
         method,

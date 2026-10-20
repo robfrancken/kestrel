@@ -8,6 +8,7 @@ import { defineMockHandlers } from '../src/runtime/define';
 function expectedFile(method: string): string {
   if (method.startsWith('code.')) return `applets/code/handlers/${codeFile(method)}`;
   if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
+  if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
 }
@@ -30,6 +31,14 @@ function sitesFile(method: string): string {
   if (method.startsWith('sites.logs.')) return 'logs.ts';
   if (method.startsWith('sites.branches.')) return 'branches.ts';
   return 'sites.ts';
+}
+
+// Review design §3.6: the same files as the core's.
+function reviewFile(method: string): string {
+  if (method.startsWith('review.repositories.')) return 'repositories.ts';
+  if (method.startsWith('review.pulls.') || method.startsWith('review.checklists.')) return 'pulls.ts';
+  if (method.startsWith('review.sessions.')) return 'sessions.ts';
+  return 'submit.ts';
 }
 
 describe('mock handler discovery', () => {

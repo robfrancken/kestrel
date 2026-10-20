@@ -77,8 +77,9 @@ describe('settings (spec 02 §11)', () => {
       'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
       'connections.ssmPluginPath': '',
       'general.language': 'system',
+      'review.refreshMinutes': 5,
     });
-    expect(SETTING_KEYS).toHaveLength(58);
+    expect(SETTING_KEYS).toHaveLength(59);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
