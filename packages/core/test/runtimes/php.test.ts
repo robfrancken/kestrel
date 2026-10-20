@@ -1,8 +1,18 @@
 import { suiteError } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
-import { findPhp, phpCandidates, phpVersion, phpVersionId, type PhpSearch } from '#core/applets/code/php';
 import type { ApproveProgram, ProgramUse } from '#core/programs/approve';
+import type { RuntimeSearch } from '#core/runtimes/candidates';
+import {
+  findPhp,
+  phpCandidates,
+  phpRuntimes,
+  phpVersion,
+  phpVersionId,
+  type PhpSearch,
+} from '#core/runtimes/php';
+
+import { fakeFs as fakeRuntimeFs } from './fake-fs';
 
 // Run-code design §3.3: finding the local php.
 
@@ -148,5 +158,87 @@ describe('phpVersionId', () => {
     expect(phpVersionId('8.1.0')).toBe(801);
     expect(phpVersionId('7.4.33')).toBe(704);
     expect(phpVersionId('8.10.1-dev')).toBe(810);
+  });
+});
+
+describe('phpRuntimes', () => {
+  const herd = '/Users/ada/Library/Application Support/Herd/bin';
+  const lerd = '/Users/ada/.local/share/lerd/bin/php';
+  const mac = (files: Record<string, string | null>, pathEnv = ''): RuntimeSearch => ({
+    platform: 'darwin',
+    home: '/Users/ada',
+    pathEnv,
+    env: {},
+    fs: fakeRuntimeFs('darwin', files),
+  });
+
+  it('lists every candidate with its version, source and wrapper', async () => {
+    const versions: Record<string, string> = {
+      '/opt/homebrew/bin/php': '8.4.3',
+      '/opt/homebrew/opt/php@8.3/bin/php': '8.3.12',
+      '/opt/local/bin/php82': '8.2.27',
+    };
+    const run = vi.fn((binary: string) => Promise.resolve(versions[binary] ?? null));
+    const search = mac(
+      {
+        [lerd]: '#!/bin/sh\nexec lerd php "$@"\n',
+        '/opt/homebrew/bin/php': null,
+        '/opt/homebrew/opt/php@8.3/bin/php': null,
+        '/opt/local/bin/php82': null,
+      },
+      '/Users/ada/.local/share/lerd/bin:/opt/homebrew/bin',
+    );
+    expect(await phpRuntimes(search, run)).toEqual([
+      { binary: lerd, version: '', source: 'path', wrapper: 'lerd', usable: false },
+      { binary: '/opt/homebrew/bin/php', version: '8.4.3', source: 'homebrew', wrapper: null, usable: true },
+      {
+        binary: '/opt/homebrew/opt/php@8.3/bin/php',
+        version: '8.3.12',
+        source: 'homebrew',
+        wrapper: null,
+        usable: true,
+      },
+      { binary: '/opt/local/bin/php82', version: '8.2.27', source: 'macports', wrapper: null, usable: true },
+    ]);
+    // A wrapper never runs: its version would start a container, or pull an image.
+    expect(run.mock.calls.map(([binary]) => binary)).not.toContain(lerd);
+  });
+
+  it("lists Herd's shim as the php8x it runs, once", async () => {
+    const run = vi.fn((binary: string) => Promise.resolve(binary.endsWith('php84') ? '8.4.1' : null));
+    const search = mac({
+      [`${herd}/php`]: '#!/bin/bash\n"$(dirname "$0")/php84" "$@"\n',
+      [`${herd}/php84`]: null,
+    });
+    expect(await phpRuntimes(search, run)).toEqual([
+      { binary: `${herd}/php84`, version: '8.4.1', source: 'herd', wrapper: null, usable: true },
+    ]);
+    expect(run.mock.calls.map(([binary]) => binary)).toEqual([`${herd}/php84`]);
+  });
+
+  it('runs a host script it cannot resolve, and skips a candidate whose version cannot be read', async () => {
+    const script = '/Users/ada/bin/php';
+    const run = vi.fn((binary: string) => Promise.resolve(binary === script ? '8.3.0' : null));
+    const search = mac(
+      { [script]: '#!/bin/sh\nexec /usr/bin/php "$@"\n', '/usr/bin/php': null },
+      '/Users/ada/bin',
+    );
+    expect(await phpRuntimes(search, run)).toEqual([
+      { binary: script, version: '8.3.0', source: 'path', wrapper: null, usable: true },
+    ]);
+  });
+
+  it('never runs a .bat it cannot resolve on Windows, since that needs a shell', async () => {
+    const bat = 'C:\\tools\\php.bat';
+    const run = vi.fn(() => Promise.resolve('8.3.0'));
+    const search: RuntimeSearch = {
+      platform: 'win32',
+      home: 'C:\\Users\\ada',
+      pathEnv: 'C:\\tools',
+      env: {},
+      fs: fakeRuntimeFs('win32', { [bat]: '@echo off\r\n"C:\\php\\php.exe" %*\r\n' }),
+    };
+    expect(await phpRuntimes(search, run)).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
   });
 });
