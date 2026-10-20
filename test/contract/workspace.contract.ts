@@ -1,4 +1,4 @@
-import type { WorkspaceState } from '@suite/contracts';
+import type { ConnectionTabs, WorkspaceState } from '@suite/contracts';
 import { expect } from 'vitest';
 
 import { contract } from './_harness';
@@ -58,7 +58,7 @@ contract('workspace', ({ test }) => {
     pinned: false,
     payload: null,
   }));
-  const withTabs = (groups?: object): WorkspaceState => ({
+  const withTabs = (groups?: ConnectionTabs['groups']): WorkspaceState => ({
     ...state,
     database: {
       ...state.database,
@@ -74,7 +74,7 @@ contract('workspace', ({ test }) => {
       ],
     },
   });
-  const split = (left: string[], right: string[]) => ({
+  const split = (left: string[], right: string[]): NonNullable<ConnectionTabs['groups']> => ({
     root: {
       kind: 'split',
       direction: 'row',
