@@ -14,7 +14,7 @@ import {
 } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
-import type { MockPull } from './fixtures';
+import type { MockPull } from '#mock-core/fixtures/review';
 import { baseChecklists, pull } from './github';
 
 // Review sessions in the mock (review design §3.3): in memory, like the GitHub they test against. A session's head is

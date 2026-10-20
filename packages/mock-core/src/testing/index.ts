@@ -14,7 +14,7 @@ export {
   fixtureRepos as reviewFixtureRepos,
   type MockPull as ReviewFixturePull,
   type MockRepo as ReviewFixtureRepo,
-} from '../applets/review/fixtures';
+} from '../fixtures/review';
 export { MOCK_LOGIN } from '../runtime/accounts';
 
 export interface MockCoreClientOptions extends MockCoreOptions {

@@ -1,6 +1,6 @@
 import { MOCK_LOGIN } from '#mock-core/runtime/accounts';
 import type { MockAppletSetup } from '#mock-core/runtime/state';
-import { MOCK_HOST, sha } from './fixtures';
+import { MOCK_HOST, sha } from '#mock-core/fixtures/review';
 import { mockGitHub, nextPostedId, pullKey, pullUrl } from './github';
 import { mockReview, newSession } from './sessions';
 

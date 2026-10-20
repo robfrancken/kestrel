@@ -3,7 +3,7 @@ import type { PullSummary } from '@suite/contracts';
 import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
 import type { MockState } from '#mock-core/runtime/state';
-import type { MockPull } from '../fixtures';
+import type { MockPull } from '#mock-core/fixtures/review';
 import { baseChecklists, pull, pullUrl, repo } from '../github';
 import { lastSession } from '../sessions';
 

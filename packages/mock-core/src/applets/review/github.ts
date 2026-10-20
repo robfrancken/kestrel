@@ -9,7 +9,7 @@ import {
 } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
-import { fixtureRepos, MOCK_HOST, sha, type MockPull, type MockRepo } from './fixtures';
+import { fixtureRepos, MOCK_HOST, sha, type MockPull, type MockRepo } from '#mock-core/fixtures/review';
 
 // The mock's GitHub (review design §5.2): acme/shop with four open pull requests and a project file per base ref,
 // acme/blog with none, acme/legacy without the App installed, and acme/limits over its rate limit. What it posts is
