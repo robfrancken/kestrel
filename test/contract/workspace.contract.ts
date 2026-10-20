@@ -48,6 +48,64 @@ contract('workspace', ({ test }) => {
       code: 'INVALID_INPUT',
     });
   });
+
+  // WP 4.1 for WP 5.14: editor groups in a connection's tabs.
+  const tabs = ['a', 'b'].map((id) => ({
+    id,
+    type: 'query',
+    title: id,
+    connectionId: 'c1',
+    pinned: false,
+    payload: null,
+  }));
+  const withTabs = (groups?: object): WorkspaceState => ({
+    ...state,
+    database: {
+      ...state.database,
+      connections: [
+        {
+          connectionId: 'c1',
+          tabs,
+          activeTabId: 'a',
+          database: null,
+          schema: null,
+          ...(groups ? { groups } : {}),
+        },
+      ],
+    },
+  });
+  const split = (left: string[], right: string[]) => ({
+    root: {
+      kind: 'split',
+      direction: 'row',
+      sizes: [0.5, 0.5],
+      children: [
+        { kind: 'group', id: 'g1', tabIds: left, activeTabId: left[0] ?? null },
+        { kind: 'group', id: 'g2', tabIds: right, activeTabId: right[0] ?? null },
+      ],
+    },
+    activeGroupId: 'g1',
+  });
+
+  test('a v1 workspace loads with no groups', async ({ core }) => {
+    await core.workspace.save({ state: withTabs() });
+    const loaded = await core.workspace.load({ windowId: 'w1' });
+    expect(loaded?.database.connections[0]).not.toHaveProperty('groups');
+  });
+
+  test('groups round-trip', async ({ core }) => {
+    const state = withTabs(split(['a'], ['b']));
+    await core.workspace.save({ state });
+    expect((await core.workspace.load({ windowId: 'w1' }))?.database.connections[0]?.groups).toEqual(
+      split(['a'], ['b']),
+    );
+  });
+
+  test('refuses a tab in two groups', async ({ core }) => {
+    await expect(core.workspace.save({ state: withTabs(split(['a', 'b'], ['b'])) })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
 });
 
 contract('drafts', ({ test }) => {

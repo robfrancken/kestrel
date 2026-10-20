@@ -297,4 +297,27 @@ contract('connections.store', ({ test }) => {
     const copy = await core.connections.duplicate({ id: saved.id });
     expect(copy).toMatchObject({ startupSql: STARTUP_SQL, preConnect: PRE_CONNECT });
   });
+  // WP 4.1 for WP 5.19: cloud tunnels and sign-in. The core keeps them (its store is JSON) and refuses to use them.
+  test('tunnel and auth round-trip', async ({ core }) => {
+    const tunnel = {
+      kind: 'awsSsm' as const,
+      target: 'i-0abc',
+      remoteHost: 'db.internal',
+      remotePort: 5432,
+      profile: null,
+      region: 'eu-west-1',
+    };
+    const auth = { kind: 'awsRdsIam' as const, profile: null, region: 'eu-west-1' };
+    const saved = await core.connections.save({ draft: draft({ tunnel, auth }) });
+    expect(saved).toMatchObject({ tunnel, auth });
+    expect(await core.connections.get({ id: saved.id })).toMatchObject({ tunnel, auth });
+    await expect(
+      core.connections.save({
+        draft: draft({
+          tunnel,
+          ssh: { hops: [{ alias: 'b', host: null, port: null, user: null, auth: 'agent', keyFile: null }] },
+        }),
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 });

@@ -13,6 +13,7 @@ import {
   type SessionState,
   type TestResult,
   type TestStep,
+  type TunnelConfig,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import {
@@ -50,6 +51,13 @@ export interface OpenConnection {
 }
 
 const opening = new WeakMap<MockState, Map<string, Promise<ConnectionInfo>>>();
+
+/** What a test's tunnel step says it opened. */
+function tunnelLabel(tunnel: TunnelConfig): string {
+  return tunnel.kind === 'kubernetes'
+    ? `${tunnel.resource.kind}/${tunnel.resource.name} in ${tunnel.namespace}, port ${tunnel.remotePort}`
+    : `${tunnel.target} to ${tunnel.remoteHost}:${tunnel.remotePort}`;
+}
 
 function hostOf(hop: NonNullable<ConnectionConfig['ssh']>['hops'][number]): { host: string; port: number } {
   const alias = hop.alias === null ? undefined : FIXTURE_SSH_HOSTS.find((h) => h.alias === hop.alias);
@@ -397,8 +405,10 @@ export async function testConnection(
       for (const [hop] of (draft.ssh?.hops ?? []).entries())
         steps.push({ step: 'sshHop', hop, status: 'skipped', durationMs: 0 });
       const later: TestStep['step'][] = [
+        ...(draft.tunnel ? (['tunnel'] as const) : []),
         'tcp',
         'tls',
+        ...(draft.auth ? (['token'] as const) : []),
         'auth',
         ...(draft.startupSql?.trim() ? (['startup'] as const) : []),
         'ready',
@@ -408,9 +418,12 @@ export async function testConnection(
     }
   }
   for (const [hop] of (draft.ssh?.hops ?? []).entries()) ok &&= await run('sshHop', null, hop);
+  // WP 4.1 for 5.19: the mock pretends a cloud tunnel opened and a sign-in token arrived; the core refuses both.
+  if (ok && draft.tunnel) ok &&= await run('tunnel', null, undefined, tunnelLabel(draft.tunnel));
   ok &&= await run('tcp', refused);
   if (ok && draft.ssl.mode !== 'disable' && engine !== 'sqlite') ok &&= await run('tls', null);
   else steps.push({ step: 'tls', status: 'skipped', durationMs: 0 });
+  if (ok && draft.auth) ok &&= await run('token', null, undefined, draft.auth.kind);
   if (ok) ok &&= await run('auth', failure ?? null);
   const sql = draft.startupSql ?? '';
   if (ok && sql.trim() !== '') {

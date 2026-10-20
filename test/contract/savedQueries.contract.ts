@@ -37,4 +37,15 @@ contract('savedQueries', ({ test }) => {
       code: 'NOT_FOUND',
     });
   });
+  test('saved query meta round-trips (WP 4.1 for 5.15)', async ({ core }) => {
+    const meta = {
+      chart: { type: 'bar' as const, x: 'day', series: [{ column: 'total', aggregate: 'sum' as const }] },
+    };
+    const query = await core.savedQueries.save({
+      query: { name: 'Revenue', sql: 'SELECT 1', folderId: null, connectionId: null, order: 0, meta },
+    });
+    expect(query.meta).toEqual(meta);
+    const { queries } = await core.savedQueries.list();
+    expect(queries.find((q) => q.id === query.id)?.meta).toEqual(meta);
+  });
 });

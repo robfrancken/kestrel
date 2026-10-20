@@ -33,6 +33,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | `timeline.ts`, `notifications.ts`                        | the Project timeline (events, filters, pages, retention) and `SuiteNotification` (suite principles §6, §7)                                                                                                                                                     |
 | `handoffs.ts`, `links.ts`                                | the hand-off catalogue with strict payload schemas (`HANDOFF_CATALOGUE`, `handoffSpec`), and deep links (`parseDeepLink`, `formatDeepLink`), which take the scheme as a parameter (suite principles §5)                                                        |
 | `sql-files.ts`                                           | the `.sql` files behind query tabs (`sqlFiles.*`): encodings, line endings, file versions, write and stat results, `SQL_FILE_MAX_BYTES`, `SQL_FILE_STAT_MAX` and `SQL_FILE_INVALID_REASONS` (database 1.x §6.2)                                                |
+| `params.ts`, `cloud.ts`                                  | query parameters (`QueryParams`, `PARAMETER_STYLES`, `QUERY_PARAM_KEY_PATTERN`, `QUERY_PARAMS_MAX`) and cloud tunnels and sign-in (`TunnelConfig`, `AuthConfig`, `cloudConflicts`) (WP 4.1 for WPs 5.13 and 5.19)                                              |
 
 ### Errors
 
@@ -60,5 +61,5 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Versions
 
-- `CONTRACT_VERSION`: the contract's semver, `2.7.0`.
+- `CONTRACT_VERSION`: the contract's semver, `2.13.0`.
 - `contractMajor(version)`: the major version, or `null` if the string isn't semver.
