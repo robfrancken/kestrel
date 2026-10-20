@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import type { InstallKind } from '../src/main/updater/install-kind';
+
 // electron-updater (and its fs-extra, js-yaml, semver, lodash…) loads only when update checks are on: never in
 // development, test or unpackaged builds (PERF-2, #62: about 5 MB of the main process's private memory).
 
@@ -30,10 +32,11 @@ vi.mock('electron-updater', () => {
 });
 
 const log = { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() };
-const deps = (testBuild: boolean) => ({
+const deps = (testBuild: boolean, installKind: InstallKind = 'self-update') => ({
   log: log as never,
   dataDir: '/tmp/none',
   testBuild,
+  installKind,
   callCore: () => Promise.reject(new Error('no core')),
   openCoreClient: () => null,
 });
@@ -52,6 +55,16 @@ describe('initUpdater', () => {
     state.isPackaged = true;
     await initUpdater(deps(true));
     expect(state.updaterLoaded).toBe(false);
+  });
+
+  // Before the test that loads it: the module stays loaded once it has been.
+  it('never loads it in a Flatpak or an AUR install, which their package managers update', async () => {
+    const { initUpdater } = await import('../src/main/updater');
+    state.isPackaged = true;
+    await initUpdater(deps(false, 'flatpak'));
+    await initUpdater(deps(false, 'pacman'));
+    expect(state.updaterLoaded).toBe(false);
+    expect(log.info).toHaveBeenCalledWith('Updates come from the package manager', { installKind: 'pacman' });
   });
 
   it('loads it when update checks can run', async () => {

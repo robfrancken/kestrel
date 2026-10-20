@@ -24,6 +24,8 @@ export const MIX_ORDER = Object.keys(MIXES) as Mix[];
 /**
  * Origins added after the snapshot was taken. They have no pre-F3 decisions to reproduce; each one's own work package
  * tests it (`startup`: WP 10.5, which the spec says is allowed or rejected at every level and never confirmed).
+ * `admin` (WP 4.1) came later too, but it decides exactly as `structure` does, so the snapshot lists it with
+ * structure's letters.
  */
 export const ORIGINS_AFTER_SNAPSHOT = ['startup'] as const satisfies readonly SafetyOrigin[];
 
@@ -44,6 +46,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaaaaaaa',
       restore: 'aaaaaaaa',
       app: 'aarrrrrr',
+      admin: 'aaaaaaaa',
     },
     confirmDestructive: {
       editor: 'aaacccac',
@@ -53,6 +56,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaacccac',
       restore: 'aaacccac',
       app: 'aarrrrrr',
+      admin: 'aaacccac',
     },
     confirmWrites: {
       editor: 'aacccccc',
@@ -62,6 +66,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aacccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     confirmAll: {
       editor: 'accccccc',
@@ -71,6 +76,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'accccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     readOnly: {
       editor: 'aarrrrrr',
@@ -80,6 +86,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aarrrrrr',
       restore: 'aarrrrrr',
       app: 'aarrrrrr',
+      admin: 'aarrrrrr',
     },
   },
   development: {
@@ -91,6 +98,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaaaaaaa',
       restore: 'aaaaaaaa',
       app: 'aarrrrrr',
+      admin: 'aaaaaaaa',
     },
     confirmDestructive: {
       editor: 'aaacccac',
@@ -100,6 +108,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaacccac',
       restore: 'aaacccac',
       app: 'aarrrrrr',
+      admin: 'aaacccac',
     },
     confirmWrites: {
       editor: 'aacccccc',
@@ -109,6 +118,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aacccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     confirmAll: {
       editor: 'accccccc',
@@ -118,6 +128,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'accccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     readOnly: {
       editor: 'aarrrrrr',
@@ -127,6 +138,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aarrrrrr',
       restore: 'aarrrrrr',
       app: 'aarrrrrr',
+      admin: 'aarrrrrr',
     },
   },
   testing: {
@@ -138,6 +150,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaaaaaaa',
       restore: 'aaaaaaaa',
       app: 'aarrrrrr',
+      admin: 'aaaaaaaa',
     },
     confirmDestructive: {
       editor: 'aaacccac',
@@ -147,6 +160,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaacccac',
       restore: 'aaacccac',
       app: 'aarrrrrr',
+      admin: 'aaacccac',
     },
     confirmWrites: {
       editor: 'aacccccc',
@@ -156,6 +170,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aacccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     confirmAll: {
       editor: 'accccccc',
@@ -165,6 +180,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'accccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     readOnly: {
       editor: 'aarrrrrr',
@@ -174,6 +190,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aarrrrrr',
       restore: 'aarrrrrr',
       app: 'aarrrrrr',
+      admin: 'aarrrrrr',
     },
   },
   staging: {
@@ -185,6 +202,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaaaaaaa',
       restore: 'aaaaaaaa',
       app: 'aarrrrrr',
+      admin: 'aaaaaaaa',
     },
     confirmDestructive: {
       editor: 'aaacccac',
@@ -194,6 +212,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaacccac',
       restore: 'aaacccac',
       app: 'aarrrrrr',
+      admin: 'aaacccac',
     },
     confirmWrites: {
       editor: 'aacccccc',
@@ -203,6 +222,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aacccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     confirmAll: {
       editor: 'accccccc',
@@ -212,6 +232,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'accccccc',
       restore: 'aacccccc',
       app: 'aarrrrrr',
+      admin: 'aacccccc',
     },
     readOnly: {
       editor: 'aarrrrrr',
@@ -221,6 +242,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aarrrrrr',
       restore: 'aarrrrrr',
       app: 'aarrrrrr',
+      admin: 'aarrrrrr',
     },
   },
   production: {
@@ -232,6 +254,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaaaaaaa',
       restore: 'aaaaaaaa',
       app: 'aarrrrrr',
+      admin: 'aaaaaaaa',
     },
     confirmDestructive: {
       editor: 'aaatttat',
@@ -241,6 +264,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aaatttat',
       restore: 'aaatttat',
       app: 'aarrrrrr',
+      admin: 'aaatttat',
     },
     confirmWrites: {
       editor: 'aactttct',
@@ -250,6 +274,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aactttct',
       restore: 'aactttct',
       app: 'aarrrrrr',
+      admin: 'aactttct',
     },
     confirmAll: {
       editor: 'acctttct',
@@ -259,6 +284,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'acctttct',
       restore: 'aactttct',
       app: 'aarrrrrr',
+      admin: 'aactttct',
     },
     readOnly: {
       editor: 'aarrrrrr',
@@ -268,6 +294,7 @@ export const DECISIONS: Record<EnvironmentTag, Record<SafeModeLevel, Record<Snap
       sqlFile: 'aarrrrrr',
       restore: 'aarrrrrr',
       app: 'aarrrrrr',
+      admin: 'aarrrrrr',
     },
   },
 };

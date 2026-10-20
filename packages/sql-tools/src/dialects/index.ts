@@ -1,0 +1,111 @@
+import type { DialectOptions, ParamTypes } from 'sql-formatter';
+
+import type { SqlDialect } from '../types';
+import { rules as generic } from './generic';
+import { rules as mariadb } from './mariadb';
+import { rules as mysql } from './mysql';
+import { rules as postgres } from './postgres';
+import { rules as sqlite } from './sqlite';
+
+// Every way the dialects differ, as data. The lexer, splitter, classifier, quoting, startup rule and formatter read
+// these flags and never test the dialect itself (test/dialect-rules.test.ts), so a dialect is one file here: it
+// overrides `generic` (or the dialect it is built on) and is listed in RULES.
+
+export interface DialectRules {
+  readonly dialect: SqlDialect;
+
+  // Tokens.
+  /** The quote `quoteIdentifier` uses. */
+  readonly identifierQuote: '"' | '`';
+  /** `` `name` `` is a quoted identifier. */
+  readonly backtickIdentifiers: boolean;
+  /** `[name]` is a quoted identifier; otherwise `[` is punctuation. */
+  readonly bracketIdentifiers: boolean;
+  /** `"…"` is a string, not a quoted identifier. */
+  readonly doubleQuotedStrings: boolean;
+  /** A backslash escapes the next character in `'…'` (and in `"…"` strings). */
+  readonly backslashEscapes: boolean;
+  /** `E'…'` strings, which take backslash escapes. */
+  readonly escapeStrings: boolean;
+  /** `$$…$$` and `$tag$…$tag$` strings, and `$1` positional parameters. */
+  readonly dollarQuotes: boolean;
+  /** `#` starts a line comment. */
+  readonly hashComments: boolean;
+  /** `--` starts a comment only when whitespace or a control character follows it. */
+  readonly dashCommentNeedsSpace: boolean;
+  /** Block comments nest: `/* /* *\/ *\/`. */
+  readonly nestedComments: boolean;
+  /** `/*!50003 … *\/` holds code that a server at or past the version runs. */
+  readonly executableComments: boolean;
+  /** MariaDB's `/*M!100100 … *\/` too. */
+  readonly mariadbExecutableComments: boolean;
+  /** `@var` and `@@var` are identifiers. */
+  readonly userVariables: boolean;
+  /** The characters that start a named parameter (`:name`, `@name`, `$name`). `?` and `?1` are parameters in every dialect. */
+  readonly namedParameterPrefixes: string;
+  /** Every non-ASCII character is an identifier character, non-ASCII spaces included (the server's own rule). */
+  readonly unicodeIdentifiers: boolean;
+
+  // Statements.
+  /** A delimiter inside parentheses doesn't end the statement (psql's rule, for multi-action rules). */
+  readonly parenthesesHoldDelimiter: boolean;
+  /** `BEGIN ATOMIC … END` bodies, with `CASE … END` inside, hold delimiters. */
+  readonly atomicBodies: boolean;
+  /** `CREATE [TEMP] TRIGGER … BEGIN … END` bodies, with `CASE … END` inside, hold delimiters. */
+  readonly triggerBodies: boolean;
+  /** `COPY`: data lines after `COPY … FROM STDIN` belong to no statement, and `COPY … TO STDOUT` reads. */
+  readonly copy: boolean;
+  /** psql meta-command lines (`\connect db`) are statements of their own. */
+  readonly metaCommands: boolean;
+  /** The client-side `DELIMITER` directive. */
+  readonly delimiterDirective: boolean;
+
+  // Classification.
+  /** What `SELECT … INTO` does: create a table, write a file or set variables (MySQL's targets), or nobody knows. */
+  readonly selectInto: 'createsTable' | 'mysqlTargets' | 'unknown';
+  /** Built-in functions with side effects, upper-cased: a SELECT that calls one is `unknown`. */
+  readonly sideEffectFunctions: ReadonlySet<string>;
+  /** `set_config(name, value, …)` sets a session setting. */
+  readonly setConfig: boolean;
+  /** MySQL's EXPLAIN family: `EXPLAIN t` describes a table, `DESCRIBE <statement>` explains it and `ANALYZE <statement>`
+   *  runs it. */
+  readonly mysqlExplain: boolean;
+  /** `EXPLAIN ANALYZE` runs the statement. */
+  readonly explainAnalyzeRuns: boolean;
+  /** `PRAGMA`. */
+  readonly pragmas: boolean;
+  /** `ATTACH`, `DETACH` and `VACUUM INTO`: statements that open or write a database file they name. */
+  readonly attach: boolean;
+  /** `SET PASSWORD` changes an account. */
+  readonly setPassword: boolean;
+
+  // Startup SQL (spec 10.5 §7.3).
+  /**
+   * Server settings decide whether `\` escapes a quote (MySQL's and MariaDB's `NO_BACKSLASH_ESCAPES`, Postgres's
+   * `standard_conforming_strings`), which a statement before can change. The lexer has one reading, so where a string,
+   * and so a statement, ends can differ from the server's: `SET @x = '\', GLOBAL max_connections = 1 -- '` reads as one
+   * session SET. A backslash anywhere in startup SQL is refused outright. SQLite's never escapes.
+   */
+  readonly settingsDecideBackslash: boolean;
+  /** MySQL's SET rules: `USE`, server scopes, `SET STATEMENT`, `autocommit` and the client character set are refused,
+   *  and SET reads quoted names as words. */
+  readonly mysqlSet: boolean;
+  /** Functions startup SQL may not call, upper-cased. */
+  readonly refusedStartupFunctions: ReadonlySet<string>;
+
+  // Formatting.
+  /** The `sql-formatter` language. */
+  readonly formatter: DialectOptions;
+  /** Parameters `sql-formatter` should accept, matching what the lexer reads as parameters; null for its defaults. */
+  readonly formatterParams: ParamTypes | null;
+}
+
+export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
+  generic,
+  postgres,
+  mysql,
+  mariadb,
+  sqlite,
+};
+
+export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];

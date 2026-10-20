@@ -8,16 +8,26 @@ import type {
   CompletionSchema,
   ConnectionDraft,
   DataTypeSpec,
+  DbPrincipal,
   DriverCapabilities,
   DriverInfo,
   EditValue,
   EngineId,
+  ExplainPlan,
   FilterGroup,
+  KillMode,
   ObjectKind,
   ObjectRef,
+  PrincipalRef,
+  PrivilegeGrant,
   RowChange,
   SchemaInfo,
   SchemaNode,
+  SecurityOperation,
+  ServerLock,
+  ServerProcess,
+  ServerStatus,
+  ServerVariable,
   SortSpec,
   SslConfig,
   StructureOperation,
@@ -32,7 +42,15 @@ import type {
  */
 export type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic';
 
-/** What one driver package offers (spec 02 §7.1). */
+/**
+ * What one driver package offers (spec 02 §7.1). The optional members (WP 4.1, for WPs 5.9–5.11) each need their
+ * feature in `capabilities.features`, which is how the UI knows they exist; the conformance `features` group checks
+ * the two agree. They take the session to run on, so `drivers.list` can show features without connecting, and report
+ * their catalog statements through `opts.onStatement` as the introspector does. Nothing here changes the server: a
+ * kill is `Dialect.kill`, SQL the core gates. The plan of another session's statement is the core's too: it takes the
+ * text from `processList`, splits it with sql-tools, refuses anything but one whole statement, and calls
+ * `explainPlan` on it.
+ */
 export interface DriverDescriptor {
   info: DriverInfo;
   /** Pure, no I/O. */
@@ -42,6 +60,39 @@ export interface DriverDescriptor {
   /** Cancel whatever `target` is executing. `connectAux` opens a short-lived extra session with the same params. */
   cancel(target: DriverSession, connectAux: () => Promise<DriverSession>): Promise<void>;
   capabilitiesFor(server: ServerInfo): DriverCapabilities;
+  /**
+   * Feature `explainPlan`: the normalised plan of one statement, with `highlights: []` (the core adds them). Without
+   * `analyze` it never runs the statement. `analyze: true` (feature `explainAnalyze`) runs it; the core has already
+   * gated it as a run.
+   */
+  explainPlan?(
+    session: DriverSession,
+    sql: string,
+    opts: { analyze: boolean; signal: AbortSignal } & IntrospectOptions,
+  ): Promise<ExplainPlan>;
+  /**
+   * Feature `processList`: the server's sessions. `own` marks `session` itself; the core marks its other sessions.
+   * `query` is cut to PROCESS_QUERY_MAX_BYTES in UTF-8, with `queryTruncated` set; the core caps the list.
+   */
+  processList?(session: DriverSession, opts?: IntrospectOptions): Promise<ServerProcess[]>;
+  /** Feature `locks`. */
+  locks?(session: DriverSession, opts?: IntrospectOptions): Promise<ServerLock[]>;
+  /** Feature `serverStatus`. */
+  serverStatus?(session: DriverSession, opts?: IntrospectOptions): Promise<ServerStatus>;
+  /** Feature `serverVariables`: settings (`variables`) or status counters (`status`). */
+  serverVariables?(
+    session: DriverSession,
+    kind: 'variables' | 'status',
+    opts?: IntrospectOptions,
+  ): Promise<ServerVariable[]>;
+  /** Feature `principals`: roles and users. */
+  principals?(session: DriverSession, opts?: IntrospectOptions): Promise<DbPrincipal[]>;
+  /** Feature `privileges`: the grants of one principal (by name and, on MySQL and MariaDB, host), on one object, or all. */
+  privileges?(
+    session: DriverSession,
+    scope: { principal?: PrincipalRef; object?: ObjectRef },
+    opts?: IntrospectOptions,
+  ): Promise<PrivilegeGrant[]>;
 }
 
 /** `flavor` is e.g. 'mariadb'. */
@@ -215,9 +266,27 @@ export interface Dialect {
     op: StructureOperation,
     current: TableStructure | null,
   ): { statements: string[]; warnings: string[]; transactional: boolean };
+  /** Plan-only: never ANALYZE (query lens §4.4). */
   explain(sql: string): string;
   /** Built-in types for the type picker. */
   typeCatalog(): DataTypeSpec[];
+  /**
+   * Feature `securityDdl` (WP 4.1, for WP 5.11): the statements one security operation runs. Names, and each part of
+   * a grant pattern but `*`, go through `quoteIdentifier()`; passwords and values through `literal()`. The only text
+   * written unquoted is what the contract's patterns allow: privilege keywords (PRIVILEGE_PATTERN), configuration
+   * parameters (CONFIG_PARAMETER_PATTERN, dotted parts quoted one by one where the engine allows it) and the `*` of a
+   * grant pattern (GRANT_OBJECT_PATTERN). `display` is the statement with every password masked, for previews,
+   * confirmations, history and the console log.
+   */
+  security?(op: SecurityOperation): { statements: { sql: string; display: string }[]; warnings: string[] };
+  /**
+   * Feature `killProcess` (WP 4.1, for WP 5.10): the statement that cancels a session's running query (`query`) or
+   * ends the session (`connection`), with the process id through `literal()`, never raw. The core gates that exact
+   * statement under the `admin` safety origin and runs it on a short-lived extra session. A user without the
+   * privilege gets QUERY_ERROR with `data: { reason: 'missingPrivilege', privilege }`, the privilege as the engine
+   * names it.
+   */
+  kill?(target: { processId: string; mode: KillMode }): string;
 }
 
 /**

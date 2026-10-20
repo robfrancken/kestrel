@@ -47,6 +47,25 @@ export function summarizeStatements(statements: string[], engine: MockEngine): S
   });
 }
 
+/**
+ * Marks the statements a caller knows lose data (WP 4.1: the schema diff's narrowed types and dropped enum values)
+ * with the reason `dataLoss`, which makes them destructive, as the core's gate will.
+ */
+export function withDataLoss(statements: StatementSummary[], lossy: ReadonlySet<string>): StatementSummary[] {
+  return statements.map((s) =>
+    lossy.has(s.sql)
+      ? {
+          ...s,
+          classification: {
+            ...s.classification,
+            destructive: true,
+            reasons: [...s.classification.reasons, 'dataLoss' as const],
+          },
+        }
+      : s,
+  );
+}
+
 export function effectiveLevel(
   mock: MockState,
   connectionId: string,

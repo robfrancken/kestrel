@@ -108,9 +108,16 @@ describe('updateHostsFrom', () => {
 
 describe('readUpdateHosts', () => {
   it('reads app-update.yml from the resources folder, and lists nothing without one', () => {
-    expect(readUpdateHosts(dataDir)).toEqual([]);
+    expect(readUpdateHosts(dataDir, 'self-update')).toEqual([]);
     writeFileSync(path.join(dataDir, 'app-update.yml'), GITHUB_YML);
-    expect(readUpdateHosts(dataDir)).toEqual(GITHUB_HOSTS);
+    expect(readUpdateHosts(dataDir, 'self-update')).toEqual(GITHUB_HOSTS);
+    expect(readUpdateHosts(dataDir, 'notify-only')).toEqual(GITHUB_HOSTS);
+  });
+
+  it('lists nothing for a Flatpak or an AUR install, which never checks for updates', () => {
+    writeFileSync(path.join(dataDir, 'app-update.yml'), GITHUB_YML);
+    expect(readUpdateHosts(dataDir, 'flatpak')).toEqual([]);
+    expect(readUpdateHosts(dataDir, 'pacman')).toEqual([]);
   });
 });
 

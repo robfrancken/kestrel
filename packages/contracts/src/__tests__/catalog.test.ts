@@ -166,6 +166,21 @@ const SPEC_METHODS = [
   'sqlFiles.write',
   'sqlFiles.stat',
   'sqlFiles.forget',
+  // WP 4.1 for WPs 5.9–5.12: Visual EXPLAIN, server activity, users and privileges, schema diff
+  'explain.plan',
+  'explain.running',
+  'activity.list',
+  'activity.locks',
+  'activity.kill',
+  'activity.status',
+  'activity.variables',
+  'users.list',
+  'users.privileges',
+  'users.preview',
+  'users.apply',
+  'diff.compare',
+  'diff.script',
+  'diff.apply',
 ];
 
 const BROADCAST = [
@@ -197,7 +212,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(142);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(156);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

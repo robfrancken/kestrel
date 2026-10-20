@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { CodeBindingSchema } from './events';
-import { utf8Text } from './text';
+import { utf8Text } from '#contracts/text';
 
 // Query-lens design §4.3: code.queries.inline fills a captured query's bindings in as literals, for Explain.
 

@@ -1,3 +1,4 @@
+import { rulesFor } from './dialects';
 import type { SqlDialect, Token } from './types';
 
 // The one lexer behind `tokenize`, the splitter and the classifier. It is incremental: it reads a window of the input
@@ -64,10 +65,24 @@ const isWordStart = (code: number): boolean =>
 const isWordPart = (code: number): boolean => isWordStart(code) || isDigit(code) || code === 36;
 
 export class Lexer {
-  readonly mysql: boolean;
-  readonly mariadb: boolean;
-  readonly postgres: boolean;
-  readonly sqlite: boolean;
+  // The dialect's rules (src/dialects), copied into fields for the hot loops.
+  private readonly backtickIdentifiers: boolean;
+  private readonly bracketIdentifiers: boolean;
+  private readonly doubleQuotedStrings: boolean;
+  private readonly backslashEscapes: boolean;
+  private readonly escapeStrings: boolean;
+  private readonly dollarQuotes: boolean;
+  private readonly hashComments: boolean;
+  private readonly dashCommentNeedsSpace: boolean;
+  private readonly nestedComments: boolean;
+  private readonly userVariables: boolean;
+  private readonly unicodeIdentifiers: boolean;
+  /** Executable comments are read as code. */
+  private readonly codeComments: boolean;
+  /** MariaDB's `/*M!` opens an executable comment too. */
+  private readonly mariadbComments: boolean;
+  /** ASCII characters that start a named parameter. */
+  private readonly parameterStarts = new Uint8Array(128);
   /** The splitter's statement delimiter (MySQL `DELIMITER`); `;` otherwise. */
   delimiter = ';';
   /** Set by the splitter after `COPY … FROM STDIN`: data lines start after the next newline. */
@@ -115,15 +130,32 @@ export class Lexer {
     dialect: SqlDialect,
     private readonly splitting: boolean,
     /** False reads MySQL executable comments (`/*!50003 … *\/`) as plain comments, as an older server would. */
-    private readonly executableComments = true,
+    executableComments = true,
   ) {
-    this.mariadb = dialect === 'mariadb';
-    this.mysql = dialect === 'mysql' || this.mariadb;
-    this.postgres = dialect === 'postgres';
-    this.sqlite = dialect === 'sqlite';
-    for (const char of `'"-/;${this.postgres ? '$()' : '`'}${this.mysql ? '#*' : ''}${this.sqlite ? '[' : ''}`) {
-      this.stops[char.charCodeAt(0)] = 1;
-    }
+    const rules = rulesFor(dialect);
+    this.backtickIdentifiers = rules.backtickIdentifiers;
+    this.bracketIdentifiers = rules.bracketIdentifiers;
+    this.doubleQuotedStrings = rules.doubleQuotedStrings;
+    this.backslashEscapes = rules.backslashEscapes;
+    this.escapeStrings = rules.escapeStrings;
+    this.dollarQuotes = rules.dollarQuotes;
+    this.hashComments = rules.hashComments;
+    this.dashCommentNeedsSpace = rules.dashCommentNeedsSpace;
+    this.nestedComments = rules.nestedComments;
+    this.userVariables = rules.userVariables;
+    this.unicodeIdentifiers = rules.unicodeIdentifiers;
+    this.codeComments = rules.executableComments && executableComments;
+    this.mariadbComments = rules.mariadbExecutableComments;
+    for (const char of rules.namedParameterPrefixes) this.parameterStarts[char.charCodeAt(0)] = 1;
+    const stops =
+      `'"-/;` +
+      (rules.dollarQuotes ? '$' : '') +
+      (rules.parenthesesHoldDelimiter ? '()' : '') +
+      (rules.backtickIdentifiers ? '`' : '') +
+      (rules.hashComments ? '#' : '') +
+      (rules.executableComments ? '*' : '') +
+      (rules.bracketIdentifiers ? '[' : '');
+    for (const char of stops) this.stops[char.charCodeAt(0)] = 1;
   }
 
   /**
@@ -165,7 +197,7 @@ export class Lexer {
           // A word `E` right before `'` starts an `E''` string: the lexer reads it from the `E`.
           if (
             code === 39 &&
-            this.postgres &&
+            this.escapeStrings &&
             run === i - 1 &&
             !digitRun &&
             (text.charCodeAt(i - 1 - base) | 32) === 101
@@ -185,7 +217,7 @@ export class Lexer {
         }
         if (code > 32) last = i + 1;
         i++;
-      } else if (this.postgres) {
+      } else if (this.unicodeIdentifiers) {
         // Postgres reads every non-ASCII character as an identifier character.
         if (run === -1) {
           run = i;
@@ -347,31 +379,31 @@ export class Lexer {
         if (char === 46 && isDigit(this.code(at + 1))) break; // .5
         return this.token('punctuation', at + 1);
       case 39: // '
-        return this.long(Long.Quoted, at, at + 1, 'string', 0, "'", this.mysql);
+        return this.long(Long.Quoted, at, at + 1, 'string', 0, "'", this.backslashEscapes);
       case 34: // "
         return this.long(
           Long.Quoted,
           at,
           at + 1,
-          this.mysql ? 'string' : 'quotedIdentifier',
+          this.doubleQuotedStrings ? 'string' : 'quotedIdentifier',
           0,
           '"',
-          this.mysql,
+          this.doubleQuotedStrings && this.backslashEscapes,
         );
       case 96: // `
-        if (this.postgres) break;
+        if (!this.backtickIdentifiers) break;
         return this.long(Long.Quoted, at, at + 1, 'quotedIdentifier', 0, '`', false);
       case 91: // [
-        if (!this.sqlite) return this.token('punctuation', at + 1);
+        if (!this.bracketIdentifiers) return this.token('punctuation', at + 1);
         return this.long(Long.Bracket, at, at + 1, 'quotedIdentifier', 0, ']', false);
       case 45: // -
         // `--` comments; MySQL needs whitespace or a control character after them.
-        if (this.code(at + 1) === 45 && (!this.mysql || this.code(at + 2) <= 32)) {
+        if (this.code(at + 1) === 45 && (!this.dashCommentNeedsSpace || this.code(at + 2) <= 32)) {
           return this.long(Long.Line, at, at + 2, 'comment', 0, '', false);
         }
         break;
       case 35: // #
-        if (this.mysql) return this.long(Long.Line, at, at + 1, 'comment', 0, '', false);
+        if (this.hashComments) return this.long(Long.Line, at, at + 1, 'comment', 0, '', false);
         break;
       case 47: // /
         if (this.code(at + 1) === 42) return this.blockComment(at);
@@ -384,21 +416,21 @@ export class Lexer {
         break;
       case 69: // E
       case 101: // e
-        if (this.postgres && this.code(at + 1) === 39)
+        if (this.escapeStrings && this.code(at + 1) === 39)
           return this.long(Long.Quoted, at, at + 2, 'string', 0, "'", true);
         break;
       case 36: // $
-        if (this.postgres) return this.dollar(at);
+        if (this.dollarQuotes) return this.dollar(at);
         break;
       case 64: // @
-        if (this.mysql) {
+        if (this.userVariables) {
           const length = this.match(MYSQL_VARIABLE, at);
           if (length) return this.token('identifier', at + length);
         }
         break;
     }
 
-    if (char === 63 || (!this.postgres && !this.mysql && (char === 58 || char === 64 || char === 36))) {
+    if (char === 63 || (char < 128 && this.parameterStarts[char] === 1)) {
       const length = this.match(NAMED_PARAMETER, at);
       if (length) return this.token('parameter', at + length);
     }
@@ -412,7 +444,7 @@ export class Lexer {
     } else if (isWordStart(char)) {
       const end = this.run(at + 1, isWordPart);
       if (this.code(end) < 0x80) return this.word(at, end - at);
-    } else if (char > 0x7f && isSpace(char) && !this.postgres) {
+    } else if (char > 0x7f && isSpace(char) && !this.unicodeIdentifiers) {
       return this.whitespace(at);
     }
     const number = this.match(NUMBER, at);
@@ -421,7 +453,7 @@ export class Lexer {
       if (!this.final && at + number + 3 > this.limit) throw MORE;
       return this.token('number', at + number);
     }
-    const word = this.match(this.postgres ? PG_WORD : WORD, at);
+    const word = this.match(this.unicodeIdentifiers ? PG_WORD : WORD, at);
     if (word) return this.word(at, word);
     const operator = this.match(OPERATOR, at);
     if (operator) return this.token('operator', at + operator);
@@ -469,9 +501,10 @@ export class Lexer {
 
   /** A block comment, or the opening of a MySQL/MariaDB executable comment (`/*!50003`, MariaDB's `/*M!100100`). */
   private blockComment(at: number): void {
-    if (this.mysql && this.executableComments && !this.executable) {
+    if (this.codeComments && !this.executable) {
       const third = this.code(at + 2);
-      const versioned = third === 33 ? 3 : this.mariadb && third === 77 && this.code(at + 3) === 33 ? 4 : 0;
+      const versioned =
+        third === 33 ? 3 : this.mariadbComments && third === 77 && this.code(at + 3) === 33 ? 4 : 0;
       if (versioned) {
         let end = at + versioned;
         while (isDigit(this.code(end))) end++;
@@ -564,7 +597,7 @@ export class Lexer {
         let depth = partial.depth;
         while (i < limit) {
           const char = text.charCodeAt(i);
-          if (char === 42 || (char === 47 && this.postgres)) {
+          if (char === 42 || (char === 47 && this.nestedComments)) {
             if (i + 1 >= limit) {
               if (this.final) break;
               partial.depth = depth;

@@ -18,7 +18,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `applets.ts`                                             | applet ids (`APPLET_IDS`, `isAppletId`), the owner of every pre-suite RPC namespace (`NAMESPACE_OWNERS`) and `catalogNameProblems`, which keeps a later applet's names under its own id (02 §5)                                                                |
 | `connections.ts`                                         | connections, drafts, groups, SSH hops, known hosts, environments, safe-mode levels, connection state, external import, startup SQL and pre-connect commands (`PreConnectCommand`, `PRE_CONNECT_LIMITS`, `ENV_NAME_PATTERN`, `SECRET_NAME_PATTERN`)             |
-| `drivers.ts`                                             | `EngineId`, `ObjectKind`, `DriverCapabilities`, `ConnectionFieldSpec`, `DriverInfo`                                                                                                                                                                            |
+| `drivers.ts`                                             | `EngineId`, `ObjectKind`, `DriverCapabilities` (with the optional `features`, `DRIVER_FEATURES`), `ConnectionFieldSpec`, `DriverInfo`                                                                                                                          |
 | `objects.ts`                                             | object references, schema tree nodes, completion schema                                                                                                                                                                                                        |
 | `structure.ts`                                           | table structure, column and index definitions, structure operations                                                                                                                                                                                            |
 | `values.ts`                                              | `CellValue`, `TaggedValue`, `CellKind`, `ColumnMeta`, `RowRange`                                                                                                                                                                                               |
@@ -33,6 +33,8 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | `timeline.ts`, `notifications.ts`                        | the Project timeline (events, filters, pages, retention) and `SuiteNotification` (suite principles §6, §7)                                                                                                                                                     |
 | `handoffs.ts`, `links.ts`                                | the hand-off catalogue with strict payload schemas (`HANDOFF_CATALOGUE`, `handoffSpec`), and deep links (`parseDeepLink`, `formatDeepLink`), which take the scheme as a parameter (suite principles §5)                                                        |
 | `sql-files.ts`                                           | the `.sql` files behind query tabs (`sqlFiles.*`): encodings, line endings, file versions, write and stat results, `SQL_FILE_MAX_BYTES`, `SQL_FILE_STAT_MAX` and `SQL_FILE_INVALID_REASONS` (database 1.x §6.2)                                                |
+| `explain.ts`, `activity.ts`, `bounded.ts`                | normalised plans (`ExplainPlan`, `ExplainNode`, highlights, `EXPLAIN_*` limits, a depth-bounded node schema), server sessions, locks, status and variables, kill targets, and the capped `BoundedList` (WP 4.1 for WPs 5.9 and 5.10)                           |
+| `users.ts`, `diff.ts`                                    | principals, privileges and `SecurityOperation`s; schema scopes, diff options, items and results (WP 4.1 for WPs 5.11 and 5.12)                                                                                                                                 |
 
 ### Errors
 
@@ -60,5 +62,5 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 
 ### Versions
 
-- `CONTRACT_VERSION`: the contract's semver, `2.7.0`.
+- `CONTRACT_VERSION`: the contract's semver, `2.12.0`.
 - `contractMajor(version)`: the major version, or `null` if the string isn't semver.

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
-import { utf8Text } from './text';
+import { utf8Text } from '#contracts/text';
 
 // Run-code design §4: personal scratchpads (in the core's database) and shared ones (files in the Project folder).
 

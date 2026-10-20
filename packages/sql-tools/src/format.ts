@@ -1,31 +1,10 @@
 import { suiteError } from '@suite/contracts';
-import {
-  formatDialect,
-  mariadb,
-  mysql,
-  postgresql,
-  sql as genericDialect,
-  sqlite,
-  type DialectOptions,
-  type ParamTypes,
-} from 'sql-formatter';
+import { formatDialect } from 'sql-formatter';
 
+import { rulesFor } from './dialects';
 import { splitStatements } from './split';
 import { tokenize } from './tokenize';
 import type { SqlDialect, Token } from './types';
-
-const DIALECTS: Record<SqlDialect, DialectOptions> = {
-  postgres: postgresql,
-  mysql,
-  mariadb,
-  sqlite,
-  generic: genericDialect,
-};
-
-/** Parameters `sql-formatter` should accept, matching what `tokenize` reads as parameters. */
-const PARAMS: Partial<Record<SqlDialect, ParamTypes>> = {
-  generic: { positional: true, named: [':'] },
-};
 
 /**
  * What has to survive formatting: the same statements, each with the same tokens apart from whitespace and comments
@@ -60,14 +39,15 @@ export function formatSql(
 ): string {
   const useTabs = options.indent === '\t';
   const tabWidth = useTabs || !/^ +$/.test(options.indent) ? 2 : options.indent.length;
+  const rules = rulesFor(dialect);
   let formatted: string;
   try {
     formatted = formatDialect(sql, {
-      dialect: DIALECTS[dialect],
+      dialect: rules.formatter,
       keywordCase: options.keywordCase,
       tabWidth,
       useTabs,
-      ...(PARAMS[dialect] ? { paramTypes: PARAMS[dialect] } : {}),
+      ...(rules.formatterParams ? { paramTypes: rules.formatterParams } : {}),
     });
   } catch {
     // The formatter's message quotes the SQL; the caller shows a toast with this one instead.
