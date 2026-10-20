@@ -4,11 +4,13 @@ import {
   mergeFloors,
   PREVIEW_TTL_MS,
   PreviewRegistrationSchema,
+  stricterRung,
   suiteError,
   type ApprovalContext,
   type ApprovalRequest,
   type PreviewRegistration,
   type PreviewRequiredData,
+  type Rung,
   type EffectiveSafetyPolicy,
   type EnvironmentTag,
   type SafetyFloor,
@@ -202,12 +204,16 @@ function recordDecision(
   }
 }
 
-/** The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. */
+/**
+ * The twin of the core's requireApproval: the same rungs, prompts, errors and timeline entries. `atLeast` raises the
+ * rung (a deploy whose migration preview failed is typed at least, deploy applet design §3.5); the source stays.
+ */
 export async function requireApproval(
   mock: MockState,
   input: ApprovalRequest,
   origin: OriginPort,
   signal?: AbortSignal,
+  options: { atLeast?: Rung } = {},
 ): Promise<{ approvalId: string }> {
   const parsed = ApprovalRequestSchema.safeParse(input);
   if (!parsed.success) throw invalidInput('the approval request', parsed.error);
@@ -216,7 +222,8 @@ export async function requireApproval(
   const { policy, environment } = resolved;
   // Typed confirmation never degrades to a plain confirm: a blank name types the target instead.
   const typed = resolved.typed.trim() === '' ? request.target : resolved.typed;
-  const rung = policy.rungs[request.riskClass];
+  const own = policy.rungs[request.riskClass];
+  const rung = options.atLeast === undefined ? own : stricterRung(own, options.atLeast);
   const source = policy.sources[request.riskClass];
   const approvalId = `apr_${mock.id()}`;
   const decide = (outcome: 'approved' | 'blocked' | 'cancelled'): void =>

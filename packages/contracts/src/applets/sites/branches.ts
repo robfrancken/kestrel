@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isRefName } from '#contracts/git';
 import { EnvironmentKeySchema, isSecretKeyName } from '#contracts/projects';
 import {
   RiskClassSchema,
@@ -9,7 +10,6 @@ import {
   type Rung,
 } from '#contracts/protection';
 import { ConfirmationRequiredSchema, type ConfirmationRequired } from '#contracts/safety';
-import { isRefName } from '#contracts/git';
 import { BranchStepIdSchema, SiteSlugSchema } from './sites';
 
 // Local sites design §9: run branch's plan and apply ("what you review is what runs"). Frozen in Phase 1 (WP 13.1) as

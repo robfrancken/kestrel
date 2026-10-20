@@ -7,7 +7,8 @@ import { t, type StringKey } from './strings';
 // ROB-121: the native "Run a program?" box that approves a configured program (a transfer tool, the PHP binary, the
 // editor command) before its first run, and again when it changes (`main.confirmProgram`). Only the core can ask, as
 // for the pre-connect command (confirm-command.ts): it names the program by its quoted, escaped path and says what it
-// runs as. Cancel is the default; only Run approves.
+// runs as. Cancel is the default; only Run approves. A deploy recipe (review of #147) is a list of command lines that
+// will run on a Server: the box names the Project environment and the Server, and lists every line, quoted.
 
 type ProgramParams = MainMethods['main.confirmProgram']['params'];
 
@@ -24,10 +25,18 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   php: 'program.message.php',
   editor: 'program.message.editor',
   ssmPlugin: 'program.message.ssmPlugin',
+  deployRecipe: 'program.message.deployRecipe',
 };
 
-/** The program, and the editor's command template when there is one, values quoted. */
+/** The program, and the editor's command template when there is one, values quoted; a recipe's path and lines. */
 function detail(params: ProgramParams): string {
+  if (params.recipe !== undefined)
+    return [
+      [t('program.deployPath'), quoted(params.program)],
+      [t('program.commands'), ...params.recipe.commands.map(quoted)],
+    ]
+      .map((lines) => lines.join('\n'))
+      .join('\n\n');
   const sections = [
     [t('program.program'), quoted(params.program)],
     ...(params.args.length > 0 ? [[t('program.arguments'), ...params.args.map(quoted)]] : []),
@@ -43,7 +52,12 @@ export function createProgramConfirmer(deps: ConfirmerDeps): ProgramConfirmer {
       params.windowId,
       {
         title: t('program.title'),
-        message: t(MESSAGES[params.use], { name: visible(params.name) }),
+        message: t(MESSAGES[params.use], {
+          name: visible(params.name),
+          project: visible(params.recipe?.project ?? ''),
+          environment: visible(params.recipe?.environment ?? ''),
+          server: visible(params.recipe?.server ?? ''),
+        }),
         detail: detail(params),
         buttons: [t('program.run'), t('program.cancel')],
       },

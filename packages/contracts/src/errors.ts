@@ -44,7 +44,9 @@ export type SuiteErrorCode =
   | 'ACCOUNT_REQUIRED'
   | 'REMOTE_FORBIDDEN'
   | 'RATE_LIMITED'
-  | 'REVIEW_STALE';
+  | 'REVIEW_STALE'
+  | 'DEPLOY_LOCKED'
+  | 'DEPLOY_TARGET_INVALID';
 
 export interface SuiteError {
   code: SuiteErrorCode;
@@ -109,6 +111,10 @@ export const SUITE_ERROR_CODES = [
   'REMOTE_FORBIDDEN',
   'RATE_LIMITED',
   'REVIEW_STALE',
+  // Deploy applet design §3.8. DEPLOY_LOCKED carries data: DeployLockedData; DEPLOY_TARGET_INVALID carries data:
+  // DeployTargetInvalidData (both in applets/deploy/targets.ts).
+  'DEPLOY_LOCKED',
+  'DEPLOY_TARGET_INVALID',
 ] as const satisfies readonly SuiteErrorCode[];
 
 export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);

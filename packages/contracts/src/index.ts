@@ -6,6 +6,7 @@ export * from './applets';
 export * from './applets/code';
 export * from './applets/sites';
 export * from './applets/review';
+export * from './applets/deploy';
 export * from './bounded';
 export * from './catalog';
 export * from './cloud';

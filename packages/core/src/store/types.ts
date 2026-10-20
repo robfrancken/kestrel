@@ -1,4 +1,6 @@
 import type {
+  AccountAuth,
+  AccountKind,
   CodeRunSummary,
   CodeScratchpad,
   CodeScratchpadDraft,
@@ -132,6 +134,27 @@ export interface SiteProcessRow {
   stopRequested: boolean;
 }
 
+/**
+ * Review design §3.3: a saved code-host sign-in. Its tokens are in `accountSecrets`; the renderer's Account view adds
+ * `memoryOnly` (always false here: memory-only sign-ins are never stored).
+ */
+export interface StoredAccount {
+  id: string;
+  kind: AccountKind;
+  host: string;
+  login: string;
+  name: string | null;
+  auth: AccountAuth;
+  /** The GitHub App's client ID the device flow used: refreshing needs it. Null for a token. */
+  clientId: string | null;
+  accessExpiresAt: string | null;
+  refreshExpiresAt: string | null;
+  state: 'ok' | 'expired';
+  createdAt: string;
+}
+
+export type AccountSecretKey = 'accessToken' | 'refreshToken';
+
 /** One string per scratchpad, for comparing and grouping refs. */
 export const scratchpadKey = (ref: CodeScratchpadRef): string =>
   ref.source === 'personal' ? `personal:${ref.scratchpadId}` : `shared:${ref.projectId}:${ref.fileName}`;
@@ -247,6 +270,27 @@ export interface AppStore {
     get(serverId: string, key: ServerSecretKey): StoredSecret | null;
     set(serverId: string, key: ServerSecretKey, value: StoredSecret | null): void;
     removeAll(serverId: string): void;
+  };
+  /** Review design §3.3: code-host sign-ins, one per kind and host. */
+  accounts: {
+    list(): StoredAccount[];
+    get(id: string): StoredAccount | null;
+    /** Saves `account`, first removing (with its secrets) any other account of the same kind and host. */
+    put(account: StoredAccount): void;
+    /** Throws NOT_FOUND for an unknown id. */
+    update(
+      id: string,
+      patch: Partial<
+        Pick<StoredAccount, 'login' | 'name' | 'accessExpiresAt' | 'refreshExpiresAt' | 'state'>
+      >,
+    ): StoredAccount;
+    /** Also removes the account's secrets. */
+    remove(id: string): void;
+  };
+  /** Ciphertext only, keyed by (accountId, key); rows go with their account. */
+  accountSecrets: {
+    get(accountId: string, key: AccountSecretKey): StoredSecret | null;
+    set(accountId: string, key: AccountSecretKey, value: StoredSecret | null): void;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {
