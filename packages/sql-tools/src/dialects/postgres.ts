@@ -1,0 +1,51 @@
+import { postgresql } from 'sql-formatter';
+
+import { rules as generic } from './generic';
+import type { DialectRules } from './index';
+
+export const rules: DialectRules = {
+  ...generic,
+  dialect: 'postgres',
+  backtickIdentifiers: false,
+  escapeStrings: true,
+  dollarQuotes: true,
+  nestedComments: true,
+  namedParameterPrefixes: '',
+  unicodeIdentifiers: true,
+  parenthesesHoldDelimiter: true,
+  atomicBodies: true,
+  copy: true,
+  metaCommands: true,
+  sideEffectFunctions: new Set([
+    'NEXTVAL',
+    'SETVAL',
+    'PG_TERMINATE_BACKEND',
+    'PG_CANCEL_BACKEND',
+    'PG_RELOAD_CONF',
+    'PG_ROTATE_LOGFILE',
+    'PG_PROMOTE',
+    'PG_SWITCH_WAL',
+    'LO_IMPORT',
+    'LO_EXPORT',
+    'LO_UNLINK',
+    'LO_CREATE',
+    'LO_FROM_BYTEA',
+    'LO_PUT',
+    'DBLINK_EXEC',
+    'DBLINK',
+    'LOWRITE',
+    'LO_TRUNCATE',
+    'LO_TRUNCATE64',
+    'PG_FILE_WRITE',
+    'PG_CREATE_LOGICAL_REPLICATION_SLOT',
+    'PG_CREATE_PHYSICAL_REPLICATION_SLOT',
+    'PG_DROP_REPLICATION_SLOT',
+    'PG_LOGICAL_SLOT_GET_CHANGES',
+    'PG_REPLICATION_SLOT_ADVANCE',
+  ]),
+  setConfig: true,
+  // `standard_conforming_strings`.
+  settingsDecideBackslash: true,
+  formatter: postgresql,
+  formatterParams: null,
+};
