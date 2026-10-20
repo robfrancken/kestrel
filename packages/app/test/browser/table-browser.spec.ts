@@ -446,6 +446,40 @@ test('a cell menu at the window’s right edge: Copy as and Referenced by open t
   expect(errors).toEqual([]);
 });
 
+test('the columns menu with no room on its right: Pin opens to its left and takes a straight click', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openCustomers(page, errors);
+  const columns = page.getByTestId('tableBrowser.toolbar.columns');
+  const pin = page.getByTestId('tableBrowser.columns.pinMenu');
+  const pinEmail = page
+    .getByRole('menu', { name: 'Pin' })
+    .getByRole('menuitemcheckbox', { name: 'email', exact: true });
+
+  // Narrow the window until the menu still fits but its submenu doesn't on the right.
+  await columns.click();
+  const menu = await page.getByTestId('tableBrowser.columns.menu').boundingBox();
+  const height = page.viewportSize()?.height;
+  if (!menu || !height) throw new Error('The columns menu is not shown');
+  await page.keyboard.press('Escape');
+  await page.setViewportSize({ width: Math.ceil(menu.x + menu.width) + 40, height });
+
+  // The pointer jumps straight from the trigger to the item (a single move, as Playwright's click makes).
+  await columns.click();
+  await pin.click();
+  await expectSubmenuBeside(page, pin);
+  const submenu = await page.locator(`[id="${await pin.getAttribute('aria-controls')}"]`).boundingBox();
+  const trigger = await pin.boundingBox();
+  expect(
+    submenu && trigger && submenu.x + submenu.width <= trigger.x + 1,
+    'the submenu opens on the left',
+  ).toBe(true);
+  await pinEmail.click();
+  await expect(pinEmail).toHaveAttribute('aria-checked', 'true');
+  expect(errors).toEqual([]);
+});
+
 /** Puts `text` on the clipboard, as a copy from a spreadsheet would. */
 async function copyToClipboard(page: Page, text: string): Promise<void> {
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
