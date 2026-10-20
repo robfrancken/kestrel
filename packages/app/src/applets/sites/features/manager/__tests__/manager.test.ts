@@ -7,13 +7,16 @@ import {
   mountSites,
   otherWindow,
   PROJECT_IDS,
+  settle,
   showSites,
   showTab,
   sidebarIds,
   SITE_IDS,
   textOf,
+  type,
   until,
   waitFor,
+  watchParams,
   type TestApp,
 } from './helpers';
 
@@ -118,6 +121,44 @@ describe('empty states and Add site', () => {
     const [site] = await otherWindow(app).sites.list({ projectId });
     expect(site).toMatchObject({ rootPath: SITE_FOLDER, projectId, environmentKey: 'local' });
     await until(() => textOf('sites.header.name') === 'site');
+  });
+
+  it('detects the folder again each time the dialog opens, and starts the form afresh', async () => {
+    app = await mountSites();
+    const detects = watchParams(app, 'sites.detect');
+    await app.shell.commands.execute('sites.openProject', { payload: { rootPath: SITE_FOLDER } });
+    await waitFor('sites.add.process.dev');
+    expect(detects).toHaveLength(1);
+    await type('sites.add.name', 'renamed');
+    await click('sites.add.cancel');
+    await app.shell.commands.execute('sites.openProject', { payload: { rootPath: SITE_FOLDER } });
+    await until(() => detects.length === 2);
+    await until(() => (byTestId('sites.add.name') as HTMLInputElement | null)?.value === 'site');
+  });
+
+  it("joins a Project's first environment that can hold a site when the window's can't", async () => {
+    app = await mountSites();
+    const other = otherWindow(app);
+    const project = await other.projects.create({ rootPath: SITE_FOLDER });
+    await other.projects.update({
+      projectId: project.id,
+      patch: {
+        environments: [
+          { key: 'production', name: 'Production', tag: 'production' },
+          { key: 'dev', name: 'Dev', tag: 'development' },
+        ],
+      },
+    });
+    // The window's Projects list learns the new environments first, or it drops an environment it doesn't know.
+    await settle(300);
+    app.shell.workspace.setActiveProject({ projectId: project.id, environmentKey: 'production' });
+    await showSites(app);
+    await click('sites.empty.addProject');
+    await waitFor('sites.add.process.dev');
+    await click('sites.add.submit');
+    await until(() => sidebarIds('project').length === 1);
+    const [site] = await other.sites.list({ projectId: project.id });
+    expect(site).toMatchObject({ projectId: project.id, environmentKey: 'dev' });
   });
 
   it('says what belongs here with no sites at all', async () => {

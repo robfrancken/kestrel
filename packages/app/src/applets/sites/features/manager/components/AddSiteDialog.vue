@@ -77,32 +77,20 @@ const found = computed(() => {
 /** The folder's last name, as the core names a site by default. */
 const folderName = (path: string): string => trimmed(path).split(/[\\/]/).pop() ?? '';
 
-// Opening starts from the hand-off's folder, else the active Project's while it has no site.
-watch(
-  [() => ui.addDialog, project],
-  ([dialog], previous) => {
-    if (dialog === null) return;
-    if (dialog !== previous?.[0]) {
-      rootPath.value = dialog.rootPath ?? '';
-      phpSetting.value = '';
-      nameTouched.value = false;
-      if (store.runtimes === null) void store.loadRuntimes();
-    }
-    if (rootPath.value === '' && dialog.rootPath === null && project.value && !projectHasSite.value)
-      rootPath.value = project.value.rootPath;
-  },
-  { immediate: true },
-);
+/** The active Project's folder while that Project has no site yet; '' otherwise. */
+const projectFolder = (): string => (project.value && !projectHasSite.value ? project.value.rootPath : '');
 
-// Detection reads files only; a newer folder wins over a slower older one.
+// Detection reads files only. It runs on every open and every pick, so a folder macOS refused to read (its privacy
+// prompt) can be read again; a newer folder wins over a slower older one.
 let asked = 0;
-watch(rootPath, async (path) => {
+async function detect(path: string): Promise<void> {
   const mine = (asked += 1);
+  rootPath.value = path;
   detection.value = null;
   problem.value = null;
+  detecting.value = path !== '';
   if (!nameTouched.value) name.value = folderName(path);
   if (path === '') return;
-  detecting.value = true;
   try {
     const found = await ctx.core.sites.detect({ rootPath: path });
     if (mine !== asked) return;
@@ -113,11 +101,32 @@ watch(rootPath, async (path) => {
   } finally {
     if (mine === asked) detecting.value = false;
   }
+}
+
+// Each opening starts afresh, from the hand-off's folder, else the active Project's while it has no site.
+watch(
+  () => ui.addDialog,
+  (dialog) => {
+    if (dialog === null) return;
+    nameTouched.value = false;
+    phpSetting.value = '';
+    enabled.value = {};
+    saving.value = false;
+    if (store.runtimes === null) void store.loadRuntimes();
+    void detect(dialog.rootPath ?? projectFolder());
+  },
+  { immediate: true },
+);
+
+// The active Project can load after the dialog opened without a folder: its folder fills the dialog then.
+watch(project, () => {
+  if (ui.addDialog?.rootPath === null && rootPath.value === '' && projectFolder() !== '')
+    void detect(projectFolder());
 });
 
 async function chooseFolder(): Promise<void> {
   const picked = await pickSiteFolder(ctx);
-  if (picked) rootPath.value = picked;
+  if (picked) await detect(picked);
 }
 
 function close(): void {
@@ -137,10 +146,15 @@ async function submit(andStart: boolean): Promise<void> {
   if (Object.keys(patches).length > 0) params.processes = patches;
   if (inProject.value && project.value) {
     params.projectId = project.value.id;
-    // The window's environment when a site may belong to it; else the core picks the first local one.
+    // The window's environment when a site may belong to it (§4.5), else the first local one, else the first
+    // development or testing one: the core refuses staging and production.
+    const environments = project.value.environments.filter((env) => hostsSites(env.tag));
     const key = workspace.activeProject?.environmentKey;
-    const environment = project.value.environments.find((env) => env.key === key);
-    if (environment && hostsSites(environment.tag)) params.environmentKey = environment.key;
+    const environment =
+      environments.find((env) => env.key === key) ??
+      environments.find((env) => env.tag === 'local') ??
+      environments[0];
+    if (environment) params.environmentKey = environment.key;
   }
   saving.value = true;
   const site = await store.create(params);

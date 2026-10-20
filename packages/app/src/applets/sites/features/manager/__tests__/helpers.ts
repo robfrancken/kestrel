@@ -95,5 +95,17 @@ export async function type(testId: string, value: string): Promise<void> {
   await flushPromises();
 }
 
+/** The params of each request the app sent for a core method (the typed client is a proxy, so the transport is watched). */
+export function watchParams(app: TestApp, method: string): unknown[] {
+  const sent: unknown[] = [];
+  const transport = app.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message) => {
+    if (message.t === 'req' && message.method === method) sent.push(message.params);
+    send(message);
+  };
+  return sent;
+}
+
 /** A second window's client on the same mock core, for changes made elsewhere. */
 export const otherWindow = (app: TestApp) => app.mock.createClient();

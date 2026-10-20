@@ -15,7 +15,8 @@ import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
 // (fetched by the test) and the request line shows in the log → Restart → the child killed from the test is restarted
 // and its restart count goes up → Stop frees the port. Then quitting with sites.stopOnQuit off leaves the site
 // running, a relaunch picks it up again, and quitting with it on leaves the port free. Needs a real PHP 8.1 or later
-// on this machine (`php-local`), not a wrapper that runs it in a container.
+// on this machine (`php-local`), not a wrapper that runs it in a container, and the core's sites.* (WP 13.3): until
+// that core is in, it answers UNSUPPORTED and the tests skip.
 
 test.use({ requires: ['php-local'] });
 
@@ -26,6 +27,16 @@ function plainSite(name: string): string {
   writeFileSync(path.join(root, 'composer.json'), `${JSON.stringify({ require: { php: '>=8.1' } })}\n`);
   writeFileSync(path.join(root, 'public', 'index.php'), `<?php echo 'hello from ${name}';\n`);
   return root;
+}
+
+/** Skips the test while the core doesn't serve sites.* yet (WP 13.3 answers it; before it, UNSUPPORTED). */
+async function needSitesCore(core: CoreClient): Promise<void> {
+  const served = await core.sites.runtimes({}).then(
+    () => true,
+    // The client rejects with the core's SuiteError, a plain object with a `code`.
+    (error: unknown) => (error as { code?: unknown } | null)?.code !== 'UNSUPPORTED',
+  );
+  test.skip(!served, 'The core answers UNSUPPORTED for sites.*: it needs WP 13.3.');
 }
 
 /** A Project on the folder, picked as the user does (ROB-121); it starts with one Local environment. */
@@ -52,6 +63,18 @@ function listening(port: number): Promise<boolean> {
   });
 }
 
+/**
+ * Kills a site process and everything it started, as a crash would: on macOS and Linux the core spawns each process in
+ * a group of its own (`spawnInGroup`), so its PHP server workers go with it; on Windows the process itself.
+ */
+function killProcess(pid: number): void {
+  try {
+    process.kill(process.platform === 'win32' ? pid : -pid, 'SIGKILL');
+  } catch {
+    // Already gone.
+  }
+}
+
 /** Quits as the user does (Mod+Q), which runs the core's close hooks, rather than closing the window. */
 async function quit(app: ElectronApplication): Promise<void> {
   const closed = app.waitForEvent('close');
@@ -59,46 +82,72 @@ async function quit(app: ElectronApplication): Promise<void> {
   await closed;
 }
 
+/** The web process of a site, as the core reports it now. */
+async function webProcess(core: CoreClient, siteId: string) {
+  return (await core.sites.get({ siteId })).runtime.processes['web'] ?? null;
+}
+
 test('a plain PHP site: add, start, serve, log, restart, restart after a kill, stop', async ({
   page,
   core,
   pick,
 }) => {
+  await needSitesCore(core);
   const root = plainSite('blog');
   const projectId = await seedProject(core, pick, root);
-  await reloadApp(page);
-  await activateProject(page, projectId);
-  const { sites } = pagesFor(page);
-  await sites.show();
-  await sites.addActiveProject('PHP');
-  await expect(sites.name).toHaveText('blog');
+  const pids = new Set<number>();
+  try {
+    await reloadApp(page);
+    await activateProject(page, projectId);
+    const { sites } = pagesFor(page);
+    await sites.show();
+    await sites.addActiveProject('PHP');
+    await expect(sites.name).toHaveText('blog');
+    const [site] = await core.sites.list({ projectId });
+    if (!site) throw new Error('The site is missing');
+    const running = async (): Promise<number | null> => {
+      const web = await webProcess(core, site.id);
+      if (web?.state !== 'running' || web.pid === null) return null;
+      pids.add(web.pid);
+      return web.pid;
+    };
 
-  await sites.start.click();
-  await sites.expectState('Running');
-  const url = (await sites.url.textContent())?.trim() ?? '';
-  expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
-  expect(await (await fetch(url)).text()).toContain('hello from blog');
-  await sites.tab('logs').click();
-  await expect(sites.logView).toContainText('GET /');
+    await sites.start.click();
+    await sites.expectState('Running');
+    const url = (await sites.url.textContent())?.trim() ?? '';
+    expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(await (await fetch(url)).text()).toContain('hello from blog');
+    await sites.tab('logs').click();
+    await expect(sites.logView).toContainText('GET /');
 
-  await sites.tab('overview').click();
-  await sites.restart.click();
-  await sites.expectState('Running');
-  const [site] = await core.sites.list({ projectId });
-  if (!site) throw new Error('The site is missing');
-  const web = async () => (await core.sites.get({ siteId: site.id })).runtime.processes['web'];
-  const before = await web();
-  if (!before?.pid) throw new Error('The web process has no pid');
-  // Killed from outside, as a crash: the supervisor starts it again and counts the restart.
-  process.kill(before.pid, 'SIGKILL');
-  await expect.poll(async () => (await web())?.restarts, { timeout: 30_000 }).toBe(before.restarts + 1);
-  await sites.expectState('Running');
-  await expect(sites.process('web', 'restarts')).toBeVisible();
+    // Restart replaces the process: wait for the new one, not the pill, which reads Running throughout.
+    await sites.tab('overview').click();
+    await expect.poll(running, { timeout: 30_000 }).not.toBeNull();
+    const first = await running();
+    await sites.restart.click();
+    await expect.poll(running, { timeout: 30_000 }).not.toBe(first);
+    await expect.poll(running).not.toBeNull();
 
-  const port = Number(new URL((await sites.url.textContent())?.trim() ?? url).port);
-  await sites.stop.click();
-  await sites.expectState('Stopped');
-  await expect.poll(() => listening(port), { timeout: 10_000 }).toBe(false);
+    // Killed from outside, as a crash: the supervisor starts it again and counts the restart.
+    const before = await webProcess(core, site.id);
+    if (!before?.pid) throw new Error('The web process has no pid');
+    killProcess(before.pid);
+    await expect
+      .poll(async () => (await webProcess(core, site.id))?.restarts, { timeout: 30_000 })
+      .toBe(before.restarts + 1);
+    await expect.poll(running, { timeout: 30_000 }).not.toBeNull();
+    await sites.expectState('Running');
+    await expect(sites.process('web', 'restarts')).toBeVisible();
+
+    const port = (await webProcess(core, site.id))?.port ?? 0;
+    await sites.stop.click();
+    await sites.expectState('Stopped');
+    await expect.poll(() => listening(port), { timeout: 10_000 }).toBe(false);
+    pids.clear();
+  } finally {
+    // A failed run mustn't leave PHP serving on the machine.
+    for (const pid of pids) killProcess(pid);
+  }
 });
 
 test('a site left running with Stop sites on quit off is found again after a relaunch; quitting with it on stops it', async ({
@@ -110,20 +159,21 @@ test('a site left running with Stop sites on quit off is found again after a rel
   let port = 0;
   try {
     let running = await launchWith(appDir);
-    let siteId = '';
     let projectId = '';
     try {
       const core = reconnectingCoreClient(running.page);
+      await needSitesCore(core);
       projectId = await seedProject(core, pathPicker(running.app, running.page), root);
-      await core.settings.set({ key: 'sites.stopOnQuit', value: false });
-      siteId = (await core.sites.create({ rootPath: root, projectId })).id;
+      const siteId = (await core.sites.create({ rootPath: root, projectId })).id;
       await core.sites.start({ siteId });
       await expect
-        .poll(async () => (await core.sites.get({ siteId })).runtime.state, { timeout: 30_000 })
+        .poll(async () => (await webProcess(core, siteId))?.state, { timeout: 30_000 })
         .toBe('running');
-      const web = (await core.sites.get({ siteId })).runtime.processes['web'];
+      const web = await webProcess(core, siteId);
       pid = web?.pid ?? null;
       port = web?.port ?? 0;
+      // Only now, with the pid known: a run that fails before this quits with sites stopped.
+      await core.settings.set({ key: 'sites.stopOnQuit', value: false });
       core.close();
     } finally {
       await quit(running.app).catch(() => closeApp(running.app));
@@ -148,12 +198,6 @@ test('a site left running with Stop sites on quit off is found again after a rel
     pid = null;
   } finally {
     // A failed run mustn't leave PHP serving on the machine.
-    if (pid !== null) {
-      try {
-        process.kill(pid, 'SIGKILL');
-      } catch {
-        // Already gone.
-      }
-    }
+    if (pid !== null) killProcess(pid);
   }
 });
