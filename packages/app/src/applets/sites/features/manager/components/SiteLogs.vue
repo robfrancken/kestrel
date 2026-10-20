@@ -94,7 +94,7 @@ function pick(event: Event): void {
       <CommonNativeSelect
         id="sites-logs-process"
         :model-value="process ?? ''"
-        class="w-40"
+        class="h-8 w-40"
         data-testid="sites.logs.process"
         @change="pick"
       >

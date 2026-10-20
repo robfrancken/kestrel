@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   commandLine,
   defaultSiteId,
+  hostsSites,
   primaryAction,
   processActions,
   sidebarGroups,
@@ -141,6 +142,13 @@ describe('a process line', () => {
     expect(uptime('2026-10-21T09:30:00Z', now)).toEqual({ unit: 'hours', n: 2 });
     expect(uptime('2026-10-18T12:00:00Z', now)).toEqual({ unit: 'days', n: 3 });
     expect(uptime('2026-10-21T12:00:05Z', now)).toEqual({ unit: 'seconds', n: 0 });
+  });
+});
+
+describe('environments', () => {
+  it('lets a site belong only to a local, development or testing environment', () => {
+    for (const tag of ['local', 'development', 'testing'] as const) expect(hostsSites(tag), tag).toBe(true);
+    for (const tag of ['staging', 'production'] as const) expect(hostsSites(tag), tag).toBe(false);
   });
 });
 

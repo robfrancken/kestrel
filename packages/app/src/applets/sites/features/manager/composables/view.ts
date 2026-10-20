@@ -1,4 +1,4 @@
-import type { ProcessState, Site, SiteState } from '@suite/contracts';
+import type { EnvironmentTag, ProcessState, Site, SiteState } from '@suite/contracts';
 
 // What the manager shows for a site, as plain functions of the site (local sites design §11.1–§11.2), so the views
 // stay thin and the rules are unit-tested.
@@ -98,6 +98,11 @@ export function uptime(
   if (seconds < 86_400) return { unit: 'hours', n: Math.floor(seconds / 3600) };
   return { unit: 'days', n: Math.floor(seconds / 86_400) };
 }
+
+const SITE_TAGS: ReadonlySet<EnvironmentTag> = new Set(['local', 'development', 'testing']);
+
+/** Whether a site may belong to an environment with this tag (§4.5): a laptop site is never staging or production. */
+export const hostsSites = (tag: EnvironmentTag): boolean => SITE_TAGS.has(tag);
 
 /** A site's name: 1 to 200 characters once trimmed, as `sites.create` and `sites.update` take it. */
 export const validName = (name: string): boolean => {

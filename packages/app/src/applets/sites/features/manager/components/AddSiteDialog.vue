@@ -20,7 +20,7 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useShell } from '#app/shell/use-shell';
 import { pickSiteFolder } from '../composables/pick';
 import { useProject } from '../composables/project';
-import { commandLine, validName } from '../composables/view';
+import { commandLine, hostsSites, validName } from '../composables/view';
 import { useSitesStore, type CreateSiteParams } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import PhpPicker from './PhpPicker.vue';
@@ -28,7 +28,6 @@ import PhpPicker from './PhpPicker.vue';
 // Add site (local sites design §11.1, SITES-1, SITES-7): the folder (the active Project's when it has no site yet, a
 // hand-off's, or one chosen with the folder dialog and its `project` grant), what detection found, the name, the PHP
 // and the processes; Add site, or Add and start. The site joins the active Project when it is that Project's folder.
-const LOCAL_TAGS = new Set(['local', 'development', 'testing']);
 const { t } = useI18n();
 const ctx = useShell();
 const workspace = useWorkspaceStore();
@@ -141,7 +140,7 @@ async function submit(andStart: boolean): Promise<void> {
     // The window's environment when a site may belong to it; else the core picks the first local one.
     const key = workspace.activeProject?.environmentKey;
     const environment = project.value.environments.find((env) => env.key === key);
-    if (environment && LOCAL_TAGS.has(environment.tag)) params.environmentKey = environment.key;
+    if (environment && hostsSites(environment.tag)) params.environmentKey = environment.key;
   }
   saving.value = true;
   const site = await store.create(params);

@@ -13,7 +13,7 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { pickPhpBinary } from '../composables/pick';
-import { validName, validPort } from '../composables/view';
+import { hostsSites, validName, validPort } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import PhpPicker from './PhpPicker.vue';
@@ -21,7 +21,6 @@ import PhpPicker from './PhpPicker.vue';
 // The Settings tab (local sites design §11.1): name, environment (only local, development or testing ones, §4.5), the
 // PHP runtime, each process's switch and preferred port, and Remove site, which forgets the record and touches no file.
 // Each field saves on its own when it changes.
-const LOCAL_TAGS = new Set(['local', 'development', 'testing']);
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -44,9 +43,7 @@ watch(
   { immediate: true },
 );
 
-const environments = computed(
-  () => props.project?.environments.filter((env) => LOCAL_TAGS.has(env.tag)) ?? [],
-);
+const environments = computed(() => props.project?.environments.filter((env) => hostsSites(env.tag)) ?? []);
 onMounted(() => {
   if (store.runtimes === null) void store.loadRuntimes();
 });

@@ -104,7 +104,8 @@ const ACTION = {
     </p>
     <pre
       v-if="lastLines.length > 0"
-      class="bg-surface-2 text-text-2 ml-[4.5rem] max-h-48 overflow-auto rounded-md p-2 font-mono text-[11px] leading-4 whitespace-pre-wrap"
+      tabindex="0"
+      class="bg-surface-2 text-text-2 focus-visible:ring-ring ml-[4.5rem] max-h-48 overflow-auto rounded-md p-2 font-mono text-[11px] leading-4 whitespace-pre-wrap outline-none focus-visible:ring-2"
       :aria-label="t('sites.overview.lastLines', { key: process.key })"
       :data-testid="`${id}.lastLines`"
       >{{ lastLines.join('\n') }}</pre>
