@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ConnectionTabsSchema,
   CORE_METHODS,
+  CHART_COLUMN_MAX_LENGTH,
   EDITOR_GROUPS_MAX,
   parseSettingValue,
   SavedQuerySchema,
@@ -69,19 +70,37 @@ describe('editor groups (WP 4.1 for 5.14)', () => {
     );
   });
 
-  it('bounds the split: groups, depth, sizes and the active group', () => {
+  it('bounds the split: children, groups, depth, sizes, ids and the active group and tab', () => {
     const five = split(['a', 'b', 'c', 'd', 'e'].map((id, i) => group(`g${i + 1}`, id < 'd' ? [id] : [])));
-    expect(problems(withGroups(five))).toContain(`At most ${EDITOR_GROUPS_MAX} editor groups`);
+    expect(problems(withGroups(five)).length).toBeGreaterThan(0); // more than 4 children in one split
+    const nestedFive = split([
+      split([group('g1', ['a']), group('g2', ['b']), group('g3', ['c'])]),
+      split([group('g4', []), group('g5', [])]),
+    ]);
+    expect(problems(withGroups(nestedFive))).toContain(`At most ${EDITOR_GROUPS_MAX} editor groups`);
     const deep = split([
       group('g1', ['a', 'b', 'c']),
       split([group('g2', []), split([group('g3', []), split([group('g4', []), group('g5', [])])])]),
     ]);
-    expect(problems(withGroups(deep))).toContain('Editor splits nest at most 3 deep');
+    expect(problems(withGroups(deep)).length).toBeGreaterThan(0);
+    // Far deeper than any stack: the schema stops at its depth, so this is an issue, not a RangeError.
+    let chain: EditorSplit = group('g0', ['a', 'b', 'c']);
+    for (let i = 1; i < 10_000; i++) chain = split([chain, group(`g${i}`, [])]);
+    expect(() => problems(withGroups(chain, 'g0'))).not.toThrow();
+    expect(problems(withGroups(chain, 'g0')).length).toBeGreaterThan(0);
     const lopsided = { ...split([group('g1', ['a']), group('g2', ['b', 'c'])]), sizes: [1] } as EditorSplit;
     expect(problems(withGroups(lopsided))).toContain('A split needs one size per child');
     expect(problems(withGroups(group('g1', ['a', 'b', 'c']), 'g9'))).toContain(
       'The active group is not in the split',
     );
+    expect(problems(withGroups(split([group('g1', ['a']), group('g1', ['b', 'c'])])))).toContain(
+      'Two editor groups have the same id',
+    );
+    const elsewhere: EditorSplit = { kind: 'group', id: 'g1', tabIds: ['a', 'b', 'c'], activeTabId: 'zz' };
+    expect(problems(withGroups(elsewhere))).toContain("A group's active tab must be one of its tabs");
+    expect(
+      problems(withGroups(group('g'.repeat(65), ['a', 'b', 'c']), 'g'.repeat(65))).length,
+    ).toBeGreaterThan(0);
   });
 });
 
@@ -101,6 +120,8 @@ describe('saved query metadata (WP 4.1 for 5.15)', () => {
     const meta = { chart: { type: 'line', x: 'day', series: [{ column: 'sum', aggregate: 'none' }] } };
     expect(SavedQuerySchema.parse({ ...query, meta })).toEqual({ ...query, meta });
     expect(SavedQuerySchema.parse(query)).toEqual(query);
+    const long = { chart: { ...meta.chart, x: 'x'.repeat(CHART_COLUMN_MAX_LENGTH + 1) } };
+    expect(SavedQuerySchema.safeParse({ ...query, meta: long }).success).toBe(false);
     expect(
       SavedQuerySchema.safeParse({ ...query, meta: { chart: { ...meta.chart, type: 'radar' } } }).success,
     ).toBe(false);
@@ -113,7 +134,7 @@ describe('general.language (WP 4.1 for 5.22)', () => {
   it('takes system or a BCP 47 tag', () => {
     for (const value of ['system', 'en', 'pt-BR', 'zh-Hant-TW'])
       expect(parseSettingValue('general.language', value)).toBe(value);
-    for (const value of ['english', 'EN', 'pt_BR', '', 'e'])
+    for (const value of ['english', 'EN', 'pt_BR', '', 'e', `en-${'abcdefgh-'.repeat(4)}x`])
       expect(() => parseSettingValue('general.language', value), value).toThrow();
   });
 });

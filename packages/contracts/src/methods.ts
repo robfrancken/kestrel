@@ -26,7 +26,6 @@ import {
   SshConfigHostSchema,
   TestResultSchema,
 } from './connections';
-import { cloudConflicts } from './cloud';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
 import {
   DiffIdSchema,
@@ -154,11 +153,7 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
-  'connections.save': method(
-    z.object({ draft: ConnectionDraftSchema.superRefine(cloudConflicts) }),
-    ConnectionConfigSchema,
-    '1.7',
-  ),
+  'connections.save': method(z.object({ draft: ConnectionDraftSchema }), ConnectionConfigSchema, '1.7'),
   'connections.delete': method(byId, VoidResult, '1.7'),
   'connections.duplicate': method(byId, ConnectionConfigSchema, '1.7'),
   'connections.move': method(connectionMoves, VoidResult, '1.7'),
@@ -184,11 +179,7 @@ export const CORE_METHODS = {
     }),
     '1.7',
   ),
-  'connections.test': method(
-    z.object({ draft: ConnectionDraftSchema.superRefine(cloudConflicts) }),
-    TestResultSchema,
-    '1.6',
-  ),
+  'connections.test': method(z.object({ draft: ConnectionDraftSchema }), TestResultSchema, '1.6'),
   'connections.open': method(byId, ConnectionInfoSchema, '1.6'),
   'connections.close': method(byId, VoidResult, '1.6'),
   'connections.state': method(

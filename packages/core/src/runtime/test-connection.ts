@@ -20,7 +20,7 @@ import type { AppStore } from '../store/types';
 import { requireConnectionFiles, usesFile } from './connection-files';
 import { createTunnelOpener } from './tunnel';
 import { effectiveLevel } from './levels';
-import { buildConnectParams, refuseCloudConnection } from './params';
+import { buildConnectParams } from './params';
 import { maskError, preConnectRunDeps, runPreConnectCommand, type PreConnectSeams } from './pre-connect';
 import type { PromptManager } from './prompts';
 import type { RuntimeSecretBroker } from './secrets';
@@ -107,7 +107,6 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
 
   return {
     async test(draft: ConnectionDraft, origin: OriginPort, signal?: AbortSignal): Promise<TestResult> {
-      refuseCloudConnection(draft);
       const descriptor = drivers.get(draft.engine);
       // ROB-121: before anything runs, the files the user chose for it, by their real paths, for the tunnel and the
       // connect.

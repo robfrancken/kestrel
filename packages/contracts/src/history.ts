@@ -39,7 +39,7 @@ export interface SavedQuery {
   order: number;
   createdAt: string;
   updatedAt: string;
-  meta?: SavedQueryMeta; // WP 4.1 for WP 5.15; the core keeps it once 5.15 adds its store column
+  meta?: SavedQueryMeta; // WP 4.1 for WP 5.15; both stores keep it as part of the saved query's JSON
 }
 
 /** What a saved query keeps besides its SQL. */
@@ -55,6 +55,8 @@ export interface ChartSpec {
 }
 
 export const CHART_SERIES_MAX = 20;
+/** A chart's column names, as a result reports them. */
+export const CHART_COLUMN_MAX_LENGTH = 256;
 
 export interface SavedQueryFolder {
   id: string;
@@ -89,11 +91,13 @@ export const HistoryQuerySchema = z.object({
   limit: z.number().int().min(1).max(500),
 });
 
+const chartColumn = z.string().min(1).max(CHART_COLUMN_MAX_LENGTH);
+
 export const ChartSpecSchema = z.object({
   type: z.enum(['bar', 'line', 'area', 'scatter', 'pie']),
-  x: z.string().nullable(),
+  x: chartColumn.nullable(),
   series: z
-    .array(z.object({ column: z.string().min(1), aggregate: z.enum(['none', 'sum', 'avg', 'count']) }))
+    .array(z.object({ column: chartColumn, aggregate: z.enum(['none', 'sum', 'avg', 'count']) }))
     .max(CHART_SERIES_MAX),
 });
 

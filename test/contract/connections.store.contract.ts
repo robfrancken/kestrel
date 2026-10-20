@@ -304,10 +304,11 @@ contract('connections.store', ({ test }) => {
       target: 'i-0abc',
       remoteHost: 'db.internal',
       remotePort: 5432,
+      accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
       profile: null,
       region: 'eu-west-1',
     };
-    const auth = { kind: 'awsRdsIam' as const, profile: null, region: 'eu-west-1' };
+    const auth = { kind: 'awsRdsIam' as const, accessKeyId: null, profile: null, region: 'eu-west-1' };
     const saved = await core.connections.save({ draft: draft({ tunnel, auth }) });
     expect(saved).toMatchObject({ tunnel, auth });
     expect(await core.connections.get({ id: saved.id })).toMatchObject({ tunnel, auth });
@@ -318,6 +319,34 @@ contract('connections.store', ({ test }) => {
           ssh: { hops: [{ alias: 'b', host: null, port: null, user: null, auth: 'agent', keyFile: null }] },
         }),
       }),
-    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'tunnelConflict', field: 'tunnel' } });
+  });
+
+  // Review of #141: a conflict is the same INVALID_INPUT on both targets, from save and from test, before the core's
+  // refusal of cloud connections.
+  test('refuses a tunnel with SSH, and cloud sign-in with a password-printing command, with a stable reason', async ({
+    core,
+  }) => {
+    const hops = [{ alias: 'b', host: null, port: null, user: null, auth: 'agent' as const, keyFile: null }];
+    const tunnel = {
+      kind: 'kubernetes' as const,
+      kubeconfig: null,
+      context: null,
+      namespace: 'data',
+      resource: { kind: 'service' as const, name: 'postgres' },
+      remotePort: 5432,
+    };
+    const auth = { kind: 'gcpCloudSqlIam' as const, instance: 'p:r:db', ipType: 'private' as const };
+    const conflicts = [
+      [draft({ tunnel, ssh: { hops } }), 'tunnelConflict', 'tunnel'],
+      [draft({ auth, preConnect: { ...PRE_CONNECT, output: 'password' } }), 'authConflict', 'auth'],
+    ] as const;
+    for (const [conflicting, reason, field] of conflicts) {
+      for (const call of [core.connections.save, core.connections.test])
+        await expect(call({ draft: conflicting })).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+          data: { reason, field },
+        });
+    }
   });
 });

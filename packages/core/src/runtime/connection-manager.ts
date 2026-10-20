@@ -2,6 +2,7 @@ import { readFile as readFileFromDisk } from 'node:fs/promises';
 
 import {
   isSuiteError,
+  cloudConflict,
   suiteError,
   SuiteErrorException,
   toSuiteError,
@@ -34,7 +35,7 @@ import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
 import { readOnlyStatements } from './session-read-only';
-import { buildConnectParams, refuseCloudConnection } from './params';
+import { buildConnectParams } from './params';
 import {
   createPreConnectCredentials,
   maskError,
@@ -102,6 +103,30 @@ const hopSecret = (hop: number, kind: 'password' | 'passphrase') =>
  * The connection manager (spec 01 §4.1, 02 §6.3): one runtime per open connection, shared by every window that
  * opened it and closed when the last one lets go.
  */
+/**
+ * Rejects a cloud tunnel with SSH, or cloud sign-in with a password-printing pre-connect command (WP 4.1, `cloudConflict`),
+ * as INVALID_INPUT with `data: { reason, field }`. `connections.save` and `connections.test` check it first.
+ */
+export function refuseCloudConflict(draft: Parameters<typeof cloudConflict>[0]): void {
+  const conflict = cloudConflict(draft);
+  if (conflict)
+    throw suiteError('INVALID_INPUT', conflict.message, {
+      data: { reason: conflict.reason, field: conflict.field },
+    });
+}
+
+/**
+ * Refuses a connection with a cloud tunnel or cloud sign-in (WP 4.1): this core can't honour either, and ignoring them
+ * would connect straight to `host` and send the stored password instead. Open and test call it before anything runs.
+ * WP 5.19 removes it.
+ */
+export function refuseCloudConnection(config: Pick<ConnectionConfig, 'tunnel' | 'auth'>): void {
+  if (config.tunnel || config.auth)
+    throw suiteError('UNSUPPORTED', 'Cloud tunnels and cloud sign-in are not implemented yet (WP 5.19)', {
+      data: { reason: config.tunnel ? 'tunnel' : 'auth' },
+    });
+}
+
 export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeConnectionManager {
   const { store, secrets, drivers, events, logger, egress } = deps;
   const readFile = deps.readFile ?? ((path: string) => readFileFromDisk(path, 'utf8'));
@@ -393,7 +418,11 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         : null;
     },
 
-    test: (draft, origin, signal) => tester.test(draft, origin, signal),
+    async test(draft, origin, signal) {
+      refuseCloudConflict(draft);
+      refuseCloudConnection(draft);
+      return tester.test(draft, origin, signal);
+    },
 
     async session(connectionId, key, opts = {}) {
       const runtime = ready(connectionId);

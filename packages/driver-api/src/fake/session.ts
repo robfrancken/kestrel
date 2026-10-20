@@ -17,7 +17,7 @@ import type {
 } from '../types';
 import { evaluateFilter } from './filters';
 import { createFakeIntrospector } from './introspector';
-import { readOp, type FakeOp } from './ops';
+import { boundInsert, readOp, type FakeOp } from './ops';
 import { literalKind, parameterMismatch, parsePlain } from './plain';
 import { applySecurity } from './principals';
 import type { FakeServer, FakeSessionHandle } from './server';
@@ -221,10 +221,15 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   }
 
   private async run(sql: string, opts: ExecuteOptions, run: Running): Promise<Output> {
-    const op = /^\s*EXPLAIN\s/i.test(sql) ? null : readOp(sql);
+    const explain = /^\s*EXPLAIN\s/i.test(sql);
+    const trailer = explain ? null : readOp(sql);
+    const params = opts.params ?? [];
+    // The one bound write the fake reads without a trailer: a single-value INSERT (conformance bindParameters).
+    const bound = explain || trailer || params.length !== 1 ? null : boundInsert(sql, params[0] ?? null);
+    const op = trailer ?? bound;
     if (op === null) return this.runPlain(sql, opts, run);
     // A trailer statement has no placeholders.
-    if (opts.params !== undefined && opts.params.length > 0) throw parameterMismatch(0, opts.params.length);
+    if (trailer && params.length > 0) throw parameterMismatch(0, params.length);
     if (this.tx === 'failed')
       throw suiteError(
         'QUERY_ERROR',

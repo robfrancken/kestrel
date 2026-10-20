@@ -4,7 +4,6 @@ import {
   type ColumnDefinition,
   type DataTypeSpec,
   type EditValue,
-  type ObjectKind,
   type ObjectRef,
   type StructureOperation,
   type TableChange,

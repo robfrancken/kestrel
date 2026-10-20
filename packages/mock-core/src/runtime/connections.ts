@@ -1,4 +1,5 @@
 import {
+  cloudConflict,
   suiteError,
   SuiteErrorException,
   isSuiteError,
@@ -353,11 +354,21 @@ export function releaseOrigin(mock: MockState, origin: OriginPort): void {
 }
 
 /** Tries a draft without saving it (spec 02 §5.4, connections.test). */
+/** Like the core: a cloud tunnel with SSH, or cloud sign-in with a password-printing command, is INVALID_INPUT. */
+export function refuseCloudConflict(draft: ConnectionDraft): void {
+  const conflict = cloudConflict(draft);
+  if (conflict)
+    throw suiteError('INVALID_INPUT', conflict.message, {
+      data: { reason: conflict.reason, field: conflict.field },
+    });
+}
+
 export async function testConnection(
   mock: MockState,
   draft: ConnectionDraft,
   signal: AbortSignal,
 ): Promise<TestResult> {
+  refuseCloudConflict(draft);
   const engine = asMockEngine(draft.engine);
   const steps: TestStep[] = [];
   const failure = draft.id !== undefined ? mock.scenario.connectFailures[draft.id] : undefined;

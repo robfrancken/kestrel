@@ -5,12 +5,16 @@ import { z } from 'zod';
 // from a URL or an imported file (database 1.x E16): a tunnel runs a program. Until 5.19 the core refuses to open or
 // test a connection with either, so it never connects straight to `host` or sends the stored password instead.
 
+// AWS credentials: `accessKeyId` with the connection's `cloudSecret` as its secret access key, or null for the profile
+// (or the default chain). One `cloudSecret` per connection, so a tunnel and sign-in that both name a key name the same.
+
 export type TunnelConfig =
   | {
       kind: 'awsSsm';
       target: string; // the instance or ECS task id
       remoteHost: string;
       remotePort: number;
+      accessKeyId: string | null;
       profile: string | null; // ~/.aws profile; null = the default chain
       region: string | null;
     }
@@ -24,18 +28,25 @@ export type TunnelConfig =
     };
 
 export type AuthConfig =
-  | { kind: 'awsRdsIam'; profile: string | null; region: string | null }
+  | { kind: 'awsRdsIam'; accessKeyId: string | null; profile: string | null; region: string | null }
   | { kind: 'gcpCloudSqlIam'; instance: string; ipType: 'public' | 'private' | 'psc' }
   | {
       kind: 'azureEntra';
-      tenantId: string | null;
-      clientId: string | null;
-      method: 'default' | 'clientSecret';
+      tenantId: string | null; // required with clientSecret
+      clientId: string | null; // required with clientSecret
+      method: 'default' | 'clientSecret'; // clientSecret: the connection's `cloudSecret`
     };
+
+/** `data.reason` of the INVALID_INPUT that `connections.save` and `connections.test` reject a conflict with. */
+export type CloudConflictReason = 'tunnelConflict' | 'authConflict';
 
 const name = z.string().min(1).max(253);
 const port = z.number().int().min(1).max(65535);
 const optional = z.string().min(1).max(253).nullable();
+const accessKeyId = z
+  .string()
+  .regex(/^[A-Z0-9]{16,128}$/)
+  .nullable();
 
 export const TunnelConfigSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -43,6 +54,7 @@ export const TunnelConfigSchema = z.discriminatedUnion('kind', [
     target: name,
     remoteHost: name,
     remotePort: port,
+    accessKeyId,
     profile: optional,
     region: optional,
   }),
@@ -56,46 +68,51 @@ export const TunnelConfigSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-export const AuthConfigSchema = z.discriminatedUnion('kind', [
-  z.object({ kind: z.literal('awsRdsIam'), profile: optional, region: optional }),
-  z.object({
-    kind: z.literal('gcpCloudSqlIam'),
-    instance: name,
-    ipType: z.enum(['public', 'private', 'psc']),
-  }),
-  z.object({
-    kind: z.literal('azureEntra'),
-    tenantId: optional,
-    clientId: optional,
-    method: z.enum(['default', 'clientSecret']),
-  }),
-]);
+export const AuthConfigSchema = z
+  .discriminatedUnion('kind', [
+    z.object({ kind: z.literal('awsRdsIam'), accessKeyId, profile: optional, region: optional }),
+    z.object({
+      kind: z.literal('gcpCloudSqlIam'),
+      instance: name,
+      ipType: z.enum(['public', 'private', 'psc']),
+    }),
+    z.object({
+      kind: z.literal('azureEntra'),
+      tenantId: optional,
+      clientId: optional,
+      method: z.enum(['default', 'clientSecret']),
+    }),
+  ])
+  .superRefine((auth, ctx) => {
+    if (auth.kind !== 'azureEntra' || auth.method !== 'clientSecret') return;
+    for (const field of ['tenantId', 'clientId'] as const)
+      if (auth[field] === null)
+        ctx.addIssue({ code: 'custom', path: [field], message: `A client secret sign-in needs a ${field}` });
+  });
 
 /**
- * The combinations a connection may not have, as zod issues: an SSH tunnel and a cloud tunnel together, and cloud
- * sign-in together with a pre-connect command that outputs a password (E14). `connections.save` and `connections.test`
- * check them.
+ * The combination a connection may not have, or null: an SSH tunnel and a cloud tunnel together (`tunnelConflict`),
+ * or cloud sign-in together with a pre-connect command that outputs a password (`authConflict`, E14). The core and
+ * the mock check it in `connections.save` and `connections.test`, before anything else about the cloud fields, and
+ * reject INVALID_INPUT with `data: { reason, field }`.
  */
-export function cloudConflicts(
-  draft: {
-    ssh: unknown;
-    tunnel?: TunnelConfig | null | undefined;
-    auth?: AuthConfig | null | undefined;
-    preConnect?: { output: string } | null | undefined;
-  },
-  ctx: z.RefinementCtx,
-): void {
-  if (draft.ssh !== null && draft.tunnel)
-    ctx.addIssue({
-      code: 'custom',
-      path: ['tunnel'],
-      message: "A connection can't use SSH and a cloud tunnel together (tunnelConflict)",
-    });
+export function cloudConflict(draft: {
+  ssh: unknown;
+  tunnel?: TunnelConfig | null | undefined;
+  auth?: AuthConfig | null | undefined;
+  preConnect?: { output: string } | null | undefined;
+}): { reason: CloudConflictReason; field: 'tunnel' | 'auth'; message: string } | null {
+  if (draft.ssh !== null && draft.ssh !== undefined && draft.tunnel)
+    return {
+      reason: 'tunnelConflict',
+      field: 'tunnel',
+      message: "A connection can't use SSH and a cloud tunnel together.",
+    };
   if (draft.auth && (draft.preConnect?.output === 'password' || draft.preConnect?.output === 'credentials'))
-    ctx.addIssue({
-      code: 'custom',
-      path: ['auth'],
-      message:
-        "Cloud sign-in replaces the password, so the pre-connect command can't output one (authConflict)",
-    });
+    return {
+      reason: 'authConflict',
+      field: 'auth',
+      message: "Cloud sign-in replaces the password, so the pre-connect command can't output one.",
+    };
+  return null;
 }

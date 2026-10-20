@@ -4,6 +4,7 @@ import {
   CORE_EVENTS,
   CORE_METHODS,
   defaultSettings,
+  parseSettingValue,
   HistoryEntrySchema,
   PARAMETER_STYLES,
   QUERY_PARAMS_MAX,
@@ -67,6 +68,8 @@ describe('query parameters (WP 4.1)', () => {
 
   it('treats every placeholder style as a parameter by default', () => {
     expect(defaultSettings()['query.parameterStyles']).toEqual([...PARAMETER_STYLES]);
+    expect(() => parseSettingValue('query.parameterStyles', ['questionMark', 'questionMark'])).toThrow();
+    expect(parseSettingValue('query.parameterStyles', ['questionMark'])).toEqual(['questionMark']);
     expect(PARAMETER_STYLES).toEqual(['colonName', 'dollarNumber', 'questionMark', 'dollarBrace']);
   });
 });

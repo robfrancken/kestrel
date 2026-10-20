@@ -6,6 +6,7 @@ import {
   SETTING_KEYS,
   SettingsSchema,
   defaultSettings,
+  NON_PORTABLE_SETTINGS,
   parseSettingValue,
 } from '../index';
 
@@ -75,6 +76,11 @@ describe('settings (spec 02 §11)', () => {
       'general.language': 'system',
     });
     expect(SETTING_KEYS).toHaveLength(55);
+  });
+
+  it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
+    expect(NON_PORTABLE_SETTINGS).toContain('connections.ssmPluginPath');
+    for (const key of NON_PORTABLE_SETTINGS) expect(SETTING_KEYS, key).toContain(key);
   });
 
   it('returns a fresh object every time', () => {

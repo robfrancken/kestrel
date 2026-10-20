@@ -12,7 +12,7 @@ import { startupProblems } from '@suite/sql-tools';
 import { FIXTURE_EXTERNAL, FIXTURE_EXTERNAL_UNAVAILABLE } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
 import { asMockEngine, sqlDialect } from '../fixtures/engines';
-import { closeConnection, openConnection, testConnection } from '../runtime/connections';
+import { closeConnection, openConnection, refuseCloudConflict, testConnection } from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
@@ -36,6 +36,7 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
   if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+  refuseCloudConflict(draft);
   if (draft.startupSql?.trim()) {
     // Like the core: session settings and reads only (database 1.x §7.3). The pre-connect rules that need the OS are the core's.
     const problems = startupProblems(draft.startupSql, sqlDialect(asMockEngine(draft.engine)));

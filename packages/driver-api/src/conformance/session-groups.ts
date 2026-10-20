@@ -144,6 +144,20 @@ export function cancelGroup(ctx: SuiteContext): void {
   });
 }
 
+/** The newest `suite_types` row's value in `column`, and its kind, as the driver reads it back. */
+async function newestTypeValue(ctx: SuiteContext, column: string) {
+  const sql = ctx.dialect.select({
+    ref: ctx.ref('suite_types'),
+    columns: [column],
+    filters: null,
+    sort: [{ column: 'id', direction: 'desc' }],
+    limit: 1,
+    offset: 0,
+  });
+  const { columns, rows } = await run(ctx.session, sql);
+  return { value: rows[0]?.[0], kind: columns[0]?.kind };
+}
+
 export function typeSamplesGroup(ctx: SuiteContext): void {
   const samples = ctx.fixture.typeSamples;
   it.skipIf(samples.length === 0)('has type samples', () => {
@@ -152,17 +166,10 @@ export function typeSamplesGroup(ctx: SuiteContext): void {
   for (const sample of samples) {
     it(`round-trips ${sample.column} exactly`, async () => {
       await run(ctx.session, sample.insertSql);
-      const sql = ctx.dialect.select({
-        ref: ctx.ref('suite_types'),
-        columns: [sample.column],
-        filters: null,
-        sort: [{ column: 'id', direction: 'desc' }],
-        limit: 1,
-        offset: 0,
+      expect(await newestTypeValue(ctx, sample.column)).toEqual({
+        value: sample.expected,
+        kind: sample.kind,
       });
-      const { columns, rows } = await run(ctx.session, sql);
-      expect(rows[0]?.[0]).toEqual(sample.expected);
-      expect(columns[0]?.kind).toBe(sample.kind);
     });
   }
 }
@@ -301,14 +308,19 @@ export function bindParametersGroup(ctx: SuiteContext): void {
   const skipUnsupported = (skip: (note: string) => void): void => {
     if (ctx.dialect.parameterStyle === undefined) skip('not supported: the dialect has no parameterStyle');
   };
-  const v = (): string => ctx.dialect.quoteIdentifier('v');
   for (const sample of ctx.fixture.typeSamples) {
-    it(`binds ${sample.column} and gets it back unchanged`, async ({ skip }) => {
+    // Into the sample's typed column, not a bare `SELECT $1`, which Postgres and mysql2 return as text.
+    it(`binds ${sample.column} into its column and reads it back unchanged`, async ({ skip }) => {
       skipUnsupported(skip);
-      const { rows } = await run(ctx.session, `SELECT ${placeholder(1)} AS ${v()}`, undefined, [
+      const table = ctx.dialect.qualify(ctx.ref('suite_types'));
+      const column = ctx.dialect.quoteIdentifier(sample.column);
+      await run(ctx.session, `INSERT INTO ${table} (${column}) VALUES (${placeholder(1)})`, undefined, [
         sample.expected,
       ]);
-      expect(rows[0]?.[0]).toEqual(sample.expected);
+      expect(await newestTypeValue(ctx, sample.column)).toEqual({
+        value: sample.expected,
+        kind: sample.kind,
+      });
     });
   }
   it('binds several parameters in order, and never reads one as SQL', async ({ skip }) => {

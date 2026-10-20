@@ -20,6 +20,7 @@ import { removeTargetLinks } from '../projects/service';
 import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
 import { engineDialect } from '../runtime/safety';
+import { refuseCloudConflict } from '../runtime/connection-manager';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -77,6 +78,7 @@ const endpointChanged = (
  * rules (database 1.x §7.3), before anything is encrypted or stored.
  */
 function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
+  refuseCloudConflict(draft);
   if (draft.startupSql?.trim()) {
     const problems = startupProblems(draft.startupSql, engineDialect(services.drivers, draft.engine));
     if (problems.length > 0)

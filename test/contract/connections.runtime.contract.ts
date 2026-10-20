@@ -170,7 +170,7 @@ contract('connections.runtime', ({ test }) => {
             resource: { kind: 'service', name: 'postgres' },
             remotePort: 5432,
           },
-          auth: { kind: 'awsRdsIam', profile: null, region: 'eu-west-1' },
+          auth: { kind: 'awsRdsIam', accessKeyId: null, profile: null, region: 'eu-west-1' },
         },
       });
       expect(result.steps.map((s) => `${s.step}:${s.status}`)).toEqual([

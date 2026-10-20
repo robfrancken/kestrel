@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  cloudConflict,
   ConnectionConfigSchema,
   CORE_METHODS,
   SecretKeySchema,
@@ -35,6 +36,7 @@ const ssm: TunnelConfig = {
   target: 'i-0abc123',
   remoteHost: 'db.internal',
   remotePort: 5432,
+  accessKeyId: 'AKIAIOSFODNN7EXAMPLE',
   profile: null,
   region: 'eu-west-1',
 };
@@ -46,7 +48,7 @@ const kube: TunnelConfig = {
   resource: { kind: 'service', name: 'postgres' },
   remotePort: 5432,
 };
-const iam: AuthConfig = { kind: 'awsRdsIam', profile: null, region: 'eu-west-1' };
+const iam: AuthConfig = { kind: 'awsRdsIam', accessKeyId: null, profile: null, region: 'eu-west-1' };
 const save = CORE_METHODS['connections.save'].params;
 const test = CORE_METHODS['connections.test'].params;
 const sshHop = { alias: null, host: 'bastion', port: 22, user: 'me', auth: 'agent', keyFile: null };
@@ -65,7 +67,8 @@ describe('cloud tunnels and sign-in (WP 4.1)', () => {
       for (const auth of [
         iam,
         { kind: 'gcpCloudSqlIam', instance: 'proj:region:db', ipType: 'private' } as const,
-        { kind: 'azureEntra', tenantId: null, clientId: 'cid', method: 'clientSecret' } as const,
+        { kind: 'azureEntra', tenantId: 'tid', clientId: 'cid', method: 'clientSecret' } as const,
+        { kind: 'azureEntra', tenantId: null, clientId: null, method: 'default' } as const,
       ]) {
         expect(save.parse({ draft: { ...draft, tunnel, auth } }).draft).toMatchObject({ tunnel, auth });
         expect(test.safeParse({ draft: { ...draft, tunnel, auth } }).success).toBe(true);
@@ -73,23 +76,37 @@ describe('cloud tunnels and sign-in (WP 4.1)', () => {
     expect(save.parse({ draft }).draft).not.toHaveProperty('tunnel');
   });
 
-  it('refuses SSH with a cloud tunnel, and cloud sign-in with a password-printing pre-connect command', () => {
-    const conflict = (patch: object) => {
-      const parsed = save.safeParse({ draft: { ...draft, ...patch } });
-      return parsed.success ? null : parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`);
-    };
-    expect(conflict({ ssh: { hops: [sshHop] }, tunnel: ssm })).toEqual([
-      expect.stringMatching(/^draft\.tunnel: .*tunnelConflict/),
-    ]);
-    expect(conflict({ ssh: { hops: [sshHop] }, tunnel: null })).toBeNull();
+  it('names a conflict with a stable reason, which the handlers reject with (review of #141)', () => {
+    expect(cloudConflict({ ...draft, ssh: { hops: [sshHop] }, tunnel: ssm })).toMatchObject({
+      reason: 'tunnelConflict',
+      field: 'tunnel',
+    });
+    expect(cloudConflict({ ...draft, ssh: { hops: [sshHop] }, tunnel: null })).toBeNull();
     for (const output of ['password', 'credentials'])
-      expect(conflict({ auth: iam, preConnect: command(output) })).toEqual([
-        expect.stringMatching(/^draft\.auth: .*authConflict/),
-      ]);
-    expect(conflict({ auth: iam, preConnect: command('none') })).toBeNull();
-    expect(test.safeParse({ draft: { ...draft, ssh: { hops: [sshHop] }, tunnel: kube } }).success).toBe(
-      false,
-    );
+      expect(cloudConflict({ ...draft, auth: iam, preConnect: command(output) })).toMatchObject({
+        reason: 'authConflict',
+        field: 'auth',
+      });
+    expect(cloudConflict({ ...draft, auth: iam, preConnect: command('none') })).toBeNull();
+    // The schema leaves conflicts to the handlers, so both targets answer INVALID_INPUT with data.reason.
+    expect(save.safeParse({ draft: { ...draft, ssh: { hops: [sshHop] }, tunnel: kube } }).success).toBe(true);
+  });
+
+  it('needs a tenant and a client for a client secret sign-in, and a well-formed AWS key id', () => {
+    const entra = { kind: 'azureEntra', tenantId: 'tid', clientId: 'cid', method: 'clientSecret' } as const;
+    for (const missing of ['tenantId', 'clientId'] as const)
+      expect(
+        save.safeParse({ draft: { ...draft, auth: { ...entra, [missing]: null } } }).success,
+        missing,
+      ).toBe(false);
+    for (const accessKeyId of ['akia-lower', 'SHORT', ''])
+      expect(
+        save.safeParse({ draft: { ...draft, tunnel: { ...ssm, accessKeyId } } }).success,
+        accessKeyId,
+      ).toBe(false);
+    expect(
+      save.safeParse({ draft: { ...draft, auth: { ...iam, accessKeyId: 'AKIAIOSFODNN7EXAMPLE' } } }).success,
+    ).toBe(true);
   });
 
   it('never takes a tunnel or sign-in from a URL', () => {

@@ -23,6 +23,7 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
   restoreTool: 'program.message.restoreTool',
   php: 'program.message.php',
   editor: 'program.message.editor',
+  ssmPlugin: 'program.message.ssmPlugin',
 };
 
 /** The program, and the editor's command template when there is one, values quoted. */

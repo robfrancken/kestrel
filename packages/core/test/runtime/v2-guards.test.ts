@@ -18,7 +18,7 @@ const TUNNEL: TunnelConfig = {
   resource: { kind: 'service', name: 'postgres' },
   remotePort: 5432,
 };
-const AUTH: AuthConfig = { kind: 'awsRdsIam', profile: null, region: 'eu-west-1' };
+const AUTH: AuthConfig = { kind: 'awsRdsIam', accessKeyId: null, profile: null, region: 'eu-west-1' };
 
 const handles: CoreHandle[] = [];
 afterEach(() => {
@@ -74,6 +74,18 @@ describe('v2 guards (WP 4.1)', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it('names a conflict before refusing the cloud fields, from test and from save', async () => {
+    const { client, connect } = start();
+    const hops = [{ alias: 'b', host: null, port: null, user: null, auth: 'agent' as const, keyFile: null }];
+    const conflicting = { ...draftOf(connectionConfig()), ssh: { hops }, tunnel: TUNNEL };
+    for (const call of [client.connections.test, client.connections.save])
+      await expect(call({ draft: conflicting })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'tunnelConflict', field: 'tunnel' },
+      });
+    expect(connect).not.toHaveBeenCalled();
+  });
+
   it('saves a tunnel and cloud sign-in as they are, for WP 5.19 to use', async () => {
     const { client, store } = start({ tunnel: TUNNEL, auth: AUTH });
     expect(store.connections.get('conn-1')).toMatchObject({ tunnel: TUNNEL, auth: AUTH });
@@ -100,6 +112,7 @@ describe('v2 guards (WP 4.1)', () => {
     ).rejects.toMatchObject({
       code: 'UNSUPPORTED',
       message: 'Query parameters are not implemented yet (WP 5.13)',
+      data: { reason: 'params' },
     });
     expect(connect.mock.calls.length).toBe(calls);
     expect(started).not.toHaveBeenCalled();
