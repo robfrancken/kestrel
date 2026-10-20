@@ -67,8 +67,11 @@ describe('settings (spec 02 §11)', () => {
       'timeline.retention': { days: 90, maxEntries: 5000 },
       'notifications.os': true,
       'shell.editorCommand': '',
+      'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
+      'connections.ssmPluginPath': '',
+      'general.language': 'system',
     });
-    expect(SETTING_KEYS).toHaveLength(49);
+    expect(SETTING_KEYS).toHaveLength(52);
   });
 
   it('returns a fresh object every time', () => {

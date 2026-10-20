@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { SafetyOriginSchema, type SafetyOrigin } from './safety';
+import { CellValueSchema, type CellValue } from './values';
 
 // Spec 02 §2.9: history and saved queries.
 
@@ -17,6 +18,8 @@ export interface HistoryEntry {
   rowsAffected: number | null;
   errorMessage: string | null;
   origin: SafetyOrigin;
+  // WP 4.1 for WP 5.13: the run's parameter values, with secret-looking keys redacted (SECRET_NAME_PATTERN).
+  params?: Record<string, CellValue> | null;
 }
 
 export interface HistoryQuery {
@@ -36,7 +39,22 @@ export interface SavedQuery {
   order: number;
   createdAt: string;
   updatedAt: string;
+  meta?: SavedQueryMeta; // WP 4.1 for WP 5.15; the core keeps it once 5.15 adds its store column
 }
+
+/** What a saved query keeps besides its SQL. */
+export interface SavedQueryMeta {
+  chart?: ChartSpec;
+}
+
+/** A result chart (WP 5.15): `x` and the series name result columns. */
+export interface ChartSpec {
+  type: 'bar' | 'line' | 'area' | 'scatter' | 'pie';
+  x: string | null;
+  series: { column: string; aggregate: 'none' | 'sum' | 'avg' | 'count' }[];
+}
+
+export const CHART_SERIES_MAX = 20;
 
 export interface SavedQueryFolder {
   id: string;
@@ -60,6 +78,7 @@ export const HistoryEntrySchema = z.object({
   rowsAffected: z.number().nullable(),
   errorMessage: z.string().nullable(),
   origin: SafetyOriginSchema,
+  params: z.record(z.string(), CellValueSchema).nullable().optional(),
 });
 
 export const HistoryQuerySchema = z.object({
@@ -70,6 +89,16 @@ export const HistoryQuerySchema = z.object({
   limit: z.number().int().min(1).max(500),
 });
 
+export const ChartSpecSchema = z.object({
+  type: z.enum(['bar', 'line', 'area', 'scatter', 'pie']),
+  x: z.string().nullable(),
+  series: z
+    .array(z.object({ column: z.string().min(1), aggregate: z.enum(['none', 'sum', 'avg', 'count']) }))
+    .max(CHART_SERIES_MAX),
+});
+
+export const SavedQueryMetaSchema = z.object({ chart: ChartSpecSchema.optional() });
+
 export const SavedQuerySchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -79,6 +108,7 @@ export const SavedQuerySchema = z.object({
   order: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  meta: SavedQueryMetaSchema.optional(),
 });
 
 export const SavedQueryFolderSchema = z.object({

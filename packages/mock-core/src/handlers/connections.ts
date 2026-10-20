@@ -110,11 +110,11 @@ export default defineMockHandlers({
   },
   'connections.parseUrl': ({ url }) => {
     const parsed = parseConnectionUrl(url);
-    return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect') };
+    return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth') };
   },
   'connections.exportFile': ({ ids, filePath }, { mock }) => {
     const connections = ids.map((id) =>
-      omit(mock.connection(id), 'storedSecrets', 'startupSql', 'preConnect'),
+      omit(mock.connection(id), 'storedSecrets', 'startupSql', 'preConnect', 'tunnel', 'auth'),
     );
     mock.files.set(filePath, JSON.stringify({ format: EXPORT_FORMAT, version: 1, connections }, null, 2));
     return { count: connections.length };
@@ -142,7 +142,7 @@ export default defineMockHandlers({
         });
         continue;
       }
-      // Neither startup SQL nor a pre-connect command is importable (database 1.x §7.3).
+      // No startup SQL, pre-connect command, cloud tunnel or cloud sign-in is importable (database 1.x §7.3, WP 4.1).
       const draft = omit(
         config.data,
         'id',
@@ -152,6 +152,8 @@ export default defineMockHandlers({
         'lastUsedAt',
         'startupSql',
         'preConnect',
+        'tunnel',
+        'auth',
       );
       try {
         imported.push(
@@ -200,7 +202,7 @@ export default defineMockHandlers({
     return {
       candidates: structuredClone(found.candidates).map((c) => ({
         ...c,
-        draft: omit(c.draft, 'startupSql', 'preConnect'),
+        draft: omit(c.draft, 'startupSql', 'preConnect', 'tunnel', 'auth'),
       })),
     };
   },
@@ -253,7 +255,7 @@ export default defineMockHandlers({
       }
       try {
         const name = uniqueName(taken, draft.name);
-        const fields = omit(draft, 'id', 'order', 'startupSql', 'preConnect');
+        const fields = omit(draft, 'id', 'order', 'startupSql', 'preConnect', 'tunnel', 'auth');
         imported.push(saveDraft(mock, { ...fields, name, groupId: groupId ?? root(source) }).id);
         taken.add(name);
       } catch (error) {

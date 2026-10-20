@@ -86,6 +86,8 @@ export const CORE_EVENTS = {
       error: SuiteErrorSchema.nullable(),
       resultId: z.string().nullable(),
       command: z.string().nullable(),
+      // WP 4.1 for WP 5.13: the core inlined the parameters as literals (the driver can't bind them); the UI says so.
+      paramsInlined: z.boolean().optional(),
     }),
     'origin',
   ),

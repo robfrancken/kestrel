@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { EnvironmentTagSchema, SafeModeLevelSchema, type EnvironmentTag } from './connections';
 import { suiteError } from './errors';
+import { PARAMETER_STYLES, ParameterStyleSchema, type ParameterStyle } from './params';
 import { DEFAULT_SAFETY_LADDER, SafetyLadderSchema } from './protection';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
 import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
@@ -45,11 +46,16 @@ export const SettingsSchema = z.object({
   'query.stopOnError': z.boolean().default(true),
   'query.statementTimeoutSeconds': int(0).default(0), // 0 = none
   'query.confirmCloseWithTransaction': z.boolean().default(true),
+  // WP 4.1 for WP 5.13: the placeholder styles the editor treats as parameters.
+  'query.parameterStyles': z
+    .array(ParameterStyleSchema)
+    .default((): ParameterStyle[] => [...PARAMETER_STYLES]),
   'history.maxEntries': int(0).default(100_000), // 0 = unlimited
   'history.retentionDays': int(0).default(180), // 0 = keep forever
   'connections.connectTimeoutSeconds': int(1).default(15),
   'connections.sshKeepaliveSeconds': int(1).default(15),
   'connections.maxSessions': int(2, 32).default(8),
+  'connections.ssmPluginPath': z.string().max(1000).default(''), // WP 4.1 for 5.19; '' = detect the AWS SSM plugin
   'safety.defaultLevels': z
     .object({
       local: SafeModeLevelSchema,
@@ -84,6 +90,11 @@ export const SettingsSchema = z.object({
   'notifications.os': z.boolean().default(true),
   // §5.3: the command that opens a file in your editor; '' = not set. Placeholders {path}, {line}, {column}.
   'shell.editorCommand': z.string().max(1000).default(''),
+  // WP 4.1 for WP 5.22: the interface language, 'system' or a BCP 47 tag ('pt-BR').
+  'general.language': z
+    .string()
+    .regex(/^(?:system|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/)
+    .default('system'),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;

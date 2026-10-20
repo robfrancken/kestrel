@@ -328,5 +328,6 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     structure: (op) => structure(op),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => structuredClone(TYPES),
+    parameterStyle: 'questionMark',
   };
 }

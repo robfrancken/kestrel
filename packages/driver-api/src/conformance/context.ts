@@ -37,6 +37,7 @@ export const CONFORMANCE_GROUPS = [
   'readOnly',
   'notices',
   'timestamps',
+  'bindParameters',
   'socketFactory',
 ] as const;
 
@@ -77,12 +78,18 @@ export interface Executed {
   columnCalls: number;
 }
 
-/** Runs one statement and collects everything it streams. */
-export async function run(session: DriverSession, sql: string, batchSize = 1000): Promise<Executed> {
+/** Runs one statement, with `params` bound to its placeholders, and collects everything it streams. */
+export async function run(
+  session: DriverSession,
+  sql: string,
+  batchSize = 1000,
+  params?: readonly CellValue[],
+): Promise<Executed> {
   const out: Omit<Executed, 'result'> = { columns: [], rows: [], notices: [], columnCalls: 0 };
   const result = await session.execute(sql, {
     signal: new AbortController().signal,
     batchSize,
+    ...(params === undefined ? {} : { params }),
     onColumns(columns) {
       out.columns = columns;
       out.columnCalls++;

@@ -23,10 +23,16 @@ const params = (overrides: Partial<ConnectParams> = {}): ConnectParams => ({
   ...overrides,
 });
 
-async function query(session: DriverSession, sql: string, signal = new AbortController().signal) {
+async function query(
+  session: DriverSession,
+  sql: string,
+  signal = new AbortController().signal,
+  params?: readonly CellValue[],
+) {
   const rows: CellValue[][] = [];
   const result = await session.execute(sql, {
     signal,
+    params,
     batchSize: 100,
     onColumns: () => undefined,
     onRows: (batch) => {
@@ -111,6 +117,27 @@ describe('FakeDriver', () => {
     await running;
   });
 
+  it('binds ? parameters in order, never as SQL, and leaves a quoted ? alone', async () => {
+    const { session } = await open();
+    const big: CellValue = { $t: 'bigint', v: '9007199254740993' };
+    const sneaky = "x', 'y";
+    const { rows } = await query(session, "SELECT ?, '?' AS q, ? AS b, ?", undefined, [big, true, sneaky]);
+    expect(rows).toEqual([[big, '?', true, sneaky]]);
+  });
+
+  it('rejects INVALID_INPUT when the parameters and placeholders differ in number', async () => {
+    const { session } = await open();
+    const invalid = { code: 'INVALID_INPUT' };
+    await expect(query(session, 'SELECT ?, ?', undefined, [1])).rejects.toMatchObject(invalid);
+    await expect(query(session, 'SELECT ?', undefined, [1, 2])).rejects.toMatchObject(invalid);
+    await expect(query(session, 'SELECT ?')).rejects.toMatchObject(invalid);
+    await expect(query(session, 'BEGIN', undefined, [1])).rejects.toMatchObject(invalid);
+    await expect(query(session, fakeSql.sleep(0), undefined, [1])).rejects.toMatchObject(invalid);
+    const ref = { schema: 'public', name: 'never_made' };
+    await expect(query(session, fakeSql.generate(ref, 1), undefined, [1])).rejects.toMatchObject(invalid);
+    await expect(query(session, fakeSql.generate(ref, 1))).resolves.toBeDefined();
+  });
+
   it('parses fake:// URLs without keeping the password', () => {
     const { descriptor } = createFakeDriver();
     expect(descriptor.parseUrl('fake://ada:secret@localhost/shop')).toEqual({
@@ -126,6 +153,10 @@ describe('FakeDriver', () => {
 describe('the fake dialect', () => {
   const dialect = createFakeDialect();
   const ref = { connectionId: '', database: null, schema: 'public', name: 'we"ird', kind: 'table' as const };
+
+  it('binds positional ? parameters (WP 4.1, for WP 5.13)', () => {
+    expect(dialect.parameterStyle).toBe('questionMark');
+  });
 
   it('quotes every identifier and escapes literals', () => {
     expect(dialect.quoteIdentifier('a"b')).toBe('"a""b"');

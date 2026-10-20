@@ -301,4 +301,13 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeRunRecordSchema>>().toEqualTypeOf<c.CodeRunRecord>();
     expectTypeOf<Out<typeof c.CodeTimelineDataSchema>>().toEqualTypeOf<c.CodeTimelineData>();
   });
+
+  it('query parameters, cloud connections, editor groups and chart metadata (WP 4.1 for WPs 5.13–5.15, 5.19)', () => {
+    expectTypeOf<Out<typeof c.ParameterStyleSchema>>().toEqualTypeOf<c.ParameterStyle>();
+    expectTypeOf<Out<typeof c.QueryParamsSchema>>().toEqualTypeOf<c.QueryParams>();
+    expectTypeOf<Out<typeof c.TunnelConfigSchema>>().toEqualTypeOf<c.TunnelConfig>();
+    expectTypeOf<Out<typeof c.AuthConfigSchema>>().toEqualTypeOf<c.AuthConfig>();
+    expectTypeOf<Out<typeof c.ChartSpecSchema>>().toEqualTypeOf<c.ChartSpec>();
+    expectTypeOf<Out<typeof c.SavedQueryMetaSchema>>().toEqualTypeOf<c.SavedQueryMeta>();
+  });
 });

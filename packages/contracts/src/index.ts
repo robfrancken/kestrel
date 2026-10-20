@@ -3,6 +3,7 @@
 export * from './applets';
 export * from './applets/code';
 export * from './catalog';
+export * from './cloud';
 export * from './connections';
 export * from './console';
 export * from './drivers';
@@ -18,6 +19,7 @@ export * from './main';
 export * from './methods';
 export * from './notifications';
 export * from './objects';
+export * from './params';
 export * from './projects';
 export * from './prompts';
 export * from './protection';

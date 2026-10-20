@@ -95,6 +95,12 @@ export interface ExecuteOptions {
   /** Must be awaited: backpressure. */
   onRows(rows: CellValue[][]): Promise<void>;
   onNotice?(message: string): void;
+  /**
+   * Values bound to the statement's placeholders, in order (WP 4.1, for WP 5.13). The SQL already uses the dialect's
+   * own `parameterStyle`: the core rewrites `:name`, `$n` and `?` keys to positions first. Absent or empty when the
+   * statement has no placeholders; a count that doesn't match them rejects with INVALID_INPUT or the server's error.
+   */
+  params?: readonly CellValue[];
 }
 
 export interface ExecuteResult {
@@ -218,6 +224,11 @@ export interface Dialect {
   explain(sql: string): string;
   /** Built-in types for the type picker. */
   typeCatalog(): DataTypeSpec[];
+  /**
+   * The placeholders the driver binds (WP 4.1, for WP 5.13): `$1, $2, …` or `?`. Absent means the driver binds
+   * nothing, and the core inlines each value with `literal()` instead (`query.statementFinished.paramsInlined`).
+   */
+  parameterStyle?: 'dollarNumber' | 'questionMark';
 }
 
 /**

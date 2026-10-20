@@ -1,8 +1,8 @@
-import { suiteError, type CellValue, type SuiteErrorException } from '@suite/contracts';
+import { suiteError, type CellKind, type CellValue, type SuiteErrorException } from '@suite/contracts';
 
 // The plain SQL the fake engine understands without a trailer: transaction control, its own functions, SET TIME
-// ZONE, EXPLAIN, and `SELECT <literal> [AS name], …`. Anything else is a syntax error at the first token, with a
-// position, like a real server's.
+// ZONE, EXPLAIN, and `SELECT <literal> [AS name], …`, where a literal may be a `?` placeholder bound to the next
+// parameter. Anything else is a syntax error at the first token, with a position, like a real server's.
 
 export type PlainStatement =
   | { kind: 'begin' | 'commit' | 'rollback' | 'set' }
@@ -23,8 +23,27 @@ export function syntaxError(sql: string, offset: number, near: string): SuiteErr
   });
 }
 
-function parseLiterals(sql: string, start: number): PlainStatement {
+/** INVALID_INPUT for parameters that don't match the statement's placeholders. */
+export function parameterMismatch(placeholders: number, params: number): SuiteErrorException {
+  return suiteError(
+    'INVALID_INPUT',
+    `The statement has ${placeholders} placeholders, but ${params} parameters were given.`,
+  );
+}
+
+/** The kind of column a literal or bound value reads as. */
+export function literalKind(value: CellValue): CellKind {
+  if (value === null || typeof value === 'string') return 'text';
+  if (typeof value === 'number') return 'number';
+  if (typeof value === 'boolean') return 'boolean';
+  if (value.$t === 'bytes') return 'binary';
+  if (value.$t === 'large') return value.kind;
+  return value.$t;
+}
+
+function parseLiterals(sql: string, start: number, params: readonly CellValue[]): PlainStatement {
   const columns: { name: string; value: CellValue }[] = [];
+  let bound = 0;
   let i = start;
   const skipSpace = (): void => {
     while (i < sql.length && /\s/.test(sql[i] ?? '')) i++;
@@ -36,7 +55,11 @@ function parseLiterals(sql: string, start: number): PlainStatement {
   for (;;) {
     skipSpace();
     let value: CellValue;
-    if (sql[i] === "'") {
+    if (sql[i] === '?') {
+      value = params[bound] ?? null;
+      bound++;
+      i++;
+    } else if (sql[i] === "'") {
       let text = '';
       i++;
       for (;;) {
@@ -82,13 +105,23 @@ function parseLiterals(sql: string, start: number): PlainStatement {
       i++;
       continue;
     }
-    if (i >= sql.length) return { kind: 'literals', columns };
-    return fail();
+    if (i < sql.length) return fail();
+    if (bound !== params.length) throw parameterMismatch(bound, params.length);
+    return { kind: 'literals', columns };
   }
 }
 
-/** Parses one plain statement, or throws QUERY_ERROR with a position. */
-export function parsePlain(input: string): PlainStatement {
+/**
+ * Parses one plain statement, binding `params` to its placeholders, or throws QUERY_ERROR with a position (or
+ * INVALID_INPUT when the parameters and placeholders differ in number).
+ */
+export function parsePlain(input: string, params: readonly CellValue[] = []): PlainStatement {
+  const statement = parseStatement(input, params);
+  if (statement.kind !== 'literals' && params.length > 0) throw parameterMismatch(0, params.length);
+  return statement;
+}
+
+function parseStatement(input: string, params: readonly CellValue[]): PlainStatement {
   const sql = input.replace(/[\s;]+$/, '');
   const lead = /^\s*/.exec(sql)?.[0].length ?? 0;
   const body = sql.slice(lead);
@@ -104,7 +137,7 @@ export function parsePlain(input: string): PlainStatement {
   const notice = /^SELECT\s+fake_notice\('((?:[^']|'')*)'\)$/is.exec(body);
   if (notice) return { kind: 'notice', message: (notice[1] ?? '').replaceAll("''", "'") };
   const select = /^SELECT\s+/i.exec(body);
-  if (select) return parseLiterals(sql, lead + select[0].length);
+  if (select) return parseLiterals(sql, lead + select[0].length, params);
   const first = /^\S*/.exec(body)?.[0] ?? '';
   throw syntaxError(sql, lead, first === '' ? 'end of input' : first);
 }

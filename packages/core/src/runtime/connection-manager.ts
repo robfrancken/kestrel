@@ -34,7 +34,7 @@ import { registerInternals } from './internals';
 import { effectiveLevel } from './levels';
 import { createManagedSession, type RuntimeSession } from './managed-session';
 import { readOnlyStatements } from './session-read-only';
-import { buildConnectParams } from './params';
+import { buildConnectParams, refuseCloudConnection } from './params';
 import {
   createPreConnectCredentials,
   maskError,
@@ -361,6 +361,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       try {
         config = configOf(connectionId);
         descriptor = drivers.get(config.engine);
+        refuseCloudConnection(config);
       } catch (error) {
         return Promise.reject(error instanceof Error ? error : new SuiteErrorException(toSuiteError(error)));
       }

@@ -22,6 +22,18 @@ const TLS_FILES = {
   keyFile: 'client key',
 } as const;
 
+/**
+ * Refuses a connection with a cloud tunnel or cloud sign-in (WP 4.1): this core can't honour either, and ignoring them
+ * would connect straight to `host` and send the stored password instead. Open and test call it before anything runs.
+ * WP 5.19 removes it.
+ */
+export function refuseCloudConnection(config: Pick<ConnectionConfig, 'tunnel' | 'auth'>): void {
+  if (config.tunnel || config.auth)
+    throw suiteError('UNSUPPORTED', 'Cloud tunnels and cloud sign-in are not implemented yet (WP 5.19)', {
+      data: { reason: config.tunnel ? 'tunnel' : 'auth' },
+    });
+}
+
 /** Builds a driver's ConnectParams from a connection (spec 02 §7.2, WP 1.6 item 1). */
 export async function buildConnectParams(
   config: Pick<

@@ -290,3 +290,32 @@ export function timestampsGroup(ctx: SuiteContext): void {
     },
   );
 }
+
+/**
+ * Bind parameters (WP 4.1, for WP 5.13): with `Dialect.parameterStyle` the core binds values instead of inlining
+ * them, so each type sample bound to a placeholder must come back unchanged, and a value is never read as SQL.
+ * Skipped when the dialect has none: the core then inlines values with `literal()`.
+ */
+export function bindParametersGroup(ctx: SuiteContext): void {
+  const placeholder = (n: number): string => (ctx.dialect.parameterStyle === 'dollarNumber' ? `$${n}` : '?');
+  const skipUnsupported = (skip: (note: string) => void): void => {
+    if (ctx.dialect.parameterStyle === undefined) skip('not supported: the dialect has no parameterStyle');
+  };
+  const v = (): string => ctx.dialect.quoteIdentifier('v');
+  for (const sample of ctx.fixture.typeSamples) {
+    it(`binds ${sample.column} and gets it back unchanged`, async ({ skip }) => {
+      skipUnsupported(skip);
+      const { rows } = await run(ctx.session, `SELECT ${placeholder(1)} AS ${v()}`, undefined, [
+        sample.expected,
+      ]);
+      expect(rows[0]?.[0]).toEqual(sample.expected);
+    });
+  }
+  it('binds several parameters in order, and never reads one as SQL', async ({ skip }) => {
+    skipUnsupported(skip);
+    const values = ["' OR 1=1 --", "x', 'y", 'NULL'];
+    const sql = `SELECT ${values.map((_, i) => `${placeholder(i + 1)} AS ${ctx.dialect.quoteIdentifier(`v${i}`)}`).join(', ')}`;
+    const { rows } = await run(ctx.session, sql, undefined, values);
+    expect(rows).toEqual([values]);
+  });
+}

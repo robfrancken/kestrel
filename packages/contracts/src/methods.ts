@@ -17,6 +17,7 @@ import {
   SshConfigHostSchema,
   TestResultSchema,
 } from './connections';
+import { cloudConflicts } from './cloud';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
@@ -33,6 +34,7 @@ import {
   ProjectSchema,
   ResolvedEnvironmentSchema,
 } from './projects';
+import { QueryParamsSchema } from './params';
 import { PromptResponseSchema } from './prompts';
 import { EffectiveSafetyPolicySchema } from './protection';
 import { ResultInfoSchema } from './results';
@@ -129,13 +131,21 @@ export const CORE_METHODS = {
     '1.7',
   ),
   'connections.get': method(byId, ConnectionConfigSchema, '1.7'),
-  'connections.save': method(z.object({ draft: ConnectionDraftSchema }), ConnectionConfigSchema, '1.7'),
+  'connections.save': method(
+    z.object({ draft: ConnectionDraftSchema.superRefine(cloudConflicts) }),
+    ConnectionConfigSchema,
+    '1.7',
+  ),
   'connections.delete': method(byId, VoidResult, '1.7'),
   'connections.duplicate': method(byId, ConnectionConfigSchema, '1.7'),
   'connections.move': method(connectionMoves, VoidResult, '1.7'),
   'connections.parseUrl': method(
     z.object({ url: z.string() }),
-    z.object({ draft: ConnectionDraftSchema.partial(), warnings: z.array(z.string()) }),
+    // Neither a cloud tunnel nor cloud sign-in is ever set from a URL (WP 4.1, E16): the schema drops them.
+    z.object({
+      draft: ConnectionDraftSchema.omit({ tunnel: true, auth: true }).partial(),
+      warnings: z.array(z.string()),
+    }),
     '1.7',
   ),
   'connections.exportFile': method(
@@ -151,7 +161,11 @@ export const CORE_METHODS = {
     }),
     '1.7',
   ),
-  'connections.test': method(z.object({ draft: ConnectionDraftSchema }), TestResultSchema, '1.6'),
+  'connections.test': method(
+    z.object({ draft: ConnectionDraftSchema.superRefine(cloudConflicts) }),
+    TestResultSchema,
+    '1.6',
+  ),
   'connections.open': method(byId, ConnectionInfoSchema, '1.6'),
   'connections.close': method(byId, VoidResult, '1.6'),
   'connections.state': method(
@@ -293,6 +307,8 @@ export const CORE_METHODS = {
       database: z.string().nullable().optional(),
       sql: z.string(),
       sqlOffset: z.number().int().nonnegative(),
+      // WP 4.1 for WP 5.13 (params.ts): values by key. The core refuses any until 5.13.
+      params: QueryParamsSchema.optional(),
       options: z
         .object({
           stopOnError: z.boolean().optional(),
