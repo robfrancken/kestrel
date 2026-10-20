@@ -68,6 +68,11 @@ const NETWORK = /^[\\/]{2}|^[\\/]\?\?[\\/]/;
 /** macOS's automounted network folders (auto_master's `/net` and `/Network`, and their place on the Data volume). */
 const AUTOMOUNTED = /^(?:\/system\/volumes\/data)?\/(?:net|network)(?:\/|$)/i;
 
+/**
+ * Not files/paths.ts `remoteLocation` (#115's review): that judges a path as one platform's `path.resolve` leaves it,
+ * so it reads the UNC, `\\?\` and `\??\` forms as local on macOS and Linux, a drive's `\\?\C:\` and `\??\` as local on
+ * Windows, and knows neither /System/Volumes/Data/net nor all of /Network. This refuses all of them on every platform.
+ */
 const isNetworkPath = (file: string, platform: NodeJS.Platform): boolean =>
   NETWORK.test(file) || (platform === 'darwin' && AUTOMOUNTED.test(path.posix.normalize(file)));
 

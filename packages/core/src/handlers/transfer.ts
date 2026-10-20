@@ -1,4 +1,5 @@
 import { pathGrantsOf, savedGrantsOf } from '../files';
+import { engineUsesFile } from '../runtime/connection-files';
 import { defineHandlers } from '../server/handlers';
 import { startBackup } from '../transfer/backup';
 import { startImportCsv } from '../transfer/csv/import';
@@ -42,10 +43,9 @@ export default defineHandlers({
     return startBackup(services, { ...params, filePath }, origin, signal);
   },
   'transfer.restore': async (params, { services, origin, signal }) => {
-    const filePath =
-      configOf(services, params.connectionId).engine === 'sqlite'
-        ? await savedGrantsOf(services).require('database', params.filePath, RESTORE_HINT)
-        : await pathGrantsOf(services).require(params.filePath, 'read');
+    const filePath = engineUsesFile(services.drivers, configOf(services, params.connectionId).engine)
+      ? await savedGrantsOf(services).require('database', params.filePath, RESTORE_HINT)
+      : await pathGrantsOf(services).require(params.filePath, 'read');
     return startRestore(services, { ...params, filePath }, origin, signal);
   },
 });
