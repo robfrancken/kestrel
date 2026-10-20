@@ -507,6 +507,48 @@ describe('every RPC method', () => {
     );
     await call('code.scratchpads.remove', () => core.code.scratchpads.remove({ id: pad.id }));
 
+    // accounts and review (WP 14.1): sign in with a token, then sign off on acme/shop#128 tested at a URL.
+    const flow = await call('accounts.signIn.start', () => core.accounts.signIn.start({ kind: 'github' }));
+    await call('accounts.signIn.cancel', () => core.accounts.signIn.cancel({ flowId: flow.flowId }));
+    const account = await call('accounts.addToken', () =>
+      core.accounts.addToken({ kind: 'github', token: 'ghp_mock' }),
+    );
+    await call('accounts.list', () => core.accounts.list());
+    await call('accounts.test', () => core.accounts.test({ accountId: account.id }));
+    const { repository } = await call('review.repositories.resolve', () =>
+      core.review.repositories.resolve({ text: 'acme/shop' }),
+    );
+    await call('review.repositories.list', () => core.review.repositories.list({ accountId: account.id }));
+    await call('review.pulls.list', () => core.review.pulls.list({ repository, filter: 'all' }));
+    const pr = await call('review.pulls.get', () => core.review.pulls.get({ repository, number: 128 }));
+    await call('review.checklists.list', () =>
+      core.review.checklists.list({ repository, baseRef: pr.baseRef }),
+    );
+    const started = await call('review.sessions.start', () =>
+      core.review.sessions.start({ repository, number: 128, checklist: { kind: 'file', id: 'smoke' } }),
+    );
+    const sessionId = started.id;
+    await call('review.sessions.update', () =>
+      core.review.sessions.update({
+        sessionId,
+        patch: { target: { kind: 'url', url: 'http://127.0.0.1:8000' } },
+      }),
+    );
+    for (const step of started.steps)
+      await call('review.sessions.setStep', () =>
+        core.review.sessions.setStep({ sessionId, stepId: step.id, result: 'pass' }),
+      );
+    await call('review.sessions.list', () => core.review.sessions.list({ repository }));
+    await call('review.sessions.get', () => core.review.sessions.get({ sessionId }));
+    const signOff = await call('review.submit.preview', () =>
+      core.review.submit.preview({ sessionId, verdict: 'approve', summary: 'Looks good.' }),
+    );
+    await call('review.submit.post', () =>
+      core.review.submit.post({ sessionId, previewHash: signOff.previewHash }),
+    );
+    await call('review.sessions.remove', () => core.review.sessions.remove({ sessionId }));
+    await call('accounts.remove', () => core.accounts.remove({ accountId: account.id }));
+
     expect([...called].sort()).toEqual((Object.keys(CORE_METHODS) as CoreMethodName[]).sort());
   }, 20_000);
 });

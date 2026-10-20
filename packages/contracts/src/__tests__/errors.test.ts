@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  AccountAuthFailedDataSchema,
+  AccountRequiredDataSchema,
   EgressDeniedDataSchema,
   PreviewRequiredDataSchema,
+  RateLimitedDataSchema,
+  RemoteForbiddenDataSchema,
+  ReviewStaleDataSchema,
   SUITE_ERROR_CODES,
   ServerInUseDataSchema,
   ThemeExistsDataSchema,
@@ -85,6 +90,21 @@ describe('SuiteError helpers (spec 02 §3, 04 §7)', () => {
     });
     expect(ThemeInvalidDataSchema.safeParse({ reason: 'other' }).success).toBe(false);
     expect(ThemeExistsDataSchema.parse({ id: 'custom:Midnight' })).toEqual({ id: 'custom:Midnight' });
+  });
+
+  it('has the account and review codes, with their data (review design §3.6)', () => {
+    for (const code of ['ACCOUNT_REQUIRED', 'REMOTE_FORBIDDEN', 'RATE_LIMITED', 'REVIEW_STALE'])
+      expect(SUITE_ERROR_CODES, code).toContain(code);
+    expect(AccountRequiredDataSchema.parse({ host: 'github.com' })).toEqual({ host: 'github.com' });
+    expect(
+      RemoteForbiddenDataSchema.safeParse({ reason: 'appNotInstalled', installUrl: 'https://x' }).success,
+    ).toBe(true);
+    expect(RemoteForbiddenDataSchema.safeParse({ reason: 'other' }).success).toBe(false);
+    expect(RateLimitedDataSchema.safeParse({ resetAt: '2026-10-21T14:05:00Z' }).success).toBe(true);
+    expect(AccountAuthFailedDataSchema.safeParse({ reason: 'revoked' }).success).toBe(true);
+    const sha = (c: string) => c.repeat(40);
+    expect(ReviewStaleDataSchema.safeParse({ testedSha: sha('a'), headSha: sha('b') }).success).toBe(true);
+    expect(ReviewStaleDataSchema.safeParse({ testedSha: 'abc', headSha: sha('b') }).success).toBe(false);
   });
 
   it('has the egress and preview codes (suite principles §3.2 and §4.4)', () => {

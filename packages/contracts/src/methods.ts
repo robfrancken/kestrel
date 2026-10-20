@@ -9,7 +9,9 @@ import {
   ServerStatusSchema,
   ServerVariableSchema,
 } from './activity';
+import { ACCOUNTS_METHODS } from './accounts';
 import { CODE_METHODS } from './applets/code/methods';
+import { REVIEW_METHODS } from './applets/review/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
   ConnectionConfigSchema,
@@ -814,6 +816,9 @@ export const CORE_METHODS = {
 
   // Run-code design §5 and §10.
   ...CODE_METHODS,
+  // Review design §3.6: the shared accounts.* namespace, then the review applet's.
+  ...ACCOUNTS_METHODS,
+  ...REVIEW_METHODS,
 } as const;
 
 export type CoreMethodName = keyof typeof CORE_METHODS;

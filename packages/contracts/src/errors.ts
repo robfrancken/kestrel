@@ -40,7 +40,11 @@ export type SuiteErrorCode =
   | 'THEME_EXISTS'
   | 'THEME_INVALID'
   | 'EGRESS_DENIED'
-  | 'PREVIEW_REQUIRED';
+  | 'PREVIEW_REQUIRED'
+  | 'ACCOUNT_REQUIRED'
+  | 'REMOTE_FORBIDDEN'
+  | 'RATE_LIMITED'
+  | 'REVIEW_STALE';
 
 export interface SuiteError {
   code: SuiteErrorCode;
@@ -97,6 +101,13 @@ export const SUITE_ERROR_CODES = [
   // (PreviewRequiredDataSchema, protection.ts).
   'EGRESS_DENIED',
   'PREVIEW_REQUIRED',
+  // Review design §3.6. The first three are worded for any code host (accounts.ts): ACCOUNT_REQUIRED carries
+  // AccountRequiredData, REMOTE_FORBIDDEN RemoteForbiddenData, RATE_LIMITED RateLimitedData; REVIEW_STALE carries
+  // ReviewStaleData (applets/review/submit.ts).
+  'ACCOUNT_REQUIRED',
+  'REMOTE_FORBIDDEN',
+  'RATE_LIMITED',
+  'REVIEW_STALE',
 ] as const satisfies readonly SuiteErrorCode[];
 
 export const SuiteErrorCodeSchema = z.enum(SUITE_ERROR_CODES);

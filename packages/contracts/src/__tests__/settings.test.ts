@@ -70,8 +70,9 @@ describe('settings (spec 02 §11)', () => {
       'explain.layout': 'tree',
       'explain.widthBy': 'time',
       'explain.estimateMissFactor': 10,
+      'review.refreshMinutes': 5,
     });
-    expect(SETTING_KEYS).toHaveLength(52);
+    expect(SETTING_KEYS).toHaveLength(53);
   });
 
   it('returns a fresh object every time', () => {

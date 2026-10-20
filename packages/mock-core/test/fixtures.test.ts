@@ -40,6 +40,8 @@ describe('fixture connections and drivers', () => {
       'code',
       'themes',
       'files',
+      'review',
+      'review-empty',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

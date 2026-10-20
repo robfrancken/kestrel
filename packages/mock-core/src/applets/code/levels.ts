@@ -1,6 +1,6 @@
 import type { CodeLintFinding, CodeRecordedLevel, CodeWrite, RiskClass } from '@suite/contracts';
 
-import { sha256Hex } from './hash';
+import { sha256Hex } from '#mock-core/runtime/hash';
 
 // The safety levels on the suite ladder (query-lens design §5.13 as amended; C6a plan, Global Constraints): the
 // twins of the core's approval.ts, so a run asks the same rung in the mock as in the core.

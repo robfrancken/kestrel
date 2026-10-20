@@ -116,6 +116,8 @@ describe('typed helpers', () => {
         | 'themes.changed'
         | 'timeline.appended'
         | 'notification.posted'
+        | 'accounts.changed'
+        | 'review.sessions.changed'
         | 'prompt.request'
         | 'prompt.cancelled'
         | 'query.statementStarted'
@@ -127,6 +129,7 @@ describe('typed helpers', () => {
         | 'job.finished'
         | 'code.run.event'
         | 'code.run.finished'
+        | 'accounts.signIn.changed'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');

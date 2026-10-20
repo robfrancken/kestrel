@@ -181,6 +181,26 @@ const SPEC_METHODS = [
   'diff.compare',
   'diff.script',
   'diff.apply',
+  // Review design §3.6 (WP 14.1): the shared accounts.* namespace and the review applet's
+  'accounts.list',
+  'accounts.signIn.start',
+  'accounts.signIn.cancel',
+  'accounts.addToken',
+  'accounts.test',
+  'accounts.remove',
+  'review.repositories.resolve',
+  'review.repositories.list',
+  'review.pulls.list',
+  'review.pulls.get',
+  'review.checklists.list',
+  'review.sessions.list',
+  'review.sessions.get',
+  'review.sessions.remove',
+  'review.sessions.start',
+  'review.sessions.update',
+  'review.sessions.setStep',
+  'review.submit.preview',
+  'review.submit.post',
 ];
 
 const BROADCAST = [
@@ -194,6 +214,8 @@ const BROADCAST = [
   'themes.changed',
   'timeline.appended',
   'notification.posted',
+  'accounts.changed',
+  'review.sessions.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -207,12 +229,13 @@ const ORIGIN_ROUTED = [
   'job.finished',
   'code.run.event',
   'code.run.finished',
+  'accounts.signIn.changed',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(156);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(175);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -459,6 +482,8 @@ describe('derived catalog types', () => {
       | 'themes.changed'
       | 'timeline.appended'
       | 'notification.posted'
+      | 'accounts.changed'
+      | 'review.sessions.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

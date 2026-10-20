@@ -88,6 +88,8 @@ export const SettingsSchema = z.object({
   'explain.layout': z.enum(['tree', 'flame']).default('tree'),
   'explain.widthBy': z.enum(['time', 'cost']).default('time'), // without ANALYZE there is no time: cost is used
   'explain.estimateMissFactor': int(2, 1000).default(10), // actual ÷ estimated rows (either way) that flags a node
+  // Review design §3.1: how often the review applet refreshes its pull requests while it is on screen; 0 = manual.
+  'review.refreshMinutes': int(0, 60).default(5),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;
