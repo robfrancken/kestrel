@@ -45,11 +45,13 @@ const ctrlAlt = (key: string, code: string): void => {
 describe('the code applet', () => {
   it('shows on the rail after the database applet, and ⌥⌘1 / ⌥⌘2 switch', async () => {
     app = await mountAll();
-    expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database', 'code']);
+    // Later applets follow on the rail.
+    expect(app.shell.registry.applets.map((a) => a.id).slice(0, 2)).toEqual(['database', 'code']);
     expect(
       [...document.querySelectorAll('[data-testid^="shell.switcher."]')]
         .map((el) => el.getAttribute('data-testid'))
-        .filter((id) => id !== 'shell.switcher.settings'),
+        .filter((id) => id !== 'shell.switcher.settings')
+        .slice(0, 2),
     ).toEqual(['shell.switcher.database', 'shell.switcher.code']);
     ctrlAlt('2', 'Digit2');
     await settle();

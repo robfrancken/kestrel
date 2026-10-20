@@ -1,0 +1,84 @@
+import { ClipboardCheck, ExternalLink, FolderGit2, RefreshCw, RotateCcw, Send } from '@lucide/vue';
+
+import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
+import { useReviewStore } from '../stores/review';
+import { useSessionStore } from '../stores/session';
+import { headMoved } from './model';
+
+// The applet's commands (review design §4.1). Sign-in is the accounts feature's (`accounts.signIn`, `accounts.manage`).
+
+const store = (): ReturnType<typeof useReviewStore> => useReviewStore();
+const sessions = (): ReturnType<typeof useSessionStore> => useSessionStore();
+
+/** A session that can still be signed off: open, or submitted and signed off again. */
+const signable = (): boolean => {
+  const session = sessions().session;
+  return session !== null && session.state !== 'superseded';
+};
+
+export function pullsCommands(): CommandDefinition<unknown>[] {
+  return [
+    {
+      id: 'review.testPullRequest',
+      title: 'review.command.testPullRequest',
+      category: 'review.category',
+      icon: ClipboardCheck,
+      palette: false,
+      handoff: {
+        kinds: [],
+        describe: (payload, t) => t('review.handoff.describe', payload as { pr: string }),
+      },
+      run: (args) => store().testPullRequest(args as HandoffArgs<{ pr: string }>),
+    },
+    {
+      id: 'review.refresh',
+      title: 'review.command.refresh',
+      category: 'review.category',
+      icon: RefreshCw,
+      when: () => store().repository !== null,
+      run: () => store().refresh(),
+    },
+    {
+      id: 'review.chooseRepository',
+      title: 'review.command.chooseRepository',
+      category: 'review.category',
+      icon: FolderGit2,
+      run: () => {
+        store().chooseOpen = true;
+      },
+    },
+    {
+      id: 'review.finish',
+      title: 'review.command.finish',
+      category: 'review.category',
+      icon: Send,
+      keybinding: { key: 'Mod+Enter' },
+      when: signable,
+      run: () => {
+        if (signable()) sessions().finishOpen = true;
+      },
+    },
+    {
+      id: 'review.openOnGitHub',
+      title: 'review.command.openOnGitHub',
+      category: 'review.category',
+      icon: ExternalLink,
+      when: () => sessions().detail !== null,
+      run: async () => {
+        const url = sessions().detail?.url;
+        if (url) await store().openLink(url);
+      },
+    },
+    {
+      id: 'review.startOver',
+      title: 'review.command.startOver',
+      category: 'review.category',
+      icon: RotateCcw,
+      when: () => {
+        const session = sessions().session;
+        return session !== null && headMoved(session);
+      },
+      run: () => sessions().startOver(),
+    },
+  ];
+}

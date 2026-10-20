@@ -1,0 +1,88 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { appletName, appletTitle, brand } from '@suite/brand';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createShellI18n } from '#app/i18n';
+import { discoverFeatureLocales } from '#app/shell/registry';
+import appletCatalog from '#app/applets/review/locales/en.json';
+import featureCatalog from '../locales/en.json';
+import { byTestId, mountReview, waitFor, type TestApp } from './helpers';
+
+// Review design §4.1 (WP 14.6): the applet is on the rail after code (sites, order 3, joins between them), shows the
+// pulls feature as its view, titles itself from brand.json, and keeps all its text in its two catalogs, every key
+// used and no display name written.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+describe('the review applet', () => {
+  it('shows on the rail after the code applet, and opens its view', async () => {
+    app = await mountReview();
+    const ids = app.shell.registry.applets.map((a) => a.id);
+    expect(ids.indexOf('review')).toBeGreaterThan(ids.indexOf('code'));
+    expect(byTestId('shell.switcher.review')?.getAttribute('aria-current')).toBe('page');
+    expect(await waitFor('review.view')).not.toBeNull();
+    expect(document.querySelector('[data-testid="review.view"] h1')?.textContent).toBe(
+      `${brand.name} ${appletName('review')}`,
+    );
+  });
+
+  it('titles itself from brand.json', () => {
+    const i18n = createShellI18n(discoverFeatureLocales());
+    expect(i18n.global.t('review.title')).toBe(appletTitle('review'));
+    expect(i18n.global.t('review.fullTitle')).toBe(`${brand.name} ${appletName('review')}`);
+  });
+});
+
+// The applet's own text: both catalogs, read as files.
+const here = path.dirname(fileURLToPath(import.meta.url));
+const appletRoot = path.resolve(here, '../../..');
+
+function sources(dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === '__tests__' ? [] : sources(full);
+    return /\.(ts|vue)$/.test(entry.name) ? [full] : [];
+  });
+}
+
+function leaves(node: unknown, prefix = ''): [string, string][] {
+  if (typeof node === 'string') return [[prefix, node]];
+  return Object.entries(node as Record<string, unknown>).flatMap(([key, value]) =>
+    leaves(value, prefix ? `${prefix}.${key}` : key),
+  );
+}
+
+describe('the review applet’s text', () => {
+  const strings = [...leaves(appletCatalog), ...leaves(featureCatalog)];
+  const text = sources(appletRoot)
+    .map((file) => readFileSync(file, 'utf8'))
+    .join('\n');
+  /** Keys built at run time (`review.result.${result}`): every key under such a prefix counts as used. */
+  const dynamic = [...text.matchAll(/`(review\.[a-zA-Z.]*\.)\$\{/g)].map((m) => m[1] ?? '');
+
+  it('uses every key of both catalogs', () => {
+    const unused = strings
+      .map(([key]) => key)
+      .filter(
+        (key) =>
+          !text.includes(`'${key}'`) &&
+          !dynamic.some((prefix) => key.startsWith(prefix)) &&
+          // The Settings section's labels for the applet's setting (settings.setting.<key>.label).
+          !key.startsWith('settings.setting.review.refreshMinutes.'),
+      );
+    expect(unused).toEqual([]);
+  });
+
+  it('never writes the product or an applet name', () => {
+    const names = [brand.name, ...Object.values(brand.applets).map((applet) => applet.name)];
+    const named = strings.filter(([, value]) => names.some((name) => value.includes(name)));
+    expect(named).toEqual([]);
+  });
+});

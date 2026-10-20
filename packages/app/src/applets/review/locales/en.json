@@ -1,0 +1,6 @@
+{
+  "review": {
+    "title": "{applet.review.title}",
+    "fullTitle": "{brand} {applet.review}"
+  }
+}
