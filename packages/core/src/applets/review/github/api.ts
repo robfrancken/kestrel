@@ -1,8 +1,9 @@
-import type { RepoRef } from '@suite/contracts';
+import type { BoundedList, RepoRef } from '@suite/contracts';
 
 // Review design §3.7: the typed GitHub REST calls the review service (WP 14.3) makes, over AccountsApi.request.
 // Frozen by WP 14.1; WP 14.2 implements it in this folder, and 14.3's tests use an in-memory implementation. Every
-// method takes the account id first and the abort signal last; ids are strings (GitHub's are 64-bit numbers).
+// method takes the account id first and the abort signal last; ids are strings (GitHub's are 64-bit numbers). A
+// repository whose host isn't the account's is refused (INVALID_INPUT) before anything is sent.
 //
 // beyond spec §3.7: `pulls` takes no filter. GitHub's search (review requested, team requests included) returns
 // issues without head commits, so the service lists the open pull requests once and filters them with the numbers
@@ -39,8 +40,11 @@ export interface GitHubApi {
     repo: RepoRef,
     signal: AbortSignal,
   ): Promise<{ defaultBranch: string; canPush: boolean | null }>;
-  /** GET /user/installations and each installation's repositories; [] for a token account. */
-  installedRepositories(accountId: string, host: string, signal: AbortSignal): Promise<RepoRef[]>;
+  /**
+   * GET /user/installations and each installation's repositories, at most REPOSITORIES_LIST_MAX (`truncated` when
+   * there are more); no items for a token account.
+   */
+  installedRepositories(accountId: string, host: string, signal: AbortSignal): Promise<BoundedList<RepoRef>>;
   /** The 100 most recently updated open pull requests; ETag-cached per account and repository. */
   pulls(accountId: string, repo: RepoRef, signal: AbortSignal): Promise<RawPull[]>;
   /** The numbers of open pull requests whose review is requested from the user or one of their teams; ETag-cached. */

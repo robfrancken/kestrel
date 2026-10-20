@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
 import { CORE_EVENTS } from '#contracts/events';
-import { REVIEW_EVENTS, ReviewSignOffDataSchema, SubmitPreviewSchema } from '../index';
+import {
+  REVIEW_EVENTS,
+  ReviewSignOffDataSchema,
+  SignOffPreviewRequiredDataSchema,
+  SubmitPreviewSchema,
+} from '../index';
 
 // Review design §3.5 and §3.6: the session event, the preview's shape, and the sign-off's timeline data.
 
@@ -45,6 +50,12 @@ describe('review events and records (review design §3.6)', () => {
       SubmitPreviewSchema.safeParse({ ...preview, review: { event: 'APPROVE', body: 'x'.repeat(60_001) } })
         .success,
     ).toBe(false);
+  });
+
+  it('refuses a stale preview as missing, expired or mismatched', () => {
+    for (const reason of ['missing', 'expired', 'mismatch'])
+      expect(SignOffPreviewRequiredDataSchema.safeParse({ reason }).success, reason).toBe(true);
+    expect(SignOffPreviewRequiredDataSchema.safeParse({ reason: 'stale' }).success).toBe(false);
   });
 
   it("records a sign-off's counts and links on the timeline, never a credential", () => {

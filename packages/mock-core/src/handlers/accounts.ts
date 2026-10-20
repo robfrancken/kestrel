@@ -85,7 +85,9 @@ export default defineMockHandlers({
     };
   },
 
-  'accounts.signIn.cancel': ({ flowId }, { mock }) => {
+  'accounts.signIn.cancel': ({ flowId }, { mock, origin }) => {
+    if (flows(mock).get(flowId)?.origin !== origin)
+      throw suiteError('NOT_FOUND', `Sign-in ${flowId} not found`);
     endFlow(mock, flowId);
   },
 

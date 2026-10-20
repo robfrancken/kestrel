@@ -4,8 +4,11 @@ import { CORE_METHODS } from '#contracts/methods';
 import {
   parsePullText,
   parseRepoText,
+  PULLS_LIST_MAX,
   PullDetailSchema,
+  REPOSITORIES_LIST_MAX,
   REVIEW_METHODS,
+  SESSIONS_LIST_MAX,
   stepCounts,
   verdictBlocks,
   type ReviewStep,
@@ -71,6 +74,14 @@ describe('review.* params (review design §3.6)', () => {
     expect(ok({ target: { kind: 'url', url: 'http://127.0.0.1:8000/orders' } })).toBe(true);
     expect(ok({ target: { kind: 'url', url: 'file:///etc/passwd' } })).toBe(false);
     expect(ok({ target: { kind: 'url', url: 'javascript:alert(1)' } })).toBe(false);
+    // The target is posted to the pull request: never with credentials in it.
+    for (const url of [
+      'https://qa:hunter2@staging.acme.com/',
+      'https://qa@staging.acme.com',
+      'http://a:b@127.0.0.1:8000',
+    ])
+      expect(ok({ target: { kind: 'url', url } }), url).toBe(false);
+    expect(ok({ target: { kind: 'url', url: 'https://staging.acme.com/users/@ana?x=a@b#c' } })).toBe(true);
     expect(ok({ target: { kind: 'site', branch: 'pr-128', siteId: null } })).toBe(true);
     expect(ok({ environment: { browser: 'Safari' } })).toBe(true);
     expect(ok({ environment: { os: 'Haiku' } })).toBe(false);
@@ -223,5 +234,82 @@ describe('verdict rules (review design §3.5)', () => {
       blocked: 0,
       na: 1,
     });
+  });
+});
+
+describe('review.* bounds (review of #145)', () => {
+  const results = <M extends keyof typeof REVIEW_METHODS>(name: M) => CORE_METHODS[name].result;
+  const many = (n: number, item: unknown) => Array.from({ length: n }, () => item);
+  const summary = {
+    repository,
+    number: 128,
+    title: 'Add bulk refunds',
+    url: 'https://github.com/acme/shop/pull/128',
+    author: { login: 'ana-dev', association: 'MEMBER' },
+    headRef: 'feature/refunds',
+    headSha: sha,
+    baseRef: 'main',
+    fork: false,
+    draft: false,
+    updatedAt: '2026-10-21T08:00:00Z',
+    reviewRequestedFromMe: true,
+    mine: false,
+    lastSession: null,
+  };
+
+  it("applies git's ref-name rules (isRefName, shared with sites)", () => {
+    const checklists = params('review.checklists.list');
+    for (const baseRef of [
+      'a..b',
+      'x.lock',
+      'a//b',
+      '/main',
+      'main.',
+      'a:b',
+      '@',
+      'a@{1}',
+      'with space',
+      '+main',
+    ])
+      expect(checklists.safeParse({ repository, baseRef }).success, baseRef).toBe(false);
+    for (const baseRef of ['main', 'release/1.x', 'feature/refunds-2'])
+      expect(checklists.safeParse({ repository, baseRef }).success, baseRef).toBe(true);
+  });
+
+  it('caps every list', () => {
+    const repositories = results('review.repositories.list');
+    expect(repositories.safeParse({ items: [repository], truncated: true }).success).toBe(true);
+    expect(repositories.safeParse([repository]).success).toBe(false);
+    expect(
+      repositories.safeParse({ items: many(REPOSITORIES_LIST_MAX + 1, repository), truncated: true }).success,
+    ).toBe(false);
+    expect(results('review.pulls.list').safeParse(many(PULLS_LIST_MAX, summary)).success).toBe(true);
+    expect(results('review.pulls.list').safeParse(many(PULLS_LIST_MAX + 1, summary)).success).toBe(false);
+    expect(results('review.sessions.list').safeParse(many(SESSIONS_LIST_MAX + 1, {})).success).toBe(false);
+    const checklist = {
+      id: 'c',
+      name: 'C',
+      default: false,
+      check: 'QA',
+      steps: [{ id: 's', title: 'S', detail: null, paths: [] }],
+    };
+    const base = { check: 'QA', source: null, problem: null };
+    expect(
+      results('review.checklists.list').safeParse({ ...base, checklists: many(20, checklist) }).success,
+    ).toBe(true);
+    expect(
+      results('review.checklists.list').safeParse({ ...base, checklists: many(21, checklist) }).success,
+    ).toBe(false);
+  });
+
+  it('caps the strings a code host sends', () => {
+    const pulls = results('review.pulls.list');
+    expect(pulls.safeParse([{ ...summary, title: 'x'.repeat(1025) }]).success).toBe(false);
+    expect(pulls.safeParse([{ ...summary, url: `https://github.com/${'x'.repeat(2048)}` }]).success).toBe(
+      false,
+    );
+    expect(
+      pulls.safeParse([{ ...summary, author: { login: 'x'.repeat(101), association: 'NONE' } }]).success,
+    ).toBe(false);
   });
 });

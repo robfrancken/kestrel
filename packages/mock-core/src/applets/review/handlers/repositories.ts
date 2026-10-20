@@ -33,6 +33,8 @@ export default defineMockHandlers({
     return { repository, accountId: account.id, defaultBranch: found.defaultBranch, canPush: found.canPush };
   },
 
-  'review.repositories.list': ({ accountId }, { mock }) =>
-    accountById(mock, accountId).auth === 'token' ? [] : installedRepos(mock),
+  'review.repositories.list': ({ accountId }, { mock }) => ({
+    items: accountById(mock, accountId).auth === 'token' ? [] : installedRepos(mock),
+    truncated: false,
+  }),
 });

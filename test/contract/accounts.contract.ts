@@ -79,12 +79,33 @@ contract('accounts', ({ test }) => {
   );
 
   test(
-    'refuses a token the host rejects with AUTH_FAILED, and saves nothing',
+    'refuses a token the host rejects with AUTH_FAILED, never repeats the token, and saves nothing',
     async ({ core }) => {
-      await expect(core.accounts.addToken({ kind: 'github', token: 'bad_token' })).rejects.toMatchObject({
-        code: 'AUTH_FAILED',
-      });
+      const token = 'bad_token_c0ntract';
+      const error: unknown = await core.accounts.addToken({ kind: 'github', token }).then(
+        () => null,
+        (refused: unknown) => refused,
+      );
+      expect(error).toMatchObject({ code: 'AUTH_FAILED' });
+      expect(JSON.stringify(error)).not.toContain(token);
       expect(await core.accounts.list()).toEqual([]);
+    },
+    { mockOnly: '14.2' },
+  );
+
+  test(
+    'cancels a sign-in only from the window that started it',
+    async ({ core, openWindow }) => {
+      const flow = await core.accounts.signIn.start({ kind: 'github', clientId: 'Iv1.pending' });
+      await expect(openWindow('other').accounts.signIn.cancel({ flowId: flow.flowId })).rejects.toMatchObject(
+        {
+          code: 'NOT_FOUND',
+        },
+      );
+      await core.accounts.signIn.cancel({ flowId: flow.flowId });
+      await expect(core.accounts.signIn.cancel({ flowId: flow.flowId })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     },
     { mockOnly: '14.2' },
   );

@@ -1,4 +1,4 @@
-import type { PullSummary } from '@suite/contracts';
+import { PULLS_LIST_MAX, type PullSummary } from '@suite/contracts';
 
 import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
@@ -39,7 +39,8 @@ export default defineMockHandlers({
     return repo(mock, repository)
       .pulls.map((p) => summarise(mock, repository, p, login))
       .filter((p) => filter === 'all' || (filter === 'mine' ? p.mine : p.reviewRequestedFromMe))
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, PULLS_LIST_MAX);
   },
 
   'review.pulls.get': ({ repository, number }, { mock }) => {

@@ -25,7 +25,7 @@ export const MOCK_OS = 'macOS 26';
 export interface MockReview {
   sessions: Map<string, ReviewSession>;
   /** The last preview of each session: what review.submit.post compares its hash with. */
-  previews: Map<string, { hash: string; verdict: Verdict; summary: string }>;
+  previews: Map<string, { hash: string; verdict: Verdict; summary: string; at: number }>;
 }
 
 const stores = new WeakMap<MockState, MockReview>();
@@ -139,12 +139,15 @@ function chosenChecklist(
       title,
       detail: null,
       paths: [],
-      addedByTester: false,
+      addedByTester: true,
       result: null,
       note: '',
     })),
   };
 }
+
+/** How many of a session's steps are its checklist's (they come first); the tester's extra steps follow. */
+const checklistSizes = new WeakMap<ReviewSession, number>();
 
 export interface StartOptions {
   repository: RepoRef;
@@ -162,7 +165,7 @@ export function newSession(
 ): ReviewSession {
   const { checklist, steps } = chosenChecklist(mock, options.repository, at.baseRef, options.checklist);
   const now = mock.iso();
-  return {
+  const session: ReviewSession = {
     id: mock.id(),
     repository: options.repository,
     number: at.number,
@@ -183,12 +186,15 @@ export function newSession(
     createdAt: now,
     updatedAt: now,
   };
+  checklistSizes.set(session, steps.length);
+  return session;
 }
 
-/** The tester's own steps, after the checklist's: ids `added-<slug>`, results kept for titles that stay. */
+/** The tester's extra steps, after the checklist's: ids `added-<slug>`, results kept for titles that stay. */
 export function withExtraSteps(s: ReviewSession, titles: readonly string[]): ReviewStep[] {
-  const own = s.steps.filter((step) => !step.addedByTester);
-  const previous = new Map(s.steps.filter((step) => step.addedByTester).map((step) => [step.id, step]));
+  const size = checklistSizes.get(s) ?? s.steps.length;
+  const own = s.steps.slice(0, size);
+  const previous = new Map(s.steps.slice(size).map((step) => [step.id, step]));
   const taken = new Set(own.map((step) => step.id));
   const added = titles.map((title): ReviewStep => {
     const id = uniqueStepId(`added ${title}`, taken);

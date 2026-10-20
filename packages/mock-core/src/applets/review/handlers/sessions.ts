@@ -1,4 +1,4 @@
-import { suiteError } from '@suite/contracts';
+import { SESSIONS_LIST_MAX, suiteError } from '@suite/contracts';
 
 import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
@@ -25,7 +25,8 @@ export default defineMockHandlers({
       .filter((s) => state === undefined || s.state === state)
       .filter((s) => repository === undefined || sameRepo(s.repository, repository))
       .map(summary)
-      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+      .slice(0, SESSIONS_LIST_MAX),
 
   'review.sessions.get': ({ sessionId }, { mock }) => structuredClone(session(mock, sessionId)),
 

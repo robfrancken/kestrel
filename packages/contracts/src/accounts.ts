@@ -68,9 +68,17 @@ export interface RateLimitedData {
   resetAt: string;
 }
 
-/** A lowercase DNS name with at least one dot: github.com, github.acme.internal, acme.ghe.com. */
+/**
+ * A lowercase DNS name with at least one dot whose last label has a letter: github.com, github.acme.internal,
+ * acme.ghe.com. Never an IP literal (127.0.0.1, 169.254.169.254): a token is only ever sent to a named host.
+ */
 export const ACCOUNT_HOST_PATTERN =
-  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?=[a-z0-9-]*[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** The most accounts accounts.list returns: one per kind and host. */
+export const ACCOUNTS_MAX = 100;
+/** A login as a code host reports it, bots included (dependabot[bot]). */
+export const LOGIN_MAX = 100;
 
 export const AccountKindSchema = z.enum(ACCOUNT_KINDS);
 export const AccountAuthSchema = z.enum(ACCOUNT_AUTHS);
@@ -93,8 +101,8 @@ export const AccountSchema = z.object({
   id: z.string(),
   kind: AccountKindSchema,
   host: AccountHostSchema,
-  login: z.string().min(1),
-  name: z.string().nullable(),
+  login: z.string().min(1).max(LOGIN_MAX),
+  name: z.string().max(256).nullable(),
   auth: AccountAuthSchema,
   state: z.enum(['ok', 'expired']),
   refreshExpiresAt: z.string().nullable(),
@@ -119,16 +127,18 @@ export const AccountAuthFailedDataSchema = z.object({ reason: z.enum(['expired',
 export const AccountRequiredDataSchema = z.object({ host: AccountHostSchema });
 export const RemoteForbiddenDataSchema = z.object({
   reason: z.enum(REMOTE_FORBIDDEN_REASONS),
-  installUrl: z.string().optional(),
+  installUrl: z.string().max(2048).optional(),
 });
 export const RateLimitedDataSchema = z.object({ resetAt: z.string() });
 
 export const RateLimitSchema = z.object({ remaining: z.number().int().nonnegative(), resetAt: z.string() });
 
 export const ACCOUNTS_METHODS = {
-  'accounts.list': method(NoParams, z.array(AccountSchema), '14.2'),
-  // Starts the device flow on the host (default github.com) with the given client ID (default: brand.json's App).
-  // Progress arrives as accounts.signIn.changed to the asking window; the account is saved on 'done'.
+  'accounts.list': method(NoParams, z.array(AccountSchema).max(ACCOUNTS_MAX), '14.2'),
+  // Starts the device flow on the host (default github.com) with the given client ID (default: brand.json's App;
+  // INVALID_INPUT data.reason 'clientIdRequired' when there is none). Progress arrives as accounts.signIn.changed to
+  // the asking window; the account is saved on 'done'. While the flow runs, its hosts are allowed under the egress
+  // source { kind: 'account', id: flowId }; a saved account's rules use { kind: 'account', id: accountId }.
   'accounts.signIn.start': method(
     z.object({
       kind: AccountKindSchema,
@@ -139,6 +149,7 @@ export const ACCOUNTS_METHODS = {
     DeviceFlowSchema,
     '14.2',
   ),
+  // NOT_FOUND for a flow that ended, and for any window but the one that started it.
   'accounts.signIn.cancel': method(z.object({ flowId: z.string() }), VoidResult, '14.2'),
   // Validated with GET /user before it is saved. The core never logs this method's params.
   'accounts.addToken': method(

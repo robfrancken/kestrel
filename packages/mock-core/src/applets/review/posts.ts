@@ -1,4 +1,5 @@
 import {
+  PREVIEW_TTL_MS,
   SUMMARY_COMMENT_MARKER,
   VERDICT_POSTS,
   repoSlug,
@@ -54,6 +55,14 @@ function table(s: ReviewSession): string {
   return ['| Step | Result | Note |', '| --- | --- | --- |', ...rows].join('\n');
 }
 
+/** Where the checklist came from (§3.3): the team's file at its base ref, the built-in one, or the tester's own. */
+function source(s: ReviewSession): string {
+  const { kind, name } = s.checklist;
+  if (kind === 'file') return `Checklist: ${name}, from ${s.checklist.source?.ref ?? s.baseRef}`;
+  if (kind === 'builtIn') return `Checklist: ${name} (built in)`;
+  return `Checklist: ${name} (added by the tester)`;
+}
+
 function contents(
   mock: MockState,
   s: ReviewSession,
@@ -81,12 +90,12 @@ function contents(
           name: s.checklist.check,
           conclusion: posts.conclusion,
           title: tally(s),
-          summary: `${table(s)}\n\nTested by @${account.login} on ${where}.`,
+          summary: `${source(s)}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.`,
         };
   const existing = mockGitHub(mock).comments.has(pullKey(s.repository, s.number));
   const comment = {
     mode: existing ? ('update' as const) : ('create' as const),
-    body: `${SUMMARY_COMMENT_MARKER}\n${head}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.`,
+    body: `${SUMMARY_COMMENT_MARKER}\n${head}\n\n${source(s)}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.`,
   };
   return { review, record, comment };
 }
@@ -102,6 +111,10 @@ function warnings(mock: MockState, s: ReviewSession, account: Account): SubmitWa
   return found;
 }
 
+/** The preview hash: what is posted, on which tested commit, as seen at which head (so acknowledging is tied to it). */
+const hashOf = (s: ReviewSession, posted: ReturnType<typeof contents>): Promise<string> =>
+  sha256Hex(JSON.stringify({ testedSha: s.testedSha, headSha: s.headSha, ...posted }));
+
 export async function previewSignOff(
   mock: MockState,
   s: ReviewSession,
@@ -110,8 +123,13 @@ export async function previewSignOff(
   summaryText: string,
 ): Promise<SubmitPreview> {
   const { review, record, comment } = contents(mock, s, account, verdict, summaryText);
-  const previewHash = await sha256Hex(JSON.stringify({ testedSha: s.testedSha, review, record, comment }));
-  mockReview(mock).previews.set(s.id, { hash: previewHash, verdict, summary: summaryText });
+  const previewHash = await hashOf(s, { review, record, comment });
+  mockReview(mock).previews.set(s.id, {
+    hash: previewHash,
+    verdict,
+    summary: summaryText,
+    at: mock.now().getTime(),
+  });
   return {
     previewHash,
     testedSha: s.testedSha,
@@ -186,8 +204,12 @@ export async function postSignOff(
     const preview = mockReview(mock).previews.get(s.id);
     if (!preview || preview.hash !== params.previewHash)
       throw suiteError('PREVIEW_REQUIRED', 'Preview the sign-off first', { data: { reason: 'missing' } });
+    if (mock.now().getTime() - preview.at > PREVIEW_TTL_MS)
+      throw suiteError('PREVIEW_REQUIRED', 'The preview is too old: preview it again', {
+        data: { reason: 'expired' },
+      });
     const posted = contents(mock, s, account, preview.verdict, preview.summary);
-    const hash = await sha256Hex(JSON.stringify({ testedSha: s.testedSha, ...posted }));
+    const hash = await hashOf(s, posted);
     if (hash !== preview.hash)
       throw suiteError('PREVIEW_REQUIRED', 'The sign-off changed since its preview', {
         data: { reason: 'mismatch' },

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { LOGIN_MAX } from '#contracts/accounts';
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import {
@@ -27,6 +28,12 @@ export type ReviewSessionState = (typeof REVIEW_SESSION_STATES)[number];
 
 export const NOTE_MAX = 4_000;
 export const SUMMARY_MAX = 4_000;
+/** The most sign-offs a session keeps, and the most sessions review.sessions.list returns (newest first). */
+export const SUBMISSIONS_MAX = 100;
+export const SESSIONS_LIST_MAX = 500;
+/** A pull request's title and a URL as a code host reports them. */
+export const PULL_TITLE_MAX = 1_024;
+export const URL_MAX = 2_048;
 
 /**
  * Where the tester tests. beyond spec §3.6: a branch site is found by its branch (`pr-<n>`) through
@@ -55,7 +62,11 @@ export interface SessionChecklist {
   source: { ref: string; sha: string } | null; // the base ref and blob the file was read at
 }
 
-/** A step with its result. `addedByTester` steps are labelled *Added by the tester* in everything posted. */
+/**
+ * A step with its result. `addedByTester` marks the steps the tester typed (an ad-hoc checklist's and the extra
+ * ones): everything posted labels them *Added by the tester*, and names the checklist's source: the team's file at
+ * its base ref, the built-in checklist, or the tester's own (§3.3).
+ */
 export interface ReviewStep extends ReviewChecklistStep {
   addedByTester: boolean;
   result: StepResult | null;
@@ -157,12 +168,15 @@ export const VerdictSchema = z.enum(VERDICTS);
 export const ReviewSessionStateSchema = z.enum(REVIEW_SESSION_STATES);
 
 const label = z.string().trim().min(1).max(80);
-/** An http(s) URL, as the tester typed it. Opened by main only when it is https or loopback (§3.1). */
+/**
+ * An http(s) URL, as the tester typed it. Never with a user name or password: the target is posted to the pull
+ * request (§3.5, §3.13). Opened by main only when it is https or loopback (§3.1).
+ */
 export const TargetUrlSchema = z
   .string()
   .trim()
   .max(2048)
-  .regex(/^https?:\/\/[^\s/?#]+\S*$/);
+  .regex(/^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/);
 
 export const ReviewTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }),
@@ -212,11 +226,11 @@ export const ReviewSubmissionSchema = z.object({
   verdict: VerdictSchema,
   sha: GitShaSchema,
   state: z.enum(['posted', 'partial']),
-  review: z.object({ id: z.string(), url: z.string() }).nullable(),
+  review: z.object({ id: z.string(), url: z.string().max(URL_MAX) }).nullable(),
   record: z
-    .object({ kind: z.enum(['checkRun', 'status']), id: z.string(), url: z.string().nullable() })
+    .object({ kind: z.enum(['checkRun', 'status']), id: z.string(), url: z.string().max(URL_MAX).nullable() })
     .nullable(),
-  comment: z.object({ id: z.string(), url: z.string() }).nullable(),
+  comment: z.object({ id: z.string(), url: z.string().max(URL_MAX) }).nullable(),
   error: SuiteErrorSchema.nullable(),
   at: z.string(),
 });
@@ -225,8 +239,8 @@ export const ReviewSessionSchema = z.object({
   id: z.string(),
   repository: RepoRefSchema,
   number: PullNumberSchema,
-  title: z.string(),
-  author: z.string(),
+  title: z.string().max(PULL_TITLE_MAX),
+  author: z.string().max(LOGIN_MAX),
   mine: z.boolean(),
   baseRef: GitRefNameSchema,
   testedSha: GitShaSchema,
@@ -238,7 +252,7 @@ export const ReviewSessionSchema = z.object({
   projectId: z.string().nullable(),
   environmentKey: EnvironmentKeySchema.nullable(),
   state: ReviewSessionStateSchema,
-  submissions: z.array(ReviewSubmissionSchema),
+  submissions: z.array(ReviewSubmissionSchema).max(SUBMISSIONS_MAX),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -247,7 +261,7 @@ export const ReviewSessionSummarySchema = z.object({
   id: z.string(),
   repository: RepoRefSchema,
   number: PullNumberSchema,
-  title: z.string(),
+  title: z.string().max(PULL_TITLE_MAX),
   testedSha: GitShaSchema,
   headSha: GitShaSchema,
   state: ReviewSessionStateSchema,

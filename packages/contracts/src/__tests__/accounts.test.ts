@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { AccountSchema, CORE_EVENTS, CORE_METHODS, DeviceFlowSchema } from '../index';
+import { ACCOUNTS_MAX, AccountSchema, CORE_EVENTS, CORE_METHODS, DeviceFlowSchema } from '../index';
 
 // Review design §3.2 and §3.6: what accounts.* accepts, and that no credential ever comes back.
 
@@ -38,6 +38,10 @@ describe('accounts (review design §3.6)', () => {
       'a..com',
     ])
       expect(start.safeParse({ kind: 'github', host }).success, host).toBe(false);
+    // Never an IP literal: a token goes only to a named host.
+    for (const host of ['127.0.0.1', '169.254.169.254', '10.0.0.5', '1.2.3.4'])
+      expect(start.safeParse({ kind: 'github', host }).success, host).toBe(false);
+    expect(start.safeParse({ kind: 'github', host: 'git1.acme2.io' }).success).toBe(true);
     expect(start.safeParse({ kind: 'gitlab' }).success).toBe(false);
     expect(start.safeParse({ kind: 'github', clientId: 'id with space' }).success).toBe(false);
     expect(start.safeParse({ kind: 'github', clientId: 'x'.repeat(101) }).success).toBe(false);
@@ -49,9 +53,12 @@ describe('accounts (review design §3.6)', () => {
       expect(addToken.safeParse({ kind: 'github', token }).success, token).toBe(false);
   });
 
-  it('returns accounts without any credential field', () => {
+  it('returns accounts without any credential field, and at most ACCOUNTS_MAX', () => {
     expect(AccountSchema.parse({ ...account, accessToken: 'ghu_secret' })).toEqual(account);
     expect(CORE_METHODS['accounts.list'].result.parse([account])).toEqual([account]);
+    const many = Array.from({ length: ACCOUNTS_MAX + 1 }, () => account);
+    expect(CORE_METHODS['accounts.list'].result.safeParse(many).success).toBe(false);
+    expect(AccountSchema.safeParse({ ...account, login: 'x'.repeat(101) }).success).toBe(false);
   });
 
   it('returns the device flow with an http(s) verification page', () => {

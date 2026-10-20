@@ -35,11 +35,10 @@ describe('the review scenarios', () => {
       defaultBranch: 'main',
       canPush: true,
     });
-    expect(await core.review.repositories.list({ accountId: account!.id })).toEqual([
-      shop,
-      repo('blog'),
-      repo('limits'),
-    ]);
+    expect(await core.review.repositories.list({ accountId: account!.id })).toEqual({
+      items: [shop, repo('blog'), repo('limits')],
+      truncated: false,
+    });
   });
 
   it('lists four pull requests, #131 tested and approved two commits ago', async () => {
@@ -172,9 +171,58 @@ describe('the mock GitHub', () => {
     });
   });
 
+  it("marks an ad-hoc checklist's steps as the tester's and names each checklist's source in what is posted", async () => {
+    const { core } = start();
+    const adhoc = await core.review.sessions.start({
+      repository: shop,
+      number: 128,
+      checklist: { kind: 'adhoc', name: 'Quick look', steps: ['Opens', 'Saves'] },
+    });
+    expect(adhoc.steps.every((step) => step.addedByTester)).toBe(true);
+    const extra = await core.review.sessions.update({
+      sessionId: adhoc.id,
+      patch: { extraSteps: ['Prints'] },
+    });
+    expect(extra.steps.map((step) => step.title)).toEqual(['Opens', 'Saves', 'Prints']);
+    const preview = await core.review.submit.preview({
+      sessionId: adhoc.id,
+      verdict: 'comment',
+      summary: '',
+    });
+    expect(preview.comment.body).toContain('Checklist: Quick look (added by the tester)');
+    const file = await core.review.sessions.start({
+      repository: shop,
+      number: 128,
+      checklist: { kind: 'file', id: 'smoke' },
+      restart: true,
+    });
+    const filePreview = await core.review.submit.preview({
+      sessionId: file.id,
+      verdict: 'comment',
+      summary: '',
+    });
+    expect(filePreview.comment.body).toContain('Checklist: Smoke test, from main');
+  });
+
+  it('cancels a sign-in only for the window that started it', async () => {
+    const { mock, core } = start('default');
+    const flow = await core.accounts.signIn.start({ kind: 'github' });
+    const other = mock.createClient({ windowId: 'w2' });
+    await expect(other.accounts.signIn.cancel({ flowId: flow.flowId })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await core.accounts.signIn.cancel({ flowId: flow.flowId });
+    await expect(core.accounts.signIn.cancel({ flowId: flow.flowId })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
   it('lists no installed repositories for a token account', async () => {
     const { core } = start('default');
     const account = await core.accounts.addToken({ kind: 'github', token: 'ghp_mock' });
-    expect(await core.review.repositories.list({ accountId: account.id })).toEqual([]);
+    expect(await core.review.repositories.list({ accountId: account.id })).toEqual({
+      items: [],
+      truncated: false,
+    });
   });
 });

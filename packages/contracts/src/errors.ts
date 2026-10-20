@@ -98,7 +98,8 @@ export const SUITE_ERROR_CODES = [
   'THEME_INVALID',
   // Suite principles and shell design §3.2 and §4.4. EGRESS_DENIED carries data: EgressDeniedData
   // (EgressDeniedDataSchema, egress.ts); PREVIEW_REQUIRED carries data: PreviewRequiredData
-  // (PreviewRequiredDataSchema, protection.ts).
+  // (PreviewRequiredDataSchema, protection.ts), except from review.submit.post, whose sign-off has no risk class:
+  // SignOffPreviewRequiredData (SignOffPreviewRequiredDataSchema, applets/review/submit.ts).
   'EGRESS_DENIED',
   'PREVIEW_REQUIRED',
   // Review design §3.6. The first three are worded for any code host (accounts.ts): ACCOUNT_REQUIRED carries

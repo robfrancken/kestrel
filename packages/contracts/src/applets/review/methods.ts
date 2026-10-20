@@ -1,16 +1,24 @@
 import { z } from 'zod';
 
+import { boundedList } from '#contracts/bounded';
 import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
-import { GitRefNameSchema, PullNumberSchema, RepoRefSchema } from './repos';
-import { BaseChecklistsSchema, PullDetailSchema, PullFilterSchema, PullSummarySchema } from './pulls';
+import { GitRefNameSchema, PullNumberSchema, RepoRefSchema, REPOSITORIES_LIST_MAX } from './repos';
+import {
+  BaseChecklistsSchema,
+  PULLS_LIST_MAX,
+  PullDetailSchema,
+  PullFilterSchema,
+  PullSummarySchema,
+} from './pulls';
 import {
   ChecklistChoiceSchema,
   NOTE_MAX,
   ReviewSessionSchema,
   ReviewSessionSummarySchema,
   ReviewSubmissionSchema,
+  SESSIONS_LIST_MAX,
   SessionPatchSchema,
   ReviewSessionStateSchema,
   StepResultSchema,
@@ -29,7 +37,8 @@ const byRepository = z.object({ repository: RepoRefSchema });
 
 export const REVIEW_METHODS = {
   // A Project's repository (its `review.repository`, else its git remote), or one typed as owner/name or a URL; give
-  // exactly one. Rejects INVALID_INPUT for text that names no repository, NOT_FOUND for a Project with neither.
+  // exactly one. Rejects INVALID_INPUT (data.reason 'notARepository') for text that names no repository, NOT_FOUND
+  // for a Project with neither.
   // defaultBranch and canPush are null without an account.
   'review.repositories.resolve': method(
     z
@@ -45,11 +54,15 @@ export const REVIEW_METHODS = {
     }),
     '14.3',
   ),
-  // The repositories the App's installations reach (the picker without a Project); [] in token mode.
-  'review.repositories.list': method(z.object({ accountId: z.string() }), z.array(RepoRefSchema), '14.3'),
+  // The repositories the App's installations reach (the picker without a Project); no items in token mode.
+  'review.repositories.list': method(
+    z.object({ accountId: z.string() }),
+    boundedList(RepoRefSchema, REPOSITORIES_LIST_MAX),
+    '14.3',
+  ),
   'review.pulls.list': method(
     z.object({ ...byRepository.shape, filter: PullFilterSchema }),
-    z.array(PullSummarySchema),
+    z.array(PullSummarySchema).max(PULLS_LIST_MAX),
     '14.3',
   ),
   'review.pulls.get': method(
@@ -62,10 +75,10 @@ export const REVIEW_METHODS = {
     BaseChecklistsSchema,
     '14.3',
   ),
-  // Newest first.
+  // Newest first, at most SESSIONS_LIST_MAX.
   'review.sessions.list': method(
     z.object({ repository: RepoRefSchema.optional(), state: ReviewSessionStateSchema.optional() }),
-    z.array(ReviewSessionSummarySchema),
+    z.array(ReviewSessionSummarySchema).max(SESSIONS_LIST_MAX),
     '14.3',
   ),
   'review.sessions.get': method(bySession, ReviewSessionSchema, '14.3'),
@@ -91,7 +104,8 @@ export const REVIEW_METHODS = {
     ReviewSessionSchema,
     '14.3',
   ),
-  // Not for a superseded session (INVALID_INPUT); `note` replaces the step's note when given.
+  // Not for a superseded session (INVALID_INPUT, data.reason 'superseded', as for update, preview and post); `note`
+  // replaces the step's note when given.
   'review.sessions.setStep': method(
     z.object({
       sessionId: z.string(),

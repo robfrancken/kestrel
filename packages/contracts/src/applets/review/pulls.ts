@@ -1,8 +1,9 @@
 import { z } from 'zod';
 
-import { ReviewChecklistSchema, CheckNameSchema, type ReviewChecklist } from './checklists';
+import { LOGIN_MAX } from '#contracts/accounts';
+import { CheckNameSchema, REVIEW_LIMITS, ReviewChecklistSchema, type ReviewChecklist } from './checklists';
 import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
-import { VerdictSchema, type Verdict } from './sessions';
+import { PULL_TITLE_MAX, URL_MAX, VerdictSchema, type Verdict } from './sessions';
 
 // Review design §2.1 item 4 and §3.6: open pull requests, one pull request's detail, and the checklists of its base
 // branch. Lists are the 100 most recently updated; the core answers refreshes from its ETag cache.
@@ -12,6 +13,8 @@ export type PullFilter = (typeof PULL_FILTERS)[number];
 
 /** A pull request's body is shown as plain text and capped at 64 KB. */
 export const PULL_BODY_MAX = 64 * 1024;
+/** review.pulls.list answers the most recently updated open pull requests, at most this many. */
+export const PULLS_LIST_MAX = 100;
 
 export interface PullSummary {
   repository: RepoRef;
@@ -53,9 +56,9 @@ export const PullFilterSchema = z.enum(PULL_FILTERS);
 export const PullSummarySchema = z.object({
   repository: RepoRefSchema,
   number: PullNumberSchema,
-  title: z.string(),
-  url: z.string(),
-  author: z.object({ login: z.string(), association: z.string() }),
+  title: z.string().max(PULL_TITLE_MAX),
+  url: z.string().max(URL_MAX),
+  author: z.object({ login: z.string().max(LOGIN_MAX), association: z.string().max(40) }),
   headRef: GitRefNameSchema,
   headSha: GitShaSchema,
   baseRef: GitRefNameSchema,
@@ -82,7 +85,7 @@ export const PullDetailSchema = z.object({
 });
 
 export const BaseChecklistsSchema = z.object({
-  checklists: z.array(ReviewChecklistSchema),
+  checklists: z.array(ReviewChecklistSchema).max(REVIEW_LIMITS.checklists),
   check: CheckNameSchema,
   source: z.object({ ref: GitRefNameSchema, sha: z.string() }).nullable(),
   problem: z.object({ message: z.string(), line: z.number().int().nullable() }).nullable(),

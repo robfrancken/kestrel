@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { ACCOUNT_HOST_PATTERN, AccountHostSchema, DEFAULT_ACCOUNT_HOST } from '#contracts/accounts';
+import { isRefName } from '#contracts/git';
 
 // Review design §2.1 item 3 and §3.3: a repository on a code host, the commits and refs of its pull requests, and the
 // text forms a user types or a Project's git remote holds. Every part ends up in an API path, so each is checked.
@@ -25,10 +26,17 @@ export const RepoRefSchema = z.object({
 /** A full commit id: SHA-1, or SHA-256 for repositories that use it. */
 export const GitShaSchema = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
 
-/** A branch name as a code host reports it: no leading '-', whitespace, control characters or git's specials. */
-export const GitRefNameSchema = z.string().regex(/^(?!-)[^\s\p{Cc}~^:?*[\\]{1,255}$/u);
+/** A branch name as a code host reports it, by git's check-ref-format rules (isRefName). */
+export const GitRefNameSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine(isRefName, { message: 'Not a branch name' });
 
 export const PullNumberSchema = z.number().int().min(1).max(1_000_000_000);
+
+/** review.repositories.list answers at most this many, with `truncated` when the installations reach more. */
+export const REPOSITORIES_LIST_MAX = 1_000;
 
 /** `owner/name` as people write it. */
 export const repoSlug = (repository: Pick<RepoRef, 'owner' | 'name'>): string =>

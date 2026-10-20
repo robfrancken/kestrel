@@ -6,8 +6,9 @@ import { GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './r
 import { VerdictSchema, type Verdict } from './sessions';
 
 // Review design §3.5: signing off. The preview returns exactly what will be posted, with the SHA-256 of its canonical
-// JSON; posting refuses PREVIEW_REQUIRED (reason 'mismatch') when anything changed since, and REVIEW_STALE when the
-// head moved and the user didn't acknowledge it. Posting is the review, then the summary comment, then the check run
+// JSON (its headSha included, so acknowledging a moved head is tied to the head the user saw); posting refuses
+// PREVIEW_REQUIRED (reason 'mismatch') when anything changed since, and REVIEW_STALE when the head moved and the user
+// didn't acknowledge it. Posting is the review, then the summary comment, then the check run
 // (or, signed in with a token, a commit status), each recorded as it succeeds.
 
 /** Warnings the finish dialog shows (§4.1). */
@@ -48,11 +49,11 @@ export interface SubmitPreview {
 
 /**
  * `data` of PREVIEW_REQUIRED from review.submit.post: 'missing' when nothing was previewed with that hash (or the core
- * restarted since), 'mismatch' when what would be posted changed. No risk class: a sign-off touches no environment
- * (§3.11).
+ * restarted since), 'expired' when the preview is older than PREVIEW_TTL_MS, 'mismatch' when what would be posted
+ * changed. No risk class: a sign-off touches no environment (§3.11).
  */
 export interface SignOffPreviewRequiredData {
-  reason: 'missing' | 'mismatch';
+  reason: 'missing' | 'expired' | 'mismatch';
 }
 
 /** `data` of REVIEW_STALE. */
@@ -126,7 +127,9 @@ export const SubmitPreviewSchema = z.object({
   warnings: z.array(SubmitWarningSchema),
 });
 
-export const SignOffPreviewRequiredDataSchema = z.object({ reason: z.enum(['missing', 'mismatch']) });
+export const SignOffPreviewRequiredDataSchema = z.object({
+  reason: z.enum(['missing', 'expired', 'mismatch']),
+});
 
 export const ReviewStaleDataSchema = z.object({ testedSha: GitShaSchema, headSha: GitShaSchema });
 
