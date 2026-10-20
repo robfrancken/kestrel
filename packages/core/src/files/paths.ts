@@ -105,7 +105,7 @@ const MAX_LINKS = 40;
  * …/cwd, …/fd/N) do, and on macOS /.vol, where /.vol/<device>/<file id> names any folder by its id, and a lookup
  * from there goes into whatever is mounted on the way, the automounter's /net too (ROB-138).
  */
-function inMagicFolder(file: string, platform: NodeJS.Platform): boolean {
+export function inMagicFolder(file: string, platform: NodeJS.Platform): boolean {
   if (platform === 'win32') return false;
   const first = file.split('/')[1];
   return first === 'proc' || (platform === 'darwin' && first !== undefined && looseName(first) === '.vol');

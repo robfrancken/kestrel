@@ -273,12 +273,18 @@ describe('openInEditor', () => {
       }
   });
 
+  // The same paths the grants refuse (files/paths.ts remoteLocation and inMagicFolder, ROB-138): APFS folds the
+  // Kelvin sign and ſ into ASCII letters, and /.vol/<device>/<file id> reaches /net by the root folder's id.
   it.each([
     ['/net/attacker/a.php'],
     ['/NET/attacker/a.php'],
     ['/Network/Servers/attacker/a.php'],
+    ['/NetworK/Servers/h/x'],
+    ['/Network/ſervers/h/x'],
     ['/private/../net/attacker/a.php'],
     ['/System/Volumes/Data/net/attacker/a.php'],
+    ['/System/Volumes/Data/Network/Servers/attacker/a.php'],
+    ['/.vol/1/2/net/h/x'],
   ])('refuses the automounted %s on macOS before touching the file system', async (file) => {
     for (const input of [{ path: file }, { path: file, projectId }]) {
       const spawn = fakeSpawn();
@@ -290,6 +296,33 @@ describe('openInEditor', () => {
       });
       expect(fsCalls.count).toBe(0);
       expect(spawn.calls).toEqual([]);
+    }
+  });
+
+  it.each([['/net/attacker/a.php'], ['/proc/self/root/etc/passwd']])(
+    'refuses %s on Linux before touching the file system',
+    async (file) => {
+      const spawn = fakeSpawn();
+      fsCalls.count = 0;
+      await expect(
+        openInEditor({ path: file }, { ...editor, store, spawn, platform: 'linux' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      expect(fsCalls.count).toBe(0);
+      expect(spawn.calls).toEqual([]);
+    },
+  );
+
+  // A relative path stays in the Project's folder, so it never means /net, even for a core started from /.
+  it("opens a Project path under a folder named net, whatever the core's working folder", async () => {
+    mkdirSync(path.join(root, 'net', 'h'), { recursive: true });
+    writeFileSync(path.join(root, 'net', 'h', 'x.php'), '<?php');
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue('/');
+    try {
+      const spawn = fakeSpawn();
+      await openInEditor({ path: 'net/h/x.php', projectId }, { ...editor, store, spawn, platform: 'darwin' });
+      expect(spawn.calls[0]?.args).toEqual(['-g', `${path.join(root, 'net', 'h', 'x.php')}:1:1`]);
+    } finally {
+      cwd.mockRestore();
     }
   });
 

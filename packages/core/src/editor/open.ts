@@ -6,6 +6,7 @@ import path from 'node:path';
 
 import { suiteError } from '@suite/contracts';
 
+import { inMagicFolder, pathOf, remoteLocation } from '../files/paths';
 import type { ApproveProgram } from '../programs/approve';
 import type { AppStore } from '../store/types';
 import { resolveInside } from '../util/inside-root';
@@ -65,16 +66,21 @@ const outside = () => suiteError('INVALID_INPUT', 'The path leaves the Project f
  * long paths (`\\?\`, `\\.\`) and NT object paths (`\??\`), with either slash, on every platform.
  */
 const NETWORK = /^[\\/]{2}|^[\\/]\?\?[\\/]/;
-/** macOS's automounted network folders (auto_master's `/net` and `/Network`, and their place on the Data volume). */
-const AUTOMOUNTED = /^(?:\/system\/volumes\/data)?\/(?:net|network)(?:\/|$)/i;
 
 /**
- * Not files/paths.ts `remoteLocation` (#115's review): that judges a path as one platform's `path.resolve` leaves it,
- * so it reads the UNC, `\\?\` and `\??\` forms as local on macOS and Linux, a drive's `\\?\C:\` and `\??\` as local on
- * Windows, and knows neither /System/Volumes/Data/net nor all of /Network. This refuses all of them on every platform.
+ * The NETWORK forms on every platform, and on this one an absolute path the grants refuse too (ROB-138): one in the
+ * automounter's folders, in any spelling APFS folds to them (files/paths.ts `remoteLocation`), or in /proc or /.vol
+ * (`inMagicFolder`). NETWORK stays on its own (#115's review): `remoteLocation` judges a path as one platform's
+ * `path.resolve` leaves it, so it reads the UNC, `\\?\` and `\??\` forms as local on macOS and Linux, and a drive's
+ * `\\?\C:\` and `\??\` as local on Windows. A relative path is left alone: it only ever joins a Project's folder, and
+ * resolving it against the core's working folder could make `net/…` read as `/net/…`.
  */
-const isNetworkPath = (file: string, platform: NodeJS.Platform): boolean =>
-  NETWORK.test(file) || (platform === 'darwin' && AUTOMOUNTED.test(path.posix.normalize(file)));
+function isNetworkPath(file: string, platform: NodeJS.Platform): boolean {
+  if (NETWORK.test(file)) return true;
+  const paths = pathOf(platform);
+  if (!paths.isAbsolute(file)) return false;
+  return remoteLocation(file, platform) !== null || inMagicFolder(paths.resolve(file), platform);
+}
 
 /** `file` (absolute); INVALID_INPUT when it lies outside `root` by its path alone. */
 function within(root: string, file: string): string {
