@@ -138,16 +138,6 @@ describe('handler discovery', () => {
     }
   });
 
-  it('answers deploy.* UNSUPPORTED until WP 15.3 builds them: a core without them fails closed', async () => {
-    for (const [method, { handler }] of handlers) {
-      if (!method.startsWith('deploy.')) continue;
-      await expect(
-        Promise.resolve().then(() => handler(undefined as never, {} as never)),
-        method,
-      ).rejects.toMatchObject({ code: 'UNSUPPORTED', message: `${method} is not implemented yet (WP 15.3)` });
-    }
-  });
-
   it("answers WP 4.1's methods UNSUPPORTED until WPs 5.9–5.12 build them", async () => {
     const owners: Record<string, string> = { explain: '5.9', activity: '5.10', users: '5.11', diff: '5.12' };
     for (const [method, { handler }] of handlers) {
