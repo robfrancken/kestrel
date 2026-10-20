@@ -451,6 +451,42 @@
       "menus": []
     },
     {
+      "id": "app.goToApplet.sites",
+      "title": "{applet.sites.title}",
+      "category": "Go to",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "app.goToApplet.review",
+      "title": "{applet.review.title}",
+      "category": "Go to",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "app.goToApplet.deploy",
+      "title": "{applet.deploy.title}",
+      "category": "Go to",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "code.newScratchpad",
       "title": "New scratchpad",
       "category": "{applet.code}",
@@ -1994,6 +2030,294 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "deploy.deploy",
+      "title": "Deploy…",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": "⇧⌘D",
+        "win": "Ctrl+Shift+D",
+        "linux": "Ctrl+Shift+D"
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.cancel",
+      "title": "Cancel deploy",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": "⌘.",
+        "win": "Ctrl+.",
+        "linux": "Ctrl+."
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.rollback",
+      "title": "Roll back…",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.openTarget",
+      "title": "Open deploys",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.runChecks",
+      "title": "Run server checks",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.openDeploy",
+      "title": "Open deploy",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.openFailedDeploy",
+      "title": "Open failed deploy",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "deploy.previewMigrations",
+      "title": "Preview a deploy’s migrations",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.testPullRequest",
+      "title": "Test pull request",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.refresh",
+      "title": "Refresh pull requests",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.chooseRepository",
+      "title": "Choose repository…",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.finish",
+      "title": "Finish testing…",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": "⌘↩",
+        "win": "Ctrl+Enter",
+        "linux": "Ctrl+Enter"
+      },
+      "menus": []
+    },
+    {
+      "id": "review.openOnGitHub",
+      "title": "Open on GitHub",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.startOver",
+      "title": "Start over at the new head",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.add",
+      "title": "Add site…",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": "⌘N",
+        "win": "Ctrl+N",
+        "linux": "Ctrl+N"
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.toggle",
+      "title": "Start or stop site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": "⌘↩",
+        "win": "Ctrl+Enter",
+        "linux": "Ctrl+Enter"
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.restart",
+      "title": "Restart site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": "⌘R",
+        "win": "Ctrl+R",
+        "linux": "Ctrl+R"
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openInBrowser",
+      "title": "Open site in browser",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": "⌘O",
+        "win": "Ctrl+O",
+        "linux": "Ctrl+O"
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.showLogs",
+      "title": "Show site logs",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": "⇧⌘L",
+        "win": "Ctrl+Shift+L",
+        "linux": "Ctrl+Shift+L"
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openInEditor",
+      "title": "Open site folder in editor",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openSite",
+      "title": "Open site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openProject",
+      "title": "Add a folder as a site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "accounts.signIn",
+      "title": "Sign in to GitHub…",
+      "category": "Accounts",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "accounts.manage",
+      "title": "Manage accounts",
+      "category": "Accounts",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "shell.openInEditor",

@@ -173,6 +173,12 @@ The SSH servers every applet can use: **New server**, and for each server **Test
 
 <DocsScreenshot name="settings-servers" alt="Settings, Servers section: New server, and the server shop-prod with its address, Production tag, Test, Edit and Remove, after a successful test" caption="Settings: Servers" />
 
+## Accounts
+
+Your sign-ins to GitHub, which {applet.review} uses to read pull requests and post your sign-offs under your own name: **Sign in to GitHub**, and for each account **Test** and **Sign out**. [Signing in to GitHub](../review/accounts.md) explains them.
+
+<!-- screenshot: settings-accounts: Settings, Accounts section: Sign in to GitHub, and one github.com account signed in with a code, with Test and Sign out -->
+
 ## Import and export
 
 <DocsScreenshot name="settings-transfer" alt="Settings, Import and export section: Tool paths, a list of tool names and paths with Add entry" caption="Settings: Import and export" />
@@ -211,9 +217,31 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 [Targets](../code/targets.md) explains where scratchpads run.
 
+## {applet.sites} {#sites}
+
+<!-- screenshot: settings-sites: Settings, {applet.sites} section: First preferred port, Stop sites when {brand} quits and Restart a process that crashes -->
+
+| Setting                            | What it does                                                                                                                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **First preferred port**           | Where the sites' [ports](../sites/running.md#ports) start: 8200 by default. Each process gets its preferred port once, from here up; a busy port moves to the next free one, up to 799 above it. |
+| **Stop sites when {brand} quits**  | On by default. Off, sites keep running after {brand} quits, and {brand} finds them again when it starts. See [When {brand} quits](../sites/running.md#quit).                                     |
+| **Restart a process that crashes** | On by default: after 1, 2, 4 and 8 seconds, until it has exited five times in two minutes. See [Crash restarts](../sites/running.md#crash-restarts).                                             |
+
+## {applet.review} {#review}
+
+| Setting                                   | What it does                                                                                                                                                                  |
+| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Refresh pull requests every (minutes)** | How often {applet.review} refreshes the list of pull requests while it's on screen: 5 minutes by default, up to 60. 0 refreshes only when you ask or come back to the window. |
+
+## {applet.deploy} {#deploy}
+
+| Setting                      | What it does                                                                                                                                             |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Deploys kept per Project** | How many deploys this computer remembers for each Project: 200 by default, from 10 to 10,000. Older ones are removed. Each server keeps its own history. |
+
 ## Privacy and diagnostics
 
-{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
+{brand} has no telemetry. It connects only to what you configured or explicitly started: your databases, your SSH hosts and Servers, the GitHub [accounts](#accounts) you sign in to and, if **Check for updates** is on, GitHub. **Network**, below, lists each host.
 
 <DocsScreenshot name="settings-privacy" alt="Settings, Privacy and diagnostics section: the no-telemetry statement, Log level, the logs folder, Copy diagnostics and the secret storage in use" caption="Settings: Privacy and diagnostics" />
 
@@ -232,14 +260,14 @@ Every host {brand} has connected to, or tried to reach, grouped by applet. It's 
 
 <DocsScreenshot name="settings-network" alt="Settings, Network section: Refresh, Export…, and tables of hosts by applet with their reason, what configured them, and when they were first seen and last used" caption="Settings: Network" />
 
-| Column                        | What it shows                                                                                            |
-| ----------------------------- | -------------------------------------------------------------------------------------------------------- |
-| **Host**                      | The host and port. Never a path, a user name or a password.                                              |
-| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, the update check.     |
-| **Configured by**             | What asked for it: a connection, a Server, the update check. A connection you've deleted says so.        |
-| **First seen**, **Last used** | When {brand} first and last connected there.                                                             |
-| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                          |
-| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted. |
+| Column                        | What it shows                                                                                                                         |
+| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| **Host**                      | The host and port. Never a path, a user name or a password.                                                                           |
+| **Reason**                    | Why {brand} connected: a database, an SSH hop, a Server, a backup or restore tool, signing in to GitHub or its API, the update check. |
+| **Configured by**             | What asked for it: a connection, a Server, a GitHub sign-in, the update check. A connection you've deleted says so.                   |
+| **First seen**, **Last used** | When {brand} first and last connected there.                                                                                          |
+| **Connections**, **Blocked**  | How many connections it made, and how many attempts it refused.                                                                       |
+| **Status**                    | **Allowed** while what configured the host still needs it; **Not allowed** once it's changed or deleted.                              |
 
 {brand} blocks a connection to any host nothing you configured needs, and the error offers **Open Network ledger**. Change a connection's host, or delete the connection, and its old row stays but is no longer allowed.
 

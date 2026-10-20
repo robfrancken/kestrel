@@ -5,7 +5,7 @@ import { withBase } from 'vitepress';
 import { APPLET_SECTIONS } from '../applets';
 import DocsScreenshot from './DocsScreenshot.vue';
 
-// The home page's list of applets, in brand.json's order: each built one with its name, descriptor and a screenshot,
+// The home page's list of applets, in brand.json's order: each built one with its name, descriptor and its screenshot,
 // linking to its section; the others marked as coming later, without a page.
 const applets = (Object.keys(brand.applets) as BrandAppletId[]).map((id) => ({
   id,
@@ -20,6 +20,7 @@ const applets = (Object.keys(brand.applets) as BrandAppletId[]).map((id) => ({
     <template v-for="applet in applets" :key="applet.id">
       <a v-if="applet.section" class="applet built" :href="withBase(`/${applet.id}/`)">
         <DocsScreenshot
+          v-if="applet.section.screenshot"
           :name="applet.section.screenshot"
           :alt="`${applet.name}: ${applet.section.caption}`"
         />

@@ -1,0 +1,65 @@
+# Signing off
+
+When you've tested a pull request, sign it off: {applet.review} posts your verdict to GitHub, under your own name, with the checklist's results. You see exactly what will be posted before anything is.
+
+## Finish testing
+
+Click **Finish…** at the bottom of the session, or press <kbd>⌘↩</kbd> / <kbd>Ctrl+Enter</kbd> (**Finish testing…** in the command palette). The **Finish testing** dialog says what you're signing off, such as **Sign off #128 at 3f2a1c0 on GitHub.** Nothing is posted until you press **Post**.
+
+<!-- screenshot: review-finish: the Finish testing dialog with the verdict Approve, a summary, and the Review tab of What will be posted -->
+
+1. Choose the **Verdict**:
+   - **Approve** needs a result for every step (**N/A** counts) and no failed step.
+   - **Request changes** says the pull request needs work.
+   - **Comment only** posts your results without approving or asking for changes.
+
+   You can't approve or request changes on your own pull request: only **Comment only** is offered. A verdict you can't choose says why, such as **A step failed.**
+
+2. Write a **Summary**, if you like: anything the author should know. It's posted as you write it, `@` mentions included.
+3. Read **What will be posted**: one tab for each thing that goes to GitHub, showing the exact text (see [What is posted](#what-is-posted)).
+4. Click **Post**.
+
+The dialog warns about anything worth knowing first: steps with no result or blocked, new commits since you started, or that GitHub won't count your review because you can't push to the repository.
+
+The preview holds for 15 minutes. If what will be posted has changed since you read it, or someone has pushed, **Post** stops and the dialog says **Check it again before posting.** with the new preview. When the pull request has moved on since you started, the button reads **Post for 3f2a1c0 anyway**: your sign-off is about the commit you tested, and GitHub shows it as outdated.
+
+## What is posted
+
+A sign-off posts up to three things to the pull request, in this order:
+
+| What                                 | Posted                                                                                                                                                                                                                                                                          |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A review**                         | On the commit you tested, as an approval, a request for changes or a comment. It starts with the verdict and the tally, such as `Approved · Tested 3f2a1c0 · 6 of 7 passed · 1 N/A`, then your summary and the steps that failed or were blocked, with their notes.             |
+| **A check run**, with a code sign-in | Named after the checklist's check, `QA` unless the [checklist](./checklists.md#the-team-s-checklists) names another. It passes on **Approve**, fails on **Request changes**, and is neutral on **Comment only**. Its summary is a table of every step, its result and its note. |
+| **A commit status**, with a token    | Instead of a check run, because GitHub lets only Apps create check runs: the same name, **success** or **failure**, and the tally. **Comment only** posts no status.                                                                                                            |
+| **A summary comment**                | The same table of results, and your earlier sign-offs on the pull request. You have one such comment on each pull request: signing off again updates it, instead of adding another.                                                                                             |
+
+Each one also says which checklist was used, and where it came from, and ends with a line such as `Tested by @ana on macOS 26 · Safari, at http://127.0.0.1:8200`.
+
+Text from the checklist never notifies anyone: an `@` in a step's title is posted so that GitHub doesn't treat it as a mention. Your own summary's mentions work as usual.
+
+After posting, the dialog says **Posted: Approve.**, with links to the **Review**, **Check run** (or **Status**) and **Comment** on GitHub. The session shows the verdict, and **Signed off on 3f2a1c0**.
+
+### When posting fails
+
+If GitHub refuses part of the sign-off, the dialog says **Only part of the sign-off was posted.** and what stopped it, such as an expired sign-in or a missing permission. Fix that, then click **Retry the rest**: it posts only what's missing, even after you've quit and come back.
+
+### Signing off again
+
+You can change your results and sign off the same session again. Each sign-off posts a new review and a new check run or status, and updates your summary comment. To test new commits, [start over](./testing.md#new-commits) at the new head; a check run isn't re-run from GitHub.
+
+## What stays on your computer
+
+{applet.review} contacts only GitHub, at the host you [signed in to](./accounts.md), over HTTPS, and only after you've signed in. It reads the repository, its open pull requests, the one you open, its comments, and the project file on the base branch. It writes only the review, the check run or status, and the summary comment, and only when you press **Post**.
+
+What it posts is what you saw in the preview: your verdict and summary, each step's title, result and note, the checklist's name and where it came from, your login, your operating system and browser, and the address you tested at, without anything after a `?` or `#`.
+
+Everything else stays on your computer:
+
+- Your sessions, results and notes until you post them, in {brand}'s data folder.
+- Your GitHub tokens, encrypted, sent only to their own host.
+- Your copy of the project, its project file, and anything in the site you tested.
+
+{brand} has no server of its own, and sends nothing anywhere else. **Settings → Network** lists every host {brand} has contacted; see [Network](../guide/settings.md#network).
+
+If the Project you're in is the pull request's repository, your sign-off also goes on the Project's [timeline](../guide/projects.md#the-project-timeline), as **Review sign-off**. The timeline stays on your computer.
