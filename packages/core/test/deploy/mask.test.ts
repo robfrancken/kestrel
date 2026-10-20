@@ -70,4 +70,34 @@ describe.runIf(process.platform !== 'win32')('the output mask', () => {
   it('passes input through when no value qualifies', () => {
     expect(mask('APP_NAME=Shop\n', 'line one\nline two\n')).toBe('line one\nline two\n');
   });
+
+  it('masks a value that contains another whole, longest first', () => {
+    const env = 'SHORT_TOKEN=abcdef\nLONG_SECRET=xxabcdefyy\n';
+    expect(mask(env, 'long xxabcdefyy short abcdef\n')).toBe('long **** short ****\n');
+  });
+
+  it('masks the password inside a URL value, and leaves the rest of the URL readable', () => {
+    const env = [
+      'DB_URL=mysql://shop:db-hunter22@127.0.0.1:3306/shop',
+      'REDIS_URL="redis://:redis-pass-1@cache:6379/0"',
+      'QUEUE_URL=https://sqs.example.com/queue',
+      'APP_URL=https://user:short@shop.example.com',
+    ].join('\n');
+    const out = mask(env, 'mysql://shop:db-hunter22@127.0.0.1 redis-pass-1 short\n');
+    expect(out).toBe('mysql://shop:****@127.0.0.1 **** short\n');
+  });
+
+  it('masks every line of a quoted value that spans lines', () => {
+    const env = [
+      'JWT_PRIVATE_KEY="-----BEGIN PRIVATE KEY-----',
+      'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC',
+      'mOreKeyMaterialHere123456',
+      '-----END PRIVATE KEY-----"',
+      'APP_NAME=Shop',
+      "OTHER_SECRET='one",
+      "two-two-two'",
+    ].join('\n');
+    const out = mask(env, 'MIIEvQIBADANBgkqhkiG9w0BAQEFAASC\nmOreKeyMaterialHere123456\ntwo-two-two Shop\n');
+    expect(out).toBe('****\n****\n**** Shop\n');
+  });
 });

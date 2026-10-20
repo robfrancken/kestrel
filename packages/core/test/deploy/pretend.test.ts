@@ -22,8 +22,9 @@ if (!phpPresent) console.warn(`pretend.test.ts: ${NO_PHP_NOTICE}: the migration 
 
 afterAll(() => removeFixtureCopies());
 
-function pretend(root: string): StageMigrations & { output: string } {
-  const run = spawnSync('php', ['-d', 'display_errors=stderr', '--', MARKER], {
+function pretend(root: string, maxBytes?: number): StageMigrations & { output: string } {
+  const args = maxBytes === undefined ? [] : [String(maxBytes)];
+  const run = spawnSync('php', ['-d', 'display_errors=stderr', '--', MARKER, ...args], {
     cwd: root,
     input: helper,
     encoding: 'utf8',
@@ -139,5 +140,21 @@ describe.skipIf(!phpPresent)('the migration preview', () => {
     const root = await fixtureCopy();
     rmSync(join(root, 'vendor'));
     expect(pretend(root).error).toBe('The release has no vendor/autoload.php or bootstrap/app.php to boot.');
+  });
+
+  it('reports a preview larger than the event line cap as an error, never as a cut event (review of #151)', async () => {
+    const root = await fixtureCopy();
+    const big = 'x'.repeat(8 * 1024);
+    writeFileSync(
+      join(root, 'database', 'migrations', '2026_10_21_000000_big_seed.php'),
+      `<?php\nreturn new class extends Illuminate\\Database\\Migrations\\Migration {\n    public function up(): void { Illuminate\\Support\\Facades\\DB::table('users')->insert(['name' => '${big}']); }\n};\n`,
+    );
+    const capped = pretend(root, 4096);
+    expect(capped).toMatchObject({ pending: [], driver: 'sqlite', tableMissing: false });
+    expect(capped.error).toBe('The migration preview is larger than 4 KiB, so it is not shown.');
+    // The same preview fits the real cap, binding and all.
+    const whole = pretend(root);
+    expect(whole.error).toBeNull();
+    expect(whole.pending[0]?.statements[0]?.bindings).toEqual([big]);
   });
 });

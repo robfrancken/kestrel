@@ -23,8 +23,9 @@ let count = 0;
 function stage(steps: string[], extra: Partial<StageInput> = {}): { path: string; text: string } {
   count += 1;
   const path = join(root, `app${count}`);
-  mkdirSync(join(path, 'shared'), { recursive: true });
-  writeFileSync(join(path, 'shared', '.env'), 'APP_KEY=base64:supersecretvalue\nDB_PASSWORD=hunter22\n');
+  // A script-strategy path is the app's checkout, so its .env sits at the top (review of #151).
+  mkdirSync(path, { recursive: true });
+  writeFileSync(join(path, '.env'), 'APP_KEY=base64:supersecretvalue\nDB_PASSWORD=hunter22\n');
   const { text } = buildStageScript({
     stage: 'script',
     deployId: `d${count}`,
@@ -102,10 +103,7 @@ const history = (meta: string) =>
 describe.runIf(process.platform !== 'win32')('the stage library', () => {
   it('runs each line as data in its own step, masks secrets, and records the run', async () => {
     const hostile = "'; echo injected #";
-    const { path, text } = stage([
-      'echo "key is $(grep APP_KEY shared/.env | cut -d= -f2-) in $PWD"',
-      hostile,
-    ]);
+    const { path, text } = stage(['echo "key is $(grep APP_KEY .env | cut -d= -f2-) in $PWD"', hostile]);
     const ran = await run(path, text);
     // The line is one step's text: bash reads it as an unterminated quote, so the step fails and nothing runs.
     expect(steps(ran.events)).toEqual([

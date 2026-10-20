@@ -21,6 +21,7 @@ chown -R "$SUITE_SSH_USER:$SUITE_SSH_USER" "$app/database" "$app/storage" "$app/
 # Deploys (deploy applet design §5): tests push to the bare repository and deploy into /srv/deploy/<test id>. The
 # router answers http://<test id>.deploy.test:8080 from /srv/deploy/<test id>/current/public, or 503 with no release.
 chown -R "$SUITE_SSH_USER:$SUITE_SSH_USER" /srv/git /srv/deploy
-php -S 127.0.0.1:8080 /run/php-app-src/router.php >/dev/null 2>&1 &
+# The web server runs as the SSH user, never root: it serves only what deploys put under /srv/deploy.
+su -s /bin/sh -c 'exec php -S 127.0.0.1:8080 /run/php-app-src/router.php' "$SUITE_SSH_USER" >/dev/null 2>&1 &
 
 exec /usr/sbin/sshd -D -e

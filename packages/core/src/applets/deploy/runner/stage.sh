@@ -17,6 +17,8 @@ DEPLOY_PREVIOUS=''
 DEPLOY_PREVIOUS_ID=''
 DEPLOY_WORKDIR="$DEPLOY_PATH"
 DEPLOY_BIN=''
+# The app's .env: shared/ for releases, the checkout itself for the script strategy. Only the mask reads it, here.
+if [ "$DEPLOY_STAGE" = script ]; then DEPLOY_ENV_FILE="$DEPLOY_PATH/.env"; else DEPLOY_ENV_FILE="$DEPLOY_SHARED/.env"; fi
 DEPLOY_PGID=$$
 
 DEPLOY_STEP_NOW=''        # the step that is running, for the traps
@@ -33,7 +35,7 @@ DEPLOY_NEW_RELEASE=''     # prepare: the release folder being built, removed unl
 DEPLOY_WATCHDOG=''
 
 export DEPLOY_PATH DEPLOY_SHARED DEPLOY_CURRENT DEPLOY_RELEASE DEPLOY_PREVIOUS DEPLOY_COMMIT DEPLOY_BRANCH
-export DEPLOY_ENVIRONMENT DEPLOY_ID DEPLOY_WORKDIR DEPLOY_BIN DEPLOY_MARKER
+export DEPLOY_ENVIRONMENT DEPLOY_ID DEPLOY_WORKDIR DEPLOY_BIN DEPLOY_MARKER DEPLOY_EVENT_MAX_BYTES
 
 deploy_now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 
@@ -73,11 +75,11 @@ deploy_fail() {
 # The output mask (DEPLOY-14): mask.awk, with the values of secret-looking keys in shared/.env. The file is read here,
 # on the server; its values never reach the log, the core or anything else.
 deploy_mask() {
-  if [ ! -f "$DEPLOY_SHARED/.env" ] || [ ! -r "$DEPLOY_SHARED/.env" ]; then
+  if [ ! -f "$DEPLOY_ENV_FILE" ] || [ ! -r "$DEPLOY_ENV_FILE" ]; then
     cat
     return
   fi
-  awk ${DEPLOY_AWK_FLAGS[@]+"${DEPLOY_AWK_FLAGS[@]}"} -v env="$DEPLOY_SHARED/.env" "$DEPLOY_MASK_PROGRAM"
+  awk ${DEPLOY_AWK_FLAGS[@]+"${DEPLOY_AWK_FLAGS[@]}"} -v env="$DEPLOY_ENV_FILE" "$DEPLOY_MASK_PROGRAM"
 }
 
 # mawk (Ubuntu's and Debian's awk) reads a pipe in blocks unless it is interactive, which would hold a step's output
@@ -203,26 +205,62 @@ deploy_remove_release() { # <release id>
 
 deploy_git() { git --git-dir="$DEPLOY_META/repo" "$@"; }
 
-deploy_commit_json() { # <sha>: one DeployCommit
-  local line sha subject author at
-  line=$(deploy_git log -1 --format='%H%x1f%s%x1f%an%x1f%cI' "$1" --)
-  IFS=$'\037' read -r sha subject author at <<< "$line"
-  printf '{"sha":"%s","subject":%s,"author":%s,"at":"%s"}' "$sha" "$(deploy_json "$subject")" "$(deploy_json "$author")" "$at"
+# One commit as JSON. The subject goes last, so a stray \x1f in it can't shift the other fields; it's cut to the
+# contract's 1000 characters, the author to 256, and deploy_json drops control characters.
+deploy_commit_line_json() { # <sha>\x1f<committer date>\x1f<author>\x1f<subject>
+  local sha at author subject
+  IFS=$'\037' read -r sha at author subject <<< "$1"
+  subject=${subject//$'\037'/ }
+  printf '{"sha":"%s","subject":%s,"author":%s,"at":"%s"}' "$sha" "$(deploy_json "${subject:0:1000}")" \
+    "$(deploy_json "${author:0:256}")" "$at"
 }
 
-# Updates the bare mirror, resolves the ref, and reports the commits since the live release (at most 50).
+DEPLOY_COMMIT_FORMAT='%H%x1f%cI%x1f%an%x1f%s'
+
+# The mirror holds branches and tags only: never a code host's other refs (GitHub's refs/pull/*), whose commits
+# nobody merged. An older mirror's refspecs and stray refs are reset on every fetch.
+deploy_mirror() {
+  local repo="$DEPLOY_META/repo" ref
+  [ -d "$repo" ] || git init -q --bare -- "$repo"
+  deploy_git config remote.origin.url "$DEPLOY_REPOSITORY"
+  deploy_git config --unset-all remote.origin.mirror 2>/dev/null || true
+  deploy_git config --replace-all remote.origin.fetch '+refs/heads/*:refs/heads/*'
+  deploy_git config --add remote.origin.fetch '+refs/tags/*:refs/tags/*'
+  deploy_git fetch --prune --no-tags origin
+  deploy_git for-each-ref --format='%(refname)' | while IFS= read -r ref; do
+    case "$ref" in refs/heads/* | refs/tags/*) ;; *) deploy_git update-ref -d "$ref" ;; esac
+  done
+}
+
+# A deploy ref names a branch, a tag (short or under refs/heads/ or refs/tags/), or a full SHA that a branch or tag
+# contains. Anything else is refused, whatever objects the mirror still holds.
+deploy_resolve_ref() { # <ref>: prints the commit's SHA
+  local ref=$1 prefix
+  if [[ "$ref" =~ ^[0-9a-f]{40}([0-9a-f]{24})?$ ]]; then
+    deploy_git cat-file -e "$ref^{commit}" 2>/dev/null || return 1
+    [ -n "$(deploy_git for-each-ref --count=1 --contains "$ref" --format='%(refname)' refs/heads refs/tags)" ] || return 1
+    printf '%s\n' "$ref"
+    return 0
+  fi
+  case "$ref" in
+    refs/heads/* | refs/tags/*) deploy_git rev-parse --verify --quiet "$ref^{commit}"; return ;;
+    refs/*) return 1 ;;
+  esac
+  for prefix in refs/heads/ refs/tags/; do
+    deploy_git rev-parse --verify --quiet "$prefix$ref^{commit}" && return 0
+  done
+  return 1
+}
+
+# Updates the mirror, resolves the ref, and reports the commits since the live release (at most 50).
 deploy_fetch() {
-  local repo="$DEPLOY_META/repo" previous_sha='' range='' total=0 list='' first=true sha subject author at
+  local previous_sha='' range='' total=0 list='' first=true line
   deploy_begin fetch
   export GIT_TERMINAL_PROMPT=0
   export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
-  if [ -d "$repo" ]; then
-    deploy_git config remote.origin.url "$DEPLOY_REPOSITORY"
-    deploy_git remote update --prune
-  else
-    git clone --mirror -- "$DEPLOY_REPOSITORY" "$repo"
-  fi
-  DEPLOY_COMMIT=$(deploy_git rev-parse --verify --quiet "$DEPLOY_REF^{commit}") || deploy_fail "No commit named $DEPLOY_REF in the repository."
+  deploy_mirror
+  DEPLOY_COMMIT=$(deploy_resolve_ref "$DEPLOY_REF") ||
+    deploy_fail "No branch, tag or commit named $DEPLOY_REF in the repository's branches and tags."
   export DEPLOY_COMMIT
   deploy_set_previous
   if [ -n "$DEPLOY_PREVIOUS_ID" ]; then
@@ -232,14 +270,15 @@ deploy_fetch() {
   if [ -n "$previous_sha" ] && deploy_git cat-file -e "$previous_sha^{commit}" 2>/dev/null; then
     range="$previous_sha..$DEPLOY_COMMIT"
     total=$(deploy_git rev-list --count "$range" --)
-    while IFS=$'\037' read -r sha subject author at; do
-      [ -n "$sha" ] || continue
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
       $first || list="$list,"
       first=false
-      list="$list{\"sha\":\"$sha\",\"subject\":$(deploy_json "$subject"),\"author\":$(deploy_json "$author"),\"at\":\"$at\"}"
-    done < <(deploy_git log -n 50 --format='%H%x1f%s%x1f%an%x1f%cI' "$range" --)
+      list="$list$(deploy_commit_line_json "$line")"
+    done < <(deploy_git log -n 50 --format="$DEPLOY_COMMIT_FORMAT" "$range" --)
   fi
-  deploy_event "{\"type\":\"commits\",\"commit\":$(deploy_commit_json "$DEPLOY_COMMIT"),\"commits\":[$list],\"more\":$(( total > 50 ? total - 50 : 0 ))}"
+  line=$(deploy_git log -1 --format="$DEPLOY_COMMIT_FORMAT" "$DEPLOY_COMMIT" --)
+  deploy_event "{\"type\":\"commits\",\"commit\":$(deploy_commit_line_json "$line"),\"commits\":[$list],\"more\":$(( total > 50 ? total - 50 : 0 ))}"
   deploy_end fetch
 }
 
@@ -314,7 +353,7 @@ deploy_pretend() {
   local code
   deploy_begin pretend
   set +e
-  bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && exec php -d display_errors=stderr -- "$DEPLOY_MARKER"' \
+  bash -lc '[ -z "${DEPLOY_BIN:-}" ] || PATH="$DEPLOY_BIN:$PATH"; cd -- "$DEPLOY_WORKDIR" && exec php -d display_errors=stderr -- "$DEPLOY_MARKER" "$DEPLOY_EVENT_MAX_BYTES"' \
     < "$DEPLOY_RUN/pretend.php" 2>&1 | deploy_mask
   code=${PIPESTATUS[0]}
   set -e

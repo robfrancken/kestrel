@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseStageOutcome, StageStreamParser } from '#core/applets/deploy/runner/stream';
+import {
+  DEPLOY_EVENT_LINE_MAX_BYTES,
+  parseStageOutcome,
+  StageStreamParser,
+} from '#core/applets/deploy/runner/stream';
 import type { StageEvent } from '#core/applets/deploy/runner/types';
 
 // Deploy applet design §3.4: the stage log's framing, as the runner reads it.
@@ -130,6 +134,38 @@ describe('StageStreamParser', () => {
     const long = 'x'.repeat(70 * 1024);
     const events = new StageStreamParser(MARKER).push(Buffer.from(long));
     expect(events).toEqual([{ type: 'output', stepId: null, text: long }]);
+  });
+});
+
+describe('large event lines (review of #151)', () => {
+  const migrations = (sql: string) => ({
+    type: 'migrations',
+    driver: 'mysql',
+    pending: [{ name: '2026_10_21_000000_seed', statements: [{ sql, bindings: [] }] }],
+    tableMissing: false,
+    error: null,
+  });
+
+  it('reads an event line of several MiB whole, however it is split', () => {
+    const line = Buffer.from(
+      frame(migrations(`insert into seeds values ('${'x'.repeat(3 * 1024 * 1024)}')`)),
+    );
+    const parser = new StageStreamParser(MARKER);
+    const events: StageEvent[] = [];
+    for (let i = 0; i < line.length; i += 64 * 1024)
+      events.push(...parser.push(line.subarray(i, i + 64 * 1024)));
+    expect(events).toHaveLength(1);
+    expect(events[0]?.type).toBe('migrations');
+  });
+
+  it('passes an event line past DEPLOY_EVENT_LINE_MAX_BYTES on as output, which pretend.php never writes', () => {
+    const line = Buffer.from(frame(migrations('x'.repeat(DEPLOY_EVENT_LINE_MAX_BYTES))));
+    const events = new StageStreamParser(MARKER).push(line);
+    expect(events.every((event) => event.type === 'output')).toBe(true);
+  });
+
+  it('still cuts plain output at 64 KiB', () => {
+    expect(new StageStreamParser(MARKER).push(Buffer.from('y'.repeat(70 * 1024)))).toHaveLength(1);
   });
 });
 
