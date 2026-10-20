@@ -1,0 +1,207 @@
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { useRunStore } from '../stores/run';
+import { useDeployUiStore } from '../stores/ui';
+import {
+  byTestId,
+  click,
+  mountDeploy,
+  otherWindow,
+  PROJECT_IDS,
+  showDeploy,
+  showTab,
+  textOf,
+  type,
+  until,
+  waitFor,
+  watchParams,
+  watchToasts,
+  type TestApp,
+} from './helpers';
+
+// WP 15.5 (deploy applet design §4): the workbench against the mock's `deploy` scenario. The sidebar's environments,
+// the empty states, the recipe approval (main's box, the coordinator's change to D3), a deploy from the sheet through
+// prepare, its plan and approval to success, Releases with rollback, the Recipe form's validation and save, and Checks
+// with Break lock….
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const state = (): string => textOf('deploy.run.state');
+
+describe('the sidebar', () => {
+  it('lists the Project’s environments with their Server and path, and the last run in words', async () => {
+    app = await mountDeploy();
+    await showDeploy(app);
+    await waitFor('deploy.sidebar.target.production');
+    expect(textOf('deploy.sidebar.target.staging')).toContain('shop-staging · /var/www/shop-staging');
+    expect(textOf('deploy.sidebar.target.production')).toContain('shop-prod · /var/www/shop');
+    expect(textOf('deploy.sidebar.target.staging')).toContain('Failed');
+    expect(byTestId('deploy.sidebar.target.local')).not.toBeNull();
+  });
+
+  it('shows the window’s own environment first (the status bar’s rung is in the browser spec)', async () => {
+    app = await mountDeploy({ environment: 'production' });
+    await showDeploy(app, 'deploy.target.production');
+    expect(byTestId('deploy.sidebar.target.production')?.getAttribute('aria-current')).toBe('true');
+  });
+});
+
+describe('the empty states', () => {
+  it('says deploys belong to a Project without one', async () => {
+    app = await mountDeploy({ project: null });
+    await showDeploy(app, 'deploy.empty.noProject');
+    expect(textOf('deploy.empty.noProject')).toContain('Deploys belong to a Project.');
+    expect(byTestId('deploy.empty.noProject.action')?.textContent).toContain('Open folder as Project…');
+  });
+
+  it('offers to add an environment the recipe has no entry for, in the Recipe tab', async () => {
+    app = await mountDeploy({ environment: 'local' });
+    await showDeploy(app, 'deploy.empty.noSettings');
+    expect(textOf('deploy.empty.noSettings')).toContain('doesn’t say where Local deploys to');
+    await click('deploy.empty.noSettings.action');
+    expect(await waitFor('deploy.recipe.env.local.path')).not.toBeNull();
+  });
+});
+
+describe('the recipe approval', () => {
+  it('lists the commands of a recipe this machine hasn’t allowed, and Review and allow… asks main', async () => {
+    app = await mountDeploy({ environment: 'production' });
+    await showDeploy(app, 'deploy.approval');
+    expect(textOf('deploy.approval.commands')).toContain('php artisan migrate --force');
+    const asked = watchParams(app, 'deploy.recipe.approve');
+    await click('deploy.approval.review');
+    await until(() => byTestId('deploy.approval') === null);
+    expect(asked).toEqual([{ projectId: PROJECT_IDS.shop, environmentKey: 'production' }]);
+  });
+
+  it('asks main when Deploy is refused for an unapproved recipe, then tries again', async () => {
+    app = await mountDeploy({ environment: 'production' });
+    await showDeploy(app, 'deploy.approval');
+    const toasts = watchToasts(app);
+    const asked = watchParams(app, 'deploy.recipe.approve');
+    const started = watchParams(app, 'deploy.start');
+    await click('deploy.toolbar.deploy');
+    expect(((await waitFor('deploy.sheet.ref')) as HTMLInputElement).value).toBe('main');
+    await click('deploy.sheet.start');
+    await until(() => started.length === 2);
+    expect(asked).toHaveLength(1);
+    // Allowed, the second try meets the teammate's abandoned lock: worded from the refusal's data, the sheet stays.
+    await until(() => toasts.length === 1);
+    expect(toasts[0]?.description).toMatch(/^Another deploy holds the server lock: sam,/);
+    expect(byTestId('deploy.sheet')).not.toBeNull();
+  });
+});
+
+describe('a deploy', () => {
+  it('prepares from the sheet, streams its steps, waits on its plan and goes live once approved', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await click('deploy.toolbar.deploy');
+    expect(((await waitFor('deploy.sheet.ref')) as HTMLInputElement).value).toBe('develop');
+    await click('deploy.sheet.start');
+    await waitFor('deploy.run.step.fetch');
+    await until(() => state() === 'Waiting for approval');
+    expect(textOf('deploy.run.step.build:1')).toContain('composer install');
+    expect(byTestId('deploy.run.step.fetch')?.dataset['state']).toBe('ok');
+    expect(textOf('deploy.plan')).toContain('Ready to deploy to Staging');
+    expect(textOf('deploy.plan.rung')).toBe('Deploys here: confirm (default)');
+    // The log is virtualised (no rows in a DOM without layout): what it holds.
+    expect(useRunStore().log.lines.join('\n')).toContain('$ composer install');
+    const approved = watchParams(app, 'deploy.approve');
+    await click('deploy.plan.approve');
+    await click('projects.confirm.run');
+    await until(() => state() === 'Succeeded');
+    expect(approved).toHaveLength(1);
+    expect(approved[0]).toMatchObject({ deployId: useRunStore().run?.deployId });
+    expect(byTestId('deploy.run.step.switch')?.dataset['state']).toBe('ok');
+    expect(byTestId('deploy.run.cancel')).toBeNull();
+  });
+
+  it('names a failed run’s step, exit code and last lines', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await waitFor('deploy.activity.row.dep_seed_staging_2');
+    expect(textOf('deploy.activity.row.dep_seed_staging_2')).toContain('Failed · Build 2');
+    await click('deploy.activity.row.dep_seed_staging_2');
+    await waitFor('deploy.run.failure');
+    expect(textOf('deploy.run.failure')).toContain('Failed at Build 2 · exit code 1');
+    expect(byTestId('deploy.run.failedTail')).not.toBeNull();
+    await click('deploy.run.back');
+    expect(await waitFor('deploy.target.staging')).not.toBeNull();
+  });
+
+  it('discards a plan waiting for approval', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    const id = (
+      await otherWindow(app).deploy.start({ projectId: PROJECT_IDS.shop, environmentKey: 'staging' })
+    ).deployId;
+    useDeployUiStore().openRun(id);
+    await until(() => state() === 'Waiting for approval', 15_000);
+    await click('deploy.plan.discard');
+    await until(() => state() === 'Discarded');
+  });
+});
+
+describe('releases', () => {
+  it('lists the server’s releases with the live one marked, and rolls back to a kept one', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    const { releases } = await otherWindow(app).deploy.releases.list({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'staging',
+    });
+    const [live, older] = releases.items;
+    await showTab('releases');
+    await waitFor(`deploy.releases.row.${live!.releaseId}`);
+    expect(textOf(`deploy.releases.row.${live!.releaseId}`)).toContain('Current');
+    expect(byTestId(`deploy.releases.rollback.${live!.releaseId}`)).toBeNull();
+    expect(textOf('deploy.toolbar.live')).toContain('develop');
+    await click(`deploy.releases.rollback.${older!.releaseId}`);
+    await until(() => state() === 'Waiting for approval');
+    expect(textOf('deploy.plan')).toContain(`Ready to roll Staging back to ${older!.releaseId}`);
+  });
+});
+
+describe('the recipe', () => {
+  it('validates inline from the contract and saves to the project file', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await showTab('recipe');
+    await type('deploy.recipe.php', 'eight');
+    expect(textOf('deploy.recipe.php.error')).toBe('A PHP version such as 8.3.');
+    expect((byTestId('deploy.recipe.save') as HTMLButtonElement).disabled).toBe(true);
+    await type('deploy.recipe.php', '8.4');
+    expect(byTestId('deploy.recipe.php.error')).toBeNull();
+    const saved = watchParams(app, 'deploy.recipe.save');
+    await click('deploy.recipe.save');
+    await until(() => saved.length === 1);
+    const section = (saved[0] as { section: { recipe: { php: string; site?: unknown } } }).section;
+    expect(section.recipe.php).toBe('8.4');
+    expect(textOf('deploy.recipe.file')).toContain('project.json');
+  });
+});
+
+describe('checks', () => {
+  it('runs the read-only checks and breaks an abandoned lock', async () => {
+    app = await mountDeploy({ environment: 'production' });
+    await showDeploy(app, 'deploy.target.production');
+    await click('deploy.toolbar.checks');
+    await waitFor('deploy.checks.row.lock');
+    expect(textOf('deploy.checks.row.git')).toContain('OK');
+    expect(textOf('deploy.checks.row.lock.lock')).toContain('prepared');
+    const broken = watchParams(app, 'deploy.lock.break');
+    await click('deploy.checks.breakLock');
+    await click('projects.confirm.run').catch(() => undefined);
+    await until(() => broken.length === 1);
+    expect(broken[0]).toEqual({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'production',
+      deployId: 'dep_seed_sam_5',
+    });
+  });
+});

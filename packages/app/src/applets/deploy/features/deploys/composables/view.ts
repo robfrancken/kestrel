@@ -1,0 +1,119 @@
+import { brand } from '@suite/brand';
+import {
+  DEPLOY_FINAL_STATES,
+  type DeployMigrations,
+  type DeployPlanStep,
+  type DeployProjectSection,
+  type DeployRunState,
+  type DeployStatement,
+  type DeployStep,
+} from '@suite/contracts';
+
+// What the deploy views show (deploy applet design §4.1), as plain functions of the contract's values, so the views stay
+// thin and the rules are unit-tested.
+
+export type Tone = 'success' | 'warning' | 'neutral' | 'danger';
+
+const TONES: Readonly<Record<DeployRunState, Tone>> = {
+  preparing: 'warning',
+  awaitingApproval: 'warning',
+  running: 'warning',
+  succeeded: 'success',
+  failed: 'danger',
+  cancelled: 'neutral',
+  discarded: 'neutral',
+  detached: 'warning',
+};
+
+/** The state pill's and the sidebar dot's tone: always shown with the state in words. */
+export const runTone = (state: DeployRunState): Tone => TONES[state];
+
+export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);
+
+export const shortSha = (sha: string | null): string => (sha === null ? '' : sha.slice(0, 7));
+
+/** A duration as whole minutes and two-digit seconds ("1m 12s", "0m 08s"); null without one. */
+export function formatDuration(ms: number | null): { m: number; s: string } | null {
+  if (ms === null) return null;
+  const seconds = Math.max(0, Math.round(ms / 1000));
+  return { m: Math.floor(seconds / 60), s: String(seconds % 60).padStart(2, '0') };
+}
+
+/**
+ * A step's name for the locale (`deploy.step.<key>`): a built-in by its id, a recipe line by its list and number
+ * (`build:2` is build 2).
+ */
+export function stepName(id: string): { key: string; n?: number } {
+  const [key = id, n] = id.split(':');
+  return n === undefined ? { key } : { key, n: Number(n) };
+}
+
+/** What runs after approval, as the plan's "Then:" line: each recipe list once with its count, built-ins by name. */
+export function planThen(steps: readonly DeployPlanStep[]): { key: string; n?: number }[] {
+  const after = steps.filter((step) => step.stage !== 'prepare');
+  const out: { key: string; n?: number }[] = [];
+  for (const step of after) {
+    const name = stepName(step.id);
+    const last = out.at(-1);
+    if (name.n === undefined) out.push({ key: name.key });
+    else if (last?.key === name.key && last.n !== undefined) last.n += 1;
+    else out.push({ key: name.key, n: 1 });
+  }
+  return out;
+}
+
+/** Cancel asks first while `migrate` runs: migrations that ran stay (§3.7). */
+export const canCancelQuietly = (steps: readonly Pick<DeployStep, 'id' | 'state'>[]): boolean =>
+  !steps.some((step) => step.id === 'migrate' && step.state === 'running');
+
+export interface ShownStatement extends DeployStatement {
+  migration: string;
+}
+
+/** Every pending statement with its migration's name, the flagged ones first (§3.5), otherwise in run order. */
+export function orderedStatements(migrations: DeployMigrations): ShownStatement[] {
+  const all = migrations.pending.flatMap((migration) =>
+    migration.statements.map((statement) => ({ ...statement, migration: migration.name })),
+  );
+  return [...all.filter((s) => s.flags.length > 0), ...all.filter((s) => s.flags.length === 0)];
+}
+
+/**
+ * The command lines an environment's recipe runs, in run order, its overrides applied: what main's "Run a program?" box
+ * approves (review of #147). The core resolves the defaults (a missing `migrate`) itself, so its list can be longer.
+ */
+export function recipeCommands(section: DeployProjectSection, environmentKey: string): string[] {
+  const settings = section.environments[environmentKey];
+  if (settings === undefined) return [];
+  const { recipe } = section;
+  if (recipe.strategy === 'script') return [...recipe.steps];
+  const overrides = settings.overrides ?? {};
+  return [
+    ...(overrides.build ?? recipe.build),
+    ...(recipe.migrate ? [recipe.migrate.run] : []),
+    ...(overrides.beforeSwitch ?? recipe.beforeSwitch),
+    ...(overrides.afterSwitch ?? recipe.afterSwitch),
+  ];
+}
+
+/** How long ago something happened, in the largest whole unit ("2h"); null without a time. */
+export function age(
+  iso: string | null,
+  now: number,
+): { unit: 'minutes' | 'hours' | 'days'; n: number } | null {
+  if (iso === null) return null;
+  const minutes = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (Number.isNaN(minutes)) return null;
+  if (minutes < 60) return { unit: 'minutes', n: minutes };
+  if (minutes < 24 * 60) return { unit: 'hours', n: Math.floor(minutes / 60) };
+  return { unit: 'days', n: Math.floor(minutes / (24 * 60)) };
+}
+
+/** The project file the recipe lives in, as Save to repository names it (suite integration §3.2). */
+export const PROJECT_FILE = `.${brand.executableName}/project.json`;
+
+/** The project file's absolute path, in the Project folder's own separator. */
+export function projectFilePath(rootPath: string): string {
+  const sep = rootPath.includes('\\') && !rootPath.includes('/') ? '\\' : '/';
+  return [rootPath.replace(/[\\/]+$/, ''), ...PROJECT_FILE.split('/')].join(sep);
+}
