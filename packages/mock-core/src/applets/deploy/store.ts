@@ -67,8 +67,6 @@ export interface RunRecord {
   /** Everything the run printed: what deploy.runs.log serves. */
   log: string;
   readonly timers: Set<ReturnType<typeof setTimeout>>;
-  /** The plan's hash, registered as the approval's preview. */
-  planHash: string | null;
   /** deploy.approve is waiting on the ladder. */
   approving: boolean;
   /** The timeline has the run's start entry. */
@@ -77,6 +75,8 @@ export interface RunRecord {
   pending: string[];
   /** The step a mock ref makes fail (`mock/fail-build`, `mock/fail-health`), or `fetch` without a repository. */
   failAt: string | null;
+  /** `mock/fail-preview`: the migration preview fails, and the plan says so (§3.5). */
+  previewFails: boolean;
 }
 
 export interface DeployStore {
@@ -84,6 +84,11 @@ export interface DeployStore {
   readonly folders: Map<string, FakeDeployFolder>;
   /** This machine's last successful deploy recipe per Project environment, for the plan's recipeChanged. */
   readonly lastRecipes: Map<string, string>;
+  /**
+   * The recipes main's "Run a program?" box approved (deploy.recipe.approve), per Project environment and recipe as it
+   * will run: `<projectId>\0<environmentKey>\0<recipe identity>`.
+   */
+  readonly approvedRecipes: Set<string>;
   seq: number;
 }
 
@@ -98,7 +103,13 @@ export function stopTimers(record: RunRecord): void {
 export function deployStore(mock: MockState): DeployStore {
   let store = stores.get(mock);
   if (!store) {
-    const created: DeployStore = { runs: new Map(), folders: new Map(), lastRecipes: new Map(), seq: 0 };
+    const created: DeployStore = {
+      runs: new Map(),
+      folders: new Map(),
+      lastRecipes: new Map(),
+      approvedRecipes: new Set(),
+      seq: 0,
+    };
     store = created;
     stores.set(mock, created);
     // A closed window stops watching; the run itself goes on, as it does on the server.

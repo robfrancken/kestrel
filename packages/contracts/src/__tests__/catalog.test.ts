@@ -205,6 +205,7 @@ const SPEC_METHODS = [
   'deploy.recipe.get',
   'deploy.recipe.suggest',
   'deploy.recipe.save',
+  'deploy.recipe.approve',
   'deploy.targets.list',
   'deploy.inspect',
   'deploy.start',
@@ -258,7 +259,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(192);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(193);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -382,6 +383,18 @@ describe('RPC catalog (spec 02 §5)', () => {
       expect(confirm.params.safeParse({ ...params, ...patch }).success, JSON.stringify(patch)).toBe(false);
     expect(confirm.result.parse({ confirmed: false })).toEqual({ confirmed: false });
     expect(confirm.result.safeParse({}).success).toBe(false);
+    // Review of #147: a deploy recipe names its commands, the Project environment and the Server; nothing else does.
+    const recipe = {
+      project: 'shop',
+      environment: 'Production',
+      server: 'web-1',
+      commands: ['composer install'],
+    };
+    const deploy = { ...params, use: 'deployRecipe', name: '', program: '/var/www/shop', recipe };
+    expect(confirm.params.safeParse(deploy).success).toBe(true);
+    expect(confirm.params.safeParse({ ...deploy, recipe: undefined }).success).toBe(false);
+    expect(confirm.params.safeParse({ ...params, recipe }).success).toBe(false);
+    expect(confirm.params.safeParse({ ...deploy, recipe: { ...recipe, commands: [] } }).success).toBe(false);
   });
 
   it('reads, writes and stats SQL files, owned by WP 10.4 (database 1.x §6.2)', () => {

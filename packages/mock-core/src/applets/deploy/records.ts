@@ -1,6 +1,5 @@
 import { brand } from '@suite/brand';
 import {
-  DEPLOY_HISTORY_MAX,
   formatDeepLink,
   type DeployRun,
   type DeployTimelineData,
@@ -124,6 +123,9 @@ export function notify(mock: MockState, record: RunRecord, what: 'finished' | 'f
   }
 }
 
+/** The fake server's history.jsonl holds more than deploy.releases.list returns, which then says `truncated`. */
+const HISTORY_KEPT = 1000;
+
 /** One line of the server's history.jsonl, newest first. */
 export function recordHistory(folder: FakeDeployFolder, run: DeployRun): void {
   if (run.state !== 'succeeded' && run.state !== 'failed' && run.state !== 'cancelled') return;
@@ -138,5 +140,5 @@ export function recordHistory(folder: FakeDeployFolder, run: DeployRun): void {
     finishedAt: run.finishedAt ?? run.startedAt,
     outcome: run.state,
   });
-  folder.history.splice(DEPLOY_HISTORY_MAX);
+  folder.history.splice(HISTORY_KEPT);
 }

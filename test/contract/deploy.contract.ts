@@ -21,7 +21,8 @@ import { chosenFolder, contract, nextEvent } from './_harness';
 
 // deploy.* (deploy applet design §3.8). Frozen by WP 15.1; the core answers UNSUPPORTED until WP 15.3, so every case
 // is mock-only until then. Projects live in temp folders (the mock takes them as empty folders); each case links one
-// Server to dev (`allow`: activation follows the plan) and staging (`confirm`: deploy.approve asks first).
+// Server to dev (`allow`: activation follows the plan) and staging (`confirm`: deploy.approve asks first), and approves
+// both recipes (main's "Run a program?" box: the core's harness stands in for main, and the mock has none).
 
 const UNTIL_15_3 = { mockOnly: '15.3' };
 
@@ -78,7 +79,10 @@ const SECTION: DeployProjectSection = {
   },
 };
 
-/** A Project with a project file and four environments, web-1 linked to dev and staging, and SECTION saved. */
+/**
+ * A Project with a project file and four environments, web-1 linked to dev and staging, and SECTION saved with both
+ * recipes approved.
+ */
 async function deployable(core: CoreClient, section: DeployProjectSection | null = SECTION) {
   const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
   const projectId = project.id;
@@ -93,7 +97,11 @@ async function deployable(core: CoreClient, section: DeployProjectSection | null
       kind: 'server',
       targetId: server.id,
     });
-  if (section) await core.deploy.recipe.save({ projectId, section });
+  if (section) {
+    await core.deploy.recipe.save({ projectId, section });
+    for (const environmentKey of ['dev', 'staging'])
+      await core.deploy.recipe.approve({ projectId, environmentKey });
+  }
   return {
     projectId,
     serverId: server.id,
@@ -179,6 +187,7 @@ contract('deploy', ({ test }) => {
       const bare = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       await expect(core.deploy.recipe.save({ projectId: bare.id, section: SECTION })).rejects.toMatchObject({
         code: 'INVALID_INPUT',
+        data: { reason: 'noProjectFile' },
       });
     },
     UNTIL_15_3,
@@ -227,10 +236,46 @@ contract('deploy', ({ test }) => {
       for (const call of [() => core.deploy.inspect(production), () => core.deploy.start(production)])
         await expect(call()).rejects.toMatchObject({
           code: 'DEPLOY_TARGET_INVALID',
-          data: { problem: 'noServer' },
+          data: { reason: 'noServer' },
         });
       const empty = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
       expect((await core.deploy.targets.list({ projectId: empty.id }))[0]?.problem).toBe('noRecipe');
+    },
+    UNTIL_15_3,
+  );
+
+  test(
+    'refuses to deploy a recipe main hasn’t approved, and asks again once it changes',
+    async ({ core }) => {
+      const { projectId, staging } = await deployable(core, null);
+      await core.deploy.recipe.save({ projectId, section: SECTION });
+      const problemOf = async (key: string) =>
+        (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === key)?.problem;
+      expect(await problemOf('staging')).toBe('recipeNotApproved');
+      const notApproved = { code: 'DEPLOY_TARGET_INVALID', data: { reason: 'recipeNotApproved' } };
+      await expect(core.deploy.start(staging)).rejects.toMatchObject(notApproved);
+      expect((await core.deploy.inspect(staging)).length).toBe(DEPLOY_CHECK_IDS.length); // checks run no recipe line
+
+      await core.deploy.recipe.approve(staging);
+      expect(await problemOf('staging')).toBeNull();
+      expect(await problemOf('dev')).toBe('recipeNotApproved'); // per environment
+      const { deployId } = await core.deploy.start(staging);
+      await reach(core, deployId, 'awaitingApproval');
+      await core.deploy.cancel({ deployId });
+
+      const recipe = {
+        ...SECTION.recipe,
+        afterSwitch: ['php artisan queue:restart', 'php artisan horizon:terminate'],
+      };
+      await core.deploy.recipe.save({ projectId, section: { ...SECTION, recipe } });
+      expect(await problemOf('staging')).toBe('recipeNotApproved');
+      await expect(core.deploy.start(staging)).rejects.toMatchObject(notApproved);
+      await expect(
+        core.deploy.recipe.approve({ projectId, environmentKey: 'production' }),
+      ).rejects.toMatchObject({
+        code: 'DEPLOY_TARGET_INVALID',
+        data: { reason: 'noServer' },
+      });
     },
     UNTIL_15_3,
   );
@@ -243,7 +288,12 @@ contract('deploy', ({ test }) => {
       expect(checks.map((c) => c.id)).toEqual([...DEPLOY_CHECK_IDS]);
       expect(checks.find((c) => c.id === 'lock')).toMatchObject({ status: 'ok' });
       expect(checks.find((c) => c.id === 'lock')?.lock).toBeUndefined();
-      expect(await core.deploy.releases.list(staging)).toEqual({ current: null, releases: [], history: [] });
+      const nothing = { items: [], truncated: false };
+      expect(await core.deploy.releases.list(staging)).toEqual({
+        current: null,
+        releases: nothing,
+        history: nothing,
+      });
     },
     UNTIL_15_3,
   );
@@ -265,6 +315,7 @@ contract('deploy', ({ test }) => {
         live: false,
       });
       expect(run.sha).toMatch(/^[0-9a-f]{40}$/);
+      expect(run.serverId).toEqual(expect.any(String));
       expect(run.steps.filter((s) => s.stage === 'prepare').every((s) => s.state === 'ok')).toBe(true);
       expect(run.steps.filter((s) => s.stage === 'activate').every((s) => s.state === 'pending')).toBe(true);
 
@@ -276,6 +327,7 @@ contract('deploy', ({ test }) => {
         previous: null,
       });
       expect(plan.commit?.sha).toBe(run.sha);
+      expect(plan.hash).toMatch(/^[0-9a-f]{64}$/);
       expect(plan.migrations.status).toBe('pending');
       const flags = plan.migrations.pending.flatMap((m) => m.statements.flatMap((s) => s.flags));
       expect(flags).toContain('drop');
@@ -324,22 +376,32 @@ contract('deploy', ({ test }) => {
     async ({ core }) => {
       const { projectId, staging } = await deployable(core);
       const { deployId } = await core.deploy.start(staging);
-      await reach(core, deployId, 'awaitingApproval');
+      const seen = (await reach(core, deployId, 'awaitingApproval')).plan!;
       const refreshed = await core.deploy.refreshPlan({ deployId });
       expect(Date.parse(refreshed.expiresAt) - Date.parse(refreshed.createdAt)).toBe(PREVIEW_TTL_MS);
+      expect(refreshed.hash).not.toBe(seen.hash);
+      // The plan the user saw is no longer the one that would run.
+      await expect(core.deploy.approve({ deployId, planHash: seen.hash })).rejects.toMatchObject({
+        code: 'PREVIEW_REQUIRED',
+        data: { riskClass: 'deploy', target: 'web-1:/var/www/app-staging', reason: 'mismatch' },
+      });
+      const approval = { deployId, planHash: refreshed.hash };
 
       const decline = answerConfirms(core, false);
-      await expect(core.deploy.approve({ deployId })).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+      await expect(core.deploy.approve(approval)).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
       decline();
       expect((await core.deploy.runs.get({ deployId })).state).toBe('awaitingApproval');
 
       const accept = answerConfirms(core);
-      const { approvalId } = await core.deploy.approve({ deployId });
+      const { approvalId } = await core.deploy.approve(approval);
       accept();
       const run = await reach(core, deployId, 'succeeded');
       expect(run).toMatchObject({ approvalId, live: true, failedStep: null });
       expect(run.steps.every((s) => s.state === 'ok')).toBe(true);
-      await expect(core.deploy.approve({ deployId })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      await expect(core.deploy.approve(approval)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notWaiting' },
+      });
       expect((await core.deploy.releases.list(staging)).current).toBe(run.releaseId);
 
       const { events } = await core.timeline.list({
@@ -391,10 +453,16 @@ contract('deploy', ({ test }) => {
       await reach(core, waiting.deployId, 'awaitingApproval');
       await core.deploy.cancel(waiting);
       expect((await core.deploy.runs.get(waiting)).state).toBe('discarded');
-      await expect(core.deploy.cancel(waiting)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-      await expect(core.deploy.refreshPlan(waiting)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      await expect(core.deploy.cancel(waiting)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'alreadyFinished' },
+      });
+      await expect(core.deploy.refreshPlan(waiting)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notWaiting' },
+      });
       expect((await core.deploy.inspect(staging)).find((c) => c.id === 'lock')?.status).toBe('ok');
-      expect((await core.deploy.releases.list(staging)).releases).toEqual([]);
+      expect((await core.deploy.releases.list(staging)).releases).toEqual({ items: [], truncated: false });
 
       const running = await core.deploy.start(dev);
       await core.deploy.cancel(running);
@@ -402,7 +470,7 @@ contract('deploy', ({ test }) => {
       expect(run).toMatchObject({ state: 'cancelled', live: false });
       expect(run.steps.some((s) => s.state === 'cancelled')).toBe(true);
       expect(run.steps.some((s) => s.state === 'running' || s.state === 'pending')).toBe(false);
-      expect((await core.deploy.releases.list(dev)).history[0]).toMatchObject({
+      expect((await core.deploy.releases.list(dev)).history.items[0]).toMatchObject({
         deployId: running.deployId,
         outcome: 'cancelled',
       });
@@ -414,24 +482,28 @@ contract('deploy', ({ test }) => {
     'refuses a second deploy while the first holds the lock, and a lock break by anyone but its owner',
     async ({ core }) => {
       const { staging } = await deployable(core);
-      await expect(core.deploy.lock.break({ ...staging, deployId: 'nobody' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
+      const refused = (reason: string) => ({ code: 'INVALID_INPUT', data: { reason } });
+      await expect(core.deploy.lock.break({ ...staging, deployId: 'nobody' })).rejects.toMatchObject(
+        refused('notLocked'),
+      );
       const first = await core.deploy.start(staging);
-      await expect(core.deploy.approve(first)).rejects.toMatchObject({ code: 'INVALID_INPUT' }); // still preparing
+      // Still preparing: there is no plan to approve yet.
+      await expect(core.deploy.approve({ ...first, planHash: '0'.repeat(64) })).rejects.toMatchObject(
+        refused('notWaiting'),
+      );
       const locked: unknown = await core.deploy.start(staging).catch((error: unknown) => error);
       expect(locked).toMatchObject({
         code: 'DEPLOY_LOCKED',
-        data: { deployId: first.deployId, state: 'preparing' },
+        data: { reason: 'locked', deployId: first.deployId, state: 'preparing' },
       });
       expect(DeployLockedDataSchema.safeParse((locked as { data?: unknown }).data).success).toBe(true);
-      await expect(core.deploy.lock.break({ ...staging, deployId: 'someone-else' })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-      });
+      await expect(core.deploy.lock.break({ ...staging, deployId: 'someone-else' })).rejects.toMatchObject(
+        refused('lockOwnerMismatch'),
+      );
       // The owner's lock isn't breakable while it prepares.
-      await expect(core.deploy.lock.break({ ...staging, ...first })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-      });
+      await expect(core.deploy.lock.break({ ...staging, ...first })).rejects.toMatchObject(
+        refused('lockNotBreakable'),
+      );
       await reach(core, first.deployId, 'awaitingApproval');
       const lock = (await core.deploy.inspect(staging)).find((c) => c.id === 'lock');
       expect(lock).toMatchObject({ status: 'warn', lock: { deployId: first.deployId, state: 'prepared' } });
@@ -445,7 +517,10 @@ contract('deploy', ({ test }) => {
     async ({ core }) => {
       const { dev } = await deployable(core);
       for (let n = 0; n < 2; n++) await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const { current, releases, history } = await core.deploy.releases.list(dev);
+      const listed = await core.deploy.releases.list(dev);
+      const { current } = listed;
+      const releases = listed.releases.items;
+      const history = listed.history.items;
       expect(releases.map((r) => r.current)).toEqual([true, false]);
       expect(current).toBe(releases[0]!.releaseId);
       expect(releases[1]!.migrationsRan).toBe(2); // the first deploy ran both migrations
@@ -458,7 +533,7 @@ contract('deploy', ({ test }) => {
       expect(run.plan?.warnings).not.toContain('migrationsNotUndone');
       const after = await core.deploy.releases.list(dev);
       expect(after.current).toBe(releases[1]!.releaseId);
-      expect(after.history[0]).toMatchObject({
+      expect(after.history.items[0]).toMatchObject({
         deployId: back.deployId,
         kind: 'rollback',
         outcome: 'succeeded',
@@ -470,12 +545,13 @@ contract('deploy', ({ test }) => {
       );
       await expect(core.deploy.rollback({ ...dev, releaseId: releases[0]!.releaseId })).rejects.toMatchObject(
         {
-          code: 'INVALID_INPUT', // already live
+          code: 'INVALID_INPUT',
+          data: { reason: 'alreadyLive' },
         },
       );
       await expect(
         core.deploy.rollback({ ...dev, releaseId: '20200101-000000-abcdef0' }),
-      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      ).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'releaseMissing' } });
     },
     UNTIL_15_3,
   );
@@ -496,6 +572,10 @@ contract('deploy', ({ test }) => {
       const second = await core.deploy.runs.list({ projectId, limit: 2, cursor: first.nextCursor! });
       expect(second).toEqual({ runs: [expect.objectContaining({ deployId: ids[2] })], nextCursor: null });
       expect((await core.deploy.runs.list({ projectId, environmentKey: 'staging' })).runs).toEqual([]);
+      await expect(core.deploy.runs.list({ projectId, cursor: 'no-such-deploy' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'cursorExpired' },
+      });
       await expect(core.deploy.runs.get({ deployId: 'no-such-deploy' })).rejects.toMatchObject({
         code: 'NOT_FOUND',
       });

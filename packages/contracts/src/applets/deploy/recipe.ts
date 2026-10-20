@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
+import { isRefName } from '#contracts/git';
 import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
+import { hasControl } from '#contracts/text';
 
 // Deploy applet design §3.2: the recipe in the project file's `deploy` key. The team commits it; servers and secrets
 // stay personal (the Server comes from the environment's shared/server link). Every value the core inserts into a
@@ -70,24 +72,18 @@ export interface DeployProjectSection {
 
 export const DEPLOY_COMMAND_MAX_LENGTH = 2000;
 export const DEPLOY_COMMANDS_MAX = 100;
+/** Every command line one environment's recipe can run: build, migrate, before and after switch, and steps. */
+export const DEPLOY_RECIPE_COMMANDS_MAX = 4 * DEPLOY_COMMANDS_MAX + 1;
 export const DEPLOY_SHARED_MAX = 50;
 export const DEPLOY_DEFAULT_SHARED: readonly string[] = ['.env', 'storage'];
 
 /** A deploy path: absolute, at least two segments, only `[A-Za-z0-9._-]` in each, and no `.` or `..` segment. */
 export const DEPLOY_PATH_PATTERN = /^(?:\/[A-Za-z0-9._-]+){2,}$/;
-/** A git branch, tag or full SHA: no leading `-` and no `..` (also checked separately). */
-export const DEPLOY_REF_PATTERN = /^[A-Za-z0-9._/][A-Za-z0-9._/-]*$/;
 /** A release folder's name: UTC time and a short SHA (§3.3). Prune deletes only folders that match it. */
 export const DEPLOY_RELEASE_ID_PATTERN = /^\d{8}-\d{6}-[0-9a-f]{7,40}$/;
 
 const hasDotSegment = (path: string): boolean =>
   path.split('/').some((part) => part === '.' || part === '..');
-/** C0 controls and DEL: a recipe line is one line of text, with no NUL, \n or \r to end it early. */
-const hasControl = (text: string): boolean =>
-  [...text].some((char) => {
-    const code = char.charCodeAt(0);
-    return code < 0x20 || code === 0x7f;
-  });
 
 export const DeployPathSchema = z
   .string()
@@ -95,12 +91,12 @@ export const DeployPathSchema = z
   .regex(DEPLOY_PATH_PATTERN, 'Must be an absolute path of at least two folders, using A-Z a-z 0-9 . _ -')
   .refine((path) => !hasDotSegment(path), 'May not contain a . or .. segment');
 
+/** A branch, a tag or a full SHA, by git's check-ref-format rules: never an option, a range or a refspec. */
 export const DeployRefSchema = z
   .string()
   .min(1)
   .max(255)
-  .regex(DEPLOY_REF_PATTERN, 'Must be a git ref: A-Z a-z 0-9 . _ / -, not starting with -')
-  .refine((ref) => !ref.includes('..'), 'May not contain ..');
+  .refine(isRefName, 'Not a git branch, tag or commit');
 
 export const DeployReleaseIdSchema = z.string().regex(DEPLOY_RELEASE_ID_PATTERN);
 
@@ -113,11 +109,17 @@ export const DeployCommandSchema = z
 
 const commands = z.array(DeployCommandSchema).max(DEPLOY_COMMANDS_MAX);
 
-/** Relative to the release: no leading `/`, no `.` or `..` segment, only `[A-Za-z0-9._@+-]` in each segment. */
+/**
+ * Relative to the release: no leading `/`, no `.` or `..` segment, only `[A-Za-z0-9._@+-]` in each segment, and no
+ * segment that starts with `-`.
+ */
 export const DeploySharedPathSchema = z
   .string()
   .max(256)
-  .regex(/^[A-Za-z0-9._@+-]+(?:\/[A-Za-z0-9._@+-]+)*$/, 'Must be a path inside the release')
+  .regex(
+    /^[A-Za-z0-9._@+][A-Za-z0-9._@+-]*(?:\/[A-Za-z0-9._@+][A-Za-z0-9._@+-]*)*$/,
+    'Must be a path inside the release',
+  )
   .refine((path) => !hasDotSegment(path), 'May not contain a . or .. segment');
 
 /** No user or password in a URL the project file holds: credentials belong on the server. */

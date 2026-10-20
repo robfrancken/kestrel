@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import {
+  Sha256HexSchema,
   RungSchema,
   RungSourceSchema,
   TeamOriginSchema,
@@ -16,8 +17,11 @@ import { DeployStrategySchema, type DeployStrategy } from './recipe';
 // Deploy applet design §3.4–§3.9: runs, their steps and plans, and what the timeline records. A run is one stage
 // sequence on one Server: prepare, then (after approval) activate, or a rollback or script stage on its own.
 
-/** A deploy id: the core's random id. It names the run's folder on the server, so it is a single path segment. */
-export const DEPLOY_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+/**
+ * A deploy id: the core's random id. It names the run's folder on the server, so it is a single path segment, and it
+ * never starts with `-`.
+ */
+export const DEPLOY_ID_PATTERN = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/;
 
 export type DeployRunKind = 'deploy' | 'rollback';
 
@@ -84,9 +88,10 @@ export interface DeployStatement {
 /**
  * The migrations a deploy will run (§3.5). 'none': nothing pending, or the run migrates nothing (a rollback, or a
  * recipe without a migrate step). 'notPreviewed': `preview: 'none'`, plain PHP, or the script strategy, whose steps
- * may migrate. 'failed': the preview itself failed
- * (`error` says why, the deploy can still be approved). beyond spec §3.8: `tableMissing` says the database has no
- * migrations table, so every migration counts as pending.
+ * may migrate. 'failed': the preview itself failed: `error` says why, the plan warns `noMigrationPreview`, and the
+ * deploy can still be approved, at the `typed` rung at least. `error` is masked on the server and by the core's
+ * redactor, but it is the server's own text and may still hold a secret: never log it. beyond spec §3.8:
+ * `tableMissing` says the database has no migrations table, so every migration counts as pending.
  */
 export interface DeployMigrations {
   status: DeployMigrationsStatus;
@@ -119,7 +124,11 @@ export interface DeployPlanStep {
 }
 
 /**
- * What gets approved (§3.6): its hash covers the SHA, the release, the activate script and the migration statements.
+ * What gets approved (§3.6). `hash` is SHA-256 over the plan's facts: the target (Server and path), the ref and
+ * commit, the release, every step with its command, the migration statements with their bindings, the recipe, and the
+ * plan's `createdAt`, so every plan, a refreshed one too, has its own.
+ * deploy.approve must name it (`planHash`), so the approval covers exactly the plan the user saw; deploy.refreshPlan
+ * makes a new one. `rung` is the effective `deploy` rung, raised to `typed` at least when the migration preview failed.
  * `commit` and `releaseId` are null for the script strategy, which fetches nothing and builds no release. `previous`
  * is the live release being replaced (or rolled back from). `serverReaches` lists the hosts the server
  * itself will contact, from the recipe (`github.com:22`, `repo.packagist.org`); user hooks may reach others.
@@ -139,6 +148,7 @@ export interface DeployPlan {
   serverReaches: string[];
   rung: DeployRungInfo;
   recipeChanged: { diff: string } | null;
+  hash: string; // lowercase hex SHA-256
   createdAt: string;
   expiresAt: string; // createdAt + 15 minutes (PREVIEW_TTL_MS): deploy.refreshPlan after that
 }
@@ -150,6 +160,7 @@ export interface DeployRunSummary {
   environmentKey: string;
   kind: DeployRunKind;
   strategy: DeployStrategy;
+  serverId: string | null; // null once the Server record is gone
   serverName: string;
   path: string;
   branch: string | null;
@@ -197,6 +208,10 @@ export interface DeployTimelineData {
 }
 
 export const DEPLOY_PLAN_COMMITS_MAX = 50;
+/** Every step a stage can have: the built-ins and every recipe line. */
+export const DEPLOY_PLAN_STEPS_MAX = 420;
+export const DEPLOY_SERVER_REACHES_MAX = 50;
+export const DEPLOY_MIGRATIONS_ERROR_MAX_BYTES = 4096;
 export const DEPLOY_FAILED_TAIL_MAX_BYTES = 16 * 1024;
 export const DEPLOY_LOG_CHUNK_MAX_BYTES = 256 * 1024;
 const MIB = 1024 * 1024;
@@ -255,7 +270,7 @@ export const DeployMigrationsSchema = z.object({
     .array(z.object({ name: z.string().max(512), statements: z.array(DeployStatementSchema).max(1000) }))
     .max(1000),
   tableMissing: z.boolean(),
-  error: z.string().nullable(),
+  error: utf8Text(DEPLOY_MIGRATIONS_ERROR_MAX_BYTES, 'A migration preview error').nullable(),
 });
 
 export const DeployWarningSchema = z.enum([
@@ -288,11 +303,12 @@ export const DeployPlanSchema = z.object({
   previous: z.object({ releaseId: z.string(), sha: sha.nullable() }).nullable(),
   releaseId: z.string().nullable(),
   migrations: DeployMigrationsSchema,
-  steps: z.array(DeployPlanStepSchema),
+  steps: z.array(DeployPlanStepSchema).max(DEPLOY_PLAN_STEPS_MAX),
   warnings: z.array(DeployWarningSchema),
-  serverReaches: z.array(z.string()),
+  serverReaches: z.array(z.string().max(255)).max(DEPLOY_SERVER_REACHES_MAX),
   rung: DeployRungInfoSchema,
   recipeChanged: z.object({ diff: z.string().max(64 * 1024) }).nullable(),
+  hash: Sha256HexSchema,
   createdAt: iso,
   expiresAt: iso,
 });
@@ -303,6 +319,7 @@ export const DeployRunSummarySchema = z.object({
   environmentKey: z.string(),
   kind: DeployRunKindSchema,
   strategy: DeployStrategySchema,
+  serverId: z.string().nullable(),
   serverName: z.string(),
   path: z.string(),
   branch: z.string().nullable(),
@@ -322,7 +339,7 @@ export const DeployRunSchema = z.object({
   ref: z.string().nullable(),
   previousReleaseId: z.string().nullable(),
   approvalId: z.string().nullable(),
-  steps: z.array(DeployStepSchema),
+  steps: z.array(DeployStepSchema).max(DEPLOY_PLAN_STEPS_MAX),
   plan: DeployPlanSchema.nullable(),
   failedTail: utf8Text(DEPLOY_FAILED_TAIL_MAX_BYTES, 'A failed step tail').nullable(),
   error: SuiteErrorSchema.nullable(),

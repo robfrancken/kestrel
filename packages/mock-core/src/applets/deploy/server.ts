@@ -1,6 +1,7 @@
 import {
+  DEPLOY_CHECK_DETAIL_MAX_BYTES,
   DEPLOY_HISTORY_MAX,
-  suiteError,
+  DEPLOY_RELEASES_MAX,
   type DeployCheck,
   type DeployCheckId,
   type DeployCheckStatus,
@@ -13,6 +14,7 @@ import { sha256Hex } from '#mock-core/runtime/hash';
 import { registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { lastRun } from './queries';
+import { clampBytes, refusal } from './refusals';
 import { discardRun } from './runs';
 import { currentRelease, deployFolder, type FakeDeployFolder, type FakeLock } from './store';
 import { rungInfo, targetInfos, usableTarget } from './target';
@@ -53,7 +55,7 @@ const check = (
 ): DeployCheck => ({
   id,
   status,
-  detail,
+  detail: clampBytes(detail, DEPLOY_CHECK_DETAIL_MAX_BYTES),
   hint,
 });
 
@@ -118,14 +120,23 @@ export function inspect(mock: MockState, projectId: string, environmentKey: stri
   ];
 }
 
+/** The first `max` items, saying whether the server had more. */
+const bounded = <T>(items: readonly T[], max: number): { items: T[]; truncated: boolean } => ({
+  items: structuredClone(items.slice(0, max)),
+  truncated: items.length > max,
+});
+
+/** deploy.releases.list; the script strategy keeps no releases (INVALID_INPUT `noReleases`). */
 export function listReleases(mock: MockState, projectId: string, environmentKey: string) {
-  const { server, settings } = usableTarget(mock, projectId, environmentKey);
+  const { server, settings, recipe } = usableTarget(mock, projectId, environmentKey);
+  if (recipe.strategy === 'script')
+    throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
   const folder: FakeDeployFolder = deployFolder(mock, server.id, settings.path);
-  return structuredClone({
+  return {
     current: currentRelease(folder)?.releaseId ?? null,
-    releases: folder.releases,
-    history: folder.history.slice(0, DEPLOY_HISTORY_MAX),
-  });
+    releases: bounded(folder.releases, DEPLOY_RELEASES_MAX),
+    history: bounded(folder.history, DEPLOY_HISTORY_MAX),
+  };
 }
 
 /**
@@ -141,14 +152,21 @@ export async function breakLock(
   const { server, settings, label } = usableTarget(mock, params.projectId, params.environmentKey);
   const folder = deployFolder(mock, server.id, settings.path);
   const held = folder.lock;
-  if (held === null) throw suiteError('NOT_FOUND', `No deploy holds the lock on ${label}`);
+  if (held === null) throw refusal('INVALID_INPUT', 'notLocked', `No deploy holds the lock on ${label}`);
   if (held.deployId !== params.deployId)
-    throw suiteError('INVALID_INPUT', `The lock on ${label} belongs to deploy ${held.deployId}`);
+    throw refusal(
+      'INVALID_INPUT',
+      'lockOwnerMismatch',
+      `The lock on ${label} belongs to deploy ${held.deployId}`,
+    );
   const lock = lockView(mock, held);
   if (!lock.breakable)
-    throw suiteError('INVALID_INPUT', `${lock.by}’s deploy is still ${lock.state}`, {
-      hint: 'Only an abandoned deploy’s lock can be broken.',
-    });
+    throw refusal(
+      'INVALID_INPUT',
+      'lockNotBreakable',
+      `${lock.by}’s deploy is still ${lock.state}`,
+      'Only an abandoned deploy’s lock can be broken.',
+    );
   const summary = `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`;
   const previewHash = await sha256Hex(JSON.stringify({ applet: 'deploy', target: label, lock }));
   registerPreview(mock, {

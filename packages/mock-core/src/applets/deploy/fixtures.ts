@@ -15,11 +15,12 @@ import { timelineEntry } from './records';
 import { addRun } from './queries';
 import { newRecord, newRun } from './runs';
 import { deployFolder, type FakeDeployFolder } from './store';
-import { usableTarget, type UsableTarget } from './target';
+import { rememberApproval, usableTarget, type UsableTarget } from './target';
 
 // The `deploy` scenario (deploy applet design §2.1): shop's staging Server (shop-staging) holds three releases, the
 // team's history and two runs of this machine's, one live and one that failed at its second build line; production
-// (shop-prod) holds two releases and a teammate's abandoned lock. Seeded on every load, like the code applet's runs.
+// (shop-prod) holds two releases and a teammate's abandoned lock. Staging's recipe is approved, production's isn't.
+// Seeded on every load, like the code applet's runs.
 
 const MINUTE = 60_000;
 
@@ -198,6 +199,8 @@ export function seedDeploy(mock: MockState): void {
   } catch {
     return; // the links or the recipe changed since: nothing to seed onto
   }
+  // This machine approved staging's recipe already, so the demo deploys straight away; production still asks.
+  rememberApproval(mock, staging);
   const now = mock.now().getTime();
   const ago = (minutes: number): number => now - minutes * MINUTE;
 

@@ -8,7 +8,8 @@ import type { OriginPort } from '@suite/rpc';
 
 import { projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
-import { isFinal, summaryOf } from './stage';
+import { refusal } from './refusals';
+import { isFinal, runView, summaryOf } from './stage';
 import { deployStore, type RunRecord } from './store';
 
 // The mock's run records (deploy applet design §3.8–§3.9): finding and keeping them, and the read-only methods that
@@ -50,13 +51,13 @@ export function listRuns(
   let start = 0;
   if (params.cursor !== undefined) {
     const at = runs.findIndex((record) => record.run.deployId === params.cursor);
-    if (at === -1) throw suiteError('INVALID_INPUT', 'That cursor is no longer valid');
+    if (at === -1) throw refusal('INVALID_INPUT', 'cursorExpired', 'That cursor is no longer valid');
     start = at + 1;
   }
   const page = runs.slice(start, start + params.limit);
   const last = page.at(-1);
   return {
-    runs: page.map((record) => summaryOf(record.run)),
+    runs: page.map((record) => summaryOf(mock, record.run)),
     nextCursor: last !== undefined && start + params.limit < runs.length ? last.run.deployId : null,
   };
 }
@@ -66,11 +67,11 @@ export function lastRun(mock: MockState, projectId: string, environmentKey: stri
   const newest = [...deployStore(mock).runs.values()]
     .filter(({ run }) => run.projectId === projectId && run.environmentKey === environmentKey)
     .sort(newestFirst)[0];
-  return newest ? summaryOf(newest.run) : null;
+  return newest ? summaryOf(mock, newest.run) : null;
 }
 
 export const getRun = (mock: MockState, deployId: string): DeployRun =>
-  structuredClone(runRecord(mock, deployId).run);
+  runView(mock, runRecord(mock, deployId).run);
 
 export function watchRun(mock: MockState, deployId: string, origin: OriginPort, on: boolean): void {
   const { watchers } = runRecord(mock, deployId);

@@ -14,21 +14,21 @@ import { branchCommits, commitOn, DEPLOY_USER, isSha } from './canned';
 import {
   activateSteps,
   approvalSummary,
-  finishPlan,
   pendingStep,
   prepareSteps,
   rollbackSteps,
   scriptSteps,
 } from './plan';
-import { deployLink, notify, recordTimeline } from './records';
 import { addRun, runRecord } from './queries';
-import { planInput, registerPlan } from './run-plan';
+import { deployLink, notify, recordTimeline } from './records';
+import { refusal } from './refusals';
+import { buildPlan, registerPlan } from './run-plan';
 import { changed, finish, folderOf, isFinal, labelOf, play, print, refuseLocked, stepTicks } from './stage';
 import { currentRelease, deployFolder, deployStore, type RunRecord } from './store';
 import { usableTarget, type UsableTarget } from './target';
 
 // Deploys and rollbacks in the mock (deploy applet design §3.4–§3.8): the same states, lock, approvals, plans and
-// paging as the core; stage.ts plays each stage on timers.
+// refusals as the core; stage.ts plays each stage on timers.
 
 // ── Plans and approval ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -60,22 +60,34 @@ function activate(mock: MockState, record: RunRecord, approvalId: string): void 
 
 const waiting = (record: RunRecord): boolean => record.run.state === 'awaitingApproval';
 
+const notWaiting = (deployId: string) =>
+  refusal('INVALID_INPUT', 'notWaiting', `Deploy ${deployId} isn’t waiting for approval`);
+
+/** PREVIEW_REQUIRED, as every approval in the suite: the plan the user saw isn't the one that would run. */
+const stalePlan = (target: string, reason: PreviewRequiredData['reason']) =>
+  suiteError(
+    'PREVIEW_REQUIRED',
+    reason === 'expired' ? 'The plan is older than 15 minutes' : 'The plan has changed since you saw it',
+    {
+      hint: 'Refresh the plan, then approve it.',
+      data: { riskClass: 'deploy', target, reason } satisfies PreviewRequiredData,
+    },
+  );
+
+/** Walks the `deploy` rung for the plan with `planHash`; then activation runs (§3.6). */
 async function approve(
   mock: MockState,
   record: RunRecord,
+  planHash: string,
   origin: OriginPort,
   signal?: AbortSignal,
 ): Promise<{ approvalId: string }> {
   const { run } = record;
   const plan = run.plan;
-  if (run.state !== 'awaitingApproval' || record.approving || plan === null || record.planHash === null)
-    throw suiteError('INVALID_INPUT', `Deploy ${run.deployId} isn’t waiting for approval`);
+  if (!waiting(record) || record.approving || plan === null) throw notWaiting(run.deployId);
   const target = labelOf(run);
-  if (mock.now().getTime() > Date.parse(plan.expiresAt))
-    throw suiteError('PREVIEW_REQUIRED', 'The plan is older than 15 minutes', {
-      hint: 'Refresh the plan, then approve it.',
-      data: { riskClass: 'deploy', target, reason: 'expired' } satisfies PreviewRequiredData,
-    });
+  if (planHash !== plan.hash) throw stalePlan(target, 'mismatch');
+  if (mock.now().getTime() > Date.parse(plan.expiresAt)) throw stalePlan(target, 'expired');
   record.approving = true;
   try {
     const { approvalId } = await requireApproval(
@@ -85,20 +97,21 @@ async function approve(
         riskClass: 'deploy',
         target,
         context: { projectId: run.projectId, environmentKey: run.environmentKey },
-        previewHash: record.planHash,
+        previewHash: plan.hash,
         summary: approvalSummary(plan, target),
         link: deployLink(record),
       },
       origin,
       signal,
+      { atLeast: plan.rung.rung },
     );
     // The run may have been cancelled while the prompt was open.
-    if (!waiting(record)) throw suiteError('INVALID_INPUT', `Deploy ${run.deployId} stopped while it waited`);
+    if (!waiting(record)) throw notWaiting(run.deployId);
     activate(mock, record, approvalId);
     return { approvalId };
   } catch (error) {
     // A cancelled prompt used the preview up: register it again while the plan is valid (§3.6, step 2).
-    if (run.state === 'awaitingApproval') registerPlan(mock, record);
+    if (waiting(record)) registerPlan(mock, record);
     throw error;
   } finally {
     record.approving = false;
@@ -108,14 +121,9 @@ async function approve(
 /** The plan is ready: the run waits for approval, or goes on by itself on an `allow` rung (§3.6, step 6). */
 async function deliverPlan(mock: MockState, record: RunRecord): Promise<void> {
   const { run } = record;
-  const { plan, hash } = await finishPlan(
-    planInput(mock, record),
-    { serverId: record.serverId, path: run.path },
-    mock.now().getTime(),
-  );
+  const plan = await buildPlan(mock, record);
   if (run.state !== 'preparing') return; // cancelled meanwhile
   run.plan = plan;
-  record.planHash = hash;
   run.state = 'awaitingApproval';
   const folder = folderOf(mock, record);
   if (folder.lock?.deployId === run.deployId) folder.lock.state = 'prepared';
@@ -123,7 +131,7 @@ async function deliverPlan(mock: MockState, record: RunRecord): Promise<void> {
   changed(mock, record);
   if (plan.rung.rung !== 'allow' || record.origin === null) return notify(mock, record, 'waiting');
   try {
-    await approve(mock, record, record.origin);
+    await approve(mock, record, plan.hash, record.origin);
   } catch {
     notify(mock, record, 'waiting');
   }
@@ -151,6 +159,7 @@ export function newRun(target: UsableTarget, input: NewRun, deployId: string, st
     environmentKey: environment.key,
     kind: input.kind,
     strategy: recipe.strategy,
+    serverId: server.id,
     serverName: server.name,
     path: settings.path,
     branch: input.branch,
@@ -191,15 +200,15 @@ export function newRecord(target: UsableTarget, run: DeployRun, origin: OriginPo
     watchers: new Map(),
     log: '',
     timers: new Set(),
-    planHash: null,
     approving: false,
     recorded: false,
     pending: [],
     failAt: null,
+    previewFails: false,
   };
 }
 
-/** A new run of this window's, holding the server lock. */
+/** A new run of this window's, holding the server lock. The `mock/fail-*` refs make one step fail. */
 function createRun(mock: MockState, target: UsableTarget, input: NewRun, origin: OriginPort): RunRecord {
   const { server, settings, recipe } = target;
   const run = newRun(target, input, mock.id(), mock.iso());
@@ -210,6 +219,7 @@ function createRun(mock: MockState, target: UsableTarget, input: NewRun, origin:
     record.failAt = 'fetch';
   else if (input.ref === 'mock/fail-build') record.failAt = lastBuild;
   else if (input.ref === 'mock/fail-health' && ids.includes('health')) record.failAt = 'health';
+  record.previewFails = input.ref === 'mock/fail-preview' && ids.includes('pretend');
   deployFolder(mock, server.id, settings.path).lock = {
     deployId: run.deployId,
     by: DEPLOY_USER,
@@ -227,7 +237,7 @@ export async function startDeploy(
   params: { projectId: string; environmentKey: string; ref?: string },
   origin: OriginPort,
 ): Promise<{ deployId: string }> {
-  const target = usableTarget(mock, params.projectId, params.environmentKey);
+  const target = usableTarget(mock, params.projectId, params.environmentKey, 'approved');
   const folder = deployFolder(mock, target.server.id, target.settings.path);
   refuseLocked(folder, target.label);
   const ref = params.ref ?? target.branch;
@@ -272,14 +282,15 @@ export async function startRollback(
   params: { projectId: string; environmentKey: string; releaseId: string },
   origin: OriginPort,
 ): Promise<{ deployId: string }> {
-  const target = usableTarget(mock, params.projectId, params.environmentKey);
+  const target = usableTarget(mock, params.projectId, params.environmentKey, 'approved');
   if (target.recipe.strategy === 'script')
-    throw suiteError('INVALID_INPUT', 'The script strategy keeps no releases to roll back to');
+    throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases to roll back to');
   const folder = deployFolder(mock, target.server.id, target.settings.path);
   refuseLocked(folder, target.label);
   const release = folder.releases.find((r) => r.releaseId === params.releaseId && r.activatedAt !== null);
-  if (!release) throw suiteError('NOT_FOUND', `${target.label} keeps no release ${params.releaseId}`);
-  if (release.current) throw suiteError('INVALID_INPUT', `${params.releaseId} is already live`);
+  if (!release)
+    throw refusal('NOT_FOUND', 'releaseMissing', `${target.label} keeps no release ${params.releaseId}`);
+  if (release.current) throw refusal('INVALID_INPUT', 'alreadyLive', `${params.releaseId} is already live`);
   const record = createRun(
     mock,
     target,
@@ -304,30 +315,20 @@ export async function startRollback(
 
 export function approveDeploy(
   mock: MockState,
-  deployId: string,
+  params: { deployId: string; planHash: string },
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<{ approvalId: string }> {
-  return approve(mock, runRecord(mock, deployId), origin, signal);
+  return approve(mock, runRecord(mock, params.deployId), params.planHash, origin, signal);
 }
 
-/** deploy.refreshPlan: a new plan for the prepared release, valid another 15 minutes. */
+/** deploy.refreshPlan: a new plan, with a new hash, for the prepared release, valid another 15 minutes. */
 export async function refreshPlan(mock: MockState, deployId: string): Promise<DeployPlan> {
   const record = runRecord(mock, deployId);
-  const { run } = record;
-  const waiting = (): void => {
-    if (run.state !== 'awaitingApproval')
-      throw suiteError('INVALID_INPUT', `Deploy ${deployId} isn’t waiting for approval`);
-  };
-  waiting();
-  const { plan, hash } = await finishPlan(
-    planInput(mock, record),
-    { serverId: record.serverId, path: run.path },
-    mock.now().getTime(),
-  );
-  waiting();
-  run.plan = plan;
-  record.planHash = hash;
+  if (!waiting(record)) throw notWaiting(deployId);
+  const plan = await buildPlan(mock, record);
+  if (!waiting(record)) throw notWaiting(deployId);
+  record.run.plan = plan;
   registerPlan(mock, record);
   return structuredClone(plan);
 }
@@ -336,8 +337,9 @@ export async function refreshPlan(mock: MockState, deployId: string): Promise<De
 export function cancelDeploy(mock: MockState, deployId: string): void {
   const record = runRecord(mock, deployId);
   const { run } = record;
-  if (isFinal(run.state)) throw suiteError('INVALID_INPUT', `Deploy ${deployId} already ${run.state}`);
-  if (run.state === 'awaitingApproval') return finish(mock, record, 'discarded');
+  if (isFinal(run.state))
+    throw refusal('INVALID_INPUT', 'alreadyFinished', `Deploy ${deployId} already ${run.state}`);
+  if (waiting(record)) return finish(mock, record, 'discarded');
   print(mock, record, null, 'Cancelled\n');
   finish(mock, record, 'cancelled');
 }

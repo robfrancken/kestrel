@@ -18,6 +18,7 @@ export * from './errors';
 export * from './events';
 export * from './explain';
 export * from './filters';
+export * from './git';
 export * from './handoffs';
 export * from './history';
 export * from './links';

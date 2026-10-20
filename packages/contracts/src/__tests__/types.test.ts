@@ -371,6 +371,8 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DeployHistoryEntrySchema>>().toEqualTypeOf<c.DeployHistoryEntry>();
     expectTypeOf<Out<typeof c.DeployLockedDataSchema>>().toEqualTypeOf<c.DeployLockedData>();
     expectTypeOf<Out<typeof c.DeployTargetInvalidDataSchema>>().toEqualTypeOf<c.DeployTargetInvalidData>();
+    expectTypeOf<Out<typeof c.DeployReasonSchema>>().toEqualTypeOf<c.DeployReason>();
+    expectTypeOf<Out<typeof c.DeployRefusalDataSchema>>().toEqualTypeOf<c.DeployRefusalData>();
   });
 
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {

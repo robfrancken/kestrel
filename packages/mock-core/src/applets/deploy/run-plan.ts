@@ -1,4 +1,10 @@
-import { type DeployMigrations, type DeployPlanStep } from '@suite/contracts';
+import {
+  DEPLOY_MIGRATIONS_ERROR_MAX_BYTES,
+  stricterRung,
+  type DeployMigrations,
+  type DeployPlan,
+  type DeployPlanStep,
+} from '@suite/contracts';
 
 import { registerPreview } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
@@ -11,7 +17,15 @@ import {
   previewMigrations,
   branchCommits,
 } from './canned';
-import { approvalSummary, commitsSince, recipeChanged, serverReaches, type PlanInput } from './plan';
+import {
+  approvalSummary,
+  commitsSince,
+  finishPlan,
+  recipeChanged,
+  serverReaches,
+  type PlanInput,
+} from './plan';
+import { clampBytes } from './refusals';
 import { folderOf, labelOf, recipeText } from './stage';
 import {
   currentRelease,
@@ -33,6 +47,10 @@ const unpreviewed = (status: DeployMigrations['status']): DeployMigrations => ({
   error: null,
 });
 
+/** What `mock/fail-preview`'s pretend step reports: the database the release's .env names isn't reachable. */
+const PREVIEW_ERROR =
+  'SQLSTATE[HY000] [2002] Connection refused (Connection: mysql, SQL: select * from migrations)';
+
 /** The pending migrations' preview (§3.5); remembers which ones `migrate` will run. */
 function migrationsFor(mock: MockState, record: RunRecord, folder: FakeDeployFolder): DeployMigrations {
   const { recipe, run } = record;
@@ -42,6 +60,12 @@ function migrationsFor(mock: MockState, record: RunRecord, folder: FakeDeployFol
   record.pending = CANNED_MIGRATIONS.map((m) => m.name).filter((name) => !folder.ranMigrations.has(name));
   if (recipe.migrate.preview === 'none') return unpreviewed('notPreviewed');
   const driver = driverFor(mock, run.projectId, run.environmentKey);
+  if (record.previewFails)
+    return {
+      ...unpreviewed('failed'),
+      driver,
+      error: clampBytes(PREVIEW_ERROR, DEPLOY_MIGRATIONS_ERROR_MAX_BYTES),
+    };
   if (record.pending.length === 0) return { ...unpreviewed('none'), driver };
   return {
     status: 'pending',
@@ -52,7 +76,7 @@ function migrationsFor(mock: MockState, record: RunRecord, folder: FakeDeployFol
   };
 }
 
-export function planInput(mock: MockState, record: RunRecord): PlanInput {
+function planInput(mock: MockState, record: RunRecord): PlanInput {
   const { run, recipe } = record;
   const folder = folderOf(mock, record);
   const now = mock.now().getTime();
@@ -115,24 +139,39 @@ export function planInput(mock: MockState, record: RunRecord): PlanInput {
       ref !== record.environmentBranch && 'notEnvironmentBranch',
       flagged && 'destructiveMigrations',
       recipe.strategy === 'releases' && recipe.healthCheck === null && 'noHealthCheck',
-      migrations.status === 'notPreviewed' && 'noMigrationPreview',
+      (migrations.status === 'notPreviewed' || migrations.status === 'failed') && 'noMigrationPreview',
       changes !== null && 'recipeChanged',
     ],
     serverReaches: serverReaches(recipe),
-    rung,
+    // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
+    rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
     recipeChanged: changes,
   };
 }
 
+/** The run's plan as it stands now, with a new hash. */
+export function buildPlan(mock: MockState, record: RunRecord): Promise<DeployPlan> {
+  return finishPlan(
+    planInput(mock, record),
+    {
+      serverId: record.serverId,
+      path: record.run.path,
+      recipe: record.recipe,
+      revision: mock.runtimeId('deploy-plan'),
+    },
+    mock.now().getTime(),
+  );
+}
+
 /** Registers the plan as the approval's preview (§3.6). */
 export function registerPlan(mock: MockState, record: RunRecord): void {
-  const { run, planHash } = record;
-  if (run.plan === null || planHash === null) return;
+  const { plan } = record.run;
+  if (plan === null) return;
   registerPreview(mock, {
     applet: 'deploy',
     riskClass: 'deploy',
-    target: labelOf(run),
-    payloadHash: planHash,
-    summary: approvalSummary(run.plan, labelOf(run)),
+    target: labelOf(record.run),
+    payloadHash: plan.hash,
+    summary: approvalSummary(plan, labelOf(record.run)),
   });
 }

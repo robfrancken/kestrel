@@ -8,7 +8,7 @@ import { approveDeploy, cancelDeploy, refreshPlan, startDeploy, startRollback } 
 export default defineMockHandlers({
   'deploy.start': (params, { mock, origin }) => startDeploy(mock, params, origin),
   'deploy.rollback': (params, { mock, origin }) => startRollback(mock, params, origin),
-  'deploy.approve': ({ deployId }, { mock, origin, signal }) => approveDeploy(mock, deployId, origin, signal),
+  'deploy.approve': (params, { mock, origin, signal }) => approveDeploy(mock, params, origin, signal),
   'deploy.refreshPlan': ({ deployId }, { mock }) => refreshPlan(mock, deployId),
   'deploy.cancel': ({ deployId }, { mock }) => cancelDeploy(mock, deployId),
   'deploy.runs.list': (params, { mock }) => listRuns(mock, params),

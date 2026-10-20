@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
 import { DeployRefSchema } from './applets/deploy/recipe';
+import { DeployIdSchema } from './applets/deploy/runs';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
@@ -184,7 +185,7 @@ const ENTRIES: readonly HandoffSpec[] = [
   handoff('deploy.previewMigrations', {
     workflows: [8],
     link: true,
-    payload: z.strictObject({ deployId: id }),
+    payload: z.strictObject({ deployId: DeployIdSchema }),
   }),
   handoff('database.openSqlReview', {
     workflows: [8],
@@ -209,7 +210,7 @@ const ENTRIES: readonly HandoffSpec[] = [
   handoff('deploy.openFailedDeploy', {
     workflows: [9],
     link: true,
-    payload: z.strictObject({ deployId: id }),
+    payload: z.strictObject({ deployId: DeployIdSchema }),
   }),
   handoff('database.openConnection', {
     workflows: [9],
@@ -225,7 +226,11 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({ ref: DeployRefSchema.optional() }),
   }),
   // Opens a run (notifications link here).
-  handoff('deploy.openDeploy', { workflows: [], link: true, payload: z.strictObject({ deployId: id }) }),
+  handoff('deploy.openDeploy', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ deployId: DeployIdSchema }),
+  }),
   handoff('deploy.runSmokeChecks', {
     workflows: [10],
     link: false,

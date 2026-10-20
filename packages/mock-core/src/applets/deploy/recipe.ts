@@ -14,6 +14,7 @@ import {
 import { projectFileAt, projectRecord, projectView } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import { invalidInput } from '#mock-core/runtime/timeline';
+import { refusal } from './refusals';
 import type { ResolvedRecipe } from './store';
 
 // The recipe (deploy applet design §3.2): the `deploy` key of the Project's (fake) project file, read, suggested from
@@ -98,8 +99,9 @@ export function suggestRecipe(mock: MockState, projectId: string): DeployProject
 }
 
 /**
- * deploy.recipe.save: writes the `deploy` key and keeps every other one. No project file → INVALID_INPUT (write it
- * first); an invalid one → PROJECT_FILE_INVALID, so the edit never replaces it.
+ * deploy.recipe.save: writes the `deploy` key and keeps every other one. No project file → INVALID_INPUT
+ * `noProjectFile` (write it first); an invalid one → PROJECT_FILE_INVALID, so the edit never replaces it. A recipe that
+ * changes what an environment runs needs deploy.recipe.approve again (target.ts).
  */
 export function saveRecipe(mock: MockState, projectId: string, section: DeployProjectSection): void {
   const project = projectView(mock, projectRecord(mock, projectId));
@@ -110,9 +112,12 @@ export function saveRecipe(mock: MockState, projectId: string, section: DeployPr
       data: { line: file.line },
     });
   if (project.missing || file.state !== 'ok')
-    throw suiteError('INVALID_INPUT', `${project.name} has no readable project file`, {
-      hint: 'Write the project file first.',
-    });
+    throw refusal(
+      'INVALID_INPUT',
+      'noProjectFile',
+      `${project.name} has no readable project file`,
+      'Write the project file first.',
+    );
   const next = { ...file.file, deploy: structuredClone(section) };
   const checked = ProjectFileSchema.safeParse(next);
   if (!checked.success) throw invalidInput('the project file', checked.error);

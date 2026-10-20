@@ -162,6 +162,9 @@ export interface ApprovalRequest {
   previewHash?: string; // sha-256 of the exact payload previewed, lowercase hex
   summary: string;
   link?: string;
+  // Review of #147: one more floor, stricter than the environment's rung when the action calls for it (a deploy whose
+  // migration preview failed asks at `typed` at least). The rung's source stays where the rest came from.
+  atLeast?: Rung;
 }
 
 export interface PreviewRegistration {
@@ -252,6 +255,7 @@ export const ApprovalRequestSchema = z.object({
   previewHash: Sha256HexSchema.optional(),
   summary,
   link: ItemLinkSchema.optional(),
+  atLeast: RungSchema.optional(),
 });
 
 export const PreviewRegistrationSchema = z.object({

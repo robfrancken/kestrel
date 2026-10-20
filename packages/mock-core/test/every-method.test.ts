@@ -573,6 +573,11 @@ describe('every RPC method', () => {
           kind: 'server',
           targetId: box.id,
         });
+      // Main's "Run a program?" box approves each environment's recipe before it runs (the mock approves it).
+      await call('deploy.recipe.approve', () =>
+        core.deploy.recipe.approve({ projectId, environmentKey: 'local' }),
+      );
+      await core.deploy.recipe.approve({ projectId, environmentKey: 'staging' });
       await call('deploy.targets.list', () => core.deploy.targets.list({ projectId }));
       await call('deploy.inspect', () => core.deploy.inspect({ projectId, environmentKey: 'local' }));
       const states = new Map<string, string>();
@@ -584,7 +589,7 @@ describe('every RPC method', () => {
       await until(() => states.get(second.deployId) === 'succeeded');
       const { releases } = await call('deploy.releases.list', () => core.deploy.releases.list(local));
       const back = await call('deploy.rollback', () =>
-        core.deploy.rollback({ ...local, releaseId: releases.find((r) => !r.current)!.releaseId }),
+        core.deploy.rollback({ ...local, releaseId: releases.items.find((r) => !r.current)!.releaseId }),
       );
       await until(() => states.get(back.deployId) === 'succeeded');
       const staging = { projectId, environmentKey: 'staging' };
@@ -598,8 +603,8 @@ describe('every RPC method', () => {
       const staged = await core.deploy.start(staging);
       await until(() => states.get(staged.deployId) === 'awaitingApproval');
       await call('deploy.runs.watch', () => core.deploy.runs.watch(staged));
-      await call('deploy.refreshPlan', () => core.deploy.refreshPlan(staged));
-      await call('deploy.approve', () => core.deploy.approve(staged));
+      const { hash } = await call('deploy.refreshPlan', () => core.deploy.refreshPlan(staged));
+      await call('deploy.approve', () => core.deploy.approve({ ...staged, planHash: hash }));
       await until(() => states.get(staged.deployId) === 'succeeded');
       await call('deploy.runs.unwatch', () => core.deploy.runs.unwatch(staged));
       const discarded = await core.deploy.start(staging);

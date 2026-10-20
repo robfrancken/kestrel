@@ -1,5 +1,7 @@
 import {
   DEPLOY_PLAN_COMMITS_MAX,
+  DEPLOY_PLAN_STEPS_MAX,
+  DEPLOY_SERVER_REACHES_MAX,
   PREVIEW_TTL_MS,
   type DeployCommit,
   type DeployMigrations,
@@ -127,35 +129,50 @@ export function recipeChanged(before: string | undefined, after: string): { diff
   return { diff: diff.join('\n') };
 }
 
-export interface PlanInput extends Omit<DeployPlan, 'createdAt' | 'expiresAt' | 'warnings'> {
+export interface PlanInput extends Omit<DeployPlan, 'createdAt' | 'expiresAt' | 'warnings' | 'hash'> {
   warnings: (DeployWarning | false)[];
 }
 
-/** The plan, valid PREVIEW_TTL_MS from `now`, and the hash its approval is bound to. */
-export async function finishPlan(
-  input: PlanInput,
-  binding: { serverId: string; path: string },
-  now: number,
-): Promise<{ plan: DeployPlan; hash: string }> {
-  const plan: DeployPlan = {
+/** What the plan is bound to besides its own facts: where it runs, and the recipe as it will run. */
+export interface PlanBinding {
+  serverId: string;
+  path: string;
+  recipe: ResolvedRecipe;
+  /** Unique per plan the mock builds, so deploy.refreshPlan always makes a new hash. */
+  revision: string;
+}
+
+/**
+ * The plan, valid PREVIEW_TTL_MS from `now`, with its hash (§3.6): SHA-256 over the target, the ref and commit, the
+ * release, every step with its command, the migration statements with their bindings, and the recipe.
+ */
+export async function finishPlan(input: PlanInput, binding: PlanBinding, now: number): Promise<DeployPlan> {
+  const facts = {
     ...input,
+    steps: input.steps.slice(0, DEPLOY_PLAN_STEPS_MAX),
+    serverReaches: input.serverReaches.slice(0, DEPLOY_SERVER_REACHES_MAX),
     warnings: input.warnings.filter((warning): warning is DeployWarning => warning !== false),
-    createdAt: new Date(now).toISOString(),
-    expiresAt: new Date(now + PREVIEW_TTL_MS).toISOString(),
   };
   const hash = await sha256Hex(
     JSON.stringify({
       applet: 'deploy',
-      kind: plan.kind,
-      serverId: binding.serverId,
-      path: binding.path,
-      sha: plan.commit?.sha ?? null,
-      releaseId: plan.releaseId,
-      activate: plan.steps.map((step) => [step.id, step.command]),
-      statements: plan.migrations.pending.map((m) => [m.name, m.statements.map((s) => [s.sql, s.bindings])]),
+      kind: facts.kind,
+      target: { serverId: binding.serverId, path: binding.path },
+      ref: facts.ref,
+      commit: facts.commit?.sha ?? null,
+      releaseId: facts.releaseId,
+      steps: facts.steps.map((step) => [step.id, step.command]),
+      statements: facts.migrations.pending.map((m) => [m.name, m.statements.map((s) => [s.sql, s.bindings])]),
+      recipe: binding.recipe,
+      revision: binding.revision,
     }),
   );
-  return { plan, hash };
+  return {
+    ...facts,
+    hash,
+    createdAt: new Date(now).toISOString(),
+    expiresAt: new Date(now + PREVIEW_TTL_MS).toISOString(),
+  };
 }
 
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;

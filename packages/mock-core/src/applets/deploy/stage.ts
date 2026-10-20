@@ -1,8 +1,10 @@
 import {
   DEPLOY_FINAL_STATES,
+  DEPLOY_OUTPUT_EVENT_MAX_BYTES,
   DEPLOY_RELEASE_ID_PATTERN,
   DeployRunSummarySchema,
   suiteError,
+  type DeployLockedData,
   type DeployRun,
   type DeployRunState,
   type DeployRunSummary,
@@ -12,9 +14,10 @@ import {
 } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
-import { branchCommits, commandOutput, DEPLOY_USER, FAILED_BUILD_TAIL } from './canned';
+import { branchCommits, CANNED_MIGRATIONS, commandOutput, DEPLOY_USER, FAILED_BUILD_TAIL } from './canned';
 import { releaseIdFor } from './plan';
 import { notify, recordHistory, recordTimeline } from './records';
+import { clampBytes } from './refusals';
 import {
   currentRelease,
   deployFolder,
@@ -32,7 +35,14 @@ export type FinalState = Exclude<DeployRunState, 'preparing' | 'awaitingApproval
 
 export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);
 
-export const summaryOf = (run: DeployRun): DeployRunSummary => DeployRunSummarySchema.parse(run);
+/** The run as the API returns it: `serverId` is null once the Server record is gone. */
+export const runView = (mock: MockState, run: DeployRun): DeployRun => ({
+  ...structuredClone(run),
+  serverId: run.serverId !== null && mock.savedServers.has(run.serverId) ? run.serverId : null,
+});
+
+export const summaryOf = (mock: MockState, run: DeployRun): DeployRunSummary =>
+  DeployRunSummarySchema.parse(runView(mock, run));
 
 export const labelOf = (run: DeployRun): string => `${run.serverName}:${run.path}`;
 
@@ -57,12 +67,17 @@ function toWindows<E extends RoutedEvent>(
 }
 
 export function changed(mock: MockState, record: RunRecord): void {
-  mock.events.broadcast('deploy.run.changed', { run: summaryOf(record.run) });
+  mock.events.broadcast('deploy.run.changed', { run: summaryOf(mock, record.run) });
 }
 
+/** Appends to the log and sends it on, at most DEPLOY_OUTPUT_EVENT_MAX_BYTES an event. */
 export function print(mock: MockState, record: RunRecord, stepId: string | null, text: string): void {
   record.log += text;
-  toWindows(mock, record, 'deploy.run.output', { deployId: record.run.deployId, stepId, text });
+  for (let rest = text; rest !== '';) {
+    const chunk = clampBytes(rest, DEPLOY_OUTPUT_EVENT_MAX_BYTES);
+    rest = rest.slice(chunk.length);
+    toWindows(mock, record, 'deploy.run.output', { deployId: record.run.deployId, stepId, text: chunk });
+  }
 }
 
 function setStep(mock: MockState, record: RunRecord, step: DeployStep, patch: Partial<DeployStep>): void {
@@ -80,7 +95,13 @@ export function refuseLocked(folder: FakeDeployFolder, label: string): void {
       `${lock.by} is deploying to ${label} (${lock.state} since ${lock.since})`,
       {
         hint: 'Wait for that deploy to finish, or break the lock if it was abandoned.',
-        data: { deployId: lock.deployId, by: lock.by, state: lock.state, since: lock.since },
+        data: {
+          deployId: lock.deployId,
+          by: lock.by,
+          state: lock.state,
+          since: lock.since,
+          reason: 'locked',
+        } satisfies DeployLockedData,
       },
     );
 }
@@ -142,8 +163,13 @@ function stepText(mock: MockState, record: RunRecord, step: DeployStep): string 
       return `Checked out ${sha} into releases/${run.releaseId ?? '?'}\n`;
     case 'shared':
       return recipe.shared.map((path) => `Linked shared/${path}\n`).join('');
-    case 'pretend':
-      return `${record.pending.length} pending migration${record.pending.length === 1 ? '' : 's'}\n`;
+    case 'pretend': {
+      if (record.previewFails)
+        return 'Previewing the migrations failed: the database refused the connection\n';
+      const ran = folderOf(mock, record).ranMigrations;
+      const pending = CANNED_MIGRATIONS.filter((m) => !ran.has(m.name)).length;
+      return `${pending} pending migration${pending === 1 ? '' : 's'}\n`;
+    }
     case 'switch':
       return `current → releases/${run.releaseId ?? '?'}\n`;
     case 'health':
@@ -246,6 +272,8 @@ export function stepTicks(mock: MockState, record: RunRecord, step: DeployStep):
     () => {
       const durationMs = Math.max(0, mock.now().getTime() - started);
       if (record.failAt === step.id) return failStep(mock, record, step, durationMs);
+      // A failed preview doesn't stop the deploy: the step ends ok, as the core's runner reports it, and the plan says
+      // so and asks at the typed rung at least (§3.5).
       stepDone(mock, record, step);
       setStep(mock, record, step, { state: 'ok', durationMs, exitCode: 0 });
     },

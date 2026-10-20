@@ -133,10 +133,37 @@ describe('the deploy recipe', () => {
       expect(ok(DeployPathSchema, path), path).toBe(false);
   });
 
-  it('accepts git refs and refuses options and ranges', () => {
-    for (const ref of ['main', 'feature/checkout', 'v1.2.3', 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'])
+  it("accepts git refs by check-ref-format's rules and refuses options, ranges and refspecs", () => {
+    for (const ref of [
+      'main',
+      'feature/checkout',
+      'v1.2.3',
+      'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+      'release-1_2',
+    ])
       expect(ok(DeployRefSchema, ref), ref).toBe(true);
-    for (const ref of ['-x', '--upload-pack=x', 'main..dev', 'a b', 'main;id', '$(id)', ''])
+    for (const ref of [
+      '-x',
+      '--upload-pack=x',
+      '+refs/pull/1/head:refs/heads/main',
+      'main..dev',
+      'main@{1}',
+      '@',
+      'HEAD~1',
+      'main^',
+      'feat*',
+      'a b',
+      'a\tb',
+      '/main',
+      'main/',
+      'main.',
+      'a//b',
+      '.hidden/x',
+      'x.lock',
+      'refs/x.lock/y',
+      '',
+      'x'.repeat(256),
+    ])
       expect(ok(DeployRefSchema, ref), ref).toBe(false);
   });
 
@@ -169,7 +196,7 @@ describe('the deploy recipe', () => {
   it('keeps shared paths inside the release', () => {
     for (const path of ['.env', 'storage', 'public/uploads', 'bootstrap/cache'])
       expect(ok(DeploySharedPathSchema, path), path).toBe(true);
-    for (const path of ['/etc', '../x', 'a/../b', '.', 'a//b', 'a b', 'storage/'])
+    for (const path of ['/etc', '../x', 'a/../b', '.', 'a//b', 'a b', 'storage/', '-rf', 'storage/-x'])
       expect(ok(DeploySharedPathSchema, path), path).toBe(false);
   });
 

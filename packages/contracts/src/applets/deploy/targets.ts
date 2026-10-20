@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { utf8Text } from '#contracts/text';
 import { DeployEnvironmentSettingsSchema, type DeployEnvironmentSettings } from './recipe';
 import {
   DeployIdSchema,
@@ -14,14 +15,20 @@ import {
 // Deploy applet design §3.3, §3.7 and §3.8: a Project environment as a deploy target, the read-only checks, and what
 // the server's metadata folder says (releases, the lock, and the team's history from every machine).
 
-/** Why the environment can't be deployed yet (DEPLOY_TARGET_INVALID's `data.problem`). */
-export type DeployTargetProblem =
-  | 'noRecipe' // the project file has no `deploy` key
-  | 'invalidRecipe' // it does, and it doesn't validate
-  | 'noSettings' // the recipe has no entry for this environment
-  | 'noServer' // no shared/server link
-  | 'severalServers' // more than one link: Phase 1 deploys to one Server
-  | 'folderMissing'; // the Project folder is gone
+/** Why the environment can't be deployed yet (DEPLOY_TARGET_INVALID's `data.reason`), in the order they're checked. */
+export const DEPLOY_TARGET_PROBLEMS = [
+  'folderMissing', // the Project folder is gone
+  'noRecipe', // the project file has no `deploy` key
+  'invalidRecipe', // it does, and it doesn't validate
+  'noSettings', // the recipe has no entry for this environment
+  'noServer', // no shared/server link
+  'severalServers', // more than one link: Phase 1 deploys to one Server
+  // Review of #147: main hasn't approved this exact command list for this environment on this machine (or the recipe
+  // changed since). deploy.recipe.approve asks; nothing in the recipe runs on the server before that.
+  'recipeNotApproved',
+] as const;
+
+export type DeployTargetProblem = (typeof DEPLOY_TARGET_PROBLEMS)[number];
 
 /** A Project environment as {applet.deploy} shows it in the sidebar. */
 export interface DeployTarget {
@@ -68,8 +75,10 @@ export interface DeployLock {
 }
 
 /**
- * One read-only check (§3.8). `detail` holds facts from the server (a version, free space), `hint` a short fix. beyond
- * spec §3.8: the `lock` check carries the lock when one is held, for Break lock….
+ * One read-only check (§3.8). `detail` holds facts from the server (a version, free space), at most
+ * DEPLOY_CHECK_DETAIL_MAX_BYTES and passed through the core's redactor; it is the server's own text, so it may still
+ * hold a secret: never log it. `hint` is a short fix. beyond spec §3.8: the `lock` check carries the lock when one is
+ * held, for Break lock….
  */
 export interface DeployCheck {
   id: DeployCheckId;
@@ -108,15 +117,11 @@ export interface DeployHistoryEntry {
 }
 
 export const DEPLOY_HISTORY_MAX = 200;
+/** Release folders deploy.releases.list returns; a path with more (made by hand) reports `truncated`. */
+export const DEPLOY_RELEASES_MAX = 200;
+export const DEPLOY_CHECK_DETAIL_MAX_BYTES = 4096;
 
-export const DeployTargetProblemSchema = z.enum([
-  'noRecipe',
-  'invalidRecipe',
-  'noSettings',
-  'noServer',
-  'severalServers',
-  'folderMissing',
-]);
+export const DeployTargetProblemSchema = z.enum(DEPLOY_TARGET_PROBLEMS);
 
 export const DeployTargetSchema = z.object({
   environmentKey: z.string(),
@@ -142,7 +147,7 @@ export const DeployLockSchema = z.object({
 export const DeployCheckSchema = z.object({
   id: DeployCheckIdSchema,
   status: DeployCheckStatusSchema,
-  detail: z.string().max(4096),
+  detail: utf8Text(DEPLOY_CHECK_DETAIL_MAX_BYTES, 'A check detail'),
   hint: z.string().max(4096).nullable(),
   lock: DeployLockSchema.optional(),
 });
@@ -172,14 +177,3 @@ export const DeployHistoryEntrySchema = z.object({
   finishedAt: z.string(),
   outcome: DeployHistoryOutcomeSchema,
 });
-
-/** `data` of DEPLOY_LOCKED: who holds the server lock (§3.8). */
-export type DeployLockedData = Omit<DeployLock, 'breakable'>;
-
-/** `data` of DEPLOY_TARGET_INVALID. */
-export interface DeployTargetInvalidData {
-  problem: DeployTargetProblem;
-}
-
-export const DeployLockedDataSchema = DeployLockSchema.omit({ breakable: true });
-export const DeployTargetInvalidDataSchema = z.object({ problem: DeployTargetProblemSchema });

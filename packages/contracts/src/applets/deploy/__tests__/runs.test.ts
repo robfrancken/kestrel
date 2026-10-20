@@ -3,9 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { CORE_EVENTS } from '#contracts/events';
 import { CORE_METHODS } from '#contracts/methods';
 import { secretKeyPaths, TIMELINE_DATA_MAX_BYTES } from '#contracts/index';
+import { MAIN_METHODS } from '#contracts/main';
 import {
   DEPLOY_EVENTS,
   DEPLOY_METHODS,
+  DEPLOY_OUTPUT_EVENT_MAX_BYTES,
+  DEPLOY_REASONS,
+  DEPLOY_TARGET_PROBLEMS,
+  DeployLockedDataSchema,
+  DeployRefusalDataSchema,
+  DeployTargetInvalidDataSchema,
   DeployIdSchema,
   DeployRunSchema,
   DeployStepIdSchema,
@@ -24,6 +31,7 @@ const run: DeployRun = {
   environmentKey: 'production',
   kind: 'deploy',
   strategy: 'releases',
+  serverId: 's1',
   serverName: 'web-1',
   path: '/var/www/shop',
   branch: 'main',
@@ -94,7 +102,7 @@ describe('deploy contracts', () => {
 
   it('keeps deploy ids to one path segment', () => {
     expect(DeployIdSchema.safeParse('0b5e0c7a-3f0e-4c47-9a8e-0f6a8f0b9c11').success).toBe(true);
-    for (const id of ['', '../x', 'a/b', 'a b', 'x'.repeat(65)])
+    for (const id of ['', '../x', 'a/b', 'a b', '-rf', 'x'.repeat(65)])
       expect(DeployIdSchema.safeParse(id).success, id).toBe(false);
   });
 
@@ -123,5 +131,55 @@ describe('deploy contracts', () => {
     expect(DeployTimelineDataSchema.parse(data)).toEqual(data);
     expect(secretKeyPaths(data)).toEqual([]);
     expect(JSON.stringify(data).length).toBeLessThan(TIMELINE_DATA_MAX_BYTES);
+  });
+
+  it('approves only the plan the user saw: deploy.approve needs its hash', () => {
+    const approve = DEPLOY_METHODS['deploy.approve'].params;
+    const planHash = 'a'.repeat(64);
+    expect(approve.safeParse({ deployId: 'd-1', planHash }).success).toBe(true);
+    expect(approve.safeParse({ deployId: 'd-1' }).success).toBe(false);
+    expect(approve.safeParse({ deployId: 'd-1', planHash: 'A'.repeat(64) }).success).toBe(false);
+  });
+
+  it('gives every refusal a reason, and words each data shape', () => {
+    expect(new Set(DEPLOY_REASONS).size).toBe(DEPLOY_REASONS.length);
+    for (const reason of DEPLOY_TARGET_PROBLEMS) {
+      expect(DEPLOY_REASONS).toContain(reason);
+      expect(DeployTargetInvalidDataSchema.parse({ reason })).toEqual({ reason });
+    }
+    expect(DEPLOY_TARGET_PROBLEMS).toContain('recipeNotApproved');
+    expect(DeployTargetInvalidDataSchema.safeParse({ reason: 'notWaiting' }).success).toBe(false);
+    expect(DeployRefusalDataSchema.safeParse({ reason: 'lockNotBreakable' }).success).toBe(true);
+    expect(DeployRefusalDataSchema.safeParse({ reason: 'because' }).success).toBe(false);
+    const owner = { deployId: 'd-2', by: 'Bo', state: 'prepared', since: '2026-10-20T10:00:00.000Z' };
+    expect(DeployLockedDataSchema.safeParse({ ...owner, reason: 'locked' }).success).toBe(true);
+    expect(DeployLockedDataSchema.safeParse(owner).success).toBe(false);
+  });
+
+  it('caps the output an event carries', () => {
+    const output = DEPLOY_EVENTS['deploy.run.output'].payload;
+    const event = { deployId: 'd-1', stepId: 'build:1', text: 'x'.repeat(DEPLOY_OUTPUT_EVENT_MAX_BYTES) };
+    expect(output.safeParse(event).success).toBe(true);
+    expect(output.safeParse({ ...event, text: `${event.text}x` }).success).toBe(false);
+  });
+
+  it('asks main about the recipe through main.confirmProgram, never the renderer', () => {
+    expect(
+      MAIN_METHODS['main.confirmProgram'].params.safeParse({
+        windowId: null,
+        use: 'deployRecipe',
+        name: '',
+        program: '/var/www/shop',
+        args: [],
+        recipe: { project: 'shop', environment: 'Production', server: 'web-1', commands: ['npm ci'] },
+      }).success,
+    ).toBe(true);
+    expect(
+      DEPLOY_METHODS['deploy.recipe.approve'].params.safeParse({
+        projectId: 'p',
+        environmentKey: 'production',
+      }).success,
+    ).toBe(true);
+    expect(Object.keys(DEPLOY_METHODS).some((name) => name.startsWith('main.'))).toBe(false);
   });
 });
