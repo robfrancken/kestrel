@@ -40,6 +40,7 @@ describe('fixture connections and drivers', () => {
       'code',
       'themes',
       'files',
+      'sites',
       'review',
       'review-empty',
     ]);

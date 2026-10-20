@@ -12,7 +12,7 @@ import { startupProblems } from '@suite/sql-tools';
 import { FIXTURE_EXTERNAL, FIXTURE_EXTERNAL_UNAVAILABLE } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
 import { asMockEngine, sqlDialect } from '../fixtures/engines';
-import { closeConnection, openConnection, testConnection } from '../runtime/connections';
+import { closeConnection, openConnection, refuseCloudConflict, testConnection } from '../runtime/connections';
 import { defineMockHandlers } from '../runtime/define';
 import type { MockState } from '../runtime/state';
 import { omit } from '../runtime/omit';
@@ -36,6 +36,7 @@ function saveDraft(mock: MockState, draft: ConnectionDraft): ConnectionConfig {
   if (draft.id !== undefined && !existing) throw suiteError('NOT_FOUND', `Connection ${draft.id} not found`);
   if (draft.groupId !== null && !mock.groups.has(draft.groupId))
     throw suiteError('INVALID_INPUT', `Group ${draft.groupId} not found`);
+  refuseCloudConflict(draft);
   if (draft.startupSql?.trim()) {
     // Like the core: session settings and reads only (database 1.x §7.3). The pre-connect rules that need the OS are the core's.
     const problems = startupProblems(draft.startupSql, sqlDialect(asMockEngine(draft.engine)));
@@ -110,11 +111,11 @@ export default defineMockHandlers({
   },
   'connections.parseUrl': ({ url }) => {
     const parsed = parseConnectionUrl(url);
-    return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect') };
+    return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth') };
   },
   'connections.exportFile': ({ ids, filePath }, { mock }) => {
     const connections = ids.map((id) =>
-      omit(mock.connection(id), 'storedSecrets', 'startupSql', 'preConnect'),
+      omit(mock.connection(id), 'storedSecrets', 'startupSql', 'preConnect', 'tunnel', 'auth'),
     );
     mock.files.set(filePath, JSON.stringify({ format: EXPORT_FORMAT, version: 1, connections }, null, 2));
     return { count: connections.length };
@@ -142,7 +143,7 @@ export default defineMockHandlers({
         });
         continue;
       }
-      // Neither startup SQL nor a pre-connect command is importable (database 1.x §7.3).
+      // No startup SQL, pre-connect command, cloud tunnel or cloud sign-in is importable (database 1.x §7.3, WP 4.1).
       const draft = omit(
         config.data,
         'id',
@@ -152,6 +153,8 @@ export default defineMockHandlers({
         'lastUsedAt',
         'startupSql',
         'preConnect',
+        'tunnel',
+        'auth',
       );
       try {
         imported.push(
@@ -200,7 +203,7 @@ export default defineMockHandlers({
     return {
       candidates: structuredClone(found.candidates).map((c) => ({
         ...c,
-        draft: omit(c.draft, 'startupSql', 'preConnect'),
+        draft: omit(c.draft, 'startupSql', 'preConnect', 'tunnel', 'auth'),
       })),
     };
   },
@@ -253,7 +256,7 @@ export default defineMockHandlers({
       }
       try {
         const name = uniqueName(taken, draft.name);
-        const fields = omit(draft, 'id', 'order', 'startupSql', 'preConnect');
+        const fields = omit(draft, 'id', 'order', 'startupSql', 'preConnect', 'tunnel', 'auth');
         imported.push(saveDraft(mock, { ...fields, name, groupId: groupId ?? root(source) }).id);
         taken.add(name);
       } catch (error) {

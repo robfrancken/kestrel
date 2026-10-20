@@ -20,6 +20,7 @@ import { removeTargetLinks } from '../projects/service';
 import { preConnectProblems } from '../runtime/pre-connect';
 import { egressOf, runtimeInternals } from '../runtime/internals';
 import { engineDialect } from '../runtime/safety';
+import { refuseCloudConflict } from '../runtime/connection-manager';
 import { defineHandlers, type HandlerContext } from '../server/handlers';
 import type { CoreServices } from '../services';
 import type { AppStore } from '../store/types';
@@ -77,6 +78,7 @@ const endpointChanged = (
  * rules (database 1.x §7.3), before anything is encrypted or stored.
  */
 function validateRunnable(services: CoreServices, draft: ConnectionDraft): void {
+  refuseCloudConflict(draft);
   if (draft.startupSql?.trim()) {
     const problems = startupProblems(draft.startupSql, engineDialect(services.drivers, draft.engine));
     if (problems.length > 0)
@@ -159,9 +161,9 @@ function parseUrl(services: CoreServices, url: string): ReturnType<DriverDescrip
         ? 'That is not a connection URL or a database file'
         : `${scheme}:// URLs are not supported`,
     );
-  // Neither is ever set from a URL, whatever a driver returns (database 1.x §7.3).
+  // None is ever set from a URL, whatever a driver returns (database 1.x §7.3, E16; tunnel and auth: WP 4.1).
   const parsed = services.drivers.get(info.engine).parseUrl(text);
-  return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect') };
+  return { ...parsed, draft: omit(parsed.draft, 'startupSql', 'preConnect', 'tunnel', 'auth') };
 }
 
 interface ExportFile {
@@ -173,7 +175,7 @@ interface ExportFile {
 
 async function exportFile(store: AppStore, ids: string[], filePath: string): Promise<{ count: number }> {
   const connections = ids.map((id) =>
-    omit(connection(store, id), 'storedSecrets', 'startupSql', 'preConnect'),
+    omit(connection(store, id), 'storedSecrets', 'startupSql', 'preConnect', 'tunnel', 'auth'),
   );
   // The exported connections' groups and their ancestors, so the tree can be rebuilt on import.
   const groups = new Map(store.groups.list().map((g) => [g.id, g]));
@@ -263,7 +265,8 @@ async function importFile(
       skipped.push({ name: typeof name === 'string' ? name : '?', reason: 'Unreadable entry' });
       continue;
     }
-    // Neither startup SQL nor a pre-connect command is importable, whatever the file says (database 1.x §7.3).
+    // No startup SQL, pre-connect command, cloud tunnel or cloud sign-in is importable, whatever the file says
+    // (database 1.x §7.3; tunnel and auth: WP 4.1).
     const fields = omit(
       parsed.data,
       'id',
@@ -273,6 +276,8 @@ async function importFile(
       'lastUsedAt',
       'startupSql',
       'preConnect',
+      'tunnel',
+      'auth',
     );
     const name = uniqueName(taken, fields.name);
     try {

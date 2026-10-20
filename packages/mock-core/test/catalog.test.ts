@@ -7,6 +7,7 @@ import { defineMockHandlers } from '../src/runtime/define';
 // One mock handler file per namespace (WP 0.2 item 7), named as the later WPs' "May touch" lists expect.
 function expectedFile(method: string): string {
   if (method.startsWith('code.')) return `applets/code/handlers/${codeFile(method)}`;
+  if (method.startsWith('sites.')) return `applets/sites/handlers/${sitesFile(method)}`;
   if (method.startsWith('review.')) return `applets/review/handlers/${reviewFile(method)}`;
   if (method.startsWith('drafts.') || method.startsWith('uiState.')) return 'workspace.ts';
   return `${method.split('.')[0] ?? ''}.ts`;
@@ -22,6 +23,14 @@ function codeFile(method: string): string {
   if (method.startsWith('code.queries.')) return 'queries.ts';
   if (method.startsWith('code.history.') || method === 'code.exportMarkdown') return 'history.ts';
   return 'detect.ts'; // code.detect, code.classNames
+}
+
+// Local sites design §4.1: the same files as the core's.
+function sitesFile(method: string): string {
+  if (['sites.start', 'sites.restart', 'sites.stop'].includes(method)) return 'run.ts';
+  if (method.startsWith('sites.logs.')) return 'logs.ts';
+  if (method.startsWith('sites.branches.')) return 'branches.ts';
+  return 'sites.ts';
 }
 
 // Review design §3.6: the same files as the core's.

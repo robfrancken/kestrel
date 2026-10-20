@@ -144,6 +144,20 @@ export function cancelGroup(ctx: SuiteContext): void {
   });
 }
 
+/** The newest `suite_types` row's value in `column`, and its kind, as the driver reads it back. */
+async function newestTypeValue(ctx: SuiteContext, column: string) {
+  const sql = ctx.dialect.select({
+    ref: ctx.ref('suite_types'),
+    columns: [column],
+    filters: null,
+    sort: [{ column: 'id', direction: 'desc' }],
+    limit: 1,
+    offset: 0,
+  });
+  const { columns, rows } = await run(ctx.session, sql);
+  return { value: rows[0]?.[0], kind: columns[0]?.kind };
+}
+
 export function typeSamplesGroup(ctx: SuiteContext): void {
   const samples = ctx.fixture.typeSamples;
   it.skipIf(samples.length === 0)('has type samples', () => {
@@ -152,17 +166,10 @@ export function typeSamplesGroup(ctx: SuiteContext): void {
   for (const sample of samples) {
     it(`round-trips ${sample.column} exactly`, async () => {
       await run(ctx.session, sample.insertSql);
-      const sql = ctx.dialect.select({
-        ref: ctx.ref('suite_types'),
-        columns: [sample.column],
-        filters: null,
-        sort: [{ column: 'id', direction: 'desc' }],
-        limit: 1,
-        offset: 0,
+      expect(await newestTypeValue(ctx, sample.column)).toEqual({
+        value: sample.expected,
+        kind: sample.kind,
       });
-      const { columns, rows } = await run(ctx.session, sql);
-      expect(rows[0]?.[0]).toEqual(sample.expected);
-      expect(columns[0]?.kind).toBe(sample.kind);
     });
   }
 }
@@ -289,4 +296,38 @@ export function timestampsGroup(ctx: SuiteContext): void {
       }
     },
   );
+}
+
+/**
+ * Bind parameters (WP 4.1, for WP 5.13): with `Dialect.parameterStyle` the core binds values instead of inlining
+ * them, so each type sample bound to a placeholder must come back unchanged, and a value is never read as SQL.
+ * Skipped when the dialect has none: the core then inlines values with `literal()`.
+ */
+export function bindParametersGroup(ctx: SuiteContext): void {
+  const placeholder = (n: number): string => (ctx.dialect.parameterStyle === 'dollarNumber' ? `$${n}` : '?');
+  const skipUnsupported = (skip: (note: string) => void): void => {
+    if (ctx.dialect.parameterStyle === undefined) skip('not supported: the dialect has no parameterStyle');
+  };
+  for (const sample of ctx.fixture.typeSamples) {
+    // Into the sample's typed column, not a bare `SELECT $1`, which Postgres and mysql2 return as text.
+    it(`binds ${sample.column} into its column and reads it back unchanged`, async ({ skip }) => {
+      skipUnsupported(skip);
+      const table = ctx.dialect.qualify(ctx.ref('suite_types'));
+      const column = ctx.dialect.quoteIdentifier(sample.column);
+      await run(ctx.session, `INSERT INTO ${table} (${column}) VALUES (${placeholder(1)})`, undefined, [
+        sample.expected,
+      ]);
+      expect(await newestTypeValue(ctx, sample.column)).toEqual({
+        value: sample.expected,
+        kind: sample.kind,
+      });
+    });
+  }
+  it('binds several parameters in order, and never reads one as SQL', async ({ skip }) => {
+    skipUnsupported(skip);
+    const values = ["' OR 1=1 --", "x', 'y", 'NULL'];
+    const sql = `SELECT ${values.map((_, i) => `${placeholder(i + 1)} AS ${ctx.dialect.quoteIdentifier(`v${i}`)}`).join(', ')}`;
+    const { rows } = await run(ctx.session, sql, undefined, values);
+    expect(rows).toEqual([values]);
+  });
 }

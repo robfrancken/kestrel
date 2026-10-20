@@ -249,6 +249,32 @@ describe('safety executionConfirm', () => {
     });
   }
 
+  it("shows the caller's note under the origin line, and nothing without one", async () => {
+    const a = await mountSafety();
+    const plain = confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    expect(byTestId('safety.confirm.note')).toBeNull();
+    byTestId('safety.confirm.cancel')?.click();
+    await plain;
+    await settle();
+    void confirmService(a).confirm(confirmation({ note: 'EXPLAIN ANALYZE runs the statement' }));
+    const note = await waitFor('safety.confirm.note');
+    expect(note.textContent?.trim()).toBe('EXPLAIN ANALYZE runs the statement');
+    expect(note.getAttribute('role')).toBe('note');
+    const origin = byTestId('safety.confirm.origin')!;
+    expect(origin.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const statements = byTestId('safety.confirm.statement')!;
+    expect(note.compareDocumentPosition(statements) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('shows a note as text, never as markup', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation({ note: '<b data-testid="injected">bold</b>' }));
+    const note = await waitFor('safety.confirm.note');
+    expect(note.textContent?.trim()).toBe('<b data-testid="injected">bold</b>');
+    expect(byTestId('injected')).toBeNull();
+  });
+
   it('says one statement in the singular', async () => {
     const a = await mountSafety();
     void confirmService(a).confirm(confirmation());

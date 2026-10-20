@@ -50,7 +50,8 @@ export const MAIN_METHODS = {
   'main.confirmProgram': method(
     z.object({
       windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
-      use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor']), // main words the dialog from it
+      // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
+      use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin']),
       name: z.string().max(100), // the tool's name ('pg_dump'); '' for php and editor
       program: z.string(), // the resolved absolute path
       args: z.array(z.string()).max(40), // the editor: [its command template]; [] otherwise

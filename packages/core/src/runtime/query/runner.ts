@@ -20,12 +20,13 @@ import { tokenize } from '@suite/sql-tools';
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import type { RuntimeConnectionManager } from '../connection-manager';
-import { notOpenError, type ConnectionRuntime } from '../connection-runtime';
+import type { ConnectionRuntime } from '../connection-runtime';
 import { decideEditability, fromRelation, joinsSources, resultSource } from '../editability';
 import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import type { SchemaService } from '../schema/service';
 import { keyColumns } from '../table/key';
+import { CANCEL_FALLBACK_MS, cancelOnServer } from './cancel';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
 import { markFirstRows, markResultOpened } from './test-timings';
@@ -72,10 +73,6 @@ export interface QueryRunnerDeps {
 
 /** Rows per driver batch. */
 const BATCH_SIZE = 1000;
-/** How long a cancel waits for the driver's own cancel before the core stops waiting for the statement. */
-const CANCEL_FALLBACK_MS = 500;
-/** How long a cancel waits for the server at all; past it the session is closed instead. */
-const CANCEL_GIVE_UP_MS = 2000;
 
 interface Run {
   runId: string;
@@ -87,9 +84,10 @@ interface Run {
   /** Aborted once the run is cancelled: the running statement's signal and the loop both follow it. */
   controller: AbortController;
   cancelRequested: boolean;
-  /** The session running (or queued to run) a statement right now, and that statement's place in line. */
+  /** The session running (or queued to run) a statement right now. */
   current: RuntimeSession | null;
-  seq: number;
+  /** Whether that statement's call is on the session's driver; null until it reaches the front of the queue. */
+  onDriver: (() => boolean) | null;
   /** Table keys looked up during this run, by table: one lookup per table per run. */
   keys: Map<string, Promise<string[] | null>>;
 }
@@ -111,7 +109,6 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const keyLookupTimeoutMs = deps.keyLookupTimeoutMs ?? 2000;
   const runs = new Map<string, Run>();
   /** Orders statements handed to sessions: a session runs them first come, first served. */
-  let nextSeq = 0;
 
   /**
    * A result's editability (WP 3.1): the safe-mode level as it is now, the one table its columns come from, and
@@ -219,9 +216,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const sql = params.options?.explain ? runtime.dialect().explain(statement.sql) : statement.sql;
       attempted = true;
       run.current = session;
-      run.seq = ++nextSeq;
+      run.onDriver = null;
       result = await session.execute(sql, {
         origin: 'editor',
+        onStart: (onDriver) => (run.onDriver = onDriver),
         signal: controller.signal,
         batchSize: BATCH_SIZE,
         onColumns(columns) {
@@ -317,6 +315,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (timer) clearTimeout(timer);
       run.controller.signal.removeEventListener('abort', stop);
       run.current = null;
+      run.onDriver = null;
     }
 
     await (opening as Promise<void> | null);
@@ -436,7 +435,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         database: runtime.selectedDatabase(params.sessionKey),
-        seq: 0,
+        onDriver: null,
         controller: new AbortController(),
         cancelRequested: false,
         current: null,
@@ -466,11 +465,10 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (run.cancelRequested) return;
       run.cancelRequested = true;
       const session = run.current;
-      const seq = run.seq;
-      // A statement still queued behind another one never reached the driver: its aborted signal is enough, and a
-      // server cancel would stop the statement ahead of it.
-      const queued = [...runs.values()].some((r) => r !== run && r.current === session && r.seq < seq);
-      if (!session || queued) {
+      const onDriver = run.onDriver;
+      // A statement still queued behind another call on its session (another run's, or an explain's exclusive slot)
+      // never reached the driver: its aborted signal is enough, and a server cancel would stop the call ahead of it.
+      if (!session || !onDriver?.()) {
         run.controller.abort();
         return;
       }
@@ -478,7 +476,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
       let stopped = false;
       try {
-        stopped = await cancelOnServer(run, session, seq);
+        stopped = await cancelOnServer(connections.ready(run.connectionId), session, onDriver);
       } catch (caught) {
         logger.warn('Cancelling a statement on the server failed', { code: toSuiteError(caught).code });
       } finally {
@@ -497,40 +495,4 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       }
     },
   };
-
-  /**
-   * descriptor.cancel with a short-lived auxiliary connection to the same database, which the driver closes. True
-   * when the server answered in time. The auxiliary connection is only used while the same statement still runs, so
-   * a late cancel can't stop the next one.
-   */
-  async function cancelOnServer(run: Run, session: RuntimeSession, seq: number): Promise<boolean> {
-    const runtime = connections.ready(run.connectionId);
-    const giveUp = new AbortController();
-    const stillRunning = (): boolean => !giveUp.signal.aborted && run.current === session && run.seq === seq;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timedOut = new Promise<false>((resolve) => {
-      timer = setTimeout(() => {
-        giveUp.abort();
-        resolve(false);
-      }, CANCEL_GIVE_UP_MS);
-    });
-    const cancelled = runtime.descriptor
-      .cancel(session.driver, async () => {
-        const connector = runtime.connector;
-        if (!connector) throw notOpenError(run.connectionId);
-        const aux = await runtime.descriptor.connect(await connector.params(session.database), giveUp.signal);
-        if (!stillRunning()) {
-          await aux.close().catch(() => undefined);
-          throw suiteError('CANCELLED', 'The statement already ended');
-        }
-        return aux;
-      })
-      .then(() => true as const);
-    try {
-      return await Promise.race([cancelled, timedOut]);
-    } finally {
-      clearTimeout(timer);
-      cancelled.catch(() => undefined);
-    }
-  }
 }
