@@ -115,9 +115,9 @@ describe('handler discovery', () => {
     }
   });
 
-  it('answers accounts.* (WP 14.2) and review.* (WP 14.3) UNSUPPORTED until they are built: a v1 core fails closed', async () => {
+  it('answers review.* UNSUPPORTED until WP 14.3 builds it: a v1 core fails closed', async () => {
     for (const [method, { handler }] of handlers) {
-      const wp = method.startsWith('accounts.') ? '14.2' : method.startsWith('review.') ? '14.3' : null;
+      const wp = method.startsWith('review.') ? '14.3' : null;
       if (wp === null) continue;
       await expect(
         Promise.resolve().then(() => handler(undefined as never, {} as never)),

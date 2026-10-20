@@ -847,6 +847,15 @@ importers:
         specifier: ^2.9.1
         version: 2.9.1
 
+  test/fake-github:
+    dependencies:
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
+      '@suite/mock-core':
+        specifier: workspace:*
+        version: link:../../packages/mock-core
+
   tools/eslint-plugin:
     dependencies:
       eslint:

@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { enableQueryTimings, queryTimings, startCore } from '@suite/core';
+import { enableQueryTimings, queryTimings, startCore, useTestGitHub } from '@suite/core';
 import { installRecorder, listLoopbackConnections } from '@suite/egress/testing';
 import Database from 'better-sqlite3';
 
@@ -40,6 +40,9 @@ if (process.env['SUITE_TEST'] === '1') {
   if (listed) listLoopbackConnections();
   const file = process.env['SUITE_EGRESS_RECORD'];
   if (file) installRecorder({ file, loopback: listed });
+  // Review design §5.1: github.com is the fake GitHub on loopback (test/fake-github), so the e2e never reaches GitHub.
+  const github = process.env['SUITE_TEST_GITHUB_URL'];
+  if (github) useTestGitHub(github);
 }
 
 const core = startCore({

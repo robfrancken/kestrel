@@ -1,0 +1,344 @@
+import {
+  GitShaSchema,
+  PULL_BODY_MAX,
+  REPOSITORIES_LIST_MAX,
+  RepoRefSchema,
+  isRefName,
+  isSuiteError,
+  suiteError,
+  type BoundedList,
+  type RepoRef,
+} from '@suite/contracts';
+
+import type { AccountRequest, AccountsApi } from '#core/accounts/api';
+import type { GitHubApi, PostedItem, RawPullDetail } from './api';
+import { idOf, int, list, malformed, obj, posted, rawPull, str, type Json } from './json';
+
+// Review design §3.2 and §3.7: GitHub's REST API, typed, over the accounts service (which signs, refreshes and maps
+// errors). Lists are cached per account and request with their ETags, so a refresh that finds nothing new costs no
+// rate limit. What GitHub sends is read in json.ts.
+
+/** The project file is read through the contents API; a larger one is refused. */
+const FILE_MAX_BYTES = 1024 * 1024;
+/** Pages read at most when a list is paged (100 items each). */
+const MAX_PAGES = 10;
+
+const enc = encodeURIComponent;
+const repoPath = (repo: RepoRef): string => `/repos/${enc(repo.owner)}/${enc(repo.name)}`;
+
+export function createGitHubApi(accounts: AccountsApi): GitHubApi {
+  const cache = new Map<string, { etag: string; body: unknown }>();
+
+  /** The account must sign in to the repository's host: a token never goes to another host. */
+  function check(accountId: string, host: string) {
+    const account = accounts.forHost('github', host);
+    if (account?.id !== accountId)
+      throw suiteError('INVALID_INPUT', `This account doesn't sign in to ${host}`, {
+        data: { reason: 'otherHost' },
+      });
+    return account;
+  }
+
+  async function call(
+    accountId: string,
+    req: Omit<AccountRequest, 'reason'>,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const response = await accounts.request(accountId, { ...req, reason: 'api' }, signal);
+    return response.body;
+  }
+
+  /** A GET answered from the cache when GitHub says nothing changed (304). */
+  async function cachedGet(
+    accountId: string,
+    path: string,
+    query: Record<string, string> | undefined,
+    signal: AbortSignal,
+  ): Promise<unknown> {
+    const key = `${accountId} ${path}?${new URLSearchParams(query).toString()}`;
+    const cached = cache.get(key);
+    const response = await accounts.request(
+      accountId,
+      { method: 'GET', path, ...(query ? { query } : {}), etag: cached?.etag ?? null, reason: 'api' },
+      signal,
+    );
+    if (response.status === 304 && cached) return cached.body;
+    if (response.etag !== null) cache.set(key, { etag: response.etag, body: response.body });
+    return response.body;
+  }
+
+  async function installedRepositories(
+    accountId: string,
+    host: string,
+    signal: AbortSignal,
+  ): Promise<BoundedList<RepoRef>> {
+    const account = check(accountId, host);
+    if (account.auth !== 'app') return { items: [], truncated: false };
+    const installations = list(
+      obj(await cachedGet(accountId, '/user/installations', { per_page: '100' }, signal))?.['installations'],
+    );
+    const items: RepoRef[] = [];
+    let truncated = false;
+    for (const installation of installations) {
+      const id = idOf(installation);
+      if (id === null) continue;
+      let seen = 0;
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const answer = obj(
+          await cachedGet(
+            accountId,
+            `/user/installations/${enc(id)}/repositories`,
+            { per_page: '100', page: String(page) },
+            signal,
+          ),
+        );
+        const repositories = list(answer?.['repositories']);
+        for (const repository of repositories) {
+          const ref = {
+            host,
+            owner: str(obj(obj(repository)?.['owner'])?.['login']),
+            name: str(obj(repository)?.['name']),
+          };
+          const parsed = RepoRefSchema.safeParse(ref);
+          if (!parsed.success) continue;
+          if (items.length === REPOSITORIES_LIST_MAX) truncated = true;
+          else items.push(parsed.data);
+        }
+        seen += repositories.length;
+        // GitHub may send fewer than asked per page: the total says when the list is done.
+        if (repositories.length === 0 || seen >= (int(answer?.['total_count']) ?? 0)) break;
+        if (page === MAX_PAGES) truncated = true;
+      }
+    }
+    return { items, truncated };
+  }
+
+  /**
+   * GitHub answers 404 (or 403) for a repository its App isn't installed on: say so, so the UI offers the install
+   * page, when the installations don't reach the repository (§4.2).
+   */
+  async function orNotInstalled<T>(
+    accountId: string,
+    repo: RepoRef,
+    signal: AbortSignal,
+    run: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await run();
+    } catch (error) {
+      const refused =
+        isSuiteError(error) && (error.code === 'NOT_FOUND' || error.code === 'REMOTE_FORBIDDEN');
+      if (!refused || check(accountId, repo.host).auth !== 'app') throw error;
+      const { items, truncated } = await installedRepositories(accountId, repo.host, signal);
+      const reached = items.some(
+        (r) =>
+          r.owner.toLowerCase() === repo.owner.toLowerCase() &&
+          r.name.toLowerCase() === repo.name.toLowerCase(),
+      );
+      if (reached || truncated) throw error;
+      throw suiteError('REMOTE_FORBIDDEN', `The GitHub App isn't installed on ${repo.owner}/${repo.name}`, {
+        data: { reason: 'appNotInstalled' },
+      });
+    }
+  }
+
+  return {
+    async repository(accountId, repo, signal) {
+      check(accountId, repo.host);
+      const answer = obj(
+        await orNotInstalled(accountId, repo, signal, () =>
+          cachedGet(accountId, repoPath(repo), undefined, signal),
+        ),
+      );
+      const defaultBranch = str(answer?.['default_branch']);
+      if (defaultBranch === null || !isRefName(defaultBranch)) malformed('the repository');
+      const push = obj(answer?.['permissions'])?.['push'];
+      return { defaultBranch, canPush: typeof push === 'boolean' ? push : null };
+    },
+
+    installedRepositories,
+
+    async pulls(accountId, repo, signal) {
+      check(accountId, repo.host);
+      const query = { state: 'open', sort: 'updated', direction: 'desc', per_page: '100' };
+      const answer = await orNotInstalled(accountId, repo, signal, () =>
+        cachedGet(accountId, `${repoPath(repo)}/pulls`, query, signal),
+      );
+      return list(answer).flatMap((item) => rawPull(item) ?? []);
+    },
+
+    async reviewRequested(accountId, repo, signal) {
+      check(accountId, repo.host);
+      const q = `repo:${repo.owner}/${repo.name} is:pr is:open review-requested:@me`;
+      const answer = obj(await cachedGet(accountId, '/search/issues', { q, per_page: '100' }, signal));
+      return list(answer?.['items']).flatMap((item) => int(obj(item)?.['number']) ?? []);
+    },
+
+    async pull(accountId, repo, number, signal): Promise<RawPullDetail> {
+      check(accountId, repo.host);
+      const answer = await orNotInstalled(accountId, repo, signal, () =>
+        cachedGet(accountId, `${repoPath(repo)}/pulls/${number}`, undefined, signal),
+      );
+      const pull = rawPull(answer);
+      if (pull === null) malformed(`pull request #${number}`);
+      const detail = obj(answer)!;
+      return {
+        ...pull,
+        body: (str(detail['body']) ?? '').slice(0, PULL_BODY_MAX),
+        commits: int(detail['commits']) ?? 0,
+        changedFiles: int(detail['changed_files']) ?? 0,
+      };
+    },
+
+    async file(accountId, repo, path, ref, signal) {
+      check(accountId, repo.host);
+      if (!isRefName(ref)) throw suiteError('INVALID_INPUT', 'Not a branch name');
+      const segments = path.split('/');
+      if (segments.some((segment) => segment === '' || segment === '.' || segment === '..'))
+        throw suiteError('INVALID_INPUT', 'Not a path in the repository');
+      let answer: Json | null;
+      try {
+        answer = obj(
+          await call(
+            accountId,
+            {
+              method: 'GET',
+              path: `${repoPath(repo)}/contents/${segments.map(enc).join('/')}`,
+              query: { ref },
+            },
+            signal,
+          ),
+        );
+      } catch (error) {
+        if (isSuiteError(error) && error.code === 'NOT_FOUND') return null;
+        throw error;
+      }
+      const content = str(answer?.['content']);
+      const sha = str(answer?.['sha']);
+      if (answer?.['type'] !== 'file' || answer['encoding'] !== 'base64' || content === null || sha === null)
+        malformed('the project file');
+      const bytes = Buffer.from(content, 'base64');
+      if (bytes.length > FILE_MAX_BYTES)
+        throw suiteError('INVALID_INPUT', 'The project file is larger than 1 MB', {
+          data: { reason: 'tooLarge' },
+        });
+      return { text: bytes.toString('utf8'), sha };
+    },
+
+    async createReview(accountId, repo, number, review, signal) {
+      check(accountId, repo.host);
+      const answer = await call(
+        accountId,
+        {
+          method: 'POST',
+          path: `${repoPath(repo)}/pulls/${number}/reviews`,
+          body: { commit_id: review.commitId, event: review.event, body: review.body },
+        },
+        signal,
+      );
+      return posted(answer, 'the review');
+    },
+
+    async createCheckRun(accountId, repo, run, signal) {
+      check(accountId, repo.host);
+      const answer = await call(
+        accountId,
+        {
+          method: 'POST',
+          path: `${repoPath(repo)}/check-runs`,
+          body: {
+            name: run.name,
+            head_sha: run.headSha,
+            status: 'completed',
+            conclusion: run.conclusion,
+            ...(run.detailsUrl === null ? {} : { details_url: run.detailsUrl }),
+            output: { title: run.title, summary: run.summary },
+          },
+        },
+        signal,
+      );
+      return posted(answer, 'the check run');
+    },
+
+    async createStatus(accountId, repo, sha, status, signal): Promise<PostedItem> {
+      check(accountId, repo.host);
+      if (!GitShaSchema.safeParse(sha).success) throw suiteError('INVALID_INPUT', 'Not a commit id');
+      const answer = await call(
+        accountId,
+        {
+          method: 'POST',
+          path: `${repoPath(repo)}/statuses/${sha}`,
+          body: {
+            state: status.state,
+            context: status.context,
+            description: status.description,
+            ...(status.targetUrl === null ? {} : { target_url: status.targetUrl }),
+          },
+        },
+        signal,
+      );
+      const id = idOf(answer);
+      if (id === null) malformed('the commit status');
+      return { id, url: null };
+    },
+
+    async findMarkedComment(accountId, repo, number, marker, login, signal) {
+      check(accountId, repo.host);
+      for (let page = 1; page <= MAX_PAGES; page++) {
+        const comments = list(
+          await call(
+            accountId,
+            {
+              method: 'GET',
+              path: `${repoPath(repo)}/issues/${number}/comments`,
+              query: { per_page: '100', page: String(page) },
+            },
+            signal,
+          ),
+        );
+        for (const item of comments) {
+          const comment = obj(item);
+          const body = str(comment?.['body']);
+          const url = str(comment?.['html_url']);
+          const id = idOf(comment);
+          // Another tester's summary has the same marker; only the signed-in user's own one is updated (§3.5).
+          if (
+            body?.includes(marker) &&
+            str(obj(comment?.['user'])?.['login']) === login &&
+            url !== null &&
+            id !== null
+          )
+            return { id, url, body };
+        }
+        if (comments.length < 100) break;
+      }
+      return null;
+    },
+
+    async upsertComment(accountId, repo, number, comment, signal) {
+      check(accountId, repo.host);
+      const answer =
+        comment.id === null
+          ? await call(
+              accountId,
+              {
+                method: 'POST',
+                path: `${repoPath(repo)}/issues/${number}/comments`,
+                body: { body: comment.body },
+              },
+              signal,
+            )
+          : await call(
+              accountId,
+              {
+                method: 'PATCH',
+                path: `${repoPath(repo)}/issues/comments/${enc(comment.id)}`,
+                body: { body: comment.body },
+              },
+              signal,
+            );
+      const item = posted(answer, 'the comment');
+      return { id: item.id, url: item.url ?? malformed('the comment') };
+    },
+  };
+}
