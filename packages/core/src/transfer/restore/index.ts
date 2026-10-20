@@ -61,7 +61,8 @@ export async function startRestore(
 ): Promise<{ jobId: string } | ConfirmationRequired> {
   const { connectionId, filePath, options } = params;
   const config = configOf(services, connectionId);
-  // ROB-121: SQLite's own file, the one the user chose as its database (by its real path), before anything is touched.
+  // ROB-121: the database file of an engine that opens one, the one the user chose (by its real path), before anything
+  // is touched. Only SQLite's file goes to SQLite's restore (ROB-138): another such engine has no restore yet.
   const target = engineUsesFile(services.drivers, config.engine)
     ? await requireDatabaseFile(config, savedGrantsOf(services))
     : null;
@@ -85,7 +86,7 @@ export async function startRestore(
       ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
     });
 
-  if (target !== null) {
+  if (config.engine === 'sqlite' && target !== null) {
     if (services.connections.info(connectionId))
       throw suiteError('INVALID_INPUT', `${config.name} is open`, {
         hint: 'Close the connection to replace its file, or open the backup as a new connection.',
