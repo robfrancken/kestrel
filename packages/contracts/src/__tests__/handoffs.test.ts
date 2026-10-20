@@ -69,6 +69,7 @@ describe('the hand-off catalogue (§5.3)', () => {
       'code.newScratchpad',
       'database.openConnection',
       'shell.openTimeline',
+      'review.testPullRequest',
       'deploy.deploy',
       'deploy.openDeploy',
       'deploy.previewMigrations',

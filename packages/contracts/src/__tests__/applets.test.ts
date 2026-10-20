@@ -14,8 +14,8 @@ import {
 } from '../index';
 
 describe('applet ids', () => {
-  it('lists the database, code, sites and deploy applets in rail order, with unique, well-formed ids', () => {
-    expect(APPLET_IDS).toEqual(['database', 'code', 'sites', 'deploy']);
+  it('lists the database, code, sites, review and deploy applets in rail order, with unique, well-formed ids', () => {
+    expect(APPLET_IDS).toEqual(['database', 'code', 'sites', 'review', 'deploy']);
     expect(new Set(APPLET_IDS).size).toBe(APPLET_IDS.length);
     for (const id of APPLET_IDS) expect(isAppletId(id)).toBe(true);
   });
@@ -45,6 +45,10 @@ describe('catalog names (suite foundation design §5.2)', () => {
   it('owns projects and servers as shared namespaces (suite integration design §4)', () => {
     expect(NAMESPACE_OWNERS.projects).toBe('shared');
     expect(NAMESPACE_OWNERS.servers).toBe('shared');
+  });
+
+  it('owns accounts as a shared namespace (review design §3.6, RV2)', () => {
+    expect(NAMESPACE_OWNERS.accounts).toBe('shared');
   });
 
   it('owns themes as a shared namespace (theming design §5)', () => {

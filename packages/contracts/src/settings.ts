@@ -107,6 +107,8 @@ export const SettingsSchema = z.object({
     .max(35)
     .regex(/^(?:system|[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*)$/)
     .default('system'),
+  // Review design §3.1: how often the review applet refreshes its pull requests while it is on screen; 0 = manual.
+  'review.refreshMinutes': int(0, 60).default(5),
   // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
   'deploy.historyLimit': int(10, 10_000).default(200),
 });

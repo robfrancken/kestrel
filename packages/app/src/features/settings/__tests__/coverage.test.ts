@@ -22,6 +22,7 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'query.parameterStyles': 'UI arrives with WP 5.13 (frozen by WP 4.1)',
   'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
   'general.language': 'UI arrives with WP 5.22 (frozen by WP 4.1)',
+  'review.refreshMinutes': 'UI arrives with WP 14.6 (frozen by WP 14.1)',
   'deploy.historyLimit': 'UI arrives with WP 15.5 (frozen by WP 15.1)',
 };
 

@@ -1,0 +1,279 @@
+import { z } from 'zod';
+
+import { LOGIN_MAX } from '#contracts/accounts';
+import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
+import { EnvironmentKeySchema } from '#contracts/projects';
+import {
+  CheckNameSchema,
+  REVIEW_LIMITS,
+  ReviewChecklistStepSchema,
+  ReviewIdSchema,
+  StepTitleSchema,
+  type ReviewChecklistStep,
+} from './checklists';
+import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
+
+// Review design §3.3 and §3.5: a test session pins the pull request's head as the tested commit, snapshots its
+// checklist, and records a result and a note per step. Sessions are the tester's working copy; once posted, GitHub is
+// authoritative.
+
+export const STEP_RESULTS = ['pass', 'fail', 'blocked', 'na'] as const;
+export type StepResult = (typeof STEP_RESULTS)[number];
+
+export const VERDICTS = ['approve', 'requestChanges', 'comment'] as const;
+export type Verdict = (typeof VERDICTS)[number];
+
+export const REVIEW_SESSION_STATES = ['open', 'submitted', 'superseded'] as const;
+export type ReviewSessionState = (typeof REVIEW_SESSION_STATES)[number];
+
+export const NOTE_MAX = 4_000;
+export const SUMMARY_MAX = 4_000;
+/** The most sign-offs a session keeps, and the most sessions review.sessions.list returns (newest first). */
+export const SUBMISSIONS_MAX = 100;
+export const SESSIONS_LIST_MAX = 500;
+/** A pull request's title and a URL as a code host reports them. */
+export const PULL_TITLE_MAX = 1_024;
+export const URL_MAX = 2_048;
+
+/**
+ * Where the tester tests. beyond spec §3.6: a branch site is found by its branch (`pr-<n>`) through
+ * sites.branches.get, because the run is applied in sites' own dialog and review never holds its run id; `siteId` is
+ * null until the run has made the site.
+ */
+export type ReviewTarget =
+  { kind: 'none' } | { kind: 'url'; url: string } | { kind: 'site'; branch: string; siteId: string | null };
+
+/** Which checklist a session starts with: one from the base branch's file, the built-in one, or typed-in steps. */
+export type ChecklistChoice =
+  { kind: 'file'; id: string } | { kind: 'builtIn' } | { kind: 'adhoc'; name: string; steps: string[] };
+
+/** The OS (filled in by the core) and the browser (chosen by the tester, remembered by the UI). */
+export interface ReviewEnvironment {
+  os: string;
+  browser: string | null;
+}
+
+/** The checklist a session snapshotted when it started; later edits to the file don't change it. */
+export interface SessionChecklist {
+  kind: ChecklistChoice['kind'];
+  id: string | null; // the file checklist's id; null for built-in and ad-hoc ones
+  name: string;
+  check: string; // the check run's (or status's) name
+  source: { ref: string; sha: string } | null; // the base ref and blob the file was read at
+}
+
+/**
+ * A step with its result. `addedByTester` marks the steps the tester typed (an ad-hoc checklist's and the extra
+ * ones): everything posted labels them *Added by the tester*, and names the checklist's source: the team's file at
+ * its base ref, the built-in checklist, or the tester's own (§3.3).
+ */
+export interface ReviewStep extends ReviewChecklistStep {
+  addedByTester: boolean;
+  result: StepResult | null;
+  note: string;
+}
+
+export interface StepCounts {
+  total: number;
+  pass: number;
+  fail: number;
+  blocked: number;
+  na: number;
+}
+
+/** What was posted for one sign-off. Each part is null until it is posted. */
+export interface ReviewSubmission {
+  id: string;
+  sessionId: string;
+  verdict: Verdict;
+  sha: string; // the tested commit it was posted on
+  state: 'posted' | 'partial';
+  review: { id: string; url: string } | null;
+  record: { kind: 'checkRun' | 'status'; id: string; url: string | null } | null; // null for Comment only
+  comment: { id: string; url: string } | null;
+  error: SuiteError | null; // why a partial submission stopped; Retry the rest posts the missing parts
+  at: string;
+}
+
+export interface ReviewSession {
+  id: string;
+  repository: RepoRef;
+  number: number;
+  title: string;
+  author: string; // the pull request's author's login
+  mine: boolean; // the signed-in account opened the pull request: GitHub refuses its approval
+  baseRef: string;
+  testedSha: string; // the head when the session started: every result is about this commit
+  headSha: string; // the head as last seen; differs from testedSha when someone pushed since
+  checklist: SessionChecklist;
+  steps: ReviewStep[];
+  target: ReviewTarget;
+  environment: ReviewEnvironment;
+  projectId: string | null;
+  environmentKey: string | null;
+  state: ReviewSessionState;
+  submissions: ReviewSubmission[]; // oldest first
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ReviewSessionSummary {
+  id: string;
+  repository: RepoRef;
+  number: number;
+  title: string;
+  testedSha: string;
+  headSha: string;
+  state: ReviewSessionState;
+  verdict: Verdict | null; // the latest submission's
+  counts: StepCounts;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Why a verdict can't be chosen (§3.5): the finish dialog explains each. */
+export type VerdictBlock = 'ownPullRequest' | 'stepsUnanswered' | 'stepsFailed';
+
+/**
+ * §3.5: Approve needs every step answered, none failed, and someone else's pull request; Request changes needs
+ * someone else's pull request; Comment only is always offered. Null when the verdict can be chosen.
+ */
+export function verdictBlocks(
+  session: Pick<ReviewSession, 'mine' | 'steps'>,
+): Record<Verdict, VerdictBlock | null> {
+  const own = session.mine ? 'ownPullRequest' : null;
+  const approve =
+    own ??
+    (session.steps.some((step) => step.result === 'fail')
+      ? 'stepsFailed'
+      : session.steps.some((step) => step.result === null)
+        ? 'stepsUnanswered'
+        : null);
+  return { approve, requestChanges: own, comment: null };
+}
+
+export function stepCounts(steps: readonly Pick<ReviewStep, 'result'>[]): StepCounts {
+  const count = (result: StepResult) => steps.filter((step) => step.result === result).length;
+  return {
+    total: steps.length,
+    pass: count('pass'),
+    fail: count('fail'),
+    blocked: count('blocked'),
+    na: count('na'),
+  };
+}
+
+export const StepResultSchema = z.enum(STEP_RESULTS);
+export const VerdictSchema = z.enum(VERDICTS);
+export const ReviewSessionStateSchema = z.enum(REVIEW_SESSION_STATES);
+
+const label = z.string().trim().min(1).max(80);
+/**
+ * An http(s) URL, as the tester typed it. Never with a user name or password: the target is posted to the pull
+ * request (§3.5, §3.13). Opened by main only when it is https or loopback (§3.1).
+ */
+export const TargetUrlSchema = z
+  .string()
+  .trim()
+  .max(2048)
+  .regex(/^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/);
+
+export const ReviewTargetSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('none') }),
+  z.object({ kind: z.literal('url'), url: TargetUrlSchema }),
+  z.object({ kind: z.literal('site'), branch: GitRefNameSchema, siteId: z.string().nullable() }),
+]);
+
+export const ChecklistChoiceSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('file'), id: ReviewIdSchema }),
+  z.object({ kind: z.literal('builtIn') }),
+  z.object({
+    kind: z.literal('adhoc'),
+    name: label,
+    steps: z.array(StepTitleSchema).min(1).max(REVIEW_LIMITS.steps),
+  }),
+]);
+
+export const ReviewEnvironmentSchema = z.object({ os: label, browser: label.nullable() });
+
+export const SessionChecklistSchema = z.object({
+  kind: z.enum(['file', 'builtIn', 'adhoc']),
+  id: ReviewIdSchema.nullable(),
+  name: z.string().min(1).max(REVIEW_LIMITS.checklistName),
+  check: CheckNameSchema,
+  source: z.object({ ref: GitRefNameSchema, sha: z.string() }).nullable(),
+});
+
+export const ReviewStepSchema = z.object({
+  ...ReviewChecklistStepSchema.shape,
+  addedByTester: z.boolean(),
+  result: StepResultSchema.nullable(),
+  note: z.string().max(NOTE_MAX),
+});
+
+const count = z.number().int().nonnegative();
+export const StepCountsSchema = z.object({
+  total: count,
+  pass: count,
+  fail: count,
+  blocked: count,
+  na: count,
+});
+
+export const ReviewSubmissionSchema = z.object({
+  id: z.string(),
+  sessionId: z.string(),
+  verdict: VerdictSchema,
+  sha: GitShaSchema,
+  state: z.enum(['posted', 'partial']),
+  review: z.object({ id: z.string(), url: z.string().max(URL_MAX) }).nullable(),
+  record: z
+    .object({ kind: z.enum(['checkRun', 'status']), id: z.string(), url: z.string().max(URL_MAX).nullable() })
+    .nullable(),
+  comment: z.object({ id: z.string(), url: z.string().max(URL_MAX) }).nullable(),
+  error: SuiteErrorSchema.nullable(),
+  at: z.string(),
+});
+
+export const ReviewSessionSchema = z.object({
+  id: z.string(),
+  repository: RepoRefSchema,
+  number: PullNumberSchema,
+  title: z.string().max(PULL_TITLE_MAX),
+  author: z.string().max(LOGIN_MAX),
+  mine: z.boolean(),
+  baseRef: GitRefNameSchema,
+  testedSha: GitShaSchema,
+  headSha: GitShaSchema,
+  checklist: SessionChecklistSchema,
+  steps: z.array(ReviewStepSchema).max(2 * REVIEW_LIMITS.steps),
+  target: ReviewTargetSchema,
+  environment: ReviewEnvironmentSchema,
+  projectId: z.string().nullable(),
+  environmentKey: EnvironmentKeySchema.nullable(),
+  state: ReviewSessionStateSchema,
+  submissions: z.array(ReviewSubmissionSchema).max(SUBMISSIONS_MAX),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const ReviewSessionSummarySchema = z.object({
+  id: z.string(),
+  repository: RepoRefSchema,
+  number: PullNumberSchema,
+  title: z.string().max(PULL_TITLE_MAX),
+  testedSha: GitShaSchema,
+  headSha: GitShaSchema,
+  state: ReviewSessionStateSchema,
+  verdict: VerdictSchema.nullable(),
+  counts: StepCountsSchema,
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+/** review.sessions.update's patch. `extraSteps` replaces the tester's own steps (titles; ids from the titles). */
+export const SessionPatchSchema = z.strictObject({
+  target: ReviewTargetSchema.optional(),
+  environment: z.strictObject({ browser: label.nullable() }).optional(),
+  extraSteps: z.array(StepTitleSchema).max(REVIEW_LIMITS.steps).optional(),
+});

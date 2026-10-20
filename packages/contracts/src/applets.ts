@@ -9,10 +9,15 @@ export const APPLET_ID_PATTERN = /^[a-z][a-z0-9]*$/;
 export const AppletIdSchema = z.string().regex(APPLET_ID_PATTERN);
 
 /** Applets that exist in this version, in switcher order: database, code, sites, review, deploy (2026-10-20). */
-export const APPLET_IDS = ['database', 'code', 'sites', 'deploy'] as const;
+export const APPLET_IDS = ['database', 'code', 'sites', 'review', 'deploy'] as const;
 
 /** A later applet's RPC namespaces → its id (spec 02 §5): checked by catalogNameProblems. */
-export const APPLET_NAMESPACES = { code: 'code', sites: 'sites', deploy: 'deploy' } as const;
+export const APPLET_NAMESPACES = {
+  code: 'code',
+  sites: 'sites',
+  review: 'review',
+  deploy: 'deploy',
+} as const;
 
 export function isAppletId(value: string): boolean {
   return APPLET_ID_PATTERN.test(value);
@@ -43,6 +48,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   timeline: 'shared',
   notifications: 'shared',
   notification: 'shared',
+  accounts: 'shared', // review design §3.6 (RV2): sign-ins any applet may use
   drivers: 'database',
   connections: 'database',
   connection: 'database',

@@ -60,6 +60,8 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
         version: 1,
         name: 'shop',
         environments: SHOP_ENVIRONMENTS,
+        // Review design §3.3: names the repository the mock's GitHub serves, ahead of the git remote.
+        review: { repository: 'github.com/acme/shop' },
         code: {
           environments: {
             local: { target: 'docker', service: 'laravel.test', path: '/var/www/html' },
