@@ -252,9 +252,12 @@ describe('helpers', () => {
     expect(sha7(sha('3f2a1c0'))).toBe('3f2a1c0');
   });
 
-  it('opens https targets and offers Copy for the rest (main opens https only)', () => {
+  it('opens what main opens, https and a local site, and offers Copy for the rest', () => {
     expect(targetAction('https://staging.acme.com/')).toBe('open');
-    expect(targetAction('http://127.0.0.1:8000/')).toBe('copy');
+    expect(targetAction('http://127.0.0.1:8000/')).toBe('open');
+    expect(targetAction('http://pr-128.shop.localhost:8080/')).toBe('open');
+    expect(targetAction('http://localhost/')).toBe('copy');
+    expect(targetAction('http://staging.acme.com:8080/')).toBe('copy');
     expect(targetAction('not a url')).toBe('copy');
   });
 

@@ -113,7 +113,7 @@ test('opens a pull request from the keyboard and filters by typing', async ({ pa
   await expect(items(page)).toHaveCount(4);
 });
 
-test('tests at a URL: https opens, an http address is copied', async ({ page }) => {
+test('tests at a URL: https opens, a remote http address is copied', async ({ page }) => {
   await openReview(page);
   await startSession(page, 128);
   await page.getByTestId('review.target.url').click();
@@ -125,7 +125,7 @@ test('tests at a URL: https opens, an http address is copied', async ({ page }) 
   await expect(page.getByTestId('review.target.value')).toHaveText('https://staging.acme.com/');
   await expect(page.getByTestId('review.target.open')).toBeVisible();
   await page.getByTestId('review.target.change').click();
-  await page.getByTestId('review.target.urlInput').fill('http://127.0.0.1:8000/');
+  await page.getByTestId('review.target.urlInput').fill('http://staging.acme.com:8080/');
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('review.target.copy')).toBeVisible();
   await expect(page.getByTestId('review.target.open')).toHaveCount(0);

@@ -184,7 +184,7 @@ describe('a session', () => {
     expect(row.textContent).toContain('Added by the tester');
   });
 
-  it('tests at a URL: https opens, http copies', async () => {
+  it('tests at a URL: https opens, remote http copies', async () => {
     app = await mountReview();
     await startSession(128);
     await click('review.target.url');
@@ -203,7 +203,7 @@ describe('a session', () => {
 
     await click('review.target.change');
     const again = (await waitFor('review.target.urlInput')) as HTMLInputElement;
-    again.value = 'http://127.0.0.1:8000/';
+    again.value = 'http://staging.acme.com:8080/';
     again.dispatchEvent(new Event('input'));
     await settle();
     press(again, 'Enter');

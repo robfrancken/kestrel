@@ -124,20 +124,6 @@ describe('handler discovery', () => {
     }
   });
 
-  it('answers review.* UNSUPPORTED until WP 14.3 builds it: a v1 core fails closed', async () => {
-    for (const [method, { handler }] of handlers) {
-      const wp = method.startsWith('review.') ? '14.3' : null;
-      if (wp === null) continue;
-      await expect(
-        Promise.resolve().then(() => handler(undefined as never, {} as never)),
-        method,
-      ).rejects.toMatchObject({
-        code: 'UNSUPPORTED',
-        message: `${method} is not implemented yet (WP ${wp})`,
-      });
-    }
-  });
-
   it('answers deploy.* UNSUPPORTED until WP 15.3 builds them: a core without them fails closed', async () => {
     for (const [method, { handler }] of handlers) {
       if (!method.startsWith('deploy.')) continue;

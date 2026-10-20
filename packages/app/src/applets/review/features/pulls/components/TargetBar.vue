@@ -10,7 +10,8 @@ import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 
 // The target bar (review design §4.1): where the tester tests. Phase 1 without sites offers Test at a URL…, the
-// standalone path (§2.1): the URL, Open (main opens https only; Copy for http) and Change…. Run locally is WP 14.7's.
+// standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http; Copy for any other)
+// and Change…. Run locally is WP 14.7's.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const store = useReviewStore();

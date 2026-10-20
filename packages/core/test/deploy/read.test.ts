@@ -1,0 +1,107 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { deployMetaDir } from '#core/applets/deploy/runner/layout';
+import { newReadMarker, parseRead, readScript } from '#core/applets/deploy/runner/read';
+
+// Deploy applet design §3.3: the server's releases, lock and history, read by running the read script here with bash
+// over a layout written the way the stage library writes it.
+
+const root = mkdtempSync(join(tmpdir(), 'deploy-read-'));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+
+const sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
+const entry = (deployId: string, outcome: string) =>
+  JSON.stringify({
+    deployId,
+    kind: 'deploy',
+    branch: 'main',
+    by: 'Ada',
+    startedAt: '2026-10-20T10:00:00.000Z',
+    releaseId: '20261020-100000-a1b2c3d',
+    sha,
+    finishedAt: '2026-10-20T10:01:00.000Z',
+    outcome,
+  });
+
+function layout(path: string): void {
+  const meta = deployMetaDir(path);
+  for (const id of ['20261019-090000-9f8e7d6', '20261020-100000-a1b2c3d', 'not-a-release'])
+    mkdirSync(join(path, 'releases', id), { recursive: true });
+  mkdirSync(join(meta, 'releases'), { recursive: true });
+  writeFileSync(
+    join(meta, 'releases', '20261020-100000-a1b2c3d.json'),
+    `{"releaseId":"20261020-100000-a1b2c3d","sha":"${sha}","branch":"main","deployId":"d2","by":"Ada \\"A\\"","preparedAt":"2026-10-20T10:00:10.000Z","activatedAt":"2026-10-20T10:00:50.000Z","migrationsRan":2}\n`,
+  );
+  writeFileSync(join(meta, 'releases', '20261019-090000-9f8e7d6.json'), '{broken\n');
+  symlinkSync('releases/20261020-100000-a1b2c3d', join(path, 'current'));
+  mkdirSync(join(meta, 'lock'));
+  writeFileSync(
+    join(meta, 'lock', 'owner.json'),
+    `{"deployId":"d3","by":"Bo","state":"prepared","pid":${process.pid},"since":"2026-10-20T11:00:00.000Z","releaseId":null}\n`,
+  );
+  writeFileSync(
+    join(meta, 'history.jsonl'),
+    [entry('d1', 'failed'), 'not json', '{"deployId":"x"}', entry('d2', 'succeeded')].join('\n') + '\n',
+  );
+}
+
+describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => {
+  it('finds the live release, each release with its metadata, the lock and the history, newest first', () => {
+    const path = join(root, 'shop');
+    layout(path);
+    const marker = newReadMarker();
+    const output = execFileSync('bash', [], { input: readScript(path, marker), encoding: 'utf8' });
+    const state = parseRead(output, marker);
+    expect(state.current).toBe('20261020-100000-a1b2c3d');
+    expect(state.releases).toEqual([
+      {
+        releaseId: '20261020-100000-a1b2c3d',
+        sha,
+        branch: 'main',
+        deployId: 'd2',
+        by: 'Ada "A"',
+        preparedAt: '2026-10-20T10:00:10.000Z',
+        activatedAt: '2026-10-20T10:00:50.000Z',
+        migrationsRan: 2,
+      },
+      {
+        releaseId: '20261019-090000-9f8e7d6',
+        sha: null,
+        branch: null,
+        deployId: null,
+        by: null,
+        preparedAt: null,
+        activatedAt: null,
+        migrationsRan: 0,
+      },
+    ]);
+    expect(state.lock).toEqual({
+      deployId: 'd3',
+      by: 'Bo',
+      state: 'prepared',
+      since: '2026-10-20T11:00:00.000Z',
+      pid: process.pid,
+      alive: true,
+      releaseId: null,
+    });
+    expect(state.history.map((item) => item.deployId)).toEqual(['d2', 'd1']);
+  });
+
+  it('reads an empty or missing folder as nothing deployed', () => {
+    const path = join(root, 'empty');
+    const marker = newReadMarker();
+    const output = execFileSync('bash', [], { input: readScript(path, marker), encoding: 'utf8' });
+    expect(parseRead(output, marker)).toEqual({ current: null, releases: [], lock: null, history: [] });
+  });
+
+  it('ignores lines with another marker', () => {
+    const marker = newReadMarker();
+    const forged = `\u001e${newReadMarker()}\u001f{"type":"current","releaseId":"20261020-100000-a1b2c3d"}\n`;
+    expect(parseRead(forged, marker).current).toBeNull();
+  });
+});

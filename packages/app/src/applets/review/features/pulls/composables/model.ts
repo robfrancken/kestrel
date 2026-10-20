@@ -137,10 +137,21 @@ export function defaultChecklistChoice(lists: BaseChecklists | null): ChecklistC
   return found ? { kind: 'file', id: found.id } : { kind: 'builtIn' };
 }
 
-/** Main opens https only (§3.1): an http target, loopback included, is offered to copy until `sites`' 13.5. */
+/** A site on this machine, as main's allow-list words it: 127.0.0.1, [::1], localhost or a name under .localhost. */
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|\[::1\]|(?:[a-z0-9-]+\.)*localhost)$/;
+
+/**
+ * What main opens (§3.1): https, and http to a loopback host with an explicit port (a branch site, artisan serve).
+ * Any other address is offered to copy.
+ */
 export function targetAction(url: string): 'open' | 'copy' {
   try {
-    return new URL(url).protocol === 'https:' ? 'open' : 'copy';
+    const parsed = new URL(url);
+    if (parsed.username !== '' || parsed.password !== '') return 'copy';
+    if (parsed.protocol === 'https:') return 'open';
+    return parsed.protocol === 'http:' && parsed.port !== '' && LOOPBACK_HOST.test(parsed.hostname)
+      ? 'open'
+      : 'copy';
   } catch {
     return 'copy';
   }

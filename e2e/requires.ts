@@ -1,5 +1,7 @@
-import { existsSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { closeSync, existsSync, openSync, readSync } from 'node:fs';
 import { connect } from 'node:net';
+import path from 'node:path';
 
 import { bastionEndpoint, databaseEndpoint, sshKeyFile } from './seed/connections';
 import { testEnv } from './seed/test-env';
@@ -8,9 +10,19 @@ import { testEnv } from './seed/test-env';
 // and is skipped, with the reason, where that isn't available: Linux runs everything against the Docker
 // environment; macOS and Windows have SQLite plus natively installed Postgres and MySQL. `php-app` is the Docker
 // environment's PHP container (run-code design §7), which the code applet's runs reach over SSH: a local php may be a
-// containerised wrapper that can't run the runner's scripts, so the e2e never depends on one.
+// containerised wrapper that can't run the runner's scripts, so the e2e never depends on one. `php-local` is the
+// exception the sites applet needs (local sites design §12): a real PHP 8.1 or later on this machine that serves on
+// its loopback, not a script that runs PHP in a container (Lerd's, Sail's, docker or podman).
 
-export const REQUIREMENTS = ['sqlite', 'postgres', 'mysql', 'mariadb', 'ssh', 'php-app'] as const;
+export const REQUIREMENTS = [
+  'sqlite',
+  'postgres',
+  'mysql',
+  'mariadb',
+  'ssh',
+  'php-app',
+  'php-local',
+] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
 /** The reason to skip, or null when every requirement is available. */
@@ -70,20 +82,65 @@ export async function phpAppEndpoint(): Promise<{ host: string; port: number; ap
   return { host: PHP_APP.host, port: PHP_APP.port, appPath: PHP_APP.appPath };
 }
 
+/** A script that runs PHP somewhere else: its first 4 KB start with `#!` (or it is a .bat/.cmd) and name a container. */
+function isWrapper(binary: string): boolean {
+  let fd: number | null = null;
+  try {
+    fd = openSync(binary, 'r');
+    const head = Buffer.alloc(4096);
+    const text = head.subarray(0, readSync(fd, head, 0, head.length, 0)).toString('latin1');
+    const script = text.startsWith('#!') || /\.(bat|cmd)$/i.test(binary);
+    return script && /\b(lerd|sail|docker|podman)\b/.test(text);
+  } catch {
+    return true;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
+
+/** PHP_VERSION of a binary, or null when it doesn't run within 5 s. */
+function phpVersion(binary: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile(binary, ['-r', 'echo PHP_VERSION;'], { timeout: 5000 }, (error, stdout) =>
+      resolve(error ? null : stdout.trim()),
+    );
+  });
+}
+
+/** The first PHP 8.1 or later found on PATH or in the usual places that isn't a wrapper; null when there is none. */
+export async function localPhp(env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  const names = process.platform === 'win32' ? ['php.exe'] : ['php'];
+  const folders = [
+    ...(env['PATH'] ?? '').split(path.delimiter).filter(Boolean),
+    ...(process.platform === 'win32' ? [] : ['/opt/homebrew/bin', '/usr/local/bin', '/usr/bin']),
+  ];
+  const seen = new Set<string>();
+  for (const folder of folders)
+    for (const name of names) {
+      const binary = path.join(folder, name);
+      if (seen.has(binary) || !existsSync(binary) || isWrapper(binary)) continue;
+      seen.add(binary);
+      const [major = 0, minor = 0] = ((await phpVersion(binary)) ?? '').split('.').map(Number);
+      if (major > 8 || (major === 8 && minor >= 1)) return binary;
+    }
+  return null;
+}
+
 /**
  * Probes the machine once per worker: SQLite always, databases, the first bastion and the PHP container by a TCP
- * connect.
+ * connect, and a local PHP by running it.
  */
 export async function detectAvailable(): Promise<Requirement[]> {
   const bastion = await bastionEndpoint();
   const php = await phpAppEndpoint();
   const key = existsSync(await sshKeyFile());
-  const [postgres, mysql, mariadb, ssh, phpApp] = await Promise.all([
+  const [postgres, mysql, mariadb, ssh, phpApp, phpLocal] = await Promise.all([
     engineAvailable('postgres'),
     engineAvailable('mysql'),
     engineAvailable('mariadb'),
     key ? reachable(bastion.host, bastion.port) : Promise.resolve(false),
     key ? reachable(php.host, php.port) : Promise.resolve(false),
+    localPhp().then((binary) => binary !== null),
   ]);
   const flags: Record<Requirement, boolean> = {
     sqlite: true,
@@ -92,6 +149,7 @@ export async function detectAvailable(): Promise<Requirement[]> {
     mariadb,
     ssh,
     'php-app': phpApp,
+    'php-local': phpLocal,
   };
   return REQUIREMENTS.filter((requirement) => flags[requirement]);
 }

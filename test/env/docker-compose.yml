@@ -134,7 +134,7 @@ services:
     build:
       context: ../../packages/core/test/code/fixtures/laravel
       dockerfile: ../../../../../../test/env/php-app/Dockerfile
-    image: suite-test-php-app:2
+    image: suite-test-php-app:3
     hostname: php-app
     environment:
       SUITE_SSH_USER: ${SUITE_SSH_USER}

@@ -9,11 +9,11 @@ import { createShellI18n } from '#app/i18n';
 import { discoverFeatureLocales } from '#app/shell/registry';
 import appletCatalog from '#app/applets/review/locales/en.json';
 import featureCatalog from '../locales/en.json';
-import { byTestId, mountReview, waitFor, type TestApp } from './helpers';
+import { byTestId, mountReview, settle, waitFor, type TestApp } from './helpers';
 
-// Review design §4.1 (WP 14.6): the applet is on the rail after code (sites, order 3, joins between them), shows the
-// pulls feature as its view, titles itself from brand.json, and keeps all its text in its two catalogs, every key
-// used and no display name written.
+// Review design §4.1 (WP 14.6): the applet is on the rail after sites (order 4, ⌥⌘4), shows the pulls feature as its
+// view, titles itself from brand.json, and keeps all its text in its two catalogs, every key used and no display name
+// written.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -22,10 +22,24 @@ afterEach(() => {
 });
 
 describe('the review applet', () => {
-  it('shows on the rail after the code applet, and opens its view', async () => {
+  it('shows on the rail after the sites applet, and ⌥⌘4 switches to it', async () => {
     app = await mountReview();
-    const ids = app.shell.registry.applets.map((a) => a.id);
-    expect(ids.indexOf('review')).toBeGreaterThan(ids.indexOf('code'));
+    expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database', 'code', 'sites', 'review']);
+    await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
+    await settle();
+    // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
+    document.dispatchEvent(
+      new KeyboardEvent('keydown', {
+        key: '4',
+        code: 'Digit4',
+        ctrlKey: true,
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+    await settle();
+    expect(app.shell.workspace.activeApplet).toBe('review');
     expect(byTestId('shell.switcher.review')?.getAttribute('aria-current')).toBe('page');
     expect(await waitFor('review.view')).not.toBeNull();
     expect(document.querySelector('[data-testid="review.view"] h1')?.textContent).toBe(
