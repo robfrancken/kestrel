@@ -141,6 +141,37 @@ describe('egress.ledger', () => {
     });
   });
 
+  it('names a code-host sign-in and allows its hosts while it exists (review design §3.12)', async () => {
+    const { store, ctx } = setup();
+    store.accounts.put({
+      id: 'acct-1',
+      kind: 'github',
+      host: 'github.com',
+      login: 'ana',
+      name: null,
+      auth: 'app',
+      clientId: 'Iv1.x',
+      accessExpiresAt: null,
+      refreshExpiresAt: null,
+      state: 'ok',
+      createdAt: '2026-10-14T10:00:00.000Z',
+    });
+    const signIn = (host: string, id: string) =>
+      store.egressLedger.record({
+        host,
+        port: 443,
+        protocol: 'https',
+        purpose: { applet: 'core', reason: 'api', source: { kind: 'account', id } },
+        at: '2026-10-14T10:00:00.000Z',
+        outcome: 'connected',
+      });
+    signIn('api.github.com', 'acct-1');
+    signIn('github.example.org', 'acct-gone');
+    const rows = summary(await call<LedgerEntry[]>('egress.ledger', {}, ctx));
+    expect(rows).toContainEqual(['api.github.com', 'GitHub (ana)', true]);
+    expect(rows).toContainEqual(['github.example.org', null, false]);
+  });
+
   it('lists only the core’s rows when main has none to give', async () => {
     const { ctx } = setup('unsupported');
     expect((await call<LedgerEntry[]>('egress.ledger', {}, ctx)).map((row) => row.host)).toEqual([

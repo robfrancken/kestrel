@@ -37,6 +37,7 @@ import {
   type SavedPathGrant,
   type SavedPathKind,
   type SqlFileGrant,
+  type StoredAccount,
   type StoredSecret,
 } from './types';
 
@@ -87,6 +88,13 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let links: (ProjectLinkRef & { createdAt: string })[] = [];
   const servers = new Map<string, Server>();
   const serverSecrets = new Map<string, StoredSecret>();
+  const accounts = new Map<string, StoredAccount>();
+  const accountSecrets = new Map<string, StoredSecret>();
+  const dropAccount = (id: string) => {
+    accounts.delete(id);
+    for (const key of [...accountSecrets.keys()])
+      if (key.startsWith(`${id}\u0000`)) accountSecrets.delete(key);
+  };
   const scratchpads = new Map<string, CodeScratchpad>();
   // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
   let timeline: { seq: number; event: TimelineEvent }[] = [];
@@ -529,6 +537,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         servers.delete(id);
         dropServerSecrets(id);
+      },
+    },
+    accounts: {
+      list() {
+        open();
+        return [...accounts.values()].map(copy);
+      },
+      get(id) {
+        open();
+        const account = accounts.get(id);
+        return account ? copy(account) : null;
+      },
+      put(account) {
+        open();
+        for (const other of [...accounts.values()])
+          if (other.id !== account.id && other.kind === account.kind && other.host === account.host)
+            dropAccount(other.id);
+        accounts.set(account.id, copy(account));
+      },
+      update(id, patch) {
+        open();
+        const account = accounts.get(id);
+        if (!account) throw suiteError('NOT_FOUND', `Account ${id} not found`);
+        const next = { ...account, ...definedOnly(patch) };
+        accounts.set(id, next);
+        return copy(next);
+      },
+      remove(id) {
+        open();
+        dropAccount(id);
+      },
+    },
+    accountSecrets: {
+      get(accountId, key) {
+        open();
+        const value = accountSecrets.get(`${accountId}\u0000${key}`);
+        return value ? copy(value) : null;
+      },
+      set(accountId, key, value) {
+        open();
+        // A secret needs its account, as the SQLite store's foreign key does.
+        if (value !== null && !accounts.has(accountId))
+          throw suiteError('INTERNAL', `No account with id ${accountId}`);
+        if (value === null) accountSecrets.delete(`${accountId}\u0000${key}`);
+        else accountSecrets.set(`${accountId}\u0000${key}`, copy(value));
       },
     },
     serverSecrets: {

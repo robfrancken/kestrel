@@ -1,6 +1,7 @@
 import type { EgressSource, LedgerEntry } from '@suite/contracts';
 import { ruleCovers, sourceKey } from '@suite/egress';
 
+import { hostEndpoints } from '../accounts/hosts';
 import { egressOf, runtimeInternals } from '../runtime/internals';
 import { hopsOf } from '../servers/service';
 import type { CoreServices } from '../services';
@@ -50,6 +51,13 @@ async function ownerOf(
       const server = store.servers.get(source.id);
       if (!server) return { name: null, needs: [] };
       return { name: server.name, needs: await firstHopRule(hopsOf(server), resolveHops) };
+    }
+    case 'account': {
+      // Review design §3.12: a saved sign-in keeps its host's rules; one in progress (a flow id) has no record.
+      const account = store.accounts.get(source.id);
+      if (!account) return { name: null, needs: [] };
+      const where = account.host === 'github.com' ? '' : ` ${account.host}`;
+      return { name: `GitHub${where} (${account.login})`, needs: hostEndpoints(account.host).rules };
     }
     default:
       return { name: null, needs: [] };
