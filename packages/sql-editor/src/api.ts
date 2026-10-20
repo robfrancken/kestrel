@@ -56,6 +56,22 @@ export interface SqlEditorProps {
   reservedKeys?: string[];
 }
 
+/** <SqlDiffView>'s props (WP 5.12): two read-only texts side by side, their differences marked. */
+export interface SqlDiffViewProps {
+  /** The left text (in a schema diff, the source's DDL). */
+  left: string;
+  /** The right text (in a schema diff, the target's DDL). */
+  right: string;
+  dialect: SqlDialect;
+  /** The editor settings; autocomplete is always off. */
+  settings: EditorSettings;
+  /** Each side's accessible name; the host passes them localized. */
+  leftLabel: string;
+  rightLabel: string;
+  /** CodeMirror phrases ('$ unchanged lines' on a collapsed run), for localization. */
+  phrases?: Record<string, string>;
+}
+
 /** What a template ref to <SqlEditor> exposes. */
 export interface SqlEditorApi {
   focus(): void;
