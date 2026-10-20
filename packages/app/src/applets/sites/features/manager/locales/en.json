@@ -1,0 +1,251 @@
+{
+  "sites": {
+    "category": "{applet.sites}",
+    "command": {
+      "add": "Add site…",
+      "toggle": "Start or stop site",
+      "restart": "Restart site",
+      "openInBrowser": "Open site in browser",
+      "showLogs": "Show site logs",
+      "openInEditor": "Open site folder in editor",
+      "openSite": "Open site",
+      "openProject": "Add a folder as a site"
+    },
+    "handoff": {
+      "openSite": "The site in {applet.sites}"
+    },
+    "settings": {
+      "title": "{applet.sites}"
+    },
+    "sidebar": {
+      "label": "Sites",
+      "project": "This project",
+      "other": "Other sites",
+      "projectEmpty": "No site yet",
+      "otherEmpty": "No other sites",
+      "start": "Start {name}",
+      "stop": "Stop {name}",
+      "branch": "Branch site of {name}"
+    },
+    "empty": {
+      "none": "Run a project’s site from {brand}.",
+      "project": "{name} has no site yet.",
+      "addProject": "Add {name} as a site",
+      "unknown": "{brand} can’t tell how to serve this folder yet.",
+      "logs": "No output yet. Start the site to see its logs."
+    },
+    "state": {
+      "stopped": "Stopped",
+      "starting": "Starting",
+      "running": "Running",
+      "stopping": "Stopping",
+      "restarting": "Restarting",
+      "crashed": "Crashed",
+      "partial": "Partly running"
+    },
+    "kind": {
+      "laravel": "Laravel",
+      "php": "PHP",
+      "node": "Node",
+      "unknown": "Unknown"
+    },
+    "source": {
+      "path": "PATH",
+      "herd": "Herd",
+      "homebrew": "Homebrew",
+      "macports": "MacPorts",
+      "scoop": "Scoop",
+      "laragon": "Laragon",
+      "xampp": "XAMPP",
+      "system": "System",
+      "picked": "Picked",
+      "managed": "{brand}"
+    },
+    "header": {
+      "open": "Open in browser",
+      "start": "Start site",
+      "stop": "Stop",
+      "restart": "Restart",
+      "copyUrl": "Copy {url}",
+      "urlCopied": "URL copied",
+      "php": "PHP {version} ({source})",
+      "noPhp": "No PHP",
+      "separator": "·",
+      "missing": "The site’s folder is gone: {path}"
+    },
+    "tabs": {
+      "overview": "Overview",
+      "logs": "Logs",
+      "settings": "Settings"
+    },
+    "overview": {
+      "processes": "Processes",
+      "checks": "Checks",
+      "off": "off",
+      "port": ":{port}",
+      "restarts": "Restarted once | Restarted {n} times",
+      "lastLines": "Last lines of {key}",
+      "start": "Start {key}",
+      "stop": "Stop {key}",
+      "restart": "Restart {key}"
+    },
+    "uptime": {
+      "seconds": "{n} s",
+      "minutes": "{n} m",
+      "hours": "{n} h",
+      "days": "{n} d"
+    },
+    "problem": {
+      "folderMissing": "The folder is gone.",
+      "phpNotFound": "No PHP that can serve this site was found. Install PHP, or choose a PHP binary in Settings.",
+      "phpMismatch": "No PHP found matches the site’s constraint.",
+      "phpWrapper": "The only PHP found runs in a container, which can’t serve here.",
+      "nodeNotFound": "No Node was found.",
+      "pmNotFound": "The package manager wasn’t found.",
+      "vendorMissing": "vendor/ is missing. Run composer install in the folder.",
+      "nodeModulesMissing": "node_modules/ is missing. Install the packages in the folder.",
+      "envMissing": ".env is missing. Copy .env.example to .env.",
+      "portInUse": "No free port was found from its preferred port up.",
+      "notReady": "Started, but nothing answers on its port yet.",
+      "crashLoop": "Keeps crashing: restarts stopped after 5 exits in 2 minutes.",
+      "unsafeArgument": "An argument can’t be passed safely on this system.",
+      "notLocalEnvironment": "A site can only belong to a local, development or testing environment."
+    },
+    "check": {
+      "folder": {
+        "ok": "Folder found",
+        "warning": "Folder: {path}",
+        "problem": "The folder is gone."
+      },
+      "php": {
+        "ok": "PHP {version} matches {constraint}",
+        "okPlain": "PHP {version}",
+        "warning": "PHP {version} doesn’t match {constraint}",
+        "warningPlain": "PHP {version}",
+        "problem": "No PHP that can serve this site"
+      },
+      "node": {
+        "ok": "Node {version} matches {constraint}",
+        "okPlain": "Node {version}",
+        "warning": "Node {version} doesn’t match {constraint}",
+        "warningPlain": "Node {version}",
+        "problem": "No Node was found."
+      },
+      "vendor": {
+        "ok": "vendor/ installed",
+        "warning": "vendor/ may be out of date",
+        "problem": "vendor/ is missing."
+      },
+      "nodeModules": {
+        "ok": "node_modules/ installed",
+        "warning": "node_modules/ may be out of date",
+        "problem": "node_modules/ is missing."
+      },
+      "env": {
+        "ok": ".env present",
+        "warning": ".env needs a look",
+        "problem": ".env is missing."
+      },
+      "appUrl": {
+        "ok": "APP_URL matches the site",
+        "warning": "Links the app builds from APP_URL point at {appUrl}",
+        "problem": "Links the app builds from APP_URL point at {appUrl}"
+      },
+      "database": {
+        "ok": "{driver} on {host}:{port}",
+        "warning": "{driver} on {host}:{port} needs a look",
+        "problem": "Nothing answers for {driver} on {host}:{port}"
+      },
+      "port": {
+        "ok": "Port {port} for {process}",
+        "warning": "Port {port} for {process} moved",
+        "problem": "Port {port} for {process} is in use"
+      },
+      "mark": {
+        "ok": "OK",
+        "warning": "Warning",
+        "problem": "Problem"
+      }
+    },
+    "logs": {
+      "process": "Process",
+      "view": "Log of {key}",
+      "follow": "Follow",
+      "copy": "Copy",
+      "clear": "Clear",
+      "reveal": "Reveal file",
+      "copied": "Copied {n} line | Copied {n} lines"
+    },
+    "siteSettings": {
+      "name": "Name",
+      "environment": "Environment",
+      "php": "PHP",
+      "automatic": "Automatic",
+      "automaticWith": "Automatic (PHP {version})",
+      "runtime": "PHP {version} · {source} · {binary}",
+      "wrapper": "{runtime} — runs PHP in a container; can’t serve here",
+      "choosePhp": "Choose a PHP binary…",
+      "choosePhpTitle": "Choose a PHP binary",
+      "phpPath": "Path to a PHP binary",
+      "processes": "Processes",
+      "enabled": "Start {key} with the site",
+      "port": "Preferred port of {key}",
+      "portInvalid": "A whole number from 1024 to 65,535",
+      "remove": "Remove site…",
+      "removeHint": "Removes the site from {brand}. Its folder and files stay as they are.",
+      "removeTitle": "Remove {name}?",
+      "removeMessage": "{brand} stops the site and forgets it. Its folder, its files and its database are left as they are.",
+      "removeConfirm": "Remove site"
+    },
+    "add": {
+      "title": "Add site",
+      "description": "{brand} runs the folder’s own development servers on this machine, on loopback ports.",
+      "folder": "Folder",
+      "chooseFolder": "Choose folder…",
+      "chooseFolderTitle": "Choose the site’s folder",
+      "folderPath": "Folder path",
+      "noFolder": "Choose the folder the site lives in.",
+      "detecting": "Looking at the folder…",
+      "found": "{brand} found: {what}",
+      "docroot": "serves {docroot}",
+      "constraint": "PHP {constraint}",
+      "name": "Name",
+      "php": "PHP",
+      "processes": "Processes",
+      "noProcesses": "{brand} can’t tell how to serve this folder yet.",
+      "cancel": "Cancel",
+      "submit": "Add site",
+      "submitAndStart": "Add and start"
+    },
+    "error": {
+      "load": "Sites couldn’t be loaded",
+      "start": "The site couldn’t start",
+      "restart": "The site couldn’t restart",
+      "stop": "The site couldn’t stop",
+      "create": "The site couldn’t be added",
+      "update": "The site couldn’t be changed",
+      "remove": "The site couldn’t be removed",
+      "runtimes": "PHP and Node couldn’t be listed",
+      "logs": "The log couldn’t be read",
+      "clear": "The log couldn’t be cleared"
+    }
+  },
+  "settings": {
+    "setting": {
+      "sites": {
+        "basePort": {
+          "label": "First preferred port",
+          "description": "Each site process that takes a port is given a preferred port from here up, once. A busy port moves to the next free one, up to 799 above this."
+        },
+        "stopOnQuit": {
+          "label": "Stop sites when {brand} quits",
+          "description": "Off, sites keep running after {brand} quits and are picked up again at the next launch."
+        },
+        "autoRestart": {
+          "label": "Restart a process that crashes",
+          "description": "Restarts after 1, 2, 4 … up to 30 seconds. Five crashes within 2 minutes stop the restarts."
+        }
+      }
+    }
+  }
+}

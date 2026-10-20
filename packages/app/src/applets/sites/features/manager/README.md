@@ -1,0 +1,61 @@
+# manager (the sites applet)
+
+Local sites design §11 (WP 13.5, Phase 1): the sites sidebar, the shown site's header, its Overview, Logs and Settings
+tabs, and Add site. It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
+
+## Where it shows
+
+The shell shows the database applet's workspace only for the database applet; a later applet gets its welcome view. So
+the manager's welcome view, `SitesManager.vue`, is the applet's whole view: the sites sidebar (sized and toggled with
+⌘B like the shell's, in the applet's saved layout), the shown site or an empty state, and the Add site dialog. The
+window's selected site, its tab and the process its Logs tab shows are kept in the window's `applets.sites.data`
+(`WorkspaceState`, spec 02 §2.10), which the shell persists.
+
+## Pieces
+
+- `stores/sites.ts`: the sites (`sites.list`, "This project" first for the window's Project), kept current by the
+  broadcast `sites.changed` and `sites.state`; a state change that moves a process re-reads the site, so its URL
+  follows the web process's port. Start, Restart and Stop answer once spawned: readiness and trouble arrive as
+  `sites.state`, never as a failed request. The detected PHP and Node runtimes (`sites.runtimes`), read once.
+- `stores/ui.ts`: the selected site (else the active Project's first, or its empty state), the tab, the Logs tab's
+  process, and the Add site dialog's folder. Another Project shows its own site first.
+- `stores/logs.ts`: the one process the Logs tab follows (`sites.logs.follow` while the tab shows it, `unfollow` when
+  it goes); the newest page, earlier pages as the user scrolls up, and `sites.log` lines appended past the end. Lines
+  that arrive while a page is read wait for it; a rotation or a clear (`reset`) reads the end again.
+- `composables/view.ts`: the rules as plain functions: the state pill's tone, the header's one primary action, a
+  process's actions, the sidebar's groups and default site, the argv as text, uptime, and name and port validation.
+- `composables/log-buffer.ts`: the Logs tab's lines as values (newest page, older pages, followed lines, a 20,000-line
+  cap that drops the oldest) and Follow's "at the end" test.
+- `composables/pick.ts`: the folder (granted for purpose `project`, ROB-121) and the PHP binary, from main's dialogs,
+  or typed in a browser.
+- `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `SiteOverview` with
+  `ProcessRow` and the checks, `SiteLogs` with its virtualised view, `SiteSettings`), `AddSiteDialog`, `PhpPicker`
+  (shared by Add site and Settings; a wrapper is listed but disabled), and `SitesEmpty`.
+
+## Commands
+
+| Command               | Keys | What it does                                                            |
+| --------------------- | ---- | ----------------------------------------------------------------------- |
+| `sites.add`           | ⌘N   | Add site; the active Project's folder when it has no site yet           |
+| `sites.toggle`        | ⌘↵   | Start the shown site, or stop it                                        |
+| `sites.restart`       | ⌘R   | Restart the shown site                                                  |
+| `sites.openInBrowser` | ⌘O   | Open the shown site's URL                                               |
+| `sites.showLogs`      | ⇧⌘L  | The Logs tab                                                            |
+| `sites.openInEditor`  | —    | `shell.openInEditor` on the site's folder                               |
+| `sites.openSite`      | —    | Hand-off for `sites/site` links (catalogue workflow 7): the site's view |
+| `sites.openProject`   | —    | Hand-off (workflow 5, never a link): Add site with `payload.rootPath`   |
+
+Every key is the applet's own (spec 03 §7.1): they don't clash with the database applet's ⌘N, ⌘R or ⇧⌘L.
+
+Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRestart`.
+
+## Uses
+
+- The core: `sites.list`, `get`, `detect`, `create`, `update`, `remove`, `start`, `restart`, `stop`, `logs.read`,
+  `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, and `projects.get`; the events `sites.changed`,
+  `sites.state`, `sites.log` and `projects.changed`.
+- The shell: commands, dialogs, toasts, platform (`openDirectory`, `openFile`, `openExternal`, `showItemInFolder`,
+  clipboard), the workspace store's `activeProject` and layout.
+- Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port
+  (`isAllowedExternalUrl`).
+- Other applets only through command ids: `shell.openInEditor`, guarded by `commandExists`.

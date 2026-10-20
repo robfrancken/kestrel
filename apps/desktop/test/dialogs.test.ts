@@ -32,6 +32,41 @@ describe('isAllowedExternalUrl', () => {
     ])
       expect(isAllowedExternalUrl(url)).toBe(false);
   });
+
+  // Local sites design §11.1 and its coordinator approval: a site's URL on loopback, with its port.
+  it('allows http: only on a loopback host with an explicit port', () => {
+    for (const url of [
+      'http://127.0.0.1:8201',
+      'http://127.0.0.1:8201/orders?page=2',
+      'http://[::1]:8201/',
+      'http://localhost:8201',
+      'http://LOCALHOST:8201',
+      'http://shop.localhost:8180/',
+      'http://feature-x.shop.localhost:8180/login',
+    ])
+      expect(isAllowedExternalUrl(url), url).toBe(true);
+    for (const url of [
+      'http://example.com',
+      'http://example.com:8201',
+      'http://127.0.0.1.evil.com:8201',
+      'http://localhost@evil.com',
+      'http://localhost:8201@evil.com',
+      'http://user:secret@127.0.0.1:8201',
+      'http://user@localhost:8201',
+      'http://192.168.1.10:8201',
+      'http://10.0.0.1:8201',
+      'http://127.0.0.2:8201',
+      'http://[::ffff:127.0.0.1]:8201',
+      'http://localhost.evil.com:8201',
+      'http://evillocalhost:8201',
+      'http://.localhost:8201',
+      'http://localhost.:8201',
+      'http://127.0.0.1',
+      'http://localhost/',
+      'http://shop.localhost',
+    ])
+      expect(isAllowedExternalUrl(url), url).toBe(false);
+  });
 });
 
 describe('dialog options and results', () => {
