@@ -20,8 +20,8 @@ import { programApprover, type ProgramContext } from '#core/programs/approve';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
+import { findPhp, phpVersionId, type PhpBinary } from '#core/runtimes';
 import type { CoreServices } from '#core/services';
-import { findPhp, phpVersionId, type PhpBinary } from './php';
 import { projectRecord } from './project';
 import type { ResolvedTarget } from './runners/types';
 

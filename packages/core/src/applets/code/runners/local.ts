@@ -1,17 +1,11 @@
 import type { ChildProcess } from 'node:child_process';
 
 import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
+import { childEnv } from '#core/runtimes';
 import { KILL_WAIT_MS, once, RunnerStartError, within, type Runner, type RunnerProcess } from './types';
 
 // The local target (run-code design §3.3): the interpreter as the leader of its own process group in the run's
 // folder, so cancel reaches anything the code started too.
-
-/** The core's environment without the app's own variables. */
-export function childEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(
-    Object.entries(env).filter(([key]) => !key.startsWith('ELECTRON_') && !key.startsWith('SUITE_')),
-  );
-}
 
 /** Resolves once the child is running; rejects with the spawn error (a missing binary, a missing folder). */
 export function spawned(child: ChildProcess): Promise<void> {

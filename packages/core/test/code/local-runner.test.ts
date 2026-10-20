@@ -5,7 +5,7 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { childEnv, localRunner } from '#core/applets/code/runners/local';
+import { localRunner } from '#core/applets/code/runners/local';
 import type { RunContext, RunnerProcess } from '#core/applets/code/runners/types';
 
 import { NO_PHP_NOTICE, usablePhp } from './php';
@@ -47,15 +47,6 @@ const start = (code: string, cwd = folder()): Promise<RunnerProcess> =>
     process.stdin.end(code);
     return process;
   });
-
-describe('childEnv', () => {
-  it("drops the app's own variables", () => {
-    expect(childEnv({ PATH: '/bin', ELECTRON_RUN_AS_NODE: '1', SUITE_DATA: 'x', HOME: '/h' })).toEqual({
-      PATH: '/bin',
-      HOME: '/h',
-    });
-  });
-});
 
 describe.skipIf(php === null)('local runner', () => {
   it('streams stdout and stderr and reports the exit code, in the given folder', async () => {
