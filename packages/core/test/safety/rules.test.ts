@@ -233,6 +233,25 @@ describe('decide for origin startup', () => {
   });
 });
 
+describe('admin under a team floor (WP 4.1)', () => {
+  it('is floored exactly as structure is, raising an allowed kill to a confirmation', () => {
+    const statements = summarize('SELECT pg_terminate_backend(4101)', 'postgres');
+    const team = { projectName: 'shop', environmentKey: 'production' };
+    for (const decision of ['allow', 'confirm'] as const)
+      for (const write of ['allow', 'confirm', 'typed', 'block'] as const) {
+        const input = { decision, statements, floor: { write, destructive: write }, team };
+        expect(applyFloor({ ...input, origin: 'admin' }), `${decision} ${write}`).toEqual(
+          applyFloor({ ...input, origin: 'structure' }),
+        );
+      }
+    const floor = { write: 'confirm', destructive: 'confirm' } as const;
+    expect(applyFloor({ decision: 'allow', origin: 'admin', statements, floor, team })).toMatchObject({
+      decision: 'confirm',
+      raised: true,
+    });
+  });
+});
+
 describe('requiresTypedName', () => {
   const destructive = [statement('ddl', ['drop'])];
   it('is true only for production, a destructive statement and the setting on', () => {

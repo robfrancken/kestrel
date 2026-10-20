@@ -63,4 +63,17 @@ contract('explain', ({ test }) => {
     },
     { mockOnly: '5.9' },
   );
+  test(
+    'refuses more than one statement',
+    async ({ core }) => {
+      const connectionId = await openFixture(core, 'prod-eu');
+      await expect(
+        core.explain.plan({ connectionId, sessionKey: 'tab:t1', sql: 'SELECT 1; DELETE FROM orders' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'oneStatement' } });
+      await expect(core.explain.running({ connectionId, processId: '4102' })).resolves.toMatchObject({
+        plan: { analyzed: false },
+      });
+    },
+    { mockOnly: '5.9' },
+  );
 });

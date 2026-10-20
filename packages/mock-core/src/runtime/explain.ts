@@ -41,6 +41,7 @@ function node(
     actualTimeMs: analyzed ? rows / 10 : null,
     buffers: analyzed ? { hit: rows, read: 3, written: 0 } : null,
     spilled: analyzed ? false : null,
+    fullScan: false,
     extra: {},
     children,
   };
@@ -56,7 +57,7 @@ export function mockPlan(engine: MockEngine, sql: string, analyzed: boolean): Ex
     name: tableOf(sql),
     kind: 'table',
   };
-  const scan = { ...node('n2', roots.scan, 25, analyzed), relation };
+  const scan = { ...node('n2', roots.scan, 25, analyzed), relation, fullScan: true };
   const root = node('n1', write ? roots.write : roots.read, 25, analyzed, [scan]);
   return {
     engine,

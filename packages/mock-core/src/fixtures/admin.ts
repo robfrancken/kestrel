@@ -16,7 +16,7 @@ export type ServerEngine = Exclude<MockEngine, 'sqlite'>;
 /** Other clients' sessions; startedSecondsAgo becomes the start times. */
 export const OTHER_PROCESSES: (Omit<
   ServerProcess,
-  'backendStartedAt' | 'queryStartedAt' | 'durationMs' | 'own'
+  'backendStartedAt' | 'queryStartedAt' | 'durationMs' | 'own' | 'queryTruncated'
 > & {
   startedSecondsAgo: number;
 })[] = [
@@ -207,8 +207,10 @@ export function fixtureGrants(engine: ServerEngine): PrivilegeGrant[] {
       kind: 'table' as const,
     },
   });
+  // MySQL accounts are user@host: the fixture's are all '%'.
+  const host = engine === 'postgres' ? {} : { host: '%' };
   const grant = (principal: string, privilege: string, object: PrivilegeGrant['object']): PrivilegeGrant => ({
-    principal,
+    principal: { name: principal, ...host },
     privilege,
     grantable: false,
     grantor: engine === 'postgres' ? 'postgres' : null,

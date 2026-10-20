@@ -1,4 +1,6 @@
 import {
+  DIFF_HELD_MAX,
+  DIFF_ITEMS_MAX,
   DIFF_TTL_MINUTES,
   suiteError,
   type DiffItem,
@@ -18,6 +20,8 @@ interface Change {
   /** The statements, by phase: 0 drops foreign keys, 1 drops tables and views, 2 creates and alters, 3 adds keys. */
   statements: [phase: number, sql: string][];
   warning?: string;
+  /** Its statements lose data (safety reason `dataLoss`). */
+  dataLoss?: boolean;
 }
 
 function changes(engine: MockEngine): Change[] {
@@ -154,6 +158,7 @@ function changes(engine: MockEngine): Change[] {
         [2, `DROP TYPE ${q('order_status_old')}`],
       ],
       warning: "Rows whose status is 'cancelled' make the column change fail.",
+      dataLoss: true,
     });
   return list;
 }
@@ -175,20 +180,33 @@ export function compare(
   options: DiffOptions,
 ): SchemaDiff {
   const [source, target] = engines;
-  if (source !== target)
+  // MySQL and MariaDB are one family: either compares with the other, and the diff takes the target's engine.
+  const family = (engine: MockEngine): MockEngine => (engine === 'mariadb' ? 'mysql' : engine);
+  if (family(source) !== family(target))
     throw suiteError('INVALID_INPUT', `A ${source} schema can't be compared with a ${target} one.`, {
       data: { reason: 'engineMismatch' },
     });
   const kinds = new Set(options.kinds);
   const list = changes(target).filter((change) => kinds.has(change.item.kind));
+  if (list.length > DIFF_ITEMS_MAX)
+    throw suiteError('INVALID_INPUT', 'These schemas differ in too many objects to compare at once.', {
+      hint: 'Compare fewer object kinds, or one schema at a time.',
+      data: { reason: 'diffTooLarge' },
+    });
   const diff: SchemaDiff = {
-    diffId: `diff_${mock.id()}`,
+    // Random, as the core's: a diff id can't be guessed from another.
+    diffId: crypto.randomUUID(),
     engine: target,
     items: list.map(({ item: { ddl, ...item } }) => ({ ...item, sourceDdl: ddl[0], targetDdl: ddl[1] })),
     comparedAt: mock.iso(),
+    ...(target === 'postgres' ? { warnings: ['Domains and composite types are not compared.'] } : {}),
   };
   let byId = held.get(mock);
   if (!byId) held.set(mock, (byId = new Map<string, Held>()));
+  // At most DIFF_HELD_MAX per target connection: the oldest goes (a Map keeps insertion order).
+  const forTarget = [...byId.values()].filter((h) => h.targetId === targetId);
+  for (const old of forTarget.slice(0, Math.max(0, forTarget.length - DIFF_HELD_MAX + 1)))
+    byId.delete(old.diff.diffId);
   byId.set(diff.diffId, {
     diff,
     engine: target,
@@ -199,11 +217,14 @@ export function compare(
   return diff;
 }
 
-/** A held diff; NOT_FOUND once it has expired. */
+/** A held diff; NOT_FOUND with reason diffExpired once it has expired or been dropped. */
 export function heldDiff(mock: MockState, diffId: string): Held {
   const found = held.get(mock)?.get(diffId);
   if (!found || found.expiresAt < mock.now().getTime())
-    throw suiteError('NOT_FOUND', 'This comparison has expired', { hint: 'Compare the schemas again.' });
+    throw suiteError('NOT_FOUND', 'This comparison has expired', {
+      hint: 'Compare the schemas again.',
+      data: { reason: 'diffExpired' },
+    });
   return found;
 }
 
@@ -211,10 +232,13 @@ export function heldDiff(mock: MockState, diffId: string): Held {
 export function script(
   found: Held,
   selection: string[],
-): { statements: string[]; warnings: string[]; destructiveItemIds: string[] } {
+): { statements: string[]; warnings: string[]; destructiveItemIds: string[]; transactional: boolean } {
   const chosen = found.changes.filter((change) => selection.includes(change.item.id));
   const unknown = selection.filter((id) => !found.changes.some((change) => change.item.id === id));
-  if (unknown.length > 0) throw suiteError('INVALID_INPUT', `No such diff item: ${unknown.join(', ')}`);
+  if (unknown.length > 0)
+    throw suiteError('INVALID_INPUT', `No such diff item: ${unknown.join(', ')}`, {
+      data: { reason: 'unknownDiffItem' },
+    });
   const statements = chosen
     .flatMap((change) => change.statements)
     .map((entry, order) => ({ entry, order }))
@@ -224,13 +248,24 @@ export function script(
     statements,
     warnings: chosen.flatMap((change) => (change.warning === undefined ? [] : [change.warning])),
     destructiveItemIds: chosen.filter((change) => change.item.destructive).map((change) => change.item.id),
+    // Postgres and SQLite run DDL in a transaction; MySQL and MariaDB commit each statement.
+    transactional: found.engine === 'postgres' || found.engine === 'sqlite',
   };
 }
 
-/** The statements as a Laravel migration. */
+/** The statements that lose data, of those a selection runs. */
+export function lossyStatements(found: Held, selection: string[]): Set<string> {
+  return new Set(
+    found.changes
+      .filter((change) => change.dataLoss === true && selection.includes(change.item.id))
+      .flatMap((change) => change.statements.map(([, sql]) => sql)),
+  );
+}
+
+/** The statements as an anonymous Laravel migration: `up()` runs each with DB::unprepared, `down()` is empty. */
 export function laravelMigration(statements: string[]): string {
   const lines = statements.map(
-    (sql) => `        DB::statement('${sql.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}');`,
+    (sql) => `        DB::unprepared('${sql.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}');`,
   );
   return [
     '<?php',
@@ -243,6 +278,11 @@ export function laravelMigration(statements: string[]): string {
     '    public function up(): void',
     '    {',
     ...lines,
+    '    }',
+    '',
+    '    public function down(): void',
+    '    {',
+    '        // A schema diff only goes forward.',
     '    }',
     '};',
     '',

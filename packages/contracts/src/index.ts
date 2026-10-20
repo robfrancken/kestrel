@@ -3,6 +3,7 @@
 export * from './activity';
 export * from './applets';
 export * from './applets/code';
+export * from './bounded';
 export * from './catalog';
 export * from './connections';
 export * from './console';

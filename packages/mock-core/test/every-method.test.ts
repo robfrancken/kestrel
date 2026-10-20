@@ -399,8 +399,10 @@ describe('every RPC method', () => {
     await call('activity.status', () => core.activity.status(admin));
     await call('activity.variables', () => core.activity.variables({ ...admin, kind: 'variables' }));
     await call('users.list', () => core.users.list(admin));
-    await call('users.privileges', () => core.users.privileges({ ...admin, principal: 'readers' }));
-    const grantRole = [{ kind: 'grantRole' as const, role: 'readers', member: 'shop_app' }];
+    await call('users.privileges', () => core.users.privileges({ ...admin, principal: { name: 'readers' } }));
+    const grantRole = [
+      { kind: 'grantRole' as const, role: { name: 'readers' }, member: { name: 'shop_app' } },
+    ];
     await call('users.preview', () => core.users.preview({ ...admin, operations: grantRole }));
     await call('users.apply', () => core.users.apply({ ...admin, operations: grantRole }));
     const scope = { ...admin, database: 'shop', schema: 'public' };

@@ -234,9 +234,6 @@ const TYPES: DataTypeSpec[] = [
   { name: 'bytea', category: 'binary', params: 'none' },
 ];
 
-/** Kinds `dropObject` writes; the fake has no other objects. */
-const DROPPABLE = new Set<ObjectKind>(['table', 'view', 'schema', 'database']);
-
 /** The FakeDriver's dialect. Deterministic: the same input gives byte-identical SQL. */
 export function createFakeDialect(engine = 'fake'): Dialect {
   const security = createFakeSecurity({
@@ -339,14 +336,8 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => structuredClone(TYPES),
     security,
-    dropObject(ref, kind) {
-      if (!DROPPABLE.has(kind)) throw suiteError('UNSUPPORTED', `FakeDriver has no ${kind} objects to drop`);
-      const [statement = ''] = structure({
-        kind: 'dropObject',
-        ref: { ...ref, kind },
-        cascade: false,
-      }).statements;
-      return statement;
-    },
+    // fake_cancel and fake_terminate take the backend id as a string literal.
+    kill: ({ processId, mode }) =>
+      `SELECT ${mode === 'query' ? 'fake_cancel' : 'fake_terminate'}(${literal(processId)})`,
   };
 }

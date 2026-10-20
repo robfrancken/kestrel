@@ -1,6 +1,10 @@
 import {
+  CONFIG_PARAMETER_PATTERN,
+  GRANT_OBJECT_PATTERN,
+  PRIVILEGE_PATTERN,
   suiteError,
   type PrincipalDraft,
+  type PrincipalRef,
   type PrivilegeGrant,
   type SecurityOperation,
 } from '@suite/contracts';
@@ -8,8 +12,10 @@ import {
 import type { Dialect } from '../types';
 import { withOp } from './ops';
 
-// The FakeDriver's security DDL (WP 4.1): Postgres-flavoured role statements. Names go through quoteIdentifier and
-// values through literal; `display` masks every password, and the `-- fake:` trailer never carries one.
+// The FakeDriver's security DDL (WP 4.1): Postgres-flavoured role statements. Names, the parts of a dotted parameter
+// and the parts of a grant pattern (except `*`) go through quoteIdentifier, values through literal; privileges are
+// written as the keywords PRIVILEGE_PATTERN allows. `display` masks every password, and the `-- fake:` trailer never
+// carries one. Roles have no host: a PrincipalRef's host is ignored.
 
 type Statement = { sql: string; display: string };
 type Quoting = Pick<Dialect, 'quoteIdentifier' | 'literal' | 'qualify'>;
@@ -24,21 +30,29 @@ const ATTRIBUTE_KEYWORDS = new Map([
   ['bypassrls', 'BYPASSRLS'],
   ['inherit', 'INHERIT'],
 ]);
-/** A privilege is a keyword, never quoted, so only these shapes are written: `SELECT`, `ALL PRIVILEGES`. */
-const PRIVILEGE = /^[A-Z]+(?: [A-Z]+)*$/;
 
 /** The operation with its passwords replaced, for the trailer: the fake only records that one was set. */
 function masked(op: SecurityOperation): SecurityOperation {
   if (op.kind === 'setPassword') return { ...op, password: '' };
   if (op.kind === 'createPrincipal' && op.principal.password !== undefined)
     return { ...op, principal: { ...op.principal, password: '' } };
-  if (op.kind === 'alterPrincipal' && op.patch.password !== undefined)
-    return { ...op, patch: { ...op.patch, password: '' } };
   return op;
 }
 
 export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['security']> {
   const q = (name: string): string => dialect.quoteIdentifier(name);
+  const role = (ref: PrincipalRef): string => q(ref.name);
+  /** Checks text the dialect writes unquoted against its contract pattern, in case a caller skipped the schema. */
+  const checked = (value: string, pattern: RegExp, what: string): string => {
+    if (!pattern.test(value)) throw suiteError('INVALID_INPUT', `That isn't a valid ${what}`);
+    return value;
+  };
+  /** A dotted name, each part quoted: `"pg_stat_statements"."track"`. */
+  const dotted = (name: string, pattern: RegExp, what: string, keepStar: boolean): string =>
+    checked(name, pattern, what)
+      .split('.')
+      .map((part) => (keepStar && part === '*' ? part : q(part)))
+      .join('.');
   const statement = (
     sql: string,
     display: string,
@@ -71,14 +85,15 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
   }
 
   function target(grant: PrivilegeGrant): string {
-    if (!PRIVILEGE.test(grant.privilege))
-      throw suiteError('INVALID_INPUT', 'A privilege is one or more upper-case words, such as SELECT');
+    checked(grant.privilege, PRIVILEGE_PATTERN, 'privilege: one or more upper-case words, such as SELECT');
     const { object } = grant;
     switch (object.kind) {
       case 'object':
         return `TABLE ${dialect.qualify(object.ref)}`;
       case 'database':
       case 'schema':
+        if (object.pattern !== null)
+          return `${object.kind.toUpperCase()} ${dotted(object.pattern, GRANT_OBJECT_PATTERN, 'grant pattern', true)}`;
         if (object.name === null) throw suiteError('INVALID_INPUT', `A ${object.kind} grant needs a name`);
         return `${object.kind.toUpperCase()} ${q(object.name)}`;
       case 'global':
@@ -97,7 +112,9 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
       }
       case 'alterPrincipal': {
         const statements: Statement[] = [];
-        const { name: rename, ...rest } = op.patch;
+        // A password is set at creation or with setPassword only; whatever a caller slips in here is dropped.
+        const { name: rename, ...rest } = op.patch as Partial<PrincipalDraft>;
+        delete rest.password;
         let name = op.name;
         if (rename !== undefined && rename !== name) {
           statements.push(
@@ -144,8 +161,8 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
             const on = `${grant.privilege} ON ${target(grant)}`;
             const sql =
               op.kind === 'grant'
-                ? `GRANT ${on} TO ${q(grant.principal)}${grant.grantable ? ' WITH GRANT OPTION' : ''}`
-                : `REVOKE ${on} FROM ${q(grant.principal)}`;
+                ? `GRANT ${on} TO ${role(grant.principal)}${grant.grantable ? ' WITH GRANT OPTION' : ''}`
+                : `REVOKE ${on} FROM ${role(grant.principal)}`;
             return statement(sql, sql, { kind: op.kind, grants: [grant] }, op.kind.toUpperCase());
           }),
           warnings,
@@ -156,11 +173,14 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
           op.inherit === undefined ? null : `INHERIT ${op.inherit ? 'TRUE' : 'FALSE'}`,
           op.set === undefined ? null : `SET ${op.set ? 'TRUE' : 'FALSE'}`,
         ].filter((flag) => flag !== null);
-        const sql = `GRANT ${q(op.role)} TO ${q(op.member)}${flags.length > 0 ? ` WITH ${flags.join(', ')}` : ''}`;
+        const sql = `GRANT ${role(op.role)} TO ${role(op.member)}${flags.length > 0 ? ` WITH ${flags.join(', ')}` : ''}`;
         return { statements: [same(sql, 'GRANT ROLE')], warnings };
       }
       case 'revokeRole':
-        return { statements: [same(`REVOKE ${q(op.role)} FROM ${q(op.member)}`, 'REVOKE ROLE')], warnings };
+        return {
+          statements: [same(`REVOKE ${role(op.role)} FROM ${role(op.member)}`, 'REVOKE ROLE')],
+          warnings,
+        };
       case 'setPassword': {
         if (op.host) warnings.push('Roles have no host; it is ignored.');
         const head = `ALTER ROLE ${q(op.name)} WITH PASSWORD `;
@@ -170,10 +190,11 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
         };
       }
       case 'setConfig': {
+        const parameter = dotted(op.parameter, CONFIG_PARAMETER_PATTERN, 'configuration parameter', false);
         const sql =
           op.value === null
-            ? `ALTER ROLE ${q(op.name)} RESET ${q(op.parameter)}`
-            : `ALTER ROLE ${q(op.name)} SET ${q(op.parameter)} = ${dialect.literal(op.value)}`;
+            ? `ALTER ROLE ${q(op.name)} RESET ${parameter}`
+            : `ALTER ROLE ${q(op.name)} SET ${parameter} = ${dialect.literal(op.value)}`;
         return { statements: [same(sql, 'ALTER ROLE')], warnings };
       }
     }

@@ -21,12 +21,12 @@ export type ObjectKind =
 
 /**
  * Optional driver abilities beyond spec 02 §7 (WP 4.1, for WPs 5.9–5.11). The UI can't see a driver's methods, so a
- * driver declares the ones it has here; the UI hides what isn't listed.
+ * driver declares the ones it has here; the UI hides what isn't listed. The plan of a running statement needs
+ * `processList` and `explainPlan`; `killProcess` is `Dialect.kill`.
  */
 export const DRIVER_FEATURES = [
   'explainPlan',
   'explainAnalyze',
-  'explainRunning',
   'processList',
   'locks',
   'killProcess',

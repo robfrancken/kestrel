@@ -3,8 +3,9 @@ import { z } from 'zod';
 import {
   KillModeSchema,
   ProcessIdSchema,
-  ServerLockSchema,
-  ServerProcessSchema,
+  SERVER_VARIABLES_MAX,
+  ServerLockListSchema,
+  ServerProcessListSchema,
   ServerStatusSchema,
   ServerVariableSchema,
 } from './activity';
@@ -26,7 +27,13 @@ import {
   TestResultSchema,
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
-import { DiffOptionsSchema, DiffSelectionSchema, SchemaDiffSchema, SchemaScopeSchema } from './diff';
+import {
+  DiffIdSchema,
+  DiffOptionsSchema,
+  DiffSelectionSchema,
+  SchemaDiffSchema,
+  SchemaScopeSchema,
+} from './diff';
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
@@ -62,7 +69,12 @@ import {
 } from './sql-files';
 import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
 import { TIMELINE_PAGE_MAX, TimelineFilterSchema, TimelinePageSchema } from './timeline';
-import { DbPrincipalSchema, PrivilegeGrantSchema, SecurityOperationsSchema } from './users';
+import {
+  DbPrincipalListSchema,
+  PrincipalRefSchema,
+  PrivilegeGrantListSchema,
+  SecurityOperationsSchema,
+} from './users';
 import {
   CustomThemeIdSchema,
   ResolvedThemeSchema,
@@ -703,7 +715,8 @@ export const CORE_METHODS = {
   ),
 
   // WP 4.1 for WP 5.9: Visual EXPLAIN. Plan only unless `analyze: true` (query lens amendment 3), which runs the
-  // statement through the gate like the editor; nothing remembers it.
+  // statement through the gate like the editor; nothing remembers it. More than one statement rejects with
+  // INVALID_INPUT and `data.reason: 'oneStatement'`.
   'explain.plan': method(
     z.object({
       ...connection,
@@ -716,19 +729,23 @@ export const CORE_METHODS = {
     z.union([z.object({ status: z.literal('done'), plan: ExplainPlanSchema }), ConfirmationRequiredSchema]),
     '5.9',
   ),
-  // WP 4.1 for WP 5.10: server activity. The plan of a running statement is plan-only, never ANALYZE.
+  // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
+  // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
+  // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.
   'explain.running': method(
     z.object({ ...connection, processId: ProcessIdSchema }),
     z.object({ plan: ExplainPlanSchema }),
     '5.10',
   ),
+  // WP 4.1 for WP 5.10: server activity (activity.ts). Lists are capped; `truncated` says the server had more.
   'activity.list': method(
     z.object({ ...connection, includeIdle: z.boolean().optional() }),
-    z.array(ServerProcessSchema),
+    ServerProcessListSchema,
     '5.10',
   ),
-  'activity.locks': method(z.object(connection), z.array(ServerLockSchema), '5.10'),
-  // Safety origin `admin`.
+  'activity.locks': method(z.object(connection), ServerLockListSchema, '5.10'),
+  // The core gates the driver's kill statement (Dialect.kill) under the `admin` safety origin; the confirmation names
+  // the target session (`process`).
   'activity.kill': method(
     z.object({ ...connection, processId: ProcessIdSchema, mode: KillModeSchema, ...confirmationToken }),
     z.union([z.object({ status: z.literal('done') }), ConfirmationRequiredSchema]),
@@ -737,22 +754,26 @@ export const CORE_METHODS = {
   'activity.status': method(z.object(connection), ServerStatusSchema, '5.10'),
   'activity.variables': method(
     z.object({ ...connection, kind: z.enum(['variables', 'status']) }),
-    z.array(ServerVariableSchema),
+    z.array(ServerVariableSchema).max(SERVER_VARIABLES_MAX),
     '5.10',
   ),
-  // WP 4.1 for WP 5.11: users and privileges. Previews and history show `display` text, with passwords masked.
-  'users.list': method(z.object(connection), z.array(DbPrincipalSchema), '5.11'),
+  // WP 4.1 for WP 5.11: users and privileges (users.ts). Previews and history show `display` text, with passwords
+  // masked. Apply runs under the `admin` safety origin.
+  'users.list': method(z.object(connection), DbPrincipalListSchema, '5.11'),
   'users.privileges': method(
-    z.object({ ...connection, principal: z.string().min(1).optional(), object: ObjectRefSchema.optional() }),
-    z.array(PrivilegeGrantSchema),
+    z.object({ ...connection, principal: PrincipalRefSchema.optional(), object: ObjectRefSchema.optional() }),
+    PrivilegeGrantListSchema,
     '5.11',
   ),
   'users.preview': method(
     z.object({ ...connection, operations: SecurityOperationsSchema }),
-    z.object({ statements: z.array(z.object({ display: z.string() })), warnings: z.array(z.string()) }),
+    z.object({
+      statements: z.array(z.object({ display: z.string() })),
+      warnings: z.array(z.string()),
+      transactional: z.boolean(),
+    }),
     '5.11',
   ),
-  // Safety origin `admin`.
   'users.apply': method(
     z.object({ ...connection, operations: SecurityOperationsSchema, ...confirmationToken }),
     z.union([
@@ -769,7 +790,7 @@ export const CORE_METHODS = {
   ),
   'diff.script': method(
     z.object({
-      diffId: z.string().min(1),
+      diffId: DiffIdSchema,
       selection: DiffSelectionSchema,
       format: z.enum(['sql', 'laravel']).optional(),
     }),
@@ -778,11 +799,12 @@ export const CORE_METHODS = {
       statements: z.array(z.string()),
       warnings: z.array(z.string()),
       destructiveItemIds: z.array(z.string()),
+      transactional: z.boolean(),
     }),
     '5.12',
   ),
   'diff.apply': method(
-    z.object({ diffId: z.string().min(1), selection: DiffSelectionSchema, ...confirmationToken }),
+    z.object({ diffId: DiffIdSchema, selection: DiffSelectionSchema, ...confirmationToken }),
     z.union([
       z.object({ status: z.literal('done'), executed: z.number().int().nonnegative() }),
       ConfirmationRequiredSchema,

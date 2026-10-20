@@ -6,13 +6,23 @@ import {
   type EnvironmentTag,
   type SafeModeLevel,
 } from './connections';
+import { KillTargetSchema, type KillTarget } from './activity';
 import { RungSchema, TeamOriginSchema, type Rung } from './protection';
 
 // Spec 02 §2.8.
 
 export type StatementKind = 'read' | 'write' | 'ddl' | 'transaction' | 'session' | 'unknown';
+// 'dataLoss' (WP 4.1 for 5.12): a statement the schema diff knows loses data (a narrowed type, a dropped enum value).
+// The classifier never gives it; like every reason but unknownStatement it makes the statement destructive.
 export type SafetyReason =
-  'missingWhere' | 'drop' | 'truncate' | 'alterDrop' | 'deleteAll' | 'disablesReadOnly' | 'unknownStatement';
+  | 'missingWhere'
+  | 'drop'
+  | 'truncate'
+  | 'alterDrop'
+  | 'deleteAll'
+  | 'disablesReadOnly'
+  | 'unknownStatement'
+  | 'dataLoss';
 
 export interface Classification {
   kind: StatementKind;
@@ -45,6 +55,8 @@ export interface ConfirmationRequired {
   requireTypedName: boolean; // production + at least one destructive statement
   // beyond spec §9 (suite principles §4.3, F3): the team floor that raised this decision, shown as "team: …".
   teamFloor?: { projectName: string; environmentKey: string; rung: Rung };
+  // WP 4.1 (activity.kill): the session the statement ends, so the dialog names whose work stops.
+  process?: KillTarget;
 }
 
 /** The default safe-mode level per environment (setting `safety.defaultLevels`, spec 02 §2.8). */
@@ -65,6 +77,7 @@ export const SafetyReasonSchema = z.enum([
   'deleteAll',
   'disablesReadOnly',
   'unknownStatement',
+  'dataLoss',
 ]);
 
 export const ClassificationSchema = z.object({
@@ -103,4 +116,5 @@ export const ConfirmationRequiredSchema = z.object({
   statements: z.array(StatementSummarySchema),
   requireTypedName: z.boolean(),
   teamFloor: TeamOriginSchema.extend({ rung: RungSchema }).optional(),
+  process: KillTargetSchema.optional(),
 });

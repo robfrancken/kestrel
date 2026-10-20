@@ -1,4 +1,11 @@
-import type { DriverFeature, ExplainPlan, SecurityOperation } from '@suite/contracts';
+import {
+  PROCESS_QUERY_MAX_BYTES,
+  type DbPrincipal,
+  type DriverFeature,
+  type ExplainPlan,
+  type KillMode,
+  type SecurityOperation,
+} from '@suite/contracts';
 import { expect, it, type TestContext } from 'vitest';
 
 import type { DriverDescriptor, DriverSession } from '../types';
@@ -7,14 +14,16 @@ import { run, toNumber, type SuiteContext } from './context';
 // Groups for the optional driver methods of WP 4.1 (plans, server activity, principals). A driver declares what it
 // has in `capabilities.features`; each test skips as not supported when its feature isn't declared.
 
-/** Which method (or dialect builder) each feature promises. `explainAnalyze` is an option of `explainPlan`. */
+/**
+ * Which method (or dialect builder) each feature promises. `explainAnalyze` is an option of `explainPlan`;
+ * `killProcess` is `dialect.kill`, whose statement the core gates and runs.
+ */
 const FEATURE_METHODS: Record<DriverFeature, (ctx: SuiteContext) => boolean> = {
   explainPlan: (ctx) => ctx.fixture.descriptor.explainPlan !== undefined,
   explainAnalyze: (ctx) => ctx.fixture.descriptor.explainPlan !== undefined,
-  explainRunning: (ctx) => ctx.fixture.descriptor.explainRunning !== undefined,
   processList: (ctx) => ctx.fixture.descriptor.processList !== undefined,
   locks: (ctx) => ctx.fixture.descriptor.locks !== undefined,
-  killProcess: (ctx) => ctx.fixture.descriptor.killProcess !== undefined,
+  killProcess: (ctx) => ctx.dialect.kill !== undefined,
   serverStatus: (ctx) => ctx.fixture.descriptor.serverStatus !== undefined,
   serverVariables: (ctx) => ctx.fixture.descriptor.serverVariables !== undefined,
   principals: (ctx) => ctx.fixture.descriptor.principals !== undefined,
@@ -25,10 +34,8 @@ const FEATURE_METHODS: Record<DriverFeature, (ctx: SuiteContext) => boolean> = {
 /** The feature a present method must be declared under. */
 const METHOD_FEATURES = [
   ['explainPlan', 'explainPlan'],
-  ['explainRunning', 'explainRunning'],
   ['processList', 'processList'],
   ['locks', 'locks'],
-  ['killProcess', 'killProcess'],
   ['serverStatus', 'serverStatus'],
   ['serverVariables', 'serverVariables'],
   ['principals', 'principals'],
@@ -52,6 +59,31 @@ type OptionalMethod = (typeof METHOD_FEATURES)[number][0];
  */
 const optional = (ctx: SuiteContext): Required<Pick<DriverDescriptor, OptionalMethod>> =>
   ctx.fixture.descriptor as Required<Pick<DriverDescriptor, OptionalMethod>>;
+
+/**
+ * Kills a session as the core does: the dialect's statement, run on a short-lived extra session (the core gates it
+ * first, under the `admin` safety origin).
+ */
+async function kill(ctx: SuiteContext, processId: string, mode: KillMode): Promise<void> {
+  const sql = ctx.dialect.kill?.({ processId, mode });
+  if (sql === undefined) throw new Error('The driver declares killProcess without dialect.kill');
+  const aux = await ctx.connect();
+  try {
+    await run(aux, sql);
+  } finally {
+    await aux.close();
+  }
+}
+
+/** Attribute keys and values that would be a password or its hash (`rolpassword`, `authentication_string`, …). */
+const SECRET_KEY = /pass|authentication_string|hash|verifier/i;
+const SECRET_VALUE = /^(?:md5[0-9a-f]{32}|SCRAM-SHA-256\$|\*[0-9A-F]{40}$|\$A\$)/;
+
+/** The attributes of a principal that look like a password or its hash. */
+const secretAttributes = (principal: DbPrincipal): string[] =>
+  Object.entries(principal.attributes).flatMap(([key, value]) =>
+    SECRET_KEY.test(key) || (typeof value === 'string' && SECRET_VALUE.test(value)) ? [key] : [],
+  );
 
 /** The statements of one security operation, for a test whose `securityDdl` feature `need` has checked. */
 function securityDdl(ctx: SuiteContext, op: SecurityOperation): { sql: string; display: string }[] {
@@ -123,6 +155,8 @@ export function featuresGroup(ctx: SuiteContext): void {
         expect(declared(ctx, feature), `${name} exists`).toBe(true);
     if (ctx.dialect.security !== undefined)
       expect(declared(ctx, 'securityDdl'), 'dialect.security exists').toBe(true);
+    if (ctx.dialect.kill !== undefined)
+      expect(declared(ctx, 'killProcess'), 'dialect.kill exists').toBe(true);
     if (declared(ctx, 'explainAnalyze')) expect(declared(ctx, 'explainPlan')).toBe(true);
   });
 }
@@ -150,22 +184,6 @@ export function explainPlanGroup(ctx: SuiteContext): void {
     const sql = ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null });
     expectPlan(await optional(ctx).explainPlan(ctx.session, sql, { analyze: true, signal: signal() }), true);
   });
-
-  it("plans another session's running statement without running it again", async (test) => {
-    need(ctx, test, 'explainRunning');
-    const busy = await ctx.connect();
-    if (busy.backendId === null) return test.skip('not supported: the session has no backend id');
-    const id = busy.backendId;
-    const running = run(busy, ctx.fixture.sleepSql(10)).catch((error: unknown) => error);
-    try {
-      await untilRunning(ctx, id);
-      const plan = await eventually(() => optional(ctx).explainRunning(ctx.session, id));
-      expectPlan(plan, false);
-    } finally {
-      await ctx.fixture.descriptor.cancel(busy, () => ctx.connect());
-      await running;
-    }
-  });
 }
 
 export function activityGroup(ctx: SuiteContext): void {
@@ -175,6 +193,11 @@ export function activityGroup(ctx: SuiteContext): void {
     const list = await optional(ctx).processList(ctx.session);
     const own = list.filter((process) => process.own);
     expect(own.map((process) => process.id)).toContain(ctx.session.backendId);
+    for (const process of list) {
+      expect(typeof process.queryTruncated, process.id).toBe('boolean');
+      const bytes = new TextEncoder().encode(process.query ?? '').length;
+      expect(bytes, process.id).toBeLessThanOrEqual(PROCESS_QUERY_MAX_BYTES);
+    }
   });
 
   it('lists locks', async (test) => {
@@ -189,7 +212,7 @@ export function activityGroup(ctx: SuiteContext): void {
     const id = busy.backendId;
     const running = run(busy, ctx.fixture.sleepSql(10)).catch((error: unknown) => error);
     await untilRunning(ctx, id);
-    await optional(ctx).killProcess({ processId: id, mode: 'query' }, () => ctx.connect());
+    await kill(ctx, id, 'query');
     expect(await running).toMatchObject({ code: 'CANCELLED' });
     await run(busy, ctx.dialect.count({ ref: ctx.ref('suite_customers'), filters: null }));
     expect(busy.isAlive()).toBe(true);
@@ -199,7 +222,7 @@ export function activityGroup(ctx: SuiteContext): void {
     need(ctx, test, 'killProcess');
     const victim = await ctx.connect();
     if (victim.backendId === null) return test.skip('not supported: the session has no backend id');
-    await optional(ctx).killProcess({ processId: victim.backendId, mode: 'connection' }, () => ctx.connect());
+    await kill(ctx, victim.backendId, 'connection');
     await eventuallyDead(ctx, victim);
     expect(await rowCount(ctx, 'suite_customers')).toBeGreaterThan(0);
     expect(ctx.session.isAlive()).toBe(true);
@@ -242,12 +265,12 @@ export function principalsGroup(ctx: SuiteContext): void {
       expect(names).toContain(name);
       if (declared(ctx, 'privileges')) {
         const ref = ctx.ref('suite_customers');
-        const grant = { principal: name, privilege: 'SELECT', grantable: false, grantor: null };
+        const grant = { principal: { name }, privilege: 'SELECT', grantable: false, grantor: null };
         await apply(
           securityDdl(ctx, { kind: 'grant', grants: [{ ...grant, object: { kind: 'object', ref } }] }),
         );
-        const grants = await optional(ctx).privileges(ctx.session, { principal: name });
-        expect(grants.every((entry) => entry.principal === name)).toBe(true);
+        const grants = await optional(ctx).privileges(ctx.session, { principal: { name } });
+        expect(grants.every((entry) => entry.principal.name === name)).toBe(true);
         expect(
           grants.some(
             (entry) =>
@@ -270,6 +293,12 @@ export function principalsGroup(ctx: SuiteContext): void {
     }
   });
 
+  it('never lists a password or its hash among the attributes', async (test) => {
+    need(ctx, test, 'principals');
+    for (const principal of await optional(ctx).principals(ctx.session))
+      expect(secretAttributes(principal), principal.name).toEqual([]);
+  });
+
   it('never shows a password in display text', (test) => {
     need(ctx, test, 'securityDdl');
     const password = "suite-Conf'Secret-42";
@@ -279,7 +308,6 @@ export function principalsGroup(ctx: SuiteContext): void {
         kind: 'createPrincipal',
         principal: { name, kind: 'user', canLogin: true, attributes: {}, password },
       },
-      { kind: 'alterPrincipal', name, patch: { password } },
     ] as const;
     for (const op of ops) {
       const { statements } = ctx.dialect.security?.(op) ?? { statements: [] };

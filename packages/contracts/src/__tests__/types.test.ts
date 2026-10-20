@@ -321,5 +321,11 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DiffOptionsSchema>>().toEqualTypeOf<c.DiffOptions>();
     expectTypeOf<Out<typeof c.DiffItemSchema>>().toEqualTypeOf<c.DiffItem>();
     expectTypeOf<Out<typeof c.SchemaDiffSchema>>().toEqualTypeOf<c.SchemaDiff>();
+    expectTypeOf<Out<typeof c.PrincipalRefSchema>>().toEqualTypeOf<c.PrincipalRef>();
+    expectTypeOf<Out<typeof c.KillTargetSchema>>().toEqualTypeOf<c.KillTarget>();
+    expectTypeOf<Out<typeof c.ServerProcessListSchema>>().toEqualTypeOf<c.BoundedList<c.ServerProcess>>();
+    expectTypeOf<Out<typeof c.ServerLockListSchema>>().toEqualTypeOf<c.BoundedList<c.ServerLock>>();
+    expectTypeOf<Out<typeof c.DbPrincipalListSchema>>().toEqualTypeOf<c.BoundedList<c.DbPrincipal>>();
+    expectTypeOf<Out<typeof c.PrivilegeGrantListSchema>>().toEqualTypeOf<c.BoundedList<c.PrivilegeGrant>>();
   });
 });

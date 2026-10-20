@@ -10,6 +10,7 @@ import {
   EXPLAIN_SQL_MAX_BYTES,
   ExplainPlanSchema,
   SafetyOriginSchema,
+  SafetyReasonSchema,
   SECURITY_OPERATIONS_MAX,
   SecurityOperationSchema,
   type DriverCapabilities,
@@ -34,6 +35,7 @@ const node = (id: string, children: ExplainNode[] = []): ExplainNode => ({
   actualTimeMs: null,
   buffers: null,
   spilled: null,
+  fullScan: true,
   extra: { Filter: '(id > 1)', parallel: false, workers: 2, note: null },
   children,
 });
@@ -50,7 +52,7 @@ const plan = (root: ExplainNode): ExplainPlan => ({
 });
 
 const grant: PrivilegeGrant = {
-  principal: 'app',
+  principal: { name: 'app', host: '%' },
   privilege: 'SELECT',
   grantable: false,
   grantor: null,
@@ -72,8 +74,15 @@ const OPERATIONS: SecurityOperation[] = [
     kind: 'revoke',
     grants: [{ ...grant, object: { kind: 'schema', name: 'public', pattern: null } }],
   },
-  { kind: 'grantRole', role: 'readers', member: 'app', admin: false, inherit: true, set: true },
-  { kind: 'revokeRole', role: 'readers', member: 'app' },
+  {
+    kind: 'grantRole',
+    role: { name: 'readers' },
+    member: { name: 'app', host: 'localhost' },
+    admin: false,
+    inherit: true,
+    set: true,
+  },
+  { kind: 'revokeRole', role: { name: 'readers' }, member: { name: 'app' } },
   { kind: 'setPassword', name: 'app', password: 'n3w' },
   { kind: 'setConfig', name: 'app', parameter: 'search_path', value: null },
 ];
@@ -153,7 +162,10 @@ describe('admin namespaces (WP 4.1)', () => {
       ignoreGrants: true,
       ignoreTablespace: true,
       kinds: [...DIFF_OBJECT_KINDS],
-      renames: [{ kind: 'column', source: 'name', target: 'full_name' }],
+      renames: [
+        { kind: 'column', table: 'customers', source: 'name', target: 'full_name' },
+        { kind: 'table', table: null, source: 'clients', target: 'customers' },
+      ],
     };
     expect(compare.parse({ source: scope, target: { ...scope, connectionId: 'c2' }, options })).toMatchObject(
       {
@@ -173,6 +185,15 @@ describe('admin namespaces (WP 4.1)', () => {
     expect(SafetyOriginSchema.parse('admin')).toBe('admin');
   });
 
+  it('marks statements that lose data, and lists what a compare left out (WP 5.12 K3, K4)', () => {
+    expect(SafetyReasonSchema.parse('dataLoss')).toBe('dataLoss');
+    const diff = { diffId: 'd1', engine: 'mariadb', items: [], comparedAt: 'x' };
+    const compared = CORE_METHODS['diff.compare'].result;
+    expect(compared.parse(diff)).toEqual(diff);
+    const warned = { ...diff, warnings: ['Domains and composite types are not compared.'] };
+    expect(compared.parse(warned)).toEqual(warned);
+  });
+
   it('declares driver features, and a v1 driver declares none', () => {
     const v1: DriverCapabilities = {
       schemas: true,
@@ -189,7 +210,7 @@ describe('admin namespaces (WP 4.1)', () => {
     };
     expect(DriverCapabilitiesSchema.parse(v1)).toEqual(v1);
     expect(DriverCapabilitiesSchema.parse({ ...v1, features: [...DRIVER_FEATURES] }).features).toHaveLength(
-      11,
+      10,
     );
     expect(DriverCapabilitiesSchema.safeParse({ ...v1, features: ['telepathy'] }).success).toBe(false);
   });

@@ -1,4 +1,5 @@
 import {
+  PROCESS_QUERY_MAX_BYTES,
   suiteError,
   type DbPrincipal,
   type ExplainNode,
@@ -9,7 +10,6 @@ import {
 } from '@suite/contracts';
 
 import type { DriverDescriptor, DriverSession } from '../types';
-import { createFakeDialect } from './dialect';
 import { attempt } from './introspector';
 import { readOp, type FakeRef } from './ops';
 import { parsePlain } from './plain';
@@ -22,19 +22,25 @@ import { findTable, rowsOf } from './tables';
 export type FakeAdmin = Required<
   Pick<
     DriverDescriptor,
-    | 'explainPlan'
-    | 'explainRunning'
-    | 'processList'
-    | 'locks'
-    | 'killProcess'
-    | 'serverStatus'
-    | 'serverVariables'
-    | 'principals'
-    | 'privileges'
+    'explainPlan' | 'processList' | 'locks' | 'serverStatus' | 'serverVariables' | 'principals' | 'privileges'
   >
 >;
 
 const MAX_CONNECTIONS = 100;
+
+/** `text` cut to at most `maxBytes` in UTF-8, on a code point boundary. */
+function cutUtf8(text: string, maxBytes: number): string {
+  const encoder = new TextEncoder();
+  if (encoder.encode(text).length <= maxBytes) return text;
+  let cut = '';
+  let bytes = 0;
+  for (const char of text) {
+    bytes += encoder.encode(char).length;
+    if (bytes > maxBytes) break;
+    cut += char;
+  }
+  return cut;
+}
 
 function handleOf(server: FakeServer, session: DriverSession): FakeSessionHandle {
   const handle = session.backendId === null ? undefined : server.session(session.backendId);
@@ -58,6 +64,7 @@ function planOf(server: FakeServer, database: string | null, sql: string): Expla
     actualTimeMs: null,
     buffers: null,
     spilled: null,
+    fullScan: false,
     extra: {},
     children: [],
     ...extra,
@@ -72,7 +79,7 @@ function planOf(server: FakeServer, database: string | null, sql: string): Expla
       name: ref.name,
       kind: table.kind,
     };
-    return node('Seq Scan', rowsOf(db, table).rows.length, { relation });
+    return node('Seq Scan', rowsOf(db, table).rows.length, { relation, fullScan: true });
   };
   const op = /^\s*EXPLAIN\s/i.test(sql) ? null : readOp(sql);
   if (op === null) {
@@ -129,7 +136,6 @@ const stateOf = (handle: FakeSessionHandle, caller: string): ServerProcess['stat
 
 /** The FakeDriver's optional descriptor methods over `server`. */
 export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
-  const dialect = createFakeDialect(engine);
   return {
     explainPlan: (session, sql, opts) =>
       attempt('explainPlan', opts, async () => {
@@ -154,25 +160,15 @@ export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
         root.actualTimeMs = ms;
         return planFrom(engine, root, true, ms);
       }),
-    explainRunning: (session, processId, opts) =>
-      attempt('explainRunning', opts, () => {
-        handleOf(server, session);
-        const target = server.session(processId);
-        if (!target)
-          throw suiteError('QUERY_ERROR', `process ${processId} does not exist`, { engineCode: '42704' });
-        const running = target.statement();
-        if (!running)
-          throw suiteError('QUERY_ERROR', `process ${processId} is not running a statement`, {
-            engineCode: '55000',
-          });
-        return planFrom(engine, planOf(server, target.database, running.sql), false, null);
-      }),
     processList: (session, opts) =>
       attempt('processList', opts, () => {
         const caller = handleOf(server, session).backendId;
         const now = Date.now();
         return server.listSessions().map((handle): ServerProcess => {
           const running = handle.statement();
+          const text =
+            running?.sql ?? (handle.backendId === caller ? "SELECT fake_introspect('processList')" : null);
+          const query = text === null ? null : cutUtf8(text, PROCESS_QUERY_MAX_BYTES);
           return {
             id: handle.backendId,
             user: handle.user,
@@ -180,8 +176,8 @@ export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
             clientAddress: null,
             applicationName: handle.applicationName,
             state: stateOf(handle, caller),
-            query:
-              running?.sql ?? (handle.backendId === caller ? "SELECT fake_introspect('processList')" : null),
+            query,
+            queryTruncated: query !== text,
             backendStartedAt: handle.startedAt,
             queryStartedAt: running ? new Date(running.startedAt).toISOString() : null,
             durationMs: running ? now - running.startedAt : null,
@@ -207,20 +203,6 @@ export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
             relation: null,
           }));
       }),
-    async killProcess(target, connectAux) {
-      const aux = await connectAux();
-      try {
-        const fn = target.mode === 'query' ? 'fake_cancel' : 'fake_terminate';
-        await aux.execute(`SELECT ${fn}(${dialect.literal(target.processId)})`, {
-          signal: new AbortController().signal,
-          batchSize: 1,
-          onColumns: () => undefined,
-          onRows: () => Promise.resolve(),
-        });
-      } finally {
-        await aux.close();
-      }
-    },
     serverStatus: (session, opts) =>
       attempt('serverStatus', opts, () => {
         handleOf(server, session);
@@ -284,7 +266,7 @@ export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
         return structuredClone(
           server.grants.filter(
             (grant) =>
-              (scope.principal === undefined || grant.principal === scope.principal) &&
+              (scope.principal === undefined || grant.principal.name === scope.principal.name) &&
               (scope.object === undefined || on(grant, scope.object)),
           ),
         );

@@ -1,7 +1,17 @@
-import { suiteError, type KillMode, type ServerProcess, type ServerStatus } from '@suite/contracts';
+import {
+  KILL_QUERY_PREVIEW_MAX,
+  PROCESS_QUERY_MAX_BYTES,
+  PROCESSES_MAX,
+  suiteError,
+  type BoundedList,
+  type KillMode,
+  type KillTarget,
+  type ServerProcess,
+  type ServerStatus,
+} from '@suite/contracts';
 
 import { KILL_PRIVILEGE, OTHER_PROCESSES, SUPERUSER, type ServerEngine } from '../fixtures/admin';
-import { asMockEngine, SERVER_VERSIONS } from '../fixtures/engines';
+import { asMockEngine, literal, SERVER_VERSIONS } from '../fixtures/engines';
 import type { OpenConnection } from './connections';
 import type { MockState } from './state';
 
@@ -18,6 +28,14 @@ export function serverEngine(open: OpenConnection): ServerEngine {
   return engine;
 }
 
+/** Text cut to `maxBytes` of UTF-8, whole characters only. */
+function cut(text: string, maxBytes: number): { text: string; truncated: boolean } {
+  const bytes = new TextEncoder().encode(text);
+  if (bytes.length <= maxBytes) return { text, truncated: false };
+  const decoded = new TextDecoder().decode(bytes.slice(0, maxBytes));
+  return { text: decoded.endsWith('�') ? decoded.slice(0, -1) : decoded, truncated: true };
+}
+
 function others(mock: MockState, connectionId: string): ServerProcess[] {
   let byConnection = sessions.get(mock);
   if (!byConnection) sessions.set(mock, (byConnection = new Map<string, ServerProcess[]>()));
@@ -25,20 +43,30 @@ function others(mock: MockState, connectionId: string): ServerProcess[] {
   if (!list) {
     const now = mock.now().getTime();
     const at = (secondsAgo: number) => new Date(now - secondsAgo * 1000).toISOString();
-    list = OTHER_PROCESSES.map(({ startedSecondsAgo, ...process }) => ({
-      ...process,
-      backendStartedAt: at(startedSecondsAgo + 30),
-      queryStartedAt: process.query === null ? null : at(startedSecondsAgo),
-      durationMs: process.state === 'active' || process.state === 'waiting' ? startedSecondsAgo * 1000 : null,
-      own: false,
-    }));
+    list = OTHER_PROCESSES.map(({ startedSecondsAgo, query, ...process }) => {
+      const text = query === null ? null : cut(query, PROCESS_QUERY_MAX_BYTES);
+      return {
+        ...process,
+        query: text?.text ?? null,
+        queryTruncated: text?.truncated ?? false,
+        backendStartedAt: at(startedSecondsAgo + 30),
+        queryStartedAt: query === null ? null : at(startedSecondsAgo),
+        durationMs:
+          process.state === 'active' || process.state === 'waiting' ? startedSecondsAgo * 1000 : null,
+        own: false,
+      };
+    });
     byConnection.set(connectionId, list);
   }
   return list;
 }
 
-/** The connection's own sessions (one per session key), then the other clients'. */
-export function processList(mock: MockState, open: OpenConnection, includeIdle: boolean): ServerProcess[] {
+/** The connection's own sessions (one per session key), then the other clients', at most PROCESSES_MAX. */
+export function processList(
+  mock: MockState,
+  open: OpenConnection,
+  includeIdle: boolean,
+): BoundedList<ServerProcess> {
   serverEngine(open);
   const config = mock.connection(open.connectionId);
   const started = mock.iso();
@@ -52,6 +80,7 @@ export function processList(mock: MockState, open: OpenConnection, includeIdle: 
     applicationName: key,
     state: 'idle',
     query: null,
+    queryTruncated: false,
     backendStartedAt: started,
     queryStartedAt: null,
     durationMs: null,
@@ -60,30 +89,41 @@ export function processList(mock: MockState, open: OpenConnection, includeIdle: 
     background: false,
     own: true,
   }));
-  return [...own, ...others(mock, open.connectionId)].filter(
+  const all = [...own, ...others(mock, open.connectionId)].filter(
     (process) => includeIdle || process.state !== 'idle',
   );
+  return { items: all.slice(0, PROCESSES_MAX), truncated: all.length > PROCESSES_MAX };
 }
 
-/** The statement a kill runs, for the gate and the console log. */
+/** The session a kill names; NOT_FOUND when the server has none by that id. */
+export function killTarget(mock: MockState, open: OpenConnection, processId: string): KillTarget {
+  const process = processList(mock, open, true).items.find((p) => p.id === processId);
+  if (!process) throw suiteError('NOT_FOUND', `No session ${processId} on this server`);
+  return {
+    id: process.id,
+    user: process.user,
+    database: process.database,
+    query: process.query === null ? null : process.query.slice(0, KILL_QUERY_PREVIEW_MAX),
+    queryTruncated: process.queryTruncated || (process.query?.length ?? 0) > KILL_QUERY_PREVIEW_MAX,
+  };
+}
+
+/** What the engine's `Dialect.kill` builds: the process id through literal(), never raw. */
 export function killSql(engine: ServerEngine, processId: string, mode: KillMode): string {
-  const id = Number.parseInt(processId, 10);
+  const id = literal(engine, /^\d+$/.test(processId) ? Number(processId) : processId);
   if (engine === 'postgres') return `SELECT pg_${mode === 'query' ? 'cancel' : 'terminate'}_backend(${id})`;
   return `KILL ${mode === 'query' ? 'QUERY' : 'CONNECTION'} ${id}`;
 }
 
-/** Ends a query or a session. NOT_FOUND for no such session; QUERY_ERROR for a superuser's without the privilege. */
+/** Ends a query or a session. QUERY_ERROR with reason missingPrivilege for a superuser's or a server worker's. */
 export function kill(mock: MockState, open: OpenConnection, processId: string, mode: KillMode): void {
   const engine = serverEngine(open);
   const list = others(mock, open.connectionId);
   const target = list.find((process) => process.id === processId);
-  if (!target) {
-    if (processList(mock, open, true).some((process) => process.id === processId)) return;
-    throw suiteError('NOT_FOUND', `No session ${processId} on this server`);
-  }
+  if (!target) return; // one of the connection's own sessions: the mock keeps it
   if (target.background || target.user === SUPERUSER[engine])
     throw suiteError('QUERY_ERROR', 'Permission denied to end that session', {
-      data: { missingPrivilege: KILL_PRIVILEGE[engine] },
+      data: { reason: 'missingPrivilege', privilege: KILL_PRIVILEGE[engine] },
     });
   if (mode === 'connection') {
     list.splice(list.indexOf(target), 1);
@@ -99,7 +139,10 @@ export function serverStatus(mock: MockState, open: OpenConnection): ServerStatu
   return {
     version: SERVER_VERSIONS[engine].version,
     uptimeSeconds: 12 * 86_400,
-    connections: { current: processList(mock, open, true).length, max: engine === 'postgres' ? 100 : 151 },
+    connections: {
+      current: processList(mock, open, true).items.length,
+      max: engine === 'postgres' ? 100 : 151,
+    },
     replica: config.environment === 'production' ? { role: 'primary', lagSeconds: null } : null,
     ssl: config.ssl.mode !== 'disable',
     features: engine === 'postgres' ? ['pg_stat_statements'] : ['performance_schema'],
