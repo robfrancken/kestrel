@@ -302,6 +302,34 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.CodeTimelineDataSchema>>().toEqualTypeOf<c.CodeTimelineData>();
   });
 
+  it('the sites applet (local sites design §4.2, §9.2–§9.3)', () => {
+    expectTypeOf<Out<typeof c.SiteKindSchema>>().toEqualTypeOf<c.SiteKind>();
+    expectTypeOf<Out<typeof c.ProcessStateSchema>>().toEqualTypeOf<c.ProcessState>();
+    expectTypeOf<Out<typeof c.SiteStateSchema>>().toEqualTypeOf<c.SiteState>();
+    expectTypeOf<Out<typeof c.SiteProblemSchema>>().toEqualTypeOf<c.SiteProblem>();
+    expectTypeOf<Out<typeof c.RuntimeWrapperSchema>>().toEqualTypeOf<c.RuntimeWrapper>();
+    expectTypeOf<Out<typeof c.PackageManagerSchema>>().toEqualTypeOf<c.PackageManager>();
+    expectTypeOf<Out<typeof c.PhpRuntimeSchema>>().toEqualTypeOf<c.PhpRuntime>();
+    expectTypeOf<Out<typeof c.NodeRuntimeSchema>>().toEqualTypeOf<c.NodeRuntime>();
+    expectTypeOf<Out<typeof c.SiteProcessSchema>>().toEqualTypeOf<c.SiteProcess>();
+    expectTypeOf<Out<typeof c.SiteProcessRuntimeSchema>>().toEqualTypeOf<c.SiteProcessRuntime>();
+    expectTypeOf<Out<typeof c.SiteRuntimeSchema>>().toEqualTypeOf<c.SiteRuntime>();
+    expectTypeOf<Out<typeof c.SiteBranchSchema>>().toEqualTypeOf<c.SiteBranch>();
+    expectTypeOf<Out<typeof c.SiteSchema>>().toEqualTypeOf<c.Site>();
+    expectTypeOf<Out<typeof c.SiteDetectionSchema>>().toEqualTypeOf<c.SiteDetection>();
+    expectTypeOf<Out<typeof c.SiteCheckSchema>>().toEqualTypeOf<c.SiteCheck>();
+    expectTypeOf<Out<typeof c.SitesReasonSchema>>().toEqualTypeOf<c.SitesReason>();
+    expectTypeOf<Out<typeof c.SiteLogLineSchema>>().toEqualTypeOf<c.SiteLogLine>();
+    expectTypeOf<Out<typeof c.SiteLogPageSchema>>().toEqualTypeOf<c.SiteLogPage>();
+    expectTypeOf<Out<typeof c.BranchPullRequestSchema>>().toEqualTypeOf<c.BranchPullRequest>();
+    expectTypeOf<Out<typeof c.BranchDatabaseModeSchema>>().toEqualTypeOf<c.BranchDatabaseMode>();
+    expectTypeOf<Out<typeof c.BranchPlanRequestSchema>>().toEqualTypeOf<c.BranchPlanRequest>();
+    expectTypeOf<Out<typeof c.BranchPlanStepSchema>>().toEqualTypeOf<c.BranchPlanStep>();
+    expectTypeOf<Out<typeof c.BranchPlanSchema>>().toEqualTypeOf<c.BranchPlan>();
+    expectTypeOf<Out<typeof c.BranchStepStateSchema>>().toEqualTypeOf<c.BranchStepState>();
+    expectTypeOf<Out<typeof c.BranchRunOutcomeSchema>>().toEqualTypeOf<c.BranchRunOutcome>();
+  });
+
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
     expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
     expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();

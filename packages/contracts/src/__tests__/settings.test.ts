@@ -70,8 +70,11 @@ describe('settings (spec 02 §11)', () => {
       'explain.layout': 'tree',
       'explain.widthBy': 'time',
       'explain.estimateMissFactor': 10,
+      'sites.basePort': 8200,
+      'sites.stopOnQuit': true,
+      'sites.autoRestart': true,
     });
-    expect(SETTING_KEYS).toHaveLength(52);
+    expect(SETTING_KEYS).toHaveLength(55);
   });
 
   it('returns a fresh object every time', () => {

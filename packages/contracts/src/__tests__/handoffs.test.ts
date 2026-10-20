@@ -51,13 +51,19 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.createConnectionFromEnv',
       'deploy.runSmokeChecks',
       'database.cloneTables',
+      'sites.resetBranchDatabase',
     ])
       expect(handoffSpec(id)?.link, id).toBe(false);
   });
 
   it('marks the entries whose applets have no spec yet as provisional', () => {
     const provisional = specs.filter(([, spec]) => spec.provisional).map(([id]) => id);
-    for (const id of provisional) expect(id.startsWith('code.') || id.startsWith('shell.'), id).toBe(false);
+    // The sites spec finalised its entries in WP 13.1 (local sites design §4.2).
+    for (const id of provisional)
+      expect(
+        ['code.', 'shell.', 'sites.'].some((prefix) => id.startsWith(prefix)),
+        id,
+      ).toBe(false);
     for (const id of [
       'database.openSqlWithPlan',
       'code.newScratchpad',
@@ -65,12 +71,7 @@ describe('the hand-off catalogue (§5.3)', () => {
       'shell.openTimeline',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    for (const id of [
-      'sites.openProject',
-      'database.openSqlReview',
-      'database.cloneTables',
-      'review.approvalFor',
-    ])
+    for (const id of ['database.openSqlReview', 'database.cloneTables', 'review.approvalFor'])
       expect(handoffSpec(id)?.provisional, id).toBe(true);
   });
 
@@ -82,6 +83,23 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.openConnection',
     ])
       expect(handoffSpec(id)?.target, id).toEqual({ applet: 'database', kind: 'connection' });
+  });
+
+  it("resolves sites.openSite's target as a site, and keeps run branch's payload to a branch, a ref and a pull request", () => {
+    expect(handoffSpec('sites.openSite')?.target).toEqual({ applet: 'sites', kind: 'site' });
+    expect(handoffSpec('sites.resetBranchDatabase')?.target).toBeNull();
+    const run = handoffSpec('sites.runBranch')!.payload;
+    expect(run.safeParse({ branch: 'feature/checkout' }).success).toBe(true);
+    for (const branch of ['', '-x', '--upload-pack=evil', 'a b', 'a\nb', 'x'.repeat(257)])
+      expect(run.safeParse({ branch }).success, branch).toBe(false);
+    expect(run.safeParse({ branch: 'pr-1', remoteRef: '--output=/tmp/x' }).success).toBe(false);
+    for (const pullRequest of [
+      { number: 0, author: 'bob', fork: true },
+      { number: 1, author: '@bob', fork: true },
+      { number: 1, author: 'bob', fork: 'yes' },
+      { number: 1, author: 'bob', fork: true, title: 'x' },
+    ])
+      expect(run.safeParse({ branch: 'pr-1', pullRequest }).success, JSON.stringify(pullRequest)).toBe(false);
   });
 
   it('bounds SQL, code and bindings', () => {

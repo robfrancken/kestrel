@@ -1,0 +1,369 @@
+import { z } from 'zod';
+
+import { EnvironmentKeySchema } from '#contracts/projects';
+
+// Local sites design §4.2: a site, its processes, the runtimes that serve it, and what detection found. Phase 1 fills
+// `origin: 'detected'` processes only; `branch` (§9.3) and `managers` (§10.3) arrive with Phase 2.
+
+export const SITE_KINDS = ['laravel', 'php', 'node', 'unknown'] as const;
+export type SiteKind = (typeof SITE_KINDS)[number];
+
+/** web, vite, queue, schedule, dev, … */
+export const PROCESS_KEY_PATTERN = /^[a-z][a-z0-9-]{0,31}$/;
+export type ProcessKey = string;
+
+export const PROCESS_STATES = [
+  'stopped',
+  'starting',
+  'running',
+  'stopping',
+  'restarting',
+  'crashed',
+] as const;
+export type ProcessState = (typeof PROCESS_STATES)[number];
+
+/** A site's state: its enabled processes' common state, or `partial` when some run and others don't. */
+export type SiteState = ProcessState | 'partial';
+
+export const SITE_PROBLEMS = [
+  'folderMissing',
+  'phpNotFound',
+  'phpMismatch',
+  'phpWrapper',
+  'nodeNotFound',
+  'pmNotFound',
+  'vendorMissing',
+  'nodeModulesMissing',
+  'envMissing',
+  'portInUse',
+  'notReady',
+  'crashLoop',
+  'unsafeArgument',
+  'notLocalEnvironment',
+] as const;
+export type SiteProblem = (typeof SITE_PROBLEMS)[number];
+
+/** A script that runs the runtime in a container or VM: listed, never used to serve (§6.1, D11). */
+export const RUNTIME_WRAPPERS = ['lerd', 'sail', 'container'] as const;
+export type RuntimeWrapper = (typeof RUNTIME_WRAPPERS)[number];
+
+export const PHP_SOURCES = [
+  'path',
+  'herd',
+  'homebrew',
+  'macports',
+  'scoop',
+  'laragon',
+  'xampp',
+  'system',
+  'picked',
+  'managed',
+] as const;
+export type PhpSource = (typeof PHP_SOURCES)[number];
+
+// beyond spec §4.2: Node's source and wrapper are enums too (the spec left them strings), so the UI can label them.
+export const NODE_SOURCES = [
+  'path',
+  'mise',
+  'nvm',
+  'fnm',
+  'volta',
+  'homebrew',
+  'scoop',
+  'programFiles',
+  'system',
+  'managed',
+] as const;
+export type NodeSource = (typeof NODE_SOURCES)[number];
+
+export interface PhpRuntime {
+  binary: string; // absolute path
+  version: string; // PHP_VERSION
+  source: PhpSource;
+  wrapper: RuntimeWrapper | null;
+  usable: boolean;
+}
+
+export interface NodeRuntime {
+  binary: string;
+  version: string; // without the leading v
+  source: NodeSource;
+  wrapper: RuntimeWrapper | null;
+  usable: boolean;
+}
+
+export const PACKAGE_MANAGERS = ['npm', 'pnpm', 'yarn', 'bun'] as const;
+export type PackageManager = (typeof PACKAGE_MANAGERS)[number];
+
+export interface SiteProcess {
+  key: ProcessKey;
+  argv: string[]; // as it will run, placeholders filled except {port}
+  enabled: boolean; // starts with the site
+  preferredPort: number | null; // null: the process takes no port
+  origin: 'detected' | 'project' | 'personal'; // Phase 1: 'detected' only
+  readiness: 'port' | 'spawned';
+}
+
+export interface SiteProcessRuntime {
+  state: ProcessState;
+  pid: number | null;
+  port: number | null;
+  since: string | null; // ISO time of the last state change
+  restarts: number;
+  exitCode: number | null;
+  problem: SiteProblem | null;
+  logPath: string; // under <dataDir>; for Reveal
+}
+
+export interface SiteRuntime {
+  state: SiteState;
+  processes: Record<ProcessKey, SiteProcessRuntime>;
+}
+
+/** A branch site's checkout (§9.3, Phase 2): null for a main site. */
+export interface SiteBranch {
+  name: string;
+  slug: string;
+  ref: string;
+  head: { sha: string; subject: string; fetchedAt: string | null };
+  mainSiteId: string;
+  worktreePath: string;
+  database: {
+    engine: string;
+    name: string;
+    connectionId: string | null;
+    file: string | null;
+    createdBy: 'sites';
+  } | null;
+}
+
+export interface Site {
+  id: string;
+  name: string;
+  slug: string; // used in host names (Phase 2)
+  rootPath: string; // absolute; unique among main sites
+  projectId: string | null;
+  environmentKey: string | null;
+  kind: SiteKind;
+  docroot: string | null;
+  php: { setting: string; runtime: PhpRuntime | null; problem: SiteProblem | null }; // setting '' = automatic
+  node: { runtime: NodeRuntime | null; problem: SiteProblem | null } | null;
+  processes: SiteProcess[];
+  branch: SiteBranch | null;
+  url: string | null; // the web process's URL: http://127.0.0.1:<port> (Phase 1)
+  missing: boolean;
+  runtime: SiteRuntime;
+}
+
+export const SITE_MANAGER_TOOLS = ['herd', 'valet', 'lerd', 'ddev', 'sail'] as const;
+
+export interface SiteDetection {
+  kind: SiteKind;
+  docroot: string | null;
+  laravel: boolean;
+  phpConstraint: string | null;
+  nodeConstraint: string | null;
+  packageManager: PackageManager | null;
+  devScript: string | null;
+  vite: boolean;
+  vendor: boolean;
+  nodeModules: boolean;
+  env: 'present' | 'exampleOnly' | 'missing';
+  // From .env: never a username or password (§4.9).
+  database: { driver: string; host: string | null; port: number | null; loopback: boolean } | null;
+  processes: SiteProcess[];
+  managers: { tool: (typeof SITE_MANAGER_TOOLS)[number]; url: string | null }[]; // Phase 2 fills it
+}
+
+// beyond spec §4.2: SITES-6's checks need a shape, and the spec's Site has none. One row per check, in this order;
+// `port` repeats per port-taking process. Phase 2's health ladder (§10.4) adds ids and an action per check.
+export const SITE_CHECK_IDS = [
+  'folder',
+  'php',
+  'node',
+  'vendor',
+  'nodeModules',
+  'env',
+  'appUrl',
+  'database',
+  'port',
+] as const;
+export type SiteCheckId = (typeof SITE_CHECK_IDS)[number];
+
+export interface SiteCheck {
+  id: SiteCheckId;
+  process: ProcessKey | null; // the port check's process; null for the others
+  state: 'ok' | 'warning' | 'problem' | 'skipped';
+  problem: SiteProblem | null;
+  // What the UI interpolates into the check's text: { version, constraint }, { appUrl, url }, { host, port }, …
+  values: Record<string, string | number>;
+}
+
+// Error reasons (§4.2 "Errors"): no new error codes, a `data.reason` on the existing ones.
+export const SITES_REASONS = [
+  'notChosen', // INVALID_INPUT: a path the user never picked in a folder dialog
+  'notLocalEnvironment', // INVALID_INPUT: the environment isn't tagged local, development or testing
+  'unsafeArgument', // INVALID_INPUT
+  'branchName', // INVALID_INPUT
+  'phpNotFound', // TOOL_NOT_FOUND
+  'nodeNotFound',
+  'pmNotFound',
+  'gitNotFound',
+  'containerRuntimeNotFound',
+  'portInUse', // IO_ERROR
+  'spawnFailed',
+  'folderMissing',
+] as const;
+export type SitesReason = (typeof SITES_REASONS)[number];
+
+export const MAX_ARGV_TOKENS = 64;
+export const MAX_ARGV_TOKEN_LENGTH = 4096;
+export const MAX_SITE_PROCESSES = 32;
+
+const NUL = /\0/;
+const ISO = z.string().min(1).max(64);
+const port = z.number().int().min(1).max(65_535);
+const path = z.string().min(1).max(4096);
+const label = z.string().max(200);
+
+export const SiteKindSchema = z.enum(SITE_KINDS);
+export const ProcessKeySchema = z.string().regex(PROCESS_KEY_PATTERN);
+export const ProcessStateSchema = z.enum(PROCESS_STATES);
+export const SiteStateSchema = z.union([ProcessStateSchema, z.literal('partial')]);
+export const SiteProblemSchema = z.enum(SITE_PROBLEMS);
+export const RuntimeWrapperSchema = z.enum(RUNTIME_WRAPPERS);
+export const PackageManagerSchema = z.enum(PACKAGE_MANAGERS);
+export const SitesReasonSchema = z.enum(SITES_REASONS);
+export const SitesReasonDataSchema = z.object({ reason: SitesReasonSchema });
+
+/** A lowercase DNS label: letters, digits and inner hyphens, at most 40 characters. */
+// beyond spec §4.2: no leading or trailing hyphen, so the slug is always a valid host-name label (Phase 2).
+export const SiteSlugSchema = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/);
+
+/** Argv as the core runs it: never a shell string, at most 64 tokens of 4,096 characters, no NUL bytes (§4.3). */
+export const SiteArgvSchema = z
+  .array(
+    z
+      .string()
+      .max(MAX_ARGV_TOKEN_LENGTH)
+      .refine((token) => !NUL.test(token), 'No NUL bytes'),
+  )
+  .min(1)
+  .max(MAX_ARGV_TOKENS);
+
+export const PhpRuntimeSchema = z.object({
+  binary: path,
+  version: label,
+  source: z.enum(PHP_SOURCES),
+  wrapper: RuntimeWrapperSchema.nullable(),
+  usable: z.boolean(),
+});
+
+export const NodeRuntimeSchema = z.object({
+  binary: path,
+  version: label,
+  source: z.enum(NODE_SOURCES),
+  wrapper: RuntimeWrapperSchema.nullable(),
+  usable: z.boolean(),
+});
+
+export const SiteProcessSchema = z.object({
+  key: ProcessKeySchema,
+  argv: SiteArgvSchema,
+  enabled: z.boolean(),
+  preferredPort: port.nullable(),
+  origin: z.enum(['detected', 'project', 'personal']),
+  readiness: z.enum(['port', 'spawned']),
+});
+
+export const SiteProcessRuntimeSchema = z.object({
+  state: ProcessStateSchema,
+  pid: z.number().int().positive().nullable(),
+  port: port.nullable(),
+  since: ISO.nullable(),
+  restarts: z.number().int().nonnegative(),
+  exitCode: z.number().int().nullable(),
+  problem: SiteProblemSchema.nullable(),
+  logPath: path,
+});
+
+export const SiteRuntimeSchema = z.object({
+  state: SiteStateSchema,
+  processes: z.record(ProcessKeySchema, SiteProcessRuntimeSchema),
+});
+
+export const SiteBranchSchema = z.object({
+  name: z.string().min(1).max(256),
+  slug: SiteSlugSchema,
+  ref: z.string().min(1).max(256),
+  head: z.object({
+    sha: z.string().regex(/^[0-9a-f]{40,64}$/),
+    subject: z.string().max(1000),
+    fetchedAt: ISO.nullable(),
+  }),
+  mainSiteId: z.string(),
+  worktreePath: path,
+  database: z
+    .object({
+      engine: z.string(),
+      name: z.string().min(1).max(128),
+      connectionId: z.string().nullable(),
+      file: path.nullable(),
+      createdBy: z.literal('sites'),
+    })
+    .nullable(),
+});
+
+export const SiteSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1).max(200),
+  slug: SiteSlugSchema,
+  rootPath: path,
+  projectId: z.string().nullable(),
+  environmentKey: EnvironmentKeySchema.nullable(),
+  kind: SiteKindSchema,
+  docroot: path.nullable(),
+  php: z.object({
+    setting: z.string().max(4096),
+    runtime: PhpRuntimeSchema.nullable(),
+    problem: SiteProblemSchema.nullable(),
+  }),
+  node: z.object({ runtime: NodeRuntimeSchema.nullable(), problem: SiteProblemSchema.nullable() }).nullable(),
+  processes: z.array(SiteProcessSchema).max(MAX_SITE_PROCESSES),
+  branch: SiteBranchSchema.nullable(),
+  url: z.string().max(2048).nullable(),
+  missing: z.boolean(),
+  runtime: SiteRuntimeSchema,
+});
+
+export const SiteDetectionSchema = z.object({
+  kind: SiteKindSchema,
+  docroot: path.nullable(),
+  laravel: z.boolean(),
+  phpConstraint: label.nullable(),
+  nodeConstraint: label.nullable(),
+  packageManager: PackageManagerSchema.nullable(),
+  devScript: z.string().max(4096).nullable(),
+  vite: z.boolean(),
+  vendor: z.boolean(),
+  nodeModules: z.boolean(),
+  env: z.enum(['present', 'exampleOnly', 'missing']),
+  database: z
+    .object({
+      driver: label,
+      host: z.string().max(255).nullable(),
+      port: port.nullable(),
+      loopback: z.boolean(),
+    })
+    .nullable(),
+  processes: z.array(SiteProcessSchema).max(MAX_SITE_PROCESSES),
+  managers: z.array(z.object({ tool: z.enum(SITE_MANAGER_TOOLS), url: z.string().max(2048).nullable() })),
+});
+
+export const SiteCheckSchema = z.object({
+  id: z.enum(SITE_CHECK_IDS),
+  process: ProcessKeySchema.nullable(),
+  state: z.enum(['ok', 'warning', 'problem', 'skipped']),
+  problem: SiteProblemSchema.nullable(),
+  values: z.record(z.string(), z.union([z.string().max(4096), z.number()])),
+});

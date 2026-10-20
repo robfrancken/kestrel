@@ -16,6 +16,9 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'explain.layout': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
   'explain.widthBy': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
   'explain.estimateMissFactor': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
+  'sites.basePort': 'UI arrives with WP 13.5 (frozen by WP 13.1)',
+  'sites.stopOnQuit': 'UI arrives with WP 13.5 (frozen by WP 13.1)',
+  'sites.autoRestart': 'UI arrives with WP 13.5 (frozen by WP 13.1)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the
