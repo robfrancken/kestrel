@@ -23,6 +23,7 @@ const valid = {
     code: { name: 'Widget', descriptor: 'Run code' },
   },
   icon: { mark: 'profile', style: 'midnight', colour: 'blue' },
+  github: { appClientId: '' },
 };
 
 /** The Midnight colourways the brand mark decision keeps (2026-10-14). */
@@ -125,6 +126,24 @@ describe('parseBrand icon', () => {
   it('ignores inherited keys', () => {
     expect(() => parseBrand({ ...valid, icon: { ...valid.icon, colour: 'toString' } })).toThrow(
       '"icon.colour" must be one of',
+    );
+  });
+});
+
+describe('parseBrand github', () => {
+  it("accepts the App's client ID, or none before the App is registered", () => {
+    expect(parseBrand(valid).github).toEqual({ appClientId: '' });
+    expect(parseBrand({ ...valid, github: { appClientId: 'Iv23liAbC.1' } }).github.appClientId).toBe(
+      'Iv23liAbC.1',
+    );
+    expect(Object.isFrozen(parseBrand(valid).github)).toBe(true);
+  });
+
+  it('requires a github section with a client ID', () => {
+    expect(() => parseBrand({ ...valid, github: undefined })).toThrow('"github" must be an object');
+    expect(() => parseBrand({ ...valid, github: {} })).toThrow('"github.appClientId" must be');
+    expect(() => parseBrand({ ...valid, github: { appClientId: 'Iv1 x' } })).toThrow(
+      '"github.appClientId" must be',
     );
   });
 });

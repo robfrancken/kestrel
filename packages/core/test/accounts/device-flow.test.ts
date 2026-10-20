@@ -45,6 +45,50 @@ describe('the device flow', () => {
     expect(h.sleeps).toEqual([1000, 6000]);
   });
 
+  it('never waits less after slow_down, whatever interval GitHub then names', async () => {
+    h = await harness();
+    h.fake.respondNext(
+      { method: 'POST', path: '/login/oauth/access_token' },
+      { status: 200, body: { error: 'slow_down', interval: 0 } },
+    );
+    const flow = await h.service.startSignIn({ kind: 'github' }, h.origin);
+    expect((await settled(h, flow.flowId)).state).toBe('done');
+    expect(h.sleeps).toEqual([1000, 6000]);
+  });
+
+  it('refuses a verification page that is not on the host, and polls nothing', async () => {
+    h = await harness();
+    h.fake.respondNext(
+      { method: 'POST', path: '/login/device/code' },
+      {
+        status: 200,
+        body: {
+          device_code: 'dc_evil',
+          user_code: 'WDJB-MJHT',
+          verification_uri: 'https://github.com.evil.example/login/device',
+          expires_in: 900,
+          interval: 1,
+        },
+      },
+    );
+    await expect(h.service.startSignIn({ kind: 'github' }, h.origin)).rejects.toMatchObject({
+      code: 'IO_ERROR',
+    });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.fake.requests.filter((r) => r.path === '/login/oauth/access_token')).toEqual([]);
+  });
+
+  it('stops a sign-in whose window goes away while it starts', async () => {
+    h = await harness();
+    const started = h.service.startSignIn({ kind: 'github' }, h.origin);
+    h.service.releaseOrigin(h.origin);
+    await expect(started).rejects.toMatchObject({ code: 'CANCELLED' });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.fake.requests.filter((r) => r.path === '/login/oauth/access_token')).toEqual([]);
+    expect(h.routed).toEqual([]);
+    expect(h.service.list()).toEqual([]);
+  });
+
   it.each([
     ['Iv1.denied', 'denied'],
     ['Iv1.expired', 'expired'],
@@ -124,5 +168,18 @@ describe('the device flow', () => {
     const second = await signIn(h);
     expect(h.service.list().map((a) => a.id)).toEqual([second]);
     expect(h.broadcasts.map((b) => b.payload)).toContainEqual({ accountId: first, reason: 'removed' });
+  });
+
+  it('tells its listeners which accounts went away, replaced or removed', async () => {
+    h = await harness();
+    const removed: string[] = [];
+    const stop = h.service.onRemoved((accountId) => removed.push(accountId));
+    const first = await signIn(h);
+    const second = await signIn(h);
+    h.service.remove(second);
+    expect(removed).toEqual([first, second]);
+    stop();
+    h.service.remove(await signIn(h));
+    expect(removed).toHaveLength(2);
   });
 });

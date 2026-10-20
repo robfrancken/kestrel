@@ -2,6 +2,7 @@ import { suiteError, toSuiteError, type DeviceFlow, type SignInState } from '@su
 
 import type { Logger } from '../services';
 import { num, str, type HostCalls } from './host-calls';
+import { isHostPage } from './hosts';
 import { hostError } from './http';
 import type { Tokens } from './vault';
 
@@ -42,6 +43,9 @@ export async function startDeviceFlow(
   if (result.status !== 200) throw hostError(host, result, now());
   if (deviceCode === null || userCode === null || verificationUri === null)
     throw suiteError('IO_ERROR', `${host} didn't start the sign-in`);
+  // The window opens this page for the user: it must be the host's own.
+  if (!isHostPage(host, verificationUri))
+    throw suiteError('IO_ERROR', `${host} named a sign-in page on another host`);
   const expiresAt = now().getTime() + (num(answer?.['expires_in']) ?? 900) * 1000;
   const interval = Math.max(1, Math.ceil(num(answer?.['interval']) ?? 5));
   void poll(deps, { ...start, deviceCode, interval, expiresAt }).finally(end);
@@ -87,7 +91,8 @@ async function poll(
       const error = str(answer?.error);
       if (error === 'authorization_pending') continue;
       if (error === 'slow_down') {
-        interval = num(answer?.interval) ?? interval + 5;
+        // RFC 8628 §3.5: five seconds more, or longer if the host asks; never less.
+        interval = Math.max(interval + 5, Math.ceil(num(answer?.interval) ?? 0));
         emit('slowDown');
         continue;
       }

@@ -26,9 +26,16 @@ export const str = (value: unknown): string | null =>
 export const num = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) ? value : null;
 
-/** A path from the API root: segments already encoded, no query, fragment or dot segment. */
+/**
+ * A path from the API root: segments already encoded, no query, fragment or dot segment. An encoded dot or slash is
+ * refused too: a server that decodes `%2e%2e` or `..%2f` before it resolves the path would climb out of `/api/v3`.
+ */
 function checkPath(path: string): void {
-  if (!/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/.test(path) || /(?:^|\/)\.\.?(?:\/|$)/.test(path))
+  if (
+    !/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/.test(path) ||
+    /(?:^|\/)\.\.?(?:\/|$)/.test(path) ||
+    /%2[ef]/i.test(path)
+  )
     throw suiteError('INTERNAL', 'Not an API path');
 }
 

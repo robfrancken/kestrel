@@ -24,7 +24,13 @@ afterEach(() => {
 describe('the review applet', () => {
   it('shows on the rail after the sites applet, and ⌥⌘4 switches to it', async () => {
     app = await mountReview();
-    expect(app.shell.registry.applets.map((a) => a.id)).toEqual(['database', 'code', 'sites', 'review']);
+    expect(app.shell.registry.applets.map((a) => a.id)).toEqual([
+      'database',
+      'code',
+      'sites',
+      'review',
+      'deploy',
+    ]);
     await app.shell.commands.execute('app.switchApplet', { appletId: 'database' });
     await settle();
     // Mod is Ctrl in happy-dom (its user agent isn't a Mac).
