@@ -1,10 +1,11 @@
 import { createHmac } from 'node:crypto';
-import { homedir } from 'node:os';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { PromptRequest, PromptResponse, ServerDraft } from '@suite/contracts';
 import { createEgressGate, memoryLedgerSink } from '@suite/egress';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 
 import { savedGrantsOf } from '#core/files';
 import { createPromptManager } from '#core/runtime/prompts';
@@ -24,6 +25,11 @@ const GENERATED_DIR = process.env['SUITE_TEST_ENV_HOME']?.trim() || path.join(ho
 const keyPath = (name: string) => path.join(GENERATED_DIR, 'ssh', name);
 const SSH_USER = credential('SUITE_SSH_USER');
 const SSH_PASSWORD = credential('SUITE_SSH_PASSWORD');
+
+const appDirs: string[] = [];
+afterEach(() => {
+  for (const dir of appDirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 /** RFC 6238 TOTP (SHA-1, 6 digits, 30 s), as the bastion's pam_google_authenticator checks it. */
 function totp(secretBase32: string, now = Date.now()): string {
@@ -85,10 +91,13 @@ async function setup(overrides: { password?: string } = {}) {
     logger,
     drivers: createDriverRegistry([]),
   });
-  const logsDir = path.join(GENERATED_DIR, 'logs');
+  // The app's own folders are its own temp folder: the keys stay in the test environment's folder, as a user's stay in
+  // ~/.ssh, since a key inside the app's folders is refused (ROB-121).
+  const appDir = mkdtempSync(path.join(tmpdir(), 'suite-servers-'));
+  appDirs.push(appDir);
   const savedGrants = savedGrantsOf({
     store,
-    paths: { dataDir: GENERATED_DIR, tempDir: GENERATED_DIR, logsDir },
+    paths: { dataDir: appDir, tempDir: path.join(appDir, 'tmp'), logsDir: path.join(appDir, 'logs') },
     logger,
   });
   // The keys the user would have chosen in a dialog.

@@ -19,6 +19,7 @@ import { localRunner } from '#core/applets/code/runners/local';
 import { createServerRunner } from '#core/applets/code/runners/server';
 import { shellQuote } from '#core/applets/code/runners/types';
 import type { RunPlan } from '#core/applets/code/targets';
+import { savedGrantsOf } from '#core/files';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices, OriginPort } from '#core/services';
 import { putProjectFile } from '../code/projects';
@@ -82,6 +83,8 @@ async function serverProject(
   const root = t.folder();
   putProjectFile(root, { code: { environments: { production: { target: 'server', path } } } });
   const { id: projectId } = await t.client.projects.create({ rootPath: root });
+  // The key the user chose in the Server form's file picker, which main grants to the core as `key` (ROB-121).
+  await savedGrantsOf(t.core.services).grant('key', [KEY]);
   const { id: serverId } = t.store.servers.insert(phpServer);
   await t.client.projects.link({
     projectId,
@@ -509,22 +512,40 @@ describe('code runs in Docker', () => {
       env: { ...process.env, SUITE_GENERATED_DIR: GENERATED_DIR },
     }).trim();
 
+  /**
+   * What the test's runs leave in the container: the pid files and php processes that weren't there at this call.
+   * The container is shared, so a run elsewhere (or a cancel that timed out under load) may have left its own.
+   */
+  function leftovers(): () => { pidFiles: string[]; php: string[] } {
+    const list = (script: string) => inContainer(script).split('\n').filter(Boolean);
+    const pidFiles = () => list('ls /tmp | grep suite-code || true');
+    const php = () => list('pgrep -x php || true');
+    const before = new Set([...pidFiles(), ...php()]);
+    return () => ({
+      pidFiles: pidFiles().filter((file) => !before.has(file)),
+      php: php().filter((pid) => !before.has(pid)),
+    });
+  }
+
   const origin = { id: 1 } as unknown as OriginPort;
   const signal = new AbortController().signal;
 
   it('runs User::count() with docker compose exec', async () => {
     const { runs, finished } = dockerRuns(start().core.services);
+    const left = leftovers();
     const { runId } = await runs.start({ code: 'User::count()', rollback: true }, origin, signal);
     const { outcome, events } = await finished(runId);
     expect(outcome).toBe('ok');
     expect(resultOf(events)).toEqual({ type: 'result', node: { type: 'int', value: '3' } });
-    expect(inContainer('ls /tmp | grep suite-code || true')).toBe('');
+    // The runner removes the pid file after the exit, in the background, within its 5 s exec timeout.
+    await vi.waitFor(() => expect(left().pidFiles).toEqual([]), { timeout: 10_000 });
   });
 
   it('cancels a run: the process in the container and its pid file are gone', async () => {
     const { runs, finished } = dockerRuns(start().core.services);
+    const left = leftovers();
     const { runId } = await runs.start({ code: 'sleep(60);', rollback: false }, origin, signal);
-    await vi.waitFor(() => expect(inContainer('ls /tmp | grep suite-code || true')).not.toBe(''), {
+    await vi.waitFor(() => expect(left().pidFiles).not.toEqual([]), {
       timeout: 20_000,
     });
     await new Promise((resolve) => setTimeout(resolve, 500));
@@ -532,17 +553,16 @@ describe('code runs in Docker', () => {
     await runs.cancel(runId, origin);
     expect((await finished(runId)).outcome).toBe('cancelled');
     expect(Date.now() - cancelled).toBeLessThan(3000);
-    expect(inContainer('pgrep -x php || true')).toBe('');
-    expect(inContainer('ls /tmp | grep suite-code || true')).toBe('');
+    expect(left()).toEqual({ pidFiles: [], php: [] });
   });
 
   it('times out: nothing keeps running in the container', async () => {
     const t = start();
     t.store.settings.set('code.timeoutSeconds', 2);
     const { runs, finished } = dockerRuns(t.core.services);
+    const left = leftovers();
     const { runId } = await runs.start({ code: 'sleep(60);', rollback: false }, origin, signal);
     expect((await finished(runId)).outcome).toBe('timeout');
-    expect(inContainer('pgrep -x php || true')).toBe('');
-    expect(inContainer('ls /tmp | grep suite-code || true')).toBe('');
+    expect(left()).toEqual({ pidFiles: [], php: [] });
   });
 });
