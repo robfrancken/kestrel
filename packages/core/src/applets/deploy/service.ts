@@ -1,0 +1,226 @@
+import { createHash } from 'node:crypto';
+
+import type {
+  DeployCheck,
+  DeployHistoryEntry,
+  DeployProjectSection,
+  DeployRelease,
+  DeployTarget,
+} from '@suite/contracts';
+
+import { runtimeInternals } from '#core/runtime/internals';
+import { onLifecycle } from '#core/runtime/lifecycle';
+import type { CoreServices, OriginPort } from '#core/services';
+import { deployBackend, deployer, type DeployBackend } from './backend';
+import { inspectTarget, lockView } from './inspect';
+import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
+import { approveRecipe } from './recipe-approval';
+import { refusal } from './refusals';
+import { createDeployRuns, type DeployRuns } from './runs';
+import { releasesView } from './server';
+import { createDeployRecorder } from './timeline';
+import { rungInfo, targetInfos, usableTarget, type TargetDeps } from './targets';
+
+// The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
+// the recipe in the project file, the targets and their checks, what each Server's deploy folder holds, its lock, and
+// the runs. Windows that go away stop getting a run's events; the runs themselves go on, on the Server (D2).
+
+type Environment = { projectId: string; environmentKey: string };
+type Bounded<T> = { items: T[]; truncated: boolean };
+
+export interface DeployService {
+  recipe: {
+    get(projectId: string): Promise<{
+      section: DeployProjectSection | null;
+      state: 'ok' | 'absent' | 'invalid';
+      error: { path: string; message: string } | null;
+    }>;
+    suggest(projectId: string): Promise<DeployProjectSection>;
+    save(projectId: string, section: DeployProjectSection): Promise<void>;
+    approve(params: Environment, origin: OriginPort, signal: AbortSignal): Promise<void>;
+  };
+  targets(projectId: string): Promise<DeployTarget[]>;
+  inspect(params: Environment, origin: OriginPort, signal: AbortSignal): Promise<DeployCheck[]>;
+  releases(
+    params: Environment,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<{
+    current: string | null;
+    releases: Bounded<DeployRelease>;
+    history: Bounded<DeployHistoryEntry>;
+  }>;
+  breakLock(
+    params: Environment & { deployId: string },
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<void>;
+  runs: DeployRuns;
+}
+
+const services = new WeakMap<CoreServices, DeployService>();
+
+export function deployService(core: CoreServices): DeployService {
+  const existing = services.get(core);
+  if (existing) return existing;
+  const created = createDeployService(core, deployBackend(runtimeInternals(core).servers));
+  services.set(core, created);
+  return created;
+}
+
+function createDeployService(core: CoreServices, backend: DeployBackend): DeployService {
+  const internals = runtimeInternals(core);
+  const { projects, protection } = internals;
+  const targetDeps: TargetDeps = { store: core.store, projects, protection };
+  const runs = createDeployRuns({
+    services: core,
+    targets: targetDeps,
+    protection,
+    recorder: createDeployRecorder({
+      timeline: internals.timeline,
+      notifications: internals.notifications,
+      logger: core.logger,
+    }),
+    backend,
+    by: deployer(),
+  });
+  onLifecycle(core, { releaseOrigin: (origin) => runs.releaseOrigin(origin), close: () => runs.closeAll() });
+
+  /** The server's metadata folder, over one session closed after. */
+  async function readServer(params: Environment, origin: OriginPort, signal: AbortSignal) {
+    const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
+    const session = await backend.open(target.server.id, origin, signal);
+    try {
+      const state = await backend.runner.read({
+        session,
+        path: target.settings.path,
+        strategy: target.recipe.strategy,
+      });
+      return { target, session, state };
+    } catch (error) {
+      await session.close();
+      throw error;
+    }
+  }
+
+  return {
+    recipe: {
+      async get(projectId) {
+        const read = await readRecipe(core.store, await projects.get(projectId));
+        return {
+          section: read.state === 'ok' ? read.section : null,
+          state: read.state,
+          error: read.state === 'invalid' ? read.error : null,
+        };
+      },
+      async suggest(projectId) {
+        return suggestRecipe(await projects.get(projectId));
+      },
+      async save(projectId, section) {
+        await saveRecipe(await projects.get(projectId), section);
+        core.events.broadcast('projects.changed', { projectId, reason: 'file' });
+      },
+      async approve({ projectId, environmentKey }, origin, signal) {
+        const target = await usableTarget(targetDeps, projectId, environmentKey, 'reachable');
+        await approveRecipe(
+          target,
+          { windowId: origin.windowId, signal },
+          { store: core.store, main: core.main },
+        );
+      },
+    },
+
+    async targets(projectId) {
+      const { project, targets } = await targetInfos(targetDeps, projectId);
+      const listed: DeployTarget[] = [];
+      for (const { environment, settings, servers, problem } of targets)
+        listed.push({
+          environmentKey: environment.key,
+          settings,
+          server: servers.length === 1 && servers[0] ? servers[0] : null,
+          problem,
+          rung: await rungInfo(protection, project.id, environment.key),
+          lastRun: runs.lastRun(project.id, environment.key),
+        });
+      return listed;
+    },
+
+    async inspect({ projectId, environmentKey }, origin, signal) {
+      const target = await usableTarget(targetDeps, projectId, environmentKey, 'reachable');
+      return inspectTarget(target, {
+        open: () => backend.open(target.server.id, origin, signal),
+        read: (session) =>
+          backend.runner.read({ session, path: target.settings.path, strategy: target.recipe.strategy }),
+        now: () => Date.now(),
+        signal,
+      });
+    },
+
+    async releases(params, origin, signal) {
+      const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
+      if (target.recipe.strategy === 'script')
+        throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
+      const { session, state } = await readServer(params, origin, signal);
+      await session.close();
+      return releasesView(state);
+    },
+
+    async breakLock(params, origin, signal) {
+      const { target, session, state } = await readServer(params, origin, signal);
+      try {
+        const { label } = target;
+        if (state.lock === null)
+          throw refusal('INVALID_INPUT', 'notLocked', `No deploy holds the lock on ${label}`);
+        if (state.lock.deployId !== params.deployId)
+          throw refusal(
+            'INVALID_INPUT',
+            'lockOwnerMismatch',
+            `The lock on ${label} belongs to deploy ${state.lock.deployId}`,
+          );
+        const lock = lockView(state.lock, Date.now());
+        if (!lock.breakable)
+          throw refusal(
+            'INVALID_INPUT',
+            'lockNotBreakable',
+            `${lock.by}’s deploy is still ${lock.state}`,
+            'Only an abandoned deploy’s lock can be broken.',
+          );
+        // The `write` rung, with the lock's details as its preview (production's `write` rung is `preview`, §3.6).
+        const summary = `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`;
+        const previewHash = createHash('sha256')
+          .update(JSON.stringify({ applet: 'deploy', target: label, lock }), 'utf8')
+          .digest('hex');
+        protection.registerPreview({
+          applet: 'deploy',
+          riskClass: 'write',
+          target: label,
+          payloadHash: previewHash,
+          summary,
+        });
+        await protection.requireApproval(
+          {
+            applet: 'deploy',
+            riskClass: 'write',
+            target: label,
+            context: { projectId: params.projectId, environmentKey: params.environmentKey },
+            previewHash,
+            summary,
+          },
+          origin,
+          signal,
+        );
+        await backend.runner.cleanup({
+          session,
+          path: target.settings.path,
+          deployId: lock.deployId,
+          releaseId: state.lock.releaseId,
+        });
+        runs.lockBroken(lock.deployId);
+      } finally {
+        await session.close();
+      }
+    },
+
+    runs,
+  };
+}

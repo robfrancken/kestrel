@@ -1,0 +1,6 @@
+{
+  "deploy": {
+    "title": "{applet.deploy.title}",
+    "fullTitle": "{brand} {applet.deploy}"
+  }
+}

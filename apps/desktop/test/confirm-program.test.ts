@@ -83,7 +83,91 @@ describe('createProgramConfirmer', () => {
         expect(text).not.toMatch(/\{\w+\}/);
   });
 
-  it('lists a deploy recipe’s commands, quoted, with the Project environment, the Server and the path', async () => {
+  it('lists a branch recipe’s commands, quoted, with the Project and its folder (local sites design D8)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'siteCommand',
+      name: 'shop',
+      program: '/Users/me/Code/shop',
+      args: ["'{php}' artisan storage:link", "'{pm}' run build; echo '‮done'"],
+    });
+    expect(s.options()?.message).toBe(
+      withBrand(
+        '{brand} will run these commands in branch checkouts of shop. They come from the project file, which anyone who can change the repository can edit.',
+      ),
+    );
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/Users/me/Code/shop"',
+      '',
+      'Commands:',
+      `"'{php}' artisan storage:link"`,
+      `"'{pm}' run build; echo '\\u{202E}done'"`,
+    ]);
+  });
+
+  it('lists a deploy recipe’s repository, health check and commands, quoted, with where it deploys', async () => {
+    const s = setup();
+    const recipe = {
+      project: 'shop',
+      environment: 'Production',
+      server: 'web-1',
+      repository: 'git@github.com:acme/shop.git',
+      healthCheckUrl: 'https://shop.example.com/up',
+      commands: ['composer install --no-dev', "php artisan migrate --force; echo '\u202Edone'"],
+    };
+    await s.ask({ use: 'deployRecipe', name: '', program: '/var/www/shop', recipe });
+    expect(s.options()?.message).toBe(
+      withBrand(
+        '{brand} will deploy shop · Production on the server web-1, running what is listed below there: the code it fetches and the commands. It all comes from the project file, which anyone who can change the repository can edit.',
+      ),
+    );
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Fetches from:',
+      '"git@github.com:acme/shop.git"',
+      '',
+      'Health check:',
+      '"https://shop.example.com/up"',
+      '',
+      'Commands:',
+      '"composer install --no-dev"',
+      '"php artisan migrate --force; echo \'\\u{202E}done\'"',
+    ]);
+
+    // Review of #154: fetched code runs too, so a recipe with no command line still asks, showing what it fetches; a
+    // script recipe fetches nothing and checks nothing.
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: { ...recipe, healthCheckUrl: null, commands: [] },
+    });
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Fetches from:',
+      '"git@github.com:acme/shop.git"',
+    ]);
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: { ...recipe, repository: null, healthCheckUrl: null, commands: ['git pull --ff-only'] },
+    });
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Commands:',
+      '"git pull --ff-only"',
+    ]);
+  });
+
+  it('shows a repository or health check URL with hidden characters escaped', async () => {
     const s = setup();
     await s.ask({
       use: 'deployRecipe',
@@ -93,23 +177,14 @@ describe('createProgramConfirmer', () => {
         project: 'shop',
         environment: 'Production',
         server: 'web-1',
-        commands: ['composer install --no-dev', "php artisan migrate --force; echo '\u202Edone'"],
+        repository: 'git@github.com:acme/sh\u202Eop.git',
+        healthCheckUrl: 'https://shop.example.com/\u200Bup',
+        commands: [],
       },
     });
-    expect(s.options()?.message).toBe(
-      withBrand(
-        '{brand} will run these commands on the server web-1, to deploy shop · Production. They come from the project file, which anyone who can change the repository can edit.',
-      ),
-    );
     const detail = lines(s.options()?.detail);
-    expect(detail).toEqual([
-      'In:',
-      '"/var/www/shop"',
-      '',
-      'Commands:',
-      '"composer install --no-dev"',
-      '"php artisan migrate --force; echo \'\\u{202E}done\'"',
-    ]);
+    expect(detail).toContain('"git@github.com:acme/sh\\u{202E}op.git"');
+    expect(detail).toContain('"https://shop.example.com/\\u{200B}up"');
   });
 
   it('hidden characters are shown escaped', async () => {

@@ -50,25 +50,32 @@ export const MAIN_METHODS = {
   // its first run. Programs the core finds itself (PATH, the usual install folders) never ask.
   // deployRecipe (deploy applet design §3.2, review of #147): the command lines a Project environment's deploy recipe
   // runs on its Server, exactly as they will run, before any of them does; `recipe` says where, and `program` is the
-  // deploy path on the Server.
+  // deploy path on the Server. Review of #154: the box also shows what the server fetches (`repository`) and the URL it
+  // checks after the switch (`healthCheckUrl`), null when the recipe fetches nothing (the script strategy) or checks
+  // nothing. A recipe that fetches code is approved even with no command line, since the code it fetches runs too.
+  // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
+  // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
   'main.confirmProgram': method(
     z
       .object({
         windowId: z.string().nullable(), // parents the dialog; a wrong id only misplaces it
         // Main words the dialog from it. ssmPlugin (WP 4.1 for 5.19): the AWS Session Manager plugin a tunnel runs.
-        use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin', 'deployRecipe']),
+        use: z.enum(['dumpTool', 'restoreTool', 'php', 'editor', 'ssmPlugin', 'deployRecipe', 'siteCommand']),
         name: z.string().max(100), // the tool's name ('pg_dump'); '' for php, editor and deployRecipe
         program: z.string(), // the resolved absolute path
-        args: z.array(z.string()).max(40), // the editor: [its command template]; [] otherwise
+        args: z.array(z.string()).max(40), // the editor: [its command template]; siteCommand: its lines; [] otherwise
         recipe: z
           .object({
             project: z.string().max(200),
             environment: z.string().max(200), // the environment's name
             server: z.string().max(200), // the Server's name
-            commands: z
-              .array(z.string().max(DEPLOY_COMMAND_MAX_LENGTH))
-              .min(1)
-              .max(DEPLOY_RECIPE_COMMANDS_MAX),
+            repository: z.string().max(2048).nullable(), // what the server fetches from, as the recipe resolves it
+            healthCheckUrl: z.string().max(2048).nullable(),
+            commands: z.array(z.string().max(DEPLOY_COMMAND_MAX_LENGTH)).max(DEPLOY_RECIPE_COMMANDS_MAX),
+          })
+          .refine((recipe) => recipe.commands.length > 0 || recipe.repository !== null, {
+            message: 'A recipe that fetches nothing and runs no command line has nothing to approve',
+            path: ['commands'],
           })
           .optional(),
       })

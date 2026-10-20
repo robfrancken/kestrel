@@ -1,0 +1,252 @@
+import AxeBuilder from '@axe-core/playwright';
+import { expect, type Page } from '@playwright/test';
+import { DEFAULT_SAFETY_LADDER, type Settings } from '@suite/contracts';
+
+import { openApp, test, type MockApp } from './_harness';
+
+// WP 15.5 (deploy applet design §4, §5 "Browser"): the deploy applet on the mock's `deploy` scenario. The empty states;
+// the recipe approval (main's box, the coordinator's change to D3); recipe validation and save; a deploy streaming its
+// steps to a plan with a destructive statement flagged, approved through the ladder's dialog; the typed dialog; discard
+// and cancel; a rollback; a keyboard-only walk; axe in Graphite and Graphite Light × crisp and soft, with screenshots to
+// test-results/ for the pull request.
+
+test.describe.configure({ timeout: 120_000 });
+
+let app: MockApp;
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
+});
+
+const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
+
+/** Opens the app on the `deploy` scenario, makes shop active at `environment` when asked, and shows the applet. */
+async function openDeploy(
+  page: Page,
+  options: { environment?: string | null; settings?: Partial<Settings> } = {},
+): Promise<void> {
+  await openApp(page, app, { scenario: 'deploy', settings: options.settings ?? {} });
+  const environment = options.environment === undefined ? 'staging' : options.environment;
+  if (environment !== null) {
+    await page.getByTestId('projects.picker.trigger').click();
+    await page.getByTestId(`projects.picker.project.${SHOP}`).click();
+    await page.getByTestId('projects.environment.trigger').click();
+    await page.getByTestId(`projects.environment.${environment}`).click();
+  }
+  await page.getByTestId('shell.switcher.deploy').click();
+  await expect(page.getByTestId('deploy.workbench')).toBeVisible();
+}
+
+/** Starts a deploy of the shown environment from the sheet and waits for its plan. */
+async function prepare(page: Page): Promise<void> {
+  await page.getByTestId('deploy.toolbar.deploy').click();
+  await page.getByTestId('deploy.sheet.start').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval');
+  await expect(page.getByTestId('deploy.plan')).toBeVisible();
+}
+
+/** The personal ladder with the deploy rung of staging set to `rung`. */
+function stagingDeploy(rung: 'typed' | 'confirm'): Partial<Settings> {
+  const ladder = structuredClone(DEFAULT_SAFETY_LADDER) as Settings['safety.ladder'];
+  ladder.staging = { ...ladder.staging, deploy: rung };
+  return { 'safety.ladder': ladder };
+}
+
+// The title bar's environment picker belongs to the projects feature, which its own specs check (its Staging and
+// Production pills are reported to the coordinator from this WP).
+const serious = async (page: Page): Promise<string[]> => {
+  const results = await new AxeBuilder({ page })
+    .exclude('[data-testid="projects.environment.trigger"]')
+    .analyze();
+  return results.violations
+    .filter((v) => v.impact === 'serious' || v.impact === 'critical')
+    .map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`);
+};
+
+test('the empty states say what belongs here, with one action', async ({ page }) => {
+  await openDeploy(page, { environment: null });
+  await expect(page.getByTestId('deploy.empty.noProject')).toContainText('Deploys belong to a Project.');
+  await expect(page.getByTestId('deploy.empty.noProject.action')).toHaveText('Open folder as Project…');
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${SHOP}`).click();
+  await page.getByTestId('deploy.sidebar.target.local').click();
+  await expect(page.getByTestId('deploy.empty.noSettings')).toContainText(
+    'doesn’t say where Local deploys to',
+  );
+  await page.getByTestId('deploy.empty.noSettings.action').click();
+  await expect(page.getByTestId('deploy.recipe.env.local.path')).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+});
+
+test('the sidebar lists the environments, and the toolbar names the rung', async ({ page }) => {
+  await openDeploy(page);
+  await expect(page.getByTestId('deploy.sidebar.target.staging')).toContainText(
+    'shop-staging · /var/www/shop-staging',
+  );
+  await expect(page.getByTestId('deploy.sidebar.target.production')).toContainText(
+    'shop-prod · /var/www/shop',
+  );
+  await expect(page.getByTestId('deploy.toolbar.rung')).toHaveText('Deploys: confirm');
+  await expect(page.getByTestId('deploy.toolbar.live')).toContainText('develop');
+});
+
+test('a recipe this machine hasn’t allowed lists its commands, and Review and allow… asks main', async ({
+  page,
+}) => {
+  await openDeploy(page, { environment: 'production' });
+  await expect(page.getByTestId('deploy.approval.commands')).toContainText('npm ci && npm run build');
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('deploy.approval.review').click();
+  await expect(page.getByTestId('deploy.approval')).toBeHidden();
+});
+
+test('the recipe validates inline and saves to the project file', async ({ page }) => {
+  await openDeploy(page);
+  await page.getByTestId('deploy.tabs.recipe').click();
+  await page.getByTestId('deploy.recipe.php').fill('eight');
+  await expect(page.getByTestId('deploy.recipe.php.error')).toHaveText('A PHP version such as 8.3.');
+  await expect(page.getByTestId('deploy.recipe.php')).toHaveAttribute('aria-invalid', 'true');
+  await expect(page.getByTestId('deploy.recipe.save')).toBeDisabled();
+  await page.getByTestId('deploy.recipe.env.staging.path').fill('relative');
+  await expect(page.getByTestId('deploy.recipe.env.staging.path.error')).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('deploy.recipe.php').fill('8.4');
+  await page.getByTestId('deploy.recipe.env.staging.path').fill('/var/www/shop-staging');
+  await page.getByTestId('deploy.recipe.save').click();
+  await expect(page.getByText(/^Saved to .*project\.json$/)).toBeVisible();
+});
+
+test('a deploy streams its steps, flags a destructive migration and goes live once approved', async ({
+  page,
+}) => {
+  await openDeploy(page);
+  await prepare(page);
+  await expect(page.getByTestId('deploy.run.step.fetch')).toHaveAttribute('data-state', 'ok');
+  await expect(page.getByTestId('deploy.run.step.build:1')).toContainText('composer install');
+  await expect(page.getByTestId('deploy.run.log')).toContainText('$ composer install');
+  // The flagged statement comes first.
+  await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop table legacy_sessions');
+  await expect(page.getByTestId('deploy.plan.statement.0')).toContainText('drop');
+  await expect(page.getByTestId('deploy.plan.migrations')).toContainText('1 destructive');
+  await expect(page.getByTestId('deploy.plan.rung')).toHaveText('Deploys here: confirm (default)');
+  await page.getByTestId('deploy.plan.commits').click();
+  await expect(page.getByTestId('deploy.plan.commitList')).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('deploy.plan.approve').click();
+  await expect(page.getByTestId('projects.confirm')).toBeVisible();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Succeeded');
+  await expect(page.getByTestId('deploy.run.step.switch')).toHaveAttribute('data-state', 'ok');
+  await expect(page.getByTestId('deploy.run.cancel')).toHaveCount(0);
+});
+
+test('a typed rung asks for the environment key in the ladder’s dialog', async ({ page }) => {
+  await openDeploy(page, { settings: stagingDeploy('typed') });
+  await prepare(page);
+  await expect(page.getByTestId('deploy.plan.rung')).toHaveText(
+    'Deploys here: type to confirm (your setting)',
+  );
+  await page.getByTestId('deploy.plan.approve').click();
+  await expect(page.getByTestId('projects.confirm.typed')).toBeVisible();
+  await expect(page.getByTestId('projects.confirm.run')).toBeDisabled();
+  await page.getByTestId('projects.confirm.typed').fill('staging');
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Succeeded');
+});
+
+test('Discard drops a plan waiting for approval, and Back returns to the environment', async ({ page }) => {
+  await openDeploy(page);
+  await prepare(page);
+  await page.getByTestId('deploy.plan.discard').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Discarded');
+  await page.getByTestId('deploy.run.back').click();
+  await expect(page.getByTestId('deploy.target.staging')).toBeVisible();
+});
+
+test('a failed run names its step, exit code and last lines', async ({ page }) => {
+  await openDeploy(page);
+  await page.getByTestId('deploy.activity.row.dep_seed_staging_2').click();
+  await expect(page.getByTestId('deploy.run.failure')).toContainText('Failed at Build 2 · exit code 1');
+  await expect(page.getByTestId('deploy.run.failedTail')).toBeVisible();
+  await expect(page.getByTestId('deploy.run.step.build:2')).toHaveAttribute('data-state', 'failed');
+  expect(await serious(page)).toEqual([]);
+});
+
+test('rolls back to a kept release through its own plan and approval', async ({ page }) => {
+  await openDeploy(page);
+  await page.getByTestId('deploy.tabs.releases').click();
+  const rollback = page.locator('[data-testid^="deploy.releases.rollback."]').first();
+  await expect(rollback).toBeVisible();
+  await expect(page.getByTestId('deploy.releases.current')).toHaveCount(1);
+  await expect(page.getByTestId('deploy.releases.history')).toContainText('sam');
+  expect(await serious(page)).toEqual([]);
+  await rollback.click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval');
+  await expect(page.getByTestId('deploy.plan')).toContainText('Ready to roll Staging back to');
+  await page.getByTestId('deploy.plan.approve').click();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Succeeded');
+});
+
+test('checks run on the server and offer Break lock… for an abandoned lock', async ({ page }) => {
+  await openDeploy(page, { environment: 'production' });
+  await page.getByTestId('deploy.toolbar.checks').click();
+  await expect(page.getByTestId('deploy.checks.row.lock')).toContainText('prepared');
+  await expect(page.getByTestId('deploy.checks.breakLock')).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+});
+
+test('works from the keyboard alone', async ({ page }) => {
+  await openDeploy(page);
+  const mac = await page.evaluate(() => /Mac/.test(navigator.userAgent));
+  const mod = mac ? 'Meta' : 'Control';
+  // ⌥⌘5 shows the applet from anywhere once review is on the rail before it; ⌥⌘4 until then.
+  const digit = (await page.getByTestId('shell.switcher.review').count()) > 0 ? 5 : 4;
+  await page.keyboard.press(`${mod}+Alt+1`);
+  await expect(page.getByTestId('deploy.workbench')).toHaveCount(0);
+  await page.keyboard.press(`${mod}+Alt+${digit}`);
+  await expect(page.getByTestId('deploy.workbench')).toBeVisible();
+  await page.getByTestId('deploy.sidebar.target.staging').focus();
+  await page.keyboard.press('Enter');
+  await page.keyboard.press(`${mod}+Shift+D`);
+  await expect(page.getByTestId('deploy.sheet.ref')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval');
+  await page.keyboard.press(`${mod}+.`);
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Discarded');
+  // The sub-tabs are a tablist: arrows move between them.
+  await page.getByTestId('deploy.run.back').press('Enter');
+  await page.getByTestId('deploy.tabs.activity').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('deploy.tabs.releases')).toHaveAttribute('data-state', 'active');
+});
+
+for (const [theme, kind] of [
+  ['graphite', 'dark'],
+  ['graphite-light', 'light'],
+] as const) {
+  for (const shape of ['crisp', 'soft'] as const) {
+    test(`axe and screenshots (${theme}, ${shape})`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
+      const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
+      await openDeploy(page, {
+        settings: { 'appearance.theme': kind, [pick]: theme, 'appearance.shape': shape },
+      });
+      await expect(page.getByTestId('deploy.activity.row.dep_seed_staging_2')).toBeVisible();
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`deploy-activity-${theme}-${shape}.png`) });
+      await prepare(page);
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`deploy-plan-${theme}-${shape}.png`) });
+      await page.getByTestId('deploy.run.back').click();
+      await page.getByTestId('deploy.tabs.recipe').click();
+      await expect(page.getByTestId('deploy.recipe')).toBeVisible();
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({
+        path: testInfo.outputPath(`deploy-recipe-${theme}-${shape}.png`),
+        fullPage: true,
+      });
+    });
+  }
+}

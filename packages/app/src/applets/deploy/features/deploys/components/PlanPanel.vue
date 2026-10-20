@@ -1,0 +1,209 @@
+<script setup lang="ts">
+import type { DeployRun } from '@suite/contracts';
+import { ChevronDown } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCollapsible,
+  CommonCollapsibleContent,
+  CommonCollapsibleTrigger,
+} from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { orderedStatements, planThen, shortSha } from '../composables/view';
+
+// The plan (deploy applet design §4.1 "Plan panel", §3.6): what going live will do, while the run waits for approval.
+// The commit and the commits since the live release, the migrations' SQL with the destructive statements first, the
+// steps still to run, the hosts the server will reach and the rung. Deploy to … approves exactly this plan (its hash);
+// past its expiry, or once the core says it changed, Refresh plan takes its place. SQL and the preview's error are the
+// server's own text: shown as text, never logged.
+const props = defineProps<{
+  run: DeployRun & { plan: NonNullable<DeployRun['plan']> };
+  environment: string;
+  now: number;
+  stale: boolean;
+  busy: boolean;
+}>();
+defineEmits<{ approve: []; discard: []; refresh: [] }>();
+const { t } = useI18n();
+
+const plan = computed(() => props.run.plan);
+const rollback = computed(() => plan.value.kind === 'rollback');
+const statements = computed(() => orderedStatements(plan.value.migrations));
+const destructive = computed(() => statements.value.filter((s) => s.flags.length > 0).length);
+const then = computed(() =>
+  planThen(plan.value.steps)
+    .map((step) =>
+      step.n === undefined
+        ? t(`deploy.step.${step.key}`, { n: 0 })
+        : t(`deploy.plan.then.${step.key}`, { n: step.n }, step.n),
+    )
+    .join(' · '),
+);
+const expired = computed(() => props.now > Date.parse(plan.value.expiresAt));
+const needsRefresh = computed(() => expired.value || props.stale);
+const blocked = computed(() => plan.value.rung.rung === 'block');
+const rungSource = computed(() => {
+  const { source, team } = plan.value.rung;
+  return source === 'team' && team
+    ? t('deploy.rungSource.teamOf', { project: team.projectName, environment: team.environmentKey })
+    : t(`deploy.rungSource.${source}`);
+});
+const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
+</script>
+
+<template>
+  <section
+    class="border-line bg-surface-1 grid shrink-0 gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2.5 text-xs"
+    aria-labelledby="deploy-plan-title"
+    data-testid="deploy.plan"
+  >
+    <h3 id="deploy-plan-title" class="text-text text-sm font-semibold">
+      {{
+        rollback
+          ? t('deploy.plan.titleRollback', { environment, release: plan.releaseId ?? plan.ref })
+          : t('deploy.plan.title', { environment })
+      }}
+    </h3>
+
+    <CommonCollapsible v-if="plan.commit">
+      <div class="flex min-w-0 items-center gap-2">
+        <span class="text-text-2 min-w-0 truncate" data-testid="deploy.plan.commit">{{
+          t('deploy.plan.commit', {
+            ref: plan.ref,
+            sha: shortSha(plan.commit.sha),
+            subject: plan.commit.subject,
+          })
+        }}</span>
+        <span v-if="!rollback && plan.previous" class="text-text-3 shrink-0">{{
+          t('deploy.plan.since', { n: commitCount, sha: shortSha(plan.previous.sha) }, commitCount)
+        }}</span>
+        <CommonCollapsibleTrigger v-if="plan.commits.length > 0" as-child>
+          <CommonButton size="xs" variant="ghost" class="ml-auto shrink-0" data-testid="deploy.plan.commits">
+            {{ t('deploy.plan.commits') }}
+            <ChevronDown class="size-3" aria-hidden="true" />
+          </CommonButton>
+        </CommonCollapsibleTrigger>
+      </div>
+      <CommonCollapsibleContent>
+        <ul class="grid gap-0.5 py-1 pl-2" data-testid="deploy.plan.commitList">
+          <li v-for="commit in plan.commits" :key="commit.sha" class="text-text-2 truncate">
+            <span class="font-mono">{{ shortSha(commit.sha) }}</span> {{ commit.subject }}
+            <span class="text-text-3">{{ t('deploy.plan.by', { author: commit.author }) }}</span>
+          </li>
+          <li v-if="plan.moreCommits > 0" class="text-text-3">
+            {{ t('deploy.plan.moreCommits', { n: plan.moreCommits }, plan.moreCommits) }}
+          </li>
+        </ul>
+      </CommonCollapsibleContent>
+    </CommonCollapsible>
+
+    <div class="grid gap-1" data-testid="deploy.plan.migrations">
+      <p v-if="plan.migrations.status === 'pending'" class="text-text">
+        {{
+          t(
+            'deploy.plan.migrationsPending',
+            { n: plan.migrations.pending.length },
+            plan.migrations.pending.length,
+          )
+        }}
+        <span v-if="destructive > 0" class="text-danger font-medium">{{
+          t('deploy.plan.destructive', { n: destructive }, destructive)
+        }}</span>
+      </p>
+      <p v-else-if="plan.migrations.status === 'failed'" class="text-danger">
+        {{ t('deploy.plan.migrationsFailed') }}
+        <span class="font-mono" v-text="plan.migrations.error ?? ''" />
+      </p>
+      <p v-else class="text-text-2">{{ t(`deploy.plan.migrations.${plan.migrations.status}`) }}</p>
+      <p v-if="plan.migrations.tableMissing" class="text-text-3">{{ t('deploy.plan.tableMissing') }}</p>
+      <ol v-if="statements.length > 0" class="grid max-h-48 gap-0.5 overflow-auto">
+        <li
+          v-for="(statement, n) in statements"
+          :key="n"
+          class="grid grid-cols-[minmax(0,12rem)_minmax(0,1fr)_auto] items-baseline gap-3 rounded px-2 py-0.5"
+          :class="statement.flags.length > 0 ? 'bg-danger-soft' : ''"
+          :data-testid="`deploy.plan.statement.${n}`"
+        >
+          <span class="text-text-3 truncate font-mono" :title="statement.migration">{{
+            statement.migration
+          }}</span>
+          <span class="text-text truncate font-mono" :title="statement.sql" v-text="statement.sql" />
+          <span class="text-danger font-medium">{{
+            statement.flags.map((flag) => t(`deploy.flag.${flag}`)).join(', ')
+          }}</span>
+        </li>
+      </ol>
+    </div>
+
+    <ul v-if="plan.warnings.length > 0" class="text-warning grid gap-0.5" data-testid="deploy.plan.warnings">
+      <li v-for="warning in plan.warnings" :key="warning" :data-testid="`deploy.plan.warning.${warning}`">
+        {{ t(`deploy.warning.${warning}`) }}
+      </li>
+    </ul>
+
+    <CommonCollapsible v-if="plan.recipeChanged">
+      <CommonCollapsibleTrigger as-child>
+        <CommonButton
+          size="xs"
+          variant="ghost"
+          class="justify-self-start"
+          data-testid="deploy.plan.recipeChanged"
+        >
+          {{ t('deploy.plan.recipeChanged') }}
+          <ChevronDown class="size-3" aria-hidden="true" />
+        </CommonButton>
+      </CommonCollapsibleTrigger>
+      <CommonCollapsibleContent>
+        <pre
+          class="bg-surface-2 max-h-48 overflow-auto rounded p-2 font-mono"
+          v-text="plan.recipeChanged.diff"
+        />
+      </CommonCollapsibleContent>
+    </CommonCollapsible>
+
+    <p class="text-text-2" data-testid="deploy.plan.then">{{ t('deploy.plan.thenLine', { steps: then }) }}</p>
+    <p v-if="plan.serverReaches.length > 0" class="text-text-2" data-testid="deploy.plan.reaches">
+      {{ t('deploy.plan.reaches', { hosts: plan.serverReaches.join(' · ') }) }}
+    </p>
+
+    <div class="flex flex-wrap items-center gap-2 pt-1">
+      <span class="text-text-2" data-testid="deploy.plan.rung">{{
+        t('deploy.plan.rung', { rung: t(`deploy.rung.${plan.rung.rung}`), source: rungSource })
+      }}</span>
+      <span v-if="needsRefresh" class="text-warning" data-testid="deploy.plan.expired">{{
+        t(stale ? 'deploy.plan.changed' : 'deploy.plan.expired')
+      }}</span>
+      <span class="ml-auto flex items-center gap-1.5">
+        <CommonButton
+          size="sm"
+          variant="outline"
+          :disabled="busy"
+          data-testid="deploy.plan.discard"
+          @click="$emit('discard')"
+          >{{ t('deploy.plan.discard') }}</CommonButton
+        >
+        <CommonButton
+          v-if="needsRefresh"
+          size="sm"
+          :disabled="busy"
+          data-testid="deploy.plan.refresh"
+          @click="$emit('refresh')"
+          >{{ t('deploy.plan.refresh') }}</CommonButton
+        >
+        <CommonButton
+          v-else
+          size="sm"
+          :disabled="busy || blocked"
+          data-testid="deploy.plan.approve"
+          @click="$emit('approve')"
+          >{{
+            rollback
+              ? t('deploy.plan.approveRollback', { environment })
+              : t('deploy.plan.approve', { environment })
+          }}</CommonButton
+        >
+      </span>
+    </div>
+  </section>
+</template>

@@ -19,7 +19,6 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'query.parameterStyles': 'UI arrives with WP 5.13 (frozen by WP 4.1)',
   'connections.ssmPluginPath': 'UI arrives with WP 5.19 (frozen by WP 4.1)',
   'general.language': 'UI arrives with WP 5.22 (frozen by WP 4.1)',
-  'deploy.historyLimit': 'UI arrives with WP 15.5 (frozen by WP 15.1)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

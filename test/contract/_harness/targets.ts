@@ -91,6 +91,8 @@ export function testMainClient(confirmCommandCalls: ConfirmCommandCall[]): MainC
         confirmCommandCalls.push(params);
         return { confirmed: true };
       },
+      // Every configured program and deploy recipe, as if the user chose Run in main's "Run a program?" box.
+      'main.confirmProgram': () => ({ confirmed: true }),
     },
   }).connect(server);
   return createMainClient(client);
