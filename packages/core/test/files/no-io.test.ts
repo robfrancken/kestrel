@@ -7,8 +7,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSqlFiles, type SqlFiles } from '#core/files';
 import { couldMatch } from '#core/files/grants';
-import { remoteLocation } from '#core/files/paths';
+import { followLinks, remoteLocation, type LinkIo } from '#core/files/paths';
 import { createPathGrants, type PathGrants } from '#core/files/path-grants';
+import { createSavedPathGrants } from '#core/files/saved-grants';
 import { silentLogger } from '#core/server/logger';
 import type { CorePaths } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
@@ -196,16 +197,127 @@ describe('couldMatch: the text a grant has to share', () => {
     expect(touched()).toBe(0);
   });
 
+  // ROB-138: recent macOS mounts the automounter's folders on the data volume, so /System/Volumes/Data/net/<host> and
+  // /System/Volumes/Data/Network/Servers/<host> reach the host too.
+  it("on macOS, the host under the data volume's /net and /Network/Servers, as under /", () => {
+    const local = [grant('/Users/me/people.csv')];
+    for (const input of [
+      '/System/Volumes/Data/net/evil.example/s/people.csv',
+      '/system/volumes/DATA/NET/EVIL.example/s/people.csv',
+      '/System/Volumes/Data/Network/Servers/evil.example/s/people.csv',
+      '/tmp/../System/Volumes/Data/Network/Servers/evil.example/s/people.csv',
+    ]) {
+      expect(remoteLocation(input, 'darwin'), input).toBe('net:evil.example');
+      expect(couldMatch(input, local, 'darwin'), input).toBe(false);
+    }
+    // The same host by any of the automounter's folders.
+    const nas = [grant('/Network/Servers/nas/s/people.csv')];
+    expect(couldMatch('/System/Volumes/Data/net/NAS/s/people.csv', nas, 'darwin')).toBe(true);
+    expect(couldMatch('/System/Volumes/Data/net/evil/s/people.csv', nas, 'darwin')).toBe(false);
+    // The folders themselves name no host, the rest of the data volume is local, and Linux has no such folders.
+    expect(remoteLocation('/System/Volumes/Data/net', 'darwin')).toBeNull();
+    expect(remoteLocation('/System/Volumes/Data/Network/Servers', 'darwin')).toBeNull();
+    expect(remoteLocation('/System/Volumes/Data/Users/me/people.csv', 'darwin')).toBeNull();
+    expect(remoteLocation('/System/Volumes/Data/net/evil.example/s/people.csv', 'linux')).toBeNull();
+    expect(touched()).toBe(0);
+  });
+
+  // ROB-138: APFS compares names after normalization and case folding, so non-ASCII letters can spell those folders,
+  // which JavaScript's /i misses (the Kelvin sign is K to APFS, not to /i).
+  it('on macOS, the folders spelt with non-ASCII letters or ignorable characters', () => {
+    for (const input of [
+      '/NetworK/Servers/evil.example/s/people.csv',
+      '/Network/ſervers/evil.example/s/people.csv',
+      '/Syﬆem/Volumes/Data/net/evil.example/s/people.csv',
+      '/System/Volumes/Data/ne‍t/evil.example/s/people.csv',
+      '/nét/evil.example/s/people.csv',
+    ]) {
+      expect(remoteLocation(input, 'darwin'), input).toBe('net:evil.example');
+      expect(couldMatch(input, [grant('/Users/me/people.csv')], 'darwin'), input).toBe(false);
+    }
+    // The host itself still folds ASCII only (re-check of #106), and Linux compares names as they are.
+    expect(remoteLocation('/Network/Servers/Kelvin/s/x', 'darwin')).toBe('net:Kelvin');
+    expect(remoteLocation('/NetworK/Servers/evil.example/s/x', 'linux')).toBeNull();
+    expect(remoteLocation('/Ket/evil.example/s/x', 'linux')).toBeNull();
+    expect(touched()).toBe(0);
+  });
+
   it.runIf(process.platform === 'darwin')(
-    'on macOS, a /Network/Servers path no grant is on is refused before any disk access',
+    'on macOS, a /Network/Servers or data volume path no grant is on is refused before any disk access',
     async () => {
       for (const input of [
         '/Network/Servers/evil.example/s/people.csv',
         '/NETWORK/Servers/evil.example/s/people.csv',
+        '/NetworK/Servers/evil.example/s/people.csv',
+        '/System/Volumes/Data/net/evil.example/s/people.csv',
+        '/System/Volumes/Data/Network/Servers/evil.example/s/people.csv',
       ])
         await expect(grants.require(input, 'read'), input).rejects.toMatchObject(notChosen);
       await expect(files.read('/Network/Servers/evil.example/s/query.sql')).rejects.toMatchObject(notChosen);
+      await expect(files.read('/System/Volumes/Data/net/evil.example/s/query.sql')).rejects.toMatchObject(
+        notChosen,
+      );
       expect(touched()).toBe(0);
     },
   );
+});
+
+// ROB-138: a saved key, database or project path is checked by the same text rules.
+describe('a saved path no grant could match is refused before any disk access', () => {
+  it("on macOS, a key under /Network/Servers or the data volume's automounter folders", async () => {
+    const key = path.join(root, 'work', 'id_ed25519');
+    writeFileSync(key, 'PRIVATE KEY');
+    const saved = createSavedPathGrants({ store, paths, platform: 'darwin' });
+    await saved.grant('key', [key]);
+    vi.clearAllMocks();
+    for (const input of [
+      '/Network/Servers/evil.example/x/id_ed25519',
+      '/System/Volumes/Data/net/evil.example/x/id_ed25519',
+      '/System/Volumes/Data/Network/Servers/evil.example/x/id_ed25519',
+      '/NetworK/Servers/evil.example/x/id_ed25519',
+    ])
+      await expect(saved.require('key', input), input).rejects.toMatchObject(notChosen);
+    expect(touched()).toBe(0);
+  });
+});
+
+// ROB-138: /.vol/<device>/<file id> names any folder on macOS by its id, and a lookup from there goes into what is
+// mounted on the way: /.vol/<device>/2/net/<host>/… reaches the automounter as /net/<host>/… does.
+describe('macOS /.vol is refused as /proc is', () => {
+  const vol = ['/.vol/16777234/2/net/evil.example/s/people.csv', '/.VOL/16777234/2/x/people.csv'];
+
+  it('before any disk access, and as where a link leads', async () => {
+    const looked: string[] = [];
+    const io: LinkIo = {
+      platform: 'darwin',
+      lstat: (file) => {
+        looked.push(file);
+        return Promise.resolve({ isSymbolicLink: () => file === '/w/disk' });
+      },
+      readlink: () => Promise.resolve('/.vol/16777234/2'),
+    };
+    for (const input of vol)
+      await expect(
+        followLinks(input, () => true, io),
+        input,
+      ).rejects.toMatchObject(notChosen);
+    expect(looked).toEqual([]);
+    await expect(followLinks('/w/disk/net/evil.example/s/people.csv', () => true, io)).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(looked).toEqual(['/w', '/w/disk']);
+    // Elsewhere a .vol folder is an ordinary one.
+    await expect(followLinks('/.vol/x/people.csv', () => true, { ...io, platform: 'linux' })).resolves.toBe(
+      '/.vol/x/people.csv',
+    );
+  });
+
+  it.runIf(process.platform === 'darwin')('through the grants, also for a granted name', async () => {
+    for (const input of vol)
+      await expect(grants.require(input, 'read'), input).rejects.toMatchObject(notChosen);
+    await expect(files.read('/.vol/16777234/2/net/evil.example/s/query.sql')).rejects.toMatchObject(
+      notChosen,
+    );
+    expect(touched()).toBe(0);
+  });
 });

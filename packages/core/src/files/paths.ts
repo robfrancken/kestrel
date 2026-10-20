@@ -33,13 +33,53 @@ const within = (folder: string, candidate: string): boolean => {
 const foldAscii = (text: string): string => text.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 
 /**
+ * A macOS folder name folded at least as far as APFS folds it (ROB-138): APFS compares names after normalization and
+ * case folding, so non-ASCII letters can spell an ASCII name, as the Kelvin sign spells the K of Network, ſ the s of
+ * Servers and ﬆ the st of System, which JavaScript's /i misses. Compatibility forms, marks and ignorable characters
+ * fold away too: folding further only makes more paths count as remote, which fails closed.
+ */
+const looseName = (name: string): string =>
+  name
+    .normalize('NFKD')
+    .toUpperCase()
+    .toLowerCase()
+    .replace(/[\p{M}\p{Default_Ignorable_Code_Point}]/gu, '');
+
+/**
+ * The automounter's folders a host's name follows, as folder names: /net, and on macOS also /Network/Servers (its
+ * -fstab map, which mounts the host's shares there), both also on the data volume, where recent macOS mounts them
+ * (ROB-138).
+ */
+const NET_FOLDERS = [['net']];
+const DARWIN_NET_FOLDERS = [
+  ['net'],
+  ['network', 'servers'],
+  ['system', 'volumes', 'data', 'net'],
+  ['system', 'volumes', 'data', 'network', 'servers'],
+];
+
+/**
+ * The host a resolved POSIX path names in one of the automounter's folders: the folder name after one, compared by
+ * looseName on macOS and as it is elsewhere.
+ */
+function automountedHost(resolved: string, platform: NodeJS.Platform): string | undefined {
+  const names = resolved.split('/').slice(1);
+  const darwin = platform === 'darwin';
+  const folders = darwin ? DARWIN_NET_FOLDERS : NET_FOLDERS;
+  const fold = darwin ? looseName : (name: string) => name;
+  const folder = folders.find(
+    (parts) => names.length > parts.length && parts.every((part, index) => fold(names[index]!) === part),
+  );
+  return folder === undefined ? undefined : names[folder.length];
+}
+
+/**
  * Where a path's disk access goes when that isn't a local folder, as a key, judged on `path.resolve(file)`: the text the
  * disk access uses (review of #106: `\\?\C:\..\UNC\host` and `/tmp/../net/host` resolve into remote paths). On
  * Windows `unc:<host>` for a UNC path in any spelling, and `device:<folder>` for any other `\\?\` or `\\.\` path
  * but a drive's (GLOBALROOT, Global, a volume, a device: MUP can route those to a share too), which only a grant in
- * that very folder shares. Elsewhere `net:<host>` under the automounter's /net, and on macOS also under
- * /Network/Servers (its -fstab map, which mounts the host's shares there), case-folded where the file system folds
- * case. Null for a local path.
+ * that very folder shares. Elsewhere `net:<host>` in one of the automounter's folders (automountedHost). Hosts fold
+ * ASCII only. Null for a local path.
  */
 export function remoteLocation(file: string, platform: NodeJS.Platform = process.platform): string | null {
   const resolved = pathOf(platform).resolve(file);
@@ -50,9 +90,7 @@ export function remoteLocation(file: string, platform: NodeJS.Platform = process
     const device = /^\\\\[?.]\\/.test(resolved) && !/^\\\\[?.]\\[a-z]:(\\|$)/i.test(resolved);
     return device ? `device:${foldAscii(path.win32.dirname(resolved))}` : null;
   }
-  const host = (platform === 'darwin' ? /^\/(?:net|network\/servers)\/([^/]+)/i : /^\/net\/([^/]+)/).exec(
-    resolved,
-  )?.[1];
+  const host = automountedHost(resolved, platform);
   return host === undefined ? null : `net:${foldAscii(host)}`;
 }
 
@@ -62,14 +100,21 @@ export type RemoteAllowed = (location: string) => boolean;
 /** The most links one path may pass through (Linux's MAXSYMLINKS); more is ELOOP. */
 const MAX_LINKS = 40;
 
-/** Whether a POSIX path is in /proc, whose magic links (/proc/self/root, …/cwd, …/fd/N) lead anywhere. */
-const inProc = (file: string, platform: NodeJS.Platform): boolean =>
-  platform !== 'win32' && (file === '/proc' || file.startsWith('/proc/'));
+/**
+ * Whether a resolved POSIX path is in a folder whose paths lead anywhere: /proc, whose magic links (/proc/self/root,
+ * …/cwd, …/fd/N) do, and on macOS /.vol, where /.vol/<device>/<file id> names any folder by its id, and a lookup
+ * from there goes into whatever is mounted on the way, the automounter's /net too (ROB-138).
+ */
+function inMagicFolder(file: string, platform: NodeJS.Platform): boolean {
+  if (platform === 'win32') return false;
+  const first = file.split('/')[1];
+  return first === 'proc' || (platform === 'darwin' && first !== undefined && looseName(first) === '.vol');
+}
 
-/** Whether a link may lead to `file`: not in /proc, and not in a remote location `remoteAllowed` refuses. */
+/** Whether a link may lead to `file`: not in /proc or /.vol, and not in a remote location `remoteAllowed` refuses. */
 function mayLeadTo(file: string, remoteAllowed: RemoteAllowed, platform: NodeJS.Platform): boolean {
   const location = remoteLocation(file, platform);
-  return !inProc(file, platform) && (location === null || remoteAllowed(location));
+  return !inMagicFolder(file, platform) && (location === null || remoteAllowed(location));
 }
 
 /** INVALID_INPUT `notChosen`: a link on the way to `target` leads where it may not. */
@@ -100,10 +145,10 @@ const hostIo: LinkIo = { platform: process.platform, lstat, readlink };
 /**
  * `target` with each link on its way followed, as text, up to its first missing part (re-check of #106 (ROB-121)). The
  * parts are lstat'ed from the root down, and a link's target, joined to the parts after it, is checked before anything
- * there is touched: INVALID_INPUT `notChosen` when it is in /proc, or in a remote location `remoteAllowed` refuses. A
- * link to / at /proc/self/root or at macOS's /Volumes/<startup disk> otherwise lets a local-looking path reach
- * /net/<host>/…, which realpath follows and the automounter mounts. A path in /proc is refused before any
- * disk access.
+ * there is touched: INVALID_INPUT `notChosen` when it is in /proc or /.vol (inMagicFolder), or in a remote location
+ * `remoteAllowed` refuses. A link to / at /proc/self/root or at macOS's /Volumes/<startup disk> otherwise lets a
+ * local-looking path reach /net/<host>/…, which realpath follows and the automounter mounts. A path in /proc or /.vol
+ * is refused before any disk access.
  */
 export async function followLinks(
   target: string,
@@ -112,7 +157,7 @@ export async function followLinks(
 ): Promise<string> {
   const paths = pathOf(io.platform);
   let current = paths.resolve(target);
-  if (inProc(current, io.platform)) throw leadsAway(target);
+  if (inMagicFolder(current, io.platform)) throw leadsAway(target);
   let links = 0;
   for (;;) {
     const root = rootOf(current, io.platform);
@@ -149,10 +194,10 @@ export async function followLinks(
 /**
  * The real path of an absolute path; for one that doesn't exist (yet), its nearest existing folder's plus the rest.
  * Fails closed: a path that can't be resolved (a link loop, a folder it can't search) is IO_ERROR, never checked
- * unresolved. Links on the way are followed one by one first (followLinks), so one into /proc, or into a remote
- * location `remoteAllowed` refuses, is INVALID_INPUT `notChosen` before it is touched; realpath then normalizes the
- * path that has none left. The real path is checked again, so a link swapped in between the walk and realpath can't
- * lead there unseen either.
+ * unresolved. Links on the way are followed one by one first (followLinks), so one into /proc or /.vol, or into a
+ * remote location `remoteAllowed` refuses, is INVALID_INPUT `notChosen` before it is touched; realpath then normalizes
+ * the path that has none left. The real path is checked again, so a link swapped in between the walk and realpath
+ * can't lead there unseen either.
  */
 export async function realPathOf(
   target: string,
