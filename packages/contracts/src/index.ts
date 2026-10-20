@@ -1,15 +1,19 @@
 // @suite/contracts: every interface that crosses a package boundary (spec 02 §1–§5, §10, §11).
 // No Vue, Electron or Node imports: only zod (spec 01 §3.1).
+export * from './activity';
 export * from './applets';
 export * from './applets/code';
+export * from './bounded';
 export * from './catalog';
 export * from './connections';
 export * from './console';
+export * from './diff';
 export * from './drivers';
 export * from './edits';
 export * from './egress';
 export * from './errors';
 export * from './events';
+export * from './explain';
 export * from './filters';
 export * from './handoffs';
 export * from './history';
@@ -32,6 +36,7 @@ export * from './themes';
 export * from './timeline';
 export * from './transfer';
 export * from './ui';
+export * from './users';
 export * from './values';
 export * from './version';
 export * from './workspace';

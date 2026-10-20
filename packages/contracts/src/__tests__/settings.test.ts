@@ -67,8 +67,11 @@ describe('settings (spec 02 §11)', () => {
       'timeline.retention': { days: 90, maxEntries: 5000 },
       'notifications.os': true,
       'shell.editorCommand': '',
+      'explain.layout': 'tree',
+      'explain.widthBy': 'time',
+      'explain.estimateMissFactor': 10,
     });
-    expect(SETTING_KEYS).toHaveLength(49);
+    expect(SETTING_KEYS).toHaveLength(52);
   });
 
   it('returns a fresh object every time', () => {
@@ -224,6 +227,21 @@ describe('settings (spec 02 §11)', () => {
       expect(() => parseSettingValue('appearance.darkTheme', value)).toThrow(
         expect.objectContaining({ code: 'INVALID_INPUT' }),
       );
+  });
+
+  it('loads a 2.11 settings file, with the EXPLAIN keys at their defaults (WP 4.1)', () => {
+    const settings = SettingsSchema.parse({
+      'appearance.theme': 'dark',
+      'shell.editorCommand': 'code -g {path}',
+    });
+    expect(settings['explain.layout']).toBe('tree');
+    expect(settings['explain.widthBy']).toBe('time');
+    expect(settings['explain.estimateMissFactor']).toBe(10);
+    expect(parseSettingValue('explain.layout', 'flame')).toBe('flame');
+    for (const factor of [1, 1001, 2.5])
+      expect(() => parseSettingValue('explain.estimateMissFactor', factor), String(factor)).toThrow();
+    // Query lens C8b: nothing remembers ANALYZE.
+    expect(SETTING_KEYS.filter((key) => /analy[sz]e/i.test(key))).toEqual([]);
   });
 
   it('loads settings saved before the suite principles keys existed, with their defaults (§4.2, §6, §7, §5.3)', () => {

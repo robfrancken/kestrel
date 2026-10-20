@@ -13,6 +13,9 @@ const ALLOWED_GAPS: Partial<Record<SettingKey, string>> = {
   'labs.projects': 'on by default since C1b and still listed in no section: no toggle for the Projects UI',
   'protection.confirmTags':
     'retired by 11.3 (suite principles F3), migrated into safety.ladder; kept so old settings files load',
+  'explain.layout': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
+  'explain.widthBy': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
+  'explain.estimateMissFactor': 'UI arrives with WP 5.9 (frozen by WP 4.1)',
 };
 
 // Each section loads lazily: in a busy full run that takes longer than the harness's 2 s wait. (The helpers set the

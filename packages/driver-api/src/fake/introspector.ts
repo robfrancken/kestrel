@@ -9,8 +9,13 @@ import { findTable, structureOf, type FakeDatabase } from './tables';
 
 /**
  * Runs `fn` so that a throw becomes a rejection, reporting it as one statement, `SELECT fake_introspect('<method>')`.
+ * The admin methods (`admin.ts`) report theirs the same way.
  */
-const attempt = <T>(method: string, opts: IntrospectOptions | undefined, fn: () => T): Promise<T> =>
+export const attempt = <T>(
+  method: string,
+  opts: IntrospectOptions | undefined,
+  fn: () => T | Promise<T>,
+): Promise<T> =>
   reportStatement(
     opts,
     `SELECT fake_introspect('${method}')`,

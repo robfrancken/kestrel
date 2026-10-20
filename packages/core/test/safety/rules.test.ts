@@ -16,7 +16,16 @@ import { applyFloor, decide, requiresTypedName } from '#core/runtime/safety/rule
 // The gate's rules (spec 01 §4.5, acceptance criterion 2): level × origin × statement kind.
 
 const LEVELS: SafeModeLevel[] = ['off', 'confirmDestructive', 'confirmWrites', 'confirmAll', 'readOnly'];
-const ORIGINS: SafetyOrigin[] = ['editor', 'grid', 'structure', 'import', 'sqlFile', 'restore', 'app'];
+const ORIGINS: SafetyOrigin[] = [
+  'editor',
+  'grid',
+  'structure',
+  'import',
+  'sqlFile',
+  'restore',
+  'app',
+  'admin',
+];
 
 function statement(
   kind: StatementKind,
@@ -78,6 +87,14 @@ function outcome(level: SafeModeLevel, origin: SafetyOrigin, statements: Stateme
 }
 
 describe('decide', () => {
+  it('decides admin (kills, user changes; WP 4.1) as it decides structure, at every level', () => {
+    for (const level of LEVELS)
+      for (const [mix, statements] of Object.entries(MIXES))
+        expect(outcome(level, 'admin', statements), `${level} ${mix}`).toBe(
+          outcome(level, 'structure', statements),
+        );
+  });
+
   for (const level of LEVELS)
     for (const origin of ORIGINS)
       it(`${level} × ${origin}`, () => {
@@ -213,6 +230,25 @@ describe('decide for origin startup', () => {
       });
       expect(floored).toEqual({ decision: 'allow', rung: null, typed: false, raised: false });
     }
+  });
+});
+
+describe('admin under a team floor (WP 4.1)', () => {
+  it('is floored exactly as structure is, raising an allowed kill to a confirmation', () => {
+    const statements = summarize('SELECT pg_terminate_backend(4101)', 'postgres');
+    const team = { projectName: 'shop', environmentKey: 'production' };
+    for (const decision of ['allow', 'confirm'] as const)
+      for (const write of ['allow', 'confirm', 'typed', 'block'] as const) {
+        const input = { decision, statements, floor: { write, destructive: write }, team };
+        expect(applyFloor({ ...input, origin: 'admin' }), `${decision} ${write}`).toEqual(
+          applyFloor({ ...input, origin: 'structure' }),
+        );
+      }
+    const floor = { write: 'confirm', destructive: 'confirm' } as const;
+    expect(applyFloor({ decision: 'allow', origin: 'admin', statements, floor, team })).toMatchObject({
+      decision: 'confirm',
+      raised: true,
+    });
   });
 });
 

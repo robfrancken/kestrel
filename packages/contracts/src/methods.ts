@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+import {
+  KillModeSchema,
+  ProcessIdSchema,
+  SERVER_VARIABLES_MAX,
+  ServerLockListSchema,
+  ServerProcessListSchema,
+  ServerStatusSchema,
+  ServerVariableSchema,
+} from './activity';
 import { CODE_METHODS } from './applets/code/methods';
 import { method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import {
@@ -18,9 +27,17 @@ import {
   TestResultSchema,
 } from './connections';
 import { DriverInfoSchema, EngineIdSchema, ObjectKindSchema } from './drivers';
+import {
+  DiffIdSchema,
+  DiffOptionsSchema,
+  DiffSelectionSchema,
+  SchemaDiffSchema,
+  SchemaScopeSchema,
+} from './diff';
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
+import { ExplainPlanSchema, ExplainSqlSchema } from './explain';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
 import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
 import { SuiteNotificationSchema } from './notifications';
@@ -52,6 +69,12 @@ import {
 } from './sql-files';
 import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
 import { TIMELINE_PAGE_MAX, TimelineFilterSchema, TimelinePageSchema } from './timeline';
+import {
+  DbPrincipalListSchema,
+  PrincipalRefSchema,
+  PrivilegeGrantListSchema,
+  SecurityOperationsSchema,
+} from './users';
 import {
   CustomThemeIdSchema,
   ResolvedThemeSchema,
@@ -689,6 +712,104 @@ export const CORE_METHODS = {
     z.object({ keep: z.array(z.string().min(1)).max(SQL_FILE_FORGET_KEEP_MAX) }),
     VoidResult,
     '10.4',
+  ),
+
+  // WP 4.1 for WP 5.9: Visual EXPLAIN. Plan only unless `analyze: true` (query lens amendment 3), which runs the
+  // statement through the gate like the editor; nothing remembers it. More than one statement rejects with
+  // INVALID_INPUT and `data.reason: 'oneStatement'`.
+  'explain.plan': method(
+    z.object({
+      ...connection,
+      sessionKey: SessionKeySchema,
+      database: z.string().nullable().optional(),
+      sql: ExplainSqlSchema,
+      analyze: z.boolean().optional(),
+      ...confirmationToken,
+    }),
+    z.union([z.object({ status: z.literal('done'), plan: ExplainPlanSchema }), ConfirmationRequiredSchema]),
+    '5.9',
+  ),
+  // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
+  // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
+  // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.
+  'explain.running': method(
+    z.object({ ...connection, processId: ProcessIdSchema }),
+    z.object({ plan: ExplainPlanSchema }),
+    '5.10',
+  ),
+  // WP 4.1 for WP 5.10: server activity (activity.ts). Lists are capped; `truncated` says the server had more.
+  'activity.list': method(
+    z.object({ ...connection, includeIdle: z.boolean().optional() }),
+    ServerProcessListSchema,
+    '5.10',
+  ),
+  'activity.locks': method(z.object(connection), ServerLockListSchema, '5.10'),
+  // The core gates the driver's kill statement (Dialect.kill) under the `admin` safety origin; the confirmation names
+  // the target session (`process`).
+  'activity.kill': method(
+    z.object({ ...connection, processId: ProcessIdSchema, mode: KillModeSchema, ...confirmationToken }),
+    z.union([z.object({ status: z.literal('done') }), ConfirmationRequiredSchema]),
+    '5.10',
+  ),
+  'activity.status': method(z.object(connection), ServerStatusSchema, '5.10'),
+  'activity.variables': method(
+    z.object({ ...connection, kind: z.enum(['variables', 'status']) }),
+    z.array(ServerVariableSchema).max(SERVER_VARIABLES_MAX),
+    '5.10',
+  ),
+  // WP 4.1 for WP 5.11: users and privileges (users.ts). Previews and history show `display` text, with passwords
+  // masked. Apply runs under the `admin` safety origin.
+  'users.list': method(z.object(connection), DbPrincipalListSchema, '5.11'),
+  'users.privileges': method(
+    z.object({ ...connection, principal: PrincipalRefSchema.optional(), object: ObjectRefSchema.optional() }),
+    PrivilegeGrantListSchema,
+    '5.11',
+  ),
+  'users.preview': method(
+    z.object({ ...connection, operations: SecurityOperationsSchema }),
+    z.object({
+      statements: z.array(z.object({ display: z.string() })),
+      warnings: z.array(z.string()),
+      transactional: z.boolean(),
+    }),
+    '5.11',
+  ),
+  'users.apply': method(
+    z.object({ ...connection, operations: SecurityOperationsSchema, ...confirmationToken }),
+    z.union([
+      z.object({ status: z.literal('done'), executed: z.number().int().nonnegative() }),
+      ConfirmationRequiredSchema,
+    ]),
+    '5.11',
+  ),
+  // WP 4.1 for WP 5.12: schema diff (diff.ts). Apply runs under the `structure` safety origin.
+  'diff.compare': method(
+    z.object({ source: SchemaScopeSchema, target: SchemaScopeSchema, options: DiffOptionsSchema }),
+    SchemaDiffSchema,
+    '5.12',
+  ),
+  'diff.script': method(
+    z.object({
+      diffId: DiffIdSchema,
+      selection: DiffSelectionSchema,
+      format: z.enum(['sql', 'laravel']).optional(),
+    }),
+    z.object({
+      text: z.string(),
+      statements: z.array(z.string()),
+      warnings: z.array(z.string()),
+      destructiveItemIds: z.array(z.string()),
+      transactional: z.boolean(),
+    }),
+    '5.12',
+  ),
+  'diff.apply': method(
+    z.object({ diffId: DiffIdSchema, selection: DiffSelectionSchema, ...confirmationToken }),
+    z.union([
+      z.object({ status: z.literal('done'), executed: z.number().int().nonnegative() }),
+      ConfirmationRequiredSchema,
+    ]),
+    '5.12',
   ),
 
   // Run-code design §5 and §10.

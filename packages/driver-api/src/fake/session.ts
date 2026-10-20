@@ -19,6 +19,7 @@ import { evaluateFilter } from './filters';
 import { createFakeIntrospector } from './introspector';
 import { readOp, type FakeOp } from './ops';
 import { parsePlain } from './plain';
+import { applySecurity } from './principals';
 import type { FakeServer, FakeSessionHandle } from './server';
 import {
   alterTable,
@@ -92,6 +93,7 @@ const WRITES = new Set<FakeOp['op']>([
   'createDatabase',
   'dropDatabase',
   'generate',
+  'security',
 ]);
 
 /** A FakeDriver session: bound to one database (or none, for admin sessions), with Postgres-like transactions. */
@@ -100,10 +102,14 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
   readonly backendId: string;
   readonly introspector: Introspector;
   readonly database: string | null;
+  readonly user: string | null;
+  readonly applicationName: string;
+  readonly startedAt = new Date().toISOString();
   private schema = 'public';
   private tx: 'idle' | 'active' | 'failed' = 'idle';
   private snapshot: FakeDatabase | null = null;
   private running: Running | null = null;
+  private current: { sql: string; startedAt: number } | null = null;
   private alive = true;
 
   constructor(
@@ -113,6 +119,8 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     this.server = { version: host.options.version, versionNumber: 10000, flavor: null };
     this.backendId = host.newBackendId();
     this.database = params.database;
+    this.user = params.user;
+    this.applicationName = params.applicationName;
     this.introspector = createFakeIntrospector(() => host.database(this.database), host);
     host.register(this);
   }
@@ -123,6 +131,7 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     if (this.running) throw suiteError('INTERNAL', 'FakeDriver: the session is already running a statement');
     const run = new Running();
     this.running = run;
+    this.current = { sql, startedAt: Date.now() };
     const onAbort = (): void => run.interrupt(cancelled());
     opts.signal.addEventListener('abort', onAbort);
     try {
@@ -150,7 +159,12 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
     } finally {
       opts.signal.removeEventListener('abort', onAbort);
       this.running = null;
+      this.current = null;
     }
+  }
+
+  statement(): { sql: string; startedAt: number } | null {
+    return this.current && { ...this.current };
   }
 
   transactionState(): 'idle' | 'active' | 'failed' | 'unknown' {
@@ -276,6 +290,16 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
       case 'cancel': {
         const target = this.host.session(statement.backendId);
         target?.cancelRunning(cancelled());
+        return none('SELECT');
+      }
+      case 'terminate': {
+        const target = this.host.session(statement.backendId);
+        target?.drop(
+          suiteError('CONNECTION_LOST', 'terminating connection due to administrator command', {
+            engineCode: '57P01',
+            retryable: true,
+          }),
+        );
         return none('SELECT');
       }
       case 'notice':
@@ -510,6 +534,9 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
           });
         this.host.databases.delete(op.name);
         return ddl('DROP DATABASE');
+      case 'security':
+        if (op.operation) applySecurity(this.host, op.operation);
+        return ddl(op.command);
     }
   }
 

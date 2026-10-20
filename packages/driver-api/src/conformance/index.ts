@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe } from 'vitest';
 
 import type { ConformanceFixture } from '../types';
+import { activityGroup, explainPlanGroup, featuresGroup, principalsGroup } from './admin-groups';
 import { SuiteContext, type ConformanceGroup, type ConformanceOptions } from './context';
 import {
   countGroup,
@@ -51,6 +52,10 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   readOnly: readOnlyGroup,
   notices: noticesGroup,
   timestamps: timestampsGroup,
+  features: featuresGroup,
+  explainPlan: explainPlanGroup,
+  activity: activityGroup,
+  principals: principalsGroup,
   socketFactory: socketFactoryGroup,
 };
 
