@@ -1,0 +1,241 @@
+{
+  "review": {
+    "category": "{applet.review}",
+    "command": {
+      "testPullRequest": "Test pull request",
+      "refresh": "Refresh pull requests",
+      "chooseRepository": "Choose repository…",
+      "finish": "Finish testing…",
+      "openOnGitHub": "Open on GitHub",
+      "startOver": "Start over at the new head"
+    },
+    "handoff": {
+      "describe": "Pull request {pr}, ready to test"
+    },
+    "settings": {
+      "title": "{applet.review}"
+    },
+    "error": {
+      "start": "The session couldn’t start",
+      "saveStep": "The result couldn’t be saved",
+      "update": "The session couldn’t be updated",
+      "open": "The page couldn’t be opened",
+      "copy": "The address couldn’t be copied",
+      "notAPullRequest": "That isn’t a pull request link or number.",
+      "noRepository": "Choose a repository first, or use the pull request’s link.",
+      "pulls": "The pull requests couldn’t be listed",
+      "pull": "The pull request couldn’t be opened"
+    },
+    "toast": {
+      "copied": "Copied the address"
+    },
+    "sidebar": {
+      "label": "Pull requests"
+    },
+    "repo": {
+      "picker": "Repository",
+      "none": "Choose repository",
+      "thisProject": "This project",
+      "recent": "Recent"
+    },
+    "account": {
+      "label": "Account {login} on {host}",
+      "login": "{'@'}{login}",
+      "signedOut": "Not signed in",
+      "expired": "{host}: sign-in expired",
+      "signIn": "Sign in to GitHub",
+      "manage": "Settings → Accounts"
+    },
+    "pulls": {
+      "label": "Open pull requests",
+      "query": "Filtering by “{query}”: {n} shown",
+      "clearQuery": "Clear the filter",
+      "filter": {
+        "label": "Show",
+        "all": "All open",
+        "reviewRequested": "Requested",
+        "mine": "Mine"
+      }
+    },
+    "pull": {
+      "number": "#{n}",
+      "byline": "{author} · {age}",
+      "fork": "fork · {author} · {age}",
+      "pill": {
+        "draft": "Draft",
+        "testedEarlier": "Tested an earlier commit",
+        "approved": "Tested · Approved",
+        "changesRequested": "Tested · Changes requested",
+        "commented": "Tested · Commented",
+        "testing": "Testing"
+      }
+    },
+    "empty": {
+      "signedOut": "Sign in to GitHub to see the pull requests you can test.",
+      "signedOutExpired": "Your GitHub sign-in has expired. Sign in again to see the pull requests you can test.",
+      "noRepository": "Choose a repository to see its open pull requests.",
+      "notInstalled": "The GitHub App isn’t installed on {repository} yet. An owner or admin installs it once.",
+      "rateLimited": "GitHub’s limit is used up until {time}. Lists refresh after that.",
+      "noOpenPulls": "{repository} has no open pull requests.",
+      "noPulls": {
+        "reviewRequested": "No open pull requests are waiting for your review.",
+        "mine": "You have no open pull requests in {repository}."
+      },
+      "noSelection": "Pick a pull request to test it.",
+      "signIn": "Sign in to GitHub",
+      "signInAgain": "Sign in again",
+      "checkToken": "Check the token’s access",
+      "install": "Install on GitHub",
+      "tryAgain": "Try again",
+      "showAll": "Show all open"
+    },
+    "session": {
+      "label": "Test session",
+      "forkAuthor": "{author}’s fork",
+      "branches": "{head} → {base}",
+      "commits": "{n} commit | {n} commits",
+      "files": "{n} file | {n} files",
+      "partial": "Partly posted",
+      "signedOffOn": "Signed off on {sha}",
+      "startIntro": "Start a session to test {sha}. It pins this commit, so every result you record is about it.",
+      "start": "Start testing {sha}",
+      "description": "Description",
+      "tested": "Testing {sha} · {checklist}"
+    },
+    "target": {
+      "none": "Where are you testing?",
+      "testAtUrl": "Test at a URL…",
+      "urlLabel": "The address you test at",
+      "save": "Save",
+      "cancel": "Cancel",
+      "invalid": "Enter an http or https address without a user name or password.",
+      "open": "Open",
+      "copy": "Copy",
+      "change": "Change…",
+      "site": "Branch site {branch}"
+    },
+    "checklist": {
+      "label": "Checklist",
+      "heading": "Checklist",
+      "pickerLabel": "Checklist: {name}",
+      "builtIn": "{name} (built-in)",
+      "custom": "Custom…",
+      "customName": "Custom checklist",
+      "customTitle": "Custom checklist",
+      "customDescription": "Steps typed in for this session only. Everything posted labels them Added by the tester.",
+      "customNameLabel": "Name",
+      "customStepsLabel": "Steps, one per line",
+      "customCancel": "Cancel",
+      "customUse": "Use these steps",
+      "browserLabel": "Browser",
+      "browserNone": "Browser…",
+      "progress": "{done}/{total}",
+      "progressLabel": "{done} of {total} steps have a result",
+      "switchTitle": "Start over with another checklist?",
+      "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
+      "switchConfirm": "Start over"
+    },
+    "step": {
+      "addedByTester": "Added by the tester",
+      "detail": "Show details",
+      "noteLabel": "Note for {title}",
+      "notePlaceholder": "What did you see?",
+      "addNote": "Add a note",
+      "add": "Add a step",
+      "newLabel": "New step",
+      "newPlaceholder": "What should be checked?",
+      "addConfirm": "Add",
+      "addCancel": "Cancel"
+    },
+    "result": {
+      "pass": "Pass",
+      "fail": "Fail",
+      "blocked": "Blocked",
+      "na": "N/A"
+    },
+    "banner": {
+      "headMoved": "New commits since you started: the head is now {head}, and your results are about {tested}.",
+      "startOver": "Start over at {head}",
+      "invalidChecklist": "The checklist file on {ref} is invalid, so the built-in checklist is used.",
+      "invalidLine": "Line {line}: {message}"
+    },
+    "verdict": {
+      "approve": "Approve",
+      "requestChanges": "Request changes",
+      "comment": "Comment only"
+    },
+    "finish": {
+      "open": "Finish…",
+      "title": "Finish testing",
+      "description": "Sign off #{number} at {sha} on GitHub. Nothing is posted until you press Post.",
+      "verdictLabel": "Verdict",
+      "block": {
+        "ownPullRequest": "You opened this pull request.",
+        "stepsUnanswered": "Every step needs a result first.",
+        "stepsFailed": "A step failed."
+      },
+      "summaryLabel": "Summary",
+      "summaryPlaceholder": "Anything the author should know",
+      "warning": {
+        "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitHub shows it as outdated.",
+        "noWriteAccess": "You can’t push to this repository, so GitHub records your review but it doesn’t count.",
+        "ownPullRequest": "You opened this pull request, so only Comment only is offered.",
+        "stepsUnanswered": "Some steps have no result.",
+        "blockedSteps": "Some steps are blocked.",
+        "tokenNoChecks": "Signed in with a token: a commit status is posted instead of a check run."
+      },
+      "previewLabel": "What will be posted",
+      "previewing": "Preparing the preview…",
+      "previewError": "The preview couldn’t be prepared",
+      "tab": {
+        "review": "Review",
+        "checkRun": "Check run",
+        "status": "Status",
+        "comment": "Comment"
+      },
+      "record": {
+        "checkRun": "Check run “{name}”, conclusion {conclusion}",
+        "status": "Commit status “{context}”: {state}. {description}",
+        "none": "Comment only posts no check run or status."
+      },
+      "post": "Post",
+      "postAnyway": "Post for {sha} anyway",
+      "postError": "The sign-off couldn’t be posted",
+      "stale": "Someone pushed since the preview. Check it again before posting.",
+      "changed": "What will be posted changed since the preview. Check it again before posting.",
+      "posted": "Posted: {verdict}.",
+      "partial": "Only part of the sign-off was posted. Retry the rest posts what’s missing.",
+      "partialError": "What stopped it",
+      "retry": "Retry the rest",
+      "link": {
+        "review": "Review",
+        "checkRun": "Check run",
+        "status": "Status",
+        "comment": "Comment"
+      },
+      "cancel": "Cancel",
+      "done": "Done"
+    },
+    "choose": {
+      "title": "Choose repository",
+      "description": "Type a repository as owner/name, or paste its GitHub link.",
+      "label": "Repository",
+      "placeholder": "acme/shop",
+      "notARepository": "That isn’t a repository. Try owner/name or a GitHub link.",
+      "installed": "Where the GitHub App is installed",
+      "truncated": "More repositories are reachable: type one to choose it.",
+      "cancel": "Cancel",
+      "submit": "Choose"
+    }
+  },
+  "settings": {
+    "setting": {
+      "review": {
+        "refreshMinutes": {
+          "label": "Refresh pull requests every (minutes)",
+          "description": "While this applet is on screen. 0 refreshes only when you ask or come back to the window."
+        }
+      }
+    }
+  }
+}

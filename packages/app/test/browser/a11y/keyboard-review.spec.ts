@@ -1,0 +1,55 @@
+import { expect } from '@playwright/test';
+
+import { openApp, test, type MockApp } from '../_harness';
+import { activate, expectFocusRing, palette, tabTo } from './keyboard';
+
+test.describe.configure({ timeout: 150_000 });
+
+let app: MockApp;
+test.beforeAll(({ mockApp }) => {
+  app = mockApp;
+});
+
+// Review design §4.1 and §4.4 (WP 14.6): choose a repository, open a pull request, work its checklist and sign it off,
+// with the keyboard alone. The list is a listbox (↑/↓, ↵), each step's results a radio group (P, F, B, N; ↓ to the
+// next step), the preview's tabs one stop with the arrows between them, and Finish… is ⌘↵.
+
+test('keyboard only: choose a repository, test #128 and approve it', async ({ page }) => {
+  await openApp(page, app, { scenario: 'review' });
+  await activate(page, 'shell.switcher.review');
+  await expect(page.getByTestId('review.empty.noRepository')).toBeVisible();
+
+  await palette(page, 'Choose repository');
+  await expect(page.getByTestId('review.choose.input')).toBeFocused();
+  await page.keyboard.type('acme/shop');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review.choose')).toBeHidden();
+
+  await tabTo(page, 'review.pulls.list');
+  await expectFocusRing(page);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review.session.header')).toContainText('Add bulk refunds');
+
+  await activate(page, 'review.session.start');
+  await expect(page.getByTestId('review.checklist')).toBeVisible();
+  await tabTo(page, 'review.step.sign-in-as-the-seeded-admin.results');
+  await expectFocusRing(page);
+  for (let i = 0; i < 7; i++) {
+    await page.keyboard.press('p');
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(page.getByTestId('review.checklist.progress')).toHaveText('7/7');
+
+  await page.keyboard.press('ControlOrMeta+Enter');
+  await expect(page.getByTestId('review.finish.dialog')).toBeVisible();
+  await expect(page.getByTestId('review.finish.verdict.approve')).toHaveAttribute('aria-checked', 'true');
+  // The preview's tabs are one stop: the arrows move between them.
+  await tabTo(page, 'review.finish.preview.review');
+  await expectFocusRing(page);
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('review.finish.text.record')).toContainText('QA');
+  await activate(page, 'review.finish.post');
+  await expect(page.getByTestId('review.finish.result')).toContainText('Approve');
+  await activate(page, 'review.finish.close');
+  await expect(page.getByTestId('review.finish.dialog')).toBeHidden();
+});

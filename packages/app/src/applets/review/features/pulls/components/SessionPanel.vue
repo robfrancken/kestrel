@@ -1,0 +1,161 @@
+<script setup lang="ts">
+import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
+import { Send } from '@lucide/vue';
+import { CommonButton, CommonSkeleton } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
+import StatusPill from '#app/shared/components/StatusPill.vue';
+import { emptyState, headMoved, sha7 } from '../composables/model';
+import { useReviewStore } from '../stores/review';
+import { useSessionStore } from '../stores/session';
+import ChecklistPicker from './ChecklistPicker.vue';
+import ChecklistSection from './ChecklistSection.vue';
+import EmptyView from './EmptyView.vue';
+import SessionHeader from './SessionHeader.vue';
+import TargetBar from './TargetBar.vue';
+
+// The session panel (review design §4.1): the open pull request's header, the banners (head moved, invalid checklist
+// file), then either a start card (a session pins the head as the tested commit) or the session's target bar and
+// checklist, with Finish… (⌘↵) as the toolbar's one primary button. Without a pull request open it shows §4.2's empty
+// states.
+const { t } = useI18n();
+const store = useReviewStore();
+const sessions = useSessionStore();
+
+const empty = computed(() =>
+  emptyState({
+    signedIn: store.signedIn,
+    repository: store.repository,
+    pullsError: store.pullsError,
+    pullCount: store.pulls.length,
+    selected: store.selected,
+  }),
+);
+const session = computed(() => sessions.session);
+const moved = computed(() => session.value !== null && headMoved(session.value));
+const problem = computed(() => sessions.checklists?.problem ?? null);
+const latest = computed(() => session.value?.submissions.at(-1) ?? null);
+
+function choiceLabel(choice: ChecklistChoice): string {
+  if (choice.kind === 'file')
+    return sessions.checklists?.checklists.find((list) => list.id === choice.id)?.name ?? choice.id;
+  if (choice.kind === 'adhoc') return choice.name;
+  return t('review.checklist.builtIn', { name: BUILT_IN_CHECKLIST.name });
+}
+
+const VERDICT_TONES = { approve: 'success', requestChanges: 'danger', comment: 'neutral' } as const;
+
+const finish = (): void => store.runCommand('review.finish');
+</script>
+
+<template>
+  <section
+    class="flex h-full min-h-0 flex-col"
+    :aria-label="t('review.session.label')"
+    data-testid="review.session"
+  >
+    <EmptyView v-if="empty !== null" :state="empty" />
+    <div v-else-if="sessions.detailError" class="p-4">
+      <ErrorBlock :error="sessions.detailError" :title="t('review.error.pull')" />
+    </div>
+    <div v-else-if="!sessions.detail" class="grid gap-2 p-4" data-testid="review.session.loading">
+      <CommonSkeleton class="h-5 w-2/3" />
+      <CommonSkeleton class="h-4 w-1/2" />
+    </div>
+    <template v-else>
+      <SessionHeader :pull="sessions.detail" />
+      <div class="grid min-h-0 flex-1 content-start gap-3 overflow-auto px-4 py-3">
+        <div
+          v-if="moved && session"
+          class="bg-warning-soft text-text flex flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
+          role="status"
+          data-testid="review.banner.headMoved"
+        >
+          <span class="min-w-0 flex-1">{{
+            t('review.banner.headMoved', { head: sha7(session.headSha), tested: sha7(session.testedSha) })
+          }}</span>
+          <CommonButton
+            variant="outline"
+            size="xs"
+            data-testid="review.banner.startOver"
+            @click="sessions.startOver()"
+            >{{ t('review.banner.startOver', { head: sha7(session.headSha) }) }}</CommonButton
+          >
+        </div>
+        <div
+          v-if="problem"
+          class="bg-warning-soft text-text grid gap-0.5 rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
+          role="status"
+          data-testid="review.banner.invalidChecklist"
+        >
+          <span>{{ t('review.banner.invalidChecklist', { ref: sessions.detail.baseRef }) }}</span>
+          <span class="text-text-2 font-mono">{{
+            problem.line === null
+              ? problem.message
+              : t('review.banner.invalidLine', { line: problem.line, message: problem.message })
+          }}</span>
+        </div>
+        <template v-if="session">
+          <div
+            v-if="latest"
+            class="text-text-2 flex flex-wrap items-center gap-2 text-xs"
+            data-testid="review.session.signedOff"
+          >
+            <StatusPill
+              :tone="latest.state === 'partial' ? 'warning' : VERDICT_TONES[latest.verdict]"
+              :label="
+                latest.state === 'partial'
+                  ? t('review.session.partial')
+                  : t(`review.verdict.${latest.verdict}`)
+              "
+            />
+            <span>{{ t('review.session.signedOffOn', { sha: sha7(latest.sha) }) }}</span>
+          </div>
+          <TargetBar :session="session" />
+          <ChecklistSection :session="session" />
+        </template>
+        <div
+          v-else
+          class="border-line grid justify-items-start gap-3 rounded-[var(--suite-radius-card)] border p-4"
+          data-testid="review.session.startCard"
+        >
+          <p class="text-text text-sm">
+            {{ t('review.session.startIntro', { sha: sha7(sessions.detail.headSha) }) }}
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-text-2 text-xs">{{ t('review.checklist.heading') }}</span>
+            <ChecklistPicker
+              :label="choiceLabel(sessions.choice)"
+              @choose="(choice) => (sessions.choice = choice)"
+            />
+          </div>
+          <CommonButton data-testid="review.session.start" @click="sessions.start()">{{
+            t('review.session.start', { sha: sha7(sessions.detail.headSha) })
+          }}</CommonButton>
+        </div>
+        <details v-if="sessions.detail.body" class="text-xs" data-testid="review.session.description">
+          <summary
+            class="text-text-2 cursor-default font-medium"
+            data-testid="review.session.descriptionToggle"
+          >
+            {{ t('review.session.description') }}
+          </summary>
+          <p class="text-text-2 mt-1 break-words whitespace-pre-wrap">{{ sessions.detail.body }}</p>
+        </details>
+      </div>
+      <footer v-if="session" class="border-line flex shrink-0 items-center gap-2 border-t px-4 py-2">
+        <span class="text-text-3 min-w-0 flex-1 truncate text-xs" data-testid="review.session.tested">{{
+          t('review.session.tested', { sha: sha7(session.testedSha), checklist: session.checklist.name })
+        }}</span>
+        <CommonButton :disabled="session.state === 'superseded'" data-testid="review.finish" @click="finish">
+          <Send class="size-3.5" aria-hidden="true" />
+          {{ t('review.finish.open') }}
+          <ShortcutHint command-id="review.finish" />
+        </CommonButton>
+      </footer>
+    </template>
+  </section>
+</template>

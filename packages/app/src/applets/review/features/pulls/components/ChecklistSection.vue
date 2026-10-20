@@ -1,0 +1,157 @@
+<script setup lang="ts">
+import { StepTitleSchema, stepCounts, type ChecklistChoice, type ReviewSession } from '@suite/contracts';
+import { Plus } from '@lucide/vue';
+import { CommonButton, CommonInput, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
+import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '#app/shell/use-shell';
+import { checklistChoiceOf } from '../composables/model';
+import { useSessionStore } from '../stores/session';
+import ChecklistPicker from './ChecklistPicker.vue';
+import StepRow from './StepRow.vue';
+
+// The session's checklist (review design §4.1): the checklist picker, the OS (filled in) and the browser (remembered),
+// the progress, a row per step, and + Add a step. Choosing another checklist starts the session over with it.
+const props = defineProps<{ session: ReviewSession }>();
+const { t } = useI18n();
+const shell = useShell();
+const sessions = useSessionStore();
+
+/** Browsers people test in; the choice is posted with the results. */
+const BROWSERS = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Arc', 'Brave', 'Opera'];
+
+const readOnly = computed(() => props.session.state === 'superseded');
+const counts = computed(() => stepCounts(props.session.steps));
+const answered = computed(() => props.session.steps.filter((step) => step.result !== null).length);
+const browsers = computed(() => {
+  const current = props.session.environment.browser;
+  return current === null || BROWSERS.includes(current) ? BROWSERS : [current, ...BROWSERS];
+});
+
+const browser = computed({
+  get: () => props.session.environment.browser ?? '',
+  set: (value: unknown) => void sessions.setBrowser(typeof value === 'string' && value !== '' ? value : null),
+});
+
+// By step id: a v-for's ref array isn't kept in the list's order.
+const rows = new Map<string, InstanceType<typeof StepRow>>();
+function setRow(id: string, row: unknown): void {
+  if (row) rows.set(id, row as InstanceType<typeof StepRow>);
+  else rows.delete(id);
+}
+function move(index: number, by: 1 | -1): void {
+  const next = props.session.steps[Math.min(props.session.steps.length - 1, Math.max(0, index + by))];
+  if (next) rows.get(next.id)?.focus();
+}
+
+async function choose(choice: ChecklistChoice): Promise<void> {
+  const current = checklistChoiceOf(props.session);
+  if (JSON.stringify(current) === JSON.stringify(choice)) return;
+  const confirmed = await shell.dialogs.confirm({
+    title: t('review.checklist.switchTitle'),
+    message: t('review.checklist.switchMessage'),
+    confirmLabel: t('review.checklist.switchConfirm'),
+  });
+  if (confirmed) await sessions.startOver(choice);
+}
+
+const adding = shallowRef(false);
+const newTitle = shallowRef('');
+const input = useTemplateRef<InstanceType<typeof CommonInput>>('input');
+const titleValid = computed(() => StepTitleSchema.safeParse(newTitle.value).success);
+
+async function startAdding(): Promise<void> {
+  adding.value = true;
+  newTitle.value = '';
+  await nextTick();
+  (input.value?.$el as HTMLInputElement | undefined)?.focus();
+}
+
+async function add(): Promise<void> {
+  if (!titleValid.value) return;
+  await sessions.addStep(newTitle.value.trim());
+  newTitle.value = '';
+}
+
+function onAddKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Enter') void add();
+  else if (event.key === 'Escape') adding.value = false;
+  else return;
+  event.preventDefault();
+  event.stopPropagation();
+}
+</script>
+
+<template>
+  <section class="grid gap-2" :aria-label="t('review.checklist.label')" data-testid="review.checklist">
+    <div class="flex flex-wrap items-center gap-2">
+      <h3 class="text-text-2 text-xs font-medium">{{ t('review.checklist.heading') }}</h3>
+      <ChecklistPicker :label="session.checklist.name" :disabled="readOnly" @choose="choose" />
+      <span class="flex-1" />
+      <span class="text-text-3 text-xs" data-testid="review.checklist.os">{{ session.environment.os }}</span>
+      <label for="review-browser" class="sr-only">{{ t('review.checklist.browserLabel') }}</label>
+      <CommonNativeSelect
+        id="review-browser"
+        v-model="browser"
+        class="w-32 text-xs"
+        :disabled="readOnly"
+        data-testid="review.checklist.browser"
+      >
+        <CommonNativeSelectOption value="">{{ t('review.checklist.browserNone') }}</CommonNativeSelectOption>
+        <CommonNativeSelectOption v-for="name in browsers" :key="name" :value="name">{{
+          name
+        }}</CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <span
+        class="text-text-2 font-mono text-xs tabular-nums"
+        :aria-label="t('review.checklist.progressLabel', { done: answered, total: counts.total })"
+        data-testid="review.checklist.progress"
+        >{{ t('review.checklist.progress', { done: answered, total: counts.total }) }}</span
+      >
+    </div>
+    <ul class="grid" data-testid="review.checklist.steps">
+      <StepRow
+        v-for="(step, index) in session.steps"
+        :key="step.id"
+        :ref="(row) => setRow(step.id, row)"
+        :step="step"
+        :read-only="readOnly"
+        @result="(result) => sessions.setStep(step.id, result)"
+        @note="(note) => sessions.setNote(step.id, note)"
+        @move="(by) => move(index, by)"
+      />
+    </ul>
+    <div v-if="!readOnly" class="flex items-center gap-2">
+      <template v-if="adding">
+        <label for="review-new-step" class="sr-only">{{ t('review.step.newLabel') }}</label>
+        <CommonInput
+          id="review-new-step"
+          ref="input"
+          v-model="newTitle"
+          class="h-7 flex-1 text-sm"
+          :placeholder="t('review.step.newPlaceholder')"
+          data-testid="review.step.newTitle"
+          @keydown="onAddKeydown"
+        />
+        <CommonButton size="xs" :disabled="!titleValid" data-testid="review.step.addConfirm" @click="add">{{
+          t('review.step.addConfirm')
+        }}</CommonButton>
+        <CommonButton variant="ghost" size="xs" data-testid="review.step.addCancel" @click="adding = false">{{
+          t('review.step.addCancel')
+        }}</CommonButton>
+      </template>
+      <CommonButton
+        v-else
+        variant="ghost"
+        size="xs"
+        class="text-text-2"
+        data-testid="review.step.add"
+        @click="startAdding"
+      >
+        <Plus class="size-3.5" aria-hidden="true" />
+        {{ t('review.step.add') }}
+      </CommonButton>
+    </div>
+  </section>
+</template>
