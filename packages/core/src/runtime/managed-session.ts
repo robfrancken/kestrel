@@ -11,15 +11,16 @@ import {
   type SessionKey,
   type SessionState,
 } from '@suite/contracts';
-import type {
-  Dialect,
-  DriverSession,
-  ExecuteOptions,
-  ExecuteResult,
-  IntrospectionStatement,
-  IntrospectOptions,
-  Introspector,
-  ServerInfo,
+import {
+  reportStatement,
+  type Dialect,
+  type DriverSession,
+  type ExecuteOptions,
+  type ExecuteResult,
+  type IntrospectionStatement,
+  type IntrospectOptions,
+  type Introspector,
+  type ServerInfo,
 } from '@suite/driver-api';
 
 import type { EventBus, InternalSessionKey, ManagedSession } from '../services';
@@ -51,6 +52,14 @@ export interface ManagedSessionDeps {
   initialReadOnly?: boolean;
 }
 
+/** What `RuntimeSession.exclusive` hands its callback besides the driver session. */
+export interface SlotTools {
+  /** For driver calls that report their statements (`reportStatement`): each becomes a console entry. */
+  opts: IntrospectOptions;
+  /** Runs a statement of the caller's own (BEGIN, SAVEPOINT, ROLLBACK) on the driver, recorded the same way. */
+  exec: (sql: string, signal: AbortSignal) => Promise<void>;
+}
+
 /** A ManagedSession with what the connection runtime needs to pool, configure and close it. */
 export interface RuntimeSession extends ManagedSession {
   readonly lastUsedAt: number;
@@ -61,6 +70,16 @@ export interface RuntimeSession extends ManagedSession {
    * becomes a console entry headed `-- <label>`; a driver that reports none gets one `-- <label>` entry.
    */
   introspect<T>(label: string, run: (introspector: Introspector) => Promise<T>): Promise<T>;
+  /**
+   * Runs `run` in one queue slot, after the alive and read-only checks every statement gets, so no other statement
+   * of the session comes between its steps (WP 5.9: EXPLAIN ANALYZE inside a transaction it rolls back). Statements
+   * the driver reports through `tools.opts`, and those `tools.exec` runs, become console entries with `origin`. The
+   * transaction state is read afterwards, as `execute` does.
+   */
+  exclusive<T>(
+    origin: SafetyOrigin,
+    run: (driver: DriverSession, tools: SlotTools) => Promise<T>,
+  ): Promise<T>;
   /** Not busy and not inside a transaction: safe to close for the LRU limit. */
   isIdle(): boolean;
   isClosed(): boolean;
@@ -73,6 +92,14 @@ export interface RuntimeSession extends ManagedSession {
 const noCounts = (): Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'> => ({
   rowCount: null,
   rowsAffected: null,
+});
+
+/** Options for a statement the app sends for its effect alone: its rows, if any, are dropped. */
+const discarding = (signal: AbortSignal = new AbortController().signal): ExecuteOptions => ({
+  signal,
+  batchSize: 1,
+  onColumns: () => undefined,
+  onRows: () => Promise.resolve(),
 });
 
 /** `introspector` with `opts` passed to every call. */
@@ -166,12 +193,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     for (const sql of statements) {
       const startedAt = new Date().toISOString();
       const started = now();
-      await driver.execute(sql, {
-        signal: new AbortController().signal,
-        batchSize: 1,
-        onColumns: () => undefined,
-        onRows: () => Promise.resolve(),
-      });
+      await driver.execute(sql, discarding());
       record({
         origin: 'app',
         sql,
@@ -295,6 +317,56 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     );
   };
 
+  /**
+   * One queue slot for driver calls (`introspect`, `exclusive`). Statements reported through `opts`, and those `exec`
+   * runs, become console entries with `origin`, each headed `-- <label>` when there is one; with a label, a call whose
+   * driver reported nothing, or whose failure no statement shows, gets one entry for the label alone.
+   */
+  const slot = <T>(
+    origin: SafetyOrigin,
+    label: string | null,
+    task: (driver: DriverSession, tools: SlotTools) => Promise<T>,
+  ): Promise<T> => {
+    const statements: IntrospectionStatement[] = [];
+    const flush = (failure: SuiteErrorException | null): void => {
+      // An error the driver didn't map may hold secrets: the call's own error replaces its text.
+      const scrub = failure?.code === 'INTERNAL';
+      for (const statement of statements)
+        record({
+          origin,
+          sql: label === null ? statement.sql : `-- ${label}\n${statement.sql}`,
+          startedAt: statement.startedAt,
+          durationMs: statement.durationMs,
+          status: statement.status,
+          rowCount: statement.rowCount,
+          rowsAffected: null,
+          error: statement.error !== null && scrub ? failure.message : statement.error,
+        });
+    };
+    const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
+    const exec = async (sql: string, signal: AbortSignal): Promise<void> => {
+      await reportStatement(
+        opts,
+        sql,
+        () => driver.execute(sql, discarding(signal)),
+        () => null,
+      );
+    };
+    const reported = async (): Promise<T> => {
+      try {
+        const value = await task(driver, { opts, exec });
+        flush(null);
+        return value;
+      } catch (error) {
+        flush(asSuiteError(error));
+        throw error;
+      }
+    };
+    const labelled = (failed: boolean): boolean =>
+      label !== null && (statements.length === 0 || (failed && statements.every((s) => s.status === 'ok')));
+    return enqueue(() => timed(`-- ${label ?? ''}`, origin, reported, noCounts, labelled));
+  };
+
   const session: RuntimeSession = {
     connectionId,
     key,
@@ -327,37 +399,13 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     },
 
     introspect(label, run) {
-      const statements: IntrospectionStatement[] = [];
-      const flush = (failure: SuiteErrorException | null): void => {
-        // An error the driver didn't map may hold secrets: the call's own error replaces its text.
-        const scrub = failure?.code === 'INTERNAL';
-        for (const statement of statements)
-          record({
-            origin: 'app',
-            sql: `-- ${label}\n${statement.sql}`,
-            startedAt: statement.startedAt,
-            durationMs: statement.durationMs,
-            status: statement.status,
-            rowCount: statement.rowCount,
-            rowsAffected: null,
-            error: statement.error !== null && scrub ? failure.message : statement.error,
-          });
-      };
-      const reported = async (): Promise<Awaited<ReturnType<typeof run>>> => {
-        const opts: IntrospectOptions = { onStatement: (statement) => statements.push(statement) };
-        try {
-          const value = await run(reportingIntrospector(driver.introspector, opts));
-          flush(null);
-          return value;
-        } catch (error) {
-          flush(asSuiteError(error));
-          throw error;
-        }
-      };
-      // The label alone stands for a call whose driver reported nothing, or whose failure no statement shows.
-      const labelled = (failed: boolean): boolean =>
-        statements.length === 0 || (failed && statements.every((s) => s.status === 'ok'));
-      return enqueue(() => timed(`-- ${label}`, 'app', reported, noCounts, labelled));
+      return slot('app', label, (current, { opts }) =>
+        run(reportingIntrospector(current.introspector, opts)),
+      );
+    },
+
+    exclusive(origin, run) {
+      return slot(origin, null, run);
     },
 
     state() {
@@ -426,13 +474,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           // COMMIT and ROLLBACK read the same on any server facts: written for the ones the session has now.
           await run(
             transaction === 'commit' ? 'COMMIT' : 'ROLLBACK',
-            {
-              origin: 'app',
-              signal: new AbortController().signal,
-              batchSize: 1,
-              onColumns: () => undefined,
-              onRows: () => Promise.resolve(),
-            },
+            { ...discarding(), origin: 'app' },
             driver.server,
           );
         }).catch(() => undefined);
