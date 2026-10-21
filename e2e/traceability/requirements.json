@@ -99,7 +99,7 @@
     "id": "NAV-5",
     "area": "Navigation",
     "title": "Switch the window's database",
-    "text": "Switch the window's database (`Mod+K`) and visible schemas."
+    "text": "Switch the window's database (`Mod+Shift+O`; `Mod+K` opens the command palette since design language D3) and visible schemas."
   },
   {
     "id": "DATA-1",
@@ -345,7 +345,7 @@
     "id": "SAFE-4",
     "area": "Safety",
     "title": "Environment cues",
-    "text": "Environment cues: the window accent and badges use the connection color, or the environment color if none is set. A production connection is unmistakable."
+    "text": "Environment cues: production and staging get a solid top line, a title bar tinted in the environment colour and an outlined environment pill; production is always red, otherwise the line and the tint use the connection color, or the environment color if none is set, and the pill uses the environment's colors. A production connection is unmistakable (design language §3 item 5, D3)."
   },
   {
     "id": "SAFE-5",
@@ -440,8 +440,8 @@
   {
     "id": "PERF-2",
     "area": "Performance",
-    "title": "Idle memory across all processes",
-    "text": "Idle memory across all processes (one window, one open connection): ≤ 300 MB"
+    "title": "Idle memory, private footprint summed over all processes",
+    "text": "Idle memory, private footprint summed over all processes (one window, one open connection): ≤ 200 MB for 1.0 (was ≤ 300 MB working set; changed 2026-10-12/13: the working set double-counts the shared Electron framework in every process and varies ~140 MB between runs, see perf/MEMORY.md, #62)"
   },
   {
     "id": "PERF-3",
@@ -484,6 +484,153 @@
     "area": "Performance",
     "title": "Installer size per platform",
     "text": "Installer size per platform: tracked, target ≤ 150 MB. Not a release gate."
+  },
+  {
+    "id": "SITES-1",
+    "area": "Sites",
+    "title": "Add a site from a folder or the active Project",
+    "text": "Add a site from a folder or the active Project. Detection reads files only and reports the kind (`laravel`, `php`, `node`, `unknown`), docroot, PHP constraint, package manager, dev script, Vite, `vendor/`, `node_modules/` and `.env` state."
+  },
+  {
+    "id": "SITES-2",
+    "area": "Sites",
+    "title": "PHP and Node runtimes",
+    "text": "PHP and Node runtimes: every host runtime found, with versions; the best match for `composer.json`'s `require.php` (and `.nvmrc`/`.node-version`/`engines.node`) is chosen; containerised wrappers are listed but never used to serve."
+  },
+  {
+    "id": "SITES-3",
+    "area": "Sites",
+    "title": "Start, Stop and Restart a site or one of its processes",
+    "text": "Start, Stop and Restart a site or one of its processes. Processes bind `127.0.0.1` on ports from a per-site preferred port; a busy port moves to the next free one. The site's URL opens in the system browser."
+  },
+  {
+    "id": "SITES-4",
+    "area": "Sites",
+    "title": "Logs per process",
+    "text": "Logs per process: live follow, scroll back, copy, clear, reveal the file. Capped on disk."
+  },
+  {
+    "id": "SITES-5",
+    "area": "Sites",
+    "title": "Supervision",
+    "text": "Supervision: readiness on the port, restart after a crash with backoff, give up with the last lines shown, stop everything on quit, re-adopt processes after a core crash or relaunch, never kill a process whose identity doesn't match."
+  },
+  {
+    "id": "SITES-6",
+    "area": "Sites",
+    "title": "Checks",
+    "text": "Checks: folder, PHP, `vendor/`, `node_modules/`, `.env`, the local database's port (loopback only), each port."
+  },
+  {
+    "id": "SITES-7",
+    "area": "Sites",
+    "title": "Sites per Project",
+    "text": "Sites per Project: the `sites/site` link, \"This project\" first, the Project overview's hand-off `sites.openSite`, and `sites.openProject` (workflow 5) pre-filling Add site."
+  },
+  {
+    "id": "SITES-8",
+    "area": "Sites",
+    "title": "Run branch",
+    "text": "Run branch",
+    "phase": 2
+  },
+  {
+    "id": "SITES-9",
+    "area": "Sites",
+    "title": "Remove a branch site and reset its database",
+    "text": "Remove a branch site and reset its database",
+    "phase": 2
+  },
+  {
+    "id": "SITES-10",
+    "area": "Sites",
+    "title": "The `*.localhost` router",
+    "text": "The `*.localhost` router",
+    "phase": 2
+  },
+  {
+    "id": "SITES-11",
+    "area": "Sites",
+    "title": "The project-file recipe, its approval and recipe import",
+    "text": "The project-file recipe, its approval and recipe import",
+    "phase": 2
+  },
+  {
+    "id": "SITES-12",
+    "area": "Sites",
+    "title": "Services through Compose or Sail",
+    "text": "Services through Compose or Sail",
+    "phase": 2
+  },
+  {
+    "id": "SITES-13",
+    "area": "Sites",
+    "title": "The health ladder and the Laravel log",
+    "text": "The health ladder and the Laravel log",
+    "phase": 2
+  },
+  {
+    "id": "SITES-14",
+    "area": "Sites",
+    "title": "Home section and the hand-offs to `database` and `code`",
+    "text": "Home section and the hand-offs to `database` and `code`",
+    "phase": 2
+  },
+  {
+    "id": "SITES-15",
+    "area": "Sites",
+    "title": "Managed runtimes",
+    "text": "Managed runtimes",
+    "phase": 3
+  },
+  {
+    "id": "SITES-16",
+    "area": "Sites",
+    "title": "`.test` and HTTPS",
+    "text": "`.test` and HTTPS",
+    "phase": 3
+  },
+  {
+    "id": "SITES-17",
+    "area": "Sites",
+    "title": "Native services",
+    "text": "Native services",
+    "phase": 3
+  },
+  {
+    "id": "SITES-18",
+    "area": "Sites",
+    "title": "Sharing",
+    "text": "Sharing",
+    "phase": 3
+  },
+  {
+    "id": "SITES-19",
+    "area": "Sites",
+    "title": "Database clone and seed snapshots",
+    "text": "Database clone and seed snapshots",
+    "phase": 3
+  },
+  {
+    "id": "SITES-20",
+    "area": "Sites",
+    "title": "Request inspector",
+    "text": "Request inspector (workflow 6)",
+    "phase": 3
+  },
+  {
+    "id": "SITES-21",
+    "area": "Sites",
+    "title": "Parity with servers",
+    "text": "Parity with servers (workflow 12)",
+    "phase": 3
+  },
+  {
+    "id": "SITES-22",
+    "area": "Sites",
+    "title": "Non-developer mode and idle-suspend",
+    "text": "Non-developer mode and idle-suspend",
+    "phase": 3
   },
   {
     "id": "DEPLOY-1",

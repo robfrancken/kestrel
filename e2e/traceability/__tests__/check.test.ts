@@ -31,6 +31,24 @@ describe('checkTraceability', () => {
     expect(checkTraceability(matrix, renderMarkdown(matrix))).toEqual([]);
   });
 
+  it('passes over a later phase’s requirement that nothing covers yet', () => {
+    const later: Requirement = {
+      id: 'SITES-8',
+      area: 'Sites',
+      title: 'Run branch',
+      text: 'run branch',
+      phase: 2,
+    };
+    const matrix = buildMatrix({
+      requirements: [...requirements, later],
+      tests: [spec(['CONN-1', 'SQL-7'])],
+      manual: [],
+      perf: new Map(),
+    });
+    expect(matrix.planned).toEqual(['SITES-8']);
+    expect(checkTraceability(matrix, renderMarkdown(matrix))).toEqual([]);
+  });
+
   it('fails, naming the ID, when a tag is deleted', () => {
     const matrix = buildMatrix({ requirements, tests: [spec(['CONN-1'])], manual: [], perf: new Map() });
     const errors = checkTraceability(matrix, renderMarkdown(matrix));

@@ -98,61 +98,61 @@ async function run(core: CoreClient, planId: string): Promise<CoreEvents['sites.
   return done;
 }
 
-test('runs a branch in its own worktree, .env and SQLite file, lists it under its main site, and removes it', async ({
-  page,
-  core,
-  pick,
-}) => {
-  await needBranchCore(core);
-  const root = repository('shop');
-  const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
-  const projectId = await seedProject(core, pick, root);
-  const offPrompts = confirmPrompts(core);
-  let siteId: string | null = null;
-  try {
-    const plan = await core.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
-    expect(plan.steps.map((step) => step.id)).toEqual(['worktree', 'env', 'database', 'start']);
-    expect(plan.site.worktreePath).toBe(worktree);
-    const done = await run(core, plan.planId);
-    expect(done.outcome).toBe('ok');
-    siteId = done.siteId;
+test(
+  'runs a branch in its own worktree, .env and SQLite file, lists it under its main site, and removes it',
+  { tag: ['@SITES-8', '@SITES-9'] },
+  async ({ page, core, pick }) => {
+    await needBranchCore(core);
+    const root = repository('shop');
+    const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
+    const projectId = await seedProject(core, pick, root);
+    const offPrompts = confirmPrompts(core);
+    let siteId: string | null = null;
+    try {
+      const plan = await core.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+      expect(plan.steps.map((step) => step.id)).toEqual(['worktree', 'env', 'database', 'start']);
+      expect(plan.site.worktreePath).toBe(worktree);
+      const done = await run(core, plan.planId);
+      expect(done.outcome).toBe('ok');
+      siteId = done.siteId;
 
-    const sqlite = path.join(worktree, 'database', 'database.sqlite');
-    expect(existsSync(sqlite)).toBe(true);
-    const env = readFileSync(path.join(worktree, '.env'), 'utf8');
-    expect(env).toContain('APP_NAME=shop');
-    expect(env).toContain(`DB_DATABASE=${sqlite}`);
-    expect(readFileSync(path.join(root, '.env'), 'utf8')).toBe(ENV);
+      const sqlite = path.join(worktree, 'database', 'database.sqlite');
+      expect(existsSync(sqlite)).toBe(true);
+      const env = readFileSync(path.join(worktree, '.env'), 'utf8');
+      expect(env).toContain('APP_NAME=shop');
+      expect(env).toContain(`DB_DATABASE=${sqlite}`);
+      expect(readFileSync(path.join(root, '.env'), 'utf8')).toBe(ENV);
 
-    const branchSite = siteId;
-    await expect
-      .poll(async () => (await core.sites.get({ siteId: branchSite })).url, { timeout: 30_000 })
-      .not.toBeNull();
-    const { url } = await core.sites.get({ siteId: branchSite });
-    expect(await (await fetch(url!)).text()).toBe('feature-x');
+      const branchSite = siteId;
+      await expect
+        .poll(async () => (await core.sites.get({ siteId: branchSite })).url, { timeout: 30_000 })
+        .not.toBeNull();
+      const { url } = await core.sites.get({ siteId: branchSite });
+      expect(await (await fetch(url!)).text()).toBe('feature-x');
 
-    await reloadApp(page);
-    await activateProject(page, projectId);
-    const { sites } = pagesFor(page);
-    await sites.show();
-    const rows = sites.sidebar.locator('[data-testid^="sites.sidebar.site."]');
-    await expect(rows).toHaveText([/shop/, /feature-x/]);
-    await sites.open('feature-x');
-    await sites.expectState('Running');
+      await reloadApp(page);
+      await activateProject(page, projectId);
+      const { sites } = pagesFor(page);
+      await sites.show();
+      const rows = sites.sidebar.locator('[data-testid^="sites.sidebar.site."]');
+      await expect(rows).toHaveText([/shop/, /feature-x/]);
+      await sites.open('feature-x');
+      await sites.expectState('Running');
 
-    const remove = await core.sites.branches.plan({ kind: 'remove', siteId: branchSite });
-    expect((await run(core, remove.planId)).outcome).toBe('ok');
-    siteId = null;
-    expect(existsSync(worktree)).toBe(false);
-    await expect(rows).toHaveText([/shop/]);
-    expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
-    expect(git(root, 'branch', '--show-current')).toBe('main');
-  } finally {
-    // A failed run mustn't leave the branch site serving on the machine.
-    if (siteId !== null) await core.sites.stop({ siteId }).catch(() => undefined);
-    offPrompts();
-  }
-});
+      const remove = await core.sites.branches.plan({ kind: 'remove', siteId: branchSite });
+      expect((await run(core, remove.planId)).outcome).toBe('ok');
+      siteId = null;
+      expect(existsSync(worktree)).toBe(false);
+      await expect(rows).toHaveText([/shop/]);
+      expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
+      expect(git(root, 'branch', '--show-current')).toBe('main');
+    } finally {
+      // A failed run mustn't leave the branch site serving on the machine.
+      if (siteId !== null) await core.sites.stop({ siteId }).catch(() => undefined);
+      offPrompts();
+    }
+  },
+);
 
 /** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
 function get(url: string, host?: string): Promise<{ status: number; body: string }> {
@@ -168,62 +168,62 @@ function get(url: string, host?: string): Promise<{ status: number; body: string
   });
 }
 
-test('the Run branch dialog runs feature-x, shows its progress and branch line, and Remove leaves no worktree', async ({
-  page,
-  core,
-  pick,
-}) => {
-  test.setTimeout(240_000);
-  await needBranchCore(core);
-  const root = repository('shop');
-  const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
-  const projectId = await seedProject(core, pick, root);
-  await reloadApp(page);
-  await activateProject(page, projectId);
-  const { sites } = pagesFor(page);
-  await sites.show();
-  await sites.open('shop');
-  try {
-    await sites.planBranch('feature-x');
-    await expect(sites.planStep('worktree')).toContainText('feature-x');
-    await expect(page.getByTestId('sites.branch.plan.env.DB_DATABASE')).toBeVisible();
-    // Nothing ran yet: there is no branch site before Run.
-    expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
-    const routed = (await page.getByTestId('sites.branch.plan.warning.noRouter').count()) === 0;
-    await sites.branchRun.click();
-    await expect(sites.progress().first()).toBeVisible();
-    await expect(sites.branchOutcome).toHaveText('feature-x is ready.', { timeout: 180_000 });
-    await expect(page.getByTestId('sites.branch.progress.start')).toHaveAttribute('data-state', 'done');
+test(
+  'the Run branch dialog runs feature-x, shows its progress and branch line, and Remove leaves no worktree',
+  { tag: ['@SITES-8', '@SITES-9'] },
+  async ({ page, core, pick }) => {
+    test.setTimeout(240_000);
+    await needBranchCore(core);
+    const root = repository('shop');
+    const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
+    const projectId = await seedProject(core, pick, root);
+    await reloadApp(page);
+    await activateProject(page, projectId);
+    const { sites } = pagesFor(page);
+    await sites.show();
+    await sites.open('shop');
+    try {
+      await sites.planBranch('feature-x');
+      await expect(sites.planStep('worktree')).toContainText('feature-x');
+      await expect(page.getByTestId('sites.branch.plan.env.DB_DATABASE')).toBeVisible();
+      // Nothing ran yet: there is no branch site before Run.
+      expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
+      const routed = (await page.getByTestId('sites.branch.plan.warning.noRouter').count()) === 0;
+      await sites.branchRun.click();
+      await expect(sites.progress().first()).toBeVisible();
+      await expect(sites.branchOutcome).toHaveText('feature-x is ready.', { timeout: 180_000 });
+      await expect(page.getByTestId('sites.branch.progress.start')).toHaveAttribute('data-state', 'done');
 
-    const site = await core.sites.branches.get({ projectId, branch: 'feature-x' });
-    expect(site?.branch?.worktreePath).toBe(worktree);
-    expect(existsSync(path.join(worktree, '.env'))).toBe(true);
-    await expect
-      .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).url, { timeout: 30_000 })
-      .not.toBeNull();
-    const { url } = await core.sites.get({ siteId: site?.id ?? '' });
-    expect((await get(url ?? '')).body).toBe('feature-x');
-    if (routed) {
-      // <branch slug>.<main site's slug>.localhost on the router's port (§7.2).
-      const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
-      const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
-      expect((await get('http://127.0.0.1:8180/', host)).body).toBe('feature-x');
+      const site = await core.sites.branches.get({ projectId, branch: 'feature-x' });
+      expect(site?.branch?.worktreePath).toBe(worktree);
+      expect(existsSync(path.join(worktree, '.env'))).toBe(true);
+      await expect
+        .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).url, { timeout: 30_000 })
+        .not.toBeNull();
+      const { url } = await core.sites.get({ siteId: site?.id ?? '' });
+      expect((await get(url ?? '')).body).toBe('feature-x');
+      if (routed) {
+        // <branch slug>.<main site's slug>.localhost on the router's port (§7.2).
+        const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
+        const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
+        expect((await get('http://127.0.0.1:8180/', host)).body).toBe('feature-x');
+      }
+
+      await page.getByTestId('sites.branch.showSite').click();
+      await expect(sites.name).toHaveText('feature-x');
+      await expect(page.getByTestId('sites.branch.line.branch')).toContainText('feature-x');
+      await expect(page.getByTestId('sites.branch.line.worktree')).toContainText(worktree);
+      await sites.removeBranch();
+      await expect.poll(() => existsSync(worktree), { timeout: 30_000 }).toBe(false);
+      expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
+      // Remove never deletes the git branch.
+      expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
+    } finally {
+      const left = await core.sites.branches.get({ projectId, branch: 'feature-x' }).catch(() => null);
+      if (left) await core.sites.stop({ siteId: left.id }).catch(() => undefined);
     }
-
-    await page.getByTestId('sites.branch.showSite').click();
-    await expect(sites.name).toHaveText('feature-x');
-    await expect(page.getByTestId('sites.branch.line.branch')).toContainText('feature-x');
-    await expect(page.getByTestId('sites.branch.line.worktree')).toContainText(worktree);
-    await sites.removeBranch();
-    await expect.poll(() => existsSync(worktree), { timeout: 30_000 }).toBe(false);
-    expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
-    // Remove never deletes the git branch.
-    expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
-  } finally {
-    const left = await core.sites.branches.get({ projectId, branch: 'feature-x' }).catch(() => null);
-    if (left) await core.sites.stop({ siteId: left.id }).catch(() => undefined);
-  }
-});
+  },
+);
 
 /** A first run that makes the Project and its main site and turns labs.projects on; skips without the branch core. */
 async function firstRun(appDir: string, root: string): Promise<string> {
@@ -242,33 +242,35 @@ async function firstRun(appDir: string, root: string): Promise<string> {
   }
 }
 
-test('a sites.runBranch link opens the pre-filled Run branch dialog, and runs nothing', async ({
-  dataDir,
-}) => {
-  const appDir = path.join(dataDir, 'app');
-  const root = repository('shop');
-  const projectId = await firstRun(appDir, root);
-  const link = formatDeepLink(
-    { commandId: 'sites.runBranch', project: 'shop', env: 'local', payload: { branch: 'feature-x' } },
-    brand.executableName,
-  );
-  const { app, page } = await launchWith(appDir, { args: [link], welcome: false });
-  try {
-    const { links, sites } = pagesFor(page);
-    await expect(links.root).toBeVisible();
-    await expect(sites.branchDialog).toHaveCount(0);
-    await links.open();
-    await expect(sites.branchDialog).toBeVisible();
-    await expect(sites.branchField).toHaveValue('feature-x');
-    await expect(sites.planStep('worktree')).toContainText('feature-x', { timeout: 30_000 });
-    await expect(sites.progress()).toHaveCount(0);
-    const core = reconnectingCoreClient(page);
-    expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
-    core.close();
-    await page.getByTestId('sites.branch.close').click();
-    await expect(sites.branchDialog).toBeHidden();
-    expect(existsSync(path.join(userFolder(), 'shop.worktrees', 'feature-x'))).toBe(false);
-  } finally {
-    await closeApp(app);
-  }
-});
+test(
+  'a sites.runBranch link opens the pre-filled Run branch dialog, and runs nothing',
+  { tag: ['@SITES-8'] },
+  async ({ dataDir }) => {
+    const appDir = path.join(dataDir, 'app');
+    const root = repository('shop');
+    const projectId = await firstRun(appDir, root);
+    const link = formatDeepLink(
+      { commandId: 'sites.runBranch', project: 'shop', env: 'local', payload: { branch: 'feature-x' } },
+      brand.executableName,
+    );
+    const { app, page } = await launchWith(appDir, { args: [link], welcome: false });
+    try {
+      const { links, sites } = pagesFor(page);
+      await expect(links.root).toBeVisible();
+      await expect(sites.branchDialog).toHaveCount(0);
+      await links.open();
+      await expect(sites.branchDialog).toBeVisible();
+      await expect(sites.branchField).toHaveValue('feature-x');
+      await expect(sites.planStep('worktree')).toContainText('feature-x', { timeout: 30_000 });
+      await expect(sites.progress()).toHaveCount(0);
+      const core = reconnectingCoreClient(page);
+      expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
+      core.close();
+      await page.getByTestId('sites.branch.close').click();
+      await expect(sites.branchDialog).toBeHidden();
+      expect(existsSync(path.join(userFolder(), 'shop.worktrees', 'feature-x'))).toBe(false);
+    } finally {
+      await closeApp(app);
+    }
+  },
+);
