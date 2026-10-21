@@ -1,4 +1,10 @@
-import type { DeployMigrations, DeployPlanStep, DeployProjectSection } from '@suite/contracts';
+import type {
+  DeployMigrations,
+  DeployMigrationsStatus,
+  DeployPlanStep,
+  DeployProjectSection,
+  DeployWarning,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { brand } from '@suite/brand';
@@ -10,6 +16,7 @@ import {
   isFinal,
   orderedStatements,
   planThen,
+  planWarnings,
   projectFilePath,
   recipeCommands,
   runTone,
@@ -121,6 +128,18 @@ describe('migrations', () => {
       ['drop_legacy', 'update orders set x = 1'],
       ['add_coupons', 'create table coupons (id int)'],
     ]);
+  });
+
+  it('warns of no preview only when the preview failed, as the core raises the rung only then', () => {
+    const warnings: DeployWarning[] = ['noHealthCheck', 'noMigrationPreview'];
+    const shown = (status: DeployMigrationsStatus) =>
+      planWarnings({
+        warnings,
+        migrations: { status, driver: null, pending: [], tableMissing: false, error: null },
+      });
+    expect(shown('failed')).toEqual(['noHealthCheck', 'noMigrationPreview']);
+    expect(shown('notPreviewed')).toEqual(['noHealthCheck']);
+    expect(shown('pending')).toEqual(['noHealthCheck']);
   });
 });
 

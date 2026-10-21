@@ -111,11 +111,17 @@ describe('the hand-off catalogue (§5.3)', () => {
       run.safeParse({ branch: 'pr-1', pullRequest: { number: 1, author: 'dependabot[bot]', fork: false } })
         .success,
     ).toBe(true);
+    const headSha = '0123456789abcdef0123456789abcdef01234567';
+    expect(
+      run.safeParse({ branch: 'pr-1', pullRequest: { number: 1, author: 'bob', fork: true, headSha } })
+        .success,
+    ).toBe(true);
     for (const pullRequest of [
       { number: 0, author: 'bob', fork: true },
       { number: 1, author: '@bob', fork: true },
       { number: 1, author: 'bob', fork: 'yes' },
       { number: 1, author: 'bob', fork: true, title: 'x' },
+      { number: 1, author: 'bob', fork: true, headSha: 'HEAD' },
     ])
       expect(run.safeParse({ branch: 'pr-1', pullRequest }).success, JSON.stringify(pullRequest)).toBe(false);
   });

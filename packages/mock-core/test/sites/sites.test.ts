@@ -229,6 +229,34 @@ describe('run branch', () => {
     });
   });
 
+  it("shows a pull request's pinned head, and withholds secrets from an untrusted run only", async () => {
+    const { core } = sites();
+    const headSha = '0123456789abcdef0123456789abcdef01234567';
+    const fork = await core.sites.branches.plan({
+      kind: 'create',
+      projectId: SHOP_PROJECT,
+      branch: 'pr-43',
+      remoteRef: 'refs/pull/43/head',
+      pullRequest: { number: 43, author: 'bob', fork: true, headSha },
+    });
+    expect(fork.head).toEqual({ ref: 'refs/pull/43/head', sha: headSha });
+    expect(fork.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+    const sameRepository = await core.sites.branches.plan({
+      kind: 'create',
+      projectId: SHOP_PROJECT,
+      branch: 'pr-44',
+      remoteRef: 'refs/pull/44/head',
+      pullRequest: { number: 44, author: 'ana', fork: false },
+    });
+    expect(sameRepository.warnings).not.toContain('secretsWithheld');
+    const branch = await core.sites.branches.plan({
+      kind: 'create',
+      projectId: SHOP_PROJECT,
+      branch: 'feature-y',
+    });
+    expect(branch.warnings).not.toContain('secretsWithheld');
+  });
+
   it('fails at the step a fail-<step> branch names', async () => {
     const { core, finished, run } = await runBranch('fail-migrate');
     expect(finished[0]).toMatchObject({ outcome: 'failed', step: 'migrate' });

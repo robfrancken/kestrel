@@ -1,0 +1,180 @@
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+import type {
+  ApprovalContext,
+  BranchDatabaseMode,
+  BranchPlan,
+  BranchPlanRequest,
+  BranchPlanStep,
+  PackageManager,
+  RiskClass,
+  SiteBranch,
+} from '@suite/contracts';
+
+import type { BranchEngine } from './database';
+import type { EnvChange } from './env';
+import { fetchArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
+import { commandLine } from './recipe';
+import type { RemoteEndpoint } from './remote';
+
+// Local sites design §9.2: a branch run's job, what the runner does, made by the plan from the same reads as the plan
+// the renderer sees. Each job step is one plan step; describeStep is how the plan shows it, and planId hashes both,
+// so a run that would differ from what was reviewed has another id.
+
+/** A branch database as the job knows it; `copyFrom` is the main SQLite file for `copy`. */
+export interface JobDatabase {
+  engine: BranchEngine;
+  /** The engine as the site records it: the connection's (mariadb) or the family. */
+  label: string;
+  name: string;
+  connectionId: string | null;
+  /** SQLite: the file in the worktree. */
+  file: string | null;
+  copyFrom: string | null;
+  mode: BranchDatabaseMode;
+}
+
+/** One step of a job, in run order; `id` is the plan step's. Commands keep `{php}` and `{pm}` until they run. */
+export type JobStep =
+  | { id: 'fetch'; do: 'fetch'; ref: string; endpoint: RemoteEndpoint | null }
+  | { id: 'worktree'; do: 'worktree'; commit: string | null }
+  | { id: 'env'; do: 'env'; source: string; changes: EnvChange[] }
+  | { id: 'vendor' | 'nodeModules'; do: 'dependencies'; folder: string; lockfile: string; install: string[] }
+  | { id: 'database'; do: 'database'; recreate: boolean }
+  | { id: string; do: 'command'; argv: string[] }
+  | { id: 'start'; do: 'start' }
+  | { id: 'stop'; do: 'stop' }
+  | { id: 'dropDatabase'; do: 'dropDatabase'; skip: string | null }
+  | { id: 'removeWorktree'; do: 'removeWorktree'; force: boolean; skip: string | null }
+  | { id: 'forget'; do: 'forget' };
+
+/** What a create run's branch site record starts as. */
+export interface JobSite {
+  name: string;
+  slug: string;
+  environmentKey: string;
+  phpSetting: string;
+  mainSiteId: string | null;
+  /** `database` is null: the database step records it once it exists. */
+  branch: Omit<SiteBranch, 'run' | 'mainSiteId'>;
+  /** The branch site's vite process starts switched off: its assets are built. */
+  viteOff: boolean;
+}
+
+export interface BranchJob {
+  kind: BranchPlanRequest['kind'];
+  projectId: string | null;
+  context: ApprovalContext;
+  riskClass: RiskClass;
+  /** The repository's top level, where git runs. */
+  repository: string;
+  worktree: string;
+  /** The branch site's folder in the worktree. */
+  siteRoot: string;
+  database: JobDatabase | null;
+  /** The recipe's own commands, as main's box lists them (D8); [] when the recipe adds none. */
+  recipeLines: string[];
+  pm: PackageManager;
+  steps: JobStep[];
+  /** reset and remove: the branch site. */
+  siteId: string | null;
+  /** create: what its site record starts as. */
+  create: JobSite | null;
+}
+
+/** What a branch site's record says of its database, once the database step created it (review of #164). */
+export const databaseRecord = (db: JobDatabase): NonNullable<SiteBranch['database']> => ({
+  engine: db.label,
+  name: db.name,
+  connectionId: db.connectionId,
+  file: db.file,
+  createdBy: 'sites',
+});
+
+/** JSON with sorted keys: the canonical form a plan's id hashes. */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+  if (value !== null && typeof value === 'object')
+    return `{${Object.keys(value)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`)
+      .join(',')}}`;
+  return JSON.stringify(value);
+}
+
+/**
+ * The plan's id: SHA-256 of the plan and its job, canonical. The gate's token is left out: it is new every time it is
+ * issued, and apply runs with one of its own.
+ */
+export function planId(plan: Omit<BranchPlan, 'planId'>, job: BranchJob): string {
+  const database = plan.database && {
+    ...plan.database,
+    confirmation: plan.database.confirmation && { ...plan.database.confirmation, token: '' },
+  };
+  return createHash('sha256')
+    .update(canonical({ plan: { ...plan, database }, job }))
+    .digest('hex');
+}
+
+/** `{php}` and `{pm}` filled. */
+export const fillCommand = (argv: readonly string[], php: string, pm: string): string[] =>
+  argv.map((token) => token.replaceAll('{php}', php).replaceAll('{pm}', pm));
+
+const git = (args: string[]) => ['git', ...args];
+
+/** How the plan shows a job step: its title, its command as it will run, whether it reaches the network. */
+export function describeStep(step: JobStep, job: BranchJob, php: string): BranchPlanStep {
+  const plain = (title: string): BranchPlanStep => ({ id: step.id, title, argv: null, network: false });
+  switch (step.do) {
+    case 'fetch':
+      return {
+        id: step.id,
+        title: `Fetch ${step.ref} from origin`,
+        argv: git(fetchArgs(step.ref)),
+        network: step.endpoint !== null,
+      };
+    case 'worktree':
+      return {
+        id: step.id,
+        title: `Create the worktree ${job.worktree}`,
+        argv: git(worktreeAddArgs(job.worktree, step.commit ?? 'FETCH_HEAD')),
+        network: false,
+      };
+    case 'env':
+      return plain(`Write the branch’s .env from ${path.basename(step.source)}`);
+    case 'dependencies':
+      return {
+        id: step.id,
+        title: `Clone ${step.folder} from the main checkout when ${step.lockfile} matches, else install it`,
+        argv: fillCommand(step.install, php, job.pm),
+        network: true,
+      };
+    case 'database':
+      return plain(`${step.recreate ? 'Recreate' : 'Create'} the database ${job.database!.name}`);
+    case 'command':
+      return {
+        id: step.id,
+        title: commandLine(step.argv),
+        argv: fillCommand(step.argv, php, job.pm),
+        network: false,
+      };
+    case 'start':
+      return plain('Start the branch site');
+    case 'stop':
+      return plain('Stop the branch site');
+    case 'dropDatabase':
+      return plain(step.skip ?? `Drop the database ${job.database!.name}`);
+    case 'removeWorktree':
+      return step.skip !== null
+        ? plain(step.skip)
+        : {
+            id: step.id,
+            title: `Remove the worktree ${job.worktree}`,
+            argv: git(worktreeRemoveArgs(job.worktree, step.force)),
+            network: false,
+          };
+    case 'forget':
+      return plain('Forget the branch site and its logs');
+  }
+}

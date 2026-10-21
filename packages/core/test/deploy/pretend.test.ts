@@ -1,9 +1,9 @@
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { StageStreamParser } from '#core/applets/deploy/runner/stream';
 import type { StageEvent, StageMigrations } from '#core/applets/deploy/runner/types';
@@ -16,6 +16,8 @@ const helper = readFileSync(
   fileURLToPath(new URL('../../src/applets/deploy/php/pretend.php', import.meta.url)),
   'utf8',
 );
+/** Installs and seeds the Laravel fixture that fixtureCopy() copies; this file may run before the code applet's suites. */
+const SETUP = fileURLToPath(new URL('../code/fixtures/setup.mjs', import.meta.url));
 const MARKER = '00112233445566778899aabbccddeeff';
 const phpPresent = hasPhp();
 if (!phpPresent) console.warn(`pretend.test.ts: ${NO_PHP_NOTICE}: the migration preview tests are skipped`);
@@ -86,6 +88,10 @@ const count = (root: string, file: string, table: string): string =>
   ).stdout;
 
 describe.skipIf(!phpPresent)('the migration preview', () => {
+  beforeAll(() => {
+    execFileSync(process.execPath, [SETUP], { stdio: 'ignore' });
+  }, 180_000);
+
   it('reports nothing pending when the database is up to date', async () => {
     const root = await fixtureCopy();
     const result = pretend(root);

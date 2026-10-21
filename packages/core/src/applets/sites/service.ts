@@ -27,7 +27,7 @@ import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { siteChecks } from './checks';
 import { processIdentity } from './identity';
-import { createSiteLogs } from './logs';
+import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
 import { answers, answersOnLoopback, loopbackProbe } from './ports';
 import {
@@ -88,6 +88,16 @@ export interface SitesService {
   followLog(siteId: string, process: string, origin: OriginPort): Promise<{ end: number }>;
   unfollowLog(siteId: string, process: string, origin: OriginPort): Promise<void>;
   clearLog(siteId: string, process: string): Promise<void>;
+
+  // Core-internal, for run branch (branches/): not RPC methods.
+  /** Starts the site's enabled processes; the branch plan's approval stands in for the ladder's `execute`. */
+  launch(siteId: string): Promise<void>;
+  /** Stops the site, then removes its record, its link and its logs. */
+  forget(siteId: string): Promise<void>;
+  view(record: SiteRecord): Promise<Site>;
+  context(record: SiteRecord): Promise<SiteContext>;
+  changed(siteId: string, reason: 'created' | 'updated' | 'removed'): void;
+  logs: Pick<SiteLogs, 'open' | 'note' | 'pathOf'>;
 }
 
 // Phase 1 has no `site` egress source (13.6 adds it); loopback is always allowed and never listed, so this only names
@@ -207,6 +217,12 @@ export function sitesService(core: CoreServices): SitesService {
     crashLoop,
     platform,
   });
+  // A branch run the last core didn't finish ended with it (§9.1).
+  for (const record of store.sites.list())
+    if (record.branch?.run?.state === 'running')
+      store.sites.update(record.id, {
+        branch: { ...record.branch, run: { ...record.branch.run, state: 'cancelled' } },
+      });
   // What runs from the last session is adopted before anything here starts, stops or reads a process.
   const ready = supervisor
     .adopt()
@@ -313,10 +329,17 @@ export function sitesService(core: CoreServices): SitesService {
       if (projectId !== undefined && store.projects.get(projectId) === null)
         throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
       const records = store.sites.list();
+      // A branch site comes right after its main site.
+      const ids = new Set(records.map((record) => record.id));
+      const underMain = (record: SiteRecord) => record.branch !== null && ids.has(record.branch.mainSiteId);
+      const tops = records.filter((record) => !underMain(record));
       const ordered = [
-        ...records.filter((record) => projectId !== undefined && record.projectId === projectId),
-        ...records.filter((record) => projectId === undefined || record.projectId !== projectId),
-      ];
+        ...tops.filter((record) => projectId !== undefined && record.projectId === projectId),
+        ...tops.filter((record) => projectId === undefined || record.projectId !== projectId),
+      ].flatMap((top) => [
+        top,
+        ...records.filter((record) => record.branch?.mainSiteId === top.id && underMain(record)),
+      ]);
       return Promise.all(ordered.map(viewOf));
     },
 
@@ -411,12 +434,7 @@ export function sitesService(core: CoreServices): SitesService {
       const record = recordOf(siteId);
       if (record.branch !== null)
         throw suiteError('INVALID_INPUT', `${record.name} is a branch site: remove it with its plan`);
-      await supervisor.forget(siteId);
-      store.sites.remove(siteId);
-      internals.projects.targetRemoved('sites', 'site', siteId);
-      await logs.removeSite(siteId);
-      stateQueues.delete(siteId);
-      events.broadcast('sites.changed', { siteId, reason: 'removed' });
+      await service.forget(siteId);
     },
 
     async start(siteId, process, origin, signal) {
@@ -469,6 +487,26 @@ export function sitesService(core: CoreServices): SitesService {
       await checkProcess(siteId, process);
       await logs.clear(siteId, process);
     },
+
+    async launch(siteId) {
+      const { keys } = await startable(siteId, undefined);
+      await supervisor.start(siteId, keys);
+    },
+
+    async forget(siteId) {
+      await ready;
+      await supervisor.forget(siteId);
+      store.sites.remove(siteId);
+      internals.projects.targetRemoved('sites', 'site', siteId);
+      await logs.removeSite(siteId);
+      stateQueues.delete(siteId);
+      events.broadcast('sites.changed', { siteId, reason: 'removed' });
+    },
+
+    view: viewOf,
+    context: contextOf,
+    changed: (siteId, reason) => events.broadcast('sites.changed', { siteId, reason }),
+    logs,
   };
   services.set(core, service);
   return service;

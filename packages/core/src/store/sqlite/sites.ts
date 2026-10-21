@@ -44,7 +44,8 @@ export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore
   const get = db.prepare<[string], SiteRow>(`SELECT ${COLUMNS} FROM sites WHERE id = ?`);
   const insert = db.prepare(`INSERT INTO sites (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   const update = db.prepare(
-    `UPDATE sites SET name = ?, slug = ?, environment_key = ?, php_setting = ?, processes = ?, updated_at = ?
+    `UPDATE sites SET name = ?, slug = ?, environment_key = ?, php_setting = ?, processes = ?, branch = ?,
+       updated_at = ?
      WHERE id = ?`,
   );
   const remove = db.prepare<[string]>('DELETE FROM sites WHERE id = ?');
@@ -93,6 +94,7 @@ export function createSitesRepo({ db, open, now, newId }: RepoContext): AppStore
         next.environmentKey,
         next.phpSetting,
         toJson(next.processes),
+        next.branch === null ? null : toJson(next.branch),
         now(),
         id,
       );

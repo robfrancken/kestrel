@@ -38,7 +38,7 @@
   "program.title": "Run a program?",
   "program.message.dumpTool": "{brand} will run this program as {name}, for backups.",
   "program.message.restoreTool": "{brand} will run this program as {name}, for restores.",
-  "program.message.php": "{brand} will run this program as PHP, for code runs.",
+  "program.message.php": "{brand} will run this program as PHP.",
   "program.message.editor": "{brand} will run this program as your editor.",
   "program.message.ssmPlugin": "{brand} will run this program as the AWS Session Manager plugin, for cloud tunnels.",
   "program.message.deployRecipe": "{brand} will deploy {project} · {environment} on the server {server}, running what is listed below there: the code it fetches and the commands. It all comes from the project file, which anyone who can change the repository can edit.",

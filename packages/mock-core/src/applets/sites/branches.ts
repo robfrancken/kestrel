@@ -1,4 +1,5 @@
 import {
+  isUntrustedBranchRun,
   suiteError,
   type BranchPlan,
   type BranchPlanRequest,
@@ -168,19 +169,28 @@ async function createPlan(
     ...(folder?.vite ? [step('build', 'Build the assets', [pm, 'run', 'build'])] : []),
     step('start', 'Start the site'),
   ];
+  const env: BranchPlan['env'] = [
+    { key: 'APP_URL', from: folder?.appUrl ?? null, to: url, masked: false },
+    { key: 'DB_DATABASE', from: project.name, to: name, masked: false },
+    { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
+    // A URL with a password: shown masked, with no values (§4.9).
+    ...(folder?.database ? [{ key: 'DATABASE_URL', from: null, to: null, masked: true }] : []),
+  ];
+  // An untrusted run gets its secret-looking values written empty, and says so.
+  if (isUntrustedBranchRun(request) && env.some((row) => row.masked)) warnings.push('secretsWithheld');
   return withId({
     kind: 'create',
     site: { name: request.branch, slug, url, worktreePath },
-    head: { ref, sha: request.remoteRef === undefined ? (await sha256Hex(ref)).slice(0, 40) : null },
+    head: {
+      ref,
+      sha:
+        request.remoteRef === undefined
+          ? (await sha256Hex(ref)).slice(0, 40)
+          : (request.pullRequest?.headSha ?? null),
+    },
     pullRequest: request.pullRequest ?? null,
     steps,
-    env: [
-      { key: 'APP_URL', from: folder?.appUrl ?? null, to: url, masked: false },
-      { key: 'DB_DATABASE', from: project.name, to: name, masked: false },
-      { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
-      // A URL with a password: shown masked, with no values (§4.9).
-      ...(folder?.database ? [{ key: 'DATABASE_URL', from: null, to: null, masked: true }] : []),
-    ],
+    env,
     database: {
       engine: 'mysql',
       name,
