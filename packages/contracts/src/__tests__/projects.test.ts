@@ -5,6 +5,7 @@ import {
   ProjectFileSchema,
   ProjectPatchSchema,
   SECRET_KEY_NAMES,
+  SECRET_KEY_WORDS,
   isSecretKeyName,
   keyPathsNamed,
   secretKeyPaths,
@@ -93,7 +94,11 @@ describe('keyPathsNamed', () => {
       'authorization',
       'cookie',
       'credential',
+      'appKey',
+      'secretKey',
+      'secretAccessKey',
     ]);
+    expect(SECRET_KEY_WORDS).toEqual(['pass', 'dsn']);
   });
 });
 
@@ -118,6 +123,10 @@ describe('secretKeyPaths', () => {
       'cookies',
       'awsCredentials',
       'passwd',
+      'APP_KEY',
+      'SECRET_KEY',
+      'STRIPE_SECRET_KEY',
+      'AWS_SECRET_ACCESS_KEY',
     ])
       expect(isSecretKeyName(key), key).toBe(true);
     for (const key of [
@@ -129,7 +138,24 @@ describe('secretKeyPaths', () => {
       'status',
       'host',
       'user',
+      'AWS_ACCESS_KEY_ID',
     ])
+      expect(isSecretKeyName(key), key).toBe(false);
+  });
+
+  it('matches pass and dsn only as the last word, so DB_PASS is a secret and BYPASS is not', () => {
+    for (const key of [
+      'DB_PASS',
+      'MAIL_PASS',
+      'redis-pass',
+      'dbPass',
+      'pass',
+      'SENTRY_DSN',
+      'sentryDSN',
+      'dsn',
+    ])
+      expect(isSecretKeyName(key), key).toBe(true);
+    for (const key of ['BYPASS', 'compass', 'DB_PASS_FILE', 'passed', 'SENTRY_DSN_ENABLED', 'DB_PASS_'])
       expect(isSecretKeyName(key), key).toBe(false);
   });
 

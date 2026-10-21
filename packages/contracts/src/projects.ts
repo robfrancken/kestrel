@@ -105,7 +105,16 @@ export const SECRET_KEY_NAMES: readonly string[] = [
   'authorization',
   'cookie',
   'credential',
+  'appKey',
+  'secretKey',
+  'secretAccessKey',
 ];
+
+/**
+ * Short secret names that `isSecretKeyName` matches only as the key's last word, where words split at separators and
+ * camelCase humps: DB_PASS, dbPass and SENTRY_DSN match, BYPASS and DB_PASS_FILE don't.
+ */
+export const SECRET_KEY_WORDS: readonly string[] = ['pass', 'dsn'];
 
 export interface ProjectLinkRef {
   projectId: string;
@@ -219,11 +228,15 @@ export function keyPathsNamed(value: unknown, names: readonly string[]): (string
 
 const normalizeKey = (key: string): string => key.toLowerCase().replace(/[\s_.-]/g, '');
 const SECRET_SUFFIXES = SECRET_KEY_NAMES.map(normalizeKey);
+const lastWord = (key: string): string =>
+  (key.split(/[\s_.-]|(?<=[a-z0-9])(?=[A-Z])/).at(-1) ?? '').toLowerCase();
 
-/** True when a key looks like it holds a secret (SECRET_KEY_NAMES as a suffix). */
+/** True when a key looks like it holds a secret (SECRET_KEY_NAMES as a suffix, SECRET_KEY_WORDS as its last word). */
 export function isSecretKeyName(key: string): boolean {
   const normalized = normalizeKey(key).replace(/s$/, '');
-  return SECRET_SUFFIXES.some((suffix) => normalized.endsWith(suffix));
+  return (
+    SECRET_SUFFIXES.some((suffix) => normalized.endsWith(suffix)) || SECRET_KEY_WORDS.includes(lastWord(key))
+  );
 }
 
 /** The path of every secret-looking key in a JSON value, at any depth. */
