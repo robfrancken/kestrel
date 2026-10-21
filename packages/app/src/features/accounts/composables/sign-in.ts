@@ -67,6 +67,8 @@ export function createSignIn(deps: SignInDeps) {
   let closed = false;
   /** The last event seen: the core says `waiting` before accounts.signIn.start answers. */
   let latest: SignInChanged | null = null;
+  /** The event `flowId` already had, if any. A call, so a read after an await isn't narrowed to the `null` set before it. */
+  const latestFor = (flowId: string): SignInChanged | null => (latest?.flowId === flowId ? latest : null);
 
   async function finish(accountId: string | undefined): Promise<void> {
     let account: Account | null = null;
@@ -140,7 +142,8 @@ export function createSignIn(deps: SignInDeps) {
       });
       if (closed) return void core.accounts.signIn.cancel({ flowId: flow.flowId }).catch(() => undefined);
       step.value = { kind: 'code', flow, slowDown: false };
-      if (latest?.flowId === flow.flowId) follow(flow, latest);
+      const early = latestFor(flow.flowId);
+      if (early) follow(flow, early);
     } catch (cause) {
       refused(cause);
     }

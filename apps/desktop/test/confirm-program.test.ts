@@ -71,7 +71,7 @@ describe('createProgramConfirmer', () => {
     await s.ask({ use: 'restoreTool', name: 'psql', program: '/usr/bin/psql' });
     expect(s.options()?.message).toBe(withBrand('{brand} will run this program as psql, for restores.'));
     await s.ask({ use: 'php', name: '', program: '/usr/bin/php' });
-    expect(s.options()?.message).toBe(withBrand('{brand} will run this program as PHP, for code runs.'));
+    expect(s.options()?.message).toBe(withBrand('{brand} will run this program as PHP.'));
     expect(lines(s.options()?.detail)).toContain('"/usr/bin/php"');
     await s.ask({ use: 'editor', name: '', program: '/usr/local/bin/code', args: ['code -g {path}:{line}'] });
     expect(s.options()?.message).toBe(withBrand('{brand} will run this program as your editor.'));
