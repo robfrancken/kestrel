@@ -75,6 +75,25 @@ export function floorForConnection(
   };
 }
 
+/**
+ * A database connection's policy, the twin of the core's connectionPolicy: its own environment tag under the personal
+ * `safety.ladder`, tightened by floorForConnection. The team named is the linked environment whose `execute` rung is
+ * the merged one, else the first with a floor. `protected` is what explain.plan asks before ANALYZE (WP 5.9).
+ */
+export function connectionPolicy(mock: MockState, connectionId: string): EffectiveSafetyPolicy {
+  const floors = floorForConnection(mock, connectionId);
+  const team = floors?.from.find((f) => f.rungs.execute === floors.floor.execute) ?? floors?.from[0];
+  return effectivePolicy({
+    tag: mock.connection(connectionId).environment,
+    environment: null,
+    personal: mock.settings['safety.ladder'],
+    floor:
+      floors && team
+        ? { projectName: team.projectName, environmentKey: team.environmentKey, rungs: floors.floor }
+        : null,
+  });
+}
+
 /** safety.effectivePolicy's body, and requireApproval's view of its context. */
 export function effective(mock: MockState, context: ApprovalContext | PolicyContext): ResolvedContext {
   const personal = mock.settings['safety.ladder'];

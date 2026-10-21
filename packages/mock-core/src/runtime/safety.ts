@@ -83,6 +83,11 @@ interface Gate {
   sessionKey: string;
   statements: StatementSummary[];
   origin: SafetyOrigin;
+  /**
+   * The caller's own floor, as the core's SafetyGateInput.atLeast: `'confirm'` asks where the level and team floors
+   * would allow (WP 5.9: EXPLAIN ANALYZE on a protected connection). It never changes a rejection.
+   */
+  atLeast?: 'confirm' | undefined;
 }
 
 /** Whether the level asks for confirmation. Throws READ_ONLY_VIOLATION for writes at level readOnly. */
@@ -128,8 +133,9 @@ interface Decision {
 }
 
 /**
- * The level's answer, tightened (never loosened) by a team floor. Throws READ_ONLY_VIOLATION, or first, at every level
- * and from every origin, UNSUPPORTED for SQLite SQL that opens or writes a file by name (the core's opensFilesError).
+ * The level's answer, tightened (never loosened) by a team floor or the caller's `atLeast`. Throws
+ * READ_ONLY_VIOLATION, or first, at every level and from every origin, UNSUPPORTED for SQLite SQL that opens or writes
+ * a file by name (the core's opensFilesError).
  */
 function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
   if (
@@ -148,7 +154,13 @@ function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
   const setBy = floors?.from.find((f) => floorRung(gate.statements, f.rungs) === rung) ?? floors?.from[0];
   const team = setBy ? { projectName: setBy.projectName, environmentKey: setBy.environmentKey } : null;
   if (team === null || rung === null || rung === 'allow')
-    return { confirm, rung: null, typed: false, raised: false, team: null };
+    return {
+      confirm: confirm || gate.atLeast === 'confirm',
+      rung: null,
+      typed: false,
+      raised: false,
+      team: null,
+    };
   if (rung === 'block')
     throw suiteError('READ_ONLY_VIOLATION', 'The team’s project file blocks these statements here', {
       hint: `The project file of ${team.projectName} blocks this in ${team.environmentKey}.`,
