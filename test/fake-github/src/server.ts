@@ -3,12 +3,12 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 
 import { brand } from '@suite/brand';
-import { MOCK_LOGIN, reviewFixtureRepos, type ReviewFixtureRepo } from '@suite/mock-core/testing';
+import { fixtureRepos, MOCK_LOGIN, type MockRepo } from '@suite/mock-core/review-fixtures';
 
 // The fake GitHub (review design §5.1): a loopback HTTP server with exactly the endpoints the core uses, the device
-// flow included, serving the mock's repositories and pull requests (`@suite/mock-core/testing`), so the contract cases
-// run unchanged on the mock and on the core. Web and API share one base URL. Every request is recorded, with the kind
-// of credential it carried but never the credential.
+// flow included, serving the mock's repositories and pull requests (`@suite/mock-core/review-fixtures`, data only, so
+// Playwright never loads the mock's runtime), so the contract cases run unchanged on the mock and on the core. Web and
+// API share one base URL. Every request is recorded, with the kind of credential it carried but never the credential.
 //
 // Credentials: device-flow access tokens (`ghu_fake_<n>`, App user tokens: they may create check runs) and personal
 // access tokens (`ghp_…` or `github_pat_…`, which may not); anything starting `bad` is refused. Client IDs steer the
@@ -100,7 +100,7 @@ async function readBody(req: IncomingMessage): Promise<unknown> {
 export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<FakeGitHub> {
   const interval = options.intervalSeconds ?? 1;
   const accessSeconds = options.accessTokenSeconds ?? 8 * 3600;
-  const repos: ReviewFixtureRepo[] = reviewFixtureRepos();
+  const repos: MockRepo[] = fixtureRepos();
   const tokens: Tokens = { access: new Map(), refresh: new Set(), next: 1 };
   const flows = new Map<string, { clientId: string; polls: number }>();
   const comments: Comment[] = [
@@ -143,7 +143,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     return /^(?:ghp_|github_pat_)/.test(token) ? 'pat' : 'refused';
   };
 
-  const repoNamed = (name: string, auth: RecordedRequest['auth']): ReviewFixtureRepo => {
+  const repoNamed = (name: string, auth: RecordedRequest['auth']): MockRepo => {
     const repo = repos.find((r) => r.name === name);
     // GitHub hides a repository an App user token can't reach.
     if (!repo || (!repo.installed && auth === 'app')) throw new HttpError(404, 'Not Found');
@@ -152,7 +152,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     return repo;
   };
 
-  const pullJson = (repo: ReviewFixtureRepo, n: number, detail: boolean) => {
+  const pullJson = (repo: MockRepo, n: number, detail: boolean) => {
     const pull = repo.pulls.find((p) => p.number === n);
     if (!pull) throw new HttpError(404, 'Not Found');
     const full = `${OWNER}/${repo.name}`;
