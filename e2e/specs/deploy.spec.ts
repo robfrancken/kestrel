@@ -359,5 +359,7 @@ test(
       await expect(deploy.step(id)).toHaveAttribute('data-state', 'ok');
     await expect(deploy.log).toContainText(server.path('staging'));
     expect(await server.exists('staging', 'notes/script.txt')).toBe(true);
+    // The lock and the run history live in the checkout's .git: the working tree shows nothing new.
+    expect(await server.gitStatus('staging')).toBe('');
   },
 );

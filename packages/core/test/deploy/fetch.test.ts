@@ -104,7 +104,7 @@ const outcome = (events: StageEvent[]) => {
 const released = (events: StageEvent[]) =>
   events.flatMap((event) => (event.type === 'release' ? [event.sha] : []))[0];
 const refsOf = (path: string): string[] =>
-  git(['--git-dir', join(deployMetaDir(path), 'repo'), 'for-each-ref', '--format=%(refname)'])
+  git(['--git-dir', join(deployMetaDir(path, 'releases'), 'repo'), 'for-each-ref', '--format=%(refname)'])
     .split('\n')
     .filter(Boolean)
     .sort();
@@ -134,13 +134,13 @@ describe.runIf(posix)('the mirror and deploy refs', () => {
 
   it("resets an older mirror's refspecs and drops the refs they fetched", async () => {
     const { path, text } = prepare(main);
-    const repo = join(deployMetaDir(path), 'repo');
-    mkdirSync(deployMetaDir(path), { recursive: true });
+    const repo = join(deployMetaDir(path, 'releases'), 'repo');
+    mkdirSync(deployMetaDir(path, 'releases'), { recursive: true });
     git(['clone', '-q', '--mirror', origin, repo]);
     expect(refsOf(path)).toContain('refs/pull/1/head');
     // Even a SHA the old mirror holds is refused once nothing but the pull request's ref pointed at it.
     const refused = prepare(pull);
-    git(['clone', '-q', '--mirror', origin, join(deployMetaDir(refused.path), 'repo')]);
+    git(['clone', '-q', '--mirror', origin, join(deployMetaDir(refused.path, 'releases'), 'repo')]);
     expect(outcome(await run(refused.path, refused.text))).toMatchObject({
       result: 'failed',
       failedStep: 'fetch',

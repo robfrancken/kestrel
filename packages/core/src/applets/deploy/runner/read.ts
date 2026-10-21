@@ -7,6 +7,7 @@ import {
   DeployReleaseIdSchema,
   type DeployHistoryEntry,
   type DeployLockState,
+  type DeployStrategy,
 } from '@suite/contracts';
 
 import { shellQuote } from '#core/util/shell-quote';
@@ -20,10 +21,10 @@ import type { ReleaseMeta, ServerDeployState } from './types';
 
 const LOCK_STATES: readonly DeployLockState[] = ['preparing', 'prepared', 'activating'];
 
-/** The read-only bash script. `path` is a validated deploy path; both values are shell-quoted. */
-export function readScript(path: string, marker: string): string {
+/** The read-only bash script. `path` is a validated deploy path; every value is shell-quoted. */
+export function readScript(path: string, strategy: DeployStrategy, marker: string): string {
   return [
-    `P=${shellQuote(path)}; M=${shellQuote(deployMetaDir(path))}; K=${shellQuote(marker)}`,
+    `P=${shellQuote(path)}; M=${shellQuote(deployMetaDir(path, strategy))}; K=${shellQuote(marker)}`,
     'shopt -s nullglob',
     `emit() { printf '\\036%s\\037%s\\n' "$K" "$1"; }`,
     `release_id() { [[ "$1" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}$ ]]; }`,

@@ -5,11 +5,12 @@ import {
   DeployReleaseIdSchema,
   suiteError,
   type DeployLockedData,
+  type DeployStrategy,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { deployMetaDir, deployRunDir } from './layout';
+import { deployGitDir, deployMetaDir, deployRunDir, SCRIPT_NEEDS_A_CLONE, stageStrategy } from './layout';
 import { newReadMarker, parseRead, readScript } from './read';
 import { parseStageOutcome, StageStreamParser } from './stream';
 import type { DeployRunner, StageEvent, StageHandle, StageName, StageOutcome, StageScript } from './types';
@@ -24,6 +25,8 @@ import type { DeployRunner, StageEvent, StageHandle, StageName, StageOutcome, St
 export const CANCEL_GRACE_MS = 10_000;
 const STATUS_POLL_MS = 500;
 const PID_WAIT_TRIES = 50; // × 0.1 s on the server
+/** The upload's exit code when a script stage's path has no `.git` folder to hold the metadata folder. */
+const NOT_A_CHECKOUT = 3;
 
 const bash = (script: string): string => `bash -c ${shellQuote(script)}`;
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
@@ -46,11 +49,18 @@ function stageFiles(runDir: string, stage: StageName) {
   };
 }
 
-/** Writes the script and its marker into the run folder (mode 700, files 600) over stdin. */
+/**
+ * Writes the script and its marker into the run folder (mode 700, files 600) over stdin. A script stage's run folder
+ * is in the checkout's .git (layout.ts), which must already be a folder: `mkdir -p` never creates a .git.
+ */
 async function upload(session: SshSession, script: StageScript, signal?: AbortSignal): Promise<void> {
   const files = stageFiles(script.runDir, script.stage);
+  const checkout =
+    stageStrategy(script.stage) === 'script'
+      ? `[ -d ${shellQuote(deployGitDir(script.path))} ] || exit ${NOT_A_CHECKOUT}; `
+      : '';
   const command = bash(
-    `mkdir -p -- ${shellQuote(script.runDir)} && chmod 700 ${shellQuote(script.runDir)} && umask 077 && ` +
+    `${checkout}mkdir -p -- ${shellQuote(script.runDir)} && chmod 700 ${shellQuote(script.runDir)} && umask 077 && ` +
       `printf '%s\\n' ${shellQuote(script.marker)} > ${shellQuote(files.marker)} && cat > ${shellQuote(files.script)}`,
   );
   const remote = await session.spawn(command, signal === undefined ? {} : { signal });
@@ -60,6 +70,8 @@ async function upload(session: SshSession, script: StageScript, signal?: AbortSi
   remote.stderr.resume();
   remote.stdin.end(script.text);
   const { code } = await remote.exited;
+  if (checkout !== '' && code === NOT_A_CHECKOUT)
+    throw suiteError('TOOL_FAILED', `${script.path} is not a git checkout. ${SCRIPT_NEEDS_A_CLONE}.`);
   if (code !== 0)
     throw suiteError('TOOL_FAILED', `Could not write the ${script.stage} script on the server.`);
 }
@@ -116,11 +128,12 @@ const LOCK_CHANGED = 'lock-changed';
  */
 function cleanupScript(
   path: string,
+  strategy: DeployStrategy,
   deployId: string,
   releaseId: string | null,
   options: { unfinished?: boolean; lock?: Pick<DeployLockedData, 'state' | 'since'> } = {},
 ): string {
-  const meta = deployMetaDir(path);
+  const meta = deployMetaDir(path, strategy);
   /** `name=<the lock owner's string field key>`. */
   const field = (name: string, key: string) =>
     `${name}=$(sed -n 's/.*"${key}":"\\([^"]*\\)".*/\\1/p' -- "$M/lock/owner.json" 2>/dev/null | head -n 1)`;
@@ -230,7 +243,7 @@ function follow(
       if ((await readStatus(session, files.status)) !== null) return;
       await run(
         session,
-        cleanupScript(path, deployId, releaseId(), { unfinished: stage === 'prepare' }),
+        cleanupScript(path, stageStrategy(stage), deployId, releaseId(), { unfinished: stage === 'prepare' }),
         'clean up the cancelled deploy',
       );
       const outcome: StageOutcome = {
@@ -288,15 +301,19 @@ function handle(
   };
 }
 
-/** The run folder's deploy id and environment path: `<path>/.<exe>/runs/<deployId>`. */
-function parseRunDir(runDir: string): { path: string; deployId: string } {
-  const match = /^(\/.+)\/\.[a-z0-9-]+\/runs\/([^/]+)$/.exec(runDir);
-  const path = match?.[1] ?? '';
-  const deployId = match?.[2] ?? '';
+/**
+ * The run folder's environment path and deploy id, in the layout of the stage's strategy: `<path>/.<exe>/runs/<id>`,
+ * or `<path>/.git/.<exe>/runs/<id>` for a script stage.
+ */
+function parseRunDir(runDir: string, stage: StageName): { path: string; deployId: string } {
+  const strategy = stageStrategy(stage);
+  const deployId = runDir.slice(runDir.lastIndexOf('/') + 1);
+  const below = deployRunDir('', strategy, deployId); // the run folder below the environment's path
+  const path = runDir.endsWith(below) ? runDir.slice(0, -below.length) : '';
   if (
     !DeployPathSchema.safeParse(path).success ||
     !DEPLOY_ID_PATTERN.test(deployId) ||
-    runDir !== deployRunDir(path, deployId)
+    runDir !== deployRunDir(path, strategy, deployId)
   )
     throw new Error('Not a run folder');
   return { path, deployId };
@@ -321,7 +338,7 @@ export function createDeployRunner(): DeployRunner {
     },
 
     async attach({ session, runDir, stage, fromOffset }) {
-      const { path, deployId } = parseRunDir(runDir);
+      const { path, deployId } = parseRunDir(runDir, stage);
       const files = stageFiles(runDir, stage);
       // The marker, the pid, and whether that pid is still this stage's script (a pid can be reused).
       const out = await run(
@@ -346,13 +363,16 @@ export function createDeployRunner(): DeployRunner {
       });
     },
 
-    async read({ session, path }) {
+    async read({ session, path, strategy }) {
       if (!DeployPathSchema.safeParse(path).success) throw new Error('A deploy path is absolute and plain');
       const marker = newReadMarker();
-      return parseRead(await run(session, readScript(path, marker), 'read the deploy folder'), marker);
+      return parseRead(
+        await run(session, readScript(path, strategy, marker), 'read the deploy folder'),
+        marker,
+      );
     },
 
-    async cleanup({ session, path, deployId, releaseId, lock }) {
+    async cleanup({ session, path, strategy, deployId, releaseId, lock }) {
       if (!DeployPathSchema.safeParse(path).success) throw new Error('A deploy path is absolute and plain');
       if (!DEPLOY_ID_PATTERN.test(deployId)) throw new Error('A deploy id is one path segment');
       if (releaseId !== null && !DeployReleaseIdSchema.safeParse(releaseId).success)
@@ -360,7 +380,7 @@ export function createDeployRunner(): DeployRunner {
       if (lock && !DeployLockStateSchema.safeParse(lock.state).success) throw new Error('Not a lock state');
       const output = await run(
         session,
-        cleanupScript(path, deployId, releaseId, lock ? { lock } : {}),
+        cleanupScript(path, strategy, deployId, releaseId, lock ? { lock } : {}),
         'clean up the deploy',
       );
       return !output.split('\n').includes(LOCK_CHANGED);

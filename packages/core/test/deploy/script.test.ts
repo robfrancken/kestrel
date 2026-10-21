@@ -87,10 +87,19 @@ describe('buildStageScript', () => {
     expect(text.startsWith('#!/usr/bin/env bash\n')).toBe(true);
     expect(text).toContain(library);
     expect(runDir).toBe(`${metaDir}/runs/d-0b5e0c7a`);
-    expect(metaDir).toMatch(/^\/srv\/deploy\/shop\/\.[a-z0-9-]+$/);
-    await expect(outline(text).replace(metaDir, '/srv/deploy/shop/.<executableName>')).toMatchFileSnapshot(
+    // The script strategy's path is the user's checkout: its metadata folder goes in the checkout's .git, out of the
+    // working tree, where git status, git clean and commits never see it.
+    const parent = name === 'script' ? '/srv/deploy/shop/.git/' : '/srv/deploy/shop/';
+    expect(metaDir.startsWith(parent) && /^\.[a-z0-9-]+$/.test(metaDir.slice(parent.length))).toBe(true);
+    await expect(outline(text).replace(metaDir, `${parent}.<executableName>`)).toMatchFileSnapshot(
       `golden/${name}.sh.golden`,
     );
+  });
+
+  it('builds the script stage for the script strategy only, since the metadata folder depends on it', () => {
+    expect(() => buildStageScript({ ...scriptStage, strategy: 'releases' })).toThrow(/strategy/);
+    expect(() => buildStageScript(input({ strategy: 'script' }))).toThrow(/strategy/);
+    expect(() => buildStageScript({ ...rollback, strategy: 'script' })).toThrow(/strategy/);
   });
 
   it('includes the migration preview only for prepare with the laravel preview', () => {

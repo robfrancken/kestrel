@@ -183,6 +183,13 @@ export class DeployServer {
     return found.trim() === 'yes';
   }
 
+  /** `git status --porcelain` of a `script` strategy's checkout, whose .git holds the metadata folder. */
+  async gitStatus(environmentKey: string): Promise<string> {
+    return this.sh(
+      `git -C ${shellQuote(this.path(environmentKey))} status --porcelain --untracked-files=all`,
+    );
+  }
+
   /** Whether a deploy holds the server lock on the environment's path (in its metadata folder, §3.3). */
   locked(environmentKey: string): Promise<boolean> {
     return this.exists(environmentKey, LOCK_DIR);
