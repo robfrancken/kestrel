@@ -4,7 +4,6 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { DEPLOY_CHECK_IDS, DEPLOY_LOG_CHUNK_MAX_BYTES, suiteError } from '@suite/contracts';
-import type { SshSession } from '@suite/ssh';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { checksScript, inspectTarget, lockView } from '#core/applets/deploy/inspect';
@@ -12,6 +11,7 @@ import { framedLines } from '#core/applets/deploy/remote';
 import { deployRunDir } from '#core/applets/deploy/runner/layout';
 import { readLog, releasesView } from '#core/applets/deploy/server';
 import type { UsableTarget } from '#core/applets/deploy/targets';
+import { LOCAL_ENV, localSession } from '../local-shell';
 import { SECTION } from './core';
 
 // The deploy service's own commands on a Server (deploy applet design §3.8): the read-only checks and the log read,
@@ -27,26 +27,6 @@ function folder(): string {
   dirs.push(dir);
   return dir;
 }
-
-/** The system's own tools only: a developer's PHP or Composer wrapper can take seconds to answer. */
-const ENV = { PATH: '/usr/bin:/bin', HOME: tmpdir() };
-
-/** A session that runs each command with the local shell, as the server's would. */
-const localSession = (): SshSession => ({
-  exec: (command) => {
-    try {
-      return Promise.resolve({
-        stdout: execFileSync('sh', ['-c', command], { encoding: 'utf8', env: ENV }),
-        stderr: '',
-        code: 0,
-      });
-    } catch (error) {
-      return Promise.resolve({ stdout: '', stderr: '', code: (error as { status?: number }).status ?? 1 });
-    }
-  },
-  spawn: () => Promise.reject(new Error('not used')),
-  close: () => Promise.resolve(),
-});
 
 const target = (deployPath: string, patch: Partial<UsableTarget['recipe']> = {}): UsableTarget => ({
   project: { id: 'p1', name: 'shop' } as UsableTarget['project'],
@@ -73,7 +53,7 @@ describe.skipIf(!unix)('the checks probe, with the local bash', () => {
     const marker = 'f'.repeat(32);
     const output = execFileSync('bash', ['-c', checksScript(target(deployPath), marker)], {
       encoding: 'utf8',
-      env: ENV,
+      env: LOCAL_ENV,
     });
     const facts = new Map(
       framedLines(output, marker).map(([id = '', code = '', text = '']) => [id, [code, text]]),
@@ -98,7 +78,7 @@ describe.skipIf(!unix)('the checks probe, with the local bash', () => {
     mkdirSync(path.join(deployPath, 'current'), { recursive: true });
     const again = execFileSync('bash', ['-c', checksScript(target(deployPath), marker)], {
       encoding: 'utf8',
-      env: ENV,
+      env: LOCAL_ENV,
     });
     expect(framedLines(again, marker).find(([id]) => id === 'layout')?.[1]).toBe('realcurrent');
   });

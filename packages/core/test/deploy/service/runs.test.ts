@@ -302,6 +302,51 @@ describe('failures, cancel and the lock', () => {
     expect(folder.lock).toBeNull();
   });
 
+  it('keeps the lock and its release when an activation lands between the last read and the cleanup', async () => {
+    const t = start();
+    const { serverId, staging } = await deployable(t);
+    const folder = t.server.folder(serverId, '/var/www/app-staging');
+    const releaseId = '20261020-104212-a1b2c3d';
+    folder.releases = [
+      {
+        releaseId,
+        sha: null,
+        branch: 'develop',
+        deployId: 'dep_other',
+        by: 'Ben',
+        preparedAt: new Date().toISOString(),
+        activatedAt: null,
+        migrationsRan: 0,
+      },
+    ];
+    folder.lock = {
+      deployId: 'dep_other',
+      by: 'Ben',
+      state: 'prepared',
+      since: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+      pid: 7,
+      alive: false,
+      releaseId,
+    };
+    // The break reads the server twice (before and after its prompt); the other machine's activate lands right after
+    // the second read, rewriting the lock as stage.sh does.
+    const read = t.server.runner.read.bind(t.server.runner);
+    let reads = 0;
+    t.server.runner.read = async (input) => {
+      const state = await read(input);
+      if (++reads === 2 && folder.lock)
+        Object.assign(folder.lock, { state: 'activating', since: new Date().toISOString(), alive: true });
+      return state;
+    };
+    t.answer(true);
+    await expect(t.client.deploy.lock.break({ ...staging, deployId: 'dep_other' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'lockNotBreakable' },
+    });
+    expect(folder.lock).toMatchObject({ deployId: 'dep_other', state: 'activating' });
+    expect(folder.releases.map((r) => r.releaseId)).toEqual([releaseId]);
+  });
+
   it('refuses the break when the deploy was approved and activated while the break prompt was open', async () => {
     const t = start({ stepMs: 40 });
     const { serverId, staging } = await deployable(t);

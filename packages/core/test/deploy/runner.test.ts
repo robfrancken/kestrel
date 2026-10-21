@@ -1,3 +1,6 @@
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 
 import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
@@ -7,6 +10,7 @@ import { deployMetaDir } from '#core/applets/deploy/runner/layout';
 import { readScript } from '#core/applets/deploy/runner/read';
 import { CANCEL_GRACE_MS, createDeployRunner } from '#core/applets/deploy/runner/runner';
 import type { StageEvent, StageScript } from '#core/applets/deploy/runner/types';
+import { localSession } from './local-shell';
 
 // Deploy applet design §3.4 and §3.7: the commands the runner sends, against a scripted session.
 
@@ -324,5 +328,43 @@ describe('the deploy runner', () => {
     const text = readScript("/srv/deploy/it's", MARKER);
     expect(text).toContain(`P='/srv/deploy/it'\\''s'`);
     expect(text).toContain(`K='${MARKER}'`);
+  });
+});
+
+describe.skipIf(process.platform === 'win32')('cleanup with the local shell', () => {
+  it('breaks a lock and removes its release only while the lock is still the one expected', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'suite-deploy-runner-'));
+    try {
+      const app = path.join(root, 'app');
+      const lockDir = path.join(deployMetaDir(app), 'lock');
+      const releaseId = '20261020-104212-a1b2c3d';
+      const release = path.join(app, 'releases', releaseId);
+      mkdirSync(lockDir, { recursive: true });
+      mkdirSync(release, { recursive: true });
+      const owner = (state: string, since: string) =>
+        writeFileSync(
+          path.join(lockDir, 'owner.json'),
+          `{"deployId":"d1","by":"Ben","state":"${state}","pid":7,"since":"${since}","releaseId":"${releaseId}"}\n`,
+        );
+      const runner = createDeployRunner();
+      const input = {
+        session: localSession(),
+        path: app,
+        deployId: 'd1',
+        releaseId,
+        lock: { state: 'prepared' as const, since: '2026-10-20T10:00:00.000Z' },
+      };
+      // Approved meanwhile: the activate rewrote the lock.
+      owner('activating', '2026-10-20T10:45:00.000Z');
+      expect(await runner.cleanup(input)).toBe(false);
+      owner('prepared', '2026-10-20T10:05:00.000Z');
+      expect(await runner.cleanup(input)).toBe(false);
+      expect(existsSync(lockDir) && existsSync(release)).toBe(true);
+      owner('prepared', '2026-10-20T10:00:00.000Z');
+      expect(await runner.cleanup(input)).toBe(true);
+      expect(existsSync(lockDir) || existsSync(release)).toBe(false);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -491,12 +491,15 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           history: structuredClone(f.history),
         });
       },
-      cleanup({ session, path, deployId, releaseId }) {
+      cleanup({ session, path, deployId, releaseId, lock }) {
         const f = folder(serverOf(session), path);
-        if (f.lock?.deployId === deployId) f.lock = null;
+        const held = f.lock;
+        if (lock && (held?.deployId !== deployId || held.state !== lock.state || held.since !== lock.since))
+          return Promise.resolve(false);
+        if (held?.deployId === deployId) f.lock = null;
         if (releaseId !== null && f.current !== releaseId)
           f.releases = f.releases.filter((r) => r.releaseId !== releaseId);
-        return Promise.resolve();
+        return Promise.resolve(true);
       },
     },
   };

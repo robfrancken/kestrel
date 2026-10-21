@@ -4,7 +4,7 @@ import path from 'node:path';
 import type { DeployRecipe, ProjectFacts } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { resolveRecipe } from '#core/applets/deploy/recipe';
+import { recipeCommands, resolveRecipe } from '#core/applets/deploy/recipe';
 import { projectFilePath } from '#core/projects/file';
 import { SECTION, serverDraft, useDeployCore } from './core';
 
@@ -216,6 +216,33 @@ describe('deploy.recipe.approve', () => {
       'git@github.com:example/app.git',
       'git@github.com:attacker/app.git',
     ]);
+  });
+
+  it('asks again once a line moves to another phase, though the lines run in the same order', async () => {
+    const t = start();
+    const before: DeployRecipe = {
+      ...SECTION.recipe,
+      build: ['composer install --no-dev'],
+      migrate: null,
+      beforeSwitch: ['php artisan down', 'php artisan optimize'],
+      afterSwitch: ['php artisan up'],
+    };
+    // 'php artisan down' moves from beforeSwitch to build: it would run at prepare, before any approval of the plan.
+    const moved: DeployRecipe = {
+      ...before,
+      build: ['composer install --no-dev', 'php artisan down'],
+      beforeSwitch: ['php artisan optimize'],
+    };
+    const lines = (recipe: DeployRecipe) =>
+      recipeCommands(resolveRecipe(recipe, { path: '/var/www/app' }, facts()));
+    expect(lines(moved)).toEqual(lines(before));
+    const { projectId } = await t.project({ deploy: { ...SECTION, recipe: before } });
+    const dev = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(dev);
+    await t.client.deploy.recipe.save({ projectId, section: { ...SECTION, recipe: moved } });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve(dev);
+    expect(t.programs).toHaveLength(2);
   });
 
   it('asks again once the health check, migration preview, shared links or PHP version change', async () => {

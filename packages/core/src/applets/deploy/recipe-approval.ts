@@ -15,10 +15,12 @@ import type { UsableTarget } from './targets';
 // never approve it. Approvals share the programs' core-only table, keyed by a hash of what runs and where: a changed
 // line, repository, Server or path misses the key and asks again. Since the review of #154 the box also shows what the
 // server fetches (the code it fetches runs too: composer scripts, artisan, the migration preview) and the URL it checks,
-// and the key also covers what changes how that code runs (the migration preview, the shared links, the PHP version)
+// and the key also covers the strategy and the phase each line runs in (a line moved from beforeSwitch to build runs at
+// prepare instead), what changes how the fetched code runs (the migration preview, the shared links, the PHP version)
 // and the health check's URL. A recipe has nothing to approve only when it fetches nothing and runs no command line,
-// as the box's contract says: a releases recipe with no repository and no line, whose run fails at `fetch` before
-// anything reaches the server (the script strategy always has a step).
+// as the box's contract says: a releases recipe with no repository and no line, whose run fails at `fetch` before any
+// code runs on the server (the core only opens its SSH session and reads the deploy folder, read-only); the script
+// strategy always has a step.
 
 /** What a recipe approval is about: the Project environment, its Server and path, and the recipe as it will run. */
 export interface RecipeUse {
@@ -60,24 +62,32 @@ const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
   shown.repository === null && shown.commands.length === 0;
 
 /**
- * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, every command line in run
- * order, what the server fetches from, the health check's URL, the migration preview, the shared links, the PHP version,
- * serverId, path]. (choice) The Server and path are part of it beyond the plan's key: main's box names them, so an
- * approval covers only the Server and folder it showed. The preview, shared links and PHP version aren't in the box,
- * but they change how the fetched code runs, so a change to one asks again.
+ * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, strategy, each phase's
+ * lines (build, migrate's command, beforeSwitch, afterSwitch, steps), what the server fetches from, the health check's
+ * URL, the migration preview, the shared links, the PHP version, serverId, path]. Each phase apart, not
+ * recipeCommands' flat list: a line moved to another phase runs at another time. (choice) The Server and path are part
+ * of it beyond the plan's key: main's box names them, so an approval covers only the Server and folder it showed. The
+ * preview, shared links and PHP version aren't in the box, but they change how the fetched code runs, so a change to
+ * one asks again.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
-  const { repository, healthCheckUrl, commands } = shownRecipe(use.recipe);
+  const { recipe } = use;
+  const { repository, healthCheckUrl } = shownRecipe(recipe);
   const key = [
     'deployRecipe',
     use.projectId,
     use.environmentKey,
-    commands,
+    recipe.strategy,
+    recipe.build,
+    recipe.migrate?.run ?? null,
+    recipe.beforeSwitch,
+    recipe.afterSwitch,
+    recipe.steps,
     repository,
     healthCheckUrl,
-    use.recipe.migrate?.preview ?? null,
-    use.recipe.shared,
-    use.recipe.php,
+    recipe.migrate?.preview ?? null,
+    recipe.shared,
+    recipe.php,
     use.serverId,
     use.path,
   ];
