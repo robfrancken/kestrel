@@ -20,6 +20,9 @@ export interface BranchPullRequest {
   number: number;
   author: string; // the host's login, shown as "@bob"; a bot's ends in [bot]
   fork: boolean;
+  // The head commit the user reviewed (40 lowercase hex). When it's sent, the plan shows it as head.sha, and the core
+  // refuses a run whose fetched commit differs. Optional, so older callers still parse.
+  headSha?: string;
 }
 
 export const BRANCH_DATABASE_MODES = ['seed', 'migrate', 'empty', 'copy'] as const;
@@ -68,6 +71,11 @@ export const BRANCH_WARNINGS = [
   'noRouter',
   // beyond spec §9.2: the review design's ask (§3.4), "This runs code from @bob's fork".
   'fork',
+  // An untrusted run (isUntrustedBranchRun): secret-looking .env values were written empty for it.
+  'secretsWithheld',
+  // The linked connection's host or port differs from the .env's DB_HOST/DB_PORT: the database step would create the
+  // database on one server and migrate would reach another.
+  'dbHostMismatch',
 ] as const;
 export type BranchWarning = (typeof BRANCH_WARNINGS)[number];
 
@@ -82,7 +90,7 @@ export interface BranchPlan {
   planId: string; // SHA-256 of the plan's canonical JSON
   kind: BranchPlanRequest['kind'];
   site: { name: string; slug: string; url: string; worktreePath: string };
-  head: { ref: string; sha: string | null }; // null until fetched
+  head: { ref: string; sha: string | null }; // the pull request's headSha, else null until fetched
   pullRequest: BranchPullRequest | null;
   steps: BranchPlanStep[];
   env: { key: string; from: string | null; to: string | null; masked: boolean }[]; // masked: from and to are null
@@ -123,7 +131,21 @@ export const BranchPullRequestSchema = z.strictObject({
   // A login, or a bot's (dependabot[bot], renovate[bot]).
   author: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\[bot\])?$/),
   fork: z.boolean(),
+  headSha: z
+    .string()
+    .regex(/^[0-9a-f]{40}$/)
+    .optional(),
 });
+
+/**
+ * True when a create runs code from someone the user doesn't work with: a fork's pull request, or any `refs/pull/*`
+ * run that doesn't say `fork: false`. Its plan withholds secret-looking `.env` values (`secretsWithheld`).
+ */
+export function isUntrustedBranchRun(
+  request: Pick<Extract<BranchPlanRequest, { kind: 'create' }>, 'remoteRef' | 'pullRequest'>,
+): boolean {
+  return request.pullRequest?.fork ?? request.remoteRef?.startsWith('refs/pull/') ?? false;
+}
 
 export const BranchDatabaseModeSchema = z.enum(BRANCH_DATABASE_MODES);
 

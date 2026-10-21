@@ -1,4 +1,5 @@
 import {
+  isUntrustedBranchRun,
   suiteError,
   type BranchPlan,
   type BranchPlanRequest,
@@ -18,6 +19,8 @@ import { sha256Hex } from '#mock-core/runtime/hash';
 import { effective, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { phpRuntimes, pickPhp } from './detect';
+import { BRANCH_RUN_LOG, DIRTY_WORKTREES } from './fixtures';
+import { appendLog } from './logs';
 import { assignPorts, forgetSite } from './sites';
 import { startProcesses, stop } from './supervise';
 import {
@@ -33,8 +36,9 @@ import {
 } from './store';
 
 // Run branch in the mock (local sites design §9; WP 13.1's seam for `review`): a canned plan per kind, hashed as the
-// core hashes it, applied step by step with progress events. A branch named `fail-<step>` fails at that step, so a
-// window can show both outcomes. Nothing here runs git or touches a database.
+// core hashes it, applied step by step with progress events and a line per step in the site's run log. A branch named
+// `fail-<step>` fails at that step, so a window can show both outcomes; feature-x's worktree is dirty, so removing it
+// asks for its name typed. Nothing here runs git or touches a database.
 
 interface BranchRun {
   runId: string;
@@ -109,13 +113,16 @@ const step = (id: string, title: string, argv: string[] | null = null, network =
   network,
 });
 
+/** The plan's rung; `typedText` only when apply needs `typed` (a dirty worktree's remove): requireApproval's own
+ * prompt asks a `typed` rung, as everywhere else. */
 function approvalFor(
   mock: MockState,
   site: { projectId: string | null; environmentKey: string | null; name: string },
   riskClass: RiskClass,
+  typedText: string | null = null,
 ): BranchPlan['approval'] {
   const rung = effective(mock, approvalContextOf(site)).policy.rungs[riskClass];
-  return { riskClass, rung, typedText: rung === 'typed' ? site.name : null };
+  return { riskClass, rung, typedText };
 }
 
 async function withId(plan: Omit<BranchPlan, 'planId'>): Promise<BranchPlan> {
@@ -165,22 +172,34 @@ async function createPlan(
     step('database', `Create the database ${name}`),
     ...(mode === 'empty' ? [] : [step('migrate', 'Migrate', [php, 'artisan', 'migrate', '--force'])]),
     ...(mode === 'seed' ? [step('seed', 'Seed', [php, 'artisan', 'db:seed', '--force'])] : []),
-    ...(folder?.vite ? [step('build', 'Build the assets', [pm, 'run', 'build'])] : []),
+    ...(folder?.kind === 'laravel'
+      ? [step('setup.1', 'Link the storage folder', [php, 'artisan', 'storage:link'])]
+      : []),
+    ...(folder?.vite ? [step('build.1', 'Build the assets', [pm, 'run', 'build'])] : []),
     step('start', 'Start the site'),
   ];
+  const env: BranchPlan['env'] = [
+    { key: 'APP_URL', from: folder?.appUrl ?? null, to: url, masked: false },
+    { key: 'DB_DATABASE', from: project.name, to: name, masked: false },
+    { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
+    // A URL with a password: shown masked, with no values (§4.9).
+    ...(folder?.database ? [{ key: 'DATABASE_URL', from: null, to: null, masked: true }] : []),
+  ];
+  // An untrusted run gets its secret-looking values written empty, and says so.
+  if (isUntrustedBranchRun(request) && env.some((row) => row.masked)) warnings.push('secretsWithheld');
   return withId({
     kind: 'create',
     site: { name: request.branch, slug, url, worktreePath },
-    head: { ref, sha: request.remoteRef === undefined ? (await sha256Hex(ref)).slice(0, 40) : null },
+    head: {
+      ref,
+      sha:
+        request.remoteRef === undefined
+          ? (await sha256Hex(ref)).slice(0, 40)
+          : (request.pullRequest?.headSha ?? null),
+    },
     pullRequest: request.pullRequest ?? null,
     steps,
-    env: [
-      { key: 'APP_URL', from: folder?.appUrl ?? null, to: url, masked: false },
-      { key: 'DB_DATABASE', from: project.name, to: name, masked: false },
-      { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
-      // A URL with a password: shown masked, with no values (§4.9).
-      ...(folder?.database ? [{ key: 'DATABASE_URL', from: null, to: null, masked: true }] : []),
-    ],
+    env,
     database: {
       engine: 'mysql',
       name,
@@ -212,6 +231,7 @@ async function sitePlan(
   const branch = record.branch!;
   const site = siteView(mock, record);
   const database = branch.database;
+  const dirty = kind === 'remove' && DIRTY_WORKTREES.has(branch.worktreePath);
   const statements = database
     ? kind === 'remove'
       ? [`DROP DATABASE \`${database.name}\``]
@@ -226,6 +246,7 @@ async function sitePlan(
             'git',
             'worktree',
             'remove',
+            ...(dirty ? ['--force'] : []),
             '--',
             branch.worktreePath,
           ]),
@@ -252,8 +273,8 @@ async function sitePlan(
           confirmation: null,
         }
       : null,
-    approval: approvalFor(mock, record, 'destructive'),
-    warnings: [],
+    approval: approvalFor(mock, record, 'destructive', dirty ? record.name : null),
+    warnings: dirty ? ['dirtyWorktree'] : [],
   });
 }
 
@@ -286,6 +307,8 @@ export async function applyBranch(
   if (rebuilt.planId !== params.planId) throw previewRequired('mismatch');
   const plan = rebuilt;
   const { request } = kept;
+  if (plan.approval.typedText !== null && params.typed !== plan.approval.typedText)
+    throw suiteError('INVALID_INPUT', `Type ${plan.approval.typedText} to confirm`);
   // The environment the run's site belongs to: the request's, else the main site's.
   const site =
     request.kind === 'create'
@@ -390,6 +413,11 @@ function progress(mock: MockState, run: BranchRun, state: BranchStepState, detai
   });
 }
 
+/** Lines in the run's log, while its site is there (a remove's last step forgets the site and its logs). */
+function runLog(mock: MockState, run: BranchRun, lines: string[]): void {
+  if (sitesOf(mock).records.has(run.siteId)) appendLog(mock, run.siteId, BRANCH_RUN_LOG, lines);
+}
+
 function play(
   mock: MockState,
   run: BranchRun,
@@ -405,9 +433,11 @@ function play(
   run.step = current.id;
   track(mock, run, 'running', index === 0);
   progress(mock, run, 'running');
+  runLog(mock, run, [`— ${current.title} —`, ...(current.argv ? [`$ ${current.argv.join(' ')}`] : [])]);
   const timer = setTimeout(() => {
     run.timers.delete(timer);
     if (failingStep(plan) === current.id) {
+      runLog(mock, run, [`${current.title} failed: exit code 1`]);
       progress(mock, run, 'failed', `${current.title} failed`);
       end(mock, run, 'failed');
       return;

@@ -133,13 +133,26 @@ Branch testing and approval for developers, QA and designers.
 
 ## Orbit: Servers & deploys
 
-**Needs a spec.**
-
 Servers and deploys in the spirit of Laravel Forge, from the desktop and over SSH only: there's no hosted service.
 
-- **Provisioning** new servers.
-- **Server management.**
-- **Deploys.**
+### Phase 1: Deploys
+
+**Done**
+
+- **Deploy targets:** each environment of a Project with its linked server, and read-only checks of the server that say how to fix each problem. [Guide](docs/site/deploy/targets.md)
+- **The recipe in the project file:** suggested from the project, edited in the Recipe tab, and allowed once on each computer before its commands run on a server. [Guide](docs/site/deploy/recipe.md)
+- **Zero-downtime deploys,** or a plain script that runs in place: the release is built on the server first, and its plan shows the commits and the SQL of pending migrations, destructive statements flagged, before the safety ladder lets it go live. [Guide](docs/site/deploy/deploying.md)
+- **Live output, cancel, and a health check that switches back** to the last release when the new one fails it, with a server lock that keeps two deploys apart, from any computer.
+- **Rollback** to any kept release, and the history from every computer in the Releases tab and the Project timeline. [Guide](docs/site/deploy/releases.md)
+
+### Phase 2: Planned
+
+- **Team deploys:** several servers per environment with a coordinated switch, a review gate from Airlock, migration SQL opened in Nebula, help with a failed deploy, a write-only `.env` editor and a deploy key created on the server.
+- **Server management:** sites, PHP versions, services, workers, cron, the firewall and TLS, each change shown as an exact change set before it applies.
+
+### Phase 3: Planned
+
+- **Provisioning:** a fresh Ubuntu LTS server over SSH turned into one ready to deploy to.
 
 ## Release and distribution
 

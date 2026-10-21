@@ -1,6 +1,6 @@
 # {applet.deploy}
 
-{applet.deploy} ({applet.deploy.descriptor}) is the {brand} applet for deploying a Project to its servers. Link a Server to an environment, describe the deploy once in the project file, and deploy: {brand} prepares a new release on the server, shows you its plan, with the migrations it will run and the SQL they send, and makes it live only when you approve. Every release is kept for a one-click rollback. Every feature is free.
+{applet.deploy} ({applet.deploy.descriptor}) is the {brand} applet for deploying a Project to its servers. Link a Server to an environment, describe the deploy once in the project file, and deploy: {brand} prepares a new release on the server, shows you its plan, with the migrations it will run and the SQL they send, and makes it live only when you approve. The last releases stay on the server, for a rollback. Every feature is free.
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd>. It works on the [Project](../guide/projects.md) you're in: each of its environments is a place you can deploy to.
 

@@ -1,22 +1,26 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import path from 'node:path';
 
-import type { CoreEvents, PromptRequest } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import { formatDeepLink, type CoreEvents, type PromptRequest } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import type { Page } from '@playwright/test';
 
 import { expect, reloadApp, test } from '../fixtures/app';
+import { reconnectingCoreClient } from '../fixtures/core-client';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
-import { userFolder } from './helpers';
+import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
 
 // Local sites design §12 "e2e" (WP 13.7, SITES-8, SITES-9): a git repository with a plain PHP site and a SQLite .env →
 // run its branch feature-x through sites.branches.* → the worktree beside the repository has its own .env and SQLite
 // file, the branch site serves the branch's page and is listed under its main site → remove leaves no worktree and no
-// site, and the main checkout and its branch are untouched. Driven through the core client: the Run branch dialog, the
-// `sites.runBranch` link and the router's `<branch>.<slug>.localhost` name are WPs 13.12 and 13.9's, which extend this
-// spec. Needs a real PHP (`php-local`) and git. Run by the daily dev run only.
+// site, and the main checkout and its branch are untouched. Driven through the core client. WP 13.12a adds the same
+// run through the Run branch dialog (plan, Run, progress, the branch line, Remove from the UI; the router's
+// `<branch>.<slug>.localhost` name is checked once a plan has no `noRouter`, WP 13.9), and a `sites.runBranch` link that
+// opens the pre-filled dialog and runs nothing. Needs a real PHP (`php-local`) and git. Run by the daily dev run only.
 
 test.use({ requires: ['php-local'] });
 
@@ -147,5 +151,124 @@ test('runs a branch in its own worktree, .env and SQLite file, lists it under it
     // A failed run mustn't leave the branch site serving on the machine.
     if (siteId !== null) await core.sites.stop({ siteId }).catch(() => undefined);
     offPrompts();
+  }
+});
+
+/** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
+function get(url: string, host?: string): Promise<{ status: number; body: string }> {
+  return new Promise((resolve, reject) => {
+    const req = request(url, { headers: host === undefined ? {} : { host } }, (res) => {
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk: string) => (body += chunk));
+      res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+    });
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+test('the Run branch dialog runs feature-x, shows its progress and branch line, and Remove leaves no worktree', async ({
+  page,
+  core,
+  pick,
+}) => {
+  test.setTimeout(240_000);
+  await needBranchCore(core);
+  const root = repository('shop');
+  const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
+  const projectId = await seedProject(core, pick, root);
+  await reloadApp(page);
+  await activateProject(page, projectId);
+  const { sites } = pagesFor(page);
+  await sites.show();
+  await sites.open('shop');
+  try {
+    await sites.planBranch('feature-x');
+    await expect(sites.planStep('worktree')).toContainText('feature-x');
+    await expect(page.getByTestId('sites.branch.plan.env.DB_DATABASE')).toBeVisible();
+    // Nothing ran yet: there is no branch site before Run.
+    expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
+    const routed = (await page.getByTestId('sites.branch.plan.warning.noRouter').count()) === 0;
+    await sites.branchRun.click();
+    await expect(sites.progress().first()).toBeVisible();
+    await expect(sites.branchOutcome).toHaveText('feature-x is ready.', { timeout: 180_000 });
+    await expect(page.getByTestId('sites.branch.progress.start')).toHaveAttribute('data-state', 'done');
+
+    const site = await core.sites.branches.get({ projectId, branch: 'feature-x' });
+    expect(site?.branch?.worktreePath).toBe(worktree);
+    expect(existsSync(path.join(worktree, '.env'))).toBe(true);
+    await expect
+      .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).url, { timeout: 30_000 })
+      .not.toBeNull();
+    const { url } = await core.sites.get({ siteId: site?.id ?? '' });
+    expect((await get(url ?? '')).body).toBe('feature-x');
+    if (routed) {
+      // <branch slug>.<main site's slug>.localhost on the router's port (§7.2).
+      const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
+      const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
+      expect((await get('http://127.0.0.1:8180/', host)).body).toBe('feature-x');
+    }
+
+    await page.getByTestId('sites.branch.showSite').click();
+    await expect(sites.name).toHaveText('feature-x');
+    await expect(page.getByTestId('sites.branch.line.branch')).toContainText('feature-x');
+    await expect(page.getByTestId('sites.branch.line.worktree')).toContainText(worktree);
+    await sites.removeBranch();
+    await expect.poll(() => existsSync(worktree), { timeout: 30_000 }).toBe(false);
+    expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
+    // Remove never deletes the git branch.
+    expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
+  } finally {
+    const left = await core.sites.branches.get({ projectId, branch: 'feature-x' }).catch(() => null);
+    if (left) await core.sites.stop({ siteId: left.id }).catch(() => undefined);
+  }
+});
+
+/** A first run that makes the Project and its main site and turns labs.projects on; skips without the branch core. */
+async function firstRun(appDir: string, root: string): Promise<string> {
+  const first = await launchWith(appDir);
+  try {
+    const core = reconnectingCoreClient(first.page);
+    await needBranchCore(core);
+    await pathPicker(first.app, first.page)('project', [root]);
+    const projectId = (await core.projects.create({ rootPath: root })).id;
+    await core.sites.create({ rootPath: root, projectId });
+    await core.settings.set({ key: 'labs.projects', value: true });
+    core.close();
+    return projectId;
+  } finally {
+    await closeApp(first.app);
+  }
+}
+
+test('a sites.runBranch link opens the pre-filled Run branch dialog, and runs nothing', async ({
+  dataDir,
+}) => {
+  const appDir = path.join(dataDir, 'app');
+  const root = repository('shop');
+  const projectId = await firstRun(appDir, root);
+  const link = formatDeepLink(
+    { commandId: 'sites.runBranch', project: 'shop', env: 'local', payload: { branch: 'feature-x' } },
+    brand.executableName,
+  );
+  const { app, page } = await launchWith(appDir, { args: [link], welcome: false });
+  try {
+    const { links, sites } = pagesFor(page);
+    await expect(links.root).toBeVisible();
+    await expect(sites.branchDialog).toHaveCount(0);
+    await links.open();
+    await expect(sites.branchDialog).toBeVisible();
+    await expect(sites.branchField).toHaveValue('feature-x');
+    await expect(sites.planStep('worktree')).toContainText('feature-x', { timeout: 30_000 });
+    await expect(sites.progress()).toHaveCount(0);
+    const core = reconnectingCoreClient(page);
+    expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
+    core.close();
+    await page.getByTestId('sites.branch.close').click();
+    await expect(sites.branchDialog).toBeHidden();
+    expect(existsSync(path.join(userFolder(), 'shop.worktrees', 'feature-x'))).toBe(false);
+  } finally {
+    await closeApp(app);
   }
 });

@@ -151,6 +151,12 @@ export const FEATURE_X_BRANCH: SiteBranch = {
   run: { runId: 'branch-seed', step: 'start', state: 'done' },
 };
 
+/** Worktrees with uncommitted changes: removing one asks for its branch name typed (local sites design §4.7). */
+export const DIRTY_WORKTREES: ReadonlySet<string> = new Set([FEATURE_X_BRANCH.worktreePath]);
+
+/** The branch site's run log, where each step's output goes (the core's `branch-run.log`, WP 13.7). */
+export const BRANCH_RUN_LOG = 'branch-run';
+
 export const SEED_SITES: readonly SeedSite[] = [
   {
     id: SITE_IDS.shop,

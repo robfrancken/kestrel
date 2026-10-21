@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Project, Site } from '@suite/contracts';
-import { ExternalLink, Play, RotateCw, Square } from '@lucide/vue';
+import { ExternalLink, GitBranch, Play, RotateCw, Square } from '@lucide/vue';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -8,12 +8,13 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
-import { openInBrowser } from '../composables/commands';
+import { openInBrowser, runBranchOf } from '../composables/commands';
 import { isActive, isStarting, primaryAction, stateTone } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
 // The shown site's header (local sites design §11.1): name, state pill, URL (click to copy), PHP, kind and environment;
-// exactly one primary button, Start site when nothing serves and Open in browser once it does, then Restart and Stop.
+// exactly one primary button, Start site when nothing serves and Open in browser once it does, then Restart and Stop;
+// and for a Project's main site, Run branch… (Phase 2).
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -85,6 +86,16 @@ async function copyUrl(url: string): Promise<void> {
         >
           <Square class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.stop') }}
+        </CommonButton>
+        <CommonButton
+          v-if="site.branch === null && site.projectId !== null"
+          size="sm"
+          variant="ghost"
+          data-testid="sites.header.runBranch"
+          @click="runBranchOf(site)"
+        >
+          <GitBranch class="size-3.5" aria-hidden="true" />
+          {{ t('sites.header.runBranch') }}
         </CommonButton>
       </div>
     </div>

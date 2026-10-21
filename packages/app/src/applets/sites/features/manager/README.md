@@ -1,7 +1,9 @@
 # manager (the sites applet)
 
 Local sites design §11 (WP 13.5, Phase 1): the sites sidebar, the shown site's header, its Overview, Logs and Settings
-tabs, and Add site. It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
+tabs, and Add site. Phase 2's first slice (WP 13.12a, §9): the Run branch dialog, branch sites with their branch line,
+and their Reset database and Remove. It is the sites applet's only feature, so nothing in the applet crosses a feature
+boundary.
 
 ## Where it shows
 
@@ -22,28 +24,43 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 - `stores/logs.ts`: the one process the Logs tab follows (`sites.logs.follow` while the tab shows it, `unfollow` when
   it goes); the newest page, earlier pages as the user scrolls up, and `sites.log` lines appended past the end. Lines
   that arrive while a page is read wait for it; a rotation or a clear (`reset`) reads the end again.
+- `stores/branch.ts`: the Run branch dialog: what it plans (a branch of a Project, or a branch site's `resetDatabase`
+  or `remove`), the plan `sites.branches.plan` built (asked again after a pause while the ref field is typed in), and
+  the run this window applied with `sites.branches.apply({ planId, typed? })`, followed through the origin-routed
+  `sites.branches.progress` and `.finished` (events that come before apply answers wait for its run id). A plan that
+  changed (`PREVIEW_REQUIRED`) is asked again and shown with a notice. Closing the dialog leaves the run going; the
+  branch line's Show progress opens it again.
+- `composables/branch.ts`: the dialog's rules: the ref field (a branch, `origin/<branch>`, `refs/heads/<branch>`, or a
+  pull request as `#<n>` or `refs/pull/<n>/head`, run as `pr-<n>`), the hand-off's pre-fill (its ref and pull request
+  hold while the field shows its branch), the plan request, step labels, `.env` rows (a masked one has no value), the
+  database choices (`copy` for SQLite only), the typed text a dirty worktree's remove needs, and progress from the
+  events. The branch site's run log is its `branch-run` log, which the Logs tab offers for a branch site.
 - `composables/view.ts`: the rules as plain functions: the state pill's tone, the header's one primary action, a
   process's actions, the sidebar's groups and default site, the argv as text, uptime, and name and port validation.
 - `composables/log-buffer.ts`: the Logs tab's lines as values (newest page, older pages, followed lines, a 20,000-line
   cap that drops the oldest) and Follow's "at the end" test.
 - `composables/pick.ts`: the folder (granted for purpose `project`, ROB-121) and the PHP binary, from main's dialogs,
   or typed in a browser.
-- `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `SiteOverview` with
-  `ProcessRow` and the checks, `SiteLogs` with its virtualised view, `SiteSettings`), `AddSiteDialog`, `PhpPicker`
-  (shared by Add site and Settings; a wrapper is listed but disabled), and `SitesEmpty`.
+- `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `BranchLine` for a
+  branch site, `SiteOverview` with `ProcessRow` and the checks, `SiteLogs` with its virtualised view, `SiteSettings`),
+  `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled), `SitesEmpty`, and
+  `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
 ## Commands
 
-| Command               | Keys | What it does                                                            |
-| --------------------- | ---- | ----------------------------------------------------------------------- |
-| `sites.add`           | ⌘N   | Add site; the active Project's folder when it has no site yet           |
-| `sites.toggle`        | ⌘↵   | Start the shown site, or stop it                                        |
-| `sites.restart`       | ⌘R   | Restart the shown site                                                  |
-| `sites.openInBrowser` | ⌘O   | Open the shown site's URL                                               |
-| `sites.showLogs`      | ⇧⌘L  | The Logs tab                                                            |
-| `sites.openInEditor`  | —    | `shell.openInEditor` on the site's folder                               |
-| `sites.openSite`      | —    | Hand-off for `sites/site` links (catalogue workflow 7): the site's view |
-| `sites.openProject`   | —    | Hand-off (workflow 5, never a link): Add site with `payload.rootPath`   |
+| Command                     | Keys | What it does                                                            |
+| --------------------------- | ---- | ----------------------------------------------------------------------- |
+| `sites.add`                 | ⌘N   | Add site; the active Project's folder when it has no site yet           |
+| `sites.toggle`              | ⌘↵   | Start the shown site, or stop it                                        |
+| `sites.restart`             | ⌘R   | Restart the shown site                                                  |
+| `sites.openInBrowser`       | ⌘O   | Open the shown site's URL                                               |
+| `sites.showLogs`            | ⇧⌘L  | The Logs tab                                                            |
+| `sites.openInEditor`        | —    | `shell.openInEditor` on the site's folder                               |
+| `sites.openSite`            | —    | Hand-off for `sites/site` links (catalogue workflow 7): the site's view |
+| `sites.openProject`         | —    | Hand-off (workflow 5, never a link): Add site with `payload.rootPath`   |
+| `sites.runBranch`           | —    | Hand-off (workflow 7, linkable): the Run branch dialog, pre-filled      |
+| `sites.removeBranch`        | —    | The shown branch site's remove plan; the git branch stays               |
+| `sites.resetBranchDatabase` | —    | Hand-off (workflow 7, never a link): the branch site's reset plan       |
 
 Every key is the applet's own (spec 03 §7.1): they don't clash with the database applet's ⌘N, ⌘R or ⇧⌘L.
 
@@ -52,8 +69,9 @@ Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRe
 ## Uses
 
 - The core: `sites.list`, `get`, `detect`, `create`, `update`, `remove`, `start`, `restart`, `stop`, `logs.read`,
-  `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, and `projects.get`; the events `sites.changed`,
-  `sites.state`, `sites.log` and `projects.changed`.
+  `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, `branches.plan`, `branches.apply`,
+  `branches.cancel`, and `projects.get`; the events `sites.changed`, `sites.state`, `sites.log`,
+  `sites.branches.progress`, `sites.branches.finished` and `projects.changed`.
 - The shell: commands, dialogs, toasts, platform (`openDirectory`, `openFile`, `openExternal`, `showItemInFolder`,
   clipboard), the workspace store's `activeProject` and layout.
 - Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port

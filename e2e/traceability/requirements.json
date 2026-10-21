@@ -484,5 +484,89 @@
     "area": "Performance",
     "title": "Installer size per platform",
     "text": "Installer size per platform: tracked, target ≤ 150 MB. Not a release gate."
+  },
+  {
+    "id": "DEPLOY-1",
+    "area": "Deploy",
+    "title": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers",
+    "text": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers."
+  },
+  {
+    "id": "DEPLOY-2",
+    "area": "Deploy",
+    "title": "The recipe is read from, validated against, and saved to the project file's `deploy` key",
+    "text": "The recipe is read from, validated against, and saved to the project file's `deploy` key. A suggested recipe is offered from detected facts."
+  },
+  {
+    "id": "DEPLOY-3",
+    "area": "Deploy",
+    "title": "Read-only server checks report each problem with a fix",
+    "text": "Read-only server checks report each problem with a fix."
+  },
+  {
+    "id": "DEPLOY-4",
+    "area": "Deploy",
+    "title": "Zero-downtime deploys",
+    "text": "Zero-downtime deploys: release folder, shared paths, build, migrate, before/after-switch hooks, atomic `current` switch, health check with automatic switch-back, keep N releases."
+  },
+  {
+    "id": "DEPLOY-5",
+    "area": "Deploy",
+    "title": "The plain `script` strategy runs the recipe's steps in place",
+    "text": "The plain `script` strategy runs the recipe's steps in place."
+  },
+  {
+    "id": "DEPLOY-6",
+    "area": "Deploy",
+    "title": "Pending migrations' SQL is captured before approval, shown with destructive flags, and bound to the approval",
+    "text": "Pending migrations' SQL is captured before approval, shown with destructive flags, and bound to the approval."
+  },
+  {
+    "id": "DEPLOY-7",
+    "area": "Deploy",
+    "title": "Deploys and rollbacks walk the `deploy` rung",
+    "text": "Deploys and rollbacks walk the `deploy` rung: allow, confirm or typed per environment, team floors included."
+  },
+  {
+    "id": "DEPLOY-8",
+    "area": "Deploy",
+    "title": "Live per-step output and timings",
+    "text": "Live per-step output and timings. A failure names the step, its exit code and its last 100 lines."
+  },
+  {
+    "id": "DEPLOY-9",
+    "area": "Deploy",
+    "title": "Cancel during either stage leaves `current` and the lock consistent",
+    "text": "Cancel during either stage leaves `current` and the lock consistent."
+  },
+  {
+    "id": "DEPLOY-10",
+    "area": "Deploy",
+    "title": "Rollback to any kept release",
+    "text": "Rollback to any kept release."
+  },
+  {
+    "id": "DEPLOY-11",
+    "area": "Deploy",
+    "title": "Deploys run detached on the server",
+    "text": "Deploys run detached on the server. A closed laptop or a restarted core doesn't stop them, and {brand} re-attaches."
+  },
+  {
+    "id": "DEPLOY-12",
+    "area": "Deploy",
+    "title": "A server lock stops two deploys to the same path, from any machine",
+    "text": "A server lock stops two deploys to the same path, from any machine. A stale lock can be broken."
+  },
+  {
+    "id": "DEPLOY-13",
+    "area": "Deploy",
+    "title": "History",
+    "text": "History: local runs, the server's history from every machine, timeline entries and notifications."
+  },
+  {
+    "id": "DEPLOY-14",
+    "area": "Deploy",
+    "title": "`.env` values never leave the server, and secret-looking values are masked in output on the server",
+    "text": "`.env` values never leave the server, and secret-looking values are masked in output on the server."
   }
 ]

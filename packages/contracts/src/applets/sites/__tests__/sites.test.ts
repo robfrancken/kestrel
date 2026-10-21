@@ -6,7 +6,9 @@ import {
   BranchNameSchema,
   BranchPlanRequestSchema,
   BranchPullRequestSchema,
+  BRANCH_WARNINGS,
   hasUrlCredentials,
+  isUntrustedBranchRun,
   RemoteRefSchema,
 } from '../branches';
 import { SiteLogLineSchema, SITE_LOG_LINE_BYTES } from '../logs';
@@ -122,6 +124,42 @@ describe('sites schemas', () => {
       expect(BranchPullRequestSchema.safeParse({ number: 1, author, fork: false }).success, author).toBe(
         false,
       );
+  });
+
+  it("pins a pull request's head to a full lowercase SHA-1, when the caller sends one", () => {
+    const pullRequest = (headSha?: string) =>
+      BranchPullRequestSchema.safeParse({
+        number: 1,
+        author: 'bob',
+        fork: true,
+        ...(headSha ? { headSha } : {}),
+      }).success;
+    expect(pullRequest()).toBe(true);
+    expect(pullRequest('0123456789abcdef0123456789abcdef01234567')).toBe(true);
+    for (const headSha of [
+      '0123456789ABCDEF0123456789ABCDEF01234567',
+      '0123456789abcdef0123456789abcdef0123456',
+      '0123456789abcdef0123456789abcdef012345678',
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      'g123456789abcdef0123456789abcdef01234567',
+      'HEAD',
+    ])
+      expect(pullRequest(headSha), headSha).toBe(false);
+  });
+
+  it("treats a fork's pull request, and a pull request ref that doesn't say fork: false, as untrusted", () => {
+    const pr = (fork: boolean) => ({ number: 7, author: 'bob', fork });
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/pull/7/head', pullRequest: pr(true) })).toBe(true);
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/pull/7/head' })).toBe(true);
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/heads/feature', pullRequest: pr(true) })).toBe(true);
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/pull/7/head', pullRequest: pr(false) })).toBe(false);
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/heads/feature' })).toBe(false);
+    expect(isUntrustedBranchRun({})).toBe(false);
+  });
+
+  it('warns when secrets were withheld and when the database host differs', () => {
+    expect(BRANCH_WARNINGS).toContain('secretsWithheld');
+    expect(BRANCH_WARNINGS).toContain('dbHostMismatch');
   });
 
   it('shows no value for a masked .env row, and masks secrets and URLs with a password', () => {

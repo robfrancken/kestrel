@@ -1,13 +1,27 @@
 import type { Site } from '@suite/contracts';
-import { ExternalLink, FileCode, FolderOpen, Globe, Play, Plus, RotateCw, ScrollText } from '@lucide/vue';
+import {
+  DatabaseBackup,
+  ExternalLink,
+  FileCode,
+  FolderOpen,
+  GitBranch,
+  Globe,
+  Play,
+  Plus,
+  RotateCw,
+  ScrollText,
+  Trash2,
+} from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
+import { useBranchStore } from '../stores/branch';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
+import { prefill, type RunBranchPayload } from './branch';
 import { manager } from './context';
 import { isActive } from './view';
 
-// The manager's commands (local sites design §11.3) and its Phase 1 hand-offs (§4.6). Every key is the applet's own:
+// The manager's commands (local sites design §11.3) and its hand-offs (§4.6). Every key is the applet's own:
 // commands are active only while the sites applet is on screen (spec 03 §7.1), so ⌘N, ⌘R and ⇧⌘L don't clash with the
 // database applet's.
 
@@ -26,6 +40,30 @@ export function openInBrowser(site: Site): void {
     void manager()
       .platform.openExternal(url)
       .catch(() => undefined);
+}
+
+/** The Run branch dialog for a branch of the site's Project, with an empty ref field. */
+export function runBranchOf(site: Site): void {
+  if (site.projectId === null) return;
+  useBranchStore().openCreate({
+    projectId: site.projectId,
+    environmentKey: site.environmentKey,
+    text: '',
+    handed: null,
+    pullRequest: null,
+    database: 'seed',
+  });
+}
+
+/** sites.runBranch: the dialog pre-filled from the hand-off; without a Project there is no branch to run. */
+function runBranch(args: HandoffArgs<RunBranchPayload>): void {
+  const form = prefill(args, useSitesStore().projectId);
+  if (form !== null) {
+    useBranchStore().openCreate(form);
+    return;
+  }
+  const ctx = manager();
+  ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.branch.error.noProject') });
 }
 
 export function managerCommands(): CommandDefinition<unknown>[] {
@@ -128,6 +166,48 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       handoff: { kinds: [] },
       run: (args) =>
         useManagerUiStore().openAdd((args as HandoffArgs<{ rootPath: string }>).payload.rootPath),
+    },
+    {
+      // Workflow 7: `review`'s Run locally, or a link. Opens the Run branch dialog pre-filled with the branch, its ref
+      // and the pull request, and asks for the plan, which reads only; nothing runs until the user presses Run branch.
+      id: 'sites.runBranch',
+      title: 'sites.command.runBranch',
+      category: 'sites.category',
+      icon: GitBranch,
+      palette: false,
+      handoff: {
+        kinds: [],
+        describe: (payload, t) =>
+          t('sites.handoff.runBranch', { branch: (payload as RunBranchPayload).branch }),
+      },
+      run: (args) => runBranch(args as HandoffArgs<RunBranchPayload>),
+    },
+    {
+      // The shown branch site's remove plan (§9.2): the git branch itself stays.
+      id: 'sites.removeBranch',
+      title: 'sites.command.removeBranch',
+      category: 'sites.category',
+      icon: Trash2,
+      when: () => (shown()?.branch ?? null) !== null,
+      run: () => {
+        const site = shown();
+        if (site?.branch) useBranchStore().openSite('remove', site.id);
+      },
+    },
+    {
+      // Workflow 7: `review`'s Reset to clean state, for the branch site a run returned. Destructive, so never from a
+      // link; the dialog shows the reset's plan and the core asks its confirmation.
+      id: 'sites.resetBranchDatabase',
+      title: 'sites.command.resetBranchDatabase',
+      category: 'sites.category',
+      icon: DatabaseBackup,
+      palette: false,
+      handoff: { kinds: [] },
+      run: (args) => {
+        const { siteId } = (args as HandoffArgs<{ siteId: string }>).payload;
+        useManagerUiStore().select(siteId);
+        useBranchStore().openSite('resetDatabase', siteId);
+      },
     },
   ];
 }
