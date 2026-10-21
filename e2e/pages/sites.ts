@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The sites applet (local sites design §11): the sites sidebar, the shown site's header and tabs, its processes, the
-// Logs tab, and Add site.
+// Logs tab, Add site, and the Run branch dialog with a branch site's line (Phase 2).
 
 export class SitesApplet {
   readonly sidebar: Locator;
@@ -12,6 +12,10 @@ export class SitesApplet {
   readonly stop: Locator;
   readonly restart: Locator;
   readonly logView: Locator;
+  readonly branchDialog: Locator;
+  readonly branchField: Locator;
+  readonly branchRun: Locator;
+  readonly branchOutcome: Locator;
 
   constructor(readonly page: Page) {
     this.sidebar = page.getByTestId('sites.sidebar');
@@ -22,6 +26,10 @@ export class SitesApplet {
     this.stop = page.getByTestId('sites.header.stop');
     this.restart = page.getByTestId('sites.header.restart');
     this.logView = page.getByTestId('sites.logs.view');
+    this.branchDialog = page.getByTestId('sites.branch.dialog');
+    this.branchField = page.getByTestId('sites.branch.branch');
+    this.branchRun = page.getByTestId('sites.branch.run');
+    this.branchOutcome = page.getByTestId('sites.branch.outcome');
   }
 
   /** Shows the sites applet from the rail. */
@@ -56,6 +64,41 @@ export class SitesApplet {
     return this.page.getByTestId(
       part === undefined ? `sites.process.${key}` : `sites.process.${key}.${part}`,
     );
+  }
+
+  /** A step of the Run branch dialog's plan (`fetch`, `worktree`, `setup.1`, …). */
+  planStep(id: string): Locator {
+    return this.page.getByTestId(`sites.branch.plan.step.${id}`);
+  }
+
+  /** The dialog's progress rows, once Run was pressed. */
+  progress(): Locator {
+    return this.page.locator('[data-testid^="sites.branch.progress."]');
+  }
+
+  /** Opens Run branch from the shown main site's header and types a branch; resolves once its plan is shown. */
+  async planBranch(branch: string): Promise<void> {
+    await this.page.getByTestId('sites.header.runBranch').click();
+    await expect(this.branchDialog).toBeVisible();
+    await this.branchField.fill(branch);
+    await expect(this.planStep('worktree')).toBeVisible({ timeout: 30_000 });
+  }
+
+  /**
+   * Removes the shown branch site through its plan: the typed text a dirty worktree asks for, Remove branch site, and the
+   * core's own confirmation; waits for the outcome and closes the dialog.
+   */
+  async removeBranch(typed?: string): Promise<void> {
+    await this.page.getByTestId('sites.branch.line.remove').click();
+    await expect(this.planStep('removeWorktree')).toBeVisible({ timeout: 30_000 });
+    if (typed !== undefined) await this.page.getByTestId('sites.branch.typed').fill(typed);
+    await this.branchRun.click();
+    const confirm = this.page.getByTestId('projects.confirm.run');
+    await confirm.or(this.branchOutcome).first().waitFor();
+    if (await confirm.isVisible()) await confirm.click();
+    await expect(this.branchOutcome).toContainText('is removed', { timeout: 60_000 });
+    await this.page.getByTestId('sites.branch.close').click();
+    await expect(this.branchDialog).toBeHidden();
   }
 
   /** Waits for the header's state pill to read `state` (Running, Stopped, …). */

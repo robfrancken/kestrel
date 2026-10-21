@@ -1,12 +1,13 @@
 import { defineFeature } from '#app/shell/types';
 import { managerCommands } from './composables/commands';
 import { attachManager } from './composables/context';
+import { useBranchStore } from './stores/branch';
 import { useSiteLogsStore } from './stores/logs';
 import { useSitesStore } from './stores/sites';
 import { useManagerUiStore } from './stores/ui';
 
 // The sites applet's manager (local sites design §11): the sites sidebar, the shown site's header, Overview, Logs and
-// Settings tabs, and Add site. The shell shows a later applet only through its welcome view, so the manager is that
+// Settings tabs, Add site, and the Run branch dialog with its branch sites (Phase 2, WP 13.12a). The shell shows a later applet only through its welcome view, so the manager is that
 // view. See README.md.
 
 export default defineFeature({
@@ -28,6 +29,7 @@ export default defineFeature({
       useSitesStore().listen(ctx),
       useManagerUiStore().listen(),
       useSiteLogsStore().listen(ctx),
+      useBranchStore().listen(ctx),
     ];
     return () => {
       for (const stop of stops.reverse()) stop();

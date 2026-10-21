@@ -1,0 +1,208 @@
+import {
+  BRANCH_DATABASE_MODES,
+  BRANCH_STEPS,
+  BranchNameSchema,
+  RemoteRefSchema,
+  type BranchDatabaseMode,
+  type BranchPlan,
+  type BranchPlanRequest,
+  type BranchPullRequest,
+  type BranchRunOutcome,
+  type BranchStepState,
+  type CoreEvents,
+  type HandoffEnvelope,
+} from '@suite/contracts';
+import type { SqlDialect } from '@suite/sql-tools';
+
+// The Run branch dialog's rules as plain functions (local sites design §9, §11.1; WP 13.12a), so the dialog and its
+// store stay thin. The renderer only shows the plan the core built: it never builds argv, SQL or `.env` values. What
+// it sends back is the plan's id, so what the user reviewed is what runs.
+
+/** The branch site's run log: the core writes each step's output to it (local sites plan 13.7, item 17). */
+export const RUN_LOG = 'branch-run';
+
+/** sites.runBranch's payload (hand-off catalogue, workflow 7). */
+export interface RunBranchPayload {
+  branch: string;
+  remoteRef?: string;
+  pullRequest?: BranchPullRequest;
+}
+
+/** What a create plan is asked for: the Project, the ref field as typed, and the database choice. */
+export interface CreateForm {
+  projectId: string;
+  environmentKey: string | null;
+  text: string;
+  /** A hand-off's branch and ref, which hold while the field still shows that branch. */
+  handed: { branch: string; remoteRef: string | null } | null;
+  pullRequest: BranchPullRequest | null;
+  database: BranchDatabaseMode;
+}
+
+export interface BranchRef {
+  branch: string;
+  remoteRef?: string;
+}
+
+const PULL_NUMBER = /^#([1-9][0-9]{0,9})$/;
+const PULL_REF = /^refs\/pull\/([1-9][0-9]{0,9})\/head$/;
+
+const validBranch = (branch: string): boolean => BranchNameSchema.safeParse(branch).success;
+const validRemoteRef = (ref: string): boolean => RemoteRefSchema.safeParse(ref).success;
+
+/**
+ * The ref field (§11.1): a branch, `origin/<branch>` or `refs/heads/<branch>` (fetched from origin), or a pull request
+ * as `#<n>` or `refs/pull/<n>/head`, which runs as `pr-<n>` (review design §3.4). Any other `refs/` is refused: run
+ * branch fetches nothing else. A leading `#` is always a pull request. Null when the text is none of these.
+ */
+export function parseRef(text: string): BranchRef | null {
+  const trimmed = text.trim();
+  const pull = PULL_NUMBER.exec(trimmed) ?? PULL_REF.exec(trimmed);
+  if (pull) return { branch: `pr-${pull[1]}`, remoteRef: `refs/pull/${pull[1]}/head` };
+  if (trimmed.startsWith('#')) return null;
+  let ref: BranchRef;
+  if (trimmed.startsWith('refs/')) {
+    if (!trimmed.startsWith('refs/heads/')) return null;
+    ref = { branch: trimmed.slice('refs/heads/'.length), remoteRef: trimmed };
+  } else if (trimmed.startsWith('origin/')) {
+    const branch = trimmed.slice('origin/'.length);
+    ref = { branch, remoteRef: `refs/heads/${branch}` };
+  } else ref = { branch: trimmed };
+  if (!validBranch(ref.branch) || (ref.remoteRef !== undefined && !validRemoteRef(ref.remoteRef)))
+    return null;
+  return ref;
+}
+
+/** sites.runBranch's arguments as the dialog's form; null without a Project to run a branch of. */
+export function prefill(
+  args: HandoffEnvelope<RunBranchPayload>,
+  windowProjectId: string | null,
+): CreateForm | null {
+  const projectId = args.projectId ?? windowProjectId;
+  if (projectId === undefined || projectId === null) return null;
+  const { branch, remoteRef, pullRequest } = args.payload;
+  return {
+    projectId,
+    environmentKey: args.environmentKey ?? null,
+    text: branch,
+    handed: { branch, remoteRef: remoteRef ?? null },
+    pullRequest: pullRequest ?? null,
+    database: 'seed',
+  };
+}
+
+/** The form's branch and ref: the hand-off's while the field shows its branch, else the text read afresh. */
+export function refOf(form: CreateForm): BranchRef | null {
+  const handed = form.handed;
+  if (handed === null || form.text.trim() !== handed.branch) return parseRef(form.text);
+  if (!validBranch(handed.branch) || (handed.remoteRef !== null && !validRemoteRef(handed.remoteRef)))
+    return null;
+  return handed.remoteRef === null
+    ? { branch: handed.branch }
+    : { branch: handed.branch, remoteRef: handed.remoteRef };
+}
+
+/** The plan request for the form; null while the field isn't a branch the core would take. */
+export function createRequest(form: CreateForm): BranchPlanRequest | null {
+  const ref = refOf(form);
+  if (ref === null) return null;
+  const handed = form.handed !== null && form.text.trim() === form.handed.branch;
+  return {
+    kind: 'create',
+    projectId: form.projectId,
+    ...(form.environmentKey === null ? {} : { environmentKey: form.environmentKey }),
+    ...ref,
+    database: form.database,
+    ...(handed && form.pullRequest !== null ? { pullRequest: form.pullRequest } : {}),
+  };
+}
+
+/**
+ * A step's label (an i18n key under `sites.branch.step`), numbered for the recipe's `setup.<n>` and `build.<n>`; null
+ * for an id this version doesn't know, which shows the core's own title.
+ */
+export function stepLabel(id: string, kind: BranchPlan['kind']): { key: string; n: number | null } | null {
+  const [base = id, number] = id.split('.');
+  if (!(BRANCH_STEPS as readonly string[]).includes(base)) return null;
+  const key = base === 'database' && kind === 'resetDatabase' ? 'recreateDatabase' : base;
+  return { key, n: number === undefined ? null : Number(number) };
+}
+
+export type EnvRow =
+  | { kind: 'masked' }
+  | { kind: 'added'; to: string }
+  | { kind: 'removed'; from: string }
+  | { kind: 'changed'; from: string; to: string };
+
+/** One `.env` change as the plan shows it. A masked change has no value at all (§4.9): it shows none. */
+export function envRow(row: BranchPlan['env'][number]): EnvRow {
+  if (row.masked) return { kind: 'masked' };
+  if (row.from === null) return { kind: 'added', to: row.to ?? '' };
+  if (row.to === null) return { kind: 'removed', from: row.from };
+  return { kind: 'changed', from: row.from, to: row.to };
+}
+
+/** The database choice (D6, seed first); `copy` copies the main SQLite file, so it is offered for SQLite only. */
+export function databaseModes(engine: string | null): BranchDatabaseMode[] {
+  return BRANCH_DATABASE_MODES.filter((mode) => mode !== 'copy' || engine === 'sqlite');
+}
+
+const DIALECTS: Readonly<Record<string, SqlDialect>> = {
+  postgres: 'postgres',
+  pgsql: 'postgres',
+  mysql: 'mysql',
+  mariadb: 'mariadb',
+  sqlite: 'sqlite',
+};
+
+export const sqlDialect = (engine: string): SqlDialect => DIALECTS[engine] ?? 'generic';
+
+/** Whether Run applies: a plan is in, and a dirty worktree's remove has its typed text. */
+export function canApply(plan: BranchPlan | null, typed: string): boolean {
+  if (plan === null) return false;
+  return plan.approval.typedText === null || typed === plan.approval.typedText;
+}
+
+export type StepProgress = BranchStepState | 'pending' | 'cancelled';
+
+/** A run as the dialog shows it: each step of the applied plan, and how it ended. */
+export interface RunView {
+  runId: string;
+  siteId: string;
+  steps: Record<string, StepProgress>;
+  outcome: BranchRunOutcome | null;
+  /** The step that failed and the core's short reason (never tool output: the run log has that). */
+  failed: { step: string; detail: string | null } | null;
+}
+
+export function startRun(plan: BranchPlan, run: { runId: string; siteId: string }): RunView {
+  return {
+    ...run,
+    steps: Object.fromEntries(plan.steps.map((step) => [step.id, 'pending' as const])),
+    outcome: null,
+    failed: null,
+  };
+}
+
+/** sites.branches.progress for this run. */
+export function onProgress(view: RunView, event: CoreEvents['sites.branches.progress']): RunView {
+  if (event.runId !== view.runId) return view;
+  return {
+    ...view,
+    steps: { ...view.steps, [event.step]: event.state },
+    failed: event.state === 'failed' ? { step: event.step, detail: event.detail ?? null } : view.failed,
+  };
+}
+
+/** sites.branches.finished for this run: a cancel marks the step it stopped. */
+export function onFinished(view: RunView, event: CoreEvents['sites.branches.finished']): RunView {
+  if (event.runId !== view.runId) return view;
+  const steps = { ...view.steps };
+  if (event.outcome === 'cancelled' && event.step !== undefined) steps[event.step] = 'cancelled';
+  if (event.outcome === 'failed' && event.step !== undefined) steps[event.step] = 'failed';
+  const failed =
+    event.outcome === 'failed'
+      ? { step: event.step ?? view.failed?.step ?? '', detail: view.failed?.detail ?? null }
+      : null;
+  return { ...view, steps, outcome: event.outcome, failed };
+}

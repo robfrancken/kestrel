@@ -9,10 +9,14 @@
       "showLogs": "Show site logs",
       "openInEditor": "Open site folder in editor",
       "openSite": "Open site",
-      "openProject": "Add a folder as a site"
+      "openProject": "Add a folder as a site",
+      "runBranch": "Run a branch",
+      "removeBranch": "Remove branch site…",
+      "resetBranchDatabase": "Reset branch database…"
     },
     "handoff": {
-      "openSite": "The site in {applet.sites}"
+      "openSite": "The site in {applet.sites}",
+      "runBranch": "The Run branch dialog for {branch}"
     },
     "settings": {
       "title": "{applet.sites}"
@@ -71,7 +75,8 @@
       "php": "PHP {version} ({source})",
       "noPhp": "No PHP",
       "separator": "·",
-      "missing": "The site’s folder is gone: {path}"
+      "missing": "The site’s folder is gone: {path}",
+      "runBranch": "Run branch…"
     },
     "tabs": {
       "overview": "Overview",
@@ -174,7 +179,8 @@
       "copy": "Copy",
       "clear": "Clear",
       "reveal": "Reveal file",
-      "copied": "Copied {n} line | Copied {n} lines"
+      "copied": "Copied {n} line | Copied {n} lines",
+      "runLog": "Run log"
     },
     "siteSettings": {
       "name": "Name",
@@ -228,6 +234,128 @@
       "runtimes": "PHP and Node couldn’t be listed",
       "logs": "The log couldn’t be read",
       "clear": "The log couldn’t be cleared"
+    },
+    "branch": {
+      "title": {
+        "create": "Run branch",
+        "resetDatabase": "Reset the database of {name}",
+        "remove": "Remove {name}"
+      },
+      "description": {
+        "create": "{brand} sets the branch up in a worktree of its own, with its own .env and database, and serves it. Nothing runs until you press Run branch.",
+        "resetDatabase": "{brand} drops the branch’s database, creates it again, then migrates and seeds it. Nothing runs until you press Reset database.",
+        "remove": "{brand} stops the branch site, drops the database it created and removes the worktree. Nothing runs until you press Remove branch site."
+      },
+      "branch": "Branch or pull request",
+      "branchPlaceholder": "feature-x, origin/feature-x or #128",
+      "hint": "A local branch, origin/<branch>, or a pull request as #<n>",
+      "invalid": "Not a branch name, origin/<branch>, refs/heads/<branch> or a pull request (#<n>)",
+      "pullRequest": "Pull request #{number} by {'@'}{author}",
+      "database": "Database",
+      "mode": {
+        "seed": "Migrate, then seed",
+        "migrate": "Migrate only",
+        "empty": "Leave it empty",
+        "copy": "Copy the main SQLite file"
+      },
+      "planning": "Working out the plan…",
+      "changed": "The plan changed since you reviewed it. Review it again before running it.",
+      "plan": {
+        "url": "Address",
+        "worktree": "Worktree",
+        "head": "Commit",
+        "headFetched": "{ref}, fetched when it runs",
+        "headAt": "{ref} at {sha}",
+        "warnings": "Before you run it",
+        "steps": "Steps",
+        "network": "Reaches the network",
+        "env": ".env changes",
+        "masked": "••••",
+        "maskedLabel": "value hidden",
+        "removed": "removed",
+        "to": "→",
+        "sql": "SQL for {name}",
+        "keepsBranch": "The git branch {name} stays: {brand} never deletes a branch."
+      },
+      "warning": {
+        "dirtyWorktree": "The worktree has changes that aren’t committed. Removing it deletes them.",
+        "branchCheckedOut": "The branch is checked out in the main folder too. The branch site serves its commit as it is now.",
+        "lockfileDiffers": "The branch’s lockfiles differ from the main folder’s, so its packages are installed afresh.",
+        "noConnection": "No database connection is linked to this environment, so {brand} can’t create the branch’s database. Link one in the Project overview.",
+        "noSeeder": "The branch has no database seeder: its database is migrated but not seeded.",
+        "noRouter": "The *.localhost addresses aren’t here yet: the branch site answers on its own loopback port.",
+        "fork": "This runs code from {'@'}{author}’s fork."
+      },
+      "typed": "Type {text} to confirm",
+      "run": {
+        "create": "Run branch",
+        "resetDatabase": "Reset database",
+        "remove": "Remove branch site"
+      },
+      "dismiss": "Cancel",
+      "cancel": "Cancel run",
+      "close": "Close",
+      "showSite": "Show branch site",
+      "showLog": "Show log",
+      "progressLabel": "Progress",
+      "state": {
+        "pending": "Waiting",
+        "running": "Running",
+        "done": "Done",
+        "failed": "Failed",
+        "skipped": "Skipped",
+        "cancelled": "Cancelled"
+      },
+      "outcome": {
+        "running": {
+          "create": "Setting the branch up…",
+          "resetDatabase": "Resetting the database…",
+          "remove": "Removing the branch site…"
+        },
+        "ok": {
+          "create": "{name} is ready.",
+          "resetDatabase": "The database of {name} is reset.",
+          "remove": "{name} is removed. The git branch stays."
+        },
+        "failed": "{step} failed.",
+        "cancelled": "Cancelled at {step}. What was done stays: remove the branch site to clean it up."
+      },
+      "step": {
+        "fetch": "Fetch the branch",
+        "worktree": "Create the worktree",
+        "env": "Write the branch’s .env",
+        "vendor": "Install Composer packages",
+        "nodeModules": "Install JavaScript packages",
+        "database": "Create the database",
+        "recreateDatabase": "Recreate the database",
+        "migrate": "Migrate",
+        "seed": "Seed",
+        "setup": "Setup command {n}",
+        "build": "Build command {n}",
+        "start": "Start the site",
+        "stop": "Stop the site",
+        "dropDatabase": "Drop the database",
+        "removeWorktree": "Remove the worktree",
+        "forget": "Forget the site"
+      },
+      "line": {
+        "label": "Branch",
+        "branch": "Branch",
+        "head": "Commit",
+        "worktree": "Worktree",
+        "run": {
+          "running": "Setting up: {step}",
+          "failed": "The run failed at {step}",
+          "cancelled": "The run was cancelled at {step}"
+        },
+        "showRun": "Show progress",
+        "reset": "Reset database…",
+        "remove": "Remove…"
+      },
+      "error": {
+        "cancel": "The run couldn’t be cancelled",
+        "noProject": "Open a Project to run one of its branches"
+      }
     }
   },
   "settings": {
