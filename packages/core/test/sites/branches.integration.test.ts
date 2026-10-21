@@ -183,7 +183,7 @@ async function removed(client: CoreClient, siteId: string, typed?: string) {
 }
 
 const SQLITE_ENV =
-  'APP_NAME=shop\nAPP_URL=http://shop.test\nDB_CONNECTION=sqlite\nSESSION_DOMAIN=.shop.test\n';
+  'APP_NAME=shop\nAPP_URL=http://shop.test\nDB_CONNECTION=sqlite\nSESSION_DOMAIN=.shop.test\nMAIL_PASSWORD=hunter2\n';
 
 describe.skipIf(!hasGit)('run branch on a real repository', () => {
   it(
@@ -210,10 +210,14 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
 
       const sqlite = path.join(worktree, 'database', 'database.sqlite');
       const env = readFileSync(path.join(worktree, '.env'), 'utf8');
-      expect(envValues(env, ['APP_NAME', 'APP_URL', 'DB_DATABASE', 'SESSION_DOMAIN'])).toEqual({
+      // A branch of the user's own repository keeps the main checkout's secrets.
+      expect(
+        envValues(env, ['APP_NAME', 'APP_URL', 'DB_DATABASE', 'SESSION_DOMAIN', 'MAIL_PASSWORD']),
+      ).toEqual({
         APP_NAME: 'shop',
         APP_URL: 'http://feature-x.shop.localhost:8180',
         DB_DATABASE: sqlite,
+        MAIL_PASSWORD: 'hunter2',
       });
       expect(existsSync(sqlite)).toBe(true);
       expect(readFileSync(path.join(repo.root, '.env'), 'utf8')).toBe(SQLITE_ENV);
@@ -255,26 +259,65 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
     },
   );
 
-  it('fetches a pull request from origin and serves the commit it brought', { timeout: 60_000 }, async () => {
+  it(
+    "fetches a fork's pull request at the commit reviewed, with its secrets empty, and logs the run",
+    { timeout: 60_000 },
+    async () => {
+      const repo = repository(SQLITE_ENV);
+      const { core, client } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const plan = await client.sites.branches.plan({
+        kind: 'create',
+        projectId,
+        branch: 'pr-7',
+        remoteRef: 'refs/pull/7/head',
+        pullRequest: { number: 7, author: 'bob', fork: true, headSha: repo.feature },
+      });
+      expect(plan.steps[0]).toMatchObject({ id: 'fetch', network: false });
+      expect(plan.head.sha).toBe(repo.feature);
+      expect(plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+      const { run, done } = await applied(client, plan.planId);
+      expect(done.outcome).toBe('ok');
+      const site = await client.sites.get({ siteId: run.siteId });
+      expect(site.branch).toMatchObject({ ref: 'refs/pull/7/head', head: { sha: repo.feature } });
+      expect(site.branch?.head.fetchedAt).not.toBeNull();
+      expect(git(repo.root, 'rev-parse', 'refs/suite/sites/pr-7')).toBe(repo.feature);
+      const env = readFileSync(path.join(site.rootPath, '.env'), 'utf8');
+      expect(envValues(env, ['APP_NAME', 'MAIL_PASSWORD'])).toEqual({ APP_NAME: 'shop', MAIL_PASSWORD: '' });
+      expect(env).not.toContain('hunter2');
+
+      // The run's log is the branch site's, and only a branch site has one.
+      const log = await client.sites.logs.read({ siteId: run.siteId, process: 'branch-run' });
+      expect(log.lines.map((line) => line.text).join('\n')).toContain('git fetch');
+      const [main] = await client.sites.list({ projectId });
+      await expect(client.sites.logs.read({ siteId: main!.id, process: 'branch-run' })).rejects.toMatchObject(
+        {
+          code: 'NOT_FOUND',
+        },
+      );
+      expect((await removed(client, run.siteId)).done.outcome).toBe('ok');
+    },
+  );
+
+  it('refuses a pull request that moved since it was reviewed', { timeout: 60_000 }, async () => {
     const repo = repository(SQLITE_ENV);
     const { core, client } = boot();
     const projectId = await projectOn(core, client, repo.root);
+    const reviewed = git(repo.root, 'rev-parse', 'main');
     const plan = await client.sites.branches.plan({
       kind: 'create',
       projectId,
       branch: 'pr-7',
       remoteRef: 'refs/pull/7/head',
-      pullRequest: { number: 7, author: 'bob', fork: true },
+      pullRequest: { number: 7, author: 'bob', fork: true, headSha: reviewed },
     });
-    expect(plan.steps[0]).toMatchObject({ id: 'fetch', network: false });
-    expect(plan.head.sha).toBeNull();
-    expect(plan.warnings).toContain('fork');
-    const { run, done } = await applied(client, plan.planId);
-    expect(done.outcome).toBe('ok');
-    const site = await client.sites.get({ siteId: run.siteId });
-    expect(site.branch).toMatchObject({ ref: 'refs/pull/7/head', head: { sha: repo.feature } });
-    expect(site.branch?.head.fetchedAt).not.toBeNull();
-    expect((await removed(client, run.siteId)).done.outcome).toBe('ok');
+    expect(plan.head.sha).toBe(reviewed);
+    const { done, progress } = await applied(client, plan.planId);
+    expect(done).toMatchObject({ outcome: 'failed', step: 'fetch' });
+    expect(progress.find((p) => p.state === 'failed')?.detail).toBe(
+      `The pull request moved to ${repo.feature.slice(0, 7)} since you reviewed it; run it again`,
+    );
+    expect(existsSync(path.join(path.dirname(repo.root), 'shop.worktrees', 'pr-7'))).toBe(false);
   });
 
   it(

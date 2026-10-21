@@ -1,4 +1,4 @@
-import type { HandoffEnvelope, Site } from '@suite/contracts';
+import type { BranchPullRequest, HandoffEnvelope, Site } from '@suite/contracts';
 import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
@@ -30,10 +30,10 @@ import { byTestId, click, mountReview, startSession, until, waitFor, type TestAp
 const sha = (prefix: string): string => prefix.padEnd(40, '0');
 
 describe('the site target rules', () => {
-  it('hands sites the pull request with its ref, its author and whether it comes from a fork', () => {
+  it('hands sites the pull request with its ref, its author, whether it comes from a fork and its head', () => {
     expect(
       runBranchArgs(
-        { number: 131, author: { login: 'cy', association: 'CONTRIBUTOR' }, fork: true },
+        { number: 131, author: { login: 'cy', association: 'CONTRIBUTOR' }, fork: true, headSha: sha('c1') },
         { projectId: 'p1', environmentKey: 'local' },
       ),
     ).toEqual({
@@ -42,12 +42,18 @@ describe('the site target rules', () => {
       payload: {
         branch: 'pr-131',
         remoteRef: 'refs/pull/131/head',
-        pullRequest: { number: 131, author: 'cy', fork: true },
+        // sites refuses the run if the pull request moved on from the head the user saw.
+        pullRequest: { number: 131, author: 'cy', fork: true, headSha: sha('c1') },
       },
     });
     expect(
       runBranchArgs(
-        { number: 7, author: { login: 'dependabot[bot]', association: 'NONE' }, fork: false },
+        {
+          number: 7,
+          author: { login: 'dependabot[bot]', association: 'NONE' },
+          fork: false,
+          headSha: sha('d7'),
+        },
         { projectId: 'p1', environmentKey: null },
       ),
     ).not.toHaveProperty('environmentKey');
@@ -202,7 +208,7 @@ const showReview = (): Promise<unknown> =>
 
 /** What sites' Run branch dialog does when the user presses Run: plan the hand-off's run, then apply that plan. */
 async function pressRun(
-  payload: { branch: string; remoteRef?: string; pullRequest?: RunBranchPayload['pullRequest'] },
+  payload: { branch: string; remoteRef?: string; pullRequest?: BranchPullRequest },
   environmentKey = 'local',
 ): Promise<{ runId: string; siteId: string }> {
   const core = app!.shell.core.client;
@@ -249,9 +255,15 @@ describe('Run locally', () => {
       payload: {
         branch: 'pr-128',
         remoteRef: 'refs/pull/128/head',
-        pullRequest: { number: 128, author: 'ana-dev', fork: false },
+        pullRequest: {
+          number: 128,
+          author: 'ana-dev',
+          fork: false,
+          headSha: useSessionStore().detail!.headSha,
+        },
       },
     });
+    expect(handed[0]?.payload.pullRequest.headSha).toMatch(/^[0-9a-f]{40}$/);
     expect(app.shell.workspace.activeApplet).toBe('sites');
     await until(() => useSessionStore().session?.target.kind === 'site');
     expect(useSessionStore().session?.target).toEqual({ kind: 'site', branch: 'pr-128', siteId: null });
@@ -308,9 +320,11 @@ describe('Run locally', () => {
     await click('review.target.runLocally');
     await until(() => useSessionStore().session?.target.kind === 'site');
     await showReview();
-    const { siteId } = await pressRun(handed[0]!.payload);
+    // A branch site set up without the head pinned (by an earlier run) serves the mock's own commit for a pull
+    // request's ref, which isn't #128's head 3f2a1c0. A pinned run would have been refused instead.
+    const { number, author, fork } = handed[0]!.payload.pullRequest;
+    const { siteId } = await pressRun({ ...handed[0]!.payload, pullRequest: { number, author, fork } });
     await waitFor('review.target.value');
-    // The mock's sites serves its own commit for a pull request's ref, which isn't #128's head 3f2a1c0.
     const served = (await app.shell.core.client.sites.branches.get({
       projectId: PROJECT_IDS.shop,
       branch: 'pr-128',

@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { envLine, envRows, envValues, rewriteEnv } from '#core/applets/sites/branches/env';
+import {
+  envLine,
+  envRows,
+  envValues,
+  rewriteEnv,
+  withheldKeys,
+  withholding,
+} from '#core/applets/sites/branches/env';
 
 // Local sites design §9.1 item 3 and §4.9: a branch's .env is the main one rewritten line by line, keeping comments and
 // order; the plan shows only the changed keys, and never a secret-looking value.
@@ -69,7 +76,9 @@ describe('quoting for phpdotenv', () => {
   it('leaves plain values bare and quotes the rest so nothing is read as syntax', () => {
     expect(envLine('APP_URL', 'http://a.localhost:8180')).toBe('APP_URL=http://a.localhost:8180');
     expect(envLine('A', '')).toBe('A=');
-    expect(envLine('DB_DATABASE', '/Users/me/My Code/db.sqlite')).toBe("DB_DATABASE='/Users/me/My Code/db.sqlite'");
+    expect(envLine('DB_DATABASE', '/Users/me/My Code/db.sqlite')).toBe(
+      "DB_DATABASE='/Users/me/My Code/db.sqlite'",
+    );
     expect(envLine('A', 'x # y')).toBe("A='x # y'");
     expect(envLine('A', '${HOME}')).toBe("A='${HOME}'");
     expect(envLine('A', `it's $HOME "x" \\`)).toBe(`A="it's \\$HOME \\"x\\" \\\\"`);
@@ -84,7 +93,11 @@ describe('quoting for phpdotenv', () => {
 
 describe('plan rows (§4.9)', () => {
   it('lists the changed keys only, masking secret keys and URLs with a password', () => {
-    const current = { APP_URL: 'https://shop.test', DATABASE_URL: 'mysql://shop:pw@127.0.0.1/shop', QUEUE: 'sync' };
+    const current = {
+      APP_URL: 'https://shop.test',
+      DATABASE_URL: 'mysql://shop:pw@127.0.0.1/shop',
+      QUEUE: 'sync',
+    };
     expect(
       envRows(current, [
         { key: 'APP_URL', value: 'http://b.shop.localhost:8180' },
@@ -100,5 +113,43 @@ describe('plan rows (§4.9)', () => {
       { key: 'MAIL_PASSWORD', from: null, to: null, masked: true },
       { key: 'NEW', from: null, to: 'yes', masked: false },
     ]);
+  });
+});
+
+describe('withholding secrets from untrusted code', () => {
+  const env = [
+    MAIN,
+    'APP_KEY=base64:c2VjcmV0',
+    'REDIS_URL=redis://:s3cret@127.0.0.1:6379',
+    'MAIL_PASS=',
+    'AWS_ACCESS_KEY_ID=AKIAEXAMPLE',
+    '',
+  ].join('\n');
+
+  it('finds every key whose value looks secret, once, except the ones the run sets and the empty ones', () => {
+    expect(withheldKeys(env, [{ key: 'APP_URL', value: 'http://x.test' }])).toEqual([
+      'DB_PASSWORD',
+      'PRIVATE_KEY',
+      'APP_KEY',
+      'REDIS_URL',
+    ]);
+    expect(withheldKeys(env, [{ key: 'DB_PASSWORD', value: 'set-by-the-run' }])).not.toContain('DB_PASSWORD');
+    expect(withheldKeys('APP_NAME=shop\n', [])).toEqual([]);
+  });
+
+  it('writes those values empty, a multi-line one included, and keeps every other line', () => {
+    const changes = [{ key: 'APP_URL', value: 'http://x.test' }];
+    const text = rewriteEnv(env, withholding(env, changes));
+    expect(text).not.toMatch(/hunter2|BEGIN KEY|END KEY|c2VjcmV0|s3cret/);
+    expect(envValues(text, ['DB_PASSWORD', 'PRIVATE_KEY', 'APP_KEY', 'REDIS_URL', 'APP_URL'])).toEqual({
+      DB_PASSWORD: '',
+      PRIVATE_KEY: '',
+      APP_KEY: '',
+      REDIS_URL: '',
+      APP_URL: 'http://x.test',
+    });
+    expect(text).toContain('# The app');
+    expect(text).toContain('AWS_ACCESS_KEY_ID=AKIAEXAMPLE');
+    expect(text).toContain('export SESSION_DOMAIN=.shop.test');
   });
 });
