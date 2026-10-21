@@ -25,6 +25,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { discoverRuntimes, findPhp, phpVersion, registerSiteTargets } from '#core/runtimes';
 import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
+import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
 import { processIdentity } from './identity';
 import { createSiteLogs, type SiteLogs } from './logs';
@@ -315,10 +316,11 @@ export function sitesService(core: CoreServices): SitesService {
     return siteRuntime(processesOf(await contextOf(recordOf(siteId))), runtimeOf(siteId));
   }
 
-  /** NOT_FOUND unless the site has (or runs) that process. */
+  /** NOT_FOUND unless the site has (or runs) that process; a branch site also has its run's log (RUN_LOG). */
   async function checkProcess(siteId: string, key: string): Promise<void> {
     const record = recordOf(siteId);
     if (supervisor.runtime(siteId, key) !== null) return;
+    if (key === RUN_LOG && record.branch !== null) return;
     if (!(await contextOf(record)).templates.some((template) => template.key === key))
       throw suiteError('NOT_FOUND', `${record.name} has no process ${key}`);
   }

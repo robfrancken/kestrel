@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import {
+  isUntrustedBranchRun,
   suiteError,
   type BranchDatabaseMode,
   type BranchPlanRequest,
@@ -9,8 +10,9 @@ import {
 } from '@suite/contracts';
 
 import { draftRecord, environmentFor, slugOf } from '../records';
-import { createStatement, engineOf, servesEngine } from './database';
-import { envRows, envValues, type EnvChange } from './env';
+import { createStatement, engineOf, sameServer, servesEngine } from './database';
+import { envRows, envValues, withheldKeys, type EnvChange } from './env';
+import { privateRef } from './git';
 import type { BranchJob, JobDatabase, JobStep } from './job';
 import { branchDatabaseName, branchUrl, siteRootIn, worktreePath } from './names';
 import { afterDatabase, finish, ROUTER_PORT, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
@@ -19,7 +21,9 @@ import { remoteEndpoint, type RemoteEndpoint } from './remote';
 
 // Local sites design §9.1: the plan to run a branch. The worktree goes beside the repository, detached at the commit
 // the plan names (a local branch's now, else what the fetch brings), with its own .env and database; then its
-// dependencies, migrate and seed (D6), the recipe's setup and build commands, and the start.
+// dependencies, migrate and seed (D6), the recipe's setup and build commands, and the start. A pull request's run is
+// pinned to the head the user reviewed, and a run of someone else's code (isUntrustedBranchRun) gets the main
+// checkout's secrets empty: that code still runs with the user's own access to this computer.
 
 const INSTALL: Readonly<Record<PackageManager, { lockfile: string; argv: string[] }>> = {
   npm: { lockfile: 'package-lock.json', argv: ['ci'] },
@@ -185,7 +189,14 @@ export async function createPlan(
   ]);
   const mode = request.database ?? recipe.database ?? 'seed';
   const values = source
-    ? envValues(source.text, ['DB_CONNECTION', 'DB_DATABASE', 'APP_URL', 'SESSION_DOMAIN'])
+    ? envValues(source.text, [
+        'DB_CONNECTION',
+        'DB_DATABASE',
+        'DB_HOST',
+        'DB_PORT',
+        'APP_URL',
+        'SESSION_DOMAIN',
+      ])
     : {};
   const where = { projectId, environmentKey, slug, mainRoot, siteRoot };
   const db = branchDatabase(values.DB_CONNECTION, values.DB_DATABASE, where, mode, deps);
@@ -197,12 +208,20 @@ export async function createPlan(
     { key: 'SESSION_DOMAIN', value: null },
     ...Object.entries(recipe.env).map(([key, value]) => ({ key, value })),
   ];
+  const untrusted = isUntrustedBranchRun(request);
+  const withheld = source && untrusted ? withheldKeys(source.text, changes) : [];
   // A Vite project builds its assets, so the branch site runs without a dev server.
   const build = recipe.build.length > 0 ? recipe.build : facts.vite ? [['{pm}', 'run', 'build']] : [];
+  const into = privateRef(slug);
+  const reviewed = request.pullRequest?.headSha ?? null;
   const steps: JobStep[] = [
-    ...(fetchRef === null ? [] : [{ id: 'fetch' as const, do: 'fetch' as const, ref: fetchRef, endpoint }]),
-    { id: 'worktree', do: 'worktree', commit: local },
-    ...(source ? [{ id: 'env' as const, do: 'env' as const, source: source.file, changes }] : []),
+    ...(fetchRef === null
+      ? []
+      : [{ id: 'fetch' as const, do: 'fetch' as const, ref: fetchRef, into, expected: reviewed, endpoint }]),
+    { id: 'worktree', do: 'worktree', commit: local ?? into },
+    ...(source
+      ? [{ id: 'env' as const, do: 'env' as const, source: source.file, changes, withhold: untrusted }]
+      : []),
     ...(await dependencySteps(mainRoot, facts.packageManager, deps)),
     ...(db ? [{ id: 'database' as const, do: 'database' as const, recreate: false }] : []),
     ...afterDatabase(facts.laravel, db, seeder, { setup: recipe.setup, build }),
@@ -215,6 +234,10 @@ export async function createPlan(
   if (facts.laravel && db !== null && mode === 'seed' && !seeder) warnings.push('noSeeder');
   warnings.push('noRouter');
   if (request.pullRequest?.fork) warnings.push('fork');
+  if (withheld.length > 0) warnings.push('secretsWithheld');
+  const connection = db?.connectionId ? deps.store.connections.get(db.connectionId) : null;
+  if (db !== null && db.engine !== 'sqlite' && connection && !sameServer(db.engine, connection, values))
+    warnings.push('dbHostMismatch');
 
   const ref = request.remoteRef ?? `refs/heads/${branch}`;
   const job: BranchJob = {
@@ -254,9 +277,9 @@ export async function createPlan(
     job,
     {
       site: { name: branch, slug, url, worktreePath: worktree },
-      head: { ref, sha: local },
+      head: { ref, sha: local ?? reviewed },
       pullRequest: request.pullRequest ?? null,
-      env: envRows(values, changes),
+      env: envRows(values, changes, withheld),
       statements: db && db.engine !== 'sqlite' ? [createStatement(db.engine, db.name)] : [],
       warnings,
       typed: null,

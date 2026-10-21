@@ -200,7 +200,16 @@ describe('a create plan', () => {
       {
         id: 'fetch',
         title: 'Fetch refs/pull/7/head from origin',
-        argv: ['git', 'fetch', '--no-tags', '--no-recurse-submodules', '--', 'origin', 'refs/pull/7/head'],
+        // Into a ref of its own: FETCH_HEAD is shared with the user's own fetches.
+        argv: [
+          'git',
+          'fetch',
+          '--no-tags',
+          '--no-recurse-submodules',
+          '--',
+          'origin',
+          '+refs/pull/7/head:refs/suite/sites/pr-7',
+        ],
         network: true,
       },
       expect.objectContaining({
@@ -212,13 +221,61 @@ describe('a create plan', () => {
           '--detach',
           '--',
           path.join('/code', 'shop.worktrees', 'pr-7'),
-          'FETCH_HEAD',
+          'refs/suite/sites/pr-7',
         ],
       }),
     ]);
     expect(plan.head).toEqual({ ref: 'refs/pull/7/head', sha: null });
     expect(plan.pullRequest).toEqual({ number: 7, author: 'bob', fork: true });
     expect(plan.warnings).toContain('fork');
+  });
+
+  it("shows the pull request's head the user reviewed, and pins the fetch to it", async () => {
+    const { deps, projectId } = setup();
+    const pull = (headSha?: string) =>
+      create(projectId, {
+        branch: 'pr-7',
+        remoteRef: 'refs/pull/7/head',
+        pullRequest: { number: 7, author: 'bob', fork: false, ...(headSha ? { headSha } : {}) },
+      });
+    const headSha = 'b'.repeat(40);
+    const { plan, job } = await buildPlan(pull(headSha), deps);
+    expect(plan.head).toEqual({ ref: 'refs/pull/7/head', sha: headSha });
+    expect(job.steps[0]).toMatchObject({ do: 'fetch', expected: headSha });
+    const unpinned = await buildPlan(pull(), deps);
+    expect(unpinned.job.steps[0]).toMatchObject({ do: 'fetch', expected: null });
+    expect(unpinned.plan.planId).not.toBe(plan.planId);
+  });
+
+  it("writes a fork's secrets empty and says so; a same-repository branch keeps them", async () => {
+    const { deps, projectId } = setup({ env: `${mysqlEnv}REDIS_URL=redis://:s3cret@127.0.0.1\n` });
+    const run = (extra: object) => buildPlan(create(projectId, { branch: 'pr-7', ...extra }), deps);
+    const withheld = [
+      { key: 'DB_PASSWORD', from: null, to: null, masked: true },
+      { key: 'REDIS_URL', from: null, to: null, masked: true },
+    ];
+
+    const fork = await run({
+      remoteRef: 'refs/pull/7/head',
+      pullRequest: { number: 7, author: 'bob', fork: true },
+    });
+    expect(fork.plan.env).toEqual(expect.arrayContaining(withheld));
+    expect(fork.plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+    expect(fork.plan.steps.find((step) => step.id === 'env')?.title).toBe(
+      'Write the branch’s .env from .env, with its secrets left empty',
+    );
+    expect(fork.job.steps.find((step) => step.do === 'env')).toMatchObject({ withhold: true });
+    // A pull request ref that doesn't say where it comes from is treated as a fork's.
+    expect((await run({ remoteRef: 'refs/pull/7/head' })).plan.warnings).toContain('secretsWithheld');
+
+    for (const trusted of [
+      await run({ remoteRef: 'refs/pull/7/head', pullRequest: { number: 7, author: 'ana', fork: false } }),
+      await buildPlan(create(projectId), deps),
+    ]) {
+      expect(trusted.plan.env.map((row) => row.key)).not.toContain('DB_PASSWORD');
+      expect(trusted.plan.warnings).not.toContain('secretsWithheld');
+      expect(trusted.job.steps.find((step) => step.do === 'env')).toMatchObject({ withhold: false });
+    }
   });
 
   it('fetches a branch that isn’t local, and needs an origin for it', async () => {
@@ -230,7 +287,7 @@ describe('a create plan', () => {
       '--no-recurse-submodules',
       '--',
       'origin',
-      'refs/heads/feature-x',
+      '+refs/heads/feature-x:refs/suite/sites/feature-x',
     ]);
     const { deps: none, projectId: id } = setup({ commits: {}, origin: null });
     await expect(buildPlan(create(id), none)).rejects.toMatchObject({ code: 'NOT_FOUND' });
@@ -263,6 +320,32 @@ describe('a create plan', () => {
     });
     expect(plan.env.map((row) => row.key)).not.toContain('DB_PASSWORD');
     expect(plan.warnings).not.toContain('noConnection');
+  });
+
+  it("warns when the linked connection's server isn't the .env's DB_HOST and DB_PORT", async () => {
+    const warnings = async (env: string, connection: { host: string | null; port: number | null }) => {
+      const { deps, store, projectId } = setup({ env });
+      store.connections.save(connectionConfig({ id: 'db-1', engine: 'mysql', ...connection }));
+      store.projectLinks.add({
+        projectId,
+        environmentKey: 'local',
+        applet: 'database',
+        kind: 'connection',
+        targetId: 'db-1',
+      });
+      return (await buildPlan(create(projectId), deps)).plan.warnings;
+    };
+    const local = { host: '127.0.0.1', port: 3306 };
+    expect(await warnings(`${mysqlEnv}DB_HOST=10.0.0.5\nDB_PORT=3306\n`, local)).toContain('dbHostMismatch');
+    expect(await warnings(`${mysqlEnv}DB_HOST=127.0.0.1\nDB_PORT=3307\n`, local)).toContain('dbHostMismatch');
+    // The same server: loopback names alike, and the engine's default port when either leaves it out.
+    expect(await warnings(`${mysqlEnv}DB_HOST=localhost\nDB_PORT=3306\n`, local)).not.toContain(
+      'dbHostMismatch',
+    );
+    expect(await warnings(mysqlEnv, { host: 'localhost', port: null })).not.toContain('dbHostMismatch');
+    expect(
+      await warnings(`${mysqlEnv}DB_HOST=DB.internal\n`, { host: 'db.internal', port: null }),
+    ).not.toContain('dbHostMismatch');
   });
 
   it('quotes a Postgres database for Postgres, and warns when no connection is linked', async () => {

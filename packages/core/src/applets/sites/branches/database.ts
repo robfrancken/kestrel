@@ -35,6 +35,34 @@ export const servesEngine = (engine: BranchEngine, connectionEngine: string): bo
     ? connectionEngine === 'mysql' || connectionEngine === 'mariadb'
     : connectionEngine === engine;
 
+/** The family's port when a connection or a .env leaves it out. */
+const DEFAULT_PORT: Readonly<Record<Exclude<BranchEngine, 'sqlite'>, number>> = {
+  mysql: 3306,
+  postgres: 5432,
+};
+
+/** A host as compared: lower case, without IPv6 brackets, and every loopback name alike. */
+function hostKey(host: string): string {
+  const bare = host.toLowerCase().replace(/^\[(.*)\]$/, '$1');
+  return bare === 'localhost' || bare === '::1' || /^127\./.test(bare) ? 'localhost' : bare;
+}
+
+/**
+ * Whether the linked connection reaches the server the .env names: CREATE runs through the connection, migrate through
+ * DB_HOST and DB_PORT (Laravel's 127.0.0.1 and the engine's port when the .env leaves them out).
+ */
+export function sameServer(
+  engine: Exclude<BranchEngine, 'sqlite'>,
+  connection: { host: string | null; port: number | null },
+  env: { DB_HOST?: string; DB_PORT?: string },
+): boolean {
+  const port = DEFAULT_PORT[engine];
+  return (
+    hostKey(connection.host ?? 'localhost') === hostKey(env.DB_HOST || '127.0.0.1') &&
+    (connection.port ?? port) === (env.DB_PORT ? Number(env.DB_PORT) : port)
+  );
+}
+
 /**
  * The database name quoted for its dialect, as the plan shows it. branchDatabaseName allows [a-z0-9_] only, so no
  * escaping is needed; a name from anywhere else is refused. What runs is the structure service's own, compared first.
