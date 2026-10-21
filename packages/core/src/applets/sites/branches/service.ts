@@ -29,7 +29,8 @@ import { jobSteps } from './steps';
 // Local sites design §9 (SITES-8, SITES-9): sites.branches.*. A plan is kept by its id for apply, which builds it
 // again, refuses one that changed (PREVIEW_REQUIRED), registers it as the preview, asks the ladder, asks main's box for
 // the recipe's own commands (D8), and starts the run. A run belongs to the window that applied it: only that window
-// may cancel it, and its progress goes there; its site's `branch.run` says where it is for everyone else (`review`).
+// may cancel it, its progress goes there, and it is cancelled when that window closes; its site's `branch.run` says
+// where it is for everyone else (`review`).
 
 export interface BranchesService {
   plan(request: BranchPlanRequest): Promise<BranchPlan>;
@@ -167,6 +168,11 @@ export function branchesService(core: CoreServices): BranchesService {
   }
 
   onLifecycle(core, {
+    // A run belongs to the window that applied it: when that window goes, so does the run (as a cancel), so a hung
+    // step can't hold the site until the core restarts.
+    releaseOrigin: (origin) => {
+      for (const run of runs.values()) if (run.origin.id === origin.id) run.controller.abort();
+    },
     close: () => {
       for (const run of [...runs.values()]) {
         runs.delete(run.runId);

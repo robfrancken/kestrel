@@ -243,13 +243,9 @@ export async function createPlan(
         // Until the fetch says which commit it brought: git's null id.
         head: { sha: local ?? '0'.repeat(40), subject: '', fetchedAt: null },
         worktreePath: worktree,
-        database: db && {
-          engine: db.label,
-          name: db.name,
-          connectionId: db.connectionId,
-          file: db.file,
-          createdBy: 'sites',
-        },
+        // Recorded by the database step once it exists: a run that fails before has nothing to drop, and a name that
+        // was taken already (CREATE fails) is never recorded as {brand}'s.
+        database: null,
       },
       viteOff: build.length > 0 && facts.vite,
     },

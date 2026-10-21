@@ -96,6 +96,20 @@ function repository(env: string): Repo {
   return { root, origin, feature };
 }
 
+/** The repository's project file, with a branch recipe whose setup runs `setup`. */
+function withSetup(root: string, setup: string[][]): void {
+  const file = projectFilePath(root);
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    JSON.stringify({
+      version: 1,
+      environments: [{ key: 'local', name: 'Local', tag: 'local' }],
+      sites: { branch: { setup } },
+    }),
+  );
+}
+
 /** A core with a fake main (it decrypts `enc:` secrets and records confirmProgram) and two windows. */
 function boot() {
   const dataDir = temp();
@@ -290,16 +304,7 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
     { timeout: 60_000 },
     async () => {
       const repo = repository(SQLITE_ENV);
-      const file = projectFilePath(repo.root);
-      mkdirSync(path.dirname(file), { recursive: true });
-      writeFileSync(
-        file,
-        JSON.stringify({
-          version: 1,
-          environments: [{ key: 'local', name: 'Local', tag: 'local' }],
-          sites: { branch: { setup: [['sleep', '30']] } },
-        }),
-      );
+      withSetup(repo.root, [['sleep', '30']]);
       const { core, main, client, other } = boot();
       const projectId = await projectOn(core, client, repo.root);
       const plan = await client.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
@@ -342,6 +347,57 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       const second = await client.sites.branches.apply({ planId: again.planId });
       expect(main.programs).toHaveLength(1);
       await client.sites.branches.cancel({ runId: second.runId });
+    },
+  );
+
+  it(
+    'records no database for a run that fails before its database step, so remove drops nothing (review of #164)',
+    { timeout: 60_000 },
+    async () => {
+      const repo = repository(SQLITE_ENV);
+      // An invalid composer.json: the vendor step fails, whether or not composer is installed.
+      writeFileSync(path.join(repo.root, 'composer.json'), '{');
+      const { core, client } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const plan = await client.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+      expect(plan.steps.map((step) => step.id)).toEqual(['worktree', 'env', 'vendor', 'database', 'start']);
+      const { run, done } = await applied(client, plan.planId);
+      expect(done).toEqual({ runId: run.runId, siteId: run.siteId, outcome: 'failed', step: 'vendor' });
+      const site = await client.sites.get({ siteId: run.siteId });
+      expect(site.branch).toMatchObject({ database: null, run: { step: 'vendor', state: 'failed' } });
+      const remove = await removed(client, run.siteId);
+      expect(remove.plan.database).toBeNull();
+      expect(remove.plan.steps[1]).toMatchObject({ id: 'dropDatabase', argv: null });
+      expect(remove.done.outcome).toBe('ok');
+    },
+  );
+
+  it.skipIf(!posix)(
+    'cancels a run when the window that applied it closes (review of #164)',
+    { timeout: 60_000 },
+    async () => {
+      const repo = repository(SQLITE_ENV);
+      withSetup(repo.root, [['sleep', '30']]);
+      const { core, client, other } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const plan = await other.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+      const atSetup = new Promise<void>((resolve) => {
+        const off = other.on('sites.branches.progress', (payload) => {
+          if (payload.step === 'setup.1' && payload.state === 'running') {
+            off();
+            resolve();
+          }
+        });
+      });
+      const run = await other.sites.branches.apply({ planId: plan.planId });
+      await atSetup;
+      other.close();
+      const site = await until(
+        () => client.sites.get({ siteId: run.siteId }),
+        (s) => s.branch?.run?.state === 'cancelled',
+      );
+      expect(site.branch?.run).toEqual({ runId: run.runId, step: 'setup.1', state: 'cancelled' });
+      expect((await removed(client, run.siteId)).done.outcome).toBe('ok');
     },
   );
 });

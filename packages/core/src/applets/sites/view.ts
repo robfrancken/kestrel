@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import {
   suiteError,
   type NodeRuntime,
+  type PackageManager,
   type PhpRuntime,
   type Site,
   type SiteProblem,
@@ -167,15 +168,17 @@ export interface SiteTools {
 
 /**
  * The runtimes `argv` needs (§5.1 step 1), refused with a reason when one is missing. Their folders go first on PATH,
- * so `php` inside composer or artisan scripts is the site's; `everyRuntime` puts the site's PHP and Node there even
- * when argv doesn't name them (a branch run's `composer install`).
+ * so `php` inside composer or artisan scripts is the site's. `everyRuntime` puts the site's PHP and Node there even
+ * when argv doesn't name them (a branch run's `composer install`); `pm` names the package manager instead of the
+ * folder's detection (a branch run uses its plan's).
  */
 export function siteTools(
   context: SiteContext,
   argv: readonly string[],
   platform: NodeJS.Platform,
-  everyRuntime = false,
+  options: { everyRuntime?: boolean; pm?: PackageManager } = {},
 ): SiteTools {
+  const everyRuntime = options.everyRuntime ?? false;
   const binaries: string[] = [];
   let label: string | null = null;
   let php: string | undefined;
@@ -206,7 +209,7 @@ export function siteTools(
   const env = withRuntimePath(childEnv(), binaries, platform);
   let pm: string | undefined;
   if (usesPm) {
-    const name = context.facts.packageManager ?? 'npm';
+    const name = options.pm ?? context.facts.packageManager ?? 'npm';
     const found = findProgram(name, env, platform);
     if (found === null)
       throw sitesError('TOOL_NOT_FOUND', `${name} was not found`, 'pmNotFound', `Install ${name}.`);

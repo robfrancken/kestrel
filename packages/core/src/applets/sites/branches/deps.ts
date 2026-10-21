@@ -91,6 +91,10 @@ export function branchDeps(core: CoreServices, sites: SitesService): BranchDeps 
         const record = store.sites.get(siteId);
         if (record?.branch) store.sites.update(siteId, { branch: { ...record.branch, head } });
       },
+      setDatabase(siteId, database) {
+        const record = store.sites.get(siteId);
+        if (record?.branch) store.sites.update(siteId, { branch: { ...record.branch, database } });
+      },
       exclusive(repository, run) {
         const next = (repositories.get(repository) ?? Promise.resolve()).catch(() => undefined).then(run);
         repositories.set(repository, next);

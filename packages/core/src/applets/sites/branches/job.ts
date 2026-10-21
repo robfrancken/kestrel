@@ -56,6 +56,7 @@ export interface JobSite {
   environmentKey: string;
   phpSetting: string;
   mainSiteId: string | null;
+  /** `database` is null: the database step records it once it exists. */
   branch: Omit<SiteBranch, 'run' | 'mainSiteId'>;
   /** The branch site's vite process starts switched off: its assets are built. */
   viteOff: boolean;
@@ -81,6 +82,15 @@ export interface BranchJob {
   /** create: what its site record starts as. */
   create: JobSite | null;
 }
+
+/** What a branch site's record says of its database, once the database step created it (review of #164). */
+export const databaseRecord = (db: JobDatabase): NonNullable<SiteBranch['database']> => ({
+  engine: db.label,
+  name: db.name,
+  connectionId: db.connectionId,
+  file: db.file,
+  createdBy: 'sites',
+});
 
 /** JSON with sorted keys: the canonical form a plan's id hashes. */
 function canonical(value: unknown): string {

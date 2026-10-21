@@ -7,14 +7,22 @@ import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { sitesError } from '../view';
 
 // Local sites design §9.1: the user's own git, with argv only. Refs and paths come after `--` wherever git reads
-// options, and every ref was validated by the contract (git's check-ref-format rules, no leading `-`). git never
-// waits for a password: no terminal prompt, stdin closed, and (for the long commands the runner spawns) its own
-// session without a terminal. Short queries run here; fetch and the worktree commands are steps with a log.
+// options. Branch names and refs were checked against git's check-ref-format rules by the contract's isRefName (no
+// leading `-`); git check-ref-format itself isn't run. git never waits for a password: no terminal prompt, stdin
+// closed, and (for the long commands the runner spawns) its own session without a terminal. Short queries run here;
+// fetch and the worktree commands are steps with a log.
 
 const QUERY_TIMEOUT_MS = 15_000;
 
-/** The environment every git command gets: the core's, minus its secrets, and never a prompt. */
-export const gitEnv = (): NodeJS.ProcessEnv => ({ ...childEnv(), GIT_TERMINAL_PROMPT: '0' });
+/**
+ * The environment every git command gets: the core's, minus its secrets, and never a prompt. Git LFS doesn't download
+ * on checkout (`worktree add`): a pull request's .lfsconfig could send it to a host the Network ledger doesn't list.
+ */
+export const gitEnv = (): NodeJS.ProcessEnv => ({
+  ...childEnv(),
+  GIT_TERMINAL_PROMPT: '0',
+  GIT_LFS_SKIP_SMUDGE: '1',
+});
 
 /** The git binary on PATH or the usual install folders; TOOL_NOT_FOUND (gitNotFound) without one. */
 export function gitBinary(platform: NodeJS.Platform = process.platform): string {
@@ -117,8 +125,15 @@ export function gitQueries(binary: string): GitQueries {
   };
 }
 
-/** `git fetch` of one ref from origin: no tags, the ref after `--`. FETCH_HEAD names what it fetched. */
-export const fetchArgs = (ref: string): string[] => ['fetch', '--no-tags', '--', 'origin', ref];
+/** `git fetch` of one ref from origin: no tags, no submodules, the ref after `--`. FETCH_HEAD names what it fetched. */
+export const fetchArgs = (ref: string): string[] => [
+  'fetch',
+  '--no-tags',
+  '--no-recurse-submodules',
+  '--',
+  'origin',
+  ref,
+];
 
 /** A detached worktree at `commit`: no local branch is created or moved, and none can be "checked out elsewhere". */
 export const worktreeAddArgs = (worktree: string, commit: string): string[] => [

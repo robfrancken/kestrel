@@ -182,6 +182,8 @@ describe('a create plan', () => {
       viteOff: true,
       branch: { head: { sha: SHA } },
     });
+    // Recorded by the database step once it exists (review of #164), never before.
+    expect(job.create?.branch.database).toBeNull();
   });
 
   it('fetches a pull request first and runs what the fetch brings, warning about a fork', async () => {
@@ -198,7 +200,7 @@ describe('a create plan', () => {
       {
         id: 'fetch',
         title: 'Fetch refs/pull/7/head from origin',
-        argv: ['git', 'fetch', '--no-tags', '--', 'origin', 'refs/pull/7/head'],
+        argv: ['git', 'fetch', '--no-tags', '--no-recurse-submodules', '--', 'origin', 'refs/pull/7/head'],
         network: true,
       },
       expect.objectContaining({
@@ -225,6 +227,7 @@ describe('a create plan', () => {
       'git',
       'fetch',
       '--no-tags',
+      '--no-recurse-submodules',
       '--',
       'origin',
       'refs/heads/feature-x',
@@ -440,6 +443,13 @@ describe('reset and remove plans', () => {
     expect(plan.steps[2]?.argv).toEqual(['git', 'worktree', 'remove', '--', WORKTREE]);
     expect(plan.database?.statements).toEqual(['DROP DATABASE `shop_feature_x`']);
     expect(plan.approval.typedText).toBeNull();
+  });
+
+  it('drops nothing for a site whose run failed before its database step', async () => {
+    const { deps, siteId } = withSite({ worktrees: [{ path: WORKTREE, head: SHA, branch: null }] }, null);
+    const { plan } = await buildPlan({ kind: 'remove', siteId }, deps);
+    expect(plan.steps[1]).toMatchObject({ id: 'dropDatabase', argv: null });
+    expect(plan.database).toBeNull();
   });
 
   it('asks for the branch’s name before forcing out a dirty worktree', async () => {

@@ -1,9 +1,9 @@
-import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
-import { suiteError, type EgressPurpose } from '@suite/contracts';
+import { suiteError, type EgressPurpose, type SiteBranch } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
+import { readTextNoFollow } from '#core/files/read';
 import { killPidTree } from '#core/jobs/process-tree';
 import type { SiteRecord } from '#core/store/types';
 import { commandFor } from '../argv';
@@ -14,7 +14,7 @@ import type { DatabaseSql } from './database';
 import { rewriteEnv } from './env';
 import { cloneInside, copyInside, writeInside } from './files';
 import { fetchArgs, gitEnv, worktreeAddArgs, worktreeRemoveArgs, type GitQueries } from './git';
-import type { BranchJob, JobStep } from './job';
+import { databaseRecord, type BranchJob, type JobStep } from './job';
 import { commandLine } from './recipe';
 import type { RunStep } from './runner';
 
@@ -42,6 +42,8 @@ export interface StepDeps {
   record(siteId: string): SiteRecord | null;
   /** Saves the commit the branch site serves, once the fetch or the worktree says which. */
   setHead(siteId: string, head: { sha: string; subject: string; fetchedAt: string | null }): void;
+  /** Saves the branch site's database once it exists, or null once it is dropped. */
+  setDatabase(siteId: string, database: SiteBranch['database']): void;
   /** Serialises fetches per repository, so FETCH_HEAD is read before another fetch replaces it. */
   exclusive<T>(repository: string, run: () => Promise<T>): Promise<T>;
   readText(file: string): Promise<string | null>;
@@ -61,6 +63,7 @@ async function exec(
 ): Promise<void> {
   const [program, ...args] = argv;
   const name = path.basename(program!);
+  if (signal.aborted) throw suiteError('CANCELLED', `${name} was not started: the run was cancelled`);
   await deps.sites.logs.note(siteId, RUN_LOG, `— ${commandLine([name, ...args])} —`);
   const output = await deps.sites.logs.open(siteId, RUN_LOG);
   let spawned;
@@ -76,7 +79,9 @@ async function exec(
     await output.close();
   }
   const kill = () => killPidTree(spawned.pid, STOP_GRACE_MS);
-  signal.addEventListener('abort', kill, { once: true });
+  // A cancel that came while the process was being started has fired already: stop it now.
+  if (signal.aborted) kill();
+  else signal.addEventListener('abort', kill, { once: true });
   try {
     const code = await spawned.exited;
     if (code !== 0) throw suiteError('TOOL_FAILED', `${name} exited with code ${code ?? 'unknown'}`);
@@ -89,14 +94,19 @@ async function exec(
 const mainRootOf = (job: BranchJob): string =>
   path.join(job.repository, path.relative(job.worktree, job.siteRoot));
 
-/** Whether two files have the same bytes; false when either is missing. */
-async function sameBytes(a: string, b: string): Promise<boolean> {
-  try {
-    const [left, right] = await Promise.all([readFile(a), readFile(b)]);
-    return left.equals(right);
-  } catch {
-    return false;
-  }
+/** The largest lockfile compared; a bigger one is installed from, not cloned. */
+const MAX_LOCKFILE_BYTES = 32 * 1024 * 1024;
+
+/**
+ * Whether two lockfiles have the same text; false when either is missing, too big, or not a regular file. The
+ * branch's is the branch's own: a committed link to /dev/urandom or a FIFO is never followed or read.
+ */
+async function sameLockfile(a: string, b: string): Promise<boolean> {
+  const [left, right] = await Promise.all([
+    readTextNoFollow(a, MAX_LOCKFILE_BYTES),
+    readTextNoFollow(b, MAX_LOCKFILE_BYTES),
+  ]);
+  return left !== null && left === right;
 }
 
 export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunStep[] {
@@ -108,7 +118,11 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
   async function command(argv: readonly string[], signal: AbortSignal): Promise<void> {
     const record = deps.record(siteId);
     if (!record) throw suiteError('NOT_FOUND', 'The branch site is gone');
-    const tools = siteTools(await deps.sites.context(record), argv, deps.platform, true);
+    // {pm} is the plan's package manager, so the command that runs is the one approved.
+    const tools = siteTools(await deps.sites.context(record), argv, deps.platform, {
+      everyRuntime: true,
+      pm: job.pm,
+    });
     const filled = argv.map((token) =>
       token.replaceAll('{php}', tools.php ?? '').replaceAll('{pm}', tools.pm ?? ''),
     );
@@ -173,7 +187,7 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           const main = mainRootOf(job);
           const same =
             (await deps.exists(path.join(main, step.folder))) &&
-            (await sameBytes(path.join(main, step.lockfile), path.join(job.siteRoot, step.lockfile)));
+            (await sameLockfile(path.join(main, step.lockfile), path.join(job.siteRoot, step.lockfile)));
           if (
             same &&
             (await cloneInside(
@@ -192,10 +206,15 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           if (db.engine === 'sqlite') {
             if (db.copyFrom !== null) await copyInside(job.worktree, db.copyFrom, db.file!);
             else await writeInside(job.worktree, db.file!, '');
-            return undefined;
+          } else {
+            if (step.recreate) {
+              await deps.database.drop(db.connectionId!, db.engine, db.name);
+              // Gone until CREATE succeeds: remove and reset then have nothing to drop.
+              deps.setDatabase(siteId, null);
+            }
+            await deps.database.create(db.connectionId!, db.engine, db.name);
           }
-          if (step.recreate) await deps.database.drop(db.connectionId!, db.engine, db.name);
-          await deps.database.create(db.connectionId!, db.engine, db.name);
+          deps.setDatabase(siteId, databaseRecord(db));
           return undefined;
         };
       case 'command':
