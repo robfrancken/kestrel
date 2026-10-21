@@ -6,7 +6,7 @@ The PostgreSQL driver (spec 02 §7, WP 1.1). Runs in the core process; `packages
 
 | Export                    | What it is                                                                                                                       |
 | ------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| `postgresDescriptor`      | The `DriverDescriptor`: `info`, `parseUrl`, `createDialect`, `connect`, `cancel`, `capabilitiesFor`                              |
+| `postgresDescriptor`      | The `DriverDescriptor`: `info`, `parseUrl`, `createDialect`, `connect`, `cancel`, `capabilitiesFor`, `explainPlan` (WP 5.9)      |
 | `postgresInfo`            | Its `DriverInfo`: fields (host, port 5432, database, user, password, `options.search_path`, `options.timezone`) and capabilities |
 | `parsePostgresUrl`        | `postgres://` and `postgresql://` URLs → a connection draft and warnings                                                         |
 | `postgresCapabilitiesFor` | Capabilities for a server version (no procedures before Postgres 11)                                                             |
@@ -20,6 +20,7 @@ The PostgreSQL driver (spec 02 §7, WP 1.1). Runs in the core process; `packages
 - **Cancel.** `descriptor.cancel` runs `pg_cancel_backend(<pid>)` on an auxiliary session; aborting `execute`'s signal sends a protocol CancelRequest. A cancel gives `CANCELLED`, `statement_timeout` gives `TIMEOUT`.
 - **Errors** map to SuiteError codes (`AUTH_FAILED`, `DATABASE_NOT_FOUND`, `READ_ONLY_VIOLATION`, `CONNECTION_*`, `TLS_ERROR`, …); everything else is `QUERY_ERROR` with `engineCode`, `detail`, `hint` and `position`. The position is a 0-based UTF-16 offset with a 1-based line and column; the server counts characters, so emoji earlier in the statement are handled.
 - **Introspection** uses set-based `pg_catalog` queries, never `information_schema`: databases, schemas, every object kind (tables, partitions, views, materialized views, foreign tables, sequences, functions and procedures with signatures, triggers, enums, domains, composite types, indexes), `table()`, `ddl()`, completion data capped at 5 MB, user types and row estimates. Against 10,000 tables, `objects()` takes about 0.2 s, `completion()` about 0.5 s and `table()` about 15 ms. Each catalog query is reported to `opts.onStatement` for the console log (SQL-12), as written, without the `json_agg` wrapper it is sent in.
+- **Plans** (WP 5.9, features `explainPlan` and `explainAnalyze`). `explainPlan` sends `EXPLAIN (FORMAT JSON, VERBOSE[, ANALYZE, BUFFERS])` through `execute`, so the server refuses a second statement (Parse), and reports it to `opts.onStatement`. `normalizePg` turns the JSON into `ExplainPlan`: node ids in pre-order, `Parallel` named in the type, relations with their schema (from VERBOSE), the first condition as `detail`, actual time over all loops, shared buffers, `spilled` from a sort's space type or a hash's batches, `fullScan` for a Seq Scan, and the node's other scalar properties in `extra` (never `Output`). The server's text stays in `raw`; the core cuts the tree to the contract's limits and adds the highlights.
 - **Dialect.** Deterministic SQL: every identifier quoted, literals escaped for the session's `standard_conforming_strings`, filters with `ILIKE … ESCAPE`, `INSERT/UPDATE … RETURNING *`, and DDL for every structure operation (`USING` casts for type changes, `CREATE INDEX CONCURRENTLY` and database statements marked `transactional: false`, routine drops with signatures).
 
 ## TLS modes
@@ -46,4 +47,5 @@ Client certificates (`ssl.cert`, `ssl.key`) work in every TLS mode.
 
 - `pnpm vitest run packages/driver-postgres`: unit tests (no Docker).
 - `pnpm test:integration packages/driver-postgres`: connect, TLS, execute, cancel, introspection and the shared conformance suite on `pg14` and `pg18` (`pnpm test:env:up` first).
+- `SUITE_CAPTURE_EXPLAIN=1 pnpm test:integration packages/driver-postgres/test/explain.integration.test.ts`: rewrites the raw plans in `test/explain/raw/` from the servers (see its README).
 - `SUITE_BENCH=1 pnpm test:integration packages/driver-postgres/test/large-schema.integration.test.ts`: the 10,000-table benchmark.

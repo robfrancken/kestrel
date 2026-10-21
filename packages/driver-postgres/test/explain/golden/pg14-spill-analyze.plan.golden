@@ -1,0 +1,85 @@
+{
+  "engine": "postgres",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "Sort",
+    "relation": null,
+    "detail": "suite_big.label",
+    "estimatedRows": 100000,
+    "actualRows": 100000,
+    "loops": 1,
+    "startupCost": 10699.89,
+    "totalCost": 10949.89,
+    "actualTimeMs": 52.664,
+    "buffers": {
+      "hit": 541,
+      "read": 0,
+      "written": 0
+    },
+    "spilled": true,
+    "fullScan": false,
+    "extra": {
+      "Async Capable": false,
+      "Plan Width": 13,
+      "Actual Startup Time": 41.207,
+      "Sort Key": "suite_big.label",
+      "Sort Method": "external merge",
+      "Sort Space Used": 2448,
+      "Sort Space Type": "Disk",
+      "Shared Dirtied Blocks": 0,
+      "Local Hit Blocks": 0,
+      "Local Read Blocks": 0,
+      "Local Dirtied Blocks": 0,
+      "Local Written Blocks": 0,
+      "Temp Read Blocks": 306,
+      "Temp Written Blocks": 307
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "Seq Scan",
+        "relation": {
+          "connectionId": "",
+          "database": null,
+          "schema": "public",
+          "name": "suite_big",
+          "kind": "table"
+        },
+        "detail": null,
+        "estimatedRows": 100000,
+        "actualRows": 100000,
+        "loops": 1,
+        "startupCost": 0,
+        "totalCost": 1541,
+        "actualTimeMs": 5.873,
+        "buffers": {
+          "hit": 541,
+          "read": 0,
+          "written": 0
+        },
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "Parent Relationship": "Outer",
+          "Async Capable": false,
+          "Alias": "suite_big",
+          "Plan Width": 13,
+          "Actual Startup Time": 0.009,
+          "Shared Dirtied Blocks": 0,
+          "Local Hit Blocks": 0,
+          "Local Read Blocks": 0,
+          "Local Dirtied Blocks": 0,
+          "Local Written Blocks": 0,
+          "Temp Read Blocks": 0,
+          "Temp Written Blocks": 0
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": 0.071,
+  "executionMs": 57.338,
+  "highlights": [],
+  "truncated": false
+}
