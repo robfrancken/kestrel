@@ -59,7 +59,7 @@ The **Checks** tab, or **Run server checks** in the command palette, tests the t
 | **Path**              | That the deploy path exists, or can be created, and is writable.                                               |
 | **Layout**            | That the path holds `releases/`, `shared/` and `current`, or is new; for a script, that it holds the checkout. |
 | **shared/.env**       | That the app's `.env` is there. {brand} only checks that the file exists; it never reads it.                   |
-| **PHP**, **Composer** | That they're installed, when the recipe uses them: `php8.3` when the recipe asks for PHP 8.3.                  |
+| **PHP**, **Composer** | That they're installed: a failure if the recipe uses them, else a warning. `php8.3` if it asks for PHP 8.3.    |
 | **curl**              | That it's installed, for the health check.                                                                     |
 | **Free disk**         | That there's room to build a release: a warning under 1 GB, a failure under 0.1 GB.                            |
 | **Lock**              | Whether a deploy holds the server, by whom and since when. See [Locks](./deploying.md#locks).                  |

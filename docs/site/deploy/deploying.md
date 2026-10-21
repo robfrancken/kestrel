@@ -16,7 +16,7 @@ The deploy opens over the target: what it deploys, such as `main@a1b2c3d`, its s
 Preparing a zero-downtime release changes nothing that's live. On the server, {brand}:
 
 1. **Lock**: takes the server's [lock](#locks), so no one else deploys there meanwhile.
-2. **Fetch**: updates the server's copy of the repository and finds the commit. A commit must be on one of its branches or tags.
+2. **Fetch**: updates the server's copy of the repository and finds the commit. A commit must be given by its full SHA, and be on one of its branches or tags.
 3. **Check out**: writes the commit's files to a new folder in `releases/`, named after the time and the commit.
 4. **Link shared paths**: links `.env`, `storage` and the recipe's other [shared paths](./recipe.md#zero-downtime) from `shared/`.
 5. **Build**: runs the recipe's **Build** commands, one step each.
@@ -90,10 +90,10 @@ Click **Cancel**, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd> (**Cancel deploy*
 
 The **Log** shows what each step writes, as it runs. **Copy** copies it. A long log shows its last 10,000 lines.
 
-The log lives on the server, in the deploy path, for the last 20 deploys; this computer keeps each deploy's steps, and the last lines of a step that failed. Before a line is written, the server masks the values of the `.env` keys that hold secrets, such as `DB_PASSWORD` or `APP_KEY`, and passwords in URLs, as `****`. {brand} never reads `.env` itself.
+The log lives on the server, in the deploy path, for the last 20 deploys; this computer keeps each deploy's steps, and the last lines of a step that failed. Before a line is written, the server masks, as `****`, the values of the `.env` keys whose names end in `PASSWORD`, `SECRET`, `KEY`, `TOKEN`, `PASS`, `DSN` or `AUTH`, such as `DB_PASSWORD` or `APP_KEY`, and the password in the URL of a key ending in `URL`, such as `DB_URL`. A value shorter than 6 characters isn't masked. {brand} never reads `.env` itself.
 
 ## Locks
 
 Only one deploy runs on a server path at a time, from any computer. While one holds the lock, another says **Another deploy holds the server lock:** with who and since when. Who is your Git `user.name`, or else your user name on your computer, so your team can tell who is deploying.
 
-A deploy left waiting for approval for 30 minutes gives way to the next one. If a deploy was abandoned, such as when a computer went away mid-deploy, the **Lock** check offers **Break lock…**. Breaking a lock is a **Write** on the safety ladder, so on production it asks first.
+A deploy left waiting for approval for 30 minutes gives way to the next one. If a deploy was abandoned, because it no longer runs on the server (such as after the server restarted) or it waited for approval for 30 minutes, the **Lock** check offers **Break lock…**. It removes the lock and that deploy's unfinished release, never the live one. Breaking a lock is a **Write** on the safety ladder, so on staging and production it asks first. {brand} then reads the lock again, and breaks it only if it's still that deploy's, unchanged and still abandoned; otherwise it says **The lock is still in use, so it can't be broken.**
