@@ -67,3 +67,34 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: SITES-2
+  title: Every PHP and Node is listed with its version, the best match serves, and a wrapper never does
+  steps:
+    - 'On a Mac with Homebrew''s php and a php@8.3 keg (or MacPorts'' php83), Node, and a PHP wrapper that runs PHP in a container (such as Lerd''s ~/.local/share/lerd/bin/php) on PATH, add a Laravel site in Outpost whose composer.json requires "php": "^8.3" and whose .nvmrc names the installed Node''s major version.'
+    - 'Open the site''s Settings tab: expect every PHP found listed with its version, source and binary, and the wrapper shown disabled with "runs PHP in a container; can''t serve here".'
+    - 'Expect the PHP that best matches ^8.3 to be chosen, and Overview → Checks to show "PHP 8.3.x matches ^8.3" and a Node line that matches the .nvmrc.'
+    - "Start the site: expect it to serve, and its process's PHP (php -v, or a phpinfo() page) to be the chosen one, never the wrapper."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-6
+  title: "A site's checks: folder, PHP, vendor/, node_modules/, .env, the local database port and each port"
+  steps:
+    - In Outpost, add a Laravel site that has vendor/, node_modules/ and a .env with DB_CONNECTION=mysql, DB_HOST=127.0.0.1 and DB_PORT=3306, with MySQL running on that port.
+    - 'Open Overview → Checks: expect "Folder found", a PHP line that matches composer.json''s constraint, "vendor/ installed", "node_modules/ installed", ".env present", "MySQL on 127.0.0.1:3306" and a Port line for each process.'
+    - 'Stop MySQL, delete vendor/ and rename .env, then open the site again: expect "Nothing answers for MySQL on 127.0.0.1:3306", "vendor/ is missing." and ".env is missing."'
+    - "Put the files back. With another program on the web process's preferred port (python3 -m http.server 8200, say), start the site: expect it to serve on the next free port, and its Port line to say the port moved."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: SITES-7
+  title: A Project's sites come first, and the Project overview's site link opens the site
+  steps:
+    - 'Open a Project that has no site in Kestrel, then open Outpost: expect the sidebar to show "This project" ("No site yet") first, then "Other sites", with other folders'' sites still listed.'
+    - 'In the empty state, click "Add … as a site" (named after the Project): expect Add site pre-filled with the Project''s folder, and nothing added until you press Add site.'
+    - 'Add it: expect it under "This project", and the Project overview to show it as the Project''s site in its Local environment.'
+    - "From the Project overview, open the site's link: expect Outpost to open on that site's view."
+    - 'Remove the site in its Settings tab: expect its link to go from the Project overview too.'
+  verified: not yet walked
+  version: none
+  os: [macOS]

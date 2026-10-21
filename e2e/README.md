@@ -132,8 +132,10 @@ Every requirement in 00-product §4, and every performance budget in §6, maps t
 - **Manual checks** are the exception, for what can't be automated (an OS secret-store item, signing, VoiceOver).
   They live in [`manual-checks.yaml`](manual-checks.yaml) with concrete steps, the date and version they were walked
   on, and the OSes.
-- `requirements.json` (in `traceability/`) is the ID list, extracted from 00-product.md with
-  `node e2e/traceability/extract-requirements.ts <path>`; update it when the spec's requirements change.
+- `requirements.json` (in `traceability/`) is the ID list, extracted from 00-product.md and the applet designs
+  (`2026-10-20-<applet>-applet-design.md`) with `node e2e/traceability/extract-requirements.ts [<specs folder>]`;
+  update it when a spec's requirements change. An applet requirement of a later phase that nothing covers yet is
+  listed as planned and not required; tag its spec once that phase is built.
 - `pnpm e2e:trace` regenerates the matrix: run it after adding, removing or retagging a test, or editing the manual checks, and commit the result. `pnpm e2e:trace:check` fails when an ID has no spec, manual check or
   benchmark, when a tag names no requirement, or when the committed matrix is out of date; CI runs it.
 - Shared steps (open a seeded connection, stub native file dialogs, record what the app copies, launch a second app
