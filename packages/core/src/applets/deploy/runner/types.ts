@@ -138,6 +138,7 @@ export interface DeployRunner {
   cleanup(input: {
     session: SshSession;
     path: string;
+    strategy: DeployStrategy;
     deployId: string;
     releaseId: string | null;
     lock?: Pick<DeployLockedData, 'state' | 'since'>;

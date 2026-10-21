@@ -29,7 +29,7 @@ const entry = (deployId: string, outcome: string) =>
   });
 
 function layout(path: string): void {
-  const meta = deployMetaDir(path);
+  const meta = deployMetaDir(path, 'releases');
   for (const id of ['20261019-090000-9f8e7d6', '20261020-100000-a1b2c3d', 'not-a-release'])
     mkdirSync(join(path, 'releases', id), { recursive: true });
   mkdirSync(join(meta, 'releases'), { recursive: true });
@@ -55,7 +55,10 @@ describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => 
     const path = join(root, 'shop');
     layout(path);
     const marker = newReadMarker();
-    const output = execFileSync('bash', [], { input: readScript(path, marker), encoding: 'utf8' });
+    const output = execFileSync('bash', [], {
+      input: readScript(path, 'releases', marker),
+      encoding: 'utf8',
+    });
     const state = parseRead(output, marker);
     expect(state.current).toBe('20261020-100000-a1b2c3d');
     expect(state.releases).toEqual([
@@ -95,8 +98,28 @@ describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => 
   it('reads an empty or missing folder as nothing deployed', () => {
     const path = join(root, 'empty');
     const marker = newReadMarker();
-    const output = execFileSync('bash', [], { input: readScript(path, marker), encoding: 'utf8' });
+    const output = execFileSync('bash', [], {
+      input: readScript(path, 'releases', marker),
+      encoding: 'utf8',
+    });
     expect(parseRead(output, marker)).toEqual({ current: null, releases: [], lock: null, history: [] });
+  });
+
+  it('reads the script strategy’s lock and history from the checkout’s .git', () => {
+    const path = join(root, 'checkout');
+    const meta = deployMetaDir(path, 'script');
+    mkdirSync(join(meta, 'lock'), { recursive: true });
+    writeFileSync(
+      join(meta, 'lock', 'owner.json'),
+      `{"deployId":"d4","by":"Bo","state":"activating","pid":${process.pid},"since":"2026-10-20T11:00:00.000Z","releaseId":null}\n`,
+    );
+    writeFileSync(join(meta, 'history.jsonl'), `${entry('d1', 'succeeded')}\n`);
+    const marker = newReadMarker();
+    const output = execFileSync('bash', [], { input: readScript(path, 'script', marker), encoding: 'utf8' });
+    const state = parseRead(output, marker);
+    expect(meta.startsWith(join(path, '.git', '.'))).toBe(true);
+    expect(state.lock).toMatchObject({ deployId: 'd4', state: 'activating', alive: true });
+    expect(state.history.map((item) => item.deployId)).toEqual(['d1']);
   });
 
   it('ignores lines with another marker', () => {

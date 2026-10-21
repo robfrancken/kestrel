@@ -150,7 +150,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     const f = folder(serverId, input.path);
     const { recipe, deployId } = input;
     const played: Played = { events: [], readers: new Set(), generation: 0, pid: ++pids, cancel: () => done };
-    playedStages.set(`${deployRunDir(input.path, deployId)}/${input.stage}`, played);
+    playedStages.set(`${deployRunDir(input.path, input.strategy, deployId)}/${input.stage}`, played);
     let cancelled = false;
     const push = (event: StageEvent): void => {
       played.events.push(event);
@@ -464,9 +464,9 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       return {
         stage: input.stage,
         deployId: input.deployId,
-        runDir: deployRunDir(input.path, input.deployId),
+        runDir: deployRunDir(input.path, input.strategy, input.deployId),
         path: input.path,
-        metaDir: deployMetaDir(input.path),
+        metaDir: deployMetaDir(input.path, input.strategy),
         marker: input.marker,
         text: JSON.stringify(input),
       };

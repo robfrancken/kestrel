@@ -16,7 +16,9 @@ import { localSession } from './local-shell';
 
 const MARKER = '0123456789abcdef0123456789abcdef';
 const PATH = '/srv/deploy/shop';
-const RUN = `${deployMetaDir(PATH)}/runs/d1`;
+const RUN = `${deployMetaDir(PATH, 'releases')}/runs/d1`;
+/** The script strategy's run folder, in the checkout's .git. */
+const SCRIPT_RUN = `${deployMetaDir(PATH, 'script')}/runs/d2`;
 const at = '2026-10-20T10:42:12.123Z';
 const frame = (json: unknown) => `\u001e${MARKER}\u001f${JSON.stringify(json)}\n`;
 const ok = { result: 'ok', failedStep: null, exitCode: null, revertedTo: null, live: false };
@@ -26,9 +28,16 @@ const script: StageScript = {
   deployId: 'd1',
   runDir: RUN,
   path: PATH,
-  metaDir: deployMetaDir(PATH),
+  metaDir: deployMetaDir(PATH, 'releases'),
   marker: MARKER,
   text: '#!/usr/bin/env bash\necho hi\n',
+};
+const scriptStage: StageScript = {
+  ...script,
+  stage: 'script',
+  deployId: 'd2',
+  runDir: SCRIPT_RUN,
+  metaDir: deployMetaDir(PATH, 'script'),
 };
 
 /** The script inside `bash -c '<script>'`, unquoted. */
@@ -139,6 +148,20 @@ describe('the deploy runner', () => {
     expect(handle.offset()).toBeGreaterThan(0);
   });
 
+  it('writes a script stage only into the checkout’s existing .git, and never creates one', async () => {
+    const { fake, spawns, execs } = session({
+      exec: () => ({}),
+      onSpawn: (_body, proc) => proc.stdin.on('finish', () => proc.finish(3)),
+    });
+    const started = createDeployRunner().start({ session: fake, script: scriptStage });
+    await expect(started).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    await expect(started).rejects.toThrow(`${PATH} is not a git checkout`);
+    expect(spawns[0]?.startsWith(`[ -d '${PATH}/.git' ] || exit 3; mkdir -p -- '${SCRIPT_RUN}' && `)).toBe(
+      true,
+    );
+    expect(execs).toEqual([]);
+  });
+
   it('reads the status file when the log ends without a stage event', async () => {
     const { fake } = session({
       exec: (body) =>
@@ -230,6 +253,24 @@ describe('the deploy runner', () => {
     expect(spawns[0]).toBe(`exec tail -c +'8' -- '${RUN}/log'`);
   });
 
+  it('attaches to a script stage in the checkout’s .git, and to a releases run folder only for its stages', async () => {
+    const { fake, spawns } = session({
+      exec: (body) => (body.includes('script.marker') ? { stdout: `${MARKER}\n99\n` } : {}),
+      onSpawn: (_body, proc) => {
+        proc.stdoutStream.write(frame({ type: 'stage', outcome: ok }));
+        proc.finish(0);
+      },
+    });
+    const runner = createDeployRunner();
+    await collect(
+      (await runner.attach({ session: fake, runDir: SCRIPT_RUN, stage: 'script', fromOffset: 0 })).events,
+    );
+    expect(spawns[0]).toBe(`exec tail -c +'1' -- '${SCRIPT_RUN}/log'`);
+    await expect(
+      runner.attach({ session: fake, runDir: RUN, stage: 'script', fromOffset: 0 }),
+    ).rejects.toThrow(/run folder/);
+  });
+
   it('refuses a recorded pid of 1 or less', async () => {
     const { fake } = session({ exec: () => ({ stdout: `${MARKER}\n1\nours\n` }), onSpawn: () => undefined });
     await expect(
@@ -313,19 +354,35 @@ describe('the deploy runner', () => {
       history: [],
     });
     expect(execs[0]).toContain(`P='${PATH}'`);
-    await runner.cleanup({ session: fake, path: PATH, deployId: 'd1', releaseId: '20261020-104212-a1b2c3d' });
+    await runner.cleanup({
+      session: fake,
+      path: PATH,
+      strategy: 'releases',
+      deployId: 'd1',
+      releaseId: '20261020-104212-a1b2c3d',
+    });
     expect(execs[1]).toContain(`R='20261020-104212-a1b2c3d'`);
+    expect(execs[1]).toContain(`M='${deployMetaDir(PATH, 'releases')}'`);
     await expect(
-      runner.cleanup({ session: fake, path: PATH, deployId: 'd1', releaseId: '../..' }),
+      runner.cleanup({ session: fake, path: PATH, strategy: 'releases', deployId: 'd1', releaseId: '../..' }),
     ).rejects.toThrow();
     await expect(
-      runner.cleanup({ session: fake, path: '/', deployId: 'd1', releaseId: null }),
+      runner.cleanup({ session: fake, path: '/', strategy: 'releases', deployId: 'd1', releaseId: null }),
     ).rejects.toThrow();
     await expect(runner.read({ session: fake, path: '/srv/x/../y', strategy: 'releases' })).rejects.toThrow();
   });
 
+  it('reads and cleans up the script strategy’s metadata folder in the checkout’s .git', async () => {
+    const { fake, execs } = session({ exec: () => ({ stdout: '' }), onSpawn: () => undefined });
+    const runner = createDeployRunner();
+    await runner.read({ session: fake, path: PATH, strategy: 'script' });
+    await runner.cleanup({ session: fake, path: PATH, strategy: 'script', deployId: 'd2', releaseId: null });
+    expect(deployMetaDir(PATH, 'script').startsWith(`${PATH}/.git/.`)).toBe(true);
+    for (const body of execs) expect(body).toContain(`M='${deployMetaDir(PATH, 'script')}'`);
+  });
+
   it('builds the read script with the path and marker quoted', () => {
-    const text = readScript("/srv/deploy/it's", MARKER);
+    const text = readScript("/srv/deploy/it's", 'releases', MARKER);
     expect(text).toContain(`P='/srv/deploy/it'\\''s'`);
     expect(text).toContain(`K='${MARKER}'`);
   });
@@ -336,7 +393,7 @@ describe.skipIf(process.platform === 'win32')('cleanup with the local shell', ()
     const root = mkdtempSync(path.join(tmpdir(), 'suite-deploy-runner-'));
     try {
       const app = path.join(root, 'app');
-      const lockDir = path.join(deployMetaDir(app), 'lock');
+      const lockDir = path.join(deployMetaDir(app, 'releases'), 'lock');
       const releaseId = '20261020-104212-a1b2c3d';
       const release = path.join(app, 'releases', releaseId);
       mkdirSync(lockDir, { recursive: true });
@@ -350,6 +407,7 @@ describe.skipIf(process.platform === 'win32')('cleanup with the local shell', ()
       const input = {
         session: localSession(),
         path: app,
+        strategy: 'releases' as const,
         deployId: 'd1',
         releaseId,
         lock: { state: 'prepared' as const, since: '2026-10-20T10:00:00.000Z' },

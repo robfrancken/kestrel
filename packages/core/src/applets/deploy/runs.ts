@@ -359,7 +359,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       try {
         const handle = await backend.runner.attach({
           session: await session(a, origin),
-          runDir: deployRunDir(a.run.path, a.run.deployId),
+          runDir: deployRunDir(a.run.path, a.run.strategy, a.run.deployId),
           stage,
           fromOffset: offset,
         });
@@ -654,6 +654,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       await backend.runner.cleanup({
         session: await session(a, origin),
         path: run.path,
+        strategy: run.strategy,
         deployId: run.deployId,
         releaseId: run.releaseId,
       });
@@ -724,7 +725,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       }
       const handle = await backend.runner.attach({
         session: await session(a, origin),
-        runDir: deployRunDir(run.path, deployId),
+        runDir: deployRunDir(run.path, run.strategy, deployId),
         stage,
         fromOffset: 0,
       });
@@ -978,7 +979,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       if (serverId === null) throw suiteError('NOT_FOUND', `The Server of deploy ${deployId} is gone`);
       const s = await backend.open(serverId, origin);
       try {
-        return await readLog(s, deployRunDir(run.path, deployId), offset, isFinal(run.state));
+        return await readLog(s, deployRunDir(run.path, run.strategy, deployId), offset, isFinal(run.state));
       } finally {
         await s.close();
       }
