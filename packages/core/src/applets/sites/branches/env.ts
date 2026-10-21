@@ -3,7 +3,8 @@ import { hasUrlCredentials, isSecretKeyName, suiteError, type BranchPlan } from 
 // Local sites design §9.1 item 3 and §4.9: a branch's .env is the main checkout's, rewritten line by line so comments,
 // order and every other value stay as they were. Only the keys a run changes are read; the plan shows those, and a
 // secret-looking key or a URL with a password shows no value at all. Values are written so phpdotenv reads them back
-// as given: bare when plain, single-quoted (literal) when that's enough, else double-quoted with \ " $ escaped.
+// as given: bare when plain, single-quoted (literal) when that's enough, else double-quoted with \ " $ escaped. A run of
+// someone else's code (a fork's pull request) gets every secret-looking value empty instead of the main checkout's.
 
 /** One key a run sets, or removes (`value` null). */
 export interface EnvChange {
@@ -108,18 +109,40 @@ export function rewriteEnv(text: string, changes: readonly EnvChange[]): string 
 const secret = (key: string, ...values: (string | null)[]): boolean =>
   isSecretKeyName(key) || values.some((value) => value !== null && hasUrlCredentials(value));
 
-/** The plan's rows (§4.9): each key the run changes, masked with no values when it looks secret. */
+/**
+ * The keys of a .env text with a secret-looking value (§4.9: the key looks secret, or the value is a URL with a
+ * password), once each, other than the keys `changes` set and those already empty: what a run of untrusted code
+ * (isUntrustedBranchRun) gets empty.
+ */
+export function withheldKeys(text: string, changes: readonly EnvChange[]): string[] {
+  const changed = new Set(changes.map((change) => change.key));
+  const keys = scan(text.split(/\r?\n/))
+    .filter((entry) => entry.value !== '' && !changed.has(entry.key) && secret(entry.key, entry.value))
+    .map((entry) => entry.key);
+  return [...new Set(keys)];
+}
+
+/** `changes`, and every key withheldKeys finds in `text` written empty. */
+export const withholding = (text: string, changes: readonly EnvChange[]): EnvChange[] => [
+  ...changes,
+  ...withheldKeys(text, changes).map((key) => ({ key, value: '' })),
+];
+
+const masked = (key: string): BranchPlan['env'][number] => ({ key, from: null, to: null, masked: true });
+
+/**
+ * The plan's rows (§4.9): each key the run changes, masked with no values when it looks secret, then each key it
+ * withholds (withheldKeys), masked.
+ */
 export function envRows(
   current: Readonly<Partial<Record<string, string>>>,
   changes: readonly EnvChange[],
+  withheld: readonly string[] = [],
 ): BranchPlan['env'] {
-  return changes.flatMap(({ key, value }) => {
+  const changed = changes.flatMap(({ key, value }) => {
     const from = current[key] ?? null;
     if (from === value) return [];
-    return [
-      secret(key, from, value)
-        ? { key, from: null, to: null, masked: true }
-        : { key, from, to: value, masked: false },
-    ];
+    return [secret(key, from, value) ? masked(key) : { key, from, to: value, masked: false }];
   });
+  return [...changed, ...withheld.map(masked)];
 }

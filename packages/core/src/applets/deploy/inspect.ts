@@ -13,7 +13,7 @@ import { redact } from '#core/server/logger';
 import { abandoned } from './active';
 import { recipeCommands } from './recipe';
 import { assign, framedLines, newMarker, runRemote } from './remote';
-import { deployMetaDir } from './runner/layout';
+import { deployGitDir, deployMetaDir, SCRIPT_NEEDS_A_CLONE } from './runner/layout';
 import type { ServerDeployState } from './runner/types';
 import type { UsableTarget } from './targets';
 import { cutUtf8 } from './text';
@@ -37,7 +37,8 @@ export function checksScript(target: UsableTarget, marker: string): string {
     CHECKS_HEADER,
     assign('M', marker),
     assign('P', settings.path),
-    assign('META', deployMetaDir(settings.path)),
+    assign('META', deployMetaDir(settings.path, recipe.strategy)),
+    assign('G', deployGitDir(settings.path)),
     assign('R', recipe.strategy === 'script' ? '' : (recipe.repository ?? '')),
     assign('S', recipe.strategy),
     assign('X', php),
@@ -52,7 +53,8 @@ export function checksScript(target: UsableTarget, marker: string): string {
     `else say repository unreachable "$?"; fi`,
     `if [ -d "$P" ]; then if [ -w "$P" ]; then say path ok ''; else say path readonly ''; fi`,
     `elif [ -w "$(nearest "$P")" ]; then say path missing ''; else say path denied "$(nearest "$P")"; fi`,
-    `if [ "$S" = script ]; then if [ -d "$P" ]; then say layout checkout ''; else say layout nocheckout ''; fi`,
+    // A script's checkout must be a plain clone: its .git folder holds the metadata folder (layout.ts).
+    `if [ "$S" = script ]; then if [ -d "$G" ]; then say layout checkout ''; elif [ -d "$P" ]; then say layout nogit ''; else say layout nocheckout ''; fi`,
     `elif [ ! -e "$P" ]; then say layout fresh ''`,
     `elif [ -e "$P/current" ] && [ ! -L "$P/current" ]; then say layout realcurrent ''`,
     `elif [ -d "$P/releases" ] || [ -d "$META" ]; then say layout ok "$(find "$P/releases" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')"`,
@@ -176,6 +178,13 @@ function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>)
         return check('layout', 'ok', `${settings.path} is the checkout the steps run in`);
       case 'nocheckout':
         return check('layout', 'fail', `${settings.path} has no checkout`, 'Check out the app there first.');
+      case 'nogit':
+        return check(
+          'layout',
+          'fail',
+          `${settings.path} is not a git checkout`,
+          `${SCRIPT_NEEDS_A_CLONE}: clone the app there.`,
+        );
       default:
         return check(
           'layout',

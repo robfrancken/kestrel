@@ -11,7 +11,7 @@ import type { SiteLogs } from '../logs';
 import { spawnSiteProcess } from '../spawn';
 import { findProgram, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
-import { rewriteEnv } from './env';
+import { rewriteEnv, withholding } from './env';
 import { cloneInside, copyInside, writeInside } from './files';
 import { fetchArgs, gitEnv, worktreeAddArgs, worktreeRemoveArgs, type GitQueries } from './git';
 import { databaseRecord, type BranchJob, type JobStep } from './job';
@@ -44,7 +44,7 @@ export interface StepDeps {
   setHead(siteId: string, head: { sha: string; subject: string; fetchedAt: string | null }): void;
   /** Saves the branch site's database once it exists, or null once it is dropped. */
   setDatabase(siteId: string, database: SiteBranch['database']): void;
-  /** Serialises fetches per repository, so FETCH_HEAD is read before another fetch replaces it. */
+  /** Serialises fetches per repository, so a fetch's ref is read before another fetch replaces it. */
   exclusive<T>(repository: string, run: () => Promise<T>): Promise<T>;
   readText(file: string): Promise<string | null>;
   exists(file: string): Promise<boolean>;
@@ -158,28 +158,36 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
             const rule = endpoint && deps.egress.allow({ ...endpoint, purpose });
             try {
               if (endpoint) deps.egress.noteUse(endpoint, purpose);
-              await git(fetchArgs(step.ref), job.repository, signal);
+              await git(fetchArgs(step.ref, step.into), job.repository, signal);
             } finally {
               rule?.revoke();
             }
-            fetched = await deps.git.queries.commit(job.repository, 'FETCH_HEAD');
+            fetched = await deps.git.queries.commit(job.repository, step.into);
             if (fetched === null) throw suiteError('TOOL_FAILED', `git fetched no commit for ${step.ref}`);
+            // What the user approved is the commit they reviewed: someone may have pushed since.
+            if (step.expected !== null && fetched !== step.expected)
+              throw suiteError(
+                'INVALID_INPUT',
+                `The pull request moved to ${fetched.slice(0, 7)} since you reviewed it; run it again`,
+              );
             await headAt(fetched, deps.now());
             return undefined;
           });
       case 'worktree':
         return async (signal) => {
-          const commit = step.commit ?? fetched;
-          if (commit === null) throw suiteError('INTERNAL', 'No commit to check out');
+          // A fetched run checks out the commit the fetch checked, not whatever its ref holds by now.
+          const commit = fetched ?? step.commit;
           await git(worktreeAddArgs(job.worktree, commit), job.repository, signal);
-          if (step.commit !== null) await headAt(commit, null);
+          if (fetched === null) await headAt(commit, null);
           return undefined;
         };
       case 'env':
         return async () => {
           const text = await deps.readText(step.source);
           if (text === null) throw suiteError('IO_ERROR', `${step.source} can no longer be read`);
-          await writeInside(job.worktree, path.join(job.siteRoot, '.env'), rewriteEnv(text, step.changes));
+          // Withheld from what the file holds now, not from what the plan read: a secret added since is left out too.
+          const changes = step.withhold ? withholding(text, step.changes) : step.changes;
+          await writeInside(job.worktree, path.join(job.siteRoot, '.env'), rewriteEnv(text, changes));
           return undefined;
         };
       case 'dependencies':

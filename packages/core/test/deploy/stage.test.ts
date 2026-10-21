@@ -1,5 +1,13 @@
-import { spawn } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -23,8 +31,10 @@ let count = 0;
 function stage(steps: string[], extra: Partial<StageInput> = {}): { path: string; text: string } {
   count += 1;
   const path = join(root, `app${count}`);
-  // A script-strategy path is the app's checkout, so its .env sits at the top (review of #151).
+  // A script-strategy path is the app's git checkout, so its .env sits at the top (review of #151), and its .git holds
+  // the metadata folder.
   mkdirSync(path, { recursive: true });
+  execFileSync('git', ['init', '-q', '--', path]);
   writeFileSync(join(path, '.env'), 'APP_KEY=base64:supersecretvalue\nDB_PASSWORD=hunter22\n');
   const { text } = buildStageScript({
     stage: 'script',
@@ -81,7 +91,7 @@ function run(path: string, text: string, onEvent?: (event: StageEvent, pid: numb
     child.stderr.on('data', (chunk: Buffer) => take(parser.push(chunk)));
     child.on('close', (code) => {
       take(parser.end());
-      resolve({ events, code, meta: deployMetaDir(path) });
+      resolve({ events, code, meta: deployMetaDir(path, 'script') });
     });
   });
 }
@@ -165,6 +175,22 @@ describe.runIf(process.platform !== 'win32')('the stage library', () => {
     ]);
   });
 
+  it('keeps the lock, the run and the history in the checkout’s .git, out of its working tree', async () => {
+    const { path, text } = stage(['echo one']);
+    const ran = await run(path, text);
+    expect(ran.code).toBe(0);
+    expect(ran.meta.startsWith(join(path, '.git', '.'))).toBe(true);
+    expect(existsSync(join(ran.meta, 'runs', `d${count}`, 'script.status'))).toBe(true);
+    expect(history(ran.meta)).toHaveLength(1);
+    // Nothing is added beside the app's own files, and git sees only the app's untracked .env.
+    expect(readdirSync(path).sort()).toEqual(['.env', '.git']);
+    const status = execFileSync('git', ['status', '--porcelain', '--ignored', '--untracked-files=all'], {
+      cwd: path,
+      encoding: 'utf8',
+    });
+    expect(status).toBe('?? .env\n');
+  });
+
   it('names a failed step and its exit code, and releases the lock', async () => {
     const { path, text } = stage(['echo fine', 'echo broken >&2; exit 3', 'echo never']);
     const ran = await run(path, text);
@@ -178,7 +204,7 @@ describe.runIf(process.platform !== 'win32')('the stage library', () => {
 
   it('stops at a lock another deploy holds, and leaves it alone', async () => {
     const { path, text } = stage(['echo never']);
-    const meta = deployMetaDir(path);
+    const meta = deployMetaDir(path, 'script');
     mkdirSync(join(meta, 'lock'), { recursive: true });
     const owner =
       '{"deployId":"other","by":"Bo","state":"activating","pid":1,"since":"2026-10-20T10:00:00.000Z","releaseId":null}\n';

@@ -237,6 +237,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
         const broken = await backend.runner.cleanup({
           session,
           path: target.settings.path,
+          strategy: target.recipe.strategy,
           deployId: still.deployId,
           releaseId: again.lock?.releaseId ?? null,
           lock: { state: still.state, since: still.since },

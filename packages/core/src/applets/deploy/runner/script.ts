@@ -9,7 +9,13 @@ import {
 } from '@suite/contracts';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { ABANDONED_AFTER_MINUTES, deployMetaDir, deployRunDir, RUN_FOLDERS_KEPT } from './layout';
+import {
+  ABANDONED_AFTER_MINUTES,
+  deployMetaDir,
+  deployRunDir,
+  RUN_FOLDERS_KEPT,
+  stageStrategy,
+} from './layout';
 import { DEPLOY_EVENT_LINE_MAX_BYTES } from './stream';
 import type { StageInput, StageScript } from './types';
 
@@ -134,6 +140,9 @@ function check(input: StageInput): void {
   // The id also names the run folder and the header comment, so it must be one plain path segment.
   if (!DEPLOY_ID_PATTERN.test(input.deployId)) throw new Error('A deploy id is one path segment');
   if (!valid(DeployPathSchema, input.path)) throw new Error('A deploy path is absolute and plain');
+  // Where the metadata folder goes depends on the strategy, and the runner finds a run folder again by its stage.
+  if (input.strategy !== stageStrategy(input.stage))
+    throw new Error(`The ${input.stage} stage doesn't belong to the ${input.strategy} strategy`);
   if (!valid(DeployRefSchema, input.branch)) throw new Error('Not a branch name');
   const ref = input.stage === 'rollback' ? DeployReleaseIdSchema : DeployRefSchema;
   if (!valid(ref, input.ref)) throw new Error('Not a ref');
@@ -158,8 +167,8 @@ function check(input: StageInput): void {
 export function buildStageScript(input: StageInput): StageScript {
   check(input);
   const { recipe } = input;
-  const metaDir = deployMetaDir(input.path);
-  const runDir = deployRunDir(input.path, input.deployId);
+  const metaDir = deployMetaDir(input.path, input.strategy);
+  const runDir = deployRunDir(input.path, input.strategy, input.deployId);
   const releaseId = input.stage === 'activate' || input.stage === 'rollback' ? (input.releaseId ?? '') : '';
   if ((input.stage === 'activate' || input.stage === 'rollback') && releaseId === '')
     throw new Error(`The ${input.stage} stage needs a release`);

@@ -46,7 +46,7 @@ export interface WorktreeEntry {
 export interface GitQueries {
   /** The repository's top level, or null when `cwd` isn't in one. */
   topLevel(cwd: string): Promise<string | null>;
-  /** The commit `rev` names (`refs/heads/x`, `FETCH_HEAD`), or null. */
+  /** The commit `rev` names (`refs/heads/x`, a fetch's private ref), or null. */
   commit(cwd: string, rev: string): Promise<string | null>;
   /** A commit's subject line. */
   subject(cwd: string, sha: string): Promise<string>;
@@ -125,14 +125,23 @@ export function gitQueries(binary: string): GitQueries {
   };
 }
 
-/** `git fetch` of one ref from origin: no tags, no submodules, the ref after `--`. FETCH_HEAD names what it fetched. */
-export const fetchArgs = (ref: string): string[] => [
+/**
+ * The ref a branch site's fetch writes: its own, where FETCH_HEAD is shared with the user's fetches and any other run's.
+ * The slug is a host-name label, so the ref is always a valid name.
+ */
+export const privateRef = (slug: string): string => `refs/suite/sites/${slug}`;
+
+/**
+ * `git fetch` of one ref from origin into `into`: no tags, no submodules, the refspec after `--`. The `+` lets a pull
+ * request that was force-pushed since an earlier run replace what `into` held.
+ */
+export const fetchArgs = (ref: string, into: string): string[] => [
   'fetch',
   '--no-tags',
   '--no-recurse-submodules',
   '--',
   'origin',
-  ref,
+  `+${ref}:${into}`,
 ];
 
 /** A detached worktree at `commit`: no local branch is created or moved, and none can be "checked out elsewhere". */

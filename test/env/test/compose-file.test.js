@@ -72,8 +72,8 @@ describe('SSH topology (spec 04 §2.2)', () => {
     expect(volumes).toContain('./php-app:/run/php-app-src:ro');
   });
 
-  it('tags the php-app image that has pdo_mysql, pdo_pgsql and the /var/www/current symlink', () => {
-    expect(compose.services[PHP_APP.service].image).toBe('suite-test-php-app:2');
+  it('tags the php-app image that has pdo_mysql, pdo_pgsql, the /var/www/current symlink and the deploy fixture', () => {
+    expect(compose.services[PHP_APP.service].image).toBe('suite-test-php-app:3');
   });
 
   it('makes the dmz and private networks internal', () => {

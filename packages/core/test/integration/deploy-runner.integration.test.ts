@@ -347,7 +347,7 @@ describe('the deploy runner on php-app', () => {
       expect(output(events)).toContain('boom');
       expect(output(events)).not.toContain('never');
       // The log on the server never held it either, the release folder is gone and the lock is free.
-      const log = `${deployRunDir(t.path, deployId)}/log`;
+      const log = `${deployRunDir(t.path, 'releases', deployId)}/log`;
       expect(await sh(session, `grep -c -- ${shellQuote(SECRET)} ${shellQuote(log)} || true`)).toBe('0\n');
       expect(await releaseFolders(session, t)).toEqual([]);
       expect((await runner.read({ session, path: t.path, strategy: 'releases' })).lock).toBeNull();
@@ -404,7 +404,7 @@ describe('the deploy runner on php-app', () => {
       await holderEvents;
 
       // A lock whose owner process is gone is reported dead, and cleanup by its deploy id removes it.
-      const meta = deployMetaDir(t.path);
+      const meta = deployMetaDir(t.path, 'releases');
       await sh(
         session,
         `mkdir -p ${shellQuote(`${meta}/lock`)} && printf '%s\\n' ${shellQuote(
@@ -413,9 +413,21 @@ describe('the deploy runner on php-app', () => {
       );
       const locked = await runner.read({ session, path: t.path, strategy: 'releases' });
       expect(locked.lock).toMatchObject({ deployId: `${t.id}-gone`, alive: false, state: 'activating' });
-      await runner.cleanup({ session, path: t.path, deployId: `${t.id}-other`, releaseId: null });
+      await runner.cleanup({
+        session,
+        path: t.path,
+        strategy: 'releases',
+        deployId: `${t.id}-other`,
+        releaseId: null,
+      });
       expect((await runner.read({ session, path: t.path, strategy: 'releases' })).lock).not.toBeNull();
-      await runner.cleanup({ session, path: t.path, deployId: `${t.id}-gone`, releaseId: null });
+      await runner.cleanup({
+        session,
+        path: t.path,
+        strategy: 'releases',
+        deployId: `${t.id}-gone`,
+        releaseId: null,
+      });
       expect((await runner.read({ session, path: t.path, strategy: 'releases' })).lock).toBeNull();
     },
     TIMEOUT,
@@ -486,6 +498,12 @@ describe('the deploy runner on php-app', () => {
           .filter((s) => s.state === 'ok')
           .map((s) => s.id),
       ).toEqual(['lock', 'steps:1', 'steps:2', 'steps:3', 'unlock']);
+      // The metadata folder is in the checkout's .git: the working tree shows nothing new.
+      expect(
+        await sh(session, `git -C ${shellQuote(checkout.path)} status --porcelain --untracked-files=all`),
+      ).toBe('');
+      const history = `${deployMetaDir(checkout.path, 'script')}/history.jsonl`;
+      expect(await sh(session, `test -s ${shellQuote(history)} && echo kept`)).toBe('kept\n');
     },
     TIMEOUT,
   );
@@ -512,7 +530,7 @@ describe('the deploy runner on php-app', () => {
       const second = await connect();
       const attached = await runner.attach({
         session: second,
-        runDir: deployRunDir(t.path, deployId),
+        runDir: deployRunDir(t.path, 'releases', deployId),
         stage: 'prepare',
         fromOffset: handle.offset(),
       });
@@ -556,7 +574,7 @@ describe('the deploy runner on php-app', () => {
       expect(await releaseFolders(session, t)).toEqual([]);
       const refs = await sh(
         session,
-        `git --git-dir=${shellQuote(`${deployMetaDir(t.path)}/repo`)} for-each-ref --format='%(refname)'`,
+        `git --git-dir=${shellQuote(`${deployMetaDir(t.path, 'releases')}/repo`)} for-each-ref --format='%(refname)'`,
       );
       expect(
         refs
@@ -594,7 +612,7 @@ describe('the deploy runner on php-app', () => {
       const second = await connect();
       const attached = await runner.attach({
         session: second,
-        runDir: deployRunDir(t.path, deployId),
+        runDir: deployRunDir(t.path, 'releases', deployId),
         stage: 'prepare',
         fromOffset: handle.offset(),
       });

@@ -108,7 +108,7 @@ Without a health check, a release that's broken stays live, and the plan warns y
 }
 ```
 
-**Steps** (`steps`) are the commands, one per line, run in order in the environment's path, which must already hold the app. They fetch the code themselves, as `git pull` does: `DEPLOY_BRANCH` holds the branch or tag you deployed. A script needs at least one step. Only `steps`, `timeoutMinutes` and `php` apply to it.
+**Steps** (`steps`) are the commands, one per line, run in order in the environment's path, which must already hold a Git clone of the app. {brand} keeps its own files (the lock, each deploy's log and the team's history) in the clone's `.git/.<command>/`, so `git status` never shows them and nothing can commit them. Steps fetch the code themselves, as `git pull` does: `DEPLOY_BRANCH` holds the branch or tag you deployed. A script needs at least one step. Only `steps`, `timeoutMinutes` and `php` apply to it.
 
 ## Run a program?
 

@@ -23,12 +23,15 @@ export const pullRemoteRef = (number: number): string => `refs/pull/${number}/he
 export interface RunBranchPayload {
   branch: string;
   remoteRef: string;
-  pullRequest: { number: number; author: string; fork: boolean };
+  pullRequest: { number: number; author: string; fork: boolean; headSha: string };
 }
 
-/** sites.runBranch's envelope: the pull request goes with its ref, so sites' plan warns when it comes from a fork. */
+/**
+ * sites.runBranch's envelope: the pull request goes with its ref, so sites' plan warns when it comes from a fork, and
+ * with the head the user saw, so sites refuses to run a commit pushed since.
+ */
 export function runBranchArgs(
-  pull: Pick<PullDetail, 'number' | 'author' | 'fork'>,
+  pull: Pick<PullDetail, 'number' | 'author' | 'fork' | 'headSha'>,
   project: { projectId: string; environmentKey: string | null },
 ): HandoffEnvelope<RunBranchPayload> {
   return {
@@ -37,7 +40,7 @@ export function runBranchArgs(
     payload: {
       branch: pullBranch(pull.number),
       remoteRef: pullRemoteRef(pull.number),
-      pullRequest: { number: pull.number, author: pull.author.login, fork: pull.fork },
+      pullRequest: { number: pull.number, author: pull.author.login, fork: pull.fork, headSha: pull.headSha },
     },
   };
 }

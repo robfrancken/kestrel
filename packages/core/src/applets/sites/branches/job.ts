@@ -35,11 +35,23 @@ export interface JobDatabase {
   mode: BranchDatabaseMode;
 }
 
-/** One step of a job, in run order; `id` is the plan step's. Commands keep `{php}` and `{pm}` until they run. */
+/**
+ * One step of a job, in run order; `id` is the plan step's. Commands keep `{php}` and `{pm}` until they run. A fetch
+ * writes `into` (privateRef) and refuses a commit other than `expected`, the pull request's head the user reviewed; the
+ * worktree is checked out at `commit` (a local branch's), or at what the fetch brought, shown as `into`. An env step that
+ * withholds writes every secret-looking value empty (withholding).
+ */
 export type JobStep =
-  | { id: 'fetch'; do: 'fetch'; ref: string; endpoint: RemoteEndpoint | null }
-  | { id: 'worktree'; do: 'worktree'; commit: string | null }
-  | { id: 'env'; do: 'env'; source: string; changes: EnvChange[] }
+  | {
+      id: 'fetch';
+      do: 'fetch';
+      ref: string;
+      into: string;
+      expected: string | null;
+      endpoint: RemoteEndpoint | null;
+    }
+  | { id: 'worktree'; do: 'worktree'; commit: string }
+  | { id: 'env'; do: 'env'; source: string; changes: EnvChange[]; withhold: boolean }
   | { id: 'vendor' | 'nodeModules'; do: 'dependencies'; folder: string; lockfile: string; install: string[] }
   | { id: 'database'; do: 'database'; recreate: boolean }
   | { id: string; do: 'command'; argv: string[] }
@@ -131,18 +143,20 @@ export function describeStep(step: JobStep, job: BranchJob, php: string): Branch
       return {
         id: step.id,
         title: `Fetch ${step.ref} from origin`,
-        argv: git(fetchArgs(step.ref)),
+        argv: git(fetchArgs(step.ref, step.into)),
         network: step.endpoint !== null,
       };
     case 'worktree':
       return {
         id: step.id,
         title: `Create the worktree ${job.worktree}`,
-        argv: git(worktreeAddArgs(job.worktree, step.commit ?? 'FETCH_HEAD')),
+        argv: git(worktreeAddArgs(job.worktree, step.commit)),
         network: false,
       };
     case 'env':
-      return plain(`Write the branch’s .env from ${path.basename(step.source)}`);
+      return plain(
+        `Write the branch’s .env from ${path.basename(step.source)}${step.withhold ? ', with its secrets left empty' : ''}`,
+      );
     case 'dependencies':
       return {
         id: step.id,

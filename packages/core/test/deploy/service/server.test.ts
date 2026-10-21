@@ -83,6 +83,35 @@ describe.skipIf(!unix)('the checks probe, with the local bash', () => {
     expect(framedLines(again, marker).find(([id]) => id === 'layout')?.[1]).toBe('realcurrent');
   });
 
+  it('asks the script strategy for a git checkout, whose .git keeps the metadata folder', async () => {
+    const deployPath = path.join(folder(), 'app');
+    const scripted = target(deployPath, { strategy: 'script', steps: ['git pull --ff-only'] });
+    const marker = 'f'.repeat(32);
+    const layout = () =>
+      framedLines(
+        execFileSync('bash', ['-c', checksScript(scripted, marker)], { encoding: 'utf8', env: LOCAL_ENV }),
+        marker,
+      ).find(([id]) => id === 'layout')?.[1];
+    expect(layout()).toBe('nocheckout');
+    mkdirSync(deployPath);
+    expect(layout()).toBe('nogit');
+    const checks = await inspectTarget(scripted, {
+      open: () => Promise.resolve(localSession()),
+      read: () => Promise.resolve({ current: null, releases: [], history: [], lock: null }),
+      now: () => Date.now(),
+    });
+    expect(checks.find((c) => c.id === 'layout')).toMatchObject({
+      status: 'fail',
+      detail: `${deployPath} is not a git checkout`,
+    });
+    // A linked worktree's or a submodule's .git is a file: the metadata folder can't go in it.
+    writeFileSync(path.join(deployPath, '.git'), 'gitdir: /elsewhere\n');
+    expect(layout()).toBe('nogit');
+    rmSync(path.join(deployPath, '.git'));
+    mkdirSync(path.join(deployPath, '.git'));
+    expect(layout()).toBe('checkout');
+  });
+
   it('turns the facts and the metadata folder into every check, in order', async () => {
     const deployPath = path.join(folder(), 'app');
     mkdirSync(path.join(deployPath, 'releases', '20261020-104212-aaaaaaa'), { recursive: true });
@@ -175,7 +204,7 @@ describe('inspectTarget', () => {
 describe.skipIf(!unix)('readLog, with the local shell', () => {
   it('reads from a byte offset, ending each chunk on a whole character', async () => {
     const deployPath = folder();
-    const runDir = deployRunDir(deployPath, 'dep_1');
+    const runDir = deployRunDir(deployPath, 'releases', 'dep_1');
     mkdirSync(runDir, { recursive: true });
     const head = 'a'.repeat(DEPLOY_LOG_CHUNK_MAX_BYTES - 1);
     writeFileSync(path.join(runDir, 'log'), `${head}é tail\n`);
@@ -188,7 +217,7 @@ describe.skipIf(!unix)('readLog, with the local shell', () => {
       nextOffset: second.nextOffset,
       complete: false,
     });
-    expect(await readLog(localSession(), deployRunDir(deployPath, 'dep_none'), 0, true)).toEqual({
+    expect(await readLog(localSession(), deployRunDir(deployPath, 'releases', 'dep_none'), 0, true)).toEqual({
       text: '',
       nextOffset: 0,
       complete: true,
