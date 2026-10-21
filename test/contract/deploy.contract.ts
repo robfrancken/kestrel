@@ -14,14 +14,14 @@ import {
   type ProjectEnvironment,
   type ServerDraft,
 } from '@suite/contracts';
-import { createTestDeployServer, useTestDeployBackend } from '@suite/core/deploy-test-server';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, beforeAll, expect } from 'vitest';
 
+import { createTestDeployServer, useTestDeployBackend } from '../../packages/core/test/deploy/test-server';
 import { chosenFolder, contract, nextEvent } from './_harness';
 
 // deploy.* (deploy applet design §3.8). Frozen by WP 15.1, implemented in the core by WP 15.3. The core reaches the
-// fake deploy server (@suite/core/deploy-test-server, in place of SSH and WP 15.2's runner) as the mock reaches its
+// fake deploy server (packages/core/test/deploy, in place of SSH and WP 15.2's runner) as the mock reaches its
 // own. Projects live in temp folders (the mock takes them as empty folders); each case links one Server to dev
 // (`allow`: activation follows the plan) and staging (`confirm`: deploy.approve asks first), and approves both recipes
 // (main's "Run a program?" box: the core's harness stands in for main, and the mock has none).

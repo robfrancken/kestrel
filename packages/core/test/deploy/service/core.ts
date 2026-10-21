@@ -21,16 +21,16 @@ import {
 } from '@suite/rpc';
 import { afterEach } from 'vitest';
 
+import { silentLogger, startCore, type AppStore, type CoreHandle } from '#core/index';
+import { projectFilePath } from '#core/projects/file';
+import { createSqliteStore } from '#core/store/sqlite';
+import { grantProjectFolder } from '../../runtime/fakes';
 import {
   createTestDeployServer,
   useTestDeployBackend,
   type TestDeployServer,
   type TestDeployServerOptions,
-} from '#core/applets/deploy/test-server';
-import { silentLogger, startCore, type AppStore, type CoreHandle } from '#core/index';
-import { projectFilePath } from '#core/projects/file';
-import { createSqliteStore } from '#core/store/sqlite';
-import { grantProjectFolder } from '../../runtime/fakes';
+} from '../test-server';
 
 // The deploy service's tests: a core with a SQLite store (so a restart can reopen it), the fake deploy server in place
 // of SSH and WP 15.2's runner, and a stand-in for main's "Run a program?" box that answers as the test says and records

@@ -272,6 +272,21 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       recipe: a.recipe,
     });
 
+  /**
+   * Refuses when the run's Server and path are no longer its environment's (relinked to another Server, or the path
+   * changed since the run started): approving would deploy where the environment no longer points (review of #154).
+   */
+  async function refuseMovedTarget(a: ActiveRun): Promise<void> {
+    const target = await usableTarget(deps.targets, a.run.projectId, a.run.environmentKey, 'approved');
+    if (target.server.id !== a.serverId || target.settings.path !== a.run.path)
+      throw refusal(
+        'DEPLOY_TARGET_INVALID',
+        'recipeNotApproved',
+        `${a.labels.environment} deploys to ${target.label} now, not ${a.label}`,
+        'Start the deploy again.',
+      );
+  }
+
   async function launch(a: ActiveRun, script: StageScript, origin: OriginPort): Promise<void> {
     const handle = await backend.runner.start({ session: await session(a, origin), script });
     a.handle = handle;
@@ -543,6 +558,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     a.approving = true;
     let approvalId: string;
     try {
+      await refuseMovedTarget(a);
       ({ approvalId } = await deps.protection.requireApproval(
         {
           applet: 'deploy',
@@ -557,8 +573,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         origin,
         signal,
       ));
-      // The run may have been discarded while the prompt was open.
+      // The run may have been discarded, or its environment relinked, while the prompt was open.
       if (run.state !== 'awaitingApproval') throw notWaiting(run.deployId);
+      await refuseMovedTarget(a);
     } catch (error) {
       // A cancelled prompt used the preview up: register it again while the plan is valid (§3.6 step 2).
       if (run.state === 'awaitingApproval' && now().getTime() <= Date.parse(plan.expiresAt)) registerPlan(a);

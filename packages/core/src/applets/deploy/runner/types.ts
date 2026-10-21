@@ -130,11 +130,16 @@ export interface DeployRunner {
     fromOffset: number;
   }): Promise<StageHandle>;
   read(input: { session: SshSession; path: string; strategy: DeployStrategy }): Promise<ServerDeployState>;
-  /** After a hard kill or a discarded plan: removes the run's unfinished release and releases its lock, if it holds it. */
+  /**
+   * After a hard kill or a discarded plan: removes the run's unfinished release and releases its lock, if it holds it.
+   * With `lock` (a lock break, review of #154), only while the lock is still exactly that one, the same deploy in the
+   * same state since the same time: otherwise nothing is removed and it resolves false.
+   */
   cleanup(input: {
     session: SshSession;
     path: string;
     deployId: string;
     releaseId: string | null;
-  }): Promise<void>;
+    lock?: Pick<DeployLockedData, 'state' | 'since'>;
+  }): Promise<boolean>;
 }

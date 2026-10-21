@@ -1,5 +1,10 @@
-import { DeployTimelineDataSchema, PREVIEW_TTL_MS, type DeployRun } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import {
+  DeployTimelineDataSchema,
+  PREVIEW_TTL_MS,
+  type DeployRun,
+  type PromptRequest,
+} from '@suite/contracts';
+import { describe, expect, it, vi } from 'vitest';
 
 import { SECTION, useDeployCore, type DeployTestCore } from './core';
 
@@ -20,6 +25,17 @@ async function deployable(t: DeployTestCore, file?: Record<string, unknown>) {
 }
 
 const stepStates = (run: DeployRun) => Object.fromEntries(run.steps.map((s) => [s.id, s.state]));
+
+/** Answers the window's confirm prompt `prompt` by hand. */
+const respond = (t: DeployTestCore, prompt: PromptRequest | undefined, confirmed: boolean) =>
+  t.client.prompts.respond({
+    promptId: prompt?.promptId ?? '',
+    response: {
+      kind: 'confirm',
+      confirmed,
+      ...(prompt?.kind === 'confirm' && prompt.typed ? { typedText: prompt.typed.expected } : {}),
+    },
+  });
 
 describe('deploy.start on an allow rung', () => {
   it('prepares, plans and activates by itself, and leaves the run, the server, the timeline and a notification', async () => {
@@ -124,6 +140,26 @@ describe('the plan and its approval', () => {
       `deploy develop@${run.sha!.slice(0, 7)} · 1 commit · migrations 2 (drop 1) · web-1:/var/www/app-staging`,
     );
     expect(await t.reach(deployId, 'succeeded')).toMatchObject({ approvalId, live: true });
+  });
+
+  it('refuses to approve a run whose environment now deploys to another Server or path', async () => {
+    const t = start();
+    const { projectId, staging } = await deployable(t);
+    const { deployId } = await t.client.deploy.start(staging);
+    const plan = (await t.reach(deployId, 'awaitingApproval')).plan!;
+    const environments = {
+      ...SECTION.environments,
+      staging: { path: '/srv/app-staging', branch: 'develop' },
+    };
+    await t.client.deploy.recipe.save({ projectId, section: { ...SECTION, environments } });
+    await t.client.deploy.recipe.approve(staging);
+    t.answer(true);
+    await expect(t.client.deploy.approve({ deployId, planHash: plan.hash })).rejects.toMatchObject({
+      code: 'DEPLOY_TARGET_INVALID',
+      data: { reason: 'recipeNotApproved' },
+    });
+    expect(t.prompts).toEqual([]);
+    expect((await t.client.deploy.runs.get({ deployId })).state).toBe('awaitingApproval');
   });
 
   it('refreshes a plan with a new hash, and discards a run whose lock is gone', async () => {
@@ -264,6 +300,77 @@ describe('failures, cancel and the lock', () => {
     await t.client.deploy.lock.break({ ...staging, deployId: 'dep_other' });
     expect(t.prompts.at(-1)).toMatchObject({ riskClass: 'write', target: 'web-1:/var/www/app-staging' });
     expect(folder.lock).toBeNull();
+  });
+
+  it('keeps the lock and its release when an activation lands between the last read and the cleanup', async () => {
+    const t = start();
+    const { serverId, staging } = await deployable(t);
+    const folder = t.server.folder(serverId, '/var/www/app-staging');
+    const releaseId = '20261020-104212-a1b2c3d';
+    folder.releases = [
+      {
+        releaseId,
+        sha: null,
+        branch: 'develop',
+        deployId: 'dep_other',
+        by: 'Ben',
+        preparedAt: new Date().toISOString(),
+        activatedAt: null,
+        migrationsRan: 0,
+      },
+    ];
+    folder.lock = {
+      deployId: 'dep_other',
+      by: 'Ben',
+      state: 'prepared',
+      since: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+      pid: 7,
+      alive: false,
+      releaseId,
+    };
+    // The break reads the server twice (before and after its prompt); the other machine's activate lands right after
+    // the second read, rewriting the lock as stage.sh does.
+    const read = t.server.runner.read.bind(t.server.runner);
+    let reads = 0;
+    t.server.runner.read = async (input) => {
+      const state = await read(input);
+      if (++reads === 2 && folder.lock)
+        Object.assign(folder.lock, { state: 'activating', since: new Date().toISOString(), alive: true });
+      return state;
+    };
+    t.answer(true);
+    await expect(t.client.deploy.lock.break({ ...staging, deployId: 'dep_other' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'lockNotBreakable' },
+    });
+    expect(folder.lock).toMatchObject({ deployId: 'dep_other', state: 'activating' });
+    expect(folder.releases.map((r) => r.releaseId)).toEqual([releaseId]);
+  });
+
+  it('refuses the break when the deploy was approved and activated while the break prompt was open', async () => {
+    const t = start({ stepMs: 40 });
+    const { serverId, staging } = await deployable(t);
+    const folder = t.server.folder(serverId, '/var/www/app-staging');
+    const { deployId } = await t.client.deploy.start(staging);
+    const waiting = await t.reach(deployId, 'awaitingApproval');
+    // Its prepared lock looks abandoned to another window: no process, and 31 minutes old.
+    if (folder.lock === null) throw new Error('No lock');
+    expect(folder.lock).toMatchObject({ deployId, state: 'prepared', alive: false });
+    folder.lock.since = new Date(Date.now() - 31 * 60 * 1000).toISOString();
+    const breaking = t.client.deploy.lock.break({ ...staging, deployId });
+    await vi.waitFor(() => expect(t.prompts).toHaveLength(1));
+    // Meanwhile the deploy is approved and activates.
+    const approving = t.client.deploy.approve({ deployId, planHash: waiting.plan?.hash ?? '' });
+    await vi.waitFor(() => expect(t.prompts).toHaveLength(2));
+    await respond(t, t.prompts[1], true);
+    await approving;
+    await vi.waitFor(() => expect(folder.lock?.state).toBe('activating'));
+    await respond(t, t.prompts[0], true);
+    await expect(breaking).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'lockNotBreakable' },
+    });
+    expect((await t.reach(deployId, 'succeeded')).live).toBe(true);
   });
 
   it('cancels a preparing deploy (the release goes, the lock is free) and discards a waiting one', async () => {

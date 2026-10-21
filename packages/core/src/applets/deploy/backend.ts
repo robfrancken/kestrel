@@ -12,8 +12,8 @@ import type { DeployRunner, StageInput, StageScript } from './runner/types';
 
 // Everything the deploy service asks of a Server (deploy applet design §3.1): an SSH session through `servers.open`
 // (jump hosts, host keys and the Server's secrets as every applet's; the Network ledger lists it under `deploy`), WP
-// 15.2's runner and its stage script builder. Tests swap the three for a fake server (test-server.ts), as the accounts
-// service's tests swap github.com for the fake GitHub.
+// 15.2's runner and its stage script builder. Tests swap the three for a fake server (test/deploy/test-server.ts), as
+// the accounts service's tests swap github.com for the fake GitHub.
 
 export interface DeployBackend {
   /** A connected session to the Server; the caller closes it. */

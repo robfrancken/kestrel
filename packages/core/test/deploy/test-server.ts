@@ -3,12 +3,9 @@ import { createHash } from 'node:crypto';
 import { suiteError, type DeployHistoryEntry, type DeployHistoryOutcome } from '@suite/contracts';
 import type { SshExecResult, SshSession } from '@suite/ssh';
 
-import type { DeployBackend } from './backend';
-
-// `@suite/core/deploy-test-server`: what the contract suite needs to put the fake in place.
-export { useTestDeployBackend } from './backend';
-import { CHECKS_HEADER } from './inspect';
-import { deployMetaDir, deployRunDir } from './runner/layout';
+import type { DeployBackend } from '#core/applets/deploy/backend';
+import { CHECKS_HEADER } from '#core/applets/deploy/inspect';
+import { deployMetaDir, deployRunDir } from '#core/applets/deploy/runner/layout';
 import type {
   ReleaseMeta,
   ServerDeployState,
@@ -16,13 +13,17 @@ import type {
   StageHandle,
   StageInput,
   StageOutcome,
-} from './runner/types';
-import { LOG_HEADER } from './server';
+} from '#core/applets/deploy/runner/types';
+import { LOG_HEADER } from '#core/applets/deploy/server';
 
-// Tests only (the contract suite's core target and the deploy service's own tests; nothing in the app uses it): a fake
-// Server for the deploy service, in place of SSH, WP 15.2's runner and its scripts. It keeps each Server path's
-// releases, `current`, lock, history and log in memory, and plays each stage as stage.sh does, a step at a time on
-// timers: the same steps and events, the lock taken and kept as `prepared` after a prepare, the unfinished release
+// What the contract suite needs to put the fake in place, from test code the app can't import (review of #154).
+export { useTestDeployBackend } from '#core/applets/deploy/backend';
+
+// Tests only (the contract suite's core target and the deploy service's own tests; it lives in test/, outside the
+// package's exports, so the app can't import it): a fake Server for the deploy service, in place of SSH, WP 15.2's
+// runner and its scripts. It keeps each Server path's releases, `current`, lock, history and log in memory, and plays
+// each stage as stage.sh does, a step at a time on timers: the same steps and events, the lock taken and kept as
+// `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once), the unfinished release
 // removed and the history line written when a run ends, and a cancel that ends the running step. Its "scripts" are the
 // stage inputs as JSON, which only it reads. It answers the service's own commands (checks and log reads) by their
 // header line.
@@ -337,7 +338,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       if (outcome.result !== 'ok' && newRelease !== null)
         f.releases = f.releases.filter((r) => r.releaseId !== newRelease);
       if (lockHeld && f.lock?.deployId === deployId) {
-        if (outcome.result === 'ok' && input.stage === 'prepare') f.lock.state = 'prepared';
+        if (outcome.result === 'ok' && input.stage === 'prepare')
+          Object.assign(f.lock, { state: 'prepared', alive: false });
         else f.lock = null;
       }
       if (outcome.result !== 'locked' && (input.stage !== 'prepare' || outcome.result !== 'ok')) {
@@ -489,12 +491,15 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           history: structuredClone(f.history),
         });
       },
-      cleanup({ session, path, deployId, releaseId }) {
+      cleanup({ session, path, deployId, releaseId, lock }) {
         const f = folder(serverOf(session), path);
-        if (f.lock?.deployId === deployId) f.lock = null;
+        const held = f.lock;
+        if (lock && (held?.deployId !== deployId || held.state !== lock.state || held.since !== lock.since))
+          return Promise.resolve(false);
+        if (held?.deployId === deployId) f.lock = null;
         if (releaseId !== null && f.current !== releaseId)
           f.releases = f.releases.filter((r) => r.releaseId !== releaseId);
-        return Promise.resolve();
+        return Promise.resolve(true);
       },
     },
   };
