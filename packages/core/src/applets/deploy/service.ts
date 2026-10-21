@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import type {
   DeployCheck,
   DeployHistoryEntry,
+  DeployLock,
   DeployProjectSection,
   DeployRelease,
   DeployTarget,
@@ -16,6 +17,7 @@ import { inspectTarget, lockView } from './inspect';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
 import { approveRecipe } from './recipe-approval';
 import { refusal } from './refusals';
+import type { ServerDeployState } from './runner/types';
 import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeployRecorder } from './timeline';
@@ -66,6 +68,27 @@ export function deployService(core: CoreServices): DeployService {
   const created = createDeployService(core, deployBackend(runtimeInternals(core).servers));
   services.set(core, created);
   return created;
+}
+
+/** The lock `deployId` holds on the Server, as the UI shows it, when it is breakable now; refused otherwise. */
+function breakableLock(state: ServerDeployState, deployId: string, label: string): DeployLock {
+  if (state.lock === null)
+    throw refusal('INVALID_INPUT', 'notLocked', `No deploy holds the lock on ${label}`);
+  if (state.lock.deployId !== deployId)
+    throw refusal(
+      'INVALID_INPUT',
+      'lockOwnerMismatch',
+      `The lock on ${label} belongs to deploy ${state.lock.deployId}`,
+    );
+  const lock = lockView(state.lock, Date.now());
+  if (!lock.breakable)
+    throw refusal(
+      'INVALID_INPUT',
+      'lockNotBreakable',
+      `${lock.by}’s deploy is still ${lock.state}`,
+      'Only an abandoned deploy’s lock can be broken.',
+    );
+  return lock;
 }
 
 function createDeployService(core: CoreServices, backend: DeployBackend): DeployService {
@@ -169,22 +192,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       const { target, session, state } = await readServer(params, origin, signal);
       try {
         const { label } = target;
-        if (state.lock === null)
-          throw refusal('INVALID_INPUT', 'notLocked', `No deploy holds the lock on ${label}`);
-        if (state.lock.deployId !== params.deployId)
-          throw refusal(
-            'INVALID_INPUT',
-            'lockOwnerMismatch',
-            `The lock on ${label} belongs to deploy ${state.lock.deployId}`,
-          );
-        const lock = lockView(state.lock, Date.now());
-        if (!lock.breakable)
-          throw refusal(
-            'INVALID_INPUT',
-            'lockNotBreakable',
-            `${lock.by}’s deploy is still ${lock.state}`,
-            'Only an abandoned deploy’s lock can be broken.',
-          );
+        const lock = breakableLock(state, params.deployId, label);
         // The `write` rung, with the lock's details as its preview (production's `write` rung is `preview`, §3.6).
         const summary = `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`;
         const previewHash = createHash('sha256')
@@ -209,13 +217,32 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           origin,
           signal,
         );
-        await backend.runner.cleanup({
+        // The prompt may have stayed open while the deploy went on (approved and activating, say): break only the lock
+        // the user approved breaking, still as it was and still breakable (review of #154). The cleanup checks the lock
+        // once more on the server, as it removes it, for an approval landing between this read and the cleanup.
+        const again = await backend.runner.read({
           session,
           path: target.settings.path,
-          deployId: lock.deployId,
-          releaseId: state.lock.releaseId,
+          strategy: target.recipe.strategy,
         });
-        runs.lockBroken(lock.deployId);
+        const still = breakableLock(again, params.deployId, label);
+        const changed = () =>
+          refusal(
+            'INVALID_INPUT',
+            'lockNotBreakable',
+            `The lock on ${label} changed while you were asked`,
+            'Run the checks again to see the lock as it is now.',
+          );
+        if (still.state !== lock.state || still.since !== lock.since) throw changed();
+        const broken = await backend.runner.cleanup({
+          session,
+          path: target.settings.path,
+          deployId: still.deployId,
+          releaseId: again.lock?.releaseId ?? null,
+          lock: { state: still.state, since: still.since },
+        });
+        if (!broken) throw changed();
+        runs.lockBroken(still.deployId);
       } finally {
         await session.close();
       }

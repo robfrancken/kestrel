@@ -1,6 +1,7 @@
 import { defineFeature } from '#app/shell/types';
 import { pullsCommands } from './composables/commands';
 import { useReviewStore } from './stores/review';
+import { useBranchSiteStore } from './stores/site';
 
 // The review applet's pull requests (review design §4): the sidebar of open pull requests, the session panel with its
 // target, checklist and finish dialog. The shell shows a later applet only through its welcome view, so this is that
@@ -15,6 +16,9 @@ export default defineFeature({
     { id: 'review', title: 'review.settings.title', order: 75, keys: ['review.refreshMinutes'] },
   ],
   setup(ctx) {
-    return useReviewStore().listen(ctx);
+    const offs = [useReviewStore().listen(ctx), useBranchSiteStore().listen(ctx)];
+    return () => {
+      for (const off of offs) off();
+    };
   },
 });

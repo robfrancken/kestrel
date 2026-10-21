@@ -13,8 +13,14 @@ import type { UsableTarget } from './targets';
 // main's "Run a program?" box has approved that exact command list for that Project environment on this machine.
 // A renderer has no route to `main.*`, so a compromised one can save a recipe (deploy.recipe.save asks nothing) but
 // never approve it. Approvals share the programs' core-only table, keyed by a hash of what runs and where: a changed
-// line, repository, Server or path misses the key and asks again. A recipe that runs no command line has nothing to
-// approve.
+// line, repository, Server or path misses the key and asks again. Since the review of #154 the box also shows what the
+// server fetches (the code it fetches runs too: composer scripts, artisan, the migration preview) and the URL it checks,
+// and the key also covers the strategy and the phase each line runs in (a line moved from beforeSwitch to build runs at
+// prepare instead), what changes how the fetched code runs (the migration preview, the shared links, the PHP version)
+// and the health check's URL. A recipe has nothing to approve only when it fetches nothing and runs no command line,
+// as the box's contract says: a releases recipe with no repository and no line, whose run fails at `fetch` before any
+// code runs on the server (the core only opens its SSH session and reads the deploy folder, read-only); the script
+// strategy always has a step.
 
 /** What a recipe approval is about: the Project environment, its Server and path, and the recipe as it will run. */
 export interface RecipeUse {
@@ -35,26 +41,62 @@ export const recipeUse = (target: UsableTarget): RecipeUse => ({
 });
 
 /**
- * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, every command line in run
- * order, repository, serverId, path]. (choice) The Server and path are part of it beyond the plan's key: main's box
- * names them, so an approval covers only the Server and folder it showed.
+ * What main's box shows of a recipe: what the server fetches from (the script strategy fetches nothing), the URL it
+ * checks after the switch (the script strategy checks none), and every command line in run order.
+ */
+function shownRecipe(recipe: ResolvedDeployRecipe): {
+  repository: string | null;
+  healthCheckUrl: string | null;
+  commands: string[];
+} {
+  const releases = recipe.strategy === 'releases';
+  return {
+    repository: releases ? recipe.repository : null,
+    healthCheckUrl: releases ? (recipe.healthCheck?.url ?? null) : null,
+    commands: recipeCommands(recipe),
+  };
+}
+
+/** Whether a recipe fetches nothing and runs no command line, so nothing of it reaches the Server to approve. */
+const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
+  shown.repository === null && shown.commands.length === 0;
+
+/**
+ * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, strategy, each phase's
+ * lines (build, migrate's command, beforeSwitch, afterSwitch, steps), what the server fetches from, the health check's
+ * URL, the migration preview, the shared links, the PHP version, serverId, path]. Each phase apart, not
+ * recipeCommands' flat list: a line moved to another phase runs at another time. (choice) The Server and path are part
+ * of it beyond the plan's key: main's box names them, so an approval covers only the Server and folder it showed. The
+ * preview, shared links and PHP version aren't in the box, but they change how the fetched code runs, so a change to
+ * one asks again.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
+  const { recipe } = use;
+  const { repository, healthCheckUrl } = shownRecipe(recipe);
   const key = [
     'deployRecipe',
     use.projectId,
     use.environmentKey,
-    recipeCommands(use.recipe),
-    use.recipe.repository,
+    recipe.strategy,
+    recipe.build,
+    recipe.migrate?.run ?? null,
+    recipe.beforeSwitch,
+    recipe.afterSwitch,
+    recipe.steps,
+    repository,
+    healthCheckUrl,
+    recipe.migrate?.preview ?? null,
+    recipe.shared,
+    recipe.php,
     use.serverId,
     use.path,
   ];
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
 
-/** Whether main approved this recipe for this Project environment (or it runs no command line). */
+/** Whether main approved this recipe for this Project environment (or it fetches nothing and runs no command line). */
 export function recipeApproved(store: Pick<AppStore, 'programApprovals'>, use: RecipeUse): boolean {
-  return recipeCommands(use.recipe).length === 0 || store.programApprovals.has(recipeApprovalHash(use));
+  return nothingToApprove(shownRecipe(use.recipe)) || store.programApprovals.has(recipeApprovalHash(use));
 }
 
 /** The errors, each with `data.use`; they name the Project environment, never a command line. */
@@ -85,29 +127,31 @@ const refused =
   };
 
 /**
- * deploy.recipe.approve: returns at once when this exact recipe was approved before (or runs no command line), else
- * after the user chose Run in main's box, which lists every line. PROMPT_CANCELLED when they declined.
+ * deploy.recipe.approve: returns at once when this exact recipe was approved before (or fetches nothing and runs no
+ * command line), else after the user chose Run in main's box, which shows what the server fetches, the health check's
+ * URL and every line. PROMPT_CANCELLED when they declined.
  */
 export function approveRecipe(
   target: UsableTarget,
   context: { windowId: string | null; signal?: AbortSignal },
   deps: { store: Pick<AppStore, 'programApprovals'>; main: MainClient },
 ): Promise<void> {
-  const commands = recipeCommands(target.recipe);
-  if (commands.length === 0) return Promise.resolve();
+  const shown = shownRecipe(target.recipe);
+  if (nothingToApprove(shown)) return Promise.resolve();
   const { settings, server, project, environment } = target;
+  const { repository, healthCheckUrl, commands } = shown;
   const params = {
     windowId: context.windowId,
     use: 'deployRecipe' as const,
     name: '',
     program: settings.path,
     args: [],
-    recipe: { project: project.name, environment: environment.name, server: server.name, commands },
+    recipe: { project: project.name, environment: environment.name, server: server.name, ...shown },
   };
   return askOnce(
     {
       hash: recipeApprovalHash(recipeUse(target)),
-      shown: [settings.path, ...commands],
+      shown: [settings.path, ...[repository, healthCheckUrl].filter((piece) => piece !== null), ...commands],
       signal: context.signal,
       ask: (signal) => deps.main.main.confirmProgram(params, signal === undefined ? {} : { signal }),
       refused: refused(target),

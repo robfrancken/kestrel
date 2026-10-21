@@ -1,4 +1,11 @@
-import { DEPLOY_ID_PATTERN, DeployPathSchema, DeployReleaseIdSchema, suiteError } from '@suite/contracts';
+import {
+  DEPLOY_ID_PATTERN,
+  DeployLockStateSchema,
+  DeployPathSchema,
+  DeployReleaseIdSchema,
+  suiteError,
+  type DeployLockedData,
+} from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
@@ -97,24 +104,44 @@ async function readStatus(session: SshSession, status: string): Promise<StageOut
   }
 }
 
+/** What cleanupScript prints when the lock it was told to expect is no longer exactly that one. */
+const LOCK_CHANGED = 'lock-changed';
+
 /**
  * Removes the run's unfinished release (never the live one) and its lock, if the lock is the run's. `unfinished` also
  * removes every release this run prepared and never activated, by its metadata: a prepare killed before its trap ran,
- * when the release id never reached this follower (it re-attached after the `release` event).
+ * when the release id never reached this follower (it re-attached after the `release` event). With `lock`, nothing
+ * is removed unless the lock is still that deploy's in that state since that time (an activate rewrites both), and the
+ * script prints LOCK_CHANGED instead.
  */
-function cleanupScript(path: string, deployId: string, releaseId: string | null, unfinished = false): string {
+function cleanupScript(
+  path: string,
+  deployId: string,
+  releaseId: string | null,
+  options: { unfinished?: boolean; lock?: Pick<DeployLockedData, 'state' | 'since'> } = {},
+): string {
   const meta = deployMetaDir(path);
+  /** `name=<the lock owner's string field key>`. */
+  const field = (name: string, key: string) =>
+    `${name}=$(sed -n 's/.*"${key}":"\\([^"]*\\)".*/\\1/p' -- "$M/lock/owner.json" 2>/dev/null | head -n 1)`;
   const lines = [
     `P=${shellQuote(path)}; M=${shellQuote(meta)}; D=${shellQuote(deployId)}`,
     `h=$(sed -n 's/.*"deployId":"\\([A-Za-z0-9_-]*\\)".*/\\1/p' -- "$M/lock/owner.json" 2>/dev/null | head -n 1)`,
-    `if [ -n "$h" ] && [ "$h" = "$D" ]; then rm -rf -- "$M/lock"; fi`,
   ];
+  if (options.lock)
+    lines.push(
+      `S=${shellQuote(options.lock.state)}; T=${shellQuote(options.lock.since)}`,
+      field('s', 'state'),
+      field('t', 'since'),
+      `if [ "$h" != "$D" ] || [ "$s" != "$S" ] || [ "$t" != "$T" ]; then echo ${LOCK_CHANGED}; exit 0; fi`,
+    );
+  lines.push(`if [ -n "$h" ] && [ "$h" = "$D" ]; then rm -rf -- "$M/lock"; fi`);
   if (releaseId !== null)
     lines.push(
       `R=${shellQuote(releaseId)}`,
       `if [ "$(readlink -- "$P/current" 2>/dev/null)" != "releases/$R" ]; then rm -rf -- "$P/releases/$R" "$M/releases/$R.json"; fi`,
     );
-  if (unfinished)
+  if (options.unfinished)
     lines.push(
       'shopt -s nullglob',
       `for f in "$M"/releases/*.json; do r=$(basename -- "$f" .json);` +
@@ -203,7 +230,7 @@ function follow(
       if ((await readStatus(session, files.status)) !== null) return;
       await run(
         session,
-        cleanupScript(path, deployId, releaseId(), stage === 'prepare'),
+        cleanupScript(path, deployId, releaseId(), { unfinished: stage === 'prepare' }),
         'clean up the cancelled deploy',
       );
       const outcome: StageOutcome = {
@@ -325,12 +352,18 @@ export function createDeployRunner(): DeployRunner {
       return parseRead(await run(session, readScript(path, marker), 'read the deploy folder'), marker);
     },
 
-    async cleanup({ session, path, deployId, releaseId }) {
+    async cleanup({ session, path, deployId, releaseId, lock }) {
       if (!DeployPathSchema.safeParse(path).success) throw new Error('A deploy path is absolute and plain');
       if (!DEPLOY_ID_PATTERN.test(deployId)) throw new Error('A deploy id is one path segment');
       if (releaseId !== null && !DeployReleaseIdSchema.safeParse(releaseId).success)
         throw new Error('Not a release id');
-      await run(session, cleanupScript(path, deployId, releaseId), 'clean up the deploy');
+      if (lock && !DeployLockStateSchema.safeParse(lock.state).success) throw new Error('Not a lock state');
+      const output = await run(
+        session,
+        cleanupScript(path, deployId, releaseId, lock ? { lock } : {}),
+        'clean up the deploy',
+      );
+      return !output.split('\n').includes(LOCK_CHANGED);
     },
   };
 }
