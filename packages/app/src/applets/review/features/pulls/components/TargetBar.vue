@@ -8,14 +8,18 @@ import { useI18n } from 'vue-i18n';
 import { targetAction } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
+import { useBranchSiteStore } from '../stores/site';
+import SiteTarget from './SiteTarget.vue';
 
-// The target bar (review design §4.1): where the tester tests. Phase 1 without sites offers Test at a URL…, the
-// standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http; Copy for any other)
-// and Change…. Run locally is WP 14.7's.
+// The target bar (review design §4.1): where the tester tests. Run locally (primary, WP 14.7) shows only while sites
+// registers sites.runBranch, and needs a Project for the repository: without one it offers Open folder as Project….
+// Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
+// Copy for any other) and Change…. A branch site is SiteTarget's.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
+const sites = useBranchSiteStore();
 
 const editing = shallowRef(false);
 const draft = shallowRef('');
@@ -118,21 +122,35 @@ function onKeydown(event: KeyboardEvent): void {
         >{{ t('review.target.change') }}</CommonButton
       >
     </template>
-    <template v-else-if="session.target.kind === 'site'">
-      <span class="text-text-2 min-w-0 flex-1 truncate text-xs">{{
-        t('review.target.site', { branch: session.target.branch })
-      }}</span>
-    </template>
+    <SiteTarget
+      v-else-if="session.target.kind === 'site'"
+      :session="session"
+      :branch="session.target.branch"
+      :read-only="readOnly"
+      @change="edit"
+    />
     <template v-else>
       <span class="text-text-2 min-w-0 flex-1 text-xs">{{ t('review.target.none') }}</span>
-      <CommonButton
-        v-if="!readOnly"
-        variant="outline"
-        size="xs"
-        data-testid="review.target.url"
-        @click="edit"
-        >{{ t('review.target.testAtUrl') }}</CommonButton
-      >
+      <template v-if="!readOnly">
+        <CommonButton
+          v-if="sites.canRun()"
+          size="xs"
+          data-testid="review.target.runLocally"
+          @click="sites.runLocally()"
+          >{{ t('review.target.runLocally') }}</CommonButton
+        >
+        <CommonButton
+          v-else-if="sites.available()"
+          variant="outline"
+          size="xs"
+          data-testid="review.target.openProject"
+          @click="sites.openProject()"
+          >{{ t('review.target.openProject') }}</CommonButton
+        >
+        <CommonButton variant="outline" size="xs" data-testid="review.target.url" @click="edit">{{
+          t('review.target.testAtUrl')
+        }}</CommonButton>
+      </template>
     </template>
   </div>
 </template>

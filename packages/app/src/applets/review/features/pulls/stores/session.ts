@@ -124,10 +124,14 @@ export const useSessionStore = defineStore('review.session', () => {
     }
   }
 
-  const startOver = (checklist?: ChecklistChoice): Promise<void> => {
+  async function startOver(checklist?: ChecklistChoice): Promise<void> {
     const shown = session.value;
-    return start(checklist ?? (shown ? checklistChoiceOf(shown) : choice.value), true);
-  };
+    await start(checklist ?? (shown ? checklistChoiceOf(shown) : choice.value), true);
+    // A branch site goes on serving the pull request: the new session tests there too (WP 14.7).
+    const fresh = session.value;
+    if (shown?.target.kind === 'site' && fresh && fresh.id !== shown.id && fresh.target.kind === 'none')
+      await setTarget(shown.target);
+  }
 
   /** Records a result (null clears it) and, when given, the step's note. */
   async function setStep(stepId: string, result: StepResult | null, note?: string): Promise<void> {
@@ -212,6 +216,7 @@ export const useSessionStore = defineStore('review.session', () => {
     open,
     reload,
     refresh,
+    projectFields,
     start,
     startOver,
     setStep,
