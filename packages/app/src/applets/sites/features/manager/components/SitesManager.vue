@@ -7,13 +7,14 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import AddSiteDialog from './AddSiteDialog.vue';
+import BranchDialog from './BranchDialog.vue';
 import SitesEmpty from './SitesEmpty.vue';
 import SitesSidebar from './SitesSidebar.vue';
 import SiteView from './SiteView.vue';
 
 // The sites applet's whole view (local sites design §11.1): the shell renders a later applet only through its welcome
 // view, so the manager lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
-// the shown site, or the empty state, and the Add site dialog.
+// the shown site, or the empty state, the Add site dialog and the Run branch dialog.
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const store = useSitesStore();
@@ -53,5 +54,6 @@ function onResize(size: number): void {
       </CommonResizablePanel>
     </CommonResizablePanelGroup>
     <AddSiteDialog />
+    <BranchDialog />
   </div>
 </template>

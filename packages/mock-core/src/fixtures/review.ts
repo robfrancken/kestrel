@@ -1,10 +1,14 @@
 import type { ReviewSection } from '@suite/contracts';
 
 // The mock's GitHub data (review design §5.2), shared with the fake GitHub (`@suite/fake-github`) through
-// `@suite/mock-core/testing`, so the mock and the core's contract target serve the same repositories, pull requests
-// and project files. github.ts says which fixture does what.
+// `@suite/mock-core/review-fixtures`, so the mock and the core's contract target serve the same repositories, pull
+// requests and project files. github.ts says which fixture does what. Data only: Playwright loads this module through
+// the fake GitHub, and can't load the runtime (Vite's import.meta.glob).
 
 export const MOCK_HOST = 'github.com';
+
+/** A GitHub user the mock signs in as, whatever the code or token. */
+export const MOCK_LOGIN = { login: 'ana', name: 'Ana Lima' } as const;
 
 /** A commit id from a short hex prefix: sha('3f2a1c0') shows as 3f2a1c0. */
 export const sha = (prefix: string): string => prefix.padEnd(40, '0');

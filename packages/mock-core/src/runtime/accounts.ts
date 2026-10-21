@@ -1,5 +1,6 @@
 import { DEFAULT_ACCOUNT_HOST, suiteError, type Account, type AccountKind } from '@suite/contracts';
 
+import { MOCK_LOGIN } from '../fixtures/review';
 import type { MockState } from './state';
 
 // Code-host sign-ins in the mock (review design §3.2, §5.2): the twin of the core's accounts service, without a
@@ -9,8 +10,8 @@ import type { MockState } from './state';
 /** How long the mock's device flow waits before the user "approves" it on the verification page. */
 export const SIGN_IN_MS = 2_000;
 
-/** A GitHub user the mock signs in as, whatever the code or token. */
-export const MOCK_LOGIN = { login: 'ana', name: 'Ana Lima' } as const;
+// The GitHub user the mock signs in as lives with the GitHub fixtures, which the fake GitHub shares.
+export { MOCK_LOGIN };
 
 const SIX_MONTHS_MS = 182 * 86_400_000;
 

@@ -9,12 +9,7 @@ import {
   waitFor as waitForElement,
   type TestApp,
 } from '#app/shell/__tests__/harness';
-import {
-  discoverApplets,
-  discoverFeatureLocales,
-  discoverFeatures,
-  type FeatureEntry,
-} from '#app/shell/registry';
+import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -29,13 +24,13 @@ export async function mountReview(
     /** `sites` has the shop Project's main site (WP 14.7), and a token account in place of ana's. */
     scenario?: 'review' | 'review-empty' | 'sites';
     project?: boolean;
-    /** Features beside the discovered ones, such as a stand-in for another applet's hand-off. */
-    features?: FeatureEntry[];
+    /** False leaves out the sites applet's features, so nothing registers its sites.runBranch hand-off. */
+    sites?: boolean;
   } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
     applets: discoverApplets(),
-    features: [...discoverFeatures(), ...(options.features ?? [])],
+    features: discoverFeatures().filter((entry) => options.sites !== false || entry.applet !== 'sites'),
     catalogs: discoverFeatureLocales(),
     scenario: options.scenario ?? 'review',
   });
