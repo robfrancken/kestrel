@@ -10,7 +10,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { orderedStatements, planThen, shortSha } from '../composables/view';
+import { orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
 
 // The plan (deploy applet design §4.1 "Plan panel", §3.6): what going live will do, while the run waits for approval.
 // The commit and the commits since the live release, the migrations' SQL with the destructive statements first, the
@@ -49,6 +49,7 @@ const rungSource = computed(() => {
     ? t('deploy.rungSource.teamOf', { project: team.projectName, environment: team.environmentKey })
     : t(`deploy.rungSource.${source}`);
 });
+const warnings = computed(() => planWarnings(plan.value));
 const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
 </script>
 
@@ -136,8 +137,8 @@ const commitCount = computed(() => plan.value.commits.length + plan.value.moreCo
       </ol>
     </div>
 
-    <ul v-if="plan.warnings.length > 0" class="text-warning grid gap-0.5" data-testid="deploy.plan.warnings">
-      <li v-for="warning in plan.warnings" :key="warning" :data-testid="`deploy.plan.warning.${warning}`">
+    <ul v-if="warnings.length > 0" class="text-warning grid gap-0.5" data-testid="deploy.plan.warnings">
+      <li v-for="warning in warnings" :key="warning" :data-testid="`deploy.plan.warning.${warning}`">
         {{ t(`deploy.warning.${warning}`) }}
       </li>
     </ul>

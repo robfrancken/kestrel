@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -8,8 +9,9 @@ import { afterAll, expect } from 'vitest';
 
 import { chosenFolder, contract, nextEvent, type TargetName } from './_harness';
 
-// sites.* (local sites design §4.2, §5, §9), against the mock and the core. The core answers run branch UNSUPPORTED
-// until WP 13.7, so those cases are mock-only until then. Cases that serve a site need a usable PHP on the core. The
+// sites.* (local sites design §4.2, §5, §9), against the mock and the core. A branch run on the core needs a git
+// repository whose origin has the pull request's ref: the core gets one (a folder with a README, so nothing serves and
+// no PHP is needed); the mock reads no files. Cases that serve a site need a usable PHP on the core. The
 // mock reads no files, so a site that serves comes from its plain PHP fixture folder on the mock and from a temp folder
 // with public/index.php on the core; expectations hold for both.
 
@@ -22,6 +24,30 @@ function folder(): string {
   const dir = mkdtempSync(path.join(tmpdir(), 'suite-contract-sites-'));
   dirs.push(dir);
   return dir;
+}
+
+/**
+ * A git repository at `<temp>/shop` whose origin (`<temp>/origin.git`) has `refs/pull/7/head`: a branch run's
+ * worktree goes to `<temp>/shop.worktrees`, so it is cleaned up with the folder.
+ */
+function pullRequestRepository(): string {
+  const base = folder();
+  const root = path.join(base, 'shop');
+  const origin = path.join(base, 'origin.git');
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.email=t@example.com', '-c', 'user.name=Test', ...args], {
+      cwd,
+      stdio: 'ignore',
+    });
+  mkdirSync(root);
+  git(base, 'init', '-q', '--bare', '-b', 'main', origin);
+  git(root, 'init', '-q', '-b', 'main');
+  writeFileSync(path.join(root, 'README.md'), '# shop\n');
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'First');
+  git(root, 'remote', 'add', 'origin', origin);
+  git(root, 'push', '-q', 'origin', 'main', 'main:refs/pull/7/head');
+  return root;
 }
 
 /** A plain PHP folder (`public/index.php`), granted as the user's choice. */
@@ -55,7 +81,6 @@ function stateWhere(
 }
 
 const SERVES = { coreNeeds: 'php' } as const;
-const CORE_13_7 = { mockOnly: '13.7' } as const;
 
 contract('sites', ({ test }) => {
   test('starts with no sites, and NOT_FOUND for an unknown one', async ({ core }) => {
@@ -169,47 +194,43 @@ contract('sites', ({ test }) => {
     expect(checks[0]?.state).toBe('ok');
   });
 
-  test(
-    'plans a branch run, applies it step by step, and finds the branch site afterwards',
-    async ({ core }) => {
-      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
-      const plan = await core.sites.branches.plan({
-        kind: 'create',
-        projectId: project.id,
-        branch: 'pr-7',
-        remoteRef: 'refs/pull/7/head',
-        pullRequest: { number: 7, author: 'bob', fork: true },
-      });
-      expect(plan).toMatchObject({ kind: 'create', head: { ref: 'refs/pull/7/head', sha: null } });
-      expect(plan.warnings).toContain('fork');
-      expect(plan.steps.map((step) => step.id)).toContain('worktree');
-      const progress: CoreEvents['sites.branches.progress'][] = [];
-      core.on('sites.branches.progress', (payload) => progress.push(payload));
-      const finished = nextEvent(core, 'sites.branches.finished', 10_000);
-      const run = await core.sites.branches.apply({ planId: plan.planId });
-      expect(await finished).toMatchObject({ runId: run.runId, siteId: run.siteId, outcome: 'ok' });
-      expect(progress.length).toBeGreaterThan(0);
-      expect(progress.every((p) => p.runId === run.runId && p.siteId === run.siteId)).toBe(true);
-      const site = await core.sites.branches.get({ projectId: project.id, branch: 'pr-7' });
-      expect(site).toMatchObject({
-        id: run.siteId,
-        branch: { name: 'pr-7', ref: 'refs/pull/7/head', run: { runId: run.runId, state: 'done' } },
-      });
-      expect(await core.sites.branches.get({ projectId: project.id, branch: 'other' })).toBeNull();
-    },
-    CORE_13_7,
-  );
+  test('plans a branch run, applies it step by step, and finds the branch site afterwards', async ({
+    core,
+    target,
+  }) => {
+    const root = target === 'core' ? pullRequestRepository() : folder();
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+    const plan = await core.sites.branches.plan({
+      kind: 'create',
+      projectId: project.id,
+      branch: 'pr-7',
+      remoteRef: 'refs/pull/7/head',
+      pullRequest: { number: 7, author: 'bob', fork: true },
+    });
+    expect(plan).toMatchObject({ kind: 'create', head: { ref: 'refs/pull/7/head', sha: null } });
+    expect(plan.warnings).toContain('fork');
+    expect(plan.steps.map((step) => step.id)).toContain('worktree');
+    const progress: CoreEvents['sites.branches.progress'][] = [];
+    core.on('sites.branches.progress', (payload) => progress.push(payload));
+    const finished = nextEvent(core, 'sites.branches.finished', 10_000);
+    const run = await core.sites.branches.apply({ planId: plan.planId });
+    expect(await finished).toMatchObject({ runId: run.runId, siteId: run.siteId, outcome: 'ok' });
+    expect(progress.length).toBeGreaterThan(0);
+    expect(progress.every((p) => p.runId === run.runId && p.siteId === run.siteId)).toBe(true);
+    const site = await core.sites.branches.get({ projectId: project.id, branch: 'pr-7' });
+    expect(site).toMatchObject({
+      id: run.siteId,
+      branch: { name: 'pr-7', ref: 'refs/pull/7/head', run: { runId: run.runId, state: 'done' } },
+    });
+    expect(await core.sites.branches.get({ projectId: project.id, branch: 'other' })).toBeNull();
+  });
 
-  test(
-    'refuses a plan it never made, and a run it never started',
-    async ({ core }) => {
-      await expect(core.sites.branches.apply({ planId: 'a'.repeat(64) })).rejects.toMatchObject({
-        code: 'PREVIEW_REQUIRED',
-      });
-      await expect(core.sites.branches.cancel({ runId: 'nope' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    CORE_13_7,
-  );
+  test('refuses a plan it never made, and a run it never started', async ({ core }) => {
+    await expect(core.sites.branches.apply({ planId: 'a'.repeat(64) })).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+    });
+    await expect(core.sites.branches.cancel({ runId: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 });

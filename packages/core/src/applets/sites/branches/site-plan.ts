@@ -1,0 +1,178 @@
+import path from 'node:path';
+
+import {
+  suiteError,
+  type BranchDatabaseMode,
+  type BranchPlanRequest,
+  type BranchWarning,
+  type SiteBranch,
+} from '@suite/contracts';
+
+import type { SiteRecord } from '#core/store/types';
+import { approvalContext } from '../records';
+import { createStatement, dropStatement, engineOf } from './database';
+import { envValues } from './env';
+import type { BranchJob, JobDatabase } from './job';
+import { branchUrl, repositoryOf } from './names';
+import { afterDatabase, finish, ROUTER_PORT, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
+import { branchRecipe, commandLine } from './recipe';
+
+// Local sites design §9.2 and SITES-9: the plans for a branch site that runs already. Reset drops and recreates its
+// database, then migrates, seeds and runs the recipe's setup again (destructive). Remove stops it, drops the database
+// only when {brand} created it and it isn't the main one, removes the worktree only when git lists it as one (with
+// --force only after the typed text a dirty worktree asks for), and forgets the record. The git branch stays.
+
+type BranchSite = SiteRecord & { branch: SiteBranch };
+
+function branchSiteOf(store: PlanDeps['store'], siteId: string): BranchSite {
+  const record = store.sites.get(siteId);
+  if (!record) throw suiteError('NOT_FOUND', `Site ${siteId} not found`);
+  if (record.branch === null) throw suiteError('INVALID_INPUT', `${record.name} isn’t a branch site`);
+  return record as BranchSite;
+}
+
+/** The job's database from the site's record; the mode is the recipe's (default seed; copy is SQLite's only). */
+function recordedDatabase(
+  record: BranchSite,
+  mode: BranchDatabaseMode,
+  mainRoot: string,
+): JobDatabase | null {
+  const db = record.branch.database;
+  const engine = db === null ? null : engineOf(db.engine);
+  if (db === null || engine === null) return null;
+  return {
+    engine,
+    label: db.engine,
+    name: db.name,
+    connectionId: db.connectionId,
+    file: db.file,
+    copyFrom:
+      engine === 'sqlite' && mode === 'copy' ? path.join(mainRoot, 'database', 'database.sqlite') : null,
+    mode: engine !== 'sqlite' && mode === 'copy' ? 'seed' : mode,
+  };
+}
+
+/** Why the remove plan keeps the database, or null when it drops it. */
+function keepsDatabase(
+  db: JobDatabase | null,
+  mainDatabase: string | undefined,
+  deps: PlanDeps,
+): string | null {
+  if (db === null) return 'No database of its own to drop';
+  if (db.engine === 'sqlite') return `${db.name} goes with the worktree`;
+  if (db.name === mainDatabase) return `${db.name} is the main checkout’s database: it is kept`;
+  if (db.connectionId === null || deps.store.connections.get(db.connectionId) === null)
+    return `The connection that created ${db.name} is gone: it is kept`;
+  return null;
+}
+
+export async function sitePlan(
+  request: Extract<BranchPlanRequest, { kind: 'resetDatabase' | 'remove' }>,
+  deps: PlanDeps,
+): Promise<BuiltPlan> {
+  const record = branchSiteOf(deps.store, request.siteId);
+  const { branch } = record;
+  const worktree = branch.worktreePath;
+  const repository = repositoryOf(worktree);
+  const mainRoot = path.join(repository, path.relative(worktree, record.rootPath));
+  const recipe = branchRecipe(record.projectId === null ? null : await deps.projectFile(record.projectId));
+  const db = recordedDatabase(record, recipe.database ?? 'seed', mainRoot);
+  const mainSlug = deps.store.sites.get(branch.mainSiteId)?.slug ?? record.slug;
+  const view = {
+    site: {
+      name: record.name,
+      slug: branch.slug,
+      url: branchUrl(branch.slug, mainSlug, ROUTER_PORT),
+      worktreePath: worktree,
+    },
+    head: { ref: branch.ref, sha: branch.head.sha },
+    pullRequest: null,
+    env: [],
+    php: await deps.php(record),
+  };
+  const base = {
+    projectId: record.projectId,
+    context: approvalContext(record),
+    riskClass: 'destructive' as const,
+    repository,
+    worktree,
+    siteRoot: record.rootPath,
+    database: db,
+    siteId: record.id,
+    create: null,
+  };
+
+  if (request.kind === 'resetDatabase') {
+    if (db === null) throw suiteError('INVALID_INPUT', `${record.name} has no database of its own to reset`);
+    if (
+      db.engine !== 'sqlite' &&
+      (db.connectionId === null || deps.store.connections.get(db.connectionId) === null)
+    )
+      throw suiteError('INVALID_INPUT', `The connection that created ${db.name} is gone`);
+    const [facts, seeder] = await Promise.all([
+      deps.detect(record.rootPath),
+      deps.exists(path.join(record.rootPath, SEEDER)),
+    ]);
+    const job: BranchJob = {
+      ...base,
+      kind: 'resetDatabase',
+      pm: facts.packageManager ?? 'npm',
+      recipeLines: recipe.setup.map(commandLine),
+      steps: [
+        { id: 'stop', do: 'stop' },
+        { id: 'database', do: 'database', recreate: true },
+        ...afterDatabase(facts.laravel, db, seeder, { setup: recipe.setup, build: [] }),
+        { id: 'start', do: 'start' },
+      ],
+    };
+    const warnings: BranchWarning[] = facts.laravel && db.mode === 'seed' && !seeder ? ['noSeeder'] : [];
+    const statements =
+      db.engine === 'sqlite' ? [] : [dropStatement(db.engine, db.name), createStatement(db.engine, db.name)];
+    return finish(job, { ...view, statements, warnings, typed: null }, deps);
+  }
+
+  const present = await deps.exists(worktree);
+  const dirty = present && (await deps.git.dirty(worktree));
+  const real = present ? await deps.realpath(worktree) : worktree;
+  const registered = present && (await deps.git.worktrees(repository)).some((entry) => entry.path === real);
+  const mainText = await deps.readText(path.join(mainRoot, '.env'));
+  const kept = keepsDatabase(
+    db,
+    mainText === null ? undefined : envValues(mainText, ['DB_DATABASE']).DB_DATABASE,
+    deps,
+  );
+  const job: BranchJob = {
+    ...base,
+    kind: 'remove',
+    pm: 'npm',
+    recipeLines: [],
+    steps: [
+      { id: 'stop', do: 'stop' },
+      { id: 'dropDatabase', do: 'dropDatabase', skip: kept },
+      {
+        id: 'removeWorktree',
+        do: 'removeWorktree',
+        force: dirty,
+        skip: !present
+          ? `${worktree} is gone already`
+          : registered
+            ? null
+            : `${worktree} isn’t a worktree of ${repository}`,
+      },
+      { id: 'forget', do: 'forget' },
+    ],
+  };
+  const statements =
+    kept === null && db !== null && db.engine !== 'sqlite' ? [dropStatement(db.engine, db.name)] : [];
+  return finish(
+    job,
+    {
+      ...view,
+      statements,
+      warnings: dirty ? ['dirtyWorktree'] : [],
+      // git worktree remove --force throws away the changes: the branch's name is typed first.
+      typed: dirty ? record.name : null,
+    },
+    deps,
+  );
+}

@@ -4,84 +4,67 @@ import { request } from 'node:http';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
-import { formatDeepLink } from '@suite/contracts';
+import { formatDeepLink, type CoreEvents, type PromptRequest } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import type { Page } from '@playwright/test';
 
-import { expect, test } from '../fixtures/app';
+import { expect, reloadApp, test } from '../fixtures/app';
 import { reconnectingCoreClient } from '../fixtures/core-client';
 import type { PickPaths } from '../fixtures/dialogs';
 import { pagesFor } from '../pages';
 import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
 
-// Local sites design §12 "e2e", Phase 2 (WP 13.12a): run branch against the real core. A fixture git repository with
-// a plain PHP site whose `.env` uses SQLite, and a branch feature-x → Run branch from the dialog → the worktree, its
-// own `.env` and its SQLite file exist, and the branch site serves feature-x's page; where the plan has the router
-// (no `noRouter`), the router answers for feature-x.<slug>.localhost by its Host header → Remove leaves neither the
-// worktree nor the record, and keeps the git branch. A sites.runBranch link opens the pre-filled dialog and runs
-// nothing. Migrate and seed run for Laravel only; the core's integration tests (WP 13.7) cover them. Needs a real PHP
-// (`php-local`), git, and the core's run branch (WP 13.7): until it lands, the core answers UNSUPPORTED and the tests
-// skip.
+// Local sites design §12 "e2e" (WP 13.7, SITES-8, SITES-9): a git repository with a plain PHP site and a SQLite .env →
+// run its branch feature-x through sites.branches.* → the worktree beside the repository has its own .env and SQLite
+// file, the branch site serves the branch's page and is listed under its main site → remove leaves no worktree and no
+// site, and the main checkout and its branch are untouched. Driven through the core client. WP 13.12a adds the same
+// run through the Run branch dialog (plan, Run, progress, the branch line, Remove from the UI; the router's
+// `<branch>.<slug>.localhost` name is checked once a plan has no `noRouter`, WP 13.9), and a `sites.runBranch` link that
+// opens the pre-filled dialog and runs nothing. Needs a real PHP (`php-local`) and git. Run by the daily dev run only.
 
 test.use({ requires: ['php-local'] });
 
-const scheme = brand.executableName;
+const ENV = 'APP_NAME=shop\nAPP_URL=http://shop.test\nDB_CONNECTION=sqlite\n';
 
-function git(cwd: string, ...args: string[]): string {
-  return execFileSync('git', ['-c', 'user.name=Tester', '-c', 'user.email=tester@example.com', ...args], {
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync('git', ['-c', 'user.email=e2e@example.com', '-c', 'user.name=e2e', ...args], {
     cwd,
-    encoding: 'utf8',
-  }).trim();
+    stdio: 'pipe',
+  })
+    .toString()
+    .trim();
+
+/** `<user folder>/<name>`: a repository whose page names its branch, with branch feature-x and an untracked .env. */
+function repository(name: string): string {
+  const root = path.join(userFolder(), name);
+  mkdirSync(path.join(root, 'public'), { recursive: true });
+  git(root, 'init', '-q', '-b', 'main');
+  writeFileSync(path.join(root, '.gitignore'), '.env\n/database/*.sqlite\n');
+  writeFileSync(path.join(root, 'public', 'index.php'), "<?php echo 'main';\n");
+  git(root, 'add', '.');
+  git(root, 'commit', '-qm', 'main');
+  git(root, 'checkout', '-qb', 'feature-x');
+  writeFileSync(path.join(root, 'public', 'index.php'), "<?php echo 'feature-x';\n");
+  git(root, 'commit', '-qam', 'The feature');
+  git(root, 'checkout', '-q', 'main');
+  writeFileSync(path.join(root, '.env'), ENV);
+  return root;
 }
 
-/**
- * A plain PHP site on main whose `.env` (not committed) uses SQLite, and a branch feature-x whose page says so. Its
- * project file names the Project `shop`, with one local environment.
- */
-function fixtureRepository(): string {
-  const root = path.join(userFolder(), 'shop');
-  mkdirSync(path.join(root, 'public'), { recursive: true });
-  mkdirSync(path.join(root, 'database'), { recursive: true });
-  mkdirSync(path.join(root, `.${scheme}`), { recursive: true });
-  writeFileSync(path.join(root, 'composer.json'), `${JSON.stringify({ require: { php: '>=8.1' } })}\n`);
-  writeFileSync(path.join(root, 'public', 'index.php'), "<?php echo 'shop on main';\n");
-  writeFileSync(path.join(root, 'database', '.gitkeep'), '');
-  writeFileSync(path.join(root, '.gitignore'), '.env\ndatabase/*.sqlite\n');
-  writeFileSync(
-    path.join(root, `.${scheme}`, 'project.json'),
-    `${JSON.stringify(
-      { version: 1, name: 'shop', environments: [{ key: 'local', name: 'Local', tag: 'local' }] },
-      null,
-      2,
-    )}\n`,
+/** Skips the test while the core doesn't run branches yet (before WP 13.7 it answers UNSUPPORTED). */
+async function needBranchCore(core: CoreClient): Promise<void> {
+  const served = await core.sites.branches.get({ projectId: 'none', branch: 'none' }).then(
+    () => true,
+    (error: unknown) => (error as { code?: unknown } | null)?.code !== 'UNSUPPORTED',
   );
-  writeFileSync(
-    path.join(root, '.env'),
-    'APP_URL=http://shop.test\nDB_CONNECTION=sqlite\nDB_DATABASE=database/database.sqlite\n',
-  );
-  git(root, 'init', '--quiet', '--initial-branch=main');
-  git(root, 'add', '--all');
-  git(root, 'commit', '--quiet', '--message', 'The shop');
-  git(root, 'checkout', '--quiet', '-b', 'feature-x');
-  writeFileSync(path.join(root, 'public', 'index.php'), "<?php echo 'shop on feature-x';\n");
-  git(root, 'commit', '--quiet', '--all', '--message', 'Say feature-x');
-  git(root, 'checkout', '--quiet', 'main');
-  return root;
+  test.skip(!served, 'The core answers UNSUPPORTED for sites.branches.*: it needs WP 13.7.');
 }
 
 async function seedProject(core: CoreClient, pick: PickPaths, root: string): Promise<string> {
   await pick('project', [root]);
-  return (await core.projects.create({ rootPath: root })).id;
-}
-
-/** Skips the test while the core doesn't run branches yet (WP 13.7 answers sites.branches.*; before it, UNSUPPORTED). */
-async function needRunBranchCore(core: CoreClient, projectId: string): Promise<void> {
-  const served = await core.sites.branches.get({ projectId, branch: 'feature-x' }).then(
-    () => true,
-    // The client rejects with the core's SuiteError, a plain object with a `code`.
-    (error: unknown) => (error as { code?: unknown } | null)?.code !== 'UNSUPPORTED',
-  );
-  test.skip(!served, 'The core answers UNSUPPORTED for sites.branches.*: it needs WP 13.7.');
+  const projectId = (await core.projects.create({ rootPath: root })).id;
+  await core.sites.create({ rootPath: root, projectId });
+  return projectId;
 }
 
 async function activateProject(page: Page, projectId: string): Promise<void> {
@@ -89,6 +72,87 @@ async function activateProject(page: Page, projectId: string): Promise<void> {
   await page.getByTestId(`projects.picker.project.${projectId}`).click();
   await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
 }
+
+/** Confirms what the ladder asks this client (remove is destructive: confirm on Local), as a person would. */
+function confirmPrompts(core: CoreClient): () => void {
+  return core.on('prompt.request', (request: PromptRequest) => {
+    if (request.kind === 'confirm')
+      void core.prompts.respond({
+        promptId: request.promptId,
+        response: { kind: 'confirm', confirmed: true, typedText: request.typed?.expected ?? '' },
+      });
+  });
+}
+
+/** Applies a plan and resolves with the run's finished event. */
+async function run(core: CoreClient, planId: string): Promise<CoreEvents['sites.branches.finished']> {
+  const finished = new Promise<CoreEvents['sites.branches.finished']>((resolve) => {
+    const off = core.on('sites.branches.finished', (payload) => {
+      off();
+      resolve(payload);
+    });
+  });
+  const { runId } = await core.sites.branches.apply({ planId });
+  const done = await finished;
+  expect(done.runId).toBe(runId);
+  return done;
+}
+
+test('runs a branch in its own worktree, .env and SQLite file, lists it under its main site, and removes it', async ({
+  page,
+  core,
+  pick,
+}) => {
+  await needBranchCore(core);
+  const root = repository('shop');
+  const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
+  const projectId = await seedProject(core, pick, root);
+  const offPrompts = confirmPrompts(core);
+  let siteId: string | null = null;
+  try {
+    const plan = await core.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+    expect(plan.steps.map((step) => step.id)).toEqual(['worktree', 'env', 'database', 'start']);
+    expect(plan.site.worktreePath).toBe(worktree);
+    const done = await run(core, plan.planId);
+    expect(done.outcome).toBe('ok');
+    siteId = done.siteId;
+
+    const sqlite = path.join(worktree, 'database', 'database.sqlite');
+    expect(existsSync(sqlite)).toBe(true);
+    const env = readFileSync(path.join(worktree, '.env'), 'utf8');
+    expect(env).toContain('APP_NAME=shop');
+    expect(env).toContain(`DB_DATABASE=${sqlite}`);
+    expect(readFileSync(path.join(root, '.env'), 'utf8')).toBe(ENV);
+
+    const branchSite = siteId;
+    await expect
+      .poll(async () => (await core.sites.get({ siteId: branchSite })).url, { timeout: 30_000 })
+      .not.toBeNull();
+    const { url } = await core.sites.get({ siteId: branchSite });
+    expect(await (await fetch(url!)).text()).toBe('feature-x');
+
+    await reloadApp(page);
+    await activateProject(page, projectId);
+    const { sites } = pagesFor(page);
+    await sites.show();
+    const rows = sites.sidebar.locator('[data-testid^="sites.sidebar.site."]');
+    await expect(rows).toHaveText([/shop/, /feature-x/]);
+    await sites.open('feature-x');
+    await sites.expectState('Running');
+
+    const remove = await core.sites.branches.plan({ kind: 'remove', siteId: branchSite });
+    expect((await run(core, remove.planId)).outcome).toBe('ok');
+    siteId = null;
+    expect(existsSync(worktree)).toBe(false);
+    await expect(rows).toHaveText([/shop/]);
+    expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
+    expect(git(root, 'branch', '--show-current')).toBe('main');
+  } finally {
+    // A failed run mustn't leave the branch site serving on the machine.
+    if (siteId !== null) await core.sites.stop({ siteId }).catch(() => undefined);
+    offPrompts();
+  }
+});
 
 /** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
 function get(url: string, host?: string): Promise<{ status: number; body: string }> {
@@ -104,67 +168,51 @@ function get(url: string, host?: string): Promise<{ status: number; body: string
   });
 }
 
-/** The branch site once its web process answers: its URL is its loopback port's. */
-async function servedSite(core: CoreClient, projectId: string) {
-  let site = await core.sites.branches.get({ projectId, branch: 'feature-x' });
-  await expect
-    .poll(
-      async () => {
-        site = await core.sites.branches.get({ projectId, branch: 'feature-x' });
-        return site?.runtime.state === 'running' && site.url !== null;
-      },
-      { timeout: 60_000 },
-    )
-    .toBe(true);
-  return site!;
-}
-
-test('Run branch serves feature-x from its own worktree, .env and SQLite file, and Remove leaves neither', async ({
+test('the Run branch dialog runs feature-x, shows its progress and branch line, and Remove leaves no worktree', async ({
   page,
   core,
   pick,
 }) => {
   test.setTimeout(240_000);
-  const root = fixtureRepository();
+  await needBranchCore(core);
+  const root = repository('shop');
+  const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
   const projectId = await seedProject(core, pick, root);
-  await needRunBranchCore(core, projectId);
+  await reloadApp(page);
   await activateProject(page, projectId);
-  const sites = pagesFor(page).sites;
+  const { sites } = pagesFor(page);
   await sites.show();
-  await sites.addActiveProject('PHP');
-
+  await sites.open('shop');
   try {
     await sites.planBranch('feature-x');
     await expect(sites.planStep('worktree')).toContainText('feature-x');
-    await expect(page.getByTestId('sites.branch.plan.env.APP_URL')).toBeVisible();
+    await expect(page.getByTestId('sites.branch.plan.env.DB_DATABASE')).toBeVisible();
     // Nothing ran yet: there is no branch site before Run.
     expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
     const routed = (await page.getByTestId('sites.branch.plan.warning.noRouter').count()) === 0;
     await sites.branchRun.click();
     await expect(sites.progress().first()).toBeVisible();
     await expect(sites.branchOutcome).toHaveText('feature-x is ready.', { timeout: 180_000 });
+    await expect(page.getByTestId('sites.branch.progress.start')).toHaveAttribute('data-state', 'done');
 
-    const site = await servedSite(core, projectId);
-    const worktree = site.branch?.worktreePath ?? '';
-    expect(existsSync(path.join(worktree, '.git'))).toBe(true);
-    const env = readFileSync(path.join(worktree, '.env'), 'utf8');
-    expect(env).toContain('DB_CONNECTION=sqlite');
-    expect(env).not.toContain('APP_URL=http://shop.test');
-    expect(
-      existsSync(site.branch?.database?.file ?? path.join(site.rootPath, 'database', 'database.sqlite')),
-    ).toBe(true);
-    expect((await get(site.url ?? '')).body).toContain('shop on feature-x');
+    const site = await core.sites.branches.get({ projectId, branch: 'feature-x' });
+    expect(site?.branch?.worktreePath).toBe(worktree);
+    expect(existsSync(path.join(worktree, '.env'))).toBe(true);
+    await expect
+      .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).url, { timeout: 30_000 })
+      .not.toBeNull();
+    const { url } = await core.sites.get({ siteId: site?.id ?? '' });
+    expect((await get(url ?? '')).body).toBe('feature-x');
     if (routed) {
       // <branch slug>.<main site's slug>.localhost on the router's port (§7.2).
-      const main = await core.sites.get({ siteId: site.branch?.mainSiteId ?? '' });
-      const host = `${site.branch?.slug ?? ''}.${main.slug}.localhost`;
-      expect((await get('http://127.0.0.1:8180/', host)).body).toContain('shop on feature-x');
+      const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
+      const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
+      expect((await get('http://127.0.0.1:8180/', host)).body).toBe('feature-x');
     }
-    // The user's own checkout is untouched.
-    expect(readFileSync(path.join(root, '.env'), 'utf8')).toContain('APP_URL=http://shop.test');
 
     await page.getByTestId('sites.branch.showSite').click();
     await expect(sites.name).toHaveText('feature-x');
+    await expect(page.getByTestId('sites.branch.line.branch')).toContainText('feature-x');
     await expect(page.getByTestId('sites.branch.line.worktree')).toContainText(worktree);
     await sites.removeBranch();
     await expect.poll(() => existsSync(worktree), { timeout: 30_000 }).toBe(false);
@@ -173,27 +221,20 @@ test('Run branch serves feature-x from its own worktree, .env and SQLite file, a
     expect(git(root, 'branch', '--list', 'feature-x')).toContain('feature-x');
   } finally {
     const left = await core.sites.branches.get({ projectId, branch: 'feature-x' }).catch(() => null);
-    if (left) {
-      const plan = await core.sites.branches.plan({ kind: 'remove', siteId: left.id });
-      await core.sites.branches
-        .apply({
-          planId: plan.planId,
-          ...(plan.approval.typedText === null ? {} : { typed: plan.approval.typedText }),
-        })
-        .catch(() => undefined);
-    }
+    if (left) await core.sites.stop({ siteId: left.id }).catch(() => undefined);
   }
 });
 
-/** A first run that makes the Project and turns labs.projects on; skips while the core can't run branches. */
+/** A first run that makes the Project and its main site and turns labs.projects on; skips without the branch core. */
 async function firstRun(appDir: string, root: string): Promise<string> {
   const first = await launchWith(appDir);
   try {
     const core = reconnectingCoreClient(first.page);
+    await needBranchCore(core);
     await pathPicker(first.app, first.page)('project', [root]);
     const projectId = (await core.projects.create({ rootPath: root })).id;
+    await core.sites.create({ rootPath: root, projectId });
     await core.settings.set({ key: 'labs.projects', value: true });
-    await needRunBranchCore(core, projectId);
     core.close();
     return projectId;
   } finally {
@@ -205,11 +246,11 @@ test('a sites.runBranch link opens the pre-filled Run branch dialog, and runs no
   dataDir,
 }) => {
   const appDir = path.join(dataDir, 'app');
-  const root = fixtureRepository();
+  const root = repository('shop');
   const projectId = await firstRun(appDir, root);
   const link = formatDeepLink(
     { commandId: 'sites.runBranch', project: 'shop', env: 'local', payload: { branch: 'feature-x' } },
-    scheme,
+    brand.executableName,
   );
   const { app, page } = await launchWith(appDir, { args: [link], welcome: false });
   try {
@@ -226,7 +267,7 @@ test('a sites.runBranch link opens the pre-filled Run branch dialog, and runs no
     core.close();
     await page.getByTestId('sites.branch.close').click();
     await expect(sites.branchDialog).toBeHidden();
-    expect(existsSync(path.join(path.dirname(root), 'shop.worktrees', 'feature-x'))).toBe(false);
+    expect(existsSync(path.join(userFolder(), 'shop.worktrees', 'feature-x'))).toBe(false);
   } finally {
     await closeApp(app);
   }

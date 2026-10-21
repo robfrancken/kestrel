@@ -3,6 +3,7 @@ import { homedir } from 'node:os';
 import {
   suiteError,
   type NodeRuntime,
+  type PackageManager,
   type PhpRuntime,
   type Site,
   type SiteProblem,
@@ -155,14 +156,34 @@ export function siteRuntime(
 const pathEnv = (env: NodeJS.ProcessEnv): string | undefined =>
   Object.entries(env).find(([key]) => key.toUpperCase() === 'PATH')?.[1];
 
-/** How `key` launches now (§5.1): its runtime resolved, `{php}` and `{pm}` filled; refused with a reason otherwise. */
-export function launchPlan(context: SiteContext, key: string, platform: NodeJS.Platform): LaunchPlan {
-  const template = context.templates.find((candidate) => candidate.key === key);
-  if (!template) throw suiteError('NOT_FOUND', `${context.record.name} has no process ${key}`);
+export interface SiteTools {
+  /** The PHP binary for `{php}`, the package manager for `{pm}`: set when argv names them. */
+  php: string | undefined;
+  pm: string | undefined;
+  /** The core's environment with the site's runtimes first on PATH. */
+  env: NodeJS.ProcessEnv;
+  /** "PHP 8.4.3", "Node 22.1.0": what the start marker names. */
+  label: string | null;
+}
+
+/**
+ * The runtimes `argv` needs (§5.1 step 1), refused with a reason when one is missing. Their folders go first on PATH,
+ * so `php` inside composer or artisan scripts is the site's. `everyRuntime` puts the site's PHP and Node there even
+ * when argv doesn't name them (a branch run's `composer install`); `pm` names the package manager instead of the
+ * folder's detection (a branch run uses its plan's).
+ */
+export function siteTools(
+  context: SiteContext,
+  argv: readonly string[],
+  platform: NodeJS.Platform,
+  options: { everyRuntime?: boolean; pm?: PackageManager } = {},
+): SiteTools {
+  const everyRuntime = options.everyRuntime ?? false;
   const binaries: string[] = [];
   let label: string | null = null;
   let php: string | undefined;
-  if (template.argv.includes('{php}')) {
+  const usablePhp = context.php.runtime?.usable ? context.php.runtime : null;
+  if (argv.includes('{php}')) {
     const runtime = context.php.runtime;
     if (runtime === null || !runtime.usable)
       throw sitesError(
@@ -176,38 +197,52 @@ export function launchPlan(context: SiteContext, key: string, platform: NodeJS.P
     php = runtime.binary;
     binaries.push(php);
     label = `PHP ${runtime.version}`;
-  }
-  let pm: string | undefined;
+  } else if (everyRuntime && usablePhp) binaries.push(usablePhp.binary);
+  const usesPm = argv.includes('{pm}');
   const node: NodeRuntime | null = context.node?.runtime ?? null;
-  if (template.argv[0] === '{pm}') {
+  if (usesPm) {
     if (node === null)
       throw sitesError('TOOL_NOT_FOUND', 'No Node.js was found', 'nodeNotFound', 'Install Node.js.');
     binaries.push(node.binary);
     label ??= `Node ${node.version}`;
-  }
+  } else if (everyRuntime && node !== null) binaries.push(node.binary);
   const env = withRuntimePath(childEnv(), binaries, platform);
-  if (template.argv[0] === '{pm}') {
-    const name = context.facts.packageManager ?? 'npm';
-    const windows = platform === 'win32';
-    const found = which(name, {
-      pathEnv: pathEnv(env),
-      platform,
-      fs: realFileSystem,
-      ...(windows ? { extensions: ['.cmd', '.exe'] } : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
-    });
+  let pm: string | undefined;
+  if (usesPm) {
+    const name = options.pm ?? context.facts.packageManager ?? 'npm';
+    const found = findProgram(name, env, platform);
     if (found === null)
       throw sitesError('TOOL_NOT_FOUND', `${name} was not found`, 'pmNotFound', `Install ${name}.`);
     pm = found;
   }
+  return { php, pm, env, label };
+}
+
+/** A program on the environment's PATH, then the usual install folders a GUI app's short PATH misses. */
+export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: NodeJS.Platform): string | null {
+  const windows = platform === 'win32';
+  return which(name, {
+    pathEnv: pathEnv(env),
+    platform,
+    fs: realFileSystem,
+    ...(windows ? { extensions: ['.cmd', '.exe', '.bat'] } : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
+  });
+}
+
+/** How `key` launches now (§5.1): its runtime resolved, `{php}` and `{pm}` filled; refused with a reason otherwise. */
+export function launchPlan(context: SiteContext, key: string, platform: NodeJS.Platform): LaunchPlan {
+  const template = context.templates.find((candidate) => candidate.key === key);
+  if (!template) throw suiteError('NOT_FOUND', `${context.record.name} has no process ${key}`);
+  const tools = siteTools(context, template.argv, platform);
   const preferredPort = template.takesPort ? (context.record.processes[key]?.preferredPort ?? null) : null;
   return {
-    argv: fillArgv(template.argv, { php, pm }),
-    baseEnv: env,
+    argv: fillArgv(template.argv, { php: tools.php, pm: tools.pm }),
+    baseEnv: tools.env,
     env: template.env,
     cwd: context.record.rootPath,
     preferredPort,
     readiness: preferredPort === null ? 'spawned' : template.readiness,
     readyWithinMs: template.readyWithinMs,
-    runtime: label,
+    runtime: tools.label,
   };
 }

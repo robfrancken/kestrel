@@ -1,0 +1,478 @@
+import path from 'node:path';
+
+import type { ConfirmationRequired, ProjectFile } from '@suite/contracts';
+import { describe, expect, it } from 'vitest';
+
+import type { SiteFacts } from '#core/applets/sites/detect';
+import type { GitQueries, WorktreeEntry } from '#core/applets/sites/branches/git';
+import { buildPlan, type PlanDeps } from '#core/applets/sites/branches/plan';
+import { createMemoryStore } from '#core/store/memory';
+import type { SiteRecord } from '#core/store/types';
+import { connectionConfig } from '../runtime/fakes';
+
+// Local sites design §9.2: the plans, from fake reads. A plan reads only; what it shows is what the job runs, and its
+// id changes when anything it would do changes.
+
+const ROOT = path.join('/code', 'shop');
+const WORKTREE = path.join('/code', 'shop.worktrees', 'feature-x');
+const SHA = 'a'.repeat(40);
+const LOCAL = { key: 'local', name: 'Local', tag: 'local' as const };
+
+const FACTS: SiteFacts = {
+  kind: 'laravel',
+  docroot: 'public',
+  laravel: true,
+  phpConstraint: null,
+  nodeConstraint: null,
+  packageManager: 'npm',
+  devScript: 'vite',
+  vite: true,
+  vendor: true,
+  nodeModules: true,
+  env: 'present',
+  database: null,
+  appUrl: null,
+  queue: false,
+  script: null,
+};
+
+const sqliteEnv =
+  'APP_NAME=shop\nAPP_URL=https://shop.test\nDB_CONNECTION=sqlite\nSESSION_DOMAIN=.shop.test\n';
+const mysqlEnv = 'APP_URL=https://shop.test\nDB_CONNECTION=mysql\nDB_DATABASE=shop\nDB_PASSWORD=hunter2\n';
+
+const gate = (requireTypedName: boolean): ConfirmationRequired => ({
+  status: 'needsConfirmation',
+  token: `token-${Math.random()}`,
+  level: 'confirmDestructive',
+  environment: 'local',
+  connectionName: 'shop-local',
+  statements: [],
+  requireTypedName,
+});
+
+interface Options {
+  env?: string | null;
+  files?: string[];
+  facts?: Partial<SiteFacts>;
+  file?: ProjectFile | null;
+  commits?: Record<string, string>;
+  worktrees?: WorktreeEntry[];
+  dirty?: boolean;
+  origin?: string | null;
+  confirmation?: ConfirmationRequired | null;
+}
+
+function setup(options: Options = {}) {
+  const store = createMemoryStore();
+  const project = store.projects.insert({
+    rootPath: ROOT,
+    data: {
+      name: 'shop',
+      color: null,
+      environments: [LOCAL],
+      detected: {
+        laravel: true,
+        phpConstraint: null,
+        nodeEngines: null,
+        gitRemote: null,
+        defaultBranch: null,
+        envDatabase: null,
+      },
+      lastGoodFile: null,
+    },
+  });
+  const files = new Map<string, string>();
+  const env = options.env === undefined ? sqliteEnv : options.env;
+  if (env !== null) files.set(path.join(ROOT, '.env'), env);
+  for (const file of options.files ?? [
+    'composer.json',
+    'package-lock.json',
+    'database/seeders/DatabaseSeeder.php',
+  ])
+    files.set(path.join(ROOT, file), '');
+  const git: GitQueries = {
+    topLevel: (cwd) => Promise.resolve(cwd.startsWith(ROOT) ? ROOT : null),
+    commit: (_cwd, rev) => Promise.resolve((options.commits ?? { 'refs/heads/feature-x': SHA })[rev] ?? null),
+    subject: () => Promise.resolve('A change'),
+    originUrl: () =>
+      Promise.resolve(options.origin === undefined ? 'git@github.com:acme/shop.git' : options.origin),
+    worktrees: () =>
+      Promise.resolve(options.worktrees ?? [{ path: ROOT, head: SHA, branch: 'refs/heads/main' }]),
+    dirty: () => Promise.resolve(options.dirty ?? false),
+  };
+  const deps: PlanDeps = {
+    store,
+    environments: () => Promise.resolve([LOCAL]),
+    projectFile: () => Promise.resolve(options.file ?? null),
+    git,
+    exists: (file) => Promise.resolve(files.has(file)),
+    realpath: (file) => Promise.resolve(file),
+    readText: (file) => Promise.resolve(files.get(file) ?? null),
+    detect: () => Promise.resolve({ ...FACTS, ...options.facts }),
+    php: () => Promise.resolve('/usr/bin/php'),
+    confirmation: () => options.confirmation ?? null,
+    rung: (_context, riskClass) => Promise.resolve(riskClass === 'execute' ? 'allow' : 'confirm'),
+  };
+  return { store, deps, files, projectId: project.id };
+}
+
+const create = (projectId: string, extra: object = {}) => ({
+  kind: 'create' as const,
+  projectId,
+  branch: 'feature-x',
+  ...extra,
+});
+
+describe('a create plan', () => {
+  it('runs a local branch at its commit: worktree, .env, dependencies, SQLite, migrate, seed, build, start', async () => {
+    const { deps, projectId } = setup();
+    const { plan, job } = await buildPlan(create(projectId), deps);
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'worktree',
+      'env',
+      'vendor',
+      'nodeModules',
+      'database',
+      'migrate',
+      'seed',
+      'build.1',
+      'start',
+    ]);
+    expect(plan.head).toEqual({ ref: 'refs/heads/feature-x', sha: SHA });
+    expect(plan.site).toEqual({
+      name: 'feature-x',
+      slug: 'feature-x',
+      url: 'http://feature-x.shop.localhost:8180',
+      worktreePath: WORKTREE,
+    });
+    expect(plan.steps[0]?.argv).toEqual(['git', 'worktree', 'add', '--detach', '--', WORKTREE, SHA]);
+    expect(plan.steps.find((step) => step.id === 'migrate')?.argv).toEqual([
+      '/usr/bin/php',
+      'artisan',
+      'migrate',
+      '--force',
+    ]);
+    expect(plan.steps.find((step) => step.id === 'vendor')).toMatchObject({
+      argv: ['composer', 'install', '--no-interaction'],
+      network: true,
+    });
+    expect(plan.steps.find((step) => step.id === 'build.1')?.argv).toEqual(['npm', 'run', 'build']);
+    const sqlite = path.join(WORKTREE, 'database', 'database.sqlite');
+    expect(plan.env).toEqual([
+      {
+        key: 'APP_URL',
+        from: 'https://shop.test',
+        to: 'http://feature-x.shop.localhost:8180',
+        masked: false,
+      },
+      { key: 'DB_DATABASE', from: null, to: sqlite, masked: false },
+      { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
+    ]);
+    expect(plan.database).toEqual({
+      engine: 'sqlite',
+      name: 'database.sqlite',
+      connectionId: null,
+      statements: [],
+      confirmation: null,
+    });
+    expect(plan.approval).toEqual({ riskClass: 'execute', rung: 'allow', typedText: null });
+    expect(plan.warnings).toEqual(['noRouter']);
+    expect(job.create).toMatchObject({
+      slug: 'feature-x-shop',
+      viteOff: true,
+      branch: { head: { sha: SHA } },
+    });
+    // Recorded by the database step once it exists (review of #164), never before.
+    expect(job.create?.branch.database).toBeNull();
+  });
+
+  it('fetches a pull request first and runs what the fetch brings, warning about a fork', async () => {
+    const { deps, projectId } = setup();
+    const { plan } = await buildPlan(
+      create(projectId, {
+        branch: 'pr-7',
+        remoteRef: 'refs/pull/7/head',
+        pullRequest: { number: 7, author: 'bob', fork: true },
+      }),
+      deps,
+    );
+    expect(plan.steps.slice(0, 2)).toEqual([
+      {
+        id: 'fetch',
+        title: 'Fetch refs/pull/7/head from origin',
+        argv: ['git', 'fetch', '--no-tags', '--no-recurse-submodules', '--', 'origin', 'refs/pull/7/head'],
+        network: true,
+      },
+      expect.objectContaining({
+        id: 'worktree',
+        argv: [
+          'git',
+          'worktree',
+          'add',
+          '--detach',
+          '--',
+          path.join('/code', 'shop.worktrees', 'pr-7'),
+          'FETCH_HEAD',
+        ],
+      }),
+    ]);
+    expect(plan.head).toEqual({ ref: 'refs/pull/7/head', sha: null });
+    expect(plan.pullRequest).toEqual({ number: 7, author: 'bob', fork: true });
+    expect(plan.warnings).toContain('fork');
+  });
+
+  it('fetches a branch that isn’t local, and needs an origin for it', async () => {
+    const { deps, projectId } = setup({ commits: {} });
+    expect((await buildPlan(create(projectId), deps)).plan.steps[0]?.argv).toEqual([
+      'git',
+      'fetch',
+      '--no-tags',
+      '--no-recurse-submodules',
+      '--',
+      'origin',
+      'refs/heads/feature-x',
+    ]);
+    const { deps: none, projectId: id } = setup({ commits: {}, origin: null });
+    await expect(buildPlan(create(id), none)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('gives MySQL a database through the environment’s linked connection, with the gate’s answer', async () => {
+    const { deps, store, projectId } = setup({ env: mysqlEnv, confirmation: gate(true) });
+    store.connections.save(connectionConfig({ id: 'db-1', engine: 'mysql', name: 'shop-local' }));
+    store.projectLinks.add({
+      projectId,
+      environmentKey: 'local',
+      applet: 'database',
+      kind: 'connection',
+      targetId: 'db-1',
+    });
+    const { plan } = await buildPlan(create(projectId), deps);
+    expect(plan.database).toMatchObject({
+      engine: 'mysql',
+      name: 'shop_feature_x',
+      connectionId: 'db-1',
+      statements: ['CREATE DATABASE `shop_feature_x`'],
+      confirmation: { requireTypedName: true },
+    });
+    expect(plan.approval.typedText).toBe('shop-local');
+    expect(plan.env.find((row) => row.key === 'DB_DATABASE')).toEqual({
+      key: 'DB_DATABASE',
+      from: 'shop',
+      to: 'shop_feature_x',
+      masked: false,
+    });
+    expect(plan.env.map((row) => row.key)).not.toContain('DB_PASSWORD');
+    expect(plan.warnings).not.toContain('noConnection');
+  });
+
+  it('quotes a Postgres database for Postgres, and warns when no connection is linked', async () => {
+    const { deps, projectId } = setup({ env: 'DB_CONNECTION=pgsql\nDB_DATABASE=shop\n' });
+    const { plan } = await buildPlan(create(projectId), deps);
+    expect(plan.database).toMatchObject({
+      connectionId: null,
+      statements: ['CREATE DATABASE "shop_feature_x"'],
+      confirmation: null,
+    });
+    expect(plan.warnings).toContain('noConnection');
+  });
+
+  it('skips the seed and warns without a DatabaseSeeder; empty skips migrate too', async () => {
+    const { deps, projectId } = setup({ files: ['composer.json'] });
+    const { plan } = await buildPlan(create(projectId), deps);
+    expect(plan.steps.map((step) => step.id)).toContain('migrate');
+    expect(plan.steps.map((step) => step.id)).not.toContain('seed');
+    expect(plan.warnings).toContain('noSeeder');
+    const empty = await buildPlan(create(projectId, { database: 'empty' }), deps);
+    expect(empty.plan.steps.map((step) => step.id)).not.toContain('migrate');
+  });
+
+  it('runs the recipe’s setup and build, sets its env, and lists its commands for main’s box', async () => {
+    const file: ProjectFile = {
+      version: 1,
+      environments: [LOCAL],
+      sites: {
+        branch: {
+          setup: [['{php}', 'artisan', 'storage:link']],
+          build: [['{pm}', 'run', 'build:branch']],
+          env: { MAIL_MAILER: 'log' },
+        },
+      },
+    };
+    const { deps, projectId } = setup({ file });
+    const { plan, job } = await buildPlan(create(projectId), deps);
+    expect(plan.steps.map((step) => step.id)).toEqual(expect.arrayContaining(['setup.1', 'build.1']));
+    expect(plan.steps.find((step) => step.id === 'setup.1')?.argv).toEqual([
+      '/usr/bin/php',
+      'artisan',
+      'storage:link',
+    ]);
+    expect(plan.env).toContainEqual({ key: 'MAIL_MAILER', from: null, to: 'log', masked: false });
+    expect(job.recipeLines).toEqual(["'{php}' artisan storage:link", "'{pm}' run build:branch"]);
+  });
+
+  it('warns when the main checkout has the branch checked out, and runs it detached anyway', async () => {
+    const { deps, projectId } = setup({
+      worktrees: [{ path: ROOT, head: SHA, branch: 'refs/heads/feature-x' }],
+    });
+    expect((await buildPlan(create(projectId), deps)).plan.warnings).toContain('branchCheckedOut');
+  });
+
+  it('runs a plain PHP folder without a .env: no env, database, migrate or build step', async () => {
+    const { deps, projectId } = setup({
+      env: null,
+      files: [],
+      facts: { kind: 'php', laravel: false, vite: false, packageManager: null },
+    });
+    expect((await buildPlan(create(projectId), deps)).plan.steps.map((step) => step.id)).toEqual([
+      'worktree',
+      'start',
+    ]);
+  });
+
+  it.each<[string, Options, object]>([
+    ['a driver it can’t give a branch database', { env: 'DB_CONNECTION=sqlsrv\n' }, {}],
+    ['copying a MySQL database', { env: mysqlEnv }, { database: 'copy' }],
+  ])('refuses %s', async (_, options, extra) => {
+    const { deps, projectId } = setup(options);
+    await expect(buildPlan(create(projectId, extra), deps)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('refuses a folder that exists, a branch that runs already, and a folder outside git', async () => {
+    const exists = setup();
+    exists.files.set(WORKTREE, '');
+    await expect(buildPlan(create(exists.projectId), exists.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    const twice = setup();
+    twice.store.sites.insert(branchSite(twice.projectId));
+    await expect(buildPlan(create(twice.projectId), twice.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+
+    const plain = setup();
+    plain.deps.git = { ...plain.deps.git, topLevel: () => Promise.resolve(null) };
+    await expect(buildPlan(create(plain.projectId), plain.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('has the same id for the same run whatever the gate’s token, and another when the branch moves', async () => {
+    const { deps, projectId } = setup({ env: mysqlEnv, confirmation: gate(false) });
+    const first = await buildPlan(create(projectId), deps);
+    deps.confirmation = () => gate(false);
+    expect((await buildPlan(create(projectId), deps)).plan.planId).toBe(first.plan.planId);
+    deps.git = { ...deps.git, commit: () => Promise.resolve('b'.repeat(40)) };
+    expect((await buildPlan(create(projectId), deps)).plan.planId).not.toBe(first.plan.planId);
+  });
+});
+
+function branchSite(
+  projectId: string,
+  database: 'mysql' | 'sqlite' | null = 'mysql',
+): Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'> {
+  return {
+    name: 'feature-x',
+    slug: 'feature-x-shop',
+    rootPath: WORKTREE,
+    projectId,
+    environmentKey: 'local',
+    phpSetting: '',
+    processes: {},
+    branch: {
+      name: 'feature-x',
+      slug: 'feature-x',
+      ref: 'refs/heads/feature-x',
+      head: { sha: SHA, subject: 'A change', fetchedAt: null },
+      mainSiteId: 'main',
+      worktreePath: WORKTREE,
+      database:
+        database === 'mysql'
+          ? { engine: 'mysql', name: 'shop_feature_x', connectionId: 'db-1', file: null, createdBy: 'sites' }
+          : database === 'sqlite'
+            ? {
+                engine: 'sqlite',
+                name: 'database.sqlite',
+                connectionId: null,
+                file: path.join(WORKTREE, 'database', 'database.sqlite'),
+                createdBy: 'sites',
+              }
+            : null,
+      run: null,
+    },
+  };
+}
+
+describe('reset and remove plans', () => {
+  function withSite(options: Options = {}, database: 'mysql' | 'sqlite' | null = 'mysql') {
+    const context = setup(options);
+    context.store.connections.save(connectionConfig({ id: 'db-1', engine: 'mysql', name: 'shop-local' }));
+    context.files.set(WORKTREE, '');
+    context.files.set(path.join(WORKTREE, 'database', 'seeders', 'DatabaseSeeder.php'), '');
+    const site = context.store.sites.insert(branchSite(context.projectId, database));
+    return { ...context, siteId: site.id };
+  }
+
+  it('resets: stop, drop and create the database, migrate, seed, start (destructive)', async () => {
+    const { deps, siteId } = withSite();
+    const { plan } = await buildPlan({ kind: 'resetDatabase', siteId }, deps);
+    expect(plan.steps.map((step) => step.id)).toEqual(['stop', 'database', 'migrate', 'seed', 'start']);
+    expect(plan.database?.statements).toEqual([
+      'DROP DATABASE `shop_feature_x`',
+      'CREATE DATABASE `shop_feature_x`',
+    ]);
+    expect(plan.approval).toMatchObject({ riskClass: 'destructive', rung: 'confirm' });
+  });
+
+  it('refuses to reset a site without a database of its own, or a main site', async () => {
+    const { deps, siteId } = withSite({}, null);
+    await expect(buildPlan({ kind: 'resetDatabase', siteId }, deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const main = withSite();
+    const site = main.store.sites.insert({ ...branchSite(main.projectId), rootPath: ROOT, branch: null });
+    await expect(buildPlan({ kind: 'remove', siteId: site.id }, main.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('removes: stop, drop the database it created, remove the registered worktree, forget', async () => {
+    const { deps, siteId } = withSite({ worktrees: [{ path: WORKTREE, head: SHA, branch: null }] });
+    const { plan } = await buildPlan({ kind: 'remove', siteId }, deps);
+    expect(plan.steps.map((step) => step.id)).toEqual(['stop', 'dropDatabase', 'removeWorktree', 'forget']);
+    expect(plan.steps[2]?.argv).toEqual(['git', 'worktree', 'remove', '--', WORKTREE]);
+    expect(plan.database?.statements).toEqual(['DROP DATABASE `shop_feature_x`']);
+    expect(plan.approval.typedText).toBeNull();
+  });
+
+  it('drops nothing for a site whose run failed before its database step', async () => {
+    const { deps, siteId } = withSite({ worktrees: [{ path: WORKTREE, head: SHA, branch: null }] }, null);
+    const { plan } = await buildPlan({ kind: 'remove', siteId }, deps);
+    expect(plan.steps[1]).toMatchObject({ id: 'dropDatabase', argv: null });
+    expect(plan.database).toBeNull();
+  });
+
+  it('asks for the branch’s name before forcing out a dirty worktree', async () => {
+    const { deps, siteId } = withSite({
+      dirty: true,
+      worktrees: [{ path: WORKTREE, head: SHA, branch: null }],
+    });
+    const { plan } = await buildPlan({ kind: 'remove', siteId }, deps);
+    expect(plan.steps[2]?.argv).toEqual(['git', 'worktree', 'remove', '--force', '--', WORKTREE]);
+    expect(plan.warnings).toEqual(['dirtyWorktree']);
+    expect(plan.approval.typedText).toBe('feature-x');
+  });
+
+  it('keeps a database named like the main one, and a folder git doesn’t list as its worktree', async () => {
+    const { deps, siteId, files } = withSite({ worktrees: [] });
+    files.set(path.join(ROOT, '.env'), 'DB_CONNECTION=mysql\nDB_DATABASE=shop_feature_x\n');
+    const { plan } = await buildPlan({ kind: 'remove', siteId }, deps);
+    expect(plan.steps[1]).toMatchObject({
+      id: 'dropDatabase',
+      argv: null,
+      title: expect.stringContaining('kept') as string,
+    });
+    expect(plan.steps[2]).toMatchObject({ id: 'removeWorktree', argv: null });
+    expect(plan.database?.statements).toEqual([]);
+  });
+});

@@ -2,11 +2,13 @@ import { brand } from '@suite/brand';
 import {
   DEPLOY_FINAL_STATES,
   type DeployMigrations,
+  type DeployPlan,
   type DeployPlanStep,
   type DeployProjectSection,
   type DeployRunState,
   type DeployStatement,
   type DeployStep,
+  type DeployWarning,
 } from '@suite/contracts';
 
 // What the deploy views show (deploy applet design §4.1), as plain functions of the contract's values, so the views stay
@@ -77,6 +79,13 @@ export function orderedStatements(migrations: DeployMigrations): ShownStatement[
   );
   return [...all.filter((s) => s.flags.length > 0), ...all.filter((s) => s.flags.length === 0)];
 }
+
+/**
+ * The plan's warnings as shown. The core also warns `noMigrationPreview` when the preview is off or the recipe is a
+ * script, but raises the rung to `typed` only when the preview failed, which is what the warning says.
+ */
+export const planWarnings = (plan: Pick<DeployPlan, 'warnings' | 'migrations'>): DeployWarning[] =>
+  plan.warnings.filter((warning) => warning !== 'noMigrationPreview' || plan.migrations.status === 'failed');
 
 /**
  * The command lines an environment's recipe runs, in run order, its overrides applied: what main's "Run a program?" box
