@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import {
+  DEPLOY_FINAL_STATES,
   defaultSettings,
   type CodeScratchpad,
   type CodeScratchpadRef,
@@ -44,6 +45,7 @@ import {
   type SiteRecord,
   type SqlFileGrant,
   type StoredAccount,
+  type StoredDeployRun,
   type StoredSecret,
 } from './types';
 
@@ -126,6 +128,16 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     codeRuns = codeRuns.filter((run) => !drop(run));
     return before - codeRuns.length;
   };
+  // In the order first put, as SQLite's rowid gives it.
+  let deployRuns: StoredDeployRun[] = [];
+  /** Newest first by start time, then the later put first: the SQLite store's order. */
+  const newestRuns = (keep: (row: StoredDeployRun) => boolean): StoredDeployRun[] =>
+    deployRuns
+      .map((row, seq) => ({ row, seq }))
+      .filter(({ row }) => keep(row))
+      .sort((a, b) => b.row.run.startedAt.localeCompare(a.row.run.startedAt) || b.seq - a.seq)
+      .map(({ row }) => row);
+  const finalRun = (row: StoredDeployRun): boolean => DEPLOY_FINAL_STATES.includes(row.run.state);
   const reviewSessions = new Map<string, ReviewSessionRow>();
   // Per session, by step id.
   const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
@@ -485,6 +497,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         projects.delete(id);
         links = links.filter((link) => link.projectId !== id);
         timeline = timeline.filter((row) => row.event.projectId !== id);
+        deployRuns = deployRuns.filter((row) => row.run.projectId !== id);
         dropRuns(({ scratchpad }) => scratchpad.source === 'shared' && scratchpad.projectId === id);
         // As the SQLite store's ON DELETE SET NULL does; environmentKey goes with it.
         for (const pad of scratchpads.values())
@@ -572,6 +585,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         servers.delete(id);
         dropServerSecrets(id);
+        // As the SQLite store's ON DELETE SET NULL does.
+        deployRuns = deployRuns.map((row) =>
+          row.run.serverId === id ? { ...row, run: { ...row.run, serverId: null } } : row,
+        );
       },
     },
     accounts: {
@@ -617,6 +634,63 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           throw suiteError('INTERNAL', `No account with id ${accountId}`);
         if (value === null) accountSecrets.delete(`${accountId}\u0000${key}`);
         else accountSecrets.set(`${accountId}\u0000${key}`, copy(value));
+      },
+    },
+    deployRuns: {
+      put(row) {
+        open();
+        // A run needs its Project, as the SQLite store's foreign key does.
+        if (!projects.has(row.run.projectId))
+          throw suiteError('INTERNAL', `No Project with id ${row.run.projectId}`);
+        const at = deployRuns.findIndex((stored) => stored.run.deployId === row.run.deployId);
+        if (at === -1) deployRuns.push(copy(row));
+        else deployRuns[at] = copy(row);
+      },
+      get(deployId) {
+        open();
+        const row = deployRuns.find((stored) => stored.run.deployId === deployId);
+        return row ? copy(row) : null;
+      },
+      list(projectId, { environmentKey, after, limit }) {
+        open();
+        const rows = newestRuns(
+          ({ run }) =>
+            run.projectId === projectId &&
+            (environmentKey === undefined || run.environmentKey === environmentKey),
+        );
+        let start = 0;
+        if (after !== undefined) {
+          const at = rows.findIndex((row) => row.run.deployId === after);
+          if (at === -1) return null;
+          start = at + 1;
+        }
+        return { runs: rows.slice(start, start + limit).map(copy), more: rows.length > start + limit };
+      },
+      unfinished() {
+        open();
+        return newestRuns((row) => !finalRun(row))
+          .reverse()
+          .map(copy);
+      },
+      lastSucceeded(projectId, environmentKey) {
+        open();
+        const [row] = newestRuns(
+          ({ run }) =>
+            run.projectId === projectId &&
+            run.environmentKey === environmentKey &&
+            run.kind === 'deploy' &&
+            run.state === 'succeeded',
+        );
+        return row ? copy(row) : null;
+      },
+      prune(projectId, keep) {
+        open();
+        const kept = new Set(newestRuns(({ run }) => run.projectId === projectId).slice(0, keep));
+        const before = deployRuns.length;
+        deployRuns = deployRuns.filter(
+          (row) => row.run.projectId !== projectId || kept.has(row) || !finalRun(row),
+        );
+        return before - deployRuns.length;
       },
     },
     serverSecrets: {

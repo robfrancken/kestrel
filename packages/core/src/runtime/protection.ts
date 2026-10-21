@@ -7,6 +7,7 @@ import {
   mergeFloors,
   PREVIEW_TTL_MS,
   PreviewRegistrationSchema,
+  stricterRung,
   suiteError,
   type ApprovalRequest,
   type EffectiveSafetyPolicy,
@@ -204,7 +205,10 @@ export function createProtection(deps: {
       const { policy, environment, projectId, key } = resolved;
       // Typed confirmation never degrades to a plain confirm: a blank name types the target instead.
       const typed = resolved.typed.trim() === '' ? request.target : resolved.typed;
-      const rung = policy.rungs[request.riskClass];
+      // One more floor when the action calls for it (a deploy whose migration preview failed, review of #147); the
+      // rung's source stays where the rest came from.
+      const own = policy.rungs[request.riskClass];
+      const rung = request.atLeast === undefined ? own : stricterRung(own, request.atLeast);
       const source = policy.sources[request.riskClass];
       const approvalId = `apr_${randomUUID()}`;
       const decide = (outcome: ApprovalDecision['outcome']): void =>

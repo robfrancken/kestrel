@@ -48,8 +48,7 @@ export default defineConfig({
     nav: [
       { text: 'Install', link: '/install' },
       { text: 'Guide', link: '/getting-started', activeMatch: '^/(getting-started|guide/)' },
-      { text: appletName('database'), link: '/database/', activeMatch: '^/database/' },
-      { text: appletName('code'), link: '/code/', activeMatch: '^/code/' },
+      ...BUILT_APPLETS.map((id) => ({ text: appletName(id), link: `/${id}/`, activeMatch: `^/${id}/` })),
       { text: 'Shortcuts', link: '/shortcuts' },
       { text: 'FAQ', link: '/faq' },
       { text: 'Contributing', link: '/contributing/architecture' },
@@ -105,6 +104,45 @@ export default defineConfig({
             { text: 'Runs and their output', link: '/code/runs' },
             { text: 'The query lens', link: '/code/query-lens' },
             { text: 'Targets', link: '/code/targets' },
+          ],
+        },
+        SUITE_LINKS,
+      ],
+      '/sites/': [
+        {
+          text: appletTitle('sites'),
+          items: [
+            { text: 'Overview', link: '/sites/' },
+            { text: 'Adding a site', link: '/sites/adding' },
+            { text: 'Running a site', link: '/sites/running' },
+            { text: 'PHP and Node', link: '/sites/php-and-node' },
+          ],
+        },
+        SUITE_LINKS,
+      ],
+      '/review/': [
+        {
+          text: appletTitle('review'),
+          items: [
+            { text: 'Overview', link: '/review/' },
+            { text: 'Signing in to GitHub', link: '/review/accounts' },
+            { text: 'Pull requests', link: '/review/pull-requests' },
+            { text: 'Testing a pull request', link: '/review/testing' },
+            { text: 'Checklists', link: '/review/checklists' },
+            { text: 'Signing off', link: '/review/signing-off' },
+          ],
+        },
+        SUITE_LINKS,
+      ],
+      '/deploy/': [
+        {
+          text: appletTitle('deploy'),
+          items: [
+            { text: 'Overview', link: '/deploy/' },
+            { text: 'Targets', link: '/deploy/targets' },
+            { text: 'The recipe', link: '/deploy/recipe' },
+            { text: 'Deploying', link: '/deploy/deploying' },
+            { text: 'Releases and rollback', link: '/deploy/releases' },
           ],
         },
         SUITE_LINKS,

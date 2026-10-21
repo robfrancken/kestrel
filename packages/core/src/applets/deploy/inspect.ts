@@ -1,0 +1,304 @@
+import {
+  DEPLOY_CHECK_DETAIL_MAX_BYTES,
+  DEPLOY_CHECK_IDS,
+  isSuiteError,
+  type DeployCheck,
+  type DeployCheckId,
+  type DeployCheckStatus,
+  type DeployLock,
+} from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+
+import { redact } from '#core/server/logger';
+import { recipeCommands } from './recipe';
+import { assign, framedLines, newMarker, runRemote } from './remote';
+import { ABANDONED_AFTER_MINUTES, deployMetaDir } from './runner/layout';
+import type { ServerDeployState } from './runner/types';
+import type { UsableTarget } from './targets';
+import { cutUtf8 } from './text';
+
+// deploy.inspect (deploy applet design §2.1 step 4, §3.8; DEPLOY-3): read-only checks on the Server, each with a fix.
+// One probe script reports facts (versions, what is at the path, whether the repository answers *from the server*),
+// and the runner's read of the metadata folder gives the lock and the live release. Nothing is written, no recipe line
+// runs, and shared/.env is only tested for (`test -f`), never read. Details are the server's own text, redacted and
+// capped; the core never logs them.
+
+/** The probe's first line, so the deploy applet's tests can tell it apart. */
+export const CHECKS_HEADER = '# deploy checks (read-only)';
+
+const GIB = 1024 * 1024;
+
+/** The probe: one `say <id> <fact> <text>` line per check, framed with `marker`. */
+export function checksScript(target: UsableTarget, marker: string): string {
+  const { recipe, settings } = target;
+  const php = recipe.php === null ? 'php' : `php${recipe.php}`;
+  return [
+    CHECKS_HEADER,
+    assign('M', marker),
+    assign('P', settings.path),
+    assign('META', deployMetaDir(settings.path)),
+    assign('R', recipe.strategy === 'script' ? '' : (recipe.repository ?? '')),
+    assign('S', recipe.strategy),
+    assign('X', php),
+    `say() { printf '\\036%s\\037%s\\037%s\\037%s\\n' "$M" "$1" "$2" "$(printf '%s' "$3" | tr -d '\\036\\037\\r\\n' | head -c 1000)"; }`,
+    `have() { command -v "$1" >/dev/null 2>&1; }`,
+    `nearest() { local d=$1; while [ ! -d "$d" ]; do d=$(dirname -- "$d"); done; printf '%s' "$d"; }`,
+    `say bash ok "$BASH_VERSION"`,
+    `if have git; then say git ok "$(git --version 2>&1 | head -n 1)"; else say git missing ''; fi`,
+    `if [ -z "$R" ]; then say repository none ''`,
+    `elif ! have git; then say repository nogit ''`,
+    `elif GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' timeout 20 git ls-remote --heads "$R" >/dev/null 2>&1; then say repository ok ''`,
+    `else say repository unreachable "$?"; fi`,
+    `if [ -d "$P" ]; then if [ -w "$P" ]; then say path ok ''; else say path readonly ''; fi`,
+    `elif [ -w "$(nearest "$P")" ]; then say path missing ''; else say path denied "$(nearest "$P")"; fi`,
+    `if [ "$S" = script ]; then if [ -d "$P" ]; then say layout checkout ''; else say layout nocheckout ''; fi`,
+    `elif [ ! -e "$P" ]; then say layout fresh ''`,
+    `elif [ -e "$P/current" ] && [ ! -L "$P/current" ]; then say layout realcurrent ''`,
+    `elif [ -d "$P/releases" ] || [ -d "$META" ]; then say layout ok "$(find "$P/releases" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')"`,
+    `elif [ -z "$(ls -A -- "$P" 2>/dev/null)" ]; then say layout fresh ''`,
+    `else say layout foreign ''; fi`,
+    `if [ "$S" = script ]; then E="$P/.env"; else E="$P/shared/.env"; fi`,
+    `if [ -f "$E" ]; then say env ok ''; else say env missing ''; fi`,
+    `if have "$X"; then say php ok "$("$X" -r 'echo PHP_VERSION;' 2>/dev/null)"; else say php missing ''; fi`,
+    `if have composer; then say composer ok "$(COMPOSER_NO_INTERACTION=1 composer --version --no-ansi 2>/dev/null | head -n 1)"; else say composer missing ''; fi`,
+    `if have curl; then say curl ok "$(curl --version 2>/dev/null | head -n 1)"; else say curl missing ''; fi`,
+    `say disk ok "$(df -Pk -- "$(nearest "$P")" 2>/dev/null | awk 'NR==2 {print $4}')"`,
+  ].join('\n');
+}
+
+const check = (
+  id: DeployCheckId,
+  status: DeployCheckStatus,
+  detail: string,
+  hint: string | null = null,
+): DeployCheck => ({
+  id,
+  status,
+  detail: cutUtf8(redact(detail) as string, DEPLOY_CHECK_DETAIL_MAX_BYTES),
+  hint,
+});
+
+const notChecked = (id: DeployCheckId, why: string): DeployCheck => check(id, 'warn', `Not checked: ${why}`);
+
+/** The lock as the UI shows it: breakable once its process is gone, or a prepared deploy is abandoned (§3.7). */
+export function lockView(lock: NonNullable<ServerDeployState['lock']>, now: number): DeployLock {
+  const abandoned =
+    lock.state === 'prepared' && now - Date.parse(lock.since) >= ABANDONED_AFTER_MINUTES * 60 * 1000;
+  return {
+    deployId: lock.deployId,
+    by: lock.by,
+    state: lock.state,
+    since: lock.since,
+    breakable: !lock.alive || abandoned,
+  };
+}
+
+/** Whether a recipe line mentions a tool, so its absence fails rather than warns. */
+const uses = (target: UsableTarget, tool: string): boolean =>
+  recipeCommands(target.recipe).some((line) => line.includes(tool)) ||
+  (tool === 'php' && (target.recipe.php !== null || target.recipe.migrate?.preview === 'laravel'));
+
+function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>): DeployCheck[] {
+  const { recipe, settings } = target;
+  const releases = recipe.strategy === 'releases';
+  const out: DeployCheck[] = [];
+  const fact = (id: DeployCheckId, build: (code: string, text: string) => DeployCheck): void => {
+    const found = facts.get(id);
+    out.push(found ? build(...found) : notChecked(id, 'the server didn’t answer'));
+  };
+  fact('bash', (_code, text) => check('bash', 'ok', `GNU bash ${text}`));
+  fact('git', (code, text) =>
+    code === 'ok'
+      ? check('git', 'ok', text)
+      : check('git', releases ? 'fail' : 'warn', 'git is not installed', 'Install git on the server.'),
+  );
+  fact('repository', (code, text) => {
+    if (code === 'ok') return check('repository', 'ok', `git ls-remote ${recipe.repository ?? ''} answered`);
+    if (code === 'none')
+      return releases
+        ? check(
+            'repository',
+            'fail',
+            'No repository to fetch from',
+            'Set recipe.repository, or give the Project a git remote.',
+          )
+        : check('repository', 'ok', 'The script strategy fetches nothing');
+    if (code === 'nogit') return check('repository', 'fail', 'Needs git', 'Install git on the server.');
+    return check(
+      'repository',
+      'fail',
+      `git ls-remote ${recipe.repository ?? ''} failed (exit ${text})`,
+      'Give the server read access to the repository (a deploy key), and accept the git host’s key there once.',
+    );
+  });
+  fact('path', (code, text) => {
+    if (code === 'ok') return check('path', 'ok', `${settings.path} is writable`);
+    if (code === 'missing')
+      return releases
+        ? check('path', 'warn', `${settings.path} doesn’t exist yet`, 'The first deploy creates it.')
+        : check('path', 'fail', `${settings.path} doesn’t exist`, 'Check out the app there first.');
+    if (code === 'readonly')
+      return check(
+        'path',
+        'fail',
+        `${settings.path} isn’t writable`,
+        'Give the Server’s user write access to it.',
+      );
+    return check(
+      'path',
+      'fail',
+      `${settings.path} can’t be created in ${text}`,
+      'Create it, owned by the Server’s user.',
+    );
+  });
+  fact('layout', (code, text) => {
+    switch (code) {
+      case 'ok':
+        return check('layout', 'ok', `releases/, shared/ and current (${text} releases)`);
+      case 'fresh':
+        return check(
+          'layout',
+          'warn',
+          'No releases yet',
+          'The first deploy creates releases/, shared/ and its metadata folder.',
+        );
+      case 'realcurrent':
+        return check(
+          'layout',
+          'fail',
+          'current is a folder, not a link to a release',
+          'Deploys never move an existing site: move it aside first.',
+        );
+      case 'checkout':
+        return check('layout', 'ok', `${settings.path} is the checkout the steps run in`);
+      case 'nocheckout':
+        return check('layout', 'fail', `${settings.path} has no checkout`, 'Check out the app there first.');
+      default:
+        return check(
+          'layout',
+          'fail',
+          `${settings.path} holds files that aren’t a deploy layout`,
+          'Use an empty folder, or move the files aside.',
+        );
+    }
+  });
+  fact('env', (code) => {
+    const file = releases ? 'shared/.env' : '.env';
+    return code === 'ok'
+      ? check('env', 'ok', `${file} exists`)
+      : check('env', 'warn', `${file} is missing`, `Create ${file} on the server with the app’s settings.`);
+  });
+  for (const [id, tool] of [
+    ['php', recipe.php === null ? 'php' : `php${recipe.php}`],
+    ['composer', 'composer'],
+  ] as const)
+    fact(id, (code, text) =>
+      code === 'ok'
+        ? check(id, 'ok', id === 'php' ? `${tool}: PHP ${text}` : text)
+        : check(
+            id,
+            uses(target, id) ? 'fail' : 'warn',
+            `${tool} is not installed`,
+            `Install ${tool} on the server.`,
+          ),
+    );
+  fact('curl', (code, text) =>
+    code === 'ok'
+      ? check('curl', 'ok', text)
+      : check(
+          'curl',
+          recipe.healthCheck === null ? 'warn' : 'fail',
+          'curl is not installed',
+          'Install curl on the server: the health check needs it.',
+        ),
+  );
+  fact('disk', (_code, text) => {
+    const kib = Number(text);
+    if (!Number.isFinite(kib) || text === '') return notChecked('disk', 'df gave no answer');
+    const shown = `${(kib / GIB).toFixed(1)} GB free`;
+    if (kib < GIB / 10)
+      return check('disk', 'fail', shown, 'Free some space: a release needs room to build.');
+    if (kib < GIB) return check('disk', 'warn', shown, 'Builds may run out of space.');
+    return check('disk', 'ok', shown);
+  });
+  return out;
+}
+
+function stateChecks(target: UsableTarget, state: ServerDeployState | null, now: number): DeployCheck[] {
+  if (state === null)
+    return [
+      notChecked('lock', 'the server didn’t answer'),
+      notChecked('current', 'the server didn’t answer'),
+    ];
+  const lock = state.lock && lockView(state.lock, now);
+  return [
+    lock
+      ? {
+          ...check(
+            'lock',
+            'warn',
+            `Held by ${lock.by}: ${lock.state} since ${lock.since}`,
+            lock.breakable
+              ? 'That deploy looks abandoned: break the lock if nobody is deploying.'
+              : 'Wait for that deploy to finish.',
+          ),
+          lock,
+        }
+      : check('lock', 'ok', 'No deploy holds the lock'),
+    target.recipe.strategy === 'script'
+      ? check('current', 'ok', 'The script strategy runs in place, with no current link')
+      : state.current !== null
+        ? check('current', 'ok', `current → releases/${state.current}`)
+        : check('current', 'warn', 'No release is live yet'),
+  ];
+}
+
+/** Every check in DEPLOY_CHECK_IDS' order. A Server that can't be reached fails `ssh`, and the rest aren't checked. */
+export async function inspectTarget(
+  target: UsableTarget,
+  deps: {
+    open: () => Promise<SshSession>;
+    read: (session: SshSession) => Promise<ServerDeployState>;
+    now: () => number;
+    signal?: AbortSignal;
+  },
+): Promise<DeployCheck[]> {
+  let session: SshSession;
+  try {
+    session = await deps.open();
+  } catch (error) {
+    if (isSuiteError(error) && error.code === 'CANCELLED') throw error;
+    const message = isSuiteError(error) ? error.message : 'The SSH connection failed';
+    return DEPLOY_CHECK_IDS.map((id) =>
+      id === 'ssh'
+        ? check('ssh', 'fail', message, 'Check the Server in Settings → Servers, then run the checks again.')
+        : notChecked(id, 'no SSH connection'),
+    );
+  }
+  try {
+    const marker = newMarker();
+    const facts = new Map<string, [string, string]>();
+    try {
+      const output = await runRemote(session, checksScript(target, marker), 'run the checks', {
+        ...(deps.signal ? { signal: deps.signal } : {}),
+      });
+      for (const [id = '', code = '', text = ''] of framedLines(output, marker)) facts.set(id, [code, text]);
+    } catch (error) {
+      if (isSuiteError(error) && error.code === 'CANCELLED') throw error;
+    }
+    const state = await deps.read(session).catch((error: unknown) => {
+      if (isSuiteError(error) && error.code === 'CANCELLED') throw error;
+      return null;
+    });
+    const byId = new Map(
+      [
+        check('ssh', 'ok', `Connected to ${target.server.name}`),
+        ...probeChecks(target, facts),
+        ...stateChecks(target, state, deps.now()),
+      ].map((c) => [c.id, c]),
+    );
+    return DEPLOY_CHECK_IDS.map((id) => byId.get(id) ?? notChecked(id, 'the server didn’t answer'));
+  } finally {
+    await session.close();
+  }
+}

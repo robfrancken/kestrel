@@ -302,6 +302,26 @@ describe('requireApproval: the prompt (I2 expectations through the ladder)', () 
     });
   });
 
+  it('raises the rung to atLeast, keeping its source; a looser atLeast changes nothing (review of #147)', async () => {
+    const { protection, requests } = setup((r) => ({
+      kind: 'confirm',
+      confirmed: true,
+      ...(r.typed ? { typedText: r.typed.expected } : {}),
+    }));
+    const staging = { context: { tag: 'staging', name: 'stage' } } as const;
+    await protection.requireApproval(request({ ...staging, atLeast: 'typed' }), windowA);
+    await protection.requireApproval(request({ ...staging, atLeast: 'allow' }), windowA);
+    expect(requests.map((r) => [r.rung, r.rungSource, r.typed?.expected])).toEqual([
+      ['typed', 'default', 'stage'],
+      ['confirm', 'default', undefined],
+    ]);
+    await protection.requireApproval(
+      request({ context: { tag: 'local', name: 'mine' }, atLeast: 'confirm' }),
+      windowA,
+    );
+    expect(requests).toHaveLength(3);
+  });
+
   it('asks in staging now (its execute rung is confirm), never in local', async () => {
     const { protection, requests } = setup();
     await protection.requireApproval(request({ context: { tag: 'staging', name: 'stage' } }), windowA);

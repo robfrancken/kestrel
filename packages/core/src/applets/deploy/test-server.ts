@@ -1,0 +1,501 @@
+import { createHash } from 'node:crypto';
+
+import { suiteError, type DeployHistoryEntry, type DeployHistoryOutcome } from '@suite/contracts';
+import type { SshExecResult, SshSession } from '@suite/ssh';
+
+import type { DeployBackend } from './backend';
+
+// `@suite/core/deploy-test-server`: what the contract suite needs to put the fake in place.
+export { useTestDeployBackend } from './backend';
+import { CHECKS_HEADER } from './inspect';
+import { deployMetaDir, deployRunDir } from './runner/layout';
+import type {
+  ReleaseMeta,
+  ServerDeployState,
+  StageEvent,
+  StageHandle,
+  StageInput,
+  StageOutcome,
+} from './runner/types';
+import { LOG_HEADER } from './server';
+
+// Tests only (the contract suite's core target and the deploy service's own tests; nothing in the app uses it): a fake
+// Server for the deploy service, in place of SSH, WP 15.2's runner and its scripts. It keeps each Server path's
+// releases, `current`, lock, history and log in memory, and plays each stage as stage.sh does, a step at a time on
+// timers: the same steps and events, the lock taken and kept as `prepared` after a prepare, the unfinished release
+// removed and the history line written when a run ends, and a cancel that ends the running step. Its "scripts" are the
+// stage inputs as JSON, which only it reads. It answers the service's own commands (checks and log reads) by their
+// header line.
+
+/** A Server path as the fake keeps it. */
+export interface FakeDeployFolder {
+  releases: ReleaseMeta[]; // newest first
+  current: string | null;
+  lock: NonNullable<ServerDeployState['lock']> | null;
+  history: DeployHistoryEntry[]; // newest first
+  /** Migrations the database behind this path has run. */
+  ran: Set<string>;
+  /** Each run's log. */
+  logs: Map<string, string>;
+  deploys: number;
+}
+
+export interface TestDeployServer extends DeployBackend {
+  folder(serverId: string, path: string): FakeDeployFolder;
+  /** Drops every connection following the run's stages: their events end with a retryable CONNECTION_LOST. */
+  drop(deployId: string): void;
+}
+
+export interface TestDeployServerOptions {
+  /** How long each step takes. */
+  stepMs?: number;
+  /** A step to fail, with its exit code. */
+  failAt?: (input: StageInput) => { step: string; exitCode: number } | null;
+  /** The migration preview fails with this message (the database refused, say). */
+  previewError?: string;
+}
+
+/** The pending migrations the fake's Laravel app has: the second one is destructive. */
+export const FAKE_MIGRATIONS = [
+  {
+    name: '2026_10_01_000000_create_orders_table',
+    statements: [
+      {
+        sql: 'create table `orders` (`id` bigint unsigned not null auto_increment primary key, `total` int not null)',
+        bindings: [],
+      },
+    ],
+  },
+  {
+    name: '2026_10_19_000000_drop_legacy_carts_table',
+    statements: [{ sql: 'drop table `legacy_carts`', bindings: [] }],
+  },
+];
+
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** The script of `bash -c '<script>'`, as the service sends it (remote.ts). */
+const unwrap = (command: string): string =>
+  command.startsWith("bash -c '") ? command.slice("bash -c '".length, -1).replace(/'\\''/g, "'") : command;
+
+/** The value of `NAME='…'` in a script the service built (shellQuote of a plain value). */
+const quoted = (script: string, name: string): string =>
+  new RegExp(`${name}='((?:[^']|'\\\\'')*)'`).exec(script)?.[1]?.replace(/'\\''/g, "'") ?? '';
+
+/** A stage's events as they come, readable from any offset (attach), and its readers' wake-ups. */
+interface Played {
+  events: StageEvent[];
+  readers: Set<() => void>;
+  /** Bumped by drop(): readers from before it end with CONNECTION_LOST. */
+  generation: number;
+  pid: number;
+  cancel(): Promise<void>;
+}
+
+class Stopped extends Error {
+  constructor(
+    readonly how: 'cancelled' | 'failed' | 'locked',
+    readonly exitCode: number | null = null,
+  ) {
+    super(how);
+  }
+}
+
+export function createTestDeployServer(options: TestDeployServerOptions = {}): TestDeployServer {
+  const stepMs = options.stepMs ?? 8;
+  const folders = new Map<string, FakeDeployFolder>();
+  const sessions = new WeakMap<SshSession, string>();
+  /** Each stage played, by `<runDir>/<stage>`: its events so far, for attach. */
+  const playedStages = new Map<string, Played>();
+  let pids = 1000;
+
+  const folder = (serverId: string, path: string): FakeDeployFolder => {
+    const key = `${serverId}\u0000${path}`;
+    let found = folders.get(key);
+    if (!found) {
+      found = {
+        releases: [],
+        current: null,
+        lock: null,
+        history: [],
+        ran: new Set(),
+        logs: new Map(),
+        deploys: 0,
+      };
+      folders.set(key, found);
+    }
+    return found;
+  };
+
+  const serverOf = (session: SshSession): string => {
+    const id = sessions.get(session);
+    if (id === undefined) throw new Error('Not a session of the fake deploy server');
+    return id;
+  };
+
+  const releaseIdFor = (f: FakeDeployFolder, sha: string): string => {
+    for (let at = Date.now(); ; at += 1000) {
+      const d = new Date(at);
+      const id =
+        `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}-` +
+        `${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}${pad(d.getUTCSeconds())}-${sha.slice(0, 7)}`;
+      if (!f.releases.some((release) => release.releaseId === id)) return id;
+    }
+  };
+
+  /** Plays one stage, as stage.sh runs it. */
+  function play(serverId: string, input: StageInput): StageHandle {
+    const f = folder(serverId, input.path);
+    const { recipe, deployId } = input;
+    const played: Played = { events: [], readers: new Set(), generation: 0, pid: ++pids, cancel: () => done };
+    playedStages.set(`${deployRunDir(input.path, deployId)}/${input.stage}`, played);
+    let cancelled = false;
+    const push = (event: StageEvent): void => {
+      played.events.push(event);
+      for (const wake of played.readers) wake();
+    };
+    const now = (): string => new Date().toISOString();
+    const output = (stepId: string | null, text: string): void => {
+      f.logs.set(deployId, (f.logs.get(deployId) ?? '') + text);
+      push({ type: 'output', stepId, text });
+    };
+    let running: string | null = null;
+    let lockHeld = false;
+    let newRelease: string | null = null;
+    let releaseId = input.releaseId;
+    let sha = input.sha;
+    let live = false;
+    const previous = f.current;
+    const fail = options.failAt?.(input) ?? null;
+
+    const step = async (id: string, body?: () => void | Promise<void>): Promise<void> => {
+      if (cancelled) throw new Stopped('cancelled');
+      running = id;
+      push({ type: 'step', id, state: 'running', at: now(), exitCode: null });
+      await body?.();
+      await sleep(stepMs);
+      if (cancelled) throw new Stopped('cancelled');
+      if (fail?.step === id) {
+        output(id, `${id} failed\nerror: exit ${fail.exitCode}\n`);
+        throw new Stopped('failed', fail.exitCode);
+      }
+      push({ type: 'step', id, state: 'ok', at: now(), exitCode: 0 });
+      running = null;
+    };
+    const lines = async (list: string, commands: readonly string[]): Promise<void> => {
+      for (const [index, command] of commands.entries())
+        await step(`${list}:${index + 1}`, () => output(`${list}:${index + 1}`, `$ ${command}\nok\n`));
+    };
+    const lock = (state: 'preparing' | 'activating') =>
+      step('lock', () => {
+        if (f.lock !== null && f.lock.deployId !== deployId) throw new Stopped('locked', 75);
+        f.lock = { deployId, by: input.by, state, since: now(), pid: ++pids, alive: true, releaseId };
+        lockHeld = true;
+      });
+    const switchTo = (id: string) =>
+      step('switch', () => {
+        f.current = id;
+        const release = f.releases.find((r) => r.releaseId === id);
+        if (release) release.activatedAt = now();
+        live = true;
+        output('switch', `current → releases/${id}\n`);
+      });
+
+    const stages: Record<StageInput['stage'], () => Promise<void>> = {
+      async prepare() {
+        await lock('preparing');
+        await step('fetch', () => {
+          sha = createHash('sha1').update(`${input.ref}:${f.deploys++}:${deployId}`).digest('hex');
+          const commit = { sha, subject: `Deploy ${input.ref}`, author: input.by, at: now() };
+          output('fetch', `${input.ref} → ${sha.slice(0, 7)}\n`);
+          push({ type: 'commits', commit, commits: [commit], more: 0 });
+        });
+        await step('checkout', () => {
+          releaseId = releaseIdFor(f, sha ?? '');
+          newRelease = releaseId;
+          if (f.lock) f.lock.releaseId = releaseId;
+          f.releases.unshift({
+            releaseId,
+            sha,
+            branch: input.branch,
+            deployId,
+            by: input.by,
+            preparedAt: now(),
+            activatedAt: null,
+            migrationsRan: 0,
+          });
+          push({ type: 'release', releaseId, sha: sha ?? '', previousReleaseId: f.current });
+        });
+        await step('shared', () =>
+          output('shared', recipe.shared.map((p) => `Linked shared/${p}\n`).join('')),
+        );
+        await lines('build', recipe.build);
+        if (recipe.migrate?.preview === 'laravel')
+          await step('pretend', () => {
+            const pending = FAKE_MIGRATIONS.filter((m) => !f.ran.has(m.name));
+            output('pretend', `${pending.length} pending migrations\n`);
+            push(
+              options.previewError === undefined
+                ? {
+                    type: 'migrations',
+                    driver: 'mysql',
+                    pending,
+                    tableMissing: f.ran.size === 0,
+                    error: null,
+                  }
+                : {
+                    type: 'migrations',
+                    driver: null,
+                    pending: [],
+                    tableMissing: false,
+                    error: options.previewError,
+                  },
+            );
+          });
+        newRelease = null;
+      },
+      async activate() {
+        if (f.lock?.deployId !== deployId) throw new Stopped('locked', 75);
+        lockHeld = true;
+        f.lock.state = 'activating';
+        if (recipe.migrate)
+          await step('migrate', () => {
+            const pending = FAKE_MIGRATIONS.filter((m) => !f.ran.has(m.name));
+            output(
+              'migrate',
+              `$ ${recipe.migrate?.run ?? ''}\n${pending.map((m) => `  ${m.name} DONE\n`).join('')}`,
+            );
+            for (const m of pending) f.ran.add(m.name);
+            const release = f.releases.find((r) => r.releaseId === releaseId);
+            if (release) release.migrationsRan = input.migrationCount;
+          });
+        await lines('beforeSwitch', recipe.beforeSwitch);
+        await switchTo(releaseId ?? '');
+        await lines('afterSwitch', recipe.afterSwitch);
+        if (recipe.healthCheck)
+          await step('health', () => output('health', `GET ${recipe.healthCheck?.url ?? ''} 200\n`));
+        await step('prune', () => {
+          const keep = new Set(f.releases.slice(0, recipe.keepReleases).map((r) => r.releaseId));
+          f.releases = f.releases.filter(
+            (r) => keep.has(r.releaseId) || r.releaseId === f.current || r.releaseId === previous,
+          );
+        });
+        await step('unlock', () => {
+          f.lock = null;
+          lockHeld = false;
+        });
+      },
+      async rollback() {
+        await lock('activating');
+        sha = f.releases.find((r) => r.releaseId === input.ref)?.sha ?? null;
+        await switchTo(input.ref);
+        await lines('afterSwitch', recipe.afterSwitch);
+        if (recipe.healthCheck) await step('health');
+        await step('unlock', () => {
+          f.lock = null;
+          lockHeld = false;
+        });
+      },
+      async script() {
+        await lock('activating');
+        await lines('steps', recipe.steps);
+        await step('unlock', () => {
+          f.lock = null;
+          lockHeld = false;
+        });
+      },
+    };
+
+    const done = (async () => {
+      await sleep(0);
+      let outcome: StageOutcome;
+      try {
+        await stages[input.stage]();
+        outcome = { result: 'ok', failedStep: null, exitCode: null, revertedTo: null, live };
+      } catch (error) {
+        const how = error instanceof Stopped ? error.how : 'failed';
+        const exitCode = error instanceof Stopped ? error.exitCode : 1;
+        if (running !== null && how !== 'locked')
+          push({
+            type: 'step',
+            id: running,
+            state: how === 'cancelled' ? 'cancelled' : 'failed',
+            at: now(),
+            exitCode,
+          });
+        outcome = {
+          result: how,
+          failedStep: how === 'failed' ? running : null,
+          exitCode: how === 'failed' ? exitCode : null,
+          revertedTo: null,
+          live,
+        };
+      }
+      // As stage.sh's exit trap: an unfinished release goes, the lock is kept only by a prepared deploy, and every run
+      // that is over writes its history line.
+      if (outcome.result !== 'ok' && newRelease !== null)
+        f.releases = f.releases.filter((r) => r.releaseId !== newRelease);
+      if (lockHeld && f.lock?.deployId === deployId) {
+        if (outcome.result === 'ok' && input.stage === 'prepare') f.lock.state = 'prepared';
+        else f.lock = null;
+      }
+      if (outcome.result !== 'locked' && (input.stage !== 'prepare' || outcome.result !== 'ok')) {
+        const outcomes: Record<string, DeployHistoryOutcome> = { ok: 'succeeded', cancelled: 'cancelled' };
+        f.history.unshift({
+          deployId,
+          kind: input.stage === 'rollback' ? 'rollback' : 'deploy',
+          releaseId: input.stage === 'rollback' ? input.ref : releaseId,
+          sha,
+          branch: input.branch,
+          by: input.by,
+          startedAt: input.startedAt,
+          finishedAt: now(),
+          outcome: outcomes[outcome.result] ?? 'failed',
+        });
+      }
+      push({ type: 'stage', outcome });
+    })();
+
+    played.cancel = async () => {
+      cancelled = true;
+      await done;
+    };
+    return follow(played, 0);
+  }
+
+  /** A handle reading `played` from event `from` (the fake's log offset counts events). */
+  function follow(played: Played, from: number): StageHandle {
+    let offset = from;
+    const generation = played.generation;
+    return {
+      pid: played.pid,
+      events: (async function* () {
+        for (;;) {
+          if (played.generation !== generation)
+            throw suiteError('CONNECTION_LOST', 'The fake server dropped the connection', {
+              retryable: true,
+            });
+          const event = played.events[offset];
+          if (event === undefined) {
+            await new Promise<void>((resolve) => {
+              const wake = (): void => {
+                played.readers.delete(wake);
+                resolve();
+              };
+              played.readers.add(wake);
+            });
+            continue;
+          }
+          offset += 1;
+          yield event;
+          if (event.type === 'stage') return;
+        }
+      })(),
+      offset: () => offset,
+      cancel: () => played.cancel(),
+    };
+  }
+
+  const answer = (stdout: string): SshExecResult => ({ stdout, stderr: '', code: 0 });
+
+  /** The service's checks: everything is there; the path is set up once a deploy ran. */
+  function checks(serverId: string, script: string): SshExecResult {
+    const marker = quoted(script, 'M');
+    const f = folder(serverId, quoted(script, 'P'));
+    const fresh = f.releases.length === 0 && f.history.length === 0;
+    const say = (id: string, code: string, text = ''): string =>
+      `\x1e${marker}\x1f${id}\x1f${code}\x1f${text}\n`;
+    return answer(
+      [
+        say('bash', 'ok', '5.2.21(1)-release'),
+        say('git', 'ok', 'git version 2.43.0'),
+        say('repository', quoted(script, 'R') === '' ? 'none' : 'ok'),
+        say('path', fresh ? 'missing' : 'ok'),
+        say('layout', fresh ? 'fresh' : 'ok', String(f.releases.length)),
+        say('env', fresh ? 'missing' : 'ok'),
+        say('php', 'ok', '8.3.12'),
+        say('composer', 'ok', 'Composer version 2.8.1'),
+        say('curl', 'ok', 'curl 8.5.0'),
+        say('disk', 'ok', '19293184'),
+      ].join(''),
+    );
+  }
+
+  /** The service's log read: `<size>\n<base64 of the chunk>`. */
+  function log(serverId: string, script: string): SshExecResult {
+    const file = /F='(\/.+)\/\.[^/]+\/runs\/([^/]+)\/log'/.exec(script);
+    const from = Number(/tail -c \+(\d+)/.exec(script)?.[1] ?? '1') - 1;
+    const max = Number(/head -c (\d+)/.exec(script)?.[1] ?? '0');
+    const text = file ? (folder(serverId, file[1] ?? '').logs.get(file[2] ?? '') ?? '') : '';
+    const bytes = Buffer.from(text, 'utf8');
+    return answer(`${bytes.length}\n${bytes.subarray(from, from + max).toString('base64')}`);
+  }
+
+  return {
+    folder,
+
+    drop(deployId) {
+      for (const [key, played] of playedStages)
+        if (key.includes(`/runs/${deployId}/`)) {
+          played.generation += 1;
+          for (const wake of played.readers) wake();
+        }
+    },
+
+    open(serverId) {
+      const session: SshSession = {
+        exec: (command) => {
+          const script = unwrap(command);
+          if (script.startsWith(CHECKS_HEADER)) return Promise.resolve(checks(serverId, script));
+          if (script.startsWith(LOG_HEADER)) return Promise.resolve(log(serverId, script));
+          return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
+        },
+        spawn: () => Promise.reject(new Error('The fake deploy server runs no processes')),
+        close: () => Promise.resolve(),
+      };
+      sessions.set(session, serverId);
+      return Promise.resolve(session);
+    },
+
+    script(input) {
+      return {
+        stage: input.stage,
+        deployId: input.deployId,
+        runDir: deployRunDir(input.path, input.deployId),
+        path: input.path,
+        metaDir: deployMetaDir(input.path),
+        marker: input.marker,
+        text: JSON.stringify(input),
+      };
+    },
+
+    runner: {
+      start({ session, script }) {
+        return Promise.resolve(play(serverOf(session), JSON.parse(script.text) as StageInput));
+      },
+      attach({ runDir, stage, fromOffset }) {
+        const played = playedStages.get(`${runDir}/${stage}`);
+        if (!played)
+          return Promise.reject(suiteError('NOT_FOUND', 'The server has no record of this deploy stage.'));
+        return Promise.resolve(follow(played, fromOffset));
+      },
+      read({ session, path }) {
+        const f = folder(serverOf(session), path);
+        return Promise.resolve({
+          current: f.current,
+          releases: structuredClone(f.releases),
+          lock: f.lock && { ...f.lock },
+          history: structuredClone(f.history),
+        });
+      },
+      cleanup({ session, path, deployId, releaseId }) {
+        const f = folder(serverOf(session), path);
+        if (f.lock?.deployId === deployId) f.lock = null;
+        if (releaseId !== null && f.current !== releaseId)
+          f.releases = f.releases.filter((r) => r.releaseId !== releaseId);
+        return Promise.resolve();
+      },
+    },
+  };
+}

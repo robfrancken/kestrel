@@ -25,6 +25,9 @@ The column on the far left switches between the parts of {brand}:
 | The {brand} mark, at the top | Goes to [Home](./home.md)                                  | <kbd>⌥⌘0</kbd> / <kbd>Ctrl+Alt+0</kbd> |
 | **{applet.database}**        | The [{applet.database.title}](../database/index.md) applet | <kbd>⌥⌘1</kbd> / <kbd>Ctrl+Alt+1</kbd> |
 | **{applet.code}**            | The [{applet.code.title}](../code/index.md) applet         | <kbd>⌥⌘2</kbd> / <kbd>Ctrl+Alt+2</kbd> |
+| **{applet.sites}**           | The [{applet.sites.title}](../sites/index.md) applet       | <kbd>⌥⌘3</kbd> / <kbd>Ctrl+Alt+3</kbd> |
+| **{applet.review}**          | The [{applet.review.title}](../review/index.md) applet     | <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd> |
+| **{applet.deploy}**          | The [{applet.deploy.title}](../deploy/index.md) applet     | <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd> |
 | The gear, at the bottom      | Opens [Settings](./settings.md)                            | <kbd>⌘,</kbd> / <kbd>Ctrl+,</kbd>      |
 
 The tile you're on is filled and marked at the rail's edge. Each applet keeps its state while you're away from it, so switching back finds everything as you left it. The applets are also in the command palette, under **Go to**.

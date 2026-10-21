@@ -1,0 +1,99 @@
+# Deploying
+
+A deploy happens in three steps: {brand} **prepares** a release on the server while the live site carries on, shows you its **plan**, and makes it **live** only once you approve the plan. A [script](./recipe.md#script) deploy has nothing to prepare: its plan comes straight away.
+
+## Deploy
+
+Choose the environment in the sidebar and click **Deploy**, or press <kbd>⇧⌘D</kbd> / <kbd>Ctrl+Shift+D</kbd> (**Deploy…** in the command palette). The **Deploy to** dialog says which server it prepares a release on.
+
+1. Type the **Branch, tag or commit** to deploy, or leave it empty for the environment's branch.
+2. Click **Deploy**.
+
+The deploy opens over the target: what it deploys, such as `main@a1b2c3d`, its state, how long it has taken, its steps and its log. **Back to** the environment returns to the target; the deploy carries on.
+
+## Prepare
+
+Preparing a zero-downtime release changes nothing that's live. On the server, {brand}:
+
+1. **Lock**: takes the server's [lock](#locks), so no one else deploys there meanwhile.
+2. **Fetch**: updates the server's copy of the repository and finds the commit. A commit must be on one of its branches or tags.
+3. **Check out**: writes the commit's files to a new folder in `releases/`, named after the time and the commit.
+4. **Link shared paths**: links `.env`, `storage` and the recipe's other [shared paths](./recipe.md#zero-downtime) from `shared/`.
+5. **Build**: runs the recipe's **Build** commands, one step each.
+6. **Preview migrations**, when the recipe asks for it: lists the migrations to run, and the SQL they'll send, without running them. See [Migrations](#migrations).
+
+If a step fails, or you cancel, the new release folder is removed, and the live site is as it was.
+
+## The plan
+
+Once the release is prepared, the deploy is **Waiting for approval**, and shows its plan: **Ready to deploy to Production · nothing is live yet**.
+
+<!-- screenshot: deploy-plan-detail: a plan with the commit, Commits, Migrations · 2 pending · 1 destructive with their SQL, two warnings, Then: Migrate · 1 before switch · Switch · 1 after switch · Health check · Prune releases · Unlock, and Discard and Deploy to Production -->
+
+- **The commit**: the branch or tag, the commit and its subject, and how many commits it adds to the live release. **Commits** lists them, with their authors.
+- **Migrations**: see below.
+- **Warnings**, such as **This isn't the environment's branch.**, **Some migrations drop or delete data.** or **There is no health check, so a broken release stays live.**
+- **The recipe changed since this machine's last deploy here**, with what changed, line by line.
+- **Then:** what going live will run, such as **Migrate · 1 before switch · Switch · 1 after switch · Health check · Prune releases · Unlock**.
+- **The server will reach**: the hosts the server itself contacts, such as your Git host, Packagist and npm.
+- **Deploys here:** how careful the approval is, and where that comes from.
+
+**Discard** throws the prepared release away. The plan holds for 15 minutes: after that, or if something it shows has changed, it says so, and **Refresh plan** checks it again before you can approve.
+
+### Migrations
+
+With Laravel's preview on (see [The recipe](./recipe.md#zero-downtime)), the plan lists **Migrations** with how many are pending, and each one's SQL, as Laravel's pretend mode records it: the migration runs against your database with every statement held back, so nothing changes. Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.**
+
+The plan may say instead:
+
+- **No migrations to run.**
+- **Migrations run without a preview.**, when the recipe turns the preview off, and for a script.
+- **The migration preview failed:** and why, such as **The migration preview needs PHP 8.1 or newer.** Approving then needs at least the environment's name typed.
+
+## Approve and go live
+
+Click **Deploy to** the environment, such as **Deploy to Production**. {brand} then follows the **Deploy** rung of [the safety ladder](../guide/safety.md) for the environment:
+
+| Environment                 | Out of the box    | What happens                                                                                     |
+| --------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
+| Local, Development, Testing | **Allow**         | No question: the release goes live as soon as it's prepared. The plan still shows what ran.      |
+| Staging                     | **Confirm**       | **Confirm: Deploy**, in the environment's colour, with a summary of the plan, then **Run**.      |
+| Production                  | **Type the name** | The same, and **Run** stays disabled until you type the environment's key, such as `production`. |
+
+<!-- screenshot: deploy-confirm: Confirm: Deploy for shop · Production on shop-prod:/var/www/shop, with the plan's summary, Type production to confirm., the Name to type field, Cancel and Run -->
+
+Change the rungs in **Settings → Protected environments**; a team can set a minimum in the project file (see [Team floors](../guide/safety.md#team-floors)). The approval and the deploy go on the Project's [timeline](../guide/projects.md#the-project-timeline).
+
+Going live runs, on the server:
+
+1. **Migrate**: the recipe's migration command.
+2. **Before switch**: its **Before switch** commands.
+3. **Switch**: points `current` at the new release, in one step. This is the moment it's live.
+4. **After switch**: its **After switch** commands.
+5. **Health check**, when the recipe has one: if it fails, the server switches back to the release before. See [Health check](./recipe.md#health-check).
+6. **Prune releases**: removes the oldest releases beyond **Releases to keep**.
+7. **Unlock**.
+
+A deploy ends as **Succeeded**, **Failed** (with **Failed at** the step and its exit code), **Cancelled** or **Discarded**. {brand} notifies you when a deploy finishes, fails, or waits for your approval.
+
+The deploy runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, {brand} reconnects for about a minute; after that, the deploy says **Lost contact with** the server, with **Retry**.
+
+## Cancel
+
+Click **Cancel**, or press <kbd>⌘.</kbd> / <kbd>Ctrl+.</kbd> (**Cancel deploy**):
+
+- **While preparing**, or **waiting for approval**: the deploy stops and the prepared release is removed. Nothing live changed.
+- **While migrating**: {brand} asks first. Cancelling stops the deploy before the switch, but migrations that already ran stay.
+- **After the switch**: the new release stays live, and the deploy says so.
+
+## The log
+
+The **Log** shows what each step writes, as it runs. **Copy** copies it. A long log shows its last 10,000 lines.
+
+The log lives on the server, in the deploy path, for the last 20 deploys; this computer keeps each deploy's steps, and the last lines of a step that failed. Before a line is written, the server masks the values of the `.env` keys that hold secrets, such as `DB_PASSWORD` or `APP_KEY`, and passwords in URLs, as `****`. {brand} never reads `.env` itself.
+
+## Locks
+
+Only one deploy runs on a server path at a time, from any computer. While one holds the lock, another says **Another deploy holds the server lock:** with who and since when. Who is your Git `user.name`, or else your user name on your computer, so your team can tell who is deploying.
+
+A deploy left waiting for approval for 30 minutes gives way to the next one. If a deploy was abandoned, such as when a computer went away mid-deploy, the **Lock** check offers **Break lock…**. Breaking a lock is a **Write** on the safety ladder, so on production it asks first.
