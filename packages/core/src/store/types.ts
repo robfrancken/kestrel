@@ -126,7 +126,7 @@ export interface SiteRecord {
 
 export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>;
 export type SiteRecordPatch = Partial<
-  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes'>
+  Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes' | 'branch'>
 >;
 
 /** A process the core started and still runs (§5.3): what re-adoption and orphan clean-up read at the next start. */

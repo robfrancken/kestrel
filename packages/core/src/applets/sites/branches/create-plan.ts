@@ -1,0 +1,271 @@
+import path from 'node:path';
+
+import {
+  suiteError,
+  type BranchDatabaseMode,
+  type BranchPlanRequest,
+  type BranchWarning,
+  type PackageManager,
+} from '@suite/contracts';
+
+import { draftRecord, environmentFor, slugOf } from '../records';
+import { createStatement, engineOf, servesEngine } from './database';
+import { envRows, envValues, type EnvChange } from './env';
+import type { BranchJob, JobDatabase, JobStep } from './job';
+import { branchDatabaseName, branchUrl, siteRootIn, worktreePath } from './names';
+import { afterDatabase, finish, ROUTER_PORT, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
+import { branchRecipe, commandLine } from './recipe';
+import { remoteEndpoint, type RemoteEndpoint } from './remote';
+
+// Local sites design §9.1: the plan to run a branch. The worktree goes beside the repository, detached at the commit
+// the plan names (a local branch's now, else what the fetch brings), with its own .env and database; then its
+// dependencies, migrate and seed (D6), the recipe's setup and build commands, and the start.
+
+const INSTALL: Readonly<Record<PackageManager, { lockfile: string; argv: string[] }>> = {
+  npm: { lockfile: 'package-lock.json', argv: ['ci'] },
+  pnpm: { lockfile: 'pnpm-lock.yaml', argv: ['install', '--frozen-lockfile'] },
+  yarn: { lockfile: 'yarn.lock', argv: ['install', '--immutable'] },
+  bun: { lockfile: 'bun.lock', argv: ['install', '--frozen-lockfile'] },
+};
+
+const COMPOSER_INSTALL = ['composer', 'install', '--no-interaction'];
+
+/** The main checkout's .env, else its .env.example: the file a branch's .env starts from. */
+async function envSource(root: string, deps: PlanDeps): Promise<{ file: string; text: string } | null> {
+  for (const name of ['.env', '.env.example']) {
+    const file = path.join(root, name);
+    const text = await deps.readText(file);
+    if (text !== null) return { file, text };
+  }
+  return null;
+}
+
+interface Where {
+  projectId: string;
+  environmentKey: string;
+  slug: string;
+  mainRoot: string;
+  siteRoot: string;
+}
+
+/** The database a branch gets, from the main .env's DB_CONNECTION; null without one. */
+function branchDatabase(
+  driver: string | undefined,
+  mainDatabase: string | undefined,
+  where: Where,
+  mode: BranchDatabaseMode,
+  deps: PlanDeps,
+): JobDatabase | null {
+  if (driver === undefined || driver === '') return null;
+  const engine = engineOf(driver);
+  if (engine === null)
+    throw suiteError(
+      'INVALID_INPUT',
+      `Run branch gives a branch its own SQLite, MySQL, MariaDB or Postgres database; DB_CONNECTION is ${driver}`,
+    );
+  if (engine === 'sqlite') {
+    let copyFrom: string | null = null;
+    if (mode === 'copy') {
+      copyFrom =
+        mainDatabase !== undefined && path.isAbsolute(mainDatabase)
+          ? mainDatabase
+          : path.join(where.mainRoot, 'database', 'database.sqlite');
+      const inside = path.relative(where.mainRoot, copyFrom);
+      if (inside.startsWith('..') || path.isAbsolute(inside))
+        throw suiteError('INVALID_INPUT', 'Only a SQLite file inside the main checkout can be copied');
+    }
+    const file = path.join(where.siteRoot, 'database', 'database.sqlite');
+    return { engine, label: 'sqlite', name: path.basename(file), connectionId: null, file, copyFrom, mode };
+  }
+  if (mode === 'copy') throw suiteError('INVALID_INPUT', 'Copying the main database works for SQLite only');
+  // D12: only through a `database` connection linked to the environment, whose secrets stay in the core.
+  const connection = deps.store.projectLinks
+    .forProject(where.projectId, where.environmentKey)
+    .filter((link) => link.applet === 'database' && link.kind === 'connection')
+    .map((link) => deps.store.connections.get(link.targetId))
+    .find((config) => config !== null && servesEngine(engine, config.engine));
+  return {
+    engine,
+    label: connection?.engine ?? engine,
+    name: branchDatabaseName(mainDatabase ?? '', where.slug),
+    connectionId: connection?.id ?? null,
+    file: null,
+    copyFrom: null,
+    mode,
+  };
+}
+
+/** Clone-or-install steps for the folders the main checkout installs from a lockfile (D9). */
+async function dependencySteps(
+  mainRoot: string,
+  pm: PackageManager | null,
+  deps: PlanDeps,
+): Promise<JobStep[]> {
+  const [composer, jsLock] = await Promise.all([
+    deps.exists(path.join(mainRoot, 'composer.json')),
+    pm === null ? false : deps.exists(path.join(mainRoot, INSTALL[pm].lockfile)),
+  ]);
+  return [
+    ...(composer
+      ? [
+          {
+            id: 'vendor' as const,
+            do: 'dependencies' as const,
+            folder: 'vendor',
+            lockfile: 'composer.lock',
+            install: COMPOSER_INSTALL,
+          },
+        ]
+      : []),
+    ...(jsLock && pm !== null
+      ? [
+          {
+            id: 'nodeModules' as const,
+            do: 'dependencies' as const,
+            folder: 'node_modules',
+            lockfile: INSTALL[pm].lockfile,
+            install: ['{pm}', ...INSTALL[pm].argv],
+          },
+        ]
+      : []),
+  ];
+}
+
+export async function createPlan(
+  request: Extract<BranchPlanRequest, { kind: 'create' }>,
+  deps: PlanDeps,
+): Promise<BuiltPlan> {
+  const { projectId, branch } = request;
+  const project = deps.store.projects.get(projectId);
+  if (!project) throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
+  const records = deps.store.sites.list();
+  if (records.some((record) => record.projectId === projectId && record.branch?.name === branch))
+    throw suiteError(
+      'INVALID_INPUT',
+      `${branch} already runs as a branch site: reset its database or remove it`,
+    );
+  const main = records.find((record) => record.projectId === projectId && record.branch === null) ?? null;
+  const environmentKey = environmentFor(
+    await deps.environments(projectId),
+    request.environmentKey ?? main?.environmentKey ?? undefined,
+  );
+  const mainRoot = await deps.realpath(main?.rootPath ?? project.rootPath);
+  const repository = await deps.git.topLevel(mainRoot);
+  if (repository === null) throw suiteError('INVALID_INPUT', `${mainRoot} is not in a git repository`);
+  const slug = slugOf(branch);
+  const worktree = worktreePath(repository, slug);
+  // {brand} never writes into a folder it didn't create.
+  if (await deps.exists(worktree))
+    throw suiteError('INVALID_INPUT', `${worktree} exists already`, {
+      hint: 'Move or remove that folder, then plan the run again.',
+    });
+  const siteRoot = siteRootIn(worktree, repository, mainRoot);
+
+  // A local branch runs at its commit now; anything else is fetched first.
+  const local =
+    request.remoteRef === undefined ? await deps.git.commit(repository, `refs/heads/${branch}`) : null;
+  const fetchRef = request.remoteRef ?? (local === null ? `refs/heads/${branch}` : null);
+  let endpoint: RemoteEndpoint | null = null;
+  if (fetchRef !== null) {
+    const url = await deps.git.originUrl(repository);
+    if (url === null)
+      throw suiteError(
+        'NOT_FOUND',
+        `${branch} isn’t a local branch, and ${project.data.name} has no remote named origin`,
+      );
+    endpoint = remoteEndpoint(url);
+  }
+
+  const [facts, recipe, checkedOut, source, seeder] = await Promise.all([
+    deps.detect(mainRoot),
+    deps.projectFile(projectId).then(branchRecipe),
+    deps.git.worktrees(repository),
+    envSource(mainRoot, deps),
+    deps.exists(path.join(mainRoot, SEEDER)),
+  ]);
+  const mode = request.database ?? recipe.database ?? 'seed';
+  const values = source
+    ? envValues(source.text, ['DB_CONNECTION', 'DB_DATABASE', 'APP_URL', 'SESSION_DOMAIN'])
+    : {};
+  const where = { projectId, environmentKey, slug, mainRoot, siteRoot };
+  const db = branchDatabase(values.DB_CONNECTION, values.DB_DATABASE, where, mode, deps);
+  const mainSlug = main?.slug ?? slugOf(project.data.name);
+  const url = branchUrl(slug, mainSlug, ROUTER_PORT);
+  const changes: EnvChange[] = [
+    { key: 'APP_URL', value: url },
+    ...(db ? [{ key: 'DB_DATABASE', value: db.file ?? db.name }] : []),
+    { key: 'SESSION_DOMAIN', value: null },
+    ...Object.entries(recipe.env).map(([key, value]) => ({ key, value })),
+  ];
+  // A Vite project builds its assets, so the branch site runs without a dev server.
+  const build = recipe.build.length > 0 ? recipe.build : facts.vite ? [['{pm}', 'run', 'build']] : [];
+  const steps: JobStep[] = [
+    ...(fetchRef === null ? [] : [{ id: 'fetch' as const, do: 'fetch' as const, ref: fetchRef, endpoint }]),
+    { id: 'worktree', do: 'worktree', commit: local },
+    ...(source ? [{ id: 'env' as const, do: 'env' as const, source: source.file, changes }] : []),
+    ...(await dependencySteps(mainRoot, facts.packageManager, deps)),
+    ...(db ? [{ id: 'database' as const, do: 'database' as const, recreate: false }] : []),
+    ...afterDatabase(facts.laravel, db, seeder, { setup: recipe.setup, build }),
+    { id: 'start', do: 'start' },
+  ];
+
+  const warnings: BranchWarning[] = [];
+  if (checkedOut.some((entry) => entry.branch === `refs/heads/${branch}`)) warnings.push('branchCheckedOut');
+  if (db !== null && db.engine !== 'sqlite' && db.connectionId === null) warnings.push('noConnection');
+  if (facts.laravel && db !== null && mode === 'seed' && !seeder) warnings.push('noSeeder');
+  warnings.push('noRouter');
+  if (request.pullRequest?.fork) warnings.push('fork');
+
+  const ref = request.remoteRef ?? `refs/heads/${branch}`;
+  const job: BranchJob = {
+    kind: 'create',
+    projectId,
+    context: { projectId, environmentKey },
+    riskClass: 'execute',
+    repository,
+    worktree,
+    siteRoot,
+    database: db,
+    recipeLines: [...recipe.setup, ...recipe.build].map(commandLine),
+    pm: facts.packageManager ?? 'npm',
+    steps,
+    siteId: null,
+    create: {
+      name: branch,
+      slug: `${slug}-${mainSlug}`,
+      environmentKey,
+      phpSetting: main?.phpSetting ?? '',
+      mainSiteId: main?.id ?? null,
+      branch: {
+        name: branch,
+        slug,
+        ref,
+        // Until the fetch says which commit it brought: git's null id.
+        head: { sha: local ?? '0'.repeat(40), subject: '', fetchedAt: null },
+        worktreePath: worktree,
+        database: db && {
+          engine: db.label,
+          name: db.name,
+          connectionId: db.connectionId,
+          file: db.file,
+          createdBy: 'sites',
+        },
+      },
+      viteOff: build.length > 0 && facts.vite,
+    },
+  };
+  return finish(
+    job,
+    {
+      site: { name: branch, slug, url, worktreePath: worktree },
+      head: { ref, sha: local },
+      pullRequest: request.pullRequest ?? null,
+      env: envRows(values, changes),
+      statements: db && db.engine !== 'sqlite' ? [createStatement(db.engine, db.name)] : [],
+      warnings,
+      typed: null,
+      php: await deps.php(main ?? { ...draftRecord(mainRoot), projectId }),
+    },
+    deps,
+  );
+}
