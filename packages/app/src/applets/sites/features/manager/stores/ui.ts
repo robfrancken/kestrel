@@ -53,6 +53,12 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
     tab.value = show;
   }
 
+  /** The site's Logs tab on that process (a branch site's run log, say). */
+  function showLog(siteId: string, process: string): void {
+    select(siteId, 'logs');
+    logProcess.value = process;
+  }
+
   function openAdd(rootPath: string | null = null): void {
     addDialog.value = { rootPath };
   }
@@ -87,5 +93,5 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
     };
   }
 
-  return { chosenId, tab, logProcess, addDialog, shownId, shown, select, openAdd, listen };
+  return { chosenId, tab, logProcess, addDialog, shownId, shown, select, showLog, openAdd, listen };
 });

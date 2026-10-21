@@ -61,8 +61,7 @@ function showLog(): void {
   const run = branch.run;
   if (run === null) return;
   branch.close();
-  ui.select(run.siteId, 'logs');
-  ui.logProcess = RUN_LOG;
+  ui.showLog(run.siteId, RUN_LOG);
 }
 
 function showSite(): void {

@@ -5,7 +5,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { RUN_LOG, stepLabel } from '../composables/branch';
+import { RUN_LOG, stepTitle } from '../composables/branch';
 import { useBranchStore } from '../stores/branch';
 import { useManagerUiStore } from '../stores/ui';
 
@@ -25,16 +25,11 @@ const fetchedRef = computed(() =>
 const run = computed(() => (props.branch.run?.state === 'done' ? null : props.branch.run));
 const runStep = computed(() => {
   const step = run.value?.step ?? '';
-  const label = stepLabel(step, 'create');
-  return label === null ? step : t(`sites.branch.step.${label.key}`, { n: label.n ?? 0 });
+  return stepTitle({ id: step, title: step }, 'create', t);
 });
 /** This window applied that run, so its dialog can show the progress again. */
 const ours = computed(() => run.value !== null && runs.run?.runId === run.value.runId);
 
-function showLog(): void {
-  ui.select(props.site.id, 'logs');
-  ui.logProcess = RUN_LOG;
-}
 </script>
 
 <template>
@@ -83,7 +78,7 @@ function showLog(): void {
         @click="runs.reopen()"
         >{{ t('sites.branch.line.showRun') }}</CommonButton
       >
-      <CommonButton v-else size="xs" variant="ghost" data-testid="sites.branch.line.log" @click="showLog">
+      <CommonButton v-else size="xs" variant="ghost" data-testid="sites.branch.line.log" @click="ui.showLog(site.id, RUN_LOG)">
         <ScrollText class="size-3" aria-hidden="true" />
         {{ t('sites.branch.showLog') }}
       </CommonButton>

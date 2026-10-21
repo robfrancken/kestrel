@@ -1,12 +1,12 @@
 <script setup lang="ts">
-import type { BranchPlan, BranchPlanStep } from '@suite/contracts';
+import type { BranchPlan } from '@suite/contracts';
 import { CircleAlert, Globe } from '@lucide/vue';
 import { CommonInput, CommonLabel } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import SqlPreview from '#app/shared/components/SqlPreview.vue';
-import { envRow, sqlDialect, stepLabel } from '../composables/branch';
+import { envRow, sqlDialect, stepTitle } from '../composables/branch';
 import { commandLine } from '../composables/view';
 import { useBranchStore } from '../stores/branch';
 
@@ -20,11 +20,6 @@ const branch = useBranchStore();
 
 const SECTION = 'text-text-3 text-caption font-medium tracking-wide uppercase';
 
-/** The step's label, else the core's own title (a step this version has no label for). */
-function title(step: BranchPlanStep): string {
-  const label = stepLabel(step.id, props.plan.kind);
-  return label === null ? step.title : t(`sites.branch.step.${label.key}`, { n: label.n ?? 0 });
-}
 
 const head = computed(() =>
   props.plan.head.sha === null
@@ -84,7 +79,7 @@ const envRows = computed(() => props.plan.env.map((row) => ({ key: row.key, show
           :data-testid="`sites.branch.plan.step.${step.id}`"
         >
           <span class="flex min-w-0 items-center gap-2">
-            <span class="text-text min-w-0 truncate">{{ title(step) }}</span>
+            <span class="text-text min-w-0 truncate">{{ stepTitle(step, plan.kind, t) }}</span>
             <span
               v-if="step.network"
               class="text-text-3 ml-auto inline-flex shrink-0 items-center gap-1"

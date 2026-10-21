@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import type { BranchPlan, BranchPlanStep } from '@suite/contracts';
+import type { BranchPlan } from '@suite/contracts';
 import { CircleCheck, CircleDashed, CircleSlash, CircleX, LoaderCircle, ScrollText } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { stepLabel, type RunView, type StepProgress } from '../composables/branch';
+import { stepTitle, type RunView, type StepProgress } from '../composables/branch';
 import { commandLine } from '../composables/view';
 
 // A branch run's progress (local sites design §9.1, §11.1): each step of the applied plan with its state from
@@ -32,10 +32,7 @@ const TONE: Record<StepProgress, string> = {
   cancelled: 'text-text-3',
 };
 
-function title(step: Pick<BranchPlanStep, 'id' | 'title'>): string {
-  const label = stepLabel(step.id, props.plan.kind);
-  return label === null ? step.title : t(`sites.branch.step.${label.key}`, { n: label.n ?? 0 });
-}
+const title = (step: BranchPlan['steps'][number]): string => stepTitle(step, props.plan.kind, t);
 
 /** The step a run ended at, by its label. */
 const endedAt = computed(() => {

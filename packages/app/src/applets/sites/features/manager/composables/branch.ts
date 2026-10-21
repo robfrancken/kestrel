@@ -6,6 +6,7 @@ import {
   type BranchDatabaseMode,
   type BranchPlan,
   type BranchPlanRequest,
+  type BranchPlanStep,
   type BranchPullRequest,
   type BranchRunOutcome,
   type BranchStepState,
@@ -126,6 +127,16 @@ export function stepLabel(id: string, kind: BranchPlan['kind']): { key: string; 
   if (!(BRANCH_STEPS as readonly string[]).includes(base)) return null;
   const key = base === 'database' && kind === 'resetDatabase' ? 'recreateDatabase' : base;
   return { key, n: number === undefined ? null : Number(number) };
+}
+
+/** A step's name as shown: its label, else the core's own title (a step this version has no label for). */
+export function stepTitle(
+  step: Pick<BranchPlanStep, 'id' | 'title'>,
+  kind: BranchPlan['kind'],
+  t: (key: string, params: Record<string, unknown>) => string,
+): string {
+  const label = stepLabel(step.id, kind);
+  return label === null ? step.title : t(`sites.branch.step.${label.key}`, { n: label.n ?? 0 });
 }
 
 export type EnvRow =
