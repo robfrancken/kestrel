@@ -10,9 +10,10 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { redact } from '#core/server/logger';
+import { abandoned } from './active';
 import { recipeCommands } from './recipe';
 import { assign, framedLines, newMarker, runRemote } from './remote';
-import { ABANDONED_AFTER_MINUTES, deployMetaDir } from './runner/layout';
+import { deployMetaDir } from './runner/layout';
 import type { ServerDeployState } from './runner/types';
 import type { UsableTarget } from './targets';
 import { cutUtf8 } from './text';
@@ -80,16 +81,18 @@ const check = (
 
 const notChecked = (id: DeployCheckId, why: string): DeployCheck => check(id, 'warn', `Not checked: ${why}`);
 
-/** The lock as the UI shows it: breakable once its process is gone, or a prepared deploy is abandoned (§3.7). */
+/**
+ * The lock as the UI shows it: breakable once its process is gone, or a prepared deploy is abandoned (§3.7). A prepared
+ * lock's process is always gone (the runner writes prepare's own PID, which exits once the plan is ready), so a prepared
+ * deploy waiting for approval is breakable only once abandoned (review of #154).
+ */
 export function lockView(lock: NonNullable<ServerDeployState['lock']>, now: number): DeployLock {
-  const abandoned =
-    lock.state === 'prepared' && now - Date.parse(lock.since) >= ABANDONED_AFTER_MINUTES * 60 * 1000;
   return {
     deployId: lock.deployId,
     by: lock.by,
     state: lock.state,
     since: lock.since,
-    breakable: !lock.alive || abandoned,
+    breakable: (!lock.alive && lock.state !== 'prepared') || abandoned(lock, now),
   };
 }
 

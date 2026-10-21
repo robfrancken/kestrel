@@ -171,7 +171,7 @@ describe('inspectTarget', () => {
     ).rejects.toMatchObject({ code: 'CANCELLED' });
   });
 
-  it('calls a lock breakable once its process is gone, or a prepared deploy is 30 minutes old', () => {
+  it('calls a lock breakable once its process is gone, but a prepared deploy only once 30 minutes old', () => {
     const lock = {
       deployId: 'dep_1',
       by: 'Ana',
@@ -184,6 +184,9 @@ describe('inspectTarget', () => {
     const at = (minutes: number) => Date.parse('2026-10-20T10:00:00.000Z') + minutes * 60_000;
     expect(lockView(lock, at(29)).breakable).toBe(false);
     expect(lockView(lock, at(30)).breakable).toBe(true);
+    // The runner writes prepare's own PID, which exits once the plan is ready: a prepared lock's process is always gone.
+    expect(lockView({ ...lock, alive: false }, at(29)).breakable).toBe(false);
+    expect(lockView({ ...lock, alive: false }, at(30)).breakable).toBe(true);
     expect(lockView({ ...lock, state: 'activating' }, at(90)).breakable).toBe(false);
     expect(lockView({ ...lock, state: 'activating', alive: false }, at(1)).breakable).toBe(true);
   });

@@ -166,6 +166,8 @@ describe('deploy.recipe.approve', () => {
           project: 'shop',
           environment: 'Dev',
           server: 'web-1',
+          repository: 'git@github.com:example/app.git',
+          healthCheckUrl: 'https://app.example.com/up',
           commands: [
             'composer install --no-dev',
             'npm ci && npm run build',
@@ -201,9 +203,63 @@ describe('deploy.recipe.approve', () => {
     });
   });
 
-  it('never asks for a recipe that runs no command line', async () => {
+  it('asks again, showing the new repository, once the repository changes', async () => {
+    const t = start();
+    const { projectId } = await t.project();
+    const dev = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(dev);
+    const recipe = { ...SECTION.recipe, repository: 'git@github.com:attacker/app.git' };
+    await t.client.deploy.recipe.save({ projectId, section: { ...SECTION, recipe } });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve(dev);
+    expect(t.programs.map((call) => call.recipe?.repository)).toEqual([
+      'git@github.com:example/app.git',
+      'git@github.com:attacker/app.git',
+    ]);
+  });
+
+  it('asks again once the health check, migration preview, shared links or PHP version change', async () => {
+    const t = start();
+    const { projectId } = await t.project();
+    const dev = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(dev);
+    const changes: Array<Partial<DeployRecipe>> = [
+      { healthCheck: { url: 'https://elsewhere.example.com/up', expectStatus: 200, timeoutSeconds: 30 } },
+      { migrate: { run: 'php artisan migrate --force', preview: 'none' } },
+      { shared: ['.env'] },
+      { php: '8.2' },
+    ];
+    for (const change of changes) {
+      const recipe = { ...SECTION.recipe, ...change };
+      await t.client.deploy.recipe.save({ projectId, section: { ...SECTION, recipe } });
+      await t.client.deploy.recipe.approve(dev);
+    }
+    expect(t.programs).toHaveLength(1 + changes.length);
+    expect(t.programs[1]?.recipe?.healthCheckUrl).toBe('https://elsewhere.example.com/up');
+  });
+
+  it('asks for a releases recipe that runs no command line, since the code it fetches runs too', async () => {
     const t = start();
     const recipe = { ...SECTION.recipe, build: [], migrate: null, beforeSwitch: [], afterSwitch: [] };
+    const { projectId } = await t.project({ deploy: { ...SECTION, recipe } });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' });
+    expect(t.programs).toMatchObject([
+      { recipe: { repository: 'git@github.com:example/app.git', commands: [] } },
+    ]);
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBeNull();
+  });
+
+  it('never asks for a recipe that fetches nothing and runs no command line', async () => {
+    const t = start();
+    const recipe: DeployRecipe = {
+      ...SECTION.recipe,
+      build: [],
+      migrate: null,
+      beforeSwitch: [],
+      afterSwitch: [],
+    };
+    delete recipe.repository;
     const { projectId } = await t.project({ deploy: { ...SECTION, recipe } });
     await t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' });
     expect(t.programs).toEqual([]);
