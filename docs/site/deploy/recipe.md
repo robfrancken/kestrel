@@ -15,6 +15,7 @@ A zero-downtime deploy lays out the environment's folder like this:
 
 ```
 /var/www/shop
+├── .<command>/
 ├── current -> releases/20261021-140311-a1b2c3d
 ├── releases/
 │   ├── 20261020-091502-9f8e7d6
@@ -23,6 +24,8 @@ A zero-downtime deploy lays out the environment's folder like this:
     ├── .env
     └── storage/
 ```
+
+`.<command>/` holds {brand}'s own files: the lock, each deploy's log, the releases' details, the server's copy of the repository and the team's history.
 
 Point your web server at `current/public` (for Laravel).
 
@@ -76,9 +79,11 @@ You can also edit the project file yourself: {brand} notices the change.
 | `healthCheck`               | **Health check**                | See [Health check](#health-check). None by default.                                                                                                                                                                       |
 | `timeoutMinutes`            | **Timeout per stage (minutes)** | How long preparing, and going live, may each take on the server: 30 minutes by default, up to 240.                                                                                                                        |
 | `environments.<key>.path`   | **Path on the server**          | Where the environment lives on its server: an absolute path of at least two folders, such as `/var/www/shop`. An environment without a path isn't deployed.                                                               |
-| `environments.<key>.branch` | **Branch**                      | What a deploy fetches when you don't say: a branch, a tag or a commit. Left out, the repository's default branch.                                                                                                         |
+| `environments.<key>.branch` | **Branch**                      | What a deploy fetches when you don't say: a branch, a tag or a commit. Left out, the repository's default branch, or `main`.                                                                                              |
 
 The keys under `environments` are the Project's [environment keys](../guide/projects.md#editing-environments). Each command line runs on its own, with bash, in the release's folder, and stops the deploy if it fails. It sees where it is in `DEPLOY_PATH`, `DEPLOY_RELEASE`, `DEPLOY_SHARED`, `DEPLOY_CURRENT`, `DEPLOY_PREVIOUS`, `DEPLOY_COMMIT`, `DEPLOY_BRANCH`, `DEPLOY_ENVIRONMENT` and `DEPLOY_ID`.
+
+An environment can replace the recipe's `build`, `beforeSwitch`, `afterSwitch` or `healthCheck` with its own, under `environments.<key>.overrides`, such as `"overrides": { "healthCheck": null }` for one with no health check. The form doesn't show them, and keeps them as the file has them.
 
 ### Health check
 
@@ -103,7 +108,7 @@ Without a health check, a release that's broken stays live, and the plan warns y
 }
 ```
 
-**Steps** (`steps`) are the commands, one per line, run in order in the environment's path, which must already hold the app. They fetch the code themselves, as `git pull` does: `DEPLOY_BRANCH` holds the branch or tag you deployed. A script needs at least one step. Only `steps` and `timeoutMinutes` apply to it.
+**Steps** (`steps`) are the commands, one per line, run in order in the environment's path, which must already hold the app. They fetch the code themselves, as `git pull` does: `DEPLOY_BRANCH` holds the branch or tag you deployed. A script needs at least one step. Only `steps`, `timeoutMinutes` and `php` apply to it.
 
 ## Run a program?
 
@@ -120,6 +125,6 @@ The first time, the target shows **Allow this recipe to run**, with its command 
 
 **Run** allows them and remembers it, on this computer, for that environment. **Cancel**, the default, allows nothing; {brand} asks again once you've changed the recipe or restarted.
 
-When the commands or the repository change, or the environment's server or path, {brand} asks again before the next deploy. A teammate who changes the recipe can't make your computer run the change without you seeing it.
+When the strategy, a command line or the list it's in (a line moved from **Before switch** to **Build** runs earlier), the repository, the health check's URL, the migration preview, the shared paths or the PHP version change, or the environment's server or path, {brand} asks again before the next deploy. A teammate who changes the recipe can't make your computer run the change without you seeing it.
 
 The box shows at most 40 lines, or 2,048 characters. A longer recipe can't be allowed: move long commands into a script in the repository, and call that.
