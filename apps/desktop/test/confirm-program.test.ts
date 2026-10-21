@@ -89,7 +89,7 @@ describe('createProgramConfirmer', () => {
       use: 'siteCommand',
       name: 'shop',
       program: '/Users/me/Code/shop',
-      args: ["'{php}' artisan storage:link", "'{pm}' run build; echo '‮done'"],
+      args: ["'{php}' artisan storage:link", "'{pm}' run build; echo '\u202Edone'"],
     });
     expect(s.options()?.message).toBe(
       withBrand(
