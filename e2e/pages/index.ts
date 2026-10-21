@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 
 import { CodeApplet } from './code';
 import { ConnectionForm } from './connection-form';
+import { DeployApplet } from './deploy';
 import { ConfirmDialog, EditsReview, Prompts, ReviewSqlDialog } from './dialogs';
 import { Editor } from './editor';
 import { Explorer } from './explorer';
@@ -28,6 +29,7 @@ export {
   CodeApplet,
   ConfirmDialog,
   ConnectionForm,
+  DeployApplet,
   Editor,
   EditsReview,
   Explorer,
@@ -74,6 +76,7 @@ export function pagesFor(page: Page) {
     code: new CodeApplet(page),
     review: new ReviewApplet(page),
     sites: new SitesApplet(page),
+    deploy: new DeployApplet(page),
   };
 }
 

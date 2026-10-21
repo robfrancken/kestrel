@@ -18,3 +18,52 @@
   verified: 2026-10-12
   version: 0.0.0 (d48141e)
   os: [macOS]
+- id: DEPLOY-1
+  title: The Orbit e2e specs pass on Windows, against Docker Desktop
+  steps:
+    - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build.
+    - Run pnpm test:e2e e2e/specs/deploy.spec.ts with E2E_REQUIRE=php-app, so a missing php-app container fails the run instead of skipping it.
+    - Expect every test to pass. Orbit spawns no local process (deploy applet design §2.1), so a Windows-only failure is a path or line-ending bug in the core or the seed.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: DEPLOY-3
+  title: A real git host over SSH with a deploy key, including the server's first host-key trust for github.com
+  steps:
+    - On an Ubuntu server you reach over SSH (with git, bash and curl), create a key for the deploying user (ssh-keygen -t ed25519) and add its public half to a private GitHub repository as a read-only deploy key. Don't connect to github.com from the server first, so its host key isn't trusted there yet.
+    - In Kestrel, save the server, link it to a Project environment whose recipe's repository is the repository's git@github.com:… URL, allow the recipe, and run Checks.
+    - Expect the Repository check to fail, as git ls-remote can't trust github.com's key, with the hint "Give the server read access to the repository (a deploy key), and accept the git host’s key there once." On the server, run ssh -T git@github.com once, check the fingerprint against GitHub's published one, and accept it.
+    - 'Run Checks again: expect Repository to pass. Remove the deploy key from GitHub and run Checks: expect Repository to fail again with the same hint.'
+    - 'Add the key back and deploy: expect Fetch to pass and the release to go live.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-4
+  title: nginx and PHP-FPM serve through the switch with no failed request
+  steps:
+    - On a server with nginx and PHP-FPM, point a site's root at <deploy path>/current/public and deploy a Laravel app there once.
+    - From another machine, run a request loop against the site that counts non-200 answers, such as while true; do curl -s -o /dev/null -w '%{http_code}\n' https://<site>/up; done | sort | uniq -c, or a load tool at about 20 requests a second.
+    - Deploy a second commit and approve it. Keep the loop running through Switch, Health check and Prune.
+    - Expect every answer to be 200, and the new commit to be served after Switch.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-8
+  title: A real npm ci && npm run build streams its output and timings
+  steps:
+    - Deploy a Laravel app with a Vite front end whose recipe's Build includes npm ci && npm run build, to a server with Node.js and npm installed.
+    - Expect the step's output to stream in the log while it runs (npm's lines, then Vite's), the step list to show its time when it ends, and the release's public/build folder to hold the built assets.
+    - "Break the build (an import of a missing file) and deploy again: expect the run to fail at that Build step with npm's exit code and the last lines of its output, and nothing to go live."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-11
+  title: Closing the laptop mid-deploy, then re-attaching
+  steps:
+    - Start a deploy whose Build includes sleep 120, and close the laptop's lid (or sleep it) while that step runs.
+    - Wait three minutes, then open the lid. Expect the run to show Lost contact or to reconnect by itself within about a minute; with Lost contact, press Retry.
+    - Expect the run to re-attach, its log to hold every line with none twice, and the plan to appear (or, for a local environment, the release to go live) as if nothing had happened.
+    - "Quit Kestrel during another deploy's Build, start it again, and open that run from Orbit's Activity tab: expect it to re-attach the same way."
+  verified: not yet walked
+  version: none
+  os: [macOS]
