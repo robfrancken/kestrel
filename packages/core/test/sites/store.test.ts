@@ -80,6 +80,22 @@ describe.each(STORES)('%s store: sites', (_name, make) => {
     );
   });
 
+  it('saves a branch site’s branch, where its run is (local sites design §9.3)', () => {
+    const site = f.store.sites.insert(draft({ rootPath: '/code/shop.worktrees/pr-7' }));
+    const branch = {
+      name: 'pr-7',
+      slug: 'pr-7',
+      ref: 'refs/pull/7/head',
+      head: { sha: 'a'.repeat(40), subject: 'Fix it', fetchedAt: '2026-10-21T10:00:00.000Z' },
+      mainSiteId: 'main',
+      worktreePath: '/code/shop.worktrees/pr-7',
+      database: null,
+      run: { runId: 'run-1', step: 'migrate', state: 'failed' as const },
+    };
+    expect(f.store.sites.update(site.id, { branch }).branch).toEqual(branch);
+    expect(f.store.sites.get(site.id)?.branch).toEqual(branch);
+  });
+
   it("keeps a removed Project's sites, without a Project or environment", () => {
     const project = f.store.projects.insert({ rootPath: '/code/shop', data });
     const site = f.store.sites.insert(draft({ projectId: project.id, environmentKey: 'local' }));

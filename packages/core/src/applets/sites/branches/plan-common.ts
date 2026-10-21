@@ -1,0 +1,112 @@
+import path from 'node:path';
+
+import type {
+  ApprovalContext,
+  BranchPlan,
+  BranchWarning,
+  ConfirmationRequired,
+  ProjectEnvironment,
+  ProjectFile,
+  RiskClass,
+  Rung,
+} from '@suite/contracts';
+
+import type { AppStore, SiteRecord } from '#core/store/types';
+import type { SiteFacts } from '../detect';
+import type { GitQueries } from './git';
+import { describeStep, planId, type BranchJob, type JobDatabase, type JobStep } from './job';
+
+// Local sites design §9.2: what the create, reset and remove plans share: their reads, the steps after the database,
+// and how a job becomes the plan the renderer sees, with its id.
+
+/** The router's port (§7.2, D3) until WP 13.9 adds the `sites.routerPort` setting and the router itself. */
+export const ROUTER_PORT = 8180;
+
+export interface BuiltPlan {
+  plan: BranchPlan;
+  job: BranchJob;
+}
+
+/** What a plan reads. Nothing here writes, fetches or connects. */
+export interface PlanDeps {
+  store: Pick<AppStore, 'projects' | 'sites' | 'projectLinks' | 'connections'>;
+  environments(projectId: string): Promise<readonly ProjectEnvironment[]>;
+  /** The Project's file, else its last good copy. */
+  projectFile(projectId: string): Promise<ProjectFile | null>;
+  git: GitQueries;
+  exists(file: string): Promise<boolean>;
+  realpath(file: string): Promise<string>;
+  readText(file: string): Promise<string | null>;
+  detect(root: string): Promise<SiteFacts>;
+  /** The PHP binary a site of this record runs, for the plan's argv. */
+  php(record: SiteRecord): Promise<string>;
+  /** The gate's answer for these statements on the connection (origin structure), or null when it allows them. */
+  confirmation(connectionId: string, statements: string[]): ConfirmationRequired | null;
+  rung(context: ApprovalContext, riskClass: RiskClass): Promise<Rung>;
+}
+
+const MIGRATE = ['{php}', 'artisan', 'migrate', '--force'];
+const SEED = ['{php}', 'artisan', 'db:seed', '--force'];
+export const SEEDER = path.join('database', 'seeders', 'DatabaseSeeder.php');
+
+/** The steps a create and a reset share after the database: migrate, seed, the setup and build commands. */
+export function afterDatabase(
+  laravel: boolean,
+  db: JobDatabase | null,
+  seeder: boolean,
+  commands: { setup: string[][]; build: string[][] },
+): JobStep[] {
+  const migrates = laravel && db !== null && db.mode !== 'empty';
+  return [
+    ...(migrates ? [{ id: 'migrate', do: 'command' as const, argv: MIGRATE }] : []),
+    ...(migrates && db.mode === 'seed' && seeder ? [{ id: 'seed', do: 'command' as const, argv: SEED }] : []),
+    ...commands.setup.map((argv, i) => ({ id: `setup.${i + 1}`, do: 'command' as const, argv })),
+    ...commands.build.map((argv, i) => ({ id: `build.${i + 1}`, do: 'command' as const, argv })),
+  ];
+}
+
+export interface PlanView {
+  site: BranchPlan['site'];
+  head: BranchPlan['head'];
+  pullRequest: BranchPlan['pullRequest'];
+  env: BranchPlan['env'];
+  /** The SQL the database steps run, in order. */
+  statements: string[];
+  warnings: BranchWarning[];
+  /** What apply's `typed` must be, besides what the gate asks for. */
+  typed: string | null;
+  /** The PHP binary the plan's commands show. */
+  php: string;
+}
+
+/** The plan for `job`: its steps described, the gate's answer for its SQL, the rung it asks, and its id. */
+export async function finish(job: BranchJob, view: PlanView, deps: PlanDeps): Promise<BuiltPlan> {
+  const { statements, php, typed, ...shown } = view;
+  const db = job.database;
+  const confirmation =
+    db === null || db.connectionId === null || statements.length === 0
+      ? null
+      : deps.confirmation(db.connectionId, statements);
+  const plan: Omit<BranchPlan, 'planId'> = {
+    kind: job.kind,
+    site: shown.site,
+    head: shown.head,
+    pullRequest: shown.pullRequest,
+    steps: job.steps.map((step) => describeStep(step, job, php)),
+    env: shown.env,
+    database: db && {
+      engine: db.label,
+      name: db.name,
+      connectionId: db.connectionId,
+      statements,
+      confirmation,
+    },
+    approval: {
+      riskClass: job.riskClass,
+      rung: await deps.rung(job.context, job.riskClass),
+      typedText: typed ?? (confirmation?.requireTypedName ? confirmation.connectionName : null),
+    },
+    warnings: shown.warnings,
+  };
+  return { plan: { planId: planId(plan, job), ...plan }, job };
+}
