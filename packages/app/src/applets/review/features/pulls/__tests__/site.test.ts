@@ -3,8 +3,6 @@ import { PROJECT_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { watch } from 'vue';
 
-import type { FeatureEntry } from '#app/shell/registry';
-import { defineFeature } from '#app/shell/types';
 import {
   runBranchArgs,
   runFromFinished,
@@ -23,9 +21,9 @@ import { useBranchSiteStore } from '../stores/site';
 import { byTestId, click, mountReview, startSession, until, waitFor, type TestApp } from './helpers';
 
 // Review design §3.4 and §4.1 (WP 14.7): Run locally through sites. Its rules on their own, then the target bar on the
-// mock with a stand-in for sites' Run branch hand-off (sites registers the real one with its dialog in its Phase 2 UI):
-// the stand-in records what it was handed, and the test applies the plan as the dialog's Run does, so the mock's
-// sites.branches.* run it (a branch named fail-<step> fails at that step).
+// mock with sites' real Run branch hand-off (WP 13.12a), whose dialog opens pre-filled and only plans: the test records
+// what review handed it, and applies the plan as the dialog's Run does, so the mock's sites.branches.* run it (a branch
+// named fail-<step> fails at that step).
 
 const sha = (prefix: string): string => prefix.padEnd(40, '0');
 
@@ -169,33 +167,24 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-/** sites' Run branch hand-off, as its Phase 2 UI registers it; this one only records what it is handed. */
-function runBranchStandIn(handed: HandoffEnvelope<RunBranchPayload>[]): FeatureEntry {
-  return {
-    applet: 'sites',
-    feature: defineFeature({
-      id: 'run-branch-stand-in',
-      commands: [
-        {
-          id: 'sites.runBranch',
-          title: 'sites.category',
-          palette: false,
-          handoff: { kinds: [], describe: () => 'Run branch' },
-          run: (args) => void handed.push(args as HandoffEnvelope<RunBranchPayload>),
-        },
-      ],
-    }),
-  };
-}
-
 /**
- * The whole app with the stand-in, on the `review` scenario, or on `sites` (the shop Project's main site, so a branch
- * site has a web process and a URL). The shop Project is active unless `project` is false.
+ * The whole app, sites' Run branch hand-off with it, on the `review` scenario, or on `sites` (the shop Project's main
+ * site, so a branch site has a web process and a URL). `handed` records what review hands sites.runBranch, which still
+ * runs. The shop Project is active unless `project` is false.
  */
-const mountWithSites = (
+async function mountWithSites(
   handed: HandoffEnvelope<RunBranchPayload>[],
   options: { scenario?: 'review' | 'sites'; project?: boolean } = {},
-): Promise<TestApp> => mountReview({ ...options, features: [runBranchStandIn(handed)] });
+): Promise<TestApp> {
+  const mounted = await mountReview(options);
+  const commands = mounted.shell.featureContext.commands;
+  const execute = commands.execute.bind(commands);
+  vi.spyOn(commands, 'execute').mockImplementation((commandId, args) => {
+    if (commandId === 'sites.runBranch') handed.push(args as HandoffEnvelope<RunBranchPayload>);
+    return execute(commandId, args);
+  });
+  return mounted;
+}
 
 const showReview = (): Promise<unknown> =>
   app!.shell.commands.execute('app.switchApplet', { appletId: 'review' });
@@ -219,11 +208,16 @@ const text = (id: string): string => byTestId(id)?.textContent?.replace(/\s+/g, 
 
 describe('Run locally', () => {
   it('is offered only while sites registers sites.runBranch: else only Test at a URL…', async () => {
-    app = await mountReview();
+    app = await mountReview({ sites: false });
     await startSession(128);
     expect(await waitFor('review.target.url')).not.toBeNull();
     expect(byTestId('review.target.runLocally')).toBeNull();
     expect(byTestId('review.target.openProject')).toBeNull();
+    app.unmount();
+
+    app = await mountReview();
+    await startSession(128);
+    expect(await waitFor('review.target.runLocally')).not.toBeNull();
   });
 
   it('without a Project for the repository offers Open folder as Project…', async () => {

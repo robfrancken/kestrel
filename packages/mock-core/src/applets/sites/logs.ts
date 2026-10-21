@@ -8,6 +8,7 @@ import {
 import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from '#mock-core/runtime/state';
+import { BRANCH_RUN_LOG } from './fixtures';
 import { processesOf, processId, siteRecord, sitesOf, type LogBuffer } from './store';
 
 // Process logs in the mock (local sites design §5.2): lines in memory with the byte offsets the core's files would
@@ -29,9 +30,10 @@ function bufferOf(mock: MockState, siteId: string, key: string): LogBuffer {
   return buffer;
 }
 
-/** NOT_FOUND unless the site has that process. */
+/** NOT_FOUND unless the site has that process, or it is a branch site's run log. */
 export function checkProcess(mock: MockState, siteId: string, key: string): void {
   const record = siteRecord(mock, siteId);
+  if (key === BRANCH_RUN_LOG && record.branch !== null) return;
   if (!processesOf(mock, record).some((process) => process.key === key))
     throw suiteError('NOT_FOUND', `Site ${record.name} has no process ${key}`);
 }

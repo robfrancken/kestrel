@@ -7,13 +7,15 @@ import { computed, nextTick, onBeforeUnmount, shallowRef, useTemplateRef, watch 
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
+import { RUN_LOG } from '../composables/branch';
 import { atBottom } from '../composables/log-buffer';
 import { useSiteLogsStore } from '../stores/logs';
 import { useManagerUiStore } from '../stores/ui';
 
-// The Logs tab (local sites design §5.2, §11.1): a process picker, the followed log in a virtualised monospace view,
-// Follow (on by default, paused once the user scrolls up, back on at the end), Copy, Clear and Reveal file. Scrolling
-// to the top reads earlier lines. Log text is the app's own output: it renders as text, never HTML.
+// The Logs tab (local sites design §5.2, §11.1): a process picker (a branch site also has its run log, §9.1), the
+// followed log in a virtualised monospace view, Follow (on by default, paused once the user scrolls up, back on at the
+// end), Copy, Clear and Reveal file. Scrolling to the top reads earlier lines. Log text is the app's own output: it
+// renders as text, never HTML.
 const ROW_PX = 18;
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
@@ -21,10 +23,14 @@ const ctx = useShell();
 const logs = useSiteLogsStore();
 const ui = useManagerUiStore();
 
-const process = computed(() => {
-  const keys = props.site.processes.map((p) => p.key);
-  return ui.logProcess !== null && keys.includes(ui.logProcess) ? ui.logProcess : (keys[0] ?? null);
-});
+const keys = computed(() => [
+  ...props.site.processes.map((p) => p.key),
+  ...(props.site.branch === null ? [] : [RUN_LOG]),
+]);
+const process = computed(() =>
+  ui.logProcess !== null && keys.value.includes(ui.logProcess) ? ui.logProcess : (keys.value[0] ?? null),
+);
+const label = (key: string): string => (key === RUN_LOG ? t('sites.logs.runLog') : key);
 const logPath = computed(() =>
   process.value === null ? null : (props.site.runtime.processes[process.value]?.logPath ?? null),
 );
@@ -98,8 +104,8 @@ function pick(event: Event): void {
         data-testid="sites.logs.process"
         @change="pick"
       >
-        <CommonNativeSelectOption v-for="p in site.processes" :key="p.key" :value="p.key">{{
-          p.key
+        <CommonNativeSelectOption v-for="key in keys" :key="key" :value="key">{{
+          label(key)
         }}</CommonNativeSelectOption>
       </CommonNativeSelect>
       <CommonButton
@@ -151,7 +157,7 @@ function pick(event: Event): void {
       aria-live="off"
       tabindex="0"
       class="bg-surface-2 focus-visible:ring-ring min-h-0 flex-1 overflow-auto rounded-md font-mono text-[11.5px] outline-none focus-visible:ring-2"
-      :aria-label="t('sites.logs.view', { key: process ?? '' })"
+      :aria-label="t('sites.logs.view', { key: process === null ? '' : label(process) })"
       data-testid="sites.logs.view"
       @scroll.passive="onScroll"
     >
