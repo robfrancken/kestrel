@@ -19,6 +19,7 @@ export const SCENARIO_NAMES = [
   'review',
   'review-empty',
   'deploy',
+  'bigPlan',
 ] as const;
 export type ScenarioName = (typeof SCENARIO_NAMES)[number];
 
@@ -45,6 +46,8 @@ export interface Scenario {
   sites: boolean;
   /** Start signed in to github.com as ana (review design §5.2). */
   accounts: boolean;
+  /** Every EXPLAIN plan has 5,000 nodes, for the Plan sub-tab's virtualised tree (WP 5.9 plan §3.2). */
+  bigPlan: boolean;
   /** Delay before every method answers. */
   latency(rng: Rng): number;
   /** Delay between connection-state steps while opening. */
@@ -89,6 +92,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -105,6 +109,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -121,6 +126,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -137,6 +143,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: (rng) => 200 + Math.floor(rng() * 1800),
     stepMs: 600,
     connectFailures: {},
@@ -153,6 +160,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: ERRORS,
@@ -174,6 +182,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -190,6 +199,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -206,6 +216,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -222,6 +233,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: true,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -238,6 +250,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: true,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -255,6 +268,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: true,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -271,6 +285,7 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
     latency: none,
     stepMs: 20,
     connectFailures: {},
@@ -287,6 +302,24 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: false,
     accounts: false,
+    bigPlan: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  bigPlan: {
+    name: 'bigPlan',
+    fixtures: true,
+    huge: false,
+    projects: false,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: false,
+    accounts: false,
+    bigPlan: true,
     latency: none,
     stepMs: 20,
     connectFailures: {},

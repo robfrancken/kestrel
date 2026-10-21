@@ -32,6 +32,7 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 | `huge`    | `prod-eu` gains a `bulk` schema with 10,000 tables and `public.big_events`, 1,000,000 × 20 rows generated from their index                                        |
 | `slow`    | Every method answers after 200–2,000 ms                                                                                                                           |
 | `errors`  | `prod-eu`, `staging-shop` and `dev-maria` fail to open (SSH auth, refused, bad password); queries and table pages on `local.sqlite` fail with `permission denied` |
+| `bigPlan` | Every `explain.plan` and `explain.running` plan has 5,000 nodes, four children to a node and seven levels deep                                                    |
 
 ## Queries
 
@@ -48,6 +49,7 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 - Methods that need a connection fail with `NOT_FOUND` until `connections.open`.
 - Files (`exportFile`, `importFile`, `saveCell`, transfer outputs) live in an in-memory file system, so `importFile` reads only what the mock exported.
 - Transfer jobs report progress four times a second for two seconds, then finish.
+- `explain.plan` serves a three-level plan over the table the statement names, with one highlight of each kind under ANALYZE (only the large full scan without it). A plan-only explain is gated as `EXPLAIN <statement>`, a read, so it asks only at `confirmAll`; ANALYZE is gated as the statement, and always asks on a protected connection. `explain.export` writes into the in-memory file system.
 - Raw SQL filters (`operator: 'raw'`) aren't evaluated: `UNSUPPORTED`.
 
 ## Adding to a handler

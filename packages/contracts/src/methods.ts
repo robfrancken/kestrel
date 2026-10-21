@@ -41,7 +41,7 @@ import {
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
-import { ExplainPlanSchema, ExplainSqlSchema } from './explain';
+import { ExplainExportSchema, ExplainPlanSchema, ExplainSqlSchema } from './explain';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
 import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
 import { SuiteNotificationSchema } from './notifications';
@@ -740,6 +740,9 @@ export const CORE_METHODS = {
     z.union([z.object({ status: z.literal('done'), plan: ExplainPlanSchema }), ConfirmationRequiredSchema]),
     '5.9',
   ),
+  // WP 5.9: writes a plan, or its flame graph, to a file the user chose in main's save dialog (INVALID_INPUT
+  // `notChosen` otherwise), atomically. The core never logs `data`.
+  'explain.export': method(ExplainExportSchema, VoidResult, '5.9'),
   // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
   // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
   // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.

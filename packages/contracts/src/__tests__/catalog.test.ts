@@ -168,6 +168,7 @@ const SPEC_METHODS = [
   'sqlFiles.forget',
   // WP 4.1 for WPs 5.9–5.12: Visual EXPLAIN, server activity, users and privileges, schema diff
   'explain.plan',
+  'explain.export',
   'explain.running',
   'activity.list',
   'activity.locks',
@@ -282,7 +283,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(212);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(213);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

@@ -394,6 +394,9 @@ describe('every RPC method', () => {
       core.explain.plan({ ...admin, sessionKey: tab, sql: 'SELECT * FROM orders' }),
     );
     await call('explain.running', () => core.explain.running({ ...admin, processId: '4102' }));
+    await call('explain.export', () =>
+      core.explain.export({ path: '/tmp/plan.json', format: 'json', data: '{}' }),
+    );
     await call('activity.list', () => core.activity.list({ ...admin, includeIdle: true }));
     await call('activity.locks', () => core.activity.locks(admin));
     await call('activity.kill', () => core.activity.kill({ ...admin, processId: '4103', mode: 'query' }));

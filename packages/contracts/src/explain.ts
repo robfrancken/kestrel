@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { EngineIdSchema, type EngineId } from './drivers';
 import { ObjectRefSchema, type ObjectRef } from './objects';
+import { LocalAbsolutePathSchema } from './paths';
 import { utf8Text } from './text';
 
 // WP 4.1 for WP 5.9 (Visual EXPLAIN) and 5.10 (the plan of a running statement). A driver returns the plan normalised
@@ -137,3 +138,39 @@ export const ExplainPlanSchema = z
 
 /** `explain.plan`'s statement. */
 export const ExplainSqlSchema = utf8Text(EXPLAIN_SQL_MAX_BYTES, 'The statement').min(1);
+
+/** What `explain.export` writes: the plan as JSON, or the flame graph as SVG or PNG (WP 5.9). */
+export const EXPLAIN_EXPORT_FORMATS = ['json', 'svg', 'png'] as const;
+export type ExplainExportFormat = (typeof EXPLAIN_EXPORT_FORMATS)[number];
+/**
+ * `explain.export`'s `data` in UTF-8. A PNG's is its base64, so the image itself is at most 9 MiB. Either way the
+ * request stays under one message's 16 MB (spec 02 §4.5).
+ */
+export const EXPLAIN_EXPORT_MAX_BYTES = 12 * 1024 * 1024;
+
+/**
+ * `explain.export`'s params. `path` is one the user chose in main's save dialog, and its extension names `format`;
+ * a PNG's `data` is base64. The file holds no row data: a plan has none.
+ */
+export interface ExplainExport {
+  path: string;
+  format: ExplainExportFormat;
+  data: string;
+}
+
+const base64 = z.base64();
+
+export const ExplainExportSchema = z
+  .object({
+    path: LocalAbsolutePathSchema,
+    format: z.enum(EXPLAIN_EXPORT_FORMATS),
+    data: utf8Text(EXPLAIN_EXPORT_MAX_BYTES, 'An exported plan'),
+  })
+  .refine(({ path, format }) => path.toLowerCase().endsWith(`.${format}`), {
+    message: "The file's extension must match its format",
+    path: ['path'],
+  })
+  .refine(({ format, data }) => format !== 'png' || base64.safeParse(data).success, {
+    message: 'A PNG is sent as base64',
+    path: ['data'],
+  });

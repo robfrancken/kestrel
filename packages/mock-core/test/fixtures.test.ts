@@ -44,6 +44,7 @@ describe('fixture connections and drivers', () => {
       'review',
       'review-empty',
       'deploy',
+      'bigPlan',
     ]);
     expect(Object.keys(SCENARIOS).sort()).toEqual([...SCENARIO_NAMES].sort());
   });

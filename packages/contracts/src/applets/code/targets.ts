@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { LocalAbsolutePathSchema } from '#contracts/paths';
 import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
 
 // Run-code design §3.3 and §10: where a run happens. Environments name their target in the `code` section of the
@@ -41,8 +42,8 @@ export interface CodeEnvironmentInfo {
 }
 
 const posixAbsolute = z.string().startsWith('/');
-/** Absolute on macOS and Linux ('/…') or Windows ('C:\…' or 'C:/…'). */
-export const LocalAbsolutePathSchema = z.string().regex(/^(?:\/|[A-Za-z]:[\\/])/);
+// Shared with explain.export since WP 5.9 (paths.ts).
+export { LocalAbsolutePathSchema };
 /** Relative to the Project folder and inside it: no leading separator, drive or '..' segment. */
 const projectRelative = z
   .string()

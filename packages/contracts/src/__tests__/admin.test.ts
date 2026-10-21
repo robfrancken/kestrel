@@ -5,6 +5,7 @@ import {
   DIFF_OBJECT_KINDS,
   DRIVER_FEATURES,
   DriverCapabilitiesSchema,
+  EXPLAIN_EXPORT_MAX_BYTES,
   EXPLAIN_MAX_NODES,
   EXPLAIN_RAW_MAX_BYTES,
   EXPLAIN_SQL_MAX_BYTES,
@@ -93,7 +94,7 @@ describe('admin namespaces (WP 4.1)', () => {
       Object.entries(CORE_METHODS)
         .filter(([name]) => name.startsWith(prefix))
         .map(([name, spec]) => `${name} ${spec.impl}`);
-    expect(impl('explain.')).toEqual(['explain.plan 5.9', 'explain.running 5.10']);
+    expect(impl('explain.')).toEqual(['explain.plan 5.9', 'explain.export 5.9', 'explain.running 5.10']);
     expect(impl('activity.').every((entry) => entry.endsWith(' 5.10'))).toBe(true);
     expect(impl('users.').every((entry) => entry.endsWith(' 5.11'))).toBe(true);
     expect(impl('diff.').every((entry) => entry.endsWith(' 5.12'))).toBe(true);
@@ -126,6 +127,30 @@ describe('admin namespaces (WP 4.1)', () => {
     expect(params.safeParse({ ...base, sql: 'é'.repeat(EXPLAIN_SQL_MAX_BYTES / 2 + 1) }).success).toBe(false);
     const result = CORE_METHODS['explain.plan'].result;
     expect(result.safeParse({ status: 'done', plan: plan(node('n1')) }).success).toBe(true);
+  });
+
+  it('exports a plan only to an absolute path whose extension names its format (WP 5.9)', () => {
+    const exported = CORE_METHODS['explain.export'];
+    const json = { path: '/Users/me/plan.json', format: 'json', data: '{"engine":"postgres"}' };
+    expect(exported.params.parse(json)).toEqual(json);
+    expect(exported.params.safeParse({ ...json, path: 'C:\\Users\\me\\Plan.JSON' }).success).toBe(true);
+    const png = { path: '/Users/me/plan.png', format: 'png', data: 'iVBORw0KGgo=' };
+    expect(exported.params.safeParse(png).success).toBe(true);
+    expect(exported.params.safeParse({ path: '/tmp/plan.svg', format: 'svg', data: '<svg/>' }).success).toBe(
+      true,
+    );
+    const cases: [string, object][] = [
+      ['another format', { format: 'pdf', path: '/Users/me/plan.pdf' }],
+      ['a relative path', { path: 'plan.json' }],
+      ['another extension', { path: '/Users/me/plan.svg' }],
+      ['no extension', { path: '/Users/me/plan' }],
+      ['the extension only in a folder name', { path: '/Users/me/plan.json/x' }],
+      ['a PNG that is not base64', { ...png, data: 'not base64!' }],
+      ['too much data', { data: 'é'.repeat(EXPLAIN_EXPORT_MAX_BYTES / 2 + 1) }],
+    ];
+    for (const [what, patch] of cases)
+      expect(exported.params.safeParse({ ...json, ...patch }).success, what).toBe(false);
+    expect(exported.result.parse(null)).toBeNull();
   });
 
   it('accepts every security operation kind, at most SECURITY_OPERATIONS_MAX at a time', () => {
