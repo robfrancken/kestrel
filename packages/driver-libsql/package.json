@@ -1,0 +1,25 @@
+{
+  "name": "@suite/driver-libsql",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
+    "test": "vitest run --root ../.. --project driver-libsql"
+  },
+  "dependencies": {
+    "@libsql/hrana-client": "0.10.0",
+    "@suite/contracts": "workspace:*",
+    "@suite/driver-api": "workspace:*",
+    "@suite/driver-sqlite": "workspace:*",
+    "@suite/sql-tools": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "better-sqlite3": "^13.0.3"
+  }
+}
