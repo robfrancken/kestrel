@@ -292,6 +292,10 @@ const sha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
 const iso = z.string();
 
 export const DeployIdSchema = z.string().regex(DEPLOY_ID_PATTERN);
+
+/** A Server id, a change set id or a page cursor: an id the core made, 1–256 characters (review of #263). */
+export const DEPLOY_RECORD_ID_MAX_LENGTH = 256;
+export const DeployRecordIdSchema = z.string().min(1).max(DEPLOY_RECORD_ID_MAX_LENGTH);
 export const DeployRunKindSchema = z.enum(['deploy', 'rollback']);
 export const DeployRunStateSchema = z.enum([
   'preparing',

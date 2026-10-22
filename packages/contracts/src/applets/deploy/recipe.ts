@@ -222,12 +222,18 @@ export const DeployDomainSchema = z
   .string()
   .regex(DEPLOY_DOMAIN_PATTERN, 'Must be a lowercase domain name such as shop.example.com');
 
-/** Supervisor expands `%(…)s`, and reads a space or tab before `;` or `#` as the start of a comment. */
+/**
+ * Supervisor's configparser reads any whitespace before `;` or `#` as the start of an inline comment, Unicode spaces
+ * and U+0085 included (review of #263). The Server page's renderer refuses a worker command with the same rule.
+ */
+export const SUPERVISOR_COMMENT_PATTERN = /[\s\u0085][;#]/u;
+
+/** Supervisor expands `%(…)s`, and reads whitespace before `;` or `#` as the start of a comment. */
 export const DeployWorkerCommandSchema = DeployCommandSchema.refine(
   (line) => !line.includes('%'),
   'A worker command may not contain % (Supervisor expands it)',
 ).refine(
-  (line) => !/[ \t][;#]/.test(line),
+  (line) => !SUPERVISOR_COMMENT_PATTERN.test(line),
   'A worker command may not contain " ;" or " #" (Supervisor reads a comment)',
 );
 
@@ -285,7 +291,7 @@ export const DeploySiteSchema = z.strictObject({
     .refine((domains) => new Set(domains).size === domains.length, 'Each domain once'),
   php: z
     .string()
-    .regex(/^\d+\.\d+$/, "Must be a PHP version such as '8.3'")
+    .regex(/^\d{1,2}\.\d{1,2}$/, "Must be a PHP version such as '8.3'")
     .optional(),
   tls: z.enum(['letsencrypt', 'none']).default('none'),
   clientMaxBodySize: z

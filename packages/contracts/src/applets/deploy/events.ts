@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 import { event } from '#contracts/catalog';
 import { utf8Text } from '#contracts/text';
-import { DeployIdSchema, DeployRunSummarySchema, DeployStepIdSchema, DeployStepSchema } from './runs';
+import {
+  DeployIdSchema,
+  DeployRecordIdSchema,
+  DeployRunSummarySchema,
+  DeployStepIdSchema,
+  DeployStepSchema,
+} from './runs';
 import {
   SERVER_JOB_OUTPUT_EVENT_MAX_BYTES,
   ServerJobIdSchema,
@@ -29,13 +35,13 @@ export const DEPLOY_EVENTS = {
       deployId: DeployIdSchema,
       stepId: DeployStepIdSchema.nullable(),
       text: utf8Text(DEPLOY_OUTPUT_EVENT_MAX_BYTES, 'Deploy output'),
-      serverId: z.string().optional(),
+      serverId: DeployRecordIdSchema.optional(),
     }),
     'origin',
   ),
   // beyond spec §3.8: a step's state or timing changed, so the run tab's step list follows without a refetch.
   'deploy.run.step': event(
-    z.object({ deployId: DeployIdSchema, step: DeployStepSchema, serverId: z.string().optional() }),
+    z.object({ deployId: DeployIdSchema, step: DeployStepSchema, serverId: DeployRecordIdSchema.optional() }),
     'origin',
   ),
   'deploy.job.changed': event(z.object({ job: ServerJobSummarySchema }), 'broadcast'),

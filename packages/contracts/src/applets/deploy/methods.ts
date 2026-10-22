@@ -18,6 +18,7 @@ import {
   DEPLOY_LOG_CHUNK_MAX_BYTES,
   DeployIdSchema,
   DeployPlanSchema,
+  DeployRecordIdSchema,
   DeployRunSchema,
   DeployRunSummarySchema,
 } from './runs';
@@ -52,7 +53,8 @@ import {
 
 const project = { projectId: z.string() };
 const environment = { projectId: z.string(), environmentKey: EnvironmentKeySchema };
-const onServer = { ...environment, serverId: z.string().optional() };
+const serverId = DeployRecordIdSchema;
+const onServer = { ...environment, serverId: serverId.optional() };
 const byDeploy = z.object({ deployId: DeployIdSchema });
 const started = z.object({ deployId: DeployIdSchema });
 const byJob = z.object({ jobId: ServerJobIdSchema });
@@ -164,7 +166,7 @@ export const DEPLOY_METHODS = {
     z.object({
       deployId: DeployIdSchema,
       offset: z.number().int().nonnegative(),
-      serverId: z.string().optional(),
+      serverId: serverId.optional(),
     }),
     logChunk(DEPLOY_LOG_CHUNK_MAX_BYTES),
     '15.3',
@@ -199,7 +201,7 @@ export const DEPLOY_METHODS = {
   'deploy.env.set': method(z.object({ ...onServer, changes: DeployEnvChangesSchema }), VoidResult, '15.10'),
   // The keys whose values differ from the snapshot of the release that was live before the run, by name.
   'deploy.env.changedSince': method(
-    z.object({ deployId: DeployIdSchema, serverId: z.string().optional() }),
+    z.object({ deployId: DeployIdSchema, serverId: serverId.optional() }),
     DeployEnvChangedSinceSchema,
     '15.10',
   ),
@@ -215,32 +217,35 @@ export const DEPLOY_METHODS = {
   ),
 
   // ── The Server page (deploy Phase 2 plan §3.1–§3.5) ──────────────────────────────────────────────────────────
-  'deploy.servers.probe': method(z.object({ serverId: z.string() }), ServerProbeSchema, '15.11'),
-  'deploy.servers.state': method(z.object({ serverId: z.string() }), ServerManagedStateSchema, '15.11'),
+  'deploy.servers.probe': method(z.object({ serverId }), ServerProbeSchema, '15.11'),
+  'deploy.servers.state': method(z.object({ serverId }), ServerManagedStateSchema, '15.11'),
   // Reads the Server, renders and diffs, and registers the change set as the approval's preview. INVALID_INPUT
   // `sudoRequired` before anything else without root or passwordless sudo; `firewallLockout` (with the address and
   // port) for a rule set that wouldn't keep this machine's SSH session reachable.
   'deploy.changes.plan': method(
-    z.object({ serverId: z.string(), request: ServerChangeRequestSchema }),
+    z.object({ serverId, request: ServerChangeRequestSchema }),
     ServerChangeSetSchema,
     '15.11',
   ),
   // Walks the change set's rung for the change set the user saw (`hash`; PREVIEW_REQUIRED `mismatch` or `expired`),
   // then starts the job on the Server.
   'deploy.changes.apply': method(
-    z.object({ changeSetId: z.string(), hash: Sha256HexSchema }),
+    z.object({ changeSetId: DeployRecordIdSchema, hash: Sha256HexSchema }),
     z.object({ jobId: ServerJobIdSchema }),
     '15.11',
   ),
-  'deploy.changes.discard': method(z.object({ changeSetId: z.string() }), VoidResult, '15.11'),
+  'deploy.changes.discard': method(z.object({ changeSetId: DeployRecordIdSchema }), VoidResult, '15.11'),
   // The Server's jobs from every Project, newest first.
   'deploy.jobs.list': method(
     z.object({
-      serverId: z.string(),
-      cursor: z.string().optional(),
+      serverId,
+      cursor: DeployRecordIdSchema.optional(),
       limit: z.number().int().min(1).max(SERVER_JOBS_PAGE_MAX).default(50),
     }),
-    z.object({ jobs: z.array(ServerJobSummarySchema), nextCursor: z.string().nullable() }),
+    z.object({
+      jobs: z.array(ServerJobSummarySchema).max(SERVER_JOBS_PAGE_MAX),
+      nextCursor: DeployRecordIdSchema.nullable(),
+    }),
     '15.11',
   ),
   // Re-attaches a detached job first.

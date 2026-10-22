@@ -23,7 +23,7 @@ export default defineHandlers({
   'deploy.runs.watch': ({ deployId }, { services, origin }) => runs(services).watch(deployId, origin, true),
   'deploy.runs.unwatch': ({ deployId }, { services, origin }) =>
     runs(services).watch(deployId, origin, false),
-  'deploy.runs.log': ({ deployId, offset }, { services, origin }) =>
-    runs(services).log(deployId, offset, origin),
+  'deploy.runs.log': ({ deployId, offset, serverId }, { services, origin }) =>
+    runs(services).log(deployId, offset, origin, serverId),
   ...pendingHandlers('15.9b', ['deploy.runs.recent']),
 });

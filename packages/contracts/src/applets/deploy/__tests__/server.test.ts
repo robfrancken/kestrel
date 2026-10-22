@@ -1,17 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
-import { secretKeyPaths, TIMELINE_DATA_MAX_BYTES } from '#contracts/index';
+import { ReleaseGateRequestSchema, secretKeyPaths, TIMELINE_DATA_MAX_BYTES } from '#contracts/index';
 import {
   DEPLOY_EVENTS,
   DEPLOY_METHODS,
   DEPLOY_REASONS,
   DEPLOY_SERVER_REASONS,
+  DeployEnvironmentSettingsSchema,
   DeployFirewallLockoutDataSchema,
   DeployUnsafeValueDataSchema,
   FirewallRuleSchema,
   isCidr,
   ManagedPathSchema,
+  SERVER_CHANGE_WARNINGS,
   SERVER_JOB_STEP_IDS,
+  SERVER_JOBS_PAGE_MAX,
   SERVER_OPERATIONS_MAX,
   ServerChangeRequestSchema,
   ServerChangeSetSchema,
@@ -393,5 +396,84 @@ describe('server refusals', () => {
       reason: 'unsafeValue',
       field: 'workers.0.command',
     });
+  });
+});
+
+// Review of #263: every new string and list is bounded, since a bound added after the contract ships is a breaking
+// narrowing (02 §12).
+describe('bounds', () => {
+  const long = 'x'.repeat(257);
+  const environment = { projectId: 'p1', environmentKey: 'staging' };
+
+  it('bounds every new Server id, change set id and cursor at 256 characters', () => {
+    const cases: [keyof typeof DEPLOY_METHODS, Record<string, unknown>, string][] = [
+      ['deploy.inspect', environment, 'serverId'],
+      ['deploy.releases.list', environment, 'serverId'],
+      ['deploy.lock.break', { ...environment, deployId: 'd-1' }, 'serverId'],
+      ['deploy.runs.log', { deployId: 'd-1', offset: 0 }, 'serverId'],
+      ['deploy.env.keys', environment, 'serverId'],
+      ['deploy.env.changedSince', { deployId: 'd-1' }, 'serverId'],
+      ['deploy.repoKey.get', environment, 'serverId'],
+      ['deploy.servers.probe', {}, 'serverId'],
+      ['deploy.servers.state', {}, 'serverId'],
+      ['deploy.changes.plan', { request: { area: 'php', version: '8.3', action: 'install' } }, 'serverId'],
+      ['deploy.changes.apply', { hash }, 'changeSetId'],
+      ['deploy.changes.discard', {}, 'changeSetId'],
+      ['deploy.jobs.list', { serverId: 's1' }, 'cursor'],
+      ['deploy.jobs.list', {}, 'serverId'],
+    ];
+    for (const [name, params, key] of cases) {
+      const schema = DEPLOY_METHODS[name].params;
+      expect(ok(schema, { ...params, [key]: 's1' }), `${name} ${key}`).toBe(true);
+      expect(ok(schema, { ...params, [key]: long }), `${name} ${key} long`).toBe(false);
+      expect(ok(schema, { ...params, [key]: '' }), `${name} ${key} empty`).toBe(false);
+    }
+    for (const event of ['deploy.run.output', 'deploy.run.step'] as const) {
+      const sample =
+        event === 'deploy.run.output'
+          ? { deployId: 'd-1', stepId: null, text: 'x' }
+          : { deployId: 'd-1', step: job.steps[0] };
+      expect(ok(DEPLOY_EVENTS[event].payload, { ...sample, serverId: long }), event).toBe(false);
+    }
+  });
+
+  it('bounds a firewall rule’s source, a PHP version, a page of jobs and a change set’s warnings', () => {
+    const rule = { action: 'allow', port: 22, toPort: null, proto: 'tcp', from: 'any', comment: '' };
+    expect(ok(FirewallRuleSchema, { ...rule, from: `${'0:'.repeat(40)}0/8` })).toBe(false);
+    for (const version of ['8.3', '10.0', '8.10']) {
+      expect(ok(ServerChangeRequestSchema, { area: 'php', version, action: 'install' }), version).toBe(true);
+      expect(
+        ok(DeployEnvironmentSettingsSchema, {
+          path: '/var/www/shop',
+          site: { domains: ['a.example.com'], php: version },
+        }),
+        version,
+      ).toBe(true);
+    }
+    for (const version of ['123.4', '8.123', `${'9'.repeat(400)}.1`]) {
+      expect(ok(ServerChangeRequestSchema, { area: 'php', version, action: 'install' }), version).toBe(false);
+      expect(
+        ok(DeployEnvironmentSettingsSchema, {
+          path: '/var/www/shop',
+          site: { domains: ['a.example.com'], php: version },
+        }),
+        version,
+      ).toBe(false);
+    }
+    const page = DEPLOY_METHODS['deploy.jobs.list'].result;
+    const summary = { ...job, steps: undefined, changeSet: undefined };
+    expect(ok(page, { jobs: Array(SERVER_JOBS_PAGE_MAX).fill(summary), nextCursor: null })).toBe(true);
+    expect(ok(page, { jobs: Array(SERVER_JOBS_PAGE_MAX + 1).fill(summary), nextCursor: null })).toBe(false);
+    expect(ok(ServerChangeSetSchema, { ...changeSet, warnings: [...SERVER_CHANGE_WARNINGS] })).toBe(true);
+    expect(
+      ok(ServerChangeSetSchema, { ...changeSet, warnings: [...SERVER_CHANGE_WARNINGS, 'packagesStay'] }),
+    ).toBe(false);
+  });
+
+  it('asks the release gates about a bounded Project id', () => {
+    const request = { environmentKey: 'production', ref: { branch: 'main' } };
+    expect(ok(ReleaseGateRequestSchema, { ...request, projectId: 'p1' })).toBe(true);
+    expect(ok(ReleaseGateRequestSchema, { ...request, projectId: long })).toBe(false);
+    expect(ok(ReleaseGateRequestSchema, { ...request, projectId: '' })).toBe(false);
   });
 });

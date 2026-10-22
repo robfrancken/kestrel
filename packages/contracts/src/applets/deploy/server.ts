@@ -145,6 +145,8 @@ export interface ServerManagedState {
 // ── Limits and helpers ───────────────────────────────────────────────────────────────────────────────────────────
 
 export const FIREWALL_RULES_MAX = 100;
+/** The longest `from` ufw takes: an IPv6 address with an embedded IPv4 one and a prefix is 49 characters. */
+export const FIREWALL_FROM_MAX_LENGTH = 64;
 
 /** The folders {applet.deploy} writes managed files into (§3.4); the core also checks the `<exe>-` name. */
 export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
@@ -197,7 +199,7 @@ export function isCidr(value: string): boolean {
 const iso = z.string();
 const count = z.number().int().nonnegative();
 const text = (max: number) => z.string().max(max);
-const PHP_VERSION = /^\d+\.\d+$/;
+const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const ABSOLUTE_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 
 const absolutePath = z
@@ -213,6 +215,7 @@ export const ManagedFileAreaSchema = z.enum(MANAGED_FILE_AREAS);
 
 export const ManagedPathSchema = z
   .string()
+  .max(256)
   .refine((path) => MANAGED_PATH_PATTERNS.some((pattern) => pattern.test(path)), 'Not a managed path');
 
 export const ServerPhpSchema = z.object({
@@ -289,6 +292,7 @@ export const FirewallRuleSchema = z
     proto: z.enum(FIREWALL_PROTOCOLS),
     from: z
       .string()
+      .max(FIREWALL_FROM_MAX_LENGTH)
       .refine((from) => from === 'any' || isCidr(from), "Must be 'any', an IP address or a CIDR"),
     comment: z.string().regex(/^[A-Za-z0-9 ._-]{0,64}$/, 'Letters, digits, spaces and . _ - only'),
   })

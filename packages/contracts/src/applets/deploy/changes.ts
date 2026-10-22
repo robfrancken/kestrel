@@ -12,6 +12,7 @@ import {
 import { hasControl, utf8Text } from '#contracts/text';
 import {
   DeployIdSchema,
+  DeployRecordIdSchema,
   DeployRungInfoSchema,
   DeployStepStateSchema,
   DEPLOY_FAILED_TAIL_MAX_BYTES,
@@ -247,8 +248,7 @@ export const SERVER_JOB_LOG_CHUNK_MAX_BYTES = 256 * 1024;
 const iso = z.string();
 const count = z.number().int().nonnegative();
 const text = (max: number) => z.string().max(max);
-const id = z.string().min(1).max(256);
-const PHP_VERSION = /^\d+\.\d+$/;
+const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 /** A user or group name inserted into a file or an `install -o`. */
 const UNIX_NAME = /^[a-z_][a-z0-9_-]{0,31}$/;
 
@@ -258,7 +258,7 @@ export const ServerChangeWarningSchema = z.enum(SERVER_CHANGE_WARNINGS);
 export const ServerJobStateSchema = z.enum(SERVER_JOB_STATES);
 export const ServerJobStepIdSchema = z.enum(SERVER_JOB_STEP_IDS);
 
-const projectEnvironment = { projectId: z.string(), environmentKey: EnvironmentKeySchema };
+const projectEnvironment = { projectId: DeployRecordIdSchema, environmentKey: EnvironmentKeySchema };
 
 export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
   z.strictObject({ area: z.literal('site'), ...projectEnvironment, action: z.enum(['apply', 'remove']) }),
@@ -333,7 +333,7 @@ export const ServerOperationSchema = z.discriminatedUnion('kind', [
 ]);
 
 export const ServerChangeSetSchema = z.object({
-  changeSetId: id,
+  changeSetId: DeployRecordIdSchema,
   serverId: z.string(),
   serverName: z.string(),
   request: ServerChangeRequestSchema,
@@ -343,7 +343,7 @@ export const ServerChangeSetSchema = z.object({
   context: ApprovalContextSchema,
   hash: Sha256HexSchema,
   serverReaches: z.array(text(255)).max(DEPLOY_SERVER_REACHES_MAX),
-  warnings: z.array(ServerChangeWarningSchema),
+  warnings: z.array(ServerChangeWarningSchema).max(SERVER_CHANGE_WARNINGS.length),
   createdAt: iso,
   expiresAt: iso,
 });

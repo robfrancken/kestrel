@@ -49,7 +49,7 @@ export const ReleaseGateModeSchema = z.enum(RELEASE_GATE_MODES);
 export const ReleaseGateStateSchema = z.enum(RELEASE_GATE_STATES);
 
 export const ReleaseGateRequestSchema = z.object({
-  projectId: z.string(),
+  projectId: z.string().min(1).max(256),
   environmentKey: EnvironmentKeySchema,
   ref: z.union([
     z.strictObject({ sha: z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/) }),

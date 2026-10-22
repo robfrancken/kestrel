@@ -15,6 +15,7 @@ import {
   DeploySharedPathSchema,
   DeployWorkerCommandSchema,
   isDeployRepository,
+  SUPERVISOR_COMMENT_PATTERN,
 } from '../recipe';
 
 // Deploy applet design §3.2: the project file's `deploy` key.
@@ -330,8 +331,15 @@ describe('the Phase 2 environment keys', () => {
       'php artisan horizon --env=%(ENV_HOME)s',
       'php artisan queue:work\t#x',
       'a\nb',
+      // Review of #263: Supervisor's configparser treats any Unicode space before ; or # as a comment.
+      'php artisan queue:work\u00a0#fast',
+      'php artisan queue:work\u2003;x',
+      'php artisan queue:work\u3000#x',
+      'php artisan queue:work\u0085#x',
     ])
       expect(ok(DeployWorkerCommandSchema, command), command).toBe(false);
+    expect(SUPERVISOR_COMMENT_PATTERN.test('a\u2028#b')).toBe(true);
+    expect(SUPERVISOR_COMMENT_PATTERN.test('a#b;c')).toBe(false);
     expect(ok(DeployEnvironmentSettingsSchema, worker('php artisan queue:work --queue=high #fast'))).toBe(
       false,
     );
