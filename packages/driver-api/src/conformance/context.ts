@@ -48,6 +48,7 @@ export const CONFORMANCE_GROUPS = [
   'principals',
   'bindParameters',
   'socketFactory',
+  'fetch',
 ] as const;
 
 export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
@@ -86,6 +87,11 @@ export interface ConformanceOptions {
    * the socketFactory group is skipped.
    */
   socketFactory?: boolean;
+  /**
+   * The driver sends its HTTP requests through `ConnectParams.fetch` (suite principles §3.2, WP 5.7). The fixture's
+   * `paramsFor` sets `fetch` to the transport the group wraps. Without it the fetch group is skipped.
+   */
+  fetch?: boolean;
   /** Per-test timeout; default 30 s. Setup gets four times as long. */
   timeoutMs?: number;
 }

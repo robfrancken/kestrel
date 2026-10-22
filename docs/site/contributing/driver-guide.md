@@ -146,6 +146,7 @@ Leave out parameters you don't use, as `capabilitiesFor` does here: `pnpm lint` 
 - `applicationName`: report it to the server if the engine has the concept.
 - `connectTimeoutMs`, `statementTimeoutMs`, and the `signal` to give up early.
 - `socketFactory`, when it's set: {brand} checks and lists every connection it makes (Settings → Network), so a driver that opens TCP connections takes every socket from `params.socketFactory()` (an unconnected `net.Socket`) instead of making its own. That includes cancel requests and the extra sessions `cancel` opens. A Unix socket (`socketPath`) doesn't use it. With `pg`, pass it as `stream`; with `mysql2`, `stream: () => { const s = params.socketFactory(); s.connect(port, host); return s; }`.
+- `fetch`, for a driver that speaks HTTP instead of opening sockets: every request goes through `params.fetch(url, init)`, which {brand} checks and lists the same way. It allows HTTPS, and plain HTTP only to this computer. A driver refuses to connect without it rather than use the global `fetch`, and hands it to its client library's custom-fetch option.
 
 ## 4. Sessions
 
@@ -380,6 +381,7 @@ The groups, and what each needs from you:
 | `notices`                 | Server notices reach `onNotice`                                   | `onNotice`, and the `notice` option                                                    |
 | `timestamps`              | Timestamps don't shift with the session's time zone               | The `setTimeZoneSql` option                                                            |
 | `socketFactory`           | Every TCP connection, cancels included, comes from the factory    | `ConnectParams.socketFactory`, and the `socketFactory: true` option                    |
+| `fetch`                   | Every HTTP request, cancels included, goes through `params.fetch` | `ConnectParams.fetch`, set by the fixture's `paramsFor`, and the `fetch: true` option  |
 
 Skip a group the engine genuinely can't support, with the reason as its value: the report shows it.
 

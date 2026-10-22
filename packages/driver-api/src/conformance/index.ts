@@ -4,6 +4,7 @@ import type { ConformanceFixture } from '../types';
 import { activityGroup, explainPlanGroup, featuresGroup, principalsGroup } from './admin-groups';
 import { bulkTablesGroup } from './bulk-tables-group';
 import { SuiteContext, type ConformanceGroup, type ConformanceOptions } from './context';
+import { fetchGroup } from './fetch-group';
 import {
   countGroup,
   ddlRoundTripGroup,
@@ -61,6 +62,7 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   principals: principalsGroup,
   bindParameters: bindParametersGroup,
   socketFactory: socketFactoryGroup,
+  fetch: fetchGroup,
 };
 
 /**
