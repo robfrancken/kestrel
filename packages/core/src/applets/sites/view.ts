@@ -134,8 +134,11 @@ export function siteView(context: SiteContext, runtimeOf: (key: string) => SiteP
     processes,
     branch: record.branch,
     url: served ? `http://127.0.0.1:${served.port}` : null,
+    // The router's URL arrives with WP 13.9 and the recipe with WP 13.8; until then the URL is the direct one.
+    directUrl: served ? `http://127.0.0.1:${served.port}` : null,
     missing: context.missing,
     runtime,
+    recipe: { state: 'absent', approval: 'notNeeded' },
   };
 }
 

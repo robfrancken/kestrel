@@ -6,6 +6,7 @@ import { DeployIdSchema } from './applets/deploy/runs';
 import { EnvironmentKeySchema } from './projects';
 import { ObjectRefSchema } from './objects';
 import { SafetyReasonSchema } from './safety';
+import { hasControl } from './text';
 import { TimelineFilterSchema } from './timeline';
 import { CellValueSchema } from './values';
 
@@ -113,6 +114,8 @@ const ENTRIES: readonly HandoffSpec[] = [
       code: z.string().max(MIB).optional(),
       level: z.enum(['readOnly', 'dryRun', 'write']).optional(),
       name: z.string().min(1).max(200).optional(),
+      // Local sites design §6.3 (2.28.0): "Tinker here" on a branch site runs in that site's folder with its PHP.
+      siteId: z.string().min(1).max(64).optional(),
     }),
   }),
   handoff('database.inspectRowAsModel', {
@@ -216,7 +219,15 @@ const ENTRIES: readonly HandoffSpec[] = [
     workflows: [9],
     link: true,
     target: connectionTarget,
-    payload: z.strictObject({}),
+    // Local sites design §9.4 (2.28.0): open the connection on this database (a branch site's).
+    payload: z.strictObject({
+      database: z
+        .string()
+        .min(1)
+        .max(128)
+        .refine((database) => !hasControl(database), 'No control characters')
+        .optional(),
+    }),
   }),
   // Deploy applet design §3.6 and §3.10: the envelope's environment, with the Deploy sheet pre-filled (`review`'s
   // "Deploy this" passes the signed-off SHA). It never starts a deploy.

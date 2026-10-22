@@ -16,6 +16,7 @@ export const SCENARIO_NAMES = [
   'themes',
   'files',
   'sites',
+  'sites-nodocker',
   'review',
   'review-empty',
   'deploy',
@@ -45,6 +46,8 @@ export interface Scenario {
   files: boolean;
   /** Start with the sites applet's sites and its fuller runtime list (local sites design §12); needs `projects`. */
   sites: boolean;
+  /** The container runtime sites' services find (local sites design §8); absent means a ready Docker. */
+  sitesDocker?: 'ready' | 'notInstalled' | 'daemonDown';
   /** Start signed in to github.com as ana (review design §5.2). */
   accounts: boolean;
   /** Every EXPLAIN plan has 5,000 nodes, for the Plan sub-tab's virtualised tree (WP 5.9 plan §3.2). */
@@ -261,6 +264,26 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     customThemes: false,
     files: false,
     sites: true,
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  // Local sites design §8: the sites scenario on a machine without Docker or Podman.
+  'sites-nodocker': {
+    name: 'sites-nodocker',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: true,
+    sitesDocker: 'notInstalled',
     accounts: false,
     bigPlan: false,
     erDiagram: false,

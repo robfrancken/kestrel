@@ -4,28 +4,32 @@ import {
   type ProjectLinkRef,
   type Site,
   type SiteCheck,
+  type SiteCheckAction,
   type CORE_METHODS,
 } from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import { folderName, projectRecord, removeLinks, sameLink } from '#mock-core/runtime/projects';
+import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { phpRuntimes, pickPhp, satisfies } from './detect';
-import { stopAll } from './supervise';
+import { TASK_LINES } from './fixtures';
+import { playTask, stopAll } from './supervise';
 import {
+  approvalContextOf,
   broadcastChanged,
   folderExists,
   folderOf,
   LOCAL_TAGS,
   portPicker,
-  processesOf,
   siteRecord,
   sitesError,
   sitesOf,
   siteView,
+  templatesOf,
   uniqueSlug,
   type SiteRecord,
 } from './store';
-import { detectedProcesses } from './detect';
 
 // Site records in the mock (local sites design §4.2, §4.5): create, update and remove with their sites/site link,
 // the list "This project" first, and SITES-6's checks.
@@ -87,15 +91,45 @@ function applyPatches(
   patches: CreateParams['processes'] | undefined,
 ): void {
   if (!patches) return;
-  const keys = new Set(processesOf(mock, record).map((process) => process.key));
   for (const [key, patch] of Object.entries(patches)) {
+    // A personal process (§10.1): `run` sets the user's own command for the key, `run: null` drops it again.
+    if (patch.run === null) {
+      const saved = record.processes[key];
+      if (saved?.run) {
+        delete saved.run;
+        delete saved.port;
+      }
+    } else if (patch.run !== undefined) {
+      record.processes[key] = {
+        ...(record.processes[key] ?? { enabled: true, preferredPort: null }),
+        run: patch.run,
+        port: patch.port ?? record.processes[key]?.port ?? false,
+      };
+      const personal = Object.values(record.processes).filter((saved) => saved.run).length;
+      if (personal > MAX_PERSONAL)
+        throw suiteError('INVALID_INPUT', `A site has at most ${MAX_PERSONAL} processes of your own`);
+    } else if (patch.port !== undefined) {
+      const saved = record.processes[key];
+      if (!saved?.run)
+        throw suiteError('INVALID_INPUT', 'Only a process of your own says whether it takes a port');
+      saved.port = patch.port;
+    }
+    if (!templatesOf(mock, record).some((process) => process.key === key)) {
+      if (patch.run !== null) throw suiteError('NOT_FOUND', `Site ${record.name} has no process ${key}`);
+      delete record.processes[key];
+      continue;
+    }
+    assignPorts(mock, record);
     const saved = record.processes[key];
-    if (!keys.has(key) || !saved) throw suiteError('NOT_FOUND', `Site ${record.name} has no process ${key}`);
+    if (!saved) throw suiteError('NOT_FOUND', `Site ${record.name} has no process ${key}`);
     if (patch.enabled !== undefined) saved.enabled = patch.enabled;
     if (patch.preferredPort !== undefined && saved.preferredPort !== null)
       saved.preferredPort = patch.preferredPort;
   }
 }
+
+/** Personal processes per site, as the core caps them (local sites design §10.1). */
+const MAX_PERSONAL = 16;
 
 /** sites.create: the record, its preferred ports, and its sites/site link when it has a Project. */
 export function createSite(mock: MockState, params: CreateParams): Site {
@@ -129,15 +163,18 @@ export function createSite(mock: MockState, params: CreateParams): Site {
   return siteView(mock, record);
 }
 
-/** Gives each detected process its switch and, if it takes a port, its preferred port (§5.1). */
+/** Gives each process its switch and, if it takes a port, its preferred port (§5.1): detected, recipe and personal. */
 export function assignPorts(mock: MockState, record: SiteRecord): void {
   const next = portPicker(mock);
-  const folder = folderOf(mock, record);
-  for (const process of detectedProcesses(folder, 'php', () => 0))
-    record.processes[process.key] ??= {
-      enabled: process.enabled,
-      preferredPort: process.preferredPort === null ? null : next(),
-    };
+  for (const process of templatesOf(mock, record)) {
+    const saved = record.processes[process.key];
+    if (!saved) {
+      record.processes[process.key] = {
+        enabled: process.enabled,
+        preferredPort: process.preferredPort === null ? null : next(),
+      };
+    } else if (process.preferredPort !== null && saved.preferredPort === null) saved.preferredPort = next();
+  }
 }
 
 export function updateSite(mock: MockState, siteId: string, patch: PatchParams): Site {
@@ -202,25 +239,36 @@ export function listSites(mock: MockState, projectId: string | undefined): Site[
   return [...ordered, ...orphans.sort(byName)].map((record) => siteView(mock, record));
 }
 
-/** SITES-6's checks, in SITE_CHECK_IDS order (§2 of the plan). */
-export function checks(mock: MockState, siteId: string): SiteCheck[] {
+/** The health ladder (§10.4): SITES-6's checks and the Phase 2 rungs, in SITE_CHECK_IDS order. */
+export function checks(mock: MockState, siteId: string, migrations = false): SiteCheck[] {
+  const store = sitesOf(mock);
   const record = siteRecord(mock, siteId);
   const site = siteView(mock, record);
   const folder = folderOf(mock, record);
+  const fixed = store.fixed.get(siteId) ?? new Set<string>();
   const row = (
     id: SiteCheck['id'],
     state: SiteCheck['state'],
     problem: SiteCheck['problem'] = null,
     values: SiteCheck['values'] = {},
     process: string | null = null,
-  ): SiteCheck => ({ id, process, state, problem, values });
+    action: SiteCheckAction | null = null,
+  ): SiteCheck => ({ id, process, state, problem, values, action });
   const usesPhp = site.kind === 'laravel' || site.kind === 'php';
+  const laravel = site.kind === 'laravel';
   const php = pickPhp(phpRuntimes(mock), record.phpSetting, folder?.phpConstraint ?? null);
   const constraint = folder?.phpConstraint ?? '';
+  const vendor = (folder?.vendor ?? false) || fixed.has('vendor');
+  const nodeModules = (folder?.nodeModules ?? false) || fixed.has('nodeModules');
+  const env = fixed.has('env') ? 'present' : (folder?.env ?? 'missing');
+  if (migrations && laravel) store.migrations.set(siteId, folder?.pendingMigrations ?? 0);
+  const pending = store.migrations.get(siteId);
+  const routerOn = [...store.records.values()].some((other) => siteView(mock, other).url !== null);
   const rows: SiteCheck[] = [
     site.missing
       ? row('folder', 'problem', 'folderMissing')
       : row('folder', 'ok', null, { path: site.rootPath }),
+    row('windowsPath', 'skipped'),
     !usesPhp
       ? row('php', 'skipped')
       : php.runtime === null
@@ -242,25 +290,50 @@ export function checks(mock: MockState, siteId: string): SiteCheck[] {
             constraint: folder?.nodeConstraint ?? '',
           }),
     !usesPhp || site.kind === 'php'
-      ? row('vendor', folder?.vendor ? 'ok' : 'skipped')
-      : row('vendor', folder?.vendor ? 'ok' : 'problem', folder?.vendor ? null : 'vendorMissing'),
+      ? row('vendor', vendor ? 'ok' : 'skipped')
+      : vendor
+        ? row('vendor', 'ok')
+        : row('vendor', 'problem', 'vendorMissing', {}, null, 'composerInstall'),
     site.node === null
       ? row('nodeModules', 'skipped')
-      : row(
-          'nodeModules',
-          folder?.nodeModules ? 'ok' : 'problem',
-          folder?.nodeModules ? null : 'nodeModulesMissing',
-        ),
-    folder?.env === 'present'
+      : nodeModules
+        ? row('nodeModules', 'ok')
+        : row('nodeModules', 'problem', 'nodeModulesMissing', {}, null, 'packagesInstall'),
+    env === 'present'
       ? row('env', 'ok')
-      : row(
-          'env',
-          site.kind === 'laravel' ? 'problem' : 'skipped',
-          site.kind === 'laravel' ? 'envMissing' : null,
-        ),
+      : laravel
+        ? row(
+            'env',
+            'problem',
+            'envMissing',
+            { example: env === 'exampleOnly' ? 1 : 0 },
+            null,
+            env === 'exampleOnly' ? 'copyEnvExample' : null,
+          )
+        : row('env', 'skipped'),
+    !laravel || env !== 'present'
+      ? row('appKey', 'skipped')
+      : folder?.appKey
+        ? row('appKey', 'ok')
+        : row('appKey', 'problem', 'appKeyMissing'),
     folder?.appUrl && site.url && folder.appUrl !== site.url
       ? row('appUrl', 'warning', null, { appUrl: folder.appUrl, url: site.url })
       : row('appUrl', folder?.appUrl ? 'ok' : 'skipped'),
+  ];
+  for (const process of site.processes)
+    if (process.preferredPort !== null) {
+      const port = site.runtime.processes[process.key]?.port ?? process.preferredPort;
+      rows.push(row('port', 'ok', null, { port }, process.key));
+    }
+  const notRunning = site.processes
+    .filter((process) => process.enabled && site.runtime.processes[process.key]?.state !== 'running')
+    .map((process) => process.key);
+  rows.push(
+    routerOn
+      ? row('router', 'ok', null, { port: mock.settings['sites.routerPort'] })
+      : row('router', 'skipped'),
+    // Chrome, Edge and Firefox resolve *.localhost themselves; the mock's system resolver does too.
+    routerOn ? row('localhostNames', 'ok') : row('localhostNames', 'skipped'),
     folder?.database?.host && folder.database.port !== null
       ? row(
           'database',
@@ -270,11 +343,62 @@ export function checks(mock: MockState, siteId: string): SiteCheck[] {
           { host: folder.database.host, port: folder.database.port, driver: folder.database.driver },
         )
       : row('database', 'skipped'),
-  ];
-  for (const process of site.processes)
-    if (process.preferredPort !== null) {
-      const port = site.runtime.processes[process.key]?.port ?? process.preferredPort;
-      rows.push(row('port', 'ok', null, { port }, process.key));
-    }
+    !laravel || pending === undefined
+      ? row('migrations', 'skipped')
+      : pending > 0
+        ? row('migrations', 'warning', 'migrationsPending', { pending })
+        : row('migrations', 'ok', null, { pending: 0 }),
+    site.runtime.state === 'stopped'
+      ? row('processes', 'skipped')
+      : notRunning.length > 0
+        ? row('processes', 'warning', 'notRunning', { keys: notRunning.join(', ') })
+        : row('processes', 'ok'),
+  );
   return rows;
+}
+
+/** sites.fixCheck (§10.4): composer install or the package manager as a task, or `.env` from `.env.example`. */
+export async function fixCheck(
+  mock: MockState,
+  siteId: string,
+  action: SiteCheckAction,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<{ process: string | null }> {
+  const record = siteRecord(mock, siteId);
+  const site = siteView(mock, record);
+  const folder = folderOf(mock, record);
+  const fixed = sitesOf(mock).fixed.get(siteId) ?? new Set<string>();
+  sitesOf(mock).fixed.set(siteId, fixed);
+  if (action === 'copyEnvExample') {
+    const env = fixed.has('env') ? 'present' : (folder?.env ?? 'missing');
+    if (env === 'present')
+      throw suiteError('INVALID_INPUT', `${site.name} has a .env already: nothing is overwritten`);
+    if (env === 'missing') throw suiteError('INVALID_INPUT', `${site.name} has no .env.example to copy`);
+    fixed.add('env');
+    broadcastChanged(mock, siteId, 'updated');
+    return { process: null };
+  }
+  if (action === 'composerInstall' && site.kind !== 'laravel' && site.kind !== 'php')
+    throw suiteError('INVALID_INPUT', `${site.name} has no composer.json`);
+  if (action === 'packagesInstall' && site.node === null)
+    throw suiteError('INVALID_INPUT', `${site.name} has no package.json`);
+  await requireApproval(
+    mock,
+    {
+      applet: 'sites',
+      riskClass: 'execute',
+      target: site.name,
+      context: approvalContextOf(record),
+      summary:
+        action === 'composerInstall' ? `composer install in ${site.name}` : `Install ${site.name}’s packages`,
+    },
+    origin,
+    signal,
+  );
+  const key = action === 'composerInstall' ? 'task-vendor' : 'task-packages';
+  playTask(mock, record, key, TASK_LINES[key] ?? [], () =>
+    fixed.add(action === 'composerInstall' ? 'vendor' : 'nodeModules'),
+  );
+  return { process: key };
 }

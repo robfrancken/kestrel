@@ -7,9 +7,20 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { APP_LOG } from '@suite/contracts';
+
 import type { MockState } from '#mock-core/runtime/state';
-import { BRANCH_RUN_LOG } from './fixtures';
-import { processesOf, processId, siteRecord, sitesOf, type LogBuffer } from './store';
+import { APP_LOG_LINES, BRANCH_RUN_LOG } from './fixtures';
+import {
+  folderOf,
+  isTask,
+  processesOf,
+  processId,
+  siteRecord,
+  sitesError,
+  sitesOf,
+  type LogBuffer,
+} from './store';
 
 // Process logs in the mock (local sites design §5.2): lines in memory with the byte offsets the core's files would
 // give them. Past MAX_LINES the older half is dropped, as a rotation would: offsets renumber from 0 and the windows
@@ -30,10 +41,19 @@ function bufferOf(mock: MockState, siteId: string, key: string): LogBuffer {
   return buffer;
 }
 
-/** NOT_FOUND unless the site has that process, or it is a branch site's run log. */
+/**
+ * NOT_FOUND unless the site has that process, it is a branch site's run log, a fix task that ran, or a Laravel site's
+ * app log (§10.4), which starts with the lines its storage/logs/laravel.log holds.
+ */
 export function checkProcess(mock: MockState, siteId: string, key: string): void {
   const record = siteRecord(mock, siteId);
   if (key === BRANCH_RUN_LOG && record.branch !== null) return;
+  if (isTask(key) && sitesOf(mock).runtime.get(siteId)?.has(key)) return;
+  if (key === APP_LOG && folderOf(mock, record)?.kind === 'laravel') {
+    const buffer = bufferOf(mock, siteId, key);
+    if (buffer.end === 0) appendLog(mock, siteId, key, APP_LOG_LINES);
+    return;
+  }
   if (!processesOf(mock, record).some((process) => process.key === key))
     throw suiteError('NOT_FOUND', `Site ${record.name} has no process ${key}`);
 }
@@ -123,6 +143,13 @@ export function unfollowLog(mock: MockState, siteId: string, key: string, origin
 /** sites.logs.clear: empties the log (both files, in the core); followers get an empty `reset` event. */
 export function clearLog(mock: MockState, siteId: string, key: string): void {
   checkProcess(mock, siteId, key);
+  if (key === APP_LOG)
+    throw sitesError(
+      'INVALID_INPUT',
+      'The Laravel log is read-only here',
+      'readOnlyLog',
+      'Clear it in the project.',
+    );
   const buffer = bufferOf(mock, siteId, key);
   buffer.lines = [];
   buffer.end = 0;

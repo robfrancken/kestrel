@@ -20,7 +20,7 @@ const row = (
   problem: SiteProblem | null = null,
   values: SiteCheck['values'] = {},
   process: string | null = null,
-): SiteCheck => ({ id, process, state, problem, values });
+): SiteCheck => ({ id, process, state, problem, values, action: null });
 
 function phpCheck(site: Site, facts: SiteFacts): SiteCheck {
   if (site.kind !== 'laravel' && site.kind !== 'php') return row('php', 'skipped');
@@ -82,7 +82,6 @@ export async function siteChecks(site: Site, facts: SiteFacts, probes: CheckProb
       : site.url !== null && facts.appUrl !== site.url
         ? row('appUrl', 'warning', null, { appUrl: facts.appUrl, url: site.url })
         : row('appUrl', 'ok', null, { appUrl: facts.appUrl }),
-    await databaseCheck(facts, probes),
   ];
   for (const process of site.processes) {
     if (process.preferredPort === null) continue;
@@ -103,5 +102,7 @@ export async function siteChecks(site: Site, facts: SiteFacts, probes: CheckProb
       ),
     );
   }
+  // The health ladder's order (§10.4, 2.28.0): the ports, then the database.
+  checks.push(await databaseCheck(facts, probes));
   return checks;
 }

@@ -31,6 +31,8 @@ function sitesFile(method: string): string {
   if (['sites.start', 'sites.restart', 'sites.stop'].includes(method)) return 'run.ts';
   if (method.startsWith('sites.logs.')) return 'logs.ts';
   if (method.startsWith('sites.branches.')) return 'branches.ts';
+  if (method.startsWith('sites.recipe.')) return 'recipe.ts';
+  if (method.startsWith('sites.services.')) return 'services.ts';
   return 'sites.ts';
 }
 

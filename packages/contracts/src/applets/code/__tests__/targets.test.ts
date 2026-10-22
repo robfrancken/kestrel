@@ -101,7 +101,9 @@ describe('CodeRunTargetSchema', () => {
   it.each(['x/y', '', 'C:x', '\\\\server\\share'])('rejects the local folder %j', (path) =>
     expect(CodeRunTargetSchema.safeParse({ kind: 'local', path }).success).toBe(false),
   );
-  it('rejects other kinds for now', () => {
+  it('accepts a site by its id (local sites design §6.3), and rejects other kinds for now', () => {
+    expect(CodeRunTargetSchema.parse({ kind: 'site', siteId: 's1' })).toEqual({ kind: 'site', siteId: 's1' });
+    expect(CodeRunTargetSchema.safeParse({ kind: 'site', siteId: '' }).success).toBe(false);
     expect(CodeRunTargetSchema.safeParse({ kind: 'server', path: '/x' }).success).toBe(false);
   });
 });
@@ -117,5 +119,16 @@ describe('CodeEnvironmentInfoSchema', () => {
     };
     expect(CodeEnvironmentInfoSchema.parse(info)).toEqual(info);
     expect(CodeEnvironmentInfoSchema.safeParse({ ...info, problem: 'other' }).success).toBe(false);
+  });
+
+  it('says when a sites environment has no site to run in (local sites design §6.3)', () => {
+    const info = {
+      environmentKey: 'local',
+      settings: { target: 'sites' },
+      source: 'file',
+      serverName: null,
+      problem: 'noSite',
+    };
+    expect(CodeEnvironmentInfoSchema.parse(info)).toEqual(info);
   });
 });

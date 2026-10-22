@@ -410,7 +410,11 @@ describe('every RPC method', () => {
       core.diagram.export({ path: '/tmp/diagram.mmd', format: 'mmd', data: 'erDiagram\n' }),
     );
     await call('chart.export', () =>
-      core.chart.export({ path: '/tmp/chart.svg', format: 'svg', data: '<svg xmlns="http://www.w3.org/2000/svg"/>' }),
+      core.chart.export({
+        path: '/tmp/chart.svg',
+        format: 'svg',
+        data: '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      }),
     );
     await call('activity.list', () => core.activity.list({ ...admin, includeIdle: true }));
     await call('activity.locks', () => core.activity.locks(admin));
@@ -551,6 +555,24 @@ describe('every RPC method', () => {
       core.sites.update({ siteId: site.id, patch: { processes: { schedule: { enabled: true } } } }),
     );
     await call('sites.checks', () => core.sites.checks({ siteId: site.id }));
+    // The rest of Phase 2 (2.28.0): a fix task, the recipe, and services, shop's own and a generated one for blog.
+    await call('sites.fixCheck', () => core.sites.fixCheck({ siteId: site.id, action: 'composerInstall' }));
+    await call('sites.recipe.get', () => core.sites.recipe.get({ siteId: site.id }));
+    const suggestion = await call('sites.recipe.suggest', () =>
+      core.sites.recipe.suggest({ siteId: site.id }),
+    );
+    await call('sites.recipe.save', () =>
+      core.sites.recipe.save({ siteId: site.id, section: suggestion.section }),
+    );
+    await call('sites.services.list', () => core.sites.services.list({ siteId: site.id }));
+    await call('sites.services.start', () =>
+      core.sites.services.start({ siteId: site.id, services: ['mysql'] }),
+    );
+    await call('sites.services.logs', () => core.sites.services.logs({ siteId: site.id, service: 'mysql' }));
+    await call('sites.services.stop', () => core.sites.services.stop({ siteId: site.id }));
+    const blog = await core.sites.create({ rootPath: '/Users/dev/Code/blog' });
+    await call('sites.services.add', () => core.sites.services.add({ siteId: blog.id, kinds: ['redis'] }));
+    await core.sites.remove({ siteId: blog.id });
     await call('sites.start', () => core.sites.start({ siteId: site.id }));
     await call('sites.restart', () => core.sites.restart({ siteId: site.id, process: 'web' }));
     await call('sites.logs.follow', () => core.sites.logs.follow({ siteId: site.id, process: 'web' }));
