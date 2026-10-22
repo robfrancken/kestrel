@@ -87,7 +87,23 @@ export interface DriverDescriptor {
   ): Promise<ServerVariable[]>;
   /** Feature `principals`: roles and users. */
   principals?(session: DriverSession, opts?: IntrospectOptions): Promise<DbPrincipal[]>;
-  /** Feature `privileges`: the grants of one principal (by name and, on MySQL and MariaDB, host), on one object, or all. */
+  /**
+   * Feature `principals` (WP 5.11, K2): the account the session signs in as (Postgres `session_user`, MySQL and
+   * MariaDB `CURRENT_USER()`), which `principals` lists, and the privilege the account lacks to list every account, as
+   * the engine names it (`SELECT on mysql.user`), or null. The core marks that account `current` and keeps changes from
+   * locking it out.
+   */
+  currentAccount?(
+    session: DriverSession,
+    opts?: IntrospectOptions,
+  ): Promise<{ principal: PrincipalRef; limitedBy: string | null }>;
+  /**
+   * Feature `privileges`: the grants of one principal (by name and, on MySQL and MariaDB, host), on one object, or all.
+   * A `database` or `schema` object scopes them to that container: the grants on it and on everything in it (on MySQL
+   * and MariaDB a database also brings the global and wildcard-pattern grants that apply there). A driver whose
+   * sessions are bound to one database (Postgres) answers for the session's database, and for every database's own
+   * database-level grants.
+   */
   privileges?(
     session: DriverSession,
     scope: { principal?: PrincipalRef; object?: ObjectRef },
@@ -298,6 +314,12 @@ export interface Dialect {
    * parameters (CONFIG_PARAMETER_PATTERN, dotted parts quoted one by one where the engine allows it) and the `*` of a
    * grant pattern (GRANT_OBJECT_PATTERN). `display` is the statement with every password masked, for previews,
    * confirmations, history and the console log.
+   *
+   * WP 5.11: `display` writes a password, a verifier or a hash as PASSWORD_MASK, which isn't SQL. Only the privileges
+   * `capabilities.security` lists for the grant's level are written. `{ name: 'public' }` is PUBLIC (Postgres); a
+   * schema grant with the pattern `*` is every object in the schema (`ALL SEQUENCES IN SCHEMA` for USAGE, `ALL TABLES
+   * IN SCHEMA` otherwise); a revoke of a grant with `grantable: true` revokes only its grant option. A dialect may
+   * write one statement for several grants that share principal, target and grant option.
    */
   security?(op: SecurityOperation): { statements: { sql: string; display: string }[]; warnings: string[] };
   /**

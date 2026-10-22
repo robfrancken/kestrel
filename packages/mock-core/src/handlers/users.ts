@@ -3,20 +3,28 @@ import { GRANTS_MAX, PRINCIPALS_MAX, SuiteErrorException, toSuiteError } from '@
 import { serverEngine } from '../runtime/activity';
 import { defineMockHandlers } from '../runtime/define';
 import { summarizeStatements } from '../runtime/safety';
-import { accountsOf, applySecurity, grantsFor, securityDisplay } from '../runtime/users';
+import { accountsOf, applySecurity, grantsFor, securityDisplay, visibleAccounts } from '../runtime/users';
 
 // users.* (WP 4.1 for WP 5.11). Apply runs under the `admin` safety origin; the gate, the console log, errors and every
 // result see display text only, so a password never leaves the operation that carries it. A failure part-way rejects
 // with `data.executedStatements`; MySQL and MariaDB keep what ran (account DDL commits), as the mock does everywhere.
+// The list marks the connection's own account and says what limits it, and each previewed statement names its
+// operation (WP 5.11 PR 1, K2).
 
 const capped = <T>(list: T[], max: number) => ({ items: list.slice(0, max), truncated: list.length > max });
 
 export default defineMockHandlers({
-  'users.list': ({ connectionId }, { mock }) =>
-    capped(accountsOf(mock, connectionId, serverEngine(mock.ready(connectionId))).principals, PRINCIPALS_MAX),
+  'users.list': ({ connectionId }, { mock }) => {
+    const { accounts, limitedBy } = visibleAccounts(
+      mock,
+      connectionId,
+      serverEngine(mock.ready(connectionId)),
+    );
+    return { ...capped(accounts.principals, PRINCIPALS_MAX), limitedBy };
+  },
   'users.privileges': ({ connectionId, principal, object }, { mock }) => {
-    const found = accountsOf(mock, connectionId, serverEngine(mock.ready(connectionId)));
-    return capped(grantsFor(found, principal, object), GRANTS_MAX);
+    const { accounts } = visibleAccounts(mock, connectionId, serverEngine(mock.ready(connectionId)));
+    return capped(grantsFor(accounts, principal, object), GRANTS_MAX);
   },
   'users.preview': ({ connectionId, operations }, { mock }) => {
     const engine = serverEngine(mock.ready(connectionId));
@@ -26,7 +34,9 @@ export default defineMockHandlers({
         : [],
     );
     return {
-      statements: operations.flatMap((op) => securityDisplay(engine, op)).map((display) => ({ display })),
+      statements: operations.flatMap((op, operation) =>
+        securityDisplay(engine, op).map((display) => ({ display, operation })),
+      ),
       warnings,
       transactional: engine === 'postgres',
     };

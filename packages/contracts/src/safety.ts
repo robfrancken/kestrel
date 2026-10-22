@@ -14,6 +14,8 @@ import { RungSchema, TeamOriginSchema, type Rung } from './protection';
 export type StatementKind = 'read' | 'write' | 'ddl' | 'transaction' | 'session' | 'unknown';
 // 'dataLoss' (WP 4.1 for 5.12): a statement the schema diff knows loses data (a narrowed type, a dropped enum value).
 // The classifier never gives it; like every reason but unknownStatement it makes the statement destructive.
+// 'revokesAccess' (WP 5.11): a statement that removes access an account or role has now (a revoke, a lock, a rename, a
+// narrowed attribute or a new password). The core sets it on users.apply; the classifier never gives it either.
 export type SafetyReason =
   | 'missingWhere'
   | 'drop'
@@ -22,7 +24,8 @@ export type SafetyReason =
   | 'deleteAll'
   | 'disablesReadOnly'
   | 'unknownStatement'
-  | 'dataLoss';
+  | 'dataLoss'
+  | 'revokesAccess';
 
 export interface Classification {
   kind: StatementKind;
@@ -78,6 +81,7 @@ export const SafetyReasonSchema = z.enum([
   'disablesReadOnly',
   'unknownStatement',
   'dataLoss',
+  'revokesAccess',
 ]);
 
 export const ClassificationSchema = z.object({

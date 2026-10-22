@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { SecurityCapabilitiesSchema, type SecurityCapabilities } from './security-capabilities';
+
 // Spec 02 §2.2 (and EngineId from §2.1, kept here so driver types have no dependencies).
 
 export type EngineId = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | (string & {}); // open for v2 drivers
@@ -51,6 +53,7 @@ export interface DriverCapabilities {
   backup: { kind: 'external'; dump: string[]; restore: string[] } | { kind: 'builtin' } | null;
   identifierMaxLength: number;
   features?: DriverFeature[]; // absent = none
+  security?: SecurityCapabilities; // WP 5.11 (K3): declared with `securityDdl`; absent without it
 }
 
 export interface ConnectionFieldSpec {
@@ -116,6 +119,7 @@ export const DriverCapabilitiesSchema = z.object({
     .nullable(),
   identifierMaxLength: z.number().int().positive(),
   features: z.array(DriverFeatureSchema).optional(),
+  security: SecurityCapabilitiesSchema.optional(),
 });
 
 export const ConnectionFieldSpecSchema = z.object({

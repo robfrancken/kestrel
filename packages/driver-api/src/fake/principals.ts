@@ -3,7 +3,7 @@ import { suiteError, type PrivilegeGrant, type SecurityOperation } from '@suite/
 import type { FakePrincipal, FakeServer } from './server';
 
 // What the fake engine does with a security operation (WP 4.1): its roles and grants are server-wide, like Postgres
-// roles, and outside transactions.
+// roles, and outside transactions. Revoking a grantable grant takes away its grant option alone (WP 5.11).
 
 const missing = (name: string) =>
   suiteError('QUERY_ERROR', `role "${name}" does not exist`, { engineCode: '42704' });
@@ -65,10 +65,13 @@ export function applySecurity(server: FakeServer, op: SecurityOperation): void {
     case 'grant':
     case 'revoke':
       for (const grant of op.grants) {
-        principal(server, grant.principal.name);
-        const at = server.grants.findIndex((existing) => sameGrant(existing, grant));
-        if (op.kind === 'grant' && at < 0) server.grants.push(structuredClone(grant));
-        if (op.kind === 'revoke' && at >= 0) server.grants.splice(at, 1);
+        if (grant.principal.name !== 'public') principal(server, grant.principal.name);
+        const existing = server.grants.find((found) => sameGrant(found, grant));
+        if (op.kind === 'grant') {
+          if (!existing) server.grants.push(structuredClone(grant));
+          else if (grant.grantable) existing.grantable = true;
+        } else if (existing && grant.grantable) existing.grantable = false;
+        else if (existing) server.grants.splice(server.grants.indexOf(existing), 1);
       }
       return;
     case 'grantRole':

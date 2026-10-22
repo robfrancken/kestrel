@@ -1,5 +1,7 @@
 import type { DriverCapabilities, DriverInfo } from '@suite/contracts';
 
+import { MARIADB_SECURITY, MYSQL_SECURITY, POSTGRES_SECURITY } from './security';
+
 // The drivers the mock reports from drivers.list. A copy of the descriptors' `info` in packages/driver-* (the mock
 // runs in a browser and can't import them). The drivers contract test compares the two.
 
@@ -64,7 +66,7 @@ const postgresInfo: DriverInfo = {
     ],
     backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
     identifierMaxLength: 63,
-    // As the Postgres driver declares them (WP 5.9, WP 5.10).
+    // As the Postgres driver declares them (WP 5.9, WP 5.10, and from WP 5.11 PR 2 the users features).
     features: [
       'explainPlan',
       'explainAnalyze',
@@ -73,7 +75,11 @@ const postgresInfo: DriverInfo = {
       'killProcess',
       'serverStatus',
       'serverVariables',
+      'principals',
+      'privileges',
+      'securityDdl',
     ],
+    security: POSTGRES_SECURITY,
   },
   urlSchemes: ['postgres', 'postgresql'],
   fileExtensions: [],
@@ -131,7 +137,9 @@ const capabilities = (flavor: 'mysql' | 'mariadb'): DriverCapabilities => ({
       ? { kind: 'external', dump: ['mariadb-dump', 'mysqldump'], restore: ['mariadb', 'mysql'] }
       : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
   identifierMaxLength: 64,
-  features: ['explainPlan', 'explainAnalyze'],
+  // The users features are as the MySQL driver declares them from WP 5.11 PR 3.
+  features: ['explainPlan', 'explainAnalyze', 'principals', 'privileges', 'securityDdl'],
+  security: flavor === 'mariadb' ? MARIADB_SECURITY : MYSQL_SECURITY,
 });
 
 const mysqlInfo: DriverInfo = {

@@ -1,4 +1,5 @@
 import {
+  PASSWORD_MASK,
   PROCESS_QUERY_MAX_BYTES,
   type DbPrincipal,
   type DriverFeature,
@@ -16,7 +17,8 @@ import { run, toNumber, type SuiteContext } from './context';
 
 /**
  * Which method (or dialect builder) each feature promises. `explainAnalyze` is an option of `explainPlan`;
- * `killProcess` is `dialect.kill`, whose statement the core gates and runs.
+ * `killProcess` is `dialect.kill`, whose statement the core gates and runs. `principals` brings `currentAccount`, and
+ * `securityDdl` the `capabilities.security` descriptor the UI and the core read (WP 5.11, K2 and K3).
  */
 const FEATURE_METHODS: Record<DriverFeature, (ctx: SuiteContext) => boolean> = {
   explainPlan: (ctx) => ctx.fixture.descriptor.explainPlan !== undefined,
@@ -26,9 +28,10 @@ const FEATURE_METHODS: Record<DriverFeature, (ctx: SuiteContext) => boolean> = {
   killProcess: (ctx) => ctx.dialect.kill !== undefined,
   serverStatus: (ctx) => ctx.fixture.descriptor.serverStatus !== undefined,
   serverVariables: (ctx) => ctx.fixture.descriptor.serverVariables !== undefined,
-  principals: (ctx) => ctx.fixture.descriptor.principals !== undefined,
+  principals: (ctx) =>
+    ctx.fixture.descriptor.principals !== undefined && ctx.fixture.descriptor.currentAccount !== undefined,
   privileges: (ctx) => ctx.fixture.descriptor.privileges !== undefined,
-  securityDdl: (ctx) => ctx.dialect.security !== undefined,
+  securityDdl: (ctx) => ctx.dialect.security !== undefined && ctx.capabilities.security !== undefined,
 };
 
 /** The feature a present method must be declared under. */
@@ -39,6 +42,7 @@ const METHOD_FEATURES = [
   ['serverStatus', 'serverStatus'],
   ['serverVariables', 'serverVariables'],
   ['principals', 'principals'],
+  ['currentAccount', 'principals'],
   ['privileges', 'privileges'],
 ] as const satisfies readonly (readonly [keyof DriverDescriptor, DriverFeature])[];
 
@@ -155,6 +159,8 @@ export function featuresGroup(ctx: SuiteContext): void {
         expect(declared(ctx, feature), `${name} exists`).toBe(true);
     if (ctx.dialect.security !== undefined)
       expect(declared(ctx, 'securityDdl'), 'dialect.security exists').toBe(true);
+    if (ctx.capabilities.security !== undefined)
+      expect(declared(ctx, 'securityDdl'), 'capabilities.security exists').toBe(true);
     if (ctx.dialect.kill !== undefined)
       expect(declared(ctx, 'killProcess'), 'dialect.kill exists').toBe(true);
     if (declared(ctx, 'explainAnalyze')) expect(declared(ctx, 'explainPlan')).toBe(true);
@@ -293,6 +299,16 @@ export function principalsGroup(ctx: SuiteContext): void {
     }
   });
 
+  it('lists the account it signs in as', async (test) => {
+    need(ctx, test, 'principals');
+    const { principal, limitedBy } = await optional(ctx).currentAccount(ctx.session);
+    const listed = await optional(ctx).principals(ctx.session);
+    const same = (host: string | null): boolean =>
+      (host ?? '').toLowerCase() === (principal.host ?? '').toLowerCase();
+    expect(listed.some((entry) => entry.name === principal.name && same(entry.host))).toBe(true);
+    expect(limitedBy === null || limitedBy.length > 0).toBe(true);
+  });
+
   it('never lists a password or its hash among the attributes', async (test) => {
     need(ctx, test, 'principals');
     for (const principal of await optional(ctx).principals(ctx.session))
@@ -313,6 +329,10 @@ export function principalsGroup(ctx: SuiteContext): void {
       const { statements } = ctx.dialect.security?.(op) ?? { statements: [] };
       expect(statements.length, op.kind).toBeGreaterThan(0);
       for (const statement of statements) expect(statement.display, op.kind).not.toContain('Secret');
+      expect(
+        statements.some((statement) => statement.display.includes(PASSWORD_MASK)),
+        op.kind,
+      ).toBe(true);
     }
   });
 }
