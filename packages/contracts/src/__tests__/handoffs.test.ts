@@ -142,10 +142,11 @@ describe('the hand-off catalogue (§5.3)', () => {
     // Local sites design §6.3 and §9.4 (2.28.0): a branch site to tinker in, a database to open.
     expect(scratchpad.safeParse({ siteId: 's1', name: 'Tinker: feature-x' }).success).toBe(true);
     expect(scratchpad.safeParse({ siteId: '' }).success).toBe(false);
+    expect(scratchpad.safeParse({ siteId: 's'.repeat(65) }).success).toBe(false);
     const open = handoffSpec('database.openConnection')!.payload;
     expect(open.safeParse({ database: 'shop_feature_x' }).success).toBe(true);
     expect(open.safeParse({}).success).toBe(true);
-    for (const database of ['', 'x'.repeat(129), 7])
+    for (const database of ['', 'x'.repeat(129), 7, 'shop\nx', 'shop\0', 'shop\x7f', '\tshop'])
       expect(open.safeParse({ database }).success, String(database)).toBe(false);
     const editor = handoffSpec('shell.openInEditor')!.payload;
     expect(editor.safeParse({ path: 'a.php', line: 0 }).success).toBe(false);

@@ -2,8 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { CORE_METHODS, NON_PORTABLE_SETTINGS, parseSettingValue } from '#contracts/index';
 import { SiteProcessPatchesSchema } from '../methods';
-import { isRecipeProgram, SiteCommandSchema, SitesProjectSectionSchema } from '../recipe';
-import { SiteServicesSchema } from '../services';
+import {
+  isRecipeProgram,
+  MAX_RECIPE_SECTION_BYTES,
+  RecipeProcessKeySchema,
+  SiteCommandSchema,
+  SitesProjectSectionSchema,
+} from '../recipe';
+import { ServiceEnvLineSchema, SiteServicesSchema } from '../services';
 import { APP_LOG, ProcessKeySchema, SITE_CHECK_IDS, SiteCheckSchema, SiteSchema } from '../sites';
 
 // Local sites design §4.3, §7.2, §8 and §10 (WP 13.6, 2.28.0): the project file's `sites` section, the recipe,
@@ -79,6 +85,73 @@ describe('the project file’s sites section', () => {
     for (const key of ['MAIL_PASSWORD', 'STRIPE_SECRET', 'DB_DATABASE', 'APP_URL', 'lower'])
       expect(section({ branch: { env: { [key]: 'x' } } }).success, key).toBe(false);
     expect(section({ branch: { env: { MAIL_MAILER: 'a\nb' } } }).success).toBe(false);
+  });
+});
+
+describe('the review of #256', () => {
+  it('caps the section at 64 KiB in UTF-8, keys this version doesn’t know included', () => {
+    expect(MAX_RECIPE_SECTION_BYTES).toBe(64 * 1024);
+    expect(section({ later: 'x'.repeat(1000) }).success).toBe(true);
+    expect(section({ later: 'x'.repeat(64 * 1024) }).success).toBe(false);
+    expect(section({ later: '€'.repeat(22_000) }).success).toBe(false); // 66,000 bytes, 22,000 characters
+    expect(section({ processes: { web: { run: ['php'], note: 'x'.repeat(70_000) } } }).success).toBe(false);
+    expect(section({ branch: { later: Array(5000).fill('xxxxxxxxxxxx') } }).success).toBe(false);
+  });
+
+  it('keeps the Laravel log’s and the fix tasks’ process keys for them', () => {
+    for (const key of ['app', 'task-vendor', 'task-packages', 'task-x'])
+      expect(RecipeProcessKeySchema.safeParse(key).success, key).toBe(false);
+    for (const key of ['web', 'tasks', 'application', 'horizon'])
+      expect(RecipeProcessKeySchema.safeParse(key).success, key).toBe(true);
+    expect(section({ processes: { app: { run: ['php'] } } }).success).toBe(false);
+    expect(section({ processes: { 'task-vendor': { run: ['php'] } } }).success).toBe(false);
+    expect(SiteProcessPatchesSchema.safeParse({ app: { run: ['php', 'x.php'] } }).success).toBe(false);
+    expect(SiteProcessPatchesSchema.safeParse({ 'task-packages': { run: ['npm', 'ci'] } }).success).toBe(
+      false,
+    );
+    // Switching a process off or on carries no command.
+    expect(SiteProcessPatchesSchema.safeParse({ app: { enabled: true } }).success).toBe(true);
+  });
+
+  it('takes a compose file only as a relative .yml or .yaml path', () => {
+    for (const compose of ['compose.yaml', 'compose.yml', 'docker/compose.prod.YAML'])
+      expect(section({ services: { compose } }).success, compose).toBe(true);
+    for (const compose of [
+      '.env',
+      'compose.json',
+      'compose.yaml.bak',
+      '../compose.yaml',
+      '/srv/compose.yaml',
+    ])
+      expect(section({ services: { compose } }).success, compose).toBe(false);
+  });
+
+  it('never carries a secret value in a generated service’s env lines', () => {
+    expect(ServiceEnvLineSchema.safeParse({ key: 'DB_PASSWORD', value: '' }).success).toBe(true);
+    expect(ServiceEnvLineSchema.safeParse({ key: 'DB_PORT', value: '3306' }).success).toBe(true);
+    for (const key of ['DB_PASSWORD', 'APP_KEY', 'REDIS_PASS'])
+      expect(ServiceEnvLineSchema.safeParse({ key, value: 'hunter2' }).success, key).toBe(false);
+  });
+
+  it('bounds the site id of the methods 2.28.0 adds at 64 characters', () => {
+    const long = 's'.repeat(65);
+    const bounded = {
+      'sites.recipe.get': {},
+      'sites.recipe.suggest': {},
+      'sites.recipe.save': { section: {} },
+      'sites.services.list': {},
+      'sites.services.start': {},
+      'sites.services.stop': {},
+      'sites.services.add': { kinds: ['redis'] },
+      'sites.services.logs': { service: 'redis' },
+      'sites.fixCheck': { action: 'copyEnvExample' },
+    } as const;
+    for (const [name, rest] of Object.entries(bounded)) {
+      const params = CORE_METHODS[name as keyof typeof bounded].params;
+      expect(params.safeParse({ siteId: 's1', ...rest }).success, name).toBe(true);
+      expect(params.safeParse({ siteId: long, ...rest }).success, name).toBe(false);
+      expect(params.safeParse({ siteId: '', ...rest }).success, name).toBe(false);
+    }
   });
 });
 

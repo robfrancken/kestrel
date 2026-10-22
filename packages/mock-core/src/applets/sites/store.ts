@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import {
   SitesProjectSectionSchema,
   suiteError,
+  TASK_PROCESS_PREFIX,
   type ApprovalContext,
   type ProjectEnvironment,
   type Site,
@@ -298,7 +299,7 @@ function siteState(processes: SiteProcess[], runtime: Record<string, SiteProcess
 }
 
 /** A fix task's process key (§10.4): it runs once, beside the site's processes, and never counts in its state. */
-export const isTask = (key: string): boolean => key.startsWith('task-');
+export const isTask = (key: string): boolean => key.startsWith(TASK_PROCESS_PREFIX);
 
 export function runtimeOf(mock: MockState, record: SiteRecord): SiteRuntime {
   const processes = processesOf(mock, record);

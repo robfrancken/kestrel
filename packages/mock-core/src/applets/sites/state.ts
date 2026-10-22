@@ -41,8 +41,18 @@ const setupSites: MockAppletSetup = (mock) => {
     const record = store.records.get(targetId);
     return record && { name: record.name };
   });
+  // A personal command is kept as the user wrote it ({php} unfilled), so a reload gives back the same approval key.
   const saved = mock.appletSlice(SITES_SLICE, SiteListSchema, () =>
-    [...store.records.values()].map((record) => siteView(mock, record)),
+    [...store.records.values()].map((record) => {
+      const site = siteView(mock, record);
+      return {
+        ...site,
+        processes: site.processes.map((process) => ({
+          ...process,
+          argv: (process.origin === 'personal' && record.processes[process.key]?.run) || process.argv,
+        })),
+      };
+    }),
   );
   if (saved) {
     for (const site of saved) store.records.set(site.id, recordOf(site));

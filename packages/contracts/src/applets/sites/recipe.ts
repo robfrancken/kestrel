@@ -2,7 +2,13 @@ import { z } from 'zod';
 
 import { FORBIDDEN_FILE_KEYS, isSecretKeyName, keyPathsNamed } from '#contracts/projects';
 import { BranchDatabaseModeSchema, type BranchDatabaseMode } from './branches';
-import { MAX_SITE_PROCESSES, ProcessKeySchema, SiteArgvSchema, type ProcessKey } from './sites';
+import {
+  isReservedProcessKey,
+  MAX_SITE_PROCESSES,
+  ProcessKeySchema,
+  SiteArgvSchema,
+  type ProcessKey,
+} from './sites';
 
 // Local sites design §4.3, §10.1 and §10.2 (WP 13.6, 2.28.0): the project file's `sites` section, the recipe. The file
 // is committed, so anyone who can change the repository wrote it: nothing in it runs before main's "Run a program?" box
@@ -13,6 +19,8 @@ export const MAX_RECIPE_PROCESSES = 16;
 export const MAX_RECIPE_COMMANDS = 20;
 export const MAX_RECIPE_ENV_KEYS = 64;
 export const MAX_RECIPE_SERVICES = 32;
+/** The whole section as JSON, in UTF-8: keys this version doesn't know are kept, so they are capped with the rest. */
+export const MAX_RECIPE_SECTION_BYTES = 64 * 1024;
 
 /** Keys a branch run writes itself: a recipe pointing a branch at another database could migrate the main one. */
 export const BRANCH_RUN_ENV_KEYS: readonly string[] = [
@@ -87,6 +95,7 @@ export interface SitesRecipeState {
 }
 
 const NUL = /\0/;
+const encoder = new TextEncoder();
 
 /** `{php}`, `{pm}`, a program found on the site's PATH, or a relative path inside the checkout. */
 export const isRecipeProgram = (program: string): boolean =>
@@ -115,6 +124,15 @@ const inside = z
     (path) => !/^(?:[\\/]|[A-Za-z]:)/.test(path) && !path.split(/[\\/]/).includes('..') && !NUL.test(path),
     'Must be a path inside the site folder',
   );
+
+/** A compose file: inside the site folder, and a .yml or .yaml file, never .env or anything else. */
+const composeFile = inside.refine((path) => /\.ya?ml$/i.test(path), 'Must be a .yml or .yaml file');
+
+/** A recipe or personal process's key: never the Laravel log's (`app`) or a fix task's (`task-*`). */
+export const RecipeProcessKeySchema = ProcessKeySchema.refine(
+  (key) => !isReservedProcessKey(key),
+  'This process name is kept for the Laravel log and the fix tasks',
+);
 
 /** A Compose service name (Compose's own pattern, bounded): it ends up in a docker compose command line. */
 export const ComposeServiceSchema = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/);
@@ -155,7 +173,7 @@ export const SitesProjectSectionSchema = z
     node: constraint.optional(),
     docroot: inside.optional(),
     processes: z
-      .record(ProcessKeySchema, SitesRecipeProcessSchema.nullable())
+      .record(RecipeProcessKeySchema, SitesRecipeProcessSchema.nullable())
       .refine(
         (processes) => Object.keys(processes).length <= MAX_RECIPE_PROCESSES,
         `At most ${MAX_RECIPE_PROCESSES} processes`,
@@ -163,13 +181,18 @@ export const SitesProjectSectionSchema = z
       .optional(),
     services: z
       .looseObject({
-        compose: inside.optional(),
+        compose: composeFile.optional(),
         start: z.array(ComposeServiceSchema).max(MAX_RECIPE_SERVICES).optional(),
       })
       .optional(),
     branch: SitesRecipeBranchSchema.optional(),
   })
   .superRefine((section, ctx) => {
+    if (encoder.encode(JSON.stringify(section)).length > MAX_RECIPE_SECTION_BYTES)
+      ctx.addIssue({
+        code: 'custom',
+        message: `The sites section may be at most ${MAX_RECIPE_SECTION_BYTES / 1024} KiB`,
+      });
     for (const path of keyPathsNamed(section, FORBIDDEN_FILE_KEYS))
       ctx.addIssue({
         code: 'custom',

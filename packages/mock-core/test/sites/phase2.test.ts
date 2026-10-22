@@ -83,6 +83,22 @@ describe('the recipe', () => {
     ).toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  it('keeps a personal command as written across a reload, so its approval key holds', async () => {
+    const storage = memoryStorage();
+    const first = setup({ scenario: 'sites', storage });
+    await first.core.sites.update({
+      siteId: SITE_IDS.blog,
+      patch: { processes: { reverb: { run: ['{php}', 'artisan', 'reverb:start'] } } },
+    });
+    const before = await first.core.sites.recipe.get({ siteId: SITE_IDS.blog });
+    first.close();
+    const second = setup({ scenario: 'sites', storage });
+    teardown = second.close;
+    const after = await second.core.sites.recipe.get({ siteId: SITE_IDS.blog });
+    expect(after.commands).toEqual(['reverb: {php} artisan reverb:start']);
+    expect(after.commands).toEqual(before.commands);
+  });
+
   it('suggests a recipe from the folder without writing it, and saves only to a Project’s file', async () => {
     const { core } = sites();
     const suggestion = await core.sites.recipe.suggest({ siteId: SITE_IDS.shop });

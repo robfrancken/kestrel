@@ -19,8 +19,10 @@ export default defineHandlers({
   'sites.list': ({ projectId }, { services }) => sitesService(services).list(projectId),
   'sites.get': ({ siteId }, { services }) => sitesService(services).get(siteId),
   'sites.detect': ({ rootPath }, { services }) => sitesService(services).detect(rootPath),
-  'sites.create': (params, { services, origin, signal }) =>
-    sitesService(services).create(params, origin, signal),
+  'sites.create': (params, { services, origin, signal }) => {
+    refusePersonal(params);
+    return sitesService(services).create(params, origin, signal);
+  },
   'sites.update': ({ siteId, patch }, { services, origin, signal }) => {
     refusePersonal(patch);
     return sitesService(services).update(siteId, patch, origin, signal);

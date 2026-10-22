@@ -246,6 +246,13 @@ export interface SiteCheck {
  */
 export const APP_LOG = 'app';
 
+/** The fix tasks' process keys start with this (§10.4): task-vendor, task-packages. */
+export const TASK_PROCESS_PREFIX = 'task-';
+
+/** Keys no recipe or personal process may take: the Laravel log's and the fix tasks'. Detection never uses them. */
+export const isReservedProcessKey = (key: string): boolean =>
+  key === APP_LOG || key.startsWith(TASK_PROCESS_PREFIX);
+
 // Error reasons (§4.2 "Errors"): no new error codes, a `data.reason` on the existing ones.
 export const SITES_REASONS = [
   'notChosen', // INVALID_INPUT: a path the user never picked in a folder dialog

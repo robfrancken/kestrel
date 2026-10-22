@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isSecretKeyName } from '#contracts/projects';
 import { utf8Text } from '#contracts/text';
 import { ComposeServiceSchema } from './recipe';
 
@@ -95,13 +96,15 @@ export const SiteServicesSchema = z.object({
 });
 
 /** The `.env` lines a generated service needs: shown with Copy, never written by {brand}. Never a secret. */
-export const ServiceEnvLineSchema = z.object({
-  key: z
-    .string()
-    .regex(/^[A-Z_][A-Z0-9_]*$/)
-    .max(128),
-  value: z.string().max(4096),
-});
+export const ServiceEnvLineSchema = z
+  .object({
+    key: z
+      .string()
+      .regex(/^[A-Z_][A-Z0-9_]*$/)
+      .max(128),
+    value: z.string().max(4096),
+  })
+  .refine((line) => line.value === '' || !isSecretKeyName(line.key), 'A secret-looking key is shown empty');
 
 /** One-shot `docker compose logs --tail`: container output stays in the window that asked, never on disk. */
 export const SiteServiceLogsSchema = z.object({

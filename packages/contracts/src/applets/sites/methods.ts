@@ -8,6 +8,7 @@ import { SITE_LOG_PAGE_LINES, SiteLogOffsetSchema, SiteLogPageSchema } from './l
 import {
   ComposeServiceSchema,
   MAX_RECIPE_SERVICES,
+  RecipeProcessKeySchema,
   SiteCommandSchema,
   SitesProjectSectionSchema,
   SitesRecipeStateSchema,
@@ -27,6 +28,7 @@ import {
   NodeRuntimeSchema,
   perProcess,
   PhpRuntimeSchema,
+  isReservedProcessKey,
   ProcessKeySchema,
   SITE_CHECK_ACTIONS,
   SiteCheckSchema,
@@ -40,6 +42,9 @@ import {
 // answers.
 
 const bySite = z.object({ siteId: z.string() });
+// The methods 2.28.0 adds bound the site id (a site's id is a UUID); the older ones keep z.string(), as they shipped.
+const siteId = z.string().min(1).max(64);
+const byBoundedSite = z.object({ siteId });
 const byProcess = z.object({ siteId: z.string(), process: ProcessKeySchema });
 const bySiteProcess = z.object({ siteId: z.string(), process: ProcessKeySchema.optional() });
 const rootPath = z.string().min(1).max(4096);
@@ -59,7 +64,16 @@ export const SiteProcessPatchesSchema = perProcess(
     run: SiteCommandSchema.nullable().optional(),
     port: z.boolean().optional(),
   }),
-);
+).superRefine((patches, ctx) => {
+  // A personal process never takes the Laravel log's key or a fix task's (RecipeProcessKeySchema).
+  for (const [key, patch] of Object.entries(patches))
+    if (patch.run != null && isReservedProcessKey(key))
+      ctx.addIssue({
+        code: 'custom',
+        path: [key, 'run'],
+        message: RecipeProcessKeySchema.safeParse(key).error?.issues[0]?.message ?? 'Reserved process name',
+      });
+});
 
 const services = z.array(ComposeServiceSchema).max(MAX_RECIPE_SERVICES);
 
@@ -134,7 +148,7 @@ export const SITES_METHODS = {
   // §10.4: a rung's one action. composerInstall and packagesInstall run as a task process (its key is returned, to
   // follow in the logs); copyEnvExample writes `.env` from `.env.example` only when `.env` doesn't exist.
   'sites.fixCheck': method(
-    z.object({ siteId: z.string(), action: z.enum(SITE_CHECK_ACTIONS) }),
+    z.object({ siteId, action: z.enum(SITE_CHECK_ACTIONS) }),
     z.object({ process: ProcessKeySchema.nullable() }),
     '13.9',
   ),
@@ -143,26 +157,22 @@ export const SITES_METHODS = {
   // problem); suggest imports from the folder's files, never executed and written nowhere; save writes the key with the
   // core's key-preserving rewrite and never stages or commits (INVALID_INPUT `noProject`, `noProjectFile`;
   // PROJECT_FILE_INVALID for a file that doesn't parse).
-  'sites.recipe.get': method(bySite, SitesRecipeStateSchema, '13.8'),
-  'sites.recipe.suggest': method(bySite, SitesRecipeSuggestionSchema, '13.8'),
-  'sites.recipe.save': method(
-    z.object({ siteId: z.string(), section: SitesProjectSectionSchema }),
-    SiteSchema,
-    '13.8',
-  ),
+  'sites.recipe.get': method(byBoundedSite, SitesRecipeStateSchema, '13.8'),
+  'sites.recipe.suggest': method(byBoundedSite, SitesRecipeSuggestionSchema, '13.8'),
+  'sites.recipe.save': method(z.object({ siteId, section: SitesProjectSectionSchema }), SiteSchema, '13.8'),
 
   // §8 (2.28.0): the site's compose services, through the user's own docker or podman. A missing runtime is a state in
   // the answer, not a rejection. start asks requireApproval (execute) and moves published ports to 127.0.0.1; where
   // this Compose can't, it rejects INVALID_INPUT `lanPorts` unless allowLan is set. Without services, every one (start:
   // the recipe's services.start, else all but a Sail app's).
-  'sites.services.list': method(bySite, SiteServicesSchema, '13.10'),
+  'sites.services.list': method(byBoundedSite, SiteServicesSchema, '13.10'),
   'sites.services.start': method(
-    z.object({ siteId: z.string(), services: services.optional(), allowLan: z.literal(true).optional() }),
+    z.object({ siteId, services: services.optional(), allowLan: z.literal(true).optional() }),
     SiteServicesSchema,
     '13.10',
   ),
   'sites.services.stop': method(
-    z.object({ siteId: z.string(), services: services.optional() }),
+    z.object({ siteId, services: services.optional() }),
     SiteServicesSchema,
     '13.10',
   ),
@@ -170,7 +180,7 @@ export const SITES_METHODS = {
   // Returns the .env lines to use, which the user copies; {brand} never writes them.
   'sites.services.add': method(
     z.object({
-      siteId: z.string(),
+      siteId,
       kinds: z
         .array(ServiceKindSchema)
         .min(1)
@@ -182,7 +192,7 @@ export const SITES_METHODS = {
   ),
   'sites.services.logs': method(
     z.object({
-      siteId: z.string(),
+      siteId,
       service: ComposeServiceSchema,
       tail: z.number().int().min(1).max(SERVICE_LOG_LINES).optional(),
     }),
