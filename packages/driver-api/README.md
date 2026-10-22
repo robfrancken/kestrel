@@ -63,8 +63,12 @@ runConformanceSuite(fixture, {
   socketFactory: true, // the driver opens its TCP connections through ConnectParams.socketFactory
   fetch: true, // the driver sends its HTTP requests through ConnectParams.fetch, which paramsFor sets
   skip: { ddlRoundTrip: 'reason shown in the report' },
-  // One case of a group the engine can't do; the rest of the group runs (CONFORMANCE_CASES).
-  skipCases: { 'structure.addForeignKey': 'reason shown in the report' },
+  // Single cases of a group the engine can't do; the rest of the group runs (CONFORMANCE_CASES). For an engine
+  // without cascading foreign keys, suite_orders' key has no delete action, and the suite checks that instead.
+  skipCases: {
+    'structure.addForeignKey': 'reason shown in the report',
+    'introspection.foreignKeyCascade': 'reason shown in the report',
+  },
 });
 ```
 

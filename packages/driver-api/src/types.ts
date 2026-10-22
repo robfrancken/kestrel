@@ -372,6 +372,8 @@ export interface TestEnv {
  * `Weird "Name" Tbl`.
  *
  * Shapes the suite relies on: `suite_customers` has an integer primary key and a unique `email` column of a text type;
+ * `suite_orders` has a `customer_id` foreign key to it, ON DELETE CASCADE (with no delete action where the engine has
+ * no cascading foreign keys, which declares `introspection.foreignKeyCascade`), a composite index and a check;
  * `suite_types` has an integer primary key `id` that increases with each insert; `suite_big` has `bigTableRows` rows.
  */
 export interface ConformanceFixture {
