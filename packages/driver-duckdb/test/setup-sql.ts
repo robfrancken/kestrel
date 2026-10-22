@@ -25,7 +25,7 @@ export const SETUP_SQL = [
 )`,
   'CREATE INDEX suite_orders_customer_placed ON suite_orders (customer_id, placed)',
   `CREATE TABLE suite_types (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY DEFAULT nextval('suite_seq'),
   c_integer INTEGER,
   c_bigint BIGINT,
   c_hugeint HUGEINT,

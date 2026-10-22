@@ -15,7 +15,13 @@ import { params, tempDir, writeParquet } from './support';
 const ROWS = 16_000_000;
 const dir = tempDir();
 const file = join(dir, 'big events.parquet');
-const ref: ObjectRef = { connectionId: '', database: 'memory', schema: 'main', name: 'big events', kind: 'table' };
+const ref: ObjectRef = {
+  connectionId: '',
+  database: 'memory',
+  schema: 'main',
+  name: 'big events',
+  kind: 'table',
+};
 const dialect = duckdbDescriptor.createDialect(null);
 const signal = new AbortController().signal;
 let session: DriverSession;
