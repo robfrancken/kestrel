@@ -263,9 +263,10 @@ test('Explain opens the posts query with = 1 on the linked connection; Show plan
   expect(await serious(page, '[data-testid="query.handoff.banner"]')).toEqual([]);
   await page.getByTestId('query.handoff.showPlan').click();
   await expect(page.getByTestId('query.handoff.banner')).toHaveCount(0);
-  await expect(
-    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])').first(),
-  ).toContainText('EXPLAIN');
+  // WP 5.9: the visual plan, without ANALYZE.
+  await expect(page.getByTestId('query.results.tab.plan')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-testid^="query.plan.row."]').first()).toBeVisible();
+  await expect(page.getByTestId('query.plan.summary')).toContainText('Plan only');
 });
 
 test('Open gives a plain query tab with the values filled in', async ({ page }) => {

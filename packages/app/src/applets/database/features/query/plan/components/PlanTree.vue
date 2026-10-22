@@ -45,7 +45,8 @@ const { t } = useI18n();
 const prefix = useId();
 
 const ROW = 28;
-const COLUMNS = 'grid-cols-[minmax(12rem,1fr)_9rem_5.5rem_7rem_4.5rem_9rem_5.5rem_7rem]';
+// The columns keep their widths and the tree scrolls sideways when the area is narrower.
+const COLUMNS = 'grid-cols-[minmax(11rem,1fr)_8rem_5rem_6.5rem_4rem_8.5rem_4.5rem_6.5rem]';
 
 const collapsed = shallowRef<ReadonlySet<string>>(new Set());
 const cursor = shallowRef<string>(props.selected ?? props.plan.root.id);
@@ -68,6 +69,9 @@ const virtualizer = useVirtualizer<HTMLElement, HTMLElement>(
     count: rows.value.length,
     getScrollElement: () => scroller.value,
     estimateSize: () => ROW,
+    // The header row sits above the rows inside the scroller.
+    paddingStart: ROW,
+    scrollPaddingStart: ROW,
     overscan: 12,
     initialRect: { width: 800, height: 400 },
   })),
@@ -156,31 +160,36 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
       <div
         role="treegrid"
         tabindex="0"
-        class="focus-visible:ring-ring flex min-h-0 flex-col text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset"
+        class="focus-visible:ring-ring flex h-full min-h-0 flex-col text-sm outline-none focus-visible:ring-1 focus-visible:ring-inset"
         :aria-label="t('query.plan.tree.label')"
         :aria-rowcount="rows.length + 1"
         :aria-activedescendant="cursorRow ? rowId(cursorRow.node.id) : undefined"
         data-testid="query.plan.tree"
         @keydown="onKeydown"
       >
-        <div
-          role="row"
-          aria-rowindex="1"
-          class="border-line text-text-3 grid shrink-0 items-center gap-2 border-b px-2 text-xs"
-          :class="COLUMNS"
-          :style="{ height: `${ROW}px` }"
-        >
-          <span role="columnheader">{{ t('query.plan.column.operation') }}</span>
-          <span role="columnheader">{{ t('query.plan.column.relation') }}</span>
-          <span role="columnheader" class="text-right">{{ t('query.plan.column.estimated') }}</span>
-          <span role="columnheader" class="text-right">{{ t('query.plan.column.actual') }}</span>
-          <span role="columnheader" class="text-right">{{ t('query.plan.column.loops') }}</span>
-          <span role="columnheader" class="text-right">{{ t('query.plan.column.time') }}</span>
-          <span role="columnheader" class="text-right">{{ t('query.plan.column.cost') }}</span>
-          <span role="columnheader">{{ t(`query.plan.widthBy.${measure}`) }}</span>
-        </div>
         <div ref="scroller" role="none" class="min-h-0 flex-1 overflow-auto">
-          <div role="none" class="relative w-full" :style="{ height: `${virtualizer.getTotalSize()}px` }">
+          <div
+            role="none"
+            class="relative min-w-[58rem]"
+            :style="{ height: `${virtualizer.getTotalSize()}px` }"
+          >
+            <div
+              role="row"
+              aria-rowindex="1"
+              class="border-line text-text-3 bg-background sticky top-0 z-10 grid items-center gap-2 border-b px-2 text-xs"
+              :class="COLUMNS"
+              :style="{ height: `${ROW}px` }"
+            >
+              <span role="columnheader">{{ t('query.plan.column.operation') }}</span>
+              <span role="columnheader">{{ t('query.plan.column.relation') }}</span>
+              <span role="columnheader" class="text-right">{{ t('query.plan.column.estimated') }}</span>
+              <span role="columnheader" class="text-right">{{ t('query.plan.column.actual') }}</span>
+              <span role="columnheader" class="text-right">{{ t('query.plan.column.loops') }}</span>
+              <span role="columnheader" class="text-right">{{ t('query.plan.column.time') }}</span>
+              <span role="columnheader" class="text-right">{{ t('query.plan.column.cost') }}</span>
+              <span role="columnheader">{{ t(`query.plan.widthBy.${measure}`) }}</span>
+            </div>
+
             <div
               v-for="{ row, start, index } in visible"
               :id="rowId(row.node.id)"

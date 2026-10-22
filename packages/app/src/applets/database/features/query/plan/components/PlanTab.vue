@@ -128,19 +128,22 @@ const setWidthBy = (value: WidthBy): void =>
         {{ t('query.plan.truncated') }}
       </p>
       <div class="flex min-h-0 flex-1">
-        <PlanRaw v-if="view === 'raw'" :plan="plan" class="min-w-0 flex-1" />
+        <div v-if="view === 'raw'" class="flex min-w-0 flex-1 flex-col">
+          <PlanRaw :plan="plan" class="h-full" />
+        </div>
         <template v-else>
           <!-- The flame layout arrives with WP 5.9 PR F2; until then both layouts draw the tree. -->
-          <PlanTree
-            class="min-w-0 flex-1"
-            :plan="plan"
-            :width-by="widthBy"
-            :selected="selected"
-            :can-open-table="canOpenTable"
-            @select="(id) => (selected = id)"
-            @copy-node="copyNode"
-            @open-table="openTable"
-          />
+          <div class="flex min-w-0 flex-1 flex-col">
+            <PlanTree
+              :plan="plan"
+              :width-by="widthBy"
+              :selected="selected"
+              :can-open-table="canOpenTable"
+              @select="(id) => (selected = id)"
+              @copy-node="copyNode"
+              @open-table="openTable"
+            />
+          </div>
           <PlanDetails
             v-if="detailsOpen"
             :node="selectedNode"

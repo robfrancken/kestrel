@@ -192,7 +192,9 @@ export class Shell {
   /** The result sub-tabs of the query tab on screen, without the messages tab. */
   resultTabs(): Locator {
     return this.queryTab()
-      .locator('[data-testid^="query.results.tab."]:not([data-testid="query.results.tab.messages"])')
+      .locator(
+        '[data-testid^="query.results.tab."]:not([data-testid="query.results.tab.messages"]):not([data-testid="query.results.tab.plan"])',
+      )
       .filter({ visible: true });
   }
 
