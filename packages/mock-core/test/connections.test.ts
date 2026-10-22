@@ -1,3 +1,4 @@
+import type { ConnectionDraft } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { ids, record, setup, until } from './helpers';
@@ -24,6 +25,25 @@ describe('fixture connections', () => {
     expect(connections.find((c) => c.name === 'prod-eu')?.ssh?.hops).toHaveLength(2);
   });
 });
+
+const libsqlDraft: ConnectionDraft = {
+  name: 'turso',
+  engine: 'libsql',
+  groupId: null,
+  color: null,
+  environment: 'development',
+  safeMode: 'default',
+  host: 'mydb-myorg.turso.io',
+  port: 443,
+  socketPath: null,
+  database: null,
+  user: null,
+  file: null,
+  ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+  ssh: null,
+  options: {},
+  secretPolicy: {},
+};
 
 describe('connections.open', () => {
   it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
@@ -112,6 +132,19 @@ describe('connections.open', () => {
     });
   });
 
+  it('opens a libSQL connection on its SQLite data, reporting libSQL’s version and capabilities', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: libsqlDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'libsql',
+      serverVersion: 'libSQL 3.45.1',
+      capabilities: { schemas: false, backup: null },
+    });
+    const tested = await core.connections.test({ draft: libsqlDraft });
+    expect(tested).toMatchObject({ ok: true, serverVersion: 'libSQL 3.45.1' });
+  });
+
   it('rejects calls that need an open connection', async () => {
     const { core } = start();
     await expect(
@@ -160,6 +193,22 @@ describe('connections.test, parseUrl, save and files', () => {
     expect((await core.connections.parseUrl({ url: '/Users/ada/app.db' })).draft).toEqual({
       engine: 'sqlite',
       file: '/Users/ada/app.db',
+    });
+    expect(
+      await core.connections.parseUrl({ url: 'libsql://mydb-myorg.turso.io?authToken=t0k&x=1' }),
+    ).toEqual({
+      draft: {
+        engine: 'libsql',
+        host: 'mydb-myorg.turso.io',
+        port: null,
+        ssl: { mode: 'verify-full', caFile: null, certFile: null, keyFile: null },
+        secrets: { dbPassword: 't0k' },
+      },
+      warnings: ['The URL parameter “x” was ignored.'],
+    });
+    expect((await core.connections.parseUrl({ url: 'libsql://127.0.0.1:8080?tls=0' })).draft).toMatchObject({
+      port: 8080,
+      ssl: { mode: 'disable' },
     });
     await expect(core.connections.parseUrl({ url: 'redis://x' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',

@@ -437,6 +437,9 @@ importers:
       '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
+      '@suite/driver-libsql':
+        specifier: workspace:*
+        version: link:../driver-libsql
       '@suite/driver-mysql':
         specifier: workspace:*
         version: link:../driver-mysql

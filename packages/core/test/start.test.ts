@@ -85,10 +85,10 @@ describe('startCore', () => {
     expect(settings['safety.ladder'].development).toMatchObject({ execute: 'confirm', deploy: 'confirm' });
   });
 
-  it('answers drivers.list with the four built-in engines', async () => {
+  it('answers drivers.list with the five built-in engines', async () => {
     const core = connectedClient(start());
     const drivers = await core.drivers.list();
-    expect(drivers.map((d) => d.engine)).toEqual(['mysql', 'mariadb', 'postgres', 'sqlite']);
+    expect(drivers.map((d) => d.engine)).toEqual(['libsql', 'mysql', 'mariadb', 'postgres', 'sqlite']);
   });
 
   // Every catalog method has a handler since WP 2.5, so the stub is checked directly.
@@ -119,7 +119,7 @@ describe('startCore', () => {
       listener({ data: { type: 'window-port', windowId: 'w7' }, ports: [electronPort(server)] });
     }
     const core = createCoreClient(client, { windowId: 'w7' });
-    expect((await core.drivers.list()).length).toBe(4);
+    expect((await core.drivers.list()).length).toBe(5);
   });
 
   it('records the files main grants over the parent port, of each kind, and answers once it has (ROB-89, ROB-99)', async () => {
