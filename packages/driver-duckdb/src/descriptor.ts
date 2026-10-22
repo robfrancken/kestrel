@@ -1,9 +1,15 @@
 import type { DriverInfo } from '@suite/contracts';
+import type { DriverDescriptor } from '@suite/driver-api';
 
+import { cancelDuckdb } from './cancel';
+import { createDuckdbDialect } from './dialect';
+import { explainDuckdb } from './explain';
+import { connectDuckdb } from './session';
 import { DATA_READERS } from './target';
+import { parseDuckdbUrl } from './url';
 
 // The DuckDB driver's description (WP 5.4 plan §2.1, §2.4): one database file per connection, or a data file shown
-// as a table. WP 5.4 PR 4 completes the descriptor with the dialect and plans.
+// as a table, with its dialect (§2.9) and plans (§2.10).
 
 export const duckdbInfo: DriverInfo = {
   engine: 'duckdb',
@@ -46,4 +52,15 @@ export const duckdbInfo: DriverInfo = {
   },
   urlSchemes: ['duckdb'],
   fileExtensions: ['duckdb', 'ddb', ...Object.keys(DATA_READERS)],
+};
+
+export const duckdbDescriptor: DriverDescriptor = {
+  info: duckdbInfo,
+  parseUrl: parseDuckdbUrl,
+  createDialect: () => createDuckdbDialect(),
+  connect: connectDuckdb,
+  cancel: cancelDuckdb,
+  // DuckDB's features don't depend on its version here: the binding is pinned.
+  capabilitiesFor: () => duckdbInfo.capabilities,
+  explainPlan: explainDuckdb,
 };

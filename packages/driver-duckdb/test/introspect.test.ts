@@ -125,6 +125,9 @@ describe('the introspector', () => {
     const ddl = await session.introspector.ddl(ref('suite_orders'));
     expect(ddl).toContain('CREATE TABLE suite_orders');
     expect(ddl).toContain('CREATE INDEX suite_orders_customer_placed');
+    // Its id's default calls nextval('suite_seq'): the sequence comes first, so the DDL runs in an empty database.
+    expect(ddl.indexOf('CREATE SEQUENCE IF NOT EXISTS suite_seq')).toBeGreaterThanOrEqual(0);
+    expect(ddl.indexOf('CREATE SEQUENCE IF NOT EXISTS suite_seq')).toBeLessThan(ddl.indexOf('CREATE TABLE'));
     expect(await session.introspector.ddl(ref('suite_customers'))).toContain(
       'COMMENT ON TABLE "main"."suite_customers" IS \'Customers of the conformance suite\';',
     );
