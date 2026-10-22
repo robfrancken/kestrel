@@ -13,7 +13,7 @@ import {
   Undo2,
   WandSparkles,
 } from '@lucide/vue';
-import type { KeybindingSpec, TabState } from '@suite/contracts';
+import type { ExplainPlan, KeybindingSpec, TabState } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watch, watchEffect, type Component } from 'vue';
 
@@ -35,6 +35,7 @@ import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
 import { currentStatement } from './composables/run';
 import { createSchemaCache } from './composables/schema-provider';
+import { switchDatabase } from './composables/session';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
   createQueryTabs,
@@ -60,6 +61,10 @@ export interface NewTabArgs {
   sql?: string;
   connectionId?: string;
   run?: boolean;
+  /** The tab's database from the start, as its selector sets it (WP 5.10: a session's own database). */
+  database?: string | null;
+  /** A plan of `sql` to show in the Plan sub-tab, as it is: nothing plans or runs (WP 5.10: explain.running). */
+  plan?: ExplainPlan;
 }
 
 let feature: FeatureContext | null = null;
@@ -148,6 +153,12 @@ export async function openQueryTab(
     void tabs.dispose(args.replaceId, true);
   }
   await controller.ready;
+  if (args.database !== undefined)
+    await switchDatabase(controller.sessionHandle, args.database, {
+      toasts: ctx.toasts,
+      t: (key) => ctx.i18n.t(key),
+    });
+  if (args.plan) controller.planFlow.show({ sql: args.sql ?? '', plan: args.plan });
   if (args.run) void controller.flow.runAll();
   return tab.id;
 }

@@ -100,6 +100,11 @@ export interface ServerInfo {
   version: string;
   versionNumber: number | null;
   flavor: string | null;
+  /**
+   * The managed service the server runs on, when the driver can tell (WP 5.10, K2). `rds` covers Amazon RDS and
+   * Aurora, where `Dialect.kill` calls the service's own procedures. Absent or null otherwise.
+   */
+  managed?: 'rds' | null;
 }
 
 /** Spec 02 §7.2. The core resolves secrets, tunnels and files before it calls `connect`. */

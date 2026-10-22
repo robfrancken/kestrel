@@ -6,9 +6,9 @@ import type { TargetName } from './_harness/targets';
 import { openFixture, openSqlite, setSafeMode, withItems } from './_harness/live';
 import type { CoreClient } from '@suite/rpc';
 
-// diff.* (WP 4.1, frozen for WP 5.12). The core compares and scripts since WP 5.12 PR 3, on two SQLite files here; the
-// cases on the mock's Postgres and MySQL fixtures stay mock-only (the core target has only SQLite: the integration
-// tests cover those engines), and so does apply until PR 5. The mock's diff is the same for any two schemas, so the
+// diff.* (WP 4.1, frozen for WP 5.12). The core compares, scripts (WP 5.12 PR 3) and applies (PR 5) on two SQLite files
+// here; the cases on the mock's Postgres and MySQL fixtures stay mock-only (the core target has only SQLite: the
+// integration tests cover those engines). The mock's diff is the same for any two schemas and applies nothing, so the
 // shared cases check what both answer alike.
 
 const OPTIONS: DiffOptions = {
@@ -35,7 +35,114 @@ async function sqliteScopes(core: CoreClient, target: TargetName, holds: 'source
     : { source: scope(empty), target: scope(withTable) };
 }
 
+/** A second table on a connection, so a diff has two destructive items to confirm apart. */
+async function addExtra(core: CoreClient, connectionId: string): Promise<void> {
+  const column = (name: string, dataType: string) => ({
+    name,
+    dataType,
+    nullable: true,
+    default: { kind: 'none' as const },
+    autoIncrement: false,
+    comment: null,
+    collation: null,
+  });
+  const applied = await core.structure.apply({
+    connectionId,
+    database: null,
+    op: {
+      kind: 'createTable',
+      table: {
+        database: null,
+        schema: null,
+        name: 'contract_extra',
+        columns: [column('id', 'INTEGER'), column('note', 'TEXT')],
+        primaryKey: ['id'],
+        indexes: [],
+        foreignKeys: [],
+        checks: [],
+        uniques: [],
+        comment: null,
+        options: {},
+      },
+    },
+  });
+  if (applied.status !== 'applied') throw new Error('Creating contract_extra asked for a confirmation');
+}
+
+/** Two SQLite scopes whose target holds two tables the source lacks, at confirmDestructive. */
+async function twoDrops(core: CoreClient, target: TargetName) {
+  const scopes = await sqliteScopes(core, target, 'target');
+  await addExtra(core, scopes.target.connectionId);
+  await setSafeMode(core, scopes.target.connectionId, 'confirmDestructive');
+  return scopes;
+}
+
 contract('diff', ({ test }) => {
+  test('applies a selection, and a second compare finds nothing left', async ({ core, target }) => {
+    const scopes = await sqliteScopes(core, target);
+    // The mock's fixed diff drops things: no confirmation at off.
+    await setSafeMode(core, scopes.target.connectionId, 'off');
+    const diff = await core.diff.compare({ ...scopes, options: OPTIONS });
+    const selection = diff.items.map((item) => item.id);
+    const scripted = await core.diff.script({ diffId: diff.diffId, selection });
+    await expect(core.diff.apply({ diffId: diff.diffId, selection })).resolves.toEqual({
+      status: 'done',
+      executed: scripted.statements.length,
+    });
+    // The mock applies nothing; the core changed the target.
+    if (target === 'core')
+      expect((await core.diff.compare({ ...scopes, options: OPTIONS })).items).toEqual([]);
+  });
+
+  test('confirmDestructive asks once, and the token confirms only what it was given for', async ({
+    core,
+    target,
+  }) => {
+    const scopes = await twoDrops(core, target);
+    const diff = await core.diff.compare({ ...scopes, options: OPTIONS });
+    const [first, second] = diff.items.filter((item) => item.destructive).map((item) => item.id);
+    if (first === undefined || second === undefined) throw new Error('The diff drops two things');
+    const asked = await core.diff.apply({ diffId: diff.diffId, selection: [first] });
+    if (asked.status !== 'needsConfirmation') throw new Error('A drop asks at confirmDestructive');
+    const token = asked.token;
+    await expect(
+      core.diff.apply({ diffId: diff.diffId, selection: [first], confirmationToken: token }),
+    ).resolves.toMatchObject({
+      status: 'done',
+    });
+    await expect(
+      core.diff.apply({ diffId: diff.diffId, selection: [second], confirmationToken: token }),
+    ).rejects.toMatchObject({
+      code: 'CONFIRMATION_INVALID',
+    });
+  });
+
+  test('refuses a token from another diff', async ({ core, target }) => {
+    const scopes = await twoDrops(core, target);
+    const one = await core.diff.compare({ ...scopes, options: OPTIONS });
+    const other = await core.diff.compare({ ...scopes, options: OPTIONS });
+    const destructive = (diff: typeof one) =>
+      diff.items.filter((item) => item.destructive).map((item) => item.id);
+    const asked = await core.diff.apply({ diffId: one.diffId, selection: destructive(one) });
+    if (asked.status !== 'needsConfirmation') throw new Error('A drop asks at confirmDestructive');
+    await expect(
+      core.diff.apply({
+        diffId: other.diffId,
+        selection: destructive(other),
+        confirmationToken: asked.token,
+      }),
+    ).rejects.toMatchObject({ code: 'CONFIRMATION_INVALID' });
+  });
+
+  test('readOnly refuses apply', async ({ core, target }) => {
+    const scopes = await sqliteScopes(core, target);
+    const diff = await core.diff.compare({ ...scopes, options: OPTIONS });
+    await setSafeMode(core, scopes.target.connectionId, 'readOnly');
+    await expect(
+      core.diff.apply({ diffId: diff.diffId, selection: diff.items.map((item) => item.id) }),
+    ).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+  });
+
   test('compares two SQLite files and scripts the difference', async ({ core, target }) => {
     const scopes = await sqliteScopes(core, target);
     const diff = await core.diff.compare({ ...scopes, options: OPTIONS });

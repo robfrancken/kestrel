@@ -91,7 +91,22 @@ export function errorPosition(
   return { offset, line, column: offset - lineStart + 1 };
 }
 
-/** Errors from running a statement. `cancelRequested` tells a user cancel (57014) from a statement timeout. */
+/**
+ * The privilege a refused pg_cancel_backend or pg_terminate_backend needs (WP 5.10), from the wording of 14 and 15
+ * ("must be a member of … or member of pg_signal_backend", "must be a superuser to terminate superuser process") and
+ * of 16 and later (the detail names "pg_signal_backend", or the SUPERUSER attribute). Null for any other refusal.
+ */
+export function signalPrivilege(message: string, detail: string | undefined): string | null {
+  const text = `${message}\n${detail ?? ''}`;
+  if (text.includes('pg_signal_backend')) return 'pg_signal_backend';
+  if (/superuser/i.test(text) && /\b(cancel|terminat)/i.test(text)) return 'superuser';
+  return null;
+}
+
+/**
+ * Errors from running a statement. `cancelRequested` tells a user cancel (57014) from a statement timeout, as does the
+ * server's English wording.
+ */
 export function mapPostgresError(
   error: unknown,
   statement: string,
@@ -115,6 +130,14 @@ export function mapPostgresError(
   if (hint) extras.hint = hint;
   const position = Number(text(native.position));
   if (Number.isInteger(position) && position > 0) extras.position = errorPosition(statement, position);
-  if (code === '57014') return suiteError(cancelRequested ? 'CANCELLED' : 'TIMEOUT', message, extras);
+  // A cancel from another session (pg_cancel_backend, WP 5.10) says "user request" too, without our own request.
+  if (code === '57014')
+    return suiteError(
+      cancelRequested || /due to user request/i.test(message) ? 'CANCELLED' : 'TIMEOUT',
+      message,
+      extras,
+    );
+  const privilege = code === '42501' ? signalPrivilege(message, detail) : null;
+  if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
   return suiteError(SQLSTATE_CODES[code] ?? 'QUERY_ERROR', message, extras);
 }

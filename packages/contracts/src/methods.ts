@@ -746,6 +746,7 @@ export const CORE_METHODS = {
   // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
   // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
   // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.
+  // A session running nothing is INVALID_INPUT `nothingRunning`; one that has ended is NOT_FOUND `processGone`.
   'explain.running': method(
     z.object({ ...connection, processId: ProcessIdSchema }),
     z.object({ plan: ExplainPlanSchema }),
@@ -759,7 +760,10 @@ export const CORE_METHODS = {
   ),
   'activity.locks': method(z.object(connection), ServerLockListSchema, '5.10'),
   // The core gates the driver's kill statement (Dialect.kill) under the `admin` safety origin; the confirmation names
-  // the target session (`process`).
+  // the target session (`process`). It refuses an id it hasn't listed for the connection (INVALID_INPUT `notListed`),
+  // one of the connection's own sessions (INVALID_INPUT `ownSession`), and a session that has ended or whose id now
+  // belongs to another one (NOT_FOUND `processGone`). Cancelling a query is a write; ending a session is destructive
+  // (reason `dataLoss`).
   'activity.kill': method(
     z.object({ ...connection, processId: ProcessIdSchema, mode: KillModeSchema, ...confirmationToken }),
     z.union([z.object({ status: z.literal('done') }), ConfirmationRequiredSchema]),

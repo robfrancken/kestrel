@@ -64,7 +64,16 @@ const postgresInfo: DriverInfo = {
     ],
     backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
     identifierMaxLength: 63,
-    features: ['explainPlan', 'explainAnalyze'],
+    // As the Postgres driver declares them (WP 5.9, WP 5.10).
+    features: [
+      'explainPlan',
+      'explainAnalyze',
+      'processList',
+      'locks',
+      'killProcess',
+      'serverStatus',
+      'serverVariables',
+    ],
   },
   urlSchemes: ['postgres', 'postgresql'],
   fileExtensions: [],

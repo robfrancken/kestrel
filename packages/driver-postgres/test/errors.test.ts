@@ -38,13 +38,21 @@ describe('mapConnectionError', () => {
 
 describe('mapPostgresError', () => {
   it('maps 57014 to CANCELLED after a cancel request and to TIMEOUT otherwise', () => {
-    const error = server('57014', { message: 'canceling statement due to user request' });
+    const error = server('57014', { message: 'canceling statement due to statement timeout' });
     expect(mapPostgresError(error, 'SELECT 1', true)).toMatchObject({
       code: 'CANCELLED',
       engineCode: '57014',
     });
     expect(mapPostgresError(error, 'SELECT 1', false)).toMatchObject({
       code: 'TIMEOUT',
+      engineCode: '57014',
+    });
+  });
+
+  it("maps another session's cancel (pg_cancel_backend) to CANCELLED (WP 5.10)", () => {
+    const error = server('57014', { message: 'canceling statement due to user request' });
+    expect(mapPostgresError(error, 'SELECT 1', false)).toMatchObject({
+      code: 'CANCELLED',
       engineCode: '57014',
     });
   });
@@ -105,5 +113,47 @@ describe('errorPosition', () => {
 
   it('clamps a position past the end', () => {
     expect(errorPosition('SELECT', 99)).toEqual({ offset: 6, line: 1, column: 7 });
+  });
+});
+
+describe('missing privileges to signal a backend (WP 5.10)', () => {
+  const denied = (message: string, detail?: string) =>
+    mapPostgresError(server('42501', { message, ...(detail === undefined ? {} : { detail }) }), 'SELECT 1');
+
+  it('names pg_signal_backend, in the wording of 14 and 15 and of 16 and later', () => {
+    for (const error of [
+      denied('must be a member of the role whose process is being terminated or member of pg_signal_backend'),
+      denied('must be a member of the role whose query is being canceled or member of pg_signal_backend'),
+      denied(
+        'permission denied to terminate process',
+        'Only roles with privileges of the role whose process is being terminated or with privileges of the "pg_signal_backend" role may terminate this process.',
+      ),
+      denied(
+        'permission denied to cancel query',
+        'Only roles with privileges of the role whose query is being canceled or with privileges of the "pg_signal_backend" role may cancel this query.',
+      ),
+    ])
+      expect(error).toMatchObject({
+        code: 'QUERY_ERROR',
+        engineCode: '42501',
+        data: { reason: 'missingPrivilege', privilege: 'pg_signal_backend' },
+      });
+  });
+
+  it("names superuser for a superuser's session", () => {
+    for (const error of [
+      denied('must be a superuser to terminate superuser process'),
+      denied('must be a superuser to cancel superuser query'),
+      denied(
+        'permission denied to terminate process',
+        'Only roles with the SUPERUSER attribute may terminate processes of roles with the SUPERUSER attribute.',
+      ),
+    ])
+      expect(error.data).toEqual({ reason: 'missingPrivilege', privilege: 'superuser' });
+  });
+
+  it('leaves other permission errors as they are', () => {
+    expect(denied('permission denied for table orders').data).toBeUndefined();
+    expect(denied('must be superuser to alter replication roles').data).toBeUndefined();
   });
 });

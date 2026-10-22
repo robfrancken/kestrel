@@ -213,6 +213,8 @@ export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
           replica: null,
           ssl: false,
           features: [],
+          // The fake's accounts all see every session.
+          limitedBy: null,
         };
       }),
     serverVariables: (session, kind, opts) =>

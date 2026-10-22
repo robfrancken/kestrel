@@ -94,17 +94,6 @@ describe('diff.script', () => {
   });
 });
 
-describe('diff.apply', () => {
-  it('stays pending until PR 5', async () => {
-    const { setup, result } = await compared();
-    await expect(
-      diff['diff.apply']!({ diffId: result.diffId, selection: ['i1'] }, ctx(setup)),
-    ).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
-  });
-});
-
 describe('checkedItems', () => {
   const item = (id: string, ddl: string) => ({
     id,

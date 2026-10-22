@@ -81,6 +81,16 @@ export const SUPERUSER: Record<ServerEngine, string> = {
   mariadb: 'root',
 };
 
+/**
+ * The account per engine that lacks the privilege to see other accounts' sessions, and that privilege (WP 5.10 K1):
+ * MySQL lists only its own threads to it.
+ */
+export const LIMITED_ACCOUNT: Record<ServerEngine, { user: string; privilege: string } | null> = {
+  postgres: null,
+  mysql: { user: 'shop_app', privilege: 'PROCESS' },
+  mariadb: null,
+};
+
 /** The privilege a kill of a superuser's session needs, as the engine names it. */
 export const KILL_PRIVILEGE: Record<ServerEngine, string> = {
   postgres: 'superuser',

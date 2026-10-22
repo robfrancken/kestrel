@@ -76,9 +76,8 @@ describe('explainPostgres', () => {
   it('is the descriptor’s explainPlan, declared with ANALYZE on every version', () => {
     expect(postgresDescriptor).toHaveProperty('explainPlan', explainPostgres);
     for (const versionNumber of [110000, 140013, 180000, null])
-      expect(postgresCapabilitiesFor({ version: '', versionNumber, flavor: null }).features).toEqual([
-        'explainPlan',
-        'explainAnalyze',
-      ]);
+      expect(postgresCapabilitiesFor({ version: '', versionNumber, flavor: null }).features).toEqual(
+        expect.arrayContaining(['explainPlan', 'explainAnalyze']),
+      );
   });
 });

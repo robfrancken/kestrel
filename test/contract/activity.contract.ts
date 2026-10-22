@@ -24,6 +24,20 @@ contract('activity', ({ test }) => {
   );
 
   test(
+    'status names the privilege that limits the session list',
+    async ({ core }) => {
+      const limited = await openFixture(core, 'staging-shop');
+      expect(await core.activity.status({ connectionId: limited })).toMatchObject({ limitedBy: 'PROCESS' });
+      const { items } = await core.activity.list({ connectionId: limited, includeIdle: true });
+      expect(items.length).toBeGreaterThan(0);
+      expect(items.every((session) => session.user === 'shop_app')).toBe(true);
+      const full = await openFixture(core, 'prod-eu');
+      expect(await core.activity.status({ connectionId: full })).toMatchObject({ limitedBy: null });
+    },
+    { mockOnly: '5.10' },
+  );
+
+  test(
     'kill on production needs confirmation, naming the session it ends',
     async ({ core }) => {
       const connectionId = await openFixture(core, 'prod-eu');
