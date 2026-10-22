@@ -148,11 +148,19 @@ async function createPlan(
     'php';
   const pm = folder?.packageManager ?? 'npm';
   const mode = request.database ?? 'seed';
+  // A run of code that may be someone else's (the core's rules since #172 and #177): never a copy of the main
+  // database, a warning that says so, and the main .env's secrets withheld, its APP_KEY a new one.
+  const untrusted = isUntrustedBranchRun(request);
+  if (untrusted && mode === 'copy')
+    throw suiteError(
+      'INVALID_INPUT',
+      'Copying would hand the main database to the pull request’s code: choose seed, migrate or empty',
+    );
   const connectionId = linkedConnection(mock, request.projectId, environmentKey);
   const name = databaseName(project.name.replace(/[^a-z0-9_]/gi, '_').toLowerCase(), slug);
   const warnings: BranchWarning[] = [];
   if (connectionId === null) warnings.push('noConnection');
-  if (request.pullRequest?.fork) warnings.push('fork');
+  if (untrusted) warnings.push('fork');
   if (request.branch === 'main') warnings.push('branchCheckedOut');
   const ref = request.remoteRef ?? `refs/heads/${request.branch}`;
   const steps = [
@@ -185,9 +193,11 @@ async function createPlan(
     { key: 'SESSION_DOMAIN', from: '.shop.test', to: null, masked: false },
     // A URL with a password: shown masked, with no values (§4.9).
     ...(folder?.database ? [{ key: 'DATABASE_URL', from: null, to: null, masked: true }] : []),
+    // The fake .env always has an APP_KEY: an untrusted run gets a new one, shown with no value.
+    ...(untrusted ? [{ key: 'APP_KEY', from: null, to: null, masked: true }] : []),
   ];
   // An untrusted run gets its secret-looking values written empty, and says so.
-  if (isUntrustedBranchRun(request) && env.some((row) => row.masked)) warnings.push('secretsWithheld');
+  if (untrusted && env.some((row) => row.masked)) warnings.push('secretsWithheld');
   return withId({
     kind: 'create',
     site: { name: request.branch, slug, url, worktreePath },
