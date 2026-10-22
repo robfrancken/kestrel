@@ -35,6 +35,8 @@ const ERRNO_CODES: Record<number, SuiteErrorCode> = {
   3024: 'TIMEOUT', // MySQL ER_QUERY_TIMEOUT (max_execution_time)
 };
 const SYNTAX_ERROR = 1064;
+/** ER_UNSUPPORTED_PS: the statement can't run as a prepared statement. */
+const UNSUPPORTED_PREPARED = 1295;
 
 const SOCKET_CODES: Record<string, SuiteErrorCode> = {
   ECONNREFUSED: 'CONNECTION_REFUSED',
@@ -56,6 +58,10 @@ const RETRYABLE: ReadonlySet<SuiteErrorCode> = new Set([
   'CONNECTION_TIMEOUT',
   'CONNECTION_LOST',
 ]);
+
+/** WP 5.13: the driver never falls back to writing the values into the SQL; the user does it knowingly. */
+export const PREPARED_UNSUPPORTED_HINT =
+  "MySQL can't take parameters in this statement. Type the value into the SQL instead.";
 
 export const PUBLIC_KEY_HINT =
   "Use TLS (TLS mode 'require' or stricter), or turn on Allow public key retrieval in the connection's advanced " +
@@ -142,8 +148,8 @@ export function syntaxErrorPosition(sql: string, message: string): SyntaxPositio
   return at(covering ?? found[0] ?? 0);
 }
 
-/** Errors from running `statement`. */
-export function mapQueryError(error: unknown, statement: string): SuiteErrorException {
+/** Errors from running `statement`; `prepared` when it ran as a prepared statement with bound values (WP 5.13). */
+export function mapQueryError(error: unknown, statement: string, prepared = false): SuiteErrorException {
   if (isSuiteError(error)) return error as SuiteErrorException;
   const n = native(error);
   const errno = typeof n.errno === 'number' && text(n.sqlState) ? n.errno : undefined;
@@ -155,5 +161,6 @@ export function mapQueryError(error: unknown, statement: string): SuiteErrorExce
     if (position && 'offset' in position) extras.position = position;
     else if (position) extras.data = { line: position.line };
   }
+  if (prepared && errno === UNSUPPORTED_PREPARED) extras.hint = PREPARED_UNSUPPORTED_HINT;
   return suiteError(ERRNO_CODES[errno] ?? 'QUERY_ERROR', message, extras);
 }

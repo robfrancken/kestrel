@@ -1,7 +1,9 @@
 import { suiteError, type CellValue } from '@suite/contracts';
 import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
-import type { ResultSetHeader } from 'mysql2';
+import type { Connection, ExecuteValues, ResultSetHeader } from 'mysql2';
 
+import { binaryCellAsText, binaryTypeCast, type BinaryCell, type BinaryField } from './binary-values';
+import { bindValues } from './bind';
 import { commandOf, toColumnMeta, type ColumnField } from './columns';
 import { mapQueryError } from './errors';
 import type { MysqlSession } from './session';
@@ -10,6 +12,23 @@ import { toCellValue } from './values';
 // `execute` (WP 1.2 item 3): one statement, streamed. Each batch of `batchSize` rows pauses the connection until the
 // awaited `onRows` returns, so a slow consumer holds the rows in the server's socket buffer, not in memory here.
 // Warnings are read with SHOW WARNINGS when the statement reports any, and passed to onNotice.
+//
+// A statement with bound values (WP 5.13) runs as a server-side prepared statement (COM_STMT_PREPARE, then EXECUTE
+// with the values), so a value is never part of the SQL text. It is released after it ends or fails: the server
+// limits prepared statements across all sessions (max_prepared_stmt_count).
+
+type ResultField = ColumnField & BinaryField;
+
+/** mysql2 caches each prepared statement under its sql and row options; unprepare names the same ones. */
+const preparedOptions = (sql: string) => ({ sql, rowsAsArray: true });
+
+/** Closes the prepared statement for `sql` on the server. mysql2's typing only takes the bare sql. */
+function unprepare(connection: Connection, sql: string): void {
+  (connection.unprepare as unknown as (options: ReturnType<typeof preparedOptions>) => unknown).call(
+    connection,
+    preparedOptions(sql),
+  );
+}
 
 /**
  * Whether a statement may change the session's sql_mode, after which the session reads its server facts again
@@ -45,19 +64,29 @@ export async function executeStatement(
   sql: string,
   opts: ExecuteOptions,
 ): Promise<ExecuteResult> {
+  const values = bindValues(opts.params);
   try {
-    return await streamStatement(session, sql, opts);
+    return await streamStatement(session, sql, opts, values);
   } finally {
+    if (values) unprepare(session.connection, sql);
     // However the statement ended: a SET that completes as the user cancels, or a batch that fails after changing
     // sql_mode, still leaves the session in the new mode (ROB-100).
     if (maySetSqlMode(sql)) await readServerAgain(session);
   }
 }
 
-function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
+function streamStatement(
+  session: MysqlSession,
+  sql: string,
+  opts: ExecuteOptions,
+  values: ExecuteValues[] | undefined,
+): Promise<ExecuteResult> {
   const { connection } = session;
+  const cellOf = values
+    ? (cell: unknown, field: ResultField) => toCellValue(binaryCellAsText(cell as BinaryCell, field), field)
+    : (cell: unknown, field: ResultField) => toCellValue(cell as Buffer | null, field);
   return new Promise<ExecuteResult>((resolve, reject) => {
-    let fields: ColumnField[] | null = null;
+    let fields: ResultField[] | null = null;
     let returnedRows = false;
     let header: ResultSetHeader | null = null;
     let batch: CellValue[][] = [];
@@ -85,10 +114,12 @@ function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOption
     let failed = false;
 
     session.beginStatement();
-    const query = connection.query({ sql, rowsAsArray: true });
+    const query = values
+      ? connection.execute({ ...preparedOptions(sql), typeCast: binaryTypeCast }, values)
+      : connection.query({ sql, rowsAsArray: true });
     query.on('fields', (packets?: unknown[]) => {
       if (!packets || returnedRows) return; // later result sets of a CALL aren't streamed
-      fields = packets as ColumnField[];
+      fields = packets as ResultField[];
       returnedRows = true;
       opts.onColumns(fields.map(toColumnMeta));
     });
@@ -100,7 +131,7 @@ function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOption
       }
       if ((index ?? 0) !== 0 || !fields || consumerError) return;
       const columns = fields;
-      batch.push((row as (Buffer | null)[]).map((cell, i) => toCellValue(cell, columns[i] as ColumnField)));
+      batch.push((row as unknown[]).map((cell, i) => cellOf(cell, columns[i] as ResultField)));
       if (batch.length >= batchSize) {
         const full = batch;
         batch = [];
@@ -112,7 +143,7 @@ function streamStatement(session: MysqlSession, sql: string, opts: ExecuteOption
       opts.signal.removeEventListener('abort', onAbort);
       session.endStatement();
       session.statementFailed(error);
-      reject(mapQueryError(error, sql));
+      reject(mapQueryError(error, sql, values !== undefined));
     });
     query.on('end', () => {
       if (failed) return;
