@@ -19,6 +19,12 @@ export interface LaidColumn {
   width: number;
 }
 
+/** A column rendered in a pane: its left offset inside the pane and its display position among visible columns. */
+export interface PlacedColumn extends LaidColumn {
+  left: number;
+  pos: number;
+}
+
 export interface ColumnLayout {
   pinned: LaidColumn[];
   scrolling: LaidColumn[];
