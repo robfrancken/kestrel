@@ -257,6 +257,35 @@ describe('run branch', () => {
     expect(branch.warnings).not.toContain('secretsWithheld');
   });
 
+  it('runs a pull request that doesn’t say fork: false as the core does: a new APP_KEY, no copy', async () => {
+    const { core } = sites();
+    const appKey = { key: 'APP_KEY', from: null, to: null, masked: true };
+    const pull = (n: number, extra: object = {}) =>
+      core.sites.branches.plan({
+        kind: 'create',
+        projectId: SHOP_PROJECT,
+        branch: `pr-${n}`,
+        remoteRef: `refs/pull/${n}/head`,
+        ...extra,
+      });
+    const untrusted = [
+      await pull(45),
+      await pull(46, { pullRequest: { number: 46, author: 'bob', fork: true } }),
+    ];
+    for (const plan of untrusted) {
+      expect(plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+      expect(plan.env).toContainEqual(appKey);
+    }
+    const trusted = await pull(47, { pullRequest: { number: 47, author: 'ana', fork: false } });
+    expect(trusted.warnings).not.toContain('fork');
+    expect(trusted.warnings).not.toContain('secretsWithheld');
+    expect(trusted.env).not.toContainEqual(appKey);
+    await expect(pull(48, { database: 'copy' })).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(
+      pull(49, { database: 'copy', pullRequest: { number: 49, author: 'ana', fork: false } }),
+    ).resolves.toMatchObject({ kind: 'create' });
+  });
+
   it("suggests the shop repository's branches and origin's, and none for a folder that isn't one", async () => {
     const { core } = sites();
     const refs = await core.sites.branches.refs({ projectId: SHOP_PROJECT });
