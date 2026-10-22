@@ -12,6 +12,8 @@ export const rules: DialectRules = {
   dollarQuotes: true,
   nestedComments: true,
   namedParameterPrefixes: '',
+  // jsonb's `?`, `?|` and `?&`.
+  questionMarkOperator: true,
   unicodeIdentifiers: true,
   // Unquoted names fold to lower case, so anything else must be quoted to stay itself.
   bareName: /^[a-z_][a-z0-9_$]*$/,

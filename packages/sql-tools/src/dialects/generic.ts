@@ -20,6 +20,7 @@ export const rules: DialectRules = {
   mariadbExecutableComments: false,
   userVariables: false,
   namedParameterPrefixes: ':@$',
+  questionMarkOperator: false,
   unicodeIdentifiers: false,
   bareName: /^[A-Za-z_][A-Za-z0-9_]*$/,
   // Without a dialect, a word reserved by either of the standard-leaning engines is quoted.

@@ -19,6 +19,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'breaksEscaping',
       'classify',
       'createStatementStream',
+      'findParameters',
       'formatSql',
       'isClosedIdentifier',
       'opensFiles',
@@ -28,6 +29,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'splitStatements',
       'startupProblems',
       'statementAt',
+      'substituteParameters',
       'tokenize',
       'unquoteIdentifier',
     ]);
