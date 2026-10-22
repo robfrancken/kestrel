@@ -22,6 +22,7 @@ export const rules: DialectRules = {
   namedParameterPrefixes: ':@$',
   questionMarkOperator: false,
   unicodeIdentifiers: false,
+  extraSpaces: '',
   bareName: /^[A-Za-z_][A-Za-z0-9_]*$/,
   // Without a dialect, a word reserved by either of the standard-leaning engines is quoted.
   reservedWords: new Set([...POSTGRES_RESERVED, ...SQLITE_RESERVED]),
@@ -38,6 +39,7 @@ export const rules: DialectRules = {
   setConfig: false,
   mysqlExplain: false,
   explainAnalyzeRuns: true,
+  strictExplain: false,
   pragmas: false,
   attach: false,
   fileStatements: [],

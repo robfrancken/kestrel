@@ -48,6 +48,11 @@ export interface DialectRules {
   readonly questionMarkOperator: boolean;
   /** Every non-ASCII character is an identifier character, non-ASCII spaces included (the server's own rule). */
   readonly unicodeIdentifiers: boolean;
+  /**
+   * Non-ASCII characters that are spaces outside strings, quoted names and comments, even with `unicodeIdentifiers`:
+   * DuckDB's parser replaces these with ASCII spaces before it reads the SQL.
+   */
+  readonly extraSpaces: string;
   /** A name `quoteName` may leave bare: one the dialect reads back as the same name. */
   readonly bareName: RegExp;
   /** Key words a bare name can't be, lower case: `quoteName` quotes them. */
@@ -86,6 +91,11 @@ export interface DialectRules {
   readonly mysqlExplain: boolean;
   /** `EXPLAIN ANALYZE` runs the statement. */
   readonly explainAnalyzeRuns: boolean;
+  /**
+   * EXPLAIN is `EXPLAIN [ANALYZE] [(options)] <statement>`: the statement follows directly, and an ANALYZE option runs
+   * it whatever value it is given (DuckDB: `EXPLAIN (ANALYZE false) DELETE …` deletes).
+   */
+  readonly strictExplain: boolean;
   /** `PRAGMA`. */
   readonly pragmas: boolean;
   /** `ATTACH`, `DETACH` and `VACUUM INTO`: statements that open or write a database file they name. */

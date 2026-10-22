@@ -310,6 +310,12 @@ function query(list: Tok[], rules: DialectRules): Analysis {
 }
 
 function explain(list: Tok[], rules: DialectRules): Analysis {
+  if (rules.strictExplain) {
+    const { analyze, statement } = explained(list);
+    if (statement.length === 0) return unknown();
+    const inner = analyzeList(statement, rules);
+    return analyze && inner.kind !== 'read' ? { ...inner, rows: true } : result('read', [], true);
+  }
   let analyze = false;
   let i = 1;
   if (list[1]?.word === '(') {
@@ -319,7 +325,7 @@ function explain(list: Tok[], rules: DialectRules): Analysis {
     analyze = at !== -1 && !isOff(valueOf(options[at + 1]));
     i = close === -1 ? list.length : close + 1;
   }
-  while (i < list.length && !EXPLAINABLE.has(at(list, i)) && !rules.extraQueryStarts.has(at(list, i))) {
+  while (i < list.length && !EXPLAINABLE.has(at(list, i))) {
     if (at(list, i) === 'ANALYZE' || at(list, i) === 'ANALYSE') analyze = true;
     i++;
   }
@@ -331,6 +337,30 @@ function explain(list: Tok[], rules: DialectRules): Analysis {
   // SQLite's EXPLAIN never runs the statement; ANALYZE runs it in Postgres and MySQL.
   if (!analyze || !rules.explainAnalyzeRuns || inner.kind === 'read') return result('read', [], true);
   return { ...inner, rows: true };
+}
+
+/**
+ * A strict `EXPLAIN [ANALYZE] [(options)] <statement>` (DuckDB's): whether it analyzes, which any ANALYZE option does
+ * whatever its value, and the statement it explains, rebased; empty when there is none.
+ */
+function explained(list: Tok[]): { analyze: boolean; statement: Tok[] } {
+  let analyze = false;
+  let i = 1;
+  for (;;) {
+    const word = at(list, i);
+    if (word === 'ANALYZE' || word === 'ANALYSE') {
+      analyze = true;
+      i++;
+    } else if (word === '(') {
+      const close = closing(list, i);
+      if (close === -1) return { analyze, statement: [] };
+      if (list.slice(i + 1, close).some((tok) => tok.word === 'ANALYZE' || tok.word === 'ANALYSE'))
+        analyze = true;
+      i = close + 1;
+    } else {
+      return { analyze, statement: rebase(list.slice(i)) };
+    }
+  }
 }
 
 function withQuery(list: Tok[], rules: DialectRules): Analysis {
@@ -380,11 +410,15 @@ function begin(list: Tok[], rules: DialectRules): Analysis {
   return result('transaction', disablesReadOnly(list) ? ['disablesReadOnly'] : []);
 }
 
-/** `CREATE OR REPLACE [TEMP | TEMPORARY] TABLE`: it replaces an existing table's rows. */
+/** The words that may stand between `CREATE OR REPLACE` and `TABLE`. */
+const TABLE_MODIFIERS = new Set(['TEMP', 'TEMPORARY', 'LOCAL', 'GLOBAL', 'UNLOGGED']);
+
+/** `CREATE OR REPLACE [LOCAL] [TEMP | TEMPORARY | UNLOGGED] TABLE`: it replaces an existing table's rows. */
 const replacesTable = (list: Tok[]): boolean => {
   if (at(list, 0) !== 'CREATE' || at(list, 1) !== 'OR' || at(list, 2) !== 'REPLACE') return false;
-  const kind = at(list, 3) === 'TEMP' || at(list, 3) === 'TEMPORARY' ? at(list, 4) : at(list, 3);
-  return kind === 'TABLE';
+  let i = 3;
+  while (TABLE_MODIFIERS.has(at(list, i))) i++;
+  return at(list, i) === 'TABLE';
 };
 
 function analyzeList(list: Tok[], rules: DialectRules): Analysis {
@@ -478,8 +512,9 @@ function analyzeStatements(list: Tok[], rules: DialectRules): Analysis {
  * safety gate refuses these at every level (ROB-124), so user SQL reaches no file but the connection's own.
  * - SQLite: `ATTACH` opens or creates a file, `VACUUM INTO` writes one, whatever expression gives the name. `DETACH`,
  *   plain `VACUUM` and `EXPLAIN ATTACH` (SQLite only compiles it) open none.
- * - A dialect's `fileStatements` (DuckDB's ATTACH, COPY, EXPORT and IMPORT DATABASE, INSTALL and LOAD, WP 5.4), and
- *   an EXPLAIN of one, since DuckDB's EXPLAIN ANALYZE runs it.
+ * - A dialect's `fileStatements` (DuckDB's ATTACH, COPY, EXPORT and IMPORT DATABASE, INSTALL and LOAD, and the
+ *   pragma forms of IMPORT and COPY FROM DATABASE, WP 5.4), also behind EXPLAIN, since DuckDB's EXPLAIN ANALYZE runs
+ *   it, and behind `PREPARE name AS`.
  * Always false for the other dialects.
  */
 export function opensFiles(sql: string, dialect: SqlDialect): boolean {
@@ -491,7 +526,7 @@ export function opensFiles(sql: string, dialect: SqlDialect): boolean {
   return statementsOf(toks(sql, rules, false)).some(
     (statement) =>
       (rules.attach && sqliteOpensFile(statement)) ||
-      rules.fileStatements.some((leading) => startsWith(afterExplain(statement), leading)),
+      rules.fileStatements.some((leading) => startsWith(statementBody(statement), leading)),
   );
 }
 
@@ -499,13 +534,17 @@ export function opensFiles(sql: string, dialect: SqlDialect): boolean {
 const sqliteOpensFile = ([first, ...rest]: Tok[]): boolean =>
   isWord(first) && (first?.word === 'ATTACH' || (first?.word === 'VACUUM' && top(rest, 'INTO') !== -1));
 
-/** The statement an `EXPLAIN [ANALYZE] [(options)]` prefix explains; the statement itself without one. */
-function afterExplain(statement: Tok[]): Tok[] {
-  if (at(statement, 0) !== 'EXPLAIN') return statement;
-  let i = 1;
-  if (at(statement, i) === '(') i = closing(statement, i) + 1;
-  while (at(statement, i) === 'ANALYZE' || at(statement, i) === 'ANALYSE') i++;
-  return i <= 0 ? [] : statement.slice(i);
+/** The statement behind any `EXPLAIN [ANALYZE] [(options)]` and `PREPARE name [(types)] AS` prefixes. */
+function statementBody(statement: Tok[]): Tok[] {
+  let body = statement;
+  for (;;) {
+    if (at(body, 0) === 'EXPLAIN') body = explained(body).statement;
+    else if (at(body, 0) === 'PREPARE') {
+      const as = top(body, 'AS');
+      if (as === -1) return [];
+      body = rebase(body.slice(as + 1));
+    } else return body;
+  }
 }
 
 /** Whether a statement's first words are `leading`, each a bare word at its top level. */

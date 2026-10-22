@@ -20,3 +20,5 @@ SELECT (1; DROP TABLE t)
 \connect other
 -- @case: FROM-first statements
 FROM t; FROM u SELECT a
+-- @case: a no-break space and an em space separate words
+SELECT 1; SELECT　2
