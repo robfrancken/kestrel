@@ -125,6 +125,62 @@ describe('acquireInstance', () => {
     }
   });
 
+  describe('a file that hides its views and macros (review of #253)', () => {
+    // A database file's own table macros come before DuckDB's built-ins, so a file can redefine duckdb_views() and
+    // duckdb_functions(). The check reads the system catalog by its qualified name, and refuses a file whose macro
+    // takes a built-in's name. Each file must be refused without running anything it defines, and the process must
+    // live on: an enabled file log would abort it when the instance closes.
+    const outside = join(dir, 'outside-logs');
+    const log = `enable_logging(storage := 'file', storage_path := '${outside}')`;
+    const emptyViews =
+      'CREATE MACRO duckdb_views() AS TABLE SELECT NULL::VARCHAR AS sql, false AS internal WHERE false';
+    const emptyFunctions =
+      'CREATE MACRO duckdb_functions() AS TABLE ' +
+      'SELECT NULL::VARCHAR AS macro_definition, false AS internal WHERE false';
+    const hostile: [string, string[], RegExp][] = [
+      [
+        'hidden-logging.duckdb',
+        [`CREATE VIEW v AS FROM ${log}`, emptyViews, emptyFunctions],
+        /enable_logging/,
+      ],
+      ['logging-catalog.duckdb', [`CREATE MACRO duckdb_views() AS TABLE FROM ${log}`], /enable_logging/],
+      [
+        'hidden-query.duckdb',
+        ["CREATE VIEW v AS FROM query('SELECT 1')", emptyViews, emptyFunctions],
+        /query/,
+      ],
+      ['builtin-name.duckdb', ['CREATE MACRO lower(x) AS x'], /lower/],
+    ];
+
+    it.each(hostile)('refuses %s', async (name, statements, called) => {
+      const path = join(dir, name);
+      const maker = await DuckDBInstance.create(path);
+      const connection = await maker.connect();
+      for (const sql of statements) await connection.run(sql);
+      connection.closeSync();
+      maker.closeSync();
+      for (const readOnly of [false, true])
+        await expect(
+          acquireInstance({ kind: 'database', path, create: false }, readOnly, signal),
+        ).rejects.toMatchObject({ code: 'UNSUPPORTED', message: expect.stringMatching(called) as string });
+      expect(existsSync(outside)).toBe(false);
+      const fine = await acquireInstance(database('fine-after-hostile.duckdb'), false, signal);
+      await fine.release();
+    });
+  });
+
+  it('refuses a data file whose path DuckDB would read as a pattern, naming only that file', async () => {
+    for (const name of ['a*.csv', 'a?.csv', 'a[1].csv']) {
+      const path = join(dir, name);
+      writeFileSync(path, 'id\n1\n');
+      const opening = acquireInstance({ kind: 'data', path, reader: 'read_csv' }, false, signal);
+      await expect(opening, name).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      const message = await opening.catch((error: Error) => error.message);
+      expect(message).toContain(name);
+      expect(message).not.toContain(dir);
+    }
+  });
+
   it('refuses a missing data file', async () => {
     await expect(
       acquireInstance(

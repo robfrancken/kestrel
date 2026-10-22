@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+import { opensFiles } from '@suite/sql-tools';
 import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
@@ -120,6 +121,26 @@ describe('a data-file instance', () => {
       );
     } finally {
       connection.closeSync();
+      await lease.release();
+    }
+  });
+});
+
+describe('what only the safety gate refuses (review of #253)', () => {
+  // The engine allows these under the lockdown: DuckDB adds an instance's temp folder to its allowed folders, attaches
+  // ':memory:' anywhere, and lets a data-file instance attach its own path. The safety gate refuses each of them.
+  it('refuses attaching memory or the own file, and writing or attaching in the temp folder', async () => {
+    const lease = await acquireInstance({ kind: 'data', path: own, reader: 'read_csv' }, false, signal);
+    try {
+      for (const sql of [
+        "ATTACH ':memory:' AS scratch",
+        `ATTACH ${q(own)} AS again`,
+        `COPY (SELECT 1) TO ${q(join(lease.temp, 'out.csv'))}`,
+        `ATTACH ${q(join(lease.temp, 'x.duckdb'))} AS spill`,
+        `EXPLAIN ANALYZE COPY (SELECT 1) TO ${q(join(lease.temp, 'out.csv'))}`,
+      ])
+        expect(opensFiles(sql, 'duckdb'), sql).toBe(true);
+    } finally {
       await lease.release();
     }
   });

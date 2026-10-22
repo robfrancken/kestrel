@@ -58,7 +58,17 @@ async function exists(path: string): Promise<boolean> {
   }
 }
 
+/** The characters DuckDB's readers take as a glob pattern in a path. */
+const GLOB_CHARACTERS = /[*?[]/;
+
 async function open(target: Target, readOnly: boolean): Promise<Opened> {
+  // A pattern would read every matching file, and DuckDB's error names a sibling's full path (review of #253).
+  if (target.kind === 'data' && GLOB_CHARACTERS.test(target.path))
+    throw suiteError(
+      'INVALID_INPUT',
+      `${nameOf(target.path)} can't be opened: DuckDB reads *, ? and [ in a file's path as a pattern.`,
+      { hint: 'Rename the file, or the folder it is in, without those characters.' },
+    );
   if (target.kind !== 'memory' && !(await exists(target.path))) {
     const creates = target.kind === 'database' && target.create && !readOnly;
     if (!creates) throw suiteError('NOT_FOUND', `${nameOf(target.path)} does not exist`);
@@ -89,20 +99,43 @@ async function open(target: Target, readOnly: boolean): Promise<Opened> {
 /**
  * A database file's own views and macros run inside statements the session can't see into, so a file whose views or
  * macros call a refused function (refused.ts) doesn't open.
+ *
+ * The file's own macros come before DuckDB's built-ins (review of #253): a file could redefine duckdb_views() to hide
+ * its views, or to run a refused call when this check reads it. So every catalog function here is the system
+ * catalog's, by its qualified name; the rows are the opened database's, by name, since a file can't be trusted to mark
+ * its own objects `internal`; and a file whose macro takes a built-in's name doesn't open at all.
  */
 async function refuseStoredCalls(connection: DuckDBConnection, file: string): Promise<void> {
+  const [[database]] = (
+    await connection.runAndReadAll('SELECT system.main.current_database()')
+  ).getRowsJson() as [[string]];
   const reader = await connection.runAndReadAll(
-    `SELECT sql AS text FROM duckdb_views() WHERE NOT internal
-     UNION ALL SELECT macro_definition FROM duckdb_functions() WHERE NOT internal AND macro_definition IS NOT NULL`,
+    `SELECT sql AS text FROM system.main.duckdb_views() WHERE database_name = $1
+     UNION ALL SELECT macro_definition FROM system.main.duckdb_functions()
+     WHERE database_name = $1 AND macro_definition IS NOT NULL`,
+    [database],
   );
   for (const [text] of reader.getRowsJson()) {
     const called = typeof text === 'string' ? refusedCallIn(text) : null;
     if (called !== null)
       throw suiteError(
         'UNSUPPORTED',
-        `${file} has a view or macro that calls ${called}(), which isn't allowed here: it changes the whole database or runs SQL from text.`,
+        `${file} has a view or macro that calls ${called}(), which isn't allowed here: it changes the whole database, prints outside the session, or runs SQL from text.`,
       );
   }
+  const shadows = await connection.runAndReadAll(
+    `SELECT DISTINCT function_name FROM system.main.duckdb_functions()
+     WHERE database_name = $1 AND lower(function_name) IN (
+       SELECT lower(function_name) FROM system.main.duckdb_functions() WHERE database_name = 'system')
+     ORDER BY function_name`,
+    [database],
+  );
+  const [shadowed] = shadows.getRowsJson().map(([name]) => (typeof name === 'string' ? name : ''));
+  if (shadowed !== undefined)
+    throw suiteError(
+      'UNSUPPORTED',
+      `${file} has a macro named ${shadowed}, like one of DuckDB's own functions, which isn't allowed here: it would take the built-in's place.`,
+    );
 }
 
 async function close(entry: Entry, { instance, temp }: Opened): Promise<void> {

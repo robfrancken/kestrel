@@ -47,7 +47,7 @@ export class DuckdbIntrospector implements Introspector {
   }
 
   private async database(opts?: IntrospectOptions): Promise<string> {
-    const [row] = await this.query('SELECT current_database() AS name', [], opts);
+    const [row] = await this.query('SELECT system.main.current_database() AS name', [], opts);
     return text(row?.['name']);
   }
 

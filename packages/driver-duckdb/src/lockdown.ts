@@ -2,8 +2,10 @@ import { quoteIdentifier, stringLiteral } from './dialect/quote';
 import type { Target } from './target';
 
 // Every DuckDB instance is locked down before any session connects (WP 5.4 plan §2.5, DUCK-5): no extension is
-// installed or autoloaded, no secret persists, external access is off but for a data file's own path, and the
-// configuration is locked, so no user SQL turns any of it back on. Errors come as JSON, for their type and position.
+// installed or autoloaded, no secret persists, external access is off but for a data file's own path (and the
+// instance's temp folder, which DuckDB adds for spilling), and the configuration is locked, so no user SQL turns any of
+// it back on. The safety gate refuses ATTACH and COPY, which the engine allows in those folders and for ':memory:'
+// (review of #253). Errors come as JSON, for their type and position.
 
 /** Settings DuckDB takes when the instance is created. Lists and ICU's TimeZone can't be set here. */
 export const INSTANCE_CONFIG: Readonly<Record<string, string>> = {

@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { DuckDBConnection } from '@duckdb/node-api';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { connectDuckdb, type DuckdbSession } from '../src/session';
 import { FIXTURES, params, run, tempDir } from './support';
@@ -97,6 +98,55 @@ describe('execute', () => {
     expect(Date.now() - started).toBeLessThan(2000);
   });
 
+  it('closes during a catalog query: the query ends, then the connection closes (review of #253)', async () => {
+    // Closing the connection under DuckDB's runAndReadAll deadlocks one of libuv's threads for good.
+    const closing = await connectDuckdb(params({ file }), signal);
+    const running = closing.run('SELECT count(*) FROM range(30000000000) t(i) WHERE hash(i) % 7 = 0').then(
+      () => 'finished',
+      () => 'stopped',
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const started = Date.now();
+    await closing.close();
+    expect(await running).toBe('stopped');
+    expect(Date.now() - started).toBeLessThan(2000);
+    await expect(closing.run('SELECT 1')).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+    await expect(closing.currentSchema()).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+  });
+
+  it('closes while a statement is still being read or prepared: nothing runs after (review of #253)', async () => {
+    const closing = await connectDuckdb(params({ file }), signal);
+    const { connection } = closing as unknown as { connection: DuckDBConnection };
+    const extract = connection.extractStatements.bind(connection);
+    let resume = (): void => undefined;
+    const held = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const spy = vi.spyOn(connection, 'extractStatements').mockImplementation(async (sql) => {
+      await held;
+      return extract(sql);
+    });
+    const running = run(closing, "INSERT INTO t VALUES (99, 'after close')");
+    const closed = closing.close();
+    resume();
+    await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
+    await closed;
+    spy.mockRestore();
+    expect((await run(session, 'SELECT count(*) FROM t WHERE id = 99')).rows).toEqual([[0]]);
+  });
+
+  it('refuses the pragmas that print each statement to the core’s output (review of #253)', async () => {
+    for (const sql of [
+      'PRAGMA enable_profiling',
+      'pragma Enable_Profile',
+      'PRAGMA "enable_profiling"',
+      'CALL enable_profile()',
+      'PRAGMA enable_progress_bar',
+      'PRAGMA enable_print_progress_bar',
+    ])
+      await expect(run(session, sql), sql).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+  });
+
   it('knows its database and schema, and switches schema', async () => {
     expect(await session.currentDatabase()).toBe('shop');
     expect(await session.currentSchema()).toBe('main');
@@ -148,6 +198,17 @@ describe('read-only sessions', () => {
         'CHECKPOINT',
       ])
         await expect(run(reader, sql), sql).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+      // A sequence advances outside any transaction, so SET VARIABLE would move it (review of #253).
+      const sequence = async () =>
+        (await run(session, "SELECT last_value FROM duckdb_sequences() WHERE sequence_name = 's'")).rows;
+      const before = await sequence();
+      for (const sql of [
+        "SET VARIABLE x = nextval('s')",
+        "SET VARIABLE y = setval('s', 100)",
+        'SET VARIABLE z = "NEXTVAL"(\'s\')',
+      ])
+        await expect(run(reader, sql), sql).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+      expect(await sequence()).toEqual(before);
       expect((await run(reader, 'SELECT count(*) FROM t WHERE id >= 20')).rows).toEqual([[0]]);
       for (const sql of ['SELECT 1', 'EXPLAIN SELECT 1', "SET TimeZone = 'UTC'", 'BEGIN', 'COMMIT'])
         await expect(run(reader, sql), sql).resolves.toBeDefined();

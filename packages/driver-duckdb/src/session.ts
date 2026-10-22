@@ -23,7 +23,7 @@ import { quoteIdentifier } from './dialect/quote';
 import { duckdbError } from './errors';
 import { acquireInstance, type InstanceLease } from './instances';
 import { DuckdbIntrospector } from './introspector';
-import { refusedCallIn } from './refused';
+import { callIn, refusedCallIn, SEQUENCE_CALLS } from './refused';
 import { targetOf } from './target';
 import { cellOf, columnMetaOf } from './values';
 
@@ -49,7 +49,7 @@ function refuseStatement(sql: string): void {
   if (called !== null)
     throw suiteError(
       'UNSUPPORTED',
-      `DuckDB's ${called}() isn't allowed here: it changes the whole database or runs SQL from text.`,
+      `DuckDB's ${called}() isn't allowed here: it changes the whole database, prints outside this session, or runs SQL from text.`,
     );
   const [first, second] = significant(sql).map((t) => t.text.toUpperCase());
   if ((first === 'SET' || first === 'RESET') && second === 'GLOBAL')
@@ -79,6 +79,7 @@ function commandOf(sql: string): string | null {
 }
 
 const cancelled = () => suiteError('CANCELLED', 'The statement was cancelled');
+const closedError = () => suiteError('CONNECTION_LOST', 'The DuckDB session is closed');
 
 /** Thrown around a failure of the caller's `onRows`, so it passes on unchanged. */
 class ConsumerFailure extends Error {
@@ -99,8 +100,11 @@ export class DuckdbSession implements DriverSession {
   readonly introspector: Introspector;
   private state: 'idle' | 'active' | 'failed' = 'idle';
   private closed = false;
-  /** The statement in flight, which `close` stops and waits for before it closes the connection. */
-  private running: Promise<unknown> | null = null;
+  /**
+   * The statements and catalog queries in flight, which `close` stops and waits for before it closes the connection:
+   * closing it under DuckDB's runAndReadAll deadlocks a libuv thread for good (review of #253).
+   */
+  private readonly inFlight = new Set<Promise<unknown>>();
 
   constructor(
     private readonly lease: InstanceLease,
@@ -118,29 +122,43 @@ export class DuckdbSession implements DriverSession {
     this.connection.interrupt();
   }
 
-  /** A catalog query's rows, JSON-shaped (introspector.ts). */
-  async run(sql: string, params: DuckDBValue[] = []): Promise<Record<string, Json>[]> {
+  /** `work`, tracked until it settles, so `close` can stop it and wait. */
+  private tracked<T>(work: Promise<T>): Promise<T> {
+    this.inFlight.add(work);
+    const settled = () => this.inFlight.delete(work);
+    work.then(settled, settled);
+    return work;
+  }
+
+  /** A catalog query's rows, JSON-shaped (introspector.ts). CONNECTION_LOST once the session is closed. */
+  run(sql: string, params: DuckDBValue[] = []): Promise<Record<string, Json>[]> {
+    if (this.closed) return Promise.reject(closedError());
+    return this.tracked(this.runOne(sql, params));
+  }
+
+  private async runOne(sql: string, params: DuckDBValue[]): Promise<Record<string, Json>[]> {
     try {
       return (await this.connection.runAndReadAll(sql, params)).getRowObjectsJson();
     } catch (error) {
+      if (this.closed) throw closedError();
       throw duckdbError(error, sql);
     }
   }
 
   execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
-    const running = this.executeOne(sql, options);
-    this.running = running;
-    const settled = () => {
-      if (this.running === running) this.running = null;
-    };
-    running.then(settled, settled);
-    return running;
+    return this.tracked(this.executeOne(sql, options));
+  }
+
+  /** CANCELLED when the session closed while the statement was read or prepared: nothing more runs. */
+  private stopIfClosed(): void {
+    if (this.closed) throw cancelled();
   }
 
   private async executeOne(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
-    if (this.closed) throw suiteError('CONNECTION_LOST', 'The DuckDB session is closed');
+    if (this.closed) throw closedError();
     if (options.signal.aborted) throw cancelled();
     refuseStatement(sql);
+    if (this.readOnly) this.refuseSequenceCalls(sql);
     let cause: 'cancel' | 'timeout' = 'cancel';
     const onAbort = () => this.interrupt();
     options.signal.addEventListener('abort', onAbort, { once: true });
@@ -154,12 +172,14 @@ export class DuckdbSession implements DriverSession {
     let result: DuckDBResult | null = null;
     try {
       const extracted = await this.connection.extractStatements(sql);
+      this.stopIfClosed();
       if (extracted.count !== 1)
         throw suiteError('QUERY_ERROR', 'Run one statement at a time', {
           hint: 'DuckDB read this text as more than one statement.',
         });
       const prepared = await extracted.prepare(0);
       try {
+        this.stopIfClosed();
         if (this.readOnly) this.refuseWrite(prepared.statementType, sql);
         const { values, types } = bindValues(options.params);
         if (values.length !== prepared.parameterCount)
@@ -227,6 +247,17 @@ export class DuckdbSession implements DriverSession {
     if (batch.length > 0) await send(batch);
   }
 
+  /**
+   * A read-only session refuses calls that move a sequence, before DuckDB binds them. A view or macro of the file that
+   * calls nextval() still moves it: the session can't see into those (README, "Locked down").
+   */
+  private refuseSequenceCalls(sql: string): void {
+    if (callIn(sql, SEQUENCE_CALLS) !== null)
+      throw suiteError('READ_ONLY_VIOLATION', 'This connection is read-only: it doesn’t move sequences', {
+        hint: 'Change the connection’s safe mode to call nextval().',
+      });
+  }
+
   private refuseWrite(type: StatementType, sql: string): void {
     if (READ_ONLY_TYPES.has(type) && READ_ONLY_KINDS.has(classify(sql, 'duckdb').kind)) return;
     throw suiteError('READ_ONLY_VIOLATION', 'This connection is read-only', {
@@ -247,12 +278,12 @@ export class DuckdbSession implements DriverSession {
   }
 
   async currentDatabase(): Promise<string | null> {
-    const [row] = await this.run('SELECT current_database() AS name');
+    const [row] = await this.run('SELECT system.main.current_database() AS name');
     return typeof row?.['name'] === 'string' ? row['name'] : null;
   }
 
   async currentSchema(): Promise<string | null> {
-    const [row] = await this.run('SELECT current_schema() AS name');
+    const [row] = await this.run('SELECT system.main.current_schema() AS name');
     return typeof row?.['name'] === 'string' ? row['name'] : null;
   }
 
@@ -264,14 +295,16 @@ export class DuckdbSession implements DriverSession {
     return !this.closed;
   }
 
-  /** Stops a statement in flight and waits for it, so no statement outlives its connection or its instance. */
+  /**
+   * Stops the statements and catalog queries in flight and waits for them, so none outlives its connection or its
+   * instance.
+   */
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
-    const running = this.running;
-    if (running) {
+    if (this.inFlight.size > 0) {
       this.interrupt();
-      await running.catch(() => undefined);
+      await Promise.allSettled([...this.inFlight]);
     }
     this.connection.closeSync();
     await this.lease.release();
