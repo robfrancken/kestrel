@@ -5,7 +5,9 @@ import { Copy, TextCursorInput, Trash2 } from '@lucide/vue';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { visibleControls } from '#app/shared/controls';
 import { formatDateTime } from '#app/shared/dates';
+import { cellText } from '#app/shared/foreign-keys/cell-text';
 import { ICONS, STATUS_ICONS } from '#app/shared/icons';
 
 // One history entry: status, SQL (two lines), connection, time and figures, and its actions. Actions whose command
@@ -25,6 +27,18 @@ const STATUS_CLASSES = {
 };
 
 const when = computed(() => formatDateTime(props.entry.executedAt));
+
+/** At most this many of a run's values show; the rest are counted (WP 5.13, PARAM-4). */
+const PARAMS_SHOWN = 5;
+const paramEntries = computed(() => Object.entries(props.entry.params ?? {}));
+const paramRows = computed(() =>
+  paramEntries.value.slice(0, PARAMS_SHOWN).map(([name, value]) => ({
+    name,
+    // History keeps a secret-looking name's value as '[redacted]' (the core's rule).
+    value: value === '[redacted]' ? t('history.entry.paramHidden') : visibleControls(cellText(value).text),
+  })),
+);
+const moreParams = computed(() => Math.max(0, paramEntries.value.length - PARAMS_SHOWN));
 
 const insertLabel = computed(() =>
   t(props.insertMode === 'cursor' ? 'history.entry.insert' : 'history.entry.insertNewTab'),
@@ -71,10 +85,32 @@ const figures = computed(() => {
         :aria-label="t(`history.status.${entry.status}`)"
         role="img"
       />
-      <code class="line-clamp-2 min-w-0 flex-1 font-mono break-all whitespace-pre-wrap" :title="entry.sql">{{
-        entry.sql
-      }}</code>
+      <!-- Rows are a fixed height (HistoryPanel): the SQL gives a line to the values when there are some. -->
+      <code
+        class="min-w-0 flex-1 font-mono break-all whitespace-pre-wrap"
+        :class="paramRows.length > 0 ? 'line-clamp-1' : 'line-clamp-2'"
+        :title="entry.sql"
+        >{{ entry.sql }}</code
+      >
     </div>
+    <ul
+      v-if="paramRows.length > 0"
+      class="text-muted-foreground ml-5 flex min-w-0 gap-x-2 overflow-hidden font-mono whitespace-nowrap"
+      :aria-label="t('history.entry.params')"
+      :data-testid="`history.entry.${entry.id}.params`"
+    >
+      <li
+        v-for="row in paramRows"
+        :key="row.name"
+        class="truncate"
+        :data-testid="`history.entry.${entry.id}.param`"
+      >
+        {{ t('history.entry.param', { name: row.name, value: row.value }) }}
+      </li>
+      <li v-if="moreParams > 0" :data-testid="`history.entry.${entry.id}.more`">
+        {{ t('history.entry.moreParams', { n: moreParams }) }}
+      </li>
+    </ul>
     <div class="text-muted-foreground flex min-w-0 items-center gap-1">
       <span class="truncate">{{
         t('history.entry.meta', { connection: entry.connectionName, when, figures })

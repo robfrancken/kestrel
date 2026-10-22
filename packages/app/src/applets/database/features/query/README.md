@@ -82,6 +82,14 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   editable result. `query.pasteAsNewRows` (⇧⌘V / Ctrl+Shift+V with the result's grid focused and editable; also in
   Edit in query tabs) reads the clipboard and opens the shared `PasteRowsDialog`; Add stages the rows as inserts in
   one undo step. Focusing a result's grid reports `focus: 'grid'` and `grid.editable` (`ResultTab.vue`).
+- **Query parameters (WP 5.13, PARAM-3, PARAM-4).** Before every run whose text has parameters (`findParameters` with
+  `query.parameterStyles`), the values dialog (`params/components/ParamsDialog.vue`) asks for them: one row per key,
+  prefilled, typed (Auto, Text, Number, Boolean, JSON) with NULL. Run sends them as `query.run`'s `params`, and to the
+  confirmation, whose token covers them. Values are remembered per tab (`QueryTabPayload.params`) and per connection
+  (uiState `query.params:<connectionId>`, shared by the window's tabs, `params/memory.ts`); a secret-looking name, or a
+  value over 4096 characters, stays in memory only. A history entry's values, and a hand-off's bindings for exactly
+  its bare `?`, prefill the dialog (`params/seed.ts`); nothing runs on arrival. Visual explain of a statement with
+  parameters shows a toast instead (`explain.plan` takes none). Settings → Query parameters turns styles on and off.
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
 - **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, the toolbar's Explain, a hand-off's Show plan) sends

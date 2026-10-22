@@ -64,6 +64,13 @@ function details(m: StatementMessage): string[] {
             details(m).join(' · ')
           }}</span>
         </div>
+        <p
+          v-if="m.paramsInlined"
+          class="text-text-2 ml-6 text-xs"
+          :data-testid="`query.messages.paramsInlined.${m.index}`"
+        >
+          {{ t('query.messages.paramsInlined') }}
+        </p>
         <ul v-if="m.notices.length > 0" class="text-text-2 ml-6 text-xs">
           <li v-for="(notice, i) in m.notices" :key="i" :data-testid="`query.messages.notice.${m.index}`">
             {{ notice }}

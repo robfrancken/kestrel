@@ -2,6 +2,7 @@ import { Crosshair, Telescope } from '@lucide/vue';
 
 import type { CommandDefinition, FeatureContext, HandoffArgs } from '#app/shell/types';
 import type { QueryTabs } from '../stores/query-tabs';
+import { seedFromBindings } from '../params/seed';
 import { markerAt } from './error-markers';
 import type { HandoffNote, QueryTab } from './tab-controller';
 
@@ -52,7 +53,13 @@ async function open(
   if (!(await openConnection(ctx, connectionId))) return null;
   const tabId = await deps.openTab(ctx, tabs, { sql: args.payload.sql, connectionId });
   const tab = tabs.get(tabId);
-  if (tab) tab.handoff.value = note(tab);
+  if (tab) {
+    // Bindings for exactly the SQL's bare `?` prefill the values dialog (WP 5.13, Q8): Run asks for them, prefilled.
+    const seeded = seedFromBindings(tab.params.find(args.payload.sql), args.payload.bindings);
+    if (seeded) tab.params.memory.seed(seeded);
+    const shown = note(tab);
+    tab.handoff.value = seeded ? { ...shown, unfilled: 0, seeded: args.payload.bindings.length } : shown;
+  }
   return tabId;
 }
 

@@ -16,6 +16,7 @@ import type {
   ObjectRef,
   PreloadApi,
   SafeModeLevel,
+  QueryParams,
   SafetyOrigin,
   SettingKey,
   SortSpec,
@@ -433,6 +434,11 @@ export type ExecutionConfirmRequest = ConfirmationRequired & {
    * "Cancel query", "End session"). Without it, the button says what the origin does.
    */
   action?: string;
+  /**
+   * The parameter values the statements run with (WP 5.13, Q6), listed under them with secret-looking names masked.
+   * The confirmation's token covers them: confirming one set of values never runs another.
+   */
+  params?: QueryParams;
 };
 
 export interface ExecutionConfirmService {
