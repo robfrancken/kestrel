@@ -419,3 +419,28 @@ describe('safety executionConfirm: ending or stopping a session (WP 5.10)', () =
     expect(text('safety.confirm.processSession')).toContain('x\\u{202E}y');
   });
 });
+
+describe('safety executionConfirm: query parameters (WP 5.13, Q6)', () => {
+  it('lists the values a run sends, with secret-looking names masked', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm({
+      ...confirmation(),
+      params: { id: 7, note: null, password: 'hunter2', '1': { $t: 'decimal', v: '1.10' } },
+    });
+    await waitFor('safety.confirm.params');
+    expect(all('safety.confirm.param').map((row) => row.textContent?.replace(/\s+/g, ' ').trim())).toEqual([
+      '1 1.10',
+      'id 7',
+      'note NULL',
+      'password ••••••',
+    ]);
+    expect(byTestId('safety.confirm.params')?.textContent).not.toContain('hunter2');
+  });
+
+  it('has no values block without params', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    expect(byTestId('safety.confirm.params')).toBeNull();
+  });
+});

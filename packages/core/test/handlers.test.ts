@@ -110,8 +110,8 @@ describe('handler discovery', () => {
     });
   });
 
-  it('answers frozen methods UNSUPPORTED until their WPs build them (users: 5.11, snippets: 5.13)', async () => {
-    const owners: Record<string, string> = { users: '5.11', snippets: '5.13' };
+  it('answers frozen methods UNSUPPORTED until their WPs build them (users: 5.11)', async () => {
+    const owners: Record<string, string> = { users: '5.11' };
     for (const [method, { handler }] of handlers) {
       const wp = owners[method.split('.')[0] ?? ''];
       if (wp === undefined) continue;

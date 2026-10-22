@@ -70,7 +70,9 @@
         "label": "The session this stops",
         "session": "Session {id}",
         "truncated": "Shown in part."
-      }
+      },
+      "params": "Values",
+      "paramHidden": "••••••"
     },
     "category": "Safety",
     "command": {

@@ -1,5 +1,5 @@
 import type { ObjectRef } from '@suite/contracts';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { byTestId, mountTestApp, type TestApp } from '#app/shell/__tests__/harness';
 import type { MenuContext } from '#app/shell/types';
@@ -247,9 +247,10 @@ describe('menus', () => {
         .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit' || m.menu === 'app.file')
         .map((m) => m.command),
     );
-    // Undo and redo are the native Edit menu's own roles.
+    // Undo and redo are the native Edit menu's own roles; query.insertSnippet takes a body, from the snippets panel.
     const commands = [...app.shell.registry.commands.keys()].filter(
-      (id) => id.startsWith('query.') && id !== 'query.undo' && id !== 'query.redo',
+      (id) =>
+        id.startsWith('query.') && id !== 'query.undo' && id !== 'query.redo' && id !== 'query.insertSnippet',
     );
     expect(commands.length).toBeGreaterThan(8);
     for (const id of commands) expect(inMenu, id).toContain(id);
@@ -304,5 +305,41 @@ describe('query.newTab on a database, with a plan (WP 5.10)', () => {
     expect(tab.flow.active.value).toBe('plan');
     expect(requests.params).toEqual([]);
     expect(runs.params).toEqual([]);
+  });
+});
+
+describe('query.insertSnippet (WP 5.13, SNIP-1)', () => {
+  const BODY = 'SELECT * FROM ${1:table} LIMIT ${2:100}';
+  // happy-dom fires selectionchange synchronously when the editor takes focus, which CodeMirror reads mid-update; a
+  // browser fires it later (sql-editor's snippets test does the same). The browser spec covers the focus.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(() => undefined);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('inserts into the active query tab at the cursor, with its tab stops', async () => {
+    app = await mountQuery();
+    const tab = await newTab(app, { sql: '' });
+    await until(() => tab.editor.value !== null);
+    expect(await app.shell.commands.execute('query.insertSnippet', { body: BODY })).toBe(tab.id);
+    await until(() => tab.text.value === 'SELECT * FROM table LIMIT 100');
+    expect(tab.selection.value).toEqual({ from: 14, to: 19 });
+  });
+
+  it('opens a query tab on the active connection first when none is active', async () => {
+    app = await mountQuery();
+    expect(app.shell.tabs.active()).toBeNull();
+    const id = (await app.shell.commands.execute('query.insertSnippet', { body: BODY })) as string;
+    const tab = await controller(id);
+    await until(() => tab.text.value === 'SELECT * FROM table LIMIT 100');
+    expect(activeTab(app)?.id).toBe(id);
+  });
+
+  it('does nothing without a body', async () => {
+    app = await mountQuery();
+    expect(await app.shell.commands.execute('query.insertSnippet', {})).toBeNull();
+    expect(app.shell.tabs.active()).toBeNull();
   });
 });

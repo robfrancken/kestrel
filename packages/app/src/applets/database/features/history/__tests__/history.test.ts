@@ -397,3 +397,40 @@ describe('history panel errors and loading', () => {
     expect(byTestId('history.loading')).toBeNull();
   });
 });
+
+describe('history entry: query parameters (WP 5.13, PARAM-4)', () => {
+  async function showWith(params: HistoryEntry['params']): Promise<void> {
+    app = await mountTestApp({ features: [{ feature, applet: 'database' }], catalogs: [catalog] });
+    await openConnection(app, CONNECTION_IDS.localSqlite);
+    app.mock.state.history.push(
+      entry(99, '2099-01-01T00:00:00.000Z', {
+        id: 'with-params',
+        connectionId: CONNECTION_IDS.localSqlite,
+        params,
+      }),
+    );
+    await app.shell.featureContext.commands.execute('history.show');
+    await waitFor('history.entry.with-params');
+  }
+  const shown = (): string[] =>
+    [...document.querySelectorAll('[data-testid="history.entry.with-params.param"]')].map(
+      (el) => el.textContent?.replace(/\s+/g, ' ').trim() ?? '',
+    );
+
+  it('lists the values under the SQL, a redacted one as hidden', async () => {
+    await showWith({ id: 7, name: 'Ada', none: null, password: '[redacted]' });
+    expect(shown()).toEqual(['id = 7', 'name = Ada', 'none = NULL', 'password = hidden']);
+    expect(byTestId('history.entry.with-params.more')).toBeNull();
+  });
+
+  it('shows five, then how many more', async () => {
+    await showWith({ a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7 });
+    expect(shown()).toHaveLength(5);
+    expect(byTestId('history.entry.with-params.more')?.textContent?.trim()).toBe('+2 more');
+  });
+
+  it('shows nothing extra for an entry without values', async () => {
+    await showWith(null);
+    expect(byTestId('history.entry.with-params.params')).toBeNull();
+  });
+});

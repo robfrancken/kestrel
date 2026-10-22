@@ -40,7 +40,11 @@
       "rowsOne": "1 row",
       "rowsMany": "{count} rows",
       "affectedOne": "1 row affected",
-      "affectedMany": "{count} rows affected"
+      "affectedMany": "{count} rows affected",
+      "params": "Values",
+      "param": "{name} = {value}",
+      "paramHidden": "hidden",
+      "moreParams": "+{n} more"
     },
     "duration": {
       "ms": "{value} ms",

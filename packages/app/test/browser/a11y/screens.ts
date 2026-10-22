@@ -258,6 +258,20 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'query parameter values',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      const editor = page.locator('[data-testid="query.editor"] .cm-content');
+      await editor.click();
+      await page.keyboard.type('SELECT :name AS a, ? AS b');
+      // The editor's completion list, still open from typing, isn't this screen's.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await expect(page.getByTestId('query.params.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'query history',
     open: async (page) => {
       await openSqlite(page);
@@ -272,6 +286,42 @@ export const SCREENS: Screen[] = [
       await openSqlite(page);
       await runFromPalette(page, 'Show saved queries');
       await expect(page.getByTestId('saved-queries.panel')).toBeVisible();
+    },
+  },
+  {
+    name: 'snippets panel with a library',
+    settings: {
+      'snippets.library': [
+        {
+          id: 'screen-1',
+          name: 'Select all',
+          prefix: 'selall',
+          description: 'Every column of a table, limited',
+          body: 'SELECT * FROM ${1:table} LIMIT ${2:100};',
+          connectionId: LOCAL_SQLITE,
+        },
+        {
+          id: 'screen-2',
+          name: 'Count rows',
+          prefix: 'count',
+          description: '',
+          body: 'SELECT count(*) FROM ${1:table};',
+          connectionId: null,
+        },
+      ],
+    },
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'Show snippets');
+      await expect(page.getByTestId('snippets.item.screen-1')).toBeVisible();
+    },
+  },
+  {
+    name: 'snippet dialog',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New snippet');
+      await expect(page.getByTestId('snippets.dialog')).toBeVisible();
     },
   },
   {

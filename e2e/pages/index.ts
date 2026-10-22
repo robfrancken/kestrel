@@ -23,6 +23,7 @@ import { ServerActivity } from './server-activity';
 import { Settings } from './settings';
 import { Shell } from './shell';
 import { SitesApplet } from './sites';
+import { Snippets } from './snippets';
 import { Structure } from './structure';
 import { TableBrowser } from './table-browser';
 import { Timeline } from './timeline';
@@ -58,6 +59,7 @@ export {
   Settings,
   Shell,
   SitesApplet,
+  Snippets,
   Structure,
   TableBrowser,
   Timeline,
@@ -93,6 +95,7 @@ export function pagesFor(page: Page) {
     structure: new Structure(page),
     schemaDiff: new SchemaDiff(page),
     erDiagram: new ErDiagram(page),
+    snippets: new Snippets(page),
     links: new LinkSheet(page),
     timeline: new Timeline(page),
     code: new CodeApplet(page),

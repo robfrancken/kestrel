@@ -6,6 +6,7 @@
     },
     "command": {
       "newTab": "New query tab",
+      "insertSnippet": "Insert snippet",
       "renameTab": "Rename query tab…",
       "run": "Run statement",
       "runAll": "Run all",
@@ -117,7 +118,8 @@
         "error": "Failed",
         "cancelled": "Cancelled",
         "skipped": "Skipped"
-      }
+      },
+      "paramsInlined": "The parameter values were written into this statement as literals: this connection’s driver can’t bind them."
     },
     "closeTransaction": {
       "title": "Close the tab with an open transaction?",
@@ -350,7 +352,8 @@
       "describe": {
         "plan": "A query tab with this SQL, ready to show its plan",
         "atError": "A query tab with this SQL, marked where it failed"
-      }
+      },
+      "seeded": "{n} value is filled in: Run asks for it. | {n} values are filled in: Run asks for them."
     },
     "plan": {
       "tab": "Plan",
@@ -480,6 +483,39 @@
           "fullScans": "Full scans",
           "rows": "Rows read",
           "empty": "No step in this plan reads a table."
+        }
+      }
+    },
+    "params": {
+      "title": "Parameter values",
+      "description": "Each value is sent to the database separately from the SQL.",
+      "type": "Type of {name}",
+      "types": {
+        "auto": "Auto",
+        "text": "Text",
+        "number": "Number",
+        "boolean": "Boolean",
+        "json": "JSON"
+      },
+      "null": "NULL",
+      "error": {
+        "number": "Not a number.",
+        "boolean": "Use true, false, 1 or 0.",
+        "json": "Not valid JSON."
+      },
+      "cancel": "Cancel",
+      "run": "Run",
+      "tooMany": "This SQL has {n} parameters; the values dialog takes at most {max}.",
+      "noVisualExplain": "Visual explain can’t take parameters yet. Explain as text asks for their values.",
+      "settings": {
+        "title": "Query parameters",
+        "hint": "Which placeholders are parameters. Before a run, the editor asks for their values and sends them separately from the SQL.",
+        "saveFailed": "Couldn’t save the parameter styles.",
+        "style": {
+          "colonName": ":name, and {'@'}name or $name where the database reads them",
+          "dollarNumber": "$1, $2 and so on",
+          "questionMark": "? and ?1",
+          "dollarBrace": "${'{'}name{'}'}"
         }
       }
     }

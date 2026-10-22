@@ -30,6 +30,12 @@ const message = computed(() =>
       <span v-if="note.unfilled > 0" class="text-text-2 block text-xs" data-testid="query.handoff.unfilled">{{
         t('query.handoff.unfilled', { n: note.unfilled }, note.unfilled)
       }}</span>
+      <span
+        v-if="(note.seeded ?? 0) > 0"
+        class="text-text-2 block text-xs"
+        data-testid="query.handoff.seeded"
+        >{{ t('query.handoff.seeded', { n: note.seeded }, note.seeded ?? 0) }}</span
+      >
     </span>
     <CommonButton
       v-if="note.mode === 'plan'"
