@@ -1,10 +1,12 @@
-import { readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
 import brandFile from '@suite/brand/brand.json' with { type: 'json' };
 
 import config, { builderConfig, resolveRepository } from '../electron-builder.config.mjs';
+import viteConfig from '../electron.vite.config';
 import { ICON_RESOURCE, ICON_SOURCE } from '../src/main/app-icon';
 
 const brand = { name: 'Acme Tools', appId: 'dev.acme.tools', executableName: 'acme-tools' };
@@ -213,6 +215,21 @@ describe('electron-builder config', () => {
       from: 'build/whats-new.md',
       to: 'whats-new.md',
     });
+  });
+});
+
+describe('electron-vite config', () => {
+  // electron-builder ships all of out/, so a worker entry here is a worker file next to the core in the package.
+  it('builds each worker thread as an entry of the main bundle, where its package looks for it', () => {
+    const input = viteConfig.main.build.rollupOptions.input;
+    expect(
+      input['sqlite-worker'].endsWith(join('packages', 'driver-sqlite', 'src', 'worker', 'worker.ts')),
+    ).toBe(true);
+    expect(input['router-worker'].endsWith(join('packages', 'egress', 'src', 'router', 'worker.ts'))).toBe(
+      true,
+    );
+    for (const entry of ['sqlite-worker', 'router-worker'])
+      expect(existsSync(input[entry]), entry).toBe(true);
   });
 });
 

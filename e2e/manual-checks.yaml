@@ -98,3 +98,14 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: SITES-10
+  title: Who resolves *.localhost names to loopback on each OS, and the router answers on both loopback addresses
+  steps:
+    - 'Ask the system resolver (getaddrinfo, which PHP''s own HTTP calls and most CLI tools use) for a few *.localhost names: node -e "for (const n of [''resolver-check.localhost'', ''shop.localhost'', ''feature.shop.localhost'']) require(''node:dns'').lookup(n, { all: true }, (e, a) => console.log(n, e ? e.code : a))".'
+    - 'Check that nothing on the machine was set up to do it: no /etc/resolver/localhost (macOS), no *.localhost line in the hosts file, and on Linux whether systemd-resolved (resolvectl status) or nss-myhostname (grep myhostname /etc/nsswitch.conf) is in use.'
+    - 'Expected, and recorded here when walked: macOS 26.6 answers ::1 and 127.0.0.1 for every *.localhost name with nothing set up (walked 2026-10-23). Windows usually answers only for localhost itself. Linux answers with systemd-resolved or nss-myhostname, otherwise not. Windows and Linux are not walked yet.'
+    - 'Check that curl resolves the name itself: curl -4 and curl -6 to http://shop.localhost:<port>/ reach 127.0.0.1 and ::1.'
+    - 'Start the router with a route for shop.localhost to a site on 127.0.0.1 (until Outpost starts it, from packages/egress/src/router/proxy.ts under Node 24: listenLoopbackHttp(0, route, pages)). Expect curl -4 and curl -6 to http://shop.localhost:<router port>/ to reach the site, with X-Forwarded-For 127.0.0.1 and ::1, other.localhost to get 404, and curl -x http://127.0.0.1:<router port> http://example.com/ to get 400.'
+  verified: 2026-10-23
+  version: 0.0.0 (3348339e)
+  os: [macOS]

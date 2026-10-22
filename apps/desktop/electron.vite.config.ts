@@ -81,6 +81,8 @@ export default defineConfig({
           core: resolve(__dirname, 'src/core-entry.ts'),
           // One worker thread per SQLite session (WP 1.3); @suite/driver-sqlite finds it next to the core bundle.
           'sqlite-worker': resolve(__dirname, '../../packages/driver-sqlite/src/worker/worker.ts'),
+          // The sites `*.localhost` router's worker thread (sites design §7.2); @suite/egress finds it the same way.
+          'router-worker': resolve(__dirname, '../../packages/egress/src/router/worker.ts'),
         },
       },
     },

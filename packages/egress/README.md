@@ -21,7 +21,7 @@ const socket = await gate.connectTcp({ host, port }, purpose);
 - **Configuration owners register rules** just before they connect, keyed by an `EgressSource` (`allowFor` replaces an owner's rules, `revokeOwner` removes them). A one-off action gets a rule that ends with it (`allow()` returns `revoke`, or set `expiresAt`).
 - **Matching:** hosts compare exactly and case-insensitively, IPv6 brackets stripped; no wildcards, no subdomains. A rule without `port` matches any port. `tcp` and `ssh` rules cover raw sockets, `tls` rules cover `connectTls` and raw sockets, `https` rules cover `fetch`.
 - **Anything else is refused** with `EGRESS_DENIED` (`data: { host, port, applet, reason }`), recorded as a blocked attempt and passed to `onDenied`. Nothing connects.
-- **Loopback** (`localhost`, 127.0.0.0/8, `::1`) is always allowed and not listed. `loopback: 'listed'` (test builds only) lists it too. Listeners bind 127.0.0.1 only: use `listenLoopback`.
+- **Loopback** (`localhost`, 127.0.0.0/8, `::1`) is always allowed and not listed. `loopback: 'listed'` (test builds only) lists it too. Listeners bind 127.0.0.1 only: use `listenLoopback`. The one exception is the `*.localhost` router below, which binds `[::1]` as well.
 
 ## Connecting
 
@@ -32,6 +32,18 @@ const socket = await gate.connectTcp({ host, port }, purpose);
 | `connectTls(target, options, purpose)` | a direct TLS connection                                                                                                                                                                                                                                                                                                                                                       |
 | `fetch(url, init, purpose)`            | https requests; each redirect hop (at most 5) is checked and recorded before it's followed, and credential headers are dropped on a change of origin. A hop to loopback after one that isn't is refused, and so is a redirect that would take the body to another origin. Only `method`, `headers`, `body` and `signal` are passed on, and `localhost` is pinned to 127.0.0.1 |
 | `noteUse(target, purpose)`             | a connection a child process makes (`pg_dump`, `mysqldump`)                                                                                                                                                                                                                                                                                                                   |
+
+## The `*.localhost` router
+
+The sites applet's reverse proxy (sites design §7.2): `http://<slug>.localhost:<port>` reaches a running site on `127.0.0.1`. The core starts it on a worker thread with `startLoopbackRouter({ port, pages })` (the app builds `router-worker.js` from `src/router/worker.ts`) and hands it the routes with `setRoutes`; `listenLoopbackHttp` is the same listener in the calling thread.
+
+- **Binding:** `127.0.0.1` and `[::1]` on one port. A taken port (or one that needs admin rights) rejects with `IO_ERROR` `routerPortInUse`.
+- **Routing:** only by `Host`, which must be a known `*.localhost` name on the router's own port; anything else gets the localised `unknown` page (404), so DNS rebinding reaches nothing. The upstream is always `127.0.0.1:<the route's port>`: absolute-form and asterisk-form targets get 400, `CONNECT` 405, and upgrades other than WebSocket 400. It can't become an open proxy.
+- **Headers:** `Host` is kept. Hop-by-hop headers and those `Connection` names are dropped (never `Host` or `Content-Length`), and so is every `Forwarded` and `X-Forwarded-*` header the client sent, before the router sets its own.
+- **Limits:** headers 16 KiB (431), URLs 8 KiB (414), 30 s to send the headers, 120 s idle, 512 connections, 5 s to reach the site (then 504; a refusal is 502). Bodies stream with backpressure and are never buffered.
+- **Pages:** static HTML with `default-src 'none'`, from text the core localised. They never echo the `Host` or list other sites. The router logs nothing about requests.
+
+`resolvesToLoopback(name)` asks the system resolver whether a `*.localhost` name reaches loopback (one lookup, 2 s); it refuses any other name. The recorder (`./testing`) treats such lookups as loopback queries.
 
 ## The ledger
 
