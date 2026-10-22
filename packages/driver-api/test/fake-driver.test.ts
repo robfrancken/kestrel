@@ -320,6 +320,36 @@ describe('the fake security DDL and admin methods (WP 4.1)', () => {
     expect(session.server.managed ?? null).toBeNull();
   });
 
+  it('kills a session only while it is the one that started then (WP 5.10, review of #198)', async () => {
+    const { descriptor, server } = createFakeDriver();
+    const connect = () => descriptor.connect(params(), new AbortController().signal);
+    const dialect = descriptor.createDialect(null);
+    const [victim, aux] = [await connect(), await connect()];
+    const id = victim.backendId ?? '';
+    const started = server.session(id)?.startedAt ?? '';
+    const kill = async (backendStartedAt?: string) =>
+      (
+        await query(
+          aux,
+          dialect.kill?.({
+            processId: id,
+            mode: 'connection',
+            ...(backendStartedAt ? { backendStartedAt } : {}),
+          }) ?? '',
+        )
+      ).rows;
+    // Another session took the id: the statement answers false and ends nothing.
+    expect(await kill('2000-01-01T00:00:00.000Z')).toEqual([[false]]);
+    expect(victim.isAlive()).toBe(true);
+    expect(await kill(started)).toEqual([[true]]);
+    expect(victim.isAlive()).toBe(false);
+    // Without a start, it ends whatever has the id; with none, it answers false.
+    expect(await kill()).toEqual([[false]]);
+    expect(dialect.kill?.({ processId: '7', mode: 'query', backendStartedAt: "x'y" })).toBe(
+      "SELECT fake_cancel('7', 'x''y')",
+    );
+  });
+
   it('kills only the session it names, with the id as a literal', async () => {
     const { descriptor, server } = createFakeDriver();
     const connect = () => descriptor.connect(params(), new AbortController().signal);

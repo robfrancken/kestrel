@@ -335,9 +335,12 @@ export function createFakeDialect(engine = 'fake'): Dialect {
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => structuredClone(TYPES),
     security,
-    // fake_cancel and fake_terminate take the backend id as a string literal.
-    kill: ({ processId, mode }) =>
-      `SELECT ${mode === 'query' ? 'fake_cancel' : 'fake_terminate'}(${literal(processId)})`,
+    // fake_cancel and fake_terminate take the backend id, and the session's start when the core knows it, as string
+    // literals; they answer whether a session matched.
+    kill: ({ processId, mode, backendStartedAt }) =>
+      `SELECT ${mode === 'query' ? 'fake_cancel' : 'fake_terminate'}(${literal(processId)}${
+        backendStartedAt ? `, ${literal(backendStartedAt)}` : ''
+      })`,
     parameterStyle: 'questionMark',
   };
 }

@@ -294,20 +294,35 @@ export class FakeSession implements DriverSession, FakeSessionHandle {
         await run.wait(statement.seconds * 1000);
         return none('SELECT');
       }
-      case 'cancel': {
-        const target = this.host.session(statement.backendId);
-        target?.cancelRunning(cancelled());
-        return none('SELECT');
-      }
+      case 'cancel':
       case 'terminate': {
-        const target = this.host.session(statement.backendId);
-        target?.drop(
-          suiteError('CONNECTION_LOST', 'terminating connection due to administrator command', {
-            engineCode: '57P01',
-            retryable: true,
-          }),
-        );
-        return none('SELECT');
+        // As pg_cancel_backend answers: whether a session matched (the id, and the start when one was given).
+        const found = this.host.session(statement.backendId);
+        const target =
+          found && (statement.startedAt === null || found.startedAt === statement.startedAt)
+            ? found
+            : undefined;
+        if (statement.kind === 'cancel') target?.cancelRunning(cancelled());
+        else
+          target?.drop(
+            suiteError('CONNECTION_LOST', 'terminating connection due to administrator command', {
+              engineCode: '57P01',
+              retryable: true,
+            }),
+          );
+        return {
+          columns: [
+            {
+              name: `fake_${statement.kind}`,
+              typeName: 'bool',
+              kind: 'boolean',
+              nullable: null,
+              source: null,
+            },
+          ],
+          rows: [[target !== undefined]],
+          result: { rowsAffected: null, command: 'SELECT', lastInsertId: null },
+        };
       }
       case 'notice':
         opts.onNotice?.(statement.message);

@@ -10,7 +10,8 @@ import { utf8Text } from './text';
 // the `admin` safety origin, then runs it on a short-lived extra session. Its ConfirmationRequired names the target
 // session (`process`). A kill the user lacks the privilege for rejects with QUERY_ERROR and
 // `data: { reason: 'missingPrivilege', privilege }`, the privilege as the engine names it (`pg_signal_backend`,
-// `CONNECTION_ADMIN`, …).
+// `CONNECTION_ADMIN`, …). The core hands Dialect.kill the target's backend start as it listed it, so an engine that
+// can (Postgres) ends only the session that still started then, never another that took its id (review of #198).
 
 export const PROCESS_ID_MAX_LENGTH = 64;
 /** A session's query text, in UTF-8; longer text is cut and marked `queryTruncated`. */
@@ -20,6 +21,8 @@ export const KILL_QUERY_PREVIEW_MAX = 500;
 export const PROCESSES_MAX = 5000;
 export const LOCKS_MAX = 10_000;
 export const SERVER_VARIABLES_MAX = 5000;
+/** The longest privilege name ServerStatus.limitedBy carries: a name, never a message (review of #198). */
+export const LIMITED_BY_MAX_LENGTH = 64;
 
 export type KillMode = 'query' | 'connection';
 
@@ -121,7 +124,7 @@ export const ServerStatusSchema = z.object({
     .nullable(),
   ssl: z.boolean().nullable(),
   features: z.array(z.string()),
-  limitedBy: z.string().nullable().optional(),
+  limitedBy: z.string().max(LIMITED_BY_MAX_LENGTH).nullable().optional(),
 });
 
 export const ServerVariableSchema = z.object({

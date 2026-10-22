@@ -9,6 +9,7 @@ import {
   EXPLAIN_MAX_NODES,
   EXPLAIN_RAW_MAX_BYTES,
   EXPLAIN_SQL_MAX_BYTES,
+  LIMITED_BY_MAX_LENGTH,
   ExplainPlanSchema,
   SafetyOriginSchema,
   SafetyReasonSchema,
@@ -190,6 +191,23 @@ describe('admin namespaces (WP 4.1)', () => {
     expect(status.parse({ ...base, limitedBy: null }).limitedBy).toBeNull();
     expect(status.parse(base)).not.toHaveProperty('limitedBy');
     expect(status.safeParse({ ...base, limitedBy: 5 }).success).toBe(false);
+  });
+
+  it('bounds limitedBy to a privilege name, not a message (review of #198)', () => {
+    const status = CORE_METHODS['activity.status'].result;
+    const base = {
+      version: '18.0',
+      uptimeSeconds: 60,
+      connections: { current: 3, max: 100 },
+      replica: null,
+      ssl: true,
+      features: [],
+    };
+    expect(status.safeParse({ ...base, limitedBy: 'x'.repeat(LIMITED_BY_MAX_LENGTH) }).success).toBe(true);
+    expect(status.safeParse({ ...base, limitedBy: 'x'.repeat(LIMITED_BY_MAX_LENGTH + 1) }).success).toBe(
+      false,
+    );
+    expect(LIMITED_BY_MAX_LENGTH).toBe(64);
   });
 
   it('compares two schema scopes with every option spelled out', () => {

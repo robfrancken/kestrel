@@ -306,8 +306,14 @@ export interface Dialect {
    * statement under the `admin` safety origin and runs it on a short-lived extra session. A user without the
    * privilege gets QUERY_ERROR with `data: { reason: 'missingPrivilege', privilege }`, the privilege as the engine
    * names it.
+   *
+   * `backendStartedAt` (WP 5.10, review of #198) is the target's `ServerProcess.backendStartedAt` as the core listed
+   * it, when it had one. A dialect that can bind it does, through `literal()`: the statement then acts only on the
+   * session with that id that started then, so it never ends another session that took a reused id. Either way the
+   * statement answers one row whose first cell is `false` when no session matched (the core reports `processGone`);
+   * a dialect that can't bind it (MySQL's KILL) ignores it.
    */
-  kill?(target: { processId: string; mode: KillMode }): string;
+  kill?(target: { processId: string; mode: KillMode; backendStartedAt?: string | null }): string;
   /**
    * The placeholders the driver binds (WP 4.1, for WP 5.13): `$1, $2, …` or `?`. Absent means the driver binds
    * nothing, and the core inlines each value with `literal()` instead (`query.statementFinished.paramsInlined`).
