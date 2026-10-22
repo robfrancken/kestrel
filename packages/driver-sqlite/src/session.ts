@@ -8,6 +8,7 @@ import type {
   ServerInfo,
 } from '@suite/driver-api';
 
+import { bindValues } from './bind';
 import { commandOf } from './execute';
 import { SqliteIntrospector } from './introspector';
 import { openOptions } from './options';
@@ -70,11 +71,12 @@ export class SqliteSession implements DriverSession {
   /** Runs exactly one statement in the worker, streaming its rows with backpressure (spec 02 §7.3). */
   async execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     if (options.signal.aborted) throw cancelled();
+    const params = bindValues(options.params);
     const onAbort = () => this.cancel();
     options.signal.addEventListener('abort', onAbort, { once: true });
     try {
       const notice = options.onNotice ? (message: string) => options.onNotice?.(message) : null;
-      return await this.busyWith(notice, (client) => client.execute(sql, commandOf(sql), options));
+      return await this.busyWith(notice, (client) => client.execute(sql, commandOf(sql), params, options));
     } finally {
       options.signal.removeEventListener('abort', onAbort);
     }
