@@ -8,6 +8,7 @@ import {
   type KillTarget,
   type ServerProcess,
   type ServerStatus,
+  type StatementSummary,
 } from '@suite/contracts';
 
 import {
@@ -19,6 +20,7 @@ import {
 } from '../fixtures/admin';
 import { asMockEngine, literal, SERVER_VERSIONS } from '../fixtures/engines';
 import type { OpenConnection } from './connections';
+import { summarize } from './safety';
 import type { MockState } from './state';
 
 // activity.* (WP 4.1 for WP 5.10): the connection's own sessions and the fixture's other clients. A kill changes what
@@ -26,6 +28,9 @@ import type { MockState } from './state';
 
 /** Per connection: the other clients' sessions as kills left them. */
 const sessions = new WeakMap<MockState, Map<string, ServerProcess[]>>();
+
+/** Per connection: the ids activity.list returned, which are all a kill may name (WP 5.10 plan §2.5). */
+const listed = new WeakMap<MockState, Map<string, Set<string>>>();
 
 /** The connection's server engine; UNSUPPORTED for SQLite, which has no server sessions or accounts. */
 export function serverEngine(open: OpenConnection): ServerEngine {
@@ -57,8 +62,11 @@ function others(mock: MockState, connectionId: string): ServerProcess[] {
         queryTruncated: text?.truncated ?? false,
         backendStartedAt: at(startedSecondsAgo + 30),
         queryStartedAt: query === null ? null : at(startedSecondsAgo),
+        // The time in the current state, as the drivers report it: an open transaction's idle time counts too.
         durationMs:
-          process.state === 'active' || process.state === 'waiting' ? startedSecondsAgo * 1000 : null,
+          process.state === 'active' || process.state === 'waiting' || process.state === 'idleInTransaction'
+            ? startedSecondsAgo * 1000
+            : null,
         own: false,
       };
     });
@@ -114,10 +122,31 @@ export function processList(
   return { items: all.slice(0, PROCESSES_MAX), truncated: all.length > PROCESSES_MAX };
 }
 
-/** The session a kill names; NOT_FOUND when the server has none by that id. */
+/** Records the ids an activity.list answer returned. */
+export function rememberListed(mock: MockState, connectionId: string, items: readonly ServerProcess[]): void {
+  let byConnection = listed.get(mock);
+  if (!byConnection) listed.set(mock, (byConnection = new Map<string, Set<string>>()));
+  const ids = byConnection.get(connectionId) ?? new Set<string>();
+  for (const item of items) ids.add(item.id);
+  byConnection.set(connectionId, ids);
+}
+
+/**
+ * The session a kill names, refused as the core refuses it: an id the connection never listed (`notListed`), a session
+ * that has ended (`processGone`), or one of the connection's own (`ownSession`).
+ */
 export function killTarget(mock: MockState, open: OpenConnection, processId: string): KillTarget {
+  if (!listed.get(mock)?.get(open.connectionId)?.has(processId))
+    throw suiteError('INVALID_INPUT', 'That session is not in the list this connection showed.', {
+      data: { reason: 'notListed' },
+    });
   const process = processList(mock, open, true).items.find((p) => p.id === processId);
-  if (!process) throw suiteError('NOT_FOUND', `No session ${processId} on this server`);
+  if (!process)
+    throw suiteError('NOT_FOUND', 'That session has already ended.', { data: { reason: 'processGone' } });
+  if (process.own)
+    throw suiteError('INVALID_INPUT', 'This is one of the sessions this connection uses itself.', {
+      data: { reason: 'ownSession' },
+    });
   return {
     id: process.id,
     user: process.user,
@@ -132,6 +161,20 @@ export function killSql(engine: ServerEngine, processId: string, mode: KillMode)
   const id = literal(engine, /^\d+$/.test(processId) ? Number(processId) : processId);
   if (engine === 'postgres') return `SELECT pg_${mode === 'query' ? 'cancel' : 'terminate'}_backend(${id})`;
   return `KILL ${mode === 'query' ? 'QUERY' : 'CONNECTION'} ${id}`;
+}
+
+/** The kill statement as the core classifies it: a cancel is a write, ending a session destructive data loss. */
+export function killStatements(engine: ServerEngine, sql: string, mode: KillMode): StatementSummary[] {
+  const destructive = mode === 'connection';
+  return summarize(sql, engine).map((statement) => ({
+    ...statement,
+    classification: {
+      ...statement.classification,
+      kind: 'write',
+      destructive,
+      reasons: destructive ? ['dataLoss'] : [],
+    },
+  }));
 }
 
 /** Ends a query or a session. QUERY_ERROR with reason missingPrivilege for a superuser's or a server worker's. */
