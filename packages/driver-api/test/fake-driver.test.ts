@@ -313,6 +313,13 @@ describe('the fake security DDL and admin methods (WP 4.1)', () => {
     expect(server.openSessions()).toBe(1);
   });
 
+  it('sees every session in full, on a server that is not a managed one (WP 5.10 K1, K2)', async () => {
+    const { descriptor } = createFakeDriver();
+    const session = await descriptor.connect(params(), new AbortController().signal);
+    expect(await descriptor.serverStatus?.(session)).toMatchObject({ limitedBy: null });
+    expect(session.server.managed ?? null).toBeNull();
+  });
+
   it('kills only the session it names, with the id as a literal', async () => {
     const { descriptor, server } = createFakeDriver();
     const connect = () => descriptor.connect(params(), new AbortController().signal);

@@ -176,6 +176,22 @@ describe('admin namespaces (WP 4.1)', () => {
     expect(CORE_METHODS['activity.kill'].result.safeParse({ status: 'done' }).success).toBe(true);
   });
 
+  it('says which privilege limits the session list, or that none does (WP 5.10 K1)', () => {
+    const status = CORE_METHODS['activity.status'].result;
+    const base = {
+      version: '8.4.3',
+      uptimeSeconds: 60,
+      connections: { current: 3, max: 151 },
+      replica: null,
+      ssl: true,
+      features: [],
+    };
+    expect(status.parse({ ...base, limitedBy: 'PROCESS' })).toMatchObject({ limitedBy: 'PROCESS' });
+    expect(status.parse({ ...base, limitedBy: null }).limitedBy).toBeNull();
+    expect(status.parse(base)).not.toHaveProperty('limitedBy');
+    expect(status.safeParse({ ...base, limitedBy: 5 }).success).toBe(false);
+  });
+
   it('compares two schema scopes with every option spelled out', () => {
     const compare = CORE_METHODS['diff.compare'].params;
     const scope = { connectionId: 'c1', database: 'shop', schema: 'public' };

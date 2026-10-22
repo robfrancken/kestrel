@@ -10,6 +10,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
+import { switchDatabase } from '../composables/session';
 import type { QueryTab } from '../composables/tab-controller';
 import ToolbarButton from './ToolbarButton.vue';
 
@@ -44,12 +45,9 @@ const saveLabel = computed(() =>
 
 function onDatabase(value: string): void {
   if (value !== session.value?.database)
-    void props.tab.sessionHandle.configure({ database: value }).catch((error: unknown) => {
-      shell.toasts.show({
-        kind: 'error',
-        title: t('query.toolbar.databaseFailed'),
-        description: String(error),
-      });
+    void switchDatabase(props.tab.sessionHandle, value, {
+      toasts: shell.toasts,
+      t: (key) => t(key),
     });
 }
 function onSchema(value: string): void {

@@ -15,6 +15,7 @@ import {
   settle,
   until,
   waitFor,
+  watchRequests,
 } from './helpers';
 
 // WP 2.3 items 8 and 11 (this feature's side): query.openSaved, query.openHistoryEntry, query.save and Save as…, the
@@ -272,5 +273,36 @@ describe('menus', () => {
     expect(keymap.chordFor('query.explainVisual')).not.toBeNull();
     expect(app.shell.registry.commands.get('query.explain')?.keybinding).toBeUndefined();
     expect(keymap.chordFor('query.explain')).toBeNull();
+  });
+});
+
+describe('query.newTab on a database, with a plan (WP 5.10)', () => {
+  it('opens a tab on the database it names', async () => {
+    app = await mountQuery({ connectionId: CONNECTION_IDS.prodEu });
+    const tab = await newTab(app, {
+      sql: 'SELECT 1',
+      connectionId: CONNECTION_IDS.prodEu,
+      database: 'postgres',
+    });
+    await until(() => tab.session.value?.database === 'postgres');
+    expect(tab.session.value?.database).toBe('postgres');
+  });
+
+  it('opens a tab that shows the plan it was given, without planning again', async () => {
+    app = await mountQuery({ connectionId: CONNECTION_IDS.prodEu });
+    const requests = watchRequests(app, 'explain.plan');
+    const runs = watchRequests(app, 'query.run');
+    const { plan } = await app.shell.core.client.explain.running({
+      connectionId: CONNECTION_IDS.prodEu,
+      processId: '4102',
+    });
+    const sql = "UPDATE orders SET status = 'shipped' WHERE id = 9001";
+    const tab = await newTab(app, { sql, connectionId: CONNECTION_IDS.prodEu, plan });
+    expect(tab.text.value).toBe(sql);
+    expect(tab.plan.value).toMatchObject({ status: 'done', sql, sqlOffset: 0, analyze: false, error: null });
+    expect(tab.plan.value?.plan).toEqual(plan);
+    expect(tab.flow.active.value).toBe('plan');
+    expect(requests.params).toEqual([]);
+    expect(runs.params).toEqual([]);
   });
 });
