@@ -11,7 +11,7 @@ import {
 import { defineStore } from 'pinia';
 import { computed, ref } from 'vue';
 
-import { panes, prune, restore, saved, single, tabOrder, type Layout, type Pane } from '../split/model';
+import { paneById, prune, restore, saved, single, tabOrder, type Layout, type Pane } from '../split/model';
 
 // The window's workspace (spec 01 §5.1, 02 §2.10, WP 0.4 items 9–11): the applet on screen and one part per
 // applet. The database applet's part holds the active connection, a tab set per connection that comes back when you switch to
@@ -39,8 +39,7 @@ export const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value)) as T;
 /** A connection's tabs with its panes (WP 5.14): `groups` is always there in memory. */
 export type PanedTabs = ConnectionTabs & { groups: Layout };
 
-const activePaneOf = (layout: Layout): Pane | null =>
-  panes(layout.root).find((pane) => pane.id === layout.activeGroupId) ?? null;
+const activePaneOf = (layout: Layout): Pane | null => paneById(layout, layout.activeGroupId);
 
 /** The active pane's front tab, which `activeTabId` mirrors for v1 readers (02 §2.10). */
 const frontTab = (layout: Layout): string | null => activePaneOf(layout)?.activeTabId ?? null;

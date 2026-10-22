@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
 import { House } from '@lucide/vue';
 
+import { paneCommands, paneMenus, type PaneCommandDeps } from './split/commands';
 import type { ShellTabs } from './tabs/service';
 import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
 
@@ -23,6 +24,8 @@ export interface AppFeatureDeps {
   openExternal(url: string): Promise<void>;
   /** Runs another feature's command (Help → Keyboard shortcuts opens settings). */
   execute(commandId: string, args?: unknown): Promise<unknown>;
+  /** What the pane commands use (WP 5.14). */
+  panes: PaneCommandDeps;
 }
 
 /** Where a bug report goes: the repository's new-issue page when the website is a GitHub repository. */
@@ -216,6 +219,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
         run: () => deps.openExternal(issueUrl(brand.website)),
       },
       ...appletCommands(deps),
+      ...paneCommands(deps.panes),
     ],
     menus: [
       { menu: 'app.file', command: 'app.newWindow', group: '1-window' },
@@ -236,6 +240,7 @@ export function appFeature(deps: AppFeatureDeps): FeatureDefinition {
       { menu: 'app.window', command: 'app.closeOtherTabs', group: '6-tabs', order: 2 },
       { menu: 'app.window', command: 'app.closeTabsToRight', group: '6-tabs', order: 3 },
       { menu: 'app.window', command: 'app.closeAllTabs', group: '6-tabs', order: 4 },
+      ...paneMenus(),
     ],
   };
 }

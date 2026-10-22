@@ -5,12 +5,11 @@ import { computed } from 'vue';
 import { useShellInternal } from '../use-shell';
 import PanelHost from './PanelHost.vue';
 import SidebarHost from './SidebarHost.vue';
-import TabContent from '../tabs/TabContent.vue';
-import TabStrip from '../tabs/TabStrip.vue';
+import SplitView from '../split/SplitView.vue';
 
 // The connection workspace (spec 03 §4, design-language design §3 item 3): the sidebar on the frame, and everything
-// right of it (tabs, tab content, the bottom and right panels) on one inset surface with a hairline border and the
-// panel radius at its top corners. The centre and right panels draw that surface between them, so all three splitters
+// right of it (the panes with their tabs and content, WP 5.14; the bottom and right panels) on one inset surface
+// with a hairline border and the panel radius at its top corners. The centre and right panels draw that surface between them, so all three splitters
 // stay in one group (a nested group measures nothing before its first layout and loses the right panel's saved px
 // width). Sizes are px and saved in WorkspaceState.layout.
 const shell = useShellInternal();
@@ -51,10 +50,7 @@ const store = (apply: (size: number) => void) => (size: number) => {
         >
           <CommonResizablePanelGroup direction="vertical">
             <CommonResizablePanel id="shell-main" :order="1">
-              <div class="flex h-full min-h-0 flex-col">
-                <TabStrip />
-                <TabContent />
-              </div>
+              <SplitView />
             </CommonResizablePanel>
             <template v-if="layout.bottomPanel.open">
               <CommonResizableHandle data-testid="shell.panel.bottom.handle" />

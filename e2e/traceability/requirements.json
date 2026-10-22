@@ -883,5 +883,35 @@
     "area": "Snippets",
     "title": "Snippets import from and export to JSON files; imported text is validated, bounded and never run",
     "text": "Snippets import from and export to JSON files; imported text is validated, bounded and never run. (v2, [WP 5.13](wp/5.13-query-params.md))"
+  },
+  {
+    "id": "PANE-1",
+    "area": "Split panes",
+    "title": "Splitting right and down, moving a tab between panes, closing a pane and focusing a pane work with the mouse",
+    "text": "Splitting right and down, moving a tab between panes, closing a pane and focusing a pane work with the mouse (drag to an edge or a strip, the menus) and the keyboard (the commands, ⌘1–⌘4 / Ctrl+1–4, ⌘\\ / Ctrl+\\, the tab menu); at most 4 panes. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-2",
+    "area": "Split panes",
+    "title": "The layout",
+    "text": "The layout (panes, sizes, each pane's tabs and front tab, the active pane) persists per connection in each window and restores after a restart. A v1 workspace loads as one pane, a one-pane layout saves in the v1 format, and a layout that breaks the contract loads as one pane without losing a tab. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-3",
+    "area": "Split panes",
+    "title": "Every tab type works in any pane",
+    "text": "Every tab type works in any pane: a table and a query side by side (e2e); two tabs of each type on screen at once with no duplicate DOM id; commands act on the active pane's front tab; server activity keeps polling in a visible pane that doesn't have focus. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-4",
+    "area": "Split panes",
+    "title": "Pane sizes change by pointer and by arrow keys on the handles, and persist; a window too small for its panes shows the active pane alone, with a Panes menu, without changing the saved layout",
+    "text": "Pane sizes change by pointer and by arrow keys on the handles, and persist; a window too small for its panes shows the active pane alone, with a Panes menu, without changing the saved layout. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "PANE-5",
+    "area": "Split panes",
+    "title": "Light and dark screenshots of two and four panes, a keyboard-only walkthrough spec, an axe screen with two panes and no serious or critical violation, strings in the locale file",
+    "text": "Light and dark screenshots of two and four panes, a keyboard-only walkthrough spec, an axe screen with two panes and no serious or critical violation, strings in the locale file. (v2, [WP 5.14](wp/5.14-split-panes.md))"
   }
 ]

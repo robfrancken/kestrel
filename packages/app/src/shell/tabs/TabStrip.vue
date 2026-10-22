@@ -10,6 +10,7 @@ import {
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
+  CommonDropdownMenuSeparator,
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
@@ -17,31 +18,48 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { menuContributions } from '#app/services/menu';
+import { paneById } from '../split/model';
 import type { MenuContext } from '../types';
 import { useShellInternal } from '../use-shell';
+import { titleOf as tabTitle } from './title';
 
-// The tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist). Drag to reorder, middle-click to close. The active
-// tab has a 2 px selection-bar underline (design-language design §3 item 3). A tab type's `status` puts a dot in
-// place of the close button until hovered, "modified" in the tab's name and its description in the tooltip; other
+// One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder,
+// middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
+// item 3); another pane's front tab stays selected in its own tablist, without one. A tab type's `status` puts a dot
+// in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip; other
 // features add `tabContext` entries to the tab's menu (database 1.x §6.1, WP 10.4).
+const props = defineProps<{ paneId: string; number: number; count: number }>();
 const shell = useShellInternal();
 const { t } = useI18n();
 const dragging = shallowRef<string | null>(null);
 
-const titleOf = (tab: TabState): string => shell.registry.tabTypes.get(tab.type)?.title(tab) ?? tab.title;
+const pane = computed(() => {
+  const layout = shell.workspace.activeBucket?.groups;
+  return layout ? paneById(layout, props.paneId) : null;
+});
+/** This pane's tabs, in strip order. */
+const tabs = computed<TabState[]>(() =>
+  (pane.value?.tabIds ?? []).flatMap((id) => shell.workspace.tabs.find((tab) => tab.id === id) ?? []),
+);
+const frontId = computed(() => pane.value?.activeTabId ?? null);
+const paneActive = computed(() => shell.workspace.activePane?.id === props.paneId);
+
+const titleOf = (tab: TabState): string => tabTitle(shell.registry, tab);
 const iconOf = (tab: TabState) => shell.registry.tabTypes.get(tab.type)?.icon ?? null;
 
 /** Each tab's status, read once per change (tab types compute it from the payload). */
 const statuses = computed(
   () =>
-    new Map(
-      shell.workspace.tabs.map((tab) => [
-        tab.id,
-        shell.registry.tabTypes.get(tab.type)?.status?.(tab) ?? null,
-      ]),
-    ),
+    new Map(tabs.value.map((tab) => [tab.id, shell.registry.tabTypes.get(tab.type)?.status?.(tab) ?? null])),
 );
 const modified = (tab: TabState): boolean => statuses.value.get(tab.id)?.modified === true;
+
+/** The tab elements, for arrow-key focus without a selector built from a stored id. */
+const elements = new Map<string, HTMLElement>();
+const remember = (tabId: string, element: unknown): void => {
+  if (element instanceof HTMLElement) elements.set(tabId, element);
+  else elements.delete(tabId);
+};
 
 /** Work started from the strip can throw (canClose, onClose, a menu command): show it as a toast instead. */
 function reporting(work: Promise<unknown>, title: string): void {
@@ -55,6 +73,29 @@ function reporting(work: Promise<unknown>, title: string): void {
 }
 
 const closing = (work: Promise<unknown>): void => reporting(work, t('shell.tabs.closeFailed'));
+
+/** Runs a pane command (WP 5.14) from a menu, for a tab when given. */
+function paneCommand(id: string, tabId?: string): void {
+  const label = t(shell.commands.get(id)?.title ?? id);
+  reporting(
+    shell.commands.run(id, tabId === undefined ? undefined : { tabId }, 'menu'),
+    t('shell.tabs.menuFailed', { action: label }),
+  );
+}
+
+/** The pane commands a tab's menu offers: splits, and moves while there is another pane. */
+const tabPaneCommands = computed(() => [
+  'app.splitRight',
+  'app.splitDown',
+  ...(props.count > 1 ? ['app.moveTabToNextPane', 'app.moveTabToPreviousPane'] : []),
+]);
+const MENU_KEY: Record<string, string> = {
+  'app.splitRight': 'splitRight',
+  'app.splitDown': 'splitDown',
+  'app.moveTabToNextPane': 'moveNext',
+  'app.moveTabToPreviousPane': 'movePrevious',
+  'app.closePane': 'closePane',
+};
 
 interface TabMenuEntry {
   key: string;
@@ -96,7 +137,7 @@ function onDrop(target: TabState): void {
   if (id === null || id === target.id) return;
   shell.tabs.move(
     id,
-    shell.workspace.tabs.findIndex((tab) => tab.id === target.id),
+    tabs.value.findIndex((tab) => tab.id === target.id),
   );
 }
 
@@ -116,14 +157,14 @@ function onKeydown(event: KeyboardEvent, index: number): void {
     );
     return;
   }
-  const tabs = shell.workspace.tabs;
+  const list = tabs.value;
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (step === 0) return;
   event.preventDefault();
-  const next = tabs[(index + step + tabs.length) % tabs.length];
+  const next = list[(index + step + list.length) % list.length];
   if (next) {
     shell.tabs.activate(next.id);
-    document.querySelector<HTMLElement>(`[data-tab-id="${next.id}"]`)?.focus();
+    elements.get(next.id)?.focus();
   }
 }
 </script>
@@ -136,26 +177,23 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   >
     <div
       role="tablist"
-      :aria-label="t('shell.tabs.label')"
+      :aria-label="count > 1 ? t('shell.split.tabsIn', { n: number }) : t('shell.tabs.label')"
       class="flex min-w-0 flex-1 items-end overflow-x-auto"
     >
-      <CommonContextMenu v-for="(tab, index) in shell.workspace.tabs" :key="tab.id">
+      <CommonContextMenu v-for="(tab, index) in tabs" :key="tab.id">
         <CommonContextMenuTrigger as-child>
           <div
+            :ref="(el) => remember(tab.id, el)"
             role="tab"
-            :aria-selected="tab.id === shell.workspace.activeTab?.id"
-            :tabindex="tab.id === shell.workspace.activeTab?.id ? 0 : -1"
+            :aria-selected="tab.id === frontId"
+            :tabindex="tab.id === frontId ? 0 : -1"
             :data-tab-id="tab.id"
             :data-testid="`shell.tab.${tab.id}`"
             :aria-label="modified(tab) ? t('shell.tabs.modified', { title: titleOf(tab) }) : undefined"
             :title="statuses.get(tab.id)?.description"
             draggable="true"
             class="group relative flex h-[40px] max-w-56 shrink-0 cursor-default items-center gap-[7px] px-3 text-sm transition-colors duration-[var(--suite-motion-medium)] select-none"
-            :class="
-              tab.id === shell.workspace.activeTab?.id
-                ? 'text-text font-medium'
-                : 'text-text-2 hover:text-text'
-            "
+            :class="tab.id === frontId ? 'text-text font-medium' : 'text-text-2 hover:text-text'"
             @click="shell.tabs.activate(tab.id)"
             @auxclick.prevent="(e: MouseEvent) => e.button === 1 && closing(shell.tabs.close(tab.id))"
             @keydown="(e: KeyboardEvent) => onKeydown(e, index)"
@@ -166,14 +204,14 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             <Pin
               v-if="tab.pinned"
               class="size-3"
-              :class="{ 'text-accent-strong': tab.id === shell.workspace.activeTab?.id }"
+              :class="{ 'text-accent-strong': tab.id === frontId }"
               :data-testid="`shell.tab.${tab.id}.pinned`"
             />
             <component
               :is="iconOf(tab)"
               v-else-if="iconOf(tab)"
               class="size-[13px]"
-              :class="{ 'text-accent-strong': tab.id === shell.workspace.activeTab?.id }"
+              :class="{ 'text-accent-strong': tab.id === frontId }"
             />
             <span class="truncate">{{ titleOf(tab) }}</span>
             <!-- The modified dot; the tab's aria-label says "modified" to screen readers. -->
@@ -199,8 +237,9 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             >
               <X class="size-3" />
             </span>
+            <!-- Only the active pane's front tab: the one commands act on. -->
             <span
-              v-if="tab.id === shell.workspace.activeTab?.id"
+              v-if="tab.id === frontId && paneActive"
               class="bg-selection-bar absolute inset-x-[10px] bottom-0 h-[2px] rounded-[2px]"
               aria-hidden="true"
               data-testid="shell.tab.underline"
@@ -223,6 +262,15 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             @select="closing(shell.tabs.closeToRight(tab.id))"
             >{{ t('shell.tabs.closeToRight') }}</CommonContextMenuItem
           >
+          <CommonContextMenuSeparator />
+          <CommonContextMenuItem
+            v-for="id in tabPaneCommands"
+            :key="id"
+            :disabled="!shell.commands.enabled(id)"
+            :data-testid="`shell.tab.${tab.id}.menu.${MENU_KEY[id]}`"
+            @select="paneCommand(id, tab.id)"
+            >{{ t(shell.commands.get(id)?.title ?? id) }}</CommonContextMenuItem
+          >
           <template v-for="entry in tabMenu(tab)" :key="entry.key">
             <CommonContextMenuSeparator v-if="entry.separated" />
             <CommonContextMenuItem
@@ -241,7 +289,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
         </CommonContextMenuContent>
       </CommonContextMenu>
     </div>
-    <CommonDropdownMenu v-if="shell.workspace.tabs.length > 0">
+    <slot name="end" />
+    <CommonDropdownMenu v-if="tabs.length > 0 || count > 1">
       <CommonDropdownMenuTrigger as-child>
         <CommonButton
           size="icon-sm"
@@ -255,13 +304,22 @@ function onKeydown(event: KeyboardEvent, index: number): void {
       </CommonDropdownMenuTrigger>
       <CommonDropdownMenuContent align="end">
         <CommonDropdownMenuItem
-          v-for="tab in shell.workspace.tabs"
+          v-for="tab in tabs"
           :key="tab.id"
           :data-testid="`shell.tabs.overflow.${tab.id}`"
           @select="shell.tabs.activate(tab.id)"
         >
           {{ titleOf(tab) }}
         </CommonDropdownMenuItem>
+        <CommonDropdownMenuSeparator v-if="tabs.length > 0" />
+        <CommonDropdownMenuItem
+          v-for="id in ['app.splitRight', 'app.splitDown', ...(count > 1 ? ['app.closePane'] : [])]"
+          :key="id"
+          :disabled="!shell.commands.enabled(id)"
+          :data-testid="`shell.tabs.overflow.${MENU_KEY[id]}`"
+          @select="paneCommand(id)"
+          >{{ t(shell.commands.get(id)?.title ?? id) }}</CommonDropdownMenuItem
+        >
       </CommonDropdownMenuContent>
     </CommonDropdownMenu>
   </div>
