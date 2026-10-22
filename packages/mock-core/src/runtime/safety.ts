@@ -2,6 +2,7 @@ import {
   stricterRung,
   suiteError,
   type ConfirmationRequired,
+  type EngineId,
   type Rung,
   type SafeModeLevel,
   type SafetyFloor,
@@ -135,20 +136,34 @@ interface Decision {
 }
 
 /**
- * The level's answer, tightened (never loosened) by a team floor or the caller's `atLeast`. Throws
- * READ_ONLY_VIOLATION, or first, at every level and from every origin, UNSUPPORTED for SQLite SQL that opens or writes
- * a file by name (the core's opensFilesError).
+ * The core's opensFilesError, at every level and from every origin: UNSUPPORTED for SQLite SQL that opens or writes a
+ * file by name (ATTACH, VACUUM INTO), and for DuckDB SQL that reaches files or extensions (ATTACH, COPY, EXPORT and
+ * IMPORT DATABASE, INSTALL, LOAD; WP 5.4). Other engines have none.
  */
-function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
-  if (
-    mock.connection(gate.connectionId).engine === 'sqlite' &&
-    gate.statements.some((s) => opensFiles(s.sql, 'sqlite'))
-  )
+export function refuseFileStatements(
+  engine: EngineId,
+  statements: readonly Pick<StatementSummary, 'sql'>[],
+): void {
+  if (engine === 'sqlite' && statements.some((s) => opensFiles(s.sql, 'sqlite')))
     throw suiteError(
       'UNSUPPORTED',
       "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
       { hint: 'Open the other database file as its own connection, or back this one up instead.' },
     );
+  if (engine === 'duckdb' && statements.some((s) => opensFiles(s.sql, 'duckdb')))
+    throw suiteError(
+      'UNSUPPORTED',
+      "DuckDB ATTACH, COPY, EXPORT, IMPORT, INSTALL and LOAD aren't allowed: they reach files or extensions outside the connection.",
+      { hint: 'Open the other file as its own connection, or use Import and Export.' },
+    );
+}
+
+/**
+ * The level's answer, tightened (never loosened) by a team floor or the caller's `atLeast`. Throws
+ * READ_ONLY_VIOLATION, or first, at every level and from every origin, the file refusals (refuseFileStatements).
+ */
+function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
+  refuseFileStatements(mock.connection(gate.connectionId).engine, gate.statements);
   const confirm = needsConfirmation(level, gate);
   const floors = gate.origin === 'app' ? null : floorForConnection(mock, gate.connectionId);
   const rung = floors ? floorRung(gate.statements, floors.floor) : null;

@@ -11,7 +11,7 @@ import { STARTUP_SQL_MAX_STATEMENTS } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
 import { summarize } from '#core/runtime/safety';
-import { applyFloor, decide, requiresTypedName } from '#core/runtime/safety/rules';
+import { applyFloor, decide, opensFilesError, requiresTypedName } from '#core/runtime/safety/rules';
 
 // The gate's rules (spec 01 §4.5, acceptance criterion 2): level × origin × statement kind.
 
@@ -169,6 +169,62 @@ describe('decide on SQLite statements that open or write files', () => {
     expect(decideOn('confirmWrites', 'editor', 'DETACH y')).toBe('confirm');
     expect(decideOn('off', 'editor', 'VACUUM t', 'postgres')).toBe('allow');
     expect(decideOn('confirmWrites', 'editor', 'VACUUM t', 'postgres')).toBe('confirm');
+  });
+});
+
+describe('decide on DuckDB statements that reach files or extensions (WP 5.4)', () => {
+  const MESSAGE =
+    "DuckDB ATTACH, COPY, EXPORT, IMPORT, INSTALL and LOAD aren't allowed: they reach files or extensions outside the connection.";
+  const HINT = 'Open the other file as its own connection, or use Import and Export.';
+  const REFUSED = [
+    "COPY t TO '/tmp/x.csv'",
+    "COPY t FROM '/tmp/x.csv'",
+    "EXPORT DATABASE '/tmp/x'",
+    "SELECT 1; IMPORT DATABASE '/tmp/x'",
+    'INSTALL httpfs',
+    'LOAD httpfs',
+    "ATTACH 'other.duckdb' AS o",
+    // DuckDB's EXPLAIN ANALYZE runs the statement.
+    "EXPLAIN ANALYZE COPY t TO '/tmp/x.csv'",
+  ];
+
+  it('refuses them at every level, from every origin', () => {
+    for (const level of LEVELS)
+      for (const origin of [...ORIGINS, 'startup'] satisfies SafetyOrigin[])
+        for (const sql of REFUSED) {
+          const decision = decide({ level, origin, statements: summarize(sql, 'duckdb'), dialect: 'duckdb' });
+          if (typeof decision === 'string')
+            throw new Error(`${level} ${origin} ${sql}: expected a rejection, got ${decision}`);
+          expect(decision.reject).toMatchObject({ code: 'UNSUPPORTED', message: MESSAGE, hint: HINT });
+        }
+  });
+
+  it("keeps SQLite's own message for SQLite", () => {
+    const decision = decide({
+      level: 'off',
+      origin: 'editor',
+      statements: summarize("ATTACH 'x' AS y", 'sqlite'),
+      dialect: 'sqlite',
+    });
+    if (typeof decision === 'string') throw new Error(`expected a rejection, got ${decision}`);
+    expect(decision.reject.message).toBe(
+      "SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.",
+    );
+  });
+
+  it('names the line for SQL files', () => {
+    expect(opensFilesError('duckdb', 'Line 3: ').message).toBe(`Line 3: ${MESSAGE}`);
+  });
+
+  it('leaves reads of other files to the engine, which refuses them', () => {
+    expect(
+      decide({
+        level: 'off',
+        origin: 'editor',
+        statements: summarize("SELECT * FROM read_csv('/etc/hosts')", 'duckdb'),
+        dialect: 'duckdb',
+      }),
+    ).toBe('allow');
   });
 });
 

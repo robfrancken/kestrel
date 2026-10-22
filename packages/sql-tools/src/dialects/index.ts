@@ -48,6 +48,11 @@ export interface DialectRules {
   readonly questionMarkOperator: boolean;
   /** Every non-ASCII character is an identifier character, non-ASCII spaces included (the server's own rule). */
   readonly unicodeIdentifiers: boolean;
+  /**
+   * Non-ASCII characters that are spaces outside strings, quoted names and comments, even with `unicodeIdentifiers`:
+   * DuckDB's parser replaces these with ASCII spaces before it reads the SQL.
+   */
+  readonly extraSpaces: string;
   /** A name `quoteName` may leave bare: one the dialect reads back as the same name. */
   readonly bareName: RegExp;
   /** Key words a bare name can't be, lower case: `quoteName` quotes them. */
@@ -68,8 +73,15 @@ export interface DialectRules {
   readonly delimiterDirective: boolean;
 
   // Classification.
-  /** What `SELECT … INTO` does: create a table, write a file or set variables (MySQL's targets), or nobody knows. */
-  readonly selectInto: 'createsTable' | 'mysqlTargets' | 'unknown';
+  /**
+   * What `SELECT … INTO` does: create a table, write a file or set variables (MySQL's targets), or nobody knows.
+   * `none`: the dialect refuses SELECT … INTO, so an INTO belongs to the query (DuckDB's `UNPIVOT … INTO NAME k`).
+   */
+  readonly selectInto: 'createsTable' | 'mysqlTargets' | 'unknown' | 'none';
+  /** First words, beyond SELECT, VALUES, TABLE and WITH, that start a query (DuckDB's `FROM t`, `SUMMARIZE t`). */
+  readonly extraQueryStarts: ReadonlySet<string>;
+  /** `CREATE OR REPLACE TABLE` replaces the table's rows, so it counts as a drop. */
+  readonly replaceTableDrops: boolean;
   /** Built-in functions with side effects, upper-cased: a SELECT that calls one is `unknown`. */
   readonly sideEffectFunctions: ReadonlySet<string>;
   /** `set_config(name, value, …)` sets a session setting. */
@@ -79,10 +91,20 @@ export interface DialectRules {
   readonly mysqlExplain: boolean;
   /** `EXPLAIN ANALYZE` runs the statement. */
   readonly explainAnalyzeRuns: boolean;
+  /**
+   * EXPLAIN is `EXPLAIN [ANALYZE] [(options)] <statement>`: the statement follows directly, and an ANALYZE option runs
+   * it whatever value it is given (DuckDB: `EXPLAIN (ANALYZE false) DELETE …` deletes).
+   */
+  readonly strictExplain: boolean;
   /** `PRAGMA`. */
   readonly pragmas: boolean;
   /** `ATTACH`, `DETACH` and `VACUUM INTO`: statements that open or write a database file they name. */
   readonly attach: boolean;
+  /**
+   * The leading words of the statements that read or write a file they name, or install or load an extension: the
+   * safety gate refuses them (`opensFiles`). An EXPLAIN of one counts too, since EXPLAIN ANALYZE runs it.
+   */
+  readonly fileStatements: readonly (readonly string[])[];
   /** `SET PASSWORD` changes an account. */
   readonly setPassword: boolean;
 

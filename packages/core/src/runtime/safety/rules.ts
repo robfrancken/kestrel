@@ -53,15 +53,22 @@ function readOnlyViolation(origin: SafetyOrigin): { reject: SuiteError } {
 }
 
 /**
- * The refusal of SQL that opens or writes a file by name (`opensFiles`: SQLite's ATTACH and VACUUM INTO), at every
- * level and from every origin (ROB-124): the core reaches only the files the user chose. `at` says where it is.
+ * The refusal of SQL that opens or writes a file by name, or installs or loads an extension (`opensFiles`: SQLite's
+ * ATTACH and VACUUM INTO; DuckDB's ATTACH, COPY, EXPORT and IMPORT DATABASE, INSTALL and LOAD, WP 5.4), at every level
+ * and from every origin (ROB-124): the core reaches only the files the user chose. `at` says where it is.
  */
-export const opensFilesError = (at = ''): SuiteErrorException =>
-  suiteError(
-    'UNSUPPORTED',
-    `${at}SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.`,
-    { hint: 'Open the other database file as its own connection, or back this one up instead.' },
-  );
+export const opensFilesError = (dialect: SqlDialect, at = ''): SuiteErrorException =>
+  dialect === 'duckdb'
+    ? suiteError(
+        'UNSUPPORTED',
+        `${at}DuckDB ATTACH, COPY, EXPORT, IMPORT, INSTALL and LOAD aren't allowed: they reach files or extensions outside the connection.`,
+        { hint: 'Open the other file as its own connection, or use Import and Export.' },
+      )
+    : suiteError(
+        'UNSUPPORTED',
+        `${at}SQLite ATTACH and VACUUM INTO aren't allowed: they open or write files outside the connection.`,
+        { hint: 'Open the other database file as its own connection, or back this one up instead.' },
+      );
 
 function startupViolation(): { reject: SuiteError } {
   return {
@@ -88,7 +95,7 @@ export function decide(input: {
 }): Decision {
   const { level, origin, statements, dialect } = input;
   if (statements.some((s) => opensFiles(s.sql, dialect)))
-    return { reject: toPlainSuiteError(opensFilesError()) };
+    return { reject: toPlainSuiteError(opensFilesError(dialect)) };
   if (origin === 'startup')
     return statements.length <= STARTUP_SQL_MAX_STATEMENTS &&
       statements.every((s) => startupProblems(s.sql, dialect).length === 0)

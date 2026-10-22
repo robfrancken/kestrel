@@ -286,7 +286,7 @@ function combine(parts: Analysis[], rows: boolean): Analysis {
 /** SELECT, VALUES and TABLE: reads, unless they write rows somewhere (`INTO`) or call a function with side effects. */
 function query(list: Tok[], rules: DialectRules): Analysis {
   // INTO at any depth: `(SELECT … INTO t)` is still a SELECT INTO, and no subquery may contain one.
-  const into = list.findIndex((tok) => isWord(tok) && tok.word === 'INTO');
+  const into = rules.selectInto === 'none' ? -1 : list.findIndex((tok) => isWord(tok) && tok.word === 'INTO');
   if (into !== -1) {
     const target = at(list, into + 1);
     if (rules.selectInto === 'mysqlTargets') {
@@ -310,6 +310,12 @@ function query(list: Tok[], rules: DialectRules): Analysis {
 }
 
 function explain(list: Tok[], rules: DialectRules): Analysis {
+  if (rules.strictExplain) {
+    const { analyze, statement } = explained(list);
+    if (statement.length === 0) return unknown();
+    const inner = analyzeList(statement, rules);
+    return analyze && inner.kind !== 'read' ? { ...inner, rows: true } : result('read', [], true);
+  }
   let analyze = false;
   let i = 1;
   if (list[1]?.word === '(') {
@@ -331,6 +337,30 @@ function explain(list: Tok[], rules: DialectRules): Analysis {
   // SQLite's EXPLAIN never runs the statement; ANALYZE runs it in Postgres and MySQL.
   if (!analyze || !rules.explainAnalyzeRuns || inner.kind === 'read') return result('read', [], true);
   return { ...inner, rows: true };
+}
+
+/**
+ * A strict `EXPLAIN [ANALYZE] [(options)] <statement>` (DuckDB's): whether it analyzes, which any ANALYZE option does
+ * whatever its value, and the statement it explains, rebased; empty when there is none.
+ */
+function explained(list: Tok[]): { analyze: boolean; statement: Tok[] } {
+  let analyze = false;
+  let i = 1;
+  for (;;) {
+    const word = at(list, i);
+    if (word === 'ANALYZE' || word === 'ANALYSE') {
+      analyze = true;
+      i++;
+    } else if (word === '(') {
+      const close = closing(list, i);
+      if (close === -1) return { analyze, statement: [] };
+      if (list.slice(i + 1, close).some((tok) => tok.word === 'ANALYZE' || tok.word === 'ANALYSE'))
+        analyze = true;
+      i = close + 1;
+    } else {
+      return { analyze, statement: rebase(list.slice(i)) };
+    }
+  }
 }
 
 function withQuery(list: Tok[], rules: DialectRules): Analysis {
@@ -380,6 +410,17 @@ function begin(list: Tok[], rules: DialectRules): Analysis {
   return result('transaction', disablesReadOnly(list) ? ['disablesReadOnly'] : []);
 }
 
+/** The words that may stand between `CREATE OR REPLACE` and `TABLE`. */
+const TABLE_MODIFIERS = new Set(['TEMP', 'TEMPORARY', 'LOCAL', 'GLOBAL', 'UNLOGGED']);
+
+/** `CREATE OR REPLACE [LOCAL] [TEMP | TEMPORARY | UNLOGGED] TABLE`: it replaces an existing table's rows. */
+const replacesTable = (list: Tok[]): boolean => {
+  if (at(list, 0) !== 'CREATE' || at(list, 1) !== 'OR' || at(list, 2) !== 'REPLACE') return false;
+  let i = 3;
+  while (TABLE_MODIFIERS.has(at(list, i))) i++;
+  return at(list, i) === 'TABLE';
+};
+
 function analyzeList(list: Tok[], rules: DialectRules): Analysis {
   let first = list[0];
   // `(SELECT 1) UNION (SELECT 2)`: a query in parentheses.
@@ -392,7 +433,7 @@ function analyzeList(list: Tok[], rules: DialectRules): Analysis {
   const word = first.word;
   const returning = top(list, 'RETURNING') !== -1;
 
-  if (QUERY_STARTS.has(word)) return query(list, rules);
+  if (QUERY_STARTS.has(word) || rules.extraQueryStarts.has(word)) return query(list, rules);
   if (word === 'EXPLAIN') return explain(list, rules);
   if (word === 'DESC' || word === 'DESCRIBE') {
     // MySQL's DESCRIBE is a synonym of EXPLAIN when a statement (or ANALYZE) follows.
@@ -420,7 +461,7 @@ function analyzeList(list: Tok[], rules: DialectRules): Analysis {
   }
   if (DDL.has(word) || (word === 'COMMENT' && list[1]?.word === 'ON')) {
     const reasons: SafetyReason[] = [];
-    if (word === 'DROP') reasons.push('drop');
+    if (word === 'DROP' || (rules.replaceTableDrops && replacesTable(list))) reasons.push('drop');
     if (word === 'TRUNCATE' || (word === 'ALTER' && top(list, 'TRUNCATE') !== -1)) reasons.push('truncate');
     if (word === 'ALTER' && top(list, 'DROP') !== -1) reasons.push('alterDrop');
     if (word === 'ALTER' && disablesReadOnly(list)) reasons.push('disablesReadOnly');
@@ -467,20 +508,63 @@ function analyzeStatements(list: Tok[], rules: DialectRules): Analysis {
 }
 
 /**
- * Whether SQLite SQL (one statement or several) opens or writes a file it names: `ATTACH` opens or creates one,
- * `VACUUM INTO` writes one, whatever expression gives the name. The safety gate refuses both at every level
- * (ROB-124), so user SQL reaches no file but the connection's own. `DETACH`, plain `VACUUM` and `EXPLAIN ATTACH`
- * (SQLite only compiles it) open none. Always false for the other dialects.
+ * Whether SQL (one statement or several) opens or writes a file it names, or installs or loads an extension. The
+ * safety gate refuses these at every level (ROB-124), so user SQL reaches no file but the connection's own.
+ * - SQLite: `ATTACH` opens or creates a file, `VACUUM INTO` writes one, whatever expression gives the name. `DETACH`,
+ *   plain `VACUUM` and `EXPLAIN ATTACH` (SQLite only compiles it) open none.
+ * - A dialect's `fileStatements` (DuckDB's ATTACH, COPY, EXPORT and IMPORT DATABASE, INSTALL and LOAD, and the
+ *   pragma forms of IMPORT and COPY FROM DATABASE, WP 5.4), also behind EXPLAIN, since DuckDB's EXPLAIN ANALYZE runs
+ *   it, and behind `PREPARE name AS`.
+ * Always false for the other dialects.
  */
 export function opensFiles(sql: string, dialect: SqlDialect): boolean {
-  // Keywords have no escapes, so text without either word holds neither statement: a SQL file's multi-megabyte
-  // INSERTs skip the lexer.
+  // Keywords have no escapes, so text without any of their first words holds none of these statements: a SQL file's
+  // multi-megabyte INSERTs skip the lexer.
   const rules = rulesFor(dialect);
-  if (!rules.attach || !/attach|vacuum/i.test(sql)) return false;
+  const words = firstWords(rules);
+  if (!words || !words.test(sql)) return false;
   return statementsOf(toks(sql, rules, false)).some(
-    ([first, ...rest]) =>
-      isWord(first) && (first?.word === 'ATTACH' || (first?.word === 'VACUUM' && top(rest, 'INTO') !== -1)),
+    (statement) =>
+      (rules.attach && sqliteOpensFile(statement)) ||
+      rules.fileStatements.some((leading) => startsWith(statementBody(statement), leading)),
   );
+}
+
+/** SQLite's ATTACH and VACUUM INTO. Its EXPLAIN only compiles a statement, so `EXPLAIN ATTACH` opens nothing. */
+const sqliteOpensFile = ([first, ...rest]: Tok[]): boolean =>
+  isWord(first) && (first?.word === 'ATTACH' || (first?.word === 'VACUUM' && top(rest, 'INTO') !== -1));
+
+/** The statement behind any `EXPLAIN [ANALYZE] [(options)]` and `PREPARE name [(types)] AS` prefixes. */
+function statementBody(statement: Tok[]): Tok[] {
+  let body = statement;
+  for (;;) {
+    if (at(body, 0) === 'EXPLAIN') body = explained(body).statement;
+    else if (at(body, 0) === 'PREPARE') {
+      const as = top(body, 'AS');
+      if (as === -1) return [];
+      body = rebase(body.slice(as + 1));
+    } else return body;
+  }
+}
+
+/** Whether a statement's first words are `leading`, each a bare word at its top level. */
+const startsWith = (statement: Tok[], leading: readonly string[]): boolean =>
+  leading.every(
+    (word, i) => isWord(statement[i]) && statement[i]?.depth === 0 && statement[i]?.word === word,
+  );
+
+/** Per dialect, a case-insensitive test for the first words `opensFiles` looks for; null when there are none. */
+const FIRST_WORDS = new WeakMap<DialectRules, RegExp | null>();
+
+function firstWords(rules: DialectRules): RegExp | null {
+  if (!FIRST_WORDS.has(rules)) {
+    const words = [
+      ...(rules.attach ? ['ATTACH', 'VACUUM'] : []),
+      ...rules.fileStatements.map(([first]) => first ?? ''),
+    ].filter((word) => word !== '');
+    FIRST_WORDS.set(rules, words.length === 0 ? null : new RegExp([...new Set(words)].join('|'), 'i'));
+  }
+  return FIRST_WORDS.get(rules) ?? null;
 }
 
 export function classify(statement: string, dialect: SqlDialect): Classification {

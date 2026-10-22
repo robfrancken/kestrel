@@ -77,6 +77,10 @@ export class Lexer {
   private readonly nestedComments: boolean;
   private readonly userVariables: boolean;
   private readonly unicodeIdentifiers: boolean;
+  /** Non-ASCII spaces that separate words even with `unicodeIdentifiers` (DuckDB's). */
+  private readonly extraSpaces: ReadonlySet<number>;
+  /** A whitespace character: `isSpace`, or with `extraSpaces`, ASCII whitespace and those. */
+  private readonly blank: (code: number) => boolean;
   /** Executable comments are read as code. */
   private readonly codeComments: boolean;
   /** MariaDB's `/*M!` opens an executable comment too. */
@@ -144,6 +148,10 @@ export class Lexer {
     this.nestedComments = rules.nestedComments;
     this.userVariables = rules.userVariables;
     this.unicodeIdentifiers = rules.unicodeIdentifiers;
+    const extraSpaces = new Set([...rules.extraSpaces].map((char) => char.charCodeAt(0)));
+    this.extraSpaces = extraSpaces;
+    this.blank =
+      extraSpaces.size === 0 ? isSpace : (code) => (code < 0x80 ? isSpace(code) : extraSpaces.has(code));
     this.codeComments = rules.executableComments && executableComments;
     this.mariadbComments = rules.mariadbExecutableComments;
     for (const char of rules.namedParameterPrefixes) this.parameterStarts[char.charCodeAt(0)] = 1;
@@ -216,6 +224,9 @@ export class Lexer {
           run = -1;
         }
         if (code > 32) last = i + 1;
+        i++;
+      } else if (this.unicodeIdentifiers && this.extraSpaces.has(code)) {
+        run = -1;
         i++;
       } else if (this.unicodeIdentifiers) {
         // Postgres reads every non-ASCII character as an identifier character.
@@ -443,8 +454,8 @@ export class Lexer {
       if (next !== 46 && next !== 69 && next !== 101 && !prefixed) return this.token('number', end);
     } else if (isWordStart(char)) {
       const end = this.run(at + 1, isWordPart);
-      if (this.code(end) < 0x80) return this.word(at, end - at);
-    } else if (char > 0x7f && isSpace(char) && !this.unicodeIdentifiers) {
+      if (this.code(end) < 0x80 || this.extraSpaces.has(this.code(end))) return this.word(at, end - at);
+    } else if (char > 0x7f && (this.extraSpaces.has(char) || (isSpace(char) && !this.unicodeIdentifiers))) {
       return this.whitespace(at);
     }
     const number = this.match(NUMBER, at);
@@ -454,11 +465,18 @@ export class Lexer {
       return this.token('number', at + number);
     }
     const word = this.match(this.unicodeIdentifiers ? PG_WORD : WORD, at);
-    if (word) return this.word(at, word);
+    if (word) return this.word(at, this.beforeSpace(at, word));
     const operator = this.match(OPERATOR, at);
     if (operator) return this.token('operator', at + operator);
     if (isSpace(char)) return this.whitespace(at);
     this.token('other', at + (char >= 0xd800 && char <= 0xdbff && at + 1 < this.limit ? 2 : 1));
+  }
+
+  /** A word's length up to the first of `extraSpaces` in it (PG_WORD takes every non-ASCII character). */
+  private beforeSpace(at: number, length: number): number {
+    if (this.extraSpaces.size === 0) return length;
+    for (let i = 0; i < length; i++) if (this.extraSpaces.has(this.code(at + i))) return i;
+    return length;
   }
 
   /** The end of a run of characters that pass `test`, from `at`. */
@@ -486,7 +504,7 @@ export class Lexer {
       while (
         text.charCodeAt(end - 1 - base) !== 10 &&
         end < this.limit &&
-        isSpace(text.charCodeAt(end - base))
+        this.blank(text.charCodeAt(end - base))
       )
         end++;
       if (text.charCodeAt(end - 1 - base) === 10) {
@@ -494,7 +512,7 @@ export class Lexer {
         this.copyData = true;
       }
     } else {
-      end = this.run(end, isSpace);
+      end = this.run(end, this.blank);
     }
     this.token('whitespace', end);
   }
