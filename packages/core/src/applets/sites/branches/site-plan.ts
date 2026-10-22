@@ -120,6 +120,7 @@ export async function sitePlan(
       kind: 'resetDatabase',
       pm: facts.packageManager ?? 'npm',
       recipeLines: recipe.setup.map(commandLine),
+      processLines: [],
       steps: [
         { id: 'stop', do: 'stop' },
         { id: 'database', do: 'database', recreate: true },
@@ -150,6 +151,7 @@ export async function sitePlan(
     kind: 'remove',
     pm: 'npm',
     recipeLines: [],
+    processLines: [],
     steps: [
       { id: 'stop', do: 'stop' },
       { id: 'dropDatabase', do: 'dropDatabase', skip: kept },

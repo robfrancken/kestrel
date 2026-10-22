@@ -423,6 +423,22 @@ describe('a create plan', () => {
     ]);
     expect(plan.env).toContainEqual({ key: 'MAIL_MAILER', from: null, to: 'log', masked: false });
     expect(job.recipeLines).toEqual(["'{php}' artisan storage:link", "'{pm}' run build:branch"]);
+    expect(job.processLines).toEqual([]);
+  });
+
+  it('lists the recipe’s processes in the same box, so one approval covers the branch site’s start (§10.1)', async () => {
+    const file: ProjectFile = {
+      version: 1,
+      environments: [LOCAL],
+      sites: {
+        processes: { horizon: { run: ['{php}', 'artisan', 'horizon'] }, queue: null },
+        branch: { setup: [['{php}', 'artisan', 'storage:link']] },
+      },
+    };
+    const { deps, projectId } = setup({ file });
+    const { job } = await buildPlan(create(projectId), deps);
+    expect(job.processLines).toEqual(["horizon: '{php}' artisan horizon"]);
+    expect(job.recipeLines).toEqual(["'{php}' artisan storage:link", "horizon: '{php}' artisan horizon"]);
   });
 
   it('warns when the main checkout has the branch checked out, and runs it detached anyway', async () => {

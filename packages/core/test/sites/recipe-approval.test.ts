@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import type { ProcessTemplate } from '#core/applets/sites/detect';
+import {
+  ensureRecipeApproved,
+  recipeApproval,
+  recipeLines,
+  recipeProcessLines,
+} from '#core/applets/sites/recipe/approval';
+import { layeredTemplates } from '#core/applets/sites/recipe/layers';
+import { createMemoryStore } from '#core/store/memory';
+import { fakeMain } from '../runtime/fakes';
+
+// Local sites design §10.1 and D8 (WP 13.8): a site's commands from the project file and the user's own settings run
+// only after main's "Run a program?" box approved that exact list, once, for the main site; any change asks again
+// (a `git pull` that edits the recipe). Detected commands never ask.
+
+const key = { name: 'shop', program: '/code/shop' };
+const detected: ProcessTemplate[] = [
+  {
+    key: 'web',
+    argv: ['{php}', 'artisan', 'serve'],
+    enabled: true,
+    takesPort: true,
+    readiness: 'port',
+    readyWithinMs: 30_000,
+    env: {},
+  },
+];
+const section = {
+  processes: {
+    worker: { run: ['node', '-e', 'setInterval(() => {}, 1000)'] },
+    horizon: { run: ['{php}', 'artisan', 'horizon'], start: 'manual' as const },
+  },
+};
+
+describe('the recipe’s command lines', () => {
+  it('list the recipe’s and the user’s own processes, by key, exact and unambiguous; never detected ones', () => {
+    expect(recipeLines(layeredTemplates(detected, null, {}))).toEqual([]);
+    const lines = recipeLines(layeredTemplates(detected, section, {}));
+    expect(lines).toEqual([
+      "horizon: '{php}' artisan horizon",
+      "worker: node -e 'setInterval(() => {}, 1000)'",
+    ]);
+    expect(recipeProcessLines(section)).toEqual(lines);
+    expect(recipeProcessLines(null)).toEqual([]);
+  });
+});
+
+describe('the recipe’s approval', () => {
+  it('is needed once per exact list, asked once, and asked again after any change', async () => {
+    const store = createMemoryStore();
+    const main = fakeMain();
+    const deps = { store, main: main.main };
+    const lines = recipeProcessLines(section);
+    expect(recipeApproval([], key, store)).toBe('notNeeded');
+    expect(recipeApproval(lines, key, store)).toBe('needed');
+    await ensureRecipeApproved(lines, key, { windowId: 'w1' }, deps);
+    await ensureRecipeApproved(lines, key, { windowId: 'w1' }, deps);
+    expect(main.programs).toEqual([
+      { windowId: 'w1', use: 'siteCommand', name: 'shop', program: '/code/shop', args: lines },
+    ]);
+    expect(recipeApproval(lines, key, store)).toBe('approved');
+    const pulled = [...lines.slice(0, 1), "worker: node -e 'process.exit(1)'"];
+    expect(recipeApproval(pulled, key, store)).toBe('needed');
+    await ensureRecipeApproved(pulled, key, { windowId: 'w1' }, deps);
+    expect(main.programs).toHaveLength(2);
+  });
+
+  it('asks nothing for an empty list, and refuses PROMPT_CANCELLED when declined', async () => {
+    const store = createMemoryStore();
+    const main = fakeMain({ confirmProgram: false });
+    await ensureRecipeApproved([], key, { windowId: null }, { store, main: main.main });
+    expect(main.programs).toHaveLength(0);
+    await expect(
+      ensureRecipeApproved(recipeProcessLines(section), key, { windowId: null }, { store, main: main.main }),
+    ).rejects.toMatchObject({ code: 'PROMPT_CANCELLED' });
+    expect(recipeApproval(recipeProcessLines(section), key, store)).toBe('needed');
+  });
+});
