@@ -10,6 +10,8 @@ import {
   TEST_ONLY,
   UI_KIT_NODE_ENTRY,
   UI_KIT_THEMES_ONLY,
+  DRIVER_SQLITE_FAMILY_ENTRY,
+  DRIVER_SQLITE_FAMILY_ONLY,
 } from '../policy.js';
 
 const BUILTINS = new Set(builtinModules);
@@ -73,6 +75,8 @@ const rule = {
       testOnly: '@suite/{{to}} is test tooling; import it only from test files.',
       uiKitThemesOnly:
         '@suite/{{from}} may import @suite/ui-kit only as @suite/ui-kit/themes, the entry without Vue or the DOM (theming design §10).',
+      sqliteFamilyOnly:
+        '@suite/{{from}} may import @suite/driver-sqlite only as @suite/driver-sqlite/family, its engine-agnostic modules (WP 5.7).',
     },
   },
   create(context) {
@@ -172,6 +176,14 @@ const rule = {
           if (to === ownName) return;
           if (to === 'ui-kit' && UI_KIT_THEMES_ONLY.has(ownName) && target.subpath !== UI_KIT_NODE_ENTRY) {
             context.report({ node, messageId: 'uiKitThemesOnly', data: { from: ownName } });
+            return;
+          }
+          if (
+            to === 'driver-sqlite' &&
+            DRIVER_SQLITE_FAMILY_ONLY.has(ownName) &&
+            target.subpath !== DRIVER_SQLITE_FAMILY_ENTRY
+          ) {
+            context.report({ node, messageId: 'sqliteFamilyOnly', data: { from: ownName } });
             return;
           }
           if (to === 'desktop') {
