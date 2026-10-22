@@ -96,4 +96,6 @@ The log lives on the server, in the deploy path, for the last 20 deploys; this c
 
 Only one deploy runs on a server path at a time, from any computer. While one holds the lock, another says **Another deploy holds the server lock:** with who and since when. Who is your Git `user.name`, or else your user name on your computer, so your team can tell who is deploying.
 
+That holds across the two [strategies](./recipe.md#zero-downtime-or-a-script) too, if someone changes the recipe's strategy while a deploy runs: a deploy waits while a deploy with the other strategy, or a script deploy from an earlier version, holds the path. It never breaks or removes that lock. The **Lock** check shows it, with where it is on the server.
+
 A deploy left waiting for approval for 30 minutes gives way to the next one. If a deploy was abandoned, because it no longer runs on the server (such as after the server restarted) or it waited for approval for 30 minutes, the **Lock** check offers **Break lock…**. It removes the lock and that deploy's unfinished release, never the live one. Breaking a lock is a **Write** on the safety ladder, so on staging and production it asks first. {brand} then reads the lock again, and breaks it only if it's still that deploy's, unchanged and still abandoned; otherwise it says **The lock is still in use, so it can't be broken.**

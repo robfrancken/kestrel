@@ -13,8 +13,8 @@ import { redact } from '#core/server/logger';
 import { abandoned } from './active';
 import { recipeCommands } from './recipe';
 import { assign, framedLines, newMarker, runRemote } from './remote';
-import { deployGitDir, deployMetaDir, SCRIPT_NEEDS_A_CLONE } from './runner/layout';
-import type { ServerDeployState } from './runner/types';
+import { deployGitDir, deployMetaDir, otherStrategy, SCRIPT_NEEDS_A_CLONE } from './runner/layout';
+import type { ServerDeployState, ServerLock } from './runner/types';
 import type { UsableTarget } from './targets';
 import { cutUtf8 } from './text';
 
@@ -38,6 +38,7 @@ export function checksScript(target: UsableTarget, marker: string): string {
     assign('M', marker),
     assign('P', settings.path),
     assign('META', deployMetaDir(settings.path, recipe.strategy)),
+    assign('O', deployMetaDir(settings.path, otherStrategy(recipe.strategy))),
     assign('G', deployGitDir(settings.path)),
     assign('R', recipe.strategy === 'script' ? '' : (recipe.repository ?? '')),
     assign('S', recipe.strategy),
@@ -53,13 +54,21 @@ export function checksScript(target: UsableTarget, marker: string): string {
     `else say repository unreachable "$?"; fi`,
     `if [ -d "$P" ]; then if [ -w "$P" ]; then say path ok ''; else say path readonly ''; fi`,
     `elif [ -w "$(nearest "$P")" ]; then say path missing ''; else say path denied "$(nearest "$P")"; fi`,
-    // A script's checkout must be a plain clone: its .git folder holds the metadata folder (layout.ts).
-    `if [ "$S" = script ]; then if [ -d "$G" ]; then say layout checkout ''; elif [ -d "$P" ]; then say layout nogit ''; else say layout nocheckout ''; fi`,
+    // A script's checkout must be a plain clone's top folder: its own .git folder holds the metadata folder (layout.ts).
+    // A folder inside a bigger clone has no .git; git names the clone's top folder for the check's detail.
+    `if [ "$S" = script ]; then if [ -d "$G" ] && [ ! -L "$G" ]; then say layout checkout ''`,
+    `elif [ -L "$G" ]; then say layout gitlink ''`,
+    `elif [ ! -d "$P" ]; then say layout nocheckout ''`,
+    `elif [ ! -e "$G" ] && T=$(git -C "$P" rev-parse --show-toplevel 2>/dev/null); then say layout subfolder "$T"`,
+    `else say layout nogit ''; fi`,
     `elif [ ! -e "$P" ]; then say layout fresh ''`,
     `elif [ -e "$P/current" ] && [ ! -L "$P/current" ]; then say layout realcurrent ''`,
     `elif [ -d "$P/releases" ] || [ -d "$META" ]; then say layout ok "$(find "$P/releases" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')"`,
     `elif [ -z "$(ls -A -- "$P" 2>/dev/null)" ]; then say layout fresh ''`,
     `else say layout foreign ''; fi`,
+    // Before #173 a script deploy kept these in the path's own metadata folder, in the working tree: the other strategy's.
+    'if [ "$S" = script ]; then f=; for n in lock runs history.jsonl; do if [ -e "$O/$n" ]; then f="$f, $n"; fi; done;' +
+      ' [ -z "$f" ] || say leftovers found "${f#, }"; fi',
     `if [ "$S" = script ]; then E="$P/.env"; else E="$P/shared/.env"; fi`,
     `if [ -f "$E" ]; then say env ok ''; else say env missing ''; fi`,
     `if have "$X"; then say php ok "$("$X" -r 'echo PHP_VERSION;' 2>/dev/null)"; else say php missing ''; fi`,
@@ -88,7 +97,7 @@ const notChecked = (id: DeployCheckId, why: string): DeployCheck => check(id, 'w
  * lock's process is always gone (the runner writes prepare's own PID, which exits once the plan is ready), so a prepared
  * deploy waiting for approval is breakable only once abandoned (review of #154).
  */
-export function lockView(lock: NonNullable<ServerDeployState['lock']>, now: number): DeployLock {
+export function lockView(lock: ServerLock, now: number): DeployLock {
   return {
     deployId: lock.deployId,
     by: lock.by,
@@ -174,8 +183,32 @@ function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>)
           'current is a folder, not a link to a release',
           'Deploys never move an existing site: move it aside first.',
         );
-      case 'checkout':
-        return check('layout', 'ok', `${settings.path} is the checkout the steps run in`);
+      case 'checkout': {
+        const detail = `${settings.path} is the checkout the steps run in`;
+        const leftovers = facts.get('leftovers')?.[1];
+        if (leftovers === undefined) return check('layout', 'ok', detail);
+        const earlier = deployMetaDir(settings.path, otherStrategy(recipe.strategy));
+        return check(
+          'layout',
+          'warn',
+          `${detail}, but ${earlier} still holds ${leftovers} from an earlier version`,
+          `Deploys keep them in ${deployMetaDir(settings.path, recipe.strategy)} now: remove them from ${earlier} once no deploy runs.`,
+        );
+      }
+      case 'gitlink':
+        return check(
+          'layout',
+          'fail',
+          `${settings.path}/.git is a symbolic link`,
+          `${SCRIPT_NEEDS_A_CLONE}: clone the app there, with a .git folder of its own.`,
+        );
+      case 'subfolder':
+        return check(
+          'layout',
+          'fail',
+          `${settings.path} is inside the git clone at ${text}`,
+          `${SCRIPT_NEEDS_A_CLONE}, so a folder inside one, such as a monorepo’s app, isn’t supported: deploy from a clone whose top folder is the app.`,
+        );
       case 'nocheckout':
         return check('layout', 'fail', `${settings.path} has no checkout`, 'Check out the app there first.');
       case 'nogit':
@@ -236,6 +269,23 @@ function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>)
   return out;
 }
 
+/**
+ * The other strategy's lock at the path: it stops a deploy as this strategy's own does, but this strategy never breaks
+ * it, so the check carries no `lock` to break.
+ */
+function otherLockCheck(target: UsableTarget, owner: ServerLock, now: number): DeployCheck {
+  const where = `${deployMetaDir(target.settings.path, otherStrategy(target.recipe.strategy))}/lock`;
+  const { by, state, since, breakable } = lockView(owner, now);
+  return check(
+    'lock',
+    'warn',
+    `Held by ${by}: ${state} since ${since}, in ${where}`,
+    breakable
+      ? `That deploy looks abandoned, and deploys never break the other strategy’s lock: if nobody is deploying, remove ${where} on the server.`
+      : 'Wait for that deploy to finish: it uses the other strategy, or an earlier version.',
+  );
+}
+
 function stateChecks(target: UsableTarget, state: ServerDeployState | null, now: number): DeployCheck[] {
   if (state === null)
     return [
@@ -256,7 +306,9 @@ function stateChecks(target: UsableTarget, state: ServerDeployState | null, now:
           ),
           lock,
         }
-      : check('lock', 'ok', 'No deploy holds the lock'),
+      : state.otherLock
+        ? otherLockCheck(target, state.otherLock, now)
+        : check('lock', 'ok', 'No deploy holds the lock'),
     target.recipe.strategy === 'script'
       ? check('current', 'ok', 'The script strategy runs in place, with no current link')
       : state.current !== null

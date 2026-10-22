@@ -100,14 +100,23 @@ export interface ReleaseMeta {
   migrationsRan: number;
 }
 
+/** A lock's owner as DEPLOY_LOCKED reports it (without its `reason`), plus what the server knows. */
+export type ServerLock = Omit<DeployLockedData, 'reason'> & {
+  pid: number | null;
+  alive: boolean;
+  releaseId: string | null;
+};
+
 /** What the server's metadata folder says (deploy.releases.list, lock checks, re-attach). */
 export interface ServerDeployState {
   current: string | null; // the release `current` points to (`releases` strategy)
   releases: ReleaseMeta[]; // newest first
-  // The owner as DEPLOY_LOCKED reports it (without its `reason`), plus what the server knows.
-  lock:
-    | (Omit<DeployLockedData, 'reason'> & { pid: number | null; alive: boolean; releaseId: string | null })
-    | null;
+  lock: ServerLock | null; // this strategy's lock, the one a lock break or a discard acts on
+  /**
+   * The other strategy's lock at the same path (layout.ts otherStrategy): a deploy waits while it is held, and never
+   * breaks or removes it, since it belongs to the other strategy's folder.
+   */
+  otherLock: ServerLock | null;
   history: DeployHistoryEntry[]; // newest first, at most DEPLOY_HISTORY_MAX
 }
 

@@ -25,7 +25,7 @@ import type { DeployRunner, StageEvent, StageHandle, StageName, StageOutcome, St
 export const CANCEL_GRACE_MS = 10_000;
 const STATUS_POLL_MS = 500;
 const PID_WAIT_TRIES = 50; // × 0.1 s on the server
-/** The upload's exit code when a script stage's path has no `.git` folder to hold the metadata folder. */
+/** The upload's exit code when a script stage's path has no `.git` folder of its own to hold the metadata folder. */
 const NOT_A_CHECKOUT = 3;
 
 const bash = (script: string): string => `bash -c ${shellQuote(script)}`;
@@ -51,13 +51,15 @@ function stageFiles(runDir: string, stage: StageName) {
 
 /**
  * Writes the script and its marker into the run folder (mode 700, files 600) over stdin. A script stage's run folder
- * is in the checkout's .git (layout.ts), which must already be a folder: `mkdir -p` never creates a .git.
+ * is in the checkout's .git (layout.ts), which must already be a folder and not a link: `mkdir -p` never creates a
+ * .git, and never follows one out of the checkout.
  */
 async function upload(session: SshSession, script: StageScript, signal?: AbortSignal): Promise<void> {
   const files = stageFiles(script.runDir, script.stage);
+  const git = shellQuote(deployGitDir(script.path));
   const checkout =
     stageStrategy(script.stage) === 'script'
-      ? `[ -d ${shellQuote(deployGitDir(script.path))} ] || exit ${NOT_A_CHECKOUT}; `
+      ? `[ -d ${git} ] && [ ! -L ${git} ] || exit ${NOT_A_CHECKOUT}; `
       : '';
   const command = bash(
     `${checkout}mkdir -p -- ${shellQuote(script.runDir)} && chmod 700 ${shellQuote(script.runDir)} && umask 077 && ` +
