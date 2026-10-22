@@ -140,6 +140,22 @@ describe('panes on screen', () => {
     expect(mounted.shell.context.get('tab.id')).toBe(a);
   });
 
+  it('the arrow keys on a handle resize the panes, 5 % a step, and the layout keeps the sizes', async () => {
+    const mounted = await mount();
+    note(mounted, 'a');
+    const b = note(mounted, 'b');
+    mounted.shell.tabs.split('right', b);
+    await settle();
+    const handle = byTestId('shell.split.handle.2') as HTMLElement;
+    handle.focus();
+    handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+    await settle();
+    const root = mounted.shell.workspace.current().groups.root as { sizes: number[] };
+    expect(root.sizes).toEqual([0.55, 0.45]);
+    const saved = mounted.shell.workspace.snapshot().database.connections[0]?.groups?.root as { sizes: number[] };
+    expect(saved.sizes).toEqual([0.55, 0.45]);
+  });
+
   it('an empty pane says so and offers to close it', async () => {
     const mounted = await mount();
     const a = note(mounted, 'a');

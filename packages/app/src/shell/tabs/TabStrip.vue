@@ -21,6 +21,7 @@ import { menuContributions } from '#app/services/menu';
 import { panes } from '../split/model';
 import type { MenuContext } from '../types';
 import { useShellInternal } from '../use-shell';
+import { titleOf as tabTitle } from './title';
 
 // One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder,
 // middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
@@ -43,7 +44,7 @@ const tabs = computed<TabState[]>(() =>
 const frontId = computed(() => pane.value?.activeTabId ?? null);
 const paneActive = computed(() => shell.workspace.activePane?.id === props.paneId);
 
-const titleOf = (tab: TabState): string => shell.registry.tabTypes.get(tab.type)?.title(tab) ?? tab.title;
+const titleOf = (tab: TabState): string => tabTitle(shell.registry, tab);
 const iconOf = (tab: TabState) => shell.registry.tabTypes.get(tab.type)?.icon ?? null;
 
 /** Each tab's status, read once per change (tab types compute it from the payload). */

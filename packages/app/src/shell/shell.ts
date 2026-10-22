@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { suiteError, SuiteErrorException } from '@suite/contracts';
+import { EDITOR_GROUPS_MAX, suiteError, SuiteErrorException } from '@suite/contracts';
 import type { Pinia } from 'pinia';
 import { computed, shallowRef, watch, watchEffect, type ComputedRef, type Ref } from 'vue';
 
@@ -23,7 +23,9 @@ import { appFeature } from './app-feature';
 import { createHomeSections, keepFocusAcrossHome, leaveHomeOnActivation, type HomeSections } from './home';
 import { autosaveWorkspace, loadWorkspace } from './persistence';
 import { buildRegistry, type FeatureEntry, type Registry } from './registry';
+import { panes } from './split/model';
 import { createPaneUi, type PaneUi } from './split/ui';
+import { titleOf } from './tabs/title';
 import { useConnectionsStore } from './stores/connections';
 import { useSettingsStore } from './stores/settings';
 import { DATABASE_APPLET, useWorkspaceStore } from './stores/workspace';
@@ -137,6 +139,19 @@ export function createShell(options: ShellOptions): Shell {
         openExternal: (url) => platform.openExternal(url),
         // Called only once the shell is built, when a command runs.
         execute: (id, args) => commands.execute(id, args),
+        panes: {
+          get tabs() {
+            return tabs;
+          },
+          workspace,
+          ui: paneUi,
+          t,
+          titleOf: (tabId) => {
+            const tab = workspace.tabs.find((candidate) => candidate.id === tabId);
+            return tab ? titleOf(registry, tab) : '';
+          },
+          limit: () => toasts.show({ kind: 'info', title: t('shell.split.limit', { max: EDITOR_GROUPS_MAX }) }),
+        },
       }),
       ...options.features,
     ],
@@ -343,8 +358,13 @@ export function createShell(options: ShellOptions): Shell {
     );
     disposers.push(
       watch(
-        // Home isn't a context key, but Go to Home's enabled state follows it.
-        () => [keymap.value, JSON.stringify(context.view), workspace.home],
+        // Home isn't a context key, but Go to Home's enabled state follows it; the pane commands', the pane count.
+        () => [
+          keymap.value,
+          JSON.stringify(context.view),
+          workspace.home,
+          workspace.activeBucket ? panes(workspace.activeBucket.groups.root).length : 0,
+        ],
         () => menu.schedule(),
         { immediate: true },
       ),

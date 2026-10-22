@@ -25,6 +25,7 @@ import {
   single,
   split,
   tabOrder,
+  tooSmall,
   type Edge,
   type Layout,
   type Pane,
@@ -329,6 +330,20 @@ describe('normal form, sizes, pins and pruning', () => {
     expect(tabOrder(layout)).toEqual(['a', 'b', 'd', 'c']);
     expect(across(layout.root)).toEqual({ columns: 2, rows: 2 });
     expect(across(group('p1', []))).toEqual({ columns: 1, rows: 1 });
+  });
+});
+
+describe('tooSmall (plan §2.9)', () => {
+  const sideBySide: EditorSplit = row([group('p1', ['a']), row([group('p2', ['b']), group('p3', ['c'])], 'column')]);
+  it('is true under 280 px per pane side by side or 160 px per pane stacked', () => {
+    expect(tooSmall(sideBySide, 1000, 600)).toBe(false);
+    expect(tooSmall(sideBySide, 559, 600)).toBe(true);
+    expect(tooSmall(sideBySide, 560, 320)).toBe(false);
+    expect(tooSmall(sideBySide, 560, 319)).toBe(true);
+  });
+  it('is false for one pane, and for a view not measured yet', () => {
+    expect(tooSmall(group('p1', ['a']), 100, 100)).toBe(false);
+    expect(tooSmall(sideBySide, 0, 0)).toBe(false);
   });
 });
 

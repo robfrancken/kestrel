@@ -6,6 +6,7 @@ import { createCommands } from '../commands';
 import { createContextKeys } from '../context-keys';
 import { buildKeymap } from '../keybindings';
 import { buildMenuModel, createMenuSync } from '../menu';
+import type { PaneCommandDeps } from '#app/shell/split/commands';
 import type { ShellTabs } from '#app/shell/tabs/service';
 
 const registry = buildRegistry([
@@ -21,6 +22,8 @@ const registry = buildRegistry([
     showHome: () => undefined,
     openExternal: () => Promise.resolve(),
     execute: () => Promise.resolve(),
+    // No connection: the pane commands are disabled.
+    panes: { workspace: { activeBucket: null, activePane: null, activeTab: null } } as unknown as PaneCommandDeps,
   }),
   {
     id: 'x',

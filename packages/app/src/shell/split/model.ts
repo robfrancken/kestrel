@@ -60,6 +60,16 @@ export function across(root: EditorSplit): { columns: number; rows: number } {
     : { columns: max('columns'), rows: sum('rows') };
 }
 
+/**
+ * A view of `width` × `height` px is too small for the tree's panes side by side or stacked (plan §2.9): it shows the
+ * active pane alone. One pane never is, and neither is a view not measured yet (0).
+ */
+export function tooSmall(root: EditorSplit, width: number, height: number): boolean {
+  if (root.kind === 'group' || width <= 0 || height <= 0) return false;
+  const { columns, rows } = across(root);
+  return width < columns * PANE_MIN_WIDTH || height < rows * PANE_MIN_HEIGHT;
+}
+
 /** The layout to save: none with one pane, so a window that never splits saves in the v1 format. */
 export function saved(layout: Layout): Layout | undefined {
   return layout.root.kind === 'group' ? undefined : layout;
