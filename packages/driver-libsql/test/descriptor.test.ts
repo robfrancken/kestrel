@@ -100,6 +100,16 @@ describe('parseLibsqlUrl', () => {
     expect(warnings).toHaveLength(4);
   });
 
+  it('never repeats an ignored parameter that could be a token: it names short plain keys only', () => {
+    const jwt = 'eyJhbGciOiJFZERTQSJ9.eyJhIjoicnciLCJpYXQiOjE3fQ.c2lnbmF0dXJlLXNpZ25hdHVyZQ';
+    const { draft, warnings } = parseLibsqlUrl(`libsql://h?${jwt}&mode=rw&${'k'.repeat(40)}=1`);
+    expect(JSON.stringify({ draft, warnings })).not.toContain(jwt);
+    expect(warnings.join(' ')).not.toContain('k'.repeat(40));
+    expect(warnings).toContain('The URL parameter “mode” was ignored.');
+    expect(warnings).toContain('2 other URL parameters were ignored.');
+    expect(parseLibsqlUrl(`libsql://h?${jwt}`).warnings).toEqual(['1 other URL parameter was ignored.']);
+  });
+
   it('refuses another scheme', () => {
     expect(() => parseLibsqlUrl('https://h')).toThrow(expect.objectContaining({ code: 'INVALID_INPUT' }));
   });

@@ -4,6 +4,9 @@ import { suiteError, type ConnectionDraft } from '@suite/contracts';
 // libsql://<host>[:<port>][/][?tls=0|1][&authToken=<token>]. Pure: no I/O. The token goes into the draft's secrets
 // only, as a Postgres URL's password does; anything else the URL carries is dropped, with a warning.
 
+/** A URL parameter name short and plain enough to repeat in a warning: never a token. */
+const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
+
 const invalid = (message: string) =>
   suiteError('INVALID_INPUT', message, { hint: 'A libSQL URL looks like libsql://mydb-myorg.turso.io' });
 
@@ -24,11 +27,18 @@ export function parseLibsqlUrl(url: string): { draft: Partial<ConnectionDraft>; 
   if (parsed.hash !== '') warnings.push('The fragment in the URL was ignored.');
   let tls = true;
   let token: string | null = null;
+  let unnamed = 0;
   for (const [key, value] of parsed.searchParams) {
     if (key === 'tls' && (value === '0' || value === '1')) tls = value === '1';
     else if (key === 'authToken' && value !== '') token = value;
-    else warnings.push(`The URL parameter “${key}” was ignored.`);
+    // A token pasted without `authToken=` arrives as a key: only short plain keys are repeated, the rest counted.
+    else if (SAFE_KEY.test(key)) warnings.push(`The URL parameter “${key}” was ignored.`);
+    else unnamed++;
   }
+  if (unnamed > 0)
+    warnings.push(
+      unnamed === 1 ? '1 other URL parameter was ignored.' : `${unnamed} other URL parameters were ignored.`,
+    );
   const port = parsed.port === '' ? null : Number(parsed.port);
   if (!tls && port === null) throw invalid('A libsql:// URL with ?tls=0 must give a port');
   const draft: Partial<ConnectionDraft> = {

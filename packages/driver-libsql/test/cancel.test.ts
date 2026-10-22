@@ -61,13 +61,24 @@ describe('cancel', () => {
     await expect(execute(session, 'SELECT 1')).resolves.toMatchObject({ returnedRows: true });
   });
 
-  it('leaves a transaction it cancels behind: the next statement is outside it', async () => {
+  it('ends the session when it cancels a statement inside a transaction, so the core reconnects', async () => {
+    // The server keeps the transaction and its write lock until it drops the stream: nothing may run on it now.
     const session = await open();
     await execute(session, 'BEGIN');
     const running = execute(session, fakeSleepSql(30_000));
     setTimeout(() => void libsqlDescriptor.cancel(session, () => Promise.reject(new Error('none'))), 100);
     await expect(running).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(session.transactionState()).toBe('idle');
+    expect(session.isAlive()).toBe(false);
+    await expect(execute(session, 'SELECT 1')).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+  });
+
+  it('ends the session when the statement timeout fires inside a transaction', async () => {
+    const session = await open({ statementTimeoutMs: 200 });
+    await execute(session, 'BEGIN');
+    await expect(execute(session, fakeSleepSql(30_000))).rejects.toMatchObject({ code: 'TIMEOUT' });
+    expect(session.transactionState()).toBe('idle');
+    expect(session.isAlive()).toBe(false);
   });
 
   it('refuses to cancel another driver’s session', async () => {

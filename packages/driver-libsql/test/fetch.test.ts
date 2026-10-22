@@ -62,6 +62,31 @@ describe('hranaFetch', () => {
     expect(sent).not.toHaveBeenCalled();
   });
 
+  it('sends only Hrana 2 pipeline requests: never a Hrana 3 or protobuf path, and never a GET', async () => {
+    const sent = vi.fn(ok);
+    const send = hranaFetch(sent, BASE, null, () => null);
+    for (const [method, path] of [
+      ['GET', 'v3-protobuf'],
+      ['POST', 'v3-protobuf/pipeline'],
+      ['POST', 'v3/pipeline'],
+      ['POST', 'v3-protobuf/cursor'],
+      ['GET', 'v2'],
+      ['GET', 'v2/pipeline'],
+    ] as const) {
+      const request = new Request(new URL(path, BASE), method === 'GET' ? {} : { method, body: '{}' });
+      await expect(send(request)).rejects.toMatchObject({ code: 'CONNECTION_REFUSED' });
+    }
+    expect(sent).not.toHaveBeenCalled();
+    // A base URL with a path keeps working: the pipeline is named relative to it.
+    await hranaFetch(
+      sent,
+      new URL('https://db.example.test/db/'),
+      null,
+      () => null,
+    )(new Request('https://db.example.test/db/v2/pipeline', { method: 'POST', body: '{}' }));
+    expect(sent).toHaveBeenCalledTimes(1);
+  });
+
   it('errors an answer larger than the cap', async () => {
     const big = new Uint8Array(1024 * 1024);
     const sent = (): Promise<Response> =>
@@ -80,7 +105,7 @@ describe('hranaFetch', () => {
       BASE,
       null,
       () => null,
-    )(new Request('https://db.example.test/v2'));
+    )(new Request('https://db.example.test/v2/pipeline', { method: 'POST', body: '{}' }));
     await expect(response.arrayBuffer()).rejects.toMatchObject({ code: 'QUERY_ERROR' });
   });
 });

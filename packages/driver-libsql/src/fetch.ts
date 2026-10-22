@@ -3,7 +3,9 @@ import type { ConnectParams } from '@suite/driver-api';
 
 // The fetch hrana-client sends every request through (WP 5.7 plan §2.4). It goes through ConnectParams.fetch, the
 // core's egress gate, and only to the base URL's origin: a `base_url` a server names for its stream's next requests
-// is refused when it points anywhere else, loopback included (ROB-179). It adds the namespace header and the
+// is refused when it points anywhere else, loopback included (ROB-179). It sends only Hrana 2's pipeline request, a
+// POST of JSON: never a Hrana 3 path, whose protobuf answers hrana-client 0.10.0 can't decode safely (the security
+// review of #251), even if a later hrana-client starts asking for one. It adds the namespace header and the
 // session's abort signal, and caps how much one answer may hold. The token travels as hrana-client's Authorization
 // header only. Nothing here logs, and no error carries a URL or a header.
 
@@ -53,14 +55,19 @@ export function hranaFetch(
         'CONNECTION_REFUSED',
         'The libSQL server sent this session to another address, which this connection doesn’t allow.',
       );
+    if (request.method !== 'POST' || !url.pathname.endsWith('/v2/pipeline'))
+      throw suiteError(
+        'CONNECTION_REFUSED',
+        'This connection speaks only version 2 of the libSQL HTTP protocol, and refused another kind of request.',
+      );
     const headers = new Headers(request.headers);
     if (namespace !== null) headers.set('x-namespace', namespace);
-    const body = request.method === 'GET' || request.method === 'HEAD' ? null : await request.arrayBuffer();
+    const body = await request.arrayBuffer();
     const current = signal();
     const response = await fetch(url.href, {
-      method: request.method,
+      method: 'POST',
       headers,
-      ...(body === null ? {} : { body }),
+      body,
       ...(current === null ? {} : { signal: current }),
     });
     return capped(response);

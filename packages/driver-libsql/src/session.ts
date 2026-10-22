@@ -1,5 +1,5 @@
 import { openHttp, type InStmt, type RowsResult } from '@libsql/hrana-client';
-import { suiteError } from '@suite/contracts';
+import { suiteError, type SuiteErrorException } from '@suite/contracts';
 import type {
   ConnectParams,
   DriverSession,
@@ -21,6 +21,14 @@ import { objectsOf, resultOf } from './values';
 // the session keeps its stream alive; outside one it reports itself dead after IDLE_LIMIT_MS, and the core reconnects
 // it on next use and runs the startup SQL again (spec 01 §4.1). Hrana has no cancel: cancel and the statement timeout
 // abort the request in flight, and the next statement runs on a new stream.
+//
+// It speaks Hrana 2, whose answers are JSON, never Hrana 3: hrana-client 0.10.0 offers protocol 3 only over protobuf,
+// and its protobuf decoder loops forever on a negative field length, which would freeze the whole core (the security
+// review of #251). Protocol 2 has no get_autocommit, so the transaction state follows the statements' keywords.
+//
+// A stream lost inside a transaction takes the transaction with it: the server rolls it back when it drops the stream.
+// Nothing runs on a new stream after that, where it would commit on its own; the session reports CONNECTION_LOST and
+// is dead, so the core reconnects it and tells the user the transaction is gone.
 
 /** Under the 10 s after which a libSQL server drops an unused stream. */
 export const IDLE_LIMIT_MS = 8_000;
@@ -30,8 +38,6 @@ export const KEEPALIVE_MS = 4_000;
 /** What a session needs of a Hrana stream: hrana-client's HttpStream, or a stand-in in tests. */
 export interface HranaStream {
   query(stmt: InStmt): Promise<RowsResult>;
-  /** Protocol 3: whether the server connection is outside a transaction. */
-  getAutocommit(): Promise<boolean>;
   close(): void;
   readonly closed: boolean;
 }
@@ -52,8 +58,6 @@ export interface SessionDeps {
   openStream(): HranaStream;
   /** The stream the connect check ran on, if any: the session starts on it. */
   stream?: HranaStream;
-  /** The Hrana protocol the server speaks: 3 gives the transaction state; 2 leaves it to keywords. */
-  protocol: number;
   server: ServerInfo;
   /** SQLite's version as the server reports it, for the Info tab. */
   sqliteVersion?: string;
@@ -69,7 +73,7 @@ type Stop = 'cancel' | 'timeout';
 
 const WRITES_COUNTED = new Set(['INSERT', 'UPDATE', 'DELETE', 'REPLACE']);
 
-/** The transaction state after `sql` ran, by its first words (protocol 2). */
+/** The transaction state after `sql` ran, by its first words. */
 function transactionAfter(sql: string, active: boolean): boolean {
   const [first, second, third] = tokenize(sql, 'sqlite')
     .filter((token) => token.type !== 'whitespace' && token.type !== 'comment')
@@ -81,6 +85,13 @@ function transactionAfter(sql: string, active: boolean): boolean {
     return second === 'TO' || (second === 'TRANSACTION' && third === 'TO') ? active : false;
   return active;
 }
+
+const lostTransaction = (detail?: string): SuiteErrorException =>
+  suiteError(
+    'CONNECTION_LOST',
+    'The connection to the libSQL server was lost inside a transaction, so the transaction was rolled back.',
+    detail === undefined ? {} : { detail },
+  );
 
 /** The server's codes for a stream it dropped before running the request (it checks the baton first). */
 const serverDroppedStream = (code: string | undefined): boolean =>
@@ -118,6 +129,7 @@ export class LibsqlSession implements DriverSession {
 
   async execute(sql: string, opts: ExecuteOptions): Promise<ExecuteResult> {
     if (this.closed) throw suiteError('CONNECTION_LOST', 'This libSQL session is closed');
+    if (this.dead) throw lostTransaction();
     if (splitStatements(sql, 'sqlite').length > 1)
       throw suiteError('QUERY_ERROR', 'Run one statement at a time');
     if (this.deps.readOnly) refuseWrite(sql);
@@ -164,6 +176,7 @@ export class LibsqlSession implements DriverSession {
   /** Catalog queries for the SQLite introspection, on the same stream. */
   private readonly run: Run = async (sql, params) => {
     if (this.closed) throw suiteError('CONNECTION_LOST', 'This libSQL session is closed');
+    if (this.dead) throw lostTransaction();
     return objectsOf(await this.send([sql, params ?? []], null, () => null));
   };
 
@@ -179,34 +192,28 @@ export class LibsqlSession implements DriverSession {
     for (let attempt = 0; ; attempt++) {
       const stream = this.streamNow();
       const wasInTransaction = this.inTransaction;
-      const rows = stream.query(stmt);
-      // Queued in the same tick, so hrana-client sends both in one request.
-      const autocommit = track !== null && this.deps.protocol >= 3 ? stream.getAutocommit() : null;
-      autocommit?.catch(() => undefined);
       try {
-        const result = await rows;
+        const result = await stream.query(stmt);
         this.lastUsed = Date.now();
-        if (track !== null)
-          this.inTransaction = autocommit ? !(await autocommit) : transactionAfter(track, this.inTransaction);
+        if (track !== null) this.inTransaction = transactionAfter(track, this.inTransaction);
         return result;
       } catch (error) {
         const why = stopped();
         if (why !== null || stream.closed) this.drop(stream);
         if (why !== null) {
-          this.inTransaction = false;
+          // The server keeps the transaction, and its write lock, until it drops the stream: end the session.
+          if (wasInTransaction) this.lose();
           throw libsqlError(error, { sql, token, cause: why });
         }
         const mapped = libsqlError(error, { sql, token });
+        // hrana-client closes a stream on any failed request (HTTP error, network, protocol, the size cap): inside a
+        // transaction, whatever the error, the transaction went with it.
+        if (wasInTransaction && (stream.closed || mapped.code === 'CONNECTION_LOST')) {
+          this.drop(stream);
+          throw this.lose(mapped.message);
+        }
         if (mapped.code === 'CONNECTION_LOST') {
           this.drop(stream);
-          if (wasInTransaction) {
-            this.inTransaction = false;
-            this.dead = true;
-            throw suiteError(
-              'CONNECTION_LOST',
-              'The libSQL server ended this session; its transaction was rolled back.',
-            );
-          }
           // Only the server's refusal of the baton proves it ran nothing; a dropped connection may have run it.
           if (attempt === 0 && serverDroppedStream(mapped.engineCode)) continue;
         }
@@ -216,8 +223,15 @@ export class LibsqlSession implements DriverSession {
     }
   }
 
-  /** The stream to send on: a new one when there is none, or when the server has dropped an idle one by now. */
+  /**
+   * The stream to send on: a new one when there is none, or when the server has dropped an idle one by now. Never a
+   * new one inside a transaction: the statement would run outside it and commit on its own.
+   */
   private streamNow(): HranaStream {
+    if (this.inTransaction && (this.stream === null || this.stream.closed)) {
+      if (this.stream !== null) this.drop(this.stream);
+      throw this.lose();
+    }
     const idle = !this.inTransaction && Date.now() - this.lastUsed >= IDLE_LIMIT_MS;
     if (this.stream !== null && !this.stream.closed && !idle) return this.stream;
     if (this.stream !== null) this.drop(this.stream);
@@ -228,6 +242,14 @@ export class LibsqlSession implements DriverSession {
   private drop(stream: HranaStream): void {
     if (!stream.closed) stream.close();
     if (this.stream === stream) this.stream = null;
+  }
+
+  /** The transaction is gone with its stream: the session is dead, and the core reconnects it. */
+  private lose(detail?: string): SuiteErrorException {
+    this.inTransaction = false;
+    this.dead = true;
+    this.syncKeepalive();
+    return lostTransaction(detail);
   }
 
   /** A keep-alive while a transaction is open, so the server doesn't drop its stream (plan §2.5). */
@@ -247,11 +269,12 @@ export class LibsqlSession implements DriverSession {
     if (Date.now() - this.lastUsed < KEEPALIVE_MS) return;
     this.busy = true;
     try {
-      if (this.deps.protocol >= 3) await stream.getAutocommit();
-      else await stream.query('SELECT 1');
+      await stream.query('SELECT 1');
       this.lastUsed = Date.now();
     } catch {
-      // The next statement finds the stream gone and reports the transaction lost.
+      // Whatever failed, the transaction can't be trusted any more: the next statement reports it lost.
+      this.drop(stream);
+      this.lose();
     } finally {
       this.busy = false;
     }
@@ -304,19 +327,17 @@ export async function connectLibsql(params: ConnectParams, signal: AbortSignal):
   const { baseUrl, namespace } = endpointOf(params);
   const token = params.password === null || params.password === '' ? null : params.password;
   const inFlight = new InFlight();
+  // Protocol 2 (JSON): hrana-client's protocol 3 is protobuf only, which a hostile server can freeze (see above).
   const client = openHttp(
     baseUrl,
     token ?? undefined,
     hranaFetch(params.fetch, baseUrl, namespace, () => inFlight.signal),
-    undefined,
-    3,
   );
   client.intMode = 'bigint';
   const connecting = AbortSignal.any([signal, AbortSignal.timeout(params.connectTimeoutMs)]);
   const onAbort = (): void => inFlight.abort();
   connecting.addEventListener('abort', onAbort, { once: true });
   try {
-    const protocol = await client.getVersion();
     const stream = client.openStream();
     const result = await stream.query('SELECT sqlite_version()');
     const reported = result.rows[0]?.[0];
@@ -324,7 +345,6 @@ export async function connectLibsql(params: ConnectParams, signal: AbortSignal):
     return new LibsqlSession({
       openStream: () => client.openStream(),
       stream,
-      protocol,
       server: {
         version: `libSQL ${sqliteVersion}`,
         versionNumber: versionNumber(sqliteVersion),

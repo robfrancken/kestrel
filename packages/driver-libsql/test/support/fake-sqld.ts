@@ -9,7 +9,9 @@ import Database from 'better-sqlite3';
 // SQLite file; each Hrana stream is its own connection to it, as sqld's are. It copies what sqld does that the driver
 // must cope with: batons and their sequence, streams expiring when idle, the token, namespaces from `x-namespace`, the
 // 10 MB response cap, "unsupported statement" for a PRAGMA with a value (outside sqld's short list) and for ATTACH,
-// and one statement per execute. It answers GET /v3-protobuf with 404, so hrana-client speaks protocol 2.
+// and one statement per execute. It answers GET /v3-protobuf with 404 unless a test makes it offer Hrana 3 over
+// protobuf, which the driver must never take up (the security review of #251); that pipeline then answers HTTP 500,
+// so a driver that took it up fails its test instead of freezing it. A test can also replace the next pipeline answer.
 
 export interface FakeSqldOptions {
   /** The token every request must carry as `Authorization: Bearer <token>`; null accepts any. */
@@ -21,6 +23,8 @@ export interface FakeSqldOptions {
   now?: () => number;
   /** A `base_url` every pipeline answer names: where hrana-client sends the stream's next requests. */
   baseUrl?: string | null;
+  /** Answer GET /v3-protobuf with 200, as sqld does (its pipeline answers HTTP 500). */
+  offerProtobuf?: boolean;
 }
 
 export interface SentRequest {
@@ -38,6 +42,8 @@ export interface FakeSqld {
   readonly requests: SentRequest[];
   /** Expires every open stream at once, as sqld does to an idle one. */
   expireStreams(): void;
+  /** Answers the next pipeline request with `reply` instead (an Error rejects, as fetch does), running nothing. */
+  replyNext(reply: Response | Error): void;
   /** How many streams the server holds open. */
   openStreams(): number;
   close(): void;
@@ -47,6 +53,8 @@ export interface FakeSqld {
 export const fakeSleepSql = (ms: number): string => `SELECT 1 AS slept /* fake:sleep ${ms} */`;
 
 const SLEEP = /\/\* fake:sleep (\d+) \*\//;
+/** A length-delimited field whose length decodes as -6: hrana-client 0.10.0's protobuf decoder loops on it forever. */
+export const FREEZING_PROTOBUF = new Uint8Array([0x7a, 0xfa, 0xff, 0xff, 0xff, 0x0f]);
 /** The pragmas sqld runs with a value (`pragma_kind`, src/query_analysis.rs); any other one is unsupported. */
 const PRAGMAS_WITH_VALUE = new Set(['foreign_keys', 'defer_foreign_keys', 'user_version']);
 
@@ -122,6 +130,7 @@ export function createFakeSqld(options: FakeSqldOptions = {}): FakeSqld {
   const streams = new Map<number, Stream>();
   const expired = new Set<number>();
   const requests: SentRequest[] = [];
+  const replies: (Response | Error)[] = [];
   let nextStream = 1;
 
   const createNamespace = (name: string): void => {
@@ -266,6 +275,10 @@ export function createFakeSqld(options: FakeSqldOptions = {}): FakeSqld {
       requests.push({ method: init.method ?? 'GET', url, headers: Object.fromEntries(headers), body });
       const signal = init.signal ?? null;
       if (signal?.aborted) throw signal.reason;
+      if (options.offerProtobuf && target.pathname === '/v3-protobuf')
+        return new Response('', { status: 200 });
+      if (options.offerProtobuf && target.pathname === '/v3-protobuf/pipeline')
+        return new Response('protobuf pipeline', { status: 500, headers: { 'content-type': 'text/plain' } });
       if (target.pathname === '/v3-protobuf' || target.pathname === '/v3')
         return new Response('', { status: 404 });
       if (target.pathname === '/v2') return new Response('', { status: 200 });
@@ -283,11 +296,17 @@ export function createFakeSqld(options: FakeSqldOptions = {}): FakeSqld {
         );
       if (target.pathname !== '/v2/pipeline' || init.method !== 'POST')
         return new Response('', { status: 404 });
+      const reply = replies.shift();
+      if (reply instanceof Error) throw reply;
+      if (reply !== undefined) return reply;
       return pipeline(body, file, signal);
     },
     createNamespace,
     dropNamespace(name) {
       namespaces.delete(name);
+    },
+    replyNext(reply) {
+      replies.push(reply);
     },
     expireStreams() {
       for (const id of [...streams.keys()]) {

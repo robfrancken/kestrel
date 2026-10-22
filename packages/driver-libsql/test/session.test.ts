@@ -3,7 +3,6 @@ import type { DriverSession, ExecuteResult } from '@suite/driver-api';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { libsqlDescriptor } from '../src';
-import { LibsqlSession, type HranaStream } from '../src/session';
 import { createFakeSqld, type FakeSqld } from './support/fake-sqld';
 import { params, signal, TOKEN } from './support/params';
 
@@ -195,7 +194,7 @@ describe('execute', () => {
   });
 });
 
-describe('transactions (protocol 2: by keyword)', () => {
+describe('transactions (by keyword: Hrana 2 has no get_autocommit)', () => {
   it('tracks BEGIN, SAVEPOINT, ROLLBACK TO, COMMIT and ROLLBACK on one server connection', async () => {
     const session = await open();
     await run(session, 'CREATE TABLE t (a)');
@@ -218,46 +217,6 @@ describe('transactions (protocol 2: by keyword)', () => {
     expect(session.transactionState()).toBe('active');
     await run(session, 'ROLLBACK');
     expect(session.transactionState()).toBe('idle');
-  });
-});
-
-describe('transactions (protocol 3: from the server)', () => {
-  it('asks the server with get_autocommit, in the same pipeline as the statement', async () => {
-    const queued: string[] = [];
-    const stream: HranaStream = {
-      closed: false,
-      query: (stmt) => {
-        queued.push('query');
-        void stmt;
-        return Promise.resolve({
-          columnNames: [],
-          columnDecltypes: [],
-          rows: [],
-          affectedRowCount: 0,
-          lastInsertRowid: undefined,
-        });
-      },
-      getAutocommit: () => {
-        queued.push('autocommit');
-        return Promise.resolve(false);
-      },
-      close: () => undefined,
-    };
-    const session = new LibsqlSession({
-      openStream: () => stream,
-      protocol: 3,
-      server: { version: 'libSQL 3.45.1', versionNumber: 3_045_001, flavor: 'libsql' },
-      readOnly: false,
-      statementTimeoutMs: null,
-      token: null,
-      close: () => undefined,
-    });
-    sessions.push(session);
-    fake = createFakeSqld();
-    // A statement no keyword rule would call a transaction: the server's answer decides.
-    await run(session, 'INSERT INTO t VALUES (1)');
-    expect(queued).toEqual(['query', 'autocommit']);
-    expect(session.transactionState()).toBe('active');
   });
 });
 

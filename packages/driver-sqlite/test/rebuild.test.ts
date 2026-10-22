@@ -306,7 +306,11 @@ describe('table rebuild without legacy_alter_table (libSQL servers)', () => {
   it('sends no legacy_alter_table, and warns about views and other tables’ triggers', async () => {
     const { statements, warnings } = await planned(withoutView);
     expect(statements.some((sql) => /legacy_alter_table/i.test(sql))).toBe(false);
-    expect(warnings.join(' ')).toMatch(/view or a trigger on another table/);
+    const text = warnings.join(' ');
+    expect(text).toMatch(/view or a trigger on another table/);
+    // Without the legacy rename the server checks the whole schema, and a failed step leaves the rows in new_<table>.
+    expect(text).toMatch(/any view or trigger in the database that no longer works/);
+    expect(text).toContain('new_players');
     // The SQLite driver's own dialect is unchanged.
     const current = await (await planned(withoutView)).session.introspector.table(players);
     const own = dialect.structure(

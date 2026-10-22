@@ -189,8 +189,10 @@ export function rebuildStatements(
 
 /** The rebuild's extra warning without PRAGMA legacy_alter_table (libSQL servers). */
 export const renameCheckWarning = (table: string): string =>
-  `If a view or a trigger on another table uses ${table}, the server refuses the rebuild and nothing changes: drop ` +
-  'it first, then create it again.';
+  `Renaming the copy back to ${table} checks the whole schema: if a view or a trigger on another table uses ` +
+  `${table}, or any view or trigger in the database that no longer works exists, the server refuses that step. ` +
+  'Drop it first, then create it again. Until you run ROLLBACK after a failed step, the rows are in ' +
+  `new_${table}, not ${table}.`;
 
 export const rebuildWarning = (table: string): string =>
   `Rebuilds ${table}: SQLite's ALTER TABLE can't make this change, so the table is copied into a new one and ` +
