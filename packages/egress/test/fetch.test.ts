@@ -173,3 +173,163 @@ describe('gate.fetch', () => {
     for (const secret of ['ada', 'hunter2', '/p', 's3cret']) expect(text).not.toContain(secret);
   });
 });
+
+// ROB-179 (security review of #248): a public server must not be able to aim the gate's fetch at this machine, or
+// carry a request's body to another origin. These probes put a stubbed public host in front of the real loopback
+// server above, and watch what reaches each.
+describe('gate.fetch redirects from a public host (ROB-179)', () => {
+  const PUBLIC = 'https://public.example.test';
+  const API = 'https://api.example.test';
+  const realFetch = globalThis.fetch;
+  /** Every request the network saw: the stubbed public hosts answer from `answers`, loopback is real. */
+  let network: { url: string; init: RequestInit | undefined }[];
+  /** Paths the real loopback server was asked for. */
+  let reachedLocal: string[];
+
+  const stubNetwork = (answers: Record<string, () => Response>): void => {
+    vi.stubGlobal('fetch', (input: string | URL, init?: RequestInit) => {
+      const url = String(input);
+      network.push({ url, init });
+      const answer = answers[url];
+      return answer ? Promise.resolve(answer()) : realFetch(input, init);
+    });
+  };
+  const redirectTo = (location: string, status: number) => (): Response =>
+    new Response(null, { status, headers: { location } });
+  const publicGate = (loopback: 'exempt' | 'listed' = 'exempt') => {
+    const gate = newGate(loopback);
+    for (const host of ['public.example.test', 'api.example.test'])
+      gate.allow({ host, port: 443, protocol: 'https', purpose });
+    return gate;
+  };
+
+  beforeEach(() => {
+    network = [];
+    reachedLocal = [];
+    server.prependListener('request', (req: http.IncomingMessage) => reachedLocal.push(req.url ?? ''));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  for (const status of [301, 302, 303, 307, 308])
+    it(`refuses a ${status} from a public host to loopback, sends nothing there, and records the hop`, async () => {
+      const port = (server.address() as AddressInfo).port;
+      routes['/admin'] = (res) => res.end('local secret');
+      stubNetwork({ [`${PUBLIC}/start`]: redirectTo(`http://127.0.0.1:${port}/admin`, status) });
+      const gate = publicGate();
+      await expect(
+        gate.fetch(`${PUBLIC}/start`, { method: 'POST', body: 'payload' }, purpose),
+      ).rejects.toMatchObject({ code: 'EGRESS_DENIED', data: { host: '127.0.0.1', port } });
+      expect(reachedLocal).toEqual([]);
+      expect(gate.ledger()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ host: '127.0.0.1', port, blocked: 1, count: 0 })]),
+      );
+    });
+
+  it('refuses a public host’s redirect to localhost and to [::1] as well', async () => {
+    const port = (server.address() as AddressInfo).port;
+    stubNetwork({
+      [`${PUBLIC}/a`]: redirectTo(`http://localhost:${port}/admin`, 302),
+      [`${PUBLIC}/b`]: redirectTo(`http://[::1]:${port}/admin`, 302),
+    });
+    const gate = publicGate();
+    await expect(gate.fetch(`${PUBLIC}/a`, {}, purpose)).rejects.toMatchObject({ code: 'EGRESS_DENIED' });
+    await expect(gate.fetch(`${PUBLIC}/b`, {}, purpose)).rejects.toMatchObject({ code: 'EGRESS_DENIED' });
+    expect(reachedLocal).toEqual([]);
+  });
+
+  it('still follows a redirect from loopback to loopback', async () => {
+    routes['/a'] = redirect('/b', 307);
+    routes['/b'] = (res) => res.end('arrived');
+    const gate = newGate();
+    expect(await (await gate.fetch(`${base}/a`, { method: 'POST', body: 'x' }, purpose)).text()).toBe(
+      'arrived',
+    );
+  });
+
+  for (const [status, method] of [
+    [307, 'POST'],
+    [308, 'POST'],
+    [302, 'PUT'],
+    [301, 'PATCH'],
+  ] as const)
+    it(`refuses a ${status} of a ${method} to another origin rather than resend its body`, async () => {
+      stubNetwork({
+        [`${PUBLIC}/write`]: redirectTo(`${API}/write`, status),
+        [`${API}/write`]: () => new Response('taken'),
+      });
+      const gate = publicGate();
+      await expect(gate.fetch(`${PUBLIC}/write`, { method, body: 'payload' }, purpose)).rejects.toMatchObject(
+        {
+          code: 'EGRESS_DENIED',
+          data: { host: 'api.example.test', port: 443 },
+        },
+      );
+      expect(network.map((n) => n.url)).toEqual([`${PUBLIC}/write`]);
+      expect(gate.ledger()).toEqual(
+        expect.arrayContaining([expect.objectContaining({ host: 'api.example.test', blocked: 1, count: 0 })]),
+      );
+    });
+
+  it('follows a redirect that carries no body to another origin, and one that carries it to the same origin', async () => {
+    stubNetwork({
+      [`${PUBLIC}/read`]: redirectTo(`${API}/read`, 307),
+      [`${API}/read`]: () => new Response('read'),
+      [`${PUBLIC}/write`]: redirectTo(`${PUBLIC}/written`, 307),
+      [`${PUBLIC}/written`]: () => new Response('written'),
+    });
+    const gate = publicGate();
+    expect(await (await gate.fetch(`${PUBLIC}/read`, { method: 'GET' }, purpose)).text()).toBe('read');
+    expect(await (await gate.fetch(`${PUBLIC}/write`, { method: 'POST', body: 'b' }, purpose)).text()).toBe(
+      'written',
+    );
+    expect(network.at(-1)?.init?.body).toBe('b');
+  });
+
+  it('passes on only method, headers, body and signal, never dispatcher or other fetch options', async () => {
+    stubNetwork({ [`${PUBLIC}/x`]: () => new Response('ok') });
+    const gate = publicGate();
+    const signal = new AbortController().signal;
+    const init = {
+      method: 'POST',
+      headers: { 'content-type': 'text/plain' },
+      body: 'b',
+      signal,
+      dispatcher: { dispatch: () => true },
+      keepalive: true,
+      credentials: 'include',
+      mode: 'no-cors',
+      redirect: 'follow',
+      duplex: 'half',
+    } as RequestInit;
+    await (await gate.fetch(`${PUBLIC}/x`, init, purpose)).text();
+    const sent = network[0]?.init ?? {};
+    expect(Object.keys(sent).sort()).toEqual(['body', 'headers', 'method', 'redirect', 'signal']);
+    expect(sent).toMatchObject({ method: 'POST', body: 'b', signal, redirect: 'manual' });
+  });
+
+  it('records every hop it follows', async () => {
+    stubNetwork({
+      [`${PUBLIC}/a`]: redirectTo(`${API}/b`, 302),
+      [`${API}/b`]: () => new Response('done'),
+    });
+    const gate = publicGate();
+    await (await gate.fetch(`${PUBLIC}/a`, {}, purpose)).text();
+    expect(gate.ledger().map((row) => [row.host, row.count, row.blocked])).toEqual(
+      expect.arrayContaining([
+        ['public.example.test', 1, 0],
+        ['api.example.test', 1, 0],
+      ]),
+    );
+  });
+
+  it('pins localhost to 127.0.0.1 instead of resolving it', async () => {
+    const port = (server.address() as AddressInfo).port;
+    routes['/ok'] = (res) => res.end('fine');
+    stubNetwork({});
+    const gate = newGate();
+    expect(await (await gate.fetch(`http://localhost:${port}/ok`, {}, purpose)).text()).toBe('fine');
+    expect(network.map((n) => n.url)).toEqual([`http://127.0.0.1:${port}/ok`]);
+  });
+});
