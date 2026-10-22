@@ -115,6 +115,25 @@ export function streamingGroup(ctx: SuiteContext): void {
   });
 }
 
+/** Starts a 2-second sleep on `session`, aborts its signal after 300 ms, and expects it to end CANCELLED. */
+export async function expectAbortToCancel(ctx: SuiteContext, session: DriverSession): Promise<void> {
+  const controller = new AbortController();
+  const running = session
+    .execute(ctx.fixture.sleepSql(2), {
+      signal: controller.signal,
+      batchSize: 1,
+      onColumns: () => undefined,
+      onRows: () => Promise.resolve(),
+    })
+    .then(
+      () => null,
+      (error: unknown) => error,
+    );
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  controller.abort();
+  expect(await running).toMatchObject({ code: 'CANCELLED' });
+}
+
 /**
  * Starts a 30-second sleep on `session`, cancels it through `descriptor.cancel` with `connectAux`, and expects it
  * to end CANCELLED within 1 s with the session still usable.

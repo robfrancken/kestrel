@@ -16,23 +16,35 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
   it('exports exactly the spec’s functions', () => {
     expect(Object.keys(sqlTools).sort()).toEqual([
       'STARTUP_SQL_MAX_STATEMENTS',
+      'addRow',
+      'axisOf',
       'breaksEscaping',
+      'chartProblem',
+      'chartProblemError',
       'classify',
       'createStatementStream',
+      'dialectOfEngine',
       'findParameters',
       'formatSql',
       'historyParameters',
       'isClosedIdentifier',
+      'newTallies',
       'opensFiles',
       'parametersFor',
       'parametersKey',
+      'pointsPerSeries',
       'quoteIdentifier',
       'quoteName',
       'resolveSources',
+      'roleOf',
       'splitStatements',
       'startupProblems',
       'statementAt',
       'substituteParameters',
+      'tallyValue',
+      'toCategory',
+      'toNumber',
+      'toTime',
       'tokenize',
       'unquoteIdentifier',
       'usedParameters',
@@ -105,5 +117,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
     expectTypeOf(sqlTools.quoteName).toEqualTypeOf<(name: string, dialect: SqlDialect) => string>();
     expectTypeOf(sqlTools.unquoteIdentifier).toEqualTypeOf<(text: string) => string>();
     expectTypeOf(sqlTools.isClosedIdentifier).toEqualTypeOf<(text: string) => boolean>();
+    // WP 5.7: the dialect an engine writes, where no driver is at hand to say.
+    expectTypeOf(sqlTools.dialectOfEngine).toEqualTypeOf<(engine: string | null | undefined) => SqlDialect>();
   });
 });

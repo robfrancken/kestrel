@@ -11,10 +11,10 @@ import { refDebounced } from '@vueuse/core';
 import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { dialectOf } from '#app/shared/dialect';
 import { STATUS_ICONS } from '#app/shared/icons';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import {
-  dialectOf,
   startupMessages,
   startupSummary,
   statementCount,

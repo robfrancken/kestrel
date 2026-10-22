@@ -12,7 +12,8 @@ import { accountLabel } from '../composables/format';
 // The account list (WP 5.11 plan §2.9): a virtualised WAI-ARIA listbox. Focus stays on the list and
 // aria-activedescendant names the current account: ↑ ↓, Page Up/Down, Home and End move it (the detail follows),
 // typing jumps to the next name that starts with what was typed, Enter moves focus to the detail, and Delete or
-// Mod+Backspace asks to drop it. Names come from the server and show through visibleControls.
+// Mod+Backspace asks to drop it. Names come from the server and show through visibleControls. The selected account
+// carries the selection bar and ring, not a fill: its pills keep their contrast in every theme.
 
 const props = defineProps<{
   principals: DbPrincipal[];
@@ -121,7 +122,7 @@ const pills = (principal: DbPrincipal) =>
         class="border-line absolute inset-x-0 flex cursor-default flex-col justify-center gap-0.5 border-b px-3"
         :class="
           item.index === index
-            ? 'bg-accent-soft shadow-[inset_3px_0_0_var(--selection-bar)]'
+            ? 'shadow-[inset_3px_0_0_var(--selection-bar),inset_0_0_0_1px_var(--accent-ring)]'
             : 'hover:bg-surface-2'
         "
         :style="{ height: `${item.size}px`, transform: `translateY(${item.start}px)` }"

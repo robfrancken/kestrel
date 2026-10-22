@@ -7,10 +7,10 @@ import { computed, onMounted, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { dialectOf } from '#app/shared/dialect';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import { useCore, useShell } from '#app/shell/use-shell';
-import { dialectOf } from '../composables/clipboard';
 
 // The DDL viewer (tab type 'ddl', WP 2.1 item 6, spec NAV-4): schema.ddl in a read-only SqlEditor, with Copy,
 // "Open in new query tab" (query.newTab, hidden until that command exists) and Refresh.

@@ -3,8 +3,9 @@ import { ListTree } from '@lucide/vue';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { defineFeature, type FeatureContext, type MenuContext } from '#app/shell/types';
+import { dialectOf } from '#app/shared/dialect';
 import { ICONS } from '#app/shared/icons';
-import { dialectOf, objectNames } from './composables/clipboard';
+import { objectNames } from './composables/clipboard';
 import { useExplorerStore } from './stores/explorer';
 
 // The schema sidebar (WP 2.1, spec NAV-1, NAV-3, NAV-4, NAV-5): the object tree, the database switcher, the schema

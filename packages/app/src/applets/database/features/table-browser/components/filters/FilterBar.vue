@@ -13,8 +13,8 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import SqlPreview from '#app/shared/components/SqlPreview.vue';
+import { dialectOf } from '#app/shared/dialect';
 import { useShell } from '#app/shell/use-shell';
-import { dialectOf } from '#app/applets/database/features/table-browser/composables/dialect';
 import type { TableTabController } from '#app/applets/database/features/table-browser/stores/table-tabs';
 import FilterGroup from './FilterGroup.vue';
 

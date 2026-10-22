@@ -54,7 +54,10 @@ export interface EgressGate {
    * nothing connects. For drivers (`ConnectParams.socketFactory`): pg and mysql2 connect it themselves.
    */
   socket(purpose: EgressPurpose): net.Socket;
-  /** fetch with redirect: 'manual'; every hop (at most 5 redirects) is checked and recorded; https only (http for loopback). */
+  /**
+   * fetch with redirect: 'manual'; every hop (at most 5 redirects) is checked and recorded; https only (http for
+   * loopback). A server can't redirect it to loopback, or take a request's body to another origin (fetch.ts).
+   */
   fetch(url: string, init: RequestInit, purpose: EgressPurpose): Promise<Response>;
   /** Records a connection a child process makes (pg_dump, mysqldump); refuses like check() when nothing allows it. */
   noteUse(target: Target, purpose: EgressPurpose): void;

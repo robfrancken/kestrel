@@ -243,6 +243,8 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       if (hops.length > 0 && !tunnel) throw suiteError('CANCELLED', 'The SSH tunnel is gone');
       if (!tunnel) grant.allow(endpointRules(files, descriptor.info.defaultPort), EGRESS_REASONS.database);
       const socketFactory = () => egress.socket(grant.purpose(EGRESS_REASONS.database));
+      const gatedFetch = (url: string, init: RequestInit) =>
+        egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database));
       runtime.setState('connecting');
       // §7.1: while the command provides the password, the stored one is kept but never read (so never asked for).
       if (!signIn) {
@@ -273,6 +275,7 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
             applicationName: deps.applicationName,
             readFile,
             socketFactory,
+            fetch: gatedFetch,
           },
         );
       /** One connect; its error never names the command's user or repeats its password (§7.4 row 9). */

@@ -119,7 +119,7 @@ const structureOf = (def: TableDefinition): TableStructure =>
   }) as TableStructure;
 
 export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDriver } {
-  const fake = createFakeDriver({ password: FAKE_PASSWORD });
+  const fake = createFakeDriver({ password: FAKE_PASSWORD, speaksHttp: true });
   const dialect = fake.descriptor.createDialect(null);
   const create = (def: TableDefinition): string[] =>
     dialect.structure({ kind: 'createTable', table: def }, null).statements;
@@ -151,6 +151,8 @@ export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDr
     applicationName: 'TestApp',
     connectTimeoutMs: 5000,
     statementTimeoutMs: null,
+    // The transport the fetch group wraps. The fake sends its one request per connect here, and reaches nothing.
+    fetch: () => Promise.resolve(new Response(null, { status: 204 })),
   });
   const fixture: ConformanceFixture = {
     engine: 'fake',

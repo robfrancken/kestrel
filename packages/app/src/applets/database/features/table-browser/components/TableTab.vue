@@ -7,13 +7,13 @@ import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { dialectOf } from '#app/shared/dialect';
 import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
 import { useSettingsStore } from '#app/shell/stores/settings';
 import type { TabOf } from '#app/shell/types';
 import { foreignKeyLabels } from '#app/shared/foreign-keys';
 import { gridLabels } from '#app/shared/grid/labels';
 import { useShellInternal } from '#app/shell/use-shell';
-import { dialectOf } from '../composables/dialect';
 import { setMenuSource } from '../composables/editing';
 import { formatCount } from '../composables/format';
 import { useTableBrowserStore } from '../stores/table-tabs';

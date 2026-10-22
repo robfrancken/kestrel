@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, it, vi, type MockInstance } from 'vitest
 
 import type { DriverSession } from '../types';
 import { run, toNumber, type SuiteContext } from './context';
-import { expectCancelWithinOneSecond } from './session-groups';
+import { expectAbortToCancel, expectCancelWithinOneSecond } from './session-groups';
 
 // The socketFactory group (suite principles §3.2): with ConnectParams.socketFactory set, every TCP connection the
 // driver makes comes from the factory. The group hands the driver a counting factory and watches
@@ -67,22 +67,7 @@ export function socketFactoryGroup(ctx: SuiteContext): void {
   });
 
   it.skipIf(!enabled)('opens no socket of its own when an execute is aborted', async () => {
-    const session = await connect();
-    const controller = new AbortController();
-    const running = session
-      .execute(ctx.fixture.sleepSql(2), {
-        signal: controller.signal,
-        batchSize: 1,
-        onColumns: () => undefined,
-        onRows: () => Promise.resolve(),
-      })
-      .then(
-        () => null,
-        (error: unknown) => error,
-      );
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    controller.abort();
-    expect(await running).toMatchObject({ code: 'CANCELLED' });
+    await expectAbortToCancel(ctx, await connect());
     expect(watch.stray()).toBe(0);
   });
 }

@@ -2,6 +2,7 @@ import type { ObjectRef, TableChange } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { sqliteDescriptor } from '../src';
+import { createSqliteDialect } from '../src/dialect';
 import { connectSqlite, type SqliteSession } from '../src/session';
 import { params, seedFile, signal } from './support';
 
@@ -273,5 +274,72 @@ describe('table rebuild', () => {
     for (const sql of statements) await rows(session, sql);
     await rows(session, 'INSERT INTO counters (v) VALUES (3)');
     expect(await rows(session, 'SELECT id FROM counters ORDER BY id')).toEqual([[1], [3]]);
+  });
+});
+
+// WP 5.7: a libSQL server refuses PRAGMA legacy_alter_table, so its dialect rebuilds without it. Renaming the copy
+// back then fails while a view, or another table's trigger, names the table: SQLite stops, and ROLLBACK undoes it.
+describe('table rebuild without legacy_alter_table (libSQL servers)', () => {
+  const libsql = createSqliteDialect({ legacyAlterTable: false });
+  const toReal: TableChange = {
+    kind: 'alterColumn',
+    name: 'score',
+    column: {
+      name: 'score',
+      dataType: 'REAL',
+      nullable: true,
+      default: { kind: 'literal', value: 0 },
+      autoIncrement: false,
+      comment: 'points',
+      collation: null,
+    },
+  };
+  const withoutView = SCHEMA.replace(/CREATE VIEW top_players[^;]*;/, '');
+
+  async function planned(schema: string) {
+    const session = await connectSqlite(params({ file: seedFile(schema) }), signal());
+    sessions.push(session);
+    const current = await session.introspector.table(players);
+    return { session, ...libsql.structure({ kind: 'alterTable', ref: players, changes: [toReal] }, current) };
+  }
+
+  it('sends no legacy_alter_table, and warns about views and other tables’ triggers', async () => {
+    const { statements, warnings } = await planned(withoutView);
+    expect(statements.some((sql) => /legacy_alter_table/i.test(sql))).toBe(false);
+    const text = warnings.join(' ');
+    expect(text).toMatch(/view or a trigger on another table/);
+    // Without the legacy rename the server checks the whole schema, and a failed step leaves the rows in new_<table>.
+    expect(text).toMatch(/any view or trigger in the database that no longer works/);
+    expect(text).toContain('new_players');
+    // The SQLite driver's own dialect is unchanged.
+    const current = await (await planned(withoutView)).session.introspector.table(players);
+    const own = dialect.structure(
+      { kind: 'alterTable', ref: players, changes: [toReal] },
+      current,
+    ).statements;
+    expect(own.filter((sql) => /legacy_alter_table/i.test(sql))).toHaveLength(2);
+  });
+
+  it('applies when nothing else names the table, keeping rows, indexes and its own trigger', async () => {
+    const { session, statements } = await planned(withoutView);
+    expect(await runUntilFailure(session, statements)).toBeNull();
+    expect(await rows(session, 'SELECT id, name, typeof(score) FROM players ORDER BY id')).toEqual([
+      [1, 'Ann', 'real'],
+      [2, 'Bob', 'real'],
+      [3, 'Cy', 'real'],
+    ]);
+    const structure = await session.introspector.table(players);
+    expect(structure.indexes.map((i) => i.name)).toEqual(['players_name', 'players_team_name']);
+    expect(structure.triggers.map((t) => t.name)).toEqual(['players_audit']);
+    expect(await rows(session, 'PRAGMA foreign_keys')).toEqual([[1]]);
+    expect(session.transactionState()).toBe('idle');
+  });
+
+  it('stops while a view names the table, and ROLLBACK leaves it as it was', async () => {
+    const { session, statements } = await planned(SCHEMA);
+    expect(String(await runUntilFailure(session, statements))).toMatch(/error in view top_players/);
+    await rows(session, 'ROLLBACK');
+    expect(await rows(session, 'SELECT typeof(score) FROM players WHERE id = 1')).toEqual([['integer']]);
+    expect(await rows(session, 'SELECT name FROM top_players ORDER BY name')).toEqual([['Ann'], ['Cy']]);
   });
 });
