@@ -487,6 +487,163 @@
       "menus": []
     },
     {
+      "id": "app.splitRight",
+      "title": "Split right",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌘\\",
+        "win": "Ctrl+\\",
+        "linux": "Ctrl+\\"
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.splitDown",
+      "title": "Split down",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.focusPane1",
+      "title": "Focus pane 1",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌘1",
+        "win": "Ctrl+1",
+        "linux": "Ctrl+1"
+      },
+      "menus": []
+    },
+    {
+      "id": "app.focusPane2",
+      "title": "Focus pane 2",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌘2",
+        "win": "Ctrl+2",
+        "linux": "Ctrl+2"
+      },
+      "menus": []
+    },
+    {
+      "id": "app.focusPane3",
+      "title": "Focus pane 3",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌘3",
+        "win": "Ctrl+3",
+        "linux": "Ctrl+3"
+      },
+      "menus": []
+    },
+    {
+      "id": "app.focusPane4",
+      "title": "Focus pane 4",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": "⌘4",
+        "win": "Ctrl+4",
+        "linux": "Ctrl+4"
+      },
+      "menus": []
+    },
+    {
+      "id": "app.focusNextPane",
+      "title": "Focus next pane",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.focusPreviousPane",
+      "title": "Focus previous pane",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "app.moveTabToNextPane",
+      "title": "Move tab to next pane",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "app.moveTabToPreviousPane",
+      "title": "Move tab to previous pane",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "app.closePane",
+      "title": "Close pane",
+      "category": "Window",
+      "applet": null,
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.window",
+          "title": null
+        }
+      ]
+    },
+    {
       "id": "code.newScratchpad",
       "title": "New scratchpad",
       "category": "{applet.code}",
@@ -659,6 +816,107 @@
       "title": "Show the run log",
       "category": "{applet.code}",
       "applet": "code",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.show",
+      "title": "Chart the result",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "resultToolbar",
+          "title": "Chart"
+        }
+      ]
+    },
+    {
+      "id": "charts.toggleData",
+      "title": "Show the chart’s data as a table",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.save",
+      "title": "Save the chart with the query",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.close",
+      "title": "Close the chart",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.exportSvg",
+      "title": "Export the chart as SVG",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.exportPng",
+      "title": "Export the chart as PNG",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.copyImage",
+      "title": "Copy the chart as an image",
+      "category": "Chart",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "charts.copyData",
+      "title": "Copy the chart’s data",
+      "category": "Chart",
+      "applet": "database",
       "keys": {
         "mac": null,
         "win": null,
@@ -925,6 +1183,219 @@
       ]
     },
     {
+      "id": "erDiagram.open",
+      "title": "Show ER diagram",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": "Show diagram"
+        },
+        {
+          "menu": "objectContext",
+          "title": "Show related tables"
+        }
+      ]
+    },
+    {
+      "id": "erDiagram.find",
+      "title": "Find a table in the diagram",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘F",
+        "win": "Ctrl+F",
+        "linux": "Ctrl+F"
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.fit",
+      "title": "Fit the diagram",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.zoomIn",
+      "title": "Zoom in on the diagram",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.zoomOut",
+      "title": "Zoom out of the diagram",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.actualSize",
+      "title": "Show the diagram at 100 %",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.showRelated",
+      "title": "Show related tables",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.showSchema",
+      "title": "Show the whole schema",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.toggleCompact",
+      "title": "Show keys only in the diagram",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.relayout",
+      "title": "Lay the diagram out again",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.exportSvg",
+      "title": "Export the diagram as SVG",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.exportPng",
+      "title": "Export the diagram as PNG",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.exportMermaid",
+      "title": "Export the diagram as Mermaid",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.copyImage",
+      "title": "Copy the diagram as an image",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.copyMermaid",
+      "title": "Copy the diagram as Mermaid",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.openData",
+      "title": "Open the table’s data",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "erDiagram.openStructure",
+      "title": "Open the table’s structure",
+      "category": "ER diagram",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "explorer.switchDatabase",
       "title": "Switch database",
       "category": "Explorer",
@@ -1119,6 +1590,18 @@
           "title": "Open in new query tab"
         }
       ]
+    },
+    {
+      "id": "query.insertSnippet",
+      "title": "Insert snippet",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "query.renameTab",
@@ -1433,7 +1916,7 @@
       ]
     },
     {
-      "id": "query.explain",
+      "id": "query.explainVisual",
       "title": "Explain",
       "category": "Query",
       "applet": "database",
@@ -1441,6 +1924,35 @@
         "mac": "⌥⌘E",
         "win": "Ctrl+Alt+E",
         "linux": "Ctrl+Alt+E"
+      },
+      "menus": [
+        {
+          "menu": "app.query",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "query.showResultView",
+      "title": "Show a result view",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "query.explain",
+      "title": "Explain as text",
+      "category": "Query",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
       },
       "menus": [
         {
@@ -1644,6 +2156,245 @@
       "id": "savedQueries.saveDialog",
       "title": "Save query…",
       "category": "Saved queries",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "schemaDiff.open",
+      "title": "Compare schemas…",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": "Compare with…"
+        },
+        {
+          "menu": "connectionContext",
+          "title": "Compare schemas…"
+        }
+      ]
+    },
+    {
+      "id": "schemaDiff.compare",
+      "title": "Compare schemas",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘↩",
+        "win": "Ctrl+Enter",
+        "linux": "Ctrl+Enter"
+      },
+      "menus": []
+    },
+    {
+      "id": "schemaDiff.swap",
+      "title": "Swap source and target",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "schemaDiff.apply",
+      "title": "Apply schema diff…",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "schemaDiff.copyScript",
+      "title": "Copy schema diff script",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "schemaDiff.saveScript",
+      "title": "Save schema diff script as file…",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "schemaDiff.openScriptInQuery",
+      "title": "Open schema diff script in a query tab",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "database.compareSchemas",
+      "title": "Compare environments’ schemas",
+      "category": "Schema diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.open",
+      "title": "Server activity",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.connection",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "serverActivity.refresh",
+      "title": "Refresh server activity",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘R",
+        "win": "Ctrl+R",
+        "linux": "Ctrl+R"
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.refreshF5",
+      "title": "Refresh server activity",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": "F5",
+        "linux": "F5"
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.copyQuery",
+      "title": "Copy the selected session's statement",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.openInQueryTab",
+      "title": "Open the selected session's statement in a query tab",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.explain",
+      "title": "Explain the selected session's statement",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.cancelQuery",
+      "title": "Cancel the selected session's query",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "serverActivity.endSession",
+      "title": "End the selected session",
+      "category": "Server activity",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "snippets.show",
+      "title": "Show snippets",
+      "category": "Snippets",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.view",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "snippets.new",
+      "title": "New snippet…",
+      "category": "Snippets",
       "applet": "database",
       "keys": {
         "mac": null,
@@ -2030,6 +2781,104 @@
           "title": null
         }
       ]
+    },
+    {
+      "id": "users.open",
+      "title": "Users & roles",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "app.connection",
+          "title": null
+        },
+        {
+          "menu": "connectionContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "users.privileges",
+      "title": "Privileges…",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": [
+        {
+          "menu": "objectContext",
+          "title": null
+        }
+      ]
+    },
+    {
+      "id": "users.refresh",
+      "title": "Refresh users and roles",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘R",
+        "win": "Ctrl+R",
+        "linux": "Ctrl+R"
+      },
+      "menus": []
+    },
+    {
+      "id": "users.refreshF5",
+      "title": "Refresh users and roles",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": "F5",
+        "linux": "F5"
+      },
+      "menus": []
+    },
+    {
+      "id": "users.review",
+      "title": "Review account changes",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": "⌘S",
+        "win": "Ctrl+S",
+        "linux": "Ctrl+S"
+      },
+      "menus": []
+    },
+    {
+      "id": "users.newUser",
+      "title": "New user",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "users.newRole",
+      "title": "New role",
+      "category": "Users & roles",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
     },
     {
       "id": "deploy.deploy",
