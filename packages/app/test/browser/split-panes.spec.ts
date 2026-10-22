@@ -1,12 +1,12 @@
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 import { leaveHome, openApp, runFromPalette, test, type MockApp } from './_harness';
 import { cell, openSqlite, openTable } from './a11y/screens';
 
 // WP 5.14 (split panes) in mock mode: a table and a query side by side, focus coming back where it was, the handle
 // resizing and the layout coming back after a reload; a query moved to the pane before it still runs from its
-// editor; a window too small for its panes shows one at a time. Light and dark screenshots of two and four panes go
-// to test-results/.
+// editor; a window too small for its panes shows one at a time; tabs dragged onto another strip, onto a pane's edge
+// and into a pane. Light and dark screenshots of two and four panes and of a drop zone go to test-results/.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -26,6 +26,32 @@ const duplicateIds = (page: Page): Promise<string[]> =>
   });
 const focusIn = (page: Page, testId: string): Promise<boolean> =>
   page.evaluate((id) => !!document.activeElement?.closest(`[data-testid="${id}"]`), testId);
+
+const tabsIn = (page: Page, n: number) => pane(page, n).getByTestId('shell.tabs').getByRole('tab');
+
+/**
+ * Drags a tab with the mouse and drops it on a drop zone, which only exists once the drag has started (so dragTo,
+ * which needs its target first, can't). `before` runs over the zone, before the drop.
+ */
+async function dragToZone(
+  page: Page,
+  source: Locator,
+  zone: string,
+  before?: () => Promise<void>,
+): Promise<void> {
+  const from = await source.boundingBox();
+  if (!from) throw new Error('the tab is not on screen');
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + from.width / 2 + 12, from.y + from.height / 2 + 12, { steps: 4 });
+  const target = page.getByTestId(zone);
+  await expect(target).toBeVisible();
+  const to = await target.boundingBox();
+  if (!to) throw new Error(`${zone} is not on screen`);
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
+  await before?.();
+  await page.mouse.up();
+}
 
 /** The table `customers` in pane 1 and a new query tab beside it in pane 2, which has focus. */
 async function tableAndQuery(page: Page): Promise<void> {
@@ -143,4 +169,37 @@ test('four panes, light and dark (PANE-5)', async ({ page }, testInfo) => {
   await page.screenshot({ path: testInfo.outputPath('split-panes-four-light.png') });
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.screenshot({ path: testInfo.outputPath('split-panes-four-dark.png') });
+});
+
+test('drag a tab onto another strip, onto an edge to stack it, and into a pane, closing the one it leaves (PANE-1)', async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1400, height: 860 });
+  await openApp(page, app);
+  await tableAndQuery(page);
+  await runFromPalette(page, 'New query tab');
+  await expect(tabsIn(page, 2)).toHaveCount(2);
+
+  // Onto another strip: the new query goes before customers.
+  await tabsIn(page, 2).last().dragTo(tabsIn(page, 1).first());
+  await expect(tabsIn(page, 1)).toHaveCount(2);
+  await expect(tabsIn(page, 1).first()).toContainText('Query');
+
+  // Onto pane 1's bottom edge: pane 2's only tab stacks under pane 1, and pane 2 closes.
+  await dragToZone(page, tabsIn(page, 2).first(), 'shell.pane.1.drop.bottom', async () => {
+    await expect(page.getByTestId('shell.pane.1.drop.fill')).toBeVisible();
+    await page.screenshot({ path: testInfo.outputPath('split-panes-drop-light.png') });
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.screenshot({ path: testInfo.outputPath('split-panes-drop-dark.png') });
+    await page.emulateMedia({ colorScheme: 'light' });
+  });
+  await expect(page.locator('[data-testid^="shell.pane."][data-pane-id]')).toHaveCount(2);
+  const [top, bottom] = [await pane(page, 1).boundingBox(), await pane(page, 2).boundingBox()];
+  expect(bottom && top && bottom.y > top.y + top.height / 2).toBe(true);
+  await expect(tabsIn(page, 2)).toHaveCount(1);
+
+  // Into pane 1: the stacked pane's only tab joins it, and the stacked pane closes.
+  await dragToZone(page, tabsIn(page, 2).first(), 'shell.pane.1.drop.center');
+  await expect(pane(page, 2)).toHaveCount(0);
+  await expect(tabsIn(page, 1)).toHaveCount(3);
 });
