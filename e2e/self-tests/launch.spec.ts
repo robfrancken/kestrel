@@ -54,6 +54,7 @@ test('exposes a typed core client that answers app.info', async ({ core, dataDir
   expect(info.dataDir).toBe(dataDir);
   const drivers = await core.drivers.list();
   expect(drivers.map((driver) => driver.engine).sort()).toEqual([
+    'duckdb',
     'libsql',
     'mariadb',
     'mysql',

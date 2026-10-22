@@ -32,6 +32,15 @@ const EXPECTED = {
     transactionalDdl: false,
     returning: 'insertDelete',
   },
+  duckdb: {
+    defaultPort: null,
+    urlSchemes: ['duckdb'],
+    fileExtensions: ['duckdb', 'ddb', 'parquet', 'csv', 'tsv', 'json', 'jsonl', 'ndjson'],
+    schemas: true,
+    multipleDatabases: false,
+    transactionalDdl: true,
+    returning: 'full',
+  },
   libsql: {
     defaultPort: 443,
     urlSchemes: ['libsql'],
@@ -53,9 +62,16 @@ const EXPECTED = {
 } as const;
 
 contract('drivers', ({ test }) => {
-  test('lists the five built-in engines', async ({ core }) => {
+  test('lists the six built-in engines', async ({ core }) => {
     const drivers = await core.drivers.list();
-    expect(drivers.map((d) => d.engine).sort()).toEqual(['libsql', 'mariadb', 'mysql', 'postgres', 'sqlite']);
+    expect(drivers.map((d) => d.engine).sort()).toEqual([
+      'duckdb',
+      'libsql',
+      'mariadb',
+      'mysql',
+      'postgres',
+      'sqlite',
+    ]);
   });
 
   test('describes each engine’s ports, URL schemes, files and capabilities', async ({ core }) => {
@@ -87,6 +103,19 @@ contract('drivers', ({ test }) => {
     expect(keys['sqlite']).not.toContain('host');
     expect(keys['libsql']).toEqual(expect.arrayContaining(['host', 'port', 'password', 'database']));
     expect(keys['libsql']).not.toContain('file');
+    expect(keys['duckdb']).toEqual(['file', 'options.create']);
+  });
+
+  test('takes a data file or a duckdb:// URL for DuckDB, never for SQLite', async ({ core }) => {
+    expect((await core.connections.parseUrl({ url: '/x/orders.parquet' })).draft).toMatchObject({
+      engine: 'duckdb',
+      file: '/x/orders.parquet',
+    });
+    expect((await core.connections.parseUrl({ url: 'duckdb:///x/shop.duckdb' })).draft).toMatchObject({
+      engine: 'duckdb',
+      file: '/x/shop.duckdb',
+    });
+    expect((await core.connections.parseUrl({ url: '/x/app.db' })).draft).toMatchObject({ engine: 'sqlite' });
   });
 
   test('parses a libsql:// URL into a libSQL draft, its token into the secrets only', async ({ core }) => {

@@ -34,8 +34,12 @@ describe('shared components', () => {
       '[data-testid="shared.engineIcon.libsql"]',
     );
     expect(libsql.text()).toBe('Ls');
+    const duckdb = mount(EngineIcon, { props: { engine: 'duckdb' } }).find(
+      '[data-testid="shared.engineIcon.duckdb"]',
+    );
+    expect(duckdb.text()).toBe('Dk');
     expect(
-      mount(EngineIcon, { props: { engine: 'duckdb' } })
+      mount(EngineIcon, { props: { engine: 'clickhouse' } })
         .find('[data-testid="shared.engineIcon.generic"]')
         .exists(),
     ).toBe(true);
