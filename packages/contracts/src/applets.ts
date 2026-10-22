@@ -70,6 +70,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   activity: 'database',
   users: 'database',
   diff: 'database',
+  snippets: 'database', // WP 5.13: snippet files
 };
 
 /**

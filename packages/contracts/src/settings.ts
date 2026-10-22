@@ -5,6 +5,7 @@ import { suiteError } from './errors';
 import { PARAMETER_STYLES, ParameterStyleSchema, type ParameterStyle } from './params';
 import { DEFAULT_SAFETY_LADDER, SafetyLadderSchema } from './protection';
 import { DEFAULT_SAFE_MODE_LEVELS } from './safety';
+import { SnippetLibrarySchema, type Snippet } from './snippets';
 import { DEFAULT_THEME_FOR_KIND, ThemeIdSchema } from './themes';
 import { TimelineRetentionSchema } from './timeline';
 import { KeybindingSpecSchema } from './ui';
@@ -111,6 +112,8 @@ export const SettingsSchema = z.object({
   'review.refreshMinutes': int(0, 60).default(5),
   // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
   'deploy.historyLimit': int(10, 10_000).default(200),
+  // WP 5.13 (snippets.ts): the snippets library, global or per connection. Portable: sync carries it.
+  'snippets.library': SnippetLibrarySchema.default((): Snippet[] => []),
 });
 
 export type Settings = z.output<typeof SettingsSchema>;

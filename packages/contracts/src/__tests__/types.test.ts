@@ -241,6 +241,17 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<c.CoreMethods['app.info']['result']['homeDir']>().toEqualTypeOf<string>();
   });
 
+  it('snippets (WP 5.13)', () => {
+    expectTypeOf<Out<typeof c.SnippetFileEntrySchema>>().toEqualTypeOf<c.SnippetFileEntry>();
+    expectTypeOf<Out<typeof c.SnippetSchema>>().toEqualTypeOf<c.Snippet>();
+    expectTypeOf<Out<typeof c.SnippetFileSchema>>().toEqualTypeOf<c.SnippetFile>();
+    expectTypeOf<c.Settings['snippets.library']>().toEqualTypeOf<c.Snippet[]>();
+    expectTypeOf<
+      (typeof c.SNIPPET_FILE_INVALID_REASONS)[number]
+    >().toEqualTypeOf<c.SnippetFileInvalidReason>();
+    expectTypeOf<c.CoreMethods['snippets.readFile']['result']>().toEqualTypeOf<c.SnippetFileRead>();
+  });
+
   it('the open dialog takes a default folder (database 1.x §6.2, 02 §10)', () => {
     expectTypeOf<Parameters<c.PreloadApi['dialogs']['openFile']>[0]>().toEqualTypeOf<{
       title?: string;

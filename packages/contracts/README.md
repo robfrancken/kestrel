@@ -36,6 +36,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | `explain.ts`, `activity.ts`, `bounded.ts`                | normalised plans (`ExplainPlan`, `ExplainNode`, highlights, `EXPLAIN_*` limits, a depth-bounded node schema) and plan exports (`ExplainExport`, `EXPLAIN_EXPORT_FORMATS`, WP 5.9), server sessions, locks, status and variables, kill targets, and the capped `BoundedList` (WP 4.1 for WPs 5.9 and 5.10) |
 | `users.ts`, `diff.ts`                                    | principals, privileges and `SecurityOperation`s; schema scopes, diff options, items and results (WP 4.1 for WPs 5.11 and 5.12)                                                                                                                                                                            |
 | `params.ts`, `cloud.ts`                                  | query parameters (`QueryParams`, `PARAMETER_STYLES`, `QUERY_PARAM_KEY_PATTERN`, `QUERY_PARAMS_MAX`) and cloud tunnels and sign-in (`TunnelConfig`, `AuthConfig`, `cloudConflicts`) (WP 4.1 for WPs 5.13 and 5.19)                                                                                         |
+| `snippets.ts`                                            | the snippets library (`Snippet`, the setting `snippets.library`, one prefix per scope) and snippet files (`SnippetFile`, `parseSnippetFile`, `serializeSnippetFile`, `SNIPPET_FILE_INVALID_REASONS`, the `SNIPPET*` limits) (WP 5.13)                                                                     |
 
 ### Errors
 

@@ -28,10 +28,11 @@ export const SQL_FILE_FORGET_KEEP_MAX = 1000;
  * UTF-8 or UTF-16, a path inside {brand}'s data, temp or logs folder (after resolving symlinks), or a file the user
  * didn't choose (`notChosen`: never picked in the open or save dialog or opened by the OS, not opened for 90 days, or
  * forgotten by sqlFiles.forget). The transfer and import/export methods that take a path (transfer.*, results.saveCell,
- * connections.exportFile, .importFile, .external.read, themes.import, egress.export, timeline.export) refuse one with
- * `notChosen` too: not picked in a dialog with `grant` of the kind the method needs (open to read, save to write,
- * directory for an export of several tables), or picked over an hour ago. connections.importFile and .external.read
- * need `grant: 'import'`, and transfer.restore to a SQLite connection needs `'database'` (ROB-121).
+ * connections.exportFile, .importFile, .external.read, themes.import, egress.export, timeline.export, snippets.readFile
+ * and .writeFile) refuse one with `notChosen` too: not picked in a dialog with `grant` of the kind the method needs
+ * (open to read, save to write, directory for an export of several tables), or picked over an hour ago.
+ * connections.importFile and .external.read need `grant: 'import'`, and transfer.restore to a SQLite connection needs
+ * `'database'` (ROB-121).
  *
  * ROB-121: saved paths are refused with `notChosen` where the core uses them, when no dialog granted them for that use:
  * a connection's SQLite file (`database`), TLS files and SSH keys (`key`) when connections.open or .test connect and

@@ -62,6 +62,7 @@ import { ConfirmationRequiredSchema, StatementSummarySchema } from './safety';
 import { ServerDraftSchema, ServerSchema, ServerTestResultSchema } from './servers';
 import { SessionKeySchema, SessionStateSchema } from './sessions';
 import { SettingKeySchema, SettingsSchema } from './settings';
+import { SnippetFileEntryListSchema, SnippetFileReadSchema } from './snippets';
 import {
   SQL_FILE_FORGET_KEEP_MAX,
   SQL_FILE_STAT_MAX,
@@ -325,7 +326,9 @@ export const CORE_METHODS = {
       database: z.string().nullable().optional(),
       sql: z.string(),
       sqlOffset: z.number().int().nonnegative(),
-      // WP 4.1 for WP 5.13 (params.ts): values by key. The core refuses any until 5.13.
+      // WP 4.1 for WP 5.13 (params.ts): values by key. The core refuses any until 5.13. A key the text uses without a
+      // value is INVALID_INPUT `missingParameter`; a `large` value or a cut `binary` is `unbindableValue` (both with
+      // `data.key`).
       params: QueryParamsSchema.optional(),
       options: z
         .object({
@@ -828,6 +831,18 @@ export const CORE_METHODS = {
       ConfirmationRequiredSchema,
     ]),
     '5.12',
+  ),
+
+  // WP 5.13: snippet files (snippets.ts). The core reads and writes only a path chosen in main's open or save
+  // dialog with `grant` (INVALID_INPUT `notChosen`). readFile skips and counts the entries that don't fit, and
+  // refuses text that isn't a snippet file (`invalidFile`, with `line` when known) or a file over
+  // SNIPPET_FILE_MAX_BYTES (`tooLarge`). writeFile writes atomically, without ids or connections. The library
+  // itself is the setting `snippets.library`.
+  'snippets.readFile': method(z.object({ path: z.string().min(1) }), SnippetFileReadSchema, '5.13'),
+  'snippets.writeFile': method(
+    z.object({ path: z.string().min(1), snippets: SnippetFileEntryListSchema }),
+    VoidResult,
+    '5.13',
   ),
 
   // Run-code design §5 and §10.
