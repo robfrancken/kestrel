@@ -1,14 +1,26 @@
 import { fixtureLocks, fixtureVariables } from '../fixtures/admin';
-import { kill, killSql, killTarget, processList, serverEngine, serverStatus } from '../runtime/activity';
+import {
+  kill,
+  killSql,
+  killStatements,
+  killTarget,
+  processList,
+  rememberListed,
+  serverEngine,
+  serverStatus,
+} from '../runtime/activity';
 import { defineMockHandlers } from '../runtime/define';
-import { summarize } from '../runtime/safety';
 
-// activity.* (WP 4.1 for WP 5.10). A kill is the dialect's statement, gated under the `admin` safety origin; its
-// confirmation names the session it ends.
+// activity.* (WP 4.1 for WP 5.10). A kill names only a session the connection listed, never one of its own; its
+// statement is classified as the core classifies it, gated under the `admin` safety origin, and its confirmation names
+// the session it ends.
 
 export default defineMockHandlers({
-  'activity.list': ({ connectionId, includeIdle }, { mock }) =>
-    processList(mock, mock.ready(connectionId), includeIdle ?? false),
+  'activity.list': ({ connectionId, includeIdle }, { mock }) => {
+    const list = processList(mock, mock.ready(connectionId), includeIdle ?? false);
+    rememberListed(mock, connectionId, list.items);
+    return list;
+  },
   'activity.locks': ({ connectionId }, { mock }) => ({
     items: fixtureLocks(serverEngine(mock.ready(connectionId))),
     truncated: false,
@@ -21,7 +33,7 @@ export default defineMockHandlers({
     const gate = mock.tokens.check({
       connectionId,
       sessionKey: 'browse',
-      statements: summarize(sql, engine),
+      statements: killStatements(engine, sql, mode),
       origin: 'admin',
       confirmationToken,
     });

@@ -260,6 +260,14 @@ export class ConnectionRuntime {
     }
   }
 
+  /** The server's ids of the runtime's open sessions, in every window (WP 5.10: `own` in the process list). */
+  ownBackendIds(): Set<string> {
+    const ids = new Set<string>();
+    for (const session of this.sessions.values())
+      if (!session.isClosed() && session.driver.backendId !== null) ids.add(session.driver.backendId);
+    return ids;
+  }
+
   /** The window-visible session with `key`, if open. */
   findSession(key: SessionKey, database?: string | null): RuntimeSession | null {
     if (database !== undefined) {
