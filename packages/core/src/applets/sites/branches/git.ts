@@ -55,6 +55,11 @@ export interface GitQueries {
   worktrees(cwd: string): Promise<WorktreeEntry[]>;
   /** Changes git would refuse to remove a worktree over: modified or untracked files, ignored ones aside. */
   dirty(cwd: string): Promise<boolean>;
+  /**
+   * The full names of the branches and of origin's remote-tracking branches (`refs/heads/*`, `refs/remotes/origin/*`),
+   * most recent commit first, at most BRANCH_SCAN of them. Reads refs only: no fetch.
+   */
+  branches(cwd: string): Promise<string[]>;
 }
 
 interface Output {
@@ -78,6 +83,12 @@ function run(binary: string, args: readonly string[], cwd: string): Promise<Outp
 }
 
 const SHA = /^[0-9a-f]{40,64}$/;
+
+/**
+ * How many refs `branches` reads: enough for both of sites.branches.refs' lists and the local names its remote list
+ * leaves out, and at most about 2.6 MB of output (a ref name is at most 256 characters after its namespace).
+ */
+const BRANCH_SCAN = 10_000;
 
 export function gitQueries(binary: string): GitQueries {
   const ok = async (cwd: string, args: string[]): Promise<string | null> => {
@@ -121,6 +132,20 @@ export function gitQueries(binary: string): GitQueries {
       const { code, stdout } = await run(binary, ['status', '--porcelain', '--ignored=no'], cwd);
       // A status that fails counts as dirty: removing then needs the typed confirmation.
       return code !== 0 || stdout.trim() !== '';
+    },
+    async branches(cwd) {
+      // The patterns are fixed, and after `--` all the same.
+      const text =
+        (await ok(cwd, [
+          'for-each-ref',
+          '--sort=-committerdate',
+          `--count=${BRANCH_SCAN}`,
+          '--format=%(refname)',
+          '--',
+          'refs/heads/',
+          'refs/remotes/origin/',
+        ])) ?? '';
+      return text.split(/\r?\n/).filter((line) => line !== '');
     },
   };
 }

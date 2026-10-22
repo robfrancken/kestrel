@@ -27,9 +27,9 @@ import BranchPlanView from './BranchPlanView.vue';
 import BranchProgress from './BranchProgress.vue';
 
 // The Run branch dialog (local sites design §9, §11.1; WP 13.12a), also for a branch site's Reset database and Remove:
-// the ref field (a branch, origin/<branch> or a pull request) and the database choice, the plan the core built, and
-// Run, the one primary button, which applies that plan by its id. Opening it runs nothing. Once Run is pressed the
-// dialog follows the run; closing it leaves the run going.
+// the ref field (a branch, origin/<branch> or a pull request, with the Project's branches suggested) and the database
+// choice, the plan the core built, and Run, the one primary button, which applies that plan by its id. Opening it runs
+// nothing. Once Run is pressed the dialog follows the run; closing it leaves the run going.
 const { t } = useI18n();
 const branch = useBranchStore();
 const sites = useSitesStore();
@@ -99,9 +99,13 @@ function showSite(): void {
               :placeholder="t('sites.branch.branchPlaceholder')"
               :aria-invalid="invalid || undefined"
               aria-describedby="sites-branch-branch-hint"
+              list="sites-branch-suggestions"
               data-testid="sites.branch.branch"
               @update:model-value="(text: string | number) => branch.edit({ text: String(text) })"
             />
+            <datalist id="sites-branch-suggestions" data-testid="sites.branch.suggestions">
+              <option v-for="suggestion in branch.suggestions" :key="suggestion" :value="suggestion" />
+            </datalist>
             <p
               id="sites-branch-branch-hint"
               class="text-xs"

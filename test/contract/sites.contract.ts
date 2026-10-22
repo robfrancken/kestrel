@@ -225,6 +225,31 @@ contract('sites', ({ test }) => {
     expect(await core.sites.branches.get({ projectId: project.id, branch: 'other' })).toBeNull();
   });
 
+  test("suggests the repository's branches and origin's, and none outside a repository", async ({
+    core,
+    target,
+  }) => {
+    // The mock's shop repository has main and origin's feature-y; on the core, origin gets feature-y pushed.
+    let root = '/Users/dev/Code/shop';
+    if (target === 'core') {
+      root = pullRequestRepository();
+      execFileSync('git', ['push', '-q', 'origin', 'main:refs/heads/feature-y'], {
+        cwd: root,
+        stdio: 'ignore',
+      });
+    }
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+    const refs = await core.sites.branches.refs({ projectId: project.id });
+    expect(refs.local).toContain('main');
+    expect(refs.remote).toContain('feature-y');
+    expect(refs.remote).not.toContain('main');
+    const elsewhere = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
+    expect(await core.sites.branches.refs({ projectId: elsewhere.id })).toEqual({ local: [], remote: [] });
+    await expect(core.sites.branches.refs({ projectId: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
   test('refuses a plan it never made, and a run it never started', async ({ core }) => {
     await expect(core.sites.branches.apply({ planId: 'a'.repeat(64) })).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',

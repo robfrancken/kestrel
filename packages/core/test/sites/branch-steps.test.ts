@@ -50,6 +50,7 @@ function setup(sql: { create?: () => Promise<void>; drop?: () => Promise<void> }
         originUrl: unused,
         worktrees: unused,
         dirty: unused,
+        branches: unused,
       },
     },
     egress: { allow: () => ({ revoke: () => undefined }), noteUse: () => undefined },
