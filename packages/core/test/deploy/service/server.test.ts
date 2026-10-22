@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -8,7 +8,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { checksScript, inspectTarget, lockView } from '#core/applets/deploy/inspect';
 import { framedLines } from '#core/applets/deploy/remote';
-import { deployRunDir } from '#core/applets/deploy/runner/layout';
+import { deployMetaDir, deployRunDir } from '#core/applets/deploy/runner/layout';
+import type { ServerDeployState } from '#core/applets/deploy/runner/types';
 import { readLog, releasesView } from '#core/applets/deploy/server';
 import type { UsableTarget } from '#core/applets/deploy/targets';
 import { LOCAL_ENV, localSession } from '../local-shell';
@@ -45,6 +46,15 @@ const target = (deployPath: string, patch: Partial<UsableTarget['recipe']> = {})
 });
 
 const unix = process.platform !== 'win32';
+
+/** The checks with the local bash, over a metadata folder that holds nothing unless `state` says so. */
+const inspect = (t: UsableTarget, state: Partial<ServerDeployState> = {}) =>
+  inspectTarget(t, {
+    open: () => Promise.resolve(localSession()),
+    read: () =>
+      Promise.resolve({ current: null, releases: [], history: [], lock: null, otherLock: null, ...state }),
+    now: () => Date.parse('2026-10-20T10:01:00.000Z'),
+  });
 
 describe.skipIf(!unix)('the checks probe, with the local bash', () => {
   it('reports a fact for every check it runs, reading nothing it shouldn’t', () => {
@@ -95,11 +105,7 @@ describe.skipIf(!unix)('the checks probe, with the local bash', () => {
     expect(layout()).toBe('nocheckout');
     mkdirSync(deployPath);
     expect(layout()).toBe('nogit');
-    const checks = await inspectTarget(scripted, {
-      open: () => Promise.resolve(localSession()),
-      read: () => Promise.resolve({ current: null, releases: [], history: [], lock: null }),
-      now: () => Date.now(),
-    });
+    const checks = await inspect(scripted);
     expect(checks.find((c) => c.id === 'layout')).toMatchObject({
       status: 'fail',
       detail: `${deployPath} is not a git checkout`,
@@ -110,6 +116,92 @@ describe.skipIf(!unix)('the checks probe, with the local bash', () => {
     rmSync(path.join(deployPath, '.git'));
     mkdirSync(path.join(deployPath, '.git'));
     expect(layout()).toBe('checkout');
+  });
+
+  it('refuses a .git that is a link, which could lead the metadata folder anywhere', async () => {
+    const root = folder();
+    const deployPath = path.join(root, 'app');
+    mkdirSync(deployPath);
+    mkdirSync(path.join(root, 'elsewhere'));
+    symlinkSync(path.join(root, 'elsewhere'), path.join(deployPath, '.git'));
+    const scripted = target(deployPath, { strategy: 'script', steps: ['git pull --ff-only'] });
+    const marker = 'f'.repeat(32);
+    const fact = framedLines(
+      execFileSync('bash', ['-c', checksScript(scripted, marker)], { encoding: 'utf8', env: LOCAL_ENV }),
+      marker,
+    ).find(([id]) => id === 'layout');
+    expect(fact?.[1]).toBe('gitlink');
+    expect((await inspect(scripted)).find((c) => c.id === 'layout')).toMatchObject({
+      status: 'fail',
+      detail: `${deployPath}/.git is a symbolic link`,
+    });
+  });
+
+  it('refuses a folder inside a bigger clone, naming the clone’s top folder', async () => {
+    const top = path.join(folder(), 'mono');
+    const deployPath = path.join(top, 'apps', 'api');
+    mkdirSync(deployPath, { recursive: true });
+    execFileSync('git', ['init', '-q', '--', top]);
+    const scripted = target(deployPath, { strategy: 'script', steps: ['git pull --ff-only'] });
+    const marker = 'f'.repeat(32);
+    const fact = framedLines(
+      execFileSync('bash', ['-c', checksScript(scripted, marker)], { encoding: 'utf8', env: LOCAL_ENV }),
+      marker,
+    ).find(([id]) => id === 'layout');
+    expect(fact?.slice(1)).toEqual(['subfolder', realpathSync(top)]);
+    expect((await inspect(scripted)).find((c) => c.id === 'layout')).toMatchObject({
+      status: 'fail',
+      detail: `${deployPath} is inside the git clone at ${realpathSync(top)}`,
+    });
+  });
+
+  it('warns about the lock, runs and history an earlier version left in a script’s working tree', async () => {
+    const deployPath = path.join(folder(), 'app');
+    mkdirSync(path.join(deployPath, '.git'), { recursive: true });
+    const scripted = target(deployPath, { strategy: 'script', steps: ['git pull --ff-only'] });
+    expect((await inspect(scripted)).find((c) => c.id === 'layout')).toMatchObject({
+      status: 'ok',
+      detail: `${deployPath} is the checkout the steps run in`,
+    });
+    // Before #173 the script strategy kept them in the path's own metadata folder, beside the project file.
+    const old = deployMetaDir(deployPath, 'releases');
+    mkdirSync(path.join(old, 'runs', 'dep_1'), { recursive: true });
+    writeFileSync(path.join(old, 'history.jsonl'), '{}\n');
+    writeFileSync(path.join(old, 'project.json'), '{}\n');
+    const layout = (await inspect(scripted)).find((c) => c.id === 'layout');
+    expect(layout).toMatchObject({
+      status: 'warn',
+      detail: `${deployPath} is the checkout the steps run in, but ${old} still holds runs, history.jsonl from an earlier version`,
+    });
+    expect(layout?.hint).toContain(`remove them from ${old}`);
+  });
+
+  it('shows the other strategy’s lock on the path, which this strategy never breaks', async () => {
+    const deployPath = path.join(folder(), 'app');
+    mkdirSync(path.join(deployPath, '.git'), { recursive: true });
+    const scripted = target(deployPath, { strategy: 'script', steps: ['git pull --ff-only'] });
+    const held = {
+      deployId: 'dep_1',
+      by: 'Ana',
+      state: 'activating' as const,
+      since: '2026-10-20T10:00:00.000Z',
+      pid: 7,
+      alive: true,
+      releaseId: null,
+    };
+    const lockCheck = async (alive: boolean) =>
+      (await inspect(scripted, { otherLock: { ...held, alive } })).find((c) => c.id === 'lock');
+    const where = `${deployMetaDir(deployPath, 'releases')}/lock`;
+    const live = await lockCheck(true);
+    expect(live).toMatchObject({
+      status: 'warn',
+      detail: `Held by Ana: activating since 2026-10-20T10:00:00.000Z, in ${where}`,
+    });
+    expect(live?.lock).toBeUndefined();
+    expect(live?.hint).toContain('Wait for that deploy to finish');
+    const dead = await lockCheck(false);
+    expect(dead?.lock).toBeUndefined();
+    expect(dead?.hint).toContain(`remove ${where}`);
   });
 
   it('turns the facts and the metadata folder into every check, in order', async () => {
@@ -133,6 +225,7 @@ describe.skipIf(!unix)('the checks probe, with the local bash', () => {
             alive: true,
             releaseId: null,
           },
+          otherLock: null,
         }),
       now: () => Date.parse('2026-10-20T10:31:00.000Z'),
     });
@@ -241,6 +334,7 @@ describe('releasesView', () => {
       current: 'b',
       releases: [release('b'), release('a')],
       lock: null,
+      otherLock: null,
       history: [],
     });
     expect(view.releases).toEqual({

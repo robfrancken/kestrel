@@ -33,6 +33,8 @@ export interface FakeDeployFolder {
   releases: ReleaseMeta[]; // newest first
   current: string | null;
   lock: NonNullable<ServerDeployState['lock']> | null;
+  /** The other strategy's lock on the same path, which only the test sets. */
+  otherLock: NonNullable<ServerDeployState['lock']> | null;
   history: DeployHistoryEntry[]; // newest first
   /** Migrations the database behind this path has run. */
   ran: Set<string>;
@@ -119,6 +121,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         releases: [],
         current: null,
         lock: null,
+        otherLock: null,
         history: [],
         ran: new Set(),
         logs: new Map(),
@@ -488,6 +491,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           current: f.current,
           releases: structuredClone(f.releases),
           lock: f.lock && { ...f.lock },
+          otherLock: f.otherLock && { ...f.otherLock },
           history: structuredClone(f.history),
         });
       },

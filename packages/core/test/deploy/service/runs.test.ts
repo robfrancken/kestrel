@@ -283,6 +283,36 @@ describe('failures, cancel and the lock', () => {
     expect(run.error).toMatchObject({ code: 'DEPLOY_LOCKED' });
   });
 
+  it('refuses a deploy while the other strategy holds the path, even abandoned, and never breaks its lock', async () => {
+    const t = start();
+    const { serverId, staging } = await deployable(t);
+    const folder = t.server.folder(serverId, '/var/www/app-staging');
+    // A script deploy (or one from before #173) left its lock in the folder the releases strategy doesn't own.
+    folder.otherLock = {
+      deployId: 'dep_other',
+      by: 'Ben',
+      state: 'prepared',
+      since: new Date(Date.now() - 31 * 60 * 1000).toISOString(),
+      pid: 7,
+      alive: false,
+      releaseId: null,
+    };
+    await expect(t.client.deploy.start(staging)).rejects.toMatchObject({
+      code: 'DEPLOY_LOCKED',
+      data: { reason: 'locked', deployId: 'dep_other', by: 'Ben', state: 'prepared' },
+    });
+    expect((await t.client.deploy.runs.list({ projectId: staging.projectId })).runs).toEqual([]);
+    const lock = (await t.client.deploy.inspect(staging)).find((c) => c.id === 'lock');
+    expect(lock).toMatchObject({ status: 'warn' });
+    expect(lock?.lock).toBeUndefined();
+    t.answer(true);
+    await expect(t.client.deploy.lock.break({ ...staging, deployId: 'dep_other' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notLocked' },
+    });
+    expect(folder.otherLock).toMatchObject({ deployId: 'dep_other' });
+  });
+
   it('breaks an abandoned lock on the write rung, with the lock as its preview', async () => {
     const t = start();
     const { serverId, staging } = await deployable(t);

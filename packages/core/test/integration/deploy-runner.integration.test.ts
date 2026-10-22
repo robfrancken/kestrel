@@ -509,6 +509,80 @@ describe('the deploy runner on php-app', () => {
   );
 
   it(
+    'keeps the strategies apart: a script deploy waits while the path’s releases lock is held, and leaves it alone',
+    async () => {
+      const session = await connect();
+      const t = await target(session);
+      await sh(
+        session,
+        `git clone -q --branch ${shellQuote(t.branch)} /srv/git/app.git ${shellQuote(`${t.path}/app`)}`,
+      );
+      const checkout = { ...t, path: `${t.path}/app` };
+      // The releases layout's lock at the same path, as a releases deploy (or a script deploy before #173) holds it.
+      const other = `${deployMetaDir(checkout.path, 'releases')}/lock`;
+      const owner = `{"deployId":"${t.id}-r","by":"Bo","state":"activating","pid":999999,"since":"2026-10-20T10:00:00.000Z","releaseId":null}`;
+      await sh(
+        session,
+        `mkdir -p ${shellQuote(other)} && printf '%s\\n' ${shellQuote(owner)} > ${shellQuote(`${other}/owner.json`)}`,
+      );
+      const rec = recipe(checkout, { steps: ['touch never-ran'] });
+      const events = await collect(
+        await runner.start({ session, script: stage(checkout, 'script', `${t.id}-s`, rec) }),
+      );
+      expect(outcomeOf(events), output(events)).toMatchObject({
+        result: 'locked',
+        failedStep: 'lock',
+        exitCode: 75,
+      });
+      expect(await sh(session, `cat -- ${shellQuote(`${other}/owner.json`)}`)).toBe(`${owner}\n`);
+      expect(await sh(session, `test -e ${shellQuote(`${checkout.path}/never-ran`)} || echo absent`)).toBe(
+        'absent\n',
+      );
+      const state = await runner.read({ session, path: checkout.path, strategy: 'script' });
+      expect(state.lock).toBeNull();
+      expect(state.otherLock).toMatchObject({ deployId: `${t.id}-r`, alive: false });
+      // Once that lock is gone, the script deploy runs.
+      await sh(session, `rm -rf -- ${shellQuote(other)}`);
+      const again = await collect(
+        await runner.start({ session, script: stage(checkout, 'script', `${t.id}-s2`, rec) }),
+      );
+      expect(outcomeOf(again), output(again)).toMatchObject({ result: 'ok' });
+    },
+    TIMEOUT,
+  );
+
+  it(
+    'refuses a script path whose .git is a link, or that is a folder inside a clone, and writes nothing',
+    async () => {
+      const session = await connect();
+      const t = await target(session);
+      const rec = (path: string) => recipe({ ...t, path }, { steps: ['touch never-ran'] });
+      const start = (path: string, deployId: string) =>
+        runner.start({ session, script: stage({ ...t, path }, 'script', deployId, rec(path)) });
+      await sh(
+        session,
+        [
+          `git clone -q --branch ${shellQuote(t.branch)} /srv/git/app.git ${shellQuote(`${t.path}/mono`)}`,
+          `mkdir -p ${shellQuote(`${t.path}/linked`)} ${shellQuote(`${t.path}/elsewhere`)}`,
+          `ln -s ${shellQuote(`${t.path}/elsewhere`)} ${shellQuote(`${t.path}/linked/.git`)}`,
+        ].join(' && '),
+      );
+      await expect(start(`${t.path}/linked`, `${t.id}-l`)).rejects.toThrow(
+        `${t.path}/linked is not a git checkout`,
+      );
+      expect(await sh(session, `ls -A -- ${shellQuote(`${t.path}/elsewhere`)}`)).toBe('');
+      // A monorepo's app folder: the clone's .git is above it, so it has none of its own (deploy docs, targets).
+      await expect(start(`${t.path}/mono/public`, `${t.id}-m`)).rejects.toThrow(
+        `${t.path}/mono/public is not a git checkout`,
+      );
+      expect(
+        await sh(session, `git -C ${shellQuote(`${t.path}/mono`)} status --porcelain --untracked-files=all`),
+      ).toBe('');
+    },
+    TIMEOUT,
+  );
+
+  it(
     're-attaches after the connection drops mid-build, and misses nothing',
     async () => {
       const first = await connect();

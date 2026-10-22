@@ -110,6 +110,14 @@ Without a health check, a release that's broken stays live, and the plan warns y
 
 **Steps** (`steps`) are the commands, one per line, run in order in the environment's path, which must already hold a Git clone of the app. {brand} keeps its own files (the lock, each deploy's log and the team's history) in the clone's `.git/.<command>/`, so `git status` never shows them and nothing can commit them. Steps fetch the code themselves, as `git pull` does: `DEPLOY_BRANCH` holds the branch or tag you deployed. A script needs at least one step. Only `steps`, `timeoutMinutes` and `php` apply to it.
 
+The path must be the clone's top folder, with a `.git` folder of its own. The **Layout** check fails these, and a script deploy to them stops before it runs anything:
+
+- **A folder inside a bigger clone**, such as one app of a monorepo. {brand} finds its folder from the path alone, never from what the server answers, because it removes the lock there and finds each deploy's log there again after a restart. And every app in one clone would share a single lock and history. Deploy such an app from a clone whose top folder is the app.
+- **A `.git` that is a link**, which could lead {brand}'s files anywhere on the server.
+- **A linked worktree or a submodule**, whose `.git` is a file.
+
+Script deploys made with earlier versions kept their files in the checkout's own `.<command>/` folder, beside the Project file. The **Layout** check warns while its `lock`, `runs` or `history.jsonl` are still there. Remove them once no deploy is running.
+
 ## Run a program?
 
 Anyone who can change the repository can change the recipe, and the recipe runs commands on your servers. So nothing in it runs on a server until you allow it, on your computer, for that environment.

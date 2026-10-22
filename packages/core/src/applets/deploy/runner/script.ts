@@ -13,6 +13,7 @@ import {
   ABANDONED_AFTER_MINUTES,
   deployMetaDir,
   deployRunDir,
+  otherStrategy,
   RUN_FOLDERS_KEPT,
   stageStrategy,
 } from './layout';
@@ -180,6 +181,7 @@ export function buildStageScript(input: StageInput): StageScript {
     assign('DEPLOY_MARKER', input.marker),
     assign('DEPLOY_PATH', input.path),
     assign('DEPLOY_META', metaDir),
+    assign('DEPLOY_OTHER_META', deployMetaDir(input.path, otherStrategy(input.strategy))),
     assign('DEPLOY_ENVIRONMENT', input.environmentKey),
     assign('DEPLOY_BRANCH', input.branch),
     assign('DEPLOY_REF', input.ref),

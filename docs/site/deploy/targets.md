@@ -57,7 +57,7 @@ The **Checks** tab, or **Run server checks** in the command palette, tests the t
 | **bash**, **git**     | That they're installed.                                                                                        |
 | **Repository**        | That the server can read the repository, with `git ls-remote`.                                                 |
 | **Path**              | That the deploy path exists, or can be created, and is writable.                                               |
-| **Layout**            | That the path holds `releases/`, `shared/` and `current`, or is new; for a script, that it's the Git checkout. |
+| **Layout**            | That the path holds `releases/`, `shared/` and `current`, or is new; for a script, the Git clone's top folder. |
 | **shared/.env**       | That the app's `.env` is there. {brand} only checks that the file exists; it never reads it.                   |
 | **PHP**, **Composer** | That they're installed: a failure if the recipe uses them, else a warning. `php8.3` if it asks for PHP 8.3.    |
 | **curl**              | That it's installed, for the health check.                                                                     |
