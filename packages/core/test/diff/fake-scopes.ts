@@ -1,9 +1,14 @@
-import type { DiffObjectKind } from '@suite/contracts';
+import type { DiffObjectKind, DiffOptions } from '@suite/contracts';
 import { DIFF_OBJECT_KINDS } from '@suite/contracts';
 import { fakeSql } from '@suite/driver-api';
 
+import { compareSchemas } from '#core/diff';
 import { loadScope, type LoadOptions } from '#core/diff/load';
+import { silentLogger } from '#core/server/logger';
+import type { CoreServices } from '#core/services';
+import { windowA } from '../runtime/fakes';
 import { column, ddl, peopleTable, setupData, tableDef } from '../schema/setup';
+import { OPTIONS } from './models';
 
 // Two schemas on one FakeDriver connection (WP 5.12): `public` as the target, `staging` as the source, differing in
 // a table, a column and a view.
@@ -47,5 +52,24 @@ export async function setupScopes(options: Parameters<typeof setupData>[0] = {})
     );
   }
 
-  return { ...setup, database, load };
+  /** The services a handler gets: the runtime's, with the store, events and logger the diff service uses. */
+  const services = {
+    ...setup.runtime,
+    store: setup.store,
+    events: setup.events,
+    logger: silentLogger,
+  } as unknown as CoreServices;
+
+  /** `staging` compared with `public`, as diff.compare does it. */
+  const compare = (options: Partial<DiffOptions> = {}) => {
+    const scope = (schema: string) => ({ connectionId: 'conn-1', database, schema });
+    return compareSchemas(
+      services,
+      { source: scope('staging'), target: scope('public'), options: { ...OPTIONS, ...options } },
+      windowA,
+      new AbortController().signal,
+    );
+  };
+
+  return { ...setup, database, load, services, compare };
 }

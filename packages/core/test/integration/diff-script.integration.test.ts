@@ -2,16 +2,17 @@ import type { SchemaDiff } from '@suite/contracts';
 import { splitStatements } from '@suite/sql-tools';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { compareSchemas, scriptDiff } from '#core/diff';
+import { applySchemaDiff, compareSchemas, scriptDiff } from '#core/diff';
+import { silentLogger } from '#core/server/logger';
 import type { CoreServices } from '#core/services';
 import { OPTIONS, summary } from '../diff/models';
 import { windowA } from '../runtime/fakes';
 import { liveDatabase, server, type Server } from './live';
 
-// Schema diff compare and script (WP 5.12 PR 3) against the shared Docker servers (`pnpm test:env:up`): two scopes
-// with every kind of difference, the whole script run on the target, then a second compare that finds nothing.
-// Postgres compares two schemas of one database, MySQL and MariaDB two databases. diff.apply (PR 5) runs the same
-// scenarios through the safety gate.
+// Schema diff against the shared Docker servers (`pnpm test:env:up`), DIFF-1 and DIFF-2: two scopes with every kind of
+// difference, the whole diff applied through diff.apply and the safety gate (WP 5.12 PR 5), then a second compare that
+// finds nothing, in either direction, so the source is untouched too. Postgres compares two schemas of one database,
+// MySQL and MariaDB two databases.
 
 const cleanups: (() => Promise<void>)[] = [];
 afterEach(async () => {
@@ -80,7 +81,12 @@ const discard = () => ({
 async function scenario(target: Server) {
   const live = await liveDatabase(target);
   cleanups.push(live.cleanup);
-  const services = live.runtime as unknown as CoreServices;
+  const services = {
+    ...live.runtime,
+    store: live.store,
+    events: live.events,
+    logger: silentLogger,
+  } as unknown as CoreServices;
   const postgres = target.engine === 'postgres';
   const sourceDatabase = postgres ? live.database : `${live.database}_src`;
   const run = async (database: string, statements: string[]) => {
@@ -113,21 +119,16 @@ async function scenario(target: Server) {
   const script = (diff: SchemaDiff) =>
     scriptDiff(services, { diffId: diff.diffId, selection: diff.items.map((i) => i.id) });
 
-  /** Runs a script on the target as diff.apply will: in one transaction when it is transactional. */
-  async function apply(scripted: ReturnType<typeof script>) {
-    const session = await live.internals.connections.session('db', 'tab:apply', { database: live.database });
-    const statements = scripted.transactional
-      ? ['BEGIN', ...scripted.statements, 'COMMIT']
-      : scripted.statements;
-    for (const sql of statements) await session.execute(sql, discard());
-  }
+  /** Applies the whole diff through diff.apply: the connection is at `off`, so nothing asks. */
+  const apply = (diff: SchemaDiff) =>
+    applySchemaDiff(services, { diffId: diff.diffId, selection: diff.items.map((i) => i.id) });
   return { live, scopes, compare, script, apply };
 }
 
 for (const service of ['pg14', 'pg18']) {
   describe(`schema diff on ${service}`, () => {
     it('finds every kind of difference between two schemas, and the script removes them all', async () => {
-      const { compare, script, apply } = await scenario(server(service));
+      const { compare, script, apply, scopes } = await scenario(server(service));
       const diff = await compare();
       expect(summary(diff)).toEqual(
         expect.arrayContaining([
@@ -162,8 +163,9 @@ for (const service of ['pg14', 'pg18']) {
       // Retargeted: nothing the script runs names the source schema.
       expect(scripted.statements.filter((s) => /\bsrc\./.test(s))).toEqual([]);
       expect(scripted.warnings.join('\n')).toContain('Recreates view order_totals');
-      await apply(scripted);
+      await expect(apply(diff)).resolves.toEqual({ status: 'done', executed: scripted.statements.length });
       expect(summary(await compare())).toEqual([]);
+      expect(summary(await compare(scopes.target, scopes.source))).toEqual([]);
     });
   });
 }
@@ -171,7 +173,7 @@ for (const service of ['pg14', 'pg18']) {
 for (const service of ['mysql84', 'mariadb118']) {
   describe(`schema diff on ${service}`, () => {
     it('finds every kind of difference between two databases, and the script removes them all', async () => {
-      const { compare, script, apply } = await scenario(server(service));
+      const { compare, script, apply, scopes } = await scenario(server(service));
       const diff = await compare();
       expect(summary(diff)).toEqual(
         expect.arrayContaining([
@@ -193,8 +195,9 @@ for (const service of ['mysql84', 'mariadb118']) {
       expect(splitStatements(scripted.text, 'mysql').map((s) => s.text.trim())).toEqual(
         scripted.statements.map((s) => s.trim()),
       );
-      await apply(scripted);
+      await expect(apply(diff)).resolves.toEqual({ status: 'done', executed: scripted.statements.length });
       expect(summary(await compare())).toEqual([]);
+      expect(summary(await compare(scopes.target, scopes.source))).toEqual([]);
     });
   });
 }

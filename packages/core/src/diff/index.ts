@@ -11,7 +11,9 @@ import {
 
 import { runtimeInternals } from '../runtime/internals';
 import type { CoreServices, OriginPort } from '../services';
+import { recordSchemaDiff } from '../timeline/structure';
 import { ensureOpen } from '../transfer/common';
+import { applyDiff, type ApplyResult } from './apply';
 import { compareModels } from './compare';
 import { sameFamily } from './engines';
 import { laravelMigration } from './laravel';
@@ -21,7 +23,8 @@ import { scriptSelection } from './script';
 import { createDiffStore, type DiffStore } from './store';
 
 // Schema diff (WP 5.12): diff.compare loads both scopes in parallel, compares them and holds the result; diff.script
-// builds statements for a selection of a held diff's items. diff.apply arrives in PR 5.
+// builds statements for a selection of a held diff's items; diff.apply runs them through the gate, and an applied diff
+// goes to the timeline of the target's protected Project environments.
 
 const stores = new WeakMap<object, DiffStore>();
 
@@ -172,4 +175,21 @@ export function scriptDiff(
     destructiveItemIds: script.destructiveItemIds,
     transactional: script.transactional,
   };
+}
+
+export async function applySchemaDiff(
+  services: Pick<CoreServices, 'connections' | 'safety' | 'events' | 'store' | 'logger'>,
+  params: { diffId: string; selection: string[]; confirmationToken?: string | undefined },
+): Promise<ApplyResult> {
+  const held = storeOf(services).get(params.diffId);
+  const result = await applyDiff(services, held, params.selection, params.confirmationToken);
+  if (result.status === 'done' && result.executed > 0)
+    await recordSchemaDiff(services, {
+      connectionId: held.targetId,
+      scope: held.target.scope,
+      changes: params.selection.length,
+      destructive: params.selection.filter((id) => held.planned.get(id)?.item.destructive === true).length,
+      statements: result.executed,
+    });
+  return result;
 }

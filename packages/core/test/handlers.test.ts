@@ -110,13 +110,11 @@ describe('handler discovery', () => {
     });
   });
 
-  it("answers WP 4.1's methods UNSUPPORTED until WPs 5.10–5.12 build them", async () => {
-    const owners: Record<string, string> = { activity: '5.10', users: '5.11', diff: '5.12' };
-    // Built so far: WP 5.12 PR 3 compares and scripts.
-    const built = new Set(['diff.compare', 'diff.script']);
+  it("answers WP 4.1's methods UNSUPPORTED until WPs 5.10–5.11 build them", async () => {
+    const owners: Record<string, string> = { activity: '5.10', users: '5.11' };
     for (const [method, { handler }] of handlers) {
       const namespace = method.split('.')[0] ?? '';
-      if (!(namespace in owners) || built.has(method)) continue;
+      if (!(namespace in owners)) continue;
       const wp = method === 'explain.running' ? '5.10' : owners[namespace];
       if (wp === undefined) continue;
       await expect(
