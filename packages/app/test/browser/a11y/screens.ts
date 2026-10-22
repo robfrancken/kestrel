@@ -203,6 +203,22 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.9: the Plan sub-tab with a highlight and the details of the highlighted step open.
+    name: 'query plan',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      const editor = page.locator('[data-testid="query.editor"] .cm-content');
+      await expect(editor).toBeVisible();
+      await editor.click();
+      await page.keyboard.type('SELECT * FROM orders ORDER BY id;');
+      await page.keyboard.press('ControlOrMeta+Alt+E');
+      await expect(page.getByTestId('query.plan.tree')).toBeVisible();
+      await page.getByTestId('query.plan.row.n3').click();
+      await expect(page.getByTestId('query.plan.details.highlight.seqScanLarge')).toBeVisible();
+    },
+  },
+  {
     name: 'query history',
     open: async (page) => {
       await openSqlite(page);

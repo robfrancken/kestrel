@@ -1,4 +1,5 @@
 import type { StorageLike } from '@suite/mock-core';
+import type { RpcMessage } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
@@ -95,4 +96,35 @@ export async function until(check: () => boolean, timeoutMs = WAIT_MS): Promise<
 export function editorText(root: ParentNode = document): string {
   const lines = root.querySelectorAll('.cm-content .cm-line');
   return [...lines].map((line) => line.textContent ?? '').join('\n');
+}
+
+/** Every request the window sends for a core method, by its params; `hold` keeps them from the core. */
+export function watchRequests(
+  target: TestApp,
+  method: string,
+  options: { hold?: boolean } = {},
+): { params: Record<string, unknown>[]; cancels: number[] } {
+  const seen = { params: [] as Record<string, unknown>[], cancels: [] as number[] };
+  const ids = new Set<number>();
+  const transport = target.transport();
+  const send = transport.send.bind(transport);
+  transport.send = (message: RpcMessage) => {
+    if (message.t === 'req' && message.method === method) {
+      seen.params.push(message.params as Record<string, unknown>);
+      ids.add(message.id);
+      if (options.hold) return;
+    }
+    if (message.t === 'cancel' && ids.has(message.id)) seen.cancels.push(message.id);
+    send(message);
+  };
+  return seen;
+}
+
+/** The toasts the app showed, by kind and title (they aren't shown). */
+export function watchToasts(target: TestApp): { kind: string; title: string }[] {
+  const shown: { kind: string; title: string }[] = [];
+  vi.spyOn(target.shell.toasts, 'show').mockImplementation((options) => {
+    shown.push({ kind: options.kind, title: options.title });
+  });
+  return shown;
 }

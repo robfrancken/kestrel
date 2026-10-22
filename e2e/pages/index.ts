@@ -13,6 +13,7 @@ import { LinkSheet } from './links';
 import { Network } from './network';
 import { OpenAnything } from './open-anything';
 import { PasteRows } from './paste-rows';
+import { PlanView } from './plan';
 import { ReviewApplet } from './review';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
@@ -40,6 +41,7 @@ export {
   Network,
   OpenAnything,
   PasteRows,
+  PlanView,
   Prompts,
   ReviewApplet,
   ReviewSqlDialog,
@@ -64,6 +66,7 @@ export function pagesFor(page: Page) {
     tableBrowser: new TableBrowser(page),
     rowDetail: new RowDetail(page),
     pasteRows: new PasteRows(page),
+    plan: new PlanView(page),
     transfer: new Transfer(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),

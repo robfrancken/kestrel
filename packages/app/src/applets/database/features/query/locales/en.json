@@ -10,7 +10,8 @@
       "run": "Run statement",
       "runAll": "Run all",
       "cancel": "Cancel run",
-      "explain": "Explain",
+      "explainVisual": "Explain",
+      "explain": "Explain as text",
       "format": "Format SQL",
       "openSaved": "Open saved query",
       "openHistoryEntry": "Open from history",
@@ -349,6 +350,114 @@
       "describe": {
         "plan": "A query tab with this SQL, ready to show its plan",
         "atError": "A query tab with this SQL, marked where it failed"
+      }
+    },
+    "plan": {
+      "tab": "Plan",
+      "planning": "Planning…",
+      "analyzing": "Running with ANALYZE…",
+      "cancelled": "The plan was cancelled.",
+      "failed": "Couldn’t get the plan",
+      "oneStatement": "Select one statement to explain.",
+      "analyzeNote": "EXPLAIN ANALYZE runs the statement, then rolls it back. Sequences, non-transactional tables and anything outside the database keep their changes.",
+      "truncated": "This plan was too big to show in full: some steps or some of the raw text were cut.",
+      "summary": {
+        "planned": "Plan only",
+        "analyzed": "Analyzed",
+        "planning": "Planning {ms}",
+        "execution": "Execution {ms}",
+        "steps": "{n} step | {n} steps"
+      },
+      "toolbar": {
+        "label": "Plan actions",
+        "analyze": "Run with ANALYZE",
+        "layout": "Layout",
+        "widthBy": "Bars by",
+        "copy": "Copy",
+        "export": "Export"
+      },
+      "layout": {
+        "tree": "Tree",
+        "flame": "Flame graph"
+      },
+      "widthBy": {
+        "time": "Time",
+        "cost": "Cost"
+      },
+      "copy": {
+        "json": "Copy as JSON",
+        "raw": "Copy the engine’s plan",
+        "done": "Copied the plan"
+      },
+      "export": {
+        "json": "Export as JSON…",
+        "title": "Export plan",
+        "label": "File path",
+        "done": "Exported the plan to {path}",
+        "failed": "Couldn’t export the plan"
+      },
+      "view": {
+        "label": "View",
+        "diagram": "Diagram",
+        "raw": "Raw"
+      },
+      "raw": {
+        "label": "The engine’s plan ({format})"
+      },
+      "column": {
+        "operation": "Operation",
+        "relation": "Table",
+        "estimated": "Est. rows",
+        "actual": "Rows",
+        "loops": "Loops",
+        "time": "Self / total",
+        "cost": "Cost"
+      },
+      "tree": {
+        "label": "Plan steps"
+      },
+      "highlight": {
+        "seqScanLarge": "Full scan",
+        "estimateMiss": "Estimate off ×{factor}",
+        "sortSpill": "Spilled to disk",
+        "manyLoops": "Many loops",
+        "description": {
+          "seqScanLarge": "Reads the whole of a large table. An index on the filtered columns may help.",
+          "estimateMiss": "The planner expected {estimated} rows and got {actual}. Fresh statistics may help.",
+          "sortSpill": "Ran out of working memory and wrote to disk.",
+          "manyLoops": "Runs once for each row of its parent, many times over."
+        }
+      },
+      "details": {
+        "label": "Step details",
+        "empty": "Select a step to see its details.",
+        "collapse": "Hide details",
+        "expand": "Show details",
+        "problems": "Problems",
+        "relation": "Table",
+        "detail": "Detail",
+        "estimatedRows": "Estimated rows",
+        "actualRows": "Actual rows",
+        "loops": "Loops",
+        "startupCost": "Startup cost",
+        "totalCost": "Total cost",
+        "time": "Total time",
+        "selfTime": "Self time",
+        "buffers": "Buffers",
+        "buffersValue": "{hit} hit · {read} read · {written} written",
+        "spilled": "Spilled to disk",
+        "fullScan": "Full scan",
+        "yes": "Yes",
+        "no": "No",
+        "extra": "Engine properties",
+        "openTable": "Open table"
+      },
+      "menu": {
+        "copyNode": "Copy step as JSON",
+        "openTable": "Open table"
+      },
+      "settings": {
+        "title": "Query plans"
       }
     }
   }

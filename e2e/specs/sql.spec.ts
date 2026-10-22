@@ -320,7 +320,8 @@ test(
     await expect.poll(() => editor.text()).toMatch(/SELECT\s+id,\s+email\s+FROM\s+suite_customers\s+WHERE/);
     await expect.poll(() => editor.text()).toContain('\n');
 
-    await page.keyboard.press('ControlOrMeta+Alt+E');
+    // ⌥⌘E is the visual plan (WP 5.9); the text EXPLAIN is the palette's "Explain as text".
+    await shell.runCommand('Explain as text', 'query.explain');
     await expect(shell.resultTabs().first()).toContainText(/EXPLAIN/i);
     await expect(shell.resultGrid().viewport).toBeVisible();
   },

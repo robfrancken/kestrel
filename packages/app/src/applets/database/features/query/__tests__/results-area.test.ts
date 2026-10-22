@@ -26,17 +26,36 @@ interface RunLike {
   durationMs?: number;
 }
 
-function render(run: RunLike, messages: typeof catalog = catalog): Wrapper {
+const selected: string[] = [];
+
+function render(
+  run: RunLike,
+  messages: typeof catalog = catalog,
+  options: { plan?: boolean; active?: string } = {},
+): Wrapper {
+  selected.length = 0;
   const tab = {
     run: shallowRef(run),
     pinned: shallowRef([{ info: { resultId: 'r1' }, pinned: true, title: 'SELECT … customers' }]),
-    flow: { active: shallowRef('messages'), select: () => undefined, setPinned: () => undefined },
+    plan: shallowRef(
+      options.plan ? { status: 'running', sql: 'SELECT 1', sqlOffset: 0, analyze: false } : null,
+    ),
+    flow: {
+      active: shallowRef(options.active ?? 'messages'),
+      select: (id: string) => void selected.push(id),
+      setPinned: () => undefined,
+    },
     running: shallowRef(!run.finished),
     failure: shallowRef(null),
     jumpToMessage: () => undefined,
   } as unknown as QueryTab;
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: messages } });
-  wrapper = mount(ResultsArea, { props: { tab }, global: { plugins: [i18n] } });
+  wrapper = mount(ResultsArea, {
+    props: { tab },
+    // A result's grid needs the whole app; these tests are about the sub-tabs.
+    global: { plugins: [i18n], stubs: { ResultTab: true } },
+    attachTo: document.body,
+  });
   return wrapper;
 }
 
@@ -90,5 +109,40 @@ describe('results area', () => {
       expect(classes, id).toContain('dark:hover:bg-transparent');
       expect(classes, id).not.toContain('dark:hover:bg-surface-3');
     }
+  });
+
+  it('puts the Plan sub-tab after the results and before Messages, once there is a plan', () => {
+    const finished = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+    expect(render(finished).find('[data-testid="query.results.tab.plan"]').exists()).toBe(false);
+    wrapper?.unmount();
+    const tabs = render(finished, catalog, { plan: true })
+      .findAll('[role="tab"]')
+      .map((el) => el.attributes('data-tab-id'));
+    expect(tabs).toEqual(['r1', 'plan', 'messages']);
+  });
+
+  it('reaches the Plan sub-tab with ← and →', async () => {
+    const finished = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+    const w = render(finished, catalog, { plan: true, active: 'r1' });
+    await w.get('[role="tablist"]').trigger('keydown', { key: 'ArrowRight' });
+    expect(selected).toEqual(['plan']);
+    expect(document.activeElement?.getAttribute('data-tab-id')).toBe('plan');
+    wrapper?.unmount();
+
+    const back = render(finished, catalog, { plan: true, active: 'messages' });
+    await back.get('[role="tablist"]').trigger('keydown', { key: 'ArrowLeft' });
+    expect(selected).toEqual(['plan']);
+  });
+
+  it('keeps the Plan sub-tab when a new run starts', async () => {
+    const w = render(
+      { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 },
+      catalog,
+      { plan: true },
+    );
+    const tab = w.props('tab') as unknown as { run: { value: RunLike } };
+    tab.run.value = { results: [], messages: [], finished: false, startedAt: Date.now() };
+    await w.vm.$nextTick();
+    expect(w.find('[data-testid="query.results.tab.plan"]').exists()).toBe(true);
   });
 });

@@ -95,11 +95,11 @@ function onSchema(value: string): void {
       <ToolbarButton
         :label="t('query.toolbar.explain')"
         :icon="Telescope"
-        command-id="query.explain"
+        command-id="query.explainVisual"
         show-label
         :disabled="running"
         data-testid="query.toolbar.explain"
-        @click="run('query.explain')"
+        @click="run('query.explainVisual')"
       />
       <ToolbarButton
         :label="t('query.toolbar.format')"

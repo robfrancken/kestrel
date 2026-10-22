@@ -341,7 +341,8 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await code.newScratchpad();
   const queryText = page.locator('[data-testid="query.editor"] .cm-content');
 
-  // §4.6: Explain on a posts query of the N+1 run opens the database tab with = 1; Show plan shows plan rows.
+  // §4.6: Explain on a posts query of the N+1 run opens the database tab with = 1; Show plan shows the plan's steps
+  // (WP 5.9's Plan sub-tab, planned only).
   await code.type('User::all()->each(fn ($u) => $u->posts->count());');
   await code.runWithKeys();
   await code.finished('Done');
@@ -350,10 +351,10 @@ test('explains a captured query, opens failing SQL, and compares and exports run
   await expect(queryText).toContainText('"user_id" = 1 ');
   await expect(page.getByTestId('query.handoff.banner')).toContainText('Nothing has run yet');
   await page.getByTestId('query.handoff.showPlan').click();
-  await expect(
-    page.locator('[data-testid^="query.results.tab."]:not([data-testid$=".messages"])').first(),
-  ).toBeVisible();
-  await expect(page.getByTestId('grid.root')).toBeVisible();
+  const { plan } = pagesFor(page);
+  await plan.shown();
+  await expect(plan.rows().first()).toBeVisible();
+  await expect(plan.summary).toContainText('Plan only');
 
   // After unlinking, Explain shows the picker, which links the connection and opens the tab.
   await core.projects.unlink(link);

@@ -66,16 +66,12 @@ export function closeHandoff(tab: QueryTab): void {
 }
 
 /**
- * Show plan: the dialect's plan-only explain of the tab's statement, through query.run. WP 5.9's visual plan, once it
- * is registered, is asked for without ANALYZE in so many words, as ANALYZE runs the statement. Closes the banner first,
- * so it runs once.
+ * Show plan: WP 5.9's visual plan of the tab's statement, asked for without ANALYZE in so many words, as ANALYZE runs
+ * the statement. It falls back to the text EXPLAIN without the driver feature. Closes the banner first, so it runs once.
  */
 export async function showPlan(tab: QueryTab): Promise<void> {
-  const { ctx } = tab.deps;
   closeHandoff(tab);
-  if (ctx.commands.exists('query.explainVisual'))
-    await ctx.commands.execute('query.explainVisual', { tabId: tab.id, analyze: false });
-  else await ctx.commands.execute('query.explain', { tabId: tab.id });
+  await tab.deps.ctx.commands.execute('query.explainVisual', { tabId: tab.id, analyze: false });
 }
 
 /** database.openSqlWithPlan and database.openSqlAtError. Not in the palette: they need their arguments. */

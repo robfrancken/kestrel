@@ -60,7 +60,7 @@ describe('run flow', () => {
     expect(keymap.chordFor('query.run')).not.toBeNull();
     expect(keymap.chordFor('query.runAll')).not.toBeNull();
     expect(keymap.chordFor('query.cancel')).not.toBeNull();
-    expect(keymap.chordFor('query.explain')).not.toBeNull();
+    expect(keymap.chordFor('query.explainVisual')).not.toBeNull();
     expect(keymap.chordFor('query.format')).not.toBeNull();
   });
 
