@@ -529,6 +529,9 @@ importers:
         specifier: workspace:*
         version: link:../sql-tools
     devDependencies:
+      '@suite/test-env':
+        specifier: workspace:*
+        version: link:../../test/env
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0

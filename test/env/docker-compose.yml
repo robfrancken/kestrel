@@ -151,6 +151,30 @@ services:
       timeout: 3s
       retries: 30
 
+  # libSQL (WP 5.7): Hrana over plain HTTP, namespaces made through the admin API, and tokens signed with the key pair
+  # `pnpm test:env:up` makes (libsql/ in the generated folder). The image's entrypoint adds the listen addresses.
+  libsql:
+    image: ghcr.io/tursodatabase/libsql-server:v0.24.32
+    environment:
+      SQLD_HTTP_LISTEN_ADDR: 0.0.0.0:8080
+      SQLD_ADMIN_LISTEN_ADDR: 0.0.0.0:9090
+      SQLD_AUTH_JWT_KEY_FILE: /run/libsql/jwt-public.pem
+    command: ['/bin/sqld', '--enable-namespaces']
+    ports: ['127.0.0.1:38080:8080', '127.0.0.1:39090:9090']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/libsql/jwt-public.pem:/run/libsql/jwt-public.pem:ro
+    healthcheck:
+      # No curl in the image: bash's /dev/tcp asks /health, which answers 200 without a token.
+      test:
+        - CMD
+        - bash
+        - -c
+        - 'exec 3<>/dev/tcp/127.0.0.1/8080 && printf "GET /health HTTP/1.0\r\n\r\n" >&3 && head -n 1 <&3 | grep -q " 200 "'
+      interval: 2s
+      timeout: 3s
+      retries: 30
+    networks: [public]
+
   pg-private:
     <<: *postgres
     image: postgres:18

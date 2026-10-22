@@ -19,6 +19,7 @@
     "@suite/sql-tools": "workspace:*"
   },
   "devDependencies": {
+    "@suite/test-env": "workspace:*",
     "@types/better-sqlite3": "^9.6.0",
     "better-sqlite3": "^13.0.3"
   }
