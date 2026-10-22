@@ -54,6 +54,8 @@ export function failingSqlPosition(input: {
       const token = sqliteToken(message);
       return token ? wordPosition(sql, dialect, token) : namePosition(message, sql, dialect, SQLITE_UNKNOWN);
     }
+    // The code applet's PHP drivers never name DuckDB (WP 5.4).
+    case 'duckdb':
     case 'generic':
       return null;
   }

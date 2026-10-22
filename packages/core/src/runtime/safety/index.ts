@@ -35,7 +35,7 @@ const invalid = (): SuiteErrorException =>
     hint: 'Review the statements and confirm again.',
   });
 
-const ENGINE_DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
+const ENGINE_DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
 
 /** The dialect for an engine without a driver at hand: the engine id for the known engines, else generic. */
 export const dialectFromEngine = (config: Pick<ConnectionConfig, 'engine'>): SqlDialect =>

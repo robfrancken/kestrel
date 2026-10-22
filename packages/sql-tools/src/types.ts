@@ -4,7 +4,7 @@ import type { ParameterStyle } from '@suite/contracts';
 
 export type { ParameterStyle } from '@suite/contracts';
 
-export type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic';
+export type SqlDialect = 'postgres' | 'mysql' | 'mariadb' | 'sqlite' | 'generic' | 'duckdb';
 
 /** A statement's place in the source text. `end` is exclusive and excludes the delimiter. */
 export interface StatementRange {

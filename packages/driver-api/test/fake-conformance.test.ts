@@ -1,5 +1,8 @@
-import { runConformanceSuite } from '../src/conformance';
-import { fakeSql } from '../src';
+import { suiteError } from '@suite/contracts';
+import { describe, expect, it } from 'vitest';
+
+import { CONFORMANCE_CASES, CONFORMANCE_GROUPS, runConformanceSuite } from '../src/conformance';
+import { fakeSql, type Dialect, type DriverDescriptor } from '../src';
 import { createFakeFixture } from './fake.fixture';
 
 // FakeDriver runs the whole shared suite (WP 0.2 acceptance criterion 5). It needs no Docker, so unlike the real
@@ -17,3 +20,42 @@ runConformanceSuite(fixture, {
   bulkTables: true,
   socketFactory: true,
 });
+
+describe('declared conformance cases (WP 5.4)', () => {
+  it('lists the cases a run can declare', () => {
+    expect(CONFORMANCE_CASES).toEqual(['structure.addForeignKey']);
+  });
+});
+
+// A driver that can't add a foreign key to an existing table (DuckDB) declares the case: the rest of the structure
+// group still runs, and the case is skipped with its reason instead of failing.
+const { fixture: noForeignKeys } = createFakeFixture();
+const base = noForeignKeys.descriptor;
+const descriptor: DriverDescriptor = {
+  ...base,
+  createDialect(server) {
+    const dialect = base.createDialect(server);
+    const structure: Dialect['structure'] = (op, current) => {
+      if (op.kind === 'alterTable' && op.changes.some((change) => change.kind === 'addForeignKey'))
+        throw suiteError('UNSUPPORTED', 'This engine cannot add a foreign key to an existing table');
+      return dialect.structure(op, current);
+    };
+    return Object.assign(Object.create(dialect) as Dialect, { structure });
+  },
+};
+
+runConformanceSuite(
+  { ...noForeignKeys, descriptor },
+  {
+    env: { label: 'no foreign keys', host: null, port: null, user: null, password: null, tempDir: null },
+    databaseName: 'suite_2610230000fake_skip_cases',
+    splitStatements: (sql) => [sql],
+    skip: Object.fromEntries(
+      CONFORMANCE_GROUPS.filter((group) => group !== 'structure').map((group) => [
+        group,
+        'the run above covers it',
+      ]),
+    ),
+    skipCases: { 'structure.addForeignKey': 'cannot add a foreign key to an existing table' },
+  },
+);

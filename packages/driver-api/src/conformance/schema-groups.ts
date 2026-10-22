@@ -349,15 +349,19 @@ export function structureGroup(ctx: SuiteContext): void {
     expect(s.indexes.some((i) => i.name === `${name}_name_idx`)).toBe(true);
   });
 
-  it('adds a foreign key', async () => {
-    const ref = await probe();
-    const reference = await ctx.customerReference(name, 'setNull');
-    await apply(ref, { kind: 'addColumn', column: reference.column });
-    const s = await apply(ref, { kind: 'addForeignKey', foreignKey: reference.foreignKey });
-    expect(
-      s.foreignKeys.some((f) => f.referencedTable === 'suite_customers' && f.columns[0] === 'customer_id'),
-    ).toBe(true);
-  });
+  const noForeignKey = ctx.options.skipCases?.['structure.addForeignKey'];
+  it.skipIf(noForeignKey !== undefined)(
+    noForeignKey === undefined ? 'adds a foreign key' : `adds a foreign key (skipped: ${noForeignKey})`,
+    async () => {
+      const ref = await probe();
+      const reference = await ctx.customerReference(name, 'setNull');
+      await apply(ref, { kind: 'addColumn', column: reference.column });
+      const s = await apply(ref, { kind: 'addForeignKey', foreignKey: reference.foreignKey });
+      expect(
+        s.foreignKeys.some((f) => f.referencedTable === 'suite_customers' && f.columns[0] === 'customer_id'),
+      ).toBe(true);
+    },
+  );
 
   it('sets a comment', async () => {
     const ref = await probe();

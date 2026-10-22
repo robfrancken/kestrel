@@ -9,6 +9,8 @@ const DIALECTS: Record<SqlDialect, SQLDialect> = {
   mariadb: MariaSQL,
   sqlite: SQLite,
   generic: StandardSQL,
+  // WP 5.4: DuckDB's SQL is closest to Postgres's.
+  duckdb: PostgreSQL,
 };
 
 export const dialectFor = (dialect: SqlDialect): SQLDialect => DIALECTS[dialect];
