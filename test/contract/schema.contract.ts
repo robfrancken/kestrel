@@ -66,21 +66,19 @@ contract('schema', ({ test }) => {
     expect(await seen).toEqual({ connectionId, database: null, schema: null, ref: null });
   });
 
-  test(
-    'schema.tables returns every table of the scope, in schema.objects order, as schema.table describes each',
-    async ({ core, target }) => {
-      const { connectionId, ref } = await withItems(core, target, 0);
-      const scope = { connectionId, database: null, schema: null };
-      const objects = await core.schema.objects({ ...scope, kinds: ['table'] });
-      const { items, truncated } = await core.schema.tables(scope);
-      expect(truncated).toBe(false);
-      expect(items.map((t) => t.ref)).toEqual(objects.map((o) => o.ref));
-      expect(items.map((t) => t.ref.name)).toContain(ref.name);
-      for (const item of items)
-        expect(item, item.ref.name).toEqual(await core.schema.table({ ref: item.ref }));
-    },
-    { mockOnly: '5.8' },
-  );
+  test('schema.tables returns every table of the scope, in schema.objects order, as schema.table describes each', async ({
+    core,
+    target,
+  }) => {
+    const { connectionId, ref } = await withItems(core, target, 0);
+    const scope = { connectionId, database: null, schema: null };
+    const objects = await core.schema.objects({ ...scope, kinds: ['table'] });
+    const { items, truncated } = await core.schema.tables(scope);
+    expect(truncated).toBe(false);
+    expect(items.map((t) => t.ref)).toEqual(objects.map((o) => o.ref));
+    expect(items.map((t) => t.ref.name)).toContain(ref.name);
+    for (const item of items) expect(item, item.ref.name).toEqual(await core.schema.table({ ref: item.ref }));
+  });
 
   test(
     'schema.tables leaves out views and materialized views',
@@ -94,6 +92,7 @@ contract('schema', ({ test }) => {
         objects.filter((o) => o.ref.kind === 'table').map((o) => o.ref.name),
       );
     },
+    // The mock's Postgres fixture has the views; the core's side is in packages/core/test/schema/service.test.ts.
     { mockOnly: '5.8' },
   );
 });
