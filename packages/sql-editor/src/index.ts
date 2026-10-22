@@ -9,6 +9,7 @@ export const SqlDiffView = defineAsyncComponent(() => import('./diff/SqlDiffView
 
 export type {
   CursorChangeEvent,
+  EditorSnippet,
   ErrorMarker,
   ExCommandEvent,
   KeyBindings,
