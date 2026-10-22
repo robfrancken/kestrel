@@ -4,7 +4,7 @@ import { byTestId, mountTestApp, settle, waitFor, type TestApp } from '#app/shel
 import { confirmingVariants } from '#app/shared/components/__tests__/buttons';
 import feature from '../feature';
 import catalog from '../locales/en.json';
-import { confirmation, destructiveOnProduction, ORIGINS, statement } from './fixtures/origins';
+import { confirmation, destructiveOnProduction, endingSession, ORIGINS, statement } from './fixtures/origins';
 
 // WP 2.6 item 1: the rich executionConfirm dialog (acceptance criteria 1, 2 and 7).
 
@@ -233,6 +233,7 @@ describe('safety executionConfirm', () => {
     import: { heading: 'Import data into prod-eu (production)?', confirm: 'Import' },
     sqlFile: { heading: 'Run the SQL file on prod-eu (production)?', confirm: 'Run file' },
     restore: { heading: 'Restore a backup to prod-eu (production)?', confirm: 'Restore' },
+    admin: { heading: 'Run 3 administrative statements on prod-eu (production)?', confirm: 'Run' },
   };
   for (const origin of ORIGINS) {
     it(`uses ${origin} wording and the rich dialog`, async () => {
@@ -322,5 +323,99 @@ describe('safety executionConfirm: team floors (suite principles §4.3)', () => 
     byTestId('safety.confirm.confirm')?.click();
     await settle();
     expect(answer.value).toBe(true);
+  });
+});
+
+describe('safety executionConfirm: ending or stopping a session (WP 5.10)', () => {
+  it('names the session it stops: id, user, database, and its statement', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(endingSession());
+    await waitFor('safety.confirm.process');
+    expect(text('safety.confirm.processSession')).toBe('Session 4101 · shop_app · shop');
+    expect(text('safety.confirm.processQuery')).toBe("UPDATE orders SET status = 'paid' WHERE id = 9001");
+    expect(byTestId('safety.confirm.processTruncated')).toBeNull();
+    const process = byTestId('safety.confirm.process')!;
+    const statements = byTestId('safety.confirm.statements')!;
+    expect(process.compareDocumentPosition(statements) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('leaves out what the server did not say, and says when the statement is shown in part', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(
+      endingSession({
+        process: { id: '17', user: null, database: null, query: 'SELECT pg_sleep(60', queryTruncated: true },
+      }),
+    );
+    await waitFor('safety.confirm.process');
+    expect(text('safety.confirm.processSession')).toBe('Session 17');
+    expect(text('safety.confirm.processTruncated')).toBe('Shown in part.');
+  });
+
+  it('shows no statement for a session running nothing the account can see', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(
+      endingSession({
+        process: { id: '4103', user: 'reporting', database: 'shop', query: null, queryTruncated: false },
+      }),
+    );
+    await waitFor('safety.confirm.process');
+    expect(byTestId('safety.confirm.processQuery')).toBeNull();
+  });
+
+  it('has no session block for any other confirmation', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(confirmation());
+    await waitFor('safety.confirm.dialog');
+    expect(byTestId('safety.confirm.process')).toBeNull();
+  });
+
+  it("uses the caller's button text, and the origin's without one", async () => {
+    const a = await mountSafety();
+    const ending = confirmService(a).confirm(endingSession({ action: 'End session' }));
+    await waitFor('safety.confirm.dialog');
+    expect(text('safety.confirm.confirm')).toBe('End session');
+    byTestId('safety.confirm.cancel')?.click();
+    await ending;
+    await settle();
+    void confirmService(a).confirm(endingSession({ requireTypedName: false }));
+    await waitFor('safety.confirm.dialog');
+    expect(text('safety.confirm.confirm')).toBe('Run');
+  });
+
+  it('labels a statement that loses data in plain words', async () => {
+    const a = await mountSafety();
+    void confirmService(a).confirm(endingSession());
+    await waitFor('safety.confirm.dialog');
+    expect(all('safety.confirm.reason').map((el) => el.textContent?.trim())).toEqual([
+      "Can lose data that can't be recovered",
+    ]);
+  });
+
+  it('still asks for the typed connection name before ending a session on production', async () => {
+    const a = await mountSafety();
+    const answer = track(confirmService(a).confirm(endingSession({ action: 'End session' })));
+    const confirm = (await waitFor('safety.confirm.confirm')) as HTMLButtonElement;
+    expect(confirm.disabled).toBe(true);
+    await type('safety.confirm.typedName', 'prod-eu');
+    confirm.click();
+    await settle();
+    expect(answer.value).toBe(true);
+  });
+
+  it("shows another session's statement as inert text, its bidi controls visible", async () => {
+    const a = await mountSafety();
+    const query = 'SELECT 1 /* <img src=x onerror="alert(1)" data-testid="injected"> */ \u202Edrop';
+    void confirmService(a).confirm(
+      endingSession({
+        process: { id: '4101', user: 'x\u202Ey', database: 'shop', query, queryTruncated: false },
+      }),
+    );
+    await waitFor('safety.confirm.process');
+    expect(byTestId('injected')).toBeNull();
+    expect(byTestId('safety.confirm.dialog')?.querySelector('img')).toBeNull();
+    expect(text('safety.confirm.processQuery')).toContain('<img src=x onerror="alert(1)"');
+    expect(text('safety.confirm.processQuery')).toContain('\\u{202E}drop');
+    expect(text('safety.confirm.processQuery')).not.toContain('\u202E');
+    expect(text('safety.confirm.processSession')).toContain('x\\u{202E}y');
   });
 });
