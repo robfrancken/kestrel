@@ -1,11 +1,21 @@
-import { suiteError, type DbPrincipal, type PrincipalRef } from '@suite/contracts';
+import {
+  CONFIG_PARAMETER_PATTERN,
+  PRINCIPAL_CONFIG_MAX,
+  PRINCIPAL_NAME_MAX,
+  PRINCIPALS_MAX,
+  suiteError,
+  type DbPrincipal,
+  type PrincipalRef,
+} from '@suite/contracts';
 
 import type { Catalog } from '../introspect/catalog';
 
 // DriverDescriptor.principals and currentAccount on Postgres (WP 5.11 plan §2.2): one pg_roles statement, never
 // pg_authid, so no password or verifier is ever read (pg_roles shows rolpassword as ******** anyway, and it isn't
 // selected). Membership from pg_auth_members, whose INHERIT and SET options exist from 16 (16 also allows one row per
-// grantor, so the options are folded per role); settings for every database from pg_db_role_setting.
+// grantor, so the options are folded per role); settings for every database from pg_db_role_setting. It reads one row
+// past PRINCIPALS_MAX, so the core can say the list was cut, and keeps only the settings the contract can carry
+// (review of #227): a custom one such as `ext.x$y` fails CONFIG_PARAMETER_PATTERN, and at most PRINCIPAL_CONFIG_MAX.
 
 /** Roles with an oid below this are the ones initdb made (pg_read_all_data, …): FirstNormalObjectId. */
 const FIRST_NORMAL_OID = 16384;
@@ -51,7 +61,8 @@ export function principalsSql(versionNumber: number | null): string {
   coalesce((SELECT s.setconfig FROM pg_db_role_setting s WHERE s.setrole = r.oid AND s.setdatabase = 0), '{}')
     AS config
 FROM pg_roles r
-ORDER BY r.rolname`;
+ORDER BY r.rolname
+LIMIT ${PRINCIPALS_MAX + 1}`;
 }
 
 /** `name=value`, split at the first `=`. */
@@ -62,7 +73,17 @@ function setting(entry: string): { parameter: string; value: string } {
     : { parameter: entry.slice(0, at), value: entry.slice(at + 1) };
 }
 
+/** A role's settings the contract can carry: names it allows, at most PRINCIPAL_CONFIG_MAX. */
+const carried = (entries: readonly string[]): { parameter: string; value: string }[] =>
+  entries
+    .map(setting)
+    .filter(
+      ({ parameter }) => parameter.length <= PRINCIPAL_NAME_MAX && CONFIG_PARAMETER_PATTERN.test(parameter),
+    )
+    .slice(0, PRINCIPAL_CONFIG_MAX);
+
 export function toDbPrincipal(row: PgRoleRow): DbPrincipal {
+  const config = carried(row.config);
   return {
     name: row.name,
     host: null,
@@ -83,7 +104,7 @@ export function toDbPrincipal(row: PgRoleRow): DbPrincipal {
     memberOf: row.member_of,
     passwordExpiresAt: row.valid_until,
     locked: null,
-    ...(row.config.length === 0 ? {} : { config: row.config.map(setting) }),
+    ...(config.length === 0 ? {} : { config }),
   };
 }
 

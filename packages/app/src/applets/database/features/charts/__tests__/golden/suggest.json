@@ -1,0 +1,171 @@
+{
+  "daily revenue (postgres)": {
+    "type": "line",
+    "x": "day",
+    "series": [
+      {
+        "column": "revenue",
+        "aggregate": "none"
+      },
+      {
+        "column": "orders",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "daily revenue (mysql)": {
+    "type": "line",
+    "x": "day",
+    "series": [
+      {
+        "column": "revenue",
+        "aggregate": "none"
+      },
+      {
+        "column": "orders",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "daily revenue (sqlite)": {
+    "type": "bar",
+    "x": "day",
+    "series": [
+      {
+        "column": "revenue",
+        "aggregate": "sum"
+      },
+      {
+        "column": "orders",
+        "aggregate": "sum"
+      }
+    ]
+  },
+  "orders (postgres)": {
+    "type": "line",
+    "x": "ordered_at",
+    "series": [
+      {
+        "column": "total",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "status counts (postgres)": {
+    "type": "bar",
+    "x": "status",
+    "series": [
+      {
+        "column": "count",
+        "aggregate": "sum"
+      }
+    ]
+  },
+  "status counts (mysql)": {
+    "type": "bar",
+    "x": "status",
+    "series": [
+      {
+        "column": "count",
+        "aggregate": "sum"
+      }
+    ]
+  },
+  "status counts (sqlite)": {
+    "type": "bar",
+    "x": "status",
+    "series": [
+      {
+        "column": "count",
+        "aggregate": "sum"
+      }
+    ]
+  },
+  "only a category": {
+    "type": "bar",
+    "x": "country",
+    "series": [
+      {
+        "column": "country",
+        "aggregate": "count"
+      }
+    ]
+  },
+  "measurements (postgres)": {
+    "type": "scatter",
+    "x": "height",
+    "series": [
+      {
+        "column": "weight",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "measurements (mysql)": {
+    "type": "scatter",
+    "x": "height",
+    "series": [
+      {
+        "column": "weight",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "one number": {
+    "type": "bar",
+    "x": null,
+    "series": [
+      {
+        "column": "count",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "ids and json only": null,
+  "uuid and a number": {
+    "type": "bar",
+    "x": null,
+    "series": [
+      {
+        "column": "duration",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "six numbers by day": {
+    "type": "line",
+    "x": "day",
+    "series": [
+      {
+        "column": "a",
+        "aggregate": "none"
+      },
+      {
+        "column": "b",
+        "aggregate": "none"
+      },
+      {
+        "column": "c",
+        "aggregate": "none"
+      },
+      {
+        "column": "d",
+        "aggregate": "none"
+      },
+      {
+        "column": "e",
+        "aggregate": "none"
+      }
+    ]
+  },
+  "flag and amount": {
+    "type": "bar",
+    "x": "paid",
+    "series": [
+      {
+        "column": "amount",
+        "aggregate": "sum"
+      }
+    ]
+  }
+}

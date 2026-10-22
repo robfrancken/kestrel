@@ -1,4 +1,9 @@
-import { DbPrincipalSchema, PrivilegeGrantSchema, SecurityCapabilitiesSchema } from '@suite/contracts';
+import {
+  DbPrincipalSchema,
+  PRINCIPAL_CONFIG_MAX,
+  PrivilegeGrantSchema,
+  SecurityCapabilitiesSchema,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { postgresCapabilitiesFor } from '../src/capabilities';
@@ -111,6 +116,14 @@ describe('toDbPrincipal', () => {
     ]);
     expect(toDbPrincipal(role({ config: [] })).config).toBeUndefined();
   });
+
+  it('keeps only settings the contract can carry, at most PRINCIPAL_CONFIG_MAX (review of #227)', () => {
+    const many = Array.from({ length: PRINCIPAL_CONFIG_MAX + 5 }, (_, i) => `p${i}=v`);
+    const principal = toDbPrincipal(role({ config: ['ext.x$y=1', 'ext.ü=2', ...many] }));
+    expect(principal.config).toHaveLength(PRINCIPAL_CONFIG_MAX);
+    expect(principal.config?.[0]).toEqual({ parameter: 'p0', value: 'v' });
+    expect(DbPrincipalSchema.safeParse(principal).success).toBe(true);
+  });
 });
 
 describe('principals SQL', () => {
@@ -126,6 +139,10 @@ describe('principals SQL', () => {
     expect(principalsSql(160000)).toMatch(/inherit_option/);
     expect(principalsSql(150000)).not.toMatch(/inherit_option|set_option/);
     expect(principalsSql(null)).not.toMatch(/inherit_option|set_option/);
+  });
+
+  it('reads one row past PRINCIPALS_MAX, so the core can say the list was cut (review of #227)', () => {
+    expect(principalsSql(180000)).toMatch(/LIMIT 5001\s*$/);
   });
 
   it('lists in one reported statement', async () => {

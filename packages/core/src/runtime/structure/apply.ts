@@ -1,12 +1,7 @@
-import {
-  SuiteErrorException,
-  toSuiteError,
-  type ConfirmationRequired,
-  type StructureOperation,
-} from '@suite/contracts';
+import type { ConfirmationRequired, StructureOperation } from '@suite/contracts';
 
 import { statementsDigest } from '../edits/preview';
-import { exclusive, rollbackQuietly, runCollecting } from '../table/statements';
+import { exclusive, runScript } from '../table/statements';
 import type { StructureDeps } from './index';
 import { generate, previewKey, refOf, structureSession, targetDatabase } from './preview';
 
@@ -52,22 +47,13 @@ export async function apply(
   const session = await structureSession(deps, connectionId, database, op);
 
   return exclusive(session, async () => {
-    let executed = 0;
     try {
-      if (transactional) await runCollecting(session, 'BEGIN', 'structure');
-      for (const sql of statements) {
-        await runCollecting(session, sql, 'structure');
-        executed += 1;
-      }
-      if (transactional) await runCollecting(session, 'COMMIT', 'structure');
-      return { status: 'applied' as const, executed: statements.length };
-    } catch (error) {
-      if (transactional) {
-        await rollbackQuietly(session, 'structure');
-        executed = 0;
-      }
-      const failure = toSuiteError(error);
-      throw new SuiteErrorException({ ...failure, data: { ...failure.data, executedStatements: executed } });
+      const executed = await runScript(
+        session,
+        statements.map((sql) => ({ sql })),
+        { transactional, origin: 'structure' },
+      );
+      return { status: 'applied' as const, executed };
     } finally {
       // DDL may have changed the schema even when it failed part-way.
       connections.invalidate(connectionId);

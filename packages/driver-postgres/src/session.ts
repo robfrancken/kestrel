@@ -12,6 +12,7 @@ import type pg from 'pg';
 
 import { sendCancelRequest } from './cancel';
 import { ATTRIBUTES_SQL, ColumnResolver, TYPES_SQL, type AttributeRow, type TypeRow } from './columns';
+import type { PostgresServerInfo } from './dialect';
 import { mapPostgresError } from './errors';
 import { executeStatement } from './execute';
 import { asJson, type Catalog } from './introspect/catalog';
@@ -25,6 +26,25 @@ interface StartupFacts {
   version_num: string;
   standard_strings: string;
   database: string;
+  /** Null before Postgres 16, which added the setting. */
+  scram_iterations: string | null;
+}
+
+/**
+ * What the dialect needs to know about the server, from the startup facts: its version, how it reads string literals
+ * and, from 16, how many SCRAM iterations it hashes passwords with (WP 5.11, review of #227).
+ */
+export function serverInfoOf(facts: StartupFacts): PostgresServerInfo {
+  const versionNumber = Number(facts.version_num);
+  const iterations = facts.scram_iterations === null ? Number.NaN : Number(facts.scram_iterations);
+  return {
+    version: `PostgreSQL ${facts.version}`,
+    versionNumber: Number.isFinite(versionNumber) ? versionNumber : null,
+    flavor: null,
+    // Not part of ServerInfo: the dialect reads them (dialect/index.ts).
+    standardStrings: facts.standard_strings === 'on',
+    scramIterations: Number.isInteger(iterations) && iterations > 0 ? iterations : null,
+  };
 }
 
 /** What the connection reports between statements: ReadyForQuery status and CommandComplete tags. */
@@ -122,21 +142,15 @@ export class PostgresSession implements DriverSession {
       `SELECT pg_backend_pid()::text AS pid, current_setting('server_version') AS version,
               current_setting('server_version_num') AS version_num,
               current_setting('standard_conforming_strings') AS standard_strings,
-              current_database() AS database`,
+              current_database() AS database,
+              current_setting('scram_iterations', true) AS scram_iterations`,
     );
     const facts = rows[0];
     if (!facts) throw suiteError('INTERNAL', 'The server did not describe itself after connecting.');
-    const versionNumber = Number(facts.version_num);
     return new PostgresSession(
       client,
       protocol,
-      {
-        version: `PostgreSQL ${facts.version}`,
-        versionNumber: Number.isFinite(versionNumber) ? versionNumber : null,
-        flavor: null,
-        // Not part of ServerInfo: the dialect reads it to escape literals for this session (dialect/index.ts).
-        standardStrings: facts.standard_strings === 'on',
-      } as ServerInfo,
+      serverInfoOf(facts),
       facts.pid,
       facts.database,
       facts.standard_strings === 'on',
