@@ -28,6 +28,7 @@ function job(recreate: boolean): BranchJob {
     siteRoot: '/code/shop.worktrees/feature-x',
     database: MYSQL,
     recipeLines: [],
+    processLines: [],
     pm: 'npm',
     steps: [{ id: 'database', do: 'database', recreate }],
     siteId: 'site-1',

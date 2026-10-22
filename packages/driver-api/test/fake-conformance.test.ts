@@ -24,7 +24,7 @@ runConformanceSuite(fixture, {
 
 describe('declared conformance cases (WP 5.4)', () => {
   it('lists the cases a run can declare', () => {
-    expect(CONFORMANCE_CASES).toEqual(['structure.addForeignKey']);
+    expect(CONFORMANCE_CASES).toEqual(['structure.addForeignKey', 'introspection.foreignKeyCascade']);
   });
 });
 
@@ -60,3 +60,27 @@ runConformanceSuite(
     skipCases: { 'structure.addForeignKey': 'cannot add a foreign key to an existing table' },
   },
 );
+
+// An engine without cascading foreign keys (DuckDB) creates suite_orders' key with no delete action and declares the
+// case: the introspection group still runs, and the case checks the key reports no action instead of CASCADE.
+const { fixture: noCascade } = createFakeFixture({ ordersOnDelete: 'noAction' });
+
+runConformanceSuite(noCascade, {
+  env: {
+    label: 'no cascading foreign keys',
+    host: null,
+    port: null,
+    user: null,
+    password: null,
+    tempDir: null,
+  },
+  databaseName: 'suite_2610230000fake_no_cascade',
+  splitStatements: (sql) => [sql],
+  skip: Object.fromEntries(
+    CONFORMANCE_GROUPS.filter((group) => group !== 'introspection').map((group) => [
+      group,
+      'the first run covers it',
+    ]),
+  ),
+  skipCases: { 'introspection.foreignKeyCascade': 'no cascading foreign keys' },
+});
