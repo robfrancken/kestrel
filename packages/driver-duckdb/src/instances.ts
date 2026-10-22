@@ -3,10 +3,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { suiteError } from '@suite/contracts';
-import { DuckDBInstance } from '@duckdb/node-api';
+import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
 
 import { duckdbError } from './errors';
 import { INSTANCE_CONFIG, setupStatements } from './lockdown';
+import { refusedCallIn } from './refused';
 import type { Target } from './target';
 
 // One DuckDB instance per file in the process (WP 5.4 plan §2.2, §2.4): two instances of one file would be two buffer
@@ -73,6 +74,7 @@ async function open(target: Target, readOnly: boolean): Promise<Opened> {
     const setup = await instance.connect();
     try {
       for (const sql of setupStatements(target)) await setup.run(sql);
+      if (target.kind === 'database') await refuseStoredCalls(setup, nameOf(target.path));
     } finally {
       setup.closeSync();
     }
@@ -81,6 +83,25 @@ async function open(target: Target, readOnly: boolean): Promise<Opened> {
     instance?.closeSync();
     await rm(temp, { recursive: true, force: true });
     throw duckdbError(error, null);
+  }
+}
+
+/**
+ * A database file's own views and macros run inside statements the session can't see into, so a file whose views or
+ * macros call a refused function (refused.ts) doesn't open.
+ */
+async function refuseStoredCalls(connection: DuckDBConnection, file: string): Promise<void> {
+  const reader = await connection.runAndReadAll(
+    `SELECT sql AS text FROM duckdb_views() WHERE NOT internal
+     UNION ALL SELECT macro_definition FROM duckdb_functions() WHERE NOT internal AND macro_definition IS NOT NULL`,
+  );
+  for (const [text] of reader.getRowsJson()) {
+    const called = typeof text === 'string' ? refusedCallIn(text) : null;
+    if (called !== null)
+      throw suiteError(
+        'UNSUPPORTED',
+        `${file} has a view or macro that calls ${called}(), which isn't allowed here: it changes the whole database or runs SQL from text.`,
+      );
   }
 }
 

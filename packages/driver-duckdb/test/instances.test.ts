@@ -104,6 +104,27 @@ describe('acquireInstance', () => {
     await made.release();
   });
 
+  it('refuses a database file whose own views or macros call what the session refuses', async () => {
+    const files: [string, string][] = [
+      ['view.duckdb', "CREATE VIEW bad AS FROM enable_logging(storage := 'memory')"],
+      ['macro.duckdb', "CREATE MACRO bad() AS TABLE FROM query('SELECT 1')"],
+    ];
+    for (const [name, sql] of files) {
+      const path = join(dir, name);
+      const maker = await DuckDBInstance.create(path);
+      const connection = await maker.connect();
+      await connection.run(sql);
+      connection.closeSync();
+      maker.closeSync();
+      await expect(
+        acquireInstance({ kind: 'database', path, create: false }, true, signal),
+        name,
+      ).rejects.toMatchObject({
+        code: 'UNSUPPORTED',
+      });
+    }
+  });
+
   it('refuses a missing data file', async () => {
     await expect(
       acquireInstance(

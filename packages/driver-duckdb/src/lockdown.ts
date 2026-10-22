@@ -15,15 +15,11 @@ export const INSTANCE_CONFIG: Readonly<Record<string, string>> = {
   errors_as_json: 'true',
 };
 
-/** The settings a session may still change once the configuration is locked: none reaches a file or the network. */
-export const ALLOWED_CONFIGS = [
-  'TimeZone',
-  'threads',
-  'memory_limit',
-  'default_order',
-  'default_null_order',
-  'preserve_insertion_order',
-] as const;
+/**
+ * The settings a session may still change once the configuration is locked. Only TimeZone: it is per session and
+ * reaches no file. Threads, memory and ordering are instance-wide, so one session would change another's.
+ */
+export const ALLOWED_CONFIGS = ['TimeZone'] as const;
 
 /** A file's name without its folder and its last extension: the name of a data file's view. */
 export const viewName = (path: string): string => {

@@ -24,11 +24,16 @@ Before any session connects, each instance (`src/lockdown.ts`):
 - installs and autoloads no extension, and keeps no persistent secret;
 - turns external access off, allowing only a data file's own path, so `read_csv`, `FROM '<path>'`, `https://` and
   `s3://` reads, `COPY`, `EXPORT`, `ATTACH`, `INSTALL` and `LOAD` all fail in the engine;
-- sets TimeZone to UTC and errors to JSON, then locks the configuration. Only `TimeZone`, `threads`, `memory_limit`,
-  `default_order`, `default_null_order` and `preserve_insertion_order` stay settable.
+- sets TimeZone to UTC and errors to JSON, then locks the configuration. Only `TimeZone`, which is per session, stays
+  settable: threads, memory and ordering are instance-wide, so one session would change another's. Sessions refuse
+  `SET GLOBAL` too.
 
-The session also refuses `enable_logging()`, `enable_peg_parser()` and their kin: they change the whole instance, and
-logging to a file under the lockdown breaks it.
+Sessions also refuse calls to `enable_logging()`, `enable_peg_parser()` and their kin, which change the whole
+instance (logging to a file under the lockdown breaks it and aborts the process when it closes), and to `query()`,
+`query_table()` and `json_execute_serialized_sql()`, which run SQL built as text that no check of the typed statement
+can see (`src/refused.ts`). A database file whose own views or macros call any of these doesn't open.
+
+A session's `close()` stops its running statement and waits for it, so no statement outlives its connection.
 
 ## Values
 

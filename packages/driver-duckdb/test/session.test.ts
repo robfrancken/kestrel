@@ -62,10 +62,39 @@ describe('execute', () => {
       'CALL truncate_duckdb_logs()',
       'FROM disable_peg_parser()',
       'SELECT * FROM enable_profiling()',
+      // Indirect: SQL built as text and run by DuckDB itself.
+      `FROM query('FROM enable_logging(storage := ''file'', storage_path := ''${logs}'')')`,
+      `SELECT * FROM query($$FROM enable_logging(storage := 'memory')$$)`,
+      "SELECT * FROM query_table('t')",
+      "SELECT * FROM json_execute_serialized_sql(json_serialize_sql('SELECT 1'))",
+      "PRAGMA json_execute_serialized_sql('{}')",
     ])
       await expect(run(session, sql), sql).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     expect(existsSync(logs)).toBe(false);
     expect((await run(session, 'SELECT 42')).rows).toEqual([[42]]);
+  });
+
+  it('keeps settings per session: SET GLOBAL and RESET GLOBAL are refused', async () => {
+    for (const sql of [
+      "SET GLOBAL TimeZone = 'UTC'",
+      'RESET GLOBAL TimeZone',
+      "set  global timezone = 'UTC'",
+    ])
+      await expect(run(session, sql), sql).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(run(session, "SET TimeZone = 'UTC'")).resolves.toBeDefined();
+  });
+
+  it('closes during a running statement: the statement ends, then the instance closes', async () => {
+    const closing = await connectDuckdb(params({ file }), signal);
+    const running = run(closing, 'SELECT count(*) FROM range(30000000000) t(i) WHERE hash(i) % 7 = 0').then(
+      () => 'finished',
+      (error: { code?: string }) => error.code,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const started = Date.now();
+    await closing.close();
+    expect(await running).toBe('CANCELLED');
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('knows its database and schema, and switches schema', async () => {
@@ -108,6 +137,9 @@ describe('read-only sessions', () => {
   it('can only read, on a file another session holds read-write', async () => {
     const reader = await connectDuckdb(params({ file, readOnly: true }), signal);
     try {
+      await expect(run(reader, "FROM query('SELECT nextval(''s'')')")).rejects.toMatchObject({
+        code: 'UNSUPPORTED',
+      });
       for (const sql of [
         "INSERT INTO t VALUES (20, 'no')",
         "EXPLAIN ANALYZE INSERT INTO t VALUES (21, 'no')",

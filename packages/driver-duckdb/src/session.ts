@@ -23,23 +23,12 @@ import { quoteIdentifier } from './dialect/quote';
 import { duckdbError } from './errors';
 import { acquireInstance, type InstanceLease } from './instances';
 import { DuckdbIntrospector } from './introspector';
+import { refusedCallIn } from './refused';
 import { targetOf } from './target';
 import { cellOf, columnMetaOf } from './values';
 
 // One DuckDB session (WP 5.4 plan §2.7): a connection on the process's instance for the file (instances.ts). DuckDB's
 // binding is asynchronous, so it runs on the core's thread; cancel and the statement timeout interrupt it.
-
-/** Calls that change the whole instance's logging or parser: `enable_logging` to a file breaks every later statement
- *  and aborts the process when the instance closes, and the parser must stay the one the safety gate reads. */
-const REFUSED_CALLS = new Set([
-  'ENABLE_LOGGING',
-  'DISABLE_LOGGING',
-  'TRUNCATE_DUCKDB_LOGS',
-  'ENABLE_PEG_PARSER',
-  'DISABLE_PEG_PARSER',
-  'ENABLE_PROFILING',
-  'DISABLE_PROFILING',
-]);
 
 /** The statement types a read-only session may run (with sql-tools' classification as a second check). */
 const READ_ONLY_TYPES = new Set<StatementType>([
@@ -54,19 +43,23 @@ const READ_ONLY_KINDS = new Set(['read', 'transaction', 'session']);
 const significant = (sql: string) =>
   tokenize(sql, 'duckdb').filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
 
-/** UNSUPPORTED when `sql` calls one of REFUSED_CALLS, quoted or not. */
-function refuseInstanceCalls(sql: string): void {
-  const tokens = significant(sql);
-  for (const [i, token] of tokens.entries()) {
-    if (tokens[i + 1]?.text !== '(') continue;
-    const name =
-      token.type === 'quotedIdentifier' ? token.text.slice(1, -1).replaceAll('""', '"') : token.text;
-    if (REFUSED_CALLS.has(name.toUpperCase()))
-      throw suiteError(
-        'UNSUPPORTED',
-        `DuckDB's ${name.toLowerCase()}() isn't allowed: it changes the whole database's logging or parser.`,
-      );
-  }
+/** UNSUPPORTED for a statement that calls a refused function (refused.ts), or sets a setting for every session. */
+function refuseStatement(sql: string): void {
+  const called = refusedCallIn(sql);
+  if (called !== null)
+    throw suiteError(
+      'UNSUPPORTED',
+      `DuckDB's ${called}() isn't allowed here: it changes the whole database or runs SQL from text.`,
+    );
+  const [first, second] = significant(sql).map((t) => t.text.toUpperCase());
+  if ((first === 'SET' || first === 'RESET') && second === 'GLOBAL')
+    throw suiteError(
+      'UNSUPPORTED',
+      'Settings here are per session: SET GLOBAL would change every session on this database.',
+      {
+        hint: 'Leave out GLOBAL.',
+      },
+    );
 }
 
 /** The statement's first keyword, or two for CREATE, DROP and ALTER (`CREATE TABLE`). */
@@ -106,6 +99,8 @@ export class DuckdbSession implements DriverSession {
   readonly introspector: Introspector;
   private state: 'idle' | 'active' | 'failed' = 'idle';
   private closed = false;
+  /** The statement in flight, which `close` stops and waits for before it closes the connection. */
+  private running: Promise<unknown> | null = null;
 
   constructor(
     private readonly lease: InstanceLease,
@@ -132,10 +127,20 @@ export class DuckdbSession implements DriverSession {
     }
   }
 
-  async execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+  execute(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
+    const running = this.executeOne(sql, options);
+    this.running = running;
+    const settled = () => {
+      if (this.running === running) this.running = null;
+    };
+    running.then(settled, settled);
+    return running;
+  }
+
+  private async executeOne(sql: string, options: ExecuteOptions): Promise<ExecuteResult> {
     if (this.closed) throw suiteError('CONNECTION_LOST', 'The DuckDB session is closed');
     if (options.signal.aborted) throw cancelled();
-    refuseInstanceCalls(sql);
+    refuseStatement(sql);
     let cause: 'cancel' | 'timeout' = 'cancel';
     const onAbort = () => this.interrupt();
     options.signal.addEventListener('abort', onAbort, { once: true });
@@ -178,7 +183,7 @@ export class DuckdbSession implements DriverSession {
       };
     } catch (error) {
       if (error instanceof ConsumerFailure) throw error.error;
-      if (options.signal.aborted) throw cancelled();
+      if (options.signal.aborted || this.closed) throw cancelled();
       const mapped = duckdbError(error, sql, cause);
       if (
         this.state === 'active' &&
@@ -259,9 +264,15 @@ export class DuckdbSession implements DriverSession {
     return !this.closed;
   }
 
+  /** Stops a statement in flight and waits for it, so no statement outlives its connection or its instance. */
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    const running = this.running;
+    if (running) {
+      this.interrupt();
+      await running.catch(() => undefined);
+    }
     this.connection.closeSync();
     await this.lease.release();
   }

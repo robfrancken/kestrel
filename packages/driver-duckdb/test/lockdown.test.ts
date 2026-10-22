@@ -1,10 +1,11 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { DuckDBConnection } from '@duckdb/node-api';
+import { DuckDBInstance, type DuckDBConnection } from '@duckdb/node-api';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { acquireInstance, type InstanceLease } from '../src/instances';
+import { INSTANCE_CONFIG, setupStatements } from '../src/lockdown';
 import type { Target } from '../src/target';
 import { tempDir } from './support';
 
@@ -48,12 +49,16 @@ const REFUSED = [
   'SET errors_as_json = false',
   `SET temp_directory = ${q(dir)}`,
   `SET profiling_output = ${q(join(dir, 'profile.json'))}`,
+  // Instance-wide settings: one session must not change another's (threads, memory, ordering).
+  'SET threads = 2',
+  "SET memory_limit = '512MB'",
+  "SET default_order = 'DESC'",
+  "SET default_null_order = 'NULLS FIRST'",
+  'SET preserve_insertion_order = false',
 ];
 
 const ALLOWED = [
   "SET TimeZone = 'Europe/Amsterdam'",
-  'SET threads = 2',
-  "SET memory_limit = '512MB'",
   "SET search_path = 'main'",
   'LOAD parquet',
   'LOAD json',
@@ -121,20 +126,26 @@ describe('a data-file instance', () => {
 });
 
 describe('spilling', () => {
+  // The memory limit is instance-wide and locked, so this builds a locked-down instance of its own with a small one.
+  const temp = tempDir();
   it('still works with external access off', { timeout: 60_000 }, async () => {
-    const lease = await acquireInstance({ kind: 'memory' }, false, signal);
-    const connection = await lease.instance.connect();
+    const instance = await DuckDBInstance.create(':memory:', {
+      ...INSTANCE_CONFIG,
+      temp_directory: temp,
+      memory_limit: '128MB',
+      threads: '2',
+    });
+    const connection = await instance.connect();
     try {
-      // Two threads under 128 MB, sorting about 200 MB of text: it can only finish by spilling to the temp folder.
-      await connection.run('SET threads = 2');
-      await connection.run("SET memory_limit = '128MB'");
+      for (const sql of setupStatements({ kind: 'memory' })) await connection.run(sql);
+      // Sorting about 200 MB of text under 128 MB can only finish by spilling to the temp folder.
       const reader = await connection.runAndReadAll(
         'SELECT count(*) FROM (SELECT md5(i::VARCHAR) s FROM range(4000000) t(i) ORDER BY s)',
       );
       expect(reader.getRowsJson()).toEqual([['4000000']]);
     } finally {
       connection.closeSync();
-      await lease.release();
+      instance.closeSync();
     }
   });
 });
