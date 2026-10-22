@@ -229,6 +229,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                   v-if="highlight.kind !== 'estimateMiss'"
                   :highlight="highlight"
                   :testid="`query.plan.highlight.${row.node.id}.${highlight.kind}`"
+                  :selected-row="selected === row.node.id"
                 />
               </template>
             </div>
@@ -242,6 +243,7 @@ const percent = (node: ExplainNode): string => `${Math.round(share(node, measure
                   v-if="highlight.kind === 'estimateMiss'"
                   :highlight="highlight"
                   :testid="`query.plan.highlight.${row.node.id}.${highlight.kind}`"
+                  :selected-row="selected === row.node.id"
                 />
               </template>
               {{ count(row.node.actualRows) }}
