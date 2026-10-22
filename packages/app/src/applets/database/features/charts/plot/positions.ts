@@ -1,5 +1,8 @@
 import type { ChartData } from '@suite/contracts';
 
+import { visibleControls } from '#app/shared/controls';
+import { timeText, valueText } from './format';
+
 // The cursor's positions on a number, time or row axis (WP 5.15 plan §2.5): every x any series has, in x order, with
 // each series' value there, kept in typed arrays and read one position at a time.
 
@@ -37,5 +40,60 @@ export function cursorPositions(series: ChartData['series']): { ats: Float64Arra
         const v = column[k] ?? Number.NaN;
         return Number.isNaN(v) ? null : v;
       }),
+  };
+}
+
+const DAY = 86_400_000;
+
+/** The labels the chart's text needs: from the locale, with the column names. */
+export interface XLabels {
+  null: string;
+  other: string;
+  row(n: number): string;
+}
+
+/** A category's label as the chart shows it: control characters as escapes, NULL as the locale writes it. */
+export const categoryText = (category: string | null, labels: Pick<XLabels, 'null'>): string =>
+  visibleControls(category ?? labels.null);
+
+/** How an x value on a number, time or row axis is written in the tooltip and the table. */
+export function xText(data: ChartData, labels: XLabels, locale: string): (at: number) => string {
+  const withTime = data.axis === 'time' && data.series.some((s) => s.xs.some((t) => t % DAY !== 0));
+  return (at) =>
+    data.axis === 'time' ? timeText(at, withTime) : data.axis === 'row' ? labels.row(at) : valueText(at, locale);
+}
+
+/** A row of the chart's data: its x as the table writes it, the x itself (null for a category), each series' value. */
+export interface TableRow {
+  label: string;
+  at: number | null;
+  values: (number | null)[];
+}
+
+/** The chart's points as table rows: each x with every series' value, and Other last when the core folded rows. */
+export function tableRows(
+  data: ChartData,
+  labels: XLabels,
+  locale: string,
+): { count: number; row(k: number): TableRow } {
+  if (data.axis === 'category') {
+    const names = data.categories.map((c) => categoryText(c, labels));
+    const count = names.length + (data.other ? 1 : 0);
+    return {
+      count,
+      row: (k) =>
+        k < names.length
+          ? { label: names[k] ?? '', at: null, values: data.series.map((s) => s.ys[k] ?? null) }
+          : { label: labels.other, at: null, values: data.series.map((_, i) => data.other?.ys[i] ?? null) },
+    };
+  }
+  const cursor = cursorPositions(data.series);
+  const text = xText(data, labels, locale);
+  return {
+    count: cursor.ats.length,
+    row: (k) => {
+      const at = cursor.ats[k] ?? 0;
+      return { label: text(at), at, values: cursor.valuesAt(k) };
+    },
   };
 }

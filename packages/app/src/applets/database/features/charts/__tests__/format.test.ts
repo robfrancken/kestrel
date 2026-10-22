@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { clipLabel, tickText, timeText, valueText } from '../plot/format';
+import { clipLabel, percentText, tickText, timeText, valueText } from '../plot/format';
 
 // WP 5.15 plan §2.5: the chart's own text. Numbers are the chart's (sums, averages, ticks), so they follow the locale;
 // times are written in UTC, as their wall-clock text was read.
@@ -24,6 +24,11 @@ describe('chart text', () => {
     expect(valueText(1240.5, 'de')).toBe('1.240,5');
     expect(valueText(1240.5, 'en')).toBe('1,240.5');
     expect(valueText(null, 'en')).toBe('');
+  });
+
+  it('writes a pie share as a whole percentage, in the locale’s way', () => {
+    expect(percentText(0.4237, 'en')).toBe('42%');
+    expect(percentText(0.4237, 'de').replace(/\s/g, ' ')).toBe('42 %');
   });
 
   it('writes a time as the grid does, in UTC', () => {

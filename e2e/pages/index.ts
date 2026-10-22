@@ -17,6 +17,7 @@ import { PlanView } from './plan';
 import { ReviewApplet } from './review';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
+import { Charts } from './charts';
 import { ErDiagram } from './er-diagram';
 import { SchemaDiff } from './schema-diff';
 import { ServerActivity } from './server-activity';
@@ -37,6 +38,7 @@ export {
   DeployApplet,
   Editor,
   EditsReview,
+  Charts,
   ErDiagram,
   Explorer,
   Grid,
@@ -95,6 +97,7 @@ export function pagesFor(page: Page) {
     structure: new Structure(page),
     schemaDiff: new SchemaDiff(page),
     erDiagram: new ErDiagram(page),
+    charts: new Charts(page),
     snippets: new Snippets(page),
     links: new LinkSheet(page),
     timeline: new Timeline(page),
