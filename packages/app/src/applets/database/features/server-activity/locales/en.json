@@ -1,0 +1,176 @@
+{
+  "serverActivity": {
+    "category": "Server activity",
+    "command": {
+      "open": "Server activity",
+      "refresh": "Refresh server activity",
+      "copyQuery": "Copy the selected session's statement",
+      "openInQueryTab": "Open the selected session's statement in a query tab",
+      "explain": "Explain the selected session's statement",
+      "cancelQuery": "Cancel the selected session's query",
+      "endSession": "End the selected session"
+    },
+    "keywords": {
+      "open": "processes, process list, sessions, locks, kill, server status, variables"
+    },
+    "tab": {
+      "title": "Server activity"
+    },
+    "view": {
+      "label": "View",
+      "sessions": "Sessions",
+      "locks": "Locks",
+      "server": "Server"
+    },
+    "toolbar": {
+      "refresh": "Refresh",
+      "interval": "Auto-refresh",
+      "off": "Off",
+      "every": "Every {seconds} s",
+      "hideIdle": "Hide idle",
+      "hideBackground": "Hide background",
+      "hideOwn": "Hide {brand}'s sessions",
+      "search": "Search sessions"
+    },
+    "sessions": {
+      "label": "Sessions on the server",
+      "limited": "Only your own sessions are shown in full. The account lacks {privilege}.",
+      "truncated": "Showing the first {count} sessions.",
+      "column": {
+        "id": "ID",
+        "user": "User",
+        "database": "Database",
+        "application": "Application",
+        "client": "Client",
+        "state": "State",
+        "duration": "Duration",
+        "wait": "Wait",
+        "query": "Statement"
+      },
+      "state": {
+        "active": "Active",
+        "idle": "Idle",
+        "idleInTransaction": "Idle in transaction",
+        "waiting": "Waiting",
+        "other": "Other"
+      },
+      "long": "{duration}, long-running",
+      "own": "{brand}",
+      "background": "Server worker",
+      "alsoBlockedBy": "also blocked by {ids}",
+      "notListed": "blocked by {ids}, not listed"
+    },
+    "detail": {
+      "label": "Session details",
+      "none": "Select a session to see its statement.",
+      "query": "Statement",
+      "noQuery": "No statement the account can see.",
+      "truncated": "Shown in part: the server cut this statement.",
+      "user": "User",
+      "database": "Database",
+      "client": "Client",
+      "application": "Application",
+      "started": "Connected",
+      "since": "In this state for",
+      "wait": "Waiting on",
+      "blockedBy": "Blocked by",
+      "blocking": "Blocking"
+    },
+    "action": {
+      "copy": "Copy statement",
+      "open": "Open in query tab",
+      "explain": "Explain",
+      "cancelQuery": "Cancel query",
+      "endSession": "End session"
+    },
+    "why": {
+      "own": "One of this connection's own sessions: cancel its query from its own tab instead.",
+      "readOnly": "This connection is read-only.",
+      "cut": "The server shows only part of this statement.",
+      "noQuery": "This session is running nothing to explain.",
+      "noKill": "This server can't stop sessions from {brand}.",
+      "noPlan": "This server can't show plans."
+    },
+    "kill": {
+      "noteQuery": "The statement stops with an error. Inside a transaction, its client has to roll back.",
+      "noteConnection": "Ending the session rolls back its open transaction.",
+      "doneQuery": "The query of session {id} was cancelled.",
+      "doneConnection": "Session {id} ended.",
+      "gone": "That session has already ended.",
+      "notListed": "The list was out of date. Check the session and try again.",
+      "own": "That is one of this connection's own sessions.",
+      "privilege": "You need {privilege} to stop other accounts' sessions.",
+      "readOnly": "This connection is read-only.",
+      "failed": "Couldn't stop the session."
+    },
+    "explain": {
+      "failed": "Couldn't plan the statement.",
+      "oneStatement": "Only one whole statement can be explained.",
+      "nothingRunning": "This session is running nothing to explain."
+    },
+    "copied": "Statement copied",
+    "openedPart": "The server showed only part of this statement: the query tab holds that part.",
+    "empty": {
+      "filtered": "No sessions match these filters.",
+      "none": "No other sessions are running on this server.",
+      "locks": "No locks are held right now.",
+      "variables": "No variables match “{query}”.",
+      "showIdle": "Show idle sessions",
+      "clearSearch": "Clear search"
+    },
+    "error": {
+      "sessions": "Couldn't read the server's sessions.",
+      "locks": "Couldn't read the server's locks.",
+      "server": "Couldn't read the server's status.",
+      "retry": "Retry"
+    },
+    "locks": {
+      "label": "Locks on the server",
+      "onlyWaiting": "Only waiting",
+      "column": {
+        "session": "Session",
+        "type": "Lock type",
+        "mode": "Mode",
+        "granted": "Granted",
+        "relation": "Relation"
+      },
+      "granted": "Granted",
+      "waiting": "Waiting",
+      "noRelation": "—"
+    },
+    "server": {
+      "label": "Server status",
+      "version": "Version",
+      "uptime": "Up for",
+      "connections": "Connections",
+      "headroom": "{current} of {max} ({percent} %)",
+      "noMax": "{current}",
+      "replica": "Replication",
+      "primary": "Primary with replicas",
+      "replicaLag": "Replica, {lag} behind",
+      "replicaRole": "Replica",
+      "notReplicating": "Not replicating",
+      "ssl": "SSL",
+      "sslOn": "On",
+      "sslOff": "Off",
+      "unknown": "Unknown",
+      "features": "Features",
+      "noFeatures": "None",
+      "kind": {
+        "label": "Show",
+        "variables": "Variables",
+        "status": "Status counters"
+      },
+      "search": "Search variables",
+      "variablesLabel": "Server variables",
+      "column": {
+        "name": "Name",
+        "value": "Value",
+        "source": "Source",
+        "pendingRestart": "Pending restart"
+      },
+      "pending": "Pending restart"
+    },
+    "none": "—"
+  }
+}

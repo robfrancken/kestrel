@@ -17,6 +17,7 @@ import { PlanView } from './plan';
 import { ReviewApplet } from './review';
 import { RowDetail } from './row-detail';
 import { Safety } from './safety';
+import { ServerActivity } from './server-activity';
 import { Settings } from './settings';
 import { Shell } from './shell';
 import { SitesApplet } from './sites';
@@ -47,7 +48,18 @@ export {
   ReviewSqlDialog,
   RowDetail,
 };
-export { Safety, Settings, Shell, SitesApplet, Structure, TableBrowser, Timeline, Transfer, Welcome };
+export {
+  Safety,
+  ServerActivity,
+  Settings,
+  Shell,
+  SitesApplet,
+  Structure,
+  TableBrowser,
+  Timeline,
+  Transfer,
+  Welcome,
+};
 
 /** One of each page object for a window. */
 export function pagesFor(page: Page) {
@@ -67,6 +79,7 @@ export function pagesFor(page: Page) {
     rowDetail: new RowDetail(page),
     pasteRows: new PasteRows(page),
     plan: new PlanView(page),
+    activity: new ServerActivity(page),
     transfer: new Transfer(page),
     prompts: new Prompts(page),
     jobs: new JobsPanel(page),
