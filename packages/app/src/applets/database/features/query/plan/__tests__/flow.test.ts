@@ -152,7 +152,9 @@ describe('the plan flow', () => {
 
   it('marks an error with a position in the editor, at the statement’s offset', async () => {
     const marks: [number, string][] = [];
-    const error = suiteError('QUERY_ERROR', 'no such column: nope', { position: { offset: 7 } });
+    const error = suiteError('QUERY_ERROR', 'no such column: nope', {
+      position: { offset: 7, line: 1, column: 8 },
+    });
     const flow = createPlanFlow({
       ctx: {
         core: { explain: { plan: () => Promise.reject(error) } } as unknown as CoreClient,
