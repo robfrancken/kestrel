@@ -257,6 +257,19 @@ describe('run branch', () => {
     expect(branch.warnings).not.toContain('secretsWithheld');
   });
 
+  it("suggests the shop repository's branches and origin's, and none for a folder that isn't one", async () => {
+    const { core } = sites();
+    const refs = await core.sites.branches.refs({ projectId: SHOP_PROJECT });
+    expect(refs.local).toContain('main');
+    expect(refs.remote).toContain('feature-y');
+    expect(refs.remote.filter((name) => refs.local.includes(name))).toEqual([]);
+    const other = await core.projects.create({ rootPath: '/Users/dev/Code/blog' });
+    expect(await core.sites.branches.refs({ projectId: other.id })).toEqual({ local: [], remote: [] });
+    await expect(core.sites.branches.refs({ projectId: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
   it('fails at the step a fail-<step> branch names', async () => {
     const { core, finished, run } = await runBranch('fail-migrate');
     expect(finished[0]).toMatchObject({ outcome: 'failed', step: 'migrate' });

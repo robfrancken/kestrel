@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
-import { BranchNameSchema, BranchPlanRequestSchema, BranchPlanSchema } from './branches';
+import { BranchNameSchema, BranchPlanRequestSchema, BranchPlanSchema, BranchRefsSchema } from './branches';
 import { SITE_LOG_PAGE_LINES, SiteLogOffsetSchema, SiteLogPageSchema } from './logs';
 import {
   MAX_RUNTIMES,
@@ -117,4 +117,7 @@ export const SITES_METHODS = {
     SiteSchema.nullable(),
     '13.7',
   ),
+  // beyond spec §9.1: the branches the Run branch dialog suggests (BranchRefs). Reads the Project's repository only, with
+  // no fetch. A folder that isn't a git repository has none; TOOL_NOT_FOUND (gitNotFound) without git.
+  'sites.branches.refs': method(z.object({ projectId: z.string() }), BranchRefsSchema, '13.12'),
 } as const;

@@ -202,6 +202,7 @@ const SPEC_METHODS = [
   'sites.branches.apply',
   'sites.branches.cancel',
   'sites.branches.get',
+  'sites.branches.refs', // beyond spec §9.1: the Run branch dialog's suggestions (2.21.0)
   // Review design §3.6 (WP 14.1): the shared accounts.* namespace and the review applet's
   'accounts.list',
   'accounts.signIn.start',
@@ -283,7 +284,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(213);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(214);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

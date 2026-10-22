@@ -542,6 +542,7 @@ describe('every RPC method', () => {
     await call('sites.branches.get', () =>
       core.sites.branches.get({ projectId: codeProject.id, branch: 'feature-y' }),
     );
+    await call('sites.branches.refs', () => core.sites.branches.refs({ projectId: codeProject.id }));
     const second = await core.sites.branches.plan({
       kind: 'create',
       projectId: codeProject.id,

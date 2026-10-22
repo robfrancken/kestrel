@@ -9,6 +9,7 @@ import {
   BRANCH_WARNINGS,
   hasUrlCredentials,
   isUntrustedBranchRun,
+  MAX_BRANCH_REFS,
   RemoteRefSchema,
 } from '../branches';
 import { SiteLogLineSchema, SITE_LOG_LINE_BYTES } from '../logs';
@@ -95,6 +96,24 @@ describe('sites schemas', () => {
     ];
     for (const name of refused)
       expect(BranchNameSchema.safeParse(name).success, JSON.stringify(name)).toBe(false);
+  });
+
+  it("suggests at most 500 local and 500 of origin's branches, each a branch name", () => {
+    const refs = CORE_METHODS['sites.branches.refs'];
+    expect(refs.params.safeParse({ projectId: 'p1' }).success).toBe(true);
+    expect(refs.params.safeParse({}).success).toBe(false);
+    expect(refs.result.safeParse({ local: ['main', 'feature/x'], remote: ['release-1.2'] }).success).toBe(
+      true,
+    );
+    expect(refs.result.safeParse({ local: [], remote: [] }).success).toBe(true);
+    for (const name of ['-b', '--upload-pack=sh', 'a..b', '+refs/x', 'refs/pull/1/head:refs/heads/main']) {
+      expect(refs.result.safeParse({ local: [name], remote: [] }).success, name).toBe(false);
+      expect(refs.result.safeParse({ local: [], remote: [name] }).success, name).toBe(false);
+    }
+    const many = Array.from({ length: MAX_BRANCH_REFS + 1 }, (_, i) => `b${i}`);
+    expect(refs.result.safeParse({ local: many, remote: [] }).success).toBe(false);
+    expect(refs.result.safeParse({ local: [], remote: many }).success).toBe(false);
+    expect(refs.result.safeParse({ local: many.slice(1), remote: many.slice(1) }).success).toBe(true);
   });
 
   it("fetches only a pull request's head or a branch", () => {

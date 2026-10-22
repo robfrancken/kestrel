@@ -4,6 +4,7 @@ import {
   type BranchPlan,
   type BranchPlanRequest,
   type BranchPlanStep,
+  type BranchRefs,
   type BranchRunOutcome,
   type BranchRunState,
   type BranchStepState,
@@ -19,7 +20,7 @@ import { sha256Hex } from '#mock-core/runtime/hash';
 import { effective, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { phpRuntimes, pickPhp } from './detect';
-import { BRANCH_RUN_LOG, DIRTY_WORKTREES } from './fixtures';
+import { BRANCH_RUN_LOG, DIRTY_WORKTREES, FAKE_BRANCH_REFS } from './fixtures';
 import { appendLog } from './logs';
 import { assignPorts, forgetSite } from './sites';
 import { startProcesses, stop } from './supervise';
@@ -492,4 +493,11 @@ export function branchSiteOf(mock: MockState, projectId: string, branch: string)
     (r) => r.projectId === projectId && r.branch?.name === branch,
   );
   return record ? siteView(mock, record) : null;
+}
+
+/** sites.branches.refs: the fake repository's branches, read where a create plan would read them. */
+export function branchRefsOf(mock: MockState, projectId: string): BranchRefs {
+  const project = projectRecord(mock, projectId);
+  const rootPath = mainSiteOf(mock, projectId)?.rootPath ?? project.rootPath;
+  return structuredClone(FAKE_BRANCH_REFS[rootPath] ?? { local: [], remote: [] });
 }
