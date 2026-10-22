@@ -715,5 +715,35 @@
     "area": "Deploy",
     "title": "`.env` values never leave the server, and secret-looking values are masked in output on the server",
     "text": "`.env` values never leave the server, and secret-looking values are masked in output on the server."
+  },
+  {
+    "id": "ACT-1",
+    "area": "Server activity",
+    "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",
+    "text": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-2",
+    "area": "Server activity",
+    "title": "Cancel stops only the query; ending a session closes only that session",
+    "text": "Cancel stops only the query; ending a session closes only that session. Both ask on production (ending one asks for the typed name), are rejected at `readOnly`, refuse ids the core never listed and the app's own sessions, and name the missing privilege. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-3",
+    "area": "Server activity",
+    "title": "Auto-refresh never has two requests in flight, and stops while the tab is hidden",
+    "text": "Auto-refresh never has two requests in flight, and stops while the tab is hidden. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-4",
+    "area": "Server activity",
+    "title": "Status, the variables browser and the plan of a running statement work on every server engine; SQLite hides the feature",
+    "text": "Status, the variables browser and the plan of a running statement work on every server engine; SQLite hides the feature. (v2, [WP 5.10](wp/5.10-server-activity.md))"
+  },
+  {
+    "id": "ACT-5",
+    "area": "Server activity",
+    "title": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file",
+    "text": "Light and dark screenshots, a keyboard-only walkthrough spec, an axe screen with no serious or critical violation, strings in the locale file. (v2, [WP 5.10](wp/5.10-server-activity.md))"
   }
 ]
