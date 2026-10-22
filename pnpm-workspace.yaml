@@ -10,6 +10,14 @@ packages:
 # enforces the dependency rules that pnpm's isolated layout would otherwise catch.
 nodeLinker: hoisted
 
+# DuckDB's binding comes as one package per platform and arch (WP 5.4). macOS and Windows build both arches from one
+# install, and the builder keeps only the target's (apps/desktop/electron-builder.config.mjs), so this installs both
+# arches' packages for the host OS, and never the musl ones. A developer's install gets the other arch's too (14–37 MB).
+supportedArchitectures:
+  os: [current]
+  cpu: [x64, arm64]
+  libc: [glibc]
+
 # Dependencies allowed to run install scripts. An unlisted one makes `pnpm install` fail until it is reviewed.
 allowBuilds:
   esbuild: true

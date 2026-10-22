@@ -1,0 +1,87 @@
+{
+    "total_memory_allocated": 0,
+    "total_bytes_written": 0,
+    "total_bytes_read": 0,
+    "system_peak_temp_dir_size": 0,
+    "system_peak_buffer_memory": 17465344,
+    "rows_returned": 0,
+    "result_set_size": 0,
+    "latency": 0.001744542,
+    "wal_replay_entry_count": 0,
+    "extra_info": {},
+    "commit_local_storage_latency": 0.0,
+    "attach_load_storage_latency": 0.0,
+    "query_name": "EXPLAIN (ANALYZE, FORMAT JSON) SELECT * FROM suite_big WHERE label = 'row 5'",
+    "cpu_time": 0.0012796249999999997,
+    "checkpoint_latency": 0.0,
+    "cumulative_cardinality": 2,
+    "waiting_to_attach_latency": 0.0,
+    "write_to_wal_latency": 0.0,
+    "attach_replay_wal_latency": 0.0,
+    "blocked_thread_time": 0.0,
+    "cumulative_rows_scanned": 100000,
+    "children": [
+        {
+            "system_peak_temp_dir_size": 0,
+            "result_set_size": 0,
+            "operator_type": "EXPLAIN_ANALYZE",
+            "operator_timing": 3.75e-7,
+            "operator_rows_scanned": 0,
+            "extra_info": {},
+            "system_peak_buffer_memory": 0,
+            "cumulative_rows_scanned": 100000,
+            "cpu_time": 0.0012796249999999997,
+            "operator_name": "EXPLAIN_ANALYZE",
+            "cumulative_cardinality": 2,
+            "operator_cardinality": 0,
+            "children": [
+                {
+                    "cumulative_cardinality": 2,
+                    "operator_cardinality": 1,
+                    "cumulative_rows_scanned": 100000,
+                    "operator_name": "PROJECTION",
+                    "cpu_time": 0.0012792499999999998,
+                    "operator_rows_scanned": 0,
+                    "system_peak_buffer_memory": 0,
+                    "extra_info": {
+                        "Projections": [
+                            "id",
+                            "label"
+                        ],
+                        "Estimated Cardinality": "1"
+                    },
+                    "operator_timing": 0.000001042,
+                    "system_peak_temp_dir_size": 0,
+                    "result_set_size": 20,
+                    "operator_type": "PROJECTION",
+                    "children": [
+                        {
+                            "system_peak_temp_dir_size": 0,
+                            "result_set_size": 20,
+                            "operator_type": "TABLE_SCAN",
+                            "operator_timing": 0.0012782079999999999,
+                            "operator_rows_scanned": 100000,
+                            "extra_info": {
+                                "Table": "memory.main.suite_big",
+                                "Type": "Sequential Scan",
+                                "Projections": [
+                                    "label",
+                                    "id"
+                                ],
+                                "Filters": "label='row 5'",
+                                "Estimated Cardinality": "1"
+                            },
+                            "system_peak_buffer_memory": 0,
+                            "cumulative_rows_scanned": 100000,
+                            "cpu_time": 0.0012782079999999999,
+                            "operator_name": "SEQ_SCAN",
+                            "cumulative_cardinality": 1,
+                            "operator_cardinality": 1,
+                            "children": []
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,70 @@
+import type { SitesProjectSection } from '@suite/contracts';
+
+import {
+  ensureProgramApproved,
+  programHash,
+  type ProgramContext,
+  type ProgramDeps,
+} from '#core/programs/approve';
+import type { AppStore } from '#core/store/types';
+import { commandLine } from '../branches/recipe';
+import type { LayeredTemplate } from './layers';
+
+// Local sites design §10.1 and D8 (WP 13.8): commands from the project file's recipe and the user's own settings run
+// only after main's "Run a program?" box approved that exact list (`use: 'siteCommand'`), stored as a hash, so any
+// change asks again. The list is the main site's: a branch site shares its main site's name and folder in the key,
+// since its recipe is the main checkout's file. Detected commands, built by {brand}, never ask.
+
+/** Whose list it is: the main site's name and folder. */
+export interface RecipeKey {
+  name: string;
+  program: string;
+}
+
+const line = (key: string, argv: readonly string[]): string => `${key}: ${commandLine(argv)}`;
+
+/** The box's lines: every process from the recipe or the user, by key, `<key>: <command line>`. */
+export function recipeLines(templates: readonly LayeredTemplate[]): string[] {
+  return templates
+    .filter((template) => template.origin !== 'detected')
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((template) => line(template.key, template.argv));
+}
+
+/** The lines of a section's processes alone: what a branch site, which has no processes of the user's, runs. */
+export function recipeProcessLines(section: SitesProjectSection | null): string[] {
+  return Object.entries(section?.processes ?? {})
+    .filter((entry): entry is [string, NonNullable<(typeof entry)[1]>] => entry[1] !== null)
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([key, entry]) => line(key, entry.run));
+}
+
+const recipeUse = (lines: readonly string[], key: RecipeKey) => ({
+  use: 'siteCommand' as const,
+  name: key.name.slice(0, 100),
+  program: key.program,
+  args: lines,
+});
+
+/** The hash main's box stores when it approves `lines` for `key`. */
+export const recipeHash = (lines: readonly string[], key: RecipeKey): string =>
+  programHash(recipeUse(lines, key));
+
+export function recipeApproval(
+  lines: readonly string[],
+  key: RecipeKey,
+  store: Pick<AppStore, 'programApprovals'>,
+): 'notNeeded' | 'needed' | 'approved' {
+  if (lines.length === 0) return 'notNeeded';
+  return store.programApprovals.has(recipeHash(lines, key)) ? 'approved' : 'needed';
+}
+
+/** Resolves once `lines` are approved for `key` (at once when they were, or there are none); PROMPT_CANCELLED else. */
+export async function ensureRecipeApproved(
+  lines: readonly string[],
+  key: RecipeKey,
+  context: ProgramContext,
+  deps: ProgramDeps,
+): Promise<void> {
+  if (lines.length > 0) await ensureProgramApproved(recipeUse(lines, key), context, deps);
+}

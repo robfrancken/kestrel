@@ -17,19 +17,24 @@ function installTestHooks(): void {
   const suite = window.suite;
   const hooks = window.suiteTestHooks;
   if (!suite?.isTestBuild || !hooks) return;
+  /** `call` on a core client over a fresh window port, closed after. */
+  const withCore = async <T>(
+    call: (client: ReturnType<typeof createCoreClient>) => Promise<T>,
+  ): Promise<T> => {
+    const client = createCoreClient(messagePortTransport(await suite.connectCore()), {
+      windowId: suite.windowId,
+    });
+    try {
+      return await call(client);
+    } finally {
+      client.close();
+    }
+  };
   const testHooks: RendererTestHooks = {
     coreStatus: () => mounted?.shell.core.status.value ?? null,
     mountError: () => mountError,
-    async drivers() {
-      const client = createCoreClient(messagePortTransport(await suite.connectCore()), {
-        windowId: suite.windowId,
-      });
-      try {
-        return (await client.drivers.list()).map((driver) => driver.engine);
-      } finally {
-        client.close();
-      }
-    },
+    drivers: () => withCore(async (client) => (await client.drivers.list()).map((driver) => driver.engine)),
+    testConnection: (draft) => withCore((client) => client.connections.test({ draft })),
     crashCore: () => hooks.crashCore(),
     metrics: () => hooks.metrics(),
   };

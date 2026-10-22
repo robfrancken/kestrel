@@ -943,5 +943,35 @@
     "area": "libSQL / Turso driver",
     "title": "SQLite's dialect, introspection and plans, with ATTACH and VACUUM INTO refused and libSQL's vector types shown faithfully",
     "text": "SQLite's dialect, introspection and plans, with ATTACH and VACUUM INTO refused and libSQL's vector types shown faithfully. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "DUCK-1",
+    "area": "DuckDB driver",
+    "title": "Open a DuckDB database file read-write or read-only, or an in-memory database, and browse, query and edit it like SQLite",
+    "text": "Open a DuckDB database file read-write or read-only, or an in-memory database, and browse, query and edit it like SQLite. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-2",
+    "area": "DuckDB driver",
+    "title": "Open a Parquet, CSV or JSON file as a table, browsed in pages and queried with streaming",
+    "text": "Open a Parquet, CSV or JSON file as a table, browsed in pages and queried with streaming. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-3",
+    "area": "DuckDB driver",
+    "title": "Faithful values; `LIST`, `ARRAY`, `STRUCT`, `MAP` and `UNION` as JSON, copied and exported as JSON",
+    "text": "Faithful values; `LIST`, `ARRAY`, `STRUCT`, `MAP` and `UNION` as JSON, copied and exported as JSON. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-4",
+    "area": "DuckDB driver",
+    "title": "Cancel within 1 s; plans and analysed plans in visual EXPLAIN",
+    "text": "Cancel within 1 s; plans and analysed plans in visual EXPLAIN. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
+  },
+  {
+    "id": "DUCK-5",
+    "area": "DuckDB driver",
+    "title": "No network, no extension loading, and no file access beyond the connection's own file",
+    "text": "No network, no extension loading, and no file access beyond the connection's own file. (v2, [WP 5.4](wp/5.4-driver-duckdb.md))"
   }
 ]

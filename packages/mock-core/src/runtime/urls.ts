@@ -3,8 +3,8 @@ import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contrac
 
 import { DRIVERS } from '../fixtures/drivers';
 
-// connections.parseUrl (spec 02 §5.4, CONN-3): postgres://, postgresql://, mysql://, mariadb://, sqlite://, libsql://
-// or a file path. Query parameters such as sslmode are kept; a password or token goes to the write-only secrets.
+// connections.parseUrl (spec 02 §5.4, CONN-3): postgres://, postgresql://, mysql://, mariadb://, sqlite://, libsql://,
+// duckdb:// or a file path, whose extension names the engine (a data file is DuckDB's). Query parameters such as sslmode are kept; a password or token goes to the write-only secrets.
 
 const SSL_MODES: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
 const FILE_PATH = /^(\/|~[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/])/;
@@ -18,6 +18,8 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
   );
   if (FILE_PATH.test(text) || (fileExtension && !text.includes('://')))
     return { draft: { engine: fileExtension?.engine ?? 'sqlite', file: text }, warnings: [] };
+  // `duckdb://:memory:` isn't a URL to the WHATWG parser.
+  if (/^duckdb:/i.test(text)) return duckdbDraft(text);
   let parsed: URL;
   try {
     parsed = new URL(text);
@@ -80,4 +82,18 @@ function libsqlDraft(parsed: URL): { draft: Partial<ConnectionDraft>; warnings: 
   const others = ignored.length - named.length;
   if (others > 0) warnings.push(`${others} other URL parameter${others === 1 ? ' was' : 's were'} ignored.`);
   return { draft, warnings };
+}
+
+/** duckdb://:memory:, duckdb:///abs/path or duckdb:///C:/path, with ?create, as @suite/driver-duckdb reads it (WP 5.4). */
+function duckdbDraft(url: string): { draft: Partial<ConnectionDraft>; warnings: string[] } {
+  const rest = url.replace(/^duckdb:/i, '');
+  const query = rest.indexOf('?');
+  const location = query === -1 ? rest : rest.slice(0, query);
+  let file = location.startsWith('//') ? location.slice(2) : location;
+  if (/^\/[a-z]:[\\/]/i.test(file)) file = file.slice(1);
+  const draft: Partial<ConnectionDraft> = { engine: 'duckdb', file: decodeURIComponent(file) };
+  const create = query === -1 ? null : new URLSearchParams(rest.slice(query + 1)).get('create');
+  if (create !== null)
+    draft.options = { create: String(create === '' || create === 'true' || create === '1') };
+  return { draft, warnings: [] };
 }

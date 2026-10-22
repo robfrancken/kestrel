@@ -4,9 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { collectDrivers, createDriverRegistry, loadBuiltinDrivers } from '../src/server/drivers';
 
 describe('driver registry', () => {
-  it('discovers the five built-in engines from src/drivers', () => {
+  it('discovers the six built-in engines from src/drivers', () => {
     const registry = createDriverRegistry(loadBuiltinDrivers());
     expect(registry.list().map((d) => d.engine)).toEqual([
+      'duckdb',
       'libsql',
       'mysql',
       'mariadb',

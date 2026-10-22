@@ -12,9 +12,13 @@ interface ServerVersion {
   number: number;
 }
 
-/** Engines the mock serves on another's data and SQL, with their own server version: libSQL is SQLite over HTTP. */
+/**
+ * Engines the mock serves on another's data and SQL, with their own server version: libSQL is SQLite over HTTP, and
+ * DuckDB's SQL comes from Postgres's (the mock simulates no engine-specific SQL, WP 5.4 plan §2.13).
+ */
 const STAND_INS: Partial<Record<EngineId, ServerVersion & { as: MockEngine }>> = {
   libsql: { as: 'sqlite', version: 'libSQL 3.45.1', number: 3045001 },
+  duckdb: { as: 'postgres', version: 'DuckDB 1.5.6', number: 1005006 },
 };
 
 export function asMockEngine(engine: EngineId): MockEngine {

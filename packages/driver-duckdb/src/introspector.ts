@@ -34,6 +34,24 @@ type Scope = { database: string | null; schema: string | null };
 
 const text = (value: Json | undefined): string => (typeof value === 'string' ? value : '');
 
+/** `nextval('name')` in a column default, as DuckDB stores it. */
+const NEXTVAL = /\bnextval\('((?:[^']|'')+)'\)/gi;
+
+/** The sequences a table's column defaults call, as [schema, name]: `suite_seq` is in the table's own schema. */
+function sequencesCalled(defaults: readonly (string | null)[], schema: string): [string, string][] {
+  const found = new Map<string, [string, string]>();
+  for (const value of defaults)
+    for (const [, called = ''] of (value ?? '').matchAll(NEXTVAL)) {
+      const parts = called
+        .replaceAll("''", "'")
+        .split('.')
+        .map((part) => part.replace(/^"(.*)"$/, '$1'));
+      const pair: [string, string] = parts.length > 1 ? [parts.at(-2)!, parts.at(-1)!] : [schema, parts[0]!];
+      found.set(pair.join('.'), pair);
+    }
+  return [...found.values()];
+}
+
 export class DuckdbIntrospector implements Introspector {
   constructor(private readonly execute: Run) {}
 
@@ -162,7 +180,21 @@ export class DuckdbIntrospector implements Introspector {
       const structure = await this.table(ref, opts);
       const [row] = await this.query(ref.kind === 'view' ? VIEWS : TABLES, params, opts);
       const indexes = ref.kind === 'table' ? await this.query(INDEXES, params, opts) : [];
+      // A default that calls nextval() needs its sequence: the DDL creates it when it's missing, so it runs in an
+      // empty database too.
+      const sequences: string[] = [];
+      for (const [schema, name] of sequencesCalled(
+        structure.columns.map((c) => c.default),
+        ref.schema ?? 'main',
+      )) {
+        const sql = text((await this.query(SEQUENCES, [db, schema, name], opts))[0]?.['sql']);
+        if (sql !== '')
+          sequences.push(
+            statement(sql.replace(/^\s*CREATE\s+SEQUENCE\s+/i, 'CREATE SEQUENCE IF NOT EXISTS ')),
+          );
+      }
       return [
+        ...sequences,
         statement(text(row?.['sql'])),
         ...indexes.map((index) => statement(text(index['sql']))),
         ...commentStatements(

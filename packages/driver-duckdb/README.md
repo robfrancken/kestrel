@@ -1,7 +1,12 @@
 # @suite/driver-duckdb
 
-The DuckDB driver (WP 5.4), on `@duckdb/node-api` 1.5.6-r.2, pinned exactly. WP 5.4 PR 4 adds the dialect, plans and
-the descriptor, and PR 5 registers the driver in the core.
+The DuckDB driver (WP 5.4), on `@duckdb/node-api` 1.5.6-r.2, pinned exactly. WP 5.4 PR 5 registers it in the core.
+
+## Public API
+
+- `duckdbDescriptor`: the `DriverDescriptor` (info, URL parser, dialect, sessions, cancel and plans).
+- `duckdbInfo`: the connection form's one field, `file`, and `options.create`.
+- `createDuckdbDialect()`, `connectDuckdb()`, `cancelDuckdb()`, `parseDuckdbUrl()` and `DuckdbSession`.
 
 ## What a connection opens
 
@@ -52,7 +57,38 @@ selects from it: the session can't see into it. A file opened read-only from the
 A data file whose path has `*`, `?` or `[` doesn't open: DuckDB's readers take those as a pattern.
 
 A session's `close()` stops its running statement and its catalog queries, and waits for them, so none outlives its
-connection.
+connection. A statement waiting for a consumer that never takes its rows ends `CANCELLED`.
+
+## Statements
+
+One statement per `execute`, so a statement the safety gate didn't classify can't run behind another. DuckDB runs a
+`PIVOT` without an `IN` list as two statements, the first one its own, so that is refused too, with a hint to list the
+values (`PIVOT t ON col IN ('a', 'b')`). With `RETURNING`, an `INSERT`, `UPDATE` or `DELETE` reports the rows it
+returned as the rows it changed.
+
+## Dialect
+
+- Every identifier is quoted, and a name is qualified by its schema only: a connection has one database.
+- Typed values are written as DuckDB's typed literals (`DATE '…'`, `TIMETZ '…'`, `INTERVAL '…'`, `from_hex('…')`), or
+  cast to the column's own type when there is one. JSON for a `LIST`, `ARRAY`, `STRUCT`, `MAP` or `UNION` column is
+  cast from `'…'::JSON`, which builds the nested value. Parameters bind as `$1, $2, …`; a JSON value binds as text, which
+  DuckDB casts to a `LIST` or `STRUCT` but not to a `MAP`.
+- On an existing table DuckDB can add, change, rename and drop columns, add a primary key to a table without one, add
+  and drop indexes and set comments. It can't add or drop a foreign key, check or unique constraint, or drop a primary
+  key: those are refused before anything runs. An explicit index blocks every change but adding a column or setting a
+  default, which the structure result warns about.
+- Foreign keys take only `NO ACTION` and `RESTRICT`: a definition with `CASCADE`, `SET NULL` or `SET DEFAULT` is written
+  without it, with a warning.
+- An auto-increment column takes its default from a sequence of its own, `<table>_<column>_seq`. A table's DDL creates
+  the sequences its defaults call when they're missing, so it runs in an empty database.
+- No partial indexes, no `TRUNCATE … RESTART IDENTITY` or `CASCADE`, and only tables and views can be renamed.
+
+## Plans
+
+`explainPlan` runs `EXPLAIN (FORMAT JSON)`, or `EXPLAIN (ANALYZE, FORMAT JSON)`, which runs the statement and which the
+core gates as a run. Nodes carry the planner's estimated rows, and, analysed, each operator's rows and its time with its
+children's. Sequential scans, table-function scans and the file readers are full scans. DuckDB reports no costs, loops
+or buffers.
 
 ## Values
 
@@ -63,3 +99,5 @@ pages are.
 ## Tests
 
 DuckDB runs in process, so every test uses a real database and needs no Docker: `pnpm test:unit packages/driver-duckdb`.
+The conformance suite and the 1 GB Parquet check are integration tests, still without Docker:
+`pnpm test:integration packages/driver-duckdb`. `test/explain/raw/README.md` says how to capture new plans.

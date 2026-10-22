@@ -18,6 +18,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { databaseSql } from '#core/applets/sites/branches/database';
 import { envValues } from '#core/applets/sites/branches/env';
+import { recipeHash } from '#core/applets/sites/recipe/approval';
 import { savedGrantsOf } from '#core/files';
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
 import { projectFilePath } from '#core/projects/file';
@@ -96,19 +97,18 @@ function repository(env: string): Repo {
   return { root, origin, feature };
 }
 
-/** The repository's project file, with a branch recipe whose setup runs `setup`. */
-function withSetup(root: string, setup: string[][]): void {
+/** The repository's project file, with `sites` as its recipe. */
+function withRecipe(root: string, sites: Record<string, unknown>): void {
   const file = projectFilePath(root);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(
     file,
-    JSON.stringify({
-      version: 1,
-      environments: [{ key: 'local', name: 'Local', tag: 'local' }],
-      sites: { branch: { setup } },
-    }),
+    JSON.stringify({ version: 1, environments: [{ key: 'local', name: 'Local', tag: 'local' }], sites }),
   );
 }
+
+/** The repository's project file, with a branch recipe whose setup runs `setup`. */
+const withSetup = (root: string, setup: string[][]): void => withRecipe(root, { branch: { setup } });
 
 /** A core with a fake main (it decrypts `enc:` secrets and records confirmProgram) and two windows. */
 function boot() {
@@ -407,6 +407,37 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       const second = await client.sites.branches.apply({ planId: again.planId });
       expect(main.programs).toHaveLength(1);
       await client.sites.branches.cancel({ runId: second.runId });
+    },
+  );
+
+  it(
+    'counts the branch box’s approval for the recipe’s processes under the main site’s key',
+    { timeout: 60_000 },
+    async () => {
+      const repo = repository(SQLITE_ENV);
+      withRecipe(repo.root, {
+        processes: { worker: { run: ['node', '-e', 'setInterval(() => {}, 1000)'] } },
+      });
+      const { core, main, client } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const line = "worker: node -e 'setInterval(() => {}, 1000)'";
+      const plan = await client.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+      const { run } = await applied(client, plan.planId);
+      expect(main.programs).toEqual([
+        expect.objectContaining({ use: 'siteCommand', name: 'shop', program: repo.root, args: [line] }),
+      ]);
+
+      // The box listed the processes as the branch site's start lists them: main's site name and folder are the key.
+      const mainSite = (await client.sites.list({ projectId })).find((site) => site.branch === null)!;
+      const key = { name: mainSite.name, program: mainSite.rootPath };
+      expect(core.services.store.programApprovals.has(recipeHash([line], key))).toBe(true);
+      const branchSite = await client.sites.get({ siteId: run.siteId });
+      expect(branchSite.rootPath).not.toBe(mainSite.rootPath);
+      expect(branchSite.recipe).toEqual({ state: 'ok', approval: 'approved' });
+      expect((await client.sites.recipe.get({ siteId: run.siteId })).commands).toEqual([line]);
+      await client.sites.start({ siteId: run.siteId, process: 'worker' });
+      expect(main.programs).toHaveLength(1);
+      expect((await client.sites.get({ siteId: mainSite.id })).recipe.approval).toBe('approved');
     },
   );
 

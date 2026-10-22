@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import type { PreloadApi } from '@suite/contracts';
+import type { ConnectionDraft, PreloadApi, TestResult } from '@suite/contracts';
 
 export {};
 
@@ -20,6 +20,8 @@ declare global {
     mountError(): string | null;
     /** `drivers.list` over a fresh window port: the engines the core offers. */
     drivers(): Promise<string[]>;
+    /** `connections.test` over a fresh window port: whether the driver loads and connects (WP 5.4, DuckDB). */
+    testConnection(draft: ConnectionDraft): Promise<TestResult>;
     crashCore(): Promise<void>;
     metrics(): Promise<unknown>;
   }

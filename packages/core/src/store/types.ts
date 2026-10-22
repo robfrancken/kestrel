@@ -101,11 +101,16 @@ export interface StoredSecret {
   backend: string;
 }
 
-/** A site's switch and preferred port for one detected process (local sites design §4.4). */
+/**
+ * A site's switch and preferred port for one process (local sites design §4.4); with `run`, the user's own command for
+ * that key (a personal process, §10.1), which takes a port when `port` is true.
+ */
 export interface SiteProcessSetting {
   enabled: boolean;
   /** Handed out once from sites.basePort; null for a process that takes no port. */
   preferredPort: number | null;
+  run?: string[];
+  port?: boolean;
 }
 
 /**
