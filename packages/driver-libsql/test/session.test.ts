@@ -87,6 +87,31 @@ describe('connect', () => {
     });
   });
 
+  it('maps a 403 to AUTH_FAILED when connecting and on a read, and to READ_ONLY_VIOLATION on a write', async () => {
+    fake = createFakeSqld({ token: TOKEN });
+    // What libsql-server 0.24 answers when the token doesn't allow the request.
+    const forbidden = () =>
+      new Response(
+        JSON.stringify({ error: 'Authorization forbidden: Current session doesn’t have permission' }),
+        {
+          status: 403,
+          headers: { 'content-type': 'application/json' },
+        },
+      );
+    fake.replyNext(forbidden());
+    expect(await failure(libsqlDescriptor.connect(params(fake), signal()))).toMatchObject({
+      code: 'AUTH_FAILED',
+    });
+    const session = await libsqlDescriptor.connect(params(fake), signal());
+    sessions.push(session);
+    fake.replyNext(forbidden());
+    expect(await failure(run(session, 'SELECT 1'))).toMatchObject({ code: 'AUTH_FAILED' });
+    fake.replyNext(forbidden());
+    expect(await failure(run(session, 'CREATE TABLE t (a INTEGER)'))).toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
+  });
+
   it('refuses to connect without ConnectParams.fetch', async () => {
     fake = createFakeSqld();
     const without = params(fake);

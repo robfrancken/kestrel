@@ -2,6 +2,8 @@ import { ClosedError, HttpServerError, ResponseError } from '@libsql/hrana-clien
 import { isSuiteError, suiteError, SuiteErrorException, type SuiteErrorCode } from '@suite/contracts';
 import { positionOf } from '@suite/driver-sqlite/family';
 
+import { onlyReads } from './reads';
+
 // libSQL errors → SuiteError (WP 5.7 plan §2.7): HTTP answers, Hrana errors, fetch failures and aborts. Messages come
 // from the server or are fixed text, never a request; and as a last layer the token is replaced wherever it shows up.
 
@@ -87,8 +89,9 @@ function mapped(error: unknown, ctx: ErrorContext): SuiteErrorException {
       ? suiteError('CONNECTION_LOST', 'The libSQL server closed this session.')
       : mapped(error.cause, ctx);
   if (error instanceof HttpServerError) {
-    // A token the server accepts but that may not write gets 403: reads always pass, so on a statement it's a write.
-    if (error.status === 403 && ctx.sql !== null)
+    // A token the server accepts but that may not write gets 403 on a write. On anything else, connecting and reads
+    // included, a 403 means the token doesn't reach this database: that's AUTH_FAILED.
+    if (error.status === 403 && ctx.sql !== null && !onlyReads(ctx.sql))
       return suiteError('READ_ONLY_VIOLATION', 'The auth token doesn’t allow this statement.', {
         hint: 'A read-only token can only read. To change data, use a token that can write.',
       });

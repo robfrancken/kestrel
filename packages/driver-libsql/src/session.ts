@@ -9,10 +9,11 @@ import type {
   ServerInfo,
 } from '@suite/driver-api';
 import { bindValues, commandOf, SqliteIntrospector, type Run } from '@suite/driver-sqlite/family';
-import { classify, splitStatements, tokenize } from '@suite/sql-tools';
+import { splitStatements, tokenize } from '@suite/sql-tools';
 
 import { endpointOf } from './endpoint';
 import { libsqlError } from './errors';
+import { onlyReads } from './reads';
 import { hranaFetch } from './fetch';
 import { objectsOf, resultOf } from './values';
 
@@ -97,10 +98,9 @@ const lostTransaction = (detail?: string): SuiteErrorException =>
 const serverDroppedStream = (code: string | undefined): boolean =>
   code === 'STREAM_EXPIRED' || (code?.startsWith('BATON_') ?? false);
 
-/** Whether a read-only session may send `sql`: reads and transaction control only (plan §2.11). */
+/** A read-only session sends reads and transaction control only (plan §2.11). */
 function refuseWrite(sql: string): void {
-  const { kind } = classify(sql, 'sqlite');
-  if (kind !== 'read' && kind !== 'transaction')
+  if (!onlyReads(sql))
     throw suiteError('READ_ONLY_VIOLATION', 'This libSQL connection is read-only: only reads are sent.');
 }
 

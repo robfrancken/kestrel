@@ -36,14 +36,23 @@ describe('libsqlError', () => {
     expect(libsqlError(error, ctx)).toMatchObject({ code });
   });
 
-  it('maps a 403 to AUTH_FAILED while connecting, and to READ_ONLY_VIOLATION for a statement', () => {
+  it('maps a 403 to READ_ONLY_VIOLATION on a write only: connecting and reads get AUTH_FAILED', () => {
     // libsql-server 0.24 answers a write under a read-only token with HTTP 403 ("Authorization forbidden"), a bad
-    // token with 401. Reads always pass a read-only token, so a 403 on a statement is a write the token refuses.
+    // token with 401. A 403 on a read, connecting included, means the token doesn't reach this database at all.
     const forbidden = new HttpServerError('Server returned HTTP status 403', 403);
-    expect(libsqlError(forbidden, { sql: null, token: TOKEN })).toMatchObject({ code: 'AUTH_FAILED' });
-    const write = libsqlError(forbidden, { sql: 'INSERT INTO t VALUES (1)', token: TOKEN });
-    expect(write.code).toBe('READ_ONLY_VIOLATION');
-    expect(write.hint).toMatch(/read-only token/);
+    for (const sql of [
+      null,
+      'SELECT sqlite_version()',
+      "SELECT name FROM sqlite_schema WHERE type = 'table'",
+    ])
+      expect(libsqlError(forbidden, { sql, token: TOKEN }), String(sql)).toMatchObject({
+        code: 'AUTH_FAILED',
+      });
+    for (const sql of ['INSERT INTO t VALUES (1)', 'CREATE TABLE t (a INTEGER)', 'PRAGMA user_version = 5']) {
+      const write = libsqlError(forbidden, { sql, token: TOKEN });
+      expect(write.code, sql).toBe('READ_ONLY_VIOLATION');
+      expect(write.hint, sql).toMatch(/read-only token/);
+    }
   });
 
   it('says what to do about a result too large for the server', () => {
