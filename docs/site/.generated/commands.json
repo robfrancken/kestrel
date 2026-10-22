@@ -2296,6 +2296,42 @@
       "menus": []
     },
     {
+      "id": "sites.runBranch",
+      "title": "Run a branch",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.removeBranch",
+      "title": "Remove branch site…",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.resetBranchDatabase",
+      "title": "Reset branch database…",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "accounts.signIn",
       "title": "Sign in to GitHub…",
       "category": "Accounts",

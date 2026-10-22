@@ -110,20 +110,6 @@ describe('handler discovery', () => {
     });
   });
 
-  it('answers sites.branches.* UNSUPPORTED until WP 13.7 builds run branch: a v1 core fails closed', async () => {
-    for (const [method, { handler }] of handlers) {
-      if (!method.startsWith('sites.branches.')) continue;
-      const wp = '13.7';
-      await expect(
-        Promise.resolve().then(() => handler(undefined as never, {} as never)),
-        method,
-      ).rejects.toMatchObject({
-        code: 'UNSUPPORTED',
-        message: `${method} is not implemented yet (WP ${wp})`,
-      });
-    }
-  });
-
   it("answers WP 4.1's methods UNSUPPORTED until WPs 5.9–5.12 build them", async () => {
     const owners: Record<string, string> = { explain: '5.9', activity: '5.10', users: '5.11', diff: '5.12' };
     for (const [method, { handler }] of handlers) {
