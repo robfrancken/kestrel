@@ -32,6 +32,20 @@ describe('redact', () => {
       host: 'db',
     });
   });
+
+  it('hides a token in a URL’s query string (WP 5.7: libsql://…?authToken=)', () => {
+    expect(redact('libsql://h?tls=0&authToken=eyJ.x.y')).toBe('libsql://h?tls=0&authToken=[redacted]');
+    expect(redact('libsql://h:8080?AUTHTOKEN=abc&tls=0')).toBe('libsql://h:8080?AUTHTOKEN=[redacted]&tls=0');
+    expect(redact('https://h/x?token=a#frag')).toBe('https://h/x?token=[redacted]#frag');
+    expect(redact('opened https://h/?access_token=b then failed')).toBe(
+      'opened https://h/?access_token=[redacted] then failed',
+    );
+    for (const kept of ['https://h/?tokens=1', 'https://h/?mytoken=1', 'a token=1 in prose'])
+      expect(redact(kept)).toBe(kept);
+    expect(redact('postgres://u:p@h/db?authToken=t')).toBe(
+      'postgres://u:[redacted]@h/db?authToken=[redacted]',
+    );
+  });
 });
 
 describe('file logger', () => {

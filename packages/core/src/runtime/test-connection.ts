@@ -233,6 +233,7 @@ export function createConnectionTester(deps: ConnectionTesterDeps) {
               applicationName: deps.applicationName,
               readFile,
               socketFactory: () => deps.egress.socket(grant.purpose(EGRESS_REASONS.database)),
+              fetch: (url, init) => deps.egress.fetch(url, init, grant.purpose(EGRESS_REASONS.database)),
             },
           );
           session = await descriptor.connect(params, cancel);
