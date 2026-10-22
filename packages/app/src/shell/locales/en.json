@@ -32,7 +32,18 @@
       "toggleBottomPanel": "Toggle bottom panel",
       "toggleTheme": "Toggle light and dark theme",
       "switchApplet": "Switch applet",
-      "home": "Go to Home"
+      "home": "Go to Home",
+      "splitRight": "Split right",
+      "splitDown": "Split down",
+      "focusPane1": "Focus pane 1",
+      "focusPane2": "Focus pane 2",
+      "focusPane3": "Focus pane 3",
+      "focusPane4": "Focus pane 4",
+      "focusNextPane": "Focus next pane",
+      "focusPreviousPane": "Focus previous pane",
+      "moveTabToNextPane": "Move tab to next pane",
+      "moveTabToPreviousPane": "Move tab to previous pane",
+      "closePane": "Close pane"
     },
     "menu": {
       "file": "File",
@@ -154,6 +165,24 @@
         },
         "palette": "Search or run any command",
         "home": "Come back Home"
+      }
+    },
+    "split": {
+      "pane": "Pane {n} of {count}",
+      "tabsIn": "Tabs in pane {n}",
+      "resize": "Resize panes",
+      "empty": "Nothing open in this pane.",
+      "limit": "A window shows at most {max} panes.",
+      "panes": "Pane {n} of {count}",
+      "paneItem": "Pane {n}: {title}",
+      "paneEmpty": "Pane {n}, empty",
+      "announce": {
+        "focused": "Pane {n} of {count}: {title}",
+        "focusedEmpty": "Pane {n} of {count}, empty",
+        "split": "Split. Pane {n} of {count}.",
+        "moved": "Moved {title} to pane {n}.",
+        "closed": "Pane closed. Its tabs moved to pane {n}.",
+        "narrow": "Showing one pane at a time: the window is too small."
       }
     }
   }
