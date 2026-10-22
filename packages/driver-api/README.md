@@ -56,6 +56,8 @@ runConformanceSuite(fixture, {
   bulkTables: true, // the introspector has tables(): without it the bulkTables group is skipped as not supported
   socketFactory: true, // the driver opens its TCP connections through ConnectParams.socketFactory
   skip: { ddlRoundTrip: 'reason shown in the report' },
+  // One case of a group the engine can't do; the rest of the group runs (CONFORMANCE_CASES).
+  skipCases: { 'structure.addForeignKey': 'reason shown in the report' },
 });
 ```
 
