@@ -428,8 +428,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           path: a.run.path,
           strategy: a.run.strategy,
         });
-        const owner = state.lock ?? state.otherLock;
-        if (owner) return errorOf(lockedError(owner, a.label));
+        if (state.lock) return errorOf(lockedError(state.lock, a.label));
+        if (state.otherLock) return errorOf(lockedError(state.otherLock, a.label, 'other'));
       } catch {
         // The owner is unknown; the error still says the path is locked.
       }
@@ -762,7 +762,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       strategy: target.recipe.strategy,
     });
     if (state.lock && !abandoned(state.lock, now().getTime())) throw lockedError(state.lock, target.label);
-    if (state.otherLock) throw lockedError(state.otherLock, target.label);
+    if (state.otherLock) throw lockedError(state.otherLock, target.label, 'other');
     return state;
   }
 

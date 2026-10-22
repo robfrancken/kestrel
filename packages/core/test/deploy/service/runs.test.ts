@@ -269,6 +269,7 @@ describe('failures, cancel and the lock', () => {
     await expect(t.client.deploy.start(staging)).rejects.toMatchObject({
       code: 'DEPLOY_LOCKED',
       data: { reason: 'locked', deployId: 'dep_other', by: 'Ben', state: 'activating' },
+      hint: 'Wait for that deploy to finish, or break the lock if it was abandoned.',
     });
     expect((await t.client.deploy.runs.list({ projectId: staging.projectId })).runs).toEqual([]);
     folder.lock = { ...lock, state: 'prepared', since: new Date(Date.now() - 31 * 60 * 1000).toISOString() };
@@ -297,9 +298,11 @@ describe('failures, cancel and the lock', () => {
       alive: false,
       releaseId: null,
     };
+    // Its hint never offers a break: the Checks tab can't break the other strategy's lock.
     await expect(t.client.deploy.start(staging)).rejects.toMatchObject({
       code: 'DEPLOY_LOCKED',
       data: { reason: 'locked', deployId: 'dep_other', by: 'Ben', state: 'prepared' },
+      hint: 'Wait for that deploy to finish. It uses the other strategy or an earlier version, so its lock can’t be broken here: if it was abandoned, remove the lock folder the Lock check names.',
     });
     expect((await t.client.deploy.runs.list({ projectId: staging.projectId })).runs).toEqual([]);
     const lock = (await t.client.deploy.inspect(staging)).find((c) => c.id === 'lock');
