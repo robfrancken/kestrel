@@ -1,0 +1,229 @@
+{
+  "users": {
+    "category": "Users & roles",
+    "cancel": "Cancel",
+    "command": {
+      "open": "Users & roles",
+      "privileges": "Privileges…",
+      "refresh": "Refresh users and roles",
+      "review": "Review account changes",
+      "newUser": "New user",
+      "newRole": "New role"
+    },
+    "keywords": {
+      "open": "accounts roles grants privileges permissions passwords"
+    },
+    "tab": {
+      "title": "Users & roles"
+    },
+    "toolbar": {
+      "search": "Search accounts",
+      "filter": {
+        "label": "Show",
+        "all": "All",
+        "users": "Users",
+        "roles": "Roles"
+      },
+      "builtIn": "Show built-in roles",
+      "newUser": "New user",
+      "newRole": "New role",
+      "refresh": "Refresh",
+      "review": "Review changes ({count})"
+    },
+    "list": {
+      "label": "Accounts",
+      "you": "You",
+      "user": "User",
+      "role": "Role",
+      "canLogin": "Can log in",
+      "locked": "Locked",
+      "superuser": "Superuser",
+      "changed": "Changed",
+      "limited": "Only this account is shown. Listing every account needs {privilege}.",
+      "truncated": "Showing the first {count} accounts.",
+      "listsOnly": "This driver lists accounts but can't change them."
+    },
+    "detail": {
+      "label": "Account",
+      "views": "Account details",
+      "none": "Choose an account to see its details.",
+      "view": {
+        "attributes": "Attributes",
+        "membership": "Membership",
+        "settings": "Settings",
+        "privileges": "Privileges"
+      }
+    },
+    "attributes": {
+      "canLogin": "Can log in",
+      "default": "Server default",
+      "timestampHint": "YYYY-MM-DD, or empty for none",
+      "unlimited": "{value} means no limit.",
+      "setPassword": "Set password…",
+      "rename": "Rename…",
+      "drop": "Drop…"
+    },
+    "attribute": {
+      "superuser": "Superuser",
+      "createdb": "Create databases",
+      "createrole": "Create roles",
+      "inherit": "Inherit privileges",
+      "replication": "Replication",
+      "ignoresRowSecurity": "Bypass row security",
+      "connectionLimit": "Connection limit",
+      "validUntil": "Password valid until",
+      "plugin": "Authentication plugin",
+      "maxQueriesPerHour": "Queries per hour",
+      "maxUpdatesPerHour": "Updates per hour",
+      "maxConnectionsPerHour": "Connections per hour",
+      "maxUserConnections": "Simultaneous connections",
+      "passwordLifetimeDays": "Password lifetime (days)"
+    },
+    "why": {
+      "own": "This is the account this connection signs in as.",
+      "readOnly": "This connection is read-only."
+    },
+    "rename": {
+      "title": "Rename {account}",
+      "label": "New name"
+    },
+    "membership": {
+      "memberOf": "Member of",
+      "none": "Not a member of any role.",
+      "members": "Members",
+      "noMembers": "No accounts belong to this role.",
+      "removing": "Will be removed",
+      "remove": "Remove",
+      "add": "Add role",
+      "addLabel": "Role to add",
+      "choose": "Choose a role",
+      "option": {
+        "admin": "Admin",
+        "inherit": "Inherit",
+        "set": "Set"
+      }
+    },
+    "settings": {
+      "none": "This role has no settings of its own.",
+      "valueOf": "Value of {parameter}",
+      "resetting": "Will be reset",
+      "reset": "Reset",
+      "parameter": "Setting",
+      "value": "Value",
+      "add": "Add setting"
+    },
+    "matrix": {
+      "label": "Privileges",
+      "database": "Database",
+      "schema": "Schema",
+      "byObject": "Accounts on {object}",
+      "backToAccount": "Back to the account",
+      "legend": "✓ granted · ✓+ can grant · (✓) through a role · + will be granted · − will be revoked",
+      "nothingDirect": "No privileges granted directly. Roles it belongs to may grant more.",
+      "switchTitle": "Changes for another database",
+      "switchMessage": "Some staged grants are for {database}. Changes run in one database at a time: apply or discard them first, or keep them and switch anyway.",
+      "switchConfirm": "Switch anyway"
+    },
+    "cell": {
+      "none": "Not granted",
+      "granted": "Granted",
+      "grantable": "Granted, can grant",
+      "inherited": "Through {via}",
+      "stagedGrant": "Will be granted",
+      "stagedRevoke": "Will be revoked"
+    },
+    "target": {
+      "server": "The whole server",
+      "database": "Database {name}",
+      "pattern": "Databases matching {pattern}",
+      "schema": "Schema {name}",
+      "schemaObjects": "Everything in {name}"
+    },
+    "changes": {
+      "label": "Staged changes",
+      "title": "{count} change to review | {count} changes to review",
+      "discard": "Discard all",
+      "remove": "Remove",
+      "removeLabel": "Remove: {change}"
+    },
+    "change": {
+      "createUser": "Create user {name}",
+      "createRole": "Create role {name}",
+      "alter": "Change {name}",
+      "rename": "Rename {name} to {to}",
+      "drop": "Drop {name}",
+      "grant": "Grant {privilege} on {target} to {name}",
+      "grantOption": "Let {name} grant {privilege} on {target}",
+      "revoke": "Revoke {privilege} on {target} from {name}",
+      "revokeOption": "Stop {name} granting {privilege} on {target}",
+      "grantRole": "Make {name} a member of {role}",
+      "revokeRole": "Remove {name} from {role}",
+      "revokeRoleOption": "Change {name}'s membership of {role}",
+      "password": "Set a new password for {name}",
+      "setSetting": "Set {parameter} for {name}",
+      "resetSetting": "Reset {parameter} for {name}"
+    },
+    "review": {
+      "title": "Review changes",
+      "transactional": "Runs in one transaction: if one statement fails, nothing changes.",
+      "oneByOne": "Each statement commits on its own: if one fails, the ones before it stay applied.",
+      "statements": "Statements to run",
+      "previewFailed": "Couldn't prepare these changes.",
+      "failed": "The changes stopped part-way.",
+      "stayed": "{executed} of {total} statements stayed applied.",
+      "copy": "Copy SQL",
+      "copied": "Copied the statements.",
+      "maskedComment": "-- Passwords are masked as {mask}. Replace them before running this script.",
+      "apply": "Apply {count} statement | Apply {count} statements",
+      "applied": "Applied {count} statement. | Applied {count} statements.",
+      "note": "Changes to accounts and privileges on this server."
+    },
+    "refusal": {
+      "ownAccount": "These changes would lock this connection's own account out. Use another account to change it.",
+      "oneDatabase": "These changes grant on objects in more than one database. Apply the changes for each database separately.",
+      "tooManyStatements": "These changes make too many statements. Apply them in smaller batches.",
+      "inProgress": "These changes are being applied already.",
+      "hasDependents": "The account still owns objects or holds privileges. Reassign or drop what it owns first.",
+      "missingPrivilege": "You need {privilege} to make these changes.",
+      "readOnly": "This connection is read-only."
+    },
+    "password": {
+      "title": "Set password",
+      "description": "A new password for {account}. It is kept only until the changes are applied or discarded.",
+      "value": "Password",
+      "confirm": "Confirm password",
+      "mismatch": "The passwords don't match.",
+      "reveal": "Show password",
+      "generate": "Generate",
+      "copy": "Copy",
+      "save": "Set password"
+    },
+    "drop": {
+      "title": "Drop {account}?",
+      "description": "The account goes, with its privileges. Its other staged changes are discarded.",
+      "reassignTo": "Reassign what it owns to",
+      "noReassign": "Don't reassign",
+      "dropOwned": "Drop what it owns too (the objects and their data)",
+      "confirm": "Drop"
+    },
+    "new": {
+      "userTitle": "New user",
+      "roleTitle": "New role",
+      "name": "Name",
+      "host": "Host",
+      "create": "Create"
+    },
+    "empty": {
+      "filtered": "No accounts match “{query}”.",
+      "none": "No accounts to show with these filters.",
+      "clearSearch": "Clear search",
+      "noObjects": "This schema has no tables, views or sequences.",
+      "noAccounts": "No accounts to show."
+    },
+    "error": {
+      "list": "Couldn't read the server's accounts.",
+      "privileges": "Couldn't read the privileges.",
+      "retry": "Retry"
+    }
+  }
+}

@@ -81,6 +81,59 @@ function target(engine: ServerEngine, grant: PrivilegeGrant): string {
   return engine === 'postgres' ? `${object.kind.toUpperCase()} ${name}` : `${name}.*`;
 }
 
+const PG_FLAGS: [string, string][] = [
+  ['superuser', 'SUPERUSER'],
+  ['createdb', 'CREATEDB'],
+  ['createrole', 'CREATEROLE'],
+  ['inherit', 'INHERIT'],
+  ['replication', 'REPLICATION'],
+  ['ignoresRowSecurity', 'BYPASSRLS'],
+];
+const MYSQL_LIMITS: [string, string][] = [
+  ['maxQueriesPerHour', 'MAX_QUERIES_PER_HOUR'],
+  ['maxUpdatesPerHour', 'MAX_UPDATES_PER_HOUR'],
+  ['maxConnectionsPerHour', 'MAX_CONNECTIONS_PER_HOUR'],
+  ['maxUserConnections', 'MAX_USER_CONNECTIONS'],
+];
+
+/** An attribute change as the drivers write it: one `ALTER ROLE … WITH` on Postgres; limits, then the lifetime, on MySQL. */
+function alterDisplay(
+  engine: ServerEngine,
+  who: string,
+  patch: Partial<Pick<PrincipalDraft, 'canLogin' | 'attributes'>>,
+): string[] {
+  const attributes = patch.attributes ?? {};
+  const has = (key: string) => key in attributes;
+  if (engine === 'postgres') {
+    const parts = [
+      ...(patch.canLogin === undefined ? [] : [patch.canLogin ? 'LOGIN' : 'NOLOGIN']),
+      ...PG_FLAGS.filter(([key]) => has(key)).map(([key, word]) =>
+        attributes[key] === true ? word : `NO${word}`,
+      ),
+      ...(has('connectionLimit') ? [`CONNECTION LIMIT ${String(attributes['connectionLimit'] ?? -1)}`] : []),
+      ...(has('validUntil')
+        ? [`VALID UNTIL ${literal(engine, String(attributes['validUntil'] ?? 'infinity'))}`]
+        : []),
+    ];
+    return parts.length === 0 ? [] : [`ALTER ROLE ${who} WITH ${parts.join(' ')}`];
+  }
+  const limits = MYSQL_LIMITS.filter(([key]) => has(key)).map(
+    ([key, word]) => `${word} ${String(attributes[key] ?? 0)}`,
+  );
+  const lifetime = attributes['passwordLifetimeDays'];
+  return [
+    ...(patch.canLogin === undefined
+      ? []
+      : [`ALTER USER ${who} ACCOUNT ${patch.canLogin ? 'UNLOCK' : 'LOCK'}`]),
+    ...(limits.length === 0 ? [] : [`ALTER USER ${who} WITH ${limits.join(' ')}`]),
+    ...(has('passwordLifetimeDays')
+      ? [
+          `ALTER USER ${who} PASSWORD EXPIRE ${typeof lifetime === 'number' ? `INTERVAL ${lifetime} DAY` : 'DEFAULT'}`,
+        ]
+      : []),
+  ];
+}
+
 /** The display text of the statements an operation runs. */
 export function securityDisplay(engine: ServerEngine, op: SecurityOperation): string[] {
   const pg = engine === 'postgres';
@@ -97,13 +150,7 @@ export function securityDisplay(engine: ServerEngine, op: SecurityOperation): st
     }
     case 'alterPrincipal': {
       const who = account(engine, op);
-      const statements: string[] = [];
-      if (op.patch.canLogin !== undefined)
-        statements.push(
-          pg
-            ? `ALTER ROLE ${who} WITH ${op.patch.canLogin ? 'LOGIN' : 'NOLOGIN'}`
-            : `ALTER USER ${who} ACCOUNT ${op.patch.canLogin ? 'UNLOCK' : 'LOCK'}`,
-        );
+      const statements = alterDisplay(engine, who, op.patch);
       if (op.patch.name !== undefined && op.patch.name !== op.name)
         statements.push(
           pg
@@ -199,9 +246,12 @@ export function applySecurity(found: Accounts, op: SecurityOperation): void {
       });
       return;
     }
-    case 'alterPrincipal':
-      Object.assign(named(op), op.patch);
+    case 'alterPrincipal': {
+      const { attributes, ...rest } = op.patch;
+      const principal = Object.assign(named(op), rest);
+      if (attributes) principal.attributes = { ...principal.attributes, ...attributes };
       return;
+    }
     case 'dropPrincipal':
       named(op);
       found.principals = found.principals.filter((p) => !same(p, op));
