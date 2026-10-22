@@ -81,6 +81,11 @@ export class ConnectionRuntime {
   /** The slot of the meta session opened with the connection, whose dialect is the connection's. */
   private homeSlot: string | null = null;
   private readonly sessions = new Map<string, RuntimeSession>();
+  /**
+   * Every driver session the connector opened and that is still alive, from the moment it connected: before its
+   * startup SQL and before it joins `sessions` (WP 5.10, review of #198: the server activity list's `own`).
+   */
+  private readonly opened = new Set<DriverSession>();
   private readonly creating = new Map<string, Promise<RuntimeSession>>();
   private readonly structures = new Map<string, Promise<TableStructure>>();
   /** What a window chose for each session key (sessions.configure), re-applied when an evicted session reopens. */
@@ -260,12 +265,34 @@ export class ConnectionRuntime {
     }
   }
 
-  /** The server's ids of the runtime's open sessions, in every window (WP 5.10: `own` in the process list). */
+  /** Notes a driver session the connector just opened (WP 5.10, review of #198). */
+  track(driver: DriverSession): void {
+    for (const known of this.opened) if (!known.isAlive()) this.opened.delete(known);
+    this.opened.add(driver);
+  }
+
+  /**
+   * The server's ids of the runtime's sessions, in every window (WP 5.10: `own` in the process list): the open ones,
+   * and those still opening.
+   */
   ownBackendIds(): Set<string> {
     const ids = new Set<string>();
+    for (const driver of this.opened) {
+      if (!driver.isAlive()) this.opened.delete(driver);
+      else if (driver.backendId !== null) ids.add(driver.backendId);
+    }
     for (const session of this.sessions.values())
       if (!session.isClosed() && session.driver.backendId !== null) ids.add(session.driver.backendId);
     return ids;
+  }
+
+  /**
+   * Which server the connection reaches, as far as its settings say: two saved connections with the same key reach
+   * the same server, whatever database or user they use (WP 5.10, review of #198).
+   */
+  serverKey(): string {
+    const { engine, host, port, socketPath, file, ssh } = this.config;
+    return JSON.stringify([engine, host, port, socketPath, file, ssh]);
   }
 
   /** The window-visible session with `key`, if open. */

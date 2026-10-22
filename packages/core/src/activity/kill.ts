@@ -114,7 +114,9 @@ export async function killProcess(
   if (!process || process.backendStartedAt !== listed.backendStartedAt) throw processGone();
   if (process.own) throw ownSession();
 
-  const statement = killSummary(summarize(dialect.kill({ processId, mode }), dialect.sqlToolsDialect), mode);
+  // The start as the core listed it: a dialect that can binds it, so the kill never ends a session that took the id.
+  const sql = dialect.kill({ processId, mode, backendStartedAt: process.backendStartedAt });
+  const statement = killSummary(summarize(sql, dialect.sqlToolsDialect), mode);
   const key = targetKey(process);
   const gate = await deps.safety.check({
     connectionId,

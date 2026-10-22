@@ -78,7 +78,7 @@ export async function startBackup(
             name: tool.name,
             command: tool.path,
             args: pgDumpArgs(endpoint, database, options, temp),
-            env: pgEnvironment(endpoint),
+            env: pgEnvironment(endpoint, job.jobId),
             secrets: [endpoint.password],
           },
           { outputFile: temp, total: null },

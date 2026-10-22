@@ -137,10 +137,13 @@ describe('activity.kill', () => {
     if (asked.status !== 'needsConfirmation') throw new Error('expected a confirmation');
     expect(asked).toMatchObject({ requireTypedName: true, environment: 'production', process: { id } });
     expect(asked.process?.query).toBe(fakeSql.sleep(30));
+    // The statement ends only the session that started when the list said (review of #198).
     const dialect = t.internals.connections.ready('conn-1').dialect();
+    const backendStartedAt = t.fake.server.session(id)?.startedAt;
     expect(asked.statements.map((statement) => statement.sql)).toEqual([
-      dialect.kill?.({ processId: id, mode: 'connection' }),
+      dialect.kill?.({ processId: id, mode: 'connection', backendStartedAt }),
     ]);
+    expect(asked.statements[0]?.sql).toContain(String(backendStartedAt));
     expect(asked.statements[0]?.classification.reasons).toEqual(['dataLoss']);
 
     await expect(t.kill(id, 'connection', asked.token)).resolves.toEqual({ status: 'done' });
@@ -213,12 +216,13 @@ describe('activity.kill', () => {
   it('records one admin console entry with the statement', async () => {
     const t = await setupActivity();
     const victim = await t.otherClient();
+    const backendStartedAt = t.fake.server.session(victim.backendId ?? '')?.startedAt;
     await t.list();
     await t.kill(victim.backendId ?? '', 'connection');
     const dialect = t.internals.connections.ready('conn-1').dialect();
     expect(t.consoleEntries('admin')).toEqual([
       expect.objectContaining({
-        sql: dialect.kill?.({ processId: victim.backendId ?? '', mode: 'connection' }),
+        sql: dialect.kill?.({ processId: victim.backendId ?? '', mode: 'connection', backendStartedAt }),
         sessionKey: 'meta',
         status: 'ok',
       }),
@@ -253,14 +257,12 @@ describe('activity.kill', () => {
       descriptor: withMembers(
         answering((sql, opts) =>
           sql.includes('fake_cancel')
-            ? opts
-                .onRows([[false]])
-                .then(() => ({
-                  returnedRows: true,
-                  rowsAffected: null,
-                  command: 'SELECT',
-                  lastInsertId: null,
-                }))
+            ? opts.onRows([[false]]).then(() => ({
+                returnedRows: true,
+                rowsAffected: null,
+                command: 'SELECT',
+                lastInsertId: null,
+              }))
             : null,
         ),
       ),

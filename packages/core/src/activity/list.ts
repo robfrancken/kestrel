@@ -1,6 +1,7 @@
 import { PROCESSES_MAX, type BoundedList, type ServerProcess } from '@suite/contracts';
 
 import type { ConnectionRuntime } from '#core/runtime/connection-runtime';
+import { jobApplicationName } from '#core/transfer/tools/secrets';
 import { cutUtf8 } from '#core/util/utf8';
 import { rememberListed } from './listed';
 import { adminMethod, onMeta, type ActivityDeps } from './methods';
@@ -22,7 +23,11 @@ const RANK: Record<ServerProcess['state'], number> = {
   other: 2,
 };
 
-/** The server's sessions, those of this connection's runtime marked as its own. */
+/**
+ * The server's sessions, the app's own marked as its own (review of #198): this connection's, open or still opening;
+ * those of every other open connection to the same server; and the tool sessions of its running jobs (pg_dump,
+ * pg_restore, psql), which connect with their job's application name.
+ */
 export async function readProcesses(
   deps: ActivityDeps,
   runtime: ConnectionRuntime,
@@ -30,10 +35,16 @@ export async function readProcesses(
 ): Promise<ServerProcess[]> {
   const processList = adminMethod(runtime, 'processList');
   const processes = await onMeta(deps, runtime, signal, (driver, opts) => processList(driver, opts));
-  const own = runtime.ownBackendIds();
-  return processes.map((process) =>
-    process.own || !own.has(process.id) ? process : { ...process, own: true },
+  const own = deps.connections.appBackendIds(runtime.connectionId);
+  const tools = new Set(
+    deps.jobs
+      .list()
+      .filter((job) => job.status === 'running')
+      .map((job) => jobApplicationName(job.jobId)),
   );
+  const isOwn = (process: ServerProcess): boolean =>
+    own.has(process.id) || (process.applicationName !== null && tools.has(process.applicationName));
+  return processes.map((process) => (process.own || !isOwn(process) ? process : { ...process, own: true }));
 }
 
 function compare(a: ServerProcess, b: ServerProcess): number {

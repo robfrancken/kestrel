@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 import { LIST_TEXT_BUDGET_BYTES, shapeList } from '#core/activity/list';
 import { LISTED_TTL_MS, listedStart, rememberListed } from '#core/activity/listed';
+import { jobApplicationName } from '#core/transfer/tools/secrets';
+import { connectionConfig, windowA } from '../runtime/fakes';
 import { serverProcess, setupActivity, withMembers, withProcesses } from './support';
 
 // activity.list (WP 5.10 plan §2.3, Task 4.1): the driver's list from the meta session, every session of the
@@ -106,5 +108,53 @@ describe('activity.list', () => {
     const found = (await t.list()).items.find((process) => process.id === id);
     expect(found).toMatchObject({ state: 'active', query: fakeSql.sleep(5), own: false });
     await stop();
+  });
+
+  it("marks the app's sessions on another saved connection to the same server as its own (review of #198)", async () => {
+    const t = await setupActivity();
+    const open = async (id: string, host: string) => {
+      t.store.connections.save(connectionConfig({ id, name: id, host, safeMode: 'off' }));
+      t.store.secrets.set(id, 'dbPassword', { ciphertext: 'enc:pw', backend: 'keychain' });
+      await t.runtime.connections.open(id, windowA);
+      return (await t.internals.connections.session(id, 'tab:x')).driver.backendId ?? '';
+    };
+    const sameServer = await open('conn-2', 'db.internal');
+    // Another host is another server, even where the fake happens to share one.
+    const otherServer = await open('conn-3', 'replica.internal');
+    const { items } = await t.list();
+    expect(items.find((process) => process.id === sameServer)?.own).toBe(true);
+    expect(items.find((process) => process.id === otherServer)?.own).toBe(false);
+  });
+
+  it('marks a session the connection is still opening as its own (review of #198)', async () => {
+    const t = await setupActivity();
+    const connector = t.internals.connections.ready('conn-1').connector;
+    if (!connector) throw new Error('expected an open connection');
+    // Opened through the connection, not yet one of its sessions: its startup SQL, say, still runs.
+    const opening = await connector.openSession('tab:opening', null, new AbortController().signal);
+    const { items } = await t.list();
+    expect(items.find((process) => process.id === opening.backendId)?.own).toBe(true);
+    await opening.close();
+    expect((await t.list()).items.some((process) => process.id === opening.backendId)).toBe(false);
+  });
+
+  it("marks a running backup or restore job's tool session as its own (review of #198)", async () => {
+    const tool = serverProcess('8001', { applicationName: jobApplicationName('job-7'), user: 'postgres' });
+    const t = await setupActivity({ descriptor: withProcesses(() => [tool]) });
+    const job = {
+      jobId: 'job-7',
+      kind: 'backup' as const,
+      connectionId: 'conn-1',
+      title: 'Back up',
+      startedAt: '2026-10-22T10:00:00.000Z',
+      status: 'running' as const,
+      processed: 0,
+      total: null,
+      unit: 'bytes' as const,
+    };
+    t.jobs.push(job);
+    expect((await t.list()).items.find((process) => process.id === '8001')?.own).toBe(true);
+    t.jobs.splice(0, 1, { ...job, status: 'ok' });
+    expect((await t.list()).items.find((process) => process.id === '8001')?.own).toBe(false);
   });
 });

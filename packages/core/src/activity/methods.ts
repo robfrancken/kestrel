@@ -9,10 +9,10 @@ import type { CoreServices } from '#core/services';
 // without their feature), one queue slot of the meta session to run them in, and the errors kill and explain.running
 // both give.
 
-export type ActivityDeps = ExplainDeps & Pick<CoreServices, 'events'>;
+export type ActivityDeps = ExplainDeps & Pick<CoreServices, 'events' | 'jobs'>;
 
 export function activityDeps(services: CoreServices): ActivityDeps {
-  return { ...explainDeps(services), events: services.events };
+  return { ...explainDeps(services), events: services.events, jobs: services.jobs };
 }
 
 type AdminRead = 'processList' | 'locks' | 'serverStatus' | 'serverVariables';
