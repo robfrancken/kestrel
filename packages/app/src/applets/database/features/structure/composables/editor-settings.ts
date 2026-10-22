@@ -1,6 +1,4 @@
-import type { EngineId } from '@suite/contracts';
 import type { EditorSettings } from '@suite/sql-editor';
-import type { SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
 
 import type { CoreClient } from '#app/shell/types';
@@ -31,9 +29,4 @@ export function useEditorSettings(core: CoreClient): ShallowRef<EditorSettings> 
     })
     .catch(() => undefined);
   return settings;
-}
-
-export function dialectOf(engine: EngineId | null): SqlDialect {
-  const known: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
-  return known.find((dialect) => dialect === engine) ?? 'generic';
 }

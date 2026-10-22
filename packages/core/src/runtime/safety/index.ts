@@ -7,7 +7,7 @@ import {
   type StatementSummary,
 } from '@suite/contracts';
 import type { SqlDialect } from '@suite/driver-api';
-import { classify, splitStatements } from '@suite/sql-tools';
+import { classify, dialectOfEngine, splitStatements } from '@suite/sql-tools';
 
 import type { DriverRegistry, SafetyGate, SafetyGateInput } from '#core/services';
 import type { AppStore } from '#core/store/types';
@@ -35,11 +35,9 @@ const invalid = (): SuiteErrorException =>
     hint: 'Review the statements and confirm again.',
   });
 
-const ENGINE_DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
-
-/** The dialect for an engine without a driver at hand: the engine id for the known engines, else generic. */
+/** The dialect for an engine without a driver at hand: sql-tools' one map (libSQL writes SQLite's), else generic. */
 export const dialectFromEngine = (config: Pick<ConnectionConfig, 'engine'>): SqlDialect =>
-  ENGINE_DIALECTS.find((d) => d === config.engine) ?? 'generic';
+  dialectOfEngine(config.engine);
 
 /** The dialect of an engine's driver; `dialectFromEngine`'s when no driver provides the engine (UNSUPPORTED). */
 export function engineDialect(drivers: Pick<DriverRegistry, 'get'>, engine: EngineId): SqlDialect {

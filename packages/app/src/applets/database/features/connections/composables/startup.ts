@@ -1,4 +1,4 @@
-import { STARTUP_SQL_MAX_LENGTH, type EngineId } from '@suite/contracts';
+import { STARTUP_SQL_MAX_LENGTH } from '@suite/contracts';
 import {
   splitStatements,
   startupProblems,
@@ -9,6 +9,7 @@ import {
   type StatementRange,
 } from '@suite/sql-tools';
 
+import { dialectOf } from '#app/shared/dialect';
 import type { FormDraft } from '../stores/draft';
 
 // The Startup section's words (database 1.x §7.1): the summary line and the startup rule's problems, as i18n keys
@@ -19,12 +20,6 @@ export interface Message {
   key: string;
   values?: Record<string, string | number>;
 }
-
-const DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
-
-/** The SQL dialect of an engine: the editor's and the startup rule's. */
-export const dialectOf = (engine: EngineId | null | undefined): SqlDialect =>
-  DIALECTS.find((d) => d === engine) ?? 'generic';
 
 /** The first word of SQL that isn't whitespace or a comment, upper-cased ("INSERT"); '' when there is none. */
 function keywordOf(sql: string, dialect: SqlDialect): string {

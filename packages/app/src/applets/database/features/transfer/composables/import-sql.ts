@@ -1,21 +1,12 @@
 import type { EngineId, ImportTarget, ObjectRef } from '@suite/contracts';
-import { quoteIdentifier, type SqlDialect } from '@suite/sql-tools';
+import { quoteIdentifier } from '@suite/sql-tools';
 
+import { dialectOf } from '#app/shared/dialect';
 import type { FeatureContext } from '#app/shell/types';
 
 // The SQL a CSV import runs, for its review step (SAFE-5, C2 gap 3): the new table's CREATE statements from
 // structure.preview (the same dialect call the core makes), then the batched INSERT the core sends, as the safety
 // gate sees it: `INSERT INTO <table> (<columns>) VALUES (…)`.
-
-export function dialectOf(engine: EngineId | null | undefined): SqlDialect {
-  const dialects: Record<string, SqlDialect> = {
-    postgres: 'postgres',
-    mysql: 'mysql',
-    mariadb: 'mariadb',
-    sqlite: 'sqlite',
-  };
-  return dialects[engine ?? ''] ?? 'generic';
-}
 
 /** The table name as each engine's dialect qualifies it (database for MySQL, schema for Postgres). */
 export function qualifiedName(

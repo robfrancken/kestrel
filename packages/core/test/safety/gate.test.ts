@@ -3,7 +3,7 @@ import { createFakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { createMemoryStore } from '#core/index';
-import { createSafetyGate, engineDialect, summarize } from '#core/runtime/safety';
+import { createSafetyGate, dialectFromEngine, engineDialect, summarize } from '#core/runtime/safety';
 import { createDriverRegistry } from '#core/server/drivers';
 import { connectionConfig } from '../runtime/fakes';
 
@@ -225,6 +225,16 @@ describe('origin startup', () => {
     });
     await expect(run({}, 'mariadb')).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
     await expect(run({}, 'fake')).resolves.toEqual({ allowed: true });
+  });
+
+  it('judges a libSQL connection with no driver at hand by the SQLite rules: ATTACH is refused (WP 5.7)', async () => {
+    expect(dialectFromEngine({ engine: 'libsql' })).toBe('sqlite');
+    const store = createMemoryStore();
+    store.connections.save(connectionConfig({ engine: 'libsql', safeMode: 'off' }));
+    const gate = createSafetyGate({ store });
+    await expect(
+      gate.check(input({ origin: 'editor', statements: summarize("ATTACH 'other.db' AS o", 'sqlite') })),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 
   it("engineDialect: the engine's driver's dialect, else the engine id's, else generic", () => {

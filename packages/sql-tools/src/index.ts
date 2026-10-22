@@ -14,6 +14,7 @@ export {
 } from './charts';
 export type { ChartAggregate, ChartProblem, ChartProblemReason, ColumnRole, Tally } from './charts';
 export { classify, opensFiles } from './classify';
+export { dialectOfEngine } from './engines';
 export { formatSql } from './format';
 export {
   findParameters,

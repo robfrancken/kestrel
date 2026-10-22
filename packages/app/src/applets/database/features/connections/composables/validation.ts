@@ -7,8 +7,8 @@ import {
 } from '@suite/contracts';
 import { startupProblems } from '@suite/sql-tools';
 
+import { dialectOf } from '#app/shared/dialect';
 import { envRowsOf, fieldValue, type EnvRow, type FormDraft } from '../stores/draft';
-import { dialectOf } from './startup';
 
 // Inline validation (WP 1.11 scope item 2): required fields and ranges. Errors are i18n keys by field:
 // 'name', a driver field key ('host', 'options.charset'), 'ssh.<hop>.host' or 'ssh.<hop>.port'; database 1.x §7

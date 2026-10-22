@@ -23,6 +23,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'chartProblemError',
       'classify',
       'createStatementStream',
+      'dialectOfEngine',
       'findParameters',
       'formatSql',
       'historyParameters',
@@ -116,5 +117,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
     expectTypeOf(sqlTools.quoteName).toEqualTypeOf<(name: string, dialect: SqlDialect) => string>();
     expectTypeOf(sqlTools.unquoteIdentifier).toEqualTypeOf<(text: string) => string>();
     expectTypeOf(sqlTools.isClosedIdentifier).toEqualTypeOf<(text: string) => boolean>();
+    // WP 5.7: the dialect an engine writes, where no driver is at hand to say.
+    expectTypeOf(sqlTools.dialectOfEngine).toEqualTypeOf<(engine: string | null | undefined) => SqlDialect>();
   });
 });
