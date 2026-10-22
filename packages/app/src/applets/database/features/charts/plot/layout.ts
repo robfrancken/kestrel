@@ -87,7 +87,7 @@ export interface Plot {
 }
 
 /** Geist Mono at 12 px is about this wide per character. */
-const CHAR = 7.2;
+export const CHAR = 7.2;
 const LABEL_MAX = 24;
 const MARGIN = { top: 12, right: 16, bottom: 40 };
 const BAR_GAP = 2;

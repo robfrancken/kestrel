@@ -1,12 +1,16 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { runSql } from '../seed/fixtures';
-import { newQuery, openSaved, openSqlite } from './helpers';
+import { newQuery, openSaved, openSqlite, stubFileDialogs, userFolder } from './helpers';
 
 // WP 5.15 (charts from results) against the real core and drivers, in the built app. On SQLite: a year of daily sales
 // charted as the suggested line over its DATE column, every type drawn, the cursor and the data table from the
-// keyboard, and Save chart on a saved query, kept by a later save of its SQL and back when the query opens again. On
-// Postgres: 1,000,000 generated rows thinned by the core, with the notice. Written for the daily dev run.
+// keyboard, PNG and SVG written to the file the save dialog gave, and Save chart on a saved query, kept by a later save
+// of its SQL and back when the query opens again. On Postgres: 1,000,000 generated rows thinned by the core, with the
+// notice. Written for the daily dev run.
 
 const SALES = `CREATE TABLE chart_sales (day DATE, region TEXT, amount REAL);
   INSERT INTO chart_sales
@@ -47,6 +51,44 @@ test.describe('on SQLite', () => {
       await expect(charts.tooltip).toContainText('2026-12-31');
       await charts.showData();
       await expect(page.getByTestId('charts.table.row.0')).toContainText('2026-01-01');
+    },
+  );
+
+  test(
+    'writes the chart as PNG and SVG to the file the save dialog gave',
+    { tag: ['@CHART-4'] },
+    async ({ page, app, core, pick }) => {
+      const connection = await openSqlite(page, core, pick);
+      await runSql(core, connection.id, SALES);
+      const { charts } = pagesFor(page);
+      const editor = await newQuery(page);
+      await editor.type('SELECT * FROM chart_sales');
+      await editor.runAll();
+      await charts.open();
+      await charts.configure({ x: 'region', aggregate: 'sum', type: 'bar' });
+
+      const png = path.join(userFolder(), 'chart.png');
+      await stubFileDialogs(app, { save: png });
+      await charts.export('png');
+      await expect.poll(() => existsSync(png)).toBe(true);
+      // The PNG decodes, at twice the plot's size on screen.
+      const decoded = await page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${data}`;
+        await image.decode();
+        return image.naturalWidth;
+      }, readFileSync(png).toString('base64'));
+      expect(decoded).toBe(Number(await charts.plot.getAttribute('width')) * 2);
+
+      const svg = path.join(userFolder(), 'chart.svg');
+      await stubFileDialogs(app, { save: svg });
+      await charts.export('svg');
+      await expect.poll(() => existsSync(svg)).toBe(true);
+      const text = readFileSync(svg, 'utf8');
+      expect(text.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true);
+      expect(text).toContain('<title>Bar chart of sum of amount by region</title>');
+      expect(text).toContain('>north<');
+      expect(text).not.toMatch(/<script|<foreignObject|href=/);
     },
   );
 

@@ -1,7 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The Chart sub-tab of a query tab (WP 5.15): opened from a result's toolbar, its settings, the plot and its cursor,
-// the notices, the data table and Save chart.
+// the notices, the data table, Export and Save chart.
 
 export class Charts {
   readonly view: Locator;
@@ -50,6 +50,12 @@ export class Charts {
   async showData(): Promise<void> {
     await this.page.getByTestId('charts.toolbar.mode.data').click();
     await expect(this.table).toBeVisible();
+  }
+
+  /** Export ▾, then SVG or PNG: the save dialog (stubbed in the spec) picks the file. */
+  async export(format: 'svg' | 'png'): Promise<void> {
+    await this.page.getByTestId('charts.toolbar.export').click();
+    await this.page.getByTestId(`charts.export.${format}`).click();
   }
 
   async save(): Promise<void> {

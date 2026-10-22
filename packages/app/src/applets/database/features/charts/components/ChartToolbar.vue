@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { Save, SlidersHorizontal, X } from '@lucide/vue';
+import { ChevronDown, ClipboardCopy, FileDown, Save, SlidersHorizontal, X } from '@lucide/vue';
 import {
   CommonButton,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
@@ -12,14 +16,18 @@ import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { visibleControls } from '#app/shared/controls';
+import { useShell } from '#app/shell/use-shell';
 import type { ChartSession } from '../composables/session';
 
-// The chart's toolbar (WP 5.15 plan §2.6): the settings' toggle, which result it draws (with two or more), the chart
-// or its data, Save chart (when the tab edits a saved query whose chart this isn't), and Close. No primary action.
+// The chart's toolbar (WP 5.15 plan §2.6, §2.8): the settings' toggle, which result it draws (with two or more), the
+// chart or its data, Export ▾ and Copy ▾ (through the commands), Save chart (when the tab edits a saved query whose
+// chart this isn't), and Close. No primary action.
 const props = defineProps<{ session: ChartSession; configOpen: boolean }>();
 const emit = defineEmits<{ 'toggle-config': [] }>();
 const { t } = useI18n();
 const id = useId();
+const shell = useShell();
+const run = (command: string) => void shell.commands.execute(command);
 const { results, source, state, canSave } = props.session;
 const showing = computed(() => state.value.show);
 const ready = computed(() => props.session.status.value === 'ready');
@@ -80,6 +88,36 @@ function pickShow(value: unknown): void {
       </CommonToggleGroupItem>
     </CommonToggleGroup>
     <div class="ml-auto flex items-center gap-2">
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="charts.toolbar.export">
+            <FileDown class="size-3.5" />{{ t('charts.toolbar.export') }}<ChevronDown class="size-3" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem data-testid="charts.export.svg" @select="run('charts.exportSvg')">
+            {{ t('charts.export.svg') }}
+          </CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="charts.export.png" @select="run('charts.exportPng')">
+            {{ t('charts.export.png') }}
+          </CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="charts.toolbar.copy">
+            <ClipboardCopy class="size-3.5" />{{ t('charts.toolbar.copy') }}<ChevronDown class="size-3" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem data-testid="charts.copy.image" @select="run('charts.copyImage')">
+            {{ t('charts.copy.image') }}
+          </CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="charts.copy.data" @select="run('charts.copyData')">
+            {{ t('charts.copy.data') }}
+          </CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
       <CommonButton
         v-if="canSave"
         variant="outline"

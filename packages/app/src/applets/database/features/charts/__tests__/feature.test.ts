@@ -55,6 +55,27 @@ describe('the charts feature', () => {
     expect(host.closed).toBe(1);
   });
 
+  it('exports and copies the active tab’s chart, and does nothing without one', async () => {
+    const registry = buildRegistry([feature]);
+    expect([...registry.commands.keys()]).toEqual(
+      expect.arrayContaining(['charts.exportSvg', 'charts.exportPng', 'charts.copyImage', 'charts.copyData']),
+    );
+    mounted = await mountChart();
+    const { app, host, core } = mounted;
+    const { commands, platform } = app.shell.featureContext;
+    const writeText = vi.spyOn(platform.clipboard, 'writeText').mockResolvedValue();
+    const saveFile = vi.spyOn(platform, 'saveFile').mockResolvedValue(null);
+    expect(await commands.execute('charts.copyData')).toBeUndefined();
+    host.results.value = [await run(core, 'SELECT * FROM orders')];
+    await until(() => useChartsStore().get(host.tabId)?.status.value === 'ready');
+    expect(await commands.execute('charts.copyData')).toBe(true);
+    expect(writeText.mock.calls[0]?.[0]).toMatch(/^ordered_at\ttotal\n\d{4}-\d\d-\d\d/);
+    // The browser prompt is cancelled: nothing is written.
+    vi.spyOn(app.shell.featureContext.dialogs, 'prompt').mockResolvedValue(null);
+    expect(await commands.execute('charts.exportSvg')).toBe(false);
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'chart.svg', grant: true }));
+  });
+
   it('drops the chart’s session when the query tab disposes of its sub-tab', async () => {
     mounted = await mountChart();
     const { host } = mounted;

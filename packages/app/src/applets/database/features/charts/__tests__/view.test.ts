@@ -160,6 +160,18 @@ describe('the plot', () => {
   });
 });
 
+describe('export', () => {
+  it('offers Export and Copy once the chart is drawn, at the size the plot is drawn', async () => {
+    const { chart } = await chartOf('SELECT * FROM orders');
+    for (const id of ['charts.toolbar.export', 'charts.toolbar.copy'])
+      expect(byTestId(id)?.hasAttribute('disabled'), id).toBe(false);
+    expect(chart.drawn.value).toEqual({
+      size: { width: Number(plot().getAttribute('width')), height: Number(plot().getAttribute('height')) },
+      locale: 'en',
+    });
+  });
+});
+
 describe('the keyboard', () => {
   it('moves a cursor along x with its tooltip and a live region, and Escape hides the tooltip', async () => {
     const { chart } = await chartOf('SELECT * FROM orders', {

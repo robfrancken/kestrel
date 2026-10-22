@@ -167,6 +167,9 @@ export function dotsPath(points: Float64Array, symbol: SeriesSymbol, size: numbe
   return d;
 }
 
+/** A series' marker as the legend shows it, in a 16 × 12 box. */
+export const legendMarker = (symbol: SeriesSymbol): string => dotsPath(Float64Array.of(8, 6), symbol, 7);
+
 /**
  * A pie of `values` (one per label), largest first clockwise from 12 o'clock: the PIE_SLICES_MAX largest, then one
  * Other slice for the rest and `other` (the core's folded rows). Zero, negative and missing values are left out and
