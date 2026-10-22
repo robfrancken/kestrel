@@ -154,6 +154,77 @@ describe('missing privileges to signal a backend (WP 5.10)', () => {
 
   it('leaves other permission errors as they are', () => {
     expect(denied('permission denied for table orders').data).toBeUndefined();
-    expect(denied('must be superuser to alter replication roles').data).toBeUndefined();
+  });
+});
+
+describe('missing privileges to manage roles, and roles still in use (WP 5.11)', () => {
+  const denied = (message: string, detail?: string) =>
+    mapPostgresError(
+      server('42501', { message, ...(detail === undefined ? {} : { detail }) }),
+      'DROP ROLE "x"',
+    ).data;
+  const privilege = (name: string) => ({ reason: 'missingPrivilege', privilege: name });
+
+  it('names CREATEROLE, in the wording of 14 and 15 and of 16 and later', () => {
+    expect(denied('permission denied to create role')).toEqual(privilege('CREATEROLE'));
+    expect(denied('permission denied to drop role')).toEqual(privilege('CREATEROLE'));
+    expect(
+      denied(
+        'permission denied to create role',
+        'Only roles with the CREATEROLE attribute may create roles.',
+      ),
+    ).toEqual(privilege('CREATEROLE'));
+    expect(
+      denied(
+        'permission denied to alter role',
+        'Only roles with the CREATEROLE attribute and the ADMIN option on role "app" may alter this role.',
+      ),
+    ).toEqual(privilege('CREATEROLE'));
+  });
+
+  it('names superuser, or the attribute 16 and later ask for', () => {
+    expect(denied('must be superuser to alter superuser roles or change superuser attribute')).toEqual(
+      privilege('superuser'),
+    );
+    expect(denied('must be superuser to alter replication roles or change replication attribute')).toEqual(
+      privilege('superuser'),
+    );
+    expect(
+      denied(
+        'permission denied to create role',
+        'Only roles with the SUPERUSER attribute may create roles with the SUPERUSER attribute.',
+      ),
+    ).toEqual(privilege('superuser'));
+    expect(
+      denied(
+        'permission denied to create role',
+        'Only roles with the REPLICATION attribute may create roles with the REPLICATION attribute.',
+      ),
+    ).toEqual(privilege('REPLICATION'));
+  });
+
+  it('names the ADMIN option a role grant needs', () => {
+    expect(denied('must have admin option on role "readers"')).toEqual(privilege('ADMIN OPTION'));
+    expect(
+      denied(
+        'permission denied to grant role "readers"',
+        'Only roles with the ADMIN option on role "readers" may grant this role.',
+      ),
+    ).toEqual(privilege('ADMIN OPTION'));
+  });
+
+  it('says a role still owns or holds something (2BP01)', () => {
+    const error = mapPostgresError(
+      server('2BP01', {
+        message: 'role "app" cannot be dropped because some objects depend on it',
+        detail: 'owner of table orders',
+      }),
+      'DROP ROLE "app"',
+    );
+    expect(error).toMatchObject({
+      code: 'QUERY_ERROR',
+      engineCode: '2BP01',
+      data: { reason: 'hasDependents' },
+    });
   });
 });
