@@ -101,7 +101,9 @@ describe('connect', () => {
     sessions.push(session);
     await run(session, 'SELECT 1');
     expect(
-      fake.requests.filter((r) => r.method === 'POST').every((r) => r.headers['x-namespace'] === 'tenant_1'),
+      fake.requests
+        .filter((r) => r.method === 'POST')
+        .every((r) => r.headers['x-namespace-bin'] === 'dGVuYW50XzE'),
     ).toBe(true);
   });
 });
