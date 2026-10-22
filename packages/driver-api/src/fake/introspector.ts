@@ -5,7 +5,7 @@ import type { IntrospectOptions, Introspector } from '../types';
 import { createFakeDialect, fakeRef } from './dialect';
 import { withOp } from './ops';
 import type { FakeServer } from './server';
-import { findTable, structureOf, type FakeDatabase } from './tables';
+import { findTable, structureOf, type FakeDatabase, type FakeTable } from './tables';
 
 /**
  * Runs `fn` so that a throw becomes a rejection, reporting it as one statement, `SELECT fake_introspect('<method>')`.
@@ -23,14 +23,34 @@ export const attempt = <T>(
     (value) => (Array.isArray(value) ? value.length : 1),
   );
 
+type Scope = { database: string | null; schema: string | null };
+
 /**
  * Introspection over the fake engine's own data. `ddl()` returns one statement that recreates the object. Each call
- * reports one statement to `opts.onStatement`.
+ * reports one statement to `opts.onStatement`. `tables()` is there unless `server.options.bulkTables` is false.
  */
 export function createFakeIntrospector(db: () => FakeDatabase, server: FakeServer): Introspector {
   const dialect = createFakeDialect();
   const objectsIn = (schema: string | null) =>
     [...db().tables.values()].filter((t) => t.def.schema === (schema ?? 'public'));
+  const byName = (a: FakeTable, b: FakeTable) => a.def.name.localeCompare(b.def.name);
+  const refOf = (scope: Scope, t: FakeTable): ObjectRef => ({
+    connectionId: '',
+    database: scope.database,
+    schema: t.def.schema,
+    name: t.def.name,
+    kind: t.kind,
+  });
+  const tables: Pick<Introspector, 'tables'> = server.options.bulkTables
+    ? {
+        tables: (scope, opts) =>
+          attempt('tables', opts, () =>
+            objectsIn(scope.schema)
+              .sort(byName)
+              .map((t) => structureOf(db(), t, refOf(scope, t))),
+          ),
+      }
+    : {};
   return {
     databases: (opts) => attempt('databases', opts, () => [...server.databases.keys()].sort()),
     schemas: (_database, opts) =>
@@ -39,23 +59,15 @@ export function createFakeIntrospector(db: () => FakeDatabase, server: FakeServe
       attempt('objects', opts, () =>
         objectsIn(scope.schema)
           .filter((t) => !kinds || kinds.includes(t.kind))
-          .map((t): SchemaNode => {
-            const ref: ObjectRef = {
-              connectionId: '',
-              database: scope.database,
-              schema: t.def.schema,
-              name: t.def.name,
-              kind: t.kind,
-            };
-            return {
-              ref,
-              ...(t.kind === 'table' ? { rowEstimate: t.rows.length } : {}),
-              ...(t.def.comment === null ? {} : { comment: t.def.comment }),
-            };
-          })
-          .sort((a, b) => a.ref.name.localeCompare(b.ref.name)),
+          .sort(byName)
+          .map((t): SchemaNode => ({
+            ref: refOf(scope, t),
+            ...(t.kind === 'table' ? { rowEstimate: t.rows.length } : {}),
+            ...(t.def.comment === null ? {} : { comment: t.def.comment }),
+          })),
       ),
     table: (ref, opts) => attempt('table', opts, () => structureOf(db(), findTable(db(), fakeRef(ref)), ref)),
+    ...tables,
     ddl: (ref, opts) =>
       attempt('ddl', opts, () => {
         const name = fakeRef(ref);

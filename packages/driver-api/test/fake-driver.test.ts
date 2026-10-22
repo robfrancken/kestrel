@@ -138,6 +138,32 @@ describe('FakeDriver', () => {
     await expect(query(session, fakeSql.generate(ref, 1))).resolves.toBeDefined();
   });
 
+  it('lists the tables of one schema with tables(), in one statement', async () => {
+    const { session } = await open();
+    const dialect = createFakeDialect();
+    for (const sql of dialect.structure({ kind: 'createSchema', database: null, name: 'other' }, null)
+      .statements)
+      await query(session, sql);
+    await query(session, fakeSql.generate({ schema: 'public', name: 'here' }, 1));
+    await query(session, fakeSql.generate({ schema: 'other', name: 'there' }, 1));
+    let statements = 0;
+    const tables = await session.introspector.tables?.(
+      { database: 'postgres', schema: 'other' },
+      { onStatement: () => statements++ },
+    );
+    expect(tables?.map((t) => t.ref)).toEqual([
+      { connectionId: '', database: 'postgres', schema: 'other', name: 'there', kind: 'table' },
+    ]);
+    expect(statements).toBe(1);
+  });
+
+  it('has no tables() when the server is made without bulk introspection', async () => {
+    const fake = createFakeDriver({ bulkTables: false });
+    const session = await fake.descriptor.connect(params(), new AbortController().signal);
+    expect('tables' in session.introspector).toBe(false);
+    expect('tables' in (await open()).session.introspector).toBe(true);
+  });
+
   it('parses fake:// URLs without keeping the password', () => {
     const { descriptor } = createFakeDriver();
     expect(descriptor.parseUrl('fake://ada:secret@localhost/shop')).toEqual({

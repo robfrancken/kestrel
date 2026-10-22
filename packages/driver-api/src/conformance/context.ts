@@ -1,11 +1,15 @@
-import type {
-  CellValue,
-  ColumnDefinition,
-  ColumnMeta,
-  DriverCapabilities,
-  ObjectKind,
-  ObjectRef,
-  RowChange,
+import {
+  suiteError,
+  type CellValue,
+  type ColumnDefinition,
+  type ColumnMeta,
+  type DriverCapabilities,
+  type FkAction,
+  type ForeignKeyDefinition,
+  type ObjectKind,
+  type ObjectRef,
+  type RowChange,
+  type TableDefinition,
 } from '@suite/contracts';
 
 import type {
@@ -27,6 +31,7 @@ export const CONFORMANCE_GROUPS = [
   'literals',
   'nullVsEmpty',
   'introspection',
+  'bulkTables',
   'introspectionStatements',
   'ddlRoundTrip',
   'filters',
@@ -64,6 +69,11 @@ export interface ConformanceOptions {
    * introspectionStatements group is skipped.
    */
   introspectionStatements?: boolean;
+  /**
+   * The introspector has `tables()` (WP 5.12). The bulkTables group runs whenever it has, and with this option a
+   * missing `tables()` fails it instead of skipping it as not supported.
+   */
+  bulkTables?: boolean;
   /**
    * The driver opens its TCP connections through `ConnectParams.socketFactory` (suite principles §3.2). Without it
    * the socketFactory group is skipped.
@@ -197,25 +207,71 @@ export class SuiteContext {
     };
   }
 
+  /** The test database's default scope, as `objects()`, `completion()` and `tables()` take it. */
+  scope(): { database: string | null; schema: string | null } {
+    return { database: this.ref('x').database, schema: this.defaultSchema };
+  }
+
+  /**
+   * A `customer_id` column typed like suite_customers' primary key, and a foreign key from it to that key named
+   * `<table>_customer_fkey`, for probe tables that reference suite_customers.
+   */
+  async customerReference(
+    table: string,
+    onDelete: FkAction,
+  ): Promise<{ column: ColumnDefinition; foreignKey: ForeignKeyDefinition }> {
+    const customers = await this.session.introspector.table(this.ref('suite_customers'));
+    const key = customers.columns.find((c) => c.isPrimaryKey);
+    if (!key) throw suiteError('INTERNAL', 'suite_customers has no primary key column');
+    return {
+      column: column('customer_id', key.dataType),
+      foreignKey: {
+        name: `${table}_customer_fkey`,
+        columns: ['customer_id'],
+        referencedSchema: this.defaultSchema,
+        referencedTable: 'suite_customers',
+        referencedColumns: [key.name],
+        onUpdate: 'noAction',
+        onDelete,
+      },
+    };
+  }
+
   /** Runs every statement of a script on `session`. */
   async script(session: DriverSession, sql: string): Promise<void> {
     for (const statement of this.options.splitStatements(sql)) await run(session, statement);
   }
 
-  /** Creates a table through the dialect, once per name. */
-  table(name: string, columns: ColumnDefinition[], rows: Record<string, CellValue>[]): Promise<ObjectRef> {
+  /**
+   * Creates a table through the dialect, once per name. Its first column is the primary key; `keys` adds indexes and
+   * foreign keys.
+   */
+  table(
+    name: string,
+    columns: ColumnDefinition[],
+    rows: Record<string, CellValue>[],
+    keys: Partial<Pick<TableDefinition, 'indexes' | 'foreignKeys'>> = {},
+  ): Promise<ObjectRef> {
     let probe = this.probes.get(name);
     if (!probe) {
-      probe = this.createTable(name, columns, rows);
+      probe = this.createTable(name, columns, rows, keys);
       this.probes.set(name, probe);
     }
     return probe;
+  }
+
+  /** Drops a table through the dialect; `table()` creates it again if asked. */
+  async dropTable(ref: ObjectRef): Promise<void> {
+    this.probes.delete(ref.name);
+    const { statements } = this.dialect.structure({ kind: 'dropObject', ref, cascade: false }, null);
+    for (const sql of statements) await run(this.session, sql);
   }
 
   private async createTable(
     name: string,
     columns: ColumnDefinition[],
     rows: Record<string, CellValue>[],
+    keys: Partial<Pick<TableDefinition, 'indexes' | 'foreignKeys'>>,
   ): Promise<ObjectRef> {
     const ref = this.ref(name);
     const { statements } = this.dialect.structure(
@@ -227,8 +283,8 @@ export class SuiteContext {
           name,
           columns,
           primaryKey: [columns[0]?.name ?? 'id'],
-          indexes: [],
-          foreignKeys: [],
+          indexes: keys.indexes ?? [],
+          foreignKeys: keys.foreignKeys ?? [],
           checks: [],
           uniques: [],
           comment: null,
