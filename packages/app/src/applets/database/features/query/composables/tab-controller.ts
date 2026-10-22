@@ -9,6 +9,7 @@ import type {
 import type { SqlDialect } from '@suite/sql-tools';
 import { effectScope, nextTick, shallowRef, watch, type ShallowRef } from 'vue';
 
+import { dialectOf } from '#app/shared/dialect';
 import type { useConnectionsStore } from '#app/shell/stores/connections';
 import type { useSettingsStore } from '#app/shell/stores/settings';
 import type { FeatureContext } from '#app/shell/types';
@@ -138,12 +139,6 @@ export interface QueryTab {
   flushDraft(): Promise<void>;
   /** Stops listening and saves what is pending; `closing` also deletes the draft and closes the session. */
   dispose(closing: boolean): Promise<void>;
-}
-
-export function dialectOf(engine: string | null | undefined): SqlDialect {
-  return engine === 'postgres' || engine === 'mysql' || engine === 'mariadb' || engine === 'sqlite'
-    ? engine
-    : 'generic';
 }
 
 export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: string): QueryTab {

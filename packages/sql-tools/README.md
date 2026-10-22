@@ -87,6 +87,8 @@ unquoteIdentifier(text): string;
 isClosedIdentifier(text): boolean;
 interface TableSource { schema: string | null; table: string; alias: string | null }
 resolveSources(sql, dialect): TableSource[];
+// WP 5.7, the dialect an engine writes where no driver is at hand (the app, the core's fallback, the mock):
+dialectOfEngine(engine): SqlDialect; // a dialect's own engine id → itself; 'libsql' → 'sqlite'; anything else → 'generic'
 // WP 5.15, charts from results (shared by the core, the mock and the app):
 roleOf(column): 'time' | 'number' | 'category' | 'none';
 axisOf(type, x: column | null): ChartAxis;

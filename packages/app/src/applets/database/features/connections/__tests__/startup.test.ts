@@ -1,7 +1,6 @@
 import type { PreConnectCommand } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { dialectOf } from '../composables/startup';
 import { useConnectionDraftStore } from '../stores/draft';
 import { useConnectionsUiStore } from '../stores/ui';
 import {
@@ -143,18 +142,5 @@ describe('the Startup section', () => {
     useConnectionDraftStore().draft!.startupSql = '  \n ';
     await click('connections.form.save');
     expect(app.mock.state.connections.get(CONNECTION_IDS.stagingShop)?.startupSql).toBeNull();
-  });
-});
-
-describe('dialectOf', () => {
-  it("is the startup rule's dialect for each engine, DuckDB's included (WP 5.4)", () => {
-    expect(['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb', 'oracle'].map(dialectOf)).toEqual([
-      'postgres',
-      'mysql',
-      'mariadb',
-      'sqlite',
-      'duckdb',
-      'generic',
-    ]);
   });
 });

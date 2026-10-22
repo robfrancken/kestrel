@@ -1,7 +1,7 @@
 import type { EngineId, ObjectKind, ObjectRef } from '@suite/contracts';
 import { quoteIdentifier } from '@suite/sql-tools';
 
-import { dialectOf } from './editor-settings';
+import { dialectOf } from '#app/shared/dialect';
 
 // "Edit definition" (WP 2.4 item 6): the definition from schema.ddl, rearranged so that running it replaces the
 // object. Only the statement's head changes, or a DROP … IF EXISTS goes before it; the definition itself is kept as

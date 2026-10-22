@@ -11,10 +11,10 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { dialectOf } from '#app/shared/dialect';
 import { ReviewDialog, type ReviewLabels } from '#app/shared/edits';
 import { useConnectionsStore } from '#app/shell/stores/connections';
 import { useShell } from '#app/shell/use-shell';
-import { dialectOf } from '#app/applets/database/features/transfer/composables/import-sql';
 import {
   createImportWizard,
   IMPORT_STEPS,

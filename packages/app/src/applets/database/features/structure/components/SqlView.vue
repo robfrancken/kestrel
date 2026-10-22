@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import SqlPreview from '#app/shared/components/SqlPreview.vue';
-import { dialectOf, useEditorSettings } from '../composables/editor-settings';
+import { dialectOf } from '#app/shared/dialect';
+import { useEditorSettings } from '../composables/editor-settings';
 import { useFeature } from '../composables/context';
 
 // A read-only SqlEditor: the DDL section and every preview.
