@@ -14,7 +14,6 @@ import {
   WandSparkles,
 } from '@lucide/vue';
 import type { KeybindingSpec, TabState } from '@suite/contracts';
-import { statementAt } from '@suite/sql-tools';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watch, watchEffect, type Component } from 'vue';
 
@@ -34,6 +33,7 @@ import { EDITOR_KEY_COMMANDS } from './composables/editor-keys';
 import { handoffCommands } from './composables/handoff';
 import { commitEditsCommand, pasteAsNewRowsCommand } from './editing/commands';
 import { disposeAllResultEditing } from './editing/use-result-editing';
+import { currentStatement } from './composables/run';
 import { createSchemaCache } from './composables/schema-provider';
 import { DEFAULT_PAYLOAD, type QueryTab, type QueryTabPayload } from './composables/tab-controller';
 import {
@@ -161,12 +161,8 @@ function target(args: { tabId?: string } | undefined): QueryTab | null {
 const onQueryTab = (c: { 'tab.type': string | null }): boolean => c['tab.type'] === QUERY_TAB_TYPE;
 
 /** The SQL a query export streams: the selection, else the statement at the cursor (as running a statement does). */
-function exportSql(tab: QueryTab): string | null {
-  const text = tab.text.value;
-  const selection = tab.selection.value;
-  if (selection && selection.to > selection.from) return text.slice(selection.from, selection.to);
-  return statementAt(text, tab.cursor.value, tab.dialect())?.text ?? null;
-}
+const exportSql = (tab: QueryTab): string | null =>
+  currentStatement(tab.text.value, tab.selection.value, tab.cursor.value, tab.dialect())?.sql ?? null;
 
 /** A command for one of the editor's own keys: the editor handles the key; the palette runs it on the tab's editor. */
 function editorCommand(
@@ -375,14 +371,28 @@ export default defineFeature({
       icon: Square,
       keybinding: { key: 'Mod+.' },
       when: (c) => onQueryTab(c) && c['query.running'],
-      run: (args: { tabId?: string } | undefined) => target(args)?.flow.cancel(),
+      run: (args: { tabId?: string } | undefined) => {
+        const tab = target(args);
+        tab?.planFlow.cancel();
+        return tab?.flow.cancel();
+      },
+    },
+    // WP 5.9 (plan Q3): ⌥⌘E and the toolbar's Explain show the visual plan; ANALYZE only when a caller asks for it.
+    {
+      id: 'query.explainVisual',
+      title: 'query.command.explainVisual',
+      category: 'query.category',
+      icon: Telescope,
+      keybinding: { key: 'Mod+Alt+E' },
+      when: onQueryTab,
+      run: (args: { tabId?: string; analyze?: boolean } | undefined) =>
+        target(args)?.planFlow.explain({ analyze: args?.analyze === true }),
     },
     {
       id: 'query.explain',
       title: 'query.command.explain',
       category: 'query.category',
       icon: Telescope,
-      keybinding: { key: 'Mod+Alt+E' },
       when: onQueryTab,
       run: (args: { tabId?: string } | undefined) => target(args)?.flow.runStatement({ explain: true }),
     },
@@ -435,7 +445,8 @@ export default defineFeature({
     { menu: 'app.query', command: 'query.run', group: '2-run', order: 1 },
     { menu: 'app.query', command: 'query.runAll', group: '2-run', order: 2 },
     { menu: 'app.query', command: 'query.cancel', group: '2-run', order: 3 },
-    { menu: 'app.query', command: 'query.explain', group: '2-run', order: 4 },
+    { menu: 'app.query', command: 'query.explainVisual', group: '2-run', order: 4 },
+    { menu: 'app.query', command: 'query.explain', group: '2-run', order: 5 },
     { menu: 'app.query', command: 'query.format', group: '3-edit', order: 1 },
     { menu: 'app.query', command: 'query.toggleComment', group: '3-edit', order: 2 },
     { menu: 'app.edit', command: 'query.pasteAsNewRows', group: '4-paste', when: onQueryTab },
@@ -478,6 +489,14 @@ export default defineFeature({
       order: 2,
       args: (c) => objectQueryArgs(c, true),
       when: (c) => isQueryable(c.target?.ref),
+    },
+  ],
+  settingsSections: [
+    {
+      id: 'explain',
+      title: 'query.plan.settings.title',
+      order: 45,
+      keys: ['explain.layout', 'explain.widthBy', 'explain.estimateMissFactor'],
     },
   ],
   setup(ctx) {

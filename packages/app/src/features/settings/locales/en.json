@@ -56,7 +56,11 @@
       "confirmAll": "Confirm every statement",
       "off": "Off",
       "default": "Default",
-      "vim": "Vim"
+      "vim": "Vim",
+      "tree": "Tree",
+      "flame": "Flame graph",
+      "time": "Time",
+      "cost": "Cost"
     },
     "field": {
       "local": "Local",
@@ -284,6 +288,20 @@
         "retention": {
           "label": "Project timeline",
           "description": "Each Project keeps its timeline of approvals and changes for this many days, and at most this many entries. It stays on this computer."
+        }
+      },
+      "explain": {
+        "layout": {
+          "label": "Plan layout",
+          "description": "How the Plan sub-tab draws a query plan."
+        },
+        "widthBy": {
+          "label": "Plan bars by",
+          "description": "What the bars of a plan measure. Time needs EXPLAIN ANALYZE; without it, cost is used."
+        },
+        "estimateMissFactor": {
+          "label": "Estimate miss factor",
+          "description": "Flag a step whose actual rows differ from the estimate by this factor or more, either way."
         }
       }
     },

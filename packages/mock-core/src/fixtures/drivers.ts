@@ -64,6 +64,7 @@ const postgresInfo: DriverInfo = {
     ],
     backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
     identifierMaxLength: 63,
+    features: ['explainPlan', 'explainAnalyze'],
   },
   urlSchemes: ['postgres', 'postgresql'],
   fileExtensions: [],
@@ -121,6 +122,7 @@ const capabilities = (flavor: 'mysql' | 'mariadb'): DriverCapabilities => ({
       ? { kind: 'external', dump: ['mariadb-dump', 'mysqldump'], restore: ['mariadb', 'mysql'] }
       : { kind: 'external', dump: ['mysqldump'], restore: ['mysql'] },
   identifierMaxLength: 64,
+  features: ['explainPlan', 'explainAnalyze'],
 });
 
 const mysqlInfo: DriverInfo = {
@@ -196,6 +198,8 @@ const sqliteInfo: DriverInfo = {
     objectKinds: ['table', 'view', 'trigger', 'index'],
     backup: { kind: 'builtin' },
     identifierMaxLength: 1024,
+    // No EXPLAIN ANALYZE in SQLite (runtime/explain.ts).
+    features: ['explainPlan'],
   },
   urlSchemes: ['sqlite'],
   fileExtensions: ['sqlite', 'sqlite3', 'db', 'db3'],

@@ -1,0 +1,122 @@
+import type { ExplainPlan } from '@suite/contracts';
+import { mount } from '@vue/test-utils';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { createI18n } from 'vue-i18n';
+
+import catalog from '#app/applets/database/features/query/locales/en.json';
+import PlanTree from '../components/PlanTree.vue';
+import { analyzedPlan, bigPlan } from './fixtures';
+
+// WP 5.9 plan Task F1b: the plan's tree, a virtualised WAI-ARIA treegrid driven from the keyboard.
+
+type Wrapper = ReturnType<typeof mount<typeof PlanTree>>;
+let wrapper: Wrapper | null = null;
+// happy-dom lays nothing out: the virtualiser reads the scroller's size from offsetHeight.
+beforeEach(() => {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600);
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(1000);
+});
+afterEach(() => {
+  wrapper?.unmount();
+  wrapper = null;
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+});
+
+function render(plan: ExplainPlan, selected: string | null = null): Wrapper {
+  const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: catalog } });
+  wrapper = mount(PlanTree, {
+    props: { plan, widthBy: 'time', selected, canOpenTable: true },
+    global: { plugins: [i18n] },
+    attachTo: document.body,
+  });
+  return wrapper;
+}
+
+const grid = (w: Wrapper) => w.get('[role="treegrid"]');
+const rows = (w: Wrapper) => w.findAll('[role="row"][aria-level]');
+const active = (w: Wrapper): string | undefined => grid(w).attributes('aria-activedescendant');
+
+async function press(w: Wrapper, key: string): Promise<void> {
+  await grid(w).trigger('keydown', { key });
+  await nextTick();
+}
+
+describe('the plan tree', () => {
+  it('renders 5,000 rows with fewer than 100 in the DOM', async () => {
+    const w = render(bigPlan(5_000));
+    await nextTick();
+    expect(grid(w).attributes('aria-rowcount')).toBe('5001');
+    const shown = rows(w).length;
+    expect(shown).toBeGreaterThan(0);
+    expect(shown).toBeLessThan(100);
+  });
+
+  it('shows each step’s numbers in their columns', async () => {
+    const w = render(analyzedPlan());
+    await nextTick();
+    const scan = w.get('[data-testid="query.plan.row.n3"]');
+    expect(scan.attributes('aria-level')).toBe('3');
+    expect(scan.text()).toContain('Seq Scan');
+    expect(scan.text()).toContain('orders');
+    expect(scan.text()).toContain('50,000');
+    expect(scan.text()).toContain('48,000');
+  });
+
+  it('moves, expands and collapses from the keyboard, and selects on Enter', async () => {
+    const w = render(analyzedPlan(), 'n1');
+    await nextTick();
+    expect(rows(w)).toHaveLength(4);
+    expect(active(w)).toMatch(/n1$/);
+
+    await press(w, 'ArrowDown');
+    expect(active(w)).toMatch(/n2$/);
+    expect(w.get('[data-testid="query.plan.row.n2"]').attributes('aria-expanded')).toBe('true');
+
+    await press(w, 'ArrowLeft');
+    expect(rows(w)).toHaveLength(2);
+    expect(w.get('[data-testid="query.plan.row.n2"]').attributes('aria-expanded')).toBe('false');
+    await press(w, 'ArrowRight');
+    expect(rows(w)).toHaveLength(4);
+    await press(w, 'ArrowRight');
+    expect(active(w)).toMatch(/n3$/);
+
+    // A leaf's ← goes to its parent.
+    await press(w, 'ArrowLeft');
+    expect(active(w)).toMatch(/n2$/);
+
+    await press(w, 'End');
+    expect(active(w)).toMatch(/n4$/);
+    await press(w, 'Home');
+    expect(active(w)).toMatch(/n1$/);
+
+    await press(w, 'ArrowDown');
+    await press(w, 'Enter');
+    expect(w.emitted('select')).toEqual([['n2']]);
+  });
+
+  it('marks the selected row', async () => {
+    const w = render(analyzedPlan(), 'n3');
+    await nextTick();
+    expect(w.get('[data-testid="query.plan.row.n3"]').attributes('aria-selected')).toBe('true');
+    expect(w.get('[data-testid="query.plan.row.n1"]').attributes('aria-selected')).toBe('false');
+  });
+
+  it('gives highlight pills text, not colour alone', async () => {
+    const w = render(
+      analyzedPlan([
+        { nodeId: 'n3', kind: 'seqScanLarge', ratio: null },
+        { nodeId: 'n2', kind: 'estimateMiss', ratio: 40 },
+        { nodeId: 'n4', kind: 'manyLoops', ratio: null },
+        { nodeId: 'n1', kind: 'sortSpill', ratio: null },
+      ]),
+    );
+    await nextTick();
+    const pill = (id: string) => w.get(`[data-testid="query.plan.highlight.${id}"]`).text();
+    expect(pill('n3.seqScanLarge')).toBe(catalog.query.plan.highlight.seqScanLarge);
+    expect(pill('n2.estimateMiss')).toBe('Estimate off ×40');
+    expect(pill('n4.manyLoops')).toBe(catalog.query.plan.highlight.manyLoops);
+    expect(pill('n1.sortSpill')).toBe(catalog.query.plan.highlight.sortSpill);
+  });
+});

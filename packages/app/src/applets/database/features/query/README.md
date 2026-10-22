@@ -15,7 +15,8 @@ command ids below.
 | `query.run`                                                                                                 | `{ tabId? }`: selection, or statement                                                                         | ⌘↩ / Ctrl+Enter                                                                                                    |
 | `query.runAll`                                                                                              | `{ tabId? }`                                                                                                  | ⇧⌘↩ / Ctrl+Shift+Enter                                                                                             |
 | `query.cancel`                                                                                              | `{ tabId? }` (while running)                                                                                  | ⌘. / Ctrl+.                                                                                                        |
-| `query.explain`                                                                                             | `{ tabId? }`: runs with `explain`                                                                             | ⌥⌘E / Ctrl+Alt+E                                                                                                   |
+| `query.explainVisual`                                                                                       | `{ tabId?, analyze? }`: the visual plan (WP 5.9) of the selection or statement                                | ⌥⌘E / Ctrl+Alt+E                                                                                                   |
+| `query.explain`                                                                                             | `{ tabId? }`: "Explain as text", runs with `explain`                                                          | —                                                                                                                  |
 | `query.format`                                                                                              | `{ tabId? }`                                                                                                  | ⌥⇧F / Shift+Alt+F                                                                                                  |
 | `query.export`                                                                                              | `{ tabId? }`: the selection, else the statement at the cursor, as a `query` export source (`transfer.export`) | —                                                                                                                  |
 | `query.toggleComment`, `query.find`, `query.replace`, `query.addNextOccurrence`, `query.undo`, `query.redo` | `{ tabId? }`: runs the editor's own command on the tab's editor                                               | the editor-internal keys (spec 03 §7.2); `editorKey`, so the editor handles the key and the native menu shows none |
@@ -83,6 +84,15 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   one undo step. Focusing a result's grid reports `focus: 'grid'` and `grid.editable` (`ResultTab.vue`).
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
+- **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, the toolbar's Explain, a hand-off's Show plan) sends
+  `explain.plan` for one statement on the tab's session (`plan/flow.ts`), and the Plan sub-tab after the results shows
+  it: a virtualised treegrid of steps with their rows, loops, time, cost and share, the core's highlights as pills,
+  the selected step's details, the engine's raw text, Copy, and Export as JSON through `explain.export` (to a path from
+  the save dialog). It plans only; "Run with ANALYZE" in the plan's toolbar asks the core to run the shown statement,
+  which it confirms through `executionConfirm` with a note (the core rolls it back). Nothing remembers ANALYZE. A run
+  and a plan share the tab's `running`, and `query.cancel` cancels either. Without the driver feature `explainPlan`,
+  the text EXPLAIN runs instead. The plan isn't saved with the workspace; closing the tab aborts it. Settings → Query
+  plans holds `explain.layout`, `explain.widthBy` and `explain.estimateMissFactor`.
 - **Sessions.** The toolbar shows the session's database, schema (both switchable through `sessions.configure`) and
   transaction state from `session.state`. Closing a tab with an open transaction asks Commit / Roll back / Keep open
   when `query.confirmCloseWithTransaction` is on.
@@ -140,6 +150,7 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 | `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
 | `files/`                         | SQL files on disk (database 1.x §6): see below                                     |
 | `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
+| `plan/`                          | Visual EXPLAIN (WP 5.9): the flow, the model, export, and the Plan sub-tab         |
 
 ## Tests
 
@@ -147,4 +158,5 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 `packages/app/test/browser/query.spec.ts` runs the flows in Chromium (`pnpm --filter @suite/app test:web`):
 streaming 1,000,000 rows with a live count and cancel (measurements in `test-results/query/streaming.json`), run
 modes, the prod-eu confirmation, read-only rejection, drafts after reload, the transaction close prompt and a
-keyboard-only walkthrough, with light and dark screenshots in `test-results/`.
+keyboard-only walkthrough, with light and dark screenshots in `test-results/`. `packages/app/test/browser/explain.spec.ts`
+covers the Plan sub-tab the same way.

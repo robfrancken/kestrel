@@ -84,31 +84,21 @@ describe('database.openSqlWithPlan', () => {
     expect(tab.run.value).toBeNull();
   });
 
-  it('explains once on Show plan, through query.explain, and closes the banner', async () => {
+  it('the hand-off’s Show plan passes analyze: false, explains once and closes the banner', async () => {
     app = await mount();
     const runs = watchRequests(app, 'query.run');
+    const plans = watchRequests(app, 'explain.plan');
     const tab = await controller((await run(app, 'database.openSqlWithPlan', plan())) as string);
     (await waitFor('query.handoff.showPlan')).click();
-    await until(() => runs.length > 0);
+    await until(() => tab.plan.value?.status === 'done');
     await settle(50);
-    expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({ options: { explain: true } });
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toMatchObject({ sql: SQL });
+    expect(plans[0]).not.toHaveProperty('analyze');
+    expect(runs).toEqual([]);
+    expect(tab.plan.value?.analyze).toBe(false);
     expect(tab.handoff.value).toBeNull();
     expect(byTestId('query.handoff.banner')).toBeNull();
-  });
-
-  it('prefers query.explainVisual when it is registered, asking for the plan alone', async () => {
-    const visual: unknown[] = [];
-    app = await mount([
-      { id: 'query.explainVisual', title: 'query.category', run: (args) => void visual.push(args) },
-    ]);
-    const runs = watchRequests(app, 'query.run');
-    const tabId = (await run(app, 'database.openSqlWithPlan', plan())) as string;
-    await controller(tabId);
-    (await waitFor('query.handoff.showPlan')).click();
-    await until(() => visual.length > 0);
-    expect(visual).toEqual([{ tabId, analyze: false }]);
-    expect(runs).toEqual([]);
   });
 
   it('says how many values it could not fill in', async () => {

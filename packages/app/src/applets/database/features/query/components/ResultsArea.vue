@@ -1,19 +1,25 @@
 <script setup lang="ts">
 import { Pin, PinOff } from '@lucide/vue';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
-import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { I18nT, useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { formatCount, formatDuration } from '../composables/display';
 import type { QueryTab } from '../composables/tab-controller';
+import { PLAN_TAB } from '../plan/flow';
 import MessagesTab from './MessagesTab.vue';
 import ResultTab from './ResultTab.vue';
 
-// The results area (WP 2.3 item 4): a sub-tab per row-returning statement (pinned ones from earlier runs first) and
-// Messages, a live row count and elapsed time while the run streams, and why a run couldn't start.
+// The results area (WP 2.3 item 4): a sub-tab per row-returning statement (pinned ones from earlier runs first), the
+// visual plan once there is one (WP 5.9), and Messages; a live row count and elapsed time while the run streams, and
+// why a run couldn't start.
 const props = defineProps<{ tab: QueryTab }>();
 const { t } = useI18n();
+
+// Loaded when a plan is first shown: the start-up chunk doesn't need it.
+const PlanTab = defineAsyncComponent(() => import('../plan/components/PlanTab.vue'));
+const plan = computed(() => props.tab.plan.value);
 
 const run = computed(() => props.tab.run.value);
 const entries = computed(() => [...props.tab.pinned.value, ...(run.value?.results ?? [])]);
@@ -65,7 +71,7 @@ const select = (id: string): void => {
 
 /** Arrow keys move between sub-tabs (WAI-ARIA tablist). */
 function onKey(event: KeyboardEvent): void {
-  const ids = [...entries.value.map((e) => e.info.resultId), 'messages'];
+  const ids = [...entries.value.map((e) => e.info.resultId), ...(plan.value ? [PLAN_TAB] : []), 'messages'];
   const index = ids.indexOf(active.value);
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (step === 0) return;
@@ -100,6 +106,19 @@ function onKey(event: KeyboardEvent): void {
         >
           <Pin v-if="entry.pinned" class="size-3" aria-hidden="true" />
           {{ entry.title }}
+        </CommonButton>
+        <CommonButton
+          v-if="plan"
+          variant="ghost"
+          :class="[TAB_BASE, TAB_CLASS[active === PLAN_TAB ? 'active' : 'idle']]"
+          role="tab"
+          :aria-selected="active === PLAN_TAB"
+          :tabindex="active === PLAN_TAB ? 0 : -1"
+          :data-tab-id="PLAN_TAB"
+          data-testid="query.results.tab.plan"
+          @click="select(PLAN_TAB)"
+        >
+          {{ t('query.plan.tab') }}
         </CommonButton>
         <CommonButton
           variant="ghost"
@@ -171,6 +190,7 @@ function onKey(event: KeyboardEvent): void {
     </div>
     <div v-else class="min-h-0 flex-1" role="tabpanel">
       <ResultTab v-if="activeEntry" :key="activeEntry.info.resultId" :tab="tab" :entry="activeEntry" />
+      <PlanTab v-else-if="plan && active === PLAN_TAB" :tab="tab" />
       <MessagesTab v-else :tab="tab" />
     </div>
   </div>

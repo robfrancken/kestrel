@@ -14,12 +14,13 @@ import type { useSettingsStore } from '#app/shell/stores/settings';
 import type { FeatureContext } from '#app/shell/types';
 import { disposePendingPrompt, settlePendingEdits } from '../editing/pending';
 import { createFileBacking, type FileBacking, type QueryFile } from '../files/backing';
+import { createPlanFlow, type PlanFlow } from '../plan/flow';
 import { confirmFileClose, type SaveChangesPrompt } from '../files/close';
 import { fileName } from '../files/paths';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
-import { markersFromMessages, updateMarkers } from './error-markers';
-import { createRunFlow, type RunFlow, type RunOptions, type RunOutcome } from './run';
+import { markerAt, markersFromMessages, updateMarkers } from './error-markers';
+import { createRunFlow, currentStatement, type RunFlow, type RunOptions, type RunOutcome } from './run';
 import { createRunTracker, type RunState, type StatementMessage } from './run-events';
 import type { SchemaCache } from './schema-provider';
 import { createTabSession, type TabSession } from './session';
@@ -82,6 +83,9 @@ export interface QueryTab {
   readonly pinned: RunFlow['pinned'];
   readonly flow: RunFlow;
   readonly views: RunFlow['views'];
+  /** The visual plan (WP 5.9): the Plan sub-tab's state, and the flow that fills it. */
+  readonly plan: PlanFlow['state'];
+  readonly planFlow: PlanFlow;
   /** Markers for errors with a position (WP 2.3 item 5). */
   readonly errorMarkers: ShallowRef<ErrorMarker[]>;
   /** The banner of the hand-off that opened the tab, until it closes. */
@@ -154,6 +158,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     database: session.state.value?.database ?? null,
     schema: session.state.value?.schema ?? null,
   }));
+  const dialect = (): SqlDialect => dialectOf(connections.byId(connectionId)?.engine);
   const flow = createRunFlow({
     core,
     services: ctx.services,
@@ -165,10 +170,24 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     text: () => text.value,
     cursor: () => cursor.value,
     selection: () => selection.value,
-    dialect: () => dialectOf(connections.byId(connectionId)?.engine),
+    dialect,
     beforeReplace: (resultIds) => settlePendingEdits(ctx, id, showResult, resultIds),
   });
   const showResult = (resultId: string): void => flow.select(resultId);
+  const planFlow = createPlanFlow({
+    ctx,
+    connectionId,
+    sessionKey: session.key,
+    running,
+    flow,
+    statement: () => currentStatement(text.value, selection.value, cursor.value, dialect()),
+    dialect,
+    capabilities: () => connections.infos[connectionId]?.capabilities ?? null,
+    mark(offset, message) {
+      const marker = markerAt(text.value, offset, message);
+      errorMarkers.value = marker ? [marker] : [];
+    },
+  });
   /** A restored cursor and selection waiting for the editor. */
   let restore: { cursor: number; selection: { from: number; to: number } | null } | null = null;
 
@@ -281,6 +300,8 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     pinned: flow.pinned,
     flow,
     views: flow.views,
+    plan: planFlow.state,
+    planFlow,
     errorMarkers,
     handoff,
     schemaProvider,
@@ -309,7 +330,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     session: session.state,
     sessionHandle: session,
     deps,
-    dialect: () => dialectOf(connections.byId(connectionId)?.engine),
+    dialect,
     payload,
     setText,
     setOutsideMarkers(markers) {
@@ -331,6 +352,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     flushDraft: () => saver.flush(),
     async dispose(closing) {
       scope.stop();
+      planFlow.dispose();
       session.dispose();
       tracker.dispose();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);

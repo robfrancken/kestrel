@@ -263,4 +263,14 @@ describe('menus', () => {
         ?.when?.({ ...app.shell.context.view, 'tab.type': 'table' }),
     ).toBe(false);
   });
+
+  // WP 5.9 (plan Q3): the visual plan takes ⌥⌘E; the text EXPLAIN stays in the menu and the palette, without a key.
+  it('Mod+Alt+E runs query.explainVisual; query.explain has no default key', async () => {
+    app = await mountQuery();
+    const keymap = app.shell.keymap.value;
+    expect(app.shell.registry.commands.get('query.explainVisual')?.keybinding).toEqual({ key: 'Mod+Alt+E' });
+    expect(keymap.chordFor('query.explainVisual')).not.toBeNull();
+    expect(app.shell.registry.commands.get('query.explain')?.keybinding).toBeUndefined();
+    expect(keymap.chordFor('query.explain')).toBeNull();
+  });
 });

@@ -57,6 +57,19 @@ export interface RunFlow {
   closeAll(): Promise<void>;
 }
 
+/** The selection, or else the statement at the cursor, with where it starts in the text. */
+export function currentStatement(
+  text: string,
+  selection: { from: number; to: number } | null,
+  cursor: number,
+  dialect: SqlDialect,
+): { sql: string; offset: number } | null {
+  if (selection && selection.to > selection.from)
+    return { sql: text.slice(selection.from, selection.to), offset: selection.from };
+  const statement = statementAt(text, cursor, dialect);
+  return statement ? { sql: statement.text, offset: statement.start } : null;
+}
+
 export function createRunFlow(deps: RunFlowDeps): RunFlow {
   const { core, tracker, running } = deps;
   const failure = shallowRef<SuiteError | null>(null);
@@ -163,13 +176,8 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
     },
     run,
     runStatement(options) {
-      const text = deps.text();
-      const selection = deps.selection();
-      if (selection && selection.to > selection.from)
-        return run(text.slice(selection.from, selection.to), selection.from, options);
-      const statement = statementAt(text, deps.cursor(), deps.dialect());
-      if (!statement) return Promise.resolve('empty');
-      return run(statement.text, statement.start, options);
+      const statement = currentStatement(deps.text(), deps.selection(), deps.cursor(), deps.dialect());
+      return statement ? run(statement.sql, statement.offset, options) : Promise.resolve('empty');
     },
     runAll: (options) => run(deps.text(), 0, options),
     async cancel() {
