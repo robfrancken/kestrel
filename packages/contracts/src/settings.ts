@@ -102,6 +102,11 @@ export const SettingsSchema = z.object({
   'sites.basePort': int(1024, 64_000).default(8200),
   'sites.stopOnQuit': z.boolean().default(true),
   'sites.autoRestart': z.boolean().default(true),
+  // Local sites design §4.2, §7.2, §8 and D5 (2.28.0): the *.localhost router's port (80 only where the OS allows it
+  // without admin); where branch worktrees go ('' = beside the Project folder); which container runtime runs services.
+  'sites.routerPort': int(80, 65_535).default(8180),
+  'sites.worktreesFolder': z.string().max(1024).default(''),
+  'sites.containerRuntime': z.enum(['auto', 'docker', 'podman']).default('auto'),
   // WP 4.1 for WP 5.22: the interface language, 'system' or a BCP 47 tag ('pt-BR').
   'general.language': z
     .string()
@@ -131,6 +136,7 @@ export const NON_PORTABLE_SETTINGS: readonly SettingKey[] = [
   'shell.editorCommand',
   'connections.ssmPluginPath',
   'privacy.logLevel',
+  'sites.worktreesFolder',
 ];
 
 export const SettingKeySchema = z.enum(SETTING_KEYS as [SettingKey, ...SettingKey[]]);

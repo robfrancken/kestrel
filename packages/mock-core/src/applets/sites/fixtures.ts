@@ -1,4 +1,12 @@
-import type { BranchRefs, NodeRuntime, PackageManager, PhpRuntime, SiteBranch } from '@suite/contracts';
+import type {
+  BranchRefs,
+  NodeRuntime,
+  PackageManager,
+  PhpRuntime,
+  ServiceKind,
+  SiteBranch,
+  SitesProjectSection,
+} from '@suite/contracts';
 
 import { PROJECT_IDS } from '#mock-core/fixtures/projects';
 
@@ -23,6 +31,10 @@ export interface FakeSiteFolder {
   database: { driver: string; host: string | null; port: number | null; loopback: boolean } | null;
   /** Processes that exit right after they start (the crash-looping site). */
   crashes: readonly string[];
+  /** .env's APP_KEY is set (the health ladder's appKey rung, §10.4). */
+  appKey: boolean;
+  /** Migrations `artisan migrate:status` reports as pending. */
+  pendingMigrations: number;
 }
 
 const LARAVEL: FakeSiteFolder = {
@@ -40,6 +52,8 @@ const LARAVEL: FakeSiteFolder = {
   appUrl: 'https://shop.test',
   database: { driver: 'mysql', host: '127.0.0.1', port: 3306, loopback: true },
   crashes: [],
+  appKey: true,
+  pendingMigrations: 2,
 };
 
 /** Per fake folder (by root path); any other folder is empty, so its kind is `unknown`. */
@@ -72,6 +86,8 @@ export const FAKE_SITE_FOLDERS: Readonly<Record<string, FakeSiteFolder>> = {
     appUrl: 'http://localhost',
     database: { driver: 'pgsql', host: 'db.internal.example.com', port: 5432, loopback: false },
     crashes: ['web'],
+    appKey: false,
+    pendingMigrations: 0,
   },
   '/Users/dev/Code/site': {
     ...LARAVEL,
@@ -219,3 +235,83 @@ export const CRASH_LINES = [
   'PHP Warning:  require(/Users/dev/Code/api/vendor/autoload.php): Failed to open stream: No such file or directory in /Users/dev/Code/api/artisan on line 10',
   "PHP Fatal error:  Uncaught Error: Failed opening required '/Users/dev/Code/api/vendor/autoload.php' in /Users/dev/Code/api/artisan:10",
 ];
+
+/** The `sites` section the sites scenario puts in shop's project file (local sites design §4.3): a manual horizon, its
+ * compose services and a branch setup step. Its command needs main's box once (§10.1). */
+export const SHOP_RECIPE: SitesProjectSection = {
+  processes: { horizon: { run: ['{php}', 'artisan', 'horizon'], start: 'manual' } },
+  services: { compose: 'compose.yaml', start: ['mysql', 'redis', 'mailpit'] },
+  branch: { setup: [['{php}', 'artisan', 'storage:link']] },
+};
+
+export interface FakeComposeService {
+  name: string;
+  image: string;
+  ports: readonly { published: number; target: number }[];
+}
+
+/** The compose files the fake folders hold (by root path): shop's publishes its ports on every interface, as Sail's do. */
+export const FAKE_COMPOSE: Readonly<
+  Record<string, { file: string; sail: boolean; services: readonly FakeComposeService[] }>
+> = {
+  '/Users/dev/Code/shop': {
+    file: 'compose.yaml',
+    sail: false,
+    services: [
+      { name: 'mysql', image: 'mysql:8.4', ports: [{ published: 3306, target: 3306 }] },
+      { name: 'redis', image: 'redis:8', ports: [{ published: 6379, target: 6379 }] },
+      {
+        name: 'mailpit',
+        image: 'axllent/mailpit:v1',
+        ports: [
+          { published: 1025, target: 1025 },
+          { published: 8025, target: 8025 },
+        ],
+      },
+    ],
+  },
+};
+
+/** What sites.services.add writes per kind (§8): an official image, its container ports and a host port to start from. */
+export const GENERATED_SERVICES: Readonly<
+  Record<ServiceKind, { image: string; targets: readonly number[] }>
+> = {
+  mysql: { image: 'mysql:8.4', targets: [3306] },
+  postgres: { image: 'postgres:18', targets: [5432] },
+  redis: { image: 'redis:8', targets: [6379] },
+  mailpit: { image: 'axllent/mailpit:v1', targets: [1025, 8025] },
+};
+
+/** What `docker compose logs` prints for a service. */
+export const SERVICE_LOG_LINES: Readonly<Record<string, readonly string[]>> = {
+  mysql: [
+    '2026-10-23T09:12:01.402Z [System] [MY-010116] [Server] /usr/sbin/mysqld (mysqld 8.4.3) starting as process 1',
+    '2026-10-23T09:12:02.118Z [System] [MY-013576] [InnoDB] InnoDB initialization has started.',
+    "2026-10-23T09:12:03.920Z [System] [MY-010931] [Server] /usr/sbin/mysqld: ready for connections. Version: '8.4.3'  port: 3306",
+  ],
+  redis: [
+    '2026-10-23T09:12:01.201Z 1:M 23 Oct 2026 09:12:01.201 * Server initialized',
+    '2026-10-23T09:12:01.202Z 1:M 23 Oct 2026 09:12:01.202 * Ready to accept connections tcp',
+  ],
+  mailpit: [
+    '2026-10-23T09:12:01.050Z time="2026/10/23 09:12:01" level=info msg="[smtpd] starting on [::]:1025 (no encryption)"',
+    '2026-10-23T09:12:01.051Z time="2026/10/23 09:12:01" level=info msg="[http] starting on [::]:8025"',
+  ],
+};
+
+/** The Laravel log of a fake Laravel folder: storage/logs/laravel.log (§10.4). */
+export const APP_LOG_LINES = [
+  '[2026-10-23 09:14:02] local.INFO: Order 1042 paid {"amount":4900}',
+  '[2026-10-23 09:14:09] local.WARNING: Slow query (812 ms) on orders',
+  '[2026-10-23 09:15:31] local.ERROR: Undefined variable $refund {"exception":"[object] (ErrorException(code: 0): Undefined variable $refund at /Users/dev/Code/shop/app/Http/Controllers/RefundController.php:41)"}',
+];
+
+/** What composer install and the package manager print in a fix task (§10.4). */
+export const TASK_LINES: Readonly<Record<string, readonly string[]>> = {
+  'task-vendor': [
+    'Installing dependencies from lock file (including require-dev)',
+    'Package operations: 112 installs, 0 updates, 0 removals',
+    'Generating optimized autoload files',
+  ],
+  'task-packages': ['added 214 packages, and audited 215 packages in 4s', 'found 0 vulnerabilities'],
+};

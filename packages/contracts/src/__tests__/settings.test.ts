@@ -74,6 +74,9 @@ describe('settings (spec 02 §11)', () => {
       'sites.basePort': 8200,
       'sites.stopOnQuit': true,
       'sites.autoRestart': true,
+      'sites.routerPort': 8180,
+      'sites.worktreesFolder': '',
+      'sites.containerRuntime': 'auto',
       'query.parameterStyles': ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'],
       'connections.ssmPluginPath': '',
       'general.language': 'system',
@@ -81,7 +84,7 @@ describe('settings (spec 02 §11)', () => {
       'deploy.historyLimit': 200,
       'snippets.library': [],
     });
-    expect(SETTING_KEYS).toHaveLength(61);
+    expect(SETTING_KEYS).toHaveLength(64);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {

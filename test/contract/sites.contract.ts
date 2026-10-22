@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { CoreEvents } from '@suite/contracts';
+import { APP_LOG, SITE_CHECK_IDS, type CoreEvents } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, expect } from 'vitest';
 
@@ -143,7 +143,10 @@ contract('sites', ({ test }) => {
       const runtime = await core.sites.start({ siteId: site.id });
       expect(runtime.processes.web).toMatchObject({ state: 'starting', port: 8200 });
       expect((await running).runtime.processes.web?.pid).not.toBeNull();
-      expect((await core.sites.get({ siteId: site.id })).url).toBe('http://127.0.0.1:8200');
+      // The direct URL always; the URL is the router's once it listens (local sites design §7.2, WP 13.9).
+      const served = await core.sites.get({ siteId: site.id });
+      expect(served.directUrl).toBe('http://127.0.0.1:8200');
+      expect([served.directUrl, `http://${served.slug}.localhost:8180`]).toContain(served.url);
       await core.sites.stop({ siteId: site.id });
       expect(await core.sites.get({ siteId: site.id })).toMatchObject({
         url: null,
@@ -189,12 +192,98 @@ contract('sites', ({ test }) => {
     }
   });
 
-  test('checks the folder first, then PHP', async ({ core, target }) => {
+  test('checks the folder first, then PHP, in the health ladder’s order', async ({ core, target }) => {
     const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
     const checks = await core.sites.checks({ siteId: site.id });
-    expect(checks.slice(0, 2).map((check) => check.id)).toEqual(['folder', 'php']);
+    const ids = checks.map((check) => check.id).filter((id) => id !== 'windowsPath');
+    expect(ids.slice(0, 2)).toEqual(['folder', 'php']);
     expect(checks[0]?.state).toBe('ok');
+    const order = checks.map((check) => SITE_CHECK_IDS.indexOf(check.id));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
   });
+
+  // Local sites design §4.3, §10.1 (2.28.0): the project file's `sites` section.
+  test(
+    'reads, saves and reads again the project file’s sites section, whose commands then need approval',
+    async ({ core }) => {
+      const root = await chosenFolder(core, folder());
+      const project = await core.projects.create({ rootPath: root });
+      const site = await core.sites.create({ rootPath: root, projectId: project.id });
+      expect(await core.sites.recipe.get({ siteId: site.id })).toMatchObject({
+        state: 'absent',
+        section: null,
+        approval: 'notNeeded',
+        commands: [],
+      });
+      await expect(
+        core.sites.recipe.save({ siteId: site.id, section: { php: '^8.3' } }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'noProjectFile' },
+      });
+      await core.projects.writeFile({ projectId: project.id });
+      const section = { processes: { worker: { run: ['php', 'worker.php'] } } };
+      const saved = await core.sites.recipe.save({ siteId: site.id, section });
+      expect(saved.recipe).toEqual({ state: 'ok', approval: 'needed' });
+      expect(saved.processes.find((process) => process.key === 'worker')).toMatchObject({
+        origin: 'project',
+        readiness: 'spawned',
+      });
+      expect(await core.sites.recipe.get({ siteId: site.id })).toMatchObject({
+        state: 'ok',
+        section,
+        commands: ['worker: php worker.php'],
+      });
+      const loose = await core.sites.create({ rootPath: await chosenFolder(core, folder()) });
+      await expect(core.sites.recipe.save({ siteId: loose.id, section: {} })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'noProject' },
+      });
+    },
+    { mockOnly: '13.8' },
+  );
+
+  test(
+    'suggests a recipe without writing it',
+    async ({ core }) => {
+      const root = await chosenFolder(core, folder());
+      const project = await core.projects.create({ rootPath: root });
+      await core.projects.writeFile({ projectId: project.id });
+      const site = await core.sites.create({ rootPath: root, projectId: project.id });
+      const suggestion = await core.sites.recipe.suggest({ siteId: site.id });
+      expect(Array.isArray(suggestion.sources)).toBe(true);
+      expect((await core.sites.recipe.get({ siteId: site.id })).state).toBe('absent');
+    },
+    { mockOnly: '13.8' },
+  );
+
+  // §8 (2.28.0): a folder without a compose file has no services, whatever the container runtime's state.
+  test(
+    'lists no services for a folder without a compose file, and starts none',
+    async ({ core, target }) => {
+      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+      const services = await core.sites.services.list({ siteId: site.id });
+      expect(services).toMatchObject({ source: { kind: 'none', file: null }, services: [] });
+      const started = core.sites.services.start({ siteId: site.id });
+      await expect(started).rejects.toMatchObject({ data: { reason: expect.any(String) as string } });
+    },
+    { mockOnly: '13.10' },
+  );
+
+  // §10.4 (2.28.0): copyEnvExample never invents a .env, and only a Laravel site has the app log.
+  test(
+    'copies no .env without a .env.example, and has no app log on a plain PHP site',
+    async ({ core, target }) => {
+      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+      await expect(core.sites.fixCheck({ siteId: site.id, action: 'copyEnvExample' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(core.sites.logs.read({ siteId: site.id, process: APP_LOG })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+    },
+    { mockOnly: '13.9' },
+  );
 
   test('plans a branch run, applies it step by step, and finds the branch site afterwards', async ({
     core,

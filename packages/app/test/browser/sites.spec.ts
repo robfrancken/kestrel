@@ -93,7 +93,7 @@ test('adds a chosen Node folder and starts it: running, with its URL', async ({ 
   await page.getByTestId('sites.add.submitAndStart').click();
   await expect(page.getByTestId('sites.header.name')).toHaveText('site');
   await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
-  await expect(page.getByTestId('sites.header.url')).toHaveText(/^http:\/\/127\.0\.0\.1:\d+$/);
+  await expect(page.getByTestId('sites.header.url')).toHaveText(/^http:\/\/[a-z0-9-]+\.localhost:8180$/);
   await expect(page.getByTestId('sites.header.open')).toBeVisible();
 });
 
@@ -106,7 +106,7 @@ test('starts a stopped site: starting, running, then its URL and Open in browser
   await expect(page.getByTestId('sites.header.url')).toHaveCount(0);
   await page.getByTestId('sites.header.start').click();
   await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
-  await expect(page.getByTestId('sites.header.url')).toHaveText(/^http:\/\/127\.0\.0\.1:\d+$/);
+  await expect(page.getByTestId('sites.header.url')).toHaveText(/^http:\/\/[a-z0-9-]+\.localhost:8180$/);
   await expect(page.getByTestId('sites.process.web.port')).toHaveText(/^:\d+$/);
   await expect(page.getByTestId('sites.header.open')).toBeVisible();
   await expect(page.getByTestId('sites.header.start')).toHaveCount(0);

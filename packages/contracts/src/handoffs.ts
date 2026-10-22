@@ -113,6 +113,8 @@ const ENTRIES: readonly HandoffSpec[] = [
       code: z.string().max(MIB).optional(),
       level: z.enum(['readOnly', 'dryRun', 'write']).optional(),
       name: z.string().min(1).max(200).optional(),
+      // Local sites design §6.3 (2.28.0): "Tinker here" on a branch site runs in that site's folder with its PHP.
+      siteId: id.optional(),
     }),
   }),
   handoff('database.inspectRowAsModel', {
@@ -216,7 +218,8 @@ const ENTRIES: readonly HandoffSpec[] = [
     workflows: [9],
     link: true,
     target: connectionTarget,
-    payload: z.strictObject({}),
+    // Local sites design §9.4 (2.28.0): open the connection on this database (a branch site's).
+    payload: z.strictObject({ database: z.string().min(1).max(128).optional() }),
   }),
   // Deploy applet design §3.6 and §3.10: the envelope's environment, with the Deploy sheet pre-filled (`review`'s
   // "Deploy this" passes the signed-off SHA). It never starts a deploy.

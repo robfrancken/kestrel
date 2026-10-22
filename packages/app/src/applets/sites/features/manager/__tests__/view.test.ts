@@ -48,8 +48,10 @@ function site(
         }
       : null,
     url: options.url ?? null,
+    directUrl: options.url ?? null,
     missing: false,
     runtime: { state: options.state ?? 'stopped', processes: {} },
+    recipe: { state: 'absent', approval: 'notNeeded' },
   };
 }
 

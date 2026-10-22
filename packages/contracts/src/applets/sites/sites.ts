@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { EnvironmentKeySchema } from '#contracts/projects';
 
 // Local sites design §4.2: a site, its processes, the runtimes that serve it, and what detection found. Phase 1 fills
-// `origin: 'detected'` processes only; `branch` (§9.3) and `managers` (§10.3) arrive with Phase 2.
+// `origin: 'detected'` processes only; `branch` (§9.3) and `managers` (§10.3) arrive with Phase 2, and so do processes
+// from the project file's recipe (`project`) and the user's own (`personal`, §10.1).
 
 export const SITE_KINDS = ['laravel', 'php', 'node', 'unknown'] as const;
 export type SiteKind = (typeof SITE_KINDS)[number];
@@ -40,6 +41,13 @@ export const SITE_PROBLEMS = [
   'crashLoop',
   'unsafeArgument',
   'notLocalEnvironment',
+  // The health ladder (§10.4, 2.28.0)
+  'appKeyMissing',
+  'wslPath',
+  'routerPortInUse',
+  'localhostNotResolved',
+  'migrationsPending',
+  'notRunning',
 ] as const;
 export type SiteProblem = (typeof SITE_PROBLEMS)[number];
 
@@ -100,7 +108,7 @@ export interface SiteProcess {
   argv: string[]; // as it will run, placeholders filled except {port}
   enabled: boolean; // starts with the site
   preferredPort: number | null; // null: the process takes no port
-  origin: 'detected' | 'project' | 'personal'; // Phase 1: 'detected' only
+  origin: 'detected' | 'project' | 'personal'; // the top layer: detection, the project file's recipe, the user's own
   readiness: 'port' | 'spawned';
 }
 
@@ -162,9 +170,18 @@ export interface Site {
   node: { runtime: NodeRuntime | null; problem: SiteProblem | null } | null;
   processes: SiteProcess[];
   branch: SiteBranch | null;
-  url: string | null; // the web process's URL: http://127.0.0.1:<port> (Phase 1)
+  // The web process's URL: http://<slug>.localhost:<router port> while the router listens (§7.2), else directUrl.
+  url: string | null;
+  directUrl: string | null; // always http://127.0.0.1:<port>, one click away when *.localhost doesn't resolve
   missing: boolean;
   runtime: SiteRuntime;
+  recipe: SiteRecipeSummary;
+}
+
+/** The recipe at a glance (§10.1): whether the file's section parses, and whether the next start must ask first. */
+export interface SiteRecipeSummary {
+  state: 'ok' | 'absent' | 'invalid' | 'noProject';
+  approval: 'notNeeded' | 'needed' | 'approved';
 }
 
 export const SITE_MANAGER_TOOLS = ['herd', 'valet', 'lerd', 'ddev', 'sail'] as const;
@@ -187,20 +204,31 @@ export interface SiteDetection {
   managers: { tool: (typeof SITE_MANAGER_TOOLS)[number]; url: string | null }[]; // Phase 2 fills it
 }
 
-// beyond spec §4.2: SITES-6's checks need a shape, and the spec's Site has none. One row per check, in this order;
-// `port` repeats per port-taking process. Phase 2's health ladder (§10.4) adds ids and an action per check.
+// beyond spec §4.2: SITES-6's checks need a shape, and the spec's Site has none. One row per check, in this order, the
+// health ladder's (§10.4, 2.28.0): the UI shows the first row that isn't ok or skipped with its one action. `port`
+// repeats per port-taking process; `migrations` runs only when sites.checks is asked for it (it boots the app).
 export const SITE_CHECK_IDS = [
   'folder',
+  'windowsPath',
   'php',
   'node',
   'vendor',
   'nodeModules',
   'env',
+  'appKey',
   'appUrl',
-  'database',
   'port',
+  'router',
+  'localhostNames',
+  'database',
+  'migrations',
+  'processes',
 ] as const;
 export type SiteCheckId = (typeof SITE_CHECK_IDS)[number];
+
+/** What sites.fixCheck can do for a rung: {brand}-built commands, or a new `.env` from `.env.example`. */
+export const SITE_CHECK_ACTIONS = ['composerInstall', 'packagesInstall', 'copyEnvExample'] as const;
+export type SiteCheckAction = (typeof SITE_CHECK_ACTIONS)[number];
 
 export interface SiteCheck {
   id: SiteCheckId;
@@ -209,7 +237,14 @@ export interface SiteCheck {
   problem: SiteProblem | null;
   // What the UI interpolates into the check's text: { version, constraint }, { appUrl, url }, { host, port }, …
   values: Record<string, string | number>;
+  action: SiteCheckAction | null;
 }
+
+/**
+ * The Laravel log's process key (§10.4): storage/logs/laravel.log, or the daily channel's newest file, beside the
+ * processes. sites.logs.read, follow and unfollow take it on a Laravel site; clear refuses it (readOnlyLog).
+ */
+export const APP_LOG = 'app';
 
 // Error reasons (§4.2 "Errors"): no new error codes, a `data.reason` on the existing ones.
 export const SITES_REASONS = [
@@ -225,6 +260,14 @@ export const SITES_REASONS = [
   'portInUse', // IO_ERROR
   'spawnFailed',
   'folderMissing',
+  // 2.28.0
+  'noProject', // INVALID_INPUT: sites.recipe.save on a site without a Project
+  'noProjectFile', // INVALID_INPUT: the Project has no project file yet (projects.writeFile first)
+  'readOnlyLog', // INVALID_INPUT: sites.logs.clear on the Laravel log
+  'noComposeFile', // INVALID_INPUT: sites.services.start with no compose file
+  'unknownService', // INVALID_INPUT: a service the compose file doesn't have
+  'lanPorts', // INVALID_INPUT: ports would be reachable from other computers, and allowLan wasn't set
+  'containerRuntimeDown', // IO_ERROR: docker or podman is installed, but its engine doesn't answer
 ] as const;
 export type SitesReason = (typeof SITES_REASONS)[number];
 
@@ -362,8 +405,13 @@ export const SiteSchema = z.object({
   processes: z.array(SiteProcessSchema).max(MAX_SITE_PROCESSES),
   branch: SiteBranchSchema.nullable(),
   url: z.string().max(2048).nullable(),
+  directUrl: z.string().max(2048).nullable(),
   missing: z.boolean(),
   runtime: SiteRuntimeSchema,
+  recipe: z.object({
+    state: z.enum(['ok', 'absent', 'invalid', 'noProject']),
+    approval: z.enum(['notNeeded', 'needed', 'approved']),
+  }),
 });
 
 export const SiteDetectionSchema = z.object({
@@ -400,4 +448,5 @@ export const SiteCheckSchema = z.object({
   values: z
     .record(z.string().max(64), z.union([z.string().max(4096), z.number()]))
     .refine((values) => Object.keys(values).length <= 16, { message: 'At most 16 values' }),
+  action: z.enum(SITE_CHECK_ACTIONS).nullable(),
 });

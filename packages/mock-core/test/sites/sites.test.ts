@@ -38,6 +38,7 @@ describe('the sites scenario', () => {
       ['vite', true],
       ['queue', true],
       ['schedule', false],
+      ['horizon', false], // from shop's project file (2.28.0)
     ]);
     expect(list[1]?.branch?.mainSiteId).toBe(SITE_IDS.shop);
     const api = async () => (await core.sites.get({ siteId: SITE_IDS.api })).runtime.processes.web;
@@ -107,7 +108,11 @@ describe('start and stop', () => {
     const runtime = await core.sites.start({ siteId: site.id });
     expect(runtime.processes.web).toMatchObject({ state: 'starting', port: 8200 });
     await until(() => states.some((s) => s.runtime.state === 'running'));
-    expect((await core.sites.get({ siteId: site.id })).url).toBe('http://127.0.0.1:8200');
+    // Through the router since 2.28.0 (local sites design §7.2), with the direct URL beside it.
+    expect(await core.sites.get({ siteId: site.id })).toMatchObject({
+      url: 'http://blog.localhost:8180',
+      directUrl: 'http://127.0.0.1:8200',
+    });
     await core.sites.stop({ siteId: site.id });
     const stopped = await core.sites.get({ siteId: site.id });
     expect(stopped).toMatchObject({ url: null, runtime: { state: 'stopped' } });

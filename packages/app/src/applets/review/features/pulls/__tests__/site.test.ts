@@ -291,7 +291,8 @@ describe('Run locally', () => {
       expect(seen.some((kind) => kind.startsWith('running:'))).toBe(true);
       expect(seen.at(-1)).toBe('serving');
       expect(useSessionStore().session?.target).toEqual({ kind: 'site', branch: 'pr-128', siteId });
-      expect(url.textContent).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+      // The sites router's name for the branch site (local sites design §7.2, 2.28.0).
+      expect(url.textContent).toBe('http://pr-128.shop.localhost:8180');
 
       const open = vi.spyOn(app.shell.platform, 'openExternal').mockResolvedValue();
       await click('review.target.openSite');
