@@ -117,7 +117,7 @@ export const once = <T>(emitter: NodeJS.EventEmitter, event: string): Promise<T>
 /** Opens a connection and reads until the head of the answer has arrived. */
 export function openUpgrade(
   port: number,
-  head: string,
+  head: string | Buffer,
 ): Promise<{ socket: net.Socket; response: RawResponse; rest: Buffer }> {
   return new Promise((resolve, reject) => {
     const socket = net.connect({ host: '127.0.0.1', port }, () => socket.write(head));

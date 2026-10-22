@@ -422,3 +422,145 @@ describe('listenLoopbackHttp: listening', () => {
     });
   });
 });
+
+describe('listenLoopbackHttp: hardening (#261 review)', () => {
+  /** A site on 127.0.0.1 that answers its first request head with `answer`, ends, and records every byte it gets. */
+  async function rawSite(answer: string): Promise<{ port: number; received: () => string }> {
+    let received = Buffer.alloc(0);
+    const open = new Set<net.Socket>();
+    const server = net.createServer((socket) => {
+      open.add(socket);
+      socket.on('error', () => undefined);
+      socket.on('data', (chunk: Buffer) => {
+        const first = !received.includes('\r\n\r\n');
+        received = Buffer.concat([received, chunk]);
+        if (first && received.includes('\r\n\r\n')) socket.end(answer);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    cleanups.push(
+      () =>
+        new Promise<void>((resolve) => {
+          server.close(() => resolve());
+          for (const socket of open) socket.destroy();
+        }),
+    );
+    return { port: (server.address() as net.AddressInfo).port, received: () => received.toString('latin1') };
+  }
+
+  it('drops client headers spelled with underscores, which PHP reads as their dashed twins, and Proxy (httpoxy)', async () => {
+    const response = parseResponse(
+      await send(
+        router.port,
+        request('/', shop(), [
+          'X_Forwarded_For: 203.0.113.9',
+          'X-Forwarded_Prefix: /admin',
+          'X_FORWARDED_PROTO: https',
+          'Proxy: http://203.0.113.9:3128',
+          'Proxy_Authorization: Basic eDp5',
+          'X-Request-Id: abc',
+        ]),
+      ),
+    );
+    expect(response.status).toBe(200);
+    const names = (site.seen[0]?.rawHeaders ?? []).filter((_, index) => index % 2 === 0);
+    expect(names.filter((name) => name.includes('_'))).toEqual([]);
+    expect(names.map((name) => name.toLowerCase())).not.toContain('proxy');
+    expect(site.seen[0]?.headers).toMatchObject({ 'x-request-id': 'abc', 'x-forwarded-for': '127.0.0.1' });
+  });
+
+  it('closes a refused raw socket fully, so a client that never closes its side can’t hold a connection', async () => {
+    const client = net.connect({ host: '127.0.0.1', port: router.port, allowHalfOpen: true });
+    client.on('data', () => undefined);
+    await once(client, 'connect');
+    client.write(`CONNECT 127.0.0.1:9 HTTP/1.1\r\nHost: 127.0.0.1:9\r\n\r\n`);
+    await once(client, 'end');
+    // The router's side is gone, not half-open: writing on gets the connection reset.
+    const gone = new Promise<void>((resolve) => {
+      client.once('error', () => resolve());
+      client.once('close', () => resolve());
+    });
+    const timer = setInterval(() => client.write('x'), 20);
+    await gone;
+    clearInterval(timer);
+    client.destroy();
+  });
+
+  it('writes an upgrade’s request head as it was received, byte for byte (latin1)', async () => {
+    const names: string[] = [];
+    site.server.on('upgrade', (req: http.IncomingMessage, socket: net.Socket) => {
+      names.push(String(req.headers['x-name']));
+      socket.end('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n');
+    });
+    const head = Buffer.concat([
+      Buffer.from(
+        `GET /hmr HTTP/1.1\r\nHost: ${shop()}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nX-Name: caf`,
+      ),
+      Buffer.from([0xe9]),
+      Buffer.from('\r\n\r\n'),
+    ]);
+    const { socket, response } = await openUpgrade(router.port, head);
+    cleanups.push(() => void socket.destroy());
+    expect(response.status).toBe(101);
+    expect(names).toEqual(['café']);
+  });
+
+  it('gives the unreachable page when a site answers 101 to a request that asked for no upgrade', async () => {
+    const odd = await rawSite(
+      'HTTP/1.1 101 Switching Protocols\r\nUpgrade: odd\r\nConnection: Upgrade\r\n\r\n',
+    );
+    routes.set('shop.localhost', { host: 'shop.localhost', port: odd.port, link: null });
+    const response = parseResponse(await send(router.port, request('/', shop())));
+    expect(response.status).toBe(502);
+    expect(response.body).toContain('The site is not answering');
+  });
+
+  it('answers a route with an impossible port with the unreachable page, and keeps serving', async () => {
+    routes.set('shop.localhost', { host: 'shop.localhost', port: 70_000, link: null });
+    expect(parseResponse(await send(router.port, request('/', shop()))).status).toBe(502);
+    routes.set('shop.localhost', { host: 'shop.localhost', port: site.port, link: null });
+    expect(parseResponse(await send(router.port, request('/', shop()))).status).toBe(200);
+  });
+
+  it('passes nothing the client sends after an upgrade request on until the site has said 101', async () => {
+    const refusing = await rawSite(
+      'HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n',
+    );
+    routes.set('shop.localhost', { host: 'shop.localhost', port: refusing.port, link: null });
+    const smuggled = `GET /admin HTTP/1.1\r\nHost: shop.localhost\r\n\r\n`;
+    const answer = parseResponse(
+      await send(
+        router.port,
+        `GET /hmr HTTP/1.1\r\nHost: ${shop()}\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n${smuggled}`,
+      ),
+    );
+    expect(answer.status).toBe(404);
+    expect(refusing.received()).toContain('GET /hmr');
+    expect(refusing.received()).not.toContain('/admin');
+  });
+
+  it.each(['EADDRNOTAVAIL', 'EAFNOSUPPORT'])('serves on 127.0.0.1 alone when ::1 gives %s', async (code) => {
+    const listen = Reflect.get(net.Server.prototype, 'listen') as (
+      this: net.Server,
+      ...a: unknown[]
+    ) => net.Server;
+    vi.spyOn(net.Server.prototype, 'listen').mockImplementation(function (
+      this: net.Server,
+      ...args: unknown[]
+    ) {
+      if ((args[0] as { host?: unknown }).host === '::1') {
+        process.nextTick(() => this.emit('error', Object.assign(new Error(code), { code })));
+        return this;
+      }
+      return listen.apply(this, args);
+    });
+    const alone = await listenLoopbackHttp(0, (host) => routes.get(host), PAGES);
+    vi.restoreAllMocks();
+    try {
+      const response = parseResponse(await send(alone.port, request('/', `shop.localhost:${alone.port}`)));
+      expect(response.status).toBe(200);
+    } finally {
+      await alone.close();
+    }
+  });
+});
