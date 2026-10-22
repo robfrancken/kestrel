@@ -9,7 +9,6 @@ import type { SqlDialect } from '@suite/sql-tools';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { sqlCompletionSource } from '../cm/completion/source';
-import { needsQuoting, quoteName } from '../cm/completion/quoting';
 import { matchTier } from '../cm/completion/ranking';
 import type { SchemaProvider } from '../types';
 import { mountEditor, SETTINGS } from './helpers';
@@ -204,20 +203,6 @@ describe('completion sources', () => {
     expect(startCompletion(off.view)).toBe(false);
     const on = await mountEditor({ modelValue: 'SEL' });
     expect(startCompletion(on.view)).toBe(true);
-  });
-});
-
-describe('quoting', () => {
-  it('quotes what each dialect needs', () => {
-    expect(needsQuoting('orders', 'postgres')).toBe(false);
-    expect(needsQuoting('Orders', 'postgres')).toBe(true);
-    expect(needsQuoting('select', 'postgres')).toBe(true);
-    expect(needsQuoting('order items', 'mysql')).toBe(true);
-    expect(needsQuoting('Orders', 'mysql')).toBe(false);
-    expect(needsQuoting('1st', 'sqlite')).toBe(true);
-    expect(quoteName('we"ird', 'postgres')).toBe('"we""ird"');
-    expect(quoteName('Orders', 'mariadb')).toBe('Orders');
-    expect(quoteName('group', 'mariadb')).toBe('`group`');
   });
 });
 

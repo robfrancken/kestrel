@@ -114,15 +114,15 @@ The browser tests write screenshots and `benchmarks.json` (5 MB open time, typin
 
 ## Layout
 
-| Path                          | What                                                                                 |
-| ----------------------------- | ------------------------------------------------------------------------------------ |
-| `src/SqlEditorImpl.vue`       | The component: props → compartments, value sync, exposed API                         |
-| `src/cm/statement-index.ts`   | The document's statements, re-split only near each edit; first build in 12 ms slices |
-| `src/cm/current-statement.ts` | The highlighted statement (debounced) and `statementAtOffset`                        |
-| `src/cm/run.ts`               | Run commands and the "no statement" hint                                             |
-| `src/cm/completion/`          | Completion source, alias resolution, quoting, ranking, dialect keywords              |
-| `src/cm/keymap.ts`            | Default keys (03 §7.2) and overrides                                                 |
-| `src/cm/vim.ts`               | Vim mode: the on-demand load, key routing, ex commands, clipboard register, status   |
-| `src/cm/theme.ts`             | Theme and syntax colours from ui-kit tokens                                          |
-| `src/diff/`                   | `<SqlDiffView>` and its difference marks                                             |
-| `dev/`                        | The demo harness and its fake schema                                                 |
+| Path                          | What                                                                                                                          |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `src/SqlEditorImpl.vue`       | The component: props → compartments, value sync, exposed API                                                                  |
+| `src/cm/statement-index.ts`   | The document's statements, re-split only near each edit; first build in 12 ms slices                                          |
+| `src/cm/current-statement.ts` | The highlighted statement (debounced) and `statementAtOffset`                                                                 |
+| `src/cm/run.ts`               | Run commands and the "no statement" hint                                                                                      |
+| `src/cm/completion/`          | Completion source, cursor clause and target, ranking, dialect keywords (sources, aliases and quoting are `@suite/sql-tools`') |
+| `src/cm/keymap.ts`            | Default keys (03 §7.2) and overrides                                                                                          |
+| `src/cm/vim.ts`               | Vim mode: the on-demand load, key routing, ex commands, clipboard register, status                                            |
+| `src/cm/theme.ts`             | Theme and syntax colours from ui-kit tokens                                                                                   |
+| `src/diff/`                   | `<SqlDiffView>` and its difference marks                                                                                      |
+| `dev/`                        | The demo harness and its fake schema                                                                                          |

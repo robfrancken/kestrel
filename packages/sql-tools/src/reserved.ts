@@ -1,13 +1,11 @@
-import { quoteIdentifier, type SqlDialect } from '@suite/sql-tools';
+// Reserved key words (WP 1.10 item 5, moved here from @suite/sql-editor for WP 5.9), lower case. Each dialect's rules
+// name their list (`reservedWords`): a name that is one must be quoted. No reserved word of any dialect stands for an
+// alias (resolveSources).
 
-// When a completed name must be quoted (WP 1.10 item 5, acceptance criterion 3): names a bare identifier can't spell
-// (spaces, a leading digit, other characters), names an unquoted identifier would fold to a different case (anything
-// but lower case on Postgres) and reserved words.
-
-const words = (list: string): Set<string> => new Set(list.split(/\s+/).filter(Boolean));
+const words = (list: string): ReadonlySet<string> => new Set(list.split(/\s+/).filter(Boolean));
 
 /** Reserved (and Postgres "type or function name") key words, which can't be used bare as a name. */
-const POSTGRES_RESERVED = words(`
+export const POSTGRES_RESERVED = words(`
   all analyse analyze and any array as asc asymmetric authorization binary both case cast check collate collation
   column concurrently constraint create cross current_catalog current_date current_role current_schema current_time
   current_timestamp current_user default deferrable desc distinct do else end except false fetch for foreign freeze
@@ -16,7 +14,7 @@ const POSTGRES_RESERVED = words(`
   returning right select session_user similar some symmetric system_user table tablesample then to trailing true union
   unique user using variadic verbose when where window with`);
 
-const MYSQL_RESERVED = words(`
+export const MYSQL_RESERVED = words(`
   accessible add all alter analyze and as asc asensitive before between bigint binary blob both by call cascade case
   change char character check collate column condition constraint continue convert create cross cube cume_dist
   current_date current_time current_timestamp current_user cursor database databases day_hour day_microsecond
@@ -37,7 +35,7 @@ const MYSQL_RESERVED = words(`
   unlock unsigned update usage use using utc_date utc_time utc_timestamp values varbinary varchar varcharacter varying
   virtual when where while window with write xor year_month zerofill`);
 
-const SQLITE_RESERVED = words(`
+export const SQLITE_RESERVED = words(`
   abort action add after all alter always analyze and as asc attach autoincrement before begin between by cascade case
   cast check collate column commit conflict constraint create cross current current_date current_time
   current_timestamp database default deferrable deferred delete desc detach distinct do drop each else end escape
@@ -48,30 +46,5 @@ const SQLITE_RESERVED = words(`
   restrict returning right rollback row rows savepoint select set table temp temporary then ties to transaction trigger
   unbounded union unique update using vacuum values view virtual when where window with without`);
 
-const RESERVED: Record<SqlDialect, Set<string>> = {
-  postgres: POSTGRES_RESERVED,
-  mysql: MYSQL_RESERVED,
-  mariadb: MYSQL_RESERVED,
-  sqlite: SQLITE_RESERVED,
-  generic: new Set([...POSTGRES_RESERVED, ...SQLITE_RESERVED]),
-};
-
-/** Every reserved word of every dialect: never taken for an alias. */
-export const ANY_RESERVED = new Set([...POSTGRES_RESERVED, ...MYSQL_RESERVED, ...SQLITE_RESERVED]);
-
-const BARE: Record<SqlDialect, RegExp> = {
-  postgres: /^[a-z_][a-z0-9_$]*$/,
-  mysql: /^[A-Za-z_][A-Za-z0-9_$]*$/,
-  mariadb: /^[A-Za-z_][A-Za-z0-9_$]*$/,
-  sqlite: /^[A-Za-z_][A-Za-z0-9_]*$/,
-  generic: /^[A-Za-z_][A-Za-z0-9_]*$/,
-};
-
-export function needsQuoting(name: string, dialect: SqlDialect): boolean {
-  return !BARE[dialect].test(name) || RESERVED[dialect].has(name.toLowerCase());
-}
-
-/** The name as it must be written: bare when that is safe, otherwise quoted for the dialect. */
-export function quoteName(name: string, dialect: SqlDialect): string {
-  return needsQuoting(name, dialect) ? quoteIdentifier(name, dialect) : name;
-}
+/** Every reserved word of every dialect. */
+export const ANY_RESERVED: ReadonlySet<string> = new Set([...POSTGRES_RESERVED, ...MYSQL_RESERVED, ...SQLITE_RESERVED]);

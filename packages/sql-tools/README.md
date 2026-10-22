@@ -80,6 +80,12 @@ classify(statement, dialect): Classification; // from @suite/contracts
 formatSql(sql, dialect, { keywordCase: 'upper' | 'lower' | 'preserve', indent }): string;
 quoteIdentifier(name, dialect): string;
 tokenize(sql, dialect): Token[];
+// WP 5.9, from @suite/sql-editor:
+quoteName(name, dialect): string;
+unquoteIdentifier(text): string;
+isClosedIdentifier(text): boolean;
+interface TableSource { schema: string | null; table: string; alias: string | null }
+resolveSources(sql, dialect): TableSource[];
 ```
 
 - **`splitStatements`.** Splits by the dialect rules above. A comment after a `;` on the same line belongs to no statement.
@@ -95,4 +101,7 @@ tokenize(sql, dialect): Token[];
   - `unknownStatement`: an unrecognised statement. This reason alone doesn't make it destructive.
 - **`formatSql`.** Wraps `sql-formatter` with the dialect's language, keyword case and indent. It throws a `SuiteError` with code `INVALID_INPUT` when the formatter can't parse the input, and also when the output wouldn't be the same SQL: different statements, a changed token or a lost comment (`sql-formatter` turns a MySQL `DELIMITER //` script into `/ /`). The message doesn't quote the SQL.
 - **`quoteIdentifier`.** Always quotes (spec 02 §7.5): double quotes for Postgres, SQLite and generic SQL, backticks for MySQL and MariaDB. Quote characters inside the name are doubled; a NUL character is refused with `INVALID_INPUT`.
+- **`quoteName`.** Quotes only when it must, for names a person reads (the editor's completions): a name the dialect can't read back bare (`bareName`: a space, a leading digit, upper case on Postgres) or one of its `reservedWords`. Otherwise `quoteIdentifier`.
+- **`unquoteIdentifier` and `isClosedIdentifier`.** A name's text without its quotes (`"a""b"` → `a"b`, `` `x` `` → `x`, `[x]` → `x`); a quoted name still being typed keeps what it has. `isClosedIdentifier` says whether its closing quote is there.
+- **`resolveSources`.** The tables after `FROM` (comma lists included), `JOIN`, `UPDATE` and `INTO`, in order, with their schema and alias, unquoted. A reserved word of any dialect is never taken for an alias. A derived table is skipped, but its own `FROM` is read like the rest. The editor completes `o.` with the columns of the table `o` stands for; a driver finds the table behind the alias an engine's plan shows.
 - **`tokenize`.** Returns tokens that cover the input exactly, with no gaps or overlaps, by the dialect rules above. Numbers include `0x1F`, `0b101` and `0o17`.
