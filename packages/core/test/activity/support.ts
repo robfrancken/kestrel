@@ -1,5 +1,12 @@
 import { suiteError, type ConnectionConfig, type KillMode, type ServerProcess } from '@suite/contracts';
-import { fakeSql, type DriverDescriptor, type DriverSession, type FakeDriver } from '@suite/driver-api';
+import {
+  fakeSql,
+  type DriverDescriptor,
+  type DriverSession,
+  type ExecuteOptions,
+  type ExecuteResult,
+  type FakeDriver,
+} from '@suite/driver-api';
 
 import { killProcess } from '#core/activity/kill';
 import { listProcesses } from '#core/activity/list';
@@ -37,6 +44,29 @@ export const serverProcess = (id: string, overrides: Partial<ServerProcess> = {}
 export const withMembers =
   (members: (fake: FakeDriver) => Partial<DriverDescriptor>) =>
   (fake: FakeDriver): DriverDescriptor => ({ ...fake.descriptor, ...members(fake) });
+
+/**
+ * Sessions of the fake driver that answer the statements `answer` takes (it returns a result) themselves, and pass the
+ * rest to the fake: a driver's own replies the fake has no statement for.
+ */
+export const answering =
+  (answer: (sql: string, opts: ExecuteOptions) => Promise<ExecuteResult> | null) =>
+  (fake: FakeDriver): Partial<DriverDescriptor> => ({
+    connect: async (params, signal) => {
+      const session = await fake.descriptor.connect(params, signal);
+      return {
+        backendId: session.backendId,
+        server: session.server,
+        introspector: session.introspector,
+        transactionState: () => session.transactionState(),
+        currentDatabase: () => session.currentDatabase(),
+        currentSchema: () => session.currentSchema(),
+        isAlive: () => session.isAlive(),
+        close: () => session.close(),
+        execute: (sql, opts) => answer(sql, opts) ?? session.execute(sql, opts),
+      } satisfies DriverSession;
+    },
+  });
 
 /** The fake driver, listing `extra()` after the fake server's own sessions. */
 export const withProcesses = (extra: () => ServerProcess[]) =>

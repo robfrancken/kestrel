@@ -1,9 +1,9 @@
-import type { ObjectRef, ServerProcess } from '@suite/contracts';
-import { fakeSql } from '@suite/driver-api';
+import type { ConnectionConfig, ObjectRef, ServerProcess } from '@suite/contracts';
+import { fakeSql, type DriverDescriptor, type FakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { planRunning } from '#core/activity/running';
-import { serverProcess, setupActivity, withProcesses } from './support';
+import { answering, serverProcess, setupActivity, withProcesses } from './support';
 
 // explain.running (WP 5.10 plan §2.8, Task 4.4): the plan of the statement another session runs, never run: one whole
 // statement only, gated as the app's own read, on a short-lived session of that session's database.
@@ -21,9 +21,19 @@ const ITEMS: ObjectRef = {
 /** A connection whose server lists one other session, `make` given an INSERT into `items` in the fake's SQL. */
 async function setup(
   make: (insert: string) => ServerProcess = (insert) => serverProcess('777', { query: insert }),
+  options: {
+    config?: Partial<Omit<ConnectionConfig, 'storedSecrets'>>;
+    members?: (fake: FakeDriver) => Partial<DriverDescriptor>;
+  } = {},
 ) {
   let other: ServerProcess | null = null;
-  const t = await setupActivity({ descriptor: withProcesses(() => (other ? [other] : [])) });
+  const t = await setupActivity({
+    ...(options.config ? { config: options.config } : {}),
+    descriptor: (fake) => ({
+      ...withProcesses(() => (other ? [other] : []))(fake),
+      ...options.members?.(fake),
+    }),
+  });
   await t.runToEnd(fakeSql.generate({ schema: 'public', name: 'items' }, 3));
   const meta = await t.internals.connections.session('conn-1', 'meta');
   const structure = await meta.introspect('items', (i) => i.table(ITEMS));
@@ -90,5 +100,29 @@ describe('explain.running', () => {
   it('says when the session has ended', async () => {
     const t = await setup();
     await expect(t.plan('778')).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'processGone' } });
+  });
+
+  it('plans in a read-only session where the engine has one, closed afterwards (review of #198)', async () => {
+    // The fake, introduced as Postgres: its sessions take Postgres's read-only statement themselves.
+    const readOnly = 'SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY';
+    const t = await setup(undefined, {
+      config: { engine: 'postgres' },
+      members: (fake) => ({
+        ...answering((sql) =>
+          sql === readOnly
+            ? Promise.resolve({ returnedRows: false, rowsAffected: null, command: 'SET', lastInsertId: null })
+            : null,
+        )(fake),
+        info: { ...fake.descriptor.info, engine: 'postgres' },
+      }),
+    });
+    const before = t.fake.server.openSessions();
+    await expect(t.plan()).resolves.toMatchObject({ plan: { analyzed: false } });
+    const planning = t
+      .consoleEntries()
+      .filter((entry) => entry.sessionKey.startsWith('job:explain-running:'));
+    expect(planning[0]?.sql).toBe(readOnly);
+    expect(planning.length).toBeGreaterThan(1);
+    expect(t.fake.server.openSessions()).toBe(before);
   });
 });

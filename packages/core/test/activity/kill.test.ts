@@ -1,9 +1,9 @@
 import { suiteError, type StatementSummary } from '@suite/contracts';
-import { fakeSql, type DriverSession, type ExecuteOptions } from '@suite/driver-api';
+import { fakeSql } from '@suite/driver-api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { KILL_TIMEOUT_MS, killSummary, killTargetOf } from '#core/activity/kill';
-import { serverProcess, setupActivity, withMembers } from './support';
+import { answering, serverProcess, setupActivity, withMembers, withProcesses } from './support';
 
 // activity.kill (WP 5.10 plan §2.5–§2.6, Tasks 4.2 and 4.3): only an id the core listed for the connection, still the
 // same session and never one of its own; the dialect's statement, classified by the core (a cancel is a write,
@@ -250,27 +250,20 @@ describe('activity.kill', () => {
 
   it('a false answer means the session was already gone', async () => {
     const t = await setupActivity({
-      descriptor: withMembers((fake) => ({
-        connect: async (params, signal) => {
-          const session = await fake.descriptor.connect(params, signal);
-          return {
-            ...session,
-            backendId: session.backendId,
-            server: session.server,
-            introspector: session.introspector,
-            transactionState: () => session.transactionState(),
-            currentDatabase: () => session.currentDatabase(),
-            currentSchema: () => session.currentSchema(),
-            isAlive: () => session.isAlive(),
-            close: () => session.close(),
-            execute: async (sql: string, opts: ExecuteOptions) => {
-              if (!sql.includes('fake_cancel')) return session.execute(sql, opts);
-              await opts.onRows([[false]]);
-              return { returnedRows: true, rowsAffected: null, command: 'SELECT', lastInsertId: null };
-            },
-          } satisfies DriverSession;
-        },
-      })),
+      descriptor: withMembers(
+        answering((sql, opts) =>
+          sql.includes('fake_cancel')
+            ? opts
+                .onRows([[false]])
+                .then(() => ({
+                  returnedRows: true,
+                  rowsAffected: null,
+                  command: 'SELECT',
+                  lastInsertId: null,
+                }))
+            : null,
+        ),
+      ),
     });
     const victim = await t.otherClient();
     await t.list();
@@ -280,28 +273,72 @@ describe('activity.kill', () => {
     });
   });
 
-  it('gives up after KILL_TIMEOUT_MS, with TIMEOUT', async () => {
-    let hang = false;
+  it.each([
+    ['query', 'Cancelling the query took longer than 10 s.'],
+    ['connection', 'Ending the session took longer than 10 s.'],
+  ] as const)(
+    'gives up on %s after KILL_TIMEOUT_MS, with TIMEOUT naming the action',
+    async (mode, message) => {
+      let hang = false;
+      const t = await setupActivity({
+        descriptor: withMembers((fake) => ({
+          connect: (params, signal) =>
+            hang
+              ? new Promise((_, reject) =>
+                  signal.addEventListener('abort', () => reject(suiteError('CANCELLED', 'Cancelled')), {
+                    once: true,
+                  }),
+                )
+              : fake.descriptor.connect(params, signal),
+        })),
+      });
+      const victim = await t.otherClient();
+      await t.list();
+      hang = true;
+      vi.useFakeTimers();
+      const killed = t.kill(victim.backendId ?? '', mode);
+      const outcome = expect(killed).rejects.toMatchObject({ code: 'TIMEOUT', message });
+      await vi.advanceTimersByTimeAsync(KILL_TIMEOUT_MS + 10);
+      await outcome;
+      expect(victim.isAlive()).toBe(true);
+    },
+  );
+
+  it('a confirmation for one session never ends another that took its pid (review of #198)', async () => {
+    // The probe: the user asks to end pid 9001 (session A) on production, and the dialog names A. While it is open, A
+    // ends and the server gives 9001 to session B, which a poll lists. A's token must not end B.
+    const target = { started: '2026-10-22T10:00:00.000Z', query: 'SELECT session_a()' };
     const t = await setupActivity({
-      descriptor: withMembers((fake) => ({
-        connect: (params, signal) =>
-          hang
-            ? new Promise((_, reject) =>
-                signal.addEventListener('abort', () => reject(suiteError('CANCELLED', 'Cancelled')), {
-                  once: true,
-                }),
-              )
-            : fake.descriptor.connect(params, signal),
-      })),
+      descriptor: withProcesses(() => [
+        serverProcess('9001', { backendStartedAt: target.started, query: target.query }),
+      ]),
     });
+    t.configure({ environment: 'production', safeMode: 'default' });
+    await t.list();
+    const asked = await t.kill('9001', 'connection');
+    if (asked.status !== 'needsConfirmation') throw new Error('expected a confirmation');
+    expect(asked.process?.query).toBe('SELECT session_a()');
+
+    Object.assign(target, { started: '2026-10-22T11:00:00.000Z', query: 'SELECT session_b()' });
+    await t.list();
+    await expect(t.kill('9001', 'connection', asked.token)).rejects.toMatchObject({
+      code: 'CONFIRMATION_INVALID',
+    });
+    expect(t.consoleEntries('admin')).toEqual([]);
+    // B can be ended too, once the user has confirmed B itself.
+    expect(await t.kill('9001', 'connection')).toMatchObject({
+      status: 'needsConfirmation',
+      process: { id: '9001', query: 'SELECT session_b()' },
+    });
+  });
+
+  it("opens its connection as every session opens, the connection's startup SQL first (review of #198)", async () => {
+    const t = await setupActivity({ config: { startupSql: 'SELECT 1 AS startup_ran' } });
     const victim = await t.otherClient();
     await t.list();
-    hang = true;
-    vi.useFakeTimers();
-    const killed = t.kill(victim.backendId ?? '', 'connection');
-    const outcome = expect(killed).rejects.toMatchObject({ code: 'TIMEOUT' });
-    await vi.advanceTimersByTimeAsync(KILL_TIMEOUT_MS + 10);
-    await outcome;
-    expect(victim.isAlive()).toBe(true);
+    expect(await t.kill(victim.backendId ?? '', 'connection')).toEqual({ status: 'done' });
+    const startup = t.consoleEntries('startup').filter((entry) => entry.sessionKey.startsWith('job:kill:'));
+    expect(startup.map((entry) => entry.sql)).toEqual(['SELECT 1 AS startup_ran']);
+    expect(victim.isAlive()).toBe(false);
   });
 });

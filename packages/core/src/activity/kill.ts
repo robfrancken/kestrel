@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 
 import {
   KILL_QUERY_PREVIEW_MAX,
@@ -24,14 +24,27 @@ import { declares, noActivity, processGone, type ActivityDeps } from './methods'
 // (a pid can be reused), and never one of the connection's own. The statement is the driver's (Dialect.kill); the
 // core classifies it itself, since the classifier can't judge a function call or KILL: cancelling a query is a write,
 // ending a session destructive (`dataLoss`: its open transaction is rolled back). The gate decides it under origin
-// `admin` as it decides `structure`, and its confirmation names the target. It runs on a short-lived connection of
-// its own, bounded by KILL_TIMEOUT_MS, and is recorded once in the console log.
+// `admin` as it decides `structure`, and its confirmation names the target. The confirmation is bound to the target's
+// identity, its id and backend start, through the gate's session key, so a token issued for one session never ends
+// another that took its pid (review of #198). It runs on a short-lived connection of its own, opened as every session
+// is (the connection's startup SQL included), bounded by KILL_TIMEOUT_MS, and is recorded once in the console log.
 
 /** How long the kill's own connection and statement may take together. */
 export const KILL_TIMEOUT_MS = 10_000;
 
-/** The session key the kill's confirmation is bound to: no window session's, so query.run can't redeem its token. */
-const GATE_KEY = 'meta';
+/** The session key the kill's console entry carries: the connection's own housekeeping session. */
+const CONSOLE_KEY = 'meta';
+
+/**
+ * The session key a kill's confirmation is bound to, and its own connection opens under: the target's id and backend
+ * start, so the token can't end a session that later took the same id. No window session has it, so query.run can't
+ * redeem the token either.
+ */
+export const targetKey = (process: Pick<ServerProcess, 'id' | 'backendStartedAt'>): `job:kill:${string}` =>
+  `job:kill:${createHash('sha256')
+    .update(JSON.stringify([process.id, process.backendStartedAt]))
+    .digest('hex')
+    .slice(0, 24)}`;
 
 export interface KillParams {
   connectionId: string;
@@ -102,29 +115,32 @@ export async function killProcess(
   if (process.own) throw ownSession();
 
   const statement = killSummary(summarize(dialect.kill({ processId, mode }), dialect.sqlToolsDialect), mode);
+  const key = targetKey(process);
   const gate = await deps.safety.check({
     connectionId,
-    sessionKey: GATE_KEY,
+    sessionKey: key,
     statements: [statement],
     origin: 'admin',
     ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
   });
   if ('status' in gate) return { ...gate, process: killTargetOf(process) };
 
-  await runKill(deps, runtime, statement.sql, signal);
+  await runKill(deps, runtime, { sql: statement.sql, key, mode }, signal);
   return { status: 'done' };
 }
 
 /**
- * Runs the kill on a connection of its own (as cancelOnServer does), closed afterwards, and records it. One row whose
- * first cell is `false` (Postgres, for a pid that is no longer a backend) means nothing was killed.
+ * Runs the kill on a connection of its own, opened as every session is (credentials, the connection's startup SQL),
+ * closed afterwards, and records it. One row whose first cell is `false` (Postgres, for a pid that is no longer a
+ * backend) means nothing was killed.
  */
 async function runKill(
   deps: ActivityDeps,
   runtime: ConnectionRuntime,
-  sql: string,
+  kill: { sql: string; key: `job:kill:${string}`; mode: KillMode },
   signal: AbortSignal,
 ): Promise<void> {
+  const { sql, key, mode } = kill;
   const connector = runtime.connector;
   if (!connector) throw notOpenError(runtime.connectionId);
   const controller = new AbortController();
@@ -141,10 +157,7 @@ async function runKill(
   let failure: Error | null = null;
   try {
     if (signal.aborted) throw suiteError('CANCELLED', 'Cancelled');
-    aux = await runtime.descriptor.connect(
-      await connector.params(runtime.defaultDatabase()),
-      controller.signal,
-    );
+    aux = await connector.openSession(key, runtime.defaultDatabase(), controller.signal);
     await aux.execute(sql, {
       signal: controller.signal,
       batchSize: 1,
@@ -155,8 +168,9 @@ async function runKill(
       },
     });
   } catch (caught) {
+    const action = mode === 'query' ? 'Cancelling the query' : 'Ending the session';
     failure = timedOut
-      ? suiteError('TIMEOUT', `Ending the session took longer than ${KILL_TIMEOUT_MS / 1000} s.`)
+      ? suiteError('TIMEOUT', `${action} took longer than ${KILL_TIMEOUT_MS / 1000} s.`)
       : asSuiteError(caught);
   } finally {
     clearTimeout(timer);
@@ -167,7 +181,7 @@ async function runKill(
   deps.events.broadcast('console.entry', {
     id: randomUUID(),
     connectionId: runtime.connectionId,
-    sessionKey: GATE_KEY,
+    sessionKey: CONSOLE_KEY,
     origin: 'admin',
     sql,
     startedAt: startedAt.toISOString(),
