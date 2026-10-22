@@ -1,9 +1,10 @@
-import type { CoreEvents, FirewallRule, PromptRequest, ServerJobState } from '@suite/contracts';
+import type { CoreEvents, FirewallRule } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
+import { confirmAll, finished } from './helpers';
 
 // Deploy Phase 2 plan §3.1–§3.5 in the mock: shop-staging's probe and managed state (a site and its pool, a worker,
 // the scheduler, ufw with three rules, one hand-edited and one out-of-date file, a certificate), change sets approved
@@ -20,33 +21,6 @@ function open() {
   const opened = setup({ scenario: 'deploy' });
   teardown = opened.close;
   return opened;
-}
-
-function confirmAll(core: CoreClient): { off: () => void; seen: PromptRequest[] } {
-  const seen: PromptRequest[] = [];
-  const off = core.on('prompt.request', (prompt) => {
-    seen.push(prompt);
-    if (prompt.kind === 'confirm')
-      void core.prompts.respond({
-        promptId: prompt.promptId,
-        response: {
-          kind: 'confirm',
-          confirmed: true,
-          ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
-        },
-      });
-  });
-  return { off, seen };
-}
-
-async function finished(core: CoreClient, jobId: string, state: ServerJobState = 'succeeded') {
-  const started = Date.now();
-  for (;;) {
-    const job = await core.deploy.jobs.get({ jobId });
-    if (job.state === state) return job;
-    if (Date.now() - started > 5000) throw new Error(`Job ${jobId} is ${job.state}, not ${state}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
 }
 
 describe('the Server page’s reads', () => {

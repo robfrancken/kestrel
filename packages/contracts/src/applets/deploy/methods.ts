@@ -29,9 +29,8 @@ import {
   ServerJobIdSchema,
   ServerJobSchema,
   ServerJobSummarySchema,
-  ServerManagedStateSchema,
-  ServerProbeSchema,
-} from './server';
+} from './changes';
+import { ServerManagedStateSchema, ServerProbeSchema } from './server';
 import {
   DEPLOY_HISTORY_MAX,
   DEPLOY_RELEASES_MAX,

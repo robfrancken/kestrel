@@ -19,6 +19,7 @@ import type { OriginPort } from '@suite/rpc';
 import { postNotification } from '#mock-core/runtime/notifications';
 import type { MockState } from '#mock-core/runtime/state';
 import { appendTimeline } from '#mock-core/runtime/timeline';
+import { cursorPage } from './queries';
 import { clampBytes, logChunk, refusal } from './refusals';
 import { play, toWindows } from './stage';
 import { deployStore, stopTimers, type ChangeRecord, type JobRecord } from './store';
@@ -327,17 +328,8 @@ export function listJobs(
   const jobs = [...deployStore(mock).jobs.values()]
     .filter((record) => record.job.serverId === params.serverId)
     .sort((a, b) => b.job.startedAt.localeCompare(a.job.startedAt) || b.seq - a.seq);
-  let start = 0;
-  if (params.cursor !== undefined) {
-    const at = jobs.findIndex((record) => record.job.jobId === params.cursor);
-    if (at === -1) throw refusal('INVALID_INPUT', 'cursorExpired', 'That cursor is no longer valid');
-    start = at + 1;
-  }
-  const page = jobs.slice(start, start + params.limit);
-  return {
-    jobs: page.map((record) => jobSummary(record.job)),
-    nextCursor: start + params.limit < jobs.length ? (page.at(-1)?.job.jobId ?? null) : null,
-  };
+  const { page, nextCursor } = cursorPage(jobs, (record) => record.job.jobId, params);
+  return { jobs: page.map((record) => jobSummary(record.job)), nextCursor };
 }
 
 export const getJob = (mock: MockState, jobId: string): ServerJob =>

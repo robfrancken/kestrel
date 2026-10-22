@@ -9,7 +9,7 @@ import {
   ServerJobStepIdSchema,
   ServerJobStepSchema,
   ServerJobSummarySchema,
-} from './server';
+} from './changes';
 
 // Deploy applet design §3.8: what a run tells the windows. `deploy.run.changed` goes to every window, so each
 // sidebar and Activity list stays current (at most 4 a second per run). Output and step changes go to the window

@@ -9,9 +9,11 @@ import {
   type ProjectEnvironment,
   type Server,
 } from '@suite/contracts';
+import type { OriginPort } from '@suite/rpc';
 
 import { linkedServers, projectRecord, projectView } from '#mock-core/runtime/projects';
-import { effective } from '#mock-core/runtime/protection';
+import { sha256Hex } from '#mock-core/runtime/hash';
+import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { readRecipe, resolveRecipe, type RecipeRead } from './recipe';
 import { refusal } from './refusals';
@@ -249,6 +251,39 @@ export function serverOf(target: UsableTarget, serverId: string | undefined): Se
       `That Server isn’t linked to ${target.project.name} · ${target.environment.name}`,
     );
   return server;
+}
+
+/** Walks the `write` rung for `summary`, previewed by `payload`'s hash. */
+export async function approveWrite(
+  mock: MockState,
+  target: UsableTarget,
+  label: string,
+  summary: string,
+  payload: unknown,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<void> {
+  const previewHash = await sha256Hex(JSON.stringify({ applet: 'deploy', target: label, payload }));
+  registerPreview(mock, {
+    applet: 'deploy',
+    riskClass: 'write',
+    target: label,
+    payloadHash: previewHash,
+    summary,
+  });
+  await requireApproval(
+    mock,
+    {
+      applet: 'deploy',
+      riskClass: 'write',
+      target: label,
+      context: { projectId: target.project.id, environmentKey: target.environment.key },
+      previewHash,
+      summary,
+    },
+    origin,
+    signal,
+  );
 }
 
 /** The effective `deploy` rung of a Project environment, and where it came from. */

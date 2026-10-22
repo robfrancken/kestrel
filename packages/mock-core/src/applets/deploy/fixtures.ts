@@ -22,13 +22,14 @@ import {
 } from './canned';
 import { seedEnv } from './env';
 import { newJob, addJob } from './jobs';
-import { managedName, seedMachines } from './machine';
+import { seedMachines } from './machine';
 import { activateSteps, pendingStep, prepareSteps, releaseIdFor } from './plan';
 import { timelineEntry } from './records';
 import { addRun } from './queries';
 import { newRecord, newRun } from './runs';
 import { currentRelease, deployFolder, type FakeDeployFolder } from './store';
 import { rememberApproval, usableTarget, type UsableTarget } from './target';
+import { managedName } from './templates';
 
 // The `deploy` scenario (deploy applet design §2.1): shop's staging Server (shop-staging) holds three releases, the
 // team's history and two runs of this machine's, one live and one that failed at its second build line; production

@@ -10,13 +10,12 @@ import type {
 import type { OriginPort } from '@suite/rpc';
 
 import { sha256Hex } from '#mock-core/runtime/hash';
-import { registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { fakeSha } from './canned';
 import { runRecord } from './queries';
 import { refusal } from './refusals';
 import { deployFolder, type FakeDeployFolder } from './store';
-import { serverOf, usableTarget, type UsableTarget } from './target';
+import { approveWrite, serverOf, usableTarget, type UsableTarget } from './target';
 
 // The `.env` keys and the deploy key in the mock (deploy Phase 2 plan §3.6). Values live only in the fake folder: no
 // result, prompt, event, notification or error carries one. Writes walk the `write` rung, summarised by key names.
@@ -54,39 +53,6 @@ export function envKeys(mock: MockState, params: OnServer): DeployEnvKeys {
 /** phpdotenv reads back the exact string only without a new line or NUL, and not with both `'` and `${`. */
 const unsupported = (value: string): boolean =>
   /[\n\r\0]/.test(value) || (value.includes("'") && value.includes('${'));
-
-/** Walks the `write` rung for `summary`, previewed by `payload`'s hash. */
-async function approveWrite(
-  mock: MockState,
-  target: UsableTarget,
-  label: string,
-  summary: string,
-  payload: unknown,
-  origin: OriginPort,
-  signal: AbortSignal,
-): Promise<void> {
-  const previewHash = await sha256Hex(JSON.stringify({ applet: 'deploy', target: label, payload }));
-  registerPreview(mock, {
-    applet: 'deploy',
-    riskClass: 'write',
-    target: label,
-    payloadHash: previewHash,
-    summary,
-  });
-  await requireApproval(
-    mock,
-    {
-      applet: 'deploy',
-      riskClass: 'write',
-      target: label,
-      context: { projectId: target.project.id, environmentKey: target.environment.key },
-      previewHash,
-      summary,
-    },
-    origin,
-    signal,
-  );
-}
 
 /** deploy.env.set: names in the summary, each value's own hash in the preview; nothing comes back. */
 export async function setEnv(

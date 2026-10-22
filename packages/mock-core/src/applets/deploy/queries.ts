@@ -18,6 +18,26 @@ import { deployStore, type RunRecord } from './store';
 const newestFirst = (a: RunRecord, b: RunRecord): number =>
   b.run.startedAt.localeCompare(a.run.startedAt) || b.seq - a.seq;
 
+/**
+ * A page of `items` after the one whose id is `cursor`, and the cursor of the next page; INVALID_INPUT `cursorExpired`
+ * when `cursor` is no longer one of them (pruned, or another list's).
+ */
+export function cursorPage<T>(
+  items: readonly T[],
+  idOf: (item: T) => string,
+  { cursor, limit }: { cursor?: string; limit: number },
+): { page: T[]; nextCursor: string | null } {
+  let start = 0;
+  if (cursor !== undefined) {
+    const at = items.findIndex((item) => idOf(item) === cursor);
+    if (at === -1) throw refusal('INVALID_INPUT', 'cursorExpired', 'That cursor is no longer valid');
+    start = at + 1;
+  }
+  const page = items.slice(start, start + limit);
+  const last = page.at(-1);
+  return { page, nextCursor: last !== undefined && start + limit < items.length ? idOf(last) : null };
+}
+
 export function runRecord(mock: MockState, deployId: string): RunRecord {
   const record = deployStore(mock).runs.get(deployId);
   if (!record) throw suiteError('NOT_FOUND', `Deploy ${deployId} not found`);
@@ -48,18 +68,8 @@ export function listRuns(
         (params.environmentKey === undefined || run.environmentKey === params.environmentKey),
     )
     .sort(newestFirst);
-  let start = 0;
-  if (params.cursor !== undefined) {
-    const at = runs.findIndex((record) => record.run.deployId === params.cursor);
-    if (at === -1) throw refusal('INVALID_INPUT', 'cursorExpired', 'That cursor is no longer valid');
-    start = at + 1;
-  }
-  const page = runs.slice(start, start + params.limit);
-  const last = page.at(-1);
-  return {
-    runs: page.map((record) => summaryOf(mock, record.run)),
-    nextCursor: last !== undefined && start + params.limit < runs.length ? last.run.deployId : null,
-  };
+  const { page, nextCursor } = cursorPage(runs, (record) => record.run.deployId, params);
+  return { runs: page.map((record) => summaryOf(mock, record.run)), nextCursor };
 }
 
 /** deploy.runs.recent: this machine's newest runs across Projects, for Home (deploy Phase 2 plan §3.9). */

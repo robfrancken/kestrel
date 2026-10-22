@@ -10,14 +10,12 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { sha256Hex } from '#mock-core/runtime/hash';
-import { registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { lastRun } from './queries';
 import { clampBytes, refusal } from './refusals';
 import { discardRun } from './runs';
 import { currentRelease, deployFolder, type FakeDeployFolder, type FakeLock } from './store';
-import { rungInfo, serverOf, targetInfos, usableTarget } from './target';
+import { approveWrite, rungInfo, serverOf, targetInfos, usableTarget } from './target';
 
 // What {applet.deploy} reads from a Project and its Servers (deploy applet design §3.7, §3.8): the targets, the
 // read-only checks, the releases and history, and breaking a stale lock.
@@ -182,27 +180,7 @@ export async function breakLock(
       'Only an abandoned deploy’s lock can be broken.',
     );
   const summary = `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`;
-  const previewHash = await sha256Hex(JSON.stringify({ applet: 'deploy', target: label, lock }));
-  registerPreview(mock, {
-    applet: 'deploy',
-    riskClass: 'write',
-    target: label,
-    payloadHash: previewHash,
-    summary,
-  });
-  await requireApproval(
-    mock,
-    {
-      applet: 'deploy',
-      riskClass: 'write',
-      target: label,
-      context: { projectId: params.projectId, environmentKey: params.environmentKey },
-      previewHash,
-      summary,
-    },
-    origin,
-    signal,
-  );
+  await approveWrite(mock, target, label, summary, { lock }, origin, signal);
   if (folder.lock?.deployId !== lock.deployId) return;
   folder.lock = null;
   discardRun(mock, lock.deployId);

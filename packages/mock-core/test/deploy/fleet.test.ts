@@ -1,9 +1,10 @@
-import type { CoreEvents, DeployRunState, PromptRequest } from '@suite/contracts';
+import type { CoreEvents, DeployRunState } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
+import { confirmAll, reach } from './helpers';
 
 // Deploy Phase 2 plan §3.7 in the mock: the deploy scenario's `fleet` environment, linked to web-1 and web-2 (web-1
 // migrates), prepared together, approved once and switched together, with Roll back all.
@@ -19,34 +20,6 @@ function open() {
   const opened = setup({ scenario: 'deploy' });
   teardown = opened.close;
   return opened;
-}
-
-async function reach(core: CoreClient, deployId: string, state: DeployRunState) {
-  const started = Date.now();
-  for (;;) {
-    const run = await core.deploy.runs.get({ deployId });
-    if (run.state === state) return run;
-    if (Date.now() - started > 5000) throw new Error(`Deploy ${deployId} is ${run.state}, not ${state}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
-
-/** Confirms every prompt, typing what a typed one expects. */
-function confirmAll(core: CoreClient): { off: () => void; seen: PromptRequest[] } {
-  const seen: PromptRequest[] = [];
-  const off = core.on('prompt.request', (prompt) => {
-    seen.push(prompt);
-    if (prompt.kind === 'confirm')
-      void core.prompts.respond({
-        promptId: prompt.promptId,
-        response: {
-          kind: 'confirm',
-          confirmed: true,
-          ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
-        },
-      });
-  });
-  return { off, seen };
 }
 
 /** Deploys the fleet to `state`, approving it. */

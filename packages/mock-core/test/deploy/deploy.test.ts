@@ -1,9 +1,9 @@
-import { DeployTimelineDataSchema, type DeployRunState, type PromptRequest } from '@suite/contracts';
-import type { CoreClient } from '@suite/rpc';
+import { DeployTimelineDataSchema } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { FAKE_FOLDERS, PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
+import { confirmAll, reach } from './helpers';
 
 // The deploy applet's mock (WP 15.4) beyond the contract cases: the deploy scenario's fixtures, a section that doesn't
 // validate, recipe approval, the failure refs, the script strategy, plan expiry and a stale lock.
@@ -19,34 +19,6 @@ function open(scenario: 'deploy' | 'projects', clock?: { at: number }) {
   const opened = setup({ scenario, ...(clock ? { now: () => new Date(clock.at) } : {}) });
   teardown = opened.close;
   return opened;
-}
-
-async function reach(core: CoreClient, deployId: string, state: DeployRunState) {
-  const started = Date.now();
-  for (;;) {
-    const run = await core.deploy.runs.get({ deployId });
-    if (run.state === state) return run;
-    if (Date.now() - started > 5000) throw new Error(`Deploy ${deployId} is ${run.state}, not ${state}`);
-    await new Promise((resolve) => setTimeout(resolve, 5));
-  }
-}
-
-/** Confirms every confirm prompt, typing what a typed one expects; records the prompts. */
-function confirmAll(core: CoreClient): { off: () => void; seen: PromptRequest[] } {
-  const seen: PromptRequest[] = [];
-  const off = core.on('prompt.request', (prompt) => {
-    seen.push(prompt);
-    if (prompt.kind === 'confirm')
-      void core.prompts.respond({
-        promptId: prompt.promptId,
-        response: {
-          kind: 'confirm',
-          confirmed: true,
-          ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
-        },
-      });
-  });
-  return { off, seen };
 }
 
 describe('the deploy scenario', () => {
