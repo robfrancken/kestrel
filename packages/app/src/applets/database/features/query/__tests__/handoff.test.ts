@@ -6,7 +6,7 @@ import { defineFeature, type CommandDefinition } from '#app/shell/types';
 import feature from '../feature';
 import catalog from '../locales/en.json';
 import { queryTabs } from '../stores/query-tabs';
-import { CONNECTION_IDS, controller, settle, until, waitFor } from './helpers';
+import { CONNECTION_IDS, controller, settle, until, waitFor, watchRequests, watchToasts } from './helpers';
 
 // Hand-offs #1 and #2 (suite principles §5.3; query-lens design amendments 3 and 5, C8b Task 1): database.openSqlWithPlan
 // and database.openSqlAtError open a pre-filled query tab on the connection they name and run nothing on arrival; only
@@ -39,26 +39,6 @@ async function mount(stubs: CommandDefinition<unknown>[] = []): Promise<TestApp>
   return mounted;
 }
 
-/** Every request the window sends for a core method, by its params. */
-function watchRequests(target: TestApp, method: string): unknown[] {
-  const sent: unknown[] = [];
-  const transport = target.transport();
-  const send = transport.send.bind(transport);
-  transport.send = (message) => {
-    if (message.t === 'req' && message.method === method) sent.push(message.params);
-    send(message);
-  };
-  return sent;
-}
-
-function watchToasts(target: TestApp): { kind: string; title: string }[] {
-  const shown: { kind: string; title: string }[] = [];
-  vi.spyOn(target.shell.toasts, 'show').mockImplementation((options) => {
-    shown.push({ kind: options.kind, title: options.title });
-  });
-  return shown;
-}
-
 /** The query tabs there are now. */
 const openTabs = (): number => queryTabs()?.all().length ?? 0;
 
@@ -68,7 +48,7 @@ const run = (target: TestApp, id: string, args: unknown): Promise<unknown> =>
 describe('database.openSqlWithPlan', () => {
   it('opens a query tab with the SQL on the connection it names, and runs nothing', async () => {
     app = await mount();
-    const runs = watchRequests(app, 'query.run');
+    const runs = watchRequests(app, 'query.run').params;
     const tabId = (await run(app, 'database.openSqlWithPlan', plan())) as string;
     const tab = await controller(tabId);
     expect(tab.text.value).toBe(SQL);
@@ -86,8 +66,8 @@ describe('database.openSqlWithPlan', () => {
 
   it('the hand-off’s Show plan passes analyze: false, explains once and closes the banner', async () => {
     app = await mount();
-    const runs = watchRequests(app, 'query.run');
-    const plans = watchRequests(app, 'explain.plan');
+    const runs = watchRequests(app, 'query.run').params;
+    const plans = watchRequests(app, 'explain.plan').params;
     const tab = await controller((await run(app, 'database.openSqlWithPlan', plan())) as string);
     (await waitFor('query.handoff.showPlan')).click();
     await until(() => tab.plan.value?.status === 'done');
@@ -182,7 +162,7 @@ describe('database.openSqlWithPlan', () => {
 describe('database.openSqlAtError', () => {
   it('opens the statement with a marker on the word at its error, and runs nothing', async () => {
     app = await mount();
-    const runs = watchRequests(app, 'query.run');
+    const runs = watchRequests(app, 'query.run').params;
     const tab = await controller(
       (await run(app, 'database.openSqlAtError', atError({ offset: 14, line: 1, column: 15 }))) as string,
     );

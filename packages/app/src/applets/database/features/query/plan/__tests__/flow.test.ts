@@ -1,5 +1,5 @@
 import { suiteError, type DriverCapabilities } from '@suite/contracts';
-import type { CoreClient, RpcMessage } from '@suite/rpc';
+import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 
@@ -14,6 +14,8 @@ import {
   newTab,
   settle,
   until,
+  watchRequests,
+  watchToasts,
 } from '#app/applets/database/features/query/__tests__/helpers';
 import { createPlanFlow } from '../flow';
 
@@ -37,36 +39,6 @@ function stubConfirm(
   const confirm = vi.fn<Confirm>(() => (typeof answer === 'boolean' ? Promise.resolve(answer) : answer()));
   a.shell.services.register('executionConfirm', { confirm });
   return confirm;
-}
-
-/** Every request the window sends for a core method, by its params; `hold` keeps them from the core. */
-function watchRequests(
-  target: TestApp,
-  method: string,
-  options: { hold?: boolean } = {},
-): { params: Record<string, unknown>[]; cancels: number[] } {
-  const seen = { params: [] as Record<string, unknown>[], cancels: [] as number[] };
-  const ids = new Set<number>();
-  const transport = target.transport();
-  const send = transport.send.bind(transport);
-  transport.send = (message: RpcMessage) => {
-    if (message.t === 'req' && message.method === method) {
-      seen.params.push(message.params as Record<string, unknown>);
-      ids.add(message.id);
-      if (options.hold) return;
-    }
-    if (message.t === 'cancel' && ids.has(message.id)) seen.cancels.push(message.id);
-    send(message);
-  };
-  return seen;
-}
-
-function watchToasts(target: TestApp): { kind: string; title: string }[] {
-  const shown: { kind: string; title: string }[] = [];
-  vi.spyOn(target.shell.toasts, 'show').mockImplementation((options) => {
-    shown.push({ kind: options.kind, title: options.title });
-  });
-  return shown;
 }
 
 /** Sets the connection's safe mode to confirmAll. */
