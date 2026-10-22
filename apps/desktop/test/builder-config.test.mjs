@@ -92,12 +92,34 @@ describe('electron-builder config', () => {
     ]);
   });
 
-  it('associates the four SQLite extensions with the app', () => {
+  // The builder keeps the target's binding, so one install must hold both arches' (macOS and Windows build x64 and
+  // arm64 from one machine), and never the musl ones (WP 5.4 plan §2.3).
+  it("installs both arches' bindings for the builder to choose from", () => {
+    const workspace = readFileSync(new URL('../../../pnpm-workspace.yaml', import.meta.url), 'utf8');
+    const block = /^supportedArchitectures:\n((?: {2}.*\n)+)/m.exec(workspace)?.[1] ?? '';
+    expect(block).toMatch(/^ {2}os: \[current\]$/m);
+    expect(block).toMatch(/^ {2}cpu: \[x64, arm64\]$/m);
+    expect(block).toMatch(/^ {2}libc: \[glibc\]$/m);
+  });
+
+  it('associates the four SQLite extensions and DuckDB databases with the app, and no data file', () => {
     const associations = builderConfig(brand, {}).fileAssociations;
-    expect(associations.flatMap((entry) => entry.ext).sort()).toEqual(['db', 'db3', 'sqlite', 'sqlite3']);
-    for (const entry of associations) {
+    expect(associations.flatMap((entry) => entry.ext).sort()).toEqual([
+      'db',
+      'db3',
+      'ddb',
+      'duckdb',
+      'sqlite',
+      'sqlite3',
+    ]);
+    for (const entry of associations.filter((a) => a.name === 'SQLite Database'))
       expect(entry).toMatchObject({ role: 'Editor', mimeType: 'application/vnd.sqlite3' });
-    }
+    // shared-mime-info has no DuckDB type, so the entry names none (WP 5.4 plan §2.3).
+    expect(associations.find((a) => a.ext.includes('duckdb'))).toEqual({
+      ext: ['duckdb', 'ddb'],
+      name: 'DuckDB Database',
+      role: 'Editor',
+    });
   });
 
   it('uses the icons and DMG background rendered from packages/brand', () => {
