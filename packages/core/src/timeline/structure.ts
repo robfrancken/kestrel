@@ -38,13 +38,13 @@ function summaryOf(op: StructureOperation, ref: ObjectRef, statements: number): 
   return summaryLine(`${VERBS[op.kind]} ${ref.name} (${statements} statement${statements === 1 ? '' : 's'})`);
 }
 
-export async function recordStructureChange(
+/** Appends an entry to the timeline of every protected Project environment `connectionId` is linked to. */
+async function recordOnProtected(
   services: Pick<CoreServices, 'connections' | 'store' | 'logger'>,
-  change: { connectionId: string; op: StructureOperation; executed: number },
+  connectionId: string,
+  entry: { summary: string; data: Record<string, unknown>; outcome?: 'ok' | 'failed' },
 ): Promise<void> {
-  const { connectionId, op, executed } = change;
   const internals = runtimeInternals(services);
-  const ref = refOf(op, connectionId);
   for (const link of services.store.projectLinks.forTarget('database', 'connection', connectionId)) {
     const { projectId, environmentKey } = link;
     try {
@@ -55,13 +55,13 @@ export async function recordStructureChange(
         environmentKey,
         applet: 'database',
         kind: 'structureChange',
-        outcome: 'ok',
-        summary: summaryOf(op, ref, executed),
+        outcome: entry.outcome ?? 'ok',
+        summary: entry.summary,
         targetRef: connectionId,
         rung: null,
         rungSource: null,
         link: null,
-        data: { ref, statements: executed },
+        data: entry.data,
       });
     } catch (error) {
       services.logger.warn('Recording a structure change on the timeline failed', {
@@ -71,4 +71,45 @@ export async function recordStructureChange(
       });
     }
   }
+}
+
+export async function recordStructureChange(
+  services: Pick<CoreServices, 'connections' | 'store' | 'logger'>,
+  change: { connectionId: string; op: StructureOperation; executed: number },
+): Promise<void> {
+  const { connectionId, op, executed } = change;
+  const ref = refOf(op, connectionId);
+  await recordOnProtected(services, connectionId, {
+    summary: summaryOf(op, ref, executed),
+    data: { ref, statements: executed },
+  });
+}
+
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * An applied schema diff (WP 5.12): "Applied a schema diff: 12 changes, 3 destructive (20 statements)". One that
+ * failed part-way without a transaction to undo it is recorded too, as failed, with the statements that stayed applied.
+ */
+export async function recordSchemaDiff(
+  services: Pick<CoreServices, 'connections' | 'store' | 'logger'>,
+  applied: {
+    connectionId: string;
+    scope: { database: string | null; schema: string | null };
+    changes: number;
+    destructive: number;
+    statements: number;
+    failed?: boolean;
+  },
+): Promise<void> {
+  const { connectionId, scope, changes, destructive, statements, failed = false } = applied;
+  const lossy = destructive === 0 ? 'none' : String(destructive);
+  const summary = failed
+    ? `A schema diff stopped part-way: ${plural(statements, 'statement')} stayed applied`
+    : `Applied a schema diff: ${plural(changes, 'change')}, ${lossy} destructive (${plural(statements, 'statement')})`;
+  await recordOnProtected(services, connectionId, {
+    summary: summaryLine(summary),
+    data: { scope, changes, destructive, statements },
+    outcome: failed ? 'failed' : 'ok',
+  });
 }

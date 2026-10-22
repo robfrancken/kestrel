@@ -27,6 +27,8 @@ export interface LoadOptions {
   signal: AbortSignal;
   /** More objects than this rejects with `diffTooLarge` before anything is compared. */
   maxObjects?: number;
+  /** Only the objects of these names (diff.apply's check of what its script touches). */
+  only?: ReadonlySet<string>;
 }
 
 const TABLE_PARTS: readonly DiffObjectKind[] = [
@@ -123,7 +125,8 @@ export async function loadScope(
       hint: 'Compare fewer object kinds, or a smaller schema.',
       data: { reason: 'diffTooLarge' },
     });
-  const ofKind = (...wantedKinds: ObjectKind[]) => nodes.filter((n) => wantedKinds.includes(n.ref.kind));
+  const ofKind = (...wantedKinds: ObjectKind[]) =>
+    nodes.filter((n) => wantedKinds.includes(n.ref.kind) && (options.only?.has(n.ref.name) ?? true));
 
   let tables: TableStructure[] = [];
   const tableNodes = ofKind('table');

@@ -29,7 +29,8 @@ export default defineMockHandlers({
     const { statements } = script(found, selection);
     const gate = mock.tokens.check({
       connectionId: found.targetId,
-      sessionKey: 'browse',
+      // The diff's own session, as the core's: a token confirms this diff's statements and no other's.
+      sessionKey: `job:diff:${diffId}`,
       statements: withDataLoss(
         summarizeStatements(statements, found.engine),
         lossyStatements(found, selection),
