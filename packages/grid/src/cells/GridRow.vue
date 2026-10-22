@@ -5,6 +5,7 @@ import { computed, type FunctionalComponent, type Slot } from 'vue';
 import { ariaColIndex, ariaRowIndex, cellId } from '../a11y/aria';
 import type { PlacedColumn } from '../columns';
 import { overlayValue, type RowOverlay } from '../editing/overlay';
+import { px } from '../metrics';
 import { isCellSelected, isRowSelected, type SelectionState } from '../selection/model';
 import type { GridEditState } from '../types';
 import { formatCell } from './format';
@@ -60,8 +61,6 @@ const formatted = computed(() =>
 const rowSelected = computed(() => isRowSelected(props.selection, props.index, props.columnCount));
 const isActive = (pos: number) =>
   props.selection.active?.row === props.index && props.selection.active.col === pos;
-
-const px = (value: number) => `${value}px`;
 
 /** Calls an owner's cell slot as this row renders, so what the slot reads is tracked here. */
 const SlotCall: FunctionalComponent<{ render: Slot; scope: Record<string, unknown> }> = (call) =>

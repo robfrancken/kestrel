@@ -20,6 +20,9 @@ export function gridMetrics(fontSize: number, density: Density): { rowHeight: nu
   return { rowHeight, headerHeight: Math.max(line, HEADER_BUTTON) + typeLine + ROW_PADDING[density] };
 }
 
+/** A CSS length in pixels, for the grid's inline styles. */
+export const px = (value: number) => `${value}px`;
+
 /** The grid font size set on <html>, in px; the default when it isn't set. */
 export function readDocumentFontSize(): number {
   if (typeof document === 'undefined') return DEFAULT_FONT_SIZE;

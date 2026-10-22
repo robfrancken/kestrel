@@ -221,3 +221,37 @@ no CPU time spent). The grid's own work stays far inside the budget, so DOM rend
 Because of that, the performance test always asserts the grid's own CPU time (longest task and per frame). It
 asserts the wall-clock criterion (fps and longtask) when the machine isn't overloaded (load average at most the
 core count), and always when `GRID_PERF_STRICT=1`, which the reference runner should set.
+
+### Profiled again on 2026-10-22 (ROB-170)
+
+Criterion 1 started to miss its CPU budgets by a small margin on the same Mac (an 8-core fanless M1 Air), with no
+change to the grid: 10.4 ms per frame at load 4, and a longest task of 54–80 ms. Chrome traces of the scripted
+scroll showed one cause in the machine and two in the grid.
+
+- **The machine.** The spike-day grid, run on the same Mac at load 22–29, took 14.5 ms of thread CPU per frame
+  where it took 6.3–7.8 ms on 2026-10-09. Thread time is CPU time on whichever core ran the thread, at that
+  core's clock: on a hot fanless Mac with every core busy, the same work costs about twice as much. At one load,
+  runs agree within about 10%, so repeating a run under load doesn't help. Rerun a failure on a quiet machine
+  before blaming the grid.
+- **Every row rendered every frame.** A scroll frame brings in about three rows, but the grid rendered all ~90
+  row parts and ~1,300 cells again. A row is now a component (`cells/GridRow.vue`) whose props keep their values
+  while it stays on screen, so Vue skips it: a frame renders the row parts that came in (about 6) and, only when
+  the scrolling columns change, the others (4.7 a frame on average). The scrolling columns keep their array while
+  the overscanned columns are the same. The owner's `cell-<key>` slots reach the rows as one prop, since slots
+  passed to a component inside a `v-for` compile as dynamic and render it every time. Cells render inline: in
+  Vue 3 even a functional component costs an instance and a render effect per cell.
+- **The foreign-key arrow's font.** The longest task, 50–54 ms of CPU in every run, was the first foreign-key
+  column coming into view: the follow button's `→` is in none of Geist Mono's subsets, and loading the fallback
+  font for it took a 22–26 ms layout. An invisible copy on the grid root (`.grid-root::before`) loads that font
+  when the grid mounts.
+
+Before and after, alternating runs of the whole spec at load 18–30 (CPU per frame still fails at that load):
+
+| Measure                            | Before       | After        | Budget  |
+| ---------------------------------- | ------------ | ------------ | ------- |
+| Main-thread CPU per frame          | 16.0–17.5 ms | 11.8–14.2 ms | ≤ 10 ms |
+| Longest main-thread task, CPU time | 52–81 ms     | 39–46 ms     | ≤ 50 ms |
+| Garbage collections in the scroll  | 21–23        | 13–14        |         |
+
+What a frame still costs, after: about 5 ms of scroll-handler script (mostly mounting the rows that come in),
+2.6 ms of layerizing, 2 ms of style and 1 ms each of layout and paint.

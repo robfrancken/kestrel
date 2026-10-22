@@ -19,7 +19,7 @@ import GridRow from './cells/GridRow.vue';
 import { parseClipboard } from './clipboard/parse';
 import { formatCell } from './cells/format';
 import { markFirstRows } from './first-rows-mark';
-import { gridMetrics, readDocumentFontSize, type Density } from './metrics';
+import { gridMetrics, px, readDocumentFontSize, type Density } from './metrics';
 import CellEditor from './editing/CellEditor.vue';
 import { createEditController, selectedCells } from './editing/controller';
 import { errorText, type EditMove, type EditorSlotProps } from './editing/editor';
@@ -929,8 +929,6 @@ const rowProps = (row: RenderRow) => ({
   cellSlots: cellSlots(),
 });
 const onFollowFk = (event: { row: number; column: string }) => emit('follow-fk', event);
-
-const px = (value: number) => `${value}px`;
 </script>
 
 <template>
