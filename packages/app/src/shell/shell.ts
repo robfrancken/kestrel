@@ -15,7 +15,7 @@ import { createLinkService, isAppLink, refuseLinks } from '../services/links';
 import { buildMenuModel, createMenuSync } from '../services/menu';
 import { createPanelService } from '../services/panels';
 import { createActiveRow, createServiceRegistry } from '../services/service-registry';
-import { createTabService, type ShellTabs } from '../services/tabs';
+import { createTabService, type ShellTabs } from './tabs/service';
 import { createCustomThemes } from '../services/custom-themes';
 import { accentSource, applyAccent, applyTheme, builtinResolver, chainResolvers } from '../services/theme';
 import { createToasts } from '../services/toasts';

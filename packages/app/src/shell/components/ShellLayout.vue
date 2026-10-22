@@ -5,8 +5,8 @@ import { computed } from 'vue';
 import { useShellInternal } from '../use-shell';
 import PanelHost from './PanelHost.vue';
 import SidebarHost from './SidebarHost.vue';
-import TabContent from './TabContent.vue';
-import TabStrip from './TabStrip.vue';
+import TabContent from '../tabs/TabContent.vue';
+import TabStrip from '../tabs/TabStrip.vue';
 
 // The connection workspace (spec 03 §4, design-language design §3 item 3): the sidebar on the frame, and everything
 // right of it (tabs, tab content, the bottom and right panels) on one inset surface with a hairline border and the

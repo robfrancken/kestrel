@@ -4,7 +4,8 @@ import { createPinia, setActivePinia } from 'pinia';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { createHomeSections, leaveHomeOnActivation } from '../home';
-import { useWorkspaceStore } from '../stores/workspace';
+import { insertTab } from '../split/model';
+import { setLayout, useWorkspaceStore } from '../stores/workspace';
 import { defineFeature, type HomeSectionDefinition } from '../types';
 import { fixtureCatalog, fixtureFeature } from './fixtures/everything';
 import {
@@ -104,7 +105,8 @@ describe('Home steps aside', () => {
       pinned: false,
       payload: { text: 'x' },
     });
-    bucket.activeTabId = 't1';
+    // The tab joins the active pane (WP 5.14), whose empty front becomes it.
+    setLayout(bucket, insertTab(bucket.groups, bucket.groups.activeGroupId, 't1'));
     await settle();
     expect(workspace.home).toBe(false);
     stop();

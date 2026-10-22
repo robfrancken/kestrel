@@ -2,7 +2,7 @@ import { brand } from '@suite/brand';
 import { suiteError } from '@suite/contracts';
 import { House } from '@lucide/vue';
 
-import type { ShellTabs } from '../services/tabs';
+import type { ShellTabs } from './tabs/service';
 import type { AppletDefinition, CommandDefinition, FeatureDefinition } from './types';
 
 // The shell's own commands (spec 03 §7.1–7.2), registered like any feature's under the `app` id.

@@ -6,7 +6,7 @@ import { createCommands } from '../commands';
 import { createContextKeys } from '../context-keys';
 import { buildKeymap } from '../keybindings';
 import { buildMenuModel, createMenuSync } from '../menu';
-import type { ShellTabs } from '../tabs';
+import type { ShellTabs } from '#app/shell/tabs/service';
 
 const registry = buildRegistry([
   appFeature({
