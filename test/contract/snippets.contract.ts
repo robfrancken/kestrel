@@ -46,7 +46,6 @@ contract('snippets', ({ test }) => {
       await chooseFiles([file], 'read');
       expect(await core.snippets.readFile({ path: file })).toEqual({ snippets, skipped: 0 });
     },
-    { mockOnly: '5.13' },
   );
 
   test(
@@ -67,6 +66,5 @@ contract('snippets', ({ test }) => {
       else expect(read).toMatchObject({ skipped: 1, snippets: expect.any(Array) as unknown });
       expect(read.snippets).toHaveLength(6);
     },
-    { mockOnly: '5.13' },
   );
 });
