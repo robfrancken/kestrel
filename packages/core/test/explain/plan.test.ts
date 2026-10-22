@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { ConnectionConfig, ExplainPlan, ObjectRef } from '@suite/contracts';
-import { fakeSql, type DriverDescriptor, type FakeDriver } from '@suite/driver-api';
+import { suiteError, type ConnectionConfig, type ExplainPlan, type ObjectRef } from '@suite/contracts';
+import { fakeSql, type DriverDescriptor, type ExecuteOptions, type FakeDriver } from '@suite/driver-api';
 import { sqliteDescriptor } from '@suite/driver-sqlite';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,6 +13,7 @@ import { silentLogger } from '#core/index';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { AppStore } from '#core/store/types';
 
+import { windowA } from '../runtime/fakes';
 import { setupQuery } from '../query/setup';
 
 // explain.plan (WP 5.9 plan §2.1–§2.3, Task E2): one statement, a plan-only explain gated as the read it is and
@@ -101,6 +102,75 @@ const withFeatures =
     capabilitiesFor: (server) => ({ ...fake.descriptor.capabilitiesFor(server), features }),
   });
 
+/** A SQLite connection through `descriptor`, its file chosen, with an empty `items (id, label)`. */
+async function sqlite(descriptor: DriverDescriptor) {
+  const folder = mkdtempSync(path.join(tmpdir(), 'suite-explain-'));
+  folders.push(folder);
+  // An empty file is a new SQLite database; it must exist to be chosen.
+  const file = path.join(folder, 'plan.db');
+  writeFileSync(file, '');
+  const t = await setup({
+    config: { engine: 'sqlite', file, host: null, port: null, database: null, user: null },
+    descriptor: () => descriptor,
+    beforeOpen: (store) =>
+      savedGrantsOf({
+        store,
+        paths: { dataDir: folder, tempDir: folder, logsDir: folder },
+        logger: silentLogger,
+      }).grant('database', [file]),
+  });
+  await t.runToEnd('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)');
+  return t;
+}
+
+const tabState = async (t: Setup) =>
+  (await t.internals.connections.session('conn-1', 'tab:t1')).state().transaction;
+
+/** The labels in `items`, as the tab sees them. */
+async function labels(t: Setup): Promise<unknown[]> {
+  const session = await t.internals.connections.session('conn-1', 'tab:t1');
+  const found: unknown[] = [];
+  await session.execute('SELECT label FROM items ORDER BY id', {
+    origin: 'editor',
+    signal: new AbortController().signal,
+    batchSize: 100,
+    onColumns: () => undefined,
+    onRows: (rows) => {
+      found.push(...rows.map((row) => row[0]));
+      return Promise.resolve();
+    },
+  });
+  return found;
+}
+
+/** `descriptor`, its sessions calling `hook` before each statement and after it succeeded. */
+function hooked(
+  descriptor: DriverDescriptor,
+  hook: (sql: string, phase: 'before' | 'after') => void,
+): DriverDescriptor {
+  return {
+    ...descriptor,
+    connect: async (params, signal) => {
+      const session = await descriptor.connect(params, signal);
+      return new Proxy(session, {
+        get(target, key) {
+          if (key === 'execute')
+            return async (sql: string, opts: ExecuteOptions) => {
+              hook(sql, 'before');
+              const result = await target.execute(sql, opts);
+              hook(sql, 'after');
+              return result;
+            };
+          const value: unknown = Reflect.get(target, key);
+          return typeof value === 'function'
+            ? (value as (...args: unknown[]) => unknown).bind(target)
+            : value;
+        },
+      });
+    },
+  };
+}
+
 describe('gating', () => {
   it.each(['confirmWrites', 'readOnly'] as const)(
     'plans a write without running it or asking (%s)',
@@ -134,6 +204,25 @@ describe('gating', () => {
     await expect(
       t.plan({ sql: insert, analyze: true, confirmationToken: asked.token }),
     ).rejects.toMatchObject({
+      code: 'CONFIRMATION_INVALID',
+    });
+    expect(rowsOf(t)).toBe(3);
+  });
+
+  it('an ANALYZE token is refused by query.run, and a query.run token by ANALYZE', async () => {
+    // Review of #182, item 1: confirming a rolled-back ANALYZE must not confirm running the statement for real.
+    const t = await setup();
+    const { insert } = await items(t);
+    configure(t, { safeMode: 'confirmWrites' });
+    const run = { connectionId: 'conn-1', sessionKey: 'tab:t1' as const, sql: insert, sqlOffset: 0 };
+    const analyzed = await t.plan({ sql: insert, analyze: true });
+    if (analyzed.status !== 'needsConfirmation') throw new Error('expected a confirmation');
+    await expect(t.runner.run({ ...run, confirmationToken: analyzed.token }, windowA)).rejects.toMatchObject({
+      code: 'CONFIRMATION_INVALID',
+    });
+    const ran = await t.runner.run(run, windowA);
+    if (ran.status !== 'needsConfirmation') throw new Error('expected a confirmation');
+    await expect(t.plan({ sql: insert, analyze: true, confirmationToken: ran.token })).rejects.toMatchObject({
       code: 'CONFIRMATION_INVALID',
     });
     expect(rowsOf(t)).toBe(3);
@@ -241,40 +330,13 @@ describe('ANALYZE rolls back', () => {
   });
 
   it('inside the tab’s transaction, to a savepoint: the earlier insert stays, the transaction stays open', async () => {
-    const folder = mkdtempSync(path.join(tmpdir(), 'suite-explain-'));
-    folders.push(folder);
-    // An empty file is a new SQLite database; it must exist to be chosen.
-    const file = path.join(folder, 'plan.db');
-    writeFileSync(file, '');
-    const t = await setup({
-      config: { engine: 'sqlite', file, host: null, port: null, database: null, user: null },
-      descriptor: () => analyzingSqlite,
-      beforeOpen: (store) =>
-        savedGrantsOf({
-          store,
-          paths: { dataDir: folder, tempDir: folder, logsDir: folder },
-          logger: silentLogger,
-        }).grant('database', [file]),
-    });
-    await t.runToEnd('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)');
+    const t = await sqlite(analyzingSqlite);
     await t.runToEnd('BEGIN');
     await t.runToEnd("INSERT INTO items (label) VALUES ('earlier')");
     await t.done({ sql: "INSERT INTO items (label) VALUES ('analyzed')", analyze: true });
 
-    const session = await t.internals.connections.session('conn-1', 'tab:t1');
-    expect(session.state().transaction).toBe('active');
-    const labels: unknown[] = [];
-    await session.execute('SELECT label FROM items ORDER BY id', {
-      origin: 'editor',
-      signal: new AbortController().signal,
-      batchSize: 100,
-      onColumns: () => undefined,
-      onRows: (rows) => {
-        labels.push(...rows.map((row) => row[0]));
-        return Promise.resolve();
-      },
-    });
-    expect(labels).toEqual(['earlier']);
+    expect(await tabState(t)).toBe('active');
+    expect(await labels(t)).toEqual(['earlier']);
     const sql = t.console('editor').map((entry) => entry.sql);
     expect(sql).toEqual(
       expect.arrayContaining([
@@ -285,6 +347,46 @@ describe('ANALYZE rolls back', () => {
     );
     // The tab's own BEGIN, and none of the explain's.
     expect(sql.filter((statement) => statement === 'BEGIN')).toHaveLength(1);
+  });
+
+  it('a cancel that lands while BEGIN runs still rolls back the transaction BEGIN opened', async () => {
+    // The server ran BEGIN, but the driver answered CANCELLED (review of #182, item 2).
+    let armed = true;
+    const t = await sqlite(
+      hooked(analyzingSqlite, (sql, phase) => {
+        if (phase === 'after' && sql === 'BEGIN' && armed) {
+          armed = false;
+          throw suiteError('CANCELLED', 'Cancelled');
+        }
+      }),
+    );
+    await expect(
+      t.plan({ sql: "INSERT INTO items (label) VALUES ('analyzed')", analyze: true }),
+    ).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(await tabState(t)).toBe('idle');
+    expect(
+      t
+        .console('editor')
+        .map((entry) => entry.sql)
+        .at(-1),
+    ).toBe('ROLLBACK');
+  });
+
+  it("a cancel that comes while the savepoint is undone stays off the server, so the tab's transaction lives", async () => {
+    // Review of #182, item 3: a server cancel then would fail the user's own transaction (SQLite's ends it).
+    const controller = new AbortController();
+    const cancel = vi.fn<NonNullable<DriverDescriptor['cancel']>>();
+    const base = hooked(analyzingSqlite, (sql, phase) => {
+      if (phase === 'before' && sql === 'ROLLBACK TO SAVEPOINT suite_explain') controller.abort();
+    });
+    cancel.mockImplementation((...args) => base.cancel(...args));
+    const t = await sqlite({ ...base, cancel });
+    await t.runToEnd('BEGIN');
+    await t.runToEnd("INSERT INTO items (label) VALUES ('earlier')");
+    await t.plan({ sql: "INSERT INTO items (label) VALUES ('analyzed')", analyze: true }, controller.signal);
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await tabState(t)).toBe('active');
+    expect(await labels(t)).toEqual(['earlier']);
   });
 
   it('when cancelled: on the server, and the rollback still runs', async () => {

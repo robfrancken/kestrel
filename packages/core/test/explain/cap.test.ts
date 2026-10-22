@@ -6,7 +6,14 @@ import {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { capPlan } from '#core/explain/cap';
+import {
+  capPlan,
+  DETAIL_MAX_BYTES,
+  EXTRA_MAX_KEYS,
+  EXTRA_VALUE_MAX_BYTES,
+  NODES_MAX_BYTES,
+  TYPE_MAX_BYTES,
+} from '#core/explain/cap';
 
 import { chain, depthOf, node, nodes, planOf } from './support';
 
@@ -64,6 +71,52 @@ describe('capPlan', () => {
     expect(bytes(capped.raw.text)).toBeLessThanOrEqual(EXPLAIN_RAW_MAX_BYTES);
     expect(capped.raw.text).toBe('a'.repeat(EXPLAIN_RAW_MAX_BYTES - 1));
     expect(capped.raw.format).toBe('json');
+    expect(capped.truncated).toBe(true);
+    expect(ExplainPlanSchema.safeParse(capped).success).toBe(true);
+  });
+
+  it("cuts a node's type, detail and extra values on whole UTF-8 characters", () => {
+    const long = '€'.repeat(1024 * 1024);
+    const capped = capPlan(
+      planOf(node('n1', { type: long, detail: long, extra: { note: long, rows: 5, ok: true, none: null } })),
+    );
+    expect(bytes(capped.root.type)).toBeLessThanOrEqual(TYPE_MAX_BYTES);
+    expect(bytes(capped.root.detail ?? '')).toBeLessThanOrEqual(DETAIL_MAX_BYTES);
+    expect(bytes(String(capped.root.extra['note']))).toBeLessThanOrEqual(EXTRA_VALUE_MAX_BYTES);
+    expect(capped.root.detail?.endsWith('€')).toBe(true);
+    expect(capped.root.extra).toMatchObject({ rows: 5, ok: true, none: null });
+    expect(capped.truncated).toBe(true);
+  });
+
+  it(`keeps at most ${EXTRA_MAX_KEYS} extra properties`, () => {
+    const extra = Object.fromEntries(Array.from({ length: 1_000 }, (_, i) => [`k${i}`, i]));
+    const capped = capPlan(planOf(node('n1', { extra })));
+    expect(Object.keys(capped.root.extra)).toEqual(Object.keys(extra).slice(0, EXTRA_MAX_KEYS));
+    expect(capped.truncated).toBe(true);
+  });
+
+  it('keeps the whole plan within the 16 MB payload limit, cutting nodes past NODES_MAX_BYTES in pre-order', () => {
+    // One shared string, so the driver's plan is cheap to build however large it serialises.
+    const big = 'x'.repeat(1024 * 1024);
+    const extra = Object.fromEntries(Array.from({ length: EXTRA_MAX_KEYS }, (_, i) => [`k${i}`, big]));
+    const full = node(
+      'n0',
+      {},
+      Array.from({ length: EXPLAIN_MAX_NODES - 1 }, (_, i) =>
+        node(`n${i + 1}`, { type: big, detail: big, extra }),
+      ),
+    );
+    const capped = capPlan(planOf(full, { raw: { format: 'json', text: big.repeat(6) } }));
+    const kept = nodes(capped.root);
+    expect(kept.length).toBeLessThan(EXPLAIN_MAX_NODES);
+    expect(kept.map((n) => n.id)).toEqual(
+      nodes(full)
+        .slice(0, kept.length)
+        .map((n) => n.id),
+    );
+    const nodeBytes = kept.reduce((sum, n) => sum + bytes(JSON.stringify({ ...n, children: [] })), 0);
+    expect(nodeBytes).toBeLessThanOrEqual(NODES_MAX_BYTES);
+    expect(bytes(JSON.stringify(capped))).toBeLessThan(16 * 1024 * 1024);
     expect(capped.truncated).toBe(true);
     expect(ExplainPlanSchema.safeParse(capped).success).toBe(true);
   });
