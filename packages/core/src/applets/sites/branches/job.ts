@@ -88,6 +88,11 @@ export interface BranchJob {
   database: JobDatabase | null;
   /** The recipe's own commands, as main's box lists them (D8); [] when the recipe adds none. */
   recipeLines: string[];
+  /**
+   * create: the recipe's processes, as the branch site's own start would list them (§10.1). They are in recipeLines
+   * too when the box has room, and approving it then counts for the branch site's starts; [] otherwise.
+   */
+  processLines: string[];
   pm: PackageManager;
   steps: JobStep[];
   /** reset and remove: the branch site. */

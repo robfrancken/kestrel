@@ -203,45 +203,43 @@ contract('sites', ({ test }) => {
   });
 
   // Local sites design §4.3, §10.1 (2.28.0): the project file's `sites` section.
-  test(
-    'reads, saves and reads again the project file’s sites section, whose commands then need approval',
-    async ({ core }) => {
-      const root = await chosenFolder(core, folder());
-      const project = await core.projects.create({ rootPath: root });
-      const site = await core.sites.create({ rootPath: root, projectId: project.id });
-      expect(await core.sites.recipe.get({ siteId: site.id })).toMatchObject({
-        state: 'absent',
-        section: null,
-        approval: 'notNeeded',
-        commands: [],
-      });
-      await expect(
-        core.sites.recipe.save({ siteId: site.id, section: { php: '^8.3' } }),
-      ).rejects.toMatchObject({
+  test('reads, saves and reads again the project file’s sites section, whose commands then need approval', async ({
+    core,
+  }) => {
+    const root = await chosenFolder(core, folder());
+    const project = await core.projects.create({ rootPath: root });
+    const site = await core.sites.create({ rootPath: root, projectId: project.id });
+    expect(await core.sites.recipe.get({ siteId: site.id })).toMatchObject({
+      state: 'absent',
+      section: null,
+      approval: 'notNeeded',
+      commands: [],
+    });
+    await expect(core.sites.recipe.save({ siteId: site.id, section: { php: '^8.3' } })).rejects.toMatchObject(
+      {
         code: 'INVALID_INPUT',
         data: { reason: 'noProjectFile' },
-      });
-      await core.projects.writeFile({ projectId: project.id });
-      const section = { processes: { worker: { run: ['php', 'worker.php'] } } };
-      const saved = await core.sites.recipe.save({ siteId: site.id, section });
-      expect(saved.recipe).toEqual({ state: 'ok', approval: 'needed' });
-      expect(saved.processes.find((process) => process.key === 'worker')).toMatchObject({
-        origin: 'project',
-        readiness: 'spawned',
-      });
-      expect(await core.sites.recipe.get({ siteId: site.id })).toMatchObject({
-        state: 'ok',
-        section,
-        commands: ['worker: php worker.php'],
-      });
-      const loose = await core.sites.create({ rootPath: await chosenFolder(core, folder()) });
-      await expect(core.sites.recipe.save({ siteId: loose.id, section: {} })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'noProject' },
-      });
-    },
-    { mockOnly: '13.8' },
-  );
+      },
+    );
+    await core.projects.writeFile({ projectId: project.id });
+    const section = { processes: { worker: { run: ['php', 'worker.php'] } } };
+    const saved = await core.sites.recipe.save({ siteId: site.id, section });
+    expect(saved.recipe).toEqual({ state: 'ok', approval: 'needed' });
+    expect(saved.processes.find((process) => process.key === 'worker')).toMatchObject({
+      origin: 'project',
+      readiness: 'spawned',
+    });
+    expect(await core.sites.recipe.get({ siteId: site.id })).toMatchObject({
+      state: 'ok',
+      section,
+      commands: ['worker: php worker.php'],
+    });
+    const loose = await core.sites.create({ rootPath: await chosenFolder(core, folder()) });
+    await expect(core.sites.recipe.save({ siteId: loose.id, section: {} })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'noProject' },
+    });
+  });
 
   test(
     'suggests a recipe without writing it',

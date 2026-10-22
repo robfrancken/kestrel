@@ -16,8 +16,19 @@ import { sitesError } from './view';
 // detection found: its slug, its processes' switches and preferred ports, and the environment it attaches to.
 
 export type ProcessPatches = Readonly<
-  Record<string, { enabled?: boolean | undefined; preferredPort?: number | undefined }>
+  Record<
+    string,
+    {
+      enabled?: boolean | undefined;
+      preferredPort?: number | undefined;
+      run?: string[] | null | undefined;
+      port?: boolean | undefined;
+    }
+  >
 >;
+
+/** Processes of the user's own per site (§10.1), as the recipe caps its own. */
+export const MAX_PERSONAL_PROCESSES = 16;
 
 /** The environments a site may attach to: never one a laptop shouldn't call its own (§4.5). */
 const LOCAL_TAGS: ReadonlySet<ProjectEnvironment['tag']> = new Set(['local', 'development', 'testing']);
@@ -73,7 +84,11 @@ export function assignPorts(
   return processes;
 }
 
-/** The user's switches and preferred ports applied; NOT_FOUND for a process detection doesn't know. */
+/**
+ * The user's switches, preferred ports and own commands applied (§10.1): `run` sets the user's command for a key, over
+ * the detected and the recipe's, and `run: null` drops it again (and forgets a key nothing else has); `port` says
+ * whether that command takes a port. NOT_FOUND for any other key the site doesn't have.
+ */
 export function withPatches(
   saved: Readonly<Record<string, SiteProcessSetting>>,
   templates: readonly ProcessTemplate[],
@@ -83,13 +98,36 @@ export function withPatches(
   const processes = { ...saved };
   for (const [key, patch] of Object.entries(patches)) {
     const template = templates.find((candidate) => candidate.key === key);
-    if (!template) throw suiteError('NOT_FOUND', `${name} has no process ${key}`);
-    const current = processes[key] ?? { enabled: template.enabled, preferredPort: null };
+    const before = processes[key];
+    let current = before ?? { enabled: template?.enabled ?? true, preferredPort: null };
+    if (patch.run === null) {
+      current = { ...current };
+      delete current.run;
+      delete current.port;
+    } else if (patch.run !== undefined) {
+      current = { ...current, run: [...patch.run], port: patch.port ?? current.port ?? false };
+    } else if (patch.port !== undefined) {
+      if (!current.run)
+        throw suiteError('INVALID_INPUT', `Only a process of your own says whether it takes a port`);
+      current = { ...current, port: patch.port };
+    }
+    const own = current.run !== undefined;
+    if (!template && !own) {
+      if (patch.run === null && before !== undefined) {
+        delete processes[key];
+        continue;
+      }
+      throw suiteError('NOT_FOUND', `${name} has no process ${key}`);
+    }
+    const takesPort = own ? current.port === true : template!.takesPort;
     processes[key] = {
+      ...current,
       enabled: patch.enabled ?? current.enabled,
-      preferredPort: template.takesPort ? (patch.preferredPort ?? current.preferredPort) : null,
+      preferredPort: takesPort ? (patch.preferredPort ?? current.preferredPort) : null,
     };
   }
+  if (Object.values(processes).filter((process) => process.run !== undefined).length > MAX_PERSONAL_PROCESSES)
+    throw suiteError('INVALID_INPUT', `A site has at most ${MAX_PERSONAL_PROCESSES} processes of your own`);
   return processes;
 }
 

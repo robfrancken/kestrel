@@ -158,7 +158,8 @@ const phpServerEnv = (platform: NodeJS.Platform): Record<string, string> =>
   platform === 'win32' ? {} : { PHP_CLI_SERVER_WORKERS: '4' };
 
 const WEB_READY_MS = 30_000;
-const DEV_READY_MS = 60_000;
+/** How long a port-taking process other than a PHP web server may take to answer (§5.1). */
+export const DEV_READY_MS = 60_000;
 
 /**
  * A dev script Vite runs itself, so it honours `--host`, `--port` and `--strictPort` (§3.1). `--host 127.0.0.1` keeps it
