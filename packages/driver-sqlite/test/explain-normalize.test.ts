@@ -11,7 +11,13 @@ import {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { normalizeSqlite, planRows, relationLookup, type PlanRow } from '../src/explain/normalize';
+import {
+  aliasTables,
+  normalizeSqlite,
+  planRows,
+  relationLookup,
+  type PlanRow,
+} from '../src/explain/normalize';
 import { EXPLAIN_QUERIES, nodes } from './explain/support';
 
 // The SQLite plan normaliser (WP 5.9 plan, Task D3): EXPLAIN QUERY PLAN rows into ExplainPlan. explain/raw/ holds
@@ -180,6 +186,38 @@ describe('normalizeSqlite', () => {
     expect(cafe('CAFé')).toEqual(ref('café'));
     // SQLite folds ASCII letters only, so É is not é.
     expect(cafe('CAFÉ')).toBeNull();
+  });
+
+  it('an alias the statement gave finds the table behind it', () => {
+    const lookup = relationLookup(
+      FIXTURE,
+      aliasTables(
+        'SELECT c.name FROM suite_customers C JOIN main.suite_orders AS o ON o.customer_id = c.id ' +
+          'WHERE c.id IN (SELECT v.id FROM suite_view v)',
+      ),
+    );
+    const lineOf = (detail: string): ExplainNode =>
+      normalizeSqlite([row(2, 0, detail)], lookup).root.children[0]!;
+    expect(lineOf('SCAN o USING COVERING INDEX suite_orders_customer_placed').relation).toEqual(
+      ref('suite_orders'),
+    );
+    // SQLite folds ASCII letters when it compares names, aliases included.
+    expect(lineOf('SEARCH c USING INTEGER PRIMARY KEY (rowid=?)').relation).toEqual(ref('suite_customers'));
+    expect(lineOf('SCAN v').relation).toEqual(ref('suite_view', 'view'));
+    // A name the statement didn't alias is looked up as it is.
+    expect(lineOf('SCAN suite_big').relation).toEqual(ref('suite_big'));
+  });
+
+  it('an alias that stands for two tables, or for a CTE, finds none', () => {
+    const lookup = relationLookup(
+      FIXTURE,
+      aliasTables(
+        'WITH t AS (SELECT 1) SELECT * FROM t AS t2, suite_orders x WHERE EXISTS (SELECT 1 FROM suite_big x)',
+      ),
+    );
+    expect(lookup('x')).toBeNull();
+    expect(lookup('t2')).toBeNull();
+    expect(lookup('suite_orders')).toEqual(ref('suite_orders'));
   });
 
   it('an alias, a CTE or a source SQLite names itself has no relation', () => {

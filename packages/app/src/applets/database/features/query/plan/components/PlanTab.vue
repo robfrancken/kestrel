@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { PanelRightOpen } from '@lucide/vue';
-import type { ExplainNode, ObjectRef } from '@suite/contracts';
+import type { ExplainExportFormat, ExplainNode, ObjectRef } from '@suite/contracts';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -8,10 +8,12 @@ import { useI18n } from 'vue-i18n';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
 import type { QueryTab } from '#app/applets/database/features/query/composables/tab-controller';
-import { savePlan, type PlanExportFormat } from '../export';
+import { savePlan } from '../export';
 import { findNode, highlightsByNode, planJson, type PlanLayout, type PlanView, type WidthBy } from '../model';
 import PlanDetails from './PlanDetails.vue';
+import PlanFlame from './PlanFlame.vue';
 import PlanRaw from './PlanRaw.vue';
+import PlanStats from './PlanStats.vue';
 import PlanToolbar from './PlanToolbar.vue';
 import PlanTree from './PlanTree.vue';
 
@@ -67,8 +69,8 @@ function copyNode(node: ExplainNode): void {
   void copyText(JSON.stringify({ ...node, children: undefined }, null, 2));
 }
 
-function exportPlan(format: PlanExportFormat): void {
-  if (plan.value) void savePlan(shell, plan.value, format);
+function exportPlan(format: ExplainExportFormat): void {
+  if (plan.value) void savePlan(shell, plan.value, format, widthBy.value);
 }
 
 const openTable = (ref: ObjectRef): void =>
@@ -131,10 +133,20 @@ const setWidthBy = (value: WidthBy): void =>
         <div v-if="view === 'raw'" class="flex min-w-0 flex-1 flex-col">
           <PlanRaw :plan="plan" class="h-full" />
         </div>
+        <div v-else-if="view === 'byType' || view === 'byTable'" class="flex min-w-0 flex-1 flex-col">
+          <PlanStats :plan="plan" :by="view" />
+        </div>
         <template v-else>
-          <!-- The flame layout arrives with WP 5.9 PR F2; until then both layouts draw the tree. -->
           <div class="flex min-w-0 flex-1 flex-col">
+            <PlanFlame
+              v-if="layout === 'flame'"
+              :plan="plan"
+              :width-by="widthBy"
+              :selected="selected"
+              @select="(id) => (selected = id)"
+            />
             <PlanTree
+              v-else
               :plan="plan"
               :width-by="widthBy"
               :selected="selected"

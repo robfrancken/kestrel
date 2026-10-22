@@ -89,6 +89,50 @@ test('⌥⌘E shows the plan in three levels, and the keyboard alone walks it, i
   expect(errors).toEqual([]);
 });
 
+test('the flame graph walks from the keyboard, the statistics list steps and tables, and Export writes an SVG', async ({
+  page,
+}, testInfo) => {
+  const errors: string[] = [];
+  await openApp(page, app, { errors });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await openConnection(page, 'prod-eu', PROD_EU);
+  await explain(page, 'SELECT * FROM orders ORDER BY id');
+
+  // The flame layout: a rect per step (or a "+N" rect for those too narrow), the highlighted scan in the warning fill.
+  await page.getByTestId('query.plan.toolbar.layout.flame').click();
+  const flame = page.getByTestId('query.plan.flame');
+  await expect(flame).toBeVisible();
+  await expect(tree(page)).toHaveCount(0);
+  await expect(flame.locator('[role="treeitem"]')).toHaveCount(4);
+  await expect(page.getByTestId('query.plan.flame.n3')).toHaveAttribute('data-highlighted', 'true');
+  await flame.focus();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowRight');
+  expect(await flame.getAttribute('aria-activedescendant')).toMatch(/n3$/);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('query.plan.details')).toContainText('orders');
+  await page.screenshot({ path: testInfo.outputPath('flame-light.png') });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.screenshot({ path: testInfo.outputPath('flame-dark.png') });
+
+  // Statistics, by step type and by table.
+  await page.getByTestId('query.plan.view.byType').click();
+  await expect(page.getByTestId('query.plan.stats.byType')).toContainText('Seq Scan');
+  await page.getByTestId('query.plan.view.byTable').click();
+  await expect(page.getByTestId('query.plan.stats.byTable')).toContainText('public.orders');
+  await page.screenshot({ path: testInfo.outputPath('stats-dark.png') });
+
+  // Export the flame graph as SVG: a browser has no save dialog, so a prompt asks for the path.
+  await page.getByTestId('query.plan.toolbar.export').click();
+  await page.getByTestId('query.plan.export.svg').click();
+  const input = page.getByTestId('shell.dialog.input');
+  await expect(input).toBeVisible();
+  await input.fill('/home/me/plan.svg');
+  await page.getByTestId('shell.dialog.confirm').click();
+  await expect(page.getByText('Exported the plan to /home/me/plan.svg')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('ANALYZE of a write asks with the note, and Cancel keeps the plan-only view', async ({ page }) => {
   const errors: string[] = [];
   await openApp(page, app, { errors });

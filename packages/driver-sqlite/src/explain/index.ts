@@ -7,12 +7,13 @@ import {
 } from '@suite/driver-api';
 
 import { commandOf } from '../execute';
-import { normalizeSqlite, planRows, relationLookup, scansTable } from './normalize';
+import { aliasTables, normalizeSqlite, planRows, relationLookup, scansTable } from './normalize';
 
 // DriverDescriptor.explainPlan on SQLite (WP 5.9 plan, Task D3). EXPLAIN QUERY PLAN describes the statement without
 // running it, and SQLite has no ANALYZE. The core has already checked that `sql` is one statement and gated it; the
-// worker prepares it with better-sqlite3, which refuses a second statement too. SCAN and SEARCH lines show an alias
-// where the statement gave one, so relations come from the database's tables and views: an alias finds none.
+// worker prepares it with better-sqlite3, which refuses a second statement too. Relations come from the database's
+// tables and views; SCAN and SEARCH lines show an alias where the statement gave one, which the statement's own
+// sources (sql-tools' resolveSources) turn back into its table.
 
 type ExplainPlanFn = NonNullable<DriverDescriptor['explainPlan']>;
 
@@ -55,5 +56,5 @@ export const explainSqlite: ExplainPlanFn = async (session, sql, opts) => {
   const objects = rows.some((row) => scansTable(row.detail))
     ? await session.introspector.objects({ database: null, schema: null }, ['table', 'view'], opts)
     : [];
-  return normalizeSqlite(rows, relationLookup(objects));
+  return normalizeSqlite(rows, relationLookup(objects, aliasTables(sql)));
 };

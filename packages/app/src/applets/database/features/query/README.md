@@ -86,9 +86,11 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   reveals the spot.
 - **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, the toolbar's Explain, a hand-off's Show plan) sends
   `explain.plan` for one statement on the tab's session (`plan/flow.ts`), and the Plan sub-tab after the results shows
-  it: a virtualised treegrid of steps with their rows, loops, time, cost and share, the core's highlights as pills,
-  the selected step's details, the engine's raw text, Copy, and Export as JSON through `explain.export` (to a path from
-  the save dialog). It plans only; "Run with ANALYZE" in the plan's toolbar asks the core to run the shown statement,
+  it: a virtualised treegrid of steps with their rows, loops, time, cost and share, or a flame graph (`plan/flame.ts`,
+  an SVG drawn from the template, widths by time or cost); the core's highlights as pills; the selected step's
+  details; the engine's raw text; statistics per step type and per table (`plan/stats.ts`); Copy; and Export as JSON,
+  or the flame graph as SVG or PNG (`plan/image.ts`: every label XML-escaped, no script or external reference),
+  through `explain.export` to a path from the save dialog. It plans only; "Run with ANALYZE" in the plan's toolbar asks the core to run the shown statement,
   which it confirms through `executionConfirm` with a note (the core rolls it back). Nothing remembers ANALYZE. A run
   and a plan share the tab's `running`, and `query.cancel` cancels either. Without the driver feature `explainPlan`,
   the text EXPLAIN runs instead. The plan isn't saved with the workspace; closing the tab aborts it. Settings → Query
@@ -150,7 +152,7 @@ from the native dialogs, the recent list and restored tabs (a prompt in a browse
 | `components/`                    | `QueryTab`, `Toolbar`, `ResultsArea`, `ResultTab`, `MessagesTab`, the close dialog |
 | `files/`                         | SQL files on disk (database 1.x §6): see below                                     |
 | `editing/`                       | Editable results (WP 3.1): the controller, patched rows, edit bar, hints, prompts  |
-| `plan/`                          | Visual EXPLAIN (WP 5.9): the flow, the model, export, and the Plan sub-tab         |
+| `plan/`                          | Visual EXPLAIN (WP 5.9): flow, model, flame layout, statistics, export, Plan tab   |
 
 ## Tests
 

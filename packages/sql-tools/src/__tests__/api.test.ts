@@ -2,7 +2,14 @@ import type { Classification } from '@suite/contracts';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 
 import * as sqlTools from '../index';
-import type { FoundParameter, ParameterStyle, SqlDialect, StatementRange, Token } from '../index';
+import type {
+  FoundParameter,
+  ParameterStyle,
+  SqlDialect,
+  StatementRange,
+  TableSource,
+  Token,
+} from '../index';
 
 // Pins the public API to spec 02 §8. WP 1.4 replaces the internals; these tests must keep passing unchanged.
 describe('@suite/sql-tools API (spec 02 §8)', () => {
@@ -13,12 +20,16 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'classify',
       'createStatementStream',
       'formatSql',
+      'isClosedIdentifier',
       'opensFiles',
       'quoteIdentifier',
+      'quoteName',
+      'resolveSources',
       'splitStatements',
       'startupProblems',
       'statementAt',
       'tokenize',
+      'unquoteIdentifier',
     ]);
   });
 
@@ -74,5 +85,17 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
     >();
     expectTypeOf(sqlTools.quoteIdentifier).toEqualTypeOf<(name: string, dialect: SqlDialect) => string>();
     expectTypeOf(sqlTools.tokenize).toEqualTypeOf<(sql: string, dialect: SqlDialect) => Token[]>();
+    // WP 5.9, from @suite/sql-editor: the names a statement reads, for the editor's completion and the drivers' plans.
+    expectTypeOf<TableSource>().toEqualTypeOf<{
+      schema: string | null;
+      table: string;
+      alias: string | null;
+    }>();
+    expectTypeOf(sqlTools.resolveSources).toEqualTypeOf<
+      (sql: string, dialect: SqlDialect) => TableSource[]
+    >();
+    expectTypeOf(sqlTools.quoteName).toEqualTypeOf<(name: string, dialect: SqlDialect) => string>();
+    expectTypeOf(sqlTools.unquoteIdentifier).toEqualTypeOf<(text: string) => string>();
+    expectTypeOf(sqlTools.isClosedIdentifier).toEqualTypeOf<(text: string) => boolean>();
   });
 });

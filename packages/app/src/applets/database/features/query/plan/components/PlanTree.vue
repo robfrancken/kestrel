@@ -18,6 +18,7 @@ import {
   formatMs,
   highlightsByNode,
   measureOf,
+  relationName,
   selfTimeMs,
   share,
   type PlanRow,
@@ -143,8 +144,6 @@ function onKeydown(event: KeyboardEvent): void {
 
 const dash = '—';
 const count = (n: number | null): string => (n === null ? dash : formatCount(n));
-const relationName = (ref: ObjectRef | null): string =>
-  ref ? [ref.schema, ref.name].filter((part) => part !== null).join('.') : '';
 function time(node: ExplainNode): string {
   const self = selfTimeMs(node);
   return node.actualTimeMs === null || self === null

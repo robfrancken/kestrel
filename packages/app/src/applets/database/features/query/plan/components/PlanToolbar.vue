@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronDown, Copy, Download, Gauge } from '@lucide/vue';
-import type { ExplainPlan } from '@suite/contracts';
+import { EXPLAIN_EXPORT_FORMATS, type ExplainExportFormat, type ExplainPlan } from '@suite/contracts';
 import {
   CommonButton,
   CommonDropdownMenu,
@@ -13,11 +13,11 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { PlanExportFormat } from '../export';
 import { formatMs, nodeCount, type PlanLayout, type PlanView, type WidthBy } from '../model';
 
-// The plan's toolbar (WP 5.9 plan §2.5): its summary, the view (diagram or the engine's raw text), the layout and what
-// the bars measure (both settings), Run with ANALYZE where the driver has it, Copy and Export. No primary action.
+// The plan's toolbar (WP 5.9 plan §2.5): its summary, the view (the diagram, the engine's raw text, or statistics by
+// step type or by table), the diagram's layout and what its widths measure (both settings), Run with ANALYZE where the
+// driver has it, Copy, and Export as JSON or the flame graph as SVG or PNG. No primary action.
 
 const props = defineProps<{
   plan: ExplainPlan;
@@ -33,12 +33,12 @@ const emit = defineEmits<{
   widthBy: [value: WidthBy];
   analyze: [];
   copy: [what: 'json' | 'raw'];
-  export: [format: PlanExportFormat];
+  export: [format: ExplainExportFormat];
 }>();
 const { t } = useI18n();
 
 const steps = computed(() => nodeCount(props.plan.root));
-const VIEWS: PlanView[] = ['diagram', 'raw'];
+const VIEWS: PlanView[] = ['diagram', 'raw', 'byType', 'byTable'];
 const LAYOUTS: PlanLayout[] = ['tree', 'flame'];
 const MEASURES: WidthBy[] = ['time', 'cost'];
 
@@ -169,9 +169,13 @@ function pick<T extends string>(values: readonly T[], value: unknown, apply: (va
           </CommonButton>
         </CommonDropdownMenuTrigger>
         <CommonDropdownMenuContent align="end" data-testid="query.plan.export">
-          <CommonDropdownMenuItem data-testid="query.plan.export.json" @select="emit('export', 'json')">{{
-            t('query.plan.export.json')
-          }}</CommonDropdownMenuItem>
+          <CommonDropdownMenuItem
+            v-for="format in EXPLAIN_EXPORT_FORMATS"
+            :key="format"
+            :data-testid="`query.plan.export.${format}`"
+            @select="emit('export', format)"
+            >{{ t(`query.plan.export.${format}`) }}</CommonDropdownMenuItem
+          >
         </CommonDropdownMenuContent>
       </CommonDropdownMenu>
     </div>

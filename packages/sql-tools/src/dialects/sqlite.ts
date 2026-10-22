@@ -1,5 +1,6 @@
 import { sqlite } from 'sql-formatter';
 
+import { SQLITE_RESERVED } from '../reserved';
 import { rules as generic } from './generic';
 import type { DialectRules } from './index';
 
@@ -7,6 +8,7 @@ export const rules: DialectRules = {
   ...generic,
   dialect: 'sqlite',
   bracketIdentifiers: true,
+  reservedWords: SQLITE_RESERVED,
   triggerBodies: true,
   // SQLite has no SELECT … INTO.
   selectInto: 'unknown',

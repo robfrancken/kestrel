@@ -1,12 +1,13 @@
-import type { ExplainHighlight, ExplainNode, ExplainPlan } from '@suite/contracts';
+import type { ExplainHighlight, ExplainNode, ExplainPlan, ObjectRef } from '@suite/contracts';
 
-// The plan view's model (WP 5.9 plan Task F1b): the tree's rows, each step's self time and its share of the whole. The
-// numbers follow the contract's conventions: `actualTimeMs` is inclusive, over all loops; costs are the engine's own.
+// The plan view's model (WP 5.9 plan Tasks F1b and F2): the tree's rows, each step's self time and its share of the
+// whole. The numbers follow the contract's conventions: `actualTimeMs` is inclusive, over all loops; costs are the
+// engine's own, and a step's total cost includes its children's.
 
 export type WidthBy = 'time' | 'cost';
 export type PlanLayout = 'tree' | 'flame';
-/** The plan as a diagram, or the engine's own text. */
-export type PlanView = 'diagram' | 'raw';
+/** The plan as a diagram, the engine's own text, or statistics per step type or per table. */
+export type PlanView = 'diagram' | 'raw' | 'byType' | 'byTable';
 
 export interface PlanRow {
   node: ExplainNode;
@@ -35,24 +36,32 @@ export function flatten(root: ExplainNode, collapsed: ReadonlySet<string>): Plan
 }
 
 /** The step's own time: its total less its children's totals, never below 0. Null without ANALYZE. */
-export function selfTimeMs(node: ExplainNode): number | null {
-  if (node.actualTimeMs === null) return null;
-  const children = node.children.reduce((sum, child) => sum + (child.actualTimeMs ?? 0), 0);
-  return Math.max(0, node.actualTimeMs - children);
-}
+export const selfTimeMs = (node: ExplainNode): number | null =>
+  node.actualTimeMs === null ? null : selfAmount(node, 'time');
 
 /** What the bars measure: time needs ANALYZE, so a plan without it uses cost. */
 export const measureOf = (plan: ExplainPlan, by: WidthBy): WidthBy => (plan.analyzed ? by : 'cost');
 
-const amount = (node: ExplainNode, by: WidthBy): number =>
+/** The step's inclusive time or its total cost; 0 when the engine gave none. */
+export const amountOf = (node: ExplainNode, by: WidthBy): number =>
   (by === 'time' ? node.actualTimeMs : node.totalCost) ?? 0;
+
+/** The step's own part of what `by` measures: its amount less its children's, never below 0. */
+export function selfAmount(node: ExplainNode, by: WidthBy): number {
+  const children = node.children.reduce((sum, child) => sum + amountOf(child, by), 0);
+  return Math.max(0, amountOf(node, by) - children);
+}
 
 /** The step's share of the whole plan, from 0 to 1, by its inclusive time or its total cost. */
 export function share(node: ExplainNode, by: WidthBy, plan: ExplainPlan): number {
   const measure = measureOf(plan, by);
-  const whole = amount(plan.root, measure);
-  return whole > 0 ? Math.min(1, Math.max(0, amount(node, measure) / whole)) : 0;
+  const whole = amountOf(plan.root, measure);
+  return whole > 0 ? Math.min(1, Math.max(0, amountOf(node, measure) / whole)) : 0;
 }
+
+/** A table as the plan shows it: its schema and name. */
+export const relationName = (ref: ObjectRef | null): string =>
+  ref ? [ref.schema, ref.name].filter((part) => part !== null).join('.') : '';
 
 /** The plan as the JSON the user copies or exports: all of it, the engine's raw text included. */
 export const planJson = (plan: ExplainPlan): string => JSON.stringify(plan, null, 2);
@@ -65,27 +74,24 @@ export function highlightsByNode(plan: ExplainPlan): Map<string, ExplainHighligh
   return byNode;
 }
 
-/** How many steps the plan has. */
-export function nodeCount(root: ExplainNode): number {
-  let count = 0;
+/** Every step under `root`, the root included, in no particular order. */
+export function allNodes(root: ExplainNode): ExplainNode[] {
+  const all: ExplainNode[] = [];
+  // A stack, not recursion: a plan is at most EXPLAIN_MAX_NODES nodes.
   const stack = [root];
   for (let next = stack.pop(); next; next = stack.pop()) {
-    count++;
+    all.push(next);
     stack.push(...next.children);
   }
-  return count;
+  return all;
 }
 
+/** How many steps the plan has. */
+export const nodeCount = (root: ExplainNode): number => allNodes(root).length;
+
 /** The step with this id, if the plan has one. */
-export function findNode(root: ExplainNode, id: string | null): ExplainNode | null {
-  if (id === null) return null;
-  const stack = [root];
-  for (let next = stack.pop(); next; next = stack.pop()) {
-    if (next.id === id) return next;
-    stack.push(...next.children);
-  }
-  return null;
-}
+export const findNode = (root: ExplainNode, id: string | null): ExplainNode | null =>
+  id === null ? null : (allNodes(root).find((node) => node.id === id) ?? null);
 
 const fine = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const seconds = new Intl.NumberFormat(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 1 });

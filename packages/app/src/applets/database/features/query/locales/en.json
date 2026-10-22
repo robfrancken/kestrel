@@ -391,6 +391,8 @@
       },
       "export": {
         "json": "Export as JSON…",
+        "svg": "Export flame graph as SVG…",
+        "png": "Export flame graph as PNG…",
         "title": "Export plan",
         "label": "File path",
         "done": "Exported the plan to {path}",
@@ -399,7 +401,9 @@
       "view": {
         "label": "View",
         "diagram": "Diagram",
-        "raw": "Raw"
+        "raw": "Raw",
+        "byType": "By step type",
+        "byTable": "By table"
       },
       "raw": {
         "label": "The engine’s plan ({format})"
@@ -458,6 +462,25 @@
       },
       "settings": {
         "title": "Query plans"
+      },
+      "flame": {
+        "label": "Flame graph of the plan’s steps",
+        "more": "{n} more step | {n} more steps"
+      },
+      "stats": {
+        "selfTime": "Self time",
+        "byType": {
+          "type": "Step type",
+          "count": "Steps",
+          "share": "Share"
+        },
+        "byTable": {
+          "table": "Table",
+          "scans": "Scans",
+          "fullScans": "Full scans",
+          "rows": "Rows read",
+          "empty": "No step in this plan reads a table."
+        }
       }
     }
   }

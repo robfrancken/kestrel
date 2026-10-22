@@ -1,14 +1,20 @@
 import type { Completion, CompletionContext, CompletionResult } from '@codemirror/autocomplete';
 import { Facet } from '@codemirror/state';
 import type { CompletionSchema } from '@suite/contracts';
-import { quoteIdentifier, statementAt, type SqlDialect } from '@suite/sql-tools';
+import {
+  quoteIdentifier,
+  quoteName,
+  resolveSources,
+  statementAt,
+  type SqlDialect,
+  type TableSource,
+} from '@suite/sql-tools';
 
 import type { SchemaProvider } from '#sql-editor/types';
 import { statementAtOffset } from '../current-statement';
 import { sqlDialect } from '../dialects';
-import { clauseAt, completionTarget, resolveSources, type Clause, type Source } from './aliases';
+import { clauseAt, completionTarget, type Clause } from './aliases';
 import { keywordsFor } from './keywords';
-import { quoteName } from './quoting';
 import { fuzzySpan, matchTier } from './ranking';
 
 // The completion source (WP 1.10 item 5): keywords, schemas, tables, columns and functions from the host's
@@ -131,7 +137,7 @@ export async function sqlCompletionSource(context: CompletionContext): Promise<C
   if (target.qualifier.length > 0) {
     const name = target.qualifier.at(-1) ?? '';
     const qualifierSchema = target.qualifier.length > 1 ? (target.qualifier.at(-2) ?? null) : null;
-    const source: Source | undefined =
+    const source: TableSource | undefined =
       sources.find((s) => s.alias !== null && same(s.alias, name)) ??
       sources.find((s) => s.alias === null && same(s.table, name));
     const table =

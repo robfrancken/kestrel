@@ -45,6 +45,10 @@ export interface DialectRules {
   readonly namedParameterPrefixes: string;
   /** Every non-ASCII character is an identifier character, non-ASCII spaces included (the server's own rule). */
   readonly unicodeIdentifiers: boolean;
+  /** A name `quoteName` may leave bare: one the dialect reads back as the same name. */
+  readonly bareName: RegExp;
+  /** Key words a bare name can't be, lower case: `quoteName` quotes them. */
+  readonly reservedWords: ReadonlySet<string>;
 
   // Statements.
   /** A delimiter inside parentheses doesn't end the statement (psql's rule, for multi-action rules). */
