@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 
 import { postgresCapabilitiesFor } from '../src/capabilities';
 import { postgresInfo } from '../src/descriptor';
+import { securityCapabilitiesPostgres } from '../src/security/capabilities';
 
 const server = (versionNumber: number | null) => ({
   version: String(versionNumber),
@@ -11,12 +12,16 @@ const server = (versionNumber: number | null) => ({
 });
 
 describe('postgresCapabilitiesFor', () => {
-  it('matches the descriptor defaults on 14 and 18', () => {
+  it('matches the descriptor defaults on 14 and 18, but for what 18 can do with roles (WP 5.11)', () => {
     for (const versionNumber of [140013, 180000]) {
       const capabilities = postgresCapabilitiesFor(server(versionNumber));
       expect(DriverCapabilitiesSchema.parse(capabilities)).toEqual(capabilities);
-      expect(capabilities).toEqual(postgresInfo.capabilities);
+      expect(capabilities).toEqual({
+        ...postgresInfo.capabilities,
+        security: securityCapabilitiesPostgres(versionNumber),
+      });
     }
+    expect(postgresCapabilitiesFor(server(140013)).security).toEqual(postgresInfo.capabilities.security);
   });
 
   it('returns a copy the caller may change', () => {

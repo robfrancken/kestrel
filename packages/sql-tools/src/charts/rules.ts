@@ -48,6 +48,7 @@ export function axisOf(type: ChartSpec['type'], x: Pick<ColumnMeta, 'kind'> | nu
 }
 
 export type ChartProblemReason =
+  | 'incomplete'
   | 'noSeries'
   | 'unknownColumn'
   | 'notChartable'
@@ -82,6 +83,7 @@ export function chartProblem(columns: readonly ColumnMeta[], spec: ChartSpec): C
 }
 
 const MESSAGES: Record<ChartProblemReason, (column: string) => string> = {
+  incomplete: () => 'The result is still loading.',
   noSeries: () => 'The chart has no series.',
   unknownColumn: (column) => `The result has no column ${column}.`,
   notChartable: (column) => `Column ${column} can't be a chart's x axis.`,
@@ -90,9 +92,13 @@ const MESSAGES: Record<ChartProblemReason, (column: string) => string> = {
   notNumeric: (column) => `Column ${column} isn't a number: count it instead.`,
 };
 
-/** The INVALID_INPUT `chart.data` answers for `problem`, the same from the core and the mock. */
+/**
+ * The INVALID_INPUT `chart.data` answers for `problem`, the same from the core and the mock. `incomplete` (the result
+ * is still loading) is the callers' own check; chartProblem never answers it.
+ */
 export function chartProblemError(problem: ChartProblem): SuiteErrorException {
   return suiteError('INVALID_INPUT', MESSAGES[problem.reason](problem.column ?? ''), {
+    ...(problem.reason === 'incomplete' ? { hint: 'Chart it once every row has arrived.' } : {}),
     data: { ...problem },
   });
 }

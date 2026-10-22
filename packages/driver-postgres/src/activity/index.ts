@@ -16,8 +16,8 @@ type Descriptor = Required<
   Pick<DriverDescriptor, 'processList' | 'locks' | 'serverStatus' | 'serverVariables'>
 >;
 
-/** The session's catalog queries, reporting each one. */
-function catalogOf(session: DriverSession, opts?: IntrospectOptions): Catalog {
+/** The session's catalog queries, reporting each one (the security members use it too). */
+export function catalogOf(session: DriverSession, opts?: IntrospectOptions): Catalog {
   if (!(session instanceof PostgresSession))
     throw suiteError('INTERNAL', 'The Postgres driver was handed a session it did not open');
   return reportingCatalog(session.catalog, opts);

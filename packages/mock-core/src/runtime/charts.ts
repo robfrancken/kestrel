@@ -1,59 +1,26 @@
+import { CHART_CATEGORIES_MAX, suiteError, type CellValue, type ChartData, type ChartSpec } from '@suite/contracts';
 import {
-  CHART_CATEGORIES_MAX,
-  CHART_POINTS_MAX,
-  suiteError,
-  type CellValue,
-  type ChartData,
-  type ChartSpec,
-} from '@suite/contracts';
-import { axisOf, chartProblem, chartProblemError, toCategory, toNumber, toTime } from '@suite/sql-tools';
+  addRow,
+  axisOf,
+  chartProblem,
+  chartProblemError,
+  newTallies,
+  pointsPerSeries,
+  tallyValue,
+  toCategory,
+  toNumber,
+  toTime,
+  type Tally,
+} from '@suite/sql-tools';
 
 import type { MockState } from './state';
 
-// chart.data (WP 5.15 plan §2.9): the core's checks, refusals and value rules (the shared sql-tools module), read in
+// chart.data (WP 5.15 plan §2.9): the core's checks, refusals, value rules and tallies (the shared sql-tools module), read in
 // windows of WINDOW_ROWS with a yield between them, so the browser stays responsive on a 1,000,000-row result. A
 // category axis behaves as the core's. A continuous axis groups exact x values and thins with `every` only, where the
 // core keeps each x range's lowest and highest point or groups x into ranges.
 
 const WINDOW_ROWS = 5_000;
-
-type Aggregate = ChartSpec['series'][number]['aggregate'];
-
-/** One series' running sum and count of values (count: non-null cells; sum and avg: numbers). */
-interface Tally {
-  sum: number;
-  count: number;
-}
-
-const tally = (size: number): Tally[] => Array.from({ length: size }, () => ({ sum: 0, count: 0 }));
-
-/** Adds a row's cells to its tallies; false when no series had a value. */
-function add(tallies: Tally[], cells: readonly CellValue[], aggregates: readonly Aggregate[]): boolean {
-  let any = false;
-  cells.forEach((cell, i) => {
-    const t = tallies[i];
-    if (t === undefined) return;
-    if (aggregates[i] === 'count') {
-      if (cell === null) return;
-      t.count += 1;
-    } else {
-      const n = toNumber(cell);
-      if (n === null) return;
-      t.sum += n;
-      t.count += 1;
-    }
-    any = true;
-  });
-  return any;
-}
-
-/** A tally's value: its count, or its sum or average (null with nothing to add up). */
-function valueOf(t: Tally | undefined, aggregate: Aggregate): number | null {
-  if (t === undefined) return null;
-  if (aggregate === 'count') return t.count;
-  if (t.count === 0) return null;
-  return aggregate === 'avg' ? t.sum / t.count : t.sum;
-}
 
 const pause = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -64,11 +31,7 @@ export async function chartData(
   signal: AbortSignal,
 ): Promise<ChartData> {
   const info = mock.results.info(resultId);
-  if (!info.complete)
-    throw suiteError('INVALID_INPUT', 'The result is still loading', {
-      hint: 'Chart it once every row has arrived.',
-      data: { reason: 'incomplete' },
-    });
+  if (!info.complete) throw chartProblemError({ reason: 'incomplete' });
   const problem = chartProblem(info.columns, spec);
   if (problem) throw chartProblemError(problem);
 
@@ -79,7 +42,7 @@ export async function chartData(
   const seriesIndexes = spec.series.map((s) => index(s.column));
   const aggregates = spec.series.map((s) => s.aggregate);
   const grouped = aggregates[0] !== 'none';
-  const perSeries = Math.floor(CHART_POINTS_MAX / spec.series.length);
+  const perSeries = pointsPerSeries(spec.series.length);
   const rows = info.rowCount;
   let skipped = 0;
 
@@ -120,14 +83,14 @@ export async function chartData(
       };
     }
     const groups = new Map<string | null, Tally[]>();
-    const rest = tally(spec.series.length);
+    const rest = newTallies(spec.series.length);
     let restRows = 0;
     await read((row, at) => {
       const label = labelOf(row, at);
       const known = groups.get(label);
       const folded = known === undefined && groups.size >= CHART_CATEGORIES_MAX;
-      const tallies = known ?? (folded ? rest : tally(spec.series.length));
-      if (!add(tallies, cellsOf(row), aggregates)) return void (skipped += 1);
+      const tallies = known ?? (folded ? rest : newTallies(spec.series.length));
+      if (!addRow(tallies, cellsOf(row), aggregates)) return void (skipped += 1);
       if (folded) restRows += 1;
       else if (known === undefined) groups.set(label, tallies);
     });
@@ -136,12 +99,12 @@ export async function chartData(
       categories: [...groups.keys()],
       series: aggregates.map((aggregate, i) => ({
         xs: [],
-        ys: [...groups.values()].map((t) => valueOf(t[i], aggregate)),
+        ys: [...groups.values()].map((t) => tallyValue(t[i], aggregate)),
       })),
       other:
         restRows === 0
           ? null
-          : { rows: restRows, ys: aggregates.map((a, i) => valueOf(rest[i], a)) },
+          : { rows: restRows, ys: aggregates.map((a, i) => tallyValue(rest[i], a)) },
       rows,
       skipped,
       sampling: null,
@@ -177,8 +140,8 @@ export async function chartData(
   await read((row, at) => {
     const x = xOf(row, at);
     if (x === null) return void (skipped += 1);
-    const tallies = groups.get(x) ?? tally(spec.series.length);
-    if (!add(tallies, cellsOf(row), aggregates)) return void (skipped += 1);
+    const tallies = groups.get(x) ?? newTallies(spec.series.length);
+    if (!addRow(tallies, cellsOf(row), aggregates)) return void (skipped += 1);
     groups.set(x, tallies);
   });
   const sorted = [...groups.entries()].map(([x, tallies]) => ({ x, tallies })).sort(byX);
@@ -189,7 +152,7 @@ export async function chartData(
     categories: [],
     series: aggregates.map((aggregate, i) => ({
       xs: kept.map((g) => g.x),
-      ys: kept.map((g) => valueOf(g.tallies[i], aggregate)),
+      ys: kept.map((g) => tallyValue(g.tallies[i], aggregate)),
     })),
     other: null,
     rows,

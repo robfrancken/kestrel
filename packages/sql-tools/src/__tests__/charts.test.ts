@@ -1,7 +1,19 @@
 import { CHART_LABEL_MAX_LENGTH, type CellKind, type ChartSpec, type ColumnMeta } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { axisOf, chartProblem, chartProblemError, roleOf, toCategory, toNumber, toTime } from '../charts';
+import {
+  addRow,
+  axisOf,
+  chartProblem,
+  chartProblemError,
+  newTallies,
+  pointsPerSeries,
+  roleOf,
+  tallyValue,
+  toCategory,
+  toNumber,
+  toTime,
+} from '../charts';
 
 // WP 5.15 (charts from results): the rules the core, the mock and the app share about which results chart, and how a
 // cell becomes a number, a time or a category label (plan §2.2–§2.3).
@@ -45,6 +57,20 @@ describe('toTime', () => {
     expect(toTime({ $t: 'timestamp', v: '2026-03-05 13:45:10.5', tz: false })).toBe(
       Date.UTC(2026, 2, 5, 13, 45, 10, 500),
     );
+  });
+
+  it('knows leap years, and agrees with Date for any instant it writes', () => {
+    const date = (v: string) => toTime({ $t: 'date', v });
+    expect(date('2024-02-29')).toBe(Date.UTC(2024, 1, 29));
+    expect(date('2000-02-29')).toBe(Date.UTC(2000, 1, 29));
+    expect(date('2023-02-29')).toBeNull();
+    expect(date('1900-02-29')).toBeNull();
+    for (let i = 0; i < 2_000; i++) {
+      const ms = Math.floor(Date.UTC(1000, 0, 1) + ((i * 7_919_993_131_331) % (Date.UTC(9999, 11, 31) - Date.UTC(1000, 0, 1))));
+      const iso = new Date(ms).toISOString();
+      expect(toTime({ $t: 'timestamp', v: iso, tz: true }), iso).toBe(ms);
+      expect(toTime({ $t: 'timestamp', v: iso.replace('T', ' ').replace('Z', '+00'), tz: true }), iso).toBe(ms);
+    }
   });
 
   it('keeps years before 100 as written, not as 19xx', () => {
@@ -222,7 +248,37 @@ describe('chartProblemError', () => {
       code: 'INVALID_INPUT',
       data: { reason: 'mixedAggregates' },
     });
+    expect(chartProblemError({ reason: 'incomplete' })).toMatchObject({
+      code: 'INVALID_INPUT',
+      message: 'The result is still loading.',
+      hint: 'Chart it once every row has arrived.',
+      data: { reason: 'incomplete' },
+    });
     for (const reason of ['noSeries', 'notChartable', 'notNumeric', 'mixedAggregates', 'pieShape'] as const)
       expect(chartProblemError({ reason, column: 'c' }).message, reason).toMatch(/\.$/);
+  });
+});
+
+describe('tallies', () => {
+  it('sums and averages numbers and counts non-null cells, saying whether a row had any value', () => {
+    const aggregates = ['sum', 'count', 'avg'] as const;
+    const t = newTallies(3);
+    expect(addRow(t, [2, 'x', null], aggregates)).toBe(true);
+    expect(addRow(t, [{ $t: 'decimal', v: '4' }, null, 6], aggregates)).toBe(true);
+    expect(addRow(t, [null, null, { $t: 'decimal', v: 'NaN' }], aggregates)).toBe(false);
+    expect(aggregates.map((a, i) => tallyValue(t[i], a))).toEqual([6, 1, 6]);
+  });
+
+  it('answers null for nothing to add up, and a count of 0', () => {
+    const [empty] = newTallies(1);
+    expect(tallyValue(empty, 'sum')).toBeNull();
+    expect(tallyValue(empty, 'avg')).toBeNull();
+    expect(tallyValue(empty, 'count')).toBe(0);
+    expect(tallyValue(undefined, 'count')).toBeNull();
+  });
+
+  it('shares CHART_POINTS_MAX among the series', () => {
+    expect(pointsPerSeries(1)).toBe(50_000);
+    expect(pointsPerSeries(3)).toBe(16_666);
   });
 });

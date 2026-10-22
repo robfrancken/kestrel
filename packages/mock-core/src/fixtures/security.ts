@@ -23,7 +23,12 @@ export const POSTGRES_SECURITY: SecurityCapabilities = {
     { key: 'createrole', label: 'Create roles', kind: 'boolean', principals: ['role', 'user'] },
     { key: 'inherit', label: 'Inherit privileges', kind: 'boolean', principals: ['role', 'user'] },
     { key: 'replication', label: 'Replication', kind: 'boolean', principals: ['role', 'user'] },
-    { key: 'bypassrls', label: 'Bypass row security', kind: 'boolean', principals: ['role', 'user'] },
+    {
+      key: 'ignoresRowSecurity',
+      label: 'Bypass row security',
+      kind: 'boolean',
+      principals: ['role', 'user'],
+    },
     {
       key: 'connectionLimit',
       label: 'Connection limit',

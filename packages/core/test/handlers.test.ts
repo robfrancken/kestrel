@@ -109,19 +109,4 @@ describe('handler discovery', () => {
       message: 'jobs.list is not implemented yet (WP 2.5)',
     });
   });
-
-  it('answers frozen methods UNSUPPORTED until their WPs build them (chart: 5.15)', async () => {
-    const owners: Record<string, string> = { chart: '5.15' };
-    for (const [method, { handler }] of handlers) {
-      const wp = owners[method.split('.')[0] ?? ''];
-      if (wp === undefined) continue;
-      await expect(
-        Promise.resolve().then(() => handler(undefined as never, {} as never)),
-        method,
-      ).rejects.toMatchObject({
-        code: 'UNSUPPORTED',
-        message: `${method} is not implemented yet (WP ${wp})`,
-      });
-    }
-  });
 });

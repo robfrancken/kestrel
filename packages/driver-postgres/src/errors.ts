@@ -104,6 +104,22 @@ export function signalPrivilege(message: string, detail: string | undefined): st
 }
 
 /**
+ * The privilege a refused role statement needs (WP 5.11): CREATE, ALTER, DROP or RENAME ROLE and GRANT of a role, in
+ * the wording of 14 and 15 ("permission denied to create role", "must be superuser to …", "must have admin option on
+ * role …") and of 16 and later, whose detail names the attribute ("Only roles with the CREATEROLE attribute …") or the
+ * ADMIN option. Null for any other refusal.
+ */
+export function rolePrivilege(message: string, detail: string | undefined): string | null {
+  const text = `${message}\n${detail ?? ''}`;
+  const attribute = /Only roles with the ([A-Z]+) attribute/.exec(text)?.[1];
+  if (attribute !== undefined) return attribute === 'SUPERUSER' ? 'superuser' : attribute;
+  if (/must be superuser to /i.test(text)) return 'superuser';
+  if (/admin option/i.test(text)) return 'ADMIN OPTION';
+  if (/permission denied to (create|alter|drop|rename) role/i.test(text)) return 'CREATEROLE';
+  return null;
+}
+
+/**
  * Errors from running a statement. `cancelRequested` tells a user cancel (57014) from a statement timeout, as does the
  * server's English wording.
  */
@@ -137,7 +153,10 @@ export function mapPostgresError(
       message,
       extras,
     );
-  const privilege = code === '42501' ? signalPrivilege(message, detail) : null;
+  const privilege =
+    code === '42501' ? (signalPrivilege(message, detail) ?? rolePrivilege(message, detail)) : null;
   if (privilege !== null) extras.data = { reason: 'missingPrivilege', privilege };
+  // A role that still owns objects or holds privileges somewhere can't be dropped (WP 5.11).
+  if (code === '2BP01') extras.data = { reason: 'hasDependents' };
   return suiteError(SQLSTATE_CODES[code] ?? 'QUERY_ERROR', message, extras);
 }
