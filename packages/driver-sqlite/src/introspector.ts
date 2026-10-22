@@ -12,7 +12,7 @@ import { reportStatement, type IntrospectOptions, type Introspector } from '@sui
 import { ddlOf } from './introspect/ddl';
 import { builtinFunctions } from './introspect/functions';
 import { databaseInfo } from './introspect/info';
-import { listObjects, storedObject } from './introspect/objects';
+import { LISTED, listObjects, storedObject } from './introspect/objects';
 import { int, text, type Run } from './introspect/run';
 import { tableStructure } from './introspect/table';
 
@@ -21,7 +21,7 @@ import { tableStructure } from './introspect/table';
 
 const COMPLETION_SQL = `SELECT m.name AS tbl, m.type, c.name AS col, c.type AS col_type
 FROM sqlite_schema m JOIN pragma_table_xinfo(m.name) c
-WHERE m.type IN ('table', 'view') AND m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND c.hidden <> 1
+WHERE m.type IN ('table', 'view') AND ${LISTED} AND c.hidden <> 1
 ORDER BY m.name, c.cid`;
 
 export class SqliteIntrospector implements Introspector {

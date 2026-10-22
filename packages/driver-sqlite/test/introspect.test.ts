@@ -1,4 +1,4 @@
-import { statSync } from 'node:fs';
+import { copyFileSync, statSync } from 'node:fs';
 
 import type { ObjectKind, ObjectRef, TableStructure } from '@suite/contracts';
 import type { IntrospectionStatement } from '@suite/driver-api';
@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { SqliteIntrospector } from '../src/introspector';
 import { connectSqlite, type SqliteSession } from '../src/session';
-import { params, seedFile, signal } from './support';
+import { params, seedFile, signal, tempFile } from './support';
 
 // Introspection from sqlite_schema and pragmas (WP 1.3 item 7).
 
@@ -300,5 +300,62 @@ describe('completion and counts', () => {
     expect(await session.introspector.estimateCount(ref('nope'))).toBeNull();
     await session.run('ANALYZE');
     expect(await session.introspector.estimateCount(ref('customers'))).toBe(2);
+  });
+});
+
+// A file libSQL wrote (test/fixtures/libsql/vector.db): a `docs` table with an F32_BLOB(3) column and a libSQL vector
+// index, whose shadow tables SQLite sees as ordinary ones (WP 5.7 plan §2.2, §2.8).
+describe("libSQL's own tables", () => {
+  const VECTOR_DB = new URL('../../../test/fixtures/libsql/vector.db', import.meta.url);
+  let libsql: SqliteSession;
+  beforeAll(async () => {
+    const copy = tempFile('vector.db', 'file');
+    copyFileSync(VECTOR_DB, copy);
+    libsql = await connectSqlite(params({ file: copy }), signal());
+  });
+  afterAll(() => libsql.close());
+
+  const run = (sql: string) =>
+    libsql.execute(sql, {
+      signal: signal(),
+      batchSize: 100,
+      onColumns: () => {},
+      onRows: () => Promise.resolve(),
+    });
+
+  it('lists the table and its vector index, not the index’s shadow table or libSQL’s metadata', async () => {
+    const names = (await libsql.introspector.objects({ database: null, schema: null })).map(
+      (n) => `${n.ref.kind}:${n.ref.name}`,
+    );
+    expect(names).toEqual(['table:docs', 'index:docs_emb']);
+    const completion = await libsql.introspector.completion({ database: null, schema: null });
+    expect(completion.tables.map((t) => t.name)).toEqual(['docs']);
+  });
+
+  it('keeps a table that is only named like a shadow table', async () => {
+    const plain = await connectSqlite(
+      params({
+        file: seedFile(
+          'CREATE TABLE orders (id INTEGER PRIMARY KEY); CREATE TABLE orders_shadow (id INTEGER);' +
+            'CREATE INDEX orders_shadow_idx ON orders_shadow (id)',
+        ),
+      }),
+      signal(),
+    );
+    try {
+      const names = (await plain.introspector.objects({ database: null, schema: null })).map(
+        (n) => n.ref.name,
+      );
+      expect(names).toEqual(['orders', 'orders_shadow', 'orders_shadow_idx']);
+    } finally {
+      await plain.close();
+    }
+  });
+
+  it('reads the vector table, and explains why a write to it fails', async () => {
+    await expect(run('SELECT id, title, emb FROM docs')).resolves.toMatchObject({ returnedRows: true });
+    const error = await run("INSERT INTO docs (title) VALUES ('third')").catch((e: unknown) => e);
+    expect(error).toMatchObject({ code: 'QUERY_ERROR', message: 'unknown function: libsql_vector_idx()' });
+    expect((error as { hint?: string }).hint).toMatch(/libSQL vector indexes or functions/);
   });
 });

@@ -44,19 +44,20 @@ To make sure a cancelled write never lands, a write that runs outside a transact
 
 ## Errors
 
-| SQLite                            | SuiteError                                                                                                                          |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `SQLITE_CANTOPEN`                 | `NOT_FOUND` when the file (or, with `create`, its folder) is missing; otherwise `IO_ERROR`                                          |
-| `SQLITE_NOTADB`                   | `IO_ERROR`                                                                                                                          |
-| `SQLITE_BUSY*` / `SQLITE_LOCKED*` | `QUERY_ERROR`, hint "database is locked by another process", retryable                                                              |
-| `SQLITE_READONLY*`                | `READ_ONLY_VIOLATION`                                                                                                               |
-| Syntax errors and everything else | `QUERY_ERROR` with `engineCode`; a `position` from the `near "…"` / `unrecognized token` snippet, or the end for `incomplete input` |
+| SQLite                                                               | SuiteError                                                                                                                                                               |
+| -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `SQLITE_CANTOPEN`                                                    | `NOT_FOUND` when the file (or, with `create`, its folder) is missing; otherwise `IO_ERROR`                                                                               |
+| `SQLITE_NOTADB`                                                      | `IO_ERROR`                                                                                                                                                               |
+| `SQLITE_BUSY*` / `SQLITE_LOCKED*`                                    | `QUERY_ERROR`, hint "database is locked by another process", retryable                                                                                                   |
+| `SQLITE_READONLY*`                                                   | `READ_ONLY_VIOLATION`                                                                                                                                                    |
+| `unknown function: libsql_vector_idx()`, `no such function: vector…` | `QUERY_ERROR`, with a hint: the file uses libSQL's vector index or functions, so open it through a libSQL server (`turso dev --db-file <file>`) with a libSQL connection |
+| Syntax errors and everything else                                    | `QUERY_ERROR` with `engineCode`; a `position` from the `near "…"` / `unrecognized token` snippet, or the end for `incomplete input`                                      |
 
 ## Introspection
 
 Everything comes from `sqlite_schema` and pragma table-valued functions (`table_xinfo`, `index_list`, `index_xinfo`, `foreign_key_list`, `table_list`) (each query is reported to `opts.onStatement` for the console log, SQL-12):
 
-- **Objects.** Tables, views, triggers and indexes, without `sqlite_%`.
+- **Objects.** Tables, views, triggers and indexes, without `sqlite_%`, and without libSQL's own tables: `libsql_%`, and each vector index's `<index>_shadow` table and `<index>_shadow_idx` index (the vector index itself is listed). Autocomplete leaves out the same tables.
 - **Columns.** Hidden and generated columns. `autoIncrement` marks a rowid alias (`INTEGER PRIMARY KEY`).
 - **Indexes.** `CREATE INDEX` indexes, with expressions and `WHERE` predicates read from their SQL.
 - **Constraints.** UNIQUE constraints go in `uniques`.
