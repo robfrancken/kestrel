@@ -1,0 +1,223 @@
+{
+  "engine": "duckdb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "PROJECTION",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": 0,
+    "actualRows": 2,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": 2.6864570000000003,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {
+      "Projections": "__internal_decompress_string(#0), #1"
+    },
+    "children": [
+      {
+        "id": "n2",
+        "type": "ORDER_BY",
+        "relation": null,
+        "detail": null,
+        "estimatedRows": null,
+        "actualRows": 2,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": 2.6854150000000003,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": false,
+        "extra": {
+          "Order By": "count_star() DESC"
+        },
+        "children": [
+          {
+            "id": "n3",
+            "type": "PROJECTION",
+            "relation": null,
+            "detail": null,
+            "estimatedRows": 1,
+            "actualRows": 2,
+            "loops": null,
+            "startupCost": null,
+            "totalCost": null,
+            "actualTimeMs": 2.3182060000000004,
+            "buffers": null,
+            "spilled": null,
+            "fullScan": false,
+            "extra": {
+              "Projections": "__internal_compress_string_uinteger(#0), #1"
+            },
+            "children": [
+              {
+                "id": "n4",
+                "type": "PROJECTION",
+                "relation": null,
+                "detail": null,
+                "estimatedRows": 1,
+                "actualRows": 2,
+                "loops": null,
+                "startupCost": null,
+                "totalCost": null,
+                "actualTimeMs": 2.3169560000000002,
+                "buffers": null,
+                "spilled": null,
+                "fullScan": false,
+                "extra": {
+                  "Projections": "__internal_decompress_string(#0), #1"
+                },
+                "children": [
+                  {
+                    "id": "n5",
+                    "type": "HASH_GROUP_BY",
+                    "relation": null,
+                    "detail": null,
+                    "estimatedRows": 1,
+                    "actualRows": 2,
+                    "loops": null,
+                    "startupCost": null,
+                    "totalCost": null,
+                    "actualTimeMs": 2.313498,
+                    "buffers": null,
+                    "spilled": null,
+                    "fullScan": false,
+                    "extra": {
+                      "Groups": "#0",
+                      "Aggregates": "count_star()"
+                    },
+                    "children": [
+                      {
+                        "id": "n6",
+                        "type": "PROJECTION",
+                        "relation": null,
+                        "detail": null,
+                        "estimatedRows": 2,
+                        "actualRows": 2,
+                        "loops": null,
+                        "startupCost": null,
+                        "totalCost": null,
+                        "actualTimeMs": 0.22820800000000002,
+                        "buffers": null,
+                        "spilled": null,
+                        "fullScan": false,
+                        "extra": {
+                          "Projections": "name"
+                        },
+                        "children": [
+                          {
+                            "id": "n7",
+                            "type": "PROJECTION",
+                            "relation": null,
+                            "detail": null,
+                            "estimatedRows": 2,
+                            "actualRows": 2,
+                            "loops": null,
+                            "startupCost": null,
+                            "totalCost": null,
+                            "actualTimeMs": 0.227917,
+                            "buffers": null,
+                            "spilled": null,
+                            "fullScan": false,
+                            "extra": {
+                              "Projections": "__internal_compress_string_uinteger(#0), __internal_compress_integral_utinyint(#1, 1)"
+                            },
+                            "children": [
+                              {
+                                "id": "n8",
+                                "type": "HASH_JOIN",
+                                "relation": null,
+                                "detail": "id = customer_id",
+                                "estimatedRows": 2,
+                                "actualRows": 2,
+                                "loops": null,
+                                "startupCost": null,
+                                "totalCost": null,
+                                "actualTimeMs": 0.16145800000000002,
+                                "buffers": null,
+                                "spilled": null,
+                                "fullScan": false,
+                                "extra": {
+                                  "Join Type": "INNER",
+                                  "Conditions": "id = customer_id"
+                                },
+                                "children": [
+                                  {
+                                    "id": "n9",
+                                    "type": "SEQ_SCAN",
+                                    "relation": {
+                                      "connectionId": "",
+                                      "database": "memory",
+                                      "schema": "main",
+                                      "name": "suite_customers",
+                                      "kind": "table"
+                                    },
+                                    "detail": null,
+                                    "estimatedRows": 2,
+                                    "actualRows": 2,
+                                    "loops": null,
+                                    "startupCost": null,
+                                    "totalCost": null,
+                                    "actualTimeMs": 0.011,
+                                    "buffers": null,
+                                    "spilled": null,
+                                    "fullScan": true,
+                                    "extra": {
+                                      "Type": "Sequential Scan",
+                                      "Projections": "id, name",
+                                      "Dynamic Filters": "optional: id>=1 AND optional: id<=2"
+                                    },
+                                    "children": []
+                                  },
+                                  {
+                                    "id": "n10",
+                                    "type": "SEQ_SCAN",
+                                    "relation": {
+                                      "connectionId": "",
+                                      "database": "memory",
+                                      "schema": "main",
+                                      "name": "suite_orders",
+                                      "kind": "table"
+                                    },
+                                    "detail": null,
+                                    "estimatedRows": 2,
+                                    "actualRows": 2,
+                                    "loops": null,
+                                    "startupCost": null,
+                                    "totalCost": null,
+                                    "actualTimeMs": 0.01175,
+                                    "buffers": null,
+                                    "spilled": null,
+                                    "fullScan": true,
+                                    "extra": {
+                                      "Type": "Sequential Scan",
+                                      "Projections": "customer_id"
+                                    },
+                                    "children": []
+                                  }
+                                ]
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": 3.158208,
+  "highlights": [],
+  "truncated": false
+}

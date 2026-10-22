@@ -1,7 +1,8 @@
 import { DriverInfoSchema } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { duckdbInfo } from '../src';
+import { duckdbDescriptor, duckdbInfo } from '../src';
+import { params } from './support';
 
 describe('duckdbInfo', () => {
   it('is a valid DriverInfo', () => {
@@ -43,5 +44,26 @@ describe('duckdbInfo', () => {
       identifierMaxLength: 1024,
       features: ['explainPlan', 'explainAnalyze'],
     });
+  });
+});
+
+describe('duckdbDescriptor', () => {
+  it('ties the info, the URL parser, the dialect, sessions, cancel and plans together', async () => {
+    expect(duckdbDescriptor.info).toBe(duckdbInfo);
+    expect(duckdbDescriptor.parseUrl('duckdb:///tmp/shop.duckdb').draft).toMatchObject({ engine: 'duckdb' });
+    expect(duckdbDescriptor.createDialect(null)).toMatchObject({
+      engine: 'duckdb',
+      parameterStyle: 'dollarNumber',
+    });
+    expect(typeof duckdbDescriptor.explainPlan).toBe('function');
+    const session = await duckdbDescriptor.connect(params(), new AbortController().signal);
+    try {
+      expect(duckdbDescriptor.capabilitiesFor(session.server)).toEqual(duckdbInfo.capabilities);
+      await expect(
+        duckdbDescriptor.cancel(session, () => Promise.reject(new Error('unused'))),
+      ).resolves.toBeUndefined();
+    } finally {
+      await session.close();
+    }
   });
 });
