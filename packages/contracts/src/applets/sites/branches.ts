@@ -115,6 +115,26 @@ export const BranchNameSchema = z
   .max(256)
   .refine(isRefName, { message: 'Not a branch name' });
 
+/** sites.branches.refs lists at most this many branches of each kind. */
+export const MAX_BRANCH_REFS = 500;
+
+/**
+ * beyond spec §9.1: the branches the Run branch dialog suggests, most recent commit first. `local` holds the
+ * repository's own branches (`refs/heads/*`); `remote` holds origin's branches as its last fetch saw them
+ * (`refs/remotes/origin/*`, without `origin/` and HEAD), only those with no local branch of the same name. Either name
+ * goes in a create plan's `branch` as it is: a branch that isn't local is fetched from origin. A name that isn't a valid
+ * branch name is left out.
+ */
+export interface BranchRefs {
+  local: string[];
+  remote: string[];
+}
+
+export const BranchRefsSchema = z.object({
+  local: z.array(BranchNameSchema).max(MAX_BRANCH_REFS),
+  remote: z.array(BranchNameSchema).max(MAX_BRANCH_REFS),
+});
+
 /** What run branch may fetch: a pull request's head, or a branch. Never a refspec, a tag or another namespace. */
 export const REMOTE_REF_PATTERN = /^refs\/(?:pull\/[1-9][0-9]{0,9}\/head|heads\/.+)$/;
 

@@ -2,7 +2,7 @@ import { defineHandlers } from '#core/server/handlers';
 import { branchesService } from '../branches/service';
 
 // Run branch (local sites design §9, SITES-8, SITES-9): plan, apply, cancel (only the applying window) and get, the
-// seam `review` runs a pull request through.
+// seam `review` runs a pull request through; refs, the Run branch dialog's suggestions.
 
 export default defineHandlers({
   'sites.branches.plan': (request, { services }) => branchesService(services).plan(request),
@@ -14,4 +14,5 @@ export default defineHandlers({
   },
   'sites.branches.get': ({ projectId, branch }, { services }) =>
     branchesService(services).get(projectId, branch),
+  'sites.branches.refs': ({ projectId }, { services }) => branchesService(services).refs(projectId),
 });

@@ -213,7 +213,14 @@ export interface SafetyGateInput {
    * a protected connection). It never changes a rejection or a confirmation already asked for.
    */
   atLeast?: 'confirm';
+  /**
+   * What the statements are confirmed for (default `run`). A token is bound to it, so confirming an EXPLAIN ANALYZE
+   * that is rolled back never confirms running the statement for real (WP 5.9, review of #182).
+   */
+  purpose?: ConfirmationPurpose;
 }
+
+export type ConfirmationPurpose = 'run' | 'explainAnalyze';
 
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };
