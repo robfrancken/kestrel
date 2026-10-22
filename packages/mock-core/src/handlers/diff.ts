@@ -1,6 +1,6 @@
 import { asMockEngine } from '../fixtures/engines';
 import { defineMockHandlers } from '../runtime/define';
-import { compare, heldDiff, laravelMigration, lossyStatements, script } from '../runtime/diff';
+import { checkTarget, compare, heldDiff, laravelMigration, lossyStatements, script } from '../runtime/diff';
 import { summarizeStatements, withDataLoss } from '../runtime/safety';
 
 // diff.* (WP 4.1 for WP 5.12). Apply changes the target under the `structure` safety origin.
@@ -27,6 +27,7 @@ export default defineMockHandlers({
     const found = heldDiff(mock, diffId);
     mock.ready(found.targetId);
     const { statements } = script(found, selection);
+    checkTarget(found);
     const gate = mock.tokens.check({
       connectionId: found.targetId,
       sessionKey: 'browse',

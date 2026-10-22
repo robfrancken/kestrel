@@ -8,15 +8,20 @@ import {
   type SchemaDiff,
 } from '@suite/contracts';
 
+import { CONNECTION_IDS } from '../fixtures/connections';
 import { quoteIdentifier, type MockEngine } from '../fixtures/engines';
 import type { MockState } from './state';
 
 // diff.* (WP 4.1 for WP 5.12): any two schemas of one engine differ the same way, enough for the diff UI: a table and
-// a column added, a foreign key and a view changed, an enum value dropped (Postgres), and a table removed with its
-// foreign key. The mock compares no real objects and changes none when it applies a diff.
+// a column added, a foreign key and a view changed, an enum value dropped (Postgres), a table removed with its foreign
+// key, a column comment and a routine's whitespace changed (hidden by their ignore options). The user's table renames
+// pair an added and a removed table; the huge scenario adds 2,000 items for the virtualised tree; staging-shop's apply
+// always finds its target changed. The mock compares no real objects and changes none when it applies a diff.
 
 interface Change {
   item: Omit<DiffItem, 'sourceDdl' | 'targetDdl'> & { ddl: [string | null, string | null] };
+  /** The option that hides it: the change is only in a comment, or only in whitespace. */
+  hiddenBy?: 'ignoreComments' | 'ignoreWhitespace';
   /** The statements, by phase: 0 drops foreign keys, 1 drops tables and views, 2 creates and alters, 3 adds keys. */
   statements: [phase: number, sql: string][];
   warning?: string;
@@ -160,7 +165,106 @@ function changes(engine: MockEngine): Change[] {
       warning: "Rows whose status is 'cancelled' make the column change fail.",
       dataLoss: true,
     });
+  const comment = (text: string) =>
+    engine === 'postgres'
+      ? `COMMENT ON COLUMN ${q('orders')}.${q('total')} IS '${text}'`
+      : `ALTER TABLE ${q('orders')} MODIFY COLUMN ${q('total')} decimal(10,2) COMMENT '${text}'`;
+  const routine = (body: string) =>
+    `CREATE FUNCTION order_total(integer) RETURNS numeric AS $$${body}$$ LANGUAGE sql`;
+  list.push(
+    {
+      item: {
+        id: 'i9',
+        kind: 'column',
+        change: 'changed',
+        name: 'total',
+        parentId: 'i2',
+        destructive: false,
+        ddl: [comment('Gross total'), comment('Total')],
+      },
+      statements: [[2, comment('Gross total')]],
+      hiddenBy: 'ignoreComments',
+    },
+    {
+      item: {
+        id: 'i10',
+        kind: 'routine',
+        change: 'changed',
+        name: 'order_total(integer)',
+        parentId: null,
+        destructive: false,
+        ddl: [
+          routine('\n  SELECT sum(total) FROM orders WHERE customer_id = $1\n'),
+          routine(' SELECT sum(total) FROM orders WHERE customer_id = $1 '),
+        ],
+      },
+      statements: [
+        [1, 'DROP FUNCTION order_total(integer)'],
+        [2, routine('\n  SELECT sum(total) FROM orders WHERE customer_id = $1\n')],
+      ],
+      hiddenBy: 'ignoreWhitespace',
+    },
+  );
   return list;
+}
+
+/** The huge scenario's 2,000 more items: 400 changed tables with four added columns each. */
+function hugeChanges(engine: MockEngine): Change[] {
+  const q = (name: string) => quoteIdentifier(engine, name);
+  return Array.from({ length: 400 }, (_, t): Change[] => {
+    const table = `events_${String(t).padStart(4, '0')}`;
+    const parent: Change = {
+      item: {
+        id: `h${t}`,
+        kind: 'table',
+        change: 'changed',
+        name: table,
+        parentId: null,
+        destructive: false,
+        ddl: [null, null],
+      },
+      statements: [],
+    };
+    const columns = [1, 2, 3, 4].map((c): Change => ({
+      item: {
+        id: `h${t}c${c}`,
+        kind: 'column',
+        change: 'added',
+        name: `extra_${c}`,
+        parentId: `h${t}`,
+        destructive: false,
+        ddl: [`${q(`extra_${c}`)} text`, null],
+      },
+      statements: [[2, `ALTER TABLE ${q(table)} ADD COLUMN ${q(`extra_${c}`)} text`]],
+    }));
+    return [parent, ...columns];
+  }).flat();
+}
+
+/**
+ * The user's table renames: an added table and a removed one they matched become one changed item, whose script
+ * renames the removed table; the removed table's own items go.
+ */
+function paired(engine: MockEngine, list: Change[], options: DiffOptions): Change[] {
+  const q = (name: string) => quoteIdentifier(engine, name);
+  let out = list;
+  for (const rename of options.renames.filter((r) => r.kind === 'table')) {
+    const added = out.find(
+      (c) => c.item.kind === 'table' && c.item.change === 'added' && c.item.name === rename.source,
+    );
+    const removed = out.find(
+      (c) => c.item.kind === 'table' && c.item.change === 'removed' && c.item.name === rename.target,
+    );
+    if (!added || !removed) continue;
+    const merged: Change = {
+      item: { ...added.item, change: 'changed', ddl: [added.item.ddl[0], removed.item.ddl[1]] },
+      statements: [[2, `ALTER TABLE ${q(rename.target)} RENAME TO ${q(rename.source)}`]],
+    };
+    out = out.flatMap((c) =>
+      c === added ? [merged] : c === removed || c.item.parentId === removed.item.id ? [] : [c],
+    );
+  }
+  return out;
 }
 
 interface Held {
@@ -187,7 +291,10 @@ export function compare(
       data: { reason: 'engineMismatch' },
     });
   const kinds = new Set(options.kinds);
-  const list = changes(target).filter((change) => kinds.has(change.item.kind));
+  const all = [...changes(target), ...(mock.scenario.huge ? hugeChanges(target) : [])];
+  const list = paired(target, all, options).filter(
+    (change) => kinds.has(change.item.kind) && (change.hiddenBy === undefined || !options[change.hiddenBy]),
+  );
   if (list.length > DIFF_ITEMS_MAX)
     throw suiteError('INVALID_INPUT', 'These schemas differ in too many objects to compare at once.', {
       hint: 'Compare fewer object kinds, or one schema at a time.',
@@ -228,6 +335,18 @@ export function heldDiff(mock: MockState, diffId: string): Held {
   return found;
 }
 
+/**
+ * The core's check that the target hasn't changed since the compare. staging-shop's always has, so the Schema diff
+ * tab's banner can be tested.
+ */
+export function checkTarget(found: Held): void {
+  if (found.targetId === CONNECTION_IDS.stagingShop)
+    throw suiteError('INVALID_INPUT', 'The target has changed since the schemas were compared.', {
+      hint: 'Compare the schemas again.',
+      data: { reason: 'targetChanged' },
+    });
+}
+
 /** The selected items' statements, foreign keys dropped first and added last. */
 export function script(
   found: Held,
@@ -262,11 +381,25 @@ export function lossyStatements(found: Held, selection: string[]): Set<string> {
   );
 }
 
-/** The statements as an anonymous Laravel migration: `up()` runs each with DB::unprepared, `down()` is empty. */
+/** `SQL`, or `SQL_1`, `SQL_2`… when a line of the statement would close the nowdoc, as the core picks it. */
+function terminator(sql: string): string {
+  const lines = sql.split(/\r\n|\r|\n/).map((line) => line.replace(/^[ \t]+/, ''));
+  for (let n = 0; ; n++) {
+    const word = n === 0 ? 'SQL' : `SQL_${n}`;
+    if (!lines.some((line) => line.startsWith(word) && !/^[A-Za-z0-9_]/.test(line.slice(word.length))))
+      return word;
+  }
+}
+
+/**
+ * The statements as an anonymous Laravel migration, as the core writes it: `up()` runs each with DB::unprepared in a
+ * nowdoc, `down()` is empty.
+ */
 export function laravelMigration(statements: string[]): string {
-  const lines = statements.map(
-    (sql) => `        DB::unprepared('${sql.replaceAll('\\', '\\\\').replaceAll("'", "\\'")}');`,
-  );
+  const lines = statements.map((sql) => {
+    const end = terminator(sql);
+    return `        DB::unprepared(<<<'${end}'\n${sql}\n${end});`;
+  });
   return [
     '<?php',
     '',
