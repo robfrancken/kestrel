@@ -23,9 +23,11 @@ export interface LayoutResult {
 }
 
 const NODE_GAP = 32;
-const RANK_GAP = 96;
-const COMPONENT_GAP = 96;
+const RANK_GAP = 72;
+const COMPONENT_GAP = 64;
 const MIN_ROW_WIDTH = 2400;
+/** The width-to-height ratio the packing aims for. */
+const ASPECT = 1.6;
 
 /** The connected components with two or more nodes, and the nodes without an edge, each in index order. */
 function components(input: LayoutInput): { groups: number[][]; loose: number[] } {
@@ -98,8 +100,15 @@ export function layoutDiagram(input: LayoutInput): LayoutResult {
     .sort(
       (a, b) => b.width * b.height - a.width * a.height || (a.members[0]?.i ?? 0) - (b.members[0]?.i ?? 0),
     );
-  const area = input.nodes.reduce((sum, n) => sum + n.width * n.height, 0);
-  const rowWidth = Math.max(MIN_ROW_WIDTH, Math.sqrt(area) * 1.6);
+  // Rows as wide as a 1.6:1 whole would be, gaps counted, so the diagram fits a window's shape rather than a column.
+  const area =
+    laid.reduce((sum, c) => sum + (c.width + COMPONENT_GAP) * (c.height + COMPONENT_GAP), 0) +
+    loose.reduce(
+      (sum, i) =>
+        sum + ((input.nodes[i]?.width ?? 0) + NODE_GAP) * ((input.nodes[i]?.height ?? 0) + NODE_GAP),
+      0,
+    );
+  const rowWidth = Math.max(MIN_ROW_WIDTH, Math.sqrt(area * ASPECT));
 
   const placed = packRows(laid, rowWidth, COMPONENT_GAP);
   laid.forEach((component, c) => {

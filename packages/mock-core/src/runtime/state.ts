@@ -43,6 +43,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import { FIXTURE_CONNECTIONS, FIXTURE_GROUPS, FIXTURE_KNOWN_HOSTS } from '../fixtures/connections';
 import { asMockEngine } from '../fixtures/engines';
+import { addDiagramObjects } from '../fixtures/er';
 import { addHugeObjects } from '../fixtures/huge';
 import { FIXTURE_FOLDERS, FIXTURE_HISTORY, FIXTURE_SAVED_QUERIES } from '../fixtures/library';
 import { seedProjects } from '../fixtures/projects';
@@ -338,6 +339,7 @@ export class MockState {
       const connection = this.connection(connectionId);
       server = buildServer(connectionId, asMockEngine(connection.engine));
       if (this.scenario.huge && connection.engine === 'postgres') addHugeObjects(server);
+      if (this.scenario.erDiagram && connection.engine === 'postgres') addDiagramObjects(server);
       this.servers.set(connectionId, server);
     }
     return server;

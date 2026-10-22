@@ -1,0 +1,118 @@
+import { expect, reloadApp, test } from '../fixtures/app';
+import { pagesFor } from '../pages';
+import { loadFixture, runSql } from '../seed/fixtures';
+import { openSaved, openSqlite } from './helpers';
+
+// WP 5.8 (ER diagrams) against the real core and drivers, in the built app. On SQLite: the diagram of a composite and
+// a self-referencing key, laid out in the renderer's module worker (the packaged app's first renderer worker, plan
+// §11: `data-layout-runner` says it didn't fall back), the composite key one edge with both columns. On Postgres: the
+// fixture's foreign key, and Enter on a table opens its data. Written for the daily dev run.
+
+test.describe('on SQLite', () => {
+  test.use({ requires: ['sqlite'] });
+
+  test(
+    'lays the diagram out in the worker, a composite key one edge with both columns',
+    { tag: ['@ERD-1', '@ERD-2'] },
+    async ({ page, core, pick }) => {
+      const connection = await openSqlite(page, core, pick);
+      await runSql(
+        core,
+        connection.id,
+        `CREATE TABLE er_parent (a INTEGER, b TEXT, PRIMARY KEY (a, b));
+         CREATE TABLE er_child (id INTEGER PRIMARY KEY, pb TEXT, pa INTEGER, FOREIGN KEY (pa, pb) REFERENCES er_parent (a, b));
+         CREATE TABLE er_tree (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES er_tree (id))`,
+      );
+      const { erDiagram } = pagesFor(page);
+      await erDiagram.open();
+      await expect(erDiagram.canvas).toHaveAttribute('data-layout-runner', 'worker');
+      await erDiagram.find('er_child');
+      await expect(erDiagram.edge('er_child', 'fk_1')).toHaveCount(1);
+      await expect(page.getByTestId('erDiagram.details.relation.fk_1')).toContainText('er_parent (pa, pb)');
+      await erDiagram.find('er_tree');
+      await expect(erDiagram.edge('er_tree', 'fk_1')).toHaveCount(1);
+    },
+  );
+});
+
+test.describe('on SQLite, positions and the cap', () => {
+  test.use({ requires: ['sqlite'] });
+
+  test(
+    'a table moved from the keyboard is where it was left after the window reloads',
+    { tag: ['@ERD-3'] },
+    async ({ page, core, pick }) => {
+      const connection = await openSqlite(page, core, pick, 'diagram');
+      await runSql(
+        core,
+        connection.id,
+        `CREATE TABLE er_a (id INTEGER PRIMARY KEY);
+         CREATE TABLE er_b (id INTEGER PRIMARY KEY, a_id INTEGER REFERENCES er_a (id))`,
+      );
+      const { erDiagram } = pagesFor(page);
+      await erDiagram.open();
+      await erDiagram.find('er_b');
+      const before = await erDiagram.node('er_b').getAttribute('transform');
+      await page.keyboard.press('Shift+ArrowRight');
+      await page.keyboard.press('Shift+ArrowDown');
+      await expect(erDiagram.node('er_b')).not.toHaveAttribute('transform', before ?? '');
+      const moved = await erDiagram.node('er_b').getAttribute('transform');
+      // Saved 500 ms after the last move: wait until the core has it.
+      const saved = (database: string) =>
+        core.uiState
+          .get({ key: `erDiagram.layout:${connection.id}:${database}.` })
+          .then(({ value }) => value !== null);
+      await expect.poll(async () => (await saved('main')) || (await saved(''))).toBe(true);
+      await reloadApp(page);
+      await openSaved(page, 'diagram');
+      await erDiagram.open();
+      await expect(erDiagram.node('er_b')).toHaveAttribute('transform', moved ?? '');
+    },
+  );
+
+  test(
+    'a 501-table schema opens on the picker, and a picked table shows its related tables',
+    { tag: ['@ERD-5'] },
+    async ({ page, core, pick }) => {
+      const connection = await openSqlite(page, core, pick);
+      const tables = Array.from({ length: 501 }, (_, i) =>
+        i === 0
+          ? 'CREATE TABLE t_000 (id INTEGER PRIMARY KEY)'
+          : `CREATE TABLE t_${String(i).padStart(3, '0')} (id INTEGER PRIMARY KEY, p INTEGER REFERENCES t_${String(i - 1).padStart(3, '0')} (id))`,
+      );
+      await runSql(core, connection.id, `${tables.join(';\n')};`);
+      await pagesFor(page).shell.runCommand('Show ER diagram', 'erDiagram.open');
+      await expect(page.getByTestId('erDiagram.picker')).toContainText('501');
+      await page.getByTestId('erDiagram.picker.search').fill('t_042');
+      await page.getByTestId('erDiagram.picker.item.t_042').click();
+      const { erDiagram } = pagesFor(page);
+      await expect(erDiagram.root).toHaveAttribute('data-status', 'ready', { timeout: 30_000 });
+      await expect(erDiagram.node('t_042')).toBeVisible();
+      await expect(erDiagram.node('t_041')).toBeVisible();
+      await expect(erDiagram.node('t_043')).toBeVisible();
+      await expect(erDiagram.node('t_045')).toHaveCount(0);
+    },
+  );
+});
+
+test.describe('on Postgres', () => {
+  test.use({ requires: ['postgres'] });
+
+  test(
+    'draws the fixture’s key, and Enter on a table opens its data',
+    { tag: ['@ERD-2', '@ERD-4'] },
+    async ({ page, core, databases }) => {
+      const db = await databases.create('postgres');
+      await loadFixture(core, db.connection.id, 'postgres');
+      await reloadApp(page);
+      await openSaved(page, db.connection.name);
+      const { erDiagram } = pagesFor(page);
+      await erDiagram.open();
+      await expect(erDiagram.canvas).toHaveAttribute('data-layout-runner', 'worker');
+      await erDiagram.find('suite_orders');
+      await expect(page.getByTestId('erDiagram.details')).toContainText('suite_customers');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('tableBrowser.tab').filter({ visible: true })).toBeVisible();
+    },
+  );
+});
