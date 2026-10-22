@@ -690,3 +690,9 @@ describe('kill bound to the session it names (WP 5.10, review of #198)', () => {
     },
   );
 });
+
+describe('parameterStyle (WP 5.13)', () => {
+  it('binds $1, $2, … placeholders', () => {
+    expect(dialect.parameterStyle).toBe('dollarNumber');
+  });
+});
