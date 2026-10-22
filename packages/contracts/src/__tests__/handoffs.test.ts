@@ -87,11 +87,7 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.openSqlReview',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    for (const id of [
-      'database.cloneTables',
-      'review.approvalFor',
-      'deploy.runSmokeChecks',
-    ])
+    for (const id of ['database.cloneTables', 'review.approvalFor', 'deploy.runSmokeChecks'])
       expect(handoffSpec(id)?.provisional, id).toBe(true);
   });
 

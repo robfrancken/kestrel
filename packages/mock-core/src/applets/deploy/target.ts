@@ -46,7 +46,9 @@ export interface UsableTarget {
   label: string;
 }
 
-type RecipeProcess = NonNullable<NonNullable<MainMethods['main.confirmProgram']['params']['recipe']>['processes']>[number];
+type RecipeProcess = NonNullable<
+  NonNullable<MainMethods['main.confirmProgram']['params']['recipe']>['processes']
+>[number];
 
 const sameHost = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -59,7 +61,10 @@ function deployOrder(linked: readonly Server[], settings: DeployEnvironmentSetti
 }
 
 /** With a `servers` list: a listed host without a linked Server, or a linked Server that isn't listed (§3.7). */
-function listProblem(servers: readonly Server[], settings: DeployEnvironmentSettings): DeployTargetProblem | null {
+function listProblem(
+  servers: readonly Server[],
+  settings: DeployEnvironmentSettings,
+): DeployTargetProblem | null {
   const listed = settings.servers;
   if (listed === undefined) return null;
   if (listed.some((entry) => !servers.some((s) => sameHost(s.host, entry.host)))) return 'serverMissing';
@@ -100,11 +105,28 @@ export function recipeCommands(recipe: ResolvedRecipe): string[] {
 /** The worker, scheduler and cron lines the Server page installs, which join the recipe's approval (§5.2). */
 export function recipeProcesses(settings: DeployEnvironmentSettings): RecipeProcess[] {
   return [
-    ...(settings.workers ?? []).map((w) => ({ kind: 'worker' as const, name: w.name, command: w.command, schedule: null })),
+    ...(settings.workers ?? []).map((w) => ({
+      kind: 'worker' as const,
+      name: w.name,
+      command: w.command,
+      schedule: null,
+    })),
     ...(settings.schedule
-      ? [{ kind: 'cron' as const, name: 'schedule', command: 'php artisan schedule:run', schedule: '* * * * *' }]
+      ? [
+          {
+            kind: 'cron' as const,
+            name: 'schedule',
+            command: 'php artisan schedule:run',
+            schedule: '* * * * *',
+          },
+        ]
       : []),
-    ...(settings.cron ?? []).map((c) => ({ kind: 'cron' as const, name: c.name, command: c.command, schedule: c.schedule })),
+    ...(settings.cron ?? []).map((c) => ({
+      kind: 'cron' as const,
+      name: c.name,
+      command: c.command,
+      schedule: c.schedule,
+    })),
   ];
 }
 
@@ -204,7 +226,10 @@ export function usableTarget(
 export function approveRecipe(mock: MockState, projectId: string, environmentKey: string): void {
   const target = usableTarget(mock, projectId, environmentKey);
   if (nothingToApprove(target)) return;
-  const commands = [...recipeCommands(target.recipe), ...recipeProcesses(target.settings).map((p) => p.command)];
+  const commands = [
+    ...recipeCommands(target.recipe),
+    ...recipeProcesses(target.settings).map((p) => p.command),
+  ];
   if (commands.includes('decline'))
     throw suiteError(
       'PROMPT_CANCELLED',

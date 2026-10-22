@@ -8,7 +8,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import { projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
-import { refusal } from './refusals';
+import { logChunk, refusal } from './refusals';
 import { isFinal, runView, summaryOf } from './stage';
 import { deployStore, type RunRecord } from './store';
 
@@ -97,13 +97,5 @@ export function runLog(
   const record = runRecord(mock, deployId);
   if (serverId !== undefined && !record.legs.some((leg) => leg.serverId === serverId))
     throw refusal('NOT_FOUND', 'notLinked', `Deploy ${deployId} didn’t run on that Server`);
-  const bytes = new TextEncoder().encode(record.log);
-  const start = Math.min(offset, bytes.length);
-  let end = Math.min(bytes.length, start + DEPLOY_LOG_CHUNK_MAX_BYTES);
-  while (end > start && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
-  return {
-    text: new TextDecoder().decode(bytes.subarray(start, end)),
-    nextOffset: end,
-    complete: isFinal(record.run.state) && end >= bytes.length,
-  };
+  return logChunk(record.log, offset, DEPLOY_LOG_CHUNK_MAX_BYTES, isFinal(record.run.state));
 }

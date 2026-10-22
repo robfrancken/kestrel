@@ -300,7 +300,10 @@ function createRun(
 /** DEPLOY_LOCKED when any of the target's Servers is locked: no leg starts. */
 function refuseAnyLocked(mock: MockState, target: UsableTarget): void {
   for (const server of target.servers)
-    refuseLocked(deployFolder(mock, server.id, target.settings.path), `${server.name}:${target.settings.path}`);
+    refuseLocked(
+      deployFolder(mock, server.id, target.settings.path),
+      `${server.name}:${target.settings.path}`,
+    );
 }
 
 /** deploy.start: prepare on timers, then the plan; the script strategy plans straight away (§3.4). */
@@ -361,10 +364,15 @@ type RollbackParams = {
  * The kept release each Server goes back to (deploy Phase 2 plan §3.7): the one named, or each Server's from before
  * (`undoDeployId`, Roll back all) or of (`toDeployId`) a deploy of this environment.
  */
-function rollbackReleases(mock: MockState, target: UsableTarget, params: RollbackParams): Map<string, DeployRelease> {
+function rollbackReleases(
+  mock: MockState,
+  target: UsableTarget,
+  params: RollbackParams,
+): Map<string, DeployRelease> {
   const { project, environment, settings } = target;
   const wanted = new Map<string, string | null>();
-  if (params.releaseId !== undefined) for (const server of target.servers) wanted.set(server.id, params.releaseId);
+  if (params.releaseId !== undefined)
+    for (const server of target.servers) wanted.set(server.id, params.releaseId);
   else {
     const deployId = params.undoDeployId ?? params.toDeployId ?? '';
     const from = runRecord(mock, deployId);
@@ -372,7 +380,10 @@ function rollbackReleases(mock: MockState, target: UsableTarget, params: Rollbac
       throw suiteError('NOT_FOUND', `Deploy ${deployId} not found in ${project.name} · ${environment.name}`);
     for (const server of target.servers) {
       const leg = from.legs.find((l) => l.serverId === server.id);
-      wanted.set(server.id, leg === undefined ? null : params.undoDeployId !== undefined ? leg.previousReleaseId : leg.releaseId);
+      wanted.set(
+        server.id,
+        leg === undefined ? null : params.undoDeployId !== undefined ? leg.previousReleaseId : leg.releaseId,
+      );
     }
   }
   const releases = new Map<string, DeployRelease>();
@@ -382,11 +393,19 @@ function rollbackReleases(mock: MockState, target: UsableTarget, params: Rollbac
       (r) => r.releaseId === id && r.activatedAt !== null,
     );
     if (!release)
-      throw refusal('NOT_FOUND', 'releaseMissing', `${server.name}:${settings.path} keeps no release ${id ?? 'to go back to'}`);
+      throw refusal(
+        'NOT_FOUND',
+        'releaseMissing',
+        `${server.name}:${settings.path} keeps no release ${id ?? 'to go back to'}`,
+      );
     releases.set(server.id, release);
   }
   if ([...releases.values()].every((release) => release.current))
-    throw refusal('INVALID_INPUT', 'alreadyLive', `${releases.get(target.server.id)?.releaseId ?? ''} is already live`);
+    throw refusal(
+      'INVALID_INPUT',
+      'alreadyLive',
+      `${releases.get(target.server.id)?.releaseId ?? ''} is already live`,
+    );
   return releases;
 }
 

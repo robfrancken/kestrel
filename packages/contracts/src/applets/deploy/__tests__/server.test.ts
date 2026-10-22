@@ -105,12 +105,16 @@ const job: ServerJob = {
 describe('the probe and the managed state', () => {
   it('parses a probe, and caps what the server says', () => {
     expect(ServerProbeSchema.parse(probe)).toEqual(probe);
-    expect(ok(ServerProbeSchema, { ...probe, os: null, supported: false, privilege: 'sudoPassword' })).toBe(true);
+    expect(ok(ServerProbeSchema, { ...probe, os: null, supported: false, privilege: 'sudoPassword' })).toBe(
+      true,
+    );
     expect(ok(ServerProbeSchema, { ...probe, load: [1, 2] })).toBe(false);
     expect(ok(ServerProbeSchema, { ...probe, privilege: 'admin' })).toBe(false);
     expect(ok(ServerProbeSchema, { ...probe, home: 'deploy' })).toBe(false);
     expect(ok(ServerProbeSchema, { ...probe, os: { ...probe.os, pretty: 'x'.repeat(257) } })).toBe(false);
-    expect(ok(ServerProbeSchema, { ...probe, services: [{ ...probe.services[0], id: 'mongodb' }] })).toBe(false);
+    expect(ok(ServerProbeSchema, { ...probe, services: [{ ...probe.services[0], id: 'mongodb' }] })).toBe(
+      false,
+    );
   });
 
   it('lists managed files with their drift, and what the server holds', () => {
@@ -123,7 +127,13 @@ describe('the probe and the managed state', () => {
           projectLabel: 'shop',
           environmentKey: 'staging',
         },
-        { path: '/etc/cron.d/suite-var-www-blog', area: 'cron', drift: 'foreign', projectLabel: null, environmentKey: null },
+        {
+          path: '/etc/cron.d/suite-var-www-blog',
+          area: 'cron',
+          drift: 'foreign',
+          projectLabel: null,
+          environmentKey: null,
+        },
       ],
       sites: [
         {
@@ -150,7 +160,9 @@ describe('the probe and the managed state', () => {
         defaultIncoming: 'deny',
         rules: [{ action: 'allow', port: 22, toPort: null, proto: 'tcp', from: 'any', comment: 'ssh' }],
       },
-      certificates: [{ name: 'suite-var-www-shop', domains: ['shop.example.com'], expiresAt: '2027-01-20T00:00:00Z' }],
+      certificates: [
+        { name: 'suite-var-www-shop', domains: ['shop.example.com'], expiresAt: '2027-01-20T00:00:00Z' },
+      ],
       environments: [{ ...environment, projectName: 'shop' }],
     };
     expect(ServerManagedStateSchema.parse(state)).toEqual(state);
@@ -301,9 +313,10 @@ describe('change sets and jobs', () => {
     const file = changeSet.operations[0]!;
     const big = 'x'.repeat(256 * 1024 + 1);
     for (const patch of [{ after: big }, { before: big }, { diff: big }, { mode: '644' }, { owner: 'Root' }])
-      expect(ok(ServerChangeSetSchema, { ...changeSet, operations: [{ ...file, ...patch }] }), Object.keys(patch)[0]).toBe(
-        false,
-      );
+      expect(
+        ok(ServerChangeSetSchema, { ...changeSet, operations: [{ ...file, ...patch }] }),
+        Object.keys(patch)[0],
+      ).toBe(false);
     const packages = (patch: Record<string, unknown>) => ({
       ...changeSet,
       operations: [{ kind: 'packages', install: [], remove: [], sources: [], ...patch }],
@@ -329,10 +342,12 @@ describe('change sets and jobs', () => {
       'unlock',
     ]);
     expect(ok(ServerJobSchema, { ...job, steps: [{ ...job.steps[0], id: 'shell' }] })).toBe(false);
-    expect(ok(ServerJobSchema, { ...job, state: 'waitingGuard', guardDeadline: '2026-10-23T10:03:00.000Z' })).toBe(
+    expect(
+      ok(ServerJobSchema, { ...job, state: 'waitingGuard', guardDeadline: '2026-10-23T10:03:00.000Z' }),
+    ).toBe(true);
+    expect(ok(ServerJobSchema, { ...job, projectId: null, environmentKey: null, area: 'firewall' })).toBe(
       true,
     );
-    expect(ok(ServerJobSchema, { ...job, projectId: null, environmentKey: null, area: 'firewall' })).toBe(true);
     expect(ok(ServerJobSchema, { ...job, jobId: '../x' })).toBe(false);
   });
 
@@ -348,7 +363,9 @@ describe('change sets and jobs', () => {
     expect(ServerChangeTimelineDataSchema.parse(data)).toEqual(data);
     expect(secretKeyPaths(data)).toEqual([]);
     expect(JSON.stringify(data).length).toBeLessThan(TIMELINE_DATA_MAX_BYTES);
-    expect(ok(ServerChangeTimelineDataSchema, { ...data, files: Array(201).fill('/etc/cron.d/x') })).toBe(false);
+    expect(ok(ServerChangeTimelineDataSchema, { ...data, files: Array(201).fill('/etc/cron.d/x') })).toBe(
+      false,
+    );
   });
 
   it('applies only the change set the user saw, and routes job output like deploy output', () => {

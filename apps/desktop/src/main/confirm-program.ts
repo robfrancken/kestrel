@@ -36,7 +36,8 @@ const MESSAGES: Record<ProgramParams['use'], StringKey> = {
 type Process = NonNullable<NonNullable<ProgramParams['recipe']>['processes']>[number];
 
 /** A titled section of lines, or nothing when there are none. */
-const section = (title: StringKey, lines: string[]): string[][] => (lines.length === 0 ? [] : [[t(title), ...lines]]);
+const section = (title: StringKey, lines: string[]): string[][] =>
+  lines.length === 0 ? [] : [[t(title), ...lines]];
 
 /** A worker as `name: "command"`, a cron line as `name "schedule": "command"`. */
 const processLine = (process: Process): string =>
@@ -57,7 +58,10 @@ function detail(params: ProgramParams): string {
       [t('program.deployPath'), quoted(params.program)],
       ...section('program.uploadsFrom', uploadFrom === null ? [] : [quoted(uploadFrom)]),
       ...section('program.fetchesFrom', recipe.repository === null ? [] : [quoted(recipe.repository)]),
-      ...section('program.healthCheck', recipe.healthCheckUrl === null ? [] : [quoted(recipe.healthCheckUrl)]),
+      ...section(
+        'program.healthCheck',
+        recipe.healthCheckUrl === null ? [] : [quoted(recipe.healthCheckUrl)],
+      ),
       ...section('program.commands', recipe.commands.map(quoted)),
       ...section('program.keepsRunning', processes.filter((p) => p.kind === 'worker').map(processLine)),
       ...section('program.onSchedule', processes.filter((p) => p.kind === 'cron').map(processLine)),

@@ -78,7 +78,16 @@ export const MANAGED_DRIFTS = ['none', 'handEdited', 'outOfDate', 'missing', 'fo
 export type ManagedDrift = (typeof MANAGED_DRIFTS)[number];
 
 /** The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body. */
-export const SERVER_AREAS = ['site', 'tls', 'php', 'service', 'workers', 'cron', 'firewall', 'keepLive'] as const;
+export const SERVER_AREAS = [
+  'site',
+  'tls',
+  'php',
+  'service',
+  'workers',
+  'cron',
+  'firewall',
+  'keepLive',
+] as const;
 export type ServerArea = (typeof SERVER_AREAS)[number];
 
 /** The area whose change set rewrites a managed file: a site's nginx file and PHP-FPM pool are both `site`. */
@@ -512,7 +521,9 @@ export const FirewallRuleSchema = z
     port,
     toPort: port.nullable(),
     proto: z.enum(FIREWALL_PROTOCOLS),
-    from: z.string().refine((from) => from === 'any' || isCidr(from), "Must be 'any', an IP address or a CIDR"),
+    from: z
+      .string()
+      .refine((from) => from === 'any' || isCidr(from), "Must be 'any', an IP address or a CIDR"),
     comment: z.string().regex(/^[A-Za-z0-9 ._-]{0,64}$/, 'Letters, digits, spaces and . _ - only'),
   })
   .refine((rule) => rule.toPort === null || rule.toPort >= rule.port, {
@@ -568,7 +579,11 @@ export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
     service: ServerServiceIdSchema,
     action: z.enum(['install', 'remove', 'start', 'stop', 'restart']),
   }),
-  z.strictObject({ area: z.literal('workers'), ...projectEnvironment, action: z.enum(['apply', 'remove', 'restart']) }),
+  z.strictObject({
+    area: z.literal('workers'),
+    ...projectEnvironment,
+    action: z.enum(['apply', 'remove', 'restart']),
+  }),
   z.strictObject({ area: z.literal('cron'), ...projectEnvironment, action: z.enum(['apply', 'remove']) }),
   z.discriminatedUnion('action', [
     z.strictObject({

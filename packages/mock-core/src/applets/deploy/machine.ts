@@ -110,7 +110,12 @@ export const managedName = (path: string): string =>
 export const shellQuote = (value: string): string => `'${value.replaceAll("'", `'\\''`)}'`;
 
 /** The header's first line (§3.2): the hash is the body's, and the rest is for people. */
-export const headerLine = (comment: '#' | ';', hash: string, project: string, environmentKey: string): string =>
+export const headerLine = (
+  comment: '#' | ';',
+  hash: string,
+  project: string,
+  environmentKey: string,
+): string =>
   `${comment} ${exe}-managed v1 sha256:${hash} · ${brand.name} ${appletName('deploy')} · ${project} · ${environmentKey} · do not edit: edits show as drift`;
 
 export const commentOf = (path: string): '#' | ';' =>
@@ -129,7 +134,13 @@ export const sitePaths = (path: string, php: string) => ({
 });
 
 /** The site's nginx file and PHP-FPM pool; the TLS block only once its certificate exists. */
-export function renderSite(path: string, site: NonNullable<DeployEnvironmentSettings['site']>, php: string, appUser: string, tls: boolean): Rendered[] {
+export function renderSite(
+  path: string,
+  site: NonNullable<DeployEnvironmentSettings['site']>,
+  php: string,
+  appUser: string,
+  tls: boolean,
+): Rendered[] {
   const name = managedName(path);
   const paths = sitePaths(path, php);
   const listen = tls
@@ -182,7 +193,11 @@ export function renderSite(path: string, site: NonNullable<DeployEnvironmentSett
 export const workerPath = (path: string, worker: string): string =>
   `/etc/supervisor/conf.d/${managedName(path)}-${worker}.conf`;
 
-export function renderWorkers(path: string, settings: DeployEnvironmentSettings, appUser: string): Rendered[] {
+export function renderWorkers(
+  path: string,
+  settings: DeployEnvironmentSettings,
+  appUser: string,
+): Rendered[] {
   const slug = managedName(path).slice(exe.length + 1);
   return (settings.workers ?? []).map((worker) => ({
     path: workerPath(path, worker.name),
@@ -283,7 +298,11 @@ export function environmentFiles(machine: FakeMachine, env: LinkedEnvironment, t
 }
 
 /** What every linked environment renders, and the renewal hook once a certificate exists. */
-function desiredFiles(mock: MockState, serverId: string, machine: FakeMachine): Map<string, Rendered & { env: LinkedEnvironment | null }> {
+function desiredFiles(
+  mock: MockState,
+  serverId: string,
+  machine: FakeMachine,
+): Map<string, Rendered & { env: LinkedEnvironment | null }> {
   const desired = new Map<string, Rendered & { env: LinkedEnvironment | null }>();
   for (const env of linkedEnvironments(mock, serverId))
     for (const file of environmentFiles(machine, env)) desired.set(file.path, { ...file, env });
@@ -298,9 +317,18 @@ export function driftOf(file: FakeFile, desired: Rendered | undefined): ManagedD
 }
 
 /** The file's whole text: its header line and its body. */
-export async function fullText(path: string, file: Pick<FakeFile, 'body' | 'recorded' | 'owner'>, hash: (text: string) => Promise<string>): Promise<string> {
+export async function fullText(
+  path: string,
+  file: Pick<FakeFile, 'body' | 'recorded' | 'owner'>,
+  hash: (text: string) => Promise<string>,
+): Promise<string> {
   if (file.recorded === null) return file.body;
-  const header = headerLine(commentOf(path), await hash(file.recorded), file.owner?.projectName ?? '-', file.owner?.environmentKey ?? '-');
+  const header = headerLine(
+    commentOf(path),
+    await hash(file.recorded),
+    file.owner?.projectName ?? '-',
+    file.owner?.environmentKey ?? '-',
+  );
   return `${header}\n${file.body}`;
 }
 
@@ -355,7 +383,8 @@ export function managedState(mock: MockState, serverId: string): ServerManagedSt
     cron: [...machine.files]
       .filter(([, file]) => file.area === 'cron')
       .map(([path, file]) => {
-        const env = environments.find((e) => e.settings !== null && cronPath(e.settings.path) === path) ?? null;
+        const env =
+          environments.find((e) => e.settings !== null && cronPath(e.settings.path) === path) ?? null;
         return {
           path,
           scheduler: file.body.includes('schedule:run'),
@@ -365,7 +394,11 @@ export function managedState(mock: MockState, serverId: string): ServerManagedSt
       }),
     firewall: sudo ? structuredClone(machine.firewall) : null,
     certificates: sudo ? structuredClone(machine.certificates) : null,
-    environments: environments.map(({ projectId, environmentKey, projectName }) => ({ projectId, environmentKey, projectName })),
+    environments: environments.map(({ projectId, environmentKey, projectName }) => ({
+      projectId,
+      environmentKey,
+      projectName,
+    })),
   };
 }
 
@@ -382,7 +415,11 @@ export function seedMachines(mock: MockState): void {
   );
   const settings = env?.settings;
   if (!env || !settings?.site) return;
-  const owner = { projectId: env.projectId, environmentKey: env.environmentKey, projectName: env.projectName };
+  const owner = {
+    projectId: env.projectId,
+    environmentKey: env.environmentKey,
+    projectName: env.projectName,
+  };
   const name = managedName(settings.path);
   machine.services = [
     { id: 'mysql', installed: true, active: true, version: SERVICE_VERSIONS.mysql },
@@ -426,4 +463,3 @@ export function seedMachines(mock: MockState): void {
     { action: 'allow', port: 443, toPort: null, proto: 'tcp', from: 'any', comment: 'https' },
   ];
 }
-

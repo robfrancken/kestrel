@@ -439,7 +439,9 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DeployRunServerSchema>>().toEqualTypeOf<c.DeployRunServer>();
     expectTypeOf<Out<typeof c.DeployPlanServerSchema>>().toEqualTypeOf<c.DeployPlanServer>();
     expectTypeOf<Out<typeof c.DeployTimelineGateSchema>>().toEqualTypeOf<c.DeployTimelineGate>();
-    expectTypeOf<Out<typeof c.DeployFirewallLockoutDataSchema>>().toEqualTypeOf<c.DeployFirewallLockoutData>();
+    expectTypeOf<
+      Out<typeof c.DeployFirewallLockoutDataSchema>
+    >().toEqualTypeOf<c.DeployFirewallLockoutData>();
     expectTypeOf<Out<typeof c.DeployUnsafeValueDataSchema>>().toEqualTypeOf<c.DeployUnsafeValueData>();
     expectTypeOf<Out<typeof c.ReleaseGateModeSchema>>().toEqualTypeOf<c.ReleaseGateMode>();
     expectTypeOf<Out<typeof c.ReleaseGateStateSchema>>().toEqualTypeOf<c.ReleaseGateState>();

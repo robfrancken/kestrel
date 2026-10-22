@@ -183,7 +183,12 @@ describe('createProgramConfirmer', () => {
         processes: [
           { kind: 'worker', name: 'queue', command: 'php artisan queue:work --tries=3', schedule: null },
           { kind: 'cron', name: 'schedule', command: 'php artisan schedule:run', schedule: '* * * * *' },
-          { kind: 'cron', name: 'r\u202Eeport', command: "php artisan report; echo '\u200Bx'", schedule: '0 3 * * 1-5' },
+          {
+            kind: 'cron',
+            name: 'r\u202Eeport',
+            command: "php artisan report; echo '\u200Bx'",
+            schedule: '0 3 * * 1-5',
+          },
         ],
         uploadFrom: '/Users/me/Code/shop',
       },

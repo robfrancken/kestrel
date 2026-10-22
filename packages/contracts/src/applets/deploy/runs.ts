@@ -390,12 +390,15 @@ export const DeployPlanSchema = z.object({
   serverReaches: z.array(z.string().max(255)).max(DEPLOY_SERVER_REACHES_MAX),
   rung: DeployRungInfoSchema,
   recipeChanged: z.object({ diff: z.string().max(64 * 1024) }).nullable(),
-  servers: z.array(DeployPlanServerSchema).max(DEPLOY_SERVERS_MAX).default(() => []),
-  gates: z.array(ReleaseGateResultSchema).max(DEPLOY_PLAN_GATES_MAX).default(() => []),
-  upload: z
-    .object({ bytes: count })
-    .nullable()
-    .default(null),
+  servers: z
+    .array(DeployPlanServerSchema)
+    .max(DEPLOY_SERVERS_MAX)
+    .default(() => []),
+  gates: z
+    .array(ReleaseGateResultSchema)
+    .max(DEPLOY_PLAN_GATES_MAX)
+    .default(() => []),
+  upload: z.object({ bytes: count }).nullable().default(null),
   hash: Sha256HexSchema,
   createdAt: iso,
   expiresAt: iso,
@@ -460,7 +463,10 @@ export const DeployRunSchema = z.object({
   plan: DeployPlanSchema.nullable(),
   failedTail: utf8Text(DEPLOY_FAILED_TAIL_MAX_BYTES, 'A failed step tail').nullable(),
   error: SuiteErrorSchema.nullable(),
-  servers: z.array(DeployRunServerSchema).max(DEPLOY_SERVERS_MAX).default(() => []),
+  servers: z
+    .array(DeployRunServerSchema)
+    .max(DEPLOY_SERVERS_MAX)
+    .default(() => []),
 });
 
 export const DeployTimelineGateSchema = z.object({

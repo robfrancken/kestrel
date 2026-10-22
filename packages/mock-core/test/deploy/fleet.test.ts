@@ -2,7 +2,7 @@ import type { CoreEvents, DeployRunState, PromptRequest } from '@suite/contracts
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DEPLOY_SERVER_IDS, PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
 
 // Deploy Phase 2 plan §3.7 in the mock: the deploy scenario's `fleet` environment, linked to web-1 and web-2 (web-1
@@ -39,7 +39,11 @@ function confirmAll(core: CoreClient): { off: () => void; seen: PromptRequest[] 
     if (prompt.kind === 'confirm')
       void core.prompts.respond({
         promptId: prompt.promptId,
-        response: { kind: 'confirm', confirmed: true, ...(prompt.typed ? { typedText: prompt.typed.expected } : {}) },
+        response: {
+          kind: 'confirm',
+          confirmed: true,
+          ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
+        },
       });
   });
   return { off, seen };
@@ -59,19 +63,28 @@ async function deployFleet(core: CoreClient, ref?: string, state: DeployRunState
 describe('an environment with several Servers', () => {
   it('lists every linked Server, the migrate one first, with the team floor’s rung', async () => {
     const { core } = open();
-    const target = (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'fleet');
+    const target = (await core.deploy.targets.list({ projectId: SHOP })).find(
+      (t) => t.environmentKey === 'fleet',
+    );
     expect(target).toMatchObject({
       problem: null,
-      server: { id: DEPLOY_SERVER_IDS.web1, name: 'web-1' },
+      server: { id: SAVED_SERVER_IDS.web1, name: 'web-1' },
       rung: { rung: 'typed', source: 'team' },
     });
     expect(target?.servers.map((s) => [s.name, s.host, s.migrate])).toEqual([
       ['web-1', 'web-1.shop.example.com', true],
       ['web-2', 'web-2.shop.example.com', false],
     ]);
-    const one = (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'staging');
+    const one = (await core.deploy.targets.list({ projectId: SHOP })).find(
+      (t) => t.environmentKey === 'staging',
+    );
     expect(one?.servers).toEqual([
-      { id: SAVED_SERVER_IDS.shopStaging, name: 'shop-staging', host: 'staging.shop.example.com', migrate: true },
+      {
+        id: SAVED_SERVER_IDS.shopStaging,
+        name: 'shop-staging',
+        host: 'staging.shop.example.com',
+        migrate: true,
+      },
     ]);
   });
 
@@ -85,8 +98,13 @@ describe('an environment with several Servers', () => {
         section: { ...section!, environments: { ...section!.environments, fleet: { ...settings, servers } } },
       });
     const problem = async () =>
-      (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'fleet')?.problem;
-    await save([{ host: 'WEB-1.shop.example.com' }, { host: 'web-2.shop.example.com' }, { host: 'web-3.shop.example.com' }]);
+      (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'fleet')
+        ?.problem;
+    await save([
+      { host: 'WEB-1.shop.example.com' },
+      { host: 'web-2.shop.example.com' },
+      { host: 'web-3.shop.example.com' },
+    ]);
     expect(await problem()).toBe('serverMissing');
     await save([{ host: 'web-1.shop.example.com' }]);
     expect(await problem()).toBe('serverNotListed');
@@ -96,7 +114,9 @@ describe('an environment with several Servers', () => {
     });
     // The list's migrate Server comes first, matched ignoring case.
     await save([{ host: 'web-1.shop.example.com' }, { host: 'Web-2.Shop.Example.com', migrate: true }]);
-    const target = (await core.deploy.targets.list({ projectId: SHOP })).find((t) => t.environmentKey === 'fleet');
+    const target = (await core.deploy.targets.list({ projectId: SHOP })).find(
+      (t) => t.environmentKey === 'fleet',
+    );
     expect(target?.servers.map((s) => [s.name, s.migrate])).toEqual([
       ['web-2', true],
       ['web-1', false],
@@ -117,16 +137,18 @@ describe('an environment with several Servers', () => {
       ['web-2', false],
     ]);
     expect(waiting.plan?.rung).toMatchObject({ rung: 'typed', source: 'team' });
-    expect(waiting).toMatchObject({ serverCount: 2, partial: false, serverId: DEPLOY_SERVER_IDS.web1 });
+    expect(waiting).toMatchObject({ serverCount: 2, partial: false, serverId: SAVED_SERVER_IDS.web1 });
     expect(run.servers.map((s) => [s.serverName, s.state, s.live])).toEqual([
       ['web-1', 'succeeded', true],
       ['web-2', 'succeeded', true],
     ]);
     // web-2's steps arrive named by its Server; the migrate Server's need no name.
-    expect(steps.some((e) => e.serverId === DEPLOY_SERVER_IDS.web2 && e.step.id === 'switch')).toBe(true);
-    expect(steps.some((e) => e.serverId === DEPLOY_SERVER_IDS.web2 && e.step.id === 'migrate')).toBe(false);
-    for (const serverId of [DEPLOY_SERVER_IDS.web1, DEPLOY_SERVER_IDS.web2])
-      expect((await core.deploy.releases.list({ ...fleet, serverId })).current).toBe(run.servers[0]!.releaseId);
+    expect(steps.some((e) => e.serverId === SAVED_SERVER_IDS.web2 && e.step.id === 'switch')).toBe(true);
+    expect(steps.some((e) => e.serverId === SAVED_SERVER_IDS.web2 && e.step.id === 'migrate')).toBe(false);
+    for (const serverId of [SAVED_SERVER_IDS.web1, SAVED_SERVER_IDS.web2])
+      expect((await core.deploy.releases.list({ ...fleet, serverId })).current).toBe(
+        run.servers[0]!.releaseId,
+      );
   });
 
   it('leaves the others live when one Server fails after its switch, then rolls back all', async () => {
@@ -148,8 +170,10 @@ describe('an environment with several Servers', () => {
     await core.deploy.approve({ deployId: back.deployId, planHash: rolled.plan!.hash });
     await reach(core, back.deployId, 'succeeded');
     off();
-    for (const serverId of [DEPLOY_SERVER_IDS.web1, DEPLOY_SERVER_IDS.web2])
-      expect((await core.deploy.releases.list({ ...fleet, serverId })).current).toBe(first.run.servers[0]!.releaseId);
+    for (const serverId of [SAVED_SERVER_IDS.web1, SAVED_SERVER_IDS.web2])
+      expect((await core.deploy.releases.list({ ...fleet, serverId })).current).toBe(
+        first.run.servers[0]!.releaseId,
+      );
   });
 
   it('returns every Server to a deploy’s releases, and refuses runs of other environments', async () => {
@@ -173,10 +197,10 @@ describe('an environment with several Servers', () => {
 
   it('reads one Server of the environment by id, and refuses a Server that isn’t linked', async () => {
     const { core } = open();
-    const checks = await core.deploy.inspect({ ...fleet, serverId: DEPLOY_SERVER_IDS.web2 });
+    const checks = await core.deploy.inspect({ ...fleet, serverId: SAVED_SERVER_IDS.web2 });
     expect(checks.find((c) => c.id === 'ssh')?.detail).toContain('web-2.shop.example.com');
     for (const call of [
-      () => core.deploy.inspect({ ...staging, serverId: DEPLOY_SERVER_IDS.web2 }),
+      () => core.deploy.inspect({ ...staging, serverId: SAVED_SERVER_IDS.web2 }),
       () => core.deploy.releases.list({ ...fleet, serverId: SAVED_SERVER_IDS.shopStaging }),
     ])
       await expect(call()).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'notLinked' } });

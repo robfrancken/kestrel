@@ -737,12 +737,18 @@ describe('every RPC method', () => {
         const { host } = await call('deploy.repoKey.get', () => seeded.core.deploy.repoKey.get(staged));
         await call('deploy.repoKey.create', () => seeded.core.deploy.repoKey.create(staged));
         await call('deploy.repoKey.trustHost', () =>
-          seeded.core.deploy.repoKey.trustHost({ ...staged, fingerprint: host!.fingerprints[0]!.fingerprint }),
+          seeded.core.deploy.repoKey.trustHost({
+            ...staged,
+            fingerprint: host!.fingerprints[0]!.fingerprint,
+          }),
         );
         await call('deploy.servers.probe', () => seeded.core.deploy.servers.probe({ serverId }));
         await call('deploy.servers.state', () => seeded.core.deploy.servers.state({ serverId }));
         const discarded = await call('deploy.changes.plan', () =>
-          seeded.core.deploy.changes.plan({ serverId, request: { area: 'cron', ...staged, action: 'apply' } }),
+          seeded.core.deploy.changes.plan({
+            serverId,
+            request: { area: 'cron', ...staged, action: 'apply' },
+          }),
         );
         await call('deploy.changes.discard', () =>
           seeded.core.deploy.changes.discard({ changeSetId: discarded.changeSetId }),

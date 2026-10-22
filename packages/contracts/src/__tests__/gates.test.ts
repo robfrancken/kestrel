@@ -26,7 +26,14 @@ const result: ReleaseGateResult = {
 
 describe('release gates', () => {
   it('takes each mode and state of review’s §3.10', () => {
-    expect(RELEASE_GATE_STATES).toEqual(['approved', 'changesRequested', 'pending', 'stale', 'none', 'unknown']);
+    expect(RELEASE_GATE_STATES).toEqual([
+      'approved',
+      'changesRequested',
+      'pending',
+      'stale',
+      'none',
+      'unknown',
+    ]);
     for (const mode of ['advisory', 'required'])
       for (const state of RELEASE_GATE_STATES)
         expect(ok(ReleaseGateResultSchema, { ...result, mode, state }), `${mode} ${state}`).toBe(true);
@@ -44,9 +51,13 @@ describe('release gates', () => {
 
   it('asks about a commit or a branch, never both', () => {
     const request = { projectId: 'p1', environmentKey: 'production' };
-    expect(ok(ReleaseGateRequestSchema, { ...request, ref: { sha: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2' } })).toBe(true);
+    expect(
+      ok(ReleaseGateRequestSchema, { ...request, ref: { sha: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2' } }),
+    ).toBe(true);
     expect(ok(ReleaseGateRequestSchema, { ...request, ref: { branch: 'main' } })).toBe(true);
-    expect(ok(ReleaseGateRequestSchema, { ...request, ref: { branch: 'main', sha: 'a'.repeat(40) } })).toBe(false);
+    expect(ok(ReleaseGateRequestSchema, { ...request, ref: { branch: 'main', sha: 'a'.repeat(40) } })).toBe(
+      false,
+    );
     expect(ok(ReleaseGateRequestSchema, { ...request, ref: { branch: '--upload-pack=x' } })).toBe(false);
     expect(ok(ReleaseGateRequestSchema, { ...request, ref: { sha: 'HEAD' } })).toBe(false);
   });

@@ -29,7 +29,10 @@ const GITHUB_ED25519 = 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU';
 /** 43 characters of base64 from a seed: the shape of an ed25519 key's body and a SHA256 fingerprint. */
 const fakeBase64 = (seed: string): string => btoa(fakeSha(seed) + fakeSha(`${seed}!`)).slice(0, 43);
 
-function located(mock: MockState, params: OnServer): { target: UsableTarget; folder: FakeDeployFolder; file: string; label: string } {
+function located(
+  mock: MockState,
+  params: OnServer,
+): { target: UsableTarget; folder: FakeDeployFolder; file: string; label: string } {
   const target = usableTarget(mock, params.projectId, params.environmentKey);
   const server = serverOf(target, params.serverId);
   const { path } = target.settings;
@@ -63,7 +66,13 @@ async function approveWrite(
   signal: AbortSignal,
 ): Promise<void> {
   const previewHash = await sha256Hex(JSON.stringify({ applet: 'deploy', target: label, payload }));
-  registerPreview(mock, { applet: 'deploy', riskClass: 'write', target: label, payloadHash: previewHash, summary });
+  registerPreview(mock, {
+    applet: 'deploy',
+    riskClass: 'write',
+    target: label,
+    payloadHash: previewHash,
+    summary,
+  });
   await requireApproval(
     mock,
     {
@@ -112,22 +121,29 @@ export async function setEnv(
 }
 
 /** deploy.env.changedSince: names only, against the snapshot of the release live before the run. */
-export function changedSince(mock: MockState, params: { deployId: string; serverId?: string }): DeployEnvChangedSince {
+export function changedSince(
+  mock: MockState,
+  params: { deployId: string; serverId?: string },
+): DeployEnvChangedSince {
   const record = runRecord(mock, params.deployId);
-  const leg = params.serverId === undefined ? record.legs[0] : record.legs.find((l) => l.serverId === params.serverId);
+  const leg =
+    params.serverId === undefined ? record.legs[0] : record.legs.find((l) => l.serverId === params.serverId);
   if (!leg) throw refusal('NOT_FOUND', 'notLinked', `Deploy ${params.deployId} didn’t run on that Server`);
   const folder = deployFolder(mock, leg.serverId, record.run.path);
   if (!folder.env) throw refusal('NOT_FOUND', 'envMissing', 'There is no .env file to compare');
   const releaseId = leg.previousReleaseId;
   const snapshot = releaseId === null ? undefined : folder.envSnapshots.get(releaseId);
-  if (releaseId === null || snapshot === undefined) return { baseline: null, added: [], removed: [], changed: [] };
+  if (releaseId === null || snapshot === undefined)
+    return { baseline: null, added: [], removed: [], changed: [] };
   const deployId = folder.releases.find((r) => r.releaseId === releaseId)?.deployId ?? null;
   const live = folder.envValues;
   return {
     baseline: { releaseId, deployId },
     added: [...live.keys()].filter((name) => !snapshot.has(name)),
     removed: [...snapshot.keys()].filter((name) => !live.has(name)),
-    changed: [...live].filter(([name, value]) => snapshot.has(name) && snapshot.get(name) !== value).map(([name]) => name),
+    changed: [...live]
+      .filter(([name, value]) => snapshot.has(name) && snapshot.get(name) !== value)
+      .map(([name]) => name),
   };
 }
 
@@ -153,10 +169,20 @@ export function getRepoKey(mock: MockState, params: OnServer): DeployRepoKeyStat
 }
 
 /** deploy.repoKey.create: once per deploy path; only the public half comes back. */
-export async function createRepoKey(mock: MockState, params: OnServer, origin: OriginPort, signal: AbortSignal): Promise<DeployRepoKey> {
+export async function createRepoKey(
+  mock: MockState,
+  params: OnServer,
+  origin: OriginPort,
+  signal: AbortSignal,
+): Promise<DeployRepoKey> {
   const { target, folder } = located(mock, params);
   const server = serverOf(target, params.serverId);
-  if (folder.repoKey) throw refusal('INVALID_INPUT', 'repoKeyExists', `${server.name}:${target.settings.path} already has a deploy key`);
+  if (folder.repoKey)
+    throw refusal(
+      'INVALID_INPUT',
+      'repoKeyExists',
+      `${server.name}:${target.settings.path} already has a deploy key`,
+    );
   const comment = `${brand.executableName} deploy key ${server.name}:${target.settings.path}`;
   const label = `${server.name}:${target.settings.path}`;
   await approveWrite(mock, target, label, `Create a deploy key · ${label}`, { comment }, origin, signal);
@@ -181,8 +207,21 @@ export async function trustHost(
   const host = repositoryHost(target, folder.hostKnown);
   if (host === null) throw refusal('INVALID_INPUT', 'noRepositoryHost', 'The repository needs no host key');
   if (!host.fingerprints.some((key) => key.fingerprint === params.fingerprint))
-    throw refusal('INVALID_INPUT', 'hostKeyChanged', `${host.name}’s key isn’t the one you saw`, 'Compare its fingerprints again.');
-  await approveWrite(mock, target, label, `Trust ${host.name}:${host.port} (${params.fingerprint}) · ${label}`, params.fingerprint, origin, signal);
+    throw refusal(
+      'INVALID_INPUT',
+      'hostKeyChanged',
+      `${host.name}’s key isn’t the one you saw`,
+      'Compare its fingerprints again.',
+    );
+  await approveWrite(
+    mock,
+    target,
+    label,
+    `Trust ${host.name}:${host.port} (${params.fingerprint}) · ${label}`,
+    params.fingerprint,
+    origin,
+    signal,
+  );
   folder.hostKnown = true;
 }
 
@@ -196,6 +235,10 @@ export function seedEnv(folder: FakeDeployFolder, liveReleaseId: string | null):
     ['OLD_FLAG', '1'],
   ]);
   if (liveReleaseId !== null) folder.envSnapshots.set(liveReleaseId, before);
-  folder.envValues = new Map([...before, ['APP_KEY', 'base64:c3RhZ2luZy1uZXcta2V5'], ['MAIL_HOST', 'smtp.example.com']]);
+  folder.envValues = new Map([
+    ...before,
+    ['APP_KEY', 'base64:c3RhZ2luZy1uZXcta2V5'],
+    ['MAIL_HOST', 'smtp.example.com'],
+  ]);
   folder.env = true;
 }

@@ -8,7 +8,7 @@ import type {
   Server,
 } from '@suite/contracts';
 
-import { PROJECT_IDS } from '#mock-core/fixtures/projects';
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/fixtures/projects';
 import { projectFileAt, projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import {
@@ -40,11 +40,6 @@ import { rememberApproval, usableTarget, type UsableTarget } from './target';
 // staging gains a site, a worker and the scheduler, which the Server page shows.
 
 const MINUTE = 60_000;
-
-export const DEPLOY_SERVER_IDS = {
-  web1: '0191f0a0-0000-7000-8000-00000000c101',
-  web2: '0191f0a0-0000-7000-8000-00000000c102',
-};
 
 const FLEET: ProjectEnvironment = { key: 'fleet', name: 'Fleet', tag: 'staging' };
 
@@ -91,7 +86,10 @@ function seedProjectFile(mock: MockState): void {
 
 /** web-1 and web-2, linked to shop's fleet. */
 function seedFleetServers(mock: MockState): void {
-  for (const server of [fleetServer(DEPLOY_SERVER_IDS.web1, 'web-1'), fleetServer(DEPLOY_SERVER_IDS.web2, 'web-2')]) {
+  for (const server of [
+    fleetServer(SAVED_SERVER_IDS.web1, 'web-1'),
+    fleetServer(SAVED_SERVER_IDS.web2, 'web-2'),
+  ]) {
     if (mock.savedServers.has(server.id)) continue;
     mock.savedServers.set(server.id, server);
     mock.projectLinks.push({
@@ -309,17 +307,41 @@ function seedJobs(mock: MockState, target: UsableTarget, now: number): void {
     let failed = false;
     for (const step of job.steps) {
       failed ||= step.id === seed.failed;
-      Object.assign(step, failed && step.id !== seed.failed ? { state: 'skipped' } : { state: step.id === seed.failed ? 'failed' : 'ok', startedAt: createdAt, durationMs: 40, exitCode: step.id === seed.failed ? 1 : 0 });
+      Object.assign(
+        step,
+        failed && step.id !== seed.failed
+          ? { state: 'skipped' }
+          : {
+              state: step.id === seed.failed ? 'failed' : 'ok',
+              startedAt: createdAt,
+              durationMs: 40,
+              exitCode: step.id === seed.failed ? 1 : 0,
+            },
+      );
     }
     Object.assign(job, {
       state: seed.state,
       finishedAt: new Date(now - seed.minutes * MINUTE + 9000).toISOString(),
       failedStep: seed.failed,
       reverted: seed.state === 'reverted',
-      error: seed.failed === null ? null : { code: 'TOOL_FAILED', message: 'supervisorctl avail exited with code 2', retryable: false },
-      failedTail: seed.failed === null ? null : `Error: Format string '%(ENV_X)s' for 'program:${name}-queue.command' contains names which cannot be expanded`,
+      error:
+        seed.failed === null
+          ? null
+          : { code: 'TOOL_FAILED', message: 'supervisorctl avail exited with code 2', retryable: false },
+      failedTail:
+        seed.failed === null
+          ? null
+          : `Error: Format string '%(ENV_X)s' for 'program:${name}-queue.command' contains names which cannot be expanded`,
     });
-    addJob(mock, { job, seq: 0, origin: null, watchers: new Map(), timers: new Set(), log: '', effect: () => undefined });
+    addJob(mock, {
+      job,
+      seq: 0,
+      origin: null,
+      watchers: new Map(),
+      timers: new Set(),
+      log: '',
+      effect: () => undefined,
+    });
   }
 }
 
@@ -396,7 +418,12 @@ export function seedDeploy(mock: MockState): void {
 
   for (const server of fleet.servers) {
     const folder = deployFolder(mock, server.id, fleet.settings.path);
-    release(folder, ago(4 * 24 * 60), main[4]!, { by: TEAMMATE, deployId: 'dep_seed_sam_6', branch: 'main', migrationsRan: 0 });
+    release(folder, ago(4 * 24 * 60), main[4]!, {
+      by: TEAMMATE,
+      deployId: 'dep_seed_sam_6',
+      branch: 'main',
+      migrationsRan: 0,
+    });
     settle(folder);
   }
 }

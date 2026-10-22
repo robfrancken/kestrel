@@ -233,11 +233,26 @@ describe('deploy contracts', () => {
       live: false,
       steps: run.steps,
     };
-    const fleet = { ...run, serverCount: 2, partial: true, servers: [{ ...leg, serverId: 's1', serverName: 'web-1', migrate: true }, leg] };
+    const fleet = {
+      ...run,
+      serverCount: 2,
+      partial: true,
+      servers: [{ ...leg, serverId: 's1', serverName: 'web-1', migrate: true }, leg],
+    };
     expect(DeployRunSchema.parse(fleet)).toEqual(fleet);
-    expect(DeployRunSchema.safeParse({ ...fleet, servers: [{ ...leg, state: 'paused' }] }).success).toBe(false);
+    expect(DeployRunSchema.safeParse({ ...fleet, servers: [{ ...leg, state: 'paused' }] }).success).toBe(
+      false,
+    );
     expect(DeployRunSchema.safeParse({ ...fleet, servers: Array(17).fill(leg) }).success).toBe(false);
-    const servers = [{ serverId: 's1', serverName: 'web-1', releaseId: '20261020-104212-a1b2c3d', previous: null, migrate: true }];
+    const servers = [
+      {
+        serverId: 's1',
+        serverName: 'web-1',
+        releaseId: '20261020-104212-a1b2c3d',
+        previous: null,
+        migrate: true,
+      },
+    ];
     expect(DeployPlanSchema.shape.servers.safeParse(servers).success).toBe(true);
     expect(DeployPlanSchema.shape.upload.safeParse({ bytes: 1024 }).success).toBe(true);
   });
@@ -249,25 +264,35 @@ describe('deploy contracts', () => {
     expect(rollback.safeParse({ ...environment, undoDeployId: 'd-1' }).success).toBe(true);
     expect(rollback.safeParse({ ...environment, toDeployId: 'd-1' }).success).toBe(true);
     expect(rollback.safeParse(environment).success).toBe(false);
-    expect(rollback.safeParse({ ...environment, undoDeployId: 'd-1', toDeployId: 'd-2' }).success).toBe(false);
+    expect(rollback.safeParse({ ...environment, undoDeployId: 'd-1', toDeployId: 'd-2' }).success).toBe(
+      false,
+    );
     expect(
-      rollback.safeParse({ ...environment, releaseId: '20261020-104212-a1b2c3d', undoDeployId: 'd-1' }).success,
+      rollback.safeParse({ ...environment, releaseId: '20261020-104212-a1b2c3d', undoDeployId: 'd-1' })
+        .success,
     ).toBe(false);
   });
 
   it('takes an override reason on approval, a Server on the reads, and lists recent runs', () => {
     const approve = DEPLOY_METHODS['deploy.approve'].params;
     const planHash = 'a'.repeat(64);
-    expect(approve.safeParse({ deployId: 'd-1', planHash, overrideReason: 'Hotfix, QA on call' }).success).toBe(true);
+    expect(
+      approve.safeParse({ deployId: 'd-1', planHash, overrideReason: 'Hotfix, QA on call' }).success,
+    ).toBe(true);
     for (const overrideReason of ['', 'x'.repeat(501), 'a\nb'])
-      expect(approve.safeParse({ deployId: 'd-1', planHash, overrideReason }).success, overrideReason).toBe(false);
+      expect(approve.safeParse({ deployId: 'd-1', planHash, overrideReason }).success, overrideReason).toBe(
+        false,
+      );
     const environment = { projectId: 'p', environmentKey: 'production', serverId: 's2' };
     for (const name of ['deploy.inspect', 'deploy.releases.list'] as const)
       expect(DEPLOY_METHODS[name].params.safeParse(environment).success, name).toBe(true);
-    expect(DEPLOY_METHODS['deploy.lock.break'].params.safeParse({ ...environment, deployId: 'd-1' }).success).toBe(true);
-    expect(DEPLOY_METHODS['deploy.runs.log'].params.safeParse({ deployId: 'd-1', offset: 0, serverId: 's2' }).success).toBe(
-      true,
-    );
+    expect(
+      DEPLOY_METHODS['deploy.lock.break'].params.safeParse({ ...environment, deployId: 'd-1' }).success,
+    ).toBe(true);
+    expect(
+      DEPLOY_METHODS['deploy.runs.log'].params.safeParse({ deployId: 'd-1', offset: 0, serverId: 's2' })
+        .success,
+    ).toBe(true);
     const recent = DEPLOY_METHODS['deploy.runs.recent'].params;
     expect(recent.parse({})).toEqual({ limit: 5 });
     expect(recent.safeParse({ limit: 21 }).success).toBe(false);
@@ -316,16 +341,28 @@ describe('deploy contracts', () => {
       ],
       uploadFrom: '/Users/me/Code/shop',
     };
-    const params = { windowId: null, use: 'deployRecipe', name: '', program: '/var/www/shop', args: [], recipe };
+    const params = {
+      windowId: null,
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      args: [],
+      recipe,
+    };
     expect(confirm.safeParse(params).success).toBe(true);
     // Processes alone, or an upload alone, are something to approve.
     expect(confirm.safeParse({ ...params, recipe: { ...recipe, uploadFrom: null } }).success).toBe(true);
     expect(confirm.safeParse({ ...params, recipe: { ...recipe, processes: [] } }).success).toBe(true);
-    expect(confirm.safeParse({ ...params, recipe: { ...recipe, processes: [], uploadFrom: null } }).success).toBe(false);
-    const process = recipe.processes[0]!;
-    expect(confirm.safeParse({ ...params, recipe: { ...recipe, processes: Array(42).fill(process) } }).success).toBe(false);
     expect(
-      confirm.safeParse({ ...params, recipe: { ...recipe, processes: [{ ...process, kind: 'daemon' }] } }).success,
+      confirm.safeParse({ ...params, recipe: { ...recipe, processes: [], uploadFrom: null } }).success,
+    ).toBe(false);
+    const process = recipe.processes[0]!;
+    expect(
+      confirm.safeParse({ ...params, recipe: { ...recipe, processes: Array(42).fill(process) } }).success,
+    ).toBe(false);
+    expect(
+      confirm.safeParse({ ...params, recipe: { ...recipe, processes: [{ ...process, kind: 'daemon' }] } })
+        .success,
     ).toBe(false);
   });
 });

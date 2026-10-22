@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
 import { utf8Text } from '#contracts/text';
-import { DEPLOY_SERVERS_MAX, DeployEnvironmentSettingsSchema, type DeployEnvironmentSettings } from './recipe';
+import {
+  DEPLOY_SERVERS_MAX,
+  DeployEnvironmentSettingsSchema,
+  type DeployEnvironmentSettings,
+} from './recipe';
 import {
   DeployIdSchema,
   DeployRunKindSchema,
@@ -147,7 +151,10 @@ export const DeployTargetSchema = z.object({
   environmentKey: z.string(),
   settings: DeployEnvironmentSettingsSchema.nullable(),
   server: z.object({ id: z.string(), name: z.string() }).nullable(),
-  servers: z.array(DeployTargetServerSchema).max(DEPLOY_SERVERS_MAX).default(() => []),
+  servers: z
+    .array(DeployTargetServerSchema)
+    .max(DEPLOY_SERVERS_MAX)
+    .default(() => []),
   problem: DeployTargetProblemSchema.nullable(),
   rung: DeployRungInfoSchema,
   lastRun: DeployRunSummarySchema.nullable(),

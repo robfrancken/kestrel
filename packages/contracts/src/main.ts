@@ -58,9 +58,9 @@ export const MAIN_METHODS = {
   // deploy path on the Server. Review of #154: the box also shows what the server fetches (`repository`) and the URL it
   // checks after the switch (`healthCheckUrl`), null when the recipe fetches nothing (the script strategy) or checks
   // nothing. A recipe that fetches code is approved even with no command line, since the code it fetches runs too.
-// Deploy Phase 2 plan §5.2: `processes` are the worker, scheduler and cron lines the Server page installs, which run
-// on the Server too ("Keeps running", "On a schedule"); `uploadFrom` is the local Project folder an `upload` recipe
-// archives ("Uploads from").
+  // Deploy Phase 2 plan §5.2: `processes` are the worker, scheduler and cron lines the Server page installs, which run
+  // on the Server too ("Keeps running", "On a schedule"); `uploadFrom` is the local Project folder an `upload` recipe
+  // archives ("Uploads from").
   // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
   // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
   'main.confirmProgram': method(

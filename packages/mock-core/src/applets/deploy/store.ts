@@ -171,7 +171,8 @@ export function deployStore(mock: MockState): DeployStore {
     stores.set(mock, created);
     // A closed window stops watching; the run itself goes on, as it does on the server.
     mock.lifecycle.released.push((origin) => {
-      for (const record of [...created.runs.values(), ...created.jobs.values()]) record.watchers.delete(origin.id);
+      for (const record of [...created.runs.values(), ...created.jobs.values()])
+        record.watchers.delete(origin.id);
     });
     mock.lifecycle.closed.push(() => {
       for (const record of [...created.runs.values(), ...created.jobs.values()]) stopTimers(record);

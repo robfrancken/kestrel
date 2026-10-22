@@ -2,7 +2,7 @@ import type { PromptRequest } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { DEPLOY_SERVER_IDS, PROJECT_IDS } from '#mock-core/testing';
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
 import { setup } from '../helpers';
 
 // Deploy Phase 2 plan §3.6 in the mock: staging's write-only .env keys, the keys changed since the last good deploy,
@@ -29,7 +29,10 @@ function watchAll(core: CoreClient): { off: () => void; seen: PromptRequest[]; e
     core.on('prompt.request', (prompt) => {
       seen.push(prompt);
       if (prompt.kind === 'confirm')
-        void core.prompts.respond({ promptId: prompt.promptId, response: { kind: 'confirm', confirmed: true } });
+        void core.prompts.respond({
+          promptId: prompt.promptId,
+          response: { kind: 'confirm', confirmed: true },
+        });
     }),
     core.on('notification.posted', (event) => events.push(event)),
     core.on('timeline.appended', (event) => events.push(event)),
@@ -93,13 +96,15 @@ describe('the .env key editor', () => {
   it('reads one Server of a fleet, and refuses one that isn’t linked', async () => {
     const { core } = open();
     const fleet = { projectId: SHOP, environmentKey: 'fleet' };
-    expect((await core.deploy.env.keys({ ...fleet, serverId: DEPLOY_SERVER_IDS.web2 })).file).toBe(
+    expect((await core.deploy.env.keys({ ...fleet, serverId: SAVED_SERVER_IDS.web2 })).file).toBe(
       '/var/www/shop-fleet/shared/.env',
     );
-    await expect(core.deploy.env.keys({ ...staging, serverId: DEPLOY_SERVER_IDS.web2 })).rejects.toMatchObject({
-      code: 'NOT_FOUND',
-      data: { reason: 'notLinked' },
-    });
+    await expect(core.deploy.env.keys({ ...staging, serverId: SAVED_SERVER_IDS.web2 })).rejects.toMatchObject(
+      {
+        code: 'NOT_FOUND',
+        data: { reason: 'notLinked' },
+      },
+    );
   });
 });
 
@@ -113,7 +118,9 @@ describe('the deploy key', () => {
     const { off } = watchAll(core);
     const key = await core.deploy.repoKey.create(staging);
     expect(key.publicKey).toMatch(/^ssh-ed25519 /);
-    await expect(core.deploy.repoKey.create(staging)).rejects.toMatchObject({ data: { reason: 'repoKeyExists' } });
+    await expect(core.deploy.repoKey.create(staging)).rejects.toMatchObject({
+      data: { reason: 'repoKeyExists' },
+    });
     await expect(
       core.deploy.repoKey.trustHost({ ...staging, fingerprint: `SHA256:${'B'.repeat(43)}` }),
     ).rejects.toMatchObject({ data: { reason: 'hostKeyChanged' } });

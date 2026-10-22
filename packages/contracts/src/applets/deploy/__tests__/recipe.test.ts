@@ -239,7 +239,11 @@ describe('the Phase 2 environment keys', () => {
   it('accepts several Servers, a site, workers, the scheduler and cron jobs, filling their defaults', () => {
     const parsed = DeployEnvironmentSettingsSchema.parse(
       env({
-        servers: [{ host: 'web-1.example.com', migrate: true }, { host: '10.0.0.12' }, { host: '[2001:db8::7]' }],
+        servers: [
+          { host: 'web-1.example.com', migrate: true },
+          { host: '10.0.0.12' },
+          { host: '[2001:db8::7]' },
+        ],
         site: { domains: ['shop.example.com', 'www.shop.example.com'], php: '8.3' },
         workers: [{ name: 'queue', command: 'php artisan queue:work --queue=high,default --tries=3' }],
         schedule: true,
@@ -261,13 +265,18 @@ describe('the Phase 2 environment keys', () => {
   });
 
   it('matches Servers by host: unique ignoring case, at most one migrate Server, at most 16', () => {
-    expect(ok(DeployEnvironmentSettingsSchema, env({ servers: [{ host: 'web-1' }, { host: 'WEB-1' }] }))).toBe(
-      false,
-    );
+    expect(
+      ok(DeployEnvironmentSettingsSchema, env({ servers: [{ host: 'web-1' }, { host: 'WEB-1' }] })),
+    ).toBe(false);
     expect(
       ok(
         DeployEnvironmentSettingsSchema,
-        env({ servers: [{ host: 'web-1', migrate: true }, { host: 'web-2', migrate: true }] }),
+        env({
+          servers: [
+            { host: 'web-1', migrate: true },
+            { host: 'web-2', migrate: true },
+          ],
+        }),
       ),
     ).toBe(false);
     const many = Array.from({ length: 17 }, (_, n) => ({ host: `web-${n}` }));
@@ -295,7 +304,8 @@ describe('the Phase 2 environment keys', () => {
       `${'abcdefghi.'.repeat(25)}example.com`,
     ])
       expect(ok(DeployDomainSchema, domain), domain).toBe(false);
-    const site = (patch: Record<string, unknown>) => env({ site: { domains: ['shop.example.com'], ...patch } });
+    const site = (patch: Record<string, unknown>) =>
+      env({ site: { domains: ['shop.example.com'], ...patch } });
     expect(ok(DeployEnvironmentSettingsSchema, site({ domains: [] }))).toBe(false);
     expect(ok(DeployEnvironmentSettingsSchema, site({ domains: ['a.example.com', 'a.example.com'] }))).toBe(
       false,
@@ -322,7 +332,9 @@ describe('the Phase 2 environment keys', () => {
       'a\nb',
     ])
       expect(ok(DeployWorkerCommandSchema, command), command).toBe(false);
-    expect(ok(DeployEnvironmentSettingsSchema, worker('php artisan queue:work --queue=high #fast'))).toBe(false);
+    expect(ok(DeployEnvironmentSettingsSchema, worker('php artisan queue:work --queue=high #fast'))).toBe(
+      false,
+    );
   });
 
   it('refuses a cron command with a %, and takes five numeric fields in range', () => {
@@ -366,9 +378,15 @@ describe('the Phase 2 environment keys', () => {
     ).toBe(false);
     expect(ok(DeployEnvironmentSettingsSchema, env({ workers: [...workers(1), ...workers(1)] }))).toBe(false);
     for (const name of ['Queue', '-q', 'q.1', 'q_1', 'q/1', '', 'q'.repeat(33)])
-      expect(ok(DeployEnvironmentSettingsSchema, env({ workers: [{ name, command: 'x' }] })), name).toBe(false);
+      expect(ok(DeployEnvironmentSettingsSchema, env({ workers: [{ name, command: 'x' }] })), name).toBe(
+        false,
+      );
     const jobs = (n: number) =>
-      Array.from({ length: n }, (_, i) => ({ name: `j${i}`, schedule: '0 * * * *', command: 'php artisan x' }));
+      Array.from({ length: n }, (_, i) => ({
+        name: `j${i}`,
+        schedule: '0 * * * *',
+        command: 'php artisan x',
+      }));
     expect(ok(DeployEnvironmentSettingsSchema, env({ cron: jobs(20) }))).toBe(true);
     expect(ok(DeployEnvironmentSettingsSchema, env({ cron: jobs(21) }))).toBe(false);
     expect(ok(DeployEnvironmentSettingsSchema, env({ cron: [...jobs(1), ...jobs(1)] }))).toBe(false);

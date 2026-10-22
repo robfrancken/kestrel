@@ -4,8 +4,6 @@ import {
   SERVER_JOB_LOG_CHUNK_MAX_BYTES,
   SERVER_JOB_OUTPUT_EVENT_MAX_BYTES,
   suiteError,
-  type EventPayload,
-  type RoutedEvent,
   type ServerChangeSet,
   type ServerChangeTimelineData,
   type ServerJob,
@@ -21,7 +19,8 @@ import type { OriginPort } from '@suite/rpc';
 import { postNotification } from '#mock-core/runtime/notifications';
 import type { MockState } from '#mock-core/runtime/state';
 import { appendTimeline } from '#mock-core/runtime/timeline';
-import { clampBytes, refusal } from './refusals';
+import { clampBytes, logChunk, refusal } from './refusals';
+import { play, toWindows } from './stage';
 import { deployStore, stopTimers, type ChangeRecord, type JobRecord } from './store';
 
 // Server change jobs in the mock (deploy Phase 2 plan §3.1): a change set's steps played on timers, as the detached
@@ -55,15 +54,6 @@ export const jobSummary = (job: ServerJob): ServerJobSummary => ({
   reverted: job.reverted,
 });
 
-function toWindows<E extends RoutedEvent>(mock: MockState, record: JobRecord, event: E, payload: EventPayload<E>): void {
-  const sent = new Set<string>();
-  for (const origin of [record.origin, ...record.watchers.values()]) {
-    if (origin === null || sent.has(origin.id)) continue;
-    sent.add(origin.id);
-    mock.events.toOrigin(origin, event, payload);
-  }
-}
-
 const changed = (mock: MockState, record: JobRecord): void =>
   mock.events.broadcast('deploy.job.changed', { job: jobSummary(record.job) });
 
@@ -76,14 +66,22 @@ function print(mock: MockState, record: JobRecord, stepId: ServerJobStepId | nul
   }
 }
 
-function setStep(mock: MockState, record: JobRecord, step: ServerJobStep, patch: Partial<ServerJobStep>): void {
+function setStep(
+  mock: MockState,
+  record: JobRecord,
+  step: ServerJobStep,
+  patch: Partial<ServerJobStep>,
+): void {
   Object.assign(step, patch);
   toWindows(mock, record, 'deploy.job.step', { jobId: record.job.jobId, step: structuredClone(step) });
 }
 
 /** deploy.openServer at the job. */
 export const jobLink = (job: Pick<ServerJob, 'serverId' | 'jobId'>): string =>
-  formatDeepLink({ commandId: 'deploy.openServer', payload: { serverId: job.serverId, jobId: job.jobId } }, brand.executableName);
+  formatDeepLink(
+    { commandId: 'deploy.openServer', payload: { serverId: job.serverId, jobId: job.jobId } },
+    brand.executableName,
+  );
 
 /** deploy.openServer: the Server page. */
 export const serverLink = (serverId: string): string =>
@@ -97,20 +95,34 @@ function plannedSteps(changeSet: ServerChangeSet): [ServerJobStepId, string][] {
   const argv = (op: ServerOperation): string =>
     op.kind === 'command' ? `$ ${op.sudo ? 'sudo -n -- ' : ''}${op.argv.join(' ')}\n` : '';
   const commands = (step: ServerJobStepId) =>
-    ops.filter((op) => op.kind === 'command' && (COMMAND_STEPS[op.why] ?? 'commands') === step).map(argv).join('');
+    ops
+      .filter((op) => op.kind === 'command' && (COMMAND_STEPS[op.why] ?? 'commands') === step)
+      .map(argv)
+      .join('');
   const files = ops.flatMap((op) => (op.kind === 'file' ? [op] : []));
   const packages = ops.flatMap((op) => (op.kind === 'packages' ? [op] : []));
   const steps: [ServerJobStepId, string][] = [
     ['lock', `Locked ${changeSet.serverName} for changes\n`],
-    ['verify', files.length === 0 ? 'Nothing to verify\n' : files.map((f) => `${f.path} is as planned\n`).join('')],
+    [
+      'verify',
+      files.length === 0 ? 'Nothing to verify\n' : files.map((f) => `${f.path} is as planned\n`).join(''),
+    ],
   ];
   if (packages.length > 0)
     steps.push([
       'packages',
-      packages.map((p) => `apt-get ${p.install.length > 0 ? `install ${p.install.join(' ')}` : `remove ${p.remove.join(' ')}`}\n`).join(''),
+      packages
+        .map(
+          (p) =>
+            `apt-get ${p.install.length > 0 ? `install ${p.install.join(' ')}` : `remove ${p.remove.join(' ')}`}\n`,
+        )
+        .join(''),
     ]);
   if (files.length > 0)
-    steps.push(['files', files.map((f) => (f.after === null ? `Removed ${f.path}\n` : `Wrote ${f.path}\n`)).join('')]);
+    steps.push([
+      'files',
+      files.map((f) => (f.after === null ? `Removed ${f.path}\n` : `Wrote ${f.path}\n`)).join(''),
+    ]);
   for (const step of ['validate', 'commands', 'reload'] as const) {
     const text = commands(step);
     if (text !== '') steps.push([step, text]);
@@ -122,7 +134,12 @@ function plannedSteps(changeSet: ServerChangeSet): [ServerJobStepId, string][] {
 }
 
 /** A new job for the change set, as the Server's run folder holds it. */
-export function newJob(mock: MockState, changeSet: ServerChangeSet, jobId: string, startedAt: string): ServerJob {
+export function newJob(
+  mock: MockState,
+  changeSet: ServerChangeSet,
+  jobId: string,
+  startedAt: string,
+): ServerJob {
   const { request } = changeSet;
   return {
     jobId,
@@ -137,7 +154,13 @@ export function newJob(mock: MockState, changeSet: ServerChangeSet, jobId: strin
     finishedAt: null,
     failedStep: null,
     reverted: false,
-    steps: plannedSteps(changeSet).map(([id]) => ({ id, state: 'pending', startedAt: null, durationMs: null, exitCode: null })),
+    steps: plannedSteps(changeSet).map(([id]) => ({
+      id,
+      state: 'pending',
+      startedAt: null,
+      durationMs: null,
+      exitCode: null,
+    })),
     changeSet,
     error: null,
     failedTail: null,
@@ -162,7 +185,13 @@ const OUTCOMES: Partial<Record<ServerJobState, TimelineOutcome>> = {
 function recordJob(mock: MockState, { job }: JobRecord): void {
   const subject = `Changes to ${job.serverName}`;
   const title =
-    job.state === 'succeeded' ? `${subject} applied` : job.state === 'cancelled' ? `${subject} cancelled` : job.reverted ? `${subject} were reverted` : `${subject} failed`;
+    job.state === 'succeeded'
+      ? `${subject} applied`
+      : job.state === 'cancelled'
+        ? `${subject} cancelled`
+        : job.reverted
+          ? `${subject} were reverted`
+          : `${subject} failed`;
   try {
     postNotification(mock, {
       applet: 'deploy',
@@ -183,7 +212,14 @@ function recordJob(mock: MockState, { job }: JobRecord): void {
     area: job.area,
     action: job.action,
     files: job.changeSet.operations.flatMap((op) => (op.kind === 'file' ? [op.path] : [])),
-    outcome: job.state === 'succeeded' ? 'succeeded' : job.state === 'cancelled' ? 'cancelled' : job.reverted ? 'reverted' : 'failed',
+    outcome:
+      job.state === 'succeeded'
+        ? 'succeeded'
+        : job.state === 'cancelled'
+          ? 'cancelled'
+          : job.reverted
+            ? 'reverted'
+            : 'failed',
   };
   try {
     appendTimeline(mock, {
@@ -208,23 +244,11 @@ function finish(mock: MockState, record: JobRecord, state: ServerJobState, rever
   stopTimers(record);
   const { job } = record;
   for (const step of job.steps)
-    if (step.state === 'running' || step.state === 'pending') setStep(mock, record, step, { state: 'cancelled' });
+    if (step.state === 'running' || step.state === 'pending')
+      setStep(mock, record, step, { state: 'cancelled' });
   Object.assign(job, { state, reverted, finishedAt: mock.iso(), guardDeadline: null });
   recordJob(mock, record);
   changed(mock, record);
-}
-
-const tickMs = (mock: MockState): number => 10 + Math.floor(mock.rng() * 15) + mock.scenario.latency(mock.rng);
-
-function play(mock: MockState, record: JobRecord, ticks: readonly (() => void)[], index = 0): void {
-  const tick = ticks[index];
-  if (!tick) return;
-  const timer = setTimeout(() => {
-    record.timers.delete(timer);
-    tick();
-    play(mock, record, ticks, index + 1);
-  }, tickMs(mock));
-  record.timers.add(timer);
 }
 
 /** Starts the job on the fake Server; it changes the Server once every step succeeded. */
@@ -244,14 +268,18 @@ export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPo
   const ticks = record.job.steps.flatMap((step) => {
     let started = 0;
     // The guard retries a fresh connection before it cancels the revert (§3.5).
-    const retry = step.id === 'guard' ? [() => print(mock, record, step.id, 'Opening a fresh connection…\n')] : [];
+    const retry =
+      step.id === 'guard' ? [() => print(mock, record, step.id, 'Opening a fresh connection…\n')] : [];
     return [
       () => {
         started = mock.now().getTime();
         setStep(mock, record, step, { state: 'running', startedAt: mock.iso() });
         print(mock, record, step.id, texts.get(step.id) ?? '');
         if (step.id === 'guard') {
-          Object.assign(record.job, { state: 'waitingGuard', guardDeadline: new Date(started + GUARD_MS).toISOString() });
+          Object.assign(record.job, {
+            state: 'waitingGuard',
+            guardDeadline: new Date(started + GUARD_MS).toISOString(),
+          });
           changed(mock, record);
         }
       },
@@ -261,7 +289,11 @@ export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPo
           print(mock, record, step.id, 'Reached from a fresh connection: the revert is cancelled\n');
           Object.assign(record.job, { state: 'running', guardDeadline: null });
         }
-        setStep(mock, record, step, { state: 'ok', durationMs: Math.max(0, mock.now().getTime() - started), exitCode: 0 });
+        setStep(mock, record, step, {
+          state: 'ok',
+          durationMs: Math.max(0, mock.now().getTime() - started),
+          exitCode: 0,
+        });
       },
     ];
   });
@@ -279,10 +311,12 @@ export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPo
 export function cancelJob(mock: MockState, jobId: string): void {
   const record = jobRecord(mock, jobId);
   const { job } = record;
-  if (FINAL.includes(job.state)) throw refusal('INVALID_INPUT', 'alreadyFinished', `Job ${jobId} already ${job.state}`);
+  if (FINAL.includes(job.state))
+    throw refusal('INVALID_INPUT', 'alreadyFinished', `Job ${jobId} already ${job.state}`);
   const wrote = job.steps.some((step) => step.id === 'files' && step.state === 'ok');
   print(mock, record, null, wrote ? 'Cancelled: restored the files\n' : 'Cancelled\n');
-  if (wrote) job.steps.splice(-1, 0, { id: 'revert', state: 'ok', startedAt: mock.iso(), durationMs: 0, exitCode: 0 });
+  if (wrote)
+    job.steps.splice(-1, 0, { id: 'revert', state: 'ok', startedAt: mock.iso(), durationMs: 0, exitCode: 0 });
   finish(mock, record, 'cancelled', wrote);
 }
 
@@ -306,7 +340,8 @@ export function listJobs(
   };
 }
 
-export const getJob = (mock: MockState, jobId: string): ServerJob => structuredClone(jobRecord(mock, jobId).job);
+export const getJob = (mock: MockState, jobId: string): ServerJob =>
+  structuredClone(jobRecord(mock, jobId).job);
 
 export function watchJob(mock: MockState, jobId: string, origin: OriginPort, on: boolean): void {
   const { watchers } = jobRecord(mock, jobId);
@@ -317,13 +352,5 @@ export function watchJob(mock: MockState, jobId: string, origin: OriginPort, on:
 /** deploy.jobs.log: from a byte offset, at most SERVER_JOB_LOG_CHUNK_MAX_BYTES, cut on a character boundary. */
 export function jobLog(mock: MockState, jobId: string, offset: number) {
   const record = jobRecord(mock, jobId);
-  const bytes = new TextEncoder().encode(record.log);
-  const start = Math.min(offset, bytes.length);
-  let end = Math.min(bytes.length, start + SERVER_JOB_LOG_CHUNK_MAX_BYTES);
-  while (end > start && end < bytes.length && (bytes[end]! & 0xc0) === 0x80) end--;
-  return {
-    text: new TextDecoder().decode(bytes.subarray(start, end)),
-    nextOffset: end,
-    complete: FINAL.includes(record.job.state) && end >= bytes.length,
-  };
+  return logChunk(record.log, offset, SERVER_JOB_LOG_CHUNK_MAX_BYTES, FINAL.includes(record.job.state));
 }

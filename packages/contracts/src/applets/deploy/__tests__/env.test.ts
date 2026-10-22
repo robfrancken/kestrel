@@ -74,11 +74,17 @@ describe('the .env key editor', () => {
     const hundred = Array.from({ length: 100 }, (_, n) => ({ name: `K${n}`, secret: 'v' }));
     expect(ok(set, { ...environment, changes: hundred })).toBe(true);
     expect(ok(set, { ...environment, changes: [...hundred, { name: 'K100', secret: 'v' }] })).toBe(false);
-    expect(ok(set, { ...environment, changes: [{ name: 'A', secret: 'é'.repeat(DEPLOY_ENV_SECRET_MAX_BYTES / 2) }] })).toBe(
-      true,
-    );
     expect(
-      ok(set, { ...environment, changes: [{ name: 'A', secret: 'é'.repeat(DEPLOY_ENV_SECRET_MAX_BYTES / 2 + 1) }] }),
+      ok(set, {
+        ...environment,
+        changes: [{ name: 'A', secret: 'é'.repeat(DEPLOY_ENV_SECRET_MAX_BYTES / 2) }],
+      }),
+    ).toBe(true);
+    expect(
+      ok(set, {
+        ...environment,
+        changes: [{ name: 'A', secret: 'é'.repeat(DEPLOY_ENV_SECRET_MAX_BYTES / 2 + 1) }],
+      }),
     ).toBe(false);
     expect(ok(set, { ...environment, changes: [changes[0], changes[0]] })).toBe(false);
     expect(ok(set, { ...environment, changes: [{ name: 'A', value: 'x' }] })).toBe(false);
@@ -86,13 +92,22 @@ describe('the .env key editor', () => {
   });
 
   it('lists names and emptiness only, and the keys changed since a release by name', () => {
-    const keys = { file: '/var/www/shop/shared/.env', exists: true, keys: [{ name: 'APP_KEY', empty: false }], truncated: false };
+    const keys = {
+      file: '/var/www/shop/shared/.env',
+      exists: true,
+      keys: [{ name: 'APP_KEY', empty: false }],
+      truncated: false,
+    };
     expect(DeployEnvKeysSchema.parse(keys)).toEqual(keys);
-    expect(ok(DeployEnvKeysSchema, { ...keys, keys: [{ name: 'APP_KEY', empty: false, value: 'x' }] })).toBe(true); // stripped
-    expect(DeployEnvKeysSchema.parse({ ...keys, keys: [{ name: 'APP_KEY', empty: false, value: 'x' }] }).keys).toEqual([
-      { name: 'APP_KEY', empty: false },
-    ]);
-    expect(ok(DeployEnvKeysSchema, { ...keys, keys: Array(501).fill({ name: 'A', empty: true }) })).toBe(false);
+    expect(ok(DeployEnvKeysSchema, { ...keys, keys: [{ name: 'APP_KEY', empty: false, value: 'x' }] })).toBe(
+      true,
+    ); // stripped
+    expect(
+      DeployEnvKeysSchema.parse({ ...keys, keys: [{ name: 'APP_KEY', empty: false, value: 'x' }] }).keys,
+    ).toEqual([{ name: 'APP_KEY', empty: false }]);
+    expect(ok(DeployEnvKeysSchema, { ...keys, keys: Array(501).fill({ name: 'A', empty: true }) })).toBe(
+      false,
+    );
     const since = {
       baseline: { releaseId: '20261020-104212-a1b2c3d', deployId: 'd-1' },
       added: ['MAIL_HOST'],
@@ -100,7 +115,9 @@ describe('the .env key editor', () => {
       changed: ['APP_KEY'],
     };
     expect(DeployEnvChangedSinceSchema.parse(since)).toEqual(since);
-    expect(ok(DeployEnvChangedSinceSchema, { baseline: null, added: [], removed: [], changed: [] })).toBe(true);
+    expect(ok(DeployEnvChangedSinceSchema, { baseline: null, added: [], removed: [], changed: [] })).toBe(
+      true,
+    );
     expect(ok(DeployEnvChangedSinceSchema, { ...since, changed: ['APP KEY'] })).toBe(false);
   });
 
@@ -119,15 +136,24 @@ describe('the .env key editor', () => {
 describe('the deploy key', () => {
   it('returns the public half, its fingerprint and the git host’s keys, never the private half', () => {
     const state = {
-      key: { publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${'x'.repeat(43)} suite deploy key`, fingerprint, comment: 'suite deploy key web-1:/var/www/shop' },
+      key: {
+        publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${'x'.repeat(43)} suite deploy key`,
+        fingerprint,
+        comment: 'suite deploy key web-1:/var/www/shop',
+      },
       host: { name: 'github.com', port: 22, known: false, fingerprints: [{ type: 'ed25519', fingerprint }] },
     };
     expect(DeployRepoKeyStateSchema.parse(state)).toEqual(state);
     expect(ok(DeployRepoKeyStateSchema, { key: null, host: null })).toBe(true);
-    expect(ok(DeployRepoKeyStateSchema, { ...state, key: { ...state.key, publicKey: '-----BEGIN OPENSSH PRIVATE KEY-----' } })).toBe(
+    expect(
+      ok(DeployRepoKeyStateSchema, {
+        ...state,
+        key: { ...state.key, publicKey: '-----BEGIN OPENSSH PRIVATE KEY-----' },
+      }),
+    ).toBe(false);
+    expect(ok(DeployRepoKeyStateSchema, { ...state, key: { ...state.key, fingerprint: 'MD5:aa:bb' } })).toBe(
       false,
     );
-    expect(ok(DeployRepoKeyStateSchema, { ...state, key: { ...state.key, fingerprint: 'MD5:aa:bb' } })).toBe(false);
     expect(ok(DeployRepoKeyStateSchema, { ...state, key: { ...state.key, comment: 'a\nb' } })).toBe(false);
     expect(ok(DeployRepoKeyStateSchema, { ...state, host: { ...state.host, port: 0 } })).toBe(false);
   });

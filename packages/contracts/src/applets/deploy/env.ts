@@ -100,7 +100,10 @@ export const DeployEnvChangesSchema = z
   .array(DeployEnvChangeSchema)
   .min(1)
   .max(DEPLOY_ENV_CHANGES_MAX)
-  .refine((changes) => new Set(changes.map((change) => change.name)).size === changes.length, 'Each key once');
+  .refine(
+    (changes) => new Set(changes.map((change) => change.name)).size === changes.length,
+    'Each key once',
+  );
 
 const names = z.array(DeployEnvNameSchema).max(DEPLOY_ENV_KEYS_MAX);
 
@@ -117,7 +120,10 @@ export const DeployRepoKeySchema = z.object({
     .max(1024)
     .regex(/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}(?: [A-Za-z0-9._@:/ -]*)?$/, 'Not an ed25519 public key'),
   fingerprint: DeploySshFingerprintSchema,
-  comment: z.string().max(256).regex(/^[A-Za-z0-9._@:/ -]*$/),
+  comment: z
+    .string()
+    .max(256)
+    .regex(/^[A-Za-z0-9._@:/ -]*$/),
 });
 
 export const DeployRepoHostKeySchema = z.object({

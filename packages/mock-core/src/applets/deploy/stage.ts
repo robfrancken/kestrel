@@ -84,7 +84,9 @@ function syncLegs(record: RunRecord): void {
           failedStep: leg.failedStep,
           revertedTo: leg.revertedTo,
           live: leg.live,
-          steps: structuredClone(leg.migrate ? run.steps : run.steps.filter((s) => !MIGRATE_ONLY.includes(s.id))),
+          steps: structuredClone(
+            leg.migrate ? run.steps : run.steps.filter((s) => !MIGRATE_ONLY.includes(s.id)),
+          ),
         }));
 }
 
@@ -95,16 +97,17 @@ export function setLegs(
   from?: readonly DeployRunServerState[],
   which: (leg: RunLeg) => boolean = () => true,
 ): void {
-  for (const leg of record.legs) if (which(leg) && (from === undefined || from.includes(leg.state))) leg.state = state;
+  for (const leg of record.legs)
+    if (which(leg) && (from === undefined || from.includes(leg.state))) leg.state = state;
   syncLegs(record);
 }
 
 // ── Events ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** Output and step events go to the starting window and the watching ones (§3.8). */
-function toWindows<E extends RoutedEvent>(
+/** Output and step events go to the starting window and the watching ones (§3.8); a server job's too. */
+export function toWindows<E extends RoutedEvent>(
   mock: MockState,
-  record: RunRecord,
+  record: Pick<RunRecord, 'origin' | 'watchers'>,
   event: E,
   payload: EventPayload<E>,
 ): void {
@@ -140,7 +143,11 @@ function setStep(mock: MockState, record: RunRecord, step: DeployStep, patch: Pa
   syncLegs(record);
   if (MIGRATE_ONLY.includes(step.id)) return;
   for (const leg of record.legs.slice(1))
-    toWindows(mock, record, 'deploy.run.step', { deployId, step: structuredClone(step), serverId: leg.serverId });
+    toWindows(mock, record, 'deploy.run.step', {
+      deployId,
+      step: structuredClone(step),
+      serverId: leg.serverId,
+    });
 }
 
 // ── The fake server ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -194,7 +201,12 @@ export type Tick = () => boolean | void;
 const tickMs = (mock: MockState): number =>
   10 + Math.floor(mock.rng() * 15) + mock.scenario.latency(mock.rng);
 
-export function play(mock: MockState, record: RunRecord, ticks: readonly Tick[], index = 0): void {
+export function play(
+  mock: MockState,
+  record: Pick<RunRecord, 'timers'>,
+  ticks: readonly Tick[],
+  index = 0,
+): void {
   const tick = ticks[index];
   if (!tick) return;
   const timer = setTimeout(() => {
@@ -352,7 +364,8 @@ function failStep(mock: MockState, record: RunRecord, step: DeployStep, duration
   run.failedStep = step.id;
   run.failedTail = tail;
   run.error = { code: 'TOOL_FAILED', message: `${step.id} exited with code ${exitCode}`, retryable: false };
-  for (const leg of record.legs) Object.assign(leg, { failedStep: step.id, revertedTo: run.revertedTo, live: run.live });
+  for (const leg of record.legs)
+    Object.assign(leg, { failedStep: step.id, revertedTo: run.revertedTo, live: run.live });
   finish(mock, record, 'failed');
   return false;
 }
@@ -393,12 +406,18 @@ export function finish(mock: MockState, record: RunRecord, state: FinalState): v
   for (const [leg, folder] of legFolders(mock, record)) {
     if (folder.lock?.deployId === run.deployId) folder.lock = null;
     if (state !== 'succeeded' && run.kind === 'deploy')
-      folder.releases = folder.releases.filter((r) => r.releaseId !== leg.releaseId || r.activatedAt !== null);
+      folder.releases = folder.releases.filter(
+        (r) => r.releaseId !== leg.releaseId || r.activatedAt !== null,
+      );
     recordHistory(folder, run);
   }
   // A partial run leaves the Servers that switched live (§3.7).
   const legState: DeployRunServerState =
-    state === 'succeeded' || (state === 'failed' && run.partial) ? 'succeeded' : state === 'failed' ? 'failed' : 'cancelled';
+    state === 'succeeded' || (state === 'failed' && run.partial)
+      ? 'succeeded'
+      : state === 'failed'
+        ? 'failed'
+        : 'cancelled';
   setLegs(record, legState, ['pending', 'preparing', 'prepared', 'preswitch', 'waiting', 'switching']);
   if (state === 'succeeded' && run.kind === 'deploy')
     deployStore(mock).lastRecipes.set(

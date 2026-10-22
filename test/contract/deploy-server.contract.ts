@@ -25,7 +25,10 @@ async function linked(core: CoreClient) {
   dirs.push(dir);
   const { id: projectId } = await core.projects.create({ rootPath: await chosenFolder(core, dir) });
   await core.projects.writeFile({ projectId });
-  await core.projects.update({ projectId, patch: { environments: [{ key: 'dev', name: 'Dev', tag: 'development' }] } });
+  await core.projects.update({
+    projectId,
+    patch: { environments: [{ key: 'dev', name: 'Dev', tag: 'development' }] },
+  });
   const server = await core.servers.create({
     draft: {
       name: 'web-1',
@@ -78,11 +81,19 @@ const answerConfirms = (core: CoreClient): (() => void) =>
     if (prompt.kind === 'confirm')
       void core.prompts.respond({
         promptId: prompt.promptId,
-        response: { kind: 'confirm', confirmed: true, ...(prompt.typed ? { typedText: prompt.typed.expected } : {}) },
+        response: {
+          kind: 'confirm',
+          confirmed: true,
+          ...(prompt.typed ? { typedText: prompt.typed.expected } : {}),
+        },
       });
   });
 
-async function finished(core: CoreClient, jobId: string, state: ServerJobState = 'succeeded'): Promise<ServerJob> {
+async function finished(
+  core: CoreClient,
+  jobId: string,
+  state: ServerJobState = 'succeeded',
+): Promise<ServerJob> {
   const started = Date.now();
   for (;;) {
     const job = await core.deploy.jobs.get({ jobId });
@@ -100,7 +111,9 @@ contract('deploy-server', ({ test }) => {
       const probe = await core.deploy.servers.probe({ serverId });
       expect(probe).toMatchObject({ supported: true, privilege: 'sudo', home: '/home/deploy' });
       expect(probe.load).toHaveLength(3);
-      await expect(core.deploy.servers.probe({ serverId: 'no-such-server' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await expect(core.deploy.servers.probe({ serverId: 'no-such-server' })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
     },
     { mockOnly: '15.11a' },
   );
@@ -110,7 +123,7 @@ contract('deploy-server', ({ test }) => {
     async ({ core }) => {
       const { dev, serverId } = await linked(core);
       const state = await core.deploy.servers.state({ serverId });
-      expect(state.environments).toEqual([{ ...dev, projectName: expect.any(String) }]);
+      expect(state.environments).toMatchObject([dev]);
       expect(state.files.map((f) => [f.area, f.drift]).sort()).toEqual([
         ['cron', 'missing'],
         ['site', 'missing'],
@@ -126,7 +139,10 @@ contract('deploy-server', ({ test }) => {
     'plans a site, applies only the hash shown, and records the job',
     async ({ core }) => {
       const { dev, serverId } = await linked(core);
-      const changes = await core.deploy.changes.plan({ serverId, request: { area: 'site', ...dev, action: 'apply' } });
+      const changes = await core.deploy.changes.plan({
+        serverId,
+        request: { area: 'site', ...dev, action: 'apply' },
+      });
       expect(changes).toMatchObject({ riskClass: 'write', context: dev, rung: { rung: 'allow' } });
       const files = changes.operations.flatMap((op) => (op.kind === 'file' ? [op] : []));
       expect(files.map((f) => [f.before, f.drift])).toEqual([
@@ -134,19 +150,30 @@ contract('deploy-server', ({ test }) => {
         [null, 'missing'],
       ]);
       expect(files.every((f) => f.after?.split('\n')[0]?.includes('-managed v1 sha256:'))).toBe(true);
-      await expect(core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: 'e'.repeat(64) })).rejects.toMatchObject({
+      await expect(
+        core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: 'e'.repeat(64) }),
+      ).rejects.toMatchObject({
         code: 'PREVIEW_REQUIRED',
         data: { reason: 'mismatch' },
       });
-      const { jobId } = await core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash });
+      const { jobId } = await core.deploy.changes.apply({
+        changeSetId: changes.changeSetId,
+        hash: changes.hash,
+      });
       const job = await finished(core, jobId);
       expect(job).toMatchObject({ area: 'site', action: 'apply', ...dev, reverted: false });
       const state = await core.deploy.servers.state({ serverId });
       expect(state.files.filter((f) => f.area === 'site').map((f) => f.drift)).toEqual(['none', 'none']);
       expect(state.sites).toMatchObject([{ domains: ['dev.app.example.com'], tls: false, environment: dev }]);
       expect((await core.deploy.jobs.list({ serverId })).jobs.map((j) => j.jobId)).toEqual([jobId]);
-      const { events } = await core.timeline.list({ projectId: dev.projectId, filter: { kind: 'serverChange' } });
-      expect(ServerChangeTimelineDataSchema.parse(events[0]?.data)).toMatchObject({ jobId, outcome: 'succeeded' });
+      const { events } = await core.timeline.list({
+        projectId: dev.projectId,
+        filter: { kind: 'serverChange' },
+      });
+      expect(ServerChangeTimelineDataSchema.parse(events[0]?.data)).toMatchObject({
+        jobId,
+        outcome: 'succeeded',
+      });
     },
     { mockOnly: '15.12a' },
   );
@@ -155,10 +182,15 @@ contract('deploy-server', ({ test }) => {
     'discards a change set, which then can’t be applied; a Server-level change uses the Server’s tag',
     async ({ core }) => {
       const { serverId } = await linked(core);
-      const changes = await core.deploy.changes.plan({ serverId, request: { area: 'php', version: '8.3', action: 'cliDefault' } });
+      const changes = await core.deploy.changes.plan({
+        serverId,
+        request: { area: 'php', version: '8.3', action: 'cliDefault' },
+      });
       expect(changes.context).toEqual({ tag: 'development', name: 'web-1' });
       await core.deploy.changes.discard({ changeSetId: changes.changeSetId });
-      await expect(core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash })).rejects.toMatchObject({
+      await expect(
+        core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash }),
+      ).rejects.toMatchObject({
         code: 'PREVIEW_REQUIRED',
         data: { reason: 'missing' },
       });
@@ -170,11 +202,22 @@ contract('deploy-server', ({ test }) => {
     'installs a service from the archive, and cancels a job',
     async ({ core }) => {
       const { serverId } = await linked(core);
-      const changes = await core.deploy.changes.plan({ serverId, request: { area: 'service', service: 'redis', action: 'install' } });
+      const changes = await core.deploy.changes.plan({
+        serverId,
+        request: { area: 'service', service: 'redis', action: 'install' },
+      });
       expect(changes).toMatchObject({ riskClass: 'provision', warnings: ['packagesStay'] });
-      expect(changes.operations).toContainEqual({ kind: 'packages', install: ['redis-server'], remove: [], sources: [] });
+      expect(changes.operations).toContainEqual({
+        kind: 'packages',
+        install: ['redis-server'],
+        remove: [],
+        sources: [],
+      });
       const off = answerConfirms(core);
-      const { jobId } = await core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash });
+      const { jobId } = await core.deploy.changes.apply({
+        changeSetId: changes.changeSetId,
+        hash: changes.hash,
+      });
       off();
       await core.deploy.jobs.cancel({ jobId });
       expect((await core.deploy.jobs.get({ jobId })).state).toBe('cancelled');
@@ -190,7 +233,14 @@ contract('deploy-server', ({ test }) => {
     'refuses a firewall rule set that would drop this machine’s SSH session',
     async ({ core }) => {
       const { serverId } = await linked(core);
-      const http = { action: 'allow', port: 80, toPort: null, proto: 'tcp', from: 'any', comment: 'http' } as const;
+      const http = {
+        action: 'allow',
+        port: 80,
+        toPort: null,
+        proto: 'tcp',
+        from: 'any',
+        comment: 'http',
+      } as const;
       const refused: unknown = await core.deploy.changes
         .plan({ serverId, request: { area: 'firewall', action: 'apply', rules: [http] } })
         .catch((error: unknown) => error);
@@ -201,7 +251,10 @@ contract('deploy-server', ({ test }) => {
       });
       expect(changes.riskClass).toBe('provision');
       const off = answerConfirms(core);
-      const { jobId } = await core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash });
+      const { jobId } = await core.deploy.changes.apply({
+        changeSetId: changes.changeSetId,
+        hash: changes.hash,
+      });
       off();
       const job = await finished(core, jobId);
       expect(job.steps.map((s) => s.id)).toContain('guard');

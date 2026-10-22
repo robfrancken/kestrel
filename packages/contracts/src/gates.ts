@@ -13,7 +13,14 @@ export const RELEASE_GATE_MODES = ['advisory', 'required'] as const;
 export type ReleaseGateMode = (typeof RELEASE_GATE_MODES)[number];
 
 /** `unknown`: not signed in, the host unreachable or rate-limited, or the provider timed out. */
-export const RELEASE_GATE_STATES = ['approved', 'changesRequested', 'pending', 'stale', 'none', 'unknown'] as const;
+export const RELEASE_GATE_STATES = [
+  'approved',
+  'changesRequested',
+  'pending',
+  'stale',
+  'none',
+  'unknown',
+] as const;
 export type ReleaseGateState = (typeof RELEASE_GATE_STATES)[number];
 
 export interface ReleaseGateRequest {
@@ -62,7 +69,11 @@ export const ReleaseGateResultSchema = z.object({
   link: ItemLinkSchema.nullable(),
   data: z.record(z.string(), z.unknown()).superRefine((data, ctx) => {
     if (new TextEncoder().encode(JSON.stringify(data)).length > RELEASE_GATE_DATA_MAX_BYTES)
-      ctx.addIssue({ code: 'custom', message: `Gate data is over ${RELEASE_GATE_DATA_MAX_BYTES} bytes`, path: [] });
+      ctx.addIssue({
+        code: 'custom',
+        message: `Gate data is over ${RELEASE_GATE_DATA_MAX_BYTES} bytes`,
+        path: [],
+      });
     for (const path of secretKeyPaths(data))
       ctx.addIssue({ code: 'custom', message: 'Gate data may not hold secret-looking keys', path });
   }),

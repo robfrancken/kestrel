@@ -44,7 +44,7 @@ import {
   type Rendered,
 } from './machine';
 import { refusal } from './refusals';
-import { deployStore, type ChangeRecord } from './store';
+import { deployStore } from './store';
 import { approved, usableTarget } from './target';
 
 // Change sets in the mock (deploy Phase 2 plan §3.1–§3.5): each request renders its files from the project file,
@@ -70,7 +70,20 @@ const SERVICE_PACKAGES: Readonly<Record<ServerServiceId, { pkg: string; unit: st
   redis: { pkg: 'redis-server', unit: 'redis-server' },
 };
 
-const PHP_EXTENSIONS = ['cli', 'mbstring', 'xml', 'curl', 'zip', 'mysql', 'pgsql', 'sqlite3', 'bcmath', 'intl', 'gd', 'redis'];
+const PHP_EXTENSIONS = [
+  'cli',
+  'mbstring',
+  'xml',
+  'curl',
+  'zip',
+  'mysql',
+  'pgsql',
+  'sqlite3',
+  'bcmath',
+  'intl',
+  'gd',
+  'redis',
+];
 
 /** A unified line diff of a file's whole text, before and after (an LCS: the files are small). */
 export function lineDiff(path: string, before: string | null, after: string | null): string {
@@ -87,13 +100,18 @@ export function lineDiff(path: string, before: string | null, after: string | nu
     if (i < a.length && j < b.length && a[i] === b[j]) {
       lines.push(` ${a[i++]}`);
       j++;
-    } else if (j < b.length && (i >= a.length || lcs[i]![j + 1]! >= lcs[i + 1]![j]!)) lines.push(`+${b[j++]}`);
+    } else if (j < b.length && (i >= a.length || lcs[i]![j + 1]! >= lcs[i + 1]![j]!))
+      lines.push(`+${b[j++]}`);
     else lines.push(`-${a[i++]}`);
   }
   return lines.join('\n');
 }
 
-const command = (machine: FakeMachine, why: (ServerOperation & { kind: 'command' })['why'], ...argv: string[]): ServerOperation => ({
+const command = (
+  machine: FakeMachine,
+  why: (ServerOperation & { kind: 'command' })['why'],
+  ...argv: string[]
+): ServerOperation => ({
   kind: 'command',
   argv,
   sudo: machine.privilege !== 'root',
@@ -109,12 +127,18 @@ const ownerOf = (env: LinkedEnvironment): Owner => ({
 });
 
 /** A file operation: the live text (header included) before, the rendered text after, and the diff. */
-async function fileOp(machine: FakeMachine, file: Rendered | { path: string; remove: true }, owner: Owner | null): Promise<ServerOperation> {
+async function fileOp(
+  machine: FakeMachine,
+  file: Rendered | { path: string; remove: true },
+  owner: Owner | null,
+): Promise<ServerOperation> {
   const live = machine.files.get(file.path);
   const before = live ? await fullText(file.path, live, sha256Hex) : null;
   const body = 'body' in file ? file.body : null;
   const after =
-    body === null ? null : `${headerLine(commentOf(file.path), await sha256Hex(body), owner?.projectName ?? '-', owner?.environmentKey ?? '-')}\n${body}`;
+    body === null
+      ? null
+      : `${headerLine(commentOf(file.path), await sha256Hex(body), owner?.projectName ?? '-', owner?.environmentKey ?? '-')}\n${body}`;
   return {
     kind: 'file',
     path: file.path,
@@ -130,14 +154,23 @@ async function fileOp(machine: FakeMachine, file: Rendered | { path: string; rem
 }
 
 /** Writes or removes the files of a change set on the fake Server, each recording its own body. */
-function writeFiles(machine: FakeMachine, files: readonly (Rendered | { path: string; remove: true })[], owner: Owner | null): void {
+function writeFiles(
+  machine: FakeMachine,
+  files: readonly (Rendered | { path: string; remove: true })[],
+  owner: Owner | null,
+): void {
   for (const file of files)
-    if ('body' in file) machine.files.set(file.path, { body: file.body, recorded: file.body, area: file.area, owner });
+    if ('body' in file)
+      machine.files.set(file.path, { body: file.body, recorded: file.body, area: file.area, owner });
     else machine.files.delete(file.path);
 }
 
 /** Warnings every file change set shares: what it overwrites, and an app user with passwordless sudo. */
-function fileWarnings(operations: ServerOperation[], machine: FakeMachine, server: Server): ServerChangeWarning[] {
+function fileWarnings(
+  operations: ServerOperation[],
+  machine: FakeMachine,
+  server: Server,
+): ServerChangeWarning[] {
   const drifts = operations.flatMap((op) => (op.kind === 'file' ? [op.drift] : []));
   return [
     ...(drifts.includes('handEdited') ? (['handEditedOverwritten'] as const) : []),
@@ -146,7 +179,11 @@ function fileWarnings(operations: ServerOperation[], machine: FakeMachine, serve
   ];
 }
 
-function linkedEnvironment(mock: MockState, server: Server, request: { projectId: string; environmentKey: string }): LinkedEnvironment & { settings: NonNullable<LinkedEnvironment['settings']> } {
+function linkedEnvironment(
+  mock: MockState,
+  server: Server,
+  request: { projectId: string; environmentKey: string },
+): LinkedEnvironment & { settings: NonNullable<LinkedEnvironment['settings']> } {
   const env = linkedEnvironments(mock, server.id).find(
     (e) => e.projectId === request.projectId && e.environmentKey === request.environmentKey,
   );
@@ -158,10 +195,16 @@ function linkedEnvironment(mock: MockState, server: Server, request: { projectId
 
 // ── The areas ─────────────────────────────────────────────────────────────────────────────────────────────────────
 
-async function planSite(mock: MockState, server: Server, machine: FakeMachine, request: ServerChangeRequest & { area: 'site' }): Promise<Planned> {
+async function planSite(
+  mock: MockState,
+  server: Server,
+  machine: FakeMachine,
+  request: ServerChangeRequest & { area: 'site' },
+): Promise<Planned> {
   const env = linkedEnvironment(mock, server, request);
   const site = env.settings.site;
-  if (!site) throw refusal('INVALID_INPUT', 'noSite', `${env.environmentKey} has no site in the project file`);
+  if (!site)
+    throw refusal('INVALID_INPUT', 'noSite', `${env.environmentKey} has no site in the project file`);
   const { path } = env.settings;
   const name = managedName(path);
   const php = sitePhp(env);
@@ -174,7 +217,10 @@ async function planSite(mock: MockState, server: Server, machine: FakeMachine, r
   const enabled = `/etc/nginx/sites-enabled/${name}.conf`;
   operations.push(
     ...(request.action === 'apply'
-      ? [command(machine, 'other', 'install', '-d', `/var/lib/${exe}/acme`), command(machine, 'link', 'ln', '-sfn', sitePaths(path, php).nginx, enabled)]
+      ? [
+          command(machine, 'other', 'install', '-d', `/var/lib/${exe}/acme`),
+          command(machine, 'link', 'ln', '-sfn', sitePaths(path, php).nginx, enabled),
+        ]
       : [command(machine, 'remove', 'rm', '-f', '--', enabled)]),
     command(machine, 'validate', 'nginx', '-t'),
     command(machine, 'validate', `php-fpm${php}`, '-t'),
@@ -203,7 +249,12 @@ async function planSite(mock: MockState, server: Server, machine: FakeMachine, r
   };
 }
 
-async function planTls(mock: MockState, server: Server, machine: FakeMachine, request: ServerChangeRequest & { area: 'tls' }): Promise<Planned> {
+async function planTls(
+  mock: MockState,
+  server: Server,
+  machine: FakeMachine,
+  request: ServerChangeRequest & { area: 'tls' },
+): Promise<Planned> {
   const env = linkedEnvironment(mock, server, request);
   const site = env.settings.site;
   if (!site) throw refusal('INVALID_INPUT', 'noSite', `${env.environmentKey} has no site to secure`);
@@ -214,7 +265,9 @@ async function planTls(mock: MockState, server: Server, machine: FakeMachine, re
     ...environmentFiles(machine, env, issue).filter((f) => f.path.startsWith('/etc/nginx/')),
     ...(issue && !machine.files.has(RENEWAL_HOOK) ? [renewalHook()] : []),
   ];
-  const operations = await Promise.all(files.map((file) => fileOp(machine, file, file.area === 'tls' ? null : owner)));
+  const operations = await Promise.all(
+    files.map((file) => fileOp(machine, file, file.area === 'tls' ? null : owner)),
+  );
   operations.push(
     issue
       ? command(
@@ -230,7 +283,9 @@ async function planTls(mock: MockState, server: Server, machine: FakeMachine, re
           ...site.domains.flatMap((domain) => ['-d', domain]),
           '--non-interactive',
           '--agree-tos',
-          ...(request.email === undefined ? ['--register-unsafely-without-email'] : ['--email', request.email]),
+          ...(request.email === undefined
+            ? ['--register-unsafely-without-email']
+            : ['--email', request.email]),
         )
       : command(machine, 'remove', 'certbot', 'delete', '--cert-name', name, '--non-interactive'),
     command(machine, 'validate', 'nginx', '-t'),
@@ -239,14 +294,26 @@ async function planTls(mock: MockState, server: Server, machine: FakeMachine, re
   return {
     operations,
     riskClass: 'write',
-    warnings: [...fileWarnings(operations, machine, server), ...(issue ? (['acmeNeedsPort80'] as const) : [])],
+    warnings: [
+      ...fileWarnings(operations, machine, server),
+      ...(issue ? (['acmeNeedsPort80'] as const) : []),
+    ],
     serverReaches: issue ? ['acme-v02.api.letsencrypt.org'] : [],
     effect: () => {
       for (const file of files)
-        machine.files.set(file.path, { body: file.body, recorded: file.body, area: file.area, owner: file.area === 'tls' ? null : owner });
+        machine.files.set(file.path, {
+          body: file.body,
+          recorded: file.body,
+          area: file.area,
+          owner: file.area === 'tls' ? null : owner,
+        });
       machine.certificates = machine.certificates.filter((c) => c.name !== name);
       if (issue)
-        machine.certificates.push({ name, domains: [...site.domains], expiresAt: new Date(mock.now().getTime() + 90 * 86_400_000).toISOString() });
+        machine.certificates.push({
+          name,
+          domains: [...site.domains],
+          expiresAt: new Date(mock.now().getTime() + 90 * 86_400_000).toISOString(),
+        });
       const live = machine.sites.get(name);
       if (live) live.tls = issue;
     },
@@ -259,7 +326,9 @@ function planPhp(machine: FakeMachine, request: ServerChangeRequest & { area: 'p
     throw refusal('INVALID_INPUT', 'phpInUse', `A site still uses PHP ${version}`);
   if (action === 'cliDefault')
     return {
-      operations: [command(machine, 'other', 'update-alternatives', '--set', 'php', `/usr/bin/php${version}`)],
+      operations: [
+        command(machine, 'other', 'update-alternatives', '--set', 'php', `/usr/bin/php${version}`),
+      ],
       riskClass: 'write',
       warnings: [],
       serverReaches: [],
@@ -271,7 +340,12 @@ function planPhp(machine: FakeMachine, request: ServerChangeRequest & { area: 'p
   const install = action === 'install';
   return {
     operations: [
-      { kind: 'packages', install: install ? packages : [], remove: install ? [] : packages, sources: install ? ['ppa:ondrej/php'] : [] },
+      {
+        kind: 'packages',
+        install: install ? packages : [],
+        remove: install ? [] : packages,
+        sources: install ? ['ppa:ondrej/php'] : [],
+      },
       ...(install ? [command(machine, 'enable', 'systemctl', 'enable', '--now', `php${version}-fpm`)] : []),
     ],
     riskClass: install ? 'provision' : 'destructive',
@@ -291,11 +365,26 @@ function planService(machine: FakeMachine, request: ServerChangeRequest & { area
     const rest = machine.services.filter((s) => s.id !== service);
     const current = machine.services.find((s) => s.id === service);
     machine.services =
-      patch === null ? rest : [...rest, { id: service, installed: true, active: true, version: SERVICE_VERSIONS[service], ...current, ...patch }];
+      patch === null
+        ? rest
+        : [
+            ...rest,
+            {
+              id: service,
+              installed: true,
+              active: true,
+              version: SERVICE_VERSIONS[service],
+              ...current,
+              ...patch,
+            },
+          ];
   };
   if (action === 'install')
     return {
-      operations: [{ kind: 'packages', install: [pkg], remove: [], sources: [] }, command(machine, 'enable', 'systemctl', 'enable', '--now', unit)],
+      operations: [
+        { kind: 'packages', install: [pkg], remove: [], sources: [] },
+        command(machine, 'enable', 'systemctl', 'enable', '--now', unit),
+      ],
       riskClass: 'provision',
       warnings: ['packagesStay'],
       serverReaches: ['archive.ubuntu.com'],
@@ -318,7 +407,12 @@ function planService(machine: FakeMachine, request: ServerChangeRequest & { area
   };
 }
 
-async function planWorkers(mock: MockState, server: Server, machine: FakeMachine, request: ServerChangeRequest & { area: 'workers' }): Promise<Planned> {
+async function planWorkers(
+  mock: MockState,
+  server: Server,
+  machine: FakeMachine,
+  request: ServerChangeRequest & { area: 'workers' },
+): Promise<Planned> {
   const env = linkedEnvironment(mock, server, request);
   const { path } = env.settings;
   const name = managedName(path);
@@ -327,20 +421,25 @@ async function planWorkers(mock: MockState, server: Server, machine: FakeMachine
   const programs = (env.settings.workers ?? []).map((worker) => `${name}-${worker.name}`);
   if (request.action === 'restart')
     return {
-      operations: programs.map((program) => command(machine, 'restart', 'supervisorctl', 'restart', `${program}:*`)),
+      operations: programs.map((program) =>
+        command(machine, 'restart', 'supervisorctl', 'restart', `${program}:*`),
+      ),
       riskClass: 'execute',
       warnings: [],
       serverReaches: [],
       effect: () => undefined,
     };
-  const wanted = request.action === 'apply' ? environmentFiles(machine, env).filter((f) => f.area === 'workers') : [];
+  const wanted =
+    request.action === 'apply' ? environmentFiles(machine, env).filter((f) => f.area === 'workers') : [];
   const stale = [...machine.files.keys()]
     .filter((p) => p.startsWith(workerPath(path, '')) && !wanted.some((f) => f.path === p))
     .map((p) => ({ path: p, remove: true as const }));
   const files = [...wanted, ...stale];
   const operations = await Promise.all(files.map((file) => fileOp(machine, file, owner)));
   operations.push(
-    ...(request.action === 'apply' ? [command(machine, 'other', 'install', '-d', '-m', '0755', `/var/log/${exe}`)] : []),
+    ...(request.action === 'apply'
+      ? [command(machine, 'other', 'install', '-d', '-m', '0755', `/var/log/${exe}`)]
+      : []),
     command(machine, 'validate', 'supervisorctl', 'avail'),
     command(machine, 'reload', 'supervisorctl', 'update'),
   );
@@ -355,25 +454,39 @@ async function planWorkers(mock: MockState, server: Server, machine: FakeMachine
       machine.workers = [
         ...machine.workers.filter((w) => !w.program.startsWith(`${name}-`)),
         ...(request.action === 'apply'
-          ? (env.settings.workers ?? []).map((w) => ({ program: `${name}-${w.name}`, processes: w.processes, running: w.processes, environment }))
+          ? (env.settings.workers ?? []).map((w) => ({
+              program: `${name}-${w.name}`,
+              processes: w.processes,
+              running: w.processes,
+              environment,
+            }))
           : []),
       ];
     },
   };
 }
 
-async function planCron(mock: MockState, server: Server, machine: FakeMachine, request: ServerChangeRequest & { area: 'cron' }): Promise<Planned> {
+async function planCron(
+  mock: MockState,
+  server: Server,
+  machine: FakeMachine,
+  request: ServerChangeRequest & { area: 'cron' },
+): Promise<Planned> {
   const env = linkedEnvironment(mock, server, request);
   const owner = ownerOf(env);
-  const rendered = request.action === 'apply' ? environmentFiles(machine, env).filter((f) => f.area === 'cron') : [];
-  const files = rendered.length > 0 ? rendered : [{ path: cronPath(env.settings.path), remove: true as const }];
+  const rendered =
+    request.action === 'apply' ? environmentFiles(machine, env).filter((f) => f.area === 'cron') : [];
+  const files =
+    rendered.length > 0 ? rendered : [{ path: cronPath(env.settings.path), remove: true as const }];
   const operations = await Promise.all(files.map((file) => fileOp(machine, file, owner)));
   return {
     operations,
     riskClass: 'write',
     warnings: fileWarnings(operations, machine, server),
     serverReaches: [],
-    ...(request.action === 'apply' ? { needsApproval: { projectId: env.projectId, environmentKey: env.environmentKey } } : {}),
+    ...(request.action === 'apply'
+      ? { needsApproval: { projectId: env.projectId, environmentKey: env.environmentKey } }
+      : {}),
     effect: () => writeFiles(machine, files, owner),
   };
 }
@@ -406,10 +519,18 @@ function guard(rules: readonly FirewallRule[], client: FakeMachine['client']): {
       covers(rule.from, client.address),
   );
   if (match === undefined || match.action === 'deny')
-    throw suiteError('INVALID_INPUT', `These rules would drop this machine’s SSH session (${client.address}, port ${client.port})`, {
-      hint: `Allow tcp port ${client.port} from ${client.address} first.`,
-      data: { reason: 'firewallLockout', address: client.address, port: client.port } satisfies DeployFirewallLockoutData,
-    });
+    throw suiteError(
+      'INVALID_INPUT',
+      `These rules would drop this machine’s SSH session (${client.address}, port ${client.port})`,
+      {
+        hint: `Allow tcp port ${client.port} from ${client.address} first.`,
+        data: {
+          reason: 'firewallLockout',
+          address: client.address,
+          port: client.port,
+        } satisfies DeployFirewallLockoutData,
+      },
+    );
   return { restricted: match.from !== 'any' };
 }
 
@@ -443,14 +564,19 @@ function planFirewall(machine: FakeMachine, request: ServerChangeRequest & { are
   const operations: ServerOperation[] =
     request.action === 'apply'
       ? [
-          ...firewall.rules.map((_, n) => command(machine, 'firewall', 'ufw', '--force', 'delete', String(firewall.rules.length - n))),
+          ...firewall.rules.map((_, n) =>
+            command(machine, 'firewall', 'ufw', '--force', 'delete', String(firewall.rules.length - n)),
+          ),
           ...rules.map((rule) => command(machine, 'firewall', ...ufwArgv(rule))),
         ]
       : [command(machine, 'firewall', 'ufw', '--force', 'enable')];
   return {
     operations,
     riskClass: 'provision',
-    warnings: [...(restricted ? (['sshRestricted'] as const) : []), ...(!firewall.active && request.action === 'apply' ? (['firewallInactive'] as const) : [])],
+    warnings: [
+      ...(restricted ? (['sshRestricted'] as const) : []),
+      ...(!firewall.active && request.action === 'apply' ? (['firewallInactive'] as const) : []),
+    ],
     serverReaches: [],
     effect: () => {
       if (request.action === 'apply') firewall.rules = structuredClone(rules);
@@ -459,7 +585,10 @@ function planFirewall(machine: FakeMachine, request: ServerChangeRequest & { are
   };
 }
 
-async function planKeepLive(machine: FakeMachine, request: ServerChangeRequest & { area: 'keepLive' }): Promise<Planned> {
+async function planKeepLive(
+  machine: FakeMachine,
+  request: ServerChangeRequest & { area: 'keepLive' },
+): Promise<Planned> {
   const file = machine.files.get(request.path);
   if (!file || file.recorded === null || file.recorded === file.body)
     throw refusal('INVALID_INPUT', 'notManaged', `${request.path} has no hand edit to keep`);
@@ -489,7 +618,12 @@ async function planKeepLive(machine: FakeMachine, request: ServerChangeRequest &
   };
 }
 
-function planArea(mock: MockState, server: Server, machine: FakeMachine, request: ServerChangeRequest): Planned | Promise<Planned> {
+function planArea(
+  mock: MockState,
+  server: Server,
+  machine: FakeMachine,
+  request: ServerChangeRequest,
+): Planned | Promise<Planned> {
   switch (request.area) {
     case 'site':
       return planSite(mock, server, machine, request);
@@ -533,7 +667,10 @@ function summaryOf(changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | '
 }
 
 /** deploy.changes.plan. INVALID_INPUT `sudoRequired` before anything else without root or passwordless sudo. */
-export async function planChange(mock: MockState, params: { serverId: string; request: ServerChangeRequest }): Promise<ServerChangeSet> {
+export async function planChange(
+  mock: MockState,
+  params: { serverId: string; request: ServerChangeRequest },
+): Promise<ServerChangeSet> {
   const server = serverRecord(mock, params.serverId);
   const machine = machineOf(mock, server.id);
   if (machine.privilege !== 'root' && machine.privilege !== 'sudo')
@@ -544,7 +681,11 @@ export async function planChange(mock: MockState, params: { serverId: string; re
       `Add "${server.user} ALL=(ALL) NOPASSWD: ALL" to its sudoers. ${brand.name} never asks for a sudo password.`,
     );
   if (machine.appUser === 'root' && ['site', 'workers', 'cron'].includes(params.request.area))
-    throw refusal('INVALID_INPUT', 'appUserRoot', 'The deploy path belongs to root: the app never runs as root');
+    throw refusal(
+      'INVALID_INPUT',
+      'appUserRoot',
+      'The deploy path belongs to root: the app never runs as root',
+    );
   const planned = await planArea(mock, server, machine, params.request);
   const context = contextOf(server, params.request);
   const createdAt = mock.iso();
@@ -589,8 +730,15 @@ const register = (mock: MockState, changeSet: ServerChangeSet): void => {
 const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
   suiteError(
     'PREVIEW_REQUIRED',
-    reason === 'missing' ? 'Review the changes first' : reason === 'expired' ? 'The changes are older than 15 minutes' : 'The changes differ from the ones you saw',
-    { hint: 'Review the changes again, then apply them.', data: { riskClass, target, reason } satisfies PreviewRequiredData },
+    reason === 'missing'
+      ? 'Review the changes first'
+      : reason === 'expired'
+        ? 'The changes are older than 15 minutes'
+        : 'The changes differ from the ones you saw',
+    {
+      hint: 'Review the changes again, then apply them.',
+      data: { riskClass, target, reason } satisfies PreviewRequiredData,
+    },
   );
 
 /** deploy.changes.apply: the change set the user saw (`hash`), on its rung, then a job; each change set applies once. */
@@ -638,11 +786,11 @@ export async function applyChange(
     if (changeSets.has(params.changeSetId)) register(mock, changeSet);
     throw error;
   }
-  if (!changeSets.delete(params.changeSetId)) throw stale(changeSet.riskClass, changeSet.serverName, 'missing');
+  if (!changeSets.delete(params.changeSetId))
+    throw stale(changeSet.riskClass, changeSet.serverName, 'missing');
   return { jobId: startJob(mock, change, origin) };
 }
 
 export function discardChange(mock: MockState, changeSetId: string): void {
   deployStore(mock).changeSets.delete(changeSetId);
 }
-

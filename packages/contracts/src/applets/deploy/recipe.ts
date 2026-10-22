@@ -208,7 +208,8 @@ export const DeployRepositorySchema = z
 // break out of its file format, as the renderer does again, so the Recipe form validates exactly as the renderer.
 
 /** A domain nginx and certbot take: lowercase LDH labels, at least one dot, no wildcard, at most 253 characters. */
-export const DEPLOY_DOMAIN_PATTERN = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const DEPLOY_DOMAIN_PATTERN =
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 /** A worker's or cron job's name: part of a file and a Supervisor program name. */
 export const DEPLOY_PROCESS_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
 export const DEPLOY_SERVERS_MAX = 16;
@@ -217,13 +218,18 @@ export const DEPLOY_WORKERS_MAX = 20;
 export const DEPLOY_CRON_MAX = 20;
 export const DEPLOY_WORKER_PROCESSES_MAX = 32;
 
-export const DeployDomainSchema = z.string().regex(DEPLOY_DOMAIN_PATTERN, 'Must be a lowercase domain name such as shop.example.com');
+export const DeployDomainSchema = z
+  .string()
+  .regex(DEPLOY_DOMAIN_PATTERN, 'Must be a lowercase domain name such as shop.example.com');
 
 /** Supervisor expands `%(…)s`, and reads a space or tab before `;` or `#` as the start of a comment. */
 export const DeployWorkerCommandSchema = DeployCommandSchema.refine(
   (line) => !line.includes('%'),
   'A worker command may not contain % (Supervisor expands it)',
-).refine((line) => !/[ \t][;#]/.test(line), 'A worker command may not contain " ;" or " #" (Supervisor reads a comment)');
+).refine(
+  (line) => !/[ \t][;#]/.test(line),
+  'A worker command may not contain " ;" or " #" (Supervisor reads a comment)',
+);
 
 /** cron reads `%` as a newline. */
 export const DeployCronCommandSchema = DeployCommandSchema.refine(
@@ -387,7 +393,11 @@ export const DeployEnvironmentSettingsSchema = z.looseObject({
     .refine((servers) => servers.filter((server) => server.migrate).length <= 1, 'At most one migrate Server')
     .optional(),
   site: DeploySiteSchema.optional(),
-  workers: z.array(DeployWorkerSchema).max(DEPLOY_WORKERS_MAX).refine(uniqueNames, 'Each name once').optional(),
+  workers: z
+    .array(DeployWorkerSchema)
+    .max(DEPLOY_WORKERS_MAX)
+    .refine(uniqueNames, 'Each name once')
+    .optional(),
   schedule: z.boolean().optional(),
   cron: z.array(DeployCronJobSchema).max(DEPLOY_CRON_MAX).refine(uniqueNames, 'Each name once').optional(),
 });
