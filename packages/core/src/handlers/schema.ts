@@ -1,10 +1,9 @@
 import { runtimeInternals } from '../runtime/internals';
-import { defineHandlers, pendingHandlers } from '../server/handlers';
+import { defineHandlers } from '../server/handlers';
 
-// schema.* (spec 02 §5.8): cached introspection through the connection's meta session. schema.tables is frozen for
-// WP 5.8's core PR, which replaces its stub.
+// schema.* (spec 02 §5.8): cached introspection through the connection's meta session. schema.tables (WP 5.8) reads a
+// whole scope's tables at once, through the same per-table cache as schema.table.
 export default defineHandlers({
-  ...pendingHandlers('5.8', ['schema.tables']),
   'schema.databases': ({ connectionId }, { services }) =>
     runtimeInternals(services).schema.databases(connectionId),
 
@@ -15,6 +14,9 @@ export default defineHandlers({
     runtimeInternals(services).schema.objects(connectionId, database, schema, kinds),
 
   'schema.table': ({ ref }, { services }) => runtimeInternals(services).schema.table(ref),
+
+  'schema.tables': ({ connectionId, database, schema }, { services, signal }) =>
+    runtimeInternals(services).schema.tables(connectionId, database, schema, signal),
 
   'schema.ddl': async ({ ref }, { services }) => ({ sql: await runtimeInternals(services).schema.ddl(ref) }),
 

@@ -12,11 +12,12 @@ import type { Introspector } from '@suite/driver-api';
 import { tokenize } from '@suite/sql-tools';
 
 import type { RuntimeSession } from '../runtime/managed-session';
+import { readTables } from '../runtime/schema/tables';
 import type { EnumObject, Scope, ScopeModel, TextObject, TriggerObject } from './model';
 
 // loadScope (WP 5.12 §2.2): one side of a diff, through the introspector on the connection's `meta` session, so every
-// catalog statement reaches the console log with origin `app` (SQL-12). Tables come from Introspector.tables in a fixed
-// number of statements when the driver has it, else from table() for each one. Views, routines, triggers, sequences
+// catalog statement reaches the console log with origin `app` (SQL-12). Tables come from readTables (shared with
+// schema.tables): Introspector.tables in a fixed number of statements when the driver has it, else table() for each. Views, routines, triggers, sequences
 // and enums take one ddl() each. The request's signal is checked between calls.
 
 export interface LoadOptions {
@@ -128,30 +129,15 @@ export async function loadScope(
   const ofKind = (...wantedKinds: ObjectKind[]) =>
     nodes.filter((n) => wantedKinds.includes(n.ref.kind) && (options.only?.has(n.ref.name) ?? true));
 
-  let tables: TableStructure[] = [];
-  const tableNodes = ofKind('table');
-  if (tableNodes.length > 0) {
-    checkAborted();
-    const bulk =
-      session.driver.introspector.tables === undefined
-        ? null
-        : await session.exclusive(
-            'app',
-            (driver, { opts }) => driver.introspector.tables?.(scope, opts) ?? Promise.resolve(null),
-          );
-    checkAborted();
-    if (bulk !== null) {
-      const listed = new Set(tableNodes.map((n) => n.ref.name));
-      tables = bulk.filter((t) => t.ref.kind === 'table' && listed.has(t.ref.name));
-    } else
-      for (const node of tableNodes)
-        tables.push(
-          await introspect(`Structure of ${node.ref.name}`, (i) =>
-            i.table({ ...node.ref, connectionId: '' }),
-          ),
-        );
-    tables.sort((a, b) => (a.ref.name < b.ref.name ? -1 : a.ref.name > b.ref.name ? 1 : 0));
-  }
+  checkAborted();
+  const tables = await readTables(
+    session,
+    scope,
+    ofKind('table').map((n) => n.ref),
+    signal,
+  );
+  checkAborted();
+  tables.sort((a, b) => (a.ref.name < b.ref.name ? -1 : a.ref.name > b.ref.name ? 1 : 0));
 
   const triggers: TriggerObject[] = [];
   if (kinds.has('trigger'))
