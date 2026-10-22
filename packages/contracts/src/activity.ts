@@ -56,6 +56,9 @@ export interface ServerStatus {
   replica: { role: 'primary' | 'replica'; lagSeconds: number | null } | null;
   ssl: boolean | null;
   features: string[]; // engine features worth showing: 'pg_stat_statements', 'performance_schema', …
+  // WP 5.10 (K1): the privilege the account lacks to see every session in full, as the engine names it
+  // ('pg_read_all_stats', 'PROCESS'); null or absent when it sees them all.
+  limitedBy?: string | null;
 }
 
 export interface ServerVariable {
@@ -118,6 +121,7 @@ export const ServerStatusSchema = z.object({
     .nullable(),
   ssl: z.boolean().nullable(),
   features: z.array(z.string()),
+  limitedBy: z.string().nullable().optional(),
 });
 
 export const ServerVariableSchema = z.object({

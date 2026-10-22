@@ -50,6 +50,11 @@ export interface PlanFlow {
   readonly state: ShallowRef<PlanState | null>;
   /** The selection, or else the statement at the cursor, unless `statement` names one; one statement only. */
   explain(opts: { analyze: boolean; statement?: { sql: string; offset: number } }): Promise<PlanOutcome>;
+  /**
+   * Shows a plan made elsewhere (WP 5.10: another session's statement, from explain.running) for `sql`, the tab's
+   * whole text, in the Plan sub-tab. It plans and runs nothing, and replaces whatever the sub-tab showed.
+   */
+  show(input: { sql: string; plan: ExplainPlan }): void;
   cancel(): void;
   /** Aborts a running plan (the tab is going). */
   dispose(): void;
@@ -152,6 +157,12 @@ export function createPlanFlow(deps: PlanFlowDeps): PlanFlow {
     }
   }
 
+  function show({ sql, plan }: { sql: string; plan: ExplainPlan }): void {
+    current?.abort();
+    state.value = { status: 'done', sql, sqlOffset: 0, analyze: plan.analyzed, plan, error: null };
+    deps.flow.select(PLAN_TAB);
+  }
+
   const cancel = (): void => current?.abort();
-  return { state, explain, cancel, dispose: cancel };
+  return { state, explain, show, cancel, dispose: cancel };
 }

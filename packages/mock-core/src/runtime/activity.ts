@@ -10,7 +10,13 @@ import {
   type ServerStatus,
 } from '@suite/contracts';
 
-import { KILL_PRIVILEGE, OTHER_PROCESSES, SUPERUSER, type ServerEngine } from '../fixtures/admin';
+import {
+  KILL_PRIVILEGE,
+  LIMITED_ACCOUNT,
+  OTHER_PROCESSES,
+  SUPERUSER,
+  type ServerEngine,
+} from '../fixtures/admin';
 import { asMockEngine, literal, SERVER_VERSIONS } from '../fixtures/engines';
 import type { OpenConnection } from './connections';
 import type { MockState } from './state';
@@ -61,7 +67,18 @@ function others(mock: MockState, connectionId: string): ServerProcess[] {
   return list;
 }
 
-/** The connection's own sessions (one per session key), then the other clients', at most PROCESSES_MAX. */
+/** The privilege the connection's account lacks to see every session (WP 5.10 K1), or null. */
+function limitedBy(mock: MockState, open: OpenConnection): string | null {
+  const limited = LIMITED_ACCOUNT[serverEngine(open)];
+  return limited !== null && mock.connection(open.connectionId).user === limited.user
+    ? limited.privilege
+    : null;
+}
+
+/**
+ * The connection's own sessions (one per session key), then the other clients', at most PROCESSES_MAX. An account
+ * without the privilege to see other accounts' sessions sees only its own.
+ */
 export function processList(
   mock: MockState,
   open: OpenConnection,
@@ -89,9 +106,11 @@ export function processList(
     background: false,
     own: true,
   }));
-  const all = [...own, ...others(mock, open.connectionId)].filter(
-    (process) => includeIdle || process.state !== 'idle',
+  const limited = limitedBy(mock, open) !== null;
+  const visible = others(mock, open.connectionId).filter(
+    (process) => !limited || process.user === config.user,
   );
+  const all = [...own, ...visible].filter((process) => includeIdle || process.state !== 'idle');
   return { items: all.slice(0, PROCESSES_MAX), truncated: all.length > PROCESSES_MAX };
 }
 
@@ -146,5 +165,6 @@ export function serverStatus(mock: MockState, open: OpenConnection): ServerStatu
     replica: config.environment === 'production' ? { role: 'primary', lagSeconds: null } : null,
     ssl: config.ssl.mode !== 'disable',
     features: engine === 'postgres' ? ['pg_stat_statements'] : ['performance_schema'],
+    limitedBy: limitedBy(mock, open),
   };
 }

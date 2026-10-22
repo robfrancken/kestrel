@@ -13,7 +13,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import type { QueryTab } from '../composables/tab-controller';
-import feature from '../feature';
+import feature, { type NewTabArgs } from '../feature';
 import catalog from '../locales/en.json';
 import { queryTabs } from '../stores/query-tabs';
 
@@ -57,10 +57,7 @@ export async function openAccepting(app: TestApp, id: string): Promise<void> {
 }
 
 /** Runs `query.newTab` and returns the new tab's controller once its draft has loaded. */
-export async function newTab(
-  app: TestApp,
-  args: { sql?: string; connectionId?: string; run?: boolean } = {},
-): Promise<QueryTab> {
+export async function newTab(app: TestApp, args: NewTabArgs = {}): Promise<QueryTab> {
   const id = (await app.shell.commands.execute('query.newTab', args)) as string;
   return controller(id);
 }
