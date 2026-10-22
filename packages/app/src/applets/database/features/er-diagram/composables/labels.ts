@@ -1,6 +1,6 @@
 import { visibleControls } from '#app/shared/controls';
 import type { DiagramColumn, DiagramTable } from '../model/model';
-import { headerText } from '../model/sizes';
+import { drawnColumns, headerText } from '../model/sizes';
 
 // Server text on screen (WP 5.8 plan §3): table, column, schema and type names, and comments, are the database's.
 // The canvas, the list and the details show them through Vue's text interpolation only, after visibleControls(), so a
@@ -24,3 +24,39 @@ export const testKey = (table: DiagramTable): string =>
 /** The key marker a column row shows, as locale keys: a primary key, else a foreign key, else a unique one. */
 export const markerOf = (column: DiagramColumn): 'pk' | 'fk' | 'uq' | null =>
   column.primaryKey ? 'pk' : column.foreignKey ? 'fk' : column.unique ? 'uq' : null;
+
+export interface NodeText {
+  header: string;
+  rows: { key: string; marker: string; name: string; type: string }[];
+  /** Columns past NODE_MAX_COLUMNS, for the row that counts them. */
+  hidden: number;
+}
+
+/**
+ * What a node of `width` px shows, for the canvas and the SVG export alike: its header, and each drawn column's key
+ * marker (in `marker`'s words), name and type ("?" when nullable), clipped to fit (Geist Mono 12 px, about 7.2 px a
+ * character).
+ */
+export function nodeText(
+  table: DiagramTable,
+  width: number,
+  compact: boolean,
+  marker: (kind: 'pk' | 'fk' | 'uq') => string,
+): NodeText {
+  const fits = Math.max(Math.floor((width - 20) / 7.2), 4);
+  const { columns, hidden } = drawnColumns(table, compact);
+  return {
+    header: clip(tableLabel(table), fits),
+    hidden,
+    rows: columns.map((column) => {
+      const type = clip(shown(column.dataType), 18) + (column.nullable ? ' ?' : '');
+      const kind = markerOf(column);
+      return {
+        key: column.name,
+        marker: kind ? marker(kind) : '',
+        name: clip(shown(column.name), Math.max(fits - 5 - [...type].length, 3)),
+        type,
+      };
+    }),
+  };
+}

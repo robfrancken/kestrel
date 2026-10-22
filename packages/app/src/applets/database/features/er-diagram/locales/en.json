@@ -1,7 +1,9 @@
 {
   "erDiagram": {
     "category": "ER diagram",
-    "tab": { "title": "{scope} diagram" },
+    "tab": {
+      "title": "{scope} diagram"
+    },
     "command": {
       "open": "Show ER diagram",
       "find": "Find a table in the diagram",
@@ -14,7 +16,12 @@
       "toggleCompact": "Show keys only in the diagram",
       "relayout": "Lay the diagram out again",
       "openData": "Open the table’s data",
-      "openStructure": "Open the table’s structure"
+      "openStructure": "Open the table’s structure",
+      "exportSvg": "Export the diagram as SVG",
+      "exportPng": "Export the diagram as PNG",
+      "exportMermaid": "Export the diagram as Mermaid",
+      "copyImage": "Copy the diagram as an image",
+      "copyMermaid": "Copy the diagram as Mermaid"
     },
     "menu": {
       "showDiagram": "Show diagram",
@@ -23,7 +30,10 @@
       "openStructure": "Open structure",
       "copyName": "Copy name"
     },
-    "relayout": { "done": "Laid the diagram out again", "undo": "Undo" },
+    "relayout": {
+      "done": "Laid the diagram out again",
+      "undo": "Undo"
+    },
     "toolbar": {
       "label": "Diagram",
       "schema": "Whole schema",
@@ -36,7 +46,9 @@
       "zoomOut": "Zoom out",
       "zoomLevel": "{n} %",
       "fit": "Fit",
-      "relayout": "Re-layout"
+      "relayout": "Re-layout",
+      "export": "Export",
+      "copy": "Copy"
     },
     "notice": {
       "truncated": "Showing {shown} of {total} tables",
@@ -50,15 +62,30 @@
       "layingOut": "Laying out {n} table… | Laying out {n} tables…",
       "cancel": "Cancel"
     },
-    "empty": { "title": "This schema has no tables.", "create": "Create table" },
+    "empty": {
+      "title": "This schema has no tables.",
+      "create": "Create table"
+    },
     "tooMany": {
       "title": "This schema has {n} tables, more than a diagram can show at once.",
       "description": "Pick a table to see it with its related tables."
     },
-    "picker": { "search": "Find a table", "none": "No table matches." },
-    "cancelled": { "title": "The diagram wasn’t loaded.", "retry": "Load it" },
-    "error": { "title": "The diagram couldn’t be loaded", "retry": "Try again" },
-    "changed": { "message": "The schema changed. Reload the diagram.", "reload": "Reload" },
+    "picker": {
+      "search": "Find a table",
+      "none": "No table matches."
+    },
+    "cancelled": {
+      "title": "The diagram wasn’t loaded.",
+      "retry": "Load it"
+    },
+    "error": {
+      "title": "The diagram couldn’t be loaded",
+      "retry": "Try again"
+    },
+    "changed": {
+      "message": "The schema changed. Reload the diagram.",
+      "reload": "Reload"
+    },
     "canvas": {
       "roledescription": "diagram",
       "label": "{scope} diagram, {n} table | {scope} diagram, {n} tables"
@@ -72,15 +99,26 @@
       "notLoaded": "not loaded",
       "more": "+{n} more column | +{n} more columns"
     },
-    "marker": { "pk": "PK", "fk": "FK", "uq": "UQ" },
+    "marker": {
+      "pk": "PK",
+      "fk": "FK",
+      "uq": "UQ"
+    },
     "announce": {
       "ready": "Showing {n} table | Showing {n} tables",
       "relation": "{from} references {to} ({columns})",
       "relationIn": "{from} is referenced by {to} ({columns})",
       "moved": "Moved {name}"
     },
-    "minimap": { "hide": "Hide the minimap", "show": "Show the minimap" },
-    "list": { "label": "Tables", "search": "Find a table", "none": "No table matches." },
+    "minimap": {
+      "hide": "Hide the minimap",
+      "show": "Show the minimap"
+    },
+    "list": {
+      "label": "Tables",
+      "search": "Find a table",
+      "none": "No table matches."
+    },
     "details": {
       "label": "Table details",
       "empty": "Pick a table to see its columns and keys.",
@@ -91,6 +129,26 @@
       "structure": "Open structure",
       "related": "Show related tables",
       "nullable": "nullable"
+    },
+    "export": {
+      "title": "Export the diagram",
+      "label": "File path",
+      "svgView": "SVG of the view",
+      "svgWhole": "SVG of the whole diagram",
+      "pngView": "PNG of the view",
+      "pngWhole": "PNG of the whole diagram",
+      "mermaid": "Mermaid text",
+      "done": "Exported the diagram to {path}",
+      "failed": "The diagram couldn’t be exported",
+      "tooLarge": "The image is too large. Export the view, or export SVG instead.",
+      "more": "+{n} more"
+    },
+    "copy": {
+      "image": "As an image",
+      "mermaid": "As Mermaid text",
+      "imageDone": "Copied the diagram as an image",
+      "mermaidDone": "Copied the diagram as Mermaid",
+      "failed": "The diagram couldn’t be copied"
     }
   }
 }

@@ -5,7 +5,7 @@ import { openConnection, PROD_EU } from './a11y/screens';
 
 // WP 5.8 in a real browser on the mock core's erDiagram scenario (ERD-2, ERD-3, ERD-5): open schema app's diagram from
 // the explorer, see the composite key, move a table and find it there when the tab opens again, show related tables
-// at depth 2, and a 10,000-table schema's picker. The layout runs in the module worker here. Light and dark
+// at depth 2, export SVG and copy Mermaid, and a 10,000-table schema's picker. The layout runs in the module worker here. Light and dark
 // screenshots in test-results/.
 
 test.describe.configure({ timeout: 120_000 });
@@ -79,6 +79,36 @@ test('schema app: the composite key, a moved table kept, related tables, light a
   await runFromPalette(page, 'toggle theme');
   await expect(page.locator('html')).toHaveClass(/dark/);
   await page.screenshot({ path: testInfo.outputPath('er-diagram-dark.png') });
+  expect(errors).toEqual([]);
+});
+
+test('exports the whole diagram as SVG through the browser prompt, and copies it as Mermaid', async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  await openApp(page, app, { scenario: 'erDiagram', errors });
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await openConnection(page, 'prod-eu', PROD_EU);
+  await showDiagram(page, 'app');
+  await expect(page.getByTestId('erDiagram.root')).toHaveAttribute('data-status', 'ready');
+
+  // A browser has no save dialog, so a prompt asks for the path; the mock core keeps the file.
+  await page.getByTestId('erDiagram.toolbar.export').click();
+  await page.getByTestId('erDiagram.export.svgWhole').click();
+  const input = page.getByTestId('shell.dialog.input');
+  await expect(input).toBeVisible();
+  await input.fill('/home/me/app-diagram.svg');
+  await page.getByTestId('shell.dialog.confirm').click();
+  await expect(page.getByText('Exported the diagram to /home/me/app-diagram.svg')).toBeVisible();
+
+  await page.getByTestId('erDiagram.toolbar.copy').click();
+  await page.getByTestId('erDiagram.copy.mermaid').click();
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^erDiagram\n/);
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  expect(text).toContain('sales_order_lines ||--o{ sales_shipment_lines : sales_shipment_lines_line_fk');
+  // The hostile table's name is cut down to the grammar's safe characters.
+  expect(text).toContain('    __text__script_x__script_ {');
+  expect(text).not.toMatch(/<script|%%/);
   expect(errors).toEqual([]);
 });
 

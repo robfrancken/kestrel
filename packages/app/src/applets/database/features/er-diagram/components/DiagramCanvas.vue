@@ -227,6 +227,7 @@ onMounted(() => {
       reveal(key);
       svg.value?.focus();
     },
+    area: () => visibleWorld(view.value, size.value),
   });
 });
 onBeforeUnmount(() => props.session.attachView(null));
