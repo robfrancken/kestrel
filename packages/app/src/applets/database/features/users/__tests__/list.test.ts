@@ -32,6 +32,17 @@ describe('the account list', () => {
     ]);
   });
 
+  it('marks the selected account with the selection bar, not a fill, so its pills keep their contrast', async () => {
+    app = await mountUsers();
+    await openUsers(app);
+    rowOf('shop_app')?.click();
+    await flushPromises();
+    const row = rowOf('shop_app');
+    expect(row?.getAttribute('aria-selected')).toBe('true');
+    expect(row?.className).toContain('var(--selection-bar)');
+    expect(row?.className).not.toMatch(/(^|\s)bg-/);
+  });
+
   it('says which privilege limits the list', async () => {
     app = await mountUsers(CONNECTION_IDS.stagingShop);
     await openUsers(app);
