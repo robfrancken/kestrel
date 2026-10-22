@@ -36,8 +36,7 @@ describe.each(SERVERS)('bound parameters on $label', (server: Server) => {
 
   it('EXPLAIN takes a bound value', async () => {
     const out = await run(session, 'EXPLAIN SELECT name FROM items WHERE id = $1', { params: [5] });
-    expect(out.rows.length).toBeGreaterThan(0);
-    expect(out.rows.flat().join('\n')).toMatch(/items/);
+    expect(out.rows.flat()).toContainEqual(expect.stringMatching(/items/));
   });
 
   it('a quote, a semicolon and -- stay one value', async () => {

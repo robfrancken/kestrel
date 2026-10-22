@@ -16,11 +16,7 @@ describe('bindValue', () => {
     ['a decimal', { $t: 'decimal', v: '1.10' }, '1.10'],
     ['a date', { $t: 'date', v: '2026-09-30' }, '2026-09-30'],
     ['a time', { $t: 'time', v: '13:45:00.123456' }, '13:45:00.123456'],
-    [
-      'a timestamp',
-      { $t: 'timestamp', v: '2026-09-30 11:45:00+00', tz: true },
-      '2026-09-30 11:45:00+00',
-    ],
+    ['a timestamp', { $t: 'timestamp', v: '2026-09-30 11:45:00+00', tz: true }, '2026-09-30 11:45:00+00'],
     ['an interval', { $t: 'interval', v: '1 day 02:00:00' }, '1 day 02:00:00'],
     ['json', { $t: 'json', v: '{"a": [1, 2]}' }, '{"a": [1, 2]}'],
     ['another type', { $t: 'other', v: '192.168.0.1/24', typeName: 'inet' }, '192.168.0.1/24'],
@@ -39,7 +35,12 @@ describe('bindValue', () => {
   it('maps an array element by element, nested arrays included', () => {
     const value: CellValue = {
       $t: 'array',
-      v: [1, null, { $t: 'bigint', v: '9007199254740993' }, { $t: 'array', v: ['a', { $t: 'bytes', base64: 'AQ==' }] }],
+      v: [
+        1,
+        null,
+        { $t: 'bigint', v: '9007199254740993' },
+        { $t: 'array', v: ['a', { $t: 'bytes', base64: 'AQ==' }] },
+      ],
     };
     expect(bindValue(value)).toEqual([1, null, '9007199254740993', ['a', Buffer.from([1])]]);
   });
@@ -48,7 +49,10 @@ describe('bindValue', () => {
     ['a large value', { $t: 'large', kind: 'text', size: 300_000, preview: 'abc' }],
     ['a cut binary', { $t: 'binary', size: 100, hex: '00ff' }],
     ['a binary that is not hexadecimal', { $t: 'binary', size: 2, hex: 'zzzz' }],
-    ['an array holding a large value', { $t: 'array', v: [{ $t: 'large', kind: 'json', size: 9, preview: '' }] }],
+    [
+      'an array holding a large value',
+      { $t: 'array', v: [{ $t: 'large', kind: 'json', size: 9, preview: '' }] },
+    ],
   ])('refuses large and a cut binary: %s', (_, value) => {
     expect(() => bindValue(value)).toThrow(
       expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'unbindableValue' } }),

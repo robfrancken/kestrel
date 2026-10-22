@@ -281,7 +281,10 @@ describe('SqliteSession.execute', () => {
 describe('SqliteSession.execute with bound values (WP 5.13)', () => {
   it('binds every kind and reads it back', async () => {
     const session = await open();
-    await exec(session, 'CREATE TABLE v (i INTEGER, r REAL, t TEXT, b BLOB, n, big INTEGER, flag INTEGER, j TEXT)');
+    await exec(
+      session,
+      'CREATE TABLE v (i INTEGER, r REAL, t TEXT, b BLOB, n, big INTEGER, flag INTEGER, j TEXT)',
+    );
     const inserted = await exec(session, 'INSERT INTO v VALUES (?, ?, ?, ?, ?, ?, ?, ?)', 1000, [
       42,
       1.5,
@@ -310,7 +313,12 @@ describe('SqliteSession.execute with bound values (WP 5.13)', () => {
 
   it('binds an integer as INTEGER and a fraction as REAL, as literal() writes them', async () => {
     const session = await open();
-    const c = await exec(session, 'SELECT typeof(?), typeof(?), typeof(?), typeof(?)', 1000, [5, 5.5, 'x', null]);
+    const c = await exec(session, 'SELECT typeof(?), typeof(?), typeof(?), typeof(?)', 1000, [
+      5,
+      5.5,
+      'x',
+      null,
+    ]);
     expect(rowsOf(c)).toEqual([['integer', 'real', 'text', 'null']]);
   });
 

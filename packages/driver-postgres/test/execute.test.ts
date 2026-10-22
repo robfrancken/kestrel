@@ -22,7 +22,7 @@ function context(describe: ColumnResolver['describe']) {
     query(submittable: Submitted) {
       submitted.push(submittable);
       // The portal: one read that comes back empty, as for a statement with no rows left.
-      if (submittable instanceof Cursor) submittable.read = () => Promise.resolve([]);
+      if (submittable instanceof Cursor) Object.assign(submittable, { read: () => Promise.resolve([]) });
       else {
         // The Describe step: one int4 column of table 500, then ReadyForQuery.
         queueMicrotask(() => {
@@ -105,7 +105,10 @@ describe('executeStatement with bound values (WP 5.13)', () => {
       executeStatement(
         ctx,
         'SELECT $1',
-        { ...options(new AbortController().signal), params: [{ $t: 'large', kind: 'text', size: 1, preview: '' }] },
+        {
+          ...options(new AbortController().signal),
+          params: [{ $t: 'large', kind: 'text', size: 1, preview: '' }],
+        },
         (e) => mapPostgresError(e, ''),
       ),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unbindableValue' } });
