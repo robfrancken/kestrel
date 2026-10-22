@@ -1,9 +1,11 @@
 import { mount } from '@vue/test-utils';
 import { afterEach, describe, expect, it } from 'vitest';
-import { shallowRef } from 'vue';
+import { defineComponent, h, shallowRef } from 'vue';
 import { createI18n } from 'vue-i18n';
 
+import type { ResultViewDefinition } from '#app/shell/types';
 import ResultsArea from '../components/ResultsArea.vue';
+import { resultViewTab } from '../composables/result-views';
 import type { QueryTab } from '../composables/tab-controller';
 import catalog from '../locales/en.json';
 
@@ -31,7 +33,7 @@ const selected: string[] = [];
 function render(
   run: RunLike,
   messages: typeof catalog = catalog,
-  options: { plan?: boolean; active?: string } = {},
+  options: { plan?: boolean; active?: string; views?: readonly ResultViewDefinition[]; open?: string[] } = {},
 ): Wrapper {
   selected.length = 0;
   const tab = {
@@ -48,10 +50,11 @@ function render(
     running: shallowRef(!run.finished),
     failure: shallowRef(null),
     jumpToMessage: () => undefined,
+    resultViews: { open: shallowRef(options.open ?? []), hostFor: (id: string) => ({ tabId: `host of ${id}` }) },
   } as unknown as QueryTab;
   const i18n = createI18n({ legacy: false, locale: 'en', messages: { en: messages } });
   wrapper = mount(ResultsArea, {
-    props: { tab },
+    props: { tab, views: options.views ?? [] },
     // A result's grid needs the whole app; these tests are about the sub-tabs.
     global: { plugins: [i18n], stubs: { ResultTab: true } },
     attachTo: document.body,
@@ -140,9 +143,41 @@ describe('results area', () => {
       catalog,
       { plan: true },
     );
-    const tab = w.props('tab') as unknown as { run: { value: RunLike } };
+    const tab = (w.props() as Record<string, unknown>).tab as { run: { value: RunLike } };
     tab.run.value = { results: [], messages: [], finished: false, startedAt: Date.now() };
     await w.vm.$nextTick();
     expect(w.find('[data-testid="query.results.tab.plan"]').exists()).toBe(true);
+  });
+
+  const FakeView = defineComponent({
+    props: { host: { type: Object, required: true } },
+    setup: (props) => () => h('p', { 'data-testid': 'fake.view' }, (props.host as { tabId: string }).tabId),
+  });
+  const views: ResultViewDefinition[] = [
+    { id: 'chart', title: 'query.results.messages', component: () => Promise.resolve(FakeView) },
+    { id: 'unopened', title: 'query.results.messages', component: () => Promise.resolve(FakeView) },
+  ];
+  const finished = { results: [], messages: [], finished: true, startedAt: 0, status: 'ok', durationMs: 1 };
+
+  it('puts an open result view after the results and before Plan and Messages (WP 5.15)', () => {
+    const tabs = render(finished, catalog, { plan: true, views, open: ['chart', 'gone'] })
+      .findAll('[role="tab"]')
+      .map((el) => el.attributes('data-tab-id'));
+    expect(tabs).toEqual(['r1', resultViewTab('chart'), 'plan', 'messages']);
+  });
+
+  it('reaches a result view with ← and →', async () => {
+    const w = render(finished, catalog, { views, open: ['chart'], active: 'r1' });
+    await w.get('[role="tablist"]').trigger('keydown', { key: 'ArrowRight' });
+    expect(selected).toEqual([resultViewTab('chart')]);
+    expect(document.activeElement?.getAttribute('data-tab-id')).toBe(resultViewTab('chart'));
+  });
+
+  it("renders the active view's component with its host", async () => {
+    const w = render(finished, catalog, { views, open: ['chart'], active: resultViewTab('chart') });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await w.vm.$nextTick();
+    expect(w.get('[data-testid="fake.view"]').text()).toBe('host of chart');
+    expect(w.get('[data-testid="query.results.tab.chart"]').attributes('aria-selected')).toBe('true');
   });
 });

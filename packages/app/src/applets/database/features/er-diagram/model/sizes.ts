@@ -1,3 +1,4 @@
+import { visibleControls } from '#app/shared/controls';
 import type { DiagramColumn, DiagramTable } from './model';
 
 // A node's size from its text (WP 5.8 plan §2.4): nodes are drawn in Geist Mono 12 px, about 7.2 px per character, so
@@ -15,7 +16,8 @@ const PADDING = 16;
 /** The marker ("PK "), the gap between name and type, and the nullable mark (" ?"). */
 const ROW_EXTRA_CHARS = 3 + 2 + 2;
 
-const length = (text: string): number => [...text].length;
+/** Characters as drawn: control and bidi characters show as escapes (`\u{202E}`), which take room. */
+const length = (text: string): number => [...visibleControls(text)].length;
 const isKey = (column: DiagramColumn): boolean => column.primaryKey || column.foreignKey || column.unique;
 
 /** The column rows a node draws: key columns only in compact mode, at most NODE_MAX_COLUMNS, and how many are left. */

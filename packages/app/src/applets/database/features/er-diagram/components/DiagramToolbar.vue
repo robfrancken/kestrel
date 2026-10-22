@@ -1,12 +1,27 @@
 <script setup lang="ts">
 import {
   CommonButton,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuSeparator,
+  CommonDropdownMenuTrigger,
   CommonLabel,
   CommonNativeSelect,
   CommonNativeSelectOption,
   CommonSwitch,
 } from '@suite/ui-kit';
-import { ArrowLeft, ChevronRight, Fullscreen, LayoutGrid, ZoomIn, ZoomOut } from '@lucide/vue';
+import {
+  ArrowLeft,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCopy,
+  FileDown,
+  Fullscreen,
+  LayoutGrid,
+  ZoomIn,
+  ZoomOut,
+} from '@lucide/vue';
 import { computed, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -36,7 +51,13 @@ const notice = computed(() => {
   return null;
 });
 
-const run = (command: string) => void shell.commands.execute(command);
+const run = (command: string, args?: unknown) => void shell.commands.execute(command, args);
+const EXPORTS = [
+  { id: 'svgView', command: 'erDiagram.exportSvg', whole: false },
+  { id: 'svgWhole', command: 'erDiagram.exportSvg', whole: true },
+  { id: 'pngView', command: 'erDiagram.exportPng', whole: false },
+  { id: 'pngWhole', command: 'erDiagram.exportPng', whole: true },
+] as const;
 const depth = computed({
   get: () => String(payload.value.depth),
   set: (value: string) => {
@@ -133,6 +154,45 @@ const depth = computed({
           <Fullscreen class="size-3.5" />
         </CommonButton>
       </div>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="erDiagram.toolbar.export">
+            <FileDown class="size-3.5" />{{ t('erDiagram.toolbar.export') }}<ChevronDown class="size-3" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem
+            v-for="item in EXPORTS"
+            :key="item.id"
+            :data-testid="`erDiagram.export.${item.id}`"
+            @select="run(item.command, { whole: item.whole })"
+          >
+            {{ t(`erDiagram.export.${item.id}`) }}
+          </CommonDropdownMenuItem>
+          <CommonDropdownMenuSeparator />
+          <CommonDropdownMenuItem
+            data-testid="erDiagram.export.mermaid"
+            @select="run('erDiagram.exportMermaid')"
+          >
+            {{ t('erDiagram.export.mermaid') }}
+          </CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
+      <CommonDropdownMenu>
+        <CommonDropdownMenuTrigger as-child>
+          <CommonButton variant="outline" size="sm" :disabled="!ready" data-testid="erDiagram.toolbar.copy">
+            <ClipboardCopy class="size-3.5" />{{ t('erDiagram.toolbar.copy') }}<ChevronDown class="size-3" />
+          </CommonButton>
+        </CommonDropdownMenuTrigger>
+        <CommonDropdownMenuContent align="end">
+          <CommonDropdownMenuItem data-testid="erDiagram.copy.image" @select="run('erDiagram.copyImage')">
+            {{ t('erDiagram.copy.image') }}
+          </CommonDropdownMenuItem>
+          <CommonDropdownMenuItem data-testid="erDiagram.copy.mermaid" @select="run('erDiagram.copyMermaid')">
+            {{ t('erDiagram.copy.mermaid') }}
+          </CommonDropdownMenuItem>
+        </CommonDropdownMenuContent>
+      </CommonDropdownMenu>
       <CommonButton
         variant="outline"
         size="sm"

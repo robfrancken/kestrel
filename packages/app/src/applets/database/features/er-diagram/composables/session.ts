@@ -39,6 +39,8 @@ export interface DiagramView {
   actualSize(): void;
   /** Brings the table into view and focuses the canvas on it. */
   reveal(key: string): void;
+  /** The part of the diagram on screen, in its own coordinates (what "Export the view" draws). */
+  area(): Rect;
 }
 
 export interface DiagramSession {

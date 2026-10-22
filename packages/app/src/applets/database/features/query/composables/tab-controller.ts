@@ -25,6 +25,7 @@ import type { ParamDraft } from '../params/values';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
 import { markerAt, markersFromMessages, updateMarkers } from './error-markers';
+import { createResultViews, type ResultViews } from './result-views';
 import { createRunFlow, currentStatement, type RunFlow, type RunOptions, type RunOutcome } from './run';
 import { createRunTracker, type RunState, type StatementMessage } from './run-events';
 import type { SchemaCache } from './schema-provider';
@@ -45,6 +46,8 @@ export interface QueryTabPayload {
   file?: QueryFile;
   /** The tab's remembered parameter values (WP 5.13), most recent last; secret-looking names are never here. */
   params?: Record<string, ParamDraft>;
+  /** Open result views (WP 5.15), each with the state its feature keeps; read through result-views.ts only. */
+  resultViews?: Record<string, unknown>;
 }
 
 export const DEFAULT_PAYLOAD: QueryTabPayload = { split: 50, orientation: 'vertical', savedQueryId: null };
@@ -98,6 +101,8 @@ export interface QueryTab {
   /** The visual plan (WP 5.9): the Plan sub-tab's state, and the flow that fills it. */
   readonly plan: PlanFlow['state'];
   readonly planFlow: PlanFlow;
+  /** Sub-tabs other features contribute (WP 5.15), with their state in the payload. */
+  readonly resultViews: ResultViews;
   /** Markers for errors with a position (WP 2.3 item 5). */
   readonly errorMarkers: ShallowRef<ErrorMarker[]>;
   /** The banner of the hand-off that opened the tab, until it closes. */
@@ -215,6 +220,14 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     if (patch.closedText === undefined) delete next.closedText;
     ctx.tabs.update(id, { payload: next });
   };
+  const resultViews = createResultViews({
+    tabId: id,
+    connectionId,
+    flow,
+    run: tracker.state,
+    payload,
+    patchPayload,
+  });
   const params = createTabParams({
     prompt: deps.paramsPrompt,
     memory: createParamMemory({
@@ -330,6 +343,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     views: flow.views,
     plan: planFlow.state,
     planFlow,
+    resultViews,
     errorMarkers,
     handoff,
     params,
@@ -382,6 +396,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     async dispose(closing) {
       scope.stop();
       planFlow.dispose();
+      resultViews.dispose();
       session.dispose();
       tracker.dispose();
       if (typeof window !== 'undefined') window.removeEventListener('pagehide', onPageHide);

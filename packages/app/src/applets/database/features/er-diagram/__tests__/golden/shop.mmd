@@ -1,0 +1,46 @@
+erDiagram
+    categories {
+        integer id PK
+        integer parent_id FK
+    }
+    coupons {
+        integer id PK
+    }
+    customers {
+        integer id PK
+        text email UK
+    }
+    notes {
+        integer id PK
+        text body
+    }
+    order_lines {
+        integer order_id PK
+        integer line_no PK
+        integer qty
+    }
+    orders {
+        integer id PK
+        integer customer_id FK
+        integer coupon_id FK
+        integer audited_by FK
+    }
+    passports {
+        integer id PK
+        integer customer_id FK, UK
+    }
+    shipment_lines {
+        integer id PK
+        integer line_no FK
+        integer order_id FK
+    }
+    user_profiles {
+        integer user_id PK, FK
+        text bio
+    }
+    categories |o--o{ categories : categories_parent_fk
+    coupons |o--o{ orders : orders_coupon_fk
+    customers ||--o{ orders : orders_customer_fk
+    customers ||--o| passports : passports_customer_fk
+    order_lines ||--o{ shipment_lines : shipment_lines_line_fk
+    customers ||--o| user_profiles : user_profiles_user_fk

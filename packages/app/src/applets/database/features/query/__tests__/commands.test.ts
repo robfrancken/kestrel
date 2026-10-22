@@ -247,10 +247,11 @@ describe('menus', () => {
         .filter((m) => m.menu === 'app.query' || m.menu === 'app.edit' || m.menu === 'app.file')
         .map((m) => m.command),
     );
-    // Undo and redo are the native Edit menu's own roles; query.insertSnippet takes a body, from the snippets panel.
+    // Undo and redo are the native Edit menu's own roles; query.insertSnippet takes a body, from the snippets panel;
+    // query.showResultView takes the view another feature contributes (WP 5.15), from that feature's own entries.
+    const elsewhere = new Set(['query.undo', 'query.redo', 'query.insertSnippet', 'query.showResultView']);
     const commands = [...app.shell.registry.commands.keys()].filter(
-      (id) =>
-        id.startsWith('query.') && id !== 'query.undo' && id !== 'query.redo' && id !== 'query.insertSnippet',
+      (id) => id.startsWith('query.') && !elsewhere.has(id),
     );
     expect(commands.length).toBeGreaterThan(8);
     for (const id of commands) expect(inMenu, id).toContain(id);

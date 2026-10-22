@@ -5,26 +5,35 @@ import { computed, defineAsyncComponent, onBeforeUnmount, shallowRef, watch } fr
 import { I18nT, useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
+import type { ResultViewDefinition } from '#app/shell/types';
 import { formatCount, formatDuration } from '../composables/display';
+import { resultViewTab } from '../composables/result-views';
 import type { QueryTab } from '../composables/tab-controller';
 import { PLAN_TAB } from '../plan/flow';
 import MessagesTab from './MessagesTab.vue';
 import ResultTab from './ResultTab.vue';
 
 // The results area (WP 2.3 item 4): a sub-tab per row-returning statement (pinned ones from earlier runs first), the
-// visual plan once there is one (WP 5.9), and Messages; a live row count and elapsed time while the run streams, and
-// why a run couldn't start.
-const props = defineProps<{ tab: QueryTab }>();
+// open result views other features contribute (WP 5.15), the visual plan once there is one (WP 5.9), and Messages; a
+// live row count and elapsed time while the run streams, and why a run couldn't start.
+const props = withDefaults(
+  defineProps<{ tab: QueryTab; /** The registered result views; only the open ones show. */ views?: readonly ResultViewDefinition[] }>(),
+  { views: () => [] },
+);
 const { t } = useI18n();
 
 // Loaded when a plan is first shown: the start-up chunk doesn't need it.
 const PlanTab = defineAsyncComponent(() => import('../plan/components/PlanTab.vue'));
 const plan = computed(() => props.tab.plan.value);
 
+const openViews = computed(() => props.views.filter((v) => props.tab.resultViews.open.value.includes(v.id)));
+
 const run = computed(() => props.tab.run.value);
 const entries = computed(() => [...props.tab.pinned.value, ...(run.value?.results ?? [])]);
 const active = computed(() => props.tab.flow.active.value);
 const activeEntry = computed(() => entries.value.find((e) => e.info.resultId === active.value) ?? null);
+const activeView = computed(() => openViews.value.find((v) => resultViewTab(v.id) === active.value) ?? null);
 const running = computed(() => props.tab.running.value && run.value !== null && !run.value.finished);
 
 /** The streaming result's live count (the grid's row source follows query.resultProgress, ≤ 10 a second). */
@@ -71,7 +80,12 @@ const select = (id: string): void => {
 
 /** Arrow keys move between sub-tabs (WAI-ARIA tablist). */
 function onKey(event: KeyboardEvent): void {
-  const ids = [...entries.value.map((e) => e.info.resultId), ...(plan.value ? [PLAN_TAB] : []), 'messages'];
+  const ids = [
+    ...entries.value.map((e) => e.info.resultId),
+    ...openViews.value.map((v) => resultViewTab(v.id)),
+    ...(plan.value ? [PLAN_TAB] : []),
+    'messages',
+  ];
   const index = ids.indexOf(active.value);
   const step = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
   if (step === 0) return;
@@ -106,6 +120,20 @@ function onKey(event: KeyboardEvent): void {
         >
           <Pin v-if="entry.pinned" class="size-3" aria-hidden="true" />
           {{ entry.title }}
+        </CommonButton>
+        <CommonButton
+          v-for="view in openViews"
+          :key="view.id"
+          variant="ghost"
+          :class="[TAB_BASE, TAB_CLASS[active === resultViewTab(view.id) ? 'active' : 'idle']]"
+          role="tab"
+          :aria-selected="active === resultViewTab(view.id)"
+          :tabindex="active === resultViewTab(view.id) ? 0 : -1"
+          :data-tab-id="resultViewTab(view.id)"
+          :data-testid="`query.results.tab.${view.id}`"
+          @click="select(resultViewTab(view.id))"
+        >
+          {{ t(view.title) }}
         </CommonButton>
         <CommonButton
           v-if="plan"
@@ -190,6 +218,13 @@ function onKey(event: KeyboardEvent): void {
     </div>
     <div v-else class="min-h-0 flex-1" role="tabpanel">
       <ResultTab v-if="activeEntry" :key="activeEntry.info.resultId" :tab="tab" :entry="activeEntry" />
+      <!-- A view's component loads when its sub-tab first shows (spec 03 §12). -->
+      <LazyFeatureComponent
+        v-else-if="activeView"
+        :key="activeView.id"
+        :loader="activeView.component"
+        :component-props="{ host: tab.resultViews.hostFor(activeView.id) }"
+      />
       <PlanTab v-else-if="plan && active === PLAN_TAB" :tab="tab" />
       <MessagesTab v-else :tab="tab" />
     </div>

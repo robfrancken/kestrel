@@ -13,6 +13,7 @@
       "cancel": "Cancel run",
       "explainVisual": "Explain",
       "explain": "Explain as text",
+      "showResultView": "Show a result view",
       "format": "Format SQL",
       "openSaved": "Open saved query",
       "openHistoryEntry": "Open from history",

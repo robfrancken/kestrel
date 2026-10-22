@@ -17,6 +17,7 @@ command ids below.
 | `query.cancel`                                                                                              | `{ tabId? }` (while running)                                                                                  | ⌘. / Ctrl+.                                                                                                        |
 | `query.explainVisual`                                                                                       | `{ tabId?, analyze? }`: the visual plan (WP 5.9) of the selection or statement                                | ⌥⌘E / Ctrl+Alt+E                                                                                                   |
 | `query.explain`                                                                                             | `{ tabId? }`: "Explain as text", runs with `explain`                                                          | —                                                                                                                  |
+| `query.showResultView`                                                                                      | `{ view, tabId?, resultId? }`: opens a result view another feature contributes (WP 5.15); not in the palette  | —                                                                                                                  |
 | `query.format`                                                                                              | `{ tabId? }`                                                                                                  | ⌥⇧F / Shift+Alt+F                                                                                                  |
 | `query.export`                                                                                              | `{ tabId? }`: the selection, else the statement at the cursor, as a `query` export source (`transfer.export`) | —                                                                                                                  |
 | `query.toggleComment`, `query.find`, `query.replace`, `query.addNextOccurrence`, `query.undo`, `query.redo` | `{ tabId? }`: runs the editor's own command on the tab's editor                                               | the editor-internal keys (spec 03 §7.2); `editorKey`, so the editor handles the key and the native menu shows none |
@@ -92,6 +93,14 @@ for the current connection. Without args, `query.openSaved` and `query.openHisto
   parameters shows a toast instead (`explain.plan` takes none). Settings → Query parameters turns styles on and off.
 - **Errors.** Errors with a position become editor markers that clear when their region is edited; "Jump to error"
   reveals the spot.
+- **Result views (WP 5.15).** Other features contribute views of a result through `resultViews` (`FeatureDefinition`); the
+  tab shows each open one as a sub-tab after the results and before Plan and Messages (`view:<id>`), and passes it a
+  `ResultViewHost` (`composables/result-views.ts`): the tab's results as the grids show them (sorted or filtered, live
+  completeness and row count), the result its toolbar opened it from, the tab's saved query, and its own state, which
+  the tab keeps in the payload's `resultViews` (at most 16 KiB of JSON per view). A restored payload is read
+  defensively, own view-id keys only, and the record is rebuilt on every write, never merged. Views no feature
+  registers any more are dropped when the tab mounts. `query.showResultView` opens one; neither feature imports the
+  other.
 - **Visual EXPLAIN (WP 5.9).** `query.explainVisual` (⌥⌘E, the toolbar's Explain, a hand-off's Show plan) sends
   `explain.plan` for one statement on the tab's session (`plan/flow.ts`), and the Plan sub-tab after the results shows
   it: a virtualised treegrid of steps with their rows, loops, time, cost and share, or a flame graph (`plan/flame.ts`,
