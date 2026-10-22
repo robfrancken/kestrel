@@ -5,6 +5,7 @@ import { postgresCapabilitiesFor } from './capabilities';
 import { cancelPostgres } from './cancel';
 import { connectPostgres } from './connect';
 import { postgresDialectFor } from './dialect';
+import { explainPostgres } from './explain';
 import { parsePostgresUrl } from './url';
 
 // The Postgres driver descriptor (spec 02 §7.1, WP 1.1 item 1).
@@ -70,6 +71,8 @@ export const postgresInfo: DriverInfo = {
     ],
     backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
     identifierMaxLength: 63,
+    // WP 5.9: EXPLAIN (FORMAT JSON, VERBOSE, ANALYZE, BUFFERS) exists on every version the driver supports.
+    features: ['explainPlan', 'explainAnalyze'],
   },
   urlSchemes: ['postgres', 'postgresql'],
   fileExtensions: [],
@@ -82,4 +85,5 @@ export const postgresDescriptor: DriverDescriptor = {
   connect: connectPostgres,
   cancel: cancelPostgres,
   capabilitiesFor: postgresCapabilitiesFor,
+  explainPlan: explainPostgres,
 };

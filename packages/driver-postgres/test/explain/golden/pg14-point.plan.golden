@@ -1,0 +1,36 @@
+{
+  "engine": "postgres",
+  "analyzed": false,
+  "root": {
+    "id": "n1",
+    "type": "Seq Scan",
+    "relation": {
+      "connectionId": "",
+      "database": null,
+      "schema": "public",
+      "name": "suite_customers",
+      "kind": "table"
+    },
+    "detail": "(suite_customers.id = 1)",
+    "estimatedRows": 1,
+    "actualRows": null,
+    "loops": null,
+    "startupCost": 0,
+    "totalCost": 1.02,
+    "actualTimeMs": null,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": true,
+    "extra": {
+      "Async Capable": false,
+      "Alias": "suite_customers",
+      "Plan Width": 40,
+      "Filter": "(suite_customers.id = 1)"
+    },
+    "children": []
+  },
+  "planningMs": null,
+  "executionMs": null,
+  "highlights": [],
+  "truncated": false
+}
