@@ -23,6 +23,8 @@ export interface StatementMessage {
   error: SuiteError | null;
   resultId: string | null;
   command: string | null;
+  /** The core wrote the parameter values into the statement as literals: its driver can't bind (WP 5.13). */
+  paramsInlined?: boolean;
 }
 
 export interface ResultEntry {
@@ -81,6 +83,7 @@ type QueryEvent =
         error: SuiteError | null;
         resultId: string | null;
         command: string | null;
+        paramsInlined?: boolean;
       };
     }
   | {
@@ -148,6 +151,7 @@ export function createRunTracker(core: CoreClient): RunTracker {
           error: p.error,
           resultId: p.resultId,
           command: p.command,
+          ...(p.paramsInlined ? { paramsInlined: true } : {}),
         });
         state.value = next;
         const message = next.messages.find((m) => m.index === p.index);

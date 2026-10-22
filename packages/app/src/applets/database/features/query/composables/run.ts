@@ -1,4 +1,4 @@
-import { toSuiteError, type SuiteError, type SessionKey } from '@suite/contracts';
+import { toSuiteError, type QueryParams, type SuiteError, type SessionKey } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { statementAt, type SqlDialect } from '@suite/sql-tools';
 import { shallowRef, type ShallowRef } from 'vue';
@@ -33,6 +33,11 @@ export interface RunFlowDeps {
   dialect(): SqlDialect;
   /** Before a run replaces these results: false cancels the run (pending result edits, WP 3.1). */
   beforeReplace?(resultIds: string[]): Promise<boolean>;
+  /**
+   * The values of the text's parameters (WP 5.13): undefined when it has none, null when the user cancelled the
+   * values dialog. Throws when it can't ask (too many parameters).
+   */
+  askParams?(sql: string): Promise<QueryParams | null | undefined>;
 }
 
 export interface RunFlow {
@@ -76,6 +81,8 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
   const pinned = shallowRef<ResultEntry[]>([]);
   const active = shallowRef('messages');
   const views = new Map<string, ResultView>();
+  /** The values dialog is open for a run: another run until it closes is 'busy'. */
+  let asking = false;
 
   // The first result of a run comes to the front; a run with an error or no results shows Messages.
   tracker.onResultOpened((entry) => {
@@ -111,8 +118,23 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
   }
 
   async function run(sql: string, sqlOffset: number, options: RunOptions = {}): Promise<RunOutcome> {
-    if (running.value) return 'busy';
+    if (running.value || asking) return 'busy';
     if (sql.trim() === '') return 'empty';
+    // The values first (WP 5.13): a cancelled dialog leaves the results and the session as they were.
+    let values: QueryParams | undefined;
+    if (deps.askParams) {
+      asking = true;
+      try {
+        const asked = await deps.askParams(sql);
+        if (asked === null) return 'cancelled';
+        values = asked;
+      } catch (error) {
+        failure.value = toSuiteError(error);
+        return 'failed';
+      } finally {
+        asking = false;
+      }
+    }
     const replaced = (tracker.state.value?.results ?? [])
       .filter((r) => !r.pinned)
       .map((r) => r.info.resultId);
@@ -125,6 +147,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
       sessionKey: deps.sessionKey,
       sql,
       sqlOffset,
+      ...(values ? { params: values } : {}),
       options: { stopOnError: deps.settings.get('query.stopOnError'), explain: options.explain ?? false },
     };
     try {
@@ -134,7 +157,7 @@ export function createRunFlow(deps: RunFlowDeps): RunFlow {
         tracker.abandon();
         const confirmed = await deps.services
           .get('executionConfirm')
-          .confirm({ ...response, origin: 'editor' });
+          .confirm({ ...response, origin: 'editor', ...(values ? { params: values } : {}) });
         if (!confirmed) {
           running.value = false;
           return 'cancelled';

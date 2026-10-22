@@ -1,4 +1,4 @@
-import type { Draft, TabState } from '@suite/contracts';
+import { suiteError, type Draft, type TabState } from '@suite/contracts';
 import type {
   CursorChangeEvent,
   ErrorMarker,
@@ -17,6 +17,11 @@ import { createFileBacking, type FileBacking, type QueryFile } from '../files/ba
 import { createPlanFlow, type PlanFlow } from '../plan/flow';
 import { confirmFileClose, type SaveChangesPrompt } from '../files/close';
 import { fileName } from '../files/paths';
+import { createTabParams, type TabParams } from '../params/asker';
+import { PARAMS_PROMPT_MAX } from '../params/fields';
+import { createParamMemory, type ConnectionParamValues } from '../params/memory';
+import type { ParamsPrompt } from '../params/prompt';
+import type { ParamDraft } from '../params/values';
 import type { CloseChoice, ClosePrompt } from './close-prompt';
 import { createDraftSaver } from './drafts';
 import { markerAt, markersFromMessages, updateMarkers } from './error-markers';
@@ -38,6 +43,8 @@ export interface QueryTabPayload {
   closedText?: string;
   /** The SQL file this tab edits (database 1.x §6.2); a tab has at most one backing, this or `savedQueryId`. */
   file?: QueryFile;
+  /** The tab's remembered parameter values (WP 5.13), most recent last; secret-looking names are never here. */
+  params?: Record<string, ParamDraft>;
 }
 
 export const DEFAULT_PAYLOAD: QueryTabPayload = { split: 50, orientation: 'vertical', savedQueryId: null };
@@ -50,6 +57,8 @@ export interface HandoffNote {
   mode: 'plan' | 'atError';
   /** How many values the sender couldn't fill in: their placeholders stay in the SQL. */
   unfilled: number;
+  /** How many values were filled in as the parameters' values (WP 5.13): Run asks for them, prefilled. */
+  seeded?: number;
   /** An error marker shows where the statement failed. */
   marked: boolean;
 }
@@ -60,6 +69,9 @@ export interface QueryTabDeps {
   connections: ReturnType<typeof useConnectionsStore>;
   schema: SchemaCache;
   closePrompt: ClosePrompt;
+  /** The values dialog, and each connection's last values, shared by the window's tabs (WP 5.13). */
+  paramsPrompt: ParamsPrompt;
+  paramValues: ConnectionParamValues;
   /** File tabs (database 1.x §6): the close question, and recent files and the last folder after an open or save. */
   files: { prompt: SaveChangesPrompt; remember(path: string): void };
 }
@@ -90,6 +102,8 @@ export interface QueryTab {
   readonly errorMarkers: ShallowRef<ErrorMarker[]>;
   /** The banner of the hand-off that opened the tab, until it closes. */
   readonly handoff: ShallowRef<HandoffNote | null>;
+  /** Its parameters: what the values dialog asks for before a run, and what it remembers (WP 5.13). */
+  readonly params: TabParams;
   /** Autocomplete for the session's database and schema (WP 2.3 item 10). */
   readonly schemaProvider: SchemaProvider;
   /** The SQL file behind the tab, if any (database 1.x §6). */
@@ -172,6 +186,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     selection: () => selection.value,
     dialect,
     beforeReplace: (resultIds) => settlePendingEdits(ctx, id, showResult, resultIds),
+    askParams: (sql) => params.ask(sql),
   });
   const showResult = (resultId: string): void => flow.select(resultId);
   const planFlow = createPlanFlow({
@@ -200,6 +215,19 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     if (patch.closedText === undefined) delete next.closedText;
     ctx.tabs.update(id, { payload: next });
   };
+  const params = createTabParams({
+    prompt: deps.paramsPrompt,
+    memory: createParamMemory({
+      connectionId,
+      payload,
+      patchPayload,
+      connection: deps.paramValues,
+    }),
+    styles: () => deps.settings.get('query.parameterStyles'),
+    dialect,
+    tooMany: (count) =>
+      suiteError('INVALID_INPUT', ctx.i18n.t('query.params.tooMany', { n: count, max: PARAMS_PROMPT_MAX })),
+  });
 
   const snapshot = (): Draft => ({
     tabId: id,
@@ -304,6 +332,7 @@ export function createQueryTab(tab: TabState, deps: QueryTabDeps, initialText?: 
     planFlow,
     errorMarkers,
     handoff,
+    params,
     schemaProvider,
     file,
     async canClose(title) {

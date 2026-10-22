@@ -11,10 +11,12 @@ import {
   CommonInput,
   CommonLabel,
 } from '@suite/ui-kit';
+import { SECRET_NAME_PATTERN } from '@suite/contracts';
 import { computed, shallowRef, watch } from 'vue';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { visibleControls } from '#app/shared/controls';
+import { cellText } from '#app/shared/foreign-keys/cell-text';
 
 import type { ConfirmQueue, ExecutionRequest, Pending } from '../composables/confirm-queue';
 import { useSafetyContext } from '../composables/context';
@@ -55,6 +57,18 @@ const params = computed(() => {
       }
     : {};
 });
+/**
+ * The values a run sends (WP 5.13, Q6), as text with controls made visible; a secret-looking name's value is masked,
+ * as history and the console log never hold it either.
+ */
+const paramRows = computed(() =>
+  Object.entries(request.value?.params ?? {}).map(([key, value]) => ({
+    key,
+    value: SECRET_NAME_PATTERN.test(key)
+      ? t('safety.confirm.paramHidden')
+      : visibleControls(cellText(value).text),
+  })),
+);
 /** "Session 4101 · shop_app · shop": what the server said about the session a kill stops. */
 const processSession = computed(() => {
   const process = request.value?.process;
@@ -146,6 +160,14 @@ function focusCancel(event: Event): void {
         </p>
       </section>
       <StatementList :statements="request.statements" :t="t" />
+      <div v-if="paramRows.length > 0" class="grid gap-1" data-testid="safety.confirm.params">
+        <p class="text-text-2 text-xs">{{ t('safety.confirm.params') }}</p>
+        <ul class="grid gap-0.5 font-mono text-xs [overflow-wrap:anywhere]">
+          <li v-for="row in paramRows" :key="row.key" data-testid="safety.confirm.param">
+            <span class="text-text-2">{{ row.key }}</span> {{ row.value }}
+          </li>
+        </ul>
+      </div>
       <p v-if="request.teamFloor" class="text-sm" data-testid="safety.confirm.teamFloor">
         {{
           t(`safety.confirm.teamFloor.${request.teamFloor.rung === 'typed' ? 'typed' : 'confirm'}`, {

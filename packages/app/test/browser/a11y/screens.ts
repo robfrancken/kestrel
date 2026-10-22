@@ -246,6 +246,20 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'query parameter values',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New query tab');
+      const editor = page.locator('[data-testid="query.editor"] .cm-content');
+      await editor.click();
+      await page.keyboard.type('SELECT :name AS a, ? AS b');
+      // The editor's completion list, still open from typing, isn't this screen's.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await expect(page.getByTestId('query.params.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'query history',
     open: async (page) => {
       await openSqlite(page);
