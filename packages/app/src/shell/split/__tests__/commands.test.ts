@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { fixtureCatalog, fixtureFeature } from '../../__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -8,7 +8,7 @@ import {
   openConnection,
   settle,
   type TestApp,
-} from '../../__tests__/harness';
+} from '#app/shell/__tests__/harness';
 import { panes } from '../model';
 
 // WP 5.14 (plan §2.5, §3): the pane commands, their keys and menus, where focus goes and what the live region says.
@@ -97,7 +97,12 @@ describe('pane commands', () => {
 
   it('split from a tab menu splits that tab’s pane; at four panes it shows the limit instead', async () => {
     const mounted = await mount();
-    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((text) => note(mounted, text)) as [string, string, string, string];
+    const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((text) => note(mounted, text)) as [
+      string,
+      string,
+      string,
+      string,
+    ];
     await run(mounted, 'app.splitDown', { tabId: a });
     expect(paneOf(mounted, a)).toBe(1);
     expect(mounted.shell.workspace.activePane?.tabIds).toEqual([a]);
@@ -122,6 +127,23 @@ describe('pane commands', () => {
     expect(mounted.shell.workspace.activePane?.id).toBe(paneIds(mounted)[1]);
     await run(mounted, 'app.focusNextPane');
     expect(mounted.shell.workspace.activePane?.id).toBe(paneIds(mounted)[0]);
+  });
+
+  it('focus pane N goes back to where focus last was in that pane, even past a tab that stops focusin', async () => {
+    const { app: mounted, b } = await twoPanes();
+    // The table tab stops focusin from bubbling (it reports the grid's focus itself).
+    byTestId('shell.pane.1')
+      ?.querySelector('[data-testid="shell.tabs"]')
+      ?.addEventListener('focusin', (event) => event.stopPropagation());
+    const inFirst = byTestId('shell.pane.1')?.querySelector<HTMLElement>(
+      '[data-testid="shell.tabs.overflow"]',
+    );
+    inFirst?.focus();
+    await settle();
+    byTestId(`shell.tab.${b}`)?.focus();
+    await settle();
+    await run(mounted, 'app.focusPane1');
+    expect(document.activeElement).toBe(inFirst);
   });
 
   it('move tab to next pane wraps, keeps focus with the tab and says where it went', async () => {

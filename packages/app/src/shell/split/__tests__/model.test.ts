@@ -13,6 +13,7 @@ import {
   closePane,
   insertTab,
   moveTab,
+  paneById,
   paneOf,
   panes,
   pinFirst,
@@ -320,6 +321,15 @@ describe('normal form, sizes, pins and pruning', () => {
     expect(prune(layout, new Set())).toBeNull();
   });
 
+  it('paneById finds a pane anywhere in the tree, and nothing for an id it lacks', () => {
+    const layout: Layout = {
+      root: row([group('p1', ['a']), row([group('p2', ['b']), group('p3', ['c'])], 'column')]),
+      activeGroupId: 'p1',
+    };
+    expect(paneById(layout, 'p3')?.tabIds).toEqual(['c']);
+    expect(paneById(layout, 'nope')).toBeNull();
+  });
+
   it('saved is undefined for one pane; tabOrder and across read the tree in reading order', () => {
     expect(saved(single(['a'], 'a'))).toBeUndefined();
     const layout: Layout = {
@@ -334,7 +344,10 @@ describe('normal form, sizes, pins and pruning', () => {
 });
 
 describe('tooSmall (plan §2.9)', () => {
-  const sideBySide: EditorSplit = row([group('p1', ['a']), row([group('p2', ['b']), group('p3', ['c'])], 'column')]);
+  const sideBySide: EditorSplit = row([
+    group('p1', ['a']),
+    row([group('p2', ['b']), group('p3', ['c'])], 'column'),
+  ]);
   it('is true under 280 px per pane side by side or 160 px per pane stacked', () => {
     expect(tooSmall(sideBySide, 1000, 600)).toBe(false);
     expect(tooSmall(sideBySide, 559, 600)).toBe(true);

@@ -94,6 +94,17 @@ export async function openProjectOverview(page: Page): Promise<void> {
 
 export const SCREENS: Screen[] = [
   {
+    // WP 5.14 (PANE-5): a table and a query side by side, the query's pane active.
+    name: 'two panes',
+    open: async (page) => {
+      await openSqlite(page);
+      await openTable(page, 'customers');
+      await runQuery(page, 'select 1');
+      await page.keyboard.press('ControlOrMeta+\\');
+      await expect(page.getByTestId('shell.pane.2')).toBeVisible();
+    },
+  },
+  {
     name: 'home',
     open: async (page) => {
       await page.keyboard.press('ControlOrMeta+Alt+0');
@@ -276,7 +287,9 @@ export const SCREENS: Screen[] = [
       await openSqlite(page);
       await runQuery(page, 'SELECT * FROM orders');
       await page.locator('[data-testid$=".action.charts.show"]').first().click();
-      await expect(page.getByTestId('charts.view')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+      await expect(page.getByTestId('charts.view')).toHaveAttribute('data-status', 'ready', {
+        timeout: 20_000,
+      });
       await page.getByTestId('charts.config.x').selectOption('status');
       await page.getByTestId('charts.config.type.bar').click();
       await page.getByTestId('charts.config.aggregate').selectOption('sum');

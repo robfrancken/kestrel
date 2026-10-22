@@ -23,7 +23,9 @@ const registry = buildRegistry([
     openExternal: () => Promise.resolve(),
     execute: () => Promise.resolve(),
     // No connection: the pane commands are disabled.
-    panes: { workspace: { activeBucket: null, activePane: null, activeTab: null } } as unknown as PaneCommandDeps,
+    panes: {
+      workspace: { activeBucket: null, activePane: null, activeTab: null },
+    } as unknown as PaneCommandDeps,
   }),
   {
     id: 'x',

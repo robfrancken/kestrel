@@ -30,8 +30,9 @@ export function createPaneUi(): PaneUi {
 
   /** A pane's element, matched by its id as data rather than built into a selector (ids come from storage). */
   const paneElement = (paneId: string): HTMLElement | null =>
-    [...document.querySelectorAll<HTMLElement>('[data-pane-id]')].find((el) => el.dataset.paneId === paneId) ??
-    null;
+    [...document.querySelectorAll<HTMLElement>('[data-pane-id]')].find(
+      (el) => el.dataset.paneId === paneId,
+    ) ?? null;
 
   return {
     message,

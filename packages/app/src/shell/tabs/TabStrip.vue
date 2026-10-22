@@ -18,7 +18,7 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { menuContributions } from '#app/services/menu';
-import { panes } from '../split/model';
+import { paneById } from '../split/model';
 import type { MenuContext } from '../types';
 import { useShellInternal } from '../use-shell';
 import { titleOf as tabTitle } from './title';
@@ -35,7 +35,7 @@ const dragging = shallowRef<string | null>(null);
 
 const pane = computed(() => {
   const layout = shell.workspace.activeBucket?.groups;
-  return layout ? (panes(layout.root).find((p) => p.id === props.paneId) ?? null) : null;
+  return layout ? paneById(layout, props.paneId) : null;
 });
 /** This pane's tabs, in strip order. */
 const tabs = computed<TabState[]>(() =>

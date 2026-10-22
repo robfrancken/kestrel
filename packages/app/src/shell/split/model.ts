@@ -40,6 +40,10 @@ export function panes(root: EditorSplit): Pane[] {
   return root.kind === 'group' ? [root] : root.children.flatMap(panes);
 }
 
+export function paneById(layout: Layout, paneId: string): Pane | null {
+  return panes(layout.root).find((pane) => pane.id === paneId) ?? null;
+}
+
 export function paneOf(layout: Layout, tabId: string): Pane | null {
   return panes(layout.root).find((pane) => pane.tabIds.includes(tabId)) ?? null;
 }

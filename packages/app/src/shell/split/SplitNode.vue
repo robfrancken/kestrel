@@ -23,7 +23,8 @@ const shell = useShellInternal();
 const { t } = useI18n();
 
 /** A pane by its id; a split by its first pane's, which no other split shares. */
-const keyOf = (node: EditorSplit): string => (node.kind === 'group' ? node.id : `split:${panes(node)[0]?.id}`);
+const keyOf = (node: EditorSplit): string =>
+  node.kind === 'group' ? node.id : `split:${panes(node)[0]?.id}`;
 /** A handle is named after the first pane after it (unique: each handle precedes a different first pane). */
 const numberAfter = (node: EditorSplit): number => props.numbers.get(panes(node)[0]?.id ?? '') ?? 0;
 
@@ -32,13 +33,19 @@ function onLayout(sizes: number[]): void {
   if (props.node.kind !== 'split') return;
   const current = props.node.sizes;
   const same =
-    sizes.length === current.length && sizes.every((size, i) => Math.abs(size / 100 - (current[i] ?? 0)) < 0.0005);
+    sizes.length === current.length &&
+    sizes.every((size, i) => Math.abs(size / 100 - (current[i] ?? 0)) < 0.0005);
   if (!same) shell.tabs.resize(props.path, sizes);
 }
 </script>
 
 <template>
-  <PaneView v-if="node.kind === 'group'" :pane-id="node.id" :number="numbers.get(node.id) ?? 1" :count="count" />
+  <PaneView
+    v-if="node.kind === 'group'"
+    :pane-id="node.id"
+    :number="numbers.get(node.id) ?? 1"
+    :count="count"
+  />
   <CommonResizablePanelGroup
     v-else
     :direction="node.direction === 'row' ? 'horizontal' : 'vertical'"

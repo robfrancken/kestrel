@@ -2,7 +2,7 @@ import { FileText } from '@lucide/vue';
 import { afterEach, describe, expect, it } from 'vitest';
 import { defineComponent, h, onBeforeUnmount, onMounted } from 'vue';
 
-import { fixtureCatalog, fixtureFeature } from '../../__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -10,8 +10,8 @@ import {
   openConnection,
   settle,
   type TestApp,
-} from '../../__tests__/harness';
-import { defineFeature } from '../../types';
+} from '#app/shell/__tests__/harness';
+import { defineFeature } from '#app/shell/types';
 import { panes } from '../model';
 
 // WP 5.14 (plan §2.4, §2.10, §2.11): the active connection's panes on screen, each with its strip and front tab.
@@ -152,7 +152,9 @@ describe('panes on screen', () => {
     await settle();
     const root = mounted.shell.workspace.current().groups.root as { sizes: number[] };
     expect(root.sizes).toEqual([0.55, 0.45]);
-    const saved = mounted.shell.workspace.snapshot().database.connections[0]?.groups?.root as { sizes: number[] };
+    const saved = mounted.shell.workspace.snapshot().database.connections[0]?.groups?.root as {
+      sizes: number[];
+    };
     expect(saved.sizes).toEqual([0.55, 0.45]);
   });
 

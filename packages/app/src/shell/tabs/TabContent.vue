@@ -5,7 +5,7 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import LazyFeatureComponent from '../components/LazyFeatureComponent.vue';
-import { panes } from '../split/model';
+import { paneById } from '../split/model';
 import { useShellInternal } from '../use-shell';
 
 // One pane's content (WP 5.14): its front tab, rendered as the one tab was before panes. A tab moved here from another
@@ -17,7 +17,7 @@ const shell = useShellInternal();
 const { t } = useI18n();
 const pane = computed(() => {
   const layout = shell.workspace.activeBucket?.groups;
-  return layout ? (panes(layout.root).find((p) => p.id === props.paneId) ?? null) : null;
+  return layout ? paneById(layout, props.paneId) : null;
 });
 const tab = computed(() => shell.workspace.tabs.find((t) => t.id === pane.value?.activeTabId) ?? null);
 /** No tab open: the one next action is a new query tab, when the query feature is there (features own commands). */

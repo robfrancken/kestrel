@@ -150,7 +150,8 @@ export function createShell(options: ShellOptions): Shell {
             const tab = workspace.tabs.find((candidate) => candidate.id === tabId);
             return tab ? titleOf(registry, tab) : '';
           },
-          limit: () => toasts.show({ kind: 'info', title: t('shell.split.limit', { max: EDITOR_GROUPS_MAX }) }),
+          limit: () =>
+            toasts.show({ kind: 'info', title: t('shell.split.limit', { max: EDITOR_GROUPS_MAX }) }),
         },
       }),
       ...options.features,

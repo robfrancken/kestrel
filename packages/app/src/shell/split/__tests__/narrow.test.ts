@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { shallowRef } from 'vue';
 
-import { fixtureCatalog, fixtureFeature } from '../../__tests__/fixtures/everything';
+import { fixtureCatalog, fixtureFeature } from '#app/shell/__tests__/fixtures/everything';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -10,15 +10,18 @@ import {
   settle,
   waitFor,
   type TestApp,
-} from '../../__tests__/harness';
+} from '#app/shell/__tests__/harness';
 
 // WP 5.14 (plan §2.9): a split view too small for its panes shows the active one alone, with a Panes menu, and leaves
 // the saved layout alone. happy-dom lays nothing out, so the view's size is the test's.
 
-const size = vi.hoisted(() => ({ width: null as unknown, height: null as unknown }));
+const size = vi.hoisted((): { width: unknown; height: unknown } => ({ width: null, height: null }));
 vi.mock('@vueuse/core', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@vueuse/core')>();
-  return { ...actual, useElementSize: () => ({ width: size.width, height: size.height, stop: () => undefined }) };
+  return {
+    ...actual,
+    useElementSize: () => ({ width: size.width, height: size.height, stop: () => undefined }),
+  };
 });
 const width = shallowRef(0);
 const height = shallowRef(0);
@@ -34,7 +37,9 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function twoPanes(direction: 'right' | 'bottom' = 'right'): Promise<{ app: TestApp; a: string; b: string }> {
+async function twoPanes(
+  direction: 'right' | 'bottom' = 'right',
+): Promise<{ app: TestApp; a: string; b: string }> {
   app = await mountTestApp({ features: [fixtureFeature], catalogs: [fixtureCatalog] });
   await openConnection(app, CONNECTION_IDS.localSqlite);
   const open = (text: string) =>

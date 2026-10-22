@@ -24,6 +24,11 @@ export class Shell {
     this.statusBar = page.getByTestId('shell.statusbar');
   }
 
+  /** A pane, numbered 1–4 in reading order (WP 5.14); with split panes, scope tab and content lookups to one. */
+  pane(n: number): Locator {
+    return this.page.getByTestId(`shell.pane.${n}`);
+  }
+
   /** Every open tab, in order. */
   tabs(): Locator {
     return this.tabStrip.getByRole('tab');

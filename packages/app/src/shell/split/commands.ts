@@ -16,7 +16,7 @@ export interface PaneCommandDeps {
   readonly tabs: ShellTabs;
   workspace: Workspace;
   ui: PaneUi;
-  t(key: string, params?: Record<string, unknown>): string;
+  t: (key: string, params?: Record<string, unknown>) => string;
   /** A tab's title as its strip shows it. */
   titleOf(tabId: string): string;
   /** Says the window shows as many panes as it can. */

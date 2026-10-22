@@ -30,7 +30,8 @@ const entries = computed(() => {
     };
   });
 });
-const pick = (n: number): void => void shell.commands.run(`app.focusPane${n}`, undefined, 'menu').catch(() => undefined);
+const pick = (n: number): void =>
+  void shell.commands.run(`app.focusPane${n}`, undefined, 'menu').catch(() => undefined);
 </script>
 
 <template>

@@ -7,7 +7,8 @@ import TabStrip from '../tabs/TabStrip.vue';
 import { useShellInternal } from '../use-shell';
 
 // One pane (WP 5.14, plan §2.10–§3): its strip and its content. A pointer going down in it, or focus entering it,
-// makes it the active pane, so commands act on its front tab. With two or more panes it is a labelled group.
+// makes it the active pane, so commands act on its front tab. Both listen in the capture phase: a tab may stop focusin
+// from bubbling (the table tab reports the grid's focus itself). With two or more panes it is a labelled group.
 const props = defineProps<{ paneId: string; number: number; count: number }>();
 const shell = useShellInternal();
 const { t } = useI18n();
@@ -29,7 +30,7 @@ function enter(event: Event): void {
     :data-active="String(active)"
     :data-testid="`shell.pane.${number}`"
     @pointerdown.capture="enter"
-    @focusin="enter"
+    @focusin.capture="enter"
   >
     <TabStrip :pane-id="paneId" :number="number" :count="count">
       <template #end><slot name="strip-end" /></template>

@@ -19,7 +19,9 @@ const { width, height } = useElementSize(root);
 const layout = computed(() => shell.workspace.activeBucket?.groups ?? null);
 const list = computed(() => (layout.value ? panes(layout.value.root) : []));
 const numbers = computed(() => new Map(list.value.map((pane, i) => [pane.id, i + 1])));
-const narrow = computed(() => (layout.value ? tooSmall(layout.value.root, width.value, height.value) : false));
+const narrow = computed(() =>
+  layout.value ? tooSmall(layout.value.root, width.value, height.value) : false,
+);
 const shownPane = computed(() => shell.workspace.activePane);
 
 watch(
