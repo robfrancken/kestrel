@@ -128,6 +128,17 @@ function planRun(mock: MockState, params: CodeRunParams): Plan {
   // "Local folder…" never runs in place of an environment's protection.
   if (params.target !== undefined && params.environmentKey !== undefined)
     throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
+  // Local sites design §6.3: a site target, as the core answers it until WP 13.13: no site runs it yet.
+  if (params.target?.kind === 'site') {
+    const label = `site ${params.target.siteId}`;
+    return {
+      ...outside,
+      laravel: false,
+      failure: { code: 'targetInvalid', detail: 'noSite' },
+      label,
+      identity: label,
+    };
+  }
   if (params.target) {
     const { path } = params.target;
     const label = `local ${path}`;

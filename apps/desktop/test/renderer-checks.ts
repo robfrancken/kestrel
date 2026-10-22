@@ -10,7 +10,7 @@ interface TestWindow {
 export async function expectCoreReachable(page: Page): Promise<void> {
   await page.waitForFunction(() => (window as TestWindow).suiteTest !== undefined);
   const engines = await page.evaluate(() => (window as TestWindow).suiteTest?.drivers());
-  expect(engines?.sort()).toEqual(['mariadb', 'mysql', 'postgres', 'sqlite']);
+  expect(engines?.sort()).toEqual(['libsql', 'mariadb', 'mysql', 'postgres', 'sqlite']);
 }
 
 /**

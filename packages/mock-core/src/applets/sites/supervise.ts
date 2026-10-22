@@ -12,6 +12,8 @@ import {
   processesOf,
   processId,
   processRuntime,
+  recipeKey,
+  recipeLines,
   runtimeOf,
   siteRecord,
   sitesError,
@@ -187,6 +189,9 @@ export async function start(
       'Install PHP, or pick a PHP binary in the site’s settings.',
     );
   targets(mock, record, key);
+  // §10.1: the recipe's and the user's own commands need main's "Run a program?" box once per exact list. The mock has
+  // no main process, so it plays the user approving it.
+  if (recipeLines(mock, record).length > 0) sitesOf(mock).approvals.add(recipeKey(mock, record));
   await requireApproval(
     mock,
     {
@@ -224,6 +229,40 @@ export function stop(mock: MockState, siteId: string, key?: string): void {
       problem: null,
     });
   broadcastState(mock, siteId);
+}
+
+/**
+ * Plays a fix task (§10.4): a process that runs once beside the site's, prints `lines`, and stops with exit code 0.
+ * `done` runs as it stops, before its state goes out.
+ */
+export function playTask(
+  mock: MockState,
+  record: SiteRecord,
+  key: string,
+  lines: readonly string[],
+  done: () => void,
+): void {
+  const runtime = processRuntime(mock, record.id, key);
+  Object.assign(runtime, {
+    state: 'running',
+    pid: (sitesOf(mock).pid += 1),
+    port: null,
+    since: mock.now().toISOString(),
+    exitCode: null,
+    problem: null,
+  });
+  appendLog(mock, record.id, key, [`— started ${clock(mock.now())} —`]);
+  broadcastState(mock, record.id);
+  lines.forEach((line, n) =>
+    later(mock, record.id, key, mock.scenario.stepMs * (n + 1), () =>
+      appendLog(mock, record.id, key, [line]),
+    ),
+  );
+  later(mock, record.id, key, mock.scenario.stepMs * (lines.length + 1), () => {
+    done();
+    Object.assign(runtime, { state: 'stopped', pid: null, exitCode: 0, since: mock.now().toISOString() });
+    broadcastState(mock, record.id);
+  });
 }
 
 /** Stops everything a site runs, before its record goes. */

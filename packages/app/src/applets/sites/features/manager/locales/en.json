@@ -114,7 +114,13 @@
       "notReady": "Started, but nothing answers on its port yet.",
       "crashLoop": "Keeps crashing: restarts stopped after 5 exits in 2 minutes.",
       "unsafeArgument": "An argument can’t be passed safely on this system.",
-      "notLocalEnvironment": "A site can only belong to a local, development or testing environment."
+      "notLocalEnvironment": "A site can only belong to a local, development or testing environment.",
+      "appKeyMissing": "APP_KEY is empty. Run php artisan key:generate in the folder.",
+      "wslPath": "The folder is inside WSL or on a Windows drive seen from WSL, which makes the site slow.",
+      "routerPortInUse": "The port for names under .localhost is taken. Choose another in Settings.",
+      "localhostNotResolved": "This computer can’t open names under .localhost. The direct address always works.",
+      "migrationsPending": "Some migrations are pending.",
+      "notRunning": "Some processes that should run aren’t running."
     },
     "check": {
       "folder": {
@@ -165,6 +171,36 @@
         "ok": "Port {port} for {process}",
         "warning": "Port {port} for {process} moved",
         "problem": "Port {port} for {process} is in use"
+      },
+      "windowsPath": {
+        "ok": "The folder is on a local disk",
+        "warning": "The folder is inside WSL or on a Windows drive seen from WSL, which makes the site slow",
+        "problem": "The folder is inside WSL or on a Windows drive seen from WSL, which makes the site slow"
+      },
+      "appKey": {
+        "ok": "APP_KEY is set",
+        "warning": "APP_KEY needs a look",
+        "problem": "APP_KEY is empty. Run php artisan key:generate in the folder."
+      },
+      "router": {
+        "ok": "Names under .localhost answer on port {port}",
+        "warning": "Names under .localhost don’t answer on port {port}",
+        "problem": "Port {port} is taken, so names under .localhost don’t answer"
+      },
+      "localhostNames": {
+        "ok": "This computer opens names under .localhost",
+        "warning": "Safari and command-line tools on this computer can’t open names under .localhost. Chrome, Edge and Firefox can, and the direct address always works.",
+        "problem": "This computer can’t open names under .localhost. The direct address always works."
+      },
+      "migrations": {
+        "ok": "No migrations are pending",
+        "warning": "Migrations pending: {pending}",
+        "problem": "Migrations pending: {pending}"
+      },
+      "processes": {
+        "ok": "Every process that should run is running",
+        "warning": "Not running: {keys}",
+        "problem": "Not running: {keys}"
       },
       "mark": {
         "ok": "OK",

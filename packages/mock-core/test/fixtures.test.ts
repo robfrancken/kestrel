@@ -14,7 +14,7 @@ describe('fixture connections and drivers', () => {
   it('are valid contract objects', () => {
     for (const c of FIXTURE_CONNECTIONS) expect(ConnectionConfigSchema.parse(c)).toEqual(c);
     for (const d of DRIVERS) expect(DriverInfoSchema.parse(d)).toEqual(d);
-    expect(DRIVERS.map((d) => d.engine)).toEqual(['mysql', 'mariadb', 'postgres', 'sqlite']);
+    expect(DRIVERS.map((d) => d.engine)).toEqual(['libsql', 'mysql', 'mariadb', 'postgres', 'sqlite']);
   });
 
   it('are the four named connections in two groups', () => {
@@ -41,6 +41,7 @@ describe('fixture connections and drivers', () => {
       'themes',
       'files',
       'sites',
+      'sites-nodocker',
       'review',
       'review-empty',
       'deploy',

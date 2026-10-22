@@ -101,3 +101,24 @@ describe('positionOf', () => {
     expect(positionOf('no such table: t', 'SELECT * FROM t')).toBeUndefined();
   });
 });
+
+describe('libSQL files', () => {
+  const failure = (message: string) =>
+    queryError({ sqliteCode: 'SQLITE_ERROR', message, missing: false }, 'SELECT 1');
+
+  it('explains the vector index and functions SQLite lacks, and points to a libSQL connection', () => {
+    for (const message of [
+      'unknown function: libsql_vector_idx()',
+      'no such function: vector_extract',
+      'no such function: vector32',
+    ]) {
+      const error = failure(message);
+      expect(error, message).toMatchObject({ code: 'QUERY_ERROR', message });
+      expect(error.hint, message).toMatch(/turso dev --db-file/);
+    }
+  });
+
+  it('leaves other unknown functions alone', () => {
+    expect(failure('no such function: nope').hint).toBeUndefined();
+  });
+});

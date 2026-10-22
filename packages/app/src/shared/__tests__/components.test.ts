@@ -30,6 +30,10 @@ describe('shared components', () => {
         .find('[data-testid="shared.engineIcon.postgres"]')
         .exists(),
     ).toBe(true);
+    const libsql = mount(EngineIcon, { props: { engine: 'libsql' } }).find(
+      '[data-testid="shared.engineIcon.libsql"]',
+    );
+    expect(libsql.text()).toBe('Ls');
     expect(
       mount(EngineIcon, { props: { engine: 'duckdb' } })
         .find('[data-testid="shared.engineIcon.generic"]')

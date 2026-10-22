@@ -3,7 +3,7 @@
 import path from 'node:path';
 
 import { assertComposeAvailable, compose, ensureSuccess, ownerEnv } from '../src/compose.js';
-import { GENERATED_DIR } from '../src/environment.js';
+import { ensureLibsqlKeys, GENERATED_DIR } from '../src/environment.js';
 import { withLock } from '../src/lock.js';
 import { runJanitor } from './janitor.mjs';
 
@@ -15,6 +15,8 @@ try {
       compose(['--profile', 'setup', 'run', '--rm', 'init'], { env: ownerEnv() }),
       'Generating keys',
     );
+    // The libSQL server mounts its public key: it has to exist before the server starts.
+    ensureLibsqlKeys();
     console.log('Starting databases and bastions (the first run downloads images and takes a few minutes)…');
     ensureSuccess(compose(['up', '-d', '--build', '--wait']), 'docker compose up');
     runJanitor();

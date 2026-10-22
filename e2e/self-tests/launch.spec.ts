@@ -53,7 +53,13 @@ test('exposes a typed core client that answers app.info', async ({ core, dataDir
   expect(info.appVersion).toMatch(/^\d+\.\d+\.\d+/);
   expect(info.dataDir).toBe(dataDir);
   const drivers = await core.drivers.list();
-  expect(drivers.map((driver) => driver.engine).sort()).toEqual(['mariadb', 'mysql', 'postgres', 'sqlite']);
+  expect(drivers.map((driver) => driver.engine).sort()).toEqual([
+    'libsql',
+    'mariadb',
+    'mysql',
+    'postgres',
+    'sqlite',
+  ]);
 });
 
 test('the main process hooks answer through mainHook', async ({ page, mainHook }) => {

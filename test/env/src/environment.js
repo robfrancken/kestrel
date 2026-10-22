@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { createPrivateKey, generateKeyPairSync, sign } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -86,6 +87,72 @@ export const BASTION_B = { service: 'bastion-b', host: 'bastion-b', port: 22 };
 export const PHP_APP = { service: 'php-app', host: '127.0.0.1', port: 22023, appPath: '/var/www/app' };
 /** The PHP app server as seen from bastion-a. */
 export const PHP_APP_FROM_BASTION = { host: 'php-app', port: 22 };
+
+/**
+ * A libSQL server (sqld, WP 5.7) with namespaces and JWT auth, published on the host: Hrana over plain HTTP on `port`,
+ * and the admin API, which makes and drops namespaces, on `adminPort`.
+ */
+export const LIBSQL_SERVER = { service: 'libsql', host: '127.0.0.1', port: 38080, adminPort: 39090 };
+
+/**
+ * The Ed25519 key pair the libSQL server checks tokens with, in the generated folder.
+ * @param {string} [dir] the generated folder
+ */
+export function libsqlKeyFiles(dir = GENERATED_DIR) {
+  return {
+    publicKey: path.join(dir, 'libsql', 'jwt-public.pem'),
+    privateKey: path.join(dir, 'libsql', 'jwt-private.pem'),
+  };
+}
+
+/**
+ * Makes the key pair once (`pnpm test:env:up`, before the server starts: it mounts the public key).
+ * @param {string} [dir] the generated folder
+ */
+export function ensureLibsqlKeys(dir = GENERATED_DIR) {
+  const files = libsqlKeyFiles(dir);
+  if (existsSync(files.publicKey) && existsSync(files.privateKey)) return files;
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519', {
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+  });
+  mkdirSync(path.dirname(files.publicKey), { recursive: true });
+  writeFileSync(files.privateKey, privateKey, { mode: 0o600 });
+  // The server reads it as its own user inside the container.
+  writeFileSync(files.publicKey, publicKey, { mode: 0o644 });
+  return files;
+}
+
+/**
+ * A token the libSQL server accepts for every namespace: read-write, or read-only (`{"a":"ro"}`).
+ * @param {{ readOnly?: boolean }} [options]
+ * @param {string} [dir] the generated folder
+ */
+export function libsqlToken({ readOnly = false } = {}, dir = GENERATED_DIR) {
+  const key = createPrivateKey(readFileSync(libsqlKeyFiles(dir).privateKey));
+  const part = (/** @type {object} */ value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const unsigned = `${part({ alg: 'EdDSA', typ: 'JWT' })}.${part({ a: readOnly ? 'ro' : 'rw' })}`;
+  return `${unsigned}.${sign(null, Buffer.from(unsigned), key).toString('base64url')}`;
+}
+
+/**
+ * Makes or drops a namespace of the libSQL server, through its admin API: a database of its own for a test run.
+ * @param {'create' | 'drop'} action
+ * @param {string} name
+ */
+export async function libsqlNamespace(action, name) {
+  const url = `http://${LIBSQL_SERVER.host}:${LIBSQL_SERVER.adminPort}/v1/namespaces/${encodeURIComponent(name)}`;
+  const response = await fetch(action === 'create' ? `${url}/create` : url, {
+    ...(action === 'create'
+      ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }
+      : { method: 'DELETE' }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok)
+    throw new Error(
+      `Couldn't ${action} libSQL namespace ${name}: HTTP ${response.status} ${await response.text()}`,
+    );
+}
 
 /** Every database service, for the janitor. @type {DatabaseEndpoint[]} */
 export const ALL_DATABASES = [...PUBLIC_DATABASES, ...PRIVATE_DATABASES];

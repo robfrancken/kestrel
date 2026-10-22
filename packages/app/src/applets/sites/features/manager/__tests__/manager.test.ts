@@ -63,11 +63,12 @@ describe('the site view', () => {
     await showSites(app);
     await until(() => textOf('sites.header.state') === 'Running');
     expect(textOf('sites.header.name')).toBe('shop');
-    expect(textOf('sites.header.url')).toBe('http://127.0.0.1:8200');
+    // The router's name for it (local sites design §7.2, 2.28.0).
+    expect(textOf('sites.header.url')).toBe('http://shop.localhost:8180');
     expect(textOf('sites.header.php')).toContain('8.4.3');
     const open = vi.spyOn(app.shell.platform, 'openExternal').mockResolvedValue();
     await click('sites.header.open');
-    expect(open).toHaveBeenCalledWith('http://127.0.0.1:8200');
+    expect(open).toHaveBeenCalledWith('http://shop.localhost:8180');
     expect(byTestId('sites.header.start')).toBeNull();
   });
 
@@ -80,7 +81,7 @@ describe('the site view', () => {
     expect(byTestId('sites.header.url')).toBeNull();
     await click('sites.header.start');
     await until(() => textOf('sites.header.state') === 'Running');
-    expect(textOf('sites.header.url')).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    expect(textOf('sites.header.url')).toBe('http://blog.localhost:8180');
     await click('sites.header.stop');
     await until(() => textOf('sites.header.state') === 'Stopped');
   });

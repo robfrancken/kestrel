@@ -1,0 +1,53 @@
+{
+  "engine": "duckdb",
+  "analyzed": true,
+  "root": {
+    "id": "n1",
+    "type": "UPDATE",
+    "relation": null,
+    "detail": null,
+    "estimatedRows": null,
+    "actualRows": 1,
+    "loops": null,
+    "startupCost": null,
+    "totalCost": null,
+    "actualTimeMs": 0.636625,
+    "buffers": null,
+    "spilled": null,
+    "fullScan": false,
+    "extra": {},
+    "children": [
+      {
+        "id": "n2",
+        "type": "SEQ_SCAN",
+        "relation": {
+          "connectionId": "",
+          "database": "memory",
+          "schema": "main",
+          "name": "suite_customers",
+          "kind": "table"
+        },
+        "detail": "id=1",
+        "estimatedRows": 1,
+        "actualRows": 1,
+        "loops": null,
+        "startupCost": null,
+        "totalCost": null,
+        "actualTimeMs": 0.023125,
+        "buffers": null,
+        "spilled": null,
+        "fullScan": true,
+        "extra": {
+          "Type": "Index Scan",
+          "Projections": "name",
+          "Filters": "id=1"
+        },
+        "children": []
+      }
+    ]
+  },
+  "planningMs": null,
+  "executionMs": 1.071375,
+  "highlights": [],
+  "truncated": false
+}

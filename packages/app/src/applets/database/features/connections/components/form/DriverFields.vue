@@ -18,6 +18,7 @@ import {
   useConnectionDraftStore,
 } from '#app/applets/database/features/connections/stores/draft';
 import { looksLikeUrl } from '#app/applets/database/features/connections/composables/url-paste';
+import catalog from '#app/applets/database/features/connections/locales/en.json';
 import FileInput from '#app/shared/components/FileInput.vue';
 import SecretField from './SecretField.vue';
 
@@ -35,17 +36,18 @@ function onPaste(event: ClipboardEvent, field: ConnectionFieldSpec): void {
   emit('importUrl', text);
 }
 const store = useConnectionDraftStore();
-const i18n = useI18n();
-const { t } = i18n;
+const { t } = useI18n();
 const advanced = shallowRef(false);
 
 const fields = computed(() => store.driver?.fields ?? []);
 const main = computed(() => fields.value.filter((f) => f.group === 'main'));
 const extra = computed(() => fields.value.filter((f) => f.group === 'advanced'));
 
-// Known keys are translated; the driver's English label is the fallback (DriverInfo.fields).
+// A known key is translated while the driver keeps its standard English label; a driver that names the field itself
+// (libSQL's "Auth token" on `password`) shows its own label (DriverInfo.fields).
+const STANDARD_LABELS: Record<string, string | undefined> = catalog.connections.field;
 const label = (field: ConnectionFieldSpec): string =>
-  i18n.te(`connections.field.${field.key}`) ? t(`connections.field.${field.key}`) : field.label;
+  STANDARD_LABELS[field.key] === field.label ? t(`connections.field.${field.key}`) : field.label;
 const value = (field: ConnectionFieldSpec): string | number | null =>
   store.draft ? fieldValue(store.draft, field.key) : null;
 const set = (field: ConnectionFieldSpec, next: string | number | null): void => {

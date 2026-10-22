@@ -15,7 +15,7 @@ describe('contract targets', () => {
       const a = target.openWindow('a');
       const b = target.openWindow('b');
       await Promise.all([a.ready, b.ready]);
-      expect((await a.drivers.list()).length).toBe(4);
+      expect((await a.drivers.list()).length).toBe(5);
     } finally {
       target.close();
     }

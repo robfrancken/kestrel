@@ -115,7 +115,7 @@ Section numbers are the sites design's unless named otherwise.
    - Strike "`SafetyOrigin` gains `'sites'` (decided as `structure`)".
 2. **§4.2 methods table**
    - Add the rows `sites.checks` (13.3) and `sites.branches.refs` (13.12a).
-   - Add this plan's §4.3 methods with their WPs: `sites.recipe.get`, `.suggest`, `.save` (13.8); `sites.services.list`, `.start`, `.stop`, `.add`, `.logs` (13.10); `sites.checks.fix` (13.9).
+   - Add this plan's §4.3 methods with their WPs: `sites.recipe.get`, `.suggest`, `.save` (13.8); `sites.services.list`, `.start`, `.stop`, `.add`, `.logs` (13.10); `sites.fixCheck` (13.9).
 3. **§4.2 Settings:** `sites.routerPort` (8180, 80–65,535); `sites.worktreesFolder` (`''`, not portable); `sites.containerRuntime` (`'auto' | 'docker' | 'podman'`).
 4. **§4.3 Section shape**
    - Add `"node": "^22"` (a Node constraint; recipe import fills it from `mise.toml` and `.tool-versions`).
@@ -318,7 +318,7 @@ The rows come back in this order. The UI shows each row and marks the first one 
 | `migrations` | Laravel, only when the caller passes `migrations: true` (the user pressed Check migrations): `{php} artisan migrate:status --no-ansi --no-interaction`, after `requireApproval` `execute` (allow on `local`) | 15 s, then the tree is killed | the count of `Pending` lines only (`migrationsPending`, `values.pending`). The output is never returned, stored or logged. A non-zero exit gives a warning with `values.exitCode` | — |
 | `processes` | every enabled process `running` | — | warning `notRunning` with the keys | — |
 
-**The fix actions.** `sites.checks.fix { siteId, action }` → `{ process: ProcessKey | null }`.
+**The fix actions.** `sites.fixCheck { siteId, action }` → `{ process: ProcessKey | null }`.
 - It applies `requireApproval` `execute` to the tasks, which run {brand}-built argv and need no `siteCommand` box.
 - The caller follows the returned task key in the Logs tab. The task's end arrives as `sites.state` (state `stopped` with `exitCode`).
 
@@ -502,7 +502,7 @@ PRs 9–11 build against the mock, so they don't wait for the core. PRs 2, 3, 5,
 | `sites.services.stop` | `{ siteId, services?: string[] }` → `SiteServices` | `'13.10'` |
 | `sites.services.add` | `{ siteId, kinds: ServiceKind[] (1–4, unique) }` → `{ services: SiteServices; env: { key: string; value: string }[] }` | `'13.10'` |
 | `sites.services.logs` | `{ siteId, service, tail?: 1–2000 }` → `{ lines: string[]; truncated: boolean }` (≤ 1 MB UTF-8) | `'13.10'` |
-| `sites.checks.fix` | `{ siteId, action }` → `{ process: ProcessKey \| null }` | `'13.9'` |
+| `sites.fixCheck` | `{ siteId, action }` → `{ process: ProcessKey \| null }` | `'13.9'` |
 
 - `sites.checks` params gain `migrations?: boolean`.
 - Settings `sites.routerPort` `int(80, 65_535).default(8180)`, `sites.worktreesFolder` `z.string().max(1024).default('')` (in `NON_PORTABLE_SETTINGS`), and `sites.containerRuntime` `z.enum(['auto', 'docker', 'podman']).default('auto')`.

@@ -1,0 +1,78 @@
+{
+    "total_memory_allocated": 0,
+    "total_bytes_written": 0,
+    "total_bytes_read": 0,
+    "system_peak_temp_dir_size": 0,
+    "system_peak_buffer_memory": 20492288,
+    "rows_returned": 0,
+    "result_set_size": 0,
+    "latency": 0.001071375,
+    "wal_replay_entry_count": 0,
+    "extra_info": {},
+    "commit_local_storage_latency": 0.0,
+    "attach_load_storage_latency": 0.0,
+    "query_name": "EXPLAIN (ANALYZE, FORMAT JSON) UPDATE suite_customers SET name = name WHERE id = 1",
+    "cpu_time": 0.0006369170000000001,
+    "checkpoint_latency": 0.0,
+    "cumulative_cardinality": 2,
+    "waiting_to_attach_latency": 0.0,
+    "write_to_wal_latency": 0.0,
+    "attach_replay_wal_latency": 0.0,
+    "blocked_thread_time": 0.0,
+    "cumulative_rows_scanned": 1,
+    "children": [
+        {
+            "system_peak_temp_dir_size": 0,
+            "result_set_size": 0,
+            "operator_type": "EXPLAIN_ANALYZE",
+            "operator_timing": 2.92e-7,
+            "operator_rows_scanned": 0,
+            "extra_info": {},
+            "system_peak_buffer_memory": 0,
+            "cumulative_rows_scanned": 1,
+            "cpu_time": 0.0006369170000000001,
+            "operator_name": "EXPLAIN_ANALYZE",
+            "cumulative_cardinality": 2,
+            "operator_cardinality": 0,
+            "children": [
+                {
+                    "cumulative_cardinality": 2,
+                    "operator_cardinality": 1,
+                    "cumulative_rows_scanned": 1,
+                    "operator_name": "UPDATE",
+                    "cpu_time": 0.000636625,
+                    "operator_rows_scanned": 0,
+                    "system_peak_buffer_memory": 0,
+                    "extra_info": {},
+                    "operator_timing": 0.0006135,
+                    "system_peak_temp_dir_size": 0,
+                    "result_set_size": 8,
+                    "operator_type": "UPDATE",
+                    "children": [
+                        {
+                            "system_peak_temp_dir_size": 0,
+                            "result_set_size": 24,
+                            "operator_type": "TABLE_SCAN",
+                            "operator_timing": 0.000023125,
+                            "operator_rows_scanned": 1,
+                            "extra_info": {
+                                "Table": "memory.main.suite_customers",
+                                "Type": "Index Scan",
+                                "Projections": "name",
+                                "Filters": "id=1",
+                                "Estimated Cardinality": "1"
+                            },
+                            "system_peak_buffer_memory": 0,
+                            "cumulative_rows_scanned": 1,
+                            "cpu_time": 0.000023125,
+                            "operator_name": "SEQ_SCAN",
+                            "cumulative_cardinality": 1,
+                            "operator_cardinality": 1,
+                            "children": []
+                        }
+                    ]
+                }
+            ]
+        }
+    ]
+}

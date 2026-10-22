@@ -49,7 +49,7 @@ test('a crashed core restarts and answers again', async () => {
     const before = await runningCorePid(app);
     await crashAndWait(app);
     expect(await mainHook(app, 'corePid')).not.toBe(before);
-    expect(await mainHook(app, 'coreDriverCount')).toBe(4);
+    expect(await mainHook(app, 'coreDriverCount')).toBe(5);
   } finally {
     await app.close();
     removeDataDir(dataDir);
@@ -75,7 +75,7 @@ test('the 4th crash in 60 s shows the fatal screen, whose Restart starts the cor
     const page = await fatalPage(app);
     await page.getByTestId('fatal.restart').click();
     await expect.poll(() => mainHook(app, 'coreState')).toBe('running');
-    expect(await mainHook(app, 'coreDriverCount')).toBe(4);
+    expect(await mainHook(app, 'coreDriverCount')).toBe(5);
   } finally {
     await app.close();
     removeDataDir(dataDir);

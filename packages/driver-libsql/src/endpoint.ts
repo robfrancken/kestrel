@@ -9,7 +9,7 @@ import type { ConnectParams } from '@suite/driver-api';
 
 export interface Endpoint {
   baseUrl: URL;
-  /** A self-hosted server's database, sent as `x-namespace`; null for Turso and a server without namespaces. */
+  /** A self-hosted server's database, sent as `x-namespace-bin`; null for Turso and a server without namespaces. */
   namespace: string | null;
 }
 

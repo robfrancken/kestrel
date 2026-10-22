@@ -163,6 +163,16 @@ export async function planRun(params: CodeRunParams, deps: PlanDeps): Promise<Ru
   // "Local folder…": runs there, with or without a Project, but never in place of an environment's protection.
   if (params.target !== undefined && params.environmentKey !== undefined)
     throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
+  // Local sites design §6.3: a site target runs once WP 13.13 asks the site-target registry; until then it has none.
+  if (params.target?.kind === 'site')
+    return {
+      root: null,
+      protection: null,
+      label: `site ${params.target.siteId}`,
+      scratchpadName,
+      target: invalid('noSite'),
+      php: null,
+    };
   if (params.target !== undefined) {
     const folder = path.resolve(params.target.path);
     // ROB-121: the user chose this folder for a code run ("Local folder…"). Checked at every plan, so Apply's re-plan too.

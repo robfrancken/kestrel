@@ -1,4 +1,6 @@
-import { readFileSync } from 'node:fs';
+import { createPublicKey, verify } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
@@ -7,6 +9,9 @@ import { parse } from 'yaml';
 import {
   COMPOSE_PROJECT,
   ENV_DIR,
+  ensureLibsqlKeys,
+  LIBSQL_SERVER,
+  libsqlToken,
   PHP_APP,
   PRIVATE_DATABASES,
   PUBLIC_DATABASES,
@@ -79,5 +84,59 @@ describe('SSH topology (spec 04 §2.2)', () => {
   it('makes the dmz and private networks internal', () => {
     expect(compose.networks.dmz.internal).toBe(true);
     expect(compose.networks.private.internal).toBe(true);
+  });
+});
+
+describe('the libSQL server (WP 5.7)', () => {
+  const libsql = compose.services[LIBSQL_SERVER.service];
+
+  it('runs libsql-server v0.24.32, publishing Hrana and the admin API on 127.0.0.1 only', () => {
+    expect(libsql.image).toBe('ghcr.io/tursodatabase/libsql-server:v0.24.32');
+    expect(libsql.ports).toEqual([
+      `${LIBSQL_SERVER.host}:${LIBSQL_SERVER.port}:8080`,
+      `${LIBSQL_SERVER.host}:${LIBSQL_SERVER.adminPort}:9090`,
+    ]);
+    expect(libsql.networks).toEqual(['public']);
+  });
+
+  it('turns on namespaces and JWT auth, with only the public key mounted, read-only', () => {
+    expect(libsql.command).toEqual(['/bin/sqld', '--enable-namespaces']);
+    expect(libsql.environment).toMatchObject({
+      SQLD_ADMIN_LISTEN_ADDR: '0.0.0.0:9090',
+      SQLD_AUTH_JWT_KEY_FILE: '/run/libsql/jwt-public.pem',
+    });
+    expect(libsql.volumes).toEqual([
+      expect.stringMatching(/\/libsql\/jwt-public\.pem:\/run\/libsql\/jwt-public\.pem:ro$/),
+    ]);
+    expect(JSON.stringify(libsql)).not.toContain('private');
+  });
+
+  it('checks its health on /health', () => {
+    expect(libsql.healthcheck.test.join(' ')).toContain('GET /health');
+  });
+
+  it('makes the key pair once, and signs tokens the public key verifies', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-libsql-keys-'));
+    try {
+      const files = ensureLibsqlKeys(dir);
+      const first = readFileSync(files.publicKey, 'utf8');
+      expect(first).toMatch(/^-----BEGIN PUBLIC KEY-----/);
+      expect(statSync(files.privateKey).mode & 0o077).toBe(0);
+      expect(readFileSync(ensureLibsqlKeys(dir).publicKey, 'utf8')).toBe(first);
+
+      for (const { readOnly, a } of [
+        { readOnly: false, a: 'rw' },
+        { readOnly: true, a: 'ro' },
+      ]) {
+        const [header = '', claims = '', signature = ''] = libsqlToken({ readOnly }, dir).split('.');
+        const decode = (/** @type {string} */ part) => JSON.parse(Buffer.from(part, 'base64url').toString());
+        expect(decode(header)).toEqual({ alg: 'EdDSA', typ: 'JWT' });
+        expect(decode(claims)).toEqual({ a });
+        const signed = Buffer.from(`${header}.${claims}`);
+        expect(verify(null, signed, createPublicKey(first), Buffer.from(signature, 'base64url'))).toBe(true);
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

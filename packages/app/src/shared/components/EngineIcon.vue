@@ -10,6 +10,7 @@ const MARKS: Record<string, { label: string; color: string }> = {
   mysql: { label: 'My', color: '#00758f' },
   mariadb: { label: 'Ma', color: '#c0765a' },
   sqlite: { label: 'Lt', color: '#0f80cc' },
+  libsql: { label: 'Ls', color: '#0f766e' },
 };
 const mark = computed(() => MARKS[props.engine] ?? null);
 </script>

@@ -4,4 +4,6 @@ export * from './branches';
 export * from './events';
 export * from './logs';
 export * from './methods';
+export * from './recipe';
+export * from './services';
 export * from './sites';

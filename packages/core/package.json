@@ -19,6 +19,7 @@
     "@suite/brand": "workspace:*",
     "@suite/contracts": "workspace:*",
     "@suite/driver-api": "workspace:*",
+    "@suite/driver-libsql": "workspace:*",
     "@suite/driver-mysql": "workspace:*",
     "@suite/driver-postgres": "workspace:*",
     "@suite/driver-sqlite": "workspace:*",

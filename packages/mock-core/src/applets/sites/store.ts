@@ -1,6 +1,8 @@
 import { brand } from '@suite/brand';
 import {
+  SitesProjectSectionSchema,
   suiteError,
+  TASK_PROCESS_PREFIX,
   type ApprovalContext,
   type ProjectEnvironment,
   type Site,
@@ -8,14 +10,16 @@ import {
   type SiteLogLine,
   type SiteProcess,
   type SiteProcessRuntime,
+  type SiteRecipeSummary,
   type SiteRuntime,
+  type SitesProjectSection,
   type SitesReason,
   type SiteState,
   type SuiteErrorCode,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { fakeFolder } from '#mock-core/runtime/projects';
+import { fakeFolder, projectFileAt } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import { detectedProcesses, phpRuntimes, pickPhp, siteFolder, nodeRuntimes } from './detect';
 import type { FakeSiteFolder } from './fixtures';
@@ -34,8 +38,14 @@ export interface SiteRecord {
   projectId: string | null;
   environmentKey: string | null;
   phpSetting: string;
-  /** Per detected process: the user's switch and the preferred port handed out at creation. */
-  processes: Record<string, { enabled: boolean; preferredPort: number | null }>;
+  /**
+   * Per process: the user's switch and the preferred port handed out at creation; `run` and `port` make it the user's
+   * own (a personal process, §10.1).
+   */
+  processes: Record<
+    string,
+    { enabled: boolean; preferredPort: number | null; run?: string[]; port?: boolean }
+  >;
   branch: SiteBranch | null;
 }
 
@@ -56,6 +66,19 @@ export interface SitesStore {
   readonly follows: Map<string, Map<string, OriginPort>>;
   /** Timers that play a process, per `<siteId>/<process>`. */
   readonly timers: Map<string, Set<ReturnType<typeof setTimeout>>>;
+  /** Recipe command lists main's box approved (§10.1), by recipeKey. */
+  readonly approvals: Set<string>;
+  /** Compose services' states, per main site, then service (§8). */
+  readonly services: Map<string, Map<string, { state: 'running' | 'stopped'; startedHere: boolean }>>;
+  /** {brand}'s generated services, per main site: kind and host ports. */
+  readonly generated: Map<
+    string,
+    { kind: string; image: string; ports: { published: number; target: number }[] }[]
+  >;
+  /** What a fix task or copyEnvExample put right, per site (§10.4): 'vendor', 'nodeModules', 'env'. */
+  readonly fixed: Map<string, Set<string>>;
+  /** The pending migrations the last Check migrations found, per site. */
+  readonly migrations: Map<string, number>;
   pid: number;
 }
 
@@ -73,6 +96,11 @@ export function sitesOf(mock: MockState): SitesStore {
       logs: new Map(),
       follows: new Map(),
       timers: new Map(),
+      approvals: new Set(),
+      services: new Map(),
+      generated: new Map(),
+      fixed: new Map(),
+      migrations: new Map(),
       pid: 41_000,
     };
     store = created;
@@ -130,14 +158,96 @@ export function portPicker(mock: MockState): () => number {
   };
 }
 
-/** The site's processes as detection builds them, with the record's switches and ports. */
+/** A branch site's main site, else the site itself: whose Project file holds the recipe (§10.1). */
+export function mainOf(mock: MockState, record: SiteRecord): SiteRecord {
+  return (record.branch && sitesOf(mock).records.get(record.branch.mainSiteId)) ?? record;
+}
+
+export interface RecipeRead {
+  state: SiteRecipeSummary['state'];
+  section: SitesProjectSection | null;
+  error: { path: string; message: string } | null;
+}
+
+/** The `sites` section of the main site's Project file (§4.3); an invalid one names its first problem. */
+export function recipeOf(mock: MockState, record: SiteRecord): RecipeRead {
+  const main = mainOf(mock, record);
+  const project = main.projectId === null ? undefined : mock.projectRecords.get(main.projectId);
+  if (!project) return { state: 'noProject', section: null, error: null };
+  const file = projectFileAt(mock, project.rootPath);
+  const raw = file.state === 'ok' ? file.file['sites'] : undefined;
+  if (raw === undefined) return { state: 'absent', section: null, error: null };
+  const parsed = SitesProjectSectionSchema.safeParse(raw);
+  if (parsed.success) return { state: 'ok', section: parsed.data, error: null };
+  const issue = parsed.error.issues[0];
+  return {
+    state: 'invalid',
+    section: null,
+    error: { path: ['sites', ...(issue?.path ?? [])].join('.'), message: issue?.message ?? 'Not valid' },
+  };
+}
+
+/**
+ * The site's processes before its switches: detected, then the recipe's key by key (null removes one), then the
+ * user's own (§10.1). Argv stays as written, with {php} and {pm} unfilled.
+ */
+export function templatesOf(mock: MockState, record: SiteRecord): SiteProcess[] {
+  const layered = new Map(
+    detectedProcesses(folderOf(mock, record), '{php}', () => 0).map((process) => [process.key, process]),
+  );
+  const own = (key: string, run: string[], port: boolean, enabled: boolean, origin: SiteProcess['origin']) =>
+    layered.set(key, {
+      key,
+      argv: run,
+      enabled,
+      preferredPort: port ? 0 : null,
+      origin,
+      readiness: port ? 'port' : 'spawned',
+    });
+  for (const [key, entry] of Object.entries(recipeOf(mock, record).section?.processes ?? {}))
+    if (entry === null) layered.delete(key);
+    else own(key, entry.run, entry.port === true, entry.start !== 'manual', 'project');
+  for (const [key, saved] of Object.entries(record.processes))
+    if (saved.run) own(key, saved.run, saved.port === true, true, 'personal');
+  return [...layered.values()];
+}
+
+/** The command lines main's box shows for a site's recipe and personal processes (§10.1). */
+export function recipeLines(mock: MockState, record: SiteRecord): string[] {
+  return templatesOf(mock, record)
+    .filter((process) => process.origin !== 'detected')
+    .sort((a, b) => a.key.localeCompare(b.key))
+    .map((process) => `${process.key}: ${process.argv.join(' ')}`);
+}
+
+/** What main's box approves: the main site's exact command list (a branch site shares its main site's). */
+export const recipeKey = (mock: MockState, record: SiteRecord): string =>
+  [mainOf(mock, record).id, ...recipeLines(mock, record)].join('\n');
+
+export function recipeSummary(mock: MockState, record: SiteRecord): SiteRecipeSummary {
+  const lines = recipeLines(mock, record);
+  const approval =
+    lines.length === 0
+      ? 'notNeeded'
+      : sitesOf(mock).approvals.has(recipeKey(mock, record))
+        ? 'approved'
+        : 'needed';
+  return { state: recipeOf(mock, record).state, approval };
+}
+
+/** The site's processes, {php} and {pm} filled, with the record's switches and ports. */
 export function processesOf(mock: MockState, record: SiteRecord): SiteProcess[] {
   const folder = folderOf(mock, record);
   const { runtime } = pickPhp(phpRuntimes(mock), record.phpSetting, folder?.phpConstraint ?? null);
-  return detectedProcesses(folder, runtime?.binary ?? 'php', () => 0).map((process) => {
+  const fill = { '{php}': runtime?.binary ?? 'php', '{pm}': folder?.packageManager ?? 'npm' } as Record<
+    string,
+    string
+  >;
+  return templatesOf(mock, record).map((process) => {
     const saved = record.processes[process.key];
     return {
       ...process,
+      argv: process.argv.map((token) => fill[token] ?? token),
       enabled: saved?.enabled ?? process.enabled,
       preferredPort: process.preferredPort === null ? null : (saved?.preferredPort ?? null),
     };
@@ -188,12 +298,23 @@ function siteState(processes: SiteProcess[], runtime: Record<string, SiteProcess
   return 'partial';
 }
 
+/** A fix task's process key (§10.4): it runs once, beside the site's processes, and never counts in its state. */
+export const isTask = (key: string): boolean => key.startsWith(TASK_PROCESS_PREFIX);
+
 export function runtimeOf(mock: MockState, record: SiteRecord): SiteRuntime {
   const processes = processesOf(mock, record);
   const runtime = Object.fromEntries(
     processes.map((process) => [process.key, { ...processRuntime(mock, record.id, process.key) }]),
   );
-  return { state: siteState(processes, runtime), processes: runtime };
+  const state = siteState(processes, runtime);
+  for (const [key, task] of sitesOf(mock).runtime.get(record.id) ?? [])
+    if (isTask(key)) runtime[key] = { ...task };
+  return { state, processes: runtime };
+}
+
+/** The router's name for a site (§7.2): <slug>.localhost, a branch's <branch>.<main slug>.localhost. */
+function routerHost(mock: MockState, record: SiteRecord): string {
+  return record.branch ? `${record.branch.slug}.${mainOf(mock, record).slug}` : record.slug;
 }
 
 const URL_PROCESSES = ['web', 'dev'];
@@ -221,9 +342,12 @@ export function siteView(mock: MockState, record: SiteRecord): Site {
     node: usesNode ? { runtime: node, problem: node ? null : 'nodeNotFound' } : null,
     processes: processesOf(mock, record),
     branch: record.branch ? structuredClone(record.branch) : null,
-    url: served ? `http://127.0.0.1:${served.port}` : null,
+    // The mock's router always listens (§7.2).
+    url: served ? `http://${routerHost(mock, record)}.localhost:${mock.settings['sites.routerPort']}` : null,
+    directUrl: served ? `http://127.0.0.1:${served.port}` : null,
     missing: record.branch === null && !folderExists(record.rootPath),
     runtime,
+    recipe: recipeSummary(mock, record),
   };
 }
 

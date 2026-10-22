@@ -7,7 +7,7 @@ import Database from 'better-sqlite3';
 // A fake libSQL server (sqld) for tests without Docker (plan §2.15): Hrana over HTTP, protocol 2 (JSON), behind a
 // `fetch` function rather than a socket, so a test hands it to the driver as ConnectParams.fetch. Each namespace is a
 // SQLite file; each Hrana stream is its own connection to it, as sqld's are. It copies what sqld does that the driver
-// must cope with: batons and their sequence, streams expiring when idle, the token, namespaces from `x-namespace`, the
+// must cope with: batons and their sequence, streams expiring when idle, the token, namespaces from `x-namespace-bin`, the
 // 10 MB response cap, "unsupported statement" for a PRAGMA with a value (outside sqld's short list) and for ATTACH,
 // and one statement per execute. It answers GET /v3-protobuf with 404 unless a test makes it offer Hrana 3 over
 // protobuf, which the driver must never take up (the security review of #251); that pipeline then answers HTTP 500,
@@ -88,6 +88,17 @@ class HranaError extends Error {
 
 const json = (body: unknown, status = 200): Response =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+
+/**
+ * The namespace a request names, as libsql-server 0.24 reads it: `x-namespace-bin`, base64 without padding (plain
+ * `x-namespace` is ignored), else `default`; null for a header that isn't such base64.
+ */
+function namespaceOf(headers: Headers): string | null {
+  const encoded = headers.get('x-namespace-bin');
+  if (encoded === null) return 'default';
+  const name = Buffer.from(encoded, 'base64').toString('utf8');
+  return name !== '' && Buffer.from(name).toString('base64').replace(/=+$/, '') === encoded ? name : null;
+}
 
 function fromHrana(value: HranaValue): unknown {
   switch (value.type) {
@@ -287,7 +298,9 @@ export function createFakeSqld(options: FakeSqldOptions = {}): FakeSqld {
           status: 401,
           headers: { 'content-type': 'text/plain' },
         });
-      const namespace = headers.get('x-namespace') ?? 'default';
+      const namespace = namespaceOf(headers);
+      if (namespace === null)
+        return json({ message: 'Invalid namespace bytes', code: 'INVALID_NAMESPACE_BYTES' }, 400);
       const file = namespaces.get(namespace);
       if (file === undefined)
         return json(
