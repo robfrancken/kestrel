@@ -1,4 +1,4 @@
-import { defineHandlers } from '#core/server/handlers';
+import { defineHandlers, pendingHandlers } from '#core/server/handlers';
 import { branchesService } from '../branches/service';
 
 // Run branch (local sites design §9, SITES-8, SITES-9): plan, apply, cancel (only the applying window) and get, the
@@ -14,4 +14,5 @@ export default defineHandlers({
   },
   'sites.branches.get': ({ projectId, branch }, { services }) =>
     branchesService(services).get(projectId, branch),
+  ...pendingHandlers('13.12', ['sites.branches.refs']),
 });

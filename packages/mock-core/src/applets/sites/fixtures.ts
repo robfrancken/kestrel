@@ -1,4 +1,4 @@
-import type { NodeRuntime, PackageManager, PhpRuntime, SiteBranch } from '@suite/contracts';
+import type { BranchRefs, NodeRuntime, PackageManager, PhpRuntime, SiteBranch } from '@suite/contracts';
 
 import { PROJECT_IDS } from '#mock-core/fixtures/projects';
 
@@ -153,6 +153,17 @@ export const FEATURE_X_BRANCH: SiteBranch = {
 
 /** Worktrees with uncommitted changes: removing one asks for its branch name typed (local sites design §4.7). */
 export const DIRTY_WORKTREES: ReadonlySet<string> = new Set([FEATURE_X_BRANCH.worktreePath]);
+
+/**
+ * The fake repositories' branches for sites.branches.refs (by root path), most recent commit first; any other folder
+ * isn't a git repository.
+ */
+export const FAKE_BRANCH_REFS: Readonly<Record<string, BranchRefs>> = {
+  '/Users/dev/Code/shop': {
+    local: ['feature-x', 'main', 'fix/checkout-totals'],
+    remote: ['feature-y', 'release/2.4', 'dependabot/npm_and_yarn/vite-6.0.1'],
+  },
+};
 
 /** The branch site's run log, where each step's output goes (the core's `branch-run.log`, WP 13.7). */
 export const BRANCH_RUN_LOG = 'branch-run';
