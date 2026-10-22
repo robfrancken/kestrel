@@ -1,9 +1,9 @@
 import type { TabState } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
-import type { Registry } from '../shell/registry';
-import { plain, type useWorkspaceStore } from '../shell/stores/workspace';
-import type { TabService } from '../shell/types';
+import type { Registry } from '../registry';
+import { plain, type useWorkspaceStore } from '../stores/workspace';
+import type { TabService } from '../types';
 
 type Workspace = ReturnType<typeof useWorkspaceStore>;
 

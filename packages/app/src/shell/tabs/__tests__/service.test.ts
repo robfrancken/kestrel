@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildRegistry } from '#app/shell/registry';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
-import { createTabService, type ShellTabs } from '../tabs';
+import { createTabService, type ShellTabs } from '../service';
 
 let tabs: ShellTabs;
 let workspace: ReturnType<typeof useWorkspaceStore>;

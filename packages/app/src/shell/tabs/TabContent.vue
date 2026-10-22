@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import { useShellInternal } from '../use-shell';
-import LazyFeatureComponent from './LazyFeatureComponent.vue';
+import LazyFeatureComponent from '../components/LazyFeatureComponent.vue';
 
 const shell = useShellInternal();
 const { t } = useI18n();
