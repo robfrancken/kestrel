@@ -1,9 +1,9 @@
 import type { Settings } from '@suite/contracts';
 
+import { dockerServices } from '#core/containers/compose';
 import type { ApproveProgram } from '#core/programs/approve';
 import { detectProject } from '#core/projects/detect';
 import { findPhp, type PhpBinary } from '#core/runtimes';
-import { dockerServices } from './docker';
 
 // code.detect (run-code design §5, §10): reads files and runs only `php -r 'echo PHP_VERSION;'` and
 // `docker compose config --services`; never project code. The code.phpBinary setting runs once `approve` passed it.
