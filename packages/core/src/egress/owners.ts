@@ -59,7 +59,12 @@ export function oneOffGrant(gate: EgressGate, owner: EgressSource, applet: strin
   };
 }
 
-/** The rule a direct connection needs: its host and port, or none for a Unix socket or a database file. */
+/**
+ * The rules a direct connection needs: its host and port, or none for a Unix socket or a database file. A driver
+ * reaches them over TCP (`socketFactory`) or HTTPS (`fetch`, WP 5.7); both rules name that one host and port, so
+ * neither lets a driver reach anything the connection doesn't name. Plain HTTP needs no rule: the gate's fetch sends
+ * it only to loopback.
+ */
 export function endpointRules(
   config: Pick<ConnectionConfig, 'host' | 'port' | 'socketPath' | 'file'>,
   defaultPort: number | null,
@@ -67,7 +72,11 @@ export function endpointRules(
   // A host that is a path names a Unix socket's folder (Postgres reads it so, as libpq does).
   if (config.socketPath !== null || config.file !== null || config.host?.startsWith('/')) return [];
   const port = config.port ?? defaultPort;
-  return [{ host: config.host ?? 'localhost', ...(port === null ? {} : { port }), protocol: 'tcp' }];
+  const endpoint = { host: config.host ?? 'localhost', ...(port === null ? {} : { port }) };
+  return [
+    { ...endpoint, protocol: 'tcp' },
+    { ...endpoint, protocol: 'https' },
+  ];
 }
 
 /** SSH's openSocket for hop 1: a gate-made TCP socket, listed as ssh. */

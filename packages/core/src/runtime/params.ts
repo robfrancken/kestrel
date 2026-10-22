@@ -14,6 +14,8 @@ export interface ConnectParamsInput {
   readFile(path: string): Promise<string>;
   /** The egress gate's sockets (suite principles §3.2), for a connection over TCP: direct or to the tunnel's end. */
   socketFactory?: () => Socket;
+  /** The egress gate's fetch (suite principles §3.2, WP 5.7), for a driver that speaks HTTP. */
+  fetch?: ConnectParams['fetch'];
 }
 
 const TLS_FILES = {
@@ -61,5 +63,6 @@ export async function buildConnectParams(
     connectTimeoutMs: input.settings['connections.connectTimeoutSeconds'] * 1000,
     statementTimeoutMs: statementTimeout > 0 ? statementTimeout * 1000 : null,
     ...(input.socketFactory && socketPath === null ? { socketFactory: input.socketFactory } : {}),
+    ...(input.fetch ? { fetch: input.fetch } : {}),
   };
 }
