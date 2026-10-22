@@ -66,13 +66,14 @@ describe('describeSetting', () => {
     });
   });
 
-  it('leaves only the theme picks, the keymap and the safety ladder to custom editors', () => {
+  it('leaves only the theme picks, the keymap, the safety ladder and the snippets library to custom editors', () => {
     expect(describeSetting('keymap.overrides')).toEqual({ kind: 'custom' });
     expect(SETTING_KEYS.filter((key) => describeSetting(key).kind === 'custom')).toEqual([
       'appearance.lightTheme',
       'appearance.darkTheme',
       'keymap.overrides',
       'safety.ladder',
+      'snippets.library',
     ]);
   });
 });

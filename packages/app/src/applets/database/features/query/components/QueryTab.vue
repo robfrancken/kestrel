@@ -9,6 +9,7 @@ import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { editorKeymapFor } from '../composables/editor-keys';
 import { formatTab } from '../composables/format';
 import { reservedKeys } from '../composables/reserved-keys';
+import { completionSnippets } from '../composables/snippets';
 import type { QueryTabPayload } from '../composables/tab-controller';
 import { queryTabs } from '../stores/query-tabs';
 import PendingEditsDialog from '../editing/PendingEditsDialog.vue';
@@ -45,6 +46,11 @@ const editorSettings = computed<EditorSettings>(() => {
 /** The user's overrides of the editor's own keys (spec 02 §9.5: command id → key, '' unbinds). */
 const editorKeymap = computed(() =>
   editorKeymapFor(settings?.settings['keymap.overrides'] ?? {}, shell.platform.platform),
+);
+
+/** The snippets library's prefixes for this tab's connection (WP 5.13). */
+const snippets = computed(() =>
+  completionSnippets(settings?.settings['snippets.library'] ?? [], props.tab.connectionId),
 );
 
 /** Vim or default keys (WP 10.3); in Vim mode the app keeps its commands' chords (spec E8). */
@@ -113,6 +119,7 @@ function onLayout(sizes: number[]): void {
             :dialect="controller.dialect()"
             :settings="editorSettings"
             :schema-provider="controller.schemaProvider"
+            :snippets="snippets"
             :error-markers="controller.errorMarkers.value"
             :keymap="editorKeymap"
             :key-bindings="keyBindings"

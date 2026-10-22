@@ -1,0 +1,98 @@
+{
+  "snippets": {
+    "category": "Snippets",
+    "command": {
+      "show": "Show snippets",
+      "new": "New snippet…"
+    },
+    "panel": {
+      "title": "Snippets",
+      "list": "Snippets",
+      "search": {
+        "placeholder": "Search snippets",
+        "label": "Search snippets"
+      },
+      "new": "New snippet",
+      "import": "Import…",
+      "export": "Export…",
+      "thisConnection": "This connection",
+      "allConnections": "All connections"
+    },
+    "empty": {
+      "title": "No snippets yet",
+      "description": "Snippets you save appear here. Type a snippet's prefix in a query to insert it.",
+      "noMatch": "No snippet matches \"{query}\"."
+    },
+    "item": {
+      "insert": "Insert",
+      "edit": "Edit",
+      "delete": "Delete"
+    },
+    "delete": {
+      "title": "Delete snippet?",
+      "message": "Delete \"{name}\"? This can't be undone.",
+      "confirm": "Delete"
+    },
+    "dialog": {
+      "newTitle": "New snippet",
+      "editTitle": "Edit snippet",
+      "description": "Insert it from this panel, or type its prefix in a query.",
+      "name": "Name",
+      "prefix": "Prefix",
+      "prefixHint": "Leave it empty to insert the snippet from this panel only.",
+      "scope": "Available on",
+      "scopeGlobal": "All connections",
+      "scopeConnection": "This connection ({name})",
+      "about": "Description",
+      "body": "Body",
+      "bodyHelp": "Tab stops: {stop} or {named}. Write {open} and {close} for literal braces, so a {param} parameter is {escaped}.",
+      "save": "Save",
+      "cancel": "Cancel",
+      "failed": "The snippet could not be saved: {message}",
+      "error": {
+        "nameRequired": "Give the snippet a name.",
+        "nameTooLong": "A name has at most {max} characters.",
+        "prefixInvalid": "A prefix starts with a letter or _, then up to 31 letters, digits, _ or -.",
+        "prefixTaken": "Another snippet here already uses this prefix.",
+        "aboutTooLong": "A description has at most {max} characters.",
+        "bodyRequired": "Write the snippet's body.",
+        "bodyTooLong": "A body has at most {max} characters.",
+        "full": "The library already holds {max} snippets.",
+        "tooLarge": "The library's bodies would take more than {max} characters together."
+      }
+    },
+    "import": {
+      "title": "Import snippets",
+      "foundOne": "1 snippet found.",
+      "foundMany": "{count} snippets found.",
+      "invalidOne": "1 entry in the file isn't a valid snippet and is left out.",
+      "invalidMany": "{count} entries in the file aren't valid snippets and are left out.",
+      "scope": "Add them to",
+      "confirm": "Import",
+      "cancel": "Cancel",
+      "none": "The file has no snippets to import.",
+      "doneOne": "Imported 1 snippet.",
+      "doneMany": "Imported {count} snippets.",
+      "skippedOne": "1 was skipped: its prefix is taken, or the library is full.",
+      "skippedMany": "{count} were skipped: their prefix is taken, or the library is full.",
+      "failed": "The snippets could not be imported"
+    },
+    "export": {
+      "title": "Export snippets",
+      "doneOne": "Exported 1 snippet.",
+      "doneMany": "Exported {count} snippets.",
+      "failed": "The snippets could not be exported"
+    },
+    "file": {
+      "path": "File path"
+    },
+    "error": "Something went wrong: {message}",
+    "settings": {
+      "title": "Snippets",
+      "description": "Reusable SQL with tab stops. Type a snippet's prefix in a query, or insert it from the snippets panel.",
+      "countOne": "1 snippet in the library.",
+      "countMany": "{count} snippets in the library.",
+      "open": "Open the snippets panel"
+    }
+  }
+}
