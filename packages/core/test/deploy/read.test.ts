@@ -102,7 +102,13 @@ describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => 
       input: readScript(path, 'releases', marker),
       encoding: 'utf8',
     });
-    expect(parseRead(output, marker)).toEqual({ current: null, releases: [], lock: null, history: [] });
+    expect(parseRead(output, marker)).toEqual({
+      current: null,
+      releases: [],
+      lock: null,
+      otherLock: null,
+      history: [],
+    });
   });
 
   it('reads the script strategy’s lock and history from the checkout’s .git', () => {
@@ -120,6 +126,31 @@ describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => 
     expect(meta.startsWith(join(path, '.git', '.'))).toBe(true);
     expect(state.lock).toMatchObject({ deployId: 'd4', state: 'activating', alive: true });
     expect(state.history.map((item) => item.deployId)).toEqual(['d1']);
+  });
+
+  it('reads the other strategy’s lock at the same path apart from its own', () => {
+    const owner = (deployId: string) =>
+      `{"deployId":"${deployId}","by":"Bo","state":"activating","pid":999999,"since":"2026-10-20T11:00:00.000Z","releaseId":null}\n`;
+    const read = (path: string, strategy: 'releases' | 'script') => {
+      const marker = newReadMarker();
+      return parseRead(
+        execFileSync('bash', [], { input: readScript(path, strategy, marker), encoding: 'utf8' }),
+        marker,
+      );
+    };
+    // A script checkout whose path also has a releases-layout lock (or one from a script deploy before #173).
+    const path = join(root, 'both');
+    mkdirSync(join(deployMetaDir(path, 'releases'), 'lock'), { recursive: true });
+    writeFileSync(join(deployMetaDir(path, 'releases'), 'lock', 'owner.json'), owner('d5'));
+    expect(read(path, 'script')).toMatchObject({
+      lock: null,
+      otherLock: { deployId: 'd5', state: 'activating', alive: false },
+    });
+    expect(read(path, 'releases')).toMatchObject({ lock: { deployId: 'd5' }, otherLock: null });
+    mkdirSync(join(deployMetaDir(path, 'script'), 'lock'), { recursive: true });
+    writeFileSync(join(deployMetaDir(path, 'script'), 'lock', 'owner.json'), owner('d6'));
+    expect(read(path, 'script')).toMatchObject({ lock: { deployId: 'd6' }, otherLock: { deployId: 'd5' } });
+    expect(read(path, 'releases')).toMatchObject({ lock: { deployId: 'd5' }, otherLock: { deployId: 'd6' } });
   });
 
   it('ignores lines with another marker', () => {

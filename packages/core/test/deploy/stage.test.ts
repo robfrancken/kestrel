@@ -216,6 +216,35 @@ describe.runIf(process.platform !== 'win32')('the stage library', () => {
     expect(existsSync(join(meta, 'history.jsonl'))).toBe(false);
   });
 
+  it('stops at the other strategy’s lock on the same path, leaves it alone and frees its own', async () => {
+    const owner =
+      '{"deployId":"other","by":"Bo","state":"activating","pid":1,"since":"2026-10-20T10:00:00.000Z","releaseId":null}\n';
+    // A script deploy and a releases deploy (or a script deploy from before #173) at the same path.
+    const { path, text } = stage(['echo never']);
+    const releasesLock = join(deployMetaDir(path, 'releases'), 'lock');
+    mkdirSync(releasesLock, { recursive: true });
+    writeFileSync(join(releasesLock, 'owner.json'), owner);
+    const ran = await run(path, text);
+    expect(ran.code).toBe(75);
+    expect(outcome(ran.events)).toMatchObject({ result: 'locked', failedStep: 'lock', exitCode: 75 });
+    expect(output(ran.events)).toContain(releasesLock);
+    expect(output(ran.events)).not.toContain('never');
+    expect(readFileSync(join(releasesLock, 'owner.json'), 'utf8')).toBe(owner);
+    expect(existsSync(join(ran.meta, 'lock'))).toBe(false);
+    expect(existsSync(join(ran.meta, 'history.jsonl'))).toBe(false);
+
+    // The other way round: a releases deploy while the script strategy's lock is held, with no owner yet.
+    const prepare = stage([], { stage: 'prepare', strategy: 'releases' });
+    const scriptLock = join(deployMetaDir(prepare.path, 'script'), 'lock');
+    mkdirSync(scriptLock, { recursive: true });
+    const refused = await run(prepare.path, prepare.text);
+    expect(refused.code).toBe(75);
+    expect(outcome(refused.events)).toMatchObject({ result: 'locked', failedStep: 'lock' });
+    expect(steps(refused.events)).not.toContain('fetch:running');
+    expect(readdirSync(scriptLock)).toEqual([]);
+    expect(existsSync(join(deployMetaDir(prepare.path, 'releases'), 'lock'))).toBe(false);
+  });
+
   it('ends cancelled on TERM, with the running step cancelled and the lock released', async () => {
     const { path, text } = stage(['echo started', 'sleep 30', 'echo never']);
     const ran = await run(path, text, (event, pid) => {

@@ -91,7 +91,9 @@ describe('buildStageScript', () => {
     // working tree, where git status, git clean and commits never see it.
     const parent = name === 'script' ? '/srv/deploy/shop/.git/' : '/srv/deploy/shop/';
     expect(metaDir.startsWith(parent) && /^\.[a-z0-9-]+$/.test(metaDir.slice(parent.length))).toBe(true);
-    await expect(outline(text).replace(metaDir, `${parent}.<executableName>`)).toMatchFileSnapshot(
+    // Both strategies' folders at the path (DEPLOY_META and DEPLOY_OTHER_META) keep the brand's name out of the file.
+    const folder = metaDir.slice(parent.length);
+    await expect(outline(text).replaceAll(`/${folder}'`, `/.<executableName>'`)).toMatchFileSnapshot(
       `golden/${name}.sh.golden`,
     );
   });

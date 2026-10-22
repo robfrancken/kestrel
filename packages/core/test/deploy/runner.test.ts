@@ -1,4 +1,14 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
@@ -6,7 +16,7 @@ import { PassThrough, Writable } from 'node:stream';
 import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
 import { describe, expect, it, vi } from 'vitest';
 
-import { deployMetaDir } from '#core/applets/deploy/runner/layout';
+import { deployMetaDir, deployRunDir } from '#core/applets/deploy/runner/layout';
 import { readScript } from '#core/applets/deploy/runner/read';
 import { CANCEL_GRACE_MS, createDeployRunner } from '#core/applets/deploy/runner/runner';
 import type { StageEvent, StageScript } from '#core/applets/deploy/runner/types';
@@ -156,9 +166,11 @@ describe('the deploy runner', () => {
     const started = createDeployRunner().start({ session: fake, script: scriptStage });
     await expect(started).rejects.toMatchObject({ code: 'TOOL_FAILED' });
     await expect(started).rejects.toThrow(`${PATH} is not a git checkout`);
-    expect(spawns[0]?.startsWith(`[ -d '${PATH}/.git' ] || exit 3; mkdir -p -- '${SCRIPT_RUN}' && `)).toBe(
-      true,
-    );
+    expect(
+      spawns[0]?.startsWith(
+        `[ -d '${PATH}/.git' ] && [ ! -L '${PATH}/.git' ] || exit 3; mkdir -p -- '${SCRIPT_RUN}' && `,
+      ),
+    ).toBe(true);
     expect(execs).toEqual([]);
   });
 
@@ -351,6 +363,7 @@ describe('the deploy runner', () => {
       current: null,
       releases: [],
       lock: null,
+      otherLock: null,
       history: [],
     });
     expect(execs[0]).toContain(`P='${PATH}'`);
@@ -389,6 +402,42 @@ describe('the deploy runner', () => {
 });
 
 describe.skipIf(process.platform === 'win32')('cleanup with the local shell', () => {
+  it('never writes a script stage through a .git that is a link, and writes one into a plain .git', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'suite-deploy-runner-'));
+    try {
+      const app = path.join(root, 'app');
+      const elsewhere = path.join(root, 'elsewhere');
+      mkdirSync(app);
+      mkdirSync(elsewhere);
+      symlinkSync(elsewhere, path.join(app, '.git'));
+      const stageAt: StageScript = {
+        ...scriptStage,
+        path: app,
+        runDir: deployRunDir(app, 'script', 'd2'),
+        metaDir: deployMetaDir(app, 'script'),
+      };
+      // The upload runs with the local bash; nothing answers the launch.
+      const { fake } = session({
+        exec: () => ({}),
+        onSpawn: (body, proc) =>
+          proc.stdin.on('finish', () =>
+            proc.finish(spawnSync('bash', ['-c', body], { input: proc.written }).status),
+          ),
+      });
+      const runner = createDeployRunner();
+      await expect(runner.start({ session: fake, script: stageAt })).rejects.toThrow(
+        `${app} is not a git checkout`,
+      );
+      expect(readdirSync(elsewhere)).toEqual([]);
+      rmSync(path.join(app, '.git'));
+      mkdirSync(path.join(app, '.git'));
+      await expect(runner.start({ session: fake, script: stageAt })).rejects.toThrow('did not start');
+      expect(readFileSync(path.join(stageAt.runDir, 'script.sh'), 'utf8')).toBe(stageAt.text);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it('breaks a lock and removes its release only while the lock is still the one expected', async () => {
     const root = mkdtempSync(path.join(tmpdir(), 'suite-deploy-runner-'));
     try {

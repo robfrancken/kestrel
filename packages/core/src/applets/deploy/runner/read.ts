@@ -11,13 +11,14 @@ import {
 } from '@suite/contracts';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { deployMetaDir } from './layout';
+import { deployMetaDir, otherStrategy } from './layout';
 import type { ReleaseMeta, ServerDeployState } from './types';
 
 // What the server's metadata folder says (deploy applet design §3.3 and §3.7), read with one read-only command: the
 // release `current` points to, each release folder with its metadata, the lock's owner (and whether its process is
-// alive), and the last DEPLOY_HISTORY_MAX lines of history.jsonl. Every line is framed with a random marker; a line
-// that doesn't parse as what it claims is skipped, since other machines and people write these files too.
+// alive), the other strategy's lock at the same path, and the last DEPLOY_HISTORY_MAX lines of history.jsonl. Every
+// line is framed with a random marker; a line that doesn't parse as what it claims is skipped, since other machines and
+// people write these files too.
 
 const LOCK_STATES: readonly DeployLockState[] = ['preparing', 'prepared', 'activating'];
 
@@ -25,6 +26,7 @@ const LOCK_STATES: readonly DeployLockState[] = ['preparing', 'prepared', 'activ
 export function readScript(path: string, strategy: DeployStrategy, marker: string): string {
   return [
     `P=${shellQuote(path)}; M=${shellQuote(deployMetaDir(path, strategy))}; K=${shellQuote(marker)}`,
+    `O=${shellQuote(deployMetaDir(path, otherStrategy(strategy)))}`,
     'shopt -s nullglob',
     `emit() { printf '\\036%s\\037%s\\n' "$K" "$1"; }`,
     `release_id() { [[ "$1" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}$ ]]; }`,
@@ -34,10 +36,12 @@ export function readScript(path: string, strategy: DeployStrategy, marker: strin
       ` m=$(head -c 4096 -- "$M/releases/$n.json" 2>/dev/null | head -n 1);` +
       ` emit "{\\"type\\":\\"release\\",\\"releaseId\\":\\"$n\\"}";` +
       ` [ -z "$m" ] || emit "{\\"type\\":\\"meta\\",\\"releaseId\\":\\"$n\\",\\"meta\\":$m}"; done`,
-    `if [ -f "$M/lock/owner.json" ]; then o=$(head -c 4096 -- "$M/lock/owner.json" | head -n 1);` +
+    // lock <metadata folder> <event type>
+    `lock() { if [ -f "$1/lock/owner.json" ]; then o=$(head -c 4096 -- "$1/lock/owner.json" | head -n 1);` +
       ` p=$(printf '%s' "$o" | sed -n 's/.*"pid":\\([0-9][0-9]*\\).*/\\1/p');` +
       ` a=false; if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then a=true; fi;` +
-      ` emit "{\\"type\\":\\"lock\\",\\"alive\\":$a,\\"owner\\":\${o:-null}}"; fi`,
+      ` emit "{\\"type\\":\\"$2\\",\\"alive\\":$a,\\"owner\\":\${o:-null}}"; fi; }`,
+    'lock "$M" lock; lock "$O" otherLock',
     `if [ -f "$M/history.jsonl" ]; then tail -n ${DEPLOY_HISTORY_MAX} -- "$M/history.jsonl" | while IFS= read -r h; do` +
       ` emit "{\\"type\\":\\"history\\",\\"entry\\":$h}"; done; fi`,
     'true',
@@ -87,7 +91,7 @@ function lockOwner(owner: unknown, alive: boolean): ServerDeployState['lock'] {
 /** The read command's output as server state. */
 export function parseRead(output: string, marker: string): ServerDeployState {
   const prefix = `\u001e${marker}\u001f`;
-  const state: ServerDeployState = { current: null, releases: [], lock: null, history: [] };
+  const state: ServerDeployState = { current: null, releases: [], lock: null, otherLock: null, history: [] };
   const history: DeployHistoryEntry[] = [];
   const releases = new Map<string, ReleaseMeta>();
   for (const line of output.split('\n')) {
@@ -117,7 +121,8 @@ export function parseRead(output: string, marker: string): ServerDeployState {
           );
         break;
       case 'lock':
-        state.lock = lockOwner(event['owner'], event['alive'] === true);
+      case 'otherLock':
+        state[event['type']] = lockOwner(event['owner'], event['alive'] === true);
         break;
       case 'history': {
         const entry = DeployHistoryEntrySchema.safeParse(event['entry']);

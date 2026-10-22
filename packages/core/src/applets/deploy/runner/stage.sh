@@ -139,38 +139,40 @@ deploy_write_owner() { # <state>
 
 # Takes the server lock (DEPLOY-12): mkdir is atomic, so one deploy holds it from any machine. A prepared deploy left
 # waiting for approval for 30 minutes is discarded first (its unfinished release removed). Anything else is `locked`.
+# So is the other strategy's lock at the same path (DEPLOY_OTHER_META), which is never removed here: it is checked
+# once this one is taken, and a deploy with the other strategy does the same, so the two never both go on.
 deploy_lock() { # <owner state>
   local owner state since age release
   deploy_begin lock
   mkdir -p -- "$DEPLOY_META"
   if ! mkdir -- "$DEPLOY_META/lock" 2>/dev/null; then
     owner="$DEPLOY_META/lock/owner.json"
-    # A lock with no owner for over a minute was left by a stage killed between mkdir and writing owner.json.
-    if [ -z "$(deploy_meta_field "$owner" deployId)" ] && [ -n "$(find "$DEPLOY_META/lock" -maxdepth 0 -mmin +1)" ]; then
-      deploy_say "Removing a lock that has no owner."
-      rm -rf -- "$DEPLOY_META/lock"
-      mkdir -- "$DEPLOY_META/lock"
-      DEPLOY_LOCK_HELD=true
-      deploy_write_owner "$1"
-      deploy_end lock
-      return
-    fi
     state=$(deploy_meta_field "$owner" state)
     since=$(deploy_meta_field "$owner" since)
     age=$(( $(date -u +%s) - $(date -u -d "${since:-now}" +%s 2>/dev/null || date -u +%s) ))
-    if [ "$state" = prepared ] && [ "$age" -ge $((DEPLOY_ABANDONED_MINUTES * 60)) ]; then
+    # A lock with no owner for over a minute was left by a stage killed between mkdir and writing owner.json.
+    if [ -z "$(deploy_meta_field "$owner" deployId)" ] && [ -n "$(find "$DEPLOY_META/lock" -maxdepth 0 -mmin +1)" ]; then
+      deploy_say "Removing a lock that has no owner."
+    elif [ "$state" = prepared ] && [ "$age" -ge $((DEPLOY_ABANDONED_MINUTES * 60)) ]; then
       release=$(deploy_meta_field "$owner" releaseId)
       deploy_say "Discarding the deploy prepared $((age / 60)) minutes ago and never approved."
       deploy_remove_release "$release"
-      rm -rf -- "$DEPLOY_META/lock"
-      mkdir -- "$DEPLOY_META/lock"
     else
       deploy_say "Another deploy holds the lock on this path: $(cat -- "$owner" 2>/dev/null || true)"
       DEPLOY_RESULT=locked
       exit 75
     fi
+    rm -rf -- "$DEPLOY_META/lock"
+    mkdir -- "$DEPLOY_META/lock"
   fi
+  # Held from here, so deploy_finish frees it if the other strategy's lock stops this deploy.
   DEPLOY_LOCK_HELD=true
+  if [ -e "$DEPLOY_OTHER_META/lock" ]; then
+    deploy_say "A deploy with the other strategy, or from an earlier version, holds the lock on this path in" \
+      "$DEPLOY_OTHER_META/lock: $(cat -- "$DEPLOY_OTHER_META/lock/owner.json" 2>/dev/null || true)"
+    DEPLOY_RESULT=locked
+    exit 75
+  fi
   deploy_write_owner "$1"
   deploy_end lock
 }

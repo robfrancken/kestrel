@@ -428,7 +428,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           path: a.run.path,
           strategy: a.run.strategy,
         });
-        if (state.lock) return errorOf(lockedError(state.lock, a.label));
+        const owner = state.lock ?? state.otherLock;
+        if (owner) return errorOf(lockedError(owner, a.label));
       } catch {
         // The owner is unknown; the error still says the path is locked.
       }
@@ -750,7 +751,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     return null;
   }
 
-  /** Refuses a target this machine or the server says is locked; the server's state, read. */
+  /**
+   * Refuses a target this machine or the server says is locked; the server's state, read. The other strategy's lock
+   * refuses even when abandoned, since only a deploy with that strategy discards it.
+   */
   async function refuseLocked(target: UsableTarget, s: SshSession): Promise<ServerDeployState> {
     const state = await backend.runner.read({
       session: s,
@@ -758,6 +762,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       strategy: target.recipe.strategy,
     });
     if (state.lock && !abandoned(state.lock, now().getTime())) throw lockedError(state.lock, target.label);
+    if (state.otherLock) throw lockedError(state.otherLock, target.label);
     return state;
   }
 
