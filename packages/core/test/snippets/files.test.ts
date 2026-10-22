@@ -1,4 +1,12 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -28,7 +36,11 @@ beforeEach(() => {
   root = realpathSync(mkdtempSync(path.join(tmpdir(), 'snippet-files-')));
   core = startCore({
     parentPort: null,
-    paths: { dataDir: path.join(root, 'data'), tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+    paths: {
+      dataDir: path.join(root, 'data'),
+      tempDir: path.join(root, 'tmp'),
+      logsDir: path.join(root, 'logs'),
+    },
     logger: silentLogger,
     validateResults: true,
   });
@@ -36,8 +48,8 @@ beforeEach(() => {
   core.connect(b);
   client = createCoreClient(a, { windowId: 'w1', validateResults: true });
 });
-afterEach(async () => {
-  await core.close();
+afterEach(() => {
+  core.close();
   rmSync(root, { recursive: true, force: true });
 });
 
@@ -99,7 +111,7 @@ describe('snippets.readFile', () => {
   it('skips invalid entries and counts them, and strips a BOM', async () => {
     const file = path.join(root, 'mixed.json');
     const snippets = [entry('A', 'a'), { name: 'No body' }, entry('B', 'bad prefix'), entry('C')];
-    writeFileSync(file, `﻿${JSON.stringify({ version: 1, snippets })}`);
+    writeFileSync(file, `\uFEFF${JSON.stringify({ version: 1, snippets })}`);
     await grant('read', file);
     expect(await client.snippets.readFile({ path: file })).toEqual({
       snippets: [entry('A', 'a'), entry('C')],
