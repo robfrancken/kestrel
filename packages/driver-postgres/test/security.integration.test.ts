@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto';
 
 import {
   DbPrincipalSchema,
+  PRINCIPAL_CONFIG_MAX,
   PrivilegeGrantSchema,
   type ObjectRef,
   type PrivilegeGrant,
@@ -42,10 +43,10 @@ describe.each(SERVERS)('roles and privileges on $label', (server: Server) => {
     sessions.push(session);
     return session;
   };
-  const dialect = () => postgresDialectFor(admin.server);
   /** Runs an operation's statements on `on`, as the core does after the gate. */
   async function apply(op: SecurityOperation, on: PostgresSession = admin): Promise<void> {
-    const built = dialect().security?.(op);
+    // The dialect of the session that runs it, as the core builds it.
+    const built = postgresDialectFor(on.server).security?.(op);
     if (!built) throw new Error('The Postgres dialect has no security DDL');
     for (const statement of built.statements) await run(on, statement.sql);
   }
@@ -273,6 +274,46 @@ describe.each(SERVERS)('roles and privileges on $label', (server: Server) => {
     expect(
       await scalar(admin, `SELECT tableowner FROM pg_tables WHERE tablename = 'suite_owned_${suffix}'`),
     ).toBe(self);
+  });
+
+  it('lists a role with more settings than the contract carries, and odd custom ones (review of #227)', async () => {
+    const crowded = name('crowded');
+    roles.push(crowded);
+    await apply({
+      kind: 'createPrincipal',
+      principal: { name: crowded, kind: 'role', canLogin: false, attributes: {} },
+    });
+    for (let i = 0; i < PRINCIPAL_CONFIG_MAX + 5; i++)
+      await run(admin, `ALTER ROLE ${crowded} SET suite.p${i} = 'v'`);
+    await run(admin, `ALTER ROLE ${crowded} SET "suite.x$y" = '1'`);
+    const listed = await principal(crowded);
+    expect(DbPrincipalSchema.safeParse(listed).success).toBe(true);
+    expect(listed?.config).toHaveLength(PRINCIPAL_CONFIG_MAX);
+  });
+
+  it('hashes an ASCII password with control characters as a verifier, which signs in', async () => {
+    const tabbed = `Tab\t${suffix}`;
+    await apply({ kind: 'setPassword', name: app, password: tabbed });
+    const stored = String(await scalar(admin, `SELECT rolpassword FROM pg_authid WHERE rolname = '${app}'`));
+    expect(stored).toMatch(/^SCRAM-SHA-256\$/);
+    await open({ user: app, password: tabbed });
+    await apply({ kind: 'setPassword', name: app, password });
+  });
+
+  it('hashes with the session’s scram_iterations from Postgres 16 (review of #227)', async (test) => {
+    if ((admin.server.versionNumber ?? 0) < 160000) test.skip('scram_iterations arrived in Postgres 16');
+    await run(admin, `ALTER ROLE ${app} SET scram_iterations = 8192`);
+    try {
+      // A role may change its own password; its session reads the setting at connect.
+      const self = await open({ user: app, password });
+      await apply({ kind: 'setPassword', name: app, password }, self);
+      const stored = String(
+        await scalar(admin, `SELECT rolpassword FROM pg_authid WHERE rolname = '${app}'`),
+      );
+      expect(stored).toMatch(/^SCRAM-SHA-256\$8192:/);
+    } finally {
+      await run(admin, `ALTER ROLE ${app} RESET scram_iterations`);
+    }
   });
 
   it('never lists a password or a verifier', async () => {
