@@ -16,6 +16,11 @@ export interface FakeServerOptions {
   latencyMs: number;
   /** Reported as the server version. Default 'Fake 1.0'. */
   version: string;
+  /**
+   * Whether new sessions' introspectors have `tables()`. Default true; false behaves like a driver without bulk
+   * table introspection, so tests can take the core's per-table path.
+   */
+  bulkTables: boolean;
 }
 
 /** A session as the server sees it: enough to list it, cancel it or drop it. */
@@ -66,6 +71,7 @@ export class FakeServer {
       password: options.password ?? null,
       latencyMs: options.latencyMs ?? 0,
       version: options.version ?? 'Fake 1.0',
+      bulkTables: options.bulkTables ?? true,
     };
     for (const name of options.databases ?? ['postgres']) this.databases.set(name, newDatabase());
     this.principals.set('postgres', {

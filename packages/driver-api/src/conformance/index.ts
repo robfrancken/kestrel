@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe } from 'vitest';
 
 import type { ConformanceFixture } from '../types';
 import { activityGroup, explainPlanGroup, featuresGroup, principalsGroup } from './admin-groups';
+import { bulkTablesGroup } from './bulk-tables-group';
 import { SuiteContext, type ConformanceGroup, type ConformanceOptions } from './context';
 import {
   countGroup,
@@ -43,6 +44,7 @@ const GROUPS: Record<ConformanceGroup, (ctx: SuiteContext) => void> = {
   literals: literalsGroup,
   nullVsEmpty: nullVsEmptyGroup,
   introspection: introspectionGroup,
+  bulkTables: bulkTablesGroup,
   introspectionStatements: introspectionStatementsGroup,
   ddlRoundTrip: ddlRoundTripGroup,
   filters: filtersGroup,

@@ -25,10 +25,7 @@ export function introspectionGroup(ctx: SuiteContext): void {
   });
 
   it('lists the fixture tables and views', async () => {
-    const nodes = await ctx.session.introspector.objects({
-      database: ctx.ref('x').database,
-      schema: ctx.defaultSchema,
-    });
+    const nodes = await ctx.session.introspector.objects(ctx.scope());
     const names = nodes.map((n) => `${n.ref.kind}:${n.ref.name}`);
     expect(names).toEqual(
       expect.arrayContaining(['table:suite_customers', 'table:suite_orders', 'view:suite_view']),
@@ -69,10 +66,7 @@ export function introspectionGroup(ctx: SuiteContext): void {
   });
 
   it('includes suite_customers in completion data and DDL', async () => {
-    const completion = await ctx.session.introspector.completion({
-      database: ctx.ref('x').database,
-      schema: ctx.defaultSchema,
-    });
+    const completion = await ctx.session.introspector.completion(ctx.scope());
     expect(completion.tables.map((t) => t.name)).toContain('suite_customers');
     expect(await ctx.session.introspector.ddl(ctx.ref('suite_customers'))).toContain('suite_customers');
   });
@@ -85,14 +79,13 @@ export function introspectionGroup(ctx: SuiteContext): void {
  */
 export function introspectionStatementsGroup(ctx: SuiteContext): void {
   const enabled = ctx.options.introspectionStatements === true;
-  const scope = () => ({ database: ctx.ref('x').database, schema: ctx.defaultSchema });
   const calls: [string, boolean, (opts: IntrospectOptions) => Promise<unknown>][] = [
     ['databases', false, (o) => ctx.session.introspector.databases(o)],
     ['schemas', false, (o) => ctx.session.introspector.schemas(ctx.ref('x').database, o)],
-    ['objects', true, (o) => ctx.session.introspector.objects(scope(), undefined, o)],
+    ['objects', true, (o) => ctx.session.introspector.objects(ctx.scope(), undefined, o)],
     ['table', true, (o) => ctx.session.introspector.table(ctx.ref('suite_customers'), o)],
     ['ddl', true, (o) => ctx.session.introspector.ddl(ctx.ref('suite_customers'), o)],
-    ['completion', true, (o) => ctx.session.introspector.completion(scope(), o)],
+    ['completion', true, (o) => ctx.session.introspector.completion(ctx.scope(), o)],
     ['types', false, (o) => ctx.session.introspector.types(ctx.ref('x').database, o)],
     ['estimateCount', false, (o) => ctx.session.introspector.estimateCount(ctx.ref('suite_big'), o)],
   ];
@@ -114,7 +107,7 @@ export function introspectionStatementsGroup(ctx: SuiteContext): void {
   }
 
   it.skipIf(!enabled)('still answers without options', async () => {
-    const nodes = await ctx.session.introspector.objects(scope());
+    const nodes = await ctx.session.introspector.objects(ctx.scope());
     expect(nodes.map((n) => n.ref.name)).toContain('suite_customers');
   });
 }
@@ -358,22 +351,9 @@ export function structureGroup(ctx: SuiteContext): void {
 
   it('adds a foreign key', async () => {
     const ref = await probe();
-    const customers = await ctx.session.introspector.table(ctx.ref('suite_customers'));
-    const key = customers.columns.find((c) => c.isPrimaryKey);
-    if (!key) throw suiteError('INTERNAL', 'suite_customers has no primary key column');
-    await apply(ref, { kind: 'addColumn', column: column('customer_id', key.dataType) });
-    const s = await apply(ref, {
-      kind: 'addForeignKey',
-      foreignKey: {
-        name: `${name}_customer_fkey`,
-        columns: ['customer_id'],
-        referencedSchema: ctx.defaultSchema,
-        referencedTable: 'suite_customers',
-        referencedColumns: [key.name],
-        onUpdate: 'noAction',
-        onDelete: 'setNull',
-      },
-    });
+    const reference = await ctx.customerReference(name, 'setNull');
+    await apply(ref, { kind: 'addColumn', column: reference.column });
+    const s = await apply(ref, { kind: 'addForeignKey', foreignKey: reference.foreignKey });
     expect(
       s.foreignKeys.some((f) => f.referencedTable === 'suite_customers' && f.columns[0] === 'customer_id'),
     ).toBe(true);

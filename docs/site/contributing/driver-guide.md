@@ -217,6 +217,8 @@ The introspector answers the explorer, the structure view and autocompletion: `d
 
 You can return `suiteError('UNSUPPORTED', …)` from methods you haven't written yet; the groups that need them stay skipped until you do.
 
+`tables(scope)` is optional: every table and view of a scope, each as `table(ref)` returns it, in a fixed number of catalogue queries however many tables there are. Schema diff uses it to load whole schemas; without it the app calls `table()` once per table, which is slow on a large schema. Pass `bulkTables: true` to `runConformanceSuite` once you have it.
+
 ### Report the SQL you send
 
 The console log shows every statement the app sends, including catalogue queries (SQL-12). Every introspector method takes an optional `IntrospectOptions` last; when it has an `onStatement`, report each catalogue statement the call sends, before the call settles. The easiest way is to wrap each query in `reportStatement` from `@suite/driver-api`:
@@ -367,6 +369,7 @@ The groups, and what each needs from you:
 | `literals`                | Quotes, backslashes, NUL, emoji, 1 MB of text survive `literal`   | `dialect.literal`, `quoteIdentifier`                                                   |
 | `nullVsEmpty`             | NULL and '' stay different                                        | Value mapping                                                                          |
 | `introspection`           | Every standard object, its columns, keys, DDL and completion data | The introspector                                                                       |
+| `bulkTables`              | `tables()` matches `table()` in a fixed number of queries         | `introspector.tables`, and the `bulkTables` option                                     |
 | `introspectionStatements` | Each introspector call reports the statements it sends            | `IntrospectOptions.onStatement`, and the `introspectionStatements` option              |
 | `ddlRoundTrip`            | DDL the introspector returns can recreate the table               | `introspector.ddl`                                                                     |
 | `filters`, `count`        | Every filter operator, and counting with filters                  | `dialect.select`, `dialect.count`                                                      |

@@ -227,6 +227,16 @@ export interface Introspector {
   ): Promise<SchemaNode[]>;
   /** Tables, views, materialized views. */
   table(ref: ObjectRef, opts?: IntrospectOptions): Promise<TableStructure>;
+  /**
+   * Optional (WP 5.12, for schema diff and other whole-schema readers): every table, view and materialized view in
+   * one scope, each as `table(ref)` returns it for the ref `objects()` lists, in any order. It sends a fixed number
+   * of catalog statements however many tables the scope holds, never a set per table. Without it the core calls
+   * `objects()`, then `table()` for each one. The `bulkTables` conformance group checks it.
+   */
+  tables?(
+    scope: { database: string | null; schema: string | null },
+    opts?: IntrospectOptions,
+  ): Promise<TableStructure[]>;
   ddl(ref: ObjectRef, opts?: IntrospectOptions): Promise<string>;
   completion(
     scope: { database: string | null; schema: string | null },
