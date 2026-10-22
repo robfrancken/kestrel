@@ -1,5 +1,6 @@
 import { postgresql } from 'sql-formatter';
 
+import { POSTGRES_RESERVED } from '../reserved';
 import { rules as generic } from './generic';
 import type { DialectRules } from './index';
 
@@ -12,6 +13,9 @@ export const rules: DialectRules = {
   nestedComments: true,
   namedParameterPrefixes: '',
   unicodeIdentifiers: true,
+  // Unquoted names fold to lower case, so anything else must be quoted to stay itself.
+  bareName: /^[a-z_][a-z0-9_$]*$/,
+  reservedWords: POSTGRES_RESERVED,
   parenthesesHoldDelimiter: true,
   atomicBodies: true,
   copy: true,

@@ -7,6 +7,7 @@ import {
   type ObjectRef,
   type SchemaNode,
 } from '@suite/contracts';
+import { resolveSources } from '@suite/sql-tools';
 
 // SQLite's EXPLAIN QUERY PLAN rows into ExplainPlan (WP 5.9 plan, Task D3). Each row names its parent, under a
 // synthetic QUERY PLAN root. SQLite reports no counts, costs or timings, so those stay null. The tree is built and
@@ -43,11 +44,34 @@ export function planRows(cells: readonly CellValue[][]): PlanRow[] {
 // SQLite folds only ASCII letters when it compares names.
 const fold = (name: string): string => name.replace(/[A-Z]+/g, (letters) => letters.toLowerCase());
 
-/** Looks a shown name up among `objects` (the database's tables and views) the way SQLite would: `main.` optional. */
-export function relationLookup(objects: readonly SchemaNode[]): RelationOf {
+/**
+ * The tables the statement's aliases stand for, by folded alias: a SCAN or SEARCH line shows the alias where the
+ * statement gave one. An alias given to two different tables (in different subqueries) stands for neither: null.
+ */
+export function aliasTables(sql: string): ReadonlyMap<string, string | null> {
+  const aliases = new Map<string, string | null>();
+  for (const { schema, table, alias } of resolveSources(sql, 'sqlite')) {
+    if (alias === null) continue;
+    const key = fold(alias);
+    const name = schema === null ? table : `${schema}.${table}`;
+    aliases.set(key, aliases.has(key) && aliases.get(key) !== name ? null : name);
+  }
+  return aliases;
+}
+
+/**
+ * Looks a shown name up among `objects` (the database's tables and views) the way SQLite would: `main.` optional. A
+ * name that is one of `aliases` is the table it stands for.
+ */
+export function relationLookup(
+  objects: readonly SchemaNode[],
+  aliases: ReadonlyMap<string, string | null> = new Map(),
+): RelationOf {
   const byName = new Map(objects.map(({ ref }) => [fold(ref.name), ref]));
   return (shown) => {
-    const name = fold(shown);
+    const aliased = aliases.get(fold(shown));
+    if (aliased === null) return null;
+    const name = fold(aliased ?? shown);
     return byName.get(name) ?? (name.startsWith('main.') ? byName.get(name.slice(5)) : undefined) ?? null;
   };
 }

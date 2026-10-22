@@ -1,5 +1,6 @@
 import { sql } from 'sql-formatter';
 
+import { POSTGRES_RESERVED, SQLITE_RESERVED } from '../reserved';
 import type { DialectRules } from './index';
 
 /** Standard SQL, and the base every other dialect overrides. */
@@ -20,6 +21,9 @@ export const rules: DialectRules = {
   userVariables: false,
   namedParameterPrefixes: ':@$',
   unicodeIdentifiers: false,
+  bareName: /^[A-Za-z_][A-Za-z0-9_]*$/,
+  // Without a dialect, a word reserved by either of the standard-leaning engines is quoted.
+  reservedWords: new Set([...POSTGRES_RESERVED, ...SQLITE_RESERVED]),
   parenthesesHoldDelimiter: false,
   atomicBodies: false,
   triggerBodies: false,

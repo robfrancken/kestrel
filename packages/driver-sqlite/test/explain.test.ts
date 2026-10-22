@@ -62,14 +62,17 @@ describe('explainSqlite', () => {
     },
   );
 
-  it('finds suite_big behind a full scan, and no table behind an alias', async () => {
+  it('finds suite_big behind a full scan, and the table behind an alias', async () => {
     const scan = nodes((await plan(EXPLAIN_QUERIES.scan)).root).find((node) => node.type === 'SCAN');
     expect(scan).toMatchObject({
       relation: { connectionId: '', database: null, schema: null, name: 'suite_big', kind: 'table' },
       fullScan: true,
     });
-    const join = nodes((await plan(EXPLAIN_QUERIES.join)).root).filter((node) => node.relation === null);
-    expect(join.map((node) => node.detail)).toContain('o USING COVERING INDEX suite_orders_customer_placed');
+    // The join reads `suite_orders o`: SQLite's line shows the alias, and the statement says what it stands for.
+    const join = nodes((await plan(EXPLAIN_QUERIES.join)).root).find(
+      (node) => node.detail === 'o USING COVERING INDEX suite_orders_customer_placed',
+    );
+    expect(join?.relation).toMatchObject({ name: 'suite_orders', kind: 'table' });
   });
 
   it('plans a write without running it', async () => {
