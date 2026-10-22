@@ -8,6 +8,7 @@ export {
   GENERATED_DIR,
   LIBSQL_SERVER,
   libsqlKeyFiles,
+  libsqlNamespace,
   libsqlToken,
   PHP_APP,
   PHP_APP_FROM_BASTION,

@@ -135,5 +135,24 @@ export function libsqlToken({ readOnly = false } = {}, dir = GENERATED_DIR) {
   return `${unsigned}.${sign(null, Buffer.from(unsigned), key).toString('base64url')}`;
 }
 
+/**
+ * Makes or drops a namespace of the libSQL server, through its admin API: a database of its own for a test run.
+ * @param {'create' | 'drop'} action
+ * @param {string} name
+ */
+export async function libsqlNamespace(action, name) {
+  const url = `http://${LIBSQL_SERVER.host}:${LIBSQL_SERVER.adminPort}/v1/namespaces/${encodeURIComponent(name)}`;
+  const response = await fetch(action === 'create' ? `${url}/create` : url, {
+    ...(action === 'create'
+      ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }
+      : { method: 'DELETE' }),
+    signal: AbortSignal.timeout(15_000),
+  });
+  if (!response.ok)
+    throw new Error(
+      `Couldn't ${action} libSQL namespace ${name}: HTTP ${response.status} ${await response.text()}`,
+    );
+}
+
 /** Every database service, for the janitor. @type {DatabaseEndpoint[]} */
 export const ALL_DATABASES = [...PUBLIC_DATABASES, ...PRIVATE_DATABASES];

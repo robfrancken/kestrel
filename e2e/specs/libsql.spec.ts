@@ -35,15 +35,6 @@ test.describe('against the test environment’s libSQL server', () => {
   const NAME = 'turso-local';
   let token = '';
   let namespace = '';
-  let admin = '';
-
-  const namespaces = async (method: 'POST' | 'DELETE', path: string): Promise<void> => {
-    const response = await fetch(`${admin}/${path}`, {
-      method,
-      ...(method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: '{}' } : {}),
-    });
-    if (!response.ok) throw new Error(`${method} ${path}: HTTP ${response.status}`);
-  };
 
   test.beforeAll(async () => {
     const env = await testEnv();
@@ -53,12 +44,11 @@ test.describe('against the test environment’s libSQL server', () => {
     );
     token = env.libsqlToken();
     namespace = env.testDatabaseName('e2e_libsql');
-    admin = `http://${env.LIBSQL_SERVER.host}:${env.LIBSQL_SERVER.adminPort}/v1/namespaces`;
-    await namespaces('POST', `${namespace}/create`);
+    await env.libsqlNamespace('create', namespace);
   });
 
   test.afterAll(async () => {
-    if (namespace !== '') await namespaces('DELETE', namespace);
+    if (namespace !== '') await (await testEnv()).libsqlNamespace('drop', namespace);
   });
 
   /** Fills the form from a pasted libsql:// URL with the token, saves it and seeds its namespace. */

@@ -2,7 +2,7 @@ import type { CellValue } from '@suite/contracts';
 import type { DriverSession } from '@suite/driver-api';
 import { runConformanceSuite } from '@suite/driver-api/conformance';
 import { splitStatements } from '@suite/sql-tools';
-import { LIBSQL_SERVER, libsqlToken, testDatabaseName } from '@suite/test-env';
+import { LIBSQL_SERVER, libsqlNamespace, libsqlToken, testDatabaseName } from '@suite/test-env';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { libsqlDescriptor } from '../src';
@@ -14,20 +14,10 @@ import { createLibsqlFixture } from './conformance.fixture';
 // The run without Docker is fake.conformance.test.ts.
 
 const SERVER = `${LIBSQL_SERVER.host}:${LIBSQL_SERVER.port}`;
-const ADMIN = `http://${LIBSQL_SERVER.host}:${LIBSQL_SERVER.adminPort}/v1/namespaces`;
 const TOKEN = libsqlToken();
 
-async function admin(method: 'POST' | 'DELETE', path: string): Promise<void> {
-  const response = await fetch(`${ADMIN}/${path}`, {
-    method,
-    ...(method === 'POST' ? { headers: { 'content-type': 'application/json' }, body: '{}' } : {}),
-    signal: AbortSignal.timeout(15_000),
-  });
-  if (!response.ok) throw new Error(`${method} ${path}: HTTP ${response.status} ${await response.text()}`);
-}
-
-const createNamespace = (name: string) => admin('POST', `${encodeURIComponent(name)}/create`);
-const dropNamespace = (name: string) => admin('DELETE', encodeURIComponent(name));
+const createNamespace = (name: string) => libsqlNamespace('create', name);
+const dropNamespace = (name: string) => libsqlNamespace('drop', name);
 
 const params = {
   host: LIBSQL_SERVER.host,
