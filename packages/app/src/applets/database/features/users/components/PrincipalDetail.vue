@@ -1,0 +1,245 @@
+<script setup lang="ts">
+import type { DbPrincipal, ObjectRef, PrincipalRef } from '@suite/contracts';
+import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import StatusPill from '#app/shared/components/StatusPill.vue';
+import { useShell } from '#app/shell/use-shell';
+import { attributeSpecs } from '../composables/attributes';
+import { stageAlter, stagedPatch, stageMembership, stageSetting } from '../composables/edits';
+import { accountLabel, targetLabel } from '../composables/format';
+import {
+  accountRows,
+  objectRows,
+  targetOf,
+  toggleCells,
+  toggleOption,
+  type MatrixCell,
+} from '../composables/matrix';
+import { refOf, type DetailView, type UsersTab } from '../composables/tab';
+import AttributesForm from './AttributesForm.vue';
+import ConfigEditor from './ConfigEditor.vue';
+import MembershipEditor from './MembershipEditor.vue';
+import PrivilegeMatrix from './PrivilegeMatrix.vue';
+
+// The selected account (WP 5.11 plan §2.9): its name and pills, then Attributes, Membership, Settings (where the
+// driver has role settings) and Privileges (where it lists them). Every edit stages a change on the tab.
+
+const props = defineProps<{ tab: UsersTab; mac: boolean }>();
+const emit = defineEmits<{ back: []; dialog: [dialog: 'password' | 'drop'] }>();
+const { t } = useI18n();
+const shell = useShell();
+
+const principal = computed(() => props.tab.selected.value);
+const payload = computed(() => props.tab.payload.value);
+const security = computed(() => props.tab.security());
+const features = computed(() => shell.context.get('connection.capabilities')?.features ?? []);
+const canChange = computed(() => features.value.includes('securityDdl'));
+const principals = computed(() => props.tab.principals.value?.items ?? []);
+const views = computed<DetailView[]>(() => [
+  'attributes',
+  'membership',
+  ...(security.value?.config ? (['settings'] as const) : []),
+  ...(features.value.includes('privileges') ? (['privileges'] as const) : []),
+]);
+
+const ctx = computed(() => ({
+  grants: props.tab.grants.value ?? [],
+  principals: principals.value,
+  changes: props.tab.changes.value,
+}));
+const rows = computed(() => {
+  const object = payload.value.object;
+  if (payload.value.mode === 'byObject' && object)
+    return objectRows({ object, security: security.value, principals: principals.value });
+  if (!principal.value) return [];
+  return accountRows({
+    principal: refOf(principal.value),
+    security: security.value,
+    scope: { database: payload.value.database, schema: payload.value.schema },
+    objects: props.tab.objects.value,
+    grants: props.tab.grants.value ?? [],
+  });
+});
+const objectLabel = computed(() => {
+  const object = payload.value.object;
+  const found = object ? targetOf(object) : null;
+  return found ? targetLabel(found.target, t) : null;
+});
+
+function setView(view: string): void {
+  if (views.value.includes(view as DetailView)) props.tab.update({ view: view as DetailView });
+}
+
+function onToggle(cells: MatrixCell[]): void {
+  props.tab.setChanges(toggleCells(props.tab.changes.value, cells, ctx.value, props.tab.box));
+}
+
+function onOption(cell: MatrixCell): void {
+  props.tab.setChanges(toggleOption(props.tab.changes.value, cell, ctx.value, props.tab.box));
+}
+
+/** A database switch with object grants staged in another asks first: one batch runs in one database. */
+async function onDatabase(name: string): Promise<void> {
+  const elsewhere = props.tab.changes.value.some(
+    (change) =>
+      (change.op.kind === 'grant' || change.op.kind === 'revoke') &&
+      change.op.grants.some(
+        (grant) =>
+          (grant.object.kind === 'object' && grant.object.ref.database !== name) ||
+          (grant.object.kind === 'schema' &&
+            grant.object.database !== undefined &&
+            grant.object.database !== name),
+      ),
+  );
+  if (
+    elsewhere &&
+    !(await shell.dialogs.confirm({
+      title: t('users.matrix.switchTitle'),
+      message: t('users.matrix.switchMessage', { database: payload.value.database ?? '' }),
+      confirmLabel: t('users.matrix.switchConfirm'),
+    }))
+  )
+    return;
+  await props.tab.setScope({ database: name, schema: null });
+}
+
+function openObject(ref: ObjectRef): void {
+  props.tab.update({ mode: 'byObject', object: ref });
+}
+
+function selectAccount(ref: PrincipalRef): void {
+  props.tab.update({ mode: 'byAccount', object: null, selected: ref });
+}
+
+async function rename(account: DbPrincipal): Promise<void> {
+  const name = await shell.dialogs.prompt({
+    title: t('users.rename.title', { account: accountLabel(account) }),
+    label: t('users.rename.label'),
+    initial: stagedPatch(props.tab, account)?.name ?? account.name,
+  });
+  if (name !== null && name.trim() !== '') stageAlter(props.tab, account, { name: name.trim() });
+}
+
+const pills = (account: DbPrincipal) =>
+  [
+    account.current ? { tone: 'success' as const, key: 'users.list.you' } : null,
+    { tone: 'neutral' as const, key: account.kind === 'role' ? 'users.list.role' : 'users.list.user' },
+    account.locked === true ? { tone: 'warning' as const, key: 'users.list.locked' } : null,
+  ].filter((pill) => pill !== null);
+</script>
+
+<template>
+  <section
+    class="flex min-h-0 min-w-0 flex-1 flex-col"
+    :aria-label="t('users.detail.label')"
+    data-testid="users.detail"
+    @keydown.escape="emit('back')"
+  >
+    <p
+      v-if="!principal && payload.mode !== 'byObject'"
+      class="text-text-2 p-3 text-sm"
+      data-testid="users.detail.none"
+    >
+      {{ t('users.detail.none') }}
+    </p>
+    <CommonTabs
+      v-else
+      :model-value="payload.view"
+      class="flex min-h-0 flex-1 flex-col"
+      data-testid="users.detail.tabs"
+      @update:model-value="(view) => setView(String(view))"
+    >
+      <div class="border-line flex flex-wrap items-center gap-2 border-b px-3 py-2">
+        <h2
+          v-if="principal"
+          class="min-w-0 truncate text-sm font-medium"
+          dir="ltr"
+          style="unicode-bidi: isolate"
+        >
+          {{ accountLabel(principal) }}
+        </h2>
+        <StatusPill
+          v-for="pill in principal ? pills(principal) : []"
+          :key="pill.key"
+          :tone="pill.tone"
+          :label="t(pill.key)"
+        />
+        <CommonTabsList class="ml-auto" :aria-label="t('users.detail.views')">
+          <CommonTabsTrigger
+            v-for="view in views"
+            :key="view"
+            :value="view"
+            :data-testid="`users.detail.${view}`"
+            >{{ t(`users.detail.view.${view}`) }}</CommonTabsTrigger
+          >
+        </CommonTabsList>
+      </div>
+      <CommonTabsContent value="attributes" class="min-h-0 flex-1 overflow-auto p-3">
+        <AttributesForm
+          v-if="principal"
+          :principal="principal"
+          :specs="attributeSpecs(security, principal.kind)"
+          :staged="stagedPatch(tab, principal)"
+          :can-change="canChange"
+          @patch="(patch) => stageAlter(tab, principal!, { attributes: patch })"
+          @password="emit('dialog', 'password')"
+          @rename="rename(principal!)"
+          @drop="emit('dialog', 'drop')"
+        />
+      </CommonTabsContent>
+      <CommonTabsContent value="membership" class="min-h-0 flex-1 overflow-auto p-3">
+        <MembershipEditor
+          v-if="principal && security"
+          :principal="principal"
+          :principals="principals"
+          :membership="security.membership"
+          :changes="tab.changes.value"
+          :can-change="canChange"
+          @options="(role, options) => stageMembership(tab, role, refOf(principal!), { grant: options })"
+          @add="(role) => stageMembership(tab, role, refOf(principal!), { grant: {} })"
+          @remove="(role, member) => stageMembership(tab, role, member, 'revoke')"
+        />
+      </CommonTabsContent>
+      <CommonTabsContent value="settings" class="min-h-0 flex-1 overflow-auto p-3">
+        <ConfigEditor
+          v-if="principal"
+          :principal="principal"
+          :changes="tab.changes.value"
+          :can-change="canChange"
+          @set="(parameter, value) => stageSetting(tab, refOf(principal!), parameter, value)"
+        />
+      </CommonTabsContent>
+      <CommonTabsContent value="privileges" class="flex min-h-0 flex-1 flex-col p-3">
+        <ErrorBlock
+          v-if="tab.scopeError.value"
+          :error="tab.scopeError.value"
+          :title="t('users.error.privileges')"
+        />
+        <PrivilegeMatrix
+          v-else
+          :rows="rows"
+          :ctx="ctx"
+          :mode="payload.mode"
+          :databases="tab.databases.value"
+          :schemas="tab.schemas.value"
+          :database="payload.database"
+          :schema="payload.schema"
+          :object-label="objectLabel"
+          :can-change="canChange"
+          :mac="mac"
+          @toggle="onToggle"
+          @option="onOption"
+          @database="onDatabase"
+          @schema="(name) => tab.setScope({ schema: name })"
+          @by-account="tab.update({ mode: 'byAccount', object: null })"
+          @open-object="openObject"
+          @select-account="selectAccount"
+          @escape="emit('back')"
+        />
+      </CommonTabsContent>
+    </CommonTabs>
+  </section>
+</template>
