@@ -53,6 +53,18 @@ describe('the plan tree', () => {
     expect(shown).toBeLessThan(100);
   });
 
+  it('scrolls itself, so the focusable treegrid is the scroll region the keyboard reaches (axe)', async () => {
+    const w = render(bigPlan(5_000));
+    await nextTick();
+    const el = grid(w).element as HTMLElement;
+    expect(el.tabIndex).toBe(0);
+    el.scrollTop = 28 * 2_000;
+    el.dispatchEvent(new Event('scroll'));
+    await nextTick();
+    const first = Math.min(...rows(w).map((row) => Number(row.attributes('aria-rowindex'))));
+    expect(first).toBeGreaterThan(1_900);
+  });
+
   it('shows each step’s numbers in their columns', async () => {
     const w = render(analyzedPlan());
     await nextTick();
