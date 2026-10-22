@@ -104,13 +104,17 @@ substituteParameters(statement, found, replace: (parameter, index) => string): {
 - **`statementAt`.** Returns the statement whose range, including its delimiter, contains the offset. Otherwise, if the statement ends on the cursor's line and only whitespace or comments follow it there, returns that statement. Otherwise returns `null` — including when the caret sits on a blank line, or on a line of its own right after a statement. A caller that wants a statement to run from any caret position (WP 1.10's "run statement" keybinding) needs a fallback for `null`, not just a dead keybinding.
 - **`createStatementStream`.** Splits a script that arrives in chunks (SQL files, restores). Offsets are absolute across chunks, and the result equals `splitStatements` on the whole text.
 - **`classify`.** Returns the kind (`read`, `write`, `ddl`, `transaction`, `session` or `unknown`), whether the statement is destructive, and the reasons:
-  - `drop`: `DROP`.
+  - `drop`: `DROP`, and DuckDB's `CREATE OR REPLACE [TEMP] TABLE`, which replaces the table's rows.
   - `truncate`: `TRUNCATE`.
   - `alterDrop`: `ALTER … DROP`.
   - `missingWhere`: `UPDATE` or `DELETE` without `WHERE`, or with a trivially true one.
   - `deleteAll`: the same for `DELETE`, which also gets `missingWhere`.
   - `disablesReadOnly`: a statement that turns off read-only mode.
   - `unknownStatement`: an unrecognised statement. This reason alone doesn't make it destructive.
+
+  DuckDB's `FROM t` (FROM-first), `SUMMARIZE`, `PIVOT` and `UNPIVOT` are reads. DuckDB refuses `SELECT … INTO`, so an `INTO` there (`UNPIVOT … INTO NAME k`) is part of the query.
+
+- **`opensFiles`.** Whether SQL names a file it opens or writes, or an extension it installs or loads; the safety gate refuses it at every level, from every origin. SQLite: `ATTACH` and `VACUUM INTO` (not `EXPLAIN ATTACH`, which SQLite only compiles). DuckDB: `ATTACH`, `COPY`, `EXPORT DATABASE`, `IMPORT DATABASE`, `INSTALL`, `FORCE INSTALL`, `LOAD` and `UPDATE EXTENSIONS`, also behind `EXPLAIN`, whose `ANALYZE` runs them. File reads inside a query (`read_csv('…')`) are left to the DuckDB driver, which turns the engine's external access off.
 - **`formatSql`.** Wraps `sql-formatter` with the dialect's language, keyword case and indent. It throws a `SuiteError` with code `INVALID_INPUT` when the formatter can't parse the input, and also when the output wouldn't be the same SQL: different statements, a changed token or a lost comment (`sql-formatter` turns a MySQL `DELIMITER //` script into `/ /`). The message doesn't quote the SQL.
 - **`quoteIdentifier`.** Always quotes (spec 02 §7.5): double quotes for Postgres, SQLite and generic SQL, backticks for MySQL and MariaDB. Quote characters inside the name are doubled; a NUL character is refused with `INVALID_INPUT`.
 - **`quoteName`.** Quotes only when it must, for names a person reads (the editor's completions): a name the dialect can't read back bare (`bareName`: a space, a leading digit, upper case on Postgres) or one of its `reservedWords`. Otherwise `quoteIdentifier`.

@@ -125,4 +125,63 @@ describe('opensFiles', () => {
     expect(opensFiles('VACUUM t', dialect)).toBe(false);
     expect(opensFiles("ATTACH 'x' AS y", dialect)).toBe(false);
   });
+
+  // WP 5.4: DuckDB's statements that reach files or extensions. The engine refuses them too (external access off,
+  // configuration locked); the gate refuses them first, with a clearer message.
+  const DUCKDB_FILE_STATEMENTS = [
+    "ATTACH 'x.duckdb' AS y",
+    "COPY t TO '/tmp/x.csv'",
+    "COPY t FROM '/tmp/x.csv'",
+    'COPY t TO STDOUT',
+    "COPY (SELECT 1) TO '/tmp/x.parquet' (FORMAT parquet)",
+    "EXPORT DATABASE '/tmp/x'",
+    "IMPORT DATABASE '/tmp/x'",
+    'INSTALL httpfs',
+    "INSTALL 'https://example.com/x.duckdb_extension'",
+    'FORCE INSTALL httpfs',
+    'LOAD httpfs',
+    'LOAD json',
+    'UPDATE EXTENSIONS',
+  ];
+
+  it.each(DUCKDB_FILE_STATEMENTS)('is true for DuckDB %j', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(true);
+    expect(opensFiles(sql.toLowerCase(), 'duckdb')).toBe(true);
+    expect(opensFiles(`/* first */ -- and\n${sql}`, 'duckdb')).toBe(true);
+    expect(opensFiles(`SELECT 1; ${sql}`, 'duckdb')).toBe(true);
+  });
+
+  // DuckDB's EXPLAIN ANALYZE runs the statement: `EXPLAIN ANALYZE COPY t TO 'x'` writes the file.
+  it.each([
+    "EXPLAIN COPY t TO '/tmp/x.csv'",
+    "EXPLAIN ANALYZE COPY t TO '/tmp/x.csv'",
+    "explain (analyze) copy t to '/tmp/x.csv'",
+    'EXPLAIN INSTALL httpfs',
+    'EXPLAIN ANALYZE LOAD httpfs',
+  ])('is true for DuckDB %j, through EXPLAIN', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(true);
+  });
+
+  it.each([
+    "SELECT 'COPY x'",
+    "-- ATTACH 'x'",
+    'SELECT * FROM copy',
+    'CREATE TABLE "load" (a INT)',
+    'SELECT * FROM install, load',
+    'UPDATE t SET a = 1 WHERE b = 2',
+    'DETACH x',
+    'EXPLAIN SELECT 1',
+    'EXPLAIN ANALYZE FROM t',
+    "SELECT * FROM read_csv('x.csv')",
+  ])('is false for DuckDB %j', (sql) => {
+    expect(opensFiles(sql, 'duckdb')).toBe(false);
+  });
+
+  it.each<SqlDialect>(['postgres', 'mysql', 'mariadb', 'generic', 'sqlite'])(
+    "leaves DuckDB's statements to %s's own rules",
+    (dialect) => {
+      for (const sql of DUCKDB_FILE_STATEMENTS)
+        expect(opensFiles(sql, dialect), sql).toBe(dialect === 'sqlite' && sql.startsWith('ATTACH'));
+    },
+  );
 });

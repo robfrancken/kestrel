@@ -1,0 +1,26 @@
+{
+  "FROM t": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "FROM t SELECT a": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "FROM t WHERE a > 1 SELECT a": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "FROM-first with a side-effect function": {
+    "classify": [{ "kind": "unknown", "reasons": ["unknownStatement"] }]
+  },
+  "WITH x AS (SELECT 1) FROM x": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "SUMMARIZE t": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "PIVOT t ON a USING sum(b)": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "UNPIVOT t ON a, b INTO NAME k VALUE v": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "SELECT INTO, which DuckDB refuses": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "DESCRIBE t": { "classify": [{ "kind": "read", "returnsRows": true }] },
+  "CREATE OR REPLACE TABLE t AS SELECT 1": { "classify": [{ "kind": "ddl", "reasons": ["drop"] }] },
+  "CREATE OR REPLACE TEMP TABLE t (a INT)": { "classify": [{ "kind": "ddl", "reasons": ["drop"] }] },
+  "CREATE OR REPLACE VIEW v AS SELECT 1": { "classify": [{ "kind": "ddl" }] },
+  "CREATE OR REPLACE MACRO m() AS TABLE SELECT 1": { "classify": [{ "kind": "ddl" }] },
+  "CREATE TABLE t (a INT)": { "classify": [{ "kind": "ddl" }] },
+  "INSERT OR REPLACE INTO t VALUES (1)": { "classify": [{ "kind": "write" }] },
+  "SET VARIABLE x = 1": { "classify": [{ "kind": "session" }] },
+  "PRAGMA database_size": { "classify": [{ "kind": "unknown", "reasons": ["unknownStatement"] }] },
+  "CALL f()": { "classify": [{ "kind": "unknown", "reasons": ["unknownStatement"] }] },
+  "CHECKPOINT": { "classify": [{ "kind": "unknown", "reasons": ["unknownStatement"] }] },
+  "COPY t TO STDOUT": { "classify": [{ "kind": "unknown", "reasons": ["unknownStatement"] }] },
+  "EXPLAIN ANALYZE FROM t": { "classify": [{ "kind": "read", "returnsRows": true }] }
+}
