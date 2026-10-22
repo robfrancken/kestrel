@@ -18,6 +18,12 @@ export interface FakeDriverOptions extends Partial<FakeServerOptions> {
   engine?: string;
   /** Databases that exist from the start. Default ['postgres']. */
   databases?: string[];
+  /**
+   * Send one request through ConnectParams.fetch per connect, as an HTTP driver would, so the conformance suite's
+   * fetch group can count it. Default false: the core hands every driver the gate's fetch, and a fake reaching for a
+   * host no connection names would be refused.
+   */
+  speaksHttp?: boolean;
 }
 
 export interface FakeDriver {
@@ -92,9 +98,9 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       // The fake opens no sockets. It takes one from the factory, as a TCP driver would, and destroys it
       // unconnected, so the conformance suite's socketFactory group can count it.
       params.socketFactory?.().destroy();
-      // Nor does it speak HTTP. It sends one request through ConnectParams.fetch, as an HTTP driver would, and
-      // ignores the answer, so the conformance suite's fetch group can count it.
-      if (params.fetch)
+      // Nor does it speak HTTP. Made with speaksHttp, it sends one request through ConnectParams.fetch, as an HTTP
+      // driver would, and ignores the answer, so the conformance suite's fetch group can count it.
+      if (options.speaksHttp === true && params.fetch)
         await (await params.fetch('https://fake.invalid/connect', { method: 'POST' })).body?.cancel();
       const failure = server.failures.connect;
       if (failure) {

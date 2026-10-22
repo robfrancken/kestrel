@@ -119,7 +119,7 @@ const structureOf = (def: TableDefinition): TableStructure =>
   }) as TableStructure;
 
 export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDriver } {
-  const fake = createFakeDriver({ password: FAKE_PASSWORD });
+  const fake = createFakeDriver({ password: FAKE_PASSWORD, speaksHttp: true });
   const dialect = fake.descriptor.createDialect(null);
   const create = (def: TableDefinition): string[] =>
     dialect.structure({ kind: 'createTable', table: def }, null).statements;
