@@ -4,7 +4,10 @@ import type { ExplainNode } from '@suite/contracts';
 // never recursion.
 
 /** Calls `visit` for every node in pre-order, with its parent (null for the root). */
-export function walk(root: ExplainNode, visit: (node: ExplainNode, parent: ExplainNode | null) => void): void {
+export function walk(
+  root: ExplainNode,
+  visit: (node: ExplainNode, parent: ExplainNode | null) => void,
+): void {
   const stack: [ExplainNode, ExplainNode | null][] = [[root, null]];
   for (let next = stack.pop(); next; next = stack.pop()) {
     const [node, parent] = next;

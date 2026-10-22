@@ -28,7 +28,8 @@ function seqScanLarge(node: ExplainNode, relationRows: ReadonlyMap<string, numbe
 /** Actual ÷ estimated rows when ANALYZE missed by `factor` or more either way, on at least ESTIMATE_MISS_MIN_ROWS. */
 function estimateMiss(node: ExplainNode, factor: number): number | null {
   const { estimatedRows: estimated, actualRows: actual } = node;
-  if (estimated === null || actual === null || Math.max(estimated, actual) < ESTIMATE_MISS_MIN_ROWS) return null;
+  if (estimated === null || actual === null || Math.max(estimated, actual) < ESTIMATE_MISS_MIN_ROWS)
+    return null;
   const ratio = actual / Math.max(estimated, 1);
   return ratio >= factor || ratio <= 1 / factor ? ratio : null;
 }
@@ -44,7 +45,8 @@ export function highlights(plan: ExplainPlan, opts: HighlightOptions): ExplainHi
     if (miss !== null) add('estimateMiss', miss);
     if (node.spilled === true) add('sortSpill');
     // Only where the loops start: a subtree that repeats with its parent is flagged once, at its top.
-    if (node.loops !== null && node.loops >= MANY_LOOPS && node.loops > (parent?.loops ?? 1)) add('manyLoops');
+    if (node.loops !== null && node.loops >= MANY_LOOPS && node.loops > (parent?.loops ?? 1))
+      add('manyLoops');
   });
   return found;
 }

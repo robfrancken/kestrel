@@ -11,7 +11,11 @@ export const tableRef = (name: string, database: string | null = null): ObjectRe
 });
 
 /** A node with every count unknown, `overrides` applied. */
-export function node(id: string, overrides: Partial<ExplainNode> = {}, children: ExplainNode[] = []): ExplainNode {
+export function node(
+  id: string,
+  overrides: Partial<ExplainNode> = {},
+  children: ExplainNode[] = [],
+): ExplainNode {
   return {
     id,
     type: 'Node',

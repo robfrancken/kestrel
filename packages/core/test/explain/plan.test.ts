@@ -20,7 +20,13 @@ import { setupQuery } from '../query/setup';
 // the cut, the relations and the highlights. The fake driver declares every feature; the savepoint case runs on
 // SQLite, through a double that adds ANALYZE.
 
-const ITEMS: ObjectRef = { connectionId: 'conn-1', database: 'postgres', schema: 'public', name: 'items', kind: 'table' };
+const ITEMS: ObjectRef = {
+  connectionId: 'conn-1',
+  database: 'postgres',
+  schema: 'public',
+  name: 'items',
+  kind: 'table',
+};
 
 const folders: string[] = [];
 afterEach(() => {
@@ -43,8 +49,10 @@ async function setup(
     connections: internals.connections,
     protection: internals.protection,
   };
-  const plan = (params: Partial<ExplainPlanParams> & { sql: string }, signal = new AbortController().signal) =>
-    planStatement(deps, { connectionId: 'conn-1', sessionKey: 'tab:t1', ...params }, signal);
+  const plan = (
+    params: Partial<ExplainPlanParams> & { sql: string },
+    signal = new AbortController().signal,
+  ) => planStatement(deps, { connectionId: 'conn-1', sessionKey: 'tab:t1', ...params }, signal);
   const done = async (params: Partial<ExplainPlanParams> & { sql: string }): Promise<ExplainPlan> => {
     const answer = await plan(params);
     if (answer.status !== 'done') throw new Error(`expected a plan, got ${answer.status}`);
@@ -123,7 +131,9 @@ describe('gating', () => {
     configure(t, { safeMode: 'confirmAll' });
     const asked = await t.plan({ sql: insert });
     if (asked.status !== 'needsConfirmation') throw new Error('expected a confirmation');
-    await expect(t.plan({ sql: insert, analyze: true, confirmationToken: asked.token })).rejects.toMatchObject({
+    await expect(
+      t.plan({ sql: insert, analyze: true, confirmationToken: asked.token }),
+    ).rejects.toMatchObject({
       code: 'CONFIRMATION_INVALID',
     });
     expect(rowsOf(t)).toBe(3);
@@ -146,7 +156,9 @@ describe('gating', () => {
     const t = await setup();
     const { insert } = await items(t);
     configure(t, { safeMode: 'readOnly' });
-    await expect(t.plan({ sql: insert, analyze: true })).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+    await expect(t.plan({ sql: insert, analyze: true })).rejects.toMatchObject({
+      code: 'READ_ONLY_VIOLATION',
+    });
     expect(rowsOf(t)).toBe(3);
   });
 
@@ -188,7 +200,9 @@ describe('gating', () => {
     const planOnly = await setup({ descriptor: withFeatures('explainPlan') });
     expect((await planOnly.plan({ sql: 'SELECT 1' })).status).toBe('done');
     const mark = planOnly.console().length;
-    await expect(planOnly.plan({ sql: 'SELECT 1', analyze: true })).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    await expect(planOnly.plan({ sql: 'SELECT 1', analyze: true })).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
     expect(planOnly.console()).toHaveLength(mark);
   });
 });
@@ -200,7 +214,8 @@ describe('ANALYZE rolls back', () => {
     const mark = t.console('editor').length;
     await t.done({ sql: insert, analyze: true });
     expect(rowsOf(t)).toBe(3);
-    const sql = t.console('editor')
+    const sql = t
+      .console('editor')
       .slice(mark)
       .map((entry) => entry.sql);
     expect(sql[0]).toBe('BEGIN');
@@ -235,10 +250,11 @@ describe('ANALYZE rolls back', () => {
       config: { engine: 'sqlite', file, host: null, port: null, database: null, user: null },
       descriptor: () => analyzingSqlite,
       beforeOpen: (store) =>
-        savedGrantsOf({ store, paths: { dataDir: folder, tempDir: folder, logsDir: folder }, logger: silentLogger }).grant(
-          'database',
-          [file],
-        ),
+        savedGrantsOf({
+          store,
+          paths: { dataDir: folder, tempDir: folder, logsDir: folder },
+          logger: silentLogger,
+        }).grant('database', [file]),
     });
     await t.runToEnd('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)');
     await t.runToEnd('BEGIN');
@@ -275,7 +291,7 @@ describe('ANALYZE rolls back', () => {
     const cancel = vi.fn<NonNullable<DriverDescriptor['cancel']>>();
     const t = await setup({
       descriptor: (fake) => {
-        cancel.mockImplementation(fake.descriptor.cancel!);
+        cancel.mockImplementation((...args) => fake.descriptor.cancel(...args));
         return { ...fake.descriptor, cancel };
       },
     });
@@ -284,7 +300,12 @@ describe('ANALYZE rolls back', () => {
     setTimeout(() => controller.abort(), 100);
     await expect(planned).rejects.toMatchObject({ code: 'CANCELLED' });
     expect(cancel).toHaveBeenCalledTimes(1);
-    expect(t.console('editor').map((entry) => entry.sql).at(-1)).toBe('ROLLBACK');
+    expect(
+      t
+        .console('editor')
+        .map((entry) => entry.sql)
+        .at(-1),
+    ).toBe('ROLLBACK');
     expect((await t.plan({ sql: 'SELECT 1', analyze: true })).status).toBe('done');
   });
 
@@ -292,7 +313,12 @@ describe('ANALYZE rolls back', () => {
     const t = await setup();
     t.store.settings.set('query.statementTimeoutSeconds', 1);
     await expect(t.plan({ sql: fakeSql.sleep(5), analyze: true })).rejects.toMatchObject({ code: 'TIMEOUT' });
-    expect(t.console('editor').map((entry) => entry.sql).at(-1)).toBe('ROLLBACK');
+    expect(
+      t
+        .console('editor')
+        .map((entry) => entry.sql)
+        .at(-1),
+    ).toBe('ROLLBACK');
   });
 });
 
@@ -318,7 +344,10 @@ describe('the plan', () => {
     expect(latest).toMatchObject({ connectionId: 'conn-1', origin: 'editor', status: 'ok' });
     expect(t.store.history.search({ limit: 50 })).toHaveLength(before + 1);
     // On the tab's session; the relation sizes are the app's own catalog reads, on `meta`.
-    const tab = t.console().slice(entries).filter((entry) => entry.sessionKey === 'tab:t1');
+    const tab = t
+      .console()
+      .slice(entries)
+      .filter((entry) => entry.sessionKey === 'tab:t1');
     expect(tab.length).toBeGreaterThan(0);
     expect(new Set(tab.map((entry) => entry.origin))).toEqual(new Set(['editor']));
   });
@@ -334,7 +363,10 @@ describe('the plan', () => {
       }),
     });
     const failure = await t.plan({ sql: 'SELECT 1' }).catch((error: unknown) => error);
-    expect(failure).toMatchObject({ code: 'INTERNAL', message: "The driver returned a plan the app can't read" });
+    expect(failure).toMatchObject({
+      code: 'INTERNAL',
+      message: "The driver returned a plan the app can't read",
+    });
     expect(JSON.stringify(failure)).not.toContain('secret');
   });
 });

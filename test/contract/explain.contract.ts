@@ -14,8 +14,6 @@ import { openFixture, setSafeMode, withItems } from './_harness/live';
 // explain is gated as the read it is (`EXPLAIN <statement>`); ANALYZE is gated as the statement itself, and asks on a
 // protected connection (5.9 §2.1). Both targets plan on SQLite; the ANALYZE cases need an engine that has it.
 
-const ORDERS = { database: 'shop', schema: 'public', name: 'orders', kind: 'table' } as const;
-
 const dirs: string[] = [];
 afterAll(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
@@ -29,8 +27,14 @@ function folder(): string {
 
 /** The connection's safe mode at confirmAll, which no other contract file needs. */
 async function confirmAll(core: CoreClient, id: string): Promise<void> {
-  const { order: _order, storedSecrets: _s, createdAt: _c, updatedAt: _u, lastUsedAt: _l, ...draft } =
-    await core.connections.get({ id });
+  const {
+    order: _order,
+    storedSecrets: _s,
+    createdAt: _c,
+    updatedAt: _u,
+    lastUsedAt: _l,
+    ...draft
+  } = await core.connections.get({ id });
   void [_order, _s, _c, _u, _l];
   await core.connections.save({ draft: { ...draft, safeMode: 'confirmAll' } });
 }
@@ -71,7 +75,11 @@ contract('explain', ({ test }) => {
 
   test('relations carry the connection id', async ({ core, target }) => {
     const { connectionId, ref } = await withItems(core, target);
-    const result = await core.explain.plan({ connectionId, sessionKey: 'tab:t1', sql: 'SELECT * FROM contract_items' });
+    const result = await core.explain.plan({
+      connectionId,
+      sessionKey: 'tab:t1',
+      sql: 'SELECT * FROM contract_items',
+    });
     if (result.status !== 'done') throw new Error('A plan-only SELECT asks nothing with the safe mode off');
     expect(relations(result.plan).map((r) => r.name)).toContain('contract_items');
     for (const relation of relations(result.plan))
@@ -114,7 +122,12 @@ contract('explain', ({ test }) => {
   test('ANALYZE on SQLite answers UNSUPPORTED', async ({ core, target }) => {
     const { connectionId, ref } = await withItems(core, target);
     await expect(
-      core.explain.plan({ connectionId, sessionKey: 'tab:t1', sql: 'DELETE FROM contract_items', analyze: true }),
+      core.explain.plan({
+        connectionId,
+        sessionKey: 'tab:t1',
+        sql: 'DELETE FROM contract_items',
+        analyze: true,
+      }),
     ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
     expect(await core.table.count({ ref, filters: null, mode: 'exact' })).toMatchObject({ count: 3 });
   });
@@ -202,23 +215,24 @@ contract('explain', ({ test }) => {
     ).rejects.toMatchObject({ code: 'CONFIRMATION_INVALID' });
   });
 
-  test(
-    'explain.export writes only a path chosen in the save dialog, with its format’s extension',
-    async ({ core, target, chooseFiles }) => {
-      const dir = folder();
-      const file = path.join(dir, 'plan.json');
-      for (const wrong of ['plan.json', path.join(dir, 'plan.svg')])
-        await expect(core.explain.export({ path: wrong, format: 'json', data: '{}' })).rejects.toMatchObject({
-          code: 'INVALID_INPUT',
-        });
-      if (target === 'core')
-        await expect(core.explain.export({ path: file, format: 'json', data: '{}' })).rejects.toMatchObject({
-          code: 'INVALID_INPUT',
-          data: { reason: 'notChosen' },
-        });
-      await chooseFiles([file], 'write');
-      expect(await core.explain.export({ path: file, format: 'json', data: '{}\n' })).toBeNull();
-      if (target === 'core') expect(readFileSync(file, 'utf8')).toBe('{}\n');
-    },
-  );
+  test('explain.export writes only a path chosen in the save dialog, with its format’s extension', async ({
+    core,
+    target,
+    chooseFiles,
+  }) => {
+    const dir = folder();
+    const file = path.join(dir, 'plan.json');
+    for (const wrong of ['plan.json', path.join(dir, 'plan.svg')])
+      await expect(core.explain.export({ path: wrong, format: 'json', data: '{}' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    if (target === 'core')
+      await expect(core.explain.export({ path: file, format: 'json', data: '{}' })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notChosen' },
+      });
+    await chooseFiles([file], 'write');
+    expect(await core.explain.export({ path: file, format: 'json', data: '{}\n' })).toBeNull();
+    if (target === 'core') expect(readFileSync(file, 'utf8')).toBe('{}\n');
+  });
 });

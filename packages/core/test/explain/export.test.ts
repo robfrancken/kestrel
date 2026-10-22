@@ -37,7 +37,9 @@ describe('exportPlan', () => {
 
   it('refuses a .json path for format png', async () => {
     const file = path.join(root, 'plan.json');
-    await expect(exportPlan(file, 'png', PNG.toString('base64'))).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(exportPlan(file, 'png', PNG.toString('base64'))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
     expect(existsSync(file)).toBe(false);
   });
 
@@ -66,7 +68,11 @@ describe('explain.export', () => {
   beforeEach(() => {
     core = startCore({
       parentPort: null,
-      paths: { dataDir: path.join(root, 'data'), tempDir: path.join(root, 'tmp'), logsDir: path.join(root, 'logs') },
+      paths: {
+        dataDir: path.join(root, 'data'),
+        tempDir: path.join(root, 'tmp'),
+        logsDir: path.join(root, 'logs'),
+      },
       logger: silentLogger,
       validateResults: true,
     });

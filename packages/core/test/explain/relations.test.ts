@@ -52,7 +52,9 @@ describe('fullScanRelations', () => {
       node(
         'n0',
         {},
-        Array.from({ length: 30 }, (_, i) => node(`n${i + 1}`, { fullScan: true, relation: tableRef(`t${i}`) })),
+        Array.from({ length: 30 }, (_, i) =>
+          node(`n${i + 1}`, { fullScan: true, relation: tableRef(`t${i}`) }),
+        ),
       ),
     );
     expect(fullScanRelations(plan)).toHaveLength(20);

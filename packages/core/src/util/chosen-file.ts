@@ -47,12 +47,19 @@ export async function writeChosenFile(
     !path.isAbsolute(file) ||
     !extensions.includes(path.extname(file).toLowerCase())
   )
-    throw suiteError('INVALID_INPUT', `Save ${what} to an absolute path ending in ${extensions.join(' or ')}`);
+    throw suiteError(
+      'INVALID_INPUT',
+      `Save ${what} to an absolute path ending in ${extensions.join(' or ')}`,
+    );
   const size = typeof content === 'string' ? Buffer.byteLength(content, 'utf8') : content.byteLength;
-  if (size > maxBytes) throw suiteError('INVALID_INPUT', `${capitalized(what)} is larger than ${maxBytes} bytes`);
+  if (size > maxBytes)
+    throw suiteError('INVALID_INPUT', `${capitalized(what)} is larger than ${maxBytes} bytes`);
   if ((await kind(file)) === 'folder') throw suiteError('INVALID_INPUT', 'That path is a folder');
   if ((await kind(path.dirname(file))) !== 'folder')
-    throw suiteError('IO_ERROR', `${capitalized(what)} file could not be written. Choose a folder that exists.`);
+    throw suiteError(
+      'IO_ERROR',
+      `${capitalized(what)} file could not be written. Choose a folder that exists.`,
+    );
   // The checked real path itself: a link put there since is replaced, never written through.
   await writeAtomically(file, content, { what: `${capitalized(what)} file` });
 }

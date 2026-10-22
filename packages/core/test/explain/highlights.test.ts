@@ -53,7 +53,9 @@ describe('seqScanLarge', () => {
   });
 
   it('has no ratio', () => {
-    expect(highlights(one({ fullScan: true, estimatedRows: SEQ_SCAN_LARGE_ROWS }), opts())[0]?.ratio).toBeNull();
+    expect(
+      highlights(one({ fullScan: true, estimatedRows: SEQ_SCAN_LARGE_ROWS }), opts())[0]?.ratio,
+    ).toBeNull();
   });
 });
 
@@ -79,7 +81,9 @@ describe('estimateMiss', () => {
 
   it(`ignores misses under ${ESTIMATE_MISS_MIN_ROWS} rows`, () => {
     expect(kinds(one({ estimatedRows: 1, actualRows: ESTIMATE_MISS_MIN_ROWS - 1 }, true))).toEqual([]);
-    expect(kinds(one({ estimatedRows: 1, actualRows: ESTIMATE_MISS_MIN_ROWS }, true))).toEqual(['x:estimateMiss']);
+    expect(kinds(one({ estimatedRows: 1, actualRows: ESTIMATE_MISS_MIN_ROWS }, true))).toEqual([
+      'x:estimateMiss',
+    ]);
   });
 
   it('counts an estimate of 0 as 1', () => {
@@ -119,7 +123,9 @@ describe('manyLoops', () => {
 
   it('flags only the top of a repeated subtree', () => {
     const plan = planOf(
-      node('root', { loops: 1 }, [node('x', { loops: 4_800 }, [node('y', { loops: 4_800 }, [node('z', { loops: 9_600 })])])]),
+      node('root', { loops: 1 }, [
+        node('x', { loops: 4_800 }, [node('y', { loops: 4_800 }, [node('z', { loops: 9_600 })])]),
+      ]),
     );
     expect(kinds(plan)).toEqual(['x:manyLoops', 'z:manyLoops']);
   });

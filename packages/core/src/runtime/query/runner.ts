@@ -26,7 +26,7 @@ import type { RuntimeSession } from '../managed-session';
 import { summarize } from '../safety';
 import type { SchemaService } from '../schema/service';
 import { keyColumns } from '../table/key';
-import { CANCEL_FALLBACK_MS, cancelOnServer } from './cancel';
+import { stopCall } from './cancel';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
 import { markFirstRows, markResultOpened } from './test-timings';
@@ -465,26 +465,13 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       if (run.cancelRequested) return;
       run.cancelRequested = true;
       const session = run.current;
-      const onDriver = run.onDriver;
       // A statement still queued behind another call on its session (another run's, or an explain's exclusive slot)
-      // never reached the driver: its aborted signal is enough, and a server cancel would stop the call ahead of it.
-      if (!session || !onDriver?.()) {
+      // never reached the driver: its aborted signal is enough (stopCall).
+      if (!session) {
         run.controller.abort();
         return;
       }
-      // The server stops the statement; if that takes too long or fails, the core stops waiting for it.
-      const fallback = setTimeout(() => run.controller.abort(), CANCEL_FALLBACK_MS);
-      let stopped = false;
-      try {
-        stopped = await cancelOnServer(connections.ready(run.connectionId), session, onDriver);
-      } catch (caught) {
-        logger.warn('Cancelling a statement on the server failed', { code: toSuiteError(caught).code });
-      } finally {
-        clearTimeout(fallback);
-        run.controller.abort();
-      }
-      // The statement may still hold the connection: a fresh session replaces it on the next use.
-      if (!stopped) await connections.closeSession(run.connectionId, run.sessionKey).catch(() => undefined);
+      await stopCall({ connections, logger }, session, run.onDriver, () => run.controller.abort());
     },
 
     releaseOrigin(origin) {

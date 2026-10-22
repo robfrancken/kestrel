@@ -5,15 +5,15 @@ import {
   type ConfirmationRequired,
   type CORE_METHODS,
   type ExplainPlan,
-  type IntrospectionStatement,
   type ParsedParamsOf,
   type SafetyOrigin,
 } from '@suite/contracts';
+import type { IntrospectionStatement } from '@suite/driver-api';
 
 import type { ConnectionRuntime } from '#core/runtime/connection-runtime';
 import type { RuntimeInternals } from '#core/runtime/internals';
-import type { RuntimeSession } from '#core/runtime/managed-session';
-import { CANCEL_FALLBACK_MS, cancelOnServer } from '#core/runtime/query/cancel';
+import { asSuiteError, type RuntimeSession } from '#core/runtime/managed-session';
+import { stopCall } from '#core/runtime/query/cancel';
 import { summarize } from '#core/runtime/safety';
 import type { CoreServices } from '#core/services';
 
@@ -44,11 +44,14 @@ const cancelled = () => suiteError('CANCELLED', 'Cancelled');
 /** The driver's explainPlan, refusing an engine without the feature the call needs. */
 function explainerOf(runtime: ConnectionRuntime, analyze: boolean) {
   const features = runtime.capabilities?.features ?? [];
-  const explain = runtime.descriptor.explainPlan;
+  const explain = runtime.descriptor.explainPlan?.bind(runtime.descriptor);
   if (!explain || !features.includes('explainPlan'))
     throw suiteError('UNSUPPORTED', `${runtime.descriptor.info.displayName} can't show a plan`);
   if (analyze && !features.includes('explainAnalyze'))
-    throw suiteError('UNSUPPORTED', `${runtime.descriptor.info.displayName} plans statements without running them.`);
+    throw suiteError(
+      'UNSUPPORTED',
+      `${runtime.descriptor.info.displayName} plans statements without running them.`,
+    );
   return explain;
 }
 
@@ -73,7 +76,9 @@ export async function planStatement(
     sessionKey,
     statements: analyze ? statements : summarize(runtime.dialect().explain(statement.sql), sqlToolsDialect),
     origin: 'editor',
-    ...(analyze && deps.protection.connectionPolicy(connectionId).protected ? { atLeast: 'confirm' as const } : {}),
+    ...(analyze && deps.protection.connectionPolicy(connectionId).protected
+      ? { atLeast: 'confirm' as const }
+      : {}),
     ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
   });
   if ('status' in gate) return gate;
@@ -118,8 +123,9 @@ export async function planOn(
   let timedOut = false;
   let stopping: Promise<void> | null = null;
   const stop = (): void => {
-    stopping ??= stopOnServer(deps, runtime, session, onDriver, controller);
+    stopping ??= stopCall(deps, session, onDriver, () => controller.abort());
   };
+  const stopped = (): Promise<void> => stopping ?? Promise.resolve();
   if (opts.signal.aborted) throw cancelled();
   opts.signal.addEventListener('abort', stop, { once: true });
   const timer =
@@ -137,6 +143,7 @@ export async function planOn(
   /** The last statement the driver reported: the EXPLAIN it sent, which history keeps for ANALYZE. */
   let reported: string | null = null;
   let undone = true;
+  let ran: ExplainPlan;
   try {
     const plan = await session.exclusive(
       opts.origin,
@@ -169,52 +176,30 @@ export async function planOn(
       { onStart: (onSlotDriver) => (onDriver = onSlotDriver) },
     );
     if (opts.analyze) record(deps, session, { sql: reported ?? sql, startedAt, status: 'ok', error: null });
-    return await finish(deps, session, plan);
+    ran = plan;
   } catch (caught) {
-    const error = timedOut
+    const failure = timedOut
       ? suiteError('TIMEOUT', `The statement ran longer than ${timeoutSeconds} s`, {
           hint: 'Raise the statement timeout in the settings, or set it to 0 for none.',
         })
-      : toSuiteError(caught);
+      : asSuiteError(caught);
     if (opts.analyze)
       record(deps, session, {
         sql: reported ?? sql,
         startedAt,
-        status: error.code === 'CANCELLED' ? 'cancelled' : 'error',
-        error: error.message,
+        status: toSuiteError(failure).code === 'CANCELLED' ? 'cancelled' : 'error',
+        error: failure.message,
       });
-    throw error;
+    throw failure;
   } finally {
     if (timer) clearTimeout(timer);
     opts.signal.removeEventListener('abort', stop);
-    await stopping;
+    await stopped();
     // ANALYZE's changes may still be open on the session: closing it is how the server rolls them back.
-    if (!undone) await deps.connections.closeSession(session.connectionId, session.key).catch(() => undefined);
+    if (!undone)
+      await deps.connections.closeSession(session.connectionId, session.key).catch(() => undefined);
   }
-}
-
-/** Stops the call on the server, as query.cancel does; past the fallback, the core stops waiting for it. */
-async function stopOnServer(
-  deps: ExplainDeps,
-  runtime: ConnectionRuntime,
-  session: RuntimeSession,
-  onDriver: (() => boolean) | null,
-  controller: AbortController,
-): Promise<void> {
-  // Still queued behind another call: the aborted signal is enough, and a server cancel would stop that call.
-  if (!onDriver?.()) return controller.abort();
-  const fallback = setTimeout(() => controller.abort(), CANCEL_FALLBACK_MS);
-  let stopped = false;
-  try {
-    stopped = await cancelOnServer(runtime, session, onDriver);
-  } catch (caught) {
-    deps.logger.warn('Cancelling a plan on the server failed', { code: toSuiteError(caught).code });
-  } finally {
-    clearTimeout(fallback);
-    controller.abort();
-  }
-  // The statement may still hold the connection: a fresh session replaces it on the next use.
-  if (!stopped) await deps.connections.closeSession(session.connectionId, session.key).catch(() => undefined);
+  return finish(deps, session, ran);
 }
 
 /** ANALYZE ran the statement, so history keeps it, as the EXPLAIN the driver sent. */
@@ -243,7 +228,11 @@ function record(
 }
 
 /** The driver's plan cut, checked, with its relations filled in and its highlights. Never quotes plan text. */
-async function finish(deps: ExplainDeps, session: RuntimeSession, driverPlan: ExplainPlan): Promise<ExplainPlan> {
+async function finish(
+  deps: ExplainDeps,
+  session: RuntimeSession,
+  driverPlan: ExplainPlan,
+): Promise<ExplainPlan> {
   let plan: ExplainPlan;
   try {
     plan = ExplainPlanSchema.parse(capPlan(driverPlan));

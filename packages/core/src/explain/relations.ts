@@ -16,7 +16,10 @@ export function fillRelations(plan: ExplainPlan, connectionId: string, database:
   const { root } = copyTree(plan.root, (node) =>
     node.relation === null
       ? node
-      : { ...node, relation: { ...node.relation, connectionId, database: node.relation.database ?? database } },
+      : {
+          ...node,
+          relation: { ...node.relation, connectionId, database: node.relation.database ?? database },
+        },
   );
   return { ...plan, root };
 }
