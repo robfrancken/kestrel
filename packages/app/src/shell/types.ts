@@ -1,5 +1,6 @@
 import type {
   CellValue,
+  ColumnMeta,
   ConfirmationRequired,
   ConnectionState,
   DeepLink,
@@ -24,7 +25,7 @@ import type {
 } from '@suite/contracts';
 import type { GridColumn } from '@suite/grid';
 import type { CoreClient } from '@suite/rpc';
-import type { AsyncComponentLoader, Component } from 'vue';
+import type { AsyncComponentLoader, Component, Ref } from 'vue';
 
 // Spec 02 §9.1–9.3: what features register and the services they get. WP 0.4 turns these into code; once merged,
 // this file is authoritative and changes go through the contract change protocol (spec 02 §0, §12).
@@ -50,6 +51,8 @@ export interface FeatureDefinition {
   commands?: CommandDefinition<unknown>[];
   menus?: MenuContribution[];
   panels?: PanelDefinition[];
+  /** Views of a query result, shown as sub-tabs of the query tab's results area (WP 5.15). */
+  resultViews?: ResultViewDefinition[];
   statusBarItems?: StatusBarItemDefinition[];
   /** Items at the left of the title bar (suite integration §5.1); the projects feature's show only with `labs.projects` on. */
   titleBarItems?: TitleBarItemDefinition[];
@@ -196,6 +199,63 @@ export interface PanelDefinition {
   order?: number;
   component: AsyncComponentLoader;
   when?(ctx: ContextKeys): boolean;
+}
+
+/**
+ * A view of a query result that another feature contributes (WP 5.15): the query tab shows it as a sub-tab of its
+ * results area, after the results, and keeps its state in the tab's payload under its id. The query tab hosts it, so
+ * neither feature imports the other; `query.showResultView { view, tabId?, resultId? }` opens it.
+ */
+export interface ResultViewDefinition {
+  /** Lowercase letters, digits and dashes (isResultViewId): the sub-tab's id is `view:<id>`. */
+  id: string;
+  /** i18n key: the sub-tab's label. */
+  title: string;
+  /** Receives props `{ host: ResultViewHost }`; loaded when the sub-tab first shows. */
+  component: AsyncComponentLoader;
+  order?: number;
+}
+
+/** One result of the query tab, as its grid shows it now. */
+export interface ResultViewSource {
+  /** The result's own id, which its grid sub-tab keeps through sorts and filters. */
+  id: string;
+  /** What the grid shows: the result, or its sorted or filtered view (`results.view`). Read this one. */
+  resultId: string;
+  title: string;
+  pinned: boolean;
+  statementIndex: number | null;
+  columns: readonly ColumnMeta[];
+  /** Every row has arrived. */
+  complete: boolean;
+  rowCount: number;
+  /** Cut at query.maxResultRows or a storage limit. */
+  truncated: boolean;
+}
+
+/** What a query tab gives a result view it shows. */
+export interface ResultViewHost {
+  readonly tabId: string;
+  readonly connectionId: string;
+  /** Pinned results first, then the latest run's, as the sub-tabs list them. */
+  readonly results: Readonly<Ref<readonly ResultViewSource[]>>;
+  /** The result whose toolbar opened the view; null after a restore, or once that result is gone. */
+  readonly openedFrom: Readonly<Ref<string | null>>;
+  /** The saved query the tab edits. */
+  readonly savedQueryId: Readonly<Ref<string | null>>;
+  /** The view's own state from the tab's payload (JSON), or null. */
+  state(): unknown;
+  /** Keeps `value` (as JSON) in the tab's payload; false, keeping nothing, past 16 KiB of it. */
+  setState(value: unknown): boolean;
+  /** Closes the sub-tab and drops its state. */
+  close(): void;
+  /** Runs once, when the sub-tab or its tab closes. */
+  onDispose(callback: () => void): void;
+}
+
+/** Whether `id` can name a result view: lowercase letters, digits and dashes, and no name an object already has. */
+export function isResultViewId(id: string): boolean {
+  return /^[a-z][a-z0-9-]{0,63}$/.test(id) && !(id in Object.prototype);
 }
 
 export interface StatusBarItemDefinition {

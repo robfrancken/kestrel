@@ -8,16 +8,18 @@ import type {
   FeatureDefinition,
   MenuContribution,
   PanelDefinition,
+  ResultViewDefinition,
   SettingsSectionDefinition,
   StatusBarItemDefinition,
   TabTypeDefinition,
   TitleBarItemDefinition,
 } from './types';
+import { isResultViewId } from './types';
 
 // The applet and feature registry (WP 0.4 item 3, spec 01 §3.2–3.3). Applets are discovered from
 // `applets/*/applet.ts`; features from `applets/<applet>/features/*/feature.ts` (they belong to that applet) and
-// `features/*/feature.ts` (suite-wide). A duplicate applet, feature, command, tab type, panel, status bar item or
-// settings section throws at startup.
+// `features/*/feature.ts` (suite-wide). A duplicate applet, feature, command, tab type, panel, result view, status bar
+// item or settings section throws at startup.
 
 /** A feature and the applet whose folder holds it (null: suite-wide). */
 export interface FeatureEntry {
@@ -34,6 +36,8 @@ export interface Registry {
   tabTypes: ReadonlyMap<string, TabTypeDefinition<unknown>>;
   /** Sorted by `order`, then id. */
   panels: readonly PanelDefinition[];
+  /** Sorted by `order`, then id (WP 5.15). */
+  resultViews: readonly ResultViewDefinition[];
   statusBarItems: readonly StatusBarItemDefinition[];
   /** Sorted by `order`, then id. */
   titleBarItems: readonly TitleBarItemDefinition[];
@@ -85,6 +89,7 @@ export function buildRegistry(
   const commands = new Map<string, CommandDefinition<unknown>>();
   const tabTypes = new Map<string, TabTypeDefinition<unknown>>();
   const panels: PanelDefinition[] = [];
+  const resultViews: ResultViewDefinition[] = [];
   const statusBarItems: StatusBarItemDefinition[] = [];
   const titleBarItems: TitleBarItemDefinition[] = [];
   const overlays: AsyncComponentLoader[] = [];
@@ -122,6 +127,12 @@ export function buildRegistry(
       panels.push(panel);
       appletOf.panel.set(panel.id, applet);
     }
+    for (const view of feature.resultViews ?? []) {
+      if (!isResultViewId(view.id))
+        throw suiteError('INTERNAL', `Feature "${feature.id}" has a result view id "${view.id}" that isn't valid`);
+      claim('result view', view.id, feature.id);
+      resultViews.push(view);
+    }
     for (const item of feature.statusBarItems ?? []) {
       claim('status bar item', item.id, feature.id);
       statusBarItems.push(item);
@@ -152,6 +163,7 @@ export function buildRegistry(
     commands,
     tabTypes,
     panels: panels.sort(byOrder),
+    resultViews: resultViews.sort(byOrder),
     statusBarItems: statusBarItems.sort(byOrder),
     titleBarItems: titleBarItems.sort(byOrder),
     overlays,
