@@ -1,5 +1,7 @@
 import {
   suiteError,
+  SuiteErrorException,
+  toSuiteError,
   type CellValue,
   type ColumnMeta,
   type ObjectRef,
@@ -9,7 +11,7 @@ import {
 import type { ExecuteOptions, ExecuteResult, SqlDialect } from '@suite/driver-api';
 import { classify } from '@suite/sql-tools';
 
-import type { InternalSessionKey, SafetyGate } from '#core/services';
+import type { ConsoleEntryText, InternalSessionKey, SafetyGate } from '#core/services';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { RuntimeSession } from '../managed-session';
 
@@ -86,16 +88,60 @@ export function exclusive<T>(session: RuntimeSession, task: () => Promise<T>): P
   return run;
 }
 
-/** Runs one statement and keeps its rows (small results only). */
+/**
+ * Runs one statement and keeps its rows (small results only). `shown` is how its console entry shows it, when that
+ * isn't the statement itself (WP 5.11: display text with passwords masked, and a redacted error).
+ */
 export async function runCollecting(
   session: RuntimeSession,
   sql: string,
   origin: SafetyOrigin,
   signal?: AbortSignal,
+  shown?: ConsoleEntryText,
 ): Promise<{ result: ExecuteResult; columns: ColumnMeta[] | null; rows: CellValue[][] }> {
   const { collected, options } = collect(signal);
-  const result = await session.execute(sql, { ...options, origin });
+  const result = await session.execute(sql, {
+    ...options,
+    origin,
+    ...(shown ? { consoleEntry: shown } : {}),
+  });
   return { result, columns: collected.columns, rows: collected.rows };
+}
+
+/** One statement of a script, and how its console entry shows it when that isn't the statement itself. */
+export interface ScriptStatement {
+  sql: string;
+  shown?: ConsoleEntryText;
+}
+
+/**
+ * Runs a script on `session` (structure.apply, WP 5.11's users.apply): in one transaction when `transactional`,
+ * otherwise one statement at a time. On a failure an open transaction is rolled back, and the call rejects with
+ * `data.executedStatements`: none in a transaction, otherwise those that ran. Resolves with the statements run.
+ */
+export async function runScript(
+  session: RuntimeSession,
+  statements: readonly ScriptStatement[],
+  opts: { transactional: boolean; origin: SafetyOrigin; signal?: AbortSignal },
+): Promise<number> {
+  const { transactional, origin, signal } = opts;
+  let executed = 0;
+  try {
+    if (transactional) await runCollecting(session, 'BEGIN', origin);
+    for (const statement of statements) {
+      await runCollecting(session, statement.sql, origin, signal, statement.shown);
+      executed += 1;
+    }
+    if (transactional) await runCollecting(session, 'COMMIT', origin);
+    return statements.length;
+  } catch (error) {
+    if (transactional) {
+      await rollbackQuietly(session, origin);
+      executed = 0;
+    }
+    const failure = toSuiteError(error);
+    throw new SuiteErrorException({ ...failure, data: { ...failure.data, executedStatements: executed } });
+  }
 }
 
 /** Ends a transaction that failed; the error that ended it is what the caller reports. */

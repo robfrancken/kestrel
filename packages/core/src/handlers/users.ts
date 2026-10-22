@@ -1,4 +1,26 @@
-import { pendingHandlers } from '../server/handlers';
+import { defineHandlers } from '../server/handlers';
+import { recordAccessChange } from '../timeline/structure';
+import { applySecurity, previewSecurity } from '../users/apply';
+import { listPrincipals } from '../users/list';
+import { usersDeps } from '../users/methods';
+import { listPrivileges } from '../users/privileges';
 
-// users.* (WP 4.1): frozen for WP 5.11, which replaces these stubs.
-export default pendingHandlers('5.11', ['users.list', 'users.privileges', 'users.preview', 'users.apply']);
+// users.* (WP 4.1, WP 5.11 plan §2.3–§2.8): the server's accounts and grants, read on the connection's meta session;
+// and changes previewed as display text, gated under the `admin` safety origin and run on a job session of their own.
+// Applied changes on protected Project environments go to the timeline (suite principles §6).
+
+export default defineHandlers({
+  'users.list': (params, { services, signal }) => listPrincipals(usersDeps(services), params, signal),
+  'users.privileges': (params, { services, signal }) => listPrivileges(usersDeps(services), params, signal),
+  'users.preview': (params, { services, signal }) => previewSecurity(usersDeps(services), params, signal),
+  'users.apply': async (params, { services, signal }) => {
+    const result = await applySecurity(usersDeps(services), params, signal);
+    if (result.status === 'done' && result.executed > 0)
+      await recordAccessChange(services, {
+        connectionId: params.connectionId,
+        operations: params.operations,
+        executed: result.executed,
+      });
+    return result;
+  },
+});
