@@ -29,7 +29,6 @@ const runStep = computed(() => {
 });
 /** This window applied that run, so its dialog can show the progress again. */
 const ours = computed(() => run.value !== null && runs.run?.runId === run.value.runId);
-
 </script>
 
 <template>
@@ -78,7 +77,13 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
         @click="runs.reopen()"
         >{{ t('sites.branch.line.showRun') }}</CommonButton
       >
-      <CommonButton v-else size="xs" variant="ghost" data-testid="sites.branch.line.log" @click="ui.showLog(site.id, RUN_LOG)">
+      <CommonButton
+        v-else
+        size="xs"
+        variant="ghost"
+        data-testid="sites.branch.line.log"
+        @click="ui.showLog(site.id, RUN_LOG)"
+      >
         <ScrollText class="size-3" aria-hidden="true" />
         {{ t('sites.branch.showLog') }}
       </CommonButton>
