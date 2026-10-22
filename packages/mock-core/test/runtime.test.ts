@@ -25,9 +25,17 @@ describe('magic comments', () => {
       delayMs: 300,
       error: 'TIMEOUT',
       notices: ['a b', 'c'],
+      inlineParams: false,
     });
     expect(parseMagic('-- mock:error=BOGUS').error).toBe('QUERY_ERROR');
-    expect(parseMagic('SELECT 1')).toEqual({ rows: null, delayMs: null, error: null, notices: [] });
+    expect(parseMagic('SELECT 1')).toEqual({
+      rows: null,
+      delayMs: null,
+      error: null,
+      notices: [],
+      inlineParams: false,
+    });
+    expect(parseMagic('-- mock:inline-params\nSELECT :a').inlineParams).toBe(true);
   });
 });
 

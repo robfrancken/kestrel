@@ -1,7 +1,14 @@
 // @suite/sql-tools: the API of spec 02 §8. Browser-safe: no Node built-ins.
 export { classify, opensFiles } from './classify';
 export { formatSql } from './format';
-export { findParameters, substituteParameters } from './params';
+export {
+  findParameters,
+  historyParameters,
+  parametersFor,
+  parametersKey,
+  substituteParameters,
+  usedParameters,
+} from './params';
 export type { Substituted } from './params';
 export { isClosedIdentifier, quoteIdentifier, quoteName, unquoteIdentifier } from './quote';
 export { resolveSources } from './sources';

@@ -1,5 +1,8 @@
 import {
+  capSchemaTables,
+  SCHEMA_TABLES_MAX,
   suiteError,
+  type BoundedList,
   type CompletionSchema,
   type DataTypeSpec,
   type ObjectKind,
@@ -15,6 +18,7 @@ import type { RuntimeConnectionManager } from '../connection-manager';
 import type { ConnectionRuntime } from '../connection-runtime';
 import { SchemaCache, type DropScope, type EntryLevel } from './cache';
 import { search, type SearchItem } from './search';
+import { readTables } from './tables';
 
 // schema.* (spec 01 §4.4, 02 §5.8): introspection through the connection's `meta` session (origin `app`, so every
 // call is a console entry), cached per open connection. The caches go with the connection: they hang off its runtime,
@@ -31,6 +35,16 @@ export interface SchemaService {
   ): Promise<SchemaNode[]>;
   /** Tables and views. `fresh` reads the catalog again and replaces the cached entry. */
   table(ref: ObjectRef, opts?: { fresh?: boolean }): Promise<TableStructure>;
+  /**
+   * schema.tables (WP 5.8): every table of a scope, as table() describes each, in objects() order, capped by
+   * capSchemaTables. Tables not cached yet are read together (readTables) and each is cached as table() caches it.
+   */
+  tables(
+    connectionId: string,
+    database: string | null,
+    schema: string | null,
+    signal: AbortSignal,
+  ): Promise<BoundedList<TableStructure>>;
   ddl(ref: ObjectRef): Promise<string>;
   completion(connectionId: string, database: string | null, schema: string | null): Promise<CompletionSchema>;
   /** Built-in types from the dialect, then the database's user-defined ones. */
@@ -190,6 +204,52 @@ export function createSchemaService(deps: SchemaServiceDeps): SchemaService {
         (i) => i.table(forDriver(ref)),
       );
       return { ...structuredClone(structure), ref: { ...structure.ref, connectionId: ref.connectionId } };
+    },
+
+    async tables(connectionId, database, schema, signal) {
+      // One past the cap is enough for capSchemaTables to know the answer is truncated.
+      const nodes = (await service.objects(connectionId, database, schema, ['table'])).slice(
+        0,
+        SCHEMA_TABLES_MAX + 1,
+      );
+      const { runtime, cache } = cacheOf(connectionId);
+      // Each table's own cache entry: a cached one answers at once; a missing one waits for the read below, so a
+      // schema.table call meanwhile shares it, and a failed read leaves nothing behind.
+      const waiting: { ref: ObjectRef; resolve(t: TableStructure): void; reject(e: unknown): void }[] = [];
+      const entries = nodes.map(({ ref }) => {
+        const entry = tableKey(runtime, ref);
+        return cache.get(
+          JSON.stringify(entry.key),
+          entry,
+          () => new Promise<TableStructure>((resolve, reject) => waiting.push({ ref, resolve, reject })),
+        );
+      });
+      if (waiting.length > 0)
+        try {
+          const meta = await connections.session(connectionId, 'meta', {
+            database: databaseOf(runtime, database),
+          });
+          const read = await readTables(
+            meta,
+            { database, schema },
+            waiting.map((w) => w.ref),
+            signal,
+          );
+          waiting.forEach((w, i) => {
+            const structure = read[i];
+            if (structure) w.resolve(structure);
+            else w.reject(suiteError('INTERNAL', `No structure was read for ${w.ref.name}`));
+          });
+        } catch (error) {
+          for (const w of waiting) w.reject(error);
+        }
+      const structures = await Promise.all(entries);
+      return capSchemaTables(
+        structures.map((structure) => ({
+          ...structuredClone(structure),
+          ref: { ...structure.ref, connectionId },
+        })),
+      );
     },
 
     ddl: (ref) =>

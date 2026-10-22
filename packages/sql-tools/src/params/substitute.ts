@@ -6,7 +6,7 @@ import type { FoundParameter, StatementRange } from '../types';
 export interface Substituted {
   sql: string;
   /** An offset in `sql` → the offset in the statement's own text; inside a replacement, that parameter's start. */
-  originalOffset(offset: number): number;
+  originalOffset: (offset: number) => number;
 }
 
 /** A replacement's place in the result and in the statement (statement-relative). */
@@ -48,7 +48,7 @@ export function substituteParameters(
 
   return {
     sql,
-    originalOffset(offset) {
+    originalOffset: (offset) => {
       let shift = 0;
       for (const span of spans) {
         if (offset < span.from) return offset + shift;

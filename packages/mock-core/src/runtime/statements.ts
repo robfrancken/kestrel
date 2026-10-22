@@ -8,11 +8,25 @@ export interface Magic {
   delayMs: number | null;
   error: SuiteErrorCode | null;
   notices: string[];
+  /**
+   * `-- mock:inline-params` (WP 5.13): report the statement's parameters as inlined, as the core does for a driver that
+   * can't bind.
+   */
+  inlineParams: boolean;
 }
 
-/** Reads `-- mock:rows=N`, `-- mock:delay=MS`, `-- mock:error=CODE` and `-- mock:notice=TEXT` from `text`. */
+/**
+ * Reads `-- mock:rows=N`, `-- mock:delay=MS`, `-- mock:error=CODE`, `-- mock:notice=TEXT` and `-- mock:inline-params`
+ * from `text`.
+ */
 export function parseMagic(text: string): Magic {
-  const magic: Magic = { rows: null, delayMs: null, error: null, notices: [] };
+  const magic: Magic = {
+    rows: null,
+    delayMs: null,
+    error: null,
+    notices: [],
+    inlineParams: /--\s*mock:inline-params\b/.test(text),
+  };
   for (const match of text.matchAll(/--\s*mock:(rows|delay|error|notice)=([^\n\r]*)/g)) {
     const [, key, raw = ''] = match;
     const value = raw.trim();

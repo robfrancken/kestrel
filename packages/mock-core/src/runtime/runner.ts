@@ -14,12 +14,13 @@ import {
   type StatementSummary,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
+import { historyParameters } from '@suite/sql-tools';
 
 import { asMockEngine, isMysqlFamily, type MockEngine } from '../fixtures/engines';
 import { lazyRows, schemaKey, structureOf, type MockRelation, type MockRows } from '../fixtures/servers';
 import { configureSession, sessionState, updateSession, type OpenConnection } from './connections';
 import { sleep } from './latency';
-import { historyParams, inlineParams } from './params';
+import { inlineParams, type InlinedParams } from './params';
 import { arrayRows } from './results';
 import { effectiveLevel, summarize } from './safety';
 import { keyOf } from './tables';
@@ -340,7 +341,7 @@ async function runAll(
   run: Run,
   params: RunParams,
   statements: StatementSummary[],
-  inlined: string[] | null,
+  inlined: InlinedParams | null,
 ): Promise<void> {
   const started = mock.now().getTime();
   const signal = run.controller.signal;
@@ -372,6 +373,9 @@ async function runAll(
       continue;
     }
     const startedAt = mock.iso();
+    // The values this statement uses, if any: what its history entry keeps (review of #212).
+    const used = inlined?.usedBy[statement.index];
+    const statementParams = used && Object.keys(used).length > 0 ? used : null;
     const t0 = mock.now().getTime();
     mock.events.toOrigin(origin, 'query.statementStarted', { ...base, startedAt });
     let resultId: string | null = null;
@@ -390,7 +394,9 @@ async function runAll(
         mock,
         open,
         session,
-        inlined === null ? statement : { ...statement, sql: inlined[statement.index] ?? statement.sql },
+        inlined === null
+          ? statement
+          : { ...statement, sql: inlined.statements[statement.index] ?? statement.sql },
         magic,
         params.options?.explain ?? false,
         signal,
@@ -445,7 +451,8 @@ async function runAll(
       error,
       resultId,
       command: outcome?.command ?? commandOf(statement.sql),
-      ...(hasParams(params) ? { paramsInlined: true } : {}),
+      // What the core reports for a binding driver; `-- mock:inline-params` shows the other case.
+      ...(magic.inlineParams && statementParams ? { paramsInlined: true } : {}),
     });
     mock.console({
       connectionId: params.connectionId,
@@ -472,7 +479,7 @@ async function runAll(
       rowsAffected: outcome?.rowsAffected ?? null,
       errorMessage: error?.message ?? null,
       origin: 'editor',
-      ...(hasParams(params) ? { params: historyParams(params.params) } : {}),
+      ...(statementParams ? { params: historyParameters(statementParams) } : {}),
     });
   }
   const status = halted ?? (anyError ? 'error' : 'ok');
@@ -511,13 +518,20 @@ export function startRun(
   const statements = summarize(params.sql, asMockEngine(connection.engine));
   // The mock can't bind, so it runs each statement with its values inlined; everything else keeps the placeholders.
   const inlined = hasParams(params)
-    ? inlineParams(statements, asMockEngine(connection.engine), params.params)
+    ? inlineParams(
+        params.sql,
+        statements,
+        asMockEngine(connection.engine),
+        params.params,
+        mock.settings['query.parameterStyles'],
+      )
     : null;
   const gate = mock.tokens.check({
     connectionId: params.connectionId,
     sessionKey: params.sessionKey,
     statements,
     origin: 'editor',
+    ...(inlined && inlined.key !== '' ? { params: inlined.key } : {}),
     confirmationToken: params.confirmationToken,
   });
   if ('status' in gate) return gate;

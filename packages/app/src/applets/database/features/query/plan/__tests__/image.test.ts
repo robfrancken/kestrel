@@ -9,8 +9,8 @@ import { analyzedPlan, node, plan } from './fixtures';
 // WP 5.9 plan Task F2b: the flame graph as a standalone SVG and as a PNG. Every label is the database's text, so the
 // SVG escapes it, and it holds no script, foreignObject or external reference (review of #182, "For F2").
 
-vi.mock('../image', async (original) => ({
-  ...(await original<typeof import('../image')>()),
+vi.mock('#app/shared/svg', async (original) => ({
+  ...(await original<typeof import('#app/shared/svg')>()),
   svgToPng: vi.fn(() => Promise.resolve('iVBORw0KGgo=')),
 }));
 
