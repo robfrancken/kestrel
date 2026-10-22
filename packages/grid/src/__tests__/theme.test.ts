@@ -64,16 +64,17 @@ describe('theme tokens', () => {
 
   it('draws hairline rows and the selected-row bar from tokens only', () => {
     const grid = readFileSync(join(SRC, 'DataGrid.vue'), 'utf8');
-    const cell = /\.grid-cell \{([^}]*)\}/.exec(grid)?.[1] ?? '';
+    const row = readFileSync(join(SRC, 'cells', 'GridRow.vue'), 'utf8');
+    const cell = /\.grid-cell \{([^}]*)\}/.exec(row)?.[1] ?? '';
     expect(cell).not.toContain('border-right');
     expect(/\.grid-header \{([^}]*)\}/.exec(grid)?.[1]).toContain('border-bottom: 1px solid var(--border)');
-    expect(/\.grid-cell\[aria-selected='true'\] \{([^}]*)\}/.exec(grid)?.[1]).toContain(
+    expect(/\.grid-cell\[aria-selected='true'\] \{([^}]*)\}/.exec(row)?.[1]).toContain(
       'background: var(--grid-selection)',
     );
-    expect(grid).toMatch(
+    expect(row).toMatch(
       /\.grid-cell\[data-row-bar\][^{]*\{[^}]*box-shadow: inset 2px 0 0 var\(--grid-selection-border\)/,
     );
-    expect(/\.grid-gutter \{([^}]*)\}/.exec(grid)?.[1]).toContain('var(--text-3)');
+    expect(/\.grid-gutter \{([^}]*)\}/.exec(row)?.[1]).toContain('var(--text-3)');
     const header = readFileSync(join(SRC, 'header', 'HeaderCell.vue'), 'utf8');
     expect(/\.grid-header-name \{([^}]*)\}/.exec(header)?.[1]).toMatch(
       /font-weight: 500;[^}]*color: var\(--muted-foreground\)|color: var\(--muted-foreground\)[^}]*font-weight: 500/,

@@ -152,9 +152,9 @@ describe('<DataGrid> mouse selection', () => {
   });
 });
 
-/** The selectors of DataGrid's rules that draw the selected-row bar (a 2 px inset in --grid-selection-border). */
+/** The selectors of GridRow's rules that draw the selected-row bar (a 2 px inset in --grid-selection-border). */
 const BAR_SELECTOR = (() => {
-  const source = readFileSync(join(import.meta.dirname, '..', 'DataGrid.vue'), 'utf8');
+  const source = readFileSync(join(import.meta.dirname, '..', 'cells', 'GridRow.vue'), 'utf8');
   const css = [...source.matchAll(/<style scoped>([\s\S]*?)<\/style>/g)]
     .map((m) => m[1])
     .join('\n')
