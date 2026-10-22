@@ -235,6 +235,9 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@libsql/hrana-client':
+        specifier: 0.10.0
+        version: 0.10.0
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
