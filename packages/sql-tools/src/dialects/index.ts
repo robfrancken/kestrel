@@ -43,6 +43,8 @@ export interface DialectRules {
   readonly userVariables: boolean;
   /** The characters that start a named parameter (`:name`, `@name`, `$name`). `?` and `?1` are parameters in every dialect. */
   readonly namedParameterPrefixes: string;
+  /** `?`, `?|` and `?&` are also operators (Postgres jsonb): findParameters reads a `?` between operands as one. */
+  readonly questionMarkOperator: boolean;
   /** Every non-ASCII character is an identifier character, non-ASCII spaces included (the server's own rule). */
   readonly unicodeIdentifiers: boolean;
   /** A name `quoteName` may leave bare: one the dialect reads back as the same name. */

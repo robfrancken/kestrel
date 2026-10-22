@@ -10,12 +10,13 @@ WP 1.4 replaced WP 0.2's placeholder internals without changing the API; `src/__
 
 Each dialect is one file in `src/dialects/`: a `DialectRules` object that overrides `generic` (or the dialect it is built on, as MariaDB is on MySQL) and is listed in `RULES`. The lexer, splitter, classifier, quoting, startup rule and formatter read its flags and never test the dialect itself; `test/dialect-rules.test.ts` keeps it that way. Adding a dialect means adding its `SqlDialect` value, one file here and its `RULES` entry.
 
-|                    | Postgres                                                                      | MySQL / MariaDB                                 | SQLite                                     | Generic          |
-| ------------------ | ----------------------------------------------------------------------------- | ----------------------------------------------- | ------------------------------------------ | ---------------- |
-| Strings            | `'…'` (backslash literal), `E'…'` (backslash escapes), `$$…$$`, `$tag$…$tag$` | `'…'` and `"…"`, backslash escapes on           | `'…'`                                      | `'…'`            |
-| Quoted identifiers | `"…"`                                                                         | `` `…` ``                                       | `"…"`, `` `…` ``, `[…]`                    | `"…"`, `` `…` `` |
-| Comments           | `--`, nested `/* */`                                                          | `-- ` (needs whitespace after it), `#`, `/* */` | `--`, `/* */`                              | `--`, `/* */`    |
-| Statement ends     | `;` outside parentheses and `BEGIN ATOMIC … END`                              | the active delimiter (`DELIMITER`)              | `;` outside `CREATE TRIGGER … BEGIN … END` | `;`              |
+|                    | Postgres                                                                           | MySQL / MariaDB                                                        | SQLite                                                | Generic          |
+| ------------------ | ---------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------- | ---------------- |
+| Strings            | `'…'` (backslash literal), `E'…'` (backslash escapes), `$$…$$`, `$tag$…$tag$`      | `'…'` and `"…"`, backslash escapes on                                  | `'…'`                                                 | `'…'`            |
+| Quoted identifiers | `"…"`                                                                              | `` `…` ``                                                              | `"…"`, `` `…` ``, `[…]`                               | `"…"`, `` `…` `` |
+| Comments           | `--`, nested `/* */`                                                               | `-- ` (needs whitespace after it), `#`, `/* */`                        | `--`, `/* */`                                         | `--`, `/* */`    |
+| Statement ends     | `;` outside parentheses and `BEGIN ATOMIC … END`                                   | the active delimiter (`DELIMITER`)                                     | `;` outside `CREATE TRIGGER … BEGIN … END`            | `;`              |
+| Query parameters   | `$1`, `:name` (not inside `[…]`), `?` (not between two operands: jsonb), `${name}` | `?`, `:name` (not a label), `$1`, `${name}`; `@var` is a user variable | `?`, `?3`, `:name`, `@name`, `$name`, `$1`, `${name}` | as SQLite        |
 
 - **Ranges.** A range starts at the statement's first token that is not whitespace or a comment, and ends after its last token that isn't whitespace, before the delimiter. Statements that are only whitespace or comments are dropped.
 - **MySQL `DELIMITER`.** The directive line belongs to no statement; statements then end with the active delimiter, even right after a word (`END$$`). A routine written without `DELIMITER` splits at each `;`, as the mysql client would.
@@ -52,7 +53,7 @@ The classifier can't see inside user-defined functions or procedures: a plain `S
 
 ## Testing
 
-- `pnpm vitest run packages/sql-tools`: unit tests, the corpus (`test/corpus`, see its README; at least 300 cases, including real `pg_dump`, `mysqldump`, `mariadb-dump` and SQLite `.dump` output), and the stream property test.
+- `pnpm vitest run packages/sql-tools`: unit tests, the corpus (`test/corpus`, see its README; at least 300 cases, including real `pg_dump`, `mysqldump`, `mariadb-dump` and SQLite `.dump` output), the query-parameter corpus (`test/params-cases.ts`, at least 100 cases), and the stream property test.
 - `SUITE_BENCH=1 pnpm vitest run packages/sql-tools/test/stream.bench.test.ts`: streams a 1 GB generated dump (≥ 50 MB/s, < 64 MB of heap), splits 1 MB (< 100 ms) and classifies 10,000 statements (< 200 ms), measured in CPU time.
 - `pnpm --filter @suite/sql-tools test:coverage`: requires 100% branch coverage of `src/classify.ts`.
 
@@ -86,6 +87,9 @@ unquoteIdentifier(text): string;
 isClosedIdentifier(text): boolean;
 interface TableSource { schema: string | null; table: string; alias: string | null }
 resolveSources(sql, dialect): TableSource[];
+// WP 5.13, query parameters:
+findParameters(sql, dialect, styles = PARAMETER_STYLES): FoundParameter[];
+substituteParameters(statement, found, replace: (parameter, index) => string): { sql: string; originalOffset(offset): number };
 ```
 
 - **`splitStatements`.** Splits by the dialect rules above. A comment after a `;` on the same line belongs to no statement.
@@ -105,3 +109,5 @@ resolveSources(sql, dialect): TableSource[];
 - **`unquoteIdentifier` and `isClosedIdentifier`.** A name's text without its quotes (`"a""b"` → `a"b`, `` `x` `` → `x`, `[x]` → `x`); a quoted name still being typed keeps what it has. `isClosedIdentifier` says whether its closing quote is there.
 - **`resolveSources`.** The tables after `FROM` (comma lists included), `JOIN`, `UPDATE` and `INTO`, in order, with their schema and alias, unquoted. A reserved word of any dialect is never taken for an alias. A derived table is skipped, but its own `FROM` is read like the rest. The editor completes `o.` with the columns of the table `o` stands for; a driver finds the table behind the alias an engine's plan shows.
 - **`tokenize`.** Returns tokens that cover the input exactly, with no gaps or overlaps, by the dialect rules above. Numbers include `0x1F`, `0b101` and `0o17`.
+- **`findParameters`.** The query parameters of a text in the styles given (`query.parameterStyles`): `:name` (also `@name` and `$name` where the dialect reads them), `$1`, `?` and `?3`, and `${name}`, in text order. It reads them off `tokenize` in one O(n) pass, so strings (dollar-quoted bodies too), comments and quoted names never hold one, and `::` casts never read as `:type`. `:name` right after an operand or inside `[…]` (a label, an array slice) isn't one, and on a dialect with `questionMarkOperator` (Postgres) a `?` between two operands, or written `?|` / `?&`, is the jsonb operator. Keys follow `QUERY_PARAM_KEY_PATTERN`: a bare `?` is keyed by its position among the bare `?` found. The corpus is `test/params-cases.ts`.
+- **`substituteParameters`.** One statement with each of its parameters replaced (the driver's placeholder, or a literal), and `originalOffset` mapping an offset in the result back to the statement, so an error position lands on the user's text.
