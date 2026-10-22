@@ -1,14 +1,16 @@
 import { toSuiteError, type ExplainExportFormat, type ExplainPlan } from '@suite/contracts';
 
+import { pickExportPath } from '#app/shared/export-file';
+import { svgToPng } from '#app/shared/svg';
 import type { FeatureContext } from '#app/shell/types';
 import { fileHome } from '../files/home';
 import { joinPath } from '../files/paths';
-import { flameColors, flameSvg, svgToPng } from './image';
+import { flameColors, flameSvg } from './image';
 import { planJson, type WidthBy } from './model';
 
 // Exporting a plan (WP 5.9 plan §2.6): the plan as JSON, or its flame graph as SVG or PNG in the theme on show. The
-// user picks the file in main's save dialog, which grants the core that one path, and explain.export writes it. A
-// browser has no such dialog: a prompt asks for the path, and the mock core keeps the file in memory.
+// user picks the file (pickExportPath: main's save dialog, which grants the core that one path, or a prompt in a
+// browser), and explain.export writes it.
 
 type ExportContext = Pick<FeatureContext, 'core' | 'platform' | 'dialogs' | 'toasts' | 'i18n'>;
 
@@ -27,25 +29,15 @@ export async function savePlan(
   by: WidthBy,
 ): Promise<boolean> {
   const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
-  const title = t('query.plan.export.title');
   const name = `plan.${format}`;
-  let path = await ctx.platform.saveFile({
-    title,
-    defaultPath: name,
-    filters: [{ name: format.toUpperCase(), extensions: [format] }],
-    grant: true,
+  const home = fileHome();
+  const path = await pickExportPath(ctx, {
+    title: t('query.plan.export.title'),
+    label: t('query.plan.export.label'),
+    name,
+    extension: format,
+    initial: home === null ? name : joinPath(home, name, ctx.platform.platform),
   });
-  if (path === null && !ctx.platform.isElectron) {
-    const home = fileHome();
-    path =
-      (
-        await ctx.dialogs.prompt({
-          title,
-          label: t('query.plan.export.label'),
-          initial: home === null ? name : joinPath(home, name, ctx.platform.platform),
-        })
-      )?.trim() || null;
-  }
   if (!path) return false;
   try {
     await ctx.core.explain.export({ path, format, data: await DATA[format](plan, by) });

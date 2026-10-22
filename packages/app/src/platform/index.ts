@@ -24,6 +24,14 @@ function browserPlatform(): Platform {
 type Platform = 'darwin' | 'win32' | 'linux';
 const nothing = (): (() => void) => () => undefined;
 
+/** The renderer's Clipboard API, in both modes. Under Electron, main allows `clipboard-read` and
+ *  `clipboard-sanitized-write` from the app's own windows. */
+const clipboard: PlatformService['clipboard'] = {
+  readText: () => navigator.clipboard.readText(),
+  writeText: (text) => navigator.clipboard.writeText(text),
+  writeImage: (png) => navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]),
+};
+
 /** Browser mode, or a window without a preload: no native dialogs, menus or windows. */
 export function createBrowserPlatform(windowId = 'browser'): ShellPlatform {
   return {
@@ -39,10 +47,7 @@ export function createBrowserPlatform(windowId = 'browser'): ShellPlatform {
       return Promise.resolve();
     },
     showItemInFolder: () => undefined,
-    clipboard: {
-      readText: () => navigator.clipboard.readText(),
-      writeText: (text) => navigator.clipboard.writeText(text),
-    },
+    clipboard,
     setAccent: () => undefined,
     setBackground: () => undefined,
     setTitle: (title) => {
@@ -69,10 +74,7 @@ export function createElectronPlatform(api: PreloadApi): ShellPlatform {
     openDirectory: (opts) => api.dialogs.openDirectory(opts),
     openExternal: (url) => api.shell.openExternal(url),
     showItemInFolder: (path) => api.shell.showItemInFolder(path),
-    clipboard: {
-      readText: () => navigator.clipboard.readText(),
-      writeText: (text) => navigator.clipboard.writeText(text),
-    },
+    clipboard,
     setAccent: (color) => api.window.setAccent(color),
     setBackground: (color) => api.window.setBackground(color),
     setTitle: (title) => api.window.setTitle(title),

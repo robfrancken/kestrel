@@ -391,7 +391,12 @@ export interface PlatformService {
   openDirectory: PreloadApi['dialogs']['openDirectory'];
   openExternal(url: string): Promise<void>;
   showItemInFolder(path: string): void;
-  clipboard: { readText(): Promise<string>; writeText(text: string): Promise<void> };
+  clipboard: {
+    readText(): Promise<string>;
+    writeText(text: string): Promise<void>;
+    /** One PNG image (WP 5.8: copy a diagram as an image). */
+    writeImage(png: Blob): Promise<void>;
+  };
 }
 
 export interface CommandContext {
