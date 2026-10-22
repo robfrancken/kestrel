@@ -1,6 +1,7 @@
 import type { DialectOptions, ParamTypes } from 'sql-formatter';
 
 import type { SqlDialect } from '../types';
+import { rules as duckdb } from './duckdb';
 import { rules as generic } from './generic';
 import { rules as mariadb } from './mariadb';
 import { rules as mysql } from './mysql';
@@ -112,6 +113,7 @@ export const RULES: Readonly<Record<SqlDialect, DialectRules>> = {
   mysql,
   mariadb,
   sqlite,
+  duckdb,
 };
 
 export const rulesFor = (dialect: SqlDialect): DialectRules => RULES[dialect];

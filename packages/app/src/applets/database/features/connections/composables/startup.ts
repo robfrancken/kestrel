@@ -20,7 +20,7 @@ export interface Message {
   values?: Record<string, string | number>;
 }
 
-const DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite'];
+const DIALECTS: readonly SqlDialect[] = ['postgres', 'mysql', 'mariadb', 'sqlite', 'duckdb'];
 
 /** The SQL dialect of an engine: the editor's and the startup rule's. */
 export const dialectOf = (engine: EngineId | null | undefined): SqlDialect =>

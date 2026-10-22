@@ -238,6 +238,8 @@ describe('origin startup', () => {
     expect(engineDialect(drivers, 'fake')).toBe('mysql');
     expect(engineDialect(drivers, 'mariadb')).toBe('mariadb');
     expect(engineDialect(drivers, 'oracle')).toBe('generic');
+    // WP 5.4: DuckDB's dialect even before its driver is registered.
+    expect(engineDialect(drivers, 'duckdb')).toBe('duckdb');
   });
 });
 
