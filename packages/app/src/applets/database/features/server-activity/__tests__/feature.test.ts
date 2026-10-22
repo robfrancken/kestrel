@@ -1,6 +1,8 @@
 import type { RpcMessage } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { duplicateIds, renderBefore } from '#app/shell/__tests__/harness';
+import ServerActivityTab from '../components/ServerActivityTab.vue';
 import { disposeActivityTabs } from '../stores/activity';
 import { ACTIVITY_TAB_TYPE } from '../feature';
 import { CONNECTION_IDS, mountActivity, openActivity, settle, type ActivityApp } from './helpers';
@@ -44,30 +46,50 @@ describe('server activity commands', () => {
     expect(app.shell.commands.enabled('serverActivity.refresh')).toBe(true);
   });
 
-  it('auto-refresh on a slow server never has two list requests in flight (ACT-3)', { timeout: 30_000 }, async () => {
-    app = await mountActivity(CONNECTION_IDS.prodEu, { scenario: 'slow' });
+  it(
+    'auto-refresh on a slow server never has two list requests in flight (ACT-3)',
+    { timeout: 30_000 },
+    async () => {
+      app = await mountActivity(CONNECTION_IDS.prodEu, { scenario: 'slow' });
+      const tab = await openActivity(app);
+      // Every activity.list request until its response: the most at once must be one.
+      const transport = app.transport();
+      const open = new Set<number>();
+      const seen = { most: 0, total: 0 };
+      const send = transport.send.bind(transport);
+      transport.send = (message: RpcMessage) => {
+        if (message.t === 'req' && message.method === 'activity.list') {
+          open.add(message.id);
+          seen.total++;
+          seen.most = Math.max(seen.most, open.size);
+        }
+        send(message);
+      };
+      const off = transport.onMessage((message) => {
+        const reply = message as RpcMessage;
+        if (reply.t === 'res') open.delete(reply.id);
+      });
+      tab.update({ refreshSeconds: 2 });
+      await settle(9000);
+      off();
+      expect(seen.total).toBeGreaterThan(1);
+      expect(seen.most).toBe(1);
+    },
+  );
+});
+
+// WP 5.14 (plan §2.4): two activity tabs on screen at once, as split panes show them.
+describe('two activity tabs on screen', () => {
+  it('share no element id, in the sessions and the locks views', async () => {
+    app = await mountActivity();
     const tab = await openActivity(app);
-    // Every activity.list request until its response: the most at once must be one.
-    const transport = app.transport();
-    const open = new Set<number>();
-    const seen = { most: 0, total: 0 };
-    const send = transport.send.bind(transport);
-    transport.send = (message: RpcMessage) => {
-      if (message.t === 'req' && message.method === 'activity.list') {
-        open.add(message.id);
-        seen.total++;
-        seen.most = Math.max(seen.most, open.size);
-      }
-      send(message);
-    };
-    const off = transport.onMessage((message) => {
-      const reply = message as RpcMessage;
-      if (reply.t === 'res') open.delete(reply.id);
-    });
-    tab.update({ refreshSeconds: 2 });
-    await settle(9000);
+    const off = renderBefore(app, ServerActivityTab, { tab: app.shell.tabs.active() });
+    await settle(50);
+    expect(duplicateIds()).toEqual([]);
+    tab.update({ view: 'locks' });
+    await settle(200);
+    expect(document.querySelectorAll('[data-testid="serverActivity.tab"]')).toHaveLength(2);
+    expect(duplicateIds()).toEqual([]);
     off();
-    expect(seen.total).toBeGreaterThan(1);
-    expect(seen.most).toBe(1);
   });
 });

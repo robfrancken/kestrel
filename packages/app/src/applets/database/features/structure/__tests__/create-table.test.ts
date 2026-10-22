@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { duplicateIds, renderBefore } from '#app/shell/__tests__/harness';
+import StructureTab from '../components/StructureTab.vue';
 import { tableDefinition } from '../composables/diff';
 import { draftOf } from '../composables/diff';
 import {
@@ -207,5 +209,24 @@ describe('tableDefinition', () => {
       comment: 'Things',
       options: {},
     });
+  });
+});
+
+// WP 5.14 (plan §2.4): two create-table tabs on screen at once, as split panes show them.
+describe('two create-table tabs on screen', () => {
+  it('share no element id, the options included', async () => {
+    const opened = await startCreate(CONNECTION_IDS.localSqlite, 'main', null);
+    const off = renderBefore(opened, StructureTab, { tab: opened.shell.tabs.active() });
+    await eventually(() =>
+      expect(document.querySelectorAll('[data-testid="structure.create"]')).toHaveLength(2),
+    );
+    // Each copy's options open, so their ids are on screen twice too.
+    for (const trigger of document.querySelectorAll('[data-testid="structure.section.options"]'))
+      trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
+    await eventually(() =>
+      expect(document.querySelectorAll('[data-testid="structure.options"]')).toHaveLength(2),
+    );
+    expect(duplicateIds()).toEqual([]);
+    off();
   });
 });

@@ -9,7 +9,7 @@ import {
   CommonSpinner,
 } from '@suite/ui-kit';
 import { ArrowLeftRight, GitCompareArrows } from '@lucide/vue';
-import { computed, nextTick } from 'vue';
+import { computed, nextTick, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -68,15 +68,17 @@ const summary = computed(() => {
 });
 const total = computed(() => state.script?.statements.length ?? 0);
 
-/** Enter in the tree: the definitions take the focus. */
+const root = useTemplateRef<HTMLElement>('root');
+
+/** Enter in the tree: this tab's definitions take the focus (another diff tab can be on screen, WP 5.14). */
 async function openDefinitions(): Promise<void> {
   await nextTick();
-  document.querySelector<HTMLElement>('[data-testid="schemaDiff.ddl"]')?.focus();
+  root.value?.querySelector<HTMLElement>('[data-testid="schemaDiff.ddl"]')?.focus();
 }
 </script>
 
 <template>
-  <div class="flex h-full min-h-0 flex-col" data-testid="schemaDiff.tab">
+  <div ref="root" class="flex h-full min-h-0 flex-col" data-testid="schemaDiff.tab">
     <div
       role="toolbar"
       :aria-label="t('schemaDiff.toolbar.label')"

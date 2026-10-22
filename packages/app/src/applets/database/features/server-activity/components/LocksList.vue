@@ -2,7 +2,7 @@
 import type { ObjectRef, ServerLock } from '@suite/contracts';
 import { CommonCheckbox, CommonLabel } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, useTemplateRef } from 'vue';
+import { computed, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -14,6 +14,8 @@ import { useSidebarRowHeight } from '#app/shared/row-height';
 // session selects that session in the Sessions view; its relation reveals the table in the explorer.
 
 const props = defineProps<{ locks: ServerLock[]; onlyWaiting: boolean; canReveal: boolean }>();
+/** Per list, so two activity tabs on screen (WP 5.14) never share an id. */
+const onlyWaitingId = `${useId()}-only-waiting`;
 const emit = defineEmits<{
   'update:onlyWaiting': [value: boolean];
   session: [id: string];
@@ -51,14 +53,12 @@ const relationName = (ref: ObjectRef): string =>
   <div class="flex min-h-0 flex-1 flex-col">
     <div class="flex items-center gap-2 px-3 py-2">
       <CommonCheckbox
-        id="server-activity-only-waiting"
+        :id="onlyWaitingId"
         :model-value="onlyWaiting"
         data-testid="serverActivity.locks.onlyWaiting"
         @update:model-value="(value) => emit('update:onlyWaiting', value === true)"
       />
-      <CommonLabel for="server-activity-only-waiting">{{
-        t('serverActivity.locks.onlyWaiting')
-      }}</CommonLabel>
+      <CommonLabel :for="onlyWaitingId">{{ t('serverActivity.locks.onlyWaiting') }}</CommonLabel>
     </div>
     <EmptyState
       v-if="shown.length === 0"

@@ -13,7 +13,7 @@ import {
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { computed, onMounted, useTemplateRef } from 'vue';
+import { computed, onMounted, useId, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
@@ -50,6 +50,8 @@ import SessionTree from './SessionTree.vue';
 
 const props = defineProps<{ tab: TabOf<ServerActivityPayload> }>();
 const shell = useShell();
+/** Per tab, so two activity tabs on screen (WP 5.14) never share an id. */
+const uid = useId();
 const { t } = useI18n();
 const activity = activityTab({
   ctx: shell,
@@ -193,11 +195,11 @@ onMounted(() => {
         />
         {{ t('serverActivity.toolbar.refresh') }}
       </CommonButton>
-      <CommonLabel for="server-activity-interval" class="text-text-2 text-xs">{{
+      <CommonLabel :for="`${uid}-interval`" class="text-text-2 text-xs">{{
         t('serverActivity.toolbar.interval')
       }}</CommonLabel>
       <CommonNativeSelect
-        id="server-activity-interval"
+        :id="`${uid}-interval`"
         v-model="interval"
         class="h-8 w-28"
         data-testid="serverActivity.toolbar.interval"
@@ -214,12 +216,12 @@ onMounted(() => {
       <template v-if="payload.view === 'sessions'">
         <div v-for="filter in FILTERS" :key="filter" class="flex items-center gap-1.5">
           <CommonCheckbox
-            :id="`server-activity-${filter}`"
+            :id="`${uid}-${filter}`"
             :model-value="payload[filter]"
             :data-testid="`serverActivity.toolbar.${filter}`"
             @update:model-value="(value) => setFilter(filter, value === true)"
           />
-          <CommonLabel :for="`server-activity-${filter}`" class="text-xs">{{
+          <CommonLabel :for="`${uid}-${filter}`" class="text-xs">{{
             t(`serverActivity.toolbar.${filter}`)
           }}</CommonLabel>
         </div>

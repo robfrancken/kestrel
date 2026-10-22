@@ -3,6 +3,7 @@ import { CONNECTION_IDS, createMockCore, type MockCore } from '@suite/mock-core/
 import type { ScenarioName, StorageLike } from '@suite/mock-core';
 import { createMemoryPair, type OriginPort, type RpcTransport } from '@suite/rpc';
 import { flushPromises } from '@vue/test-utils';
+import { h, render, type Component } from 'vue';
 
 import { mountApp, type MountedApp } from '../mount';
 import type { FeatureEntry } from '../registry';
@@ -127,4 +128,29 @@ export async function waitFor(id: string, timeoutMs = 2000): Promise<HTMLElement
     if (Date.now() - started > timeoutMs) throw new Error(`No element with data-testid="${id}"`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
+}
+
+/**
+ * Renders a tab component a second time in the app's context, ahead of the app in the document (WP 5.14): two tabs of
+ * one type on screen at once, as split panes show them, where a document-wide lookup would find this copy first.
+ * Returns its unmount.
+ */
+export function renderBefore(app: TestApp, component: Component, props: Record<string, unknown>): () => void {
+  const host = document.createElement('div');
+  app.el.before(host);
+  const vnode = h(component, props);
+  vnode.appContext = app.app._context;
+  render(vnode, host);
+  return () => {
+    render(null, host);
+    host.remove();
+  };
+}
+
+/** The ids more than one element of the document has. */
+export function duplicateIds(): string[] {
+  const seen = new Map<string, number>();
+  for (const element of document.querySelectorAll('[id]'))
+    seen.set(element.id, (seen.get(element.id) ?? 0) + 1);
+  return [...seen].filter(([, count]) => count > 1).map(([id]) => id);
 }
