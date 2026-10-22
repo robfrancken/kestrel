@@ -8,7 +8,12 @@ import { describe, expect, it } from 'vitest';
 import { mysqlDumpArgs } from '#core/transfer/backup/mysql';
 import { pgDumpArgs } from '#core/transfer/backup/postgres';
 import { runTool } from '#core/transfer/tools/run';
-import { mysqlOptionFileText, pgEnvironment, withMysqlOptionFile } from '#core/transfer/tools/secrets';
+import {
+  jobApplicationName,
+  mysqlOptionFileText,
+  pgEnvironment,
+  withMysqlOptionFile,
+} from '#core/transfer/tools/secrets';
 import { setupTransfer } from './setup';
 
 // Passwords never on a command line or in logs (WP 2.5 acceptance criterion 9): PGPASSWORD in the child's environment
@@ -44,25 +49,34 @@ const backupOptions = {
 };
 
 describe('pgEnvironment', () => {
-  it('passes the password and TLS settings as libpq variables', () => {
-    expect(pgEnvironment(endpoint)).toEqual({
+  it('passes the password, TLS settings and the job as libpq variables', () => {
+    expect(pgEnvironment(endpoint, 'job-1')).toEqual({
       PGPASSWORD: PASSWORD,
       PGSSLMODE: 'verify-ca',
       PGSSLROOTCERT: '/ca.pem',
       PGSSLCERT: '/client.pem',
       PGSSLKEY: '/client.key',
+      PGAPPNAME: jobApplicationName('job-1'),
     });
   });
 
+  it("names the tool's session after its job, within Postgres's 63 bytes (WP 5.10, review of #198)", () => {
+    const name = jobApplicationName('0191f0a0-0000-7000-8000-000000000001');
+    expect(name).toContain('0191f0a0-0000-7000-8000-000000000001');
+    expect(Buffer.byteLength(name, 'utf8')).toBeLessThanOrEqual(63);
+    expect(jobApplicationName('a')).not.toBe(jobApplicationName('b'));
+  });
+
   it('leaves the password out when there is none', () => {
-    expect(pgEnvironment({ ...endpoint, password: null, ssl: { ...endpoint.ssl, mode: 'disable' } })).toEqual(
-      {
-        PGSSLMODE: 'disable',
-        PGSSLROOTCERT: '/ca.pem',
-        PGSSLCERT: '/client.pem',
-        PGSSLKEY: '/client.key',
-      },
-    );
+    expect(
+      pgEnvironment({ ...endpoint, password: null, ssl: { ...endpoint.ssl, mode: 'disable' } }, 'job-2'),
+    ).toEqual({
+      PGSSLMODE: 'disable',
+      PGSSLROOTCERT: '/ca.pem',
+      PGSSLCERT: '/client.pem',
+      PGSSLKEY: '/client.key',
+      PGAPPNAME: jobApplicationName('job-2'),
+    });
   });
 });
 
@@ -155,7 +169,7 @@ describe.skipIf(process.platform === 'win32')('process listing (acceptance crite
     const running = runTool({
       command: process.execPath,
       args,
-      env: pgEnvironment(endpoint),
+      env: pgEnvironment(endpoint, 'job-3'),
       signal: new AbortController().signal,
       secrets: [PASSWORD],
       onOutput: (line) => lines.push(line),

@@ -661,3 +661,32 @@ describe('kill (WP 5.10, feature killProcess)', () => {
     },
   );
 });
+
+describe('kill bound to the session it names (WP 5.10, review of #198)', () => {
+  const start = '2026-10-22T10:00:00.123Z';
+
+  it('ends the pid only while it is the session that started then, answering one row either way', () => {
+    expect(dialect.kill?.({ processId: '4101', mode: 'connection', backendStartedAt: start })).toBe(
+      "SELECT coalesce((SELECT pg_terminate_backend(a.pid) FROM pg_stat_activity a WHERE a.pid = 4101 AND date_trunc('milliseconds', a.backend_start) = '2026-10-22T10:00:00.123Z'::timestamptz), false)",
+    );
+    expect(dialect.kill?.({ processId: '4101', mode: 'query', backendStartedAt: start })).toContain(
+      'pg_cancel_backend(a.pid)',
+    );
+  });
+
+  it('kills by pid alone when the list had no start (another role, without pg_read_all_stats)', () => {
+    for (const backendStartedAt of [null, undefined])
+      expect(dialect.kill?.({ processId: '4101', mode: 'query', backendStartedAt })).toBe(
+        'SELECT pg_cancel_backend(4101)',
+      );
+  });
+
+  it.each(["2026-10-22T10:00:00.123Z'; DROP TABLE x; --", 'yesterday', '2026-10-22 10:00:00', ''])(
+    'refuses a start that is not the time the list gave: %j',
+    (backendStartedAt) => {
+      expect(codeOf(() => dialect.kill?.({ processId: '4101', mode: 'connection', backendStartedAt }))).toBe(
+        'INVALID_INPUT',
+      );
+    },
+  );
+});

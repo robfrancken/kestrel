@@ -1,4 +1,10 @@
-import { suiteError, type ConnectionConfig, type KillMode, type ServerProcess } from '@suite/contracts';
+import {
+  suiteError,
+  type ConnectionConfig,
+  type JobInfo,
+  type KillMode,
+  type ServerProcess,
+} from '@suite/contracts';
 import {
   fakeSql,
   type DriverDescriptor,
@@ -81,6 +87,8 @@ export const withProcesses = (extra: () => ServerProcess[]) =>
 export async function setupActivity(options: Parameters<typeof setupQuery>[0] = {}) {
   const t = await setupQuery(options);
   const internals = runtimeInternals(t.runtime);
+  /** The jobs the stand-in job manager lists: a test pushes a running backup, say. */
+  const jobs: JobInfo[] = [];
   // createRuntime returns only some of the services, so the deps are built here, as activityDeps builds them.
   const deps: ActivityDeps = {
     safety: t.runtime.safety,
@@ -89,6 +97,13 @@ export async function setupActivity(options: Parameters<typeof setupQuery>[0] = 
     events: t.events,
     connections: internals.connections,
     protection: internals.protection,
+    jobs: {
+      list: () => jobs,
+      start: () => {
+        throw new Error('The activity tests start no jobs');
+      },
+      cancel: () => undefined,
+    },
   };
 
   /** Changes the connection's safe mode or environment. */
@@ -148,7 +163,7 @@ export async function setupActivity(options: Parameters<typeof setupQuery>[0] = 
       signal(),
     );
 
-  return { ...t, internals, deps, configure, otherClient, running, consoleEntries, list, kill };
+  return { ...t, internals, deps, jobs, configure, otherClient, running, consoleEntries, list, kill };
 }
 
 export type ActivitySetup = Awaited<ReturnType<typeof setupActivity>>;

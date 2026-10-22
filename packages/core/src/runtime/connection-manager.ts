@@ -93,6 +93,11 @@ export interface RuntimeConnectionManager extends ConnectionManager {
    */
   forgetEndpoint(connectionId: string): void;
   maxSessions(): number;
+  /**
+   * The server's ids of the app's own sessions on the server `connectionId` reaches: its runtime's, open or opening,
+   * and those of every other open connection with the same server key (WP 5.10, review of #198).
+   */
+  appBackendIds(connectionId: string): Set<string>;
   debugState(): unknown[];
 }
 
@@ -273,11 +278,15 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
       /** One connect; its error never names the command's user or repeats its password (§7.4 row 9). */
       const connectOnce = async (database: string | null, signal: AbortSignal): Promise<DriverSession> => {
         const as = signInNow();
+        let driver: DriverSession;
         try {
-          return await descriptor.connect(await paramsFor(database, as), signal);
+          driver = await descriptor.connect(await paramsFor(database, as), signal);
         } catch (error) {
           throw maskError(error, as.output);
         }
+        // One of the app's own from here on, its startup SQL still to run (WP 5.10, review of #198).
+        runtime.track(driver);
+        return driver;
       };
       /**
        * §7.1: a token that expired since the last run is renewed once, by another session's re-run if one produced
@@ -490,6 +499,13 @@ export function createConnectionManager(deps: ConnectionManagerDeps): RuntimeCon
         egress.revokeOwner(connectionOwner(connectionId));
     },
     maxSessions,
+    appBackendIds(connectionId) {
+      const key = ready(connectionId).serverKey();
+      const ids = new Set<string>();
+      for (const runtime of runtimes.values())
+        if (runtime.serverKey() === key) for (const id of runtime.ownBackendIds()) ids.add(id);
+      return ids;
+    },
     debugState: () => [...runtimes.values()].map((r) => r.debugState()),
   };
   registerInternals(manager, deps.prompts, deps.ssh, egress);

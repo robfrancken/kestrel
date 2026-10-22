@@ -165,7 +165,7 @@ export async function startRestore(
             args: custom
               ? pgRestoreArgs(endpoint, database, options, filePath)
               : psqlArgs(endpoint, database, options),
-            env: pgEnvironment(endpoint),
+            env: pgEnvironment(endpoint, job.jobId),
             // pg_restore reads the archive itself (it seeks); psql reads stdin, which gives progress in bytes.
             ...(custom ? {} : { input: filePath }),
             secrets: [endpoint.password],

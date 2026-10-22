@@ -105,6 +105,13 @@ describe.each(['pg14', 'pg18'] as const)('server activity on %s', (name) => {
       events: live.events,
       connections: internals.connections,
       protection: internals.protection,
+      jobs: {
+        list: () => [],
+        start: () => {
+          throw new Error('The activity tests start no jobs');
+        },
+        cancel: () => undefined,
+      },
     };
   });
   afterAll(async () => {

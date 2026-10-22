@@ -153,6 +153,24 @@ describe.each(SERVERS)('server activity on $label', (server: Server) => {
     expect(observer.isAlive()).toBe(true);
   });
 
+  it('ends a session only while it is the one that started when listed (review of #198)', async () => {
+    const victim = await open();
+    const listed = await find(victim);
+    const start = listed?.backendStartedAt ?? null;
+    expect(start).toMatch(/Z$/);
+    const dialect = postgresDialectFor(observer.server);
+    const bound = (backendStartedAt: string) =>
+      dialect.kill?.({ processId: backendId(victim), mode: 'connection', backendStartedAt }) ?? '';
+    // A start a millisecond off is another session: nothing ends, and the answer is false.
+    const other = new Date(Date.parse(start ?? '') + 1).toISOString();
+    expect((await run(observer, bound(other))).rows).toEqual([[false]]);
+    expect((await run(victim, 'SELECT 1')).rows).toEqual([[1]]);
+    expect((await run(observer, bound(start ?? ''))).rows).toEqual([[true]]);
+    await eventually(async () => {
+      if (await find(victim)) throw new Error('The victim is still listed');
+    });
+  });
+
   it('answers false for a pid that is no longer a backend', async () => {
     const gone = await open();
     const pid = backendId(gone);
