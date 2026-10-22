@@ -9,10 +9,16 @@ export type LogLevel = 'error' | 'warn' | 'info' | 'debug';
 
 const RANK: Record<LogLevel, number> = { error: 0, warn: 1, info: 2, debug: 3 };
 const URL_CREDENTIALS = /(\/\/[^/\s:@]+):[^@\s/]*@/g;
+/** A token in a URL's query string: libSQL's `?authToken=` (WP 5.7), and the usual OAuth names. */
+const URL_TOKEN = /([?&](?:authToken|token|access_token)=)[^&#\s]*/gi;
 
-/** Scrubs secrets from log fields (spec 01 §4.10): secret-named keys and passwords inside connection URLs. */
+/**
+ * Scrubs secrets from log fields (spec 01 §4.10): secret-named keys, and passwords and tokens inside connection
+ * URLs.
+ */
 export function redact(value: unknown, depth = 0): unknown {
-  if (typeof value === 'string') return value.replace(URL_CREDENTIALS, '$1:[redacted]@');
+  if (typeof value === 'string')
+    return value.replace(URL_CREDENTIALS, '$1:[redacted]@').replace(URL_TOKEN, '$1[redacted]');
   if (depth > 5 || value === null || typeof value !== 'object') return value;
   if (Array.isArray(value)) return value.map((item) => redact(item, depth + 1));
   return Object.fromEntries(
