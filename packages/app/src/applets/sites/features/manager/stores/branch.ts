@@ -4,6 +4,7 @@ import { computed, shallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import {
+  branchSuggestions,
   canApply,
   createRequest,
   onFinished,
@@ -42,6 +43,8 @@ export const useBranchStore = defineStore('sites.manager.branch', () => {
   /** The run this window applied, and the plan it runs. */
   const run = shallowRef<RunView | null>(null);
   const ran = shallowRef<BranchPlan | null>(null);
+  /** The ref field's suggestions: the Project's branches and origin's (sites.branches.refs). */
+  const suggestions = shallowRef<string[]>([]);
 
   const request = computed<BranchPlanRequest | null>(() => {
     const shown = subject.value;
@@ -55,6 +58,7 @@ export const useBranchStore = defineStore('sites.manager.branch', () => {
 
   // A newer plan wins over a slower older one (the field changed while it was asked).
   let asked = 0;
+  let listed = 0;
   let timer: ReturnType<typeof setTimeout> | null = null;
   /** Events that came while apply was answering: the run id isn't known until it answers. */
   let early: ({ type: 'progress'; event: ProgressEvent } | { type: 'finished'; event: FinishedEvent })[] = [];
@@ -92,7 +96,25 @@ export const useBranchStore = defineStore('sites.manager.branch', () => {
     void replan();
   }
 
-  const openCreate = (form: CreateForm): void => show({ kind: 'create', form });
+  /**
+   * Lists the Project's branches for the ref field. Suggestions only help: without them (no git, a folder that isn't a
+   * repository) the field still takes any branch, and the plan says what is wrong, so a failure shows nothing.
+   */
+  async function suggest(projectId: string): Promise<void> {
+    const mine = (listed += 1);
+    suggestions.value = [];
+    try {
+      const refs = await manager().core.sites.branches.refs({ projectId });
+      if (mine === listed) suggestions.value = branchSuggestions(refs);
+    } catch {
+      // The field works without suggestions.
+    }
+  }
+
+  function openCreate(form: CreateForm): void {
+    show({ kind: 'create', form });
+    void suggest(form.projectId);
+  }
   const openSite = (kind: 'resetDatabase' | 'remove', siteId: string): void => show({ kind, siteId });
 
   /** The ref field or the database choice changed: the plan is asked again, after a pause for typing. */
@@ -192,6 +214,7 @@ export const useBranchStore = defineStore('sites.manager.branch', () => {
     applying,
     run,
     ran,
+    suggestions,
     request,
     running,
     ready,

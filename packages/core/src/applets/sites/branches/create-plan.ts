@@ -15,7 +15,15 @@ import { envRows, envValues, withheldKeys, type EnvChange } from './env';
 import { privateRef } from './git';
 import type { BranchJob, JobDatabase, JobStep } from './job';
 import { branchDatabaseName, branchUrl, siteRootIn, worktreePath } from './names';
-import { afterDatabase, finish, ROUTER_PORT, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
+import {
+  afterDatabase,
+  finish,
+  mainCheckout,
+  ROUTER_PORT,
+  SEEDER,
+  type BuiltPlan,
+  type PlanDeps,
+} from './plan-common';
 import { branchRecipe, commandLine } from './recipe';
 import { remoteEndpoint, type RemoteEndpoint } from './remote';
 
@@ -148,13 +156,11 @@ export async function createPlan(
       'INVALID_INPUT',
       `${branch} already runs as a branch site: reset its database or remove it`,
     );
-  const main = records.find((record) => record.projectId === projectId && record.branch === null) ?? null;
+  const { main, mainRoot, repository } = await mainCheckout(project, deps);
   const environmentKey = environmentFor(
     await deps.environments(projectId),
     request.environmentKey ?? main?.environmentKey ?? undefined,
   );
-  const mainRoot = await deps.realpath(main?.rootPath ?? project.rootPath);
-  const repository = await deps.git.topLevel(mainRoot);
   if (repository === null) throw suiteError('INVALID_INPUT', `${mainRoot} is not in a git repository`);
   const slug = slugOf(branch);
   const worktree = worktreePath(repository, slug);
