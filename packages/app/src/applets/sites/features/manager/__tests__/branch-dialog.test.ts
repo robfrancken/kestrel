@@ -129,6 +129,9 @@ describe('the sites.runBranch hand-off', () => {
     // A masked .env change shows no value; the others show what changes.
     expect(textOf('sites.branch.plan.env.DATABASE_URL')).toMatch(/^DATABASE_URL\s*••••\s*value hidden$/);
     expect(textOf('sites.branch.plan.env.SESSION_DOMAIN')).toContain('removed');
+    // A fork's run gets a new APP_KEY and the main checkout's secrets withheld, as the core plans it.
+    expect(textOf('sites.branch.plan.env.APP_KEY')).toContain('a new key, made for this run');
+    expect(byTestId('sites.branch.plan.warning.secretsWithheld')).not.toBeNull();
     expect(byTestId('sites.branch.plan.sql')).not.toBeNull();
     expect(applied).toEqual([]);
     expect(progressIds()).toEqual([]);
