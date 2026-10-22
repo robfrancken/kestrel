@@ -8,6 +8,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   'driver-postgres': ['driver-api', 'contracts', 'sql-tools'],
   'driver-mysql': ['driver-api', 'contracts', 'sql-tools'],
   'driver-sqlite': ['driver-api', 'contracts', 'sql-tools'],
+  'driver-duckdb': ['driver-api', 'contracts', 'sql-tools'],
   // The egress gate (suite principles §3.2): only the processes that open connections import it.
   egress: ['contracts'],
   ssh: ['contracts', 'egress'],
@@ -18,6 +19,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'driver-postgres',
     'driver-mysql',
     'driver-sqlite',
+    'driver-duckdb',
     'egress',
     'ssh',
     'sql-tools',
