@@ -53,8 +53,12 @@ export const CONFORMANCE_GROUPS = [
 
 export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
 
-/** The single tests inside a group that an engine may declare it can't run (WP 5.4), as `<group>.<case>`. */
-export const CONFORMANCE_CASES = ['structure.addForeignKey'] as const;
+/**
+ * The single tests inside a group that an engine may declare it can't run (WP 5.4), as `<group>.<case>`. A declared
+ * `introspection.foreignKeyCascade` (an engine without cascading foreign keys, whose fixture creates suite_orders' key
+ * with no delete action) checks that the key reports `noAction` or `restrict` instead of `cascade`.
+ */
+export const CONFORMANCE_CASES = ['structure.addForeignKey', 'introspection.foreignKeyCascade'] as const;
 
 export type ConformanceCase = (typeof CONFORMANCE_CASES)[number];
 
