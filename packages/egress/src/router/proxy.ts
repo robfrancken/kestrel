@@ -7,7 +7,8 @@ import type { LoopbackListener } from '../loopback';
 // The `*.localhost` router (sites design §7.2, sites Phase 2 plan §3.2): a reverse proxy on loopback that maps a
 // request's Host to a running site's port and forwards it to 127.0.0.1 only, so it can never become an open proxy.
 // It runs in the router's worker thread (worker.ts), which Node runs straight from this file in tests, so it imports
-// only Node built-ins (and a type). It logs nothing about requests.
+// only Node built-ins (and a type). It stays one file: a local import would need its `.ts` name, which every package
+// that imports @suite/egress would then have to allow (TS5097). It logs nothing about requests.
 
 /** One page's text, already localised by the core. */
 export interface PageText {
