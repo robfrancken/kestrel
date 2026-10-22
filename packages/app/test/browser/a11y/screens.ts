@@ -336,6 +336,18 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'schema diff',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'Compare schemas…');
+      await expect(page.getByTestId('schemaDiff.tab')).toBeVisible();
+      // By keyboard: a click would leave the Compare button hovered.
+      await page.keyboard.press('ControlOrMeta+Enter');
+      await expect(page.getByTestId('schemaDiff.tree')).toBeVisible();
+      await expect(page.getByTestId('schemaDiff.script.text')).toBeVisible();
+    },
+  },
+  {
     name: 'command palette',
     open: async (page) => {
       await openSqlite(page);

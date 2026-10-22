@@ -1,0 +1,158 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  byTestId,
+  CONNECTION_IDS,
+  compared,
+  mountDiff,
+  openTab,
+  run,
+  settle,
+  watchRequests,
+  type TestApp,
+} from './helpers';
+
+// The diff tree, the DDL view and the script pane (WP 5.12 Task 7.2), on the mock's fixed diff of local.sqlite:
+// audit_log added, orders changed (a column, a foreign key and a comment), order_totals changed, legacy_orders removed
+// with its foreign key.
+
+vi.setConfig({ testTimeout: 60_000 });
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+});
+
+const row = (id: string) => byTestId(`schemaDiff.tree.row.${id}`);
+const checked = (id: string) => row(id)?.getAttribute('aria-checked');
+const press = (key: string, extra: KeyboardEventInit = {}) =>
+  byTestId('schemaDiff.tree')?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, ...extra }));
+
+async function ready(
+  connectionId = CONNECTION_IDS.localSqlite,
+  options: Parameters<typeof mountDiff>[1] = {},
+) {
+  app = await mountDiff(connectionId, options);
+  await openTab(app);
+  await compared(app);
+  return app;
+}
+
+describe('the diff tree', () => {
+  it('groups the items by kind, a table’s parts under it, destructive ones unchecked', async () => {
+    await ready();
+    expect(row('group:table')).not.toBeNull();
+    expect(row('group:view')).not.toBeNull();
+    expect(row('i2')?.getAttribute('aria-level')).toBe('2');
+    expect(row('i3')?.getAttribute('aria-level')).toBe('3');
+    expect(checked('i1')).toBe('true');
+    expect(checked('i6')).toBe('false');
+    expect(checked('group:table')).toBe('mixed');
+    expect(row('i6')?.textContent).toMatch(/Destructive/);
+  });
+
+  it('moves with the arrows, checks with Space, checks a group with Shift+Space, and opens with Enter', async () => {
+    await ready();
+    byTestId('schemaDiff.tree')?.focus();
+    press('Home');
+    await settle();
+    const active = () => byTestId('schemaDiff.tree')?.getAttribute('aria-activedescendant');
+    expect(active()).toBe('schemaDiff-row-group:table');
+    press('ArrowDown');
+    await settle();
+    expect(active()).toBe('schemaDiff-row-i1');
+    press(' ');
+    await settle();
+    expect(checked('i1')).toBe('false');
+    press(' ', { shiftKey: true });
+    await settle();
+    expect(checked('group:table')).toBe('true');
+    press('Enter');
+    await settle();
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('schemaDiff.ddl');
+  });
+
+  it('renders only the rows in view of a diff of 2,000 items', async () => {
+    await ready(CONNECTION_IDS.prodEu, { scenario: 'huge' });
+    expect(document.querySelectorAll('[role="treeitem"]').length).toBeLessThan(100);
+  });
+
+  it('shows the focused item’s DDL on each side', async () => {
+    await ready();
+    (row('i5') as HTMLElement).click();
+    await settle(200);
+    expect(byTestId('sql-diff-view')).not.toBeNull();
+    // Both sides wrap: a side that scrolled sideways couldn't be scrolled from the keyboard.
+    expect(byTestId('sql-diff-view')?.querySelectorAll('.cm-content.cm-lineWrapping')).toHaveLength(2);
+  });
+});
+
+describe('the script pane', () => {
+  it('scripts again once per pause in checking', async () => {
+    await ready();
+    const scripted = watchRequests(app!, 'diff.script');
+    for (const id of ['i1', 'i3', 'i5']) (byTestId(`schemaDiff.tree.check.${id}`) as HTMLElement).click();
+    await settle(400);
+    expect(scripted).toHaveLength(1);
+    expect(scripted[0]?.['selection']).not.toContain('i1');
+  });
+
+  it('switches to the Laravel migration, which can’t open in a query tab', async () => {
+    const opened: unknown[] = [];
+    await ready(CONNECTION_IDS.localSqlite, {
+      stubs: [{ id: 'query.newTab', title: 'stub', run: (args) => void opened.push(args) }],
+    });
+    const open = () => byTestId('schemaDiff.script.openInQuery') as HTMLButtonElement;
+    expect(open().disabled).toBe(false);
+    open().click();
+    await settle();
+    expect(opened).toEqual([
+      { sql: expect.stringContaining('CREATE TABLE') as unknown, connectionId: CONNECTION_IDS.localSqlite },
+    ]);
+    (byTestId('schemaDiff.script.format.laravel') as HTMLElement).click();
+    await settle(300);
+    expect(byTestId('schemaDiff.script')?.textContent).toMatch(/DB::unprepared/);
+    expect(open().disabled).toBe(true);
+  });
+
+  it('scrolls the script in a box the keyboard can reach', async () => {
+    await ready();
+    // The read-only editor's own scroller can't take the focus (axe scrollable-region-focusable).
+    const box = byTestId('schemaDiff.script.text.scroll');
+    expect(box?.getAttribute('tabindex')).toBe('0');
+    expect(box?.getAttribute('aria-label')).toBe('Script');
+    expect(box?.contains(byTestId('schemaDiff.script.text'))).toBe(true);
+  });
+
+  it('copies the script', async () => {
+    await ready();
+    const writeText = vi.spyOn(app!.shell.featureContext.platform.clipboard, 'writeText').mockResolvedValue();
+    await run(app!, 'schemaDiff.copyScript');
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('CREATE TABLE'));
+  });
+
+  it('saves the script where the user says, as a new file in the browser', async () => {
+    await ready();
+    const ctx = app!.shell.featureContext;
+    vi.spyOn(ctx.dialogs, 'prompt').mockResolvedValue('/mock/project/queries/diff.sql');
+    const writes = watchRequests(app!, 'sqlFiles.write');
+    await run(app!, 'schemaDiff.saveScript');
+    await settle(50);
+    expect(writes).toEqual([
+      expect.objectContaining({ path: '/mock/project/queries/diff.sql', expect: 'new', encoding: 'utf8' }),
+    ]);
+  });
+
+  it('saves through the save dialog in the desktop app, which asked about replacing already', async () => {
+    await ready();
+    const ctx = app!.shell.featureContext;
+    Object.defineProperty(ctx.platform, 'isElectron', { value: true, configurable: true });
+    const saveFile = vi.spyOn(ctx.platform, 'saveFile').mockResolvedValue('/mock/project/queries/diff.sql');
+    const writes = watchRequests(app!, 'sqlFiles.write');
+    await run(app!, 'schemaDiff.saveScript');
+    await settle(50);
+    expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'schema-diff.sql' }));
+    expect(writes).toEqual([expect.objectContaining({ expect: 'any' })]);
+  });
+});
