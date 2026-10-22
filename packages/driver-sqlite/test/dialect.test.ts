@@ -91,6 +91,10 @@ describe('identity', () => {
     expect(dialect.explain('SELECT 1')).toBe('EXPLAIN QUERY PLAN SELECT 1');
   });
 
+  it('binds ? placeholders (WP 5.13)', () => {
+    expect(dialect.parameterStyle).toBe('questionMark');
+  });
+
   it('has a type catalog with the affinities and common names', () => {
     const names = dialect.typeCatalog().map((t) => t.name);
     expect(names).toEqual(expect.arrayContaining(['INTEGER', 'REAL', 'TEXT', 'BLOB', 'NUMERIC', 'BOOLEAN']));

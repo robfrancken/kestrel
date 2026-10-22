@@ -45,5 +45,6 @@ export function createMysqlDialect({ flavor, version, noBackslashEscapes }: Mysq
     structure: (op, current) => structureSql(op, current, ctx),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => typeCatalog(flavor),
+    parameterStyle: 'questionMark',
   };
 }

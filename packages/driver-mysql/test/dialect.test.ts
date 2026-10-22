@@ -570,3 +570,10 @@ describe('explain, types and descriptors', () => {
     expect(mariadbDescriptor.createDialect(null).engine).toBe('mariadb');
   });
 });
+
+describe('parameterStyle (WP 5.13)', () => {
+  it('binds ? placeholders on MySQL and MariaDB', () => {
+    expect(mysql.parameterStyle).toBe('questionMark');
+    expect(mariadb.parameterStyle).toBe('questionMark');
+  });
+});

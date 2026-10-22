@@ -7,7 +7,7 @@ import { suiteError, type SuiteErrorException } from '@suite/contracts';
 import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 
 import { openError, queryError } from '../errors';
-import type { FromWorker, OpenOptions, QueryParam, QueryRow, ToWorker } from './protocol';
+import type { FromWorker, OpenOptions, QueryParam, QueryRow, SqliteBindValue, ToWorker } from './protocol';
 
 // The main-thread end of one worker (WP 1.3 item 2): starts it, sends one request at a time, and turns its replies
 // into promises. `terminate` is how cancel works: it rejects whatever is in flight at once and lets the thread go.
@@ -124,18 +124,20 @@ export class WorkerClient {
   }
 
   /**
-   * Runs one statement, passing its columns and row batches on. Each batch is acknowledged only after `onRows`
-   * settles, and the worker waits for that before reading on: the backpressure. When `onRows` fails, the stream
-   * stops and the call rejects with that failure.
+   * Runs one statement with `params` bound to its `?`, passing its columns and row batches on. Each batch is
+   * acknowledged only after `onRows` settles, and the worker waits for that before reading on: the backpressure.
+   * When `onRows` fails, the stream stops and the call rejects with that failure.
    */
   async execute(
     sql: string,
     command: string | null,
+    params: SqliteBindValue[],
     options: Pick<ExecuteOptions, 'batchSize' | 'onColumns' | 'onRows'>,
   ): Promise<ExecuteResult> {
     let consumerError: { error: unknown } | null = null;
+    const batchSize = Math.max(1, Math.trunc(options.batchSize));
     const reply = await this.request(
-      (id) => ({ type: 'execute', id, sql, command, batchSize: Math.max(1, Math.trunc(options.batchSize)) }),
+      (id) => ({ type: 'execute', id, sql, params, command, batchSize }),
       (message) => {
         // The callbacks run inside the worker's message listener: a throw here must become this call's rejection,
         // never an uncaught exception on the core's thread.

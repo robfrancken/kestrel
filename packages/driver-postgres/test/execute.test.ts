@@ -21,7 +21,9 @@ function context(describe: ColumnResolver['describe']) {
   const client = {
     query(submittable: Submitted) {
       submitted.push(submittable);
-      if (!(submittable instanceof Cursor)) {
+      // The portal: one read that comes back empty, as for a statement with no rows left.
+      if (submittable instanceof Cursor) Object.assign(submittable, { read: () => Promise.resolve([]) });
+      else {
         // The Describe step: one int4 column of table 500, then ReadyForQuery.
         queueMicrotask(() => {
           submittable.handleRowDescription?.({
@@ -78,5 +80,38 @@ describe('executeStatement between Describe and the cursor', () => {
         mapPostgresError(e, ''),
       ),
     ).rejects.toMatchObject({ code: 'CONNECTION_LOST', retryable: true });
+  });
+});
+
+describe('executeStatement with bound values (WP 5.13)', () => {
+  const describeColumns: ColumnResolver['describe'] = () => Promise.resolve({ columns: [], types: [] });
+
+  it('passes the values to the cursor', async () => {
+    const { ctx, submitted } = context(describeColumns);
+    await executeStatement(
+      ctx,
+      'SELECT a FROM t WHERE a = $1 AND b = $2 AND c = $3',
+      { ...options(new AbortController().signal), params: [42, "it's", { $t: 'bytes', base64: 'AP8=' }] },
+      (e) => mapPostgresError(e, ''),
+    );
+    const cursor = submitted.find((s) => s instanceof Cursor) as unknown as { values: unknown[] };
+    // pg-cursor prepares each value as Bind sends it: text, or a Buffer for binary-format bytes.
+    expect(cursor.values).toEqual(['42', "it's", Buffer.from([0x00, 0xff])]);
+  });
+
+  it('refuses an unbindable value before sending anything', async () => {
+    const { ctx, submitted } = context(describeColumns);
+    await expect(
+      executeStatement(
+        ctx,
+        'SELECT $1',
+        {
+          ...options(new AbortController().signal),
+          params: [{ $t: 'large', kind: 'text', size: 1, preview: '' }],
+        },
+        (e) => mapPostgresError(e, ''),
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unbindableValue' } });
+    expect(submitted).toEqual([]);
   });
 });

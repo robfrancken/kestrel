@@ -12,6 +12,7 @@ export * from './catalog';
 export * from './cloud';
 export * from './connections';
 export * from './console';
+export * from './diagram';
 export * from './diff';
 export * from './drivers';
 export * from './edits';

@@ -41,6 +41,7 @@ import {
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
+import { DiagramExportSchema } from './diagram';
 import { ExplainExportSchema, ExplainPlanSchema, ExplainSqlSchema } from './explain';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
 import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
@@ -73,7 +74,12 @@ import {
   SqlFileStatSchema,
   SqlFileWriteResultSchema,
 } from './sql-files';
-import { DataTypeSpecSchema, StructureOperationSchema, TableStructureSchema } from './structure';
+import {
+  DataTypeSpecSchema,
+  SchemaTablesSchema,
+  StructureOperationSchema,
+  TableStructureSchema,
+} from './structure';
 import { TIMELINE_PAGE_MAX, TimelineFilterSchema, TimelinePageSchema } from './timeline';
 import {
   DbPrincipalListSchema,
@@ -257,6 +263,15 @@ export const CORE_METHODS = {
     '1.6',
   ),
   'schema.table': method(z.object({ ref: ObjectRefSchema }), TableStructureSchema, '1.6'),
+  // WP 5.8 (ER diagrams): every table (kind `table`; no views or partitions) of one scope, each as schema.table
+  // describes it, in schema.objects order. The core reads them with Introspector.tables where the driver has it, else
+  // one by one, and caches each table as schema.table does. `truncated` when the scope has more than
+  // SCHEMA_TABLES_MAX tables, or the answer would pass SCHEMA_TABLES_MAX_BYTES (capSchemaTables).
+  'schema.tables': method(
+    z.object({ ...connection, ...nullableDatabase, schema: z.string().nullable() }),
+    SchemaTablesSchema,
+    '5.8',
+  ),
   'schema.ddl': method(z.object({ ref: ObjectRefSchema }), z.object({ sql: z.string() }), '1.6'),
   'schema.search': method(
     z.object({
@@ -746,6 +761,9 @@ export const CORE_METHODS = {
   // WP 5.9: writes a plan, or its flame graph, to a file the user chose in main's save dialog (INVALID_INPUT
   // `notChosen` otherwise), atomically. The core never logs `data`.
   'explain.export': method(ExplainExportSchema, VoidResult, '5.9'),
+  // WP 5.8: writes an ER diagram as SVG, PNG or Mermaid text to a file the user chose in main's save dialog
+  // (INVALID_INPUT `notChosen` otherwise), atomically. The core never logs `data`.
+  'diagram.export': method(DiagramExportSchema, VoidResult, '5.8'),
   // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
   // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
   // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.

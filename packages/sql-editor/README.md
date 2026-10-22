@@ -26,12 +26,14 @@ import { SqlEditor, type RunEvent, type SqlEditorApi } from '@suite/sql-editor';
 | `phrases`         | `Record<string, string>`  | CodeMirror's own texts (search panel…), for localization                   |
 | `keyBindings`     | `'default' \| 'vim'`      | `'vim'` turns on Vim mode (below); default `'default'`                     |
 | `reservedKeys`    | `string[]`                | Vim mode: key specs (`'Ctrl+W'`, `'Mod+T'`) that always reach the app      |
+| `snippets`        | `EditorSnippet[]`         | Snippets offered in completion by prefix (WP 5.13, below); default `[]`    |
 
 Events: `update:modelValue`, `run` (`{ mode: 'statement' | 'selection' | 'all', sql, sqlOffset }`),
 `cursor-change` (`{ offset, selection }`), `format` and `ex-command` (`{ name: 'write' | 'quit' | 'writeQuit' }`).
-Exposed methods (`SqlEditorApi`): `focus()`, `setCursor(offset)`, `revealRange(from, to)`, `format()`, `formatWith(fn)`, `insertText(text)` and `exec(commandId)` (runs one of the editor's own commands by its `keymap` id, e.g. `editor.find`, so the host can offer it in a palette).
+Exposed methods (`SqlEditorApi`): `focus()`, `setCursor(offset)`, `revealRange(from, to)`, `format()`, `formatWith(fn)`, `insertText(text)`, `insertSnippet(body)` (WP 5.13) and `exec(commandId)` (runs one of the editor's own commands by its `keymap` id, e.g. `editor.find`, so the host can offer it in a palette).
 
 - **Offsets** are UTF-16 document positions, which is what CodeMirror and `@suite/sql-tools` use.
+- **Snippets** (WP 5.13, `src/cm/snippets.ts`). `EditorSnippet` is `{ prefix, name, body, description? }`. Typing a word that starts a snippet's `prefix` (ignoring case, hyphens included) offers it beside the SQL completions, labelled by its prefix with its name and description; Ctrl+Space with nothing typed offers them all. Nothing is offered in a string or a comment, by the SQL source's own rule (`completionTargetAt`), and nothing while `settings.autocomplete` is off. `body` is CodeMirror snippet text: `${1:text}` and `${name}` are tab stops (equal names are linked), `#{…}` too, and `\{` / `\}` are literal braces, so a `${name}` query parameter is written `$\{name\}`. Accepting it, or `insertSnippet(body)`, inserts it over the selection in one undoable step and selects the first stop; Tab and Shift+Tab move between stops, and reaching the last stop, or Escape, ends the snippet.
 - **Run.** `sqlOffset` is where `sql` starts in the document. The statement at the cursor follows
   `statementAt`'s rules. The core re-splits what it runs (WP 1.6).
 - **Format.** Shift+Alt+F and `format()` emit `format`. The owner calls `formatSql` and sets the value, or uses

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { boundedList, type BoundedList } from './bounded';
 import { ObjectRefSchema, type ObjectRef } from './objects';
 import { CellValueSchema, type CellValue } from './values';
 
@@ -250,6 +251,31 @@ export const TableStructureSchema = z.object({
   info: z.record(z.string(), z.string()),
   definition: z.string().nullable(),
 });
+
+/** `schema.tables` (WP 5.8): at most this many tables of one scope in one answer. */
+export const SCHEMA_TABLES_MAX = 2_000;
+/** `schema.tables`: at most this much JSON in UTF-8, so the answer stays well under one message's 16 MB (02 §4.5). */
+export const SCHEMA_TABLES_MAX_BYTES = 8 * 1024 * 1024;
+
+export const SchemaTablesSchema = boundedList(TableStructureSchema, SCHEMA_TABLES_MAX);
+
+/**
+ * `schema.tables`'s answer from a scope's tables, in their order: the first `SCHEMA_TABLES_MAX` of them, stopping
+ * before the one that would take the answer's JSON past `SCHEMA_TABLES_MAX_BYTES`. `truncated` when any was left out.
+ * The core and the mock both answer through it.
+ */
+export function capSchemaTables(tables: readonly TableStructure[]): BoundedList<TableStructure> {
+  const encoder = new TextEncoder();
+  const items: TableStructure[] = [];
+  // `{"items":[` and `],"truncated":false}`, then each item and its comma.
+  let bytes = JSON.stringify({ items: [], truncated: false }).length;
+  for (const table of tables.slice(0, SCHEMA_TABLES_MAX)) {
+    bytes += encoder.encode(JSON.stringify(table)).length + (items.length > 0 ? 1 : 0);
+    if (bytes > SCHEMA_TABLES_MAX_BYTES) return { items, truncated: true };
+    items.push(table);
+  }
+  return { items, truncated: tables.length > SCHEMA_TABLES_MAX };
+}
 
 export const DataTypeSpecSchema = z.object({
   name: z.string(),

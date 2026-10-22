@@ -39,5 +39,6 @@ export function createSqliteDialect(): Dialect {
     structure,
     explain: (sql) => `EXPLAIN QUERY PLAN ${sql}`,
     typeCatalog: () => TYPES.map((type) => ({ ...type })),
+    parameterStyle: 'questionMark',
   };
 }
