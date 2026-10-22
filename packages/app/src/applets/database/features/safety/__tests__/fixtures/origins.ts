@@ -9,7 +9,7 @@ import type {
 import type { ExecutionConfirmRequest } from '#app/shell/types';
 
 // Test-only stand-ins for the features that will call executionConfirm (query workspace, table browser, structure
-// editor, transfer): ConfirmationRequired payloads as the core's gate returns them (spec 02 §2.8).
+// editor, transfer, server activity): ConfirmationRequired payloads as the core's gate returns them (spec 02 §2.8).
 
 export const ORIGINS = [
   'editor',
@@ -18,6 +18,7 @@ export const ORIGINS = [
   'import',
   'sqlFile',
   'restore',
+  'admin',
 ] as const satisfies readonly SafetyOrigin[];
 
 export function statement(
@@ -65,5 +66,24 @@ export function destructiveOnProduction(
       statement('DELETE FROM orders', 'write', ['missingWhere', 'deleteAll'], 1),
       statement('DROP TABLE audit_log', 'ddl', ['drop'], 2),
     ],
+  });
+}
+
+/** Ending session 4101 on prod-eu (WP 5.10): the kill's statement and the session it names. */
+export function endingSession(overrides: Partial<ExecutionConfirmRequest> = {}): ExecutionConfirmRequest {
+  return confirmation({
+    origin: 'admin',
+    environment: 'production',
+    connectionName: 'prod-eu',
+    requireTypedName: true,
+    statements: [statement('SELECT pg_terminate_backend(4101)', 'write', ['dataLoss'])],
+    process: {
+      id: '4101',
+      user: 'shop_app',
+      database: 'shop',
+      query: "UPDATE orders SET status = 'paid' WHERE id = 9001",
+      queryTruncated: false,
+    },
+    ...overrides,
   });
 }

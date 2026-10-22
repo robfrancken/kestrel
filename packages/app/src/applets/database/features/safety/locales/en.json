@@ -23,7 +23,7 @@
       "deleteAll": "Deletes every row in the table",
       "disablesReadOnly": "Turns off read-only mode for this session",
       "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write",
-      "dataLoss": "Loses data the target holds: a narrower type, or a value or object removed"
+      "dataLoss": "Can lose data that can't be recovered"
     },
     "confirm": {
       "heading": {
@@ -33,7 +33,8 @@
         "structure": "Apply structure changes to {connection} ({environment})?",
         "import": "Import data into {connection} ({environment})?",
         "sqlFile": "Run the SQL file on {connection} ({environment})?",
-        "restore": "Restore a backup to {connection} ({environment})?"
+        "restore": "Restore a backup to {connection} ({environment})?",
+        "admin": "Run {count} administrative statement on {connection} ({environment})? | Run {count} administrative statements on {connection} ({environment})?"
       },
       "action": {
         "editor": "Run {count} statement | Run {count} statements",
@@ -42,7 +43,8 @@
         "structure": "Apply changes",
         "import": "Import",
         "sqlFile": "Run file",
-        "restore": "Restore"
+        "restore": "Restore",
+        "admin": "Run"
       },
       "origin": {
         "editor": "From the SQL editor. Safe mode on this connection asks before these statements run.",
@@ -51,7 +53,8 @@
         "structure": "These statements apply your changes from the structure editor.",
         "import": "These statements write the imported rows.",
         "sqlFile": "These statements come from the SQL file you chose.",
-        "restore": "These statements come from the backup you are restoring."
+        "restore": "These statements come from the backup you are restoring.",
+        "admin": "Safe mode on this connection asks before administrative statements run."
       },
       "statements": "Statements to run",
       "destructive": "Destructive",
@@ -62,7 +65,12 @@
       "typedExplanation": "This is a production connection and at least one statement can't be undone. Type {name} to confirm.",
       "typedExplanationTeam": "Type {name} to confirm.",
       "typedLabel": "Connection name",
-      "cancel": "Cancel"
+      "cancel": "Cancel",
+      "process": {
+        "label": "The session this stops",
+        "session": "Session {id}",
+        "truncated": "Shown in part."
+      }
     },
     "category": "Safety",
     "command": {

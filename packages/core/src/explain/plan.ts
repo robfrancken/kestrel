@@ -11,7 +11,7 @@ import {
 import type { IntrospectionStatement } from '@suite/driver-api';
 
 import type { ConnectionRuntime } from '#core/runtime/connection-runtime';
-import type { RuntimeInternals } from '#core/runtime/internals';
+import { runtimeInternals, type RuntimeInternals } from '#core/runtime/internals';
 import { asSuiteError, type RuntimeSession } from '#core/runtime/managed-session';
 import { stopCall } from '#core/runtime/query/cancel';
 import { summarize } from '#core/runtime/safety';
@@ -35,9 +35,16 @@ export type ExplainDeps = Pick<CoreServices, 'safety' | 'store' | 'logger'> &
     timeoutGraceMs?: number;
   };
 
+/** The deps the explain handlers, and WP 5.10's activity handlers, take from the core's services. */
+export function explainDeps(services: CoreServices): ExplainDeps {
+  const { connections, protection } = runtimeInternals(services);
+  return { safety: services.safety, store: services.store, logger: services.logger, connections, protection };
+}
+
 const SAVEPOINT = 'suite_explain';
 
-const oneStatement = () =>
+/** More than one statement, or text cut short (WP 5.10: another session's): INVALID_INPUT `oneStatement`. */
+export const oneStatement = () =>
   suiteError('INVALID_INPUT', 'EXPLAIN takes one statement.', { data: { reason: 'oneStatement' } });
 const cancelled = () => suiteError('CANCELLED', 'Cancelled');
 

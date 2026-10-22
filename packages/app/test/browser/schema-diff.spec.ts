@@ -67,7 +67,7 @@ test('applying on production needs the typed connection name', async ({ page }, 
   const dialog = page.getByTestId('safety.confirm.dialog');
   await expect(dialog).toBeVisible();
   // The diff's own reason: a dropped enum value loses data.
-  await expect(dialog).toContainText(/loses data/i);
+  await expect(dialog).toContainText(/lose data/i);
   const confirm = page.getByTestId('safety.confirm.confirm');
   await expect(confirm).toBeDisabled();
   await page.getByTestId('safety.confirm.typedName').fill('prod-eu');

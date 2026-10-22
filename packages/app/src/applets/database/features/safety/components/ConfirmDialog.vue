@@ -14,6 +14,7 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { visibleControls } from '#app/shared/controls';
 
 import type { ConfirmQueue, ExecutionRequest, Pending } from '../composables/confirm-queue';
 import { useSafetyContext } from '../composables/context';
@@ -23,7 +24,9 @@ import StatementList from './StatementList.vue';
 // The rich executionConfirm dialog (WP 2.6 item 1, SAFE-1, SAFE-2). Default focus is Cancel; with
 // `requireTypedName`, nothing confirms (button, Enter, double-click) until the exact connection name is typed. A team
 // floor that asked for more (suite principles §4.3) gets one line naming the Project environment. A caller's `note`
-// shows under the origin line, as text.
+// shows under the origin line, as text, and its `action` names the confirm button. A kill (WP 5.10) names the session
+// it stops: its id, user, database and statement, which another session wrote, so they show as text with their bidi
+// and control characters made visible.
 const props = defineProps<{ queue: ConfirmQueue<ExecutionRequest> }>();
 const ctx = useSafetyContext();
 const t = (key: string, params?: Record<string, unknown>): string => ctx.i18n.t(key, params);
@@ -51,6 +54,15 @@ const params = computed(() => {
         environment: t(`safety.environmentName.${r.environment}`),
       }
     : {};
+});
+/** "Session 4101 · shop_app · shop": what the server said about the session a kill stops. */
+const processSession = computed(() => {
+  const process = request.value?.process;
+  if (!process) return '';
+  return [t('safety.confirm.process.session', { id: process.id }), process.user, process.database]
+    .filter((part): part is string => part !== null && part !== '')
+    .map(visibleControls)
+    .join(' · ');
 });
 const canConfirm = computed(
   () =>
@@ -111,6 +123,28 @@ function focusCancel(event: Event): void {
           {{ request.note }}
         </p>
       </CommonAlertDialogHeader>
+      <section
+        v-if="request.process"
+        class="bg-surface-1 border-line grid gap-1 rounded-xl border p-2.5"
+        :aria-label="t('safety.confirm.process.label')"
+        data-testid="safety.confirm.process"
+      >
+        <p class="text-sm font-medium" data-testid="safety.confirm.processSession">{{ processSession }}</p>
+        <pre
+          v-if="request.process.query !== null"
+          dir="ltr"
+          class="overflow-x-auto font-mono text-xs whitespace-pre-wrap"
+          style="unicode-bidi: isolate"
+          data-testid="safety.confirm.processQuery"
+          >{{ visibleControls(request.process.query) }}</pre>
+        <p
+          v-if="request.process.queryTruncated"
+          class="text-text-2 text-xs"
+          data-testid="safety.confirm.processTruncated"
+        >
+          {{ t('safety.confirm.process.truncated') }}
+        </p>
+      </section>
       <StatementList :statements="request.statements" :t="t" />
       <p v-if="request.teamFloor" class="text-sm" data-testid="safety.confirm.teamFloor">
         {{
@@ -151,7 +185,7 @@ function focusCancel(event: Event): void {
           :disabled="!canConfirm"
           data-testid="safety.confirm.confirm"
           @click="confirm()"
-          >{{ t(actionKey(request.origin), params) }}</CommonButton
+          >{{ request.action ?? t(actionKey(request.origin), params) }}</CommonButton
         >
       </CommonAlertDialogFooter>
     </CommonAlertDialogContent>

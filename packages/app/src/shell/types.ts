@@ -423,6 +423,11 @@ export type ExecutionConfirmRequest = ConfirmationRequired & {
    * ANALYZE runs the statement"). `ConfirmationRequired` carries no text of its own.
    */
   note?: string;
+  /**
+   * The confirm button's text, already translated, when the origin's own wording isn't specific enough (WP 5.10:
+   * "Cancel query", "End session"). Without it, the button says what the origin does.
+   */
+  action?: string;
 };
 
 export interface ExecutionConfirmService {

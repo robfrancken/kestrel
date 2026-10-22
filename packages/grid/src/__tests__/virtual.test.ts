@@ -2,6 +2,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { nextTick } from 'vue';
 
+import GridRow from '../cells/GridRow.vue';
 import { layoutColumns } from '../columns';
 import { gridMetrics } from '../metrics';
 import { MAX_SCROLL_HEIGHT, scrollTopFor } from '../virtual/scale';
@@ -200,6 +201,25 @@ describe('<DataGrid> virtualization (WP 1.9 item 1)', () => {
     const keys = rows[0]!.findAll('[role="gridcell"]').map((cell) => cell.attributes('data-column'));
     expect(keys).toContain('c22');
     expect(keys).not.toContain('c0');
+  });
+
+  it('renders only the rows that come into view when scrolled, not the ones already on screen', async () => {
+    // A row is its own component taking values that stay the same while it's on screen, so a scroll frame renders
+    // the few rows it brings in, not the whole window (ROB-170). The first scroll also flips the virtualizers'
+    // isScrolling, which must not hand the rows a new columns array either.
+    const columns = makeColumns(50, 1);
+    const { source, load } = makeSource(100_000, columns);
+    load(0, 200);
+    const wrapper = await render(source);
+    const rendered = () =>
+      new Map(wrapper.findAllComponents(GridRow).map((row) => [row.vm.$, row.vm.$.subTree] as const));
+    const before = rendered();
+    await scrollTo(wrapper, ROW_HEIGHT * 3);
+    const after = rendered();
+    const kept = [...after.keys()].filter((instance) => before.has(instance));
+    expect(kept.length).toBeGreaterThan(10);
+    expect(kept.length).toBeLessThan(after.size);
+    for (const instance of kept) expect(after.get(instance)).toBe(before.get(instance));
   });
 
   it('listens for scroll once, for both axes', async () => {

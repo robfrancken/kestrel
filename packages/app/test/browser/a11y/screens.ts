@@ -234,6 +234,18 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.10: the Sessions view with a blocked chain, a session selected.
+    name: 'server activity',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await runFromPalette(page, 'Server activity');
+      const blocked = page.locator('[data-testid="serverActivity.sessions.row"][data-process-id="4102"]');
+      await expect(blocked).toHaveAttribute('aria-level', '2');
+      await blocked.click();
+      await expect(page.getByTestId('serverActivity.detail.query')).toBeVisible();
+    },
+  },
+  {
     name: 'query history',
     open: async (page) => {
       await openSqlite(page);
