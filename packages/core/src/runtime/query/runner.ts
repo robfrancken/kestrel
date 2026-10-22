@@ -11,6 +11,7 @@ import {
   type SuiteError,
   type ObjectRef,
   type ParsedParamsOf,
+  type QueryParams,
   type ResultInfo,
   type StatementSummary,
 } from '@suite/contracts';
@@ -103,9 +104,15 @@ function commandOf(sql: string): string | null {
   return first && /^[A-Za-z]+$/.test(first.text) ? first.text.toUpperCase() : null;
 }
 
+/** What a statement's history entry keeps of the run's parameters: only those it uses (review of #212). */
+function historyParamsOf(plan: ParameterPlan | null, statement: StatementSummary): { params?: QueryParams } {
+  const used = plan?.usedIn(statement) ?? {};
+  return Object.keys(used).length > 0 ? { params: historyParameters(used) } : {};
+}
+
 /**
  * A driver's error as the user sees it, for a run with parameters: the values of secret-looking keys redacted from its
- * text, and its position moved from the rewritten statement back to the one the user wrote.
+ * message, detail and hint, and its position moved from the rewritten statement back to the one the user wrote.
  */
 function asWritten(
   failure: SuiteError,
@@ -117,6 +124,7 @@ function asWritten(
     ...failure,
     message: redactParamValues(failure.message, plan.used),
     ...(failure.detail === undefined ? {} : { detail: redactParamValues(failure.detail, plan.used) }),
+    ...(failure.hint === undefined ? {} : { hint: redactParamValues(failure.hint, plan.used) }),
   };
   if (!bound || !failure.position) return redacted;
   return {
@@ -402,7 +410,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         rowsAffected: result?.rowsAffected ?? null,
         errorMessage: error?.message ?? null,
         origin: 'editor',
-        ...(plan && Object.keys(plan.used).length > 0 ? { params: historyParameters(plan.used) } : {}),
+        ...historyParamsOf(plan, statement),
       });
     } catch (caught) {
       logger.warn('Recording query history failed', { code: toSuiteError(caught).code });

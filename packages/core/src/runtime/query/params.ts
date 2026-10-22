@@ -11,11 +11,11 @@ import {
 import type { Dialect } from '@suite/driver-api';
 import {
   classify,
-  findParameters,
+  parametersFor,
   parametersKey,
   splitStatements,
   substituteParameters,
-  usedParameters,
+  tokenize,
   type FoundParameter,
   type SqlDialect,
 } from '@suite/sql-tools';
@@ -38,15 +38,18 @@ export interface BoundStatement {
 export interface ParameterPlan {
   /** The values the statements use, by key. */
   used: QueryParams;
-  /** SHA-256 hex over the used values, for the confirmation token; '' when nothing is used. */
+  /** SHA-256 hex over the used values and the parameter styles, for the confirmation token; '' when nothing is used. */
   digest: string;
+  /** The values one statement uses, by key: what its history entry keeps. */
+  usedIn(statement: StatementSummary): QueryParams;
   /** The statement rewritten for this session's dialect. */
   bind(statement: StatementSummary, dialect: Pick<Dialect, 'parameterStyle' | 'literal'>): BoundStatement;
 }
 
 /**
  * Finds the parameters of `sql` in `styles` (query.parameterStyles) and takes their values from `params`. Throws
- * INVALID_INPUT `missingParameter` or `unbindableValue` (sql-tools' usedParameters) before anything runs.
+ * INVALID_INPUT `missingParameter`, `unbindableValue` or `unreportedPlaceholder` (sql-tools' parametersFor) before
+ * anything runs.
  */
 export function planParameters(input: {
   sql: string;
@@ -54,13 +57,16 @@ export function planParameters(input: {
   styles: readonly ParameterStyle[];
   params: QueryParams;
 }): ParameterPlan {
-  const found = findParameters(input.sql, input.sqlDialect, input.styles);
-  const used = usedParameters(found, input.params);
-  const key = parametersKey(used);
+  const { found, used } = parametersFor(input.sql, input.sqlDialect, input.styles, input.params);
+  const key = parametersKey(used, input.styles);
+  const inside = (statement: StatementSummary): FoundParameter[] =>
+    found.filter((parameter) => parameter.start >= statement.start && parameter.end <= statement.end);
   const value = (parameter: FoundParameter): CellValue => used[parameter.key] as CellValue;
   return {
     used,
     digest: key === '' ? '' : createHash('sha256').update(key).digest('hex'),
+    usedIn: (statement) =>
+      Object.fromEntries(inside(statement).map((parameter) => [parameter.key, value(parameter)])),
     bind(statement, dialect) {
       const range = { start: statement.start, end: statement.end, text: statement.sql };
       const values: CellValue[] = [];
@@ -87,7 +93,8 @@ export function planParameters(input: {
           };
           break;
         case undefined:
-          replace = (parameter) => dialect.literal(value(parameter));
+          // A space first: pasted against the user's text, `-1` after `5 -` reads as a `--` comment (#212 review).
+          replace = (parameter) => ` ${dialect.literal(value(parameter))}`;
           break;
       }
       let replaced = 0;
@@ -109,24 +116,29 @@ export function planParameters(input: {
 
 /**
  * A second check on the literal() fallback: the inlined statement must still be one statement of the same kind as
- * the one the gate judged. A literal never changes that, so a failure is a dialect bug.
+ * the one the gate judged, with no comment the original didn't have (a comment would hide the rest of a line, as
+ * `--1` once did: review of #212). A literal never changes these, so a failure is a dialect bug.
  */
 function checkInlined(sql: string, statement: StatementSummary, sqlDialect: SqlDialect): void {
   const split = splitStatements(sql, sqlDialect);
   const after = split.length === 1 ? classify(sql, sqlDialect) : null;
+  const comments = (text: string): number =>
+    tokenize(text, sqlDialect).filter((token) => token.type === 'comment').length;
   if (
     after === null ||
     after.kind !== statement.classification.kind ||
-    after.destructive !== statement.classification.destructive
+    after.destructive !== statement.classification.destructive ||
+    comments(sql) !== comments(statement.sql)
   )
     throw suiteError('INTERNAL', 'Writing the parameters into the statement changed what it does', {
       data: { reason: 'inlineChangedStatement' },
     });
 }
 
-/** A value's text, where it has one. */
+/** A value's text, where it has one; a number's as it is written (review of #212). */
 const textOf = (value: CellValue): string | null => {
   if (typeof value === 'string') return value;
+  if (typeof value === 'number') return String(value);
   if (value !== null && typeof value === 'object' && 'v' in value && typeof value.v === 'string')
     return value.v;
   return null;

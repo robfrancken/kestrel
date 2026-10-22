@@ -4,6 +4,7 @@ export { formatSql } from './format';
 export {
   findParameters,
   historyParameters,
+  parametersFor,
   parametersKey,
   substituteParameters,
   usedParameters,

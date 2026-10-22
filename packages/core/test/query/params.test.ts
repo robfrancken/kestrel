@@ -1,6 +1,6 @@
-import type { CellValue, QueryParams, StatementSummary } from '@suite/contracts';
+import type { CellValue, ParameterStyle, QueryParams, StatementSummary } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
-import { classify, splitStatements, type SqlDialect } from '@suite/sql-tools';
+import { classify, splitStatements, tokenize, type SqlDialect } from '@suite/sql-tools';
 import { describe, expect, it, vi } from 'vitest';
 
 import { planParameters, redactParamValues } from '#core/runtime/query/params';
@@ -105,8 +105,23 @@ describe('planParameters', () => {
   it('inlines with literal() only for a driver without parameterStyle, and says so', () => {
     const { plan: p, statements } = plan(SQL, VALUES);
     const bound = p.bind(statements[0] as StatementSummary, quoting);
-    expect(bound.sql).toBe("SELECT * FROM t WHERE a = 'Ada''s secret' AND b = 42 OR c = 'Ada''s secret'");
+    // Each literal gets a space before it (review of #212): see the comment test below.
+    expect(bound.sql).toBe("SELECT * FROM t WHERE a =  'Ada''s secret' AND b =  42 OR c =  'Ada''s secret'");
     expect(bound).toMatchObject({ inlined: true, values: undefined });
+  });
+
+  it('never lets a literal open a comment: -1 after a minus stays two tokens (review of #212)', () => {
+    const { plan: p, statements } = plan("DELETE FROM t WHERE id = 5 -:a AND owner = 'me'", { a: -1 });
+    const bound = p.bind(statements[0] as StatementSummary, quoting);
+    expect(bound.sql).toBe("DELETE FROM t WHERE id = 5 - -1 AND owner = 'me'");
+    expect(tokenize(bound.sql, 'postgres').filter((t) => t.type === 'comment')).toEqual([]);
+  });
+
+  it('refuses a literal that opens a comment the statement did not have', () => {
+    const { plan: p, statements } = plan("DELETE FROM t WHERE id = :a AND owner = 'me'", { a: 1 });
+    expect(() => p.bind(statements[0] as StatementSummary, { literal: () => '-- 1' })).toThrow(
+      expect.objectContaining({ code: 'INTERNAL', data: { reason: 'inlineChangedStatement' } }),
+    );
   });
 
   it('refuses an inlined statement that no longer classifies as the original', () => {
@@ -139,9 +154,37 @@ describe('planParameters', () => {
     expect(plan('SELECT 1', { a: 1 }).plan.used).toEqual({});
   });
 
+  it('digests the parameter styles too: they decide what each placeholder binds (review of #212)', () => {
+    const digest = (styles: readonly ParameterStyle[]) =>
+      planParameters({ sql: 'SELECT $1, ?', sqlDialect: 'postgres', styles, params: { '1': 'a' } }).digest;
+    expect(digest(STYLES)).not.toBe(digest(['dollarNumber', 'questionMark']));
+  });
+
+  it('refuses a placeholder of a style that is off, before anything runs (review of #212)', () => {
+    expect(() =>
+      planParameters({
+        sql: 'SELECT :x, $1',
+        sqlDialect: 'postgres',
+        styles: ['colonName'],
+        params: { x: 1 },
+      }),
+    ).toThrow(
+      expect.objectContaining({
+        code: 'INVALID_INPUT',
+        data: { reason: 'unreportedPlaceholder', text: '$1' },
+      }),
+    );
+  });
+
+  it('gives each statement only the parameters it uses (review of #212)', () => {
+    const { plan: p, statements } = plan('SELECT :a; SELECT :b, :a', { a: 1, b: 2, c: 3 });
+    expect(p.usedIn(statements[0] as StatementSummary)).toEqual({ a: 1 });
+    expect(p.usedIn(statements[1] as StatementSummary)).toEqual({ b: 2, a: 1 });
+  });
+
   it('finds only the styles it is given', () => {
     const p = planParameters({
-      sql: 'SELECT ?, :a',
+      sql: "SELECT :a, data ? 'k'",
       sqlDialect: 'postgres',
       styles: ['colonName'],
       params: { a: 1 },
@@ -161,6 +204,10 @@ describe('redactParamValues', () => {
     expect(redactParamValues('bad value "abcd" and "abc"', { id: 'abcd', token: 'abc' })).toBe(
       'bad value "abcd" and "abc"',
     );
+  });
+
+  it('redacts a numeric value of a secret-looking key (review of #212)', () => {
+    expect(redactParamValues('wrong pin 482913', { pin_secret: 482913 })).toBe('wrong pin [redacted]');
   });
 
   it('redacts a tagged text value too', () => {

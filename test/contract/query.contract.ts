@@ -181,6 +181,30 @@ contract('query', ({ test }) => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'missingParameter', key: 'b' } });
   });
 
+  test('refuses a placeholder outside the parameter styles, before anything runs', async ({
+    core,
+    target,
+  }) => {
+    const connectionId = await openSqlite(core, target);
+    await core.settings.set({ key: 'query.parameterStyles', value: ['colonName'] });
+    try {
+      await expect(
+        core.query.run({
+          connectionId,
+          sessionKey: 'tab:contract',
+          sql: 'SELECT :x AS a, ? AS b',
+          sqlOffset: 0,
+          params: { x: 1 },
+        }),
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'unreportedPlaceholder', text: '?' },
+      });
+    } finally {
+      await core.settings.reset({ keys: ['query.parameterStyles'] });
+    }
+  });
+
   test('a confirmation covers the values it was given', async ({ core, target }) => {
     const { connectionId } = await withItems(core, target, 2);
     await setSafeMode(core, connectionId, 'confirmWrites');

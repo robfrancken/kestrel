@@ -43,8 +43,12 @@ describe('query.run with params in the mock', () => {
 
   it('uses the parameterStyles setting', async () => {
     await core.settings.set({ key: 'query.parameterStyles', value: ['colonName'] });
-    // `?` is no parameter now: it needs no value, and :a still does.
-    await expect(run('SELECT :a AS a, ? AS b', { a: 1 })).resolves.toMatchObject({
+    // `?` is no parameter now, so with values sent it is refused: it would take one of them (review of #212).
+    await expect(run('SELECT :a AS a, ? AS b', { a: 1 })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'unreportedPlaceholder', text: '?' },
+    });
+    await expect(run("SELECT :a AS a, '?' AS b", { a: 1 })).resolves.toMatchObject({
       started: { status: 'started' },
     });
     await expect(run('SELECT :a AS a', {})).resolves.toMatchObject({ started: { status: 'started' } });
@@ -52,6 +56,15 @@ describe('query.run with params in the mock', () => {
       code: 'INVALID_INPUT',
       data: { reason: 'missingParameter', key: 'b' },
     });
+  });
+
+  it('history gives each statement only the parameters it uses (review of #212)', async () => {
+    await run('SELECT :a AS a; SELECT :b AS b', { a: 1, b: 2 });
+    const [second, first] = await core.history.search({ connectionId: ids.localSqlite, limit: 2 });
+    expect(first?.sql).toBe('SELECT :a AS a');
+    expect(first?.params).toEqual({ a: 1 });
+    expect(second?.sql).toBe('SELECT :b AS b');
+    expect(second?.params).toEqual({ b: 2 });
   });
 
   it('refuses an unbindable value', async () => {

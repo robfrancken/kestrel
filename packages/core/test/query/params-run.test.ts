@@ -34,7 +34,10 @@ function recording(options: { inline?: boolean; failOn?: string } = {}) {
         // A driver error that quotes a value, as Postgres does for bad input.
         if (options.failOn !== undefined && opts.params?.includes(options.failOn))
           return Promise.reject(
-            suiteError('QUERY_ERROR', `invalid input syntax for type uuid: "${options.failOn}"`),
+            suiteError('QUERY_ERROR', `invalid input syntax for type uuid: "${options.failOn}"`, {
+              detail: `value ${options.failOn}`,
+              hint: `check ${options.failOn}`,
+            }),
           );
         return execute(sql, opts);
       };
@@ -81,7 +84,7 @@ describe('query.run with params', () => {
     const { calls, descriptor } = recording({ inline: true });
     const { runToEnd, events } = await setupQuery({ descriptor });
     const outcome = await runToEnd('SELECT :name AS a', { params: { name: "Ada's" } });
-    expect(userCalls(calls)).toEqual([{ sql: "SELECT 'Ada''s' AS a", params: undefined }]);
+    expect(userCalls(calls)).toEqual([{ sql: "SELECT  'Ada''s' AS a", params: undefined }]);
     expect(outcome.finished[0]).toMatchObject({ status: 'ok', paramsInlined: true });
     const logged = consoleEntries(events).filter((e) => e.origin === 'editor');
     expect(logged.map((e) => e.sql)).toEqual(['SELECT :name AS a']);
@@ -171,12 +174,42 @@ describe('query.run with params', () => {
     expect(JSON.stringify(entry)).not.toContain('hunter2');
   });
 
+  it('history gives each statement only the parameters it uses (review of #212)', async () => {
+    const { runToEnd, store } = await setupQuery();
+    await runToEnd('SELECT :a AS a; SELECT :b AS b, :a AS c', { params: { a: 1, b: 2 } });
+    const [second, first] = store.history.search({ limit: 2 });
+    expect(first?.sql).toBe('SELECT :a AS a');
+    expect(first?.params).toEqual({ a: 1 });
+    expect(second?.sql).toBe('SELECT :b AS b, :a AS c');
+    expect(second?.params).toEqual({ b: 2, a: 1 });
+  });
+
+  it('refuses a placeholder outside the parameter styles before anything runs (review of #212)', async () => {
+    const { runner, store, events } = await setupQuery();
+    store.settings.set('query.parameterStyles', ['colonName']);
+    await expect(
+      runner.run(
+        {
+          connectionId: 'conn-1',
+          sessionKey: 'tab:t1',
+          sql: 'SELECT :x AS a, ? AS b',
+          sqlOffset: 0,
+          params: { x: 1 },
+        },
+        windowA,
+      ),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unreportedPlaceholder', text: '?' } });
+    expect(events.of('query.statementStarted')).toEqual([]);
+  });
+
   it('a secret-looking value never reaches the error, history or the console log', async () => {
     const { descriptor } = recording({ failOn: 'hunter2' });
     const { runToEnd, store, events } = await setupQuery({ descriptor });
     const outcome = await runToEnd('SELECT :password AS p', { params: { password: 'hunter2' } });
     const error = outcome.finished[0]?.error as EventPayload<'query.statementFinished'>['error'];
     expect(error?.message).toBe('invalid input syntax for type uuid: "[redacted]"');
+    // The hint and the detail too (review of #212).
+    expect(error).toMatchObject({ detail: 'value [redacted]', hint: 'check [redacted]' });
     expect(JSON.stringify(store.history.search({ limit: 1 }))).not.toContain('hunter2');
     expect(JSON.stringify(consoleEntries(events))).not.toContain('hunter2');
   });

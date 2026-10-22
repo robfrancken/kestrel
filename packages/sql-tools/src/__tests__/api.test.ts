@@ -24,6 +24,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'historyParameters',
       'isClosedIdentifier',
       'opensFiles',
+      'parametersFor',
       'parametersKey',
       'quoteIdentifier',
       'quoteName',

@@ -1,5 +1,5 @@
 import type { CellValue, ParameterStyle, QueryParams, StatementSummary } from '@suite/contracts';
-import { findParameters, parametersKey, substituteParameters, usedParameters } from '@suite/sql-tools';
+import { parametersFor, parametersKey, substituteParameters } from '@suite/sql-tools';
 
 import { literal, sqlDialect, type MockEngine } from '../fixtures/engines';
 
@@ -15,11 +15,14 @@ export interface InlinedParams {
   key: string;
   /** Each statement's text with its values inlined, by statement index, for running only. */
   statements: string[];
-  /** Whether each statement holds parameters, by statement index. */
-  bound: boolean[];
+  /** The values each statement uses, by statement index: what its history entry keeps. */
+  usedBy: QueryParams[];
 }
 
-/** Throws INVALID_INPUT `missingParameter` or `unbindableValue` (with `data.key`) before anything runs. */
+/**
+ * Throws INVALID_INPUT `missingParameter`, `unbindableValue` or `unreportedPlaceholder` (sql-tools' parametersFor)
+ * before anything runs.
+ */
 export function inlineParams(
   sql: string,
   statements: StatementSummary[],
@@ -27,21 +30,22 @@ export function inlineParams(
   params: QueryParams,
   styles: readonly ParameterStyle[],
 ): InlinedParams {
-  const found = findParameters(sql, sqlDialect(engine), styles);
-  const used = usedParameters(found, params);
-  const bound: boolean[] = [];
+  const { found, used } = parametersFor(sql, sqlDialect(engine), styles, params);
+  const usedBy: QueryParams[] = [];
   const inlined = statements.map((statement) => {
-    let count = 0;
+    const mine: QueryParams = {};
     const done = substituteParameters(
       { start: statement.start, end: statement.end, text: statement.sql },
       found,
       (parameter) => {
-        count++;
-        return literal(engine, used[parameter.key] as CellValue);
+        const value = used[parameter.key] as CellValue;
+        mine[parameter.key] = value;
+        // A space first, as the core's literal() fallback: `-1` after `5 -` must not read as a comment.
+        return ` ${literal(engine, value)}`;
       },
     );
-    bound.push(count > 0);
+    usedBy.push(mine);
     return done.sql;
   });
-  return { used, key: parametersKey(used), statements: inlined, bound };
+  return { used, key: parametersKey(used, styles), statements: inlined, usedBy };
 }

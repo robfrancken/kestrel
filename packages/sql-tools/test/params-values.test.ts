@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { findParameters, historyParameters, parametersKey, usedParameters } from '../src/params';
+import {
+  findParameters,
+  historyParameters,
+  parametersFor,
+  parametersKey,
+  usedParameters,
+} from '../src/params';
 
 // The values a run's parameters use (WP 5.13, plan §2.5 and §2.7), shared by the core and the mock.
 
@@ -61,10 +67,49 @@ describe('historyParameters', () => {
 });
 
 describe('parametersKey', () => {
-  it('is empty without values, and the same whatever the key order', () => {
-    expect(parametersKey({})).toBe('');
-    expect(parametersKey({ a: 1, b: 'x' })).toBe(parametersKey({ b: 'x', a: 1 }));
-    expect(parametersKey({ a: 1 })).not.toBe(parametersKey({ a: '1' }));
-    expect(parametersKey({ a: 1 })).not.toBe(parametersKey({ a: 2 }));
+  const ALL = ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'] as const;
+
+  it('is empty without values, and the same whatever the key or style order', () => {
+    expect(parametersKey({}, ALL)).toBe('');
+    expect(parametersKey({ a: 1, b: 'x' }, ALL)).toBe(parametersKey({ b: 'x', a: 1 }, [...ALL].reverse()));
+    expect(parametersKey({ a: 1 }, ALL)).not.toBe(parametersKey({ a: '1' }, ALL));
+    expect(parametersKey({ a: 1 }, ALL)).not.toBe(parametersKey({ a: 2 }, ALL));
+  });
+
+  it('covers the parameter styles, which decide what each placeholder binds (review of #212)', () => {
+    expect(parametersKey({ '1': 'a' }, ALL)).not.toBe(
+      parametersKey({ '1': 'a' }, ['dollarNumber', 'questionMark']),
+    );
+  });
+});
+
+describe('parametersFor (review of #212)', () => {
+  const ALL = ['colonName', 'dollarNumber', 'questionMark', 'dollarBrace'] as const;
+  const refused = (text: string): unknown =>
+    expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'unreportedPlaceholder', text } });
+
+  it('finds the parameters and their values', () => {
+    const { found, used } = parametersFor('SELECT :x, $2', 'postgres', ALL, { x: 1, '2': 'b', other: 3 });
+    expect(found.map((p) => p.text)).toEqual([':x', '$2']);
+    expect(used).toEqual({ x: 1, '2': 'b' });
+  });
+
+  it('refuses a placeholder of a style that is off: it would take one of the values', () => {
+    expect(() => parametersFor('SELECT :x, $1', 'postgres', ['colonName'], { x: 1 })).toThrow(refused('$1'));
+    expect(() => parametersFor('SELECT :x, ?', 'mysql', ['colonName'], { x: 1 })).toThrow(refused('?'));
+    expect(() => parametersFor('SELECT :x, @y', 'sqlite', ['dollarNumber'], { x: 1 })).toThrow(refused(':x'));
+  });
+
+  it('refuses a placeholder the finder cannot key', () => {
+    expect(() => parametersFor('SELECT :x, $01', 'postgres', ALL, { x: 1 })).toThrow(refused('$01'));
+    expect(() => parametersFor('SELECT :x, ?0', 'sqlite', ALL, { x: 1 })).toThrow(refused('?0'));
+  });
+
+  it('leaves the jsonb ? operator and text that only looks like a parameter alone', () => {
+    expect(
+      parametersFor("SELECT data ? 'k', ':y', x::int, :x -- $1", 'postgres', ALL, { x: 1 }).found.map(
+        (p) => p.text,
+      ),
+    ).toEqual([':x']);
   });
 });

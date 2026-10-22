@@ -1,6 +1,14 @@
-import { SECRET_NAME_PATTERN, suiteError, type CellValue, type QueryParams } from '@suite/contracts';
+import {
+  SECRET_NAME_PATTERN,
+  suiteError,
+  type CellValue,
+  type ParameterStyle,
+  type QueryParams,
+} from '@suite/contracts';
 
-import type { FoundParameter } from '../types';
+import { tokenize } from '../tokenize';
+import type { FoundParameter, SqlDialect } from '../types';
+import { findParameters } from './find';
 
 // The values a run's parameters use (WP 5.13, plan §2.5 and §2.7): what the core binds, what its confirmation token
 // covers and what history keeps. Shared by the core and the mock, so both refuse and record the same way.
@@ -67,8 +75,48 @@ export function historyParameters(used: QueryParams): QueryParams {
   );
 }
 
-/** The values in one text, in key order, for a confirmation token to cover; '' when there are none. */
-export function parametersKey(used: QueryParams): string {
+/**
+ * The values and the parameter styles in one text, in key and style order, for a confirmation token to cover; '' when
+ * there are no values. The styles decide which placeholder takes which value (`SELECT $1, ?`), so they are covered too.
+ */
+export function parametersKey(used: QueryParams, styles: readonly ParameterStyle[]): string {
   const keys = Object.keys(used).sort();
-  return keys.length === 0 ? '' : JSON.stringify(keys.map((key) => [key, used[key]]));
+  if (keys.length === 0) return '';
+  return JSON.stringify([[...styles].sort(), keys.map((key) => [key, used[key]])]);
+}
+
+const unreported = (text: string) =>
+  suiteError(
+    'INVALID_INPUT',
+    `${text} would be read as a placeholder, but it isn't one of the statement's parameters`,
+    {
+      hint: 'Turn its parameter style on in the settings, or take it out of the statement.',
+      data: { reason: 'unreportedPlaceholder', text },
+    },
+  );
+
+/**
+ * The parameters of `sql` in `styles`, and the values they use (usedParameters). Refuses, with INVALID_INPUT
+ * `unreportedPlaceholder` and `data.text`, anything else a driver could read as a placeholder, as it would take one of
+ * the values: a parameter of a style that is off, or a placeholder token whose key doesn't fit (`$01`, `?0`). The
+ * jsonb `?` operator isn't one.
+ */
+export function parametersFor(
+  sql: string,
+  dialect: SqlDialect,
+  styles: readonly ParameterStyle[],
+  params: QueryParams,
+): { found: FoundParameter[]; used: QueryParams } {
+  const found = findParameters(sql, dialect, styles);
+  const every = findParameters(sql, dialect);
+  const reported = new Set(found.map((parameter) => parameter.start));
+  const off = every.find((parameter) => !reported.has(parameter.start));
+  if (off) throw unreported(off.text);
+  // What the lexer reads as a placeholder but the finder doesn't key; a bare `?` left out is the jsonb operator.
+  const keyed = new Set(every.map((parameter) => parameter.start));
+  const stray = tokenize(sql, dialect).find(
+    (token) => token.type === 'parameter' && token.text !== '?' && !keyed.has(token.start),
+  );
+  if (stray) throw unreported(stray.text);
+  return { found, used: usedParameters(found, params) };
 }

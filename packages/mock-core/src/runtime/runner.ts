@@ -373,6 +373,9 @@ async function runAll(
       continue;
     }
     const startedAt = mock.iso();
+    // The values this statement uses, if any: what its history entry keeps (review of #212).
+    const used = inlined?.usedBy[statement.index];
+    const statementParams = used && Object.keys(used).length > 0 ? used : null;
     const t0 = mock.now().getTime();
     mock.events.toOrigin(origin, 'query.statementStarted', { ...base, startedAt });
     let resultId: string | null = null;
@@ -449,7 +452,7 @@ async function runAll(
       resultId,
       command: outcome?.command ?? commandOf(statement.sql),
       // What the core reports for a binding driver; `-- mock:inline-params` shows the other case.
-      ...(magic.inlineParams && inlined?.bound[statement.index] ? { paramsInlined: true } : {}),
+      ...(magic.inlineParams && statementParams ? { paramsInlined: true } : {}),
     });
     mock.console({
       connectionId: params.connectionId,
@@ -476,7 +479,7 @@ async function runAll(
       rowsAffected: outcome?.rowsAffected ?? null,
       errorMessage: error?.message ?? null,
       origin: 'editor',
-      ...(inlined && Object.keys(inlined.used).length > 0 ? { params: historyParameters(inlined.used) } : {}),
+      ...(statementParams ? { params: historyParameters(statementParams) } : {}),
     });
   }
   const status = halted ?? (anyError ? 'error' : 'ok');

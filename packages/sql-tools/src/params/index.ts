@@ -2,4 +2,4 @@
 export { findParameters } from './find';
 export { substituteParameters } from './substitute';
 export type { Substituted } from './substitute';
-export { historyParameters, parametersKey, usedParameters } from './values';
+export { historyParameters, parametersFor, parametersKey, usedParameters } from './values';
