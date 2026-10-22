@@ -1,6 +1,7 @@
 import type { ColumnDef, EditValue } from '@suite/contracts';
 import type { Dialect, ServerInfo } from '@suite/driver-api';
 
+import { killSql } from './kill';
 import { literal } from './literals';
 import { qualify, quoteIdentifier, type StandardStrings } from './quote';
 import { rowChangesSql } from './row-changes';
@@ -35,6 +36,7 @@ export function createPostgresDialect(options: PostgresDialectOptions): Dialect 
     structure: (op, current) => structureSql(op, current, standardStrings),
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => POSTGRES_TYPES.map((type) => structuredClone(type)),
+    kill: (target) => killSql(target, (value) => literal(value, standardStrings)),
   };
 }
 
