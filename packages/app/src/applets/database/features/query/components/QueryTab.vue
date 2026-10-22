@@ -56,6 +56,9 @@ const snippets = computed(() =>
 /** Vim or default keys (WP 10.3); in Vim mode the app keeps its commands' chords (spec E8). */
 const keyBindings = computed(() => settings?.settings['editor.keyBindings'] ?? 'default');
 const appKeys = reservedKeys(useShellInternal());
+// The result views other features contribute (WP 5.15); views no feature registers any more leave the tab's payload.
+const resultViews = useShellInternal().registry.resultViews;
+controller?.resultViews.retain(new Set(resultViews.map((v) => v.id)));
 const editorReservedKeys = computed(() => (keyBindings.value === 'vim' ? appKeys.value : []));
 
 /** Vim's :w saves and :q closes the tab, with the usual prompts; :wq and :x close only once the save went through. */
@@ -137,7 +140,7 @@ function onLayout(sizes: number[]): void {
       <CommonResizableHandle with-handle data-testid="query.split.handle" />
       <CommonResizablePanel :min-size="10">
         <div class="h-full min-h-0" data-testid="query.results">
-          <ResultsArea :tab="controller" />
+          <ResultsArea :tab="controller" :views="resultViews" />
         </div>
       </CommonResizablePanel>
     </CommonResizablePanelGroup>

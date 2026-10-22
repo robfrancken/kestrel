@@ -457,6 +457,19 @@ export default defineFeature({
       },
     },
     {
+      // WP 5.15: opens a result view another feature contributes (`resultViews`) as a sub-tab of the query tab, for the
+      // result `resultId` names when the tab holds it. Other features run it, so it isn't in the palette.
+      id: 'query.showResultView',
+      title: 'query.command.showResultView',
+      category: 'query.category',
+      palette: false,
+      run: (args: { view?: unknown; tabId?: string; resultId?: unknown } | undefined) => {
+        if (typeof args?.view !== 'string') return;
+        const resultId = typeof args.resultId === 'string' ? args.resultId : undefined;
+        target(args)?.resultViews.show(args.view, resultId);
+      },
+    },
+    {
       id: 'query.explain',
       title: 'query.command.explain',
       category: 'query.category',

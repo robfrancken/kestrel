@@ -40,6 +40,20 @@ describe('the feature registry', () => {
     ).toThrow(/Duplicate settings section/);
   });
 
+  it('collects result views, sorted by order, and throws on a duplicate or a malformed id (WP 5.15)', () => {
+    const view = (id: string, order?: number) => ({ id, title: 't', component, ...(order === undefined ? {} : { order }) });
+    const registry = buildRegistry([
+      feature('a', { resultViews: [view('late', 2)] }),
+      feature('b', { resultViews: [view('early', 1)] }),
+    ]);
+    expect(registry.resultViews.map((v) => v.id)).toEqual(['early', 'late']);
+    expect(() =>
+      buildRegistry([feature('a', { resultViews: [view('chart')] }), feature('b', { resultViews: [view('chart')] })]),
+    ).toThrow('Duplicate result view "chart" in "a" and "b"');
+    for (const id of ['Chart', '__proto__', 'a b', '', 'constructor'])
+      expect(() => buildRegistry([feature('a', { resultViews: [view(id)] })]), id).toThrow(/result view/);
+  });
+
   it('allows one welcome view per applet and kebab-case ids only', () => {
     expect(() =>
       buildRegistry([feature('a', { welcomeView: component }), feature('b', { welcomeView: component })]),
