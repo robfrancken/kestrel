@@ -261,8 +261,59 @@ const libsqlInfo: DriverInfo = {
   fileExtensions: [],
 };
 
+// A hand copy of @suite/driver-duckdb's info (mock-core imports no driver), so drivers.list agrees on both targets.
+const duckdbInfo: DriverInfo = {
+  engine: 'duckdb',
+  displayName: 'DuckDB',
+  icon: 'duckdb',
+  defaultPort: null,
+  fields: [
+    {
+      key: 'file',
+      label: 'Database or data file',
+      kind: 'file',
+      required: true,
+      group: 'main',
+      placeholder: ':memory:',
+      help: 'A .duckdb database, or a Parquet, CSV or JSON file to open as a table',
+      fileMode: 'openOrCreate',
+    },
+    {
+      key: 'options.create',
+      label: 'Create the file if it does not exist',
+      kind: 'boolean',
+      required: false,
+      group: 'advanced',
+      defaultValue: false,
+    },
+  ],
+  capabilities: {
+    schemas: true,
+    multipleDatabases: false,
+    databaseSwitchInSession: false,
+    transactionalDdl: true,
+    returning: 'full',
+    cancel: true,
+    explain: true,
+    columnReorder: false,
+    objectKinds: ['schema', 'table', 'view', 'index', 'sequence', 'type'],
+    backup: null,
+    identifierMaxLength: 1024,
+    features: ['explainPlan', 'explainAnalyze'],
+  },
+  urlSchemes: ['duckdb'],
+  fileExtensions: ['duckdb', 'ddb', 'parquet', 'csv', 'tsv', 'json', 'jsonl', 'ndjson'],
+};
+
 /** In the order the core's registry lists them (by driver file name). */
-export const DRIVERS: readonly DriverInfo[] = [libsqlInfo, mysqlInfo, mariadbInfo, postgresInfo, sqliteInfo];
+export const DRIVERS: readonly DriverInfo[] = [
+  duckdbInfo,
+  libsqlInfo,
+  mysqlInfo,
+  mariadbInfo,
+  postgresInfo,
+  sqliteInfo,
+];
 
 export function driverInfo(engine: string): DriverInfo | undefined {
   return DRIVERS.find((d) => d.engine === engine);

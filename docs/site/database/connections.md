@@ -41,7 +41,7 @@ With no connections yet, the start page helps you make the first one.
 
 <DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" />
 
-- **Database engine:** libSQL / Turso, MySQL, MariaDB, PostgreSQL or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**.
+- **Database engine:** DuckDB, libSQL / Turso, MySQL, MariaDB, PostgreSQL or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a **Database or data file** for DuckDB (see [DuckDB and data files](#duckdb-and-data-files)), a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**.
 - **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
@@ -51,7 +51,7 @@ Fields marked with an asterisk are required, and {brand} checks them as you type
 
 ### Paste a connection URL
 
-Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://` and `libsql://` URLs, and plain file paths for SQLite. Query options such as `sslmode` fill in the matching fields.
+Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://`, `libsql://` and `duckdb://` URLs, and plain file paths for SQLite and DuckDB: a file's extension says which. Query options such as `sslmode` fill in the matching fields.
 
 ## Passwords and other secrets
 
@@ -98,6 +98,33 @@ Every request goes to the connection's own host and shows in the **Network** led
 - Vector columns (`F32_BLOB(3)` and libSQL's other vector types) show as binary, with their declared type; `SELECT vector_extract(col)` shows a vector as text.
 - `ATTACH` and `VACUUM INTO` are refused, as for SQLite, and there's no backup.
 - A local libSQL file opens as a SQLite connection: choose **SQLite** and pick the file.
+
+## DuckDB and data files
+
+A **DuckDB** connection runs DuckDB inside {brand}, with no server. Its **Database or data file** decides what opens:
+
+- a **DuckDB database** (`.duckdb`, `.ddb`, or any other name): browse, query and edit it as you would a SQLite file. Under **Advanced**, **Create the file if it does not exist** makes a new one; **New…** beside the field turns it on for you;
+- **`:memory:`:** a private database that lives only while you're connected;
+- a **Parquet, CSV, TSV or JSON file** (`.parquet`, `.csv`, `.tsv`, `.json`, `.jsonl`, `.ndjson`): an in-memory database with one view over the file, named after it (`orders.parquet` is the view `orders`). Open it to page through the rows, or query it with SQL; a large file streams, so a query over a gigabyte of Parquet starts showing rows at once. The file itself is never changed.
+
+Quick connect and the command line take these files' paths too, and so does double-clicking a `.duckdb` or `.ddb` file. A connection whose safe mode is read-only opens the file read-only when it's the first to open it, and refuses every statement that writes.
+
+**What's locked, and why.** A DuckDB connection reaches only its own file. DuckDB could otherwise read any file on your computer, write files, fetch from the web or load extensions, so {brand} turns all of that off before anything runs, and no SQL can turn it back on:
+
+- `ATTACH`, `COPY`, `EXPORT DATABASE`, `IMPORT DATABASE`, `INSTALL` and `LOAD` are refused. To read another file, open it as its own connection. To export, use **Export** on a result or a table, which asks where to save.
+- Reading other files (`read_csv('other.csv')`, `FROM 'other.parquet'`), web addresses (`https://`, `s3://`) and extensions all fail.
+- Settings are per connection: only `SET TimeZone` is allowed, and `SET GLOBAL` is refused.
+- A database file whose own views or macros would change the whole database, run SQL built as text, or replace one of DuckDB's own functions doesn't open.
+
+**Values.** Big integers and decimals are exact. `TIMESTAMP WITH TIME ZONE` shows in UTC. `LIST`, `ARRAY`, `STRUCT`, `MAP` and `UNION` values show, copy and export as JSON.
+
+**What differs from SQLite and PostgreSQL:**
+
+- DuckDB can add, change, rename and drop columns, add a primary key to a table without one, add and drop indexes, and set comments. It can't add or drop a foreign key, check or unique constraint on an existing table, or drop a primary key: create a new table with it and copy the rows across. A table with an index can only gain columns and defaults until you drop the index.
+- Foreign keys can't use `ON DELETE CASCADE`, `SET NULL` or `SET DEFAULT`.
+- A `PIVOT` needs its values listed (`PIVOT t ON city IN ('Amsterdam', 'Brussels')`).
+- Plans and analysed plans show in **Explain**. **Cancel** stops a query within a second.
+- There's no backup: copy the file while no connection has it open.
 
 ## SSH tunnels
 
@@ -247,16 +274,16 @@ To go back to the start page, run **Close connection** from the command palette 
 
 ## Quick connect
 
-**File → Quick connect…** takes a connection URL or the path to a SQLite file:
+**File → Quick connect…** takes a connection URL or the path to a SQLite file, a DuckDB database or a data file:
 
 - A **URL** opens the connection form, filled in but not saved. Check it, then click **Save and connect**. {brand} never connects to a URL without asking.
-- A **SQLite file** opens straight away. If you've saved a connection for that file, {brand} uses it; otherwise it saves a new one.
+- A **SQLite file**, a **DuckDB database** or a **data file** opens straight away. If you've saved a connection for that file, {brand} uses it; otherwise it saves a new one.
 
 ## From the command line
 
 Run {brand}'s command with a URL or a file path, and it does the same as Quick connect. [Install](../install.md#command-line-tool) says how to put the command on your `PATH`. If {brand} is already running, the request goes to the open window. A URL always opens a filled-in form first; it never connects silently.
 
-Opening `.sqlite`, `.sqlite3`, `.db` and `.db3` files by double-clicking them in your file manager is coming with the installers.
+Opening `.sqlite`, `.sqlite3`, `.db`, `.db3`, `.duckdb` and `.ddb` files by double-clicking them in your file manager is coming with the installers. A Parquet, CSV or JSON file opens with **Open With** and {brand}, or from Quick connect.
 
 ## Export and import connection files
 

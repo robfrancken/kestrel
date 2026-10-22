@@ -10,43 +10,48 @@ import {
   type DuckDBValue,
 } from '@duckdb/node-api';
 
+import { lazily } from './lazy';
+
 // DuckDB values as CellValues (WP 5.4 plan §2.6, DUCK-3): exact numbers, times as DuckDB writes them, TIMESTAMPTZ in
 // UTC, and LIST, ARRAY, STRUCT, MAP and UNION as JSON text.
 
 const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
 
-const BIG = new Set([
-  DuckDBTypeId.BIGINT,
-  DuckDBTypeId.UBIGINT,
-  DuckDBTypeId.HUGEINT,
-  DuckDBTypeId.UHUGEINT,
-  DuckDBTypeId.BIGNUM,
-]);
-const NUMBERS = new Set([
-  DuckDBTypeId.TINYINT,
-  DuckDBTypeId.SMALLINT,
-  DuckDBTypeId.INTEGER,
-  DuckDBTypeId.UTINYINT,
-  DuckDBTypeId.USMALLINT,
-  DuckDBTypeId.UINTEGER,
-  DuckDBTypeId.FLOAT,
-  DuckDBTypeId.DOUBLE,
-]);
-const TIMES = new Set([DuckDBTypeId.TIME, DuckDBTypeId.TIME_NS, DuckDBTypeId.TIME_TZ]);
-const TIMESTAMPS = new Set([
-  DuckDBTypeId.TIMESTAMP,
-  DuckDBTypeId.TIMESTAMP_S,
-  DuckDBTypeId.TIMESTAMP_MS,
-  DuckDBTypeId.TIMESTAMP_NS,
-]);
-const NESTED = new Set([
-  DuckDBTypeId.LIST,
-  DuckDBTypeId.ARRAY,
-  DuckDBTypeId.STRUCT,
-  DuckDBTypeId.MAP,
-  DuckDBTypeId.UNION,
-  DuckDBTypeId.VARIANT,
-]);
+/** DuckDB's type ids by the CellValue they read as (built on first use: lazy.ts). */
+const ids = lazily(() => ({
+  big: new Set([
+    DuckDBTypeId.BIGINT,
+    DuckDBTypeId.UBIGINT,
+    DuckDBTypeId.HUGEINT,
+    DuckDBTypeId.UHUGEINT,
+    DuckDBTypeId.BIGNUM,
+  ]),
+  numbers: new Set([
+    DuckDBTypeId.TINYINT,
+    DuckDBTypeId.SMALLINT,
+    DuckDBTypeId.INTEGER,
+    DuckDBTypeId.UTINYINT,
+    DuckDBTypeId.USMALLINT,
+    DuckDBTypeId.UINTEGER,
+    DuckDBTypeId.FLOAT,
+    DuckDBTypeId.DOUBLE,
+  ]),
+  times: new Set([DuckDBTypeId.TIME, DuckDBTypeId.TIME_NS, DuckDBTypeId.TIME_TZ]),
+  timestamps: new Set([
+    DuckDBTypeId.TIMESTAMP,
+    DuckDBTypeId.TIMESTAMP_S,
+    DuckDBTypeId.TIMESTAMP_MS,
+    DuckDBTypeId.TIMESTAMP_NS,
+  ]),
+  nested: new Set([
+    DuckDBTypeId.LIST,
+    DuckDBTypeId.ARRAY,
+    DuckDBTypeId.STRUCT,
+    DuckDBTypeId.MAP,
+    DuckDBTypeId.UNION,
+    DuckDBTypeId.VARIANT,
+  ]),
+}));
 
 const isJson = (type: DuckDBType): boolean => type.typeId === DuckDBTypeId.VARCHAR && type.alias === 'JSON';
 
@@ -128,39 +133,39 @@ export function cellOf(value: DuckDBValue, type: DuckDBType): CellValue {
   if (value === null) return null;
   const id = type.typeId;
   if (typeof value === 'boolean') return value;
-  if (BIG.has(id) && typeof value === 'bigint')
+  if (ids().big.has(id) && typeof value === 'bigint')
     return value >= -MAX_SAFE && value <= MAX_SAFE ? Number(value) : { $t: 'bigint', v: value.toString() };
-  if (NUMBERS.has(id) && typeof value === 'number') return floatCell(value, type);
+  if (ids().numbers.has(id) && typeof value === 'number') return floatCell(value, type);
   if (id === DuckDBTypeId.DECIMAL) return { $t: 'decimal', v: String(value) };
   if (id === DuckDBTypeId.VARCHAR) return isJson(type) ? { $t: 'json', v: String(value) } : String(value);
   if (id === DuckDBTypeId.BLOB || id === DuckDBTypeId.GEOMETRY)
     return { $t: 'bytes', base64: base64((value as { bytes: Uint8Array }).bytes) };
   if (id === DuckDBTypeId.DATE) return { $t: 'date', v: dateText(value as DuckDBDateValue) };
-  if (TIMES.has(id)) return { $t: 'time', v: String(value) };
-  if (TIMESTAMPS.has(id)) return { $t: 'timestamp', v: String(value), tz: false };
+  if (ids().times.has(id)) return { $t: 'time', v: String(value) };
+  if (ids().timestamps.has(id)) return { $t: 'timestamp', v: String(value), tz: false };
   if (id === DuckDBTypeId.TIMESTAMP_TZ)
     return { $t: 'timestamp', v: utc(value as DuckDBTimestampTZValue), tz: true };
   if (id === DuckDBTypeId.INTERVAL) return { $t: 'interval', v: String(value) };
   if (id === DuckDBTypeId.UUID || id === DuckDBTypeId.ENUM) return String(value);
-  if (NESTED.has(id)) return { $t: 'json', v: jsonTextOf(value, type) };
+  if (ids().nested.has(id)) return { $t: 'json', v: jsonTextOf(value, type) };
   return { $t: 'other', v: String(value), typeName: type.toString() };
 }
 
 function kindOf(type: DuckDBType): CellKind {
   const id = type.typeId;
   if (id === DuckDBTypeId.BOOLEAN) return 'boolean';
-  if (BIG.has(id)) return 'bigint';
-  if (NUMBERS.has(id)) return 'number';
+  if (ids().big.has(id)) return 'bigint';
+  if (ids().numbers.has(id)) return 'number';
   if (id === DuckDBTypeId.DECIMAL) return 'decimal';
   if (id === DuckDBTypeId.VARCHAR) return isJson(type) ? 'json' : 'text';
   if (id === DuckDBTypeId.BLOB || id === DuckDBTypeId.GEOMETRY) return 'binary';
   if (id === DuckDBTypeId.DATE) return 'date';
-  if (TIMES.has(id)) return 'time';
-  if (TIMESTAMPS.has(id) || id === DuckDBTypeId.TIMESTAMP_TZ) return 'timestamp';
+  if (ids().times.has(id)) return 'time';
+  if (ids().timestamps.has(id) || id === DuckDBTypeId.TIMESTAMP_TZ) return 'timestamp';
   if (id === DuckDBTypeId.INTERVAL) return 'interval';
   if (id === DuckDBTypeId.UUID) return 'uuid';
   if (id === DuckDBTypeId.ENUM) return 'enum';
-  if (NESTED.has(id)) return 'json';
+  if (ids().nested.has(id)) return 'json';
   return 'other';
 }
 
