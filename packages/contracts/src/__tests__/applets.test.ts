@@ -74,6 +74,10 @@ describe('catalog names (suite foundation design §5.2)', () => {
     expect(NAMESPACE_OWNERS.snippets).toBe('database');
   });
 
+  it('owns diagram as a database namespace (WP 5.8)', () => {
+    expect(NAMESPACE_OWNERS.diagram).toBe('database');
+  });
+
   it('accepts a new applet method that starts with its id', () => {
     expect(catalogNameProblems(['code.run', 'code.session.close'], { code: 'code' })).toEqual([]);
   });

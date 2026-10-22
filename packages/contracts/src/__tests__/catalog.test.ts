@@ -185,6 +185,9 @@ const SPEC_METHODS = [
   // WP 5.13: snippet files
   'snippets.readFile',
   'snippets.writeFile',
+  // WP 5.8: ER diagrams
+  'schema.tables',
+  'diagram.export',
   // Local sites design §4.2 and §9.2 (WP 13.1)
   'sites.list',
   'sites.get',
@@ -287,7 +290,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(216);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(218);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

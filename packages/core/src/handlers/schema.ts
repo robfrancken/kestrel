@@ -1,8 +1,10 @@
 import { runtimeInternals } from '../runtime/internals';
-import { defineHandlers } from '../server/handlers';
+import { defineHandlers, pendingHandlers } from '../server/handlers';
 
-// schema.* (spec 02 §5.8): cached introspection through the connection's meta session.
+// schema.* (spec 02 §5.8): cached introspection through the connection's meta session. schema.tables is frozen for
+// WP 5.8's core PR, which replaces its stub.
 export default defineHandlers({
+  ...pendingHandlers('5.8', ['schema.tables']),
   'schema.databases': ({ connectionId }, { services }) =>
     runtimeInternals(services).schema.databases(connectionId),
 

@@ -62,8 +62,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 4, accounts.ts, the review applet's 4, the deploy applet's 3 and WP 5.13's snippets.ts", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(54);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 4, accounts.ts, the review applet's 4, the deploy applet's 3, WP 5.13's snippets.ts and WP 5.8's diagram.ts", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(55);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -110,10 +110,15 @@ describe('handler discovery', () => {
     });
   });
 
-  it('answers frozen methods UNSUPPORTED until their WPs build them (users: 5.11, snippets: 5.13)', async () => {
-    const owners: Record<string, string> = { users: '5.11', snippets: '5.13' };
+  it('answers frozen methods UNSUPPORTED until their WPs build them (users: 5.11, snippets: 5.13, diagram and schema.tables: 5.8)', async () => {
+    const owners: Record<string, string> = {
+      users: '5.11',
+      snippets: '5.13',
+      diagram: '5.8',
+      'schema.tables': '5.8',
+    };
     for (const [method, { handler }] of handlers) {
-      const wp = owners[method.split('.')[0] ?? ''];
+      const wp = owners[method] ?? owners[method.split('.')[0] ?? ''];
       if (wp === undefined) continue;
       await expect(
         Promise.resolve().then(() => handler(undefined as never, {} as never)),
