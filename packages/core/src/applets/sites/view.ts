@@ -1,3 +1,4 @@
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 
@@ -264,9 +265,36 @@ export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: Node
   });
 }
 
+const notFound = (program: string) =>
+  suiteError('TOOL_NOT_FOUND', `${program} was not found`, { hint: `Install ${program}.` });
+
 /**
- * A command's program as it runs (§10.1): `{php}` and `{pm}` as filled; a relative path inside the folder; else the
- * program found on PATH and the usual install folders. TOOL_NOT_FOUND when it is nowhere.
+ * A relative program's real path (plan §4 row 2, review of #260): the folder is the repository's, so a committed link
+ * (`vendor/bin/x` → anywhere) must not run a program outside it. The real path runs, so a link swapped afterwards
+ * changes nothing.
+ */
+function programInside(root: string, relative: string): string {
+  let real: string;
+  let base: string;
+  try {
+    real = realpathSync(path.join(root, relative));
+    base = realpathSync(root);
+  } catch {
+    throw notFound(relative);
+  }
+  if (!real.startsWith(base + path.sep))
+    throw sitesError(
+      'INVALID_INPUT',
+      `${relative} leads outside the site folder`,
+      'unsafeArgument',
+      'A recipe runs only programs inside the site folder, or on PATH.',
+    );
+  return real;
+}
+
+/**
+ * A command's program as it runs (§10.1): `{php}` and `{pm}` as filled; a relative path inside the folder, as its real
+ * path; else the program found on PATH and the usual install folders. TOOL_NOT_FOUND when it is nowhere.
  */
 export function programFor(
   written: string,
@@ -276,9 +304,9 @@ export function programFor(
   platform: NodeJS.Platform,
 ): string {
   if (written === '{php}' || written === '{pm}') return filled;
-  const found = filled.includes('/') ? path.join(root, filled) : findProgram(filled, env, platform);
-  if (found === null)
-    throw suiteError('TOOL_NOT_FOUND', `${filled} was not found`, { hint: `Install ${filled}.` });
+  if (filled.includes('/')) return programInside(root, filled);
+  const found = findProgram(filled, env, platform);
+  if (found === null) throw notFound(filled);
   return found;
 }
 
@@ -303,4 +331,24 @@ export function launchPlan(context: SiteContext, key: string, platform: NodeJS.P
     readyWithinMs: template.readyWithinMs,
     runtime: tools.label,
   };
+}
+
+/**
+ * launchPlan for a spawn (review of #260). Every start, restart, crash restart, re-adopted process's restart and
+ * branch launch spawns through here, rebuilt from a fresh read of the file and the record: a command from the recipe or
+ * the user's own settings runs only while the list that same read gives is approved. A command changed since its box
+ * was answered (a pull, a sites.update, a file rewritten while the box was open) is refused (PROMPT_CANCELLED), never
+ * run; the site's recipe.approval says 'needed' until a start asks again.
+ */
+export function approvedLaunchPlan(context: SiteContext, key: string, platform: NodeJS.Platform): LaunchPlan {
+  const template = context.templates.find((candidate) => candidate.key === key);
+  if (template !== undefined && template.origin !== 'detected' && context.recipe.approval !== 'approved')
+    throw suiteError(
+      'PROMPT_CANCELLED',
+      `The commands of ${context.record.name} changed since they were approved`,
+      {
+        hint: 'Start the site again to review them.',
+      },
+    );
+  return launchPlan(context, key, platform);
 }

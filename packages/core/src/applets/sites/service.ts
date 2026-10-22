@@ -50,6 +50,7 @@ import { isAlive, spawnSiteProcess } from './spawn';
 import { createSupervisor } from './supervisor';
 import { siteTargetResolver } from './targets';
 import {
+  approvedLaunchPlan,
   launchPlan,
   processesOf,
   siteContext,
@@ -234,7 +235,7 @@ export function sitesService(core: CoreServices): SitesService {
   const supervisor = createSupervisor({
     store,
     logs,
-    plan: async (siteId, key) => launchPlan(await contextOf(recordOf(siteId)), key, platform),
+    plan: async (siteId, key) => approvedLaunchPlan(await contextOf(recordOf(siteId)), key, platform),
     spawn: spawnSiteProcess,
     stopTree: killPidTree,
     isAlive,

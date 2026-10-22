@@ -5,6 +5,7 @@ import {
   type ApprovalContext,
   type ProjectEnvironment,
   type ProjectLinkRef,
+  type SiteProcess,
 } from '@suite/contracts';
 
 import type { SiteProcessSetting, SiteRecord } from '#core/store/types';
@@ -91,13 +92,14 @@ export function assignPorts(
  */
 export function withPatches(
   saved: Readonly<Record<string, SiteProcessSetting>>,
-  templates: readonly ProcessTemplate[],
+  templates: readonly (ProcessTemplate & { origin?: SiteProcess['origin'] })[],
   patches: ProcessPatches,
   name: string,
 ): Record<string, SiteProcessSetting> {
   const processes = { ...saved };
   for (const [key, patch] of Object.entries(patches)) {
-    const template = templates.find((candidate) => candidate.key === key);
+    // What the key is below the user's own layer, which the patch changes: a key only the user has is no template.
+    const template = templates.find((candidate) => candidate.key === key && candidate.origin !== 'personal');
     const before = processes[key];
     let current = before ?? { enabled: template?.enabled ?? true, preferredPort: null };
     if (patch.run === null) {
