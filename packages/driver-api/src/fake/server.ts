@@ -39,7 +39,10 @@ export interface FakeSessionHandle {
 }
 
 /** A role on the fake server. Passwords aren't kept: only whether one was set. */
-export interface FakePrincipal extends Omit<DbPrincipal, 'host' | 'passwordExpiresAt' | 'locked'> {
+export interface FakePrincipal extends Omit<
+  DbPrincipal,
+  'host' | 'passwordExpiresAt' | 'locked' | 'current' | 'config'
+> {
   hasPassword: boolean;
   /** Per-role settings (`ALTER ROLE … SET`). */
   config: Map<string, string>;
@@ -106,6 +109,17 @@ export class FakeServer {
 
   register(session: FakeSessionHandle): void {
     this.sessions.set(session.backendId, session);
+    // Whoever signs in has a login role, as on a real server (WP 5.11: currentAccount lists it).
+    if (session.user !== null && !this.principals.has(session.user))
+      this.principals.set(session.user, {
+        name: session.user,
+        kind: 'user',
+        canLogin: true,
+        attributes: {},
+        memberOf: [],
+        hasPassword: this.options.password !== null,
+        config: new Map(),
+      });
   }
 
   unregister(backendId: string): void {

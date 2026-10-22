@@ -1,11 +1,13 @@
 import {
   CONFIG_PARAMETER_PATTERN,
   GRANT_OBJECT_PATTERN,
+  PASSWORD_MASK,
   PRIVILEGE_PATTERN,
   suiteError,
   type PrincipalDraft,
   type PrincipalRef,
   type PrivilegeGrant,
+  type SecurityCapabilities,
   type SecurityOperation,
 } from '@suite/contracts';
 
@@ -15,12 +17,59 @@ import { withOp } from './ops';
 // The FakeDriver's security DDL (WP 4.1): Postgres-flavoured role statements. Names, the parts of a dotted parameter
 // and the parts of a grant pattern (except `*`) go through quoteIdentifier, values through literal; privileges are
 // written as the keywords PRIVILEGE_PATTERN allows. `display` masks every password, and the `-- fake:` trailer never
-// carries one. Roles have no host: a PrincipalRef's host is ignored.
+// carries one. Roles have no host: a PrincipalRef's host is ignored. `{ name: 'public' }` is PUBLIC, a schema grant
+// with the pattern `*` is every table (or, for USAGE, every sequence) in it, and revoking a grantable grant revokes its
+// grant option alone (WP 5.11).
 
 type Statement = { sql: string; display: string };
 type Quoting = Pick<Dialect, 'quoteIdentifier' | 'literal' | 'qualify'>;
 
-const MASK = "'********'";
+const MASK = PASSWORD_MASK;
+const TABLE_PRIVILEGES = ['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+
+/** What the fake can do with roles and grants (WP 5.11, K3): a small Postgres. */
+export const FAKE_SECURITY_CAPABILITIES: SecurityCapabilities = {
+  hosts: false,
+  attributes: [
+    { key: 'superuser', label: 'Superuser', kind: 'boolean', principals: ['role', 'user'] },
+    { key: 'createdb', label: 'Create databases', kind: 'boolean', principals: ['role', 'user'] },
+    { key: 'createrole', label: 'Create roles', kind: 'boolean', principals: ['role', 'user'] },
+    { key: 'replication', label: 'Replication', kind: 'boolean', principals: ['role', 'user'] },
+    { key: 'bypassrls', label: 'Bypass row security', kind: 'boolean', principals: ['role', 'user'] },
+    { key: 'inherit', label: 'Inherit privileges', kind: 'boolean', principals: ['role', 'user'] },
+    {
+      key: 'connectionLimit',
+      label: 'Connection limit',
+      kind: 'integer',
+      principals: ['user'],
+      min: -1,
+      unlimited: -1,
+    },
+  ],
+  membership: { admin: true, inherit: true, set: true },
+  config: true,
+  dropOwned: true,
+  privileges: [
+    { on: 'database', privileges: ['CONNECT', 'CREATE', 'TEMPORARY'] },
+    { on: 'schema', privileges: ['USAGE', 'CREATE'] },
+    { on: 'schemaObjects', privileges: [...TABLE_PRIVILEGES, 'USAGE'] },
+    { on: 'table', privileges: TABLE_PRIVILEGES },
+    { on: 'view', privileges: TABLE_PRIVILEGES },
+  ],
+  templates: [
+    {
+      id: 'readOnly',
+      label: 'Read-only app user',
+      scope: 'schema',
+      createsUser: true,
+      grants: [
+        { on: 'database', privileges: ['CONNECT'] },
+        { on: 'schema', privileges: ['USAGE'] },
+        { on: 'schemaObjects', privileges: ['SELECT'] },
+      ],
+    },
+  ],
+};
 /** Role attributes the fake writes as keywords (`SUPERUSER` / `NOSUPERUSER`). */
 const ATTRIBUTE_KEYWORDS = new Map([
   ['superuser', 'SUPERUSER'],
@@ -41,7 +90,7 @@ function masked(op: SecurityOperation): SecurityOperation {
 
 export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['security']> {
   const q = (name: string): string => dialect.quoteIdentifier(name);
-  const role = (ref: PrincipalRef): string => q(ref.name);
+  const role = (ref: PrincipalRef): string => (ref.name === 'public' ? 'PUBLIC' : q(ref.name));
   /** Checks text the dialect writes unquoted against its contract pattern, in case a caller skipped the schema. */
   const checked = (value: string, pattern: RegExp, what: string): string => {
     if (!pattern.test(value)) throw suiteError('INVALID_INPUT', `That isn't a valid ${what}`);
@@ -92,6 +141,8 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
         return `TABLE ${dialect.qualify(object.ref)}`;
       case 'database':
       case 'schema':
+        if (object.kind === 'schema' && object.name !== null && object.pattern === '*')
+          return `ALL ${grant.privilege === 'USAGE' ? 'SEQUENCES' : 'TABLES'} IN SCHEMA ${q(object.name)}`;
         if (object.pattern !== null)
           return `${object.kind.toUpperCase()} ${dotted(object.pattern, GRANT_OBJECT_PATTERN, 'grant pattern', true)}`;
         if (object.name === null) throw suiteError('INVALID_INPUT', `A ${object.kind} grant needs a name`);
@@ -162,7 +213,7 @@ export function createFakeSecurity(dialect: Quoting): NonNullable<Dialect['secur
             const sql =
               op.kind === 'grant'
                 ? `GRANT ${on} TO ${role(grant.principal)}${grant.grantable ? ' WITH GRANT OPTION' : ''}`
-                : `REVOKE ${on} FROM ${role(grant.principal)}`;
+                : `REVOKE ${grant.grantable ? 'GRANT OPTION FOR ' : ''}${on} FROM ${role(grant.principal)}`;
             return statement(sql, sql, { kind: op.kind, grants: [grant] }, op.kind.toUpperCase());
           }),
           warnings,

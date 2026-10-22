@@ -9,6 +9,7 @@ import {
 import type { DriverDescriptor } from '../types';
 import { createFakeAdmin } from './admin';
 import { createFakeDialect } from './dialect';
+import { FAKE_SECURITY_CAPABILITIES } from './security';
 import { FakeServer, type FakeServerOptions } from './server';
 import { FakeSession } from './session';
 
@@ -38,6 +39,7 @@ const CAPABILITIES: DriverCapabilities = {
   backup: null,
   identifierMaxLength: 63,
   features: [...DRIVER_FEATURES],
+  security: FAKE_SECURITY_CAPABILITIES,
 };
 
 /**

@@ -813,7 +813,14 @@ export const CORE_METHODS = {
     '5.10',
   ),
   // WP 4.1 for WP 5.11: users and privileges (users.ts). Previews and history show `display` text, with passwords
-  // masked. Apply runs under the `admin` safety origin.
+  // masked. Apply runs under the `admin` safety origin. WP 5.11 (plan §2.3–§2.7): a `database` or `schema` object
+  // scopes users.privileges to that container, the grants on it and on everything in it (on MySQL and MariaDB a
+  // database also brings the global and wildcard-pattern grants that apply there); any other object, that object.
+  // Each previewed statement names the index of its operation. The core classifies each operation itself (drops,
+  // revokes, renames, new passwords and narrowing changes are destructive) and refuses, as INVALID_INPUT with
+  // `data.reason`: `ownAccount` (it would lock the connection's own account out), `oneDatabase` (object and schema
+  // grants in more than one Postgres database), `tooManyStatements`, `inProgress`. QUERY_ERROR carries `missingPrivilege`
+  // (with `privilege`) or `hasDependents`.
   'users.list': method(z.object(connection), DbPrincipalListSchema, '5.11'),
   'users.privileges': method(
     z.object({ ...connection, principal: PrincipalRefSchema.optional(), object: ObjectRefSchema.optional() }),
@@ -823,7 +830,7 @@ export const CORE_METHODS = {
   'users.preview': method(
     z.object({ ...connection, operations: SecurityOperationsSchema }),
     z.object({
-      statements: z.array(z.object({ display: z.string() })),
+      statements: z.array(z.object({ display: z.string(), operation: z.number().int().nonnegative() })),
       warnings: z.array(z.string()),
       transactional: z.boolean(),
     }),

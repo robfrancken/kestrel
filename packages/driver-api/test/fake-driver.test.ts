@@ -1,4 +1,12 @@
-import type { CellValue, SuiteError } from '@suite/contracts';
+import {
+  PASSWORD_MASK,
+  SecurityCapabilitiesSchema,
+  type CellValue,
+  type ObjectRef,
+  type PrivilegeGrant,
+  type SecurityOperation,
+  type SuiteError,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { createFakeDialect, createFakeDriver, fakeSql, type ConnectParams, type DriverSession } from '../src';
@@ -233,7 +241,7 @@ describe('the fake security DDL and admin methods (WP 4.1)', () => {
     expect(statements).toHaveLength(1);
     const [statement] = statements;
     expect(statement?.sql.split('\n')[0]).toBe(`ALTER ROLE "we""ird" WITH PASSWORD 'it''s-s3cret'`);
-    expect(statement?.display).toBe(`ALTER ROLE "we""ird" WITH PASSWORD '********'`);
+    expect(statement?.display).toBe(`ALTER ROLE "we""ird" WITH PASSWORD ${PASSWORD_MASK}`);
     expect(statement?.sql.split('\n').slice(1).join('\n')).not.toContain('s3cret');
   });
 
@@ -374,5 +382,134 @@ describe('the fake security DDL and admin methods (WP 4.1)', () => {
     // A process id goes into the kill statement as a literal, so a quote can't end it.
     await expect(kill("1'); DROP", 'query')).rejects.toMatchObject({ code: 'QUERY_ERROR' });
     expect(keep.isAlive()).toBe(true);
+  });
+});
+
+describe('the fake’s accounts (WP 5.11 PR 1)', () => {
+  const table: ObjectRef = {
+    connectionId: '',
+    database: 'postgres',
+    schema: 'public',
+    name: 'orders',
+    kind: 'table',
+  };
+  const grant = (object: PrivilegeGrant['object'], patch: Partial<PrivilegeGrant> = {}): PrivilegeGrant => ({
+    principal: { name: 'app' },
+    privilege: 'SELECT',
+    grantable: false,
+    grantor: null,
+    object,
+    ...patch,
+  });
+  /** Runs an operation's statements, as the core would after the gate. */
+  async function apply(session: DriverSession, op: SecurityOperation): Promise<void> {
+    const built = createFakeDialect().security?.(op);
+    if (!built) throw new Error('no security DDL');
+    for (const statement of built.statements) await query(session, statement.sql);
+  }
+  const display = (op: SecurityOperation) =>
+    createFakeDialect()
+      .security?.(op)
+      .statements.map((statement) => statement.display);
+
+  it('names the account a session signs in as, which it lists', async () => {
+    const { descriptor } = createFakeDriver();
+    const session = await descriptor.connect(params({ user: 'u' }), new AbortController().signal);
+    expect(await descriptor.currentAccount?.(session)).toEqual({ principal: { name: 'u' }, limitedBy: null });
+    const listed = (await descriptor.principals?.(session)) ?? [];
+    expect(listed.find((principal) => principal.name === 'u')).toMatchObject({
+      kind: 'user',
+      canLogin: true,
+    });
+    const anonymous = await descriptor.connect(params({ user: null }), new AbortController().signal);
+    expect(await descriptor.currentAccount?.(anonymous)).toEqual({
+      principal: { name: 'postgres' },
+      limitedBy: null,
+    });
+  });
+
+  it('lists a role’s own settings', async () => {
+    const {
+      fake: { descriptor },
+      session,
+    } = await open();
+    await apply(session, {
+      kind: 'createPrincipal',
+      principal: { name: 'app', kind: 'role', canLogin: false, attributes: {} },
+    });
+    await apply(session, { kind: 'setConfig', name: 'app', parameter: 'search_path', value: 'app, public' });
+    const app = (await descriptor.principals?.(session))?.find((principal) => principal.name === 'app');
+    expect(app?.config).toEqual([{ parameter: 'search_path', value: 'app, public' }]);
+  });
+
+  it('scopes privileges to a database or a schema, and everything in it', async () => {
+    const {
+      fake: { descriptor },
+      session,
+    } = await open();
+    await apply(session, {
+      kind: 'createPrincipal',
+      principal: { name: 'app', kind: 'role', canLogin: false, attributes: {} },
+    });
+    const onTable = grant({ kind: 'object', ref: table });
+    const onSchema = grant({ kind: 'schema', name: 'public', pattern: null }, { privilege: 'USAGE' });
+    const onDatabase = grant({ kind: 'database', name: 'postgres', pattern: null }, { privilege: 'CONNECT' });
+    await apply(session, { kind: 'grant', grants: [onTable, onSchema, onDatabase] });
+    const privileges = (object: ObjectRef) =>
+      descriptor.privileges?.(session, { object }).then((grants) => grants.map((g) => g.privilege).sort());
+    expect(await privileges(table)).toEqual(['SELECT']);
+    expect(await privileges({ ...table, schema: null, name: 'public', kind: 'schema' })).toEqual([
+      'SELECT',
+      'USAGE',
+    ]);
+    expect(
+      await privileges({ ...table, database: null, schema: null, name: 'postgres', kind: 'database' }),
+    ).toEqual(['CONNECT', 'SELECT', 'USAGE']);
+  });
+
+  it('revokes only the grant option of a grantable grant', async () => {
+    const {
+      fake: { descriptor },
+      session,
+    } = await open();
+    await apply(session, {
+      kind: 'createPrincipal',
+      principal: { name: 'app', kind: 'role', canLogin: false, attributes: {} },
+    });
+    const grantable = grant({ kind: 'object', ref: table }, { grantable: true });
+    await apply(session, { kind: 'grant', grants: [grantable] });
+    expect(display({ kind: 'revoke', grants: [grantable] })).toEqual([
+      'REVOKE GRANT OPTION FOR SELECT ON TABLE "public"."orders" FROM "app"',
+    ]);
+    await apply(session, { kind: 'revoke', grants: [grantable] });
+    expect(await descriptor.privileges?.(session, { principal: { name: 'app' } })).toMatchObject([
+      { privilege: 'SELECT', grantable: false },
+    ]);
+  });
+
+  it('writes PUBLIC, and every table or sequence of a schema', () => {
+    const everything = { kind: 'schema' as const, name: 'public', pattern: '*' };
+    expect(
+      display({ kind: 'grant', grants: [grant(everything, { principal: { name: 'public' } })] }),
+    ).toEqual(['GRANT SELECT ON ALL TABLES IN SCHEMA "public" TO PUBLIC']);
+    expect(display({ kind: 'grant', grants: [grant(everything, { privilege: 'USAGE' })] })).toEqual([
+      'GRANT USAGE ON ALL SEQUENCES IN SCHEMA "public" TO "app"',
+    ]);
+  });
+
+  it('masks a password as something that is not SQL', () => {
+    const shown = display({
+      kind: 'createPrincipal',
+      principal: { name: 'app', kind: 'user', canLogin: true, attributes: {}, password: 'pencil' },
+    });
+    expect(shown).toEqual([`CREATE ROLE "app" WITH LOGIN PASSWORD ${PASSWORD_MASK}`]);
+  });
+
+  it('declares what it can do with accounts', () => {
+    const { descriptor } = createFakeDriver();
+    expect(SecurityCapabilitiesSchema.parse(descriptor.info.capabilities.security)).toBeTruthy();
+    expect(
+      descriptor.capabilitiesFor({ version: 'Fake 1.0', versionNumber: null, flavor: null }).security,
+    ).toEqual(descriptor.info.capabilities.security);
   });
 });

@@ -91,6 +91,16 @@ export const LIMITED_ACCOUNT: Record<ServerEngine, { user: string; privilege: st
   mariadb: null,
 };
 
+/**
+ * The account per engine that can't read the account tables, and the privilege it lacks (WP 5.11 K2): MySQL lists it
+ * only its own account and grants.
+ */
+export const LIMITED_ACCOUNTS_LIST: Record<ServerEngine, { user: string; privilege: string } | null> = {
+  postgres: null,
+  mysql: { user: 'shop_app', privilege: 'SELECT on mysql.user' },
+  mariadb: null,
+};
+
 /** The privilege a kill of a superuser's session needs, as the engine names it. */
 export const KILL_PRIVILEGE: Record<ServerEngine, string> = {
   postgres: 'superuser',
@@ -187,7 +197,12 @@ export function fixturePrincipals(engine: ServerEngine): DbPrincipal[] {
         attributes: { superuser: true, createdb: true, createrole: true },
       }),
       principal({ name: 'readers', kind: 'role', canLogin: false }),
-      principal({ name: 'shop_app', kind: 'role', attributes: { connectionLimit: 20 } }),
+      principal({
+        name: 'shop_app',
+        kind: 'role',
+        attributes: { connectionLimit: 20 },
+        config: [{ parameter: 'search_path', value: 'shop, public' }],
+      }),
       principal({
         name: 'shop_ro',
         kind: 'role',
@@ -202,6 +217,12 @@ export function fixturePrincipals(engine: ServerEngine): DbPrincipal[] {
       locked: false,
     }),
     principal({ name: 'shop', host: '%', attributes: { plugin: 'caching_sha2_password' }, locked: false }),
+    principal({
+      name: 'shop_app',
+      host: '%',
+      attributes: { plugin: 'caching_sha2_password' },
+      locked: false,
+    }),
     principal({ name: 'shop_ro', host: '%', attributes: { plugin: 'caching_sha2_password' }, locked: false }),
   ];
 }
@@ -235,6 +256,8 @@ export function fixtureGrants(engine: ServerEngine): PrivilegeGrant[] {
       ]
     : [
         grant('shop', 'ALL PRIVILEGES', { kind: 'database', name: 'shop', pattern: null }),
+        grant('shop_app', 'SELECT', { kind: 'database', name: 'shop', pattern: null }),
+        grant('shop_app', 'INSERT', table('orders')),
         grant('shop_ro', 'SELECT', { kind: 'database', name: null, pattern: 'shop\\_%' }),
       ];
 }

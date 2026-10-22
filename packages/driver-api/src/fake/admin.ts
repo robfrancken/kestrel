@@ -22,7 +22,14 @@ import { findTable, rowsOf } from './tables';
 export type FakeAdmin = Required<
   Pick<
     DriverDescriptor,
-    'explainPlan' | 'processList' | 'locks' | 'serverStatus' | 'serverVariables' | 'principals' | 'privileges'
+    | 'explainPlan'
+    | 'processList'
+    | 'locks'
+    | 'serverStatus'
+    | 'serverVariables'
+    | 'principals'
+    | 'currentAccount'
+    | 'privileges'
   >
 >;
 
@@ -255,16 +262,46 @@ export function createFakeAdmin(server: FakeServer, engine: string): FakeAdmin {
             memberOf: structuredClone(principal.memberOf),
             passwordExpiresAt: null,
             locked: null,
+            ...(principal.config.size === 0
+              ? {}
+              : { config: [...principal.config].map(([parameter, value]) => ({ parameter, value })) }),
           }))
           .sort((a, b) => a.name.localeCompare(b.name));
       }),
+    currentAccount: (session, opts) =>
+      attempt('currentAccount', opts, () => ({
+        principal: { name: handleOf(server, session).user ?? 'postgres' },
+        limitedBy: null,
+      })),
     privileges: (session, scope, opts) =>
       attempt('privileges', opts, () => {
         handleOf(server, session);
-        const on = (grant: PrivilegeGrant, ref: ObjectRef): boolean =>
-          grant.object.kind === 'object' &&
-          grant.object.ref.schema === ref.schema &&
-          grant.object.ref.name === ref.name;
+        const database = handleOf(server, session).database;
+        const on = (grant: PrivilegeGrant, ref: ObjectRef): boolean => {
+          const { object } = grant;
+          const objectDatabase = object.kind === 'object' ? (object.ref.database ?? database) : null;
+          switch (ref.kind) {
+            // A container scopes the listing to itself and everything in it (WP 5.11).
+            case 'database':
+              if (object.kind === 'database') return object.name === ref.name;
+              if (object.kind === 'schema') return (object.database ?? database) === ref.name;
+              return objectDatabase === ref.name;
+            case 'schema':
+              if (object.kind === 'schema')
+                return (
+                  object.name === ref.name && (object.database ?? database) === (ref.database ?? database)
+                );
+              return (
+                object.kind === 'object' &&
+                object.ref.schema === ref.name &&
+                objectDatabase === (ref.database ?? database)
+              );
+            default:
+              return (
+                object.kind === 'object' && object.ref.schema === ref.schema && object.ref.name === ref.name
+              );
+          }
+        };
         return structuredClone(
           server.grants.filter(
             (grant) =>

@@ -1,4 +1,4 @@
-import type { ConsoleEntry } from '@suite/contracts';
+import { PASSWORD_MASK, type ConsoleEntry } from '@suite/contracts';
 import { expect } from 'vitest';
 
 import { contract } from './_harness';
@@ -6,7 +6,8 @@ import { openFixture, setSafeMode } from './_harness/live';
 
 // users.* (WP 4.1, frozen for WP 5.11). The core answers UNSUPPORTED until 5.11, so every case is mock-only. Apply
 // runs under the `admin` safety origin; a password never appears in a preview, a result, an error, the console log or
-// history.
+// history. WP 5.11 PR 1 (K2): the list marks the connection's own account and says what limits it, and each previewed
+// statement names its operation; display text masks a password as PASSWORD_MASK, which isn't SQL.
 
 const PASSWORD = 'Tr0ub4dor&3-horse';
 const create = (name: string) => [
@@ -76,6 +77,55 @@ contract('users', ({ test }) => {
       expect(JSON.stringify(error)).not.toContain(PASSWORD);
       expect(entries.at(-1)).toMatchObject({ origin: 'admin', status: 'error' });
       expect(JSON.stringify(entries)).not.toContain(PASSWORD);
+    },
+    { mockOnly: '5.11' },
+  );
+
+  test(
+    'the list marks the connection’s own account',
+    async ({ core }) => {
+      const connectionId = await openFixture(core, 'prod-eu');
+      const { items, limitedBy } = await core.users.list({ connectionId });
+      expect(items.filter((principal) => principal.current).map((principal) => principal.name)).toEqual([
+        'shop_ro',
+      ]);
+      expect(limitedBy).toBeNull();
+    },
+    { mockOnly: '5.11' },
+  );
+
+  test(
+    'an account that can’t read the account tables lists only itself, and says why',
+    async ({ core }) => {
+      const connectionId = await openFixture(core, 'staging-shop');
+      const { items, limitedBy } = await core.users.list({ connectionId });
+      expect(items.map((principal) => [principal.name, principal.host, principal.current])).toEqual([
+        ['shop_app', '%', true],
+      ]);
+      expect(limitedBy).toBe('SELECT on mysql.user');
+      const { items: grants } = await core.users.privileges({ connectionId });
+      expect(grants.every((grant) => grant.principal.name === 'shop_app')).toBe(true);
+    },
+    { mockOnly: '5.11' },
+  );
+
+  test(
+    'each previewed statement names its operation, and a password shows as a mask that isn’t SQL',
+    async ({ core }) => {
+      const connectionId = await openFixture(core, 'prod-eu');
+      const operations = [
+        ...create('suite_contract_indexed'),
+        {
+          kind: 'dropPrincipal' as const,
+          name: 'suite_contract_indexed',
+          reassignTo: 'postgres',
+          dropOwned: true,
+        },
+      ];
+      const { statements } = await core.users.preview({ connectionId, operations });
+      expect(statements.map((statement) => statement.operation)).toEqual([0, 1, 2, 2, 2]);
+      expect(statements[0]?.display).toContain(PASSWORD_MASK);
+      expect(statements[1]?.display).toContain(PASSWORD_MASK);
     },
     { mockOnly: '5.11' },
   );

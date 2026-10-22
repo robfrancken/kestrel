@@ -1,12 +1,19 @@
 import {
+  PASSWORD_MASK,
   suiteError,
   type DbPrincipal,
+  type ObjectRef,
   type PrincipalRef,
   type PrivilegeGrant,
   type SecurityOperation,
 } from '@suite/contracts';
 
-import { fixtureGrants, fixturePrincipals, type ServerEngine } from '../fixtures/admin';
+import {
+  fixtureGrants,
+  fixturePrincipals,
+  LIMITED_ACCOUNTS_LIST,
+  type ServerEngine,
+} from '../fixtures/admin';
 import { literal, quoteIdentifier } from '../fixtures/engines';
 import { qualify } from './sql';
 import type { MockState } from './state';
@@ -14,8 +21,14 @@ import type { MockState } from './state';
 // users.* (WP 4.1 for WP 5.11): accounts and grants per connection, changed by users.apply. The mock builds only the
 // display text of each statement, with passwords masked, and never the SQL that would carry them. Names and pattern
 // parts are quoted; privileges and configuration parameters are written as the contract's patterns allow.
+//
+// WP 5.11 PR 1 (K2): the list marks the connection's own account (`current`); staging-shop's account can't read the
+// account tables, so it sees only itself and its own grants (`limitedBy`). A password shows as PASSWORD_MASK, which
+// isn't SQL. `{ name: 'public' }` is PUBLIC on Postgres, a schema grant with the pattern `*` is every table (or, for
+// USAGE, every sequence) in it, revoking a grantable grant takes only its grant option, and a database or schema
+// object scopes users.privileges to everything in it.
 
-const MASK = "'********'";
+const MASK = PASSWORD_MASK;
 
 interface Accounts {
   principals: DbPrincipal[];
@@ -38,7 +51,7 @@ export function accountsOf(mock: MockState, connectionId: string, engine: Server
 
 /** A principal as the engine writes it: `"name"` on Postgres, `'name'@'host'` on MySQL and MariaDB. */
 function account(engine: ServerEngine, ref: { name: string; host?: string | null | undefined }): string {
-  if (engine === 'postgres') return quoteIdentifier(engine, ref.name);
+  if (engine === 'postgres') return ref.name === 'public' ? 'PUBLIC' : quoteIdentifier(engine, ref.name);
   const host = ref.host === undefined || ref.host === null ? '' : `@${literal(engine, ref.host)}`;
   return `${literal(engine, ref.name)}${host}`;
 }
@@ -50,7 +63,10 @@ const patternSql = (engine: ServerEngine, pattern: string): string =>
     .map((part) => (part === '*' ? part : quoteIdentifier(engine, part)))
     .join('.');
 
-function target(engine: ServerEngine, object: PrivilegeGrant['object']): string {
+function target(engine: ServerEngine, grant: PrivilegeGrant): string {
+  const { object } = grant;
+  if (engine === 'postgres' && object.kind === 'schema' && object.name !== null && object.pattern === '*')
+    return `ALL ${grant.privilege === 'USAGE' ? 'SEQUENCES' : 'TABLES'} IN SCHEMA ${quoteIdentifier(engine, object.name)}`;
   if (object.kind === 'object')
     return `${engine === 'postgres' ? 'TABLE ' : ''}${qualify(engine, object.ref)}`;
   if (object.kind === 'global') return engine === 'postgres' ? 'ALL TABLES IN SCHEMA public' : '*.*';
@@ -104,10 +120,16 @@ export function securityDisplay(engine: ServerEngine, op: SecurityOperation): st
     case 'grant':
     case 'revoke':
       // A privilege is a keyword (PRIVILEGE_PATTERN), which no dialect quotes.
-      return op.grants.map(
-        (grant) =>
-          `${op.kind.toUpperCase()} ${grant.privilege} ON ${target(engine, grant.object)} ${op.kind === 'grant' ? 'TO' : 'FROM'} ${account(engine, grant.principal)}`,
-      );
+      return op.grants.map((grant) => {
+        const on = `${grant.privilege} ON ${target(engine, grant)}`;
+        const who = account(engine, grant.principal);
+        if (op.kind === 'grant') return `GRANT ${on} TO ${who}${grant.grantable ? ' WITH GRANT OPTION' : ''}`;
+        if (!grant.grantable) return `REVOKE ${on} FROM ${who}`;
+        // The grant option alone: Postgres names it before the privilege, MySQL and MariaDB in place of it.
+        return pg
+          ? `REVOKE GRANT OPTION FOR ${on} FROM ${who}`
+          : `REVOKE GRANT OPTION ON ${target(engine, grant)} FROM ${who}`;
+      });
     case 'grantRole':
     case 'revokeRole': {
       const role = account(engine, op.role);
@@ -140,6 +162,11 @@ const same = (principal: DbPrincipal, ref: { name: string; host?: string | null 
 
 const sameRef = (a: PrincipalRef, b: PrincipalRef): boolean =>
   a.name === b.name && (a.host ?? null) === (b.host ?? null);
+
+const sameGrant = (a: PrivilegeGrant, b: PrivilegeGrant): boolean =>
+  sameRef(a.principal, b.principal) &&
+  a.privilege === b.privilege &&
+  JSON.stringify(a.object) === JSON.stringify(b.object);
 
 /** Applies an operation to the mock's accounts, as the server would. Errors name accounts, never a password. */
 export function applySecurity(found: Accounts, op: SecurityOperation): void {
@@ -175,18 +202,15 @@ export function applySecurity(found: Accounts, op: SecurityOperation): void {
       found.grants = found.grants.filter((g) => !sameRef(g.principal, { name: op.name, host: op.host }));
       return;
     case 'grant':
-      found.grants.push(...op.grants);
-      return;
     case 'revoke':
-      found.grants = found.grants.filter(
-        (g) =>
-          !op.grants.some(
-            (r) =>
-              sameRef(r.principal, g.principal) &&
-              r.privilege === g.privilege &&
-              JSON.stringify(r.object) === JSON.stringify(g.object),
-          ),
-      );
+      for (const grant of op.grants) {
+        const existing = found.grants.find((g) => sameGrant(g, grant));
+        if (op.kind === 'grant') {
+          if (!existing) found.grants.push(structuredClone(grant));
+          else if (grant.grantable) existing.grantable = true;
+        } else if (existing && grant.grantable) existing.grantable = false;
+        else if (existing) found.grants.splice(found.grants.indexOf(existing), 1);
+      }
       return;
     case 'grantRole':
     case 'revokeRole': {
@@ -205,9 +229,29 @@ export function applySecurity(found: Accounts, op: SecurityOperation): void {
     case 'setPassword':
       named(op);
       return;
-    case 'setConfig':
-      named(op).attributes[`config.${op.parameter}`] = op.value;
+    case 'setConfig': {
+      const principal = named(op);
+      const config = (principal.config ?? []).filter((entry) => entry.parameter !== op.parameter);
+      if (op.value !== null) config.push({ parameter: op.parameter, value: op.value });
+      principal.config = config;
       return;
+    }
+  }
+}
+
+/** Whether a grant is on `ref`, or, for a database or schema, on it or anything in it. */
+function within(grant: PrivilegeGrant, ref: ObjectRef): boolean {
+  const { object } = grant;
+  switch (ref.kind) {
+    case 'database':
+      if (object.kind === 'database') return object.name === ref.name || object.pattern !== null;
+      if (object.kind === 'schema') return (object.database ?? ref.name) === ref.name;
+      return object.kind === 'global' || (object.kind === 'object' && object.ref.database === ref.name);
+    case 'schema':
+      if (object.kind === 'schema') return object.name === ref.name;
+      return object.kind === 'object' && object.ref.schema === ref.name;
+    default:
+      return object.kind === 'object' && object.ref.name === ref.name && object.ref.schema === ref.schema;
   }
 }
 
@@ -215,14 +259,39 @@ export function applySecurity(found: Accounts, op: SecurityOperation): void {
 export function grantsFor(
   found: Accounts,
   principal: PrincipalRef | undefined,
-  object: { name: string; schema: string | null } | undefined,
+  object: ObjectRef | undefined,
 ): PrivilegeGrant[] {
   return found.grants.filter(
     (grant) =>
       (principal === undefined || sameRef(grant.principal, principal)) &&
-      (object === undefined ||
-        (grant.object.kind === 'object' &&
-          grant.object.ref.name === object.name &&
-          grant.object.ref.schema === object.schema)),
+      (object === undefined || within(grant, object)),
   );
+}
+
+/**
+ * What the connection's account sees (WP 5.11 K2): every account with its own marked `current`, or, for an account that
+ * can't read the account tables, itself and its own grants, with the privilege it lacks.
+ */
+export function visibleAccounts(
+  mock: MockState,
+  connectionId: string,
+  engine: ServerEngine,
+): { accounts: Accounts; limitedBy: string | null } {
+  const found = accountsOf(mock, connectionId, engine);
+  const user = mock.connection(connectionId).user;
+  const own = (principal: DbPrincipal): boolean =>
+    principal.name === user && (principal.host === null || principal.host === '%');
+  const marked = found.principals.map((principal) =>
+    own(principal) ? { ...principal, current: true } : principal,
+  );
+  const limited = LIMITED_ACCOUNTS_LIST[engine];
+  if (limited === null || limited.user !== user)
+    return { accounts: { ...found, principals: marked }, limitedBy: null };
+  return {
+    accounts: {
+      principals: marked.filter(own),
+      grants: found.grants.filter((grant) => grant.principal.name === user),
+    },
+    limitedBy: limited.privilege,
+  };
 }

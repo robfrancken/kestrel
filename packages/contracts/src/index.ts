@@ -36,6 +36,7 @@ export * from './prompts';
 export * from './protection';
 export * from './results';
 export * from './safety';
+export * from './security-capabilities';
 export * from './servers';
 export * from './sessions';
 export * from './settings';
