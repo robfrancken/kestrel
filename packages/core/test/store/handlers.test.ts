@@ -687,6 +687,25 @@ describe('history, saved queries, workspace, drafts and UI state', () => {
     });
   });
 
+  it("keeps a saved query's meta when a save leaves it out, and clears it with an empty one (WP 5.15, K3)", async () => {
+    const chart = { type: 'bar' as const, x: 'status', series: [{ column: 'total', aggregate: 'sum' as const }] };
+    const query = (await h.call('savedQueries.save', {
+      query: { name: 'Q', sql: 'SELECT 1', folderId: null, connectionId: null, order: 0, meta: { chart } },
+    })) as { id: string };
+    const resaved = (await h.call('savedQueries.save', {
+      query: { id: query.id, name: 'Q', sql: 'SELECT 2', folderId: null, connectionId: null, order: 0 },
+    })) as { sql: string; meta?: unknown };
+    expect(resaved).toMatchObject({ sql: 'SELECT 2', meta: { chart } });
+    const cleared = (await h.call('savedQueries.save', {
+      query: { id: query.id, name: 'Q', sql: 'SELECT 2', folderId: null, connectionId: null, order: 0, meta: {} },
+    })) as { meta?: { chart?: unknown } };
+    expect(cleared.meta?.chart).toBeUndefined();
+    const fresh = (await h.call('savedQueries.save', {
+      query: { name: 'New', sql: 'SELECT 3', folderId: null, connectionId: null, order: 1 },
+    })) as { meta?: unknown };
+    expect(fresh.meta).toBeUndefined();
+  });
+
   it('serves workspace, drafts and UI state', async () => {
     const layout = {
       sidebarWidth: 260,

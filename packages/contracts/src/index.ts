@@ -9,6 +9,7 @@ export * from './applets/review';
 export * from './applets/deploy';
 export * from './bounded';
 export * from './catalog';
+export * from './charts';
 export * from './cloud';
 export * from './connections';
 export * from './console';

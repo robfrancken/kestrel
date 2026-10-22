@@ -87,6 +87,12 @@ unquoteIdentifier(text): string;
 isClosedIdentifier(text): boolean;
 interface TableSource { schema: string | null; table: string; alias: string | null }
 resolveSources(sql, dialect): TableSource[];
+// WP 5.15, charts from results (shared by the core, the mock and the app):
+roleOf(column): 'time' | 'number' | 'category' | 'none';
+axisOf(type, x: column | null): ChartAxis;
+chartProblem(columns, chart): { reason, column? } | null;
+chartProblemError(problem): SuiteError; // INVALID_INPUT, data { reason, column? }
+toNumber(cell): number | null; toTime(cell): number | null; toCategory(cell): string | null;
 // WP 5.13, query parameters:
 findParameters(sql, dialect, styles = PARAMETER_STYLES): FoundParameter[];
 substituteParameters(statement, found, replace: (parameter, index) => string): { sql: string; originalOffset(offset): number };
@@ -111,3 +117,4 @@ substituteParameters(statement, found, replace: (parameter, index) => string): {
 - **`tokenize`.** Returns tokens that cover the input exactly, with no gaps or overlaps, by the dialect rules above. Numbers include `0x1F`, `0b101` and `0o17`.
 - **`findParameters`.** The query parameters of a text in the styles given (`query.parameterStyles`): `:name` (also `@name` and `$name` where the dialect reads them), `$1`, `?` and `?3`, and `${name}`, in text order. It reads them off `tokenize` in one O(n) pass, so strings (dollar-quoted bodies too), comments and quoted names never hold one, and `::` casts never read as `:type`. `:name` right after an operand or inside `[…]` (a label, an array slice) isn't one, and on a dialect with `questionMarkOperator` (Postgres) a `?` between two operands, or written `?|` / `?&`, is the jsonb operator. Keys follow `QUERY_PARAM_KEY_PATTERN`: a bare `?` is keyed by its position among the bare `?` found. The corpus is `test/params-cases.ts`.
 - **`substituteParameters`.** One statement with each of its parameters replaced (the driver's placeholder, or a literal), and `originalOffset` mapping an offset in the result back to the statement, so an error position lands on the user's text.
+- **The charts module (WP 5.15).** Not about SQL, but pure and browser-safe, and the core, the mock and the app all need it, so it lives here. `roleOf` maps a column's kind to a time, number or category role (or none: JSON, binary, arrays, other). `axisOf` puts bar and pie on a category axis whatever x is, and line, area and scatter on a number or time axis, a category axis, or the row number without x. `chartProblem` names why a result can't draw a chart (`noSeries`, `unknownColumn`, `notChartable`, `mixedAggregates`, `pieShape`, `notNumeric`); a repeated column name means its first column. `toNumber` reads finite doubles from numbers, bigints and decimals; `toTime` places a date or timestamp by its wall-clock text read as UTC, ignoring any offset, and refuses `infinity`, BC and impossible dates; `toCategory` is the cell's text, cut to `CHART_LABEL_MAX_LENGTH` with "…".

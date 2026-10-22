@@ -52,6 +52,7 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 - Transfer jobs report progress four times a second for two seconds, then finish.
 - `explain.plan` serves a three-level plan over the table the statement names, with one highlight of each kind under ANALYZE (only the large full scan without it). A plan-only explain is gated as `EXPLAIN <statement>`, a read, so it asks only at `confirmAll`; ANALYZE is gated as the statement, and always asks on a protected connection. `explain.export` writes into the in-memory file system.
 - `schema.tables` answers the scope's tables in `schema.objects` order, capped by `capSchemaTables` as the core caps them (WP 5.8). `diagram.export` writes into the in-memory file system.
+- `chart.data` checks, refuses and reads cells with the core's rules (`@suite/sql-tools`'s charts module), in windows of 5,000 rows with a yield between them. A category axis behaves as the core's; a continuous axis groups exact x values and thins with `every` only, where the core keeps each x range's lowest and highest point (WP 5.15). `chart.export` writes into the in-memory file system. `savedQueries.save` without `meta` keeps the stored one, as the core does.
 - Raw SQL filters (`operator: 'raw'`) aren't evaluated: `UNSUPPORTED`.
 
 ## Adding to a handler

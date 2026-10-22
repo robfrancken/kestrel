@@ -188,6 +188,9 @@ const SPEC_METHODS = [
   // WP 5.8: ER diagrams
   'schema.tables',
   'diagram.export',
+  // WP 5.15: charts from results
+  'chart.data',
+  'chart.export',
   // Local sites design §4.2 and §9.2 (WP 13.1)
   'sites.list',
   'sites.get',
@@ -290,7 +293,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(218);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(220);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
