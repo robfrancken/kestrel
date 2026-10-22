@@ -40,12 +40,20 @@ describe('ConnectParams.fetch', () => {
 });
 
 describe('FakeDriver and fetch', () => {
-  it('sends one request through params.fetch per connect', async () => {
-    const { descriptor } = createFakeDriver();
+  it('made with speaksHttp, sends one request through params.fetch per connect', async () => {
+    const { descriptor } = createFakeDriver({ speaksHttp: true });
     const fetch = vi.fn<NonNullable<ConnectParams['fetch']>>(noContent);
     const session = await descriptor.connect(params({ fetch }), new AbortController().signal);
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0]?.[0]).toMatch(/^https:\/\//);
+    await session.close();
+  });
+
+  it('by default, sends nothing through params.fetch: the core hands every driver one', async () => {
+    const { descriptor } = createFakeDriver();
+    const fetch = vi.fn<NonNullable<ConnectParams['fetch']>>(noContent);
+    const session = await descriptor.connect(params({ fetch }), new AbortController().signal);
+    expect(fetch).not.toHaveBeenCalled();
     await session.close();
   });
 

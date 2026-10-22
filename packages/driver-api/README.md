@@ -43,7 +43,7 @@ FakeDriver opens no sockets: when the factory is set, each `connect` takes one s
 
 `ConnectParams.fetch?: (url: string, init: RequestInit) => Promise<Response>` (suite principles §3.2, WP 5.7) is the core's egress gate for drivers that speak HTTP: https, or plain http to a loopback host; every redirect hop checked before it's followed; credential headers dropped on a change of origin; and errors that never carry the URL. A driver that speaks HTTP sends every request through it, cancels and auxiliary sessions included, and refuses to connect when it isn't set: it never falls back to the global `fetch`, which `suite/no-raw-network` bans anyway. A client library that takes a custom fetch gets an adapter (for `@libsql/hrana-client`, which calls its fetch with a `Request`: `(request) => params.fetch(request.url, { method, headers, body, signal })`).
 
-FakeDriver speaks no HTTP: when `fetch` is set, each `connect` sends one request through it and ignores the answer, so the conformance group can count it.
+FakeDriver speaks no HTTP. Made with `createFakeDriver({ speaksHttp: true })` (as the conformance fixture is), each `connect` sends one request through `fetch` when it's set and ignores the answer, so the conformance group can count it. By default it sends none: the core hands every driver the gate's `fetch`, and a request to a host no connection names would be refused.
 
 ## Conformance suite: `@suite/driver-api/conformance`
 
