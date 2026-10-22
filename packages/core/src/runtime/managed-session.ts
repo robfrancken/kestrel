@@ -23,7 +23,7 @@ import {
   type ServerInfo,
 } from '@suite/driver-api';
 
-import type { EventBus, InternalSessionKey, ManagedSession, SlotStart } from '../services';
+import type { ConsoleEntryText, EventBus, InternalSessionKey, ManagedSession, SlotStart } from '../services';
 import type { ReadOnlyStatements } from './session-read-only';
 
 type Transaction = SessionState['transaction'];
@@ -250,6 +250,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     counts: (value: T) => Pick<ConsoleEntry, 'rowCount' | 'rowsAffected'>,
     /** Whether to record the entry, given whether `run` failed; introspection records its statements instead. */
     recorded: (failed: boolean) => boolean = () => true,
+    /** The entry's error text, from the error's message (WP 5.13: secret-looking parameter values redacted). */
+    errorText: (message: string) => string = (message) => message,
   ): Promise<T> => {
     const startedAt = new Date().toISOString();
     const started = now();
@@ -288,7 +290,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
           status: failure.code === 'CANCELLED' ? 'cancelled' : 'error',
           rowCount: null,
           rowsAffected: null,
-          error: failure.message,
+          error: errorText(failure.message),
         });
       throw failure;
     }
@@ -304,10 +306,11 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
     sql: string,
     opts: ExecuteOptions & { origin: SafetyOrigin },
     writtenFor: ServerInfo,
+    shown?: ConsoleEntryText,
   ): Promise<ExecuteResult> => {
     let rowCount = 0;
     return timed(
-      sql,
+      shown?.sql ?? sql,
       opts.origin,
       () => {
         if (opts.origin === 'app' && !isDeepStrictEqual(driver.server, writtenFor))
@@ -331,6 +334,8 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
         rowCount: result.returnedRows ? rowCount : null,
         rowsAffected: result.rowsAffected,
       }),
+      () => true,
+      shown?.redact,
     );
   };
 
@@ -411,7 +416,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       return lastUsedAt;
     },
 
-    execute(sql, { onStart, ...opts }) {
+    execute(sql, { onStart, consoleEntry, ...opts }) {
       // The facts as the statement is queued, not as its caller took dialect(): app callers await the safety gate in
       // between (table/page.ts, table/count.ts, transfer/export/sources.ts). That gap is safe. App SQL runs on a job
       // session, which nothing else uses, or on `browse`, which runs only app reads, and no read changes sql_mode.
@@ -419,7 +424,7 @@ export function createManagedSession(deps: ManagedSessionDeps): RuntimeSession {
       // changed; the statement is then still the one read the gate passed, as the driver sends one statement per
       // call, so a literal read differently can change the rows it returns, never what it does (ROB-107).
       const writtenFor = driver.server;
-      return enqueue(() => run(sql, opts, writtenFor), onStart);
+      return enqueue(() => run(sql, opts, writtenFor, consoleEntry), onStart);
     },
 
     dialect() {

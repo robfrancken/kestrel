@@ -1,4 +1,4 @@
-import { suiteError, type HistoryEntry, type HistoryQuery } from '@suite/contracts';
+import { suiteError, type HistoryEntry, type HistoryQuery, type QueryParams } from '@suite/contracts';
 import type Database from 'better-sqlite3';
 
 import type { AppStore } from '../types';
@@ -18,6 +18,8 @@ interface Row {
   rows_affected: number | null;
   error_message: string | null;
   origin: HistoryEntry['origin'];
+  /** JSON of the run's parameters (WP 5.13), or null. */
+  params: string | null;
 }
 
 const toEntry = (row: Row): HistoryEntry => ({
@@ -33,10 +35,11 @@ const toEntry = (row: Row): HistoryEntry => ({
   rowsAffected: row.rows_affected,
   errorMessage: row.error_message,
   origin: row.origin,
+  ...(row.params === null ? {} : { params: JSON.parse(row.params) as QueryParams }),
 });
 
 const COLUMNS =
-  'id, connection_id, connection_name, database, sql, executed_at, duration_ms, status, row_count, rows_affected, error_message, origin';
+  'id, connection_id, connection_name, database, sql, executed_at, duration_ms, status, row_count, rows_affected, error_message, origin, params';
 
 /** Row keys per millisecond: seq = executedAt in ms × SLOTS + a counter, so seq order is time order. */
 const SLOTS = 1024;
@@ -65,7 +68,7 @@ export function createHistoryRepo({ db, now, newId, open }: RepoContext): AppSto
   const taken = db.prepare<[number], { seq: number }>('SELECT seq FROM query_history WHERE seq = ?');
   const insert = db.prepare(
     `INSERT INTO query_history (seq, ${COLUMNS}) VALUES (@seq, @id, @connectionId, @connectionName, @database,
-     @sql, @executedAt, @durationMs, @status, @rowCount, @rowsAffected, @errorMessage, @origin)`,
+     @sql, @executedAt, @durationMs, @status, @rowCount, @rowsAffected, @errorMessage, @origin, @params)`,
   );
   const removeIds = db.prepare<[string]>(
     'DELETE FROM query_history WHERE id IN (SELECT value FROM json_each(?))',
@@ -157,7 +160,12 @@ export function createHistoryRepo({ db, now, newId, open }: RepoContext): AppSto
   return {
     add(entry) {
       open();
-      insert.run({ ...entry, id: newId(), seq: nextSeq(entry.executedAt) });
+      insert.run({
+        ...entry,
+        id: newId(),
+        seq: nextSeq(entry.executedAt),
+        params: entry.params ? JSON.stringify(entry.params) : null,
+      });
     },
     search(query) {
       open();
