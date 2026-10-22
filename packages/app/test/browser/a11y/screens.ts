@@ -246,6 +246,18 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.11: the Users & roles tab on prod-eu, shop_app selected with its privileges matrix and a grant staged.
+    name: 'users and roles',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await runFromPalette(page, 'Users & roles');
+      await page.locator('[data-testid="users.list.row"]', { hasText: 'shop_app' }).click();
+      await page.getByTestId('users.detail.privileges').click();
+      await page.getByTestId('users.matrix.cell').first().click();
+      await expect(page.getByTestId('users.changes.row')).toHaveCount(1);
+    },
+  },
+  {
     // WP 5.8 (ERD-4): the diagram of prod-eu's public schema, a table focused and its details open.
     name: 'er diagram',
     open: async (page) => {

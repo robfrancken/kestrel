@@ -23,7 +23,8 @@
       "deleteAll": "Deletes every row in the table",
       "disablesReadOnly": "Turns off read-only mode for this session",
       "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write",
-      "dataLoss": "Can lose data that can't be recovered"
+      "dataLoss": "Can lose data that can't be recovered",
+      "revokesAccess": "Can stop accounts or apps that use it from connecting or working"
     },
     "confirm": {
       "heading": {
