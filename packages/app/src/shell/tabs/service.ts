@@ -31,6 +31,11 @@ export interface ShellTabs extends TabService {
    * it is its pane's only tab: then the new pane opens empty. Returns the new pane's id; null at four panes.
    */
   split(edge: Edge, tabId?: string): string | null;
+  /**
+   * A new pane on `edge` of `paneId`, holding `tabId` moved from whichever pane holds it (a tab dropped on a pane's
+   * edge); a pane it leaves empty closes. Returns the new pane's id; null at four panes or for an unknown pane.
+   */
+  splitPane(paneId: string, edge: Edge, tabId: string): string | null;
   /** Moves a tab into a pane at `index` (default: the end); a pane it leaves empty closes. */
   moveToPane(tabId: string, paneId: string, index?: number): void;
   /** Moves a tab to the next (1) or previous (-1) pane in reading order, wrapping; the pane it landed in, or null. */
@@ -195,6 +200,13 @@ export function createTabService(workspace: Workspace, registry: Registry): Shel
       const result = model.split(bucket.groups, pane.id, edge, moving);
       if (!result) return null;
       place(bucket, result.layout);
+      return result.paneId;
+    },
+    splitPane(paneId, edge, tabId) {
+      const found = locate(tabId);
+      const result = found ? model.split(found.bucket.groups, paneId, edge, tabId) : null;
+      if (!found || !result) return null;
+      place(found.bucket, result.layout);
       return result.paneId;
     },
     moveToPane(tabId, paneId, index) {

@@ -283,6 +283,25 @@ describe('tabs in panes', () => {
     expect(tabs.moveToNeighbour(a, 1)).toBeNull();
   });
 
+  it('splitPane splits a given pane with a tab from any pane; the pane it emptied closes (WP 5.14 drag)', () => {
+    const { a, b } = twoPanes();
+    const [p1] = paneIds() as [string, string];
+    const fresh = tabs.splitPane(p1, 'bottom', b);
+    expect(placement()).toEqual([['a'], ['b']]);
+    expect(paneIds()).toHaveLength(2);
+    expect((workspace.current().groups.root as { direction: string }).direction).toBe('column');
+    expect(workspace.current().groups.activeGroupId).toBe(fresh);
+    expect(tabs.active()?.id).toBe(b);
+    const c = open('c');
+    const d = open('d');
+    tabs.splitPane(paneIds()[0] as string, 'right', c);
+    expect(paneIds()).toHaveLength(3);
+    tabs.splitPane(paneIds()[0] as string, 'right', d);
+    expect(paneIds()).toHaveLength(4);
+    expect(tabs.splitPane(paneIds()[0] as string, 'left', a)).toBeNull();
+    expect(tabs.splitPane('no-such-pane', 'left', a)).toBeNull();
+  });
+
   it('keeps pinned tabs first within their pane', () => {
     const { a } = twoPanes();
     const c = open('c');

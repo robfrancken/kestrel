@@ -14,24 +14,24 @@ import {
   CommonDropdownMenuTrigger,
 } from '@suite/ui-kit';
 import { ChevronDown, Pin, X } from '@lucide/vue';
-import { computed, shallowRef } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { menuContributions } from '#app/services/menu';
+import { allowDrop, dragging, endDrag, startDrag } from '../split/drag';
 import { paneById } from '../split/model';
 import type { MenuContext } from '../types';
 import { useShellInternal } from '../use-shell';
 import { titleOf as tabTitle } from './title';
 
-// One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder,
-// middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
+// One pane's tab strip (WP 0.4 item 10, spec 03 §9: a WAI-ARIA tablist; WP 5.14: one per pane). Drag to reorder, or
+// onto another pane's strip to move (before the tab dropped on, or after the last); middle-click to close. The active pane's front tab has a 2 px selection-bar underline (design-language design §3
 // item 3); another pane's front tab stays selected in its own tablist, without one. A tab type's `status` puts a dot
 // in place of the close button until hovered, "modified" in the tab's name and its description in the tooltip; other
 // features add `tabContext` entries to the tab's menu (database 1.x §6.1, WP 10.4).
 const props = defineProps<{ paneId: string; number: number; count: number }>();
 const shell = useShellInternal();
 const { t } = useI18n();
-const dragging = shallowRef<string | null>(null);
 
 const pane = computed(() => {
   const layout = shell.workspace.activeBucket?.groups;
@@ -131,14 +131,14 @@ function tabMenu(tab: TabState): TabMenuEntry[] {
   });
 }
 
-function onDrop(target: TabState): void {
-  const id = dragging.value;
-  dragging.value = null;
-  if (id === null || id === target.id) return;
-  shell.tabs.move(
-    id,
-    tabs.value.findIndex((tab) => tab.id === target.id),
-  );
+/** A tab dropped on one of this strip's tabs goes before it (or, from this strip, where it lands); on the rest, last. */
+function onDrop(event: DragEvent, target: TabState | null): void {
+  const drag = dragging.value;
+  if (!allowDrop(event) || !drag) return;
+  endDrag();
+  if (drag.tabId === target?.id) return;
+  const index = target ? tabs.value.findIndex((tab) => tab.id === target.id) : undefined;
+  shell.tabs.moveToPane(drag.tabId, props.paneId, index);
 }
 
 function onKeydown(event: KeyboardEvent, index: number): void {
@@ -174,6 +174,8 @@ function onKeydown(event: KeyboardEvent, index: number): void {
   <div
     class="flex h-[40px] shrink-0 items-end px-2.5 shadow-[inset_0_-1px_0_var(--border)]"
     data-testid="shell.tabs"
+    @dragover="allowDrop"
+    @drop="onDrop($event, null)"
   >
     <div
       role="tablist"
@@ -197,9 +199,10 @@ function onKeydown(event: KeyboardEvent, index: number): void {
             @click="shell.tabs.activate(tab.id)"
             @auxclick.prevent="(e: MouseEvent) => e.button === 1 && closing(shell.tabs.close(tab.id))"
             @keydown="(e: KeyboardEvent) => onKeydown(e, index)"
-            @dragstart="dragging = tab.id"
-            @dragover.prevent
-            @drop.prevent="onDrop(tab)"
+            @dragstart="startDrag($event, tab.id, paneId)"
+            @dragend="endDrag()"
+            @dragover.stop="allowDrop"
+            @drop.stop="onDrop($event, tab)"
           >
             <Pin
               v-if="tab.pinned"

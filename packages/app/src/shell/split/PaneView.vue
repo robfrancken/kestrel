@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import TabContent from '../tabs/TabContent.vue';
+import DropZones from './DropZones.vue';
 import TabStrip from '../tabs/TabStrip.vue';
 import { useShellInternal } from '../use-shell';
 
@@ -35,6 +36,10 @@ function enter(event: Event): void {
     <TabStrip :pane-id="paneId" :number="number" :count="count">
       <template #end><slot name="strip-end" /></template>
     </TabStrip>
-    <TabContent :pane-id="paneId" :number="number" :count="count" />
+    <!-- The drop zones lie over the content while a tab is dragged. -->
+    <div class="relative flex min-h-0 flex-1 flex-col">
+      <TabContent :pane-id="paneId" :number="number" :count="count" />
+      <DropZones :pane-id="paneId" :number="number" />
+    </div>
   </div>
 </template>
