@@ -115,6 +115,24 @@ describe('the plan tree', () => {
     expect(w.get('[data-testid="query.plan.row.n1"]').attributes('aria-selected')).toBe('false');
   });
 
+  it('keeps the page background under the pills of the selected row', async () => {
+    // The selected row's surface under the warning tint can drop the pill's text below 4.5:1 (Solarized dark:
+    // 4.31:1); over the page background, as on every other row, the theme check holds it to 4.5:1.
+    const w = render(
+      analyzedPlan([
+        { nodeId: 'n3', kind: 'seqScanLarge', ratio: null },
+        { nodeId: 'n2', kind: 'estimateMiss', ratio: 40 },
+      ]),
+      'n3',
+    );
+    await nextTick();
+    const pill = (id: string) => w.get(`[data-testid="query.plan.highlight.${id}"]`).element;
+    for (const id of ['n3.seqScanLarge', 'n2.estimateMiss'])
+      expect(pill(id).classList.contains('bg-warning-soft')).toBe(true);
+    expect(pill('n3.seqScanLarge').parentElement!.classList.contains('bg-background')).toBe(true);
+    expect(pill('n2.estimateMiss').parentElement!.classList.contains('bg-background')).toBe(false);
+  });
+
   it('gives highlight pills text, not colour alone', async () => {
     const w = render(
       analyzedPlan([
