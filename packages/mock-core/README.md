@@ -50,6 +50,7 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 - Files (`exportFile`, `importFile`, `saveCell`, transfer outputs) live in an in-memory file system, so `importFile` reads only what the mock exported.
 - Transfer jobs report progress four times a second for two seconds, then finish.
 - `explain.plan` serves a three-level plan over the table the statement names, with one highlight of each kind under ANALYZE (only the large full scan without it). A plan-only explain is gated as `EXPLAIN <statement>`, a read, so it asks only at `confirmAll`; ANALYZE is gated as the statement, and always asks on a protected connection. `explain.export` writes into the in-memory file system.
+- `schema.tables` answers the scope's tables in `schema.objects` order, capped by `capSchemaTables` as the core caps them (WP 5.8). `diagram.export` writes into the in-memory file system.
 - Raw SQL filters (`operator: 'raw'`) aren't evaluated: `UNSUPPORTED`.
 
 ## Adding to a handler

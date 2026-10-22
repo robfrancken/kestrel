@@ -434,6 +434,8 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.ExplainHighlightSchema>>().toEqualTypeOf<c.ExplainHighlight>();
     expectTypeOf<Out<typeof c.ExplainPlanSchema>>().toEqualTypeOf<c.ExplainPlan>();
     expectTypeOf<Out<typeof c.ExplainExportSchema>>().toEqualTypeOf<c.ExplainExport>();
+    expectTypeOf<Out<typeof c.DiagramExportSchema>>().toEqualTypeOf<c.DiagramExport>();
+    expectTypeOf<Out<typeof c.SchemaTablesSchema>>().toEqualTypeOf<c.BoundedList<c.TableStructure>>();
     expectTypeOf<Out<typeof c.ServerProcessSchema>>().toEqualTypeOf<c.ServerProcess>();
     expectTypeOf<Out<typeof c.ServerLockSchema>>().toEqualTypeOf<c.ServerLock>();
     expectTypeOf<Out<typeof c.ServerStatusSchema>>().toEqualTypeOf<c.ServerStatus>();

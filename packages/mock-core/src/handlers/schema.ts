@@ -1,4 +1,11 @@
-import { suiteError, type ObjectKind, type ObjectRef, type SchemaNode } from '@suite/contracts';
+import {
+  capSchemaTables,
+  SCHEMA_TABLES_MAX,
+  suiteError,
+  type ObjectKind,
+  type ObjectRef,
+  type SchemaNode,
+} from '@suite/contracts';
 
 import { asMockEngine, quoteIdentifier } from '../fixtures/engines';
 import {
@@ -95,6 +102,17 @@ export default defineMockHandlers({
       throw suiteError('INVALID_INPUT', `schema.table describes tables and views, not ${ref.kind}s`);
     const relation = mock.relation(ref);
     return structuredClone(structureOf(mock.ready(ref.connectionId).server, relation));
+  },
+  // WP 5.8: the scope's tables in schema.objects order, capped as the core caps them. One past the count cap is
+  // enough to know the answer is truncated, so the huge scenario's 10,000 tables aren't all described.
+  'schema.tables': ({ connectionId, database: name, schema }, { mock }) => {
+    const { server } = mock.ready(connectionId);
+    const db = database(server, name);
+    const tables = [...schemaOf(server, db, schema).relations.values()]
+      .filter((r) => r.kind === 'table')
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, SCHEMA_TABLES_MAX + 1);
+    return capSchemaTables(tables.map((r) => structuredClone(structureOf(server, r))));
   },
   'schema.ddl': ({ ref }, { mock }) => {
     const { server } = mock.ready(ref.connectionId);
