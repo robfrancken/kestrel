@@ -88,6 +88,8 @@ interface Gate {
    * would allow (WP 5.9: EXPLAIN ANALYZE on a protected connection). It never changes a rejection.
    */
   atLeast?: 'confirm' | undefined;
+  /** The canonical text of the parameter values the statements run with (WP 5.13): a token covers them. */
+  params?: string | undefined;
 }
 
 /** Whether the level asks for confirmation. Throws READ_ONLY_VIOLATION for writes at level readOnly. */
@@ -169,9 +171,14 @@ function decide(mock: MockState, level: SafeModeLevel, gate: Gate): Decision {
 }
 
 const digest = (gate: Gate, level: SafeModeLevel, rung: Rung | null): string =>
-  [gate.connectionId, gate.sessionKey, level, rung ?? '', ...gate.statements.map((s) => s.sql)].join(
-    '\u0000',
-  );
+  [
+    gate.connectionId,
+    gate.sessionKey,
+    level,
+    rung ?? '',
+    gate.params ?? '',
+    ...gate.statements.map((s) => s.sql),
+  ].join('\u0000');
 
 /** Issues confirmation tokens and checks them: bound to the exact statements, valid 5 minutes, usable once. */
 export class TokenStore {

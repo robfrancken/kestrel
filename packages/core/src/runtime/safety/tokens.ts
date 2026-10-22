@@ -20,6 +20,8 @@ export interface TokenBinding {
   floor: Rung | null;
   /** What the statements were confirmed for: an EXPLAIN ANALYZE's token can't run them. */
   purpose: ConfirmationPurpose;
+  /** SHA-256 of the parameter values the statements were confirmed with (WP 5.13); '' without any. */
+  paramsDigest: string;
 }
 
 /** SHA-256 of the statements, each length-prefixed so that how the text splits matters. */
@@ -53,6 +55,7 @@ export function createTokenIssuer(deps: { now?: () => Date } = {}): TokenIssuer 
           b.statementsDigest,
           b.floor ?? '',
           b.purpose,
+          b.paramsDigest,
         ].join('\u0000'),
       )
       .digest();

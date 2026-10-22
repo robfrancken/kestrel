@@ -135,14 +135,24 @@ export interface ConnectionManager {
  */
 export type SlotStart = (onDriver: () => boolean) => void;
 
+/** How a console entry shows a statement (ManagedSession.execute's `consoleEntry`). */
+export interface ConsoleEntryText {
+  sql: string;
+  redact: (message: string) => string;
+}
+
 export interface ManagedSession {
   readonly connectionId: string;
   readonly key: InternalSessionKey;
   readonly database: string | null;
-  /** Runs one statement through the driver, records console.entry, maps errors to SuiteError. */
+  /**
+   * Runs one statement through the driver, records console.entry, maps errors to SuiteError. `consoleEntry` is how the
+   * entry shows a statement whose text holds values (WP 5.13: the user's placeholders, and an error with secret-looking
+   * values redacted); the driver still gets `sql`.
+   */
   execute(
     sql: string,
-    opts: ExecuteOptions & { origin: SafetyOrigin; onStart?: SlotStart },
+    opts: ExecuteOptions & { origin: SafetyOrigin; onStart?: SlotStart; consoleEntry?: ConsoleEntryText },
   ): Promise<ExecuteResult>;
   /**
    * The dialect for SQL this session runs: built from its driver session's server facts as last read, after its
@@ -218,6 +228,11 @@ export interface SafetyGateInput {
    * that is rolled back never confirms running the statement for real (WP 5.9, review of #182).
    */
   purpose?: ConfirmationPurpose;
+  /**
+   * The parameter values the statements run with (WP 5.13, query.run's params): SHA-256 hex of their canonical text.
+   * A token is bound to it, so a confirmation for one set of values never runs another.
+   */
+  paramsDigest?: string;
 }
 
 export type ConfirmationPurpose = 'run' | 'explainAnalyze';

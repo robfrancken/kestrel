@@ -21,8 +21,10 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'createStatementStream',
       'findParameters',
       'formatSql',
+      'historyParameters',
       'isClosedIdentifier',
       'opensFiles',
+      'parametersKey',
       'quoteIdentifier',
       'quoteName',
       'resolveSources',
@@ -32,6 +34,7 @@ describe('@suite/sql-tools API (spec 02 §8)', () => {
       'substituteParameters',
       'tokenize',
       'unquoteIdentifier',
+      'usedParameters',
     ]);
   });
 

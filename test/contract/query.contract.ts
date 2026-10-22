@@ -115,61 +115,92 @@ contract('query', ({ test }) => {
     expect((await opened).result).toMatchObject({ editable: null, notEditableReason: 'unknownSource' });
     await runFinished;
   });
-  // WP 4.1 for WP 5.13: query parameters. The core refuses them until 5.13; the mock inlines them.
-  test(
-    'binds named and positional params',
-    async ({ core, target }) => {
-      const connectionId = await openSqlite(core, target);
-      const finished = nextEvent(core, 'query.statementFinished');
-      const opened = nextEvent(core, 'query.resultOpened');
-      const started = await core.query.run({
-        connectionId,
-        sessionKey: 'tab:contract',
-        sql: 'SELECT ? AS a, :name AS b',
-        sqlOffset: 0,
-        params: { '1': 42, name: "Ada's" },
-      });
-      if (started.status !== 'started') throw new Error('a read starts at once');
-      // The statements keep their placeholders; only what runs holds the values.
-      expect(started.statements[0]?.sql).toBe('SELECT ? AS a, :name AS b');
-      const { resultId } = (await opened).result;
-      expect((await core.results.rows({ resultId, offset: 0, limit: 1 })).rows).toEqual([[42, "Ada's"]]);
-      expect(await finished).toMatchObject({ status: 'ok', paramsInlined: true });
-    },
-    { mockOnly: '5.13' },
-  );
+  // WP 5.13: query parameters. The core binds them where the driver can, and writes them in with the driver's
+  // literal() where it can't (paramsInlined); the statements, history and the gate keep the placeholders.
+  test('binds named and positional params', async ({ core, target }) => {
+    const connectionId = await openSqlite(core, target);
+    const finished = nextEvent(core, 'query.statementFinished');
+    const opened = nextEvent(core, 'query.resultOpened');
+    const started = await core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'SELECT ? AS a, :name AS b',
+      sqlOffset: 0,
+      params: { '1': 42, name: "Ada's" },
+    });
+    if (started.status !== 'started') throw new Error('a read starts at once');
+    // The statements keep their placeholders; only what runs holds the values.
+    expect(started.statements[0]?.sql).toBe('SELECT ? AS a, :name AS b');
+    const { resultId } = (await opened).result;
+    // Rows stream in after resultOpened; the statement has finished once they all have.
+    expect(await finished).toMatchObject({ status: 'ok' });
+    expect((await core.results.rows({ resultId, offset: 0, limit: 1 })).rows).toEqual([[42, "Ada's"]]);
+  });
 
-  test(
-    'records params in history',
-    async ({ core, target }) => {
-      const connectionId = await openSqlite(core, target);
-      const runFinished = nextEvent(core, 'query.runFinished');
-      await core.query.run({
-        connectionId,
-        sessionKey: 'tab:contract',
-        sql: 'SELECT :id AS id, :password AS p',
-        sqlOffset: 0,
-        params: { id: 7, password: 'hunter2' },
-      });
-      await runFinished;
-      const [entry] = await core.history.search({ connectionId, limit: 1 });
-      expect(entry?.params).toEqual({ id: 7, password: '[redacted]' });
-      expect(JSON.stringify(entry)).not.toContain('hunter2');
-    },
-    { mockOnly: '5.13' },
-  );
+  test('records params in history', async ({ core, target }) => {
+    const connectionId = await openSqlite(core, target);
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await core.query.run({
+      connectionId,
+      sessionKey: 'tab:contract',
+      sql: 'SELECT :id AS id, :password AS p',
+      sqlOffset: 0,
+      params: { id: 7, password: 'hunter2' },
+    });
+    await runFinished;
+    const [entry] = await core.history.search({ connectionId, limit: 1 });
+    expect(entry?.params).toEqual({ id: 7, password: '[redacted]' });
+    expect(JSON.stringify(entry)).not.toContain('hunter2');
+  });
 
   test('a TaggedValue param crosses the transport', async ({ core, target }) => {
     const connectionId = await openSqlite(core, target);
-    const run = core.query.run({
-      connectionId,
-      sessionKey: 'tab:contract',
-      sql: 'SELECT ? AS big',
-      sqlOffset: 0,
-      params: { '1': { $t: 'bigint', v: '9007199254740993' } },
-    });
-    // The params are validated on both; the core then refuses them until WP 5.13, so its SQL never runs.
-    if (target === 'core') await expect(run).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    else await expect(run).resolves.toMatchObject({ status: 'started' });
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await expect(
+      core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: 'SELECT ? AS big',
+        sqlOffset: 0,
+        params: { '1': { $t: 'bigint', v: '9007199254740993' } },
+      }),
+    ).resolves.toMatchObject({ status: 'started' });
+    await runFinished;
+  });
+
+  test('refuses a parameter without a value, before anything runs', async ({ core, target }) => {
+    const connectionId = await openSqlite(core, target);
+    await expect(
+      core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: 'SELECT :a AS a, :b AS b',
+        sqlOffset: 0,
+        params: { a: 1 },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'missingParameter', key: 'b' } });
+  });
+
+  test('a confirmation covers the values it was given', async ({ core, target }) => {
+    const { connectionId } = await withItems(core, target, 2);
+    await setSafeMode(core, connectionId, 'confirmWrites');
+    const ask = (id: number, confirmationToken?: string) =>
+      core.query.run({
+        connectionId,
+        sessionKey: 'tab:contract',
+        sql: 'DELETE FROM contract_items WHERE id = :id',
+        sqlOffset: 0,
+        params: { id },
+        ...(confirmationToken === undefined ? {} : { confirmationToken }),
+      });
+    const asked = await ask(1);
+    if (asked.status !== 'needsConfirmation') throw new Error('confirmWrites asks for a DELETE');
+    expect(asked.statements[0]?.sql).toBe('DELETE FROM contract_items WHERE id = :id');
+    await expect(ask(999, asked.token)).rejects.toMatchObject({ code: 'CONFIRMATION_INVALID' });
+    const again = await ask(1);
+    if (again.status !== 'needsConfirmation') throw new Error('it asks again');
+    const runFinished = nextEvent(core, 'query.runFinished');
+    await expect(ask(1, again.token)).resolves.toMatchObject({ status: 'started' });
+    await runFinished;
   });
 });

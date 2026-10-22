@@ -1,55 +1,47 @@
-import {
-  SECRET_NAME_PATTERN,
-  suiteError,
-  type CellValue,
-  type QueryParams,
-  type StatementSummary,
-} from '@suite/contracts';
-import { tokenize } from '@suite/sql-tools';
+import type { CellValue, ParameterStyle, QueryParams, StatementSummary } from '@suite/contracts';
+import { findParameters, parametersKey, substituteParameters, usedParameters } from '@suite/sql-tools';
 
 import { literal, sqlDialect, type MockEngine } from '../fixtures/engines';
 
-// query.run `params` (WP 4.1 for WP 5.13): the mock inlines each value as a literal where the lexer reads a parameter,
-// keyed as the contract says: `:name`, `@name` and `$name` by name, `$3` and `?3` by number, and each bare `?` by its
-// 1-based position across the text. The core binds where the driver can; the mock always inlines and says so
-// (`paramsInlined`).
+// query.run `params` in the mock (WP 5.13): found and refused as the core does (sql-tools' findParameters and
+// usedParameters, with the query.parameterStyles setting). The mock's toy engine can't bind, so each statement runs
+// with its values inlined; the statements the gate, the events, the console log and history see keep their
+// placeholders, and the confirmation token covers the values as the core's does.
 
-/** The key a parameter token stands for; `ordinal` is the bare `?`'s position. */
-function keyOf(text: string, ordinal: number): string {
-  if (text === '?') return String(ordinal);
-  return text.slice(1);
+export interface InlinedParams {
+  /** The values the statements use, by key. */
+  used: QueryParams;
+  /** The values' canonical text, for the confirmation token; '' when nothing is used. */
+  key: string;
+  /** Each statement's text with its values inlined, by statement index, for running only. */
+  statements: string[];
+  /** Whether each statement holds parameters, by statement index. */
+  bound: boolean[];
 }
 
-/**
- * Each statement's text with its parameters replaced by their values, for running only: the statements the gate,
- * the events, the console log and history see keep their placeholders. A bare `?` counts across the whole text.
- * INVALID_INPUT `missingParameter` when one has no value.
- */
+/** Throws INVALID_INPUT `missingParameter` or `unbindableValue` (with `data.key`) before anything runs. */
 export function inlineParams(
+  sql: string,
   statements: StatementSummary[],
   engine: MockEngine,
   params: QueryParams,
-): string[] {
-  let ordinal = 0;
-  return statements.map((statement) =>
-    tokenize(statement.sql, sqlDialect(engine))
-      .map((token) => {
-        if (token.type !== 'parameter') return token.text;
-        if (token.text === '?') ordinal++;
-        const key = keyOf(token.text, ordinal);
-        if (!Object.hasOwn(params, key))
-          throw suiteError('INVALID_INPUT', `No value for the parameter ${token.text}`, {
-            data: { reason: 'missingParameter', key },
-          });
-        return literal(engine, params[key] as CellValue);
-      })
-      .join(''),
-  );
-}
-
-/** The values history keeps: a key that looks like a secret keeps no value. */
-export function historyParams(params: QueryParams): QueryParams {
-  return Object.fromEntries(
-    Object.entries(params).map(([key, value]) => [key, SECRET_NAME_PATTERN.test(key) ? '[redacted]' : value]),
-  );
+  styles: readonly ParameterStyle[],
+): InlinedParams {
+  const found = findParameters(sql, sqlDialect(engine), styles);
+  const used = usedParameters(found, params);
+  const bound: boolean[] = [];
+  const inlined = statements.map((statement) => {
+    let count = 0;
+    const done = substituteParameters(
+      { start: statement.start, end: statement.end, text: statement.sql },
+      found,
+      (parameter) => {
+        count++;
+        return literal(engine, used[parameter.key] as CellValue);
+      },
+    );
+    bound.push(count > 0);
+    return done.sql;
+  });
+  return { used, key: parametersKey(used), statements: inlined, bound };
 }

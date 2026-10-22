@@ -7,7 +7,7 @@ import { createMemoryStore, silentLogger, startCore, type CoreHandle } from '#co
 import { connectionConfig, fakeMain } from './fakes';
 
 // WP 4.1 (plan §2.1): v2 fields this core can't honour fail closed. Ignoring them would connect straight to `host`,
-// send the stored password instead of a cloud token, or run SQL that still holds its placeholders.
+// or send the stored password instead of a cloud token. WP 5.13 removed the params guard: the core binds them now.
 
 const PASSWORD = 'guard-pw-41';
 const TUNNEL: TunnelConfig = {
@@ -95,32 +95,24 @@ describe('v2 guards (WP 4.1)', () => {
     expect(saved.tunnel).toEqual(TUNNEL);
   });
 
-  it('rejects params until WP 5.13, and the session runs nothing', async () => {
-    const { client, connect } = start();
+  it('runs params since WP 5.13 removed the guard; an empty params object is no params', async () => {
+    const { client } = start();
     await client.connections.open({ id: 'conn-1' });
-    const calls = connect.mock.calls.length;
-    const started = vi.fn();
-    client.on('query.statementStarted', started);
+    const finished = new Promise<unknown>((resolve) => client.on('query.statementFinished', resolve));
     await expect(
       client.query.run({
         connectionId: 'conn-1',
         sessionKey: 'tab:t1',
-        sql: 'SELECT ?',
+        sql: 'SELECT ? AS big',
         sqlOffset: 0,
         params: { '1': { $t: 'bigint', v: '9007199254740993' } },
       }),
-    ).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-      message: 'Query parameters are not implemented yet (WP 5.13)',
-      data: { reason: 'params' },
-    });
-    expect(connect.mock.calls.length).toBe(calls);
-    expect(started).not.toHaveBeenCalled();
-    // An empty params object is no params: the run goes ahead.
+    ).resolves.toMatchObject({ status: 'started' });
+    await expect(finished).resolves.toMatchObject({ status: 'ok' });
     await expect(
       client.query.run({
         connectionId: 'conn-1',
-        sessionKey: 'tab:t1',
+        sessionKey: 'tab:t2',
         sql: 'SELECT 1',
         sqlOffset: 0,
         params: {},

@@ -15,7 +15,7 @@ import {
   type StatementSummary,
 } from '@suite/contracts';
 import type { ExecuteResult } from '@suite/driver-api';
-import { tokenize } from '@suite/sql-tools';
+import { historyParameters, tokenize } from '@suite/sql-tools';
 
 import type { EventBus, Logger, OriginPort, ResultStore, ResultWriter, SafetyGate } from '#core/services';
 import type { AppStore } from '#core/store/types';
@@ -29,6 +29,7 @@ import { keyColumns } from '../table/key';
 import { stopCall } from './cancel';
 import { toEditorPosition } from './positions';
 import { createProgress, type Progress } from './progress';
+import { planParameters, redactParamValues, type BoundStatement, type ParameterPlan } from './params';
 import { markFirstRows, markResultOpened } from './test-timings';
 
 // query.run (spec 01 §4.2, 02 §5.10): split with the driver's dialect, pass the safety gate, then run the statements
@@ -102,6 +103,28 @@ function commandOf(sql: string): string | null {
   return first && /^[A-Za-z]+$/.test(first.text) ? first.text.toUpperCase() : null;
 }
 
+/**
+ * A driver's error as the user sees it, for a run with parameters: the values of secret-looking keys redacted from its
+ * text, and its position moved from the rewritten statement back to the one the user wrote.
+ */
+function asWritten(
+  failure: SuiteError,
+  plan: ParameterPlan | null,
+  bound: BoundStatement | null,
+): SuiteError {
+  if (!plan) return failure;
+  const redacted: SuiteError = {
+    ...failure,
+    message: redactParamValues(failure.message, plan.used),
+    ...(failure.detail === undefined ? {} : { detail: redactParamValues(failure.detail, plan.used) }),
+  };
+  if (!bound || !failure.position) return redacted;
+  return {
+    ...redacted,
+    position: { ...failure.position, offset: bound.originalOffset(failure.position.offset) },
+  };
+}
+
 export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
   const { connections, results, safety, store, events, logger } = deps;
   const now = deps.now ?? (() => new Date());
@@ -165,6 +188,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     params: RunParams,
     config: ConnectionConfig,
     statement: StatementSummary,
+    plan: ParameterPlan | null,
   ): Promise<{ status: StatementStatus; error: SuiteError | null }> {
     const { origin, runId } = run;
     const base = { runId, index: statement.index };
@@ -202,6 +226,8 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     let rowCount = 0;
     let truncated = false;
     let result: ExecuteResult | null = null;
+    /** The statement as the driver got it, when the run has parameters. */
+    let bound: BoundStatement | null = null;
     let error: SuiteError | null = null;
     let status: StatementStatus = 'ok';
     const notices: string[] = [];
@@ -213,12 +239,24 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       session = await connections.session(params.connectionId, params.sessionKey, {
         database: run.database,
       });
-      const sql = params.options?.explain ? runtime.dialect().explain(statement.sql) : statement.sql;
+      bound = plan ? plan.bind(statement, session.dialect()) : null;
+      const text = bound?.sql ?? statement.sql;
+      const connectionDialect = runtime.dialect();
+      const explain = (sql: string): string =>
+        params.options?.explain ? connectionDialect.explain(sql) : sql;
+      const sql = explain(text);
+      // The console log shows what the driver got, unless values were written into it: then the user's placeholders.
+      const consoleEntry = plan && {
+        sql: explain(bound?.inlined ? statement.sql : text),
+        redact: (message: string) => redactParamValues(message, plan.used),
+      };
       attempted = true;
       run.current = session;
       run.onDriver = null;
       result = await session.execute(sql, {
         origin: 'editor',
+        ...(bound?.values ? { params: bound.values } : {}),
+        ...(consoleEntry ? { consoleEntry } : {}),
         onStart: (onDriver) => (run.onDriver = onDriver),
         signal: controller.signal,
         batchSize: BATCH_SIZE,
@@ -304,7 +342,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         };
       else if (isCancelled(run) || failure.code === 'CANCELLED') status = 'cancelled';
       else
-        error = toEditorPosition(failure, {
+        error = toEditorPosition(asWritten(failure, plan, bound), {
           sql: params.sql,
           sqlOffset: params.sqlOffset,
           statementStart: statement.start,
@@ -349,6 +387,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       error,
       resultId: opened?.id ?? null,
       command: result?.command ?? null,
+      ...(bound?.inlined ? { paramsInlined: true } : {}),
     });
     try {
       store.history.add({
@@ -363,6 +402,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         rowsAffected: result?.rowsAffected ?? null,
         errorMessage: error?.message ?? null,
         origin: 'editor',
+        ...(plan && Object.keys(plan.used).length > 0 ? { params: historyParameters(plan.used) } : {}),
       });
     } catch (caught) {
       logger.warn('Recording query history failed', { code: toSuiteError(caught).code });
@@ -375,6 +415,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
     params: RunParams,
     config: ConnectionConfig,
     statements: StatementSummary[],
+    plan: ParameterPlan | null,
   ): Promise<void> {
     const t0 = performance.now();
     const stopOnError = params.options?.stopOnError ?? store.settings.get()['query.stopOnError'];
@@ -396,7 +437,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
         });
         continue;
       }
-      const { status } = await runStatement(run, params, config, statement);
+      const { status } = await runStatement(run, params, config, statement, plan);
       if (status === 'cancelled') halted = 'cancelled';
       if (status === 'error') {
         anyError = true;
@@ -416,12 +457,24 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       const config = store.connections.get(params.connectionId);
       if (!config) throw suiteError('NOT_FOUND', `Connection ${params.connectionId} not found`);
       const runtime = connections.ready(params.connectionId);
-      const statements = summarize(params.sql, runtime.dialect().sqlToolsDialect);
+      const sqlDialect = runtime.dialect().sqlToolsDialect;
+      const statements = summarize(params.sql, sqlDialect);
+      // Values are checked before the gate: a missing or unbindable one refuses the run before anything is confirmed.
+      const plan =
+        params.params && Object.keys(params.params).length > 0
+          ? planParameters({
+              sql: params.sql,
+              sqlDialect,
+              styles: store.settings.get()['query.parameterStyles'],
+              params: params.params,
+            })
+          : null;
       const gate = await safety.check({
         connectionId: params.connectionId,
         sessionKey: params.sessionKey,
         statements,
         origin: 'editor',
+        ...(plan && plan.digest !== '' ? { paramsDigest: plan.digest } : {}),
         ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),
       });
       if ('status' in gate) return gate;
@@ -444,7 +497,7 @@ export function createQueryRunner(deps: QueryRunnerDeps): QueryRunner {
       runs.set(run.runId, run);
       // After the response: no event for this run may arrive before the window knows its runId.
       setTimeout(() => {
-        execute(run, params, config, statements)
+        execute(run, params, config, statements, plan)
           .catch((caught: unknown) => {
             logger.error('A query run failed unexpectedly', { code: toSuiteError(caught).code });
             events.toOrigin(origin, 'query.runFinished', {
