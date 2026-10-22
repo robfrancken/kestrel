@@ -30,6 +30,15 @@ function literalForms(password: string): string[] {
   return [...forms];
 }
 
+/**
+ * Whether `text` shows a password of the batch, in any literal form, or anything shaped like a verifier or a hash
+ * (review of #232: buildSecurity's check of display text and warnings). Passwords under four characters aren't
+ * looked for, as redaction leaves them.
+ */
+export function showsSecret(text: string, passwords: readonly string[]): boolean {
+  return redactSecrets(text, passwords) !== text;
+}
+
 export function redactSecrets(text: string, passwords: readonly string[]): string {
   return redactTexts(text, passwords.flatMap(literalForms)).replace(HASHES, REDACTED);
 }

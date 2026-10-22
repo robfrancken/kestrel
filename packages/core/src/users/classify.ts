@@ -52,9 +52,11 @@ export function operationRisk(op: SecurityOperation, security: SecurityCapabilit
   switch (op.kind) {
     case 'createPrincipal':
     case 'grant':
-    case 'grantRole':
     case 'setConfig':
       return WRITE;
+    case 'grantRole':
+      // A grant that sets an option to false takes it from an existing membership (Postgres 16+, review of #232).
+      return op.admin === false || op.inherit === false || op.set === false ? REVOKES_ACCESS : WRITE;
     case 'alterPrincipal':
       return narrows(op, security) ? REVOKES_ACCESS : WRITE;
     case 'setPassword':

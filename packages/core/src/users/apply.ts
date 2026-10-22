@@ -119,6 +119,8 @@ export async function applySecurity(
       sessionKey,
       statements: securitySummaries(built.statements, operations, dialect.sqlToolsDialect, security),
       origin: 'admin',
+      // A purpose of its own, so no other path's token redeems this one (review of #232).
+      purpose: 'usersApply',
       // The token covers the real operations, passwords included: confirming one password never sets another.
       paramsDigest: sha256(canonical(operations)),
       ...(params.confirmationToken === undefined ? {} : { confirmationToken: params.confirmationToken }),

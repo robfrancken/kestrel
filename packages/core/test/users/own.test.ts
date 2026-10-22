@@ -79,6 +79,68 @@ describe('checkOwnAccount', () => {
   });
 });
 
+describe('review of #232', () => {
+  it('ignores a host where the engine has none, so a host can’t hide the own account (blocking 1)', () => {
+    for (const op of [
+      { kind: 'alterPrincipal', name: 'alice', host: 'x', patch: { canLogin: false } },
+      {
+        kind: 'alterPrincipal',
+        name: 'alice',
+        host: 'x',
+        patch: { attributes: { validUntil: '2000-01-01' } },
+      },
+      { kind: 'dropPrincipal', name: 'alice', host: 'x' },
+      { kind: 'revoke', grants: [grant({ name: 'alice', host: 'x' })] },
+    ] satisfies SecurityOperation[])
+      refused([op]);
+  });
+
+  it('refuses taking a membership option from the own account (blocking 2)', () => {
+    for (const option of ['admin', 'inherit', 'set'] as const)
+      refused([{ kind: 'grantRole', role: { name: 'admins' }, member: me, [option]: false }]);
+    allowed([
+      { kind: 'grantRole', role: { name: 'admins' }, member: me, admin: true, inherit: true, set: true },
+    ]);
+    allowed([{ kind: 'grantRole', role: { name: 'admins' }, member: { name: 'bob' }, admin: false }]);
+  });
+
+  it('refuses an empty password for the own account, which would remove it (blocking 3)', () => {
+    refused([{ kind: 'setPassword', name: 'alice', password: '' }]);
+    allowed([{ kind: 'setPassword', name: 'bob', password: '' }]);
+  });
+
+  it('refuses settings that can lock the app out of its own account, and warns about the rest (item 7)', () => {
+    const setting = (parameter: string, value: string | null, name = 'alice'): SecurityOperation => ({
+      kind: 'setConfig',
+      name,
+      parameter,
+      value,
+    });
+    for (const [parameter, value] of [
+      ['default_transaction_read_only', 'on'],
+      ['role', 'readers'],
+      ['session_authorization', 'bob'],
+      ['statement_timeout', '100'],
+      ['statement_timeout', '2s'],
+      ['idle_session_timeout', '3s'],
+      ['statement_timeout', 'soon'],
+    ] as const)
+      refused([setting(parameter, value)]);
+    for (const [parameter, value] of [
+      ['statement_timeout', '0'],
+      ['statement_timeout', '30s'],
+      ['idle_session_timeout', '1h'],
+      ['default_transaction_read_only', null],
+      ['search_path', 'app'],
+    ] as const)
+      allowed([setting(parameter, value)]);
+    allowed([setting('default_transaction_read_only', 'on', 'bob')]);
+    expect(ownAccountWarnings([setting('search_path', 'app')], me, fakeSecurity)).toEqual([
+      'This changes the settings of the connection’s own account (search_path), from its next sign-in.',
+    ]);
+  });
+});
+
 describe('ownAccountWarnings', () => {
   it('says the saved connection keeps the old password', () => {
     expect(

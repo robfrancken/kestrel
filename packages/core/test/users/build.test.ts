@@ -61,6 +61,24 @@ describe('buildSecurity', () => {
     };
     expect(() => buildSecurity(chatty, [create])).toThrow(expect.objectContaining({ code: 'INTERNAL' }));
   });
+
+  it('also refuses a password’s literal forms and anything shaped like a verifier (review of #232)', () => {
+    const quoted: SecurityOperation = { kind: 'setPassword', name: 'app', password: "it's-secret" };
+    const showing = (display: string): Dialect => ({
+      ...dialect,
+      security: () => ({ statements: [{ sql: 'x', display }], warnings: [] }),
+    });
+    for (const display of [
+      "PASSWORD 'it''s-secret'",
+      "PASSWORD 'it\\'s-secret'",
+      "PASSWORD 'SCRAM-SHA-256$4096:c2FsdA==$a2V5:a2V5'",
+      "IDENTIFIED BY PASSWORD '*0123456789ABCDEF0123456789ABCDEF01234567'",
+    ])
+      expect(() => buildSecurity(showing(display), [quoted]), display).toThrow(
+        expect.objectContaining({ code: 'INTERNAL' }),
+      );
+    expect(buildSecurity(showing('PASSWORD <password>'), [quoted]).statements).toHaveLength(1);
+  });
 });
 
 function grantRef() {
@@ -113,6 +131,16 @@ describe('operationRisk (§2.5)', () => {
         losesAccess,
       );
     expect(risk({ kind: 'alterPrincipal', name: 'app', patch: { name: 'app' } })).toEqual(write);
+  });
+
+  it('makes a membership grant that takes an option away destructive (review of #232)', () => {
+    for (const option of ['admin', 'inherit', 'set'] as const)
+      expect(
+        risk({ kind: 'grantRole', role: { name: 'r' }, member: { name: 'app' }, [option]: false }),
+      ).toEqual(losesAccess);
+    expect(risk({ kind: 'grantRole', role: { name: 'r' }, member: { name: 'app' }, admin: true })).toEqual(
+      write,
+    );
   });
 
   it('makes a new password, a revoke and a role revoke destructive', () => {

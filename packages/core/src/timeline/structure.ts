@@ -167,13 +167,19 @@ function accountsOf(ops: readonly SecurityOperation[]): string[] {
 /**
  * An applied users.apply batch (WP 5.11, Q6 (a)), as a structure change: "Accounts: created 1, granted 12 privileges,
  * revoked 3 privileges (17 statements)", with the operations counted by kind and the accounts named (at most 20).
- * Never a password, a verifier or a statement.
+ * One that failed part-way with statements left applied is recorded too, as failed (review of #232), as a schema diff
+ * is. Never a password, a verifier or a statement.
  */
 export async function recordAccessChange(
   services: Pick<CoreServices, 'connections' | 'store' | 'logger'>,
-  applied: { connectionId: string; operations: readonly SecurityOperation[]; executed: number },
+  applied: {
+    connectionId: string;
+    operations: readonly SecurityOperation[];
+    executed: number;
+    failed?: boolean;
+  },
 ): Promise<void> {
-  const { connectionId, operations, executed } = applied;
+  const { connectionId, operations, executed, failed = false } = applied;
   const totals = new Map<string, { count: number; unit: string | null }>();
   // Kinds as values, not keys: the timeline refuses a key that looks like a secret (`setPassword`).
   const kinds = new Map<SecurityOperation['kind'], number>();
@@ -187,7 +193,12 @@ export async function recordAccessChange(
     unit === null ? `${key.trim()} ${count}` : `${key.split(' ')[0] ?? ''} ${plural(count, unit)}`,
   );
   await recordOnProtected(services, connectionId, {
-    summary: summaryLine(`Accounts: ${parts.join(', ')} (${plural(executed, 'statement')})`),
+    summary: summaryLine(
+      failed
+        ? `Accounts: a batch stopped part-way: ${plural(executed, 'statement')} stayed applied`
+        : `Accounts: ${parts.join(', ')} (${plural(executed, 'statement')})`,
+    ),
+    outcome: failed ? 'failed' : 'ok',
     data: {
       operations: [...kinds].map(([kind, count]) => ({ kind, count })),
       principals: accountsOf(operations),

@@ -1,11 +1,12 @@
 import { suiteError, type SecurityOperation } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 
-import { passwordsOf } from './redact';
+import { passwordsOf, showsSecret } from './redact';
 
 // A batch's statements (WP 5.11 plan §2.4): the dialect's, in order, each with the index of its operation. The core
-// checks what the driver promised: no password in display text or a warning, since both reach the preview, the
-// confirmation and the console log. More than SECURITY_STATEMENTS_MAX statements are refused.
+// checks what the driver promised: no password, in any literal form, and nothing shaped like a verifier or a hash, in
+// display text or a warning, since both reach the preview, the confirmation and the console log. More than
+// SECURITY_STATEMENTS_MAX statements are refused.
 
 export const SECURITY_STATEMENTS_MAX = 5000;
 
@@ -25,9 +26,8 @@ export function buildSecurity(
   ops: readonly SecurityOperation[],
 ): { statements: BuiltStatement[]; warnings: string[] } {
   if (!dialect.security) throw suiteError('INTERNAL', 'The database driver writes no account statements.');
-  // As redaction does, passwords shorter than four characters aren't looked for.
-  const passwords = passwordsOf(ops).filter((password) => password.length >= 4);
-  const shows = (text: string): boolean => passwords.some((password) => text.includes(password));
+  const passwords = passwordsOf(ops);
+  const shows = (text: string): boolean => showsSecret(text, passwords);
   const statements: BuiltStatement[] = [];
   const warnings = new Set<string>();
   for (const [operation, op] of ops.entries()) {

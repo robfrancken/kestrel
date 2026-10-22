@@ -197,6 +197,23 @@ describe('users.apply on its own session', () => {
   });
 });
 
+describe('review of #232', () => {
+  it('confirms under a purpose of its own, so no other path’s token redeems it (item 4)', async () => {
+    const t = await onEnvironment('production');
+    const purposes: unknown[] = [];
+    const check = t.deps.safety.check.bind(t.deps.safety);
+    t.deps.safety = {
+      ...t.deps.safety,
+      check: (input) => {
+        purposes.push(input.purpose);
+        return check(input);
+      },
+    };
+    await t.apply([{ kind: 'grant', grants: [grant()] }]);
+    expect(purposes).toEqual(['usersApply']);
+  });
+});
+
 describe('users.apply on the timeline', () => {
   it('records one structure change for each protected environment, with counts and names only', async () => {
     const t = await setupUsers();
@@ -230,5 +247,35 @@ describe('users.apply on the timeline', () => {
       }),
     ]);
     expect(JSON.stringify(events)).not.toContain(PASSWORD);
+  });
+
+  it('records a batch that stopped part-way, with what stayed applied (review of #232, item 5)', async () => {
+    const t = await setupUsers({
+      descriptor: withMembers((fake) => ({
+        capabilitiesFor: (server) => ({
+          ...fake.descriptor.capabilitiesFor(server),
+          transactionalDdl: false,
+        }),
+      })),
+    });
+    const timeline = await t.linkedProject();
+    const ops = [createRole('one'), createRole('two'), createRole('postgres')];
+    const attempt = async (token?: string): Promise<unknown> => {
+      const result: unknown = await Promise.resolve(t.handlerApply(ops, token)).catch(
+        (error: unknown) => error,
+      );
+      return result && typeof result === 'object' && 'token' in result && typeof result.token === 'string'
+        ? attempt(result.token)
+        : result;
+    };
+    expect(await attempt()).toMatchObject({ code: 'QUERY_ERROR', data: { executedStatements: 2 } });
+    expect(timeline()).toEqual([
+      expect.objectContaining({
+        environmentKey: 'production',
+        kind: 'structureChange',
+        outcome: 'failed',
+        summary: 'Accounts: a batch stopped part-way: 2 statements stayed applied',
+      }),
+    ]);
   });
 });

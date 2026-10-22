@@ -50,12 +50,17 @@ export function readCurrentAccount(
   return onMeta(deps, runtime, signal, (driver, opts) => current(driver, opts));
 }
 
-/** Whether a listed account is `ref`: by name and, where accounts have hosts, host (case-insensitively). */
+/**
+ * Whether an account is `ref`: by name and, where accounts have hosts, host (case-insensitively, a missing one `%`).
+ * Where they have none, a host is ignored, as the dialect ignores it: it can't make the own account another one
+ * (review of #232).
+ */
 export const sameAccount = (
   account: { name: string; host?: string | null | undefined },
   ref: PrincipalRef,
   hosts = false,
 ): boolean => {
-  const host = (value: string | null | undefined): string => (value ?? (hosts ? '%' : '')).toLowerCase();
+  if (!hosts) return account.name === ref.name;
+  const host = (value: string | null | undefined): string => (value ?? '%').toLowerCase();
   return account.name === ref.name && host(account.host) === host(ref.host);
 };

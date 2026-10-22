@@ -344,6 +344,10 @@ function risk(
       return narrows(op, security)
         ? { destructive: true, reasons: ['revokesAccess'] }
         : { destructive: false, reasons: [] };
+    case 'grantRole':
+      return op.admin === false || op.inherit === false || op.set === false
+        ? { destructive: true, reasons: ['revokesAccess'] }
+        : { destructive: false, reasons: [] };
     case 'setPassword':
     case 'revoke':
     case 'revokeRole':
@@ -380,47 +384,61 @@ export function withRisk(
   });
 }
 
-/** Whether `ref` is the connection's own account (its user, at % or no host). */
+/** Whether `ref` is the connection's own account: its user, at % or no host where accounts have hosts. */
 function isOwn(
   mock: MockState,
   connectionId: string,
+  engine: ServerEngine,
   ref: { name: string; host?: string | null | undefined },
 ): boolean {
-  return ref.name === mock.connection(connectionId).user && (ref.host ?? '%') === '%';
+  const named = ref.name === mock.connection(connectionId).user;
+  return securityOf(engine).hosts ? named && (ref.host ?? '%') === '%' : named;
 }
 
 function targets(op: SecurityOperation): { name: string; host?: string | undefined }[] {
   if (op.kind === 'alterPrincipal' || op.kind === 'dropPrincipal' || op.kind === 'setPassword') return [op];
+  if (op.kind === 'setConfig') return [{ name: op.name }];
   if (op.kind === 'revoke') return op.grants.map((grant) => grant.principal);
-  if (op.kind === 'revokeRole') return [op.member];
+  if (op.kind === 'grantRole' || op.kind === 'revokeRole') return [op.member];
   return [];
 }
 
-/** Refuses a destructive change to the connection's own account, a new password apart (INVALID_INPUT ownAccount). */
+/** Settings that, on the own account, stop its sessions working (the core also checks short timeouts). */
+const LOCKING_SETTINGS = new Set(['default_transaction_read_only', 'role', 'session_authorization']);
+
+/**
+ * Refuses a destructive change to the connection's own account, a new password apart, an empty password and a
+ * setting that stops its sessions working (INVALID_INPUT ownAccount).
+ */
 export function checkOwnAccount(
   mock: MockState,
   connectionId: string,
   engine: ServerEngine,
   ops: readonly SecurityOperation[],
 ): void {
-  for (const op of ops)
-    if (
-      op.kind !== 'setPassword' &&
-      risk(op, securityOf(engine)).destructive &&
-      targets(op).some((target) => isOwn(mock, connectionId, target))
-    )
+  for (const op of ops) {
+    if (!targets(op).some((target) => isOwn(mock, connectionId, engine, target))) continue;
+    const refused =
+      op.kind === 'setPassword'
+        ? op.password === ''
+        : op.kind === 'setConfig'
+          ? op.value !== null && LOCKING_SETTINGS.has(op.parameter.toLowerCase())
+          : risk(op, securityOf(engine)).destructive;
+    if (refused)
       throw suiteError('INVALID_INPUT', "These changes would lock this connection's own account out.", {
         hint: 'Use another account to change it.',
         data: { reason: 'ownAccount' },
       });
+  }
 }
 
 export function ownAccountWarnings(
   mock: MockState,
   connectionId: string,
+  engine: ServerEngine,
   ops: readonly SecurityOperation[],
 ): string[] {
-  return ops.some((op) => op.kind === 'setPassword' && isOwn(mock, connectionId, op))
+  return ops.some((op) => op.kind === 'setPassword' && isOwn(mock, connectionId, engine, op))
     ? ['The saved connection still uses the old password: update it in the connection’s settings.']
     : [];
 }

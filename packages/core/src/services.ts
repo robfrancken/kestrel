@@ -235,7 +235,8 @@ export interface SafetyGateInput {
   paramsDigest?: string;
 }
 
-export type ConfirmationPurpose = 'run' | 'explainAnalyze';
+/** `usersApply` (WP 5.11, review of #232): a users.apply token redeems nothing else, and nothing else redeems it. */
+export type ConfirmationPurpose = 'run' | 'explainAnalyze' | 'usersApply';
 
 export interface SafetyGate {
   effectiveLevel(connectionId: string): { level: SafeModeLevel; source: 'connection' | 'environmentDefault' };

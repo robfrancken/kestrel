@@ -46,7 +46,7 @@ export default defineMockHandlers({
         ? [`Objects that ${op.name} owns or has privileges on stop DROP ROLE.`]
         : [],
     );
-    const warnings = [...dropWarnings, ...ownAccountWarnings(mock, connectionId, operations)];
+    const warnings = [...dropWarnings, ...ownAccountWarnings(mock, connectionId, engine, operations)];
     return {
       statements: operations.flatMap((op, operation) =>
         securityDisplay(engine, op).map((display) => ({ display, operation })),
