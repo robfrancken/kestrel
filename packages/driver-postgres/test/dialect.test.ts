@@ -642,3 +642,22 @@ describe('typeCatalog', () => {
     });
   });
 });
+
+describe('kill (WP 5.10, feature killProcess)', () => {
+  it('cancels a query or ends a session, with the pid as an integer', () => {
+    expect(dialect.kill?.({ processId: '4101', mode: 'query' })).toBe('SELECT pg_cancel_backend(4101)');
+    expect(dialect.kill?.({ processId: '4101', mode: 'connection' })).toBe(
+      'SELECT pg_terminate_backend(4101)',
+    );
+    expect(legacy.kill?.({ processId: '2147483647', mode: 'query' })).toBe(
+      'SELECT pg_cancel_backend(2147483647)',
+    );
+  });
+
+  it.each(['4101; DROP TABLE x', "4101'", '-1', '0', '04101', '1.5', ' 4101', '2147483648', ''])(
+    'refuses %j: a pid is a positive int4, written as digits',
+    (processId) => {
+      expect(codeOf(() => dialect.kill?.({ processId, mode: 'connection' }))).toBe('INVALID_INPUT');
+    },
+  );
+});

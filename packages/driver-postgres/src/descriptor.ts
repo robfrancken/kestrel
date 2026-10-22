@@ -5,6 +5,12 @@ import { postgresCapabilitiesFor } from './capabilities';
 import { cancelPostgres } from './cancel';
 import { connectPostgres } from './connect';
 import { postgresDialectFor } from './dialect';
+import {
+  locksPostgres,
+  processListPostgres,
+  serverStatusPostgres,
+  serverVariablesPostgres,
+} from './activity';
 import { explainPostgres } from './explain';
 import { parsePostgresUrl } from './url';
 
@@ -71,8 +77,17 @@ export const postgresInfo: DriverInfo = {
     ],
     backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
     identifierMaxLength: 63,
-    // WP 5.9: EXPLAIN (FORMAT JSON, VERBOSE, ANALYZE, BUFFERS) exists on every version the driver supports.
-    features: ['explainPlan', 'explainAnalyze'],
+    // WP 5.9: EXPLAIN (FORMAT JSON, VERBOSE, ANALYZE, BUFFERS) exists on every version the driver supports, as do
+    // WP 5.10's pg_stat_activity, pg_blocking_pids, pg_locks and the signal functions.
+    features: [
+      'explainPlan',
+      'explainAnalyze',
+      'processList',
+      'locks',
+      'killProcess',
+      'serverStatus',
+      'serverVariables',
+    ],
   },
   urlSchemes: ['postgres', 'postgresql'],
   fileExtensions: [],
@@ -86,4 +101,8 @@ export const postgresDescriptor: DriverDescriptor = {
   cancel: cancelPostgres,
   capabilitiesFor: postgresCapabilitiesFor,
   explainPlan: explainPostgres,
+  processList: processListPostgres,
+  locks: locksPostgres,
+  serverStatus: serverStatusPostgres,
+  serverVariables: serverVariablesPostgres,
 };

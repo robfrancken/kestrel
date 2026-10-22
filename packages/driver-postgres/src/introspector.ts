@@ -7,9 +7,9 @@ import type {
   SchemaNode,
   TableStructure,
 } from '@suite/contracts';
-import { reportStatement, type IntrospectOptions, type Introspector } from '@suite/driver-api';
+import type { IntrospectOptions, Introspector } from '@suite/driver-api';
 
-import type { Catalog } from './introspect/catalog';
+import { reportingCatalog, type Catalog } from './introspect/catalog';
 import { COMPLETION_CAP_BYTES, loadCompletion } from './introspect/completion';
 import { listDatabases, listSchemas } from './introspect/databases';
 import { objectDdl } from './introspect/ddl';
@@ -28,18 +28,7 @@ export class PostgresIntrospector implements Introspector {
 
   /** The catalog, reporting each query to `opts.onStatement` when there is one. */
   private on(opts?: IntrospectOptions): Catalog {
-    if (!opts?.onStatement) return this.catalog;
-    const { catalog } = this;
-    return {
-      ...catalog,
-      rows: <T>(sql: string, params?: unknown[]) =>
-        reportStatement(
-          opts,
-          sql,
-          () => catalog.rows<T>(sql, params),
-          (rows) => rows.length,
-        ),
-    };
+    return reportingCatalog(this.catalog, opts);
   }
 
   databases(opts?: IntrospectOptions): Promise<string[]> {
