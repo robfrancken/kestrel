@@ -1,0 +1,11 @@
+[
+  [2,0,0,"MERGE (EXCEPT)"],
+  [4,2,0,"LEFT"],
+  [6,4,0,"MERGE (UNION)"],
+  [8,6,0,"LEFT"],
+  [11,8,216,"SCAN suite_customers"],
+  [18,6,0,"RIGHT"],
+  [21,18,211,"SCAN suite_orders USING COVERING INDEX suite_orders_customer_placed"],
+  [61,2,0,"RIGHT"],
+  [64,61,196,"SEARCH suite_big USING INTEGER PRIMARY KEY (rowid>?)"]
+]

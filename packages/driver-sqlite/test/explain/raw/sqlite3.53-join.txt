@@ -1,0 +1,6 @@
+[
+  [8,0,211,"SCAN o USING COVERING INDEX suite_orders_customer_placed"],
+  [10,0,45,"SEARCH c USING INTEGER PRIMARY KEY (rowid=?)"],
+  [13,0,0,"USE TEMP B-TREE FOR GROUP BY"],
+  [48,0,0,"USE TEMP B-TREE FOR ORDER BY"]
+]

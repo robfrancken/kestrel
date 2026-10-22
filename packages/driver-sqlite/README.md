@@ -14,6 +14,7 @@ The SQLite driver (spec 02 §7, WP 1.3). Runs in the core process; `packages/cor
 | `cancel`          | Terminates the session's worker (no auxiliary session)                                                                                                                             |
 | `createDialect`   | The SQLite dialect                                                                                                                                                                 |
 | `capabilitiesFor` | The defaults; `returning: 'none'` before SQLite 3.35                                                                                                                               |
+| `explainPlan`     | The statement's `EXPLAIN QUERY PLAN` as an `ExplainPlan` (WP 5.9, feature `explainPlan`; see "Plans")                                                                              |
 
 ## Sessions are worker threads
 
@@ -65,6 +66,15 @@ Everything comes from `sqlite_schema` and pragma table-valued functions (`table_
 - **`info`** has the page count and size, file size, journal mode, SQLite version, and whether the table is `WITHOUT ROWID` or `STRICT`.
 - **`estimateCount`** uses `sqlite_stat1` after `ANALYZE`, otherwise `max(rowid)`.
 
+## Plans
+
+`explainPlan` (WP 5.9) sends `EXPLAIN QUERY PLAN <sql>` through `execute`, so better-sqlite3's `prepare` refuses a second statement, and reports it to `opts.onStatement`. EXPLAIN QUERY PLAN never runs the statement.
+
+- **No ANALYZE.** SQLite has none, so the driver declares `explainPlan` without `explainAnalyze`, and `analyze: true` answers `UNSUPPORTED` before anything runs.
+- **No PRAGMA.** SQLite applies a PRAGMA's setting while it prepares the statement, so `EXPLAIN QUERY PLAN PRAGMA query_only = OFF` would change the session without running anything. A PRAGMA answers `UNSUPPORTED`.
+- **The tree.** `normalizeSqlite` hangs each row under its `parent`, below a synthetic `QUERY PLAN` root, with node ids in pre-order. The leading upper-case words are the `type` (`SCAN`, `SEARCH`, `USE TEMP B-TREE`, `MATERIALIZE`, `MERGE`, …) and the rest is the `detail`. `fullScan` marks a `SCAN` without `USING … INDEX`, unless its source is one SQLite makes itself (a constant row, a VALUES list, a subquery). Counts, costs and timings are null: SQLite reports none. `raw` is the tree as the sqlite3 shell draws it.
+- **Relations.** A SCAN or SEARCH shows the alias when the statement gives one. The driver reads the tables and views (`introspector.objects`, reported too) and looks the name up the way SQLite does: ASCII case-insensitive, `main.` optional. An alias, a CTE or a subquery finds nothing, so its `relation` is null.
+
 **Comments.** SQLite has none, so this driver keeps them as `/* … */` comments in the stored `CREATE TABLE` text. One right after the opening parenthesis is the table's; one at the end of a column definition is the column's. A `*/` in the text is written `*\/`. The dialect writes them that way, and `setComment` rebuilds the table.
 
 ## Dialect
@@ -100,6 +110,7 @@ Everything comes from `sqlite_schema` and pragma table-valued functions (`table_
 ```bash
 pnpm vitest run packages/driver-sqlite                                     # unit tests
 pnpm test:integration packages/driver-sqlite                               # conformance, against temp files (no Docker)
+SUITE_CAPTURE_EXPLAIN=1 pnpm vitest run packages/driver-sqlite/test/explain.test.ts   # re-capture test/explain/raw/
 SUITE_BENCH=1 pnpm vitest run packages/driver-sqlite/test/stream.test.ts   # 1,000,000-row streaming benchmark
 ```
 
