@@ -1,4 +1,4 @@
-import type { CellValue, ObjectKind, ObjectRef, TableStructure } from '@suite/contracts';
+import type { CellValue, ForeignKeyDef, ObjectKind, ObjectRef, TableStructure } from '@suite/contracts';
 
 import { hashString, seededRng } from '../runtime/random';
 import { isMysqlFamily, typeFor, type MockEngine } from './engines';
@@ -266,7 +266,21 @@ export function structureOf(server: MockServer, relation: MockRelation): TableSt
                   table: other.name,
                   name: `${other.name}_${c.name}_fkey`,
                   columns: [c.name],
-                })),
+                }))
+                .concat(
+                  (other.table.foreignKeys ?? [])
+                    .filter(
+                      (fk) =>
+                        fk.referencedTable === relation.name &&
+                        (fk.referencedSchema ?? other.schema) === relation.schema,
+                    )
+                    .map((fk) => ({
+                      schema: other.schema,
+                      table: other.name,
+                      name: fk.name,
+                      columns: fk.columns,
+                    })),
+                ),
         ),
       )
     : [];
@@ -302,21 +316,23 @@ export function structureOf(server: MockServer, relation: MockRelation): TableSt
         ]
       : [],
     foreignKeys: isTable
-      ? table.columns.flatMap((c) =>
-          c.fk
-            ? [
-                {
-                  name: `${table.name}_${c.name}_fkey`,
-                  columns: [c.name],
-                  referencedSchema: fkSchema,
-                  referencedTable: c.fk.table,
-                  referencedColumns: [c.fk.column],
-                  onUpdate: 'noAction' as const,
-                  onDelete: c.fk.onDelete ?? 'noAction',
-                },
-              ]
-            : [],
-        )
+      ? table.columns
+          .flatMap((c): ForeignKeyDef[] =>
+            c.fk
+              ? [
+                  {
+                    name: `${table.name}_${c.name}_fkey`,
+                    columns: [c.name],
+                    referencedSchema: fkSchema,
+                    referencedTable: c.fk.table,
+                    referencedColumns: [c.fk.column],
+                    onUpdate: 'noAction' as const,
+                    onDelete: c.fk.onDelete ?? 'noAction',
+                  },
+                ]
+              : [],
+          )
+          .concat(table.foreignKeys ?? [])
       : [],
     referencedBy,
     checks: isTable ? (table.checks ?? []) : [],

@@ -246,6 +246,18 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.8 (ERD-4): the diagram of prod-eu's public schema, a table focused and its details open.
+    name: 'er diagram',
+    open: async (page) => {
+      await openConnection(page, 'prod-eu', PROD_EU);
+      await runFromPalette(page, 'Show ER diagram');
+      await expect(page.getByTestId('erDiagram.root')).toHaveAttribute('data-status', 'ready');
+      await page.getByTestId('erDiagram.list.search').fill('orders');
+      await page.getByTestId('erDiagram.list.search').press('Enter');
+      await expect(page.getByTestId('erDiagram.details.name')).toHaveText('orders');
+    },
+  },
+  {
     name: 'query parameter values',
     open: async (page) => {
       await openSqlite(page);

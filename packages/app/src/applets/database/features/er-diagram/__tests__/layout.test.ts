@@ -109,11 +109,14 @@ describe('layoutDiagram', () => {
     expect(layoutDiagram({ nodes: [], edges: [] })).toEqual({ positions: [], width: 0, height: 0 });
   });
 
-  it('lays out 300 tables in about 30 clusters without an overlap (the ERD-1 fixture’s shape)', () => {
+  it('lays out 300 tables in about 30 clusters without an overlap, wider than it is tall', () => {
     const input = schema(30, 9, 30);
     expect(input.nodes).toHaveLength(300);
     const result = layoutDiagram(input);
     expect(overlaps(input, result)).toEqual([]);
+    // Shaped like a window, so Fit shows it all well above the 10 % floor.
+    expect(result.width / result.height).toBeGreaterThan(1);
+    expect(result.width / result.height).toBeLessThan(3);
   });
 });
 

@@ -25,14 +25,15 @@ Every connection serves the `shop` schema (`src/fixtures/shop.ts`): 29 tables co
 
 ## Scenarios
 
-| Name      | What changes                                                                                                                                                      |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `default` | Everything above                                                                                                                                                  |
-| `empty`   | No connections, groups, history or saved queries: a fresh install                                                                                                 |
-| `huge`    | `prod-eu` gains a `bulk` schema with 10,000 tables and `public.big_events`, 1,000,000 × 20 rows generated from their index                                        |
-| `slow`    | Every method answers after 200–2,000 ms                                                                                                                           |
-| `errors`  | `prod-eu`, `staging-shop` and `dev-maria` fail to open (SSH auth, refused, bad password); queries and table pages on `local.sqlite` fail with `permission denied` |
-| `bigPlan` | Every `explain.plan` and `explain.running` plan has 5,000 nodes, four children to a node and seven levels deep                                                    |
+| Name        | What changes                                                                                                                                                                                             |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `default`   | Everything above                                                                                                                                                                                         |
+| `empty`     | No connections, groups, history or saved queries: a fresh install                                                                                                                                        |
+| `huge`      | `prod-eu` gains a `bulk` schema with 10,000 tables and `public.big_events`, 1,000,000 × 20 rows generated from their index                                                                               |
+| `slow`      | Every method answers after 200–2,000 ms                                                                                                                                                                  |
+| `errors`    | `prod-eu`, `staging-shop` and `dev-maria` fail to open (SSH auth, refused, bad password); queries and table pages on `local.sqlite` fail with `permission denied`                                        |
+| `bigPlan`   | Every `explain.plan` and `explain.running` plan has 5,000 nodes, four children to a node and seven levels deep                                                                                           |
+| `erDiagram` | prod-eu's `shop` gains schema `app` (300 tables with composite, self-referencing, one-to-one, nullable, cyclic and cross-schema keys, and a hostile table name), `audit` and an empty `scratch` (WP 5.8) |
 
 ## Queries
 
