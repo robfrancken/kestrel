@@ -3,6 +3,7 @@ import {
   DIFF_DDL_TOTAL_MAX_BYTES,
   DIFF_ITEMS_MAX,
   suiteError,
+  toSuiteError,
   type DiffItem,
   type DiffOptions,
   type SchemaDiff,
@@ -180,16 +181,27 @@ export function scriptDiff(
 export async function applySchemaDiff(
   services: Pick<CoreServices, 'connections' | 'safety' | 'events' | 'store' | 'logger'>,
   params: { diffId: string; selection: string[]; confirmationToken?: string | undefined },
+  signal?: AbortSignal,
 ): Promise<ApplyResult> {
   const held = storeOf(services).get(params.diffId);
-  const result = await applyDiff(services, held, params.selection, params.confirmationToken);
-  if (result.status === 'done' && result.executed > 0)
-    await recordSchemaDiff(services, {
+  const record = (statements: number, failed: boolean) =>
+    recordSchemaDiff(services, {
       connectionId: held.targetId,
       scope: held.target.scope,
       changes: params.selection.length,
       destructive: params.selection.filter((id) => held.planned.get(id)?.item.destructive === true).length,
-      statements: result.executed,
+      statements,
+      failed,
     });
-  return result;
+  try {
+    const result = await applyDiff(services, held, params.selection, params.confirmationToken, signal);
+    if (result.status === 'done' && result.executed > 0) await record(result.executed, false);
+    return result;
+  } catch (error) {
+    // Statements that stayed applied before a failure (MySQL, or a SQLite script past its first rebuild) changed the
+    // target: the timeline says so.
+    const stayed = toSuiteError(error).data?.['executedStatements'];
+    if (typeof stayed === 'number' && stayed > 0) await record(stayed, true);
+    throw error;
+  }
 }

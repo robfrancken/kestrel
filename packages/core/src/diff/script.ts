@@ -31,6 +31,8 @@ export interface Script {
   transactional: boolean;
   /** Some statements bring their own transaction control (a SQLite rebuild). */
   ownTransactionControl: boolean;
+  /** How many statements each part has, in order: a part is one item's (or one table's) statements. */
+  partSizes: number[];
 }
 
 const PHASE: Record<Step, number> = { drop: 0, alter: 5, add: 8 };
@@ -107,6 +109,7 @@ export function scriptSelection(
 
   const statements: string[] = [];
   const dataLossStatements = new Set<number>();
+  const partSizes: number[] = [];
   let transactional = transactionalDdl;
   for (const part of ordered) {
     // Each statement whole, and none ending inside a string or comment that would swallow the next once joined.
@@ -120,6 +123,7 @@ export function scriptSelection(
       if (lossy) dataLossStatements.add(statements.length);
       statements.push(s);
     }
+    partSizes.push(part.statements.length);
     if (!part.transactional) transactional = false;
   }
   const text = scriptText(statements, b.sql);
@@ -134,5 +138,6 @@ export function scriptSelection(
     dataLossStatements,
     transactional,
     ownTransactionControl: b.ownTransactionControl,
+    partSizes,
   };
 }

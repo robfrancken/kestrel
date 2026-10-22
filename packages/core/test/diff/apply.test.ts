@@ -1,10 +1,10 @@
 import type { SchemaDiff } from '@suite/contracts';
-import type { FakeDriver } from '@suite/driver-api';
 import { describe, expect, it } from 'vitest';
 
 import { applySchemaDiff, scriptDiff } from '#core/diff';
+import { prologue } from '#core/diff/apply';
 import { column, ddl } from '../schema/setup';
-import { setupScopes, type ScopesSetup } from './fake-scopes';
+import { nonTransactional, setupScopes, type ScopesSetup } from './fake-scopes';
 
 // diff.apply (WP 5.12 §2.5, Task 5.1) on two schemas of one FakeDriver connection: exactly diff.script's statements,
 // through the gate with origin `structure`, on the diff's own session, after a check that the target hasn't changed.
@@ -13,15 +13,6 @@ import { setupScopes, type ScopesSetup } from './fake-scopes';
 const tables = (diff: SchemaDiff) => diff.items.filter((i) => i.kind !== 'view').map((i) => i.id);
 
 const sessionOf = (diff: SchemaDiff) => `job:diff:${diff.diffId}`;
-
-/** FakeDriver without transactional DDL, as MySQL. */
-const nonTransactional = (fake: FakeDriver) => ({
-  ...fake.descriptor,
-  capabilitiesFor: (server: Parameters<FakeDriver['descriptor']['capabilitiesFor']>[0]) => ({
-    ...fake.descriptor.capabilitiesFor(server),
-    transactionalDdl: false,
-  }),
-});
 
 /** Fails the second ALTER or CREATE the fake runs. */
 const failSecond = (setup: ScopesSetup) => {
@@ -91,9 +82,7 @@ describe('diff.apply', () => {
       data: { executedStatements: 1 },
     });
     setup.fake.server.failures.execute = null;
-    expect(setup.consoleEntries({ sessionKey: sessionOf(diff) }).map((e) => e.sql)).not.toContain(
-      'BEGIN',
-    );
+    expect(setup.consoleEntries({ sessionKey: sessionOf(diff) }).map((e) => e.sql)).not.toContain('BEGIN');
   });
 
   it('refuses with targetChanged when the target changed since the compare, and runs nothing', async () => {
@@ -133,6 +122,40 @@ describe('diff.apply', () => {
         executed: 1,
       },
     );
+  });
+
+  it('refuses a second apply of the same diff while the first is running', async () => {
+    const setup = await setupScopes();
+    const diff = await setup.compare();
+    setup.fake.server.options.latencyMs = 20;
+    const apply = () => applySchemaDiff(setup.services, { diffId: diff.diffId, selection: tables(diff) });
+    const [first, second] = await Promise.allSettled([apply(), apply()]);
+    expect(first).toMatchObject({ status: 'fulfilled', value: { status: 'done' } });
+    expect(second).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'INVALID_INPUT', message: expect.stringMatching(/being applied/) as unknown },
+    });
+  });
+
+  it('stops when the request is cancelled, and rolls back what ran', async () => {
+    const setup = await setupScopes();
+    const diff = await setup.compare();
+    const controller = new AbortController();
+    setup.fake.server.failures.execute = (sql) => {
+      if (sql.startsWith('ALTER')) controller.abort();
+      return null;
+    };
+    await expect(
+      applySchemaDiff(setup.services, { diffId: diff.diffId, selection: tables(diff) }, controller.signal),
+    ).rejects.toMatchObject({ code: 'CANCELLED', data: { executedStatements: 0 } });
+    setup.fake.server.failures.execute = null;
+    expect(await columnsOf(setup, 'people')).toEqual(['id', 'name', 'email']);
+    expect((await setup.load('public')).tables.map((t) => t.ref.name)).toEqual(['people']);
+  });
+
+  it('waits for locks at most a while on Postgres, and nowhere sets it elsewhere', () => {
+    expect(prologue('postgres')).toEqual(["SET LOCAL lock_timeout = '10s'"]);
+    for (const family of ['mysql', 'sqlite', 'generic'] as const) expect(prologue(family)).toEqual([]);
   });
 
   it('refuses an unknown item and a diff it no longer holds', async () => {

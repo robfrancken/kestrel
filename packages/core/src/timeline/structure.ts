@@ -42,7 +42,7 @@ function summaryOf(op: StructureOperation, ref: ObjectRef, statements: number): 
 async function recordOnProtected(
   services: Pick<CoreServices, 'connections' | 'store' | 'logger'>,
   connectionId: string,
-  entry: { summary: string; data: Record<string, unknown> },
+  entry: { summary: string; data: Record<string, unknown>; outcome?: 'ok' | 'failed' },
 ): Promise<void> {
   const internals = runtimeInternals(services);
   for (const link of services.store.projectLinks.forTarget('database', 'connection', connectionId)) {
@@ -55,7 +55,7 @@ async function recordOnProtected(
         environmentKey,
         applet: 'database',
         kind: 'structureChange',
-        outcome: 'ok',
+        outcome: entry.outcome ?? 'ok',
         summary: entry.summary,
         targetRef: connectionId,
         rung: null,
@@ -87,7 +87,10 @@ export async function recordStructureChange(
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-/** An applied schema diff (WP 5.12): "Applied a schema diff: 12 changes, 3 destructive (20 statements)". */
+/**
+ * An applied schema diff (WP 5.12): "Applied a schema diff: 12 changes, 3 destructive (20 statements)". One that
+ * failed part-way without a transaction to undo it is recorded too, as failed, with the statements that stayed applied.
+ */
 export async function recordSchemaDiff(
   services: Pick<CoreServices, 'connections' | 'store' | 'logger'>,
   applied: {
@@ -96,14 +99,17 @@ export async function recordSchemaDiff(
     changes: number;
     destructive: number;
     statements: number;
+    failed?: boolean;
   },
 ): Promise<void> {
-  const { connectionId, scope, changes, destructive, statements } = applied;
+  const { connectionId, scope, changes, destructive, statements, failed = false } = applied;
   const lossy = destructive === 0 ? 'none' : String(destructive);
+  const summary = failed
+    ? `A schema diff stopped part-way: ${plural(statements, 'statement')} stayed applied`
+    : `Applied a schema diff: ${plural(changes, 'change')}, ${lossy} destructive (${plural(statements, 'statement')})`;
   await recordOnProtected(services, connectionId, {
-    summary: summaryLine(
-      `Applied a schema diff: ${plural(changes, 'change')}, ${lossy} destructive (${plural(statements, 'statement')})`,
-    ),
+    summary: summaryLine(summary),
     data: { scope, changes, destructive, statements },
+    outcome: failed ? 'failed' : 'ok',
   });
 }

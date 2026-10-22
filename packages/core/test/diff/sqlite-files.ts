@@ -78,6 +78,13 @@ export async function twoFiles(source: string[], target: string[]) {
     const tab = await internals.connections.session(id, 'tab:t1');
     for (const sql of statements) await tab.execute(sql, discard());
   };
+  /** The rows a query returns on a connection's query tab. */
+  const rows = async (id: string, sql: string) => {
+    const tab = await internals.connections.session(id, 'tab:t1');
+    const out: unknown[][] = [];
+    await tab.execute(sql, { ...discard(), onRows: (batch) => (out.push(...batch), Promise.resolve()) });
+    return out;
+  };
   await run('src', source);
   await run('dst', target);
   const services = { ...runtime, store, events, logger: silentLogger } as unknown as CoreServices;
@@ -93,5 +100,5 @@ export async function twoFiles(source: string[], target: string[]) {
   const script = (diff: SchemaDiff) => scriptDiff(services, { diffId: diff.diffId, selection: all(diff) });
   const apply = (diff: SchemaDiff) =>
     applySchemaDiff(services, { diffId: diff.diffId, selection: all(diff) });
-  return { compare, script, apply, run, services, store };
+  return { compare, script, apply, run, rows, services, store };
 }

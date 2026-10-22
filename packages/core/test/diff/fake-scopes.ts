@@ -1,6 +1,6 @@
 import type { DiffObjectKind, DiffOptions } from '@suite/contracts';
 import { DIFF_OBJECT_KINDS } from '@suite/contracts';
-import { fakeSql } from '@suite/driver-api';
+import { fakeSql, type FakeDriver } from '@suite/driver-api';
 
 import { compareSchemas } from '#core/diff';
 import { loadScope, type LoadOptions } from '#core/diff/load';
@@ -14,6 +14,15 @@ import { OPTIONS } from './models';
 // a table, a column and a view.
 
 export type ScopesSetup = Awaited<ReturnType<typeof setupScopes>>;
+
+/** FakeDriver without transactional DDL, as MySQL. */
+export const nonTransactional = (fake: FakeDriver) => ({
+  ...fake.descriptor,
+  capabilitiesFor: (server: Parameters<FakeDriver['descriptor']['capabilitiesFor']>[0]) => ({
+    ...fake.descriptor.capabilitiesFor(server),
+    transactionalDdl: false,
+  }),
+});
 
 export async function setupScopes(options: Parameters<typeof setupData>[0] = {}) {
   const setup = await setupData(options);
