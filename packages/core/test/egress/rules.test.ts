@@ -411,7 +411,8 @@ describe('a connection whose driver speaks HTTP (WP 5.7)', () => {
     await internals.connections.open('conn-1', windowA);
     expect(sent()).toEqual([
       { url: 'http://127.0.0.1:1111/a', authorization: `Bearer ${TOKEN}` },
-      { url: 'http://localhost:2222/b', authorization: null },
+      // localhost is another origin, and is pinned to 127.0.0.1 rather than resolved (ROB-179).
+      { url: 'http://127.0.0.1:2222/b', authorization: null },
     ]);
     // Plain http to loopback is allowed, and loopback isn't listed.
     expect(gate.ledger()).toEqual([]);
