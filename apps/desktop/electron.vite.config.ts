@@ -14,7 +14,7 @@ import { CSP_PLACEHOLDER, rendererCsp } from './src/shared/csp';
  * of a top-level require(), the bundle gets stand-ins from src/shared/lazy-module.ts that require the module on first
  * use. A SQLite-only session never loads them (about 9 MB of private memory, 20 MB of working set).
  */
-const LAZY_DEPENDENCIES = ['pg', 'pg-cursor', 'mysql2', 'ssh2', '@libsql/hrana-client'];
+const LAZY_DEPENDENCIES = ['pg', 'pg-cursor', 'mysql2', 'ssh2', '@libsql/hrana-client', '@duckdb/node-api'];
 
 function lazyDependencies(): Plugin {
   const prefix = '\0lazy-dependency:';
@@ -81,6 +81,8 @@ export default defineConfig({
           core: resolve(__dirname, 'src/core-entry.ts'),
           // One worker thread per SQLite session (WP 1.3); @suite/driver-sqlite finds it next to the core bundle.
           'sqlite-worker': resolve(__dirname, '../../packages/driver-sqlite/src/worker/worker.ts'),
+          // The sites `*.localhost` router's worker thread (sites design §7.2); @suite/egress finds it the same way.
+          'router-worker': resolve(__dirname, '../../packages/egress/src/router/worker.ts'),
         },
       },
     },

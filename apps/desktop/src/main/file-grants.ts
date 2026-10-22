@@ -16,14 +16,28 @@ import type { UtilityProcessLike } from './main-rpc';
 /** How long a grant waits for the core; then the renderer gets its paths anyway, and the core says why it refuses. */
 export const GRANT_TIMEOUT_MS = 5000;
 
-/** Files the OS opens with the app are granted only when they are SQL or SQLite files (`osOpenGrants`). */
+/** Files the OS opens with the app are granted only when they are SQL or database files (`osOpenGrants`). */
 export const isSqlFile = (file: string): boolean => path.extname(file).toLowerCase() === '.sql';
 
-const DATABASE_EXTENSIONS = new Set(['.sqlite', '.sqlite3', '.db', '.db3']);
+/** SQLite's files, and DuckDB's databases and the data files it opens read-only as tables (WP 5.4). */
+const DATABASE_EXTENSIONS = new Set([
+  '.sqlite',
+  '.sqlite3',
+  '.db',
+  '.db3',
+  '.duckdb',
+  '.ddb',
+  '.parquet',
+  '.csv',
+  '.tsv',
+  '.json',
+  '.jsonl',
+  '.ndjson',
+]);
 
 /**
- * ROB-121: the grants for files the OS opened with the app: `.sql` files for `sql`, SQLite database files for
- * `database`, case-insensitive. Anything else is granted nothing. The core checks the real path again.
+ * ROB-121: the grants for files the OS opened with the app: `.sql` files for `sql`, database files for `database`,
+ * case-insensitive. Anything else is granted nothing. The core checks the real path again.
  */
 export function osOpenGrants(paths: readonly string[]): { access: FileGrantAccess; paths: string[] }[] {
   const sql = paths.filter(isSqlFile);

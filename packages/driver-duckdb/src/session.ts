@@ -23,6 +23,7 @@ import { quoteIdentifier } from './dialect/quote';
 import { duckdbError } from './errors';
 import { acquireInstance, type InstanceLease } from './instances';
 import { DuckdbIntrospector } from './introspector';
+import { lazily } from './lazy';
 import { callIn, SEQUENCE_CALLS } from './refused';
 import { commandOf, refuseStatement, severalStatements } from './statement';
 import { targetOf } from './target';
@@ -32,20 +33,21 @@ import { cellOf, columnMetaOf } from './values';
 // binding is asynchronous, so it runs on the core's thread; cancel and the statement timeout interrupt it.
 
 /** The statement types a read-only session may run (with sql-tools' classification as a second check). */
-const READ_ONLY_TYPES = new Set<StatementType>([
-  StatementType.SELECT,
-  StatementType.EXPLAIN,
-  StatementType.TRANSACTION,
-  StatementType.VARIABLE_SET,
-  StatementType.SET,
-]);
+const readOnlyTypes = lazily(
+  () =>
+    new Set<StatementType>([
+      StatementType.SELECT,
+      StatementType.EXPLAIN,
+      StatementType.TRANSACTION,
+      StatementType.VARIABLE_SET,
+      StatementType.SET,
+    ]),
+);
 const READ_ONLY_KINDS = new Set(['read', 'transaction', 'session']);
 /** The statements that change rows: with RETURNING they answer the rows, each one a row changed. */
-const ROW_CHANGES = new Set<StatementType>([
-  StatementType.INSERT,
-  StatementType.UPDATE,
-  StatementType.DELETE,
-]);
+const rowChanges = lazily(
+  () => new Set<StatementType>([StatementType.INSERT, StatementType.UPDATE, StatementType.DELETE]),
+);
 
 const cancelled = () => suiteError('CANCELLED', 'The statement was cancelled');
 const closedError = () => suiteError('CONNECTION_LOST', 'The DuckDB session is closed');
@@ -173,7 +175,7 @@ export class DuckdbSession implements DriverSession {
         rowsAffected:
           result.returnType === ResultReturnType.CHANGED_ROWS
             ? result.rowsChanged
-            : rows && ROW_CHANGES.has(type)
+            : rows && rowChanges().has(type)
               ? streamed
               : null,
         command: commandOf(sql),
@@ -245,7 +247,7 @@ export class DuckdbSession implements DriverSession {
   }
 
   private refuseWrite(type: StatementType, sql: string): void {
-    if (READ_ONLY_TYPES.has(type) && READ_ONLY_KINDS.has(classify(sql, 'duckdb').kind)) return;
+    if (readOnlyTypes().has(type) && READ_ONLY_KINDS.has(classify(sql, 'duckdb').kind)) return;
     throw suiteError('READ_ONLY_VIOLATION', 'This connection is read-only', {
       hint: 'Change the connection’s safe mode to run statements that write.',
     });

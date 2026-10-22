@@ -443,6 +443,9 @@ importers:
       '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
+      '@suite/driver-duckdb':
+        specifier: workspace:*
+        version: link:../driver-duckdb
       '@suite/driver-libsql':
         specifier: workspace:*
         version: link:../driver-libsql

@@ -61,8 +61,14 @@ export function parseCoreArgs(argv: readonly string[], env: Record<string, strin
 }
 
 /**
+ * libuv's threads for the core, unless the environment sets its own: DuckDB holds one for each query it runs, so the
+ * default four would stall the core's file work behind four long queries (WP 5.4 plan §2.2).
+ */
+const CORE_THREADPOOL_SIZE = '16';
+
+/**
  * The utility-process options the core is forked with. Its environment carries the data folder and the app version,
- * which the core's `app.info` reports (SUITE_APP_VERSION).
+ * which the core's `app.info` reports (SUITE_APP_VERSION), and libuv's pool size.
  */
 export function coreForkOptions(options: {
   dataDir: string;
@@ -72,6 +78,11 @@ export function coreForkOptions(options: {
   return {
     serviceName: 'suite-core',
     stdio: 'inherit',
-    env: { ...options.env, SUITE_DATA_DIR: options.dataDir, SUITE_APP_VERSION: options.appVersion },
+    env: {
+      ...options.env,
+      SUITE_DATA_DIR: options.dataDir,
+      SUITE_APP_VERSION: options.appVersion,
+      UV_THREADPOOL_SIZE: options.env['UV_THREADPOOL_SIZE'] ?? CORE_THREADPOOL_SIZE,
+    },
   };
 }

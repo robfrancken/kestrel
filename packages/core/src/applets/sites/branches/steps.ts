@@ -9,7 +9,7 @@ import type { SiteRecord } from '#core/store/types';
 import { commandFor } from '../argv';
 import type { SiteLogs } from '../logs';
 import { spawnSiteProcess } from '../spawn';
-import { findProgram, siteTools, type SiteContext } from '../view';
+import { programFor, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
 import { rewriteEnv, untrustedEnv } from './env';
 import { cloneInside, copyInside, writeInside } from './files';
@@ -133,16 +133,8 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
     const filled = argv.map((token) =>
       token.replaceAll('{php}', tools.php ?? '').replaceAll('{pm}', tools.pm ?? ''),
     );
-    const [first, ...args] = filled;
-    let program = first!;
-    if (argv[0] !== '{php}' && argv[0] !== '{pm}') {
-      const found = program.includes('/')
-        ? path.join(job.siteRoot, program)
-        : findProgram(program, tools.env, deps.platform);
-      if (found === null)
-        throw suiteError('TOOL_NOT_FOUND', `${program} was not found`, { hint: `Install ${program}.` });
-      program = found;
-    }
+    const [first = '', ...args] = filled;
+    const program = programFor(argv[0] ?? '', first, job.siteRoot, tools.env, deps.platform);
     await exec(deps, siteId, [program, ...args], job.siteRoot, tools.env, signal);
   }
 

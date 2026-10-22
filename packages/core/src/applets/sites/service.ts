@@ -13,11 +13,14 @@ import {
   type SiteLogPage,
   type SiteProcessRuntime,
   type SiteRuntime,
+  type SitesProjectSection,
+  type SitesRecipeState,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import { savedGrantsOf } from '#core/files';
 import { killPidTree } from '#core/jobs/process-tree';
+import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { programApprover, programHash } from '#core/programs/approve';
 import { runtimeInternals } from '#core/runtime/internals';
@@ -28,6 +31,8 @@ import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
 import { processIdentity } from './identity';
+import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
+import { readSitesSection, saveSitesSection } from './recipe/section';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
 import { answers, answersOnLoopback, loopbackProbe } from './ports';
@@ -45,6 +50,7 @@ import { isAlive, spawnSiteProcess } from './spawn';
 import { createSupervisor } from './supervisor';
 import { siteTargetResolver } from './targets';
 import {
+  approvedLaunchPlan,
   launchPlan,
   processesOf,
   siteContext,
@@ -85,6 +91,10 @@ export interface SitesService {
   ): Promise<SiteRuntime>;
   stop(siteId: string, process: string | undefined): Promise<void>;
   checks(siteId: string): Promise<SiteCheck[]>;
+  /** sites.recipe.get: the project file's `sites` section and what the next start must ask (§4.3, §10.1). */
+  recipe(siteId: string): Promise<SitesRecipeState>;
+  /** sites.recipe.save: writes the section into the main site's Project file; never stages or commits. */
+  saveRecipe(siteId: string, section: SitesProjectSection): Promise<Site>;
   readLog(siteId: string, process: string, before: number | undefined, limit: number): Promise<SiteLogPage>;
   followLog(siteId: string, process: string, origin: OriginPort): Promise<{ end: number }>;
   unfollowLog(siteId: string, process: string, origin: OriginPort): Promise<void>;
@@ -157,7 +167,25 @@ export function sitesService(core: CoreServices): SitesService {
     }
     return found;
   };
-  const contextDeps: ContextDeps = { runtimes: () => discoverRuntimes(), picked, platform };
+  /** A branch site's main site, else the site itself: whose Project file holds the recipe, whose list it is (§10.1). */
+  const mainOf = (record: SiteRecord): SiteRecord =>
+    (record.branch && store.sites.get(record.branch.mainSiteId)) ?? record;
+  /** The `sites` section of the main site's Project file: the last good copy when the file doesn't read now. */
+  const recipeOf: ContextDeps['recipe'] = async (record) => {
+    const main = mainOf(record);
+    const key = { name: main.name, program: main.rootPath };
+    const project = main.projectId === null ? null : store.projects.get(main.projectId);
+    if (project === null) return { read: { state: 'noProject', section: null, error: null }, key };
+    const read = await readProjectFile(project.rootPath);
+    return { read: readSitesSection(read.state === 'ok' ? read.file : project.data.lastGoodFile), key };
+  };
+  const contextDeps: ContextDeps = {
+    runtimes: () => discoverRuntimes(),
+    picked,
+    recipe: recipeOf,
+    approval: (lines, key) => recipeApproval(lines, key, store),
+    platform,
+  };
   const contextOf = (record: SiteRecord) => siteContext(record, contextDeps);
 
   const recordOf = (siteId: string): SiteRecord => {
@@ -207,7 +235,7 @@ export function sitesService(core: CoreServices): SitesService {
   const supervisor = createSupervisor({
     store,
     logs,
-    plan: async (siteId, key) => launchPlan(await contextOf(recordOf(siteId)), key, platform),
+    plan: async (siteId, key) => approvedLaunchPlan(await contextOf(recordOf(siteId)), key, platform),
     spawn: spawnSiteProcess,
     stopTree: killPidTree,
     isAlive,
@@ -278,7 +306,7 @@ export function sitesService(core: CoreServices): SitesService {
   async function startable(
     siteId: string,
     process: string | undefined,
-  ): Promise<{ record: SiteRecord; keys: string[] }> {
+  ): Promise<{ record: SiteRecord; keys: string[]; context: SiteContext }> {
     await ready;
     let record = recordOf(siteId);
     const context = await contextOf(record);
@@ -295,7 +323,29 @@ export function sitesService(core: CoreServices): SitesService {
             .filter((candidate) => candidate.enabled)
             .map((candidate) => candidate.key);
     for (const key of keys) launchPlan(current, key, platform);
-    return { record, keys };
+    return { record, keys, context: current };
+  }
+
+  /**
+   * §10.1: before a start runs a command from the recipe or the user's own settings, main's box approves the site's
+   * whole list once (a decline rejects PROMPT_CANCELLED, and nothing starts). Detected commands never ask.
+   */
+  async function approveRecipe(
+    context: SiteContext,
+    keys: readonly string[],
+    origin: OriginPort,
+    signal: AbortSignal,
+  ) {
+    const own = context.templates.some(
+      (template) => keys.includes(template.key) && template.origin !== 'detected',
+    );
+    if (own)
+      await ensureRecipeApproved(
+        context.recipe.lines,
+        context.recipe.key,
+        { windowId: origin.windowId, signal },
+        core,
+      );
   }
 
   async function approveStart(record: SiteRecord, verb: string, origin: OriginPort, signal: AbortSignal) {
@@ -376,9 +426,12 @@ export function sitesService(core: CoreServices): SitesService {
       const name = params.name ?? draftRecord(root).name;
       const { templates } = await contextOf(draftRecord(root, phpSetting));
       const assigned = withPorts({}, templates);
-      const processes = params.processes
-        ? withPatches(assigned, templates, params.processes, name)
-        : assigned;
+      const patched = params.processes ? withPatches(assigned, templates, params.processes, name) : assigned;
+      // A process of the user's own that takes a port gets its preferred port too.
+      const processes = withPorts(
+        patched,
+        (await contextOf({ ...draftRecord(root, phpSetting), processes: patched })).templates,
+      );
       if (taken()) throw suiteError('INVALID_INPUT', `A site already serves ${root}`);
       const record = store.sites.insert({
         name,
@@ -416,13 +469,16 @@ export function sitesService(core: CoreServices): SitesService {
       }
       if (patch.phpSetting !== undefined)
         next.phpSetting = await checkedPhp(patch.phpSetting, origin, signal);
-      if (patch.processes !== undefined)
-        next.processes = withPatches(
+      if (patch.processes !== undefined) {
+        const patched = withPatches(
           record.processes,
           (await contextOf(record)).templates,
           patch.processes,
           record.name,
         );
+        // A process of the user's own that takes a port gets its preferred port now.
+        next.processes = withPorts(patched, (await contextOf({ ...record, processes: patched })).templates);
+      }
       const updated = store.sites.update(siteId, next);
       if (next.environmentKey !== undefined && next.environmentKey !== record.environmentKey) {
         const projectId = record.projectId!;
@@ -443,15 +499,17 @@ export function sitesService(core: CoreServices): SitesService {
     },
 
     async start(siteId, process, origin, signal) {
-      const { record, keys } = await startable(siteId, process);
+      const { record, keys, context } = await startable(siteId, process);
       await approveStart(record, 'Start', origin, signal);
+      await approveRecipe(context, keys, origin, signal);
       await supervisor.start(siteId, keys);
       return runtimeNow(siteId);
     },
 
     async restart(siteId, process, origin, signal) {
-      const { record, keys } = await startable(siteId, process);
+      const { record, keys, context } = await startable(siteId, process);
       await approveStart(record, 'Restart', origin, signal);
+      await approveRecipe(context, keys, origin, signal);
       await supervisor.stop(siteId, process === undefined ? undefined : [process]);
       await supervisor.start(siteId, keys);
       return runtimeNow(siteId);
@@ -471,6 +529,40 @@ export function sitesService(core: CoreServices): SitesService {
         answers: (host, port) => answers(gate, LOOPBACK, host, port),
         free: probe,
       });
+    },
+
+    async recipe(siteId) {
+      await ready;
+      const { recipe } = await contextOf(recordOf(siteId));
+      return { ...recipe.read, approval: recipe.approval, commands: recipe.lines };
+    },
+
+    async saveRecipe(siteId, section) {
+      await ready;
+      const main = mainOf(recordOf(siteId));
+      if (main.projectId === null)
+        throw sitesError(
+          'INVALID_INPUT',
+          `${main.name} has no Project to keep a recipe in`,
+          'noProject',
+          'Add the site to a Project first.',
+        );
+      const project = await internals.projects.get(main.projectId);
+      await saveSitesSection(project, section);
+      events.broadcast('projects.changed', { projectId: project.id, reason: 'file' });
+      // A command of the user's own that the file now holds is the file's: the personal copy goes.
+      const processes = { ...main.processes };
+      let moved = false;
+      for (const [key, setting] of Object.entries(processes)) {
+        const entry = section.processes?.[key];
+        if (setting.run && entry && JSON.stringify(entry.run) === JSON.stringify(setting.run)) {
+          processes[key] = { enabled: setting.enabled, preferredPort: setting.preferredPort };
+          moved = true;
+        }
+      }
+      if (moved) store.sites.update(main.id, { processes });
+      events.broadcast('sites.changed', { siteId: main.id, reason: 'updated' });
+      return viewOf(recordOf(siteId));
     },
 
     async readLog(siteId, process, before, limit) {
@@ -494,8 +586,12 @@ export function sitesService(core: CoreServices): SitesService {
     },
 
     async launch(siteId) {
-      const { keys } = await startable(siteId, undefined);
-      await supervisor.start(siteId, keys);
+      const { keys, context } = await startable(siteId, undefined);
+      // No window asks here: a command from the recipe runs only when main's box approved its list (the branch run's
+      // box, plan §2 choice 4); otherwise the site's first start asks for it.
+      const approved = context.recipe.approval !== 'needed';
+      const own = (key: string) => context.templates.some((t) => t.key === key && t.origin !== 'detected');
+      await supervisor.start(siteId, approved ? keys : keys.filter((key) => !own(key)));
     },
 
     async forget(siteId) {

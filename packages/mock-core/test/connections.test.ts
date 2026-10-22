@@ -45,6 +45,16 @@ const libsqlDraft: ConnectionDraft = {
   secretPolicy: {},
 };
 
+const duckdbDraft: ConnectionDraft = {
+  ...libsqlDraft,
+  name: 'orders.parquet',
+  engine: 'duckdb',
+  host: null,
+  port: null,
+  file: '/data/orders.parquet',
+  ssl: { mode: 'disable', caFile: null, certFile: null, keyFile: null },
+};
+
 describe('connections.open', () => {
   it('asks about prod-eu’s host key the first time, then remembers an accepted-and-saved key', async () => {
     const { core } = start();
@@ -145,6 +155,22 @@ describe('connections.open', () => {
     expect(tested).toMatchObject({ ok: true, serverVersion: 'libSQL 3.45.1' });
   });
 
+  it('opens a DuckDB connection on the Postgres data, reporting DuckDB’s version and capabilities', async () => {
+    const { core } = start();
+    const saved = await core.connections.save({ draft: duckdbDraft });
+    const info = await core.connections.open({ id: saved.id });
+    expect(info).toMatchObject({
+      engine: 'duckdb',
+      serverVersion: 'DuckDB 1.5.6',
+      serverVersionNumber: 1005006,
+      capabilities: { schemas: true, multipleDatabases: false, backup: null },
+    });
+    expect(await core.connections.test({ draft: duckdbDraft })).toMatchObject({
+      ok: true,
+      serverVersion: 'DuckDB 1.5.6',
+    });
+  });
+
   it('rejects calls that need an open connection', async () => {
     const { core } = start();
     await expect(
@@ -209,6 +235,18 @@ describe('connections.test, parseUrl, save and files', () => {
     expect((await core.connections.parseUrl({ url: 'libsql://127.0.0.1:8080?tls=0' })).draft).toMatchObject({
       port: 8080,
       ssl: { mode: 'disable' },
+    });
+    expect(await core.connections.parseUrl({ url: '/data/orders.PARQUET' })).toEqual({
+      draft: { engine: 'duckdb', file: '/data/orders.PARQUET' },
+      warnings: [],
+    });
+    expect(await core.connections.parseUrl({ url: 'duckdb:///data/shop.duckdb?create=true' })).toEqual({
+      draft: { engine: 'duckdb', file: '/data/shop.duckdb', options: { create: 'true' } },
+      warnings: [],
+    });
+    expect((await core.connections.parseUrl({ url: 'duckdb://:memory:' })).draft).toEqual({
+      engine: 'duckdb',
+      file: ':memory:',
     });
     await expect(core.connections.parseUrl({ url: 'redis://x' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',

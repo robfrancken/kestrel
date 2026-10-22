@@ -94,6 +94,15 @@ describe('withPatches', () => {
     });
   });
 
+  it('forgets a process of the user’s own whose command is dropped', () => {
+    const own = { ...template('tick', false), origin: 'personal' as const };
+    const withOwn = {
+      ...saved,
+      tick: { enabled: true, preferredPort: null, run: ['node', 'tick.js'], port: false },
+    };
+    expect(withPatches(withOwn, [...templates, own], { tick: { run: null } }, 'shop')).toEqual(saved);
+  });
+
   it('refuses a process detection does not know', () => {
     expect(() => withPatches(saved, templates, { horizon: { enabled: true } }, 'shop')).toThrow(
       expect.objectContaining({ code: 'NOT_FOUND' }),

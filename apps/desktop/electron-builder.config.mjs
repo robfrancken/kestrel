@@ -110,6 +110,9 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     fileAssociations: [
       { ext: ['sqlite', 'sqlite3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
       { ext: ['db', 'db3'], name: 'SQLite Database', role: 'Editor', mimeType: SQLITE_MIME },
+      // WP 5.4: shared-mime-info has no DuckDB type, so this names none. No data file is associated: Open With still
+      // hands one to the app.
+      { ext: ['duckdb', 'ddb'], name: 'DuckDB Database', role: 'Editor' },
     ],
     // SUITE_UPDATE_URL points a build at a local update server instead (docs/release.md, testing updates).
     publish: env.SUITE_UPDATE_URL

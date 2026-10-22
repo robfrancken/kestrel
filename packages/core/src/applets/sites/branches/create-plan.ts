@@ -24,6 +24,8 @@ import {
   type BuiltPlan,
   type PlanDeps,
 } from './plan-common';
+import { recipeProcessLines } from '../recipe/approval';
+import { readSitesSection } from '../recipe/section';
 import { branchRecipe, commandLine } from './recipe';
 import { remoteEndpoint, type RemoteEndpoint } from './remote';
 
@@ -186,13 +188,14 @@ export async function createPlan(
     endpoint = remoteEndpoint(url);
   }
 
-  const [facts, recipe, checkedOut, source, seeder] = await Promise.all([
+  const [facts, file, checkedOut, source, seeder] = await Promise.all([
     deps.detect(mainRoot),
-    deps.projectFile(projectId).then(branchRecipe),
+    deps.projectFile(projectId),
     deps.git.worktrees(repository),
     envSource(mainRoot, deps),
     deps.exists(path.join(mainRoot, SEEDER)),
   ]);
+  const recipe = branchRecipe(file);
   const untrusted = isUntrustedBranchRun(request);
   const mode = request.database ?? recipe.database ?? 'seed';
   if (untrusted && mode === 'copy')
@@ -262,7 +265,10 @@ export async function createPlan(
     worktree,
     siteRoot,
     database: db,
-    recipeLines: [...recipe.setup, ...recipe.build].map(commandLine),
+    ...recipeBox(
+      [...recipe.setup, ...recipe.build].map(commandLine),
+      recipeProcessLines(readSitesSection(file).section),
+    ),
     pm: facts.packageManager ?? 'npm',
     steps,
     siteId: null,
@@ -300,4 +306,17 @@ export async function createPlan(
     },
     deps,
   );
+}
+
+/** Main's box shows at most this many lines (main.confirmProgram's `args`). */
+const BOX_LINES = 40;
+
+/**
+ * The box's lines: the setup and build commands, then the recipe's processes when they fit, so one approval covers
+ * the branch site's start too (plan §2 choice 4). When they don't, the run starts the detected processes only, and
+ * the branch site's first start asks for the rest itself.
+ */
+function recipeBox(commands: string[], processes: string[]): Pick<BranchJob, 'recipeLines' | 'processLines'> {
+  if (commands.length + processes.length > BOX_LINES) return { recipeLines: commands, processLines: [] };
+  return { recipeLines: [...commands, ...processes], processLines: processes };
 }

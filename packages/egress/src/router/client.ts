@@ -1,0 +1,114 @@
+import { existsSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { Worker } from 'node:worker_threads';
+
+import { suiteError } from '@suite/contracts';
+
+import type { RouterPages, RouterRoute } from './proxy';
+
+// The core's end of the router's worker thread (sites Phase 2 plan §3.2): starts it, hands it the routes, and says
+// when it ended without being asked, so the core can restart it.
+
+export interface RouterWorkerData {
+  port: number;
+  pages: RouterPages;
+}
+
+/** Core → worker. */
+export type ToRouterWorker = { type: 'routes'; routes: RouterRoute[] } | { type: 'close' };
+/** Worker → core. `code` is Node's error code (EADDRINUSE, EACCES…) when listening failed. */
+export type FromRouterWorker = { type: 'listening'; port: number } | { type: 'error'; code: string };
+
+export interface LoopbackRouter {
+  readonly port: number;
+  /** Replaces every route. It takes effect in the worker shortly after. */
+  setRoutes(routes: readonly RouterRoute[]): void;
+  /** Called once when the worker ends without close(): with the error that ended it, if any. */
+  onExit(listener: (error: Error | null) => void): void;
+  /** Frees the port, ends every connection and the thread. Safe to call again. */
+  close(): Promise<void>;
+}
+
+/** The file the app's build makes from worker.ts (electron-vite entry `router-worker`). */
+const BUILT_WORKER = 'router-worker.js';
+/** How long close() waits for the worker to end by itself. */
+const CLOSE_GRACE_MS = 2_000;
+
+/**
+ * Where the worker's code is. In the app this module is bundled into `out/main` (possibly a chunk folder below it)
+ * next to `router-worker.js`; in tests it is the TypeScript source, which Node runs directly.
+ */
+function workerFile(): string {
+  const here = dirname(fileURLToPath(import.meta.url));
+  for (const folder of [here, dirname(here)]) {
+    const built = join(folder, BUILT_WORKER);
+    if (existsSync(built)) return built;
+  }
+  return join(here, 'worker.ts');
+}
+
+function failedToListen(port: number, code: string) {
+  const inUse = code === 'EADDRINUSE' || code === 'EACCES';
+  return suiteError('IO_ERROR', `The router could not listen on port ${port} (${code})`, {
+    data: inUse ? { reason: 'routerPortInUse', port, code } : { port, code },
+  });
+}
+
+/**
+ * Starts the router on a worker thread, on 127.0.0.1 (and [::1]) at `port`, with no routes yet. Rejects with
+ * `IO_ERROR` (`routerPortInUse` when the port is taken or needs admin rights), or `INTERNAL` when the thread fails.
+ */
+export function startLoopbackRouter(options: {
+  port: number;
+  pages: RouterPages;
+  workerFile?: string;
+}): Promise<LoopbackRouter> {
+  const data: RouterWorkerData = { port: options.port, pages: options.pages };
+  const worker = new Worker(options.workerFile ?? workerFile(), { workerData: data });
+  const send = (message: ToRouterWorker): void => worker.postMessage(message);
+
+  let failure: Error | null = null;
+  let closing = false;
+  const listeners: ((error: Error | null) => void)[] = [];
+  worker.on('error', (error: Error) => {
+    failure = error;
+  });
+  const exited = new Promise<void>((resolve) =>
+    worker.once('exit', () => {
+      if (!closing) for (const listener of listeners) listener(failure);
+      resolve();
+    }),
+  );
+
+  const router = (port: number): LoopbackRouter => ({
+    port,
+    setRoutes: (routes) => send({ type: 'routes', routes: [...routes] }),
+    onExit: (listener) => void listeners.push(listener),
+    async close() {
+      closing = true;
+      send({ type: 'close' });
+      const timer = setTimeout(() => void worker.terminate(), CLOSE_GRACE_MS);
+      await exited;
+      clearTimeout(timer);
+    },
+  });
+
+  return new Promise<LoopbackRouter>((resolve, reject) => {
+    // Once the router is handed out, this rejection changes nothing.
+    void exited.then(() =>
+      reject(
+        suiteError(
+          'INTERNAL',
+          `The router's worker ended before listening${failure ? `: ${failure.message}` : ''}`,
+        ),
+      ),
+    );
+    worker.once('message', (message: FromRouterWorker) => {
+      if (message.type === 'listening') return resolve(router(message.port));
+      closing = true;
+      void worker.terminate();
+      reject(failedToListen(options.port, message.code));
+    });
+  });
+}
