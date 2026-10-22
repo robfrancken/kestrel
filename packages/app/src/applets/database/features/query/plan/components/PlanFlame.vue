@@ -33,6 +33,7 @@ watch(
   (plan) => (cursor.value = props.selected ?? plan.root.id),
 );
 const cursorIndex = computed(() => indexById.value.get(cursor.value) ?? 0);
+const cursorRect = computed(() => rects.value[cursorIndex.value]);
 
 const rectId = (id: string): string => `${prefix}-flame-${encodeURIComponent(id)}`;
 const label = (rect: FlameRect): string =>
@@ -108,7 +109,7 @@ function onKeydown(event: KeyboardEvent): void {
       :viewBox="`0 0 ${width} ${height}`"
       class="focus-visible:ring-ring block text-[11px] outline-none focus-visible:ring-1"
       :aria-label="t('query.plan.flame.label')"
-      :aria-activedescendant="rects[cursorIndex] ? rectId(rects[cursorIndex].id) : undefined"
+      :aria-activedescendant="cursorRect ? rectId(cursorRect.id) : undefined"
       data-testid="query.plan.flame"
       @keydown="onKeydown"
     >
