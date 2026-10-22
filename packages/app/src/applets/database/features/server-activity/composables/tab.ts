@@ -65,7 +65,7 @@ export interface ActivityTab {
 }
 
 export interface ActivityTabDeps {
-  ctx: Pick<FeatureContext, 'core' | 'context' | 'tabs'>;
+  ctx: Pick<FeatureContext, 'core' | 'tabs'>;
   tabId: string;
   connectionId: string;
   payload: ServerActivityPayload;
@@ -135,10 +135,9 @@ export function createActivityTab(deps: ActivityTabDeps): ActivityTab {
     }
   }
 
+  // On screen (WP 5.14): the front tab of a pane that shows, which the active tab need not be.
   const visible = (): boolean =>
-    ctx.context.get('tab.id') === tabId &&
-    ctx.context.get('applet.id') === 'database' &&
-    (typeof document === 'undefined' || !document.hidden);
+    ctx.tabs.visible(tabId) && (typeof document === 'undefined' || !document.hidden);
 
   const poller = createPoller({
     load,
@@ -150,7 +149,7 @@ export function createActivityTab(deps: ActivityTabDeps): ActivityTab {
   if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisibility);
   scope.run(() => {
     watch(
-      () => [ctx.context.get('tab.id'), ctx.context.get('applet.id')],
+      () => ctx.tabs.visible(tabId),
       () => poller.reschedule(),
     );
   });

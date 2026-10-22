@@ -131,18 +131,34 @@ export function split(
 }
 
 /**
- * Moves a tab into a pane at `index` of that pane's tabs (default: the end), or reorders it within its own; it becomes
- * that pane's front tab, and that pane the active one. A pane it leaves empty closes.
+ * Moves a tab into a pane at `index` of that pane's tabs (default: the end), where it becomes the front tab and that
+ * pane the active one; a pane it leaves empty closes. Within its own pane it only reorders.
  */
 export function moveTab(layout: Layout, tabId: string, toPaneId: string, index?: number): Layout {
   const next = copy(layout);
   const target = locate(next.root, toPaneId)?.node as Pane | undefined;
-  if (!target || !paneOf(next, tabId)) return layout;
+  const source = paneOf(next, tabId);
+  if (!target || !source) return layout;
+  const within = source.id === target.id;
+  const front = target.activeTabId;
   detach(next, tabId, toPaneId);
   const at = Math.max(0, Math.min(index ?? target.tabIds.length, target.tabIds.length));
   target.tabIds.splice(at, 0, tabId);
-  target.activeTabId = tabId;
-  next.activeGroupId = target.id;
+  if (within) target.activeTabId = front;
+  else {
+    target.activeTabId = tabId;
+    next.activeGroupId = target.id;
+  }
+  return finish(next);
+}
+
+/** A new tab id in an old one's place: its pane, its position and its front state. An id already placed is refused. */
+export function replaceTab(layout: Layout, tabId: string, withId: string): Layout {
+  if (!paneOf(layout, tabId) || paneOf(layout, withId)) return layout;
+  const next = copy(layout);
+  const pane = paneOf(next, tabId) as Pane;
+  pane.tabIds[pane.tabIds.indexOf(tabId)] = withId;
+  if (pane.activeTabId === tabId) pane.activeTabId = withId;
   return finish(next);
 }
 

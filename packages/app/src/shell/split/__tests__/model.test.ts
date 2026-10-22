@@ -18,6 +18,7 @@ import {
   pinFirst,
   prune,
   removeTab,
+  replaceTab,
   resize,
   restore,
   saved,
@@ -188,10 +189,21 @@ describe('moving, removing and closing', () => {
     expect(panes(moved.root)[0]?.activeTabId).toBe('b');
   });
 
-  it('moveTab reorders within a pane', () => {
-    const layout = single(['a', 'b', 'c'], 'a');
-    const p1 = paneIds(layout)[0] as string;
-    expect(tabsOf(moveTab(layout, 'a', p1, 2))).toEqual([['b', 'c', 'a']]);
+  it('moveTab reorders within a pane, leaving its front tab and the active pane as they were', () => {
+    const { layout, p1, p2 } = twoPanes();
+    const moved = moveTab(layout, 'b', p1, 0);
+    expect(tabsOf(moved)).toEqual([['b', 'a'], ['c']]);
+    expect(paneOf(moved, 'a')?.activeTabId).toBe('a');
+    expect(moved.activeGroupId).toBe(p2);
+  });
+
+  it('replaceTab puts a new id in the old one’s place, keeping its pane and its front state', () => {
+    const { layout } = twoPanes();
+    const replaced = replaceTab(layout, 'a', 'z');
+    expect(tabsOf(replaced)).toEqual([['z', 'b'], ['c']]);
+    expect(paneOf(replaced, 'z')?.activeTabId).toBe('z');
+    expect(replaceTab(layout, 'nope', 'z')).toEqual(layout);
+    expect(replaceTab(layout, 'a', 'c')).toEqual(layout);
   });
 
   it("a pane that loses its last tab closes, and its share goes to the rest; the only pane doesn't", () => {

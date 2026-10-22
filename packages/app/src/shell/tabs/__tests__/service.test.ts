@@ -1,10 +1,11 @@
-import type { TabState } from '@suite/contracts';
+import { WorkspaceStateSchema, type TabState } from '@suite/contracts';
 import { FileText } from '@lucide/vue';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { buildRegistry } from '#app/shell/registry';
-import { useWorkspaceStore } from '#app/shell/stores/workspace';
+import { panes } from '#app/shell/split/model';
+import { DATABASE_APPLET, useWorkspaceStore } from '#app/shell/stores/workspace';
 import { createTabService, type ShellTabs } from '../service';
 
 let tabs: ShellTabs;
@@ -154,5 +155,178 @@ describe('tabs', () => {
     expect(titles()).toEqual(['b']);
     workspace.setActiveConnection('c1');
     expect(titles()).toEqual(['a']);
+  });
+});
+
+// WP 5.14 (plan §2.3): with panes, new tabs open in the active pane, a replaced tab keeps its pane, and the strip's
+// operations stay within a pane.
+describe('tabs in panes', () => {
+  const paneIds = (): string[] => panes(workspace.current().groups.root).map((pane) => pane.id);
+  const placement = (): string[][] =>
+    panes(workspace.current().groups.root).map((pane) =>
+      pane.tabIds.map((id) => workspace.tabs.find((t) => t.id === id)?.title ?? id),
+    );
+  const activePaneIndex = (): number => paneIds().indexOf(workspace.current().groups.activeGroupId);
+  const tabOf = (id: string): TabState => workspace.tabs.find((t) => t.id === id) as TabState;
+  /** A table in pane 1 and a query in pane 2, which is active. */
+  const twoPanes = (): { a: string; b: string } => {
+    const a = open('a');
+    const b = open('b');
+    expect(tabs.split('right', b)).not.toBeNull();
+    return { a, b };
+  };
+
+  it('opens in the active pane; a replaced or activated tab brings its own pane forward', () => {
+    const { a } = twoPanes();
+    const c = open('c');
+    expect(placement()).toEqual([['a'], ['b', 'c']]);
+    expect(tabs.active()?.id).toBe(c);
+    tabs.open(tabOf(a), { replaceId: a, activate: true });
+    expect(placement()).toEqual([['a'], ['b', 'c']]);
+    expect(activePaneIndex()).toBe(0);
+    expect(tabs.active()?.id).toBe(a);
+    tabs.activate(c);
+    expect(activePaneIndex()).toBe(1);
+    open('d', { id: 'quiet' });
+    tabs.open(
+      { type: 'note', title: 'e', connectionId: 'c1', pinned: false, payload: {} },
+      { activate: false },
+    );
+    expect(placement()).toEqual([['a'], ['b', 'c', 'd', 'e']]);
+    expect(tabs.active()?.id).toBe('quiet');
+  });
+
+  it('a replacement with a new id takes the old tab’s place in its pane', () => {
+    const { a } = twoPanes();
+    const z = tabs.open(
+      { type: 'note', title: 'z', connectionId: 'c1', pinned: false, payload: {} },
+      { replaceId: a, activate: false },
+    );
+    expect(placement()).toEqual([['z'], ['b']]);
+    expect(panes(workspace.current().groups.root)[0]?.activeTabId).toBe(z);
+    expect(activePaneIndex()).toBe(1);
+  });
+
+  it('closing the last tab of a pane closes it, and the pane before it becomes active', async () => {
+    const { b } = twoPanes();
+    expect(await tabs.close(b)).toBe(true);
+    expect(placement()).toEqual([['a']]);
+    expect(tabs.active()?.title).toBe('a');
+  });
+
+  it('close others and close to the right stay within the pane; close all empties every pane', async () => {
+    const { a, b } = twoPanes();
+    tabs.activate(a);
+    open('x');
+    tabs.activate(b);
+    open('c');
+    await tabs.closeOthers(b);
+    expect(placement()).toEqual([['a', 'x'], ['b']]);
+    await tabs.closeToRight(a);
+    expect(placement()).toEqual([['a'], ['b']]);
+    await tabs.closeAll();
+    expect(placement()).toEqual([[]]);
+  });
+
+  it('next, previous and move stay within the active pane; a reopened tab lands in it', async () => {
+    const { a, b } = twoPanes();
+    const c = open('c');
+    tabs.next();
+    expect(tabs.active()?.id).toBe(b);
+    tabs.previous();
+    expect(tabs.active()?.id).toBe(c);
+    tabs.move(c, 0);
+    expect(placement()).toEqual([['a'], ['c', 'b']]);
+    expect(tabs.active()?.id).toBe(c);
+    tabs.activate(a);
+    await tabs.close(c);
+    expect(tabs.reopenClosed()).toBe(c);
+    expect(placement()).toEqual([['a', 'c'], ['b']]);
+    expect(activePaneIndex()).toBe(0);
+  });
+
+  it('split moves the tab into a new pane, keeps a pane’s only tab, and refuses a fifth pane', () => {
+    const a = open('a');
+    const alone = tabs.split('right', a);
+    expect(placement()).toEqual([['a'], []]);
+    expect(workspace.current().groups.activeGroupId).toBe(alone);
+    expect(tabs.active()).toBeNull();
+    open('b');
+    open('c');
+    expect(tabs.split('bottom')).not.toBeNull();
+    expect(placement()).toEqual([['a'], ['b'], ['c']]);
+    expect(tabs.split('right')).not.toBeNull();
+    expect(paneIds()).toHaveLength(4);
+    const before = JSON.stringify(workspace.current().groups);
+    expect(tabs.split('right')).toBeNull();
+    expect(JSON.stringify(workspace.current().groups)).toBe(before);
+  });
+
+  it('moves to a pane or a neighbour (wrapping), closes a pane into the one before it, focuses and resizes', () => {
+    const { a, b } = twoPanes();
+    const [p1, p2] = paneIds() as [string, string];
+    const c = open('c');
+    tabs.moveToPane(c, p1, 0);
+    expect(placement()).toEqual([['c', 'a'], ['b']]);
+    expect(activePaneIndex()).toBe(0);
+    expect(tabs.moveToNeighbour(c, 1)).toBe(p2);
+    expect(tabs.moveToNeighbour(a, -1)).toBe(p2);
+    expect(placement()).toEqual([['b', 'c', 'a']]);
+    tabs.split('right', b);
+    const [q1, q2] = paneIds() as [string, string];
+    tabs.focusPane(q1);
+    expect(activePaneIndex()).toBe(0);
+    tabs.resize([], [1, 3]);
+    expect((workspace.current().groups.root as { sizes: number[] }).sizes).toEqual([0.25, 0.75]);
+    tabs.closePane(q2);
+    expect(placement()).toEqual([['c', 'a', 'b']]);
+    expect(tabs.moveToNeighbour(a, 1)).toBeNull();
+  });
+
+  it('keeps pinned tabs first within their pane', () => {
+    const { a } = twoPanes();
+    const c = open('c');
+    tabs.update(c, { pinned: true });
+    expect(placement()).toEqual([['a'], ['c', 'b']]);
+    tabs.moveToPane(a, paneIds()[1] as string);
+    expect(placement()).toEqual([['c', 'b', 'a']]);
+  });
+
+  it('a tab is visible as the front tab of a pane that shows, in the database applet, with Home closed', () => {
+    const { a, b } = twoPanes();
+    const c = open('c');
+    expect([a, b, c].map((id) => tabs.visible(id))).toEqual([true, false, true]);
+    workspace.narrow = true;
+    expect([a, c].map((id) => tabs.visible(id))).toEqual([false, true]);
+    workspace.narrow = false;
+    workspace.home = true;
+    expect(tabs.visible(a)).toBe(false);
+    workspace.home = false;
+    workspace.setActiveApplet('labs');
+    expect(tabs.visible(a)).toBe(false);
+    workspace.setActiveApplet(DATABASE_APPLET);
+    workspace.setActiveConnection('c2');
+    expect(tabs.visible(a)).toBe(false);
+    expect(tabs.visible('no-such-tab')).toBe(false);
+  });
+
+  it('every operation leaves a snapshot the contract accepts', async () => {
+    const { a, b } = twoPanes();
+    const check = () => expect(WorkspaceStateSchema.safeParse(workspace.snapshot()).success).toBe(true);
+    check();
+    const c = open('c');
+    tabs.moveToPane(c, paneIds()[0] as string);
+    check();
+    tabs.split('bottom', a);
+    check();
+    await tabs.close(b);
+    check();
+    tabs.reopenClosed();
+    check();
+    tabs.closePane(paneIds()[0] as string);
+    check();
+    await tabs.closeAll();
+    check();
+    expect(workspace.snapshot().database.connections[0]?.groups).toBeUndefined();
   });
 });

@@ -362,6 +362,11 @@ export interface TabService {
   update(tabId: string, patch: Partial<Pick<TabState, 'title' | 'payload' | 'pinned'>>): void;
   active(): TabState | null;
   find(predicate: (tab: TabState) => boolean): TabState | null;
+  /**
+   * Reactive. The tab is on screen (WP 5.14): the front tab of a pane that shows, in the active connection, with the
+   * database applet on screen and Home closed. The active tab is one of these; with split panes there can be more.
+   */
+  visible(tabId: string): boolean;
 }
 
 export interface CommandService {
