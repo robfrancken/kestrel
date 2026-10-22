@@ -3,7 +3,6 @@ import type { Dialect } from '@suite/driver-api';
 import type { SqlDialect } from '@suite/sql-tools';
 
 import type { Ordered } from './order';
-import type { PlannedChange } from './plan';
 import { sourceStatements } from './statements';
 import { referencedNames } from './tokens';
 
@@ -55,13 +54,16 @@ export class ScriptBuilder {
     this.structure(fields, { kind: 'dropObject', ref, cascade: false });
   }
 
-  /** DDL read from a server, as one part; only a warning when it holds anything but CREATE, COMMENT and ALTER. */
-  fromServer(fields: PartFields, planned: Pick<PlannedChange, 'item'> | null, ddl: string): void {
-    const statements = sourceStatements(ddl, this.sql);
+  /**
+   * DDL read from a server for `own`, as one part; only a warning when it is anything but one CREATE of that object
+   * followed by COMMENT ON or ALTER of it.
+   */
+  fromServer(fields: PartFields, own: ObjectRef, what: string, ddl: string): void {
+    const statements = sourceStatements(ddl, this.sql, own);
     if (statements !== null) this.push({ ...fields, statements });
     else
       this.warnings.push(
-        `The definition of ${planned?.item.kind ?? 'object'} ${planned?.item.name ?? fields.name ?? ''} holds statements other than CREATE, COMMENT and ALTER, so it isn't scripted.`,
+        `The definition of ${what} holds more than one CREATE of it and COMMENT or ALTER statements on it, so it isn't scripted.`,
       );
   }
 

@@ -90,7 +90,7 @@ export function columnItems(ctx: CompareContext, S: TableStructure, T: TableStru
         [text(s, 'source'), text(t, 'target')],
         [part('alter', { kind: 'alterColumn', name: t.name, column })],
         {
-          destructive: narrows(t, s, ctx.rules.typeOf(t, T), ctx.rules.typeOf(s, S)),
+          destructive: narrows(t, s, ctx.rules.typeOf(t, T), ctx.rules.typeOf(s, S), ctx.rules.family),
           failure: generated ? generatedFailure(table, s.name) : null,
         },
       ),

@@ -17,6 +17,9 @@ const jsonCheckColumn = (check: CheckDef): string | null =>
     .exec(check.expression.trim())?.[1]
     ?.replaceAll('``', '`') ?? null;
 
+/** The DDL without its `DEFINER=user@host` clause; `SQL SECURITY DEFINER` stays. */
+export const stripDefiner = (ddl: string): string => ddl.replace(DEFINER, '');
+
 const isMariaJson = (column: ColumnDef, table: TableStructure): boolean =>
   column.baseType.toLowerCase() === 'longtext' &&
   table.checks.some((c) => jsonCheckColumn(c) === column.name);
@@ -34,7 +37,7 @@ export const mysqlRules: EngineRules = {
     const name = jsonCheckColumn(check);
     return name !== null && table.columns.some((c) => c.name === name && isMariaJson(c, table));
   },
-  stripOwner: (ddl) => ddl.replace(DEFINER, ''),
+  stripOwner: stripDefiner,
   tableOptions(table, sameEngine) {
     const options: Record<string, string> = {};
     if (table.info['engine']) options['engine'] = table.info['engine'];

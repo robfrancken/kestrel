@@ -300,6 +300,54 @@ describe('destructive', () => {
     expect(destructive(added, scope('public', { tables: [orders()] }))).toEqual([]);
   });
 
+  it('flags MySQL unsigned to signed, and signed to unsigned', () => {
+    const mysql = (column: ReturnType<typeof col>) =>
+      scope(null, { tables: [orders({ columns: [id, column] })] }, 'mysql');
+    const unsigned = col('n', 'int unsigned', { baseType: 'int' });
+    const signed = col('n', 'int', { baseType: 'int' });
+    expect(destructive(mysql(signed), mysql(unsigned))).toEqual(['column:n']);
+    expect(destructive(mysql(unsigned), mysql(signed))).toEqual(['column:n']);
+    const big = (type: string) => col('n', type, { baseType: 'bigint' });
+    expect(destructive(mysql(big('bigint')), mysql(big('bigint unsigned')))).toEqual(['column:n']);
+  });
+
+  it('flags a MySQL varchar too long for tinytext, and a narrower charset or collation', () => {
+    const mysql = (column: ReturnType<typeof col>) =>
+      scope(null, { tables: [orders({ columns: [id, column] })] }, 'mysql');
+    const text = (type: string, collation = 'utf8mb4_general_ci') => col('note', type, { collation });
+    // Up to 4 bytes a character in utf8mb4; tinytext holds 255 bytes.
+    expect(destructive(mysql(text('tinytext')), mysql(text('varchar(300)')))).toEqual(['column:note']);
+    expect(destructive(mysql(text('tinytext')), mysql(text('varchar(50)')))).toEqual([]);
+    expect(destructive(mysql(text('tinytext')), mysql(text('text')))).toEqual(['column:note']);
+    expect(
+      destructive(mysql(text('varchar(100)', 'latin1_swedish_ci')), mysql(text('varchar(100)'))),
+    ).toEqual(['column:note']);
+    expect(
+      destructive(mysql(text('varchar(100)')), mysql(text('varchar(100)', 'latin1_swedish_ci'))),
+    ).toEqual([]);
+    expect(
+      destructive(
+        mysql(text('varchar(100)', 'utf8mb4_general_ci')),
+        mysql(text('varchar(100)', 'utf8mb4_bin')),
+      ),
+    ).toEqual(['column:note']);
+    expect(
+      destructive(
+        mysql(text('varchar(100)', 'utf8mb4_bin')),
+        mysql(text('varchar(100)', 'utf8mb4_general_ci')),
+      ),
+    ).toEqual([]);
+  });
+
+  it('flags a dropped materialized view, not a dropped view', () => {
+    const view = (name: string, kind: 'view' | 'materializedView') => ({
+      ref: tableRef(name, 'public', kind),
+      ddl: `CREATE ${kind === 'view' ? '' : 'MATERIALIZED '}VIEW ${name} AS SELECT 1`,
+    });
+    const target = scope('public', { views: [view('mv', 'materializedView'), view('v', 'view')] });
+    expect(destructive(scope('public'), target)).toEqual(['view:mv']);
+  });
+
   it('flags a removed enum value, not an added one', () => {
     const type = (values: string[]) => ({ ref: tableRef('status', 'public', 'type'), values, ddl: '' });
     expect(

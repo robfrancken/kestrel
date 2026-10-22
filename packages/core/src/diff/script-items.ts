@@ -16,6 +16,7 @@ export function scriptItem(
 ): void {
   const { plan, item } = planned;
   const itemIds = [item.id];
+  const what = `${item.kind} ${item.name}`;
   switch (plan.type) {
     case 'createTable':
       b.structure({ phase: 5, rank: 0, itemIds }, { kind: 'createTable', table: plan.table });
@@ -64,7 +65,7 @@ export function scriptItem(
           { phase: 1, rank: 0, itemIds },
           { ...plan.target.ref, kind: 'trigger', signature: plan.target.table },
         );
-      if (plan.source) b.fromServer({ phase: 7, rank: 0, itemIds }, planned, plan.source.ddl);
+      if (plan.source) b.fromServer({ phase: 7, rank: 0, itemIds }, plan.source.ref, what, plan.source.ddl);
       return;
     case 'text': {
       const sequence = item.kind === 'sequence';
@@ -85,7 +86,8 @@ export function scriptItem(
         const { ref, ddl } = plan.source;
         b.fromServer(
           { phase: sequence ? 4 : 6, rank: 0, itemIds, name: ref.name, requires: b.names(ddl, ref.name) },
-          planned,
+          ref,
+          what,
           ddl,
         );
       }
@@ -105,7 +107,8 @@ export function scriptItem(
         b.warnings.push(...swap.warnings);
         b.push({ phase: 4, rank: 0, itemIds, statements: swap.statements });
       } else if (plan.target) b.drop({ phase: 3, rank: 1, itemIds }, plan.target.ref);
-      else if (plan.source) b.fromServer({ phase: 4, rank: 0, itemIds }, planned, plan.source.ddl);
+      else if (plan.source)
+        b.fromServer({ phase: 4, rank: 0, itemIds }, plan.source.ref, what, plan.source.ddl);
       return;
   }
 }

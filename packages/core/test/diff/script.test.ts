@@ -82,6 +82,30 @@ describe('scriptSelection', () => {
     expect(script.warnings.join('\n')).toContain('view v');
   });
 
+  it('refuses a statement that ends inside an unterminated token, and scripts the rest', () => {
+    const base = readableDialect();
+    const dialect: typeof base = {
+      ...base,
+      structure: (op, current) =>
+        op.kind === 'createTable' && op.table.name === 'broken'
+          ? {
+              statements: ["CREATE TABLE broken (note text DEFAULT 'oops"],
+              warnings: [],
+              transactional: true,
+            }
+          : base.structure(op, current),
+    };
+    const { script } = run(
+      scope('public', { tables: [table('audit', [id]), table('broken', [id])] }),
+      scope('public'),
+      {
+        dialect,
+      },
+    );
+    expect(script.statements).toEqual(['CREATE TABLE "public"."audit" (…)']);
+    expect(script.warnings.join('\n')).toContain('broken');
+  });
+
   it('keeps a view’s comment statements, which are part of its DDL', () => {
     const ddl = "CREATE OR REPLACE VIEW public.v AS SELECT 1;\n\nCOMMENT ON VIEW public.v IS 'x';";
     const { script } = run(

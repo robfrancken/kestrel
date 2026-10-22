@@ -2,7 +2,7 @@ import { DIFF_DDL_MAX_BYTES, type DiffOptions } from '@suite/contracts';
 import { splitStatements } from '@suite/sql-tools';
 import { describe, expect, it } from 'vitest';
 
-import { clipDdl } from '#core/diff';
+import { checkedItems, clipDdl } from '#core/diff';
 import diff from '#core/handlers/diff';
 import type { HandlerContext } from '#core/server/handlers';
 import type { CoreServices } from '#core/services';
@@ -102,6 +102,36 @@ describe('diff.apply', () => {
     ).rejects.toMatchObject({
       code: 'UNSUPPORTED',
     });
+  });
+});
+
+describe('checkedItems', () => {
+  const item = (id: string, ddl: string) => ({
+    id,
+    kind: 'view' as const,
+    change: 'added' as const,
+    name: id,
+    parentId: null,
+    sourceDdl: ddl,
+    targetDdl: null,
+    destructive: false,
+  });
+  const limits = { items: 3, bytes: 1000, itemBytes: 100 };
+
+  it('counts the full DDL the core holds, not the clipped DDL it sends', () => {
+    const big = 'x'.repeat(600);
+    expect(() => checkedItems([item('i1', big), item('i2', big)], limits)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'diffTooLarge' } }),
+    );
+    const [sent] = checkedItems([item('i1', big)], limits);
+    expect(Buffer.byteLength(sent?.sourceDdl ?? '')).toBeLessThanOrEqual(100);
+  });
+
+  it('refuses more items than a diff holds', () => {
+    const four = ['i1', 'i2', 'i3', 'i4'].map((id) => item(id, 'CREATE VIEW v AS SELECT 1'));
+    expect(() => checkedItems(four, limits)).toThrow(
+      expect.objectContaining({ data: { reason: 'diffTooLarge' } }),
+    );
   });
 });
 

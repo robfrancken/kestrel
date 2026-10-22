@@ -30,6 +30,19 @@ describe('laravelMigration', () => {
     expect(text).toContain('\nSQL_2);');
   });
 
+  // PHP ends a nowdoc line at \n, \r\n or a lone \r, and lets spaces and tabs indent the closing terminator.
+  const TRICKY = [
+    'SELECT 1 -- note\rSQL tail',
+    'SELECT 1\r\nSQL\r\nSELECT 2',
+    'SELECT 1\nSQL',
+    'SELECT 1\n\t SQL;',
+  ];
+
+  it('closes no nowdoc early on \\r, \\r\\n, an indented line or a line that is the terminator', () => {
+    for (const sql of TRICKY)
+      expect(laravelMigration([sql], false), JSON.stringify(sql)).toContain(`<<<'SQL_1'\n${sql}\nSQL_1);`);
+  });
+
   it('runs outside Laravel’s transaction when the script brings its own', () => {
     expect(laravelMigration(statements, true)).toContain('public $withinTransaction = false;');
   });
@@ -38,7 +51,10 @@ describe('laravelMigration', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'suite-laravel-'));
     try {
       const file = path.join(dir, 'migration.php');
-      writeFileSync(file, laravelMigration([...statements, 'SELECT 1\nSQL\nSELECT 2'], true));
+      writeFileSync(
+        file,
+        laravelMigration([...statements, 'SELECT 1\nSQL\nSELECT 2', ...TRICKY, 'SELECT 1\n\fSQL x'], true),
+      );
       expect(execFileSync('php', ['-l', file], { encoding: 'utf8' })).toContain('No syntax errors');
     } finally {
       rmSync(dir, { recursive: true, force: true });

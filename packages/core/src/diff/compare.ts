@@ -133,19 +133,19 @@ function texts(
   };
   const item = (change: DraftItem['change'], s: TextObject | null, t: TextObject | null): DraftItem => {
     const moved = s === null ? null : source(s);
-    const recreated = kind === 'sequence' && change !== 'added';
+    // A sequence dropped or recreated loses its current value, a materialized view its rows.
+    const recreated = (kind === 'sequence' || t?.ref.kind === 'materializedView') && change !== 'added';
     return draft({
       kind,
       change,
       name: s !== null ? textKey(s) : t !== null ? textKey(t) : '',
       sourceDdl: moved?.object.ddl ?? null,
       targetDdl: t?.ddl ?? null,
-      // A sequence dropped or recreated loses its current value.
       destructive: recreated,
       plan: { type: 'text', source: moved?.object ?? null, target: t },
       warnings: [
         ...(moved?.warnings ?? []),
-        ...(recreated && change === 'changed'
+        ...(kind === 'sequence' && change === 'changed'
           ? [`Recreating sequence ${t?.ref.name ?? ''} resets its current value.`]
           : []),
       ],

@@ -39,9 +39,9 @@ function storeOf(services: Pick<CoreServices, 'connections'>): DiffStore {
  * An item's DDL as the renderer shows it: past DIFF_DDL_MAX_BYTES, cut short (scripts always use the full text, held
  * here). A UTF-16 code unit takes at most 3 bytes in UTF-8, so the cut needs no encoding.
  */
-export function clipDdl(ddl: string | null): string | null {
-  if (ddl === null || Buffer.byteLength(ddl, 'utf8') <= DIFF_DDL_MAX_BYTES) return ddl;
-  let cut = ddl.slice(0, Math.floor(DIFF_DDL_MAX_BYTES / 3) - 1);
+export function clipDdl(ddl: string | null, maxBytes = DIFF_DDL_MAX_BYTES): string | null {
+  if (ddl === null || Buffer.byteLength(ddl, 'utf8') <= maxBytes) return ddl;
+  let cut = ddl.slice(0, Math.floor(maxBytes / 3) - 1);
   if (/[\uD800-\uDBFF]$/.test(cut)) cut = cut.slice(0, -1);
   return `${cut}…`;
 }
@@ -57,6 +57,24 @@ const ddlBytes = (items: DiffItem[]): number =>
     (total, i) => total + Buffer.byteLength(i.sourceDdl ?? '') + Buffer.byteLength(i.targetDdl ?? ''),
     0,
   );
+
+const LIMITS = { items: DIFF_ITEMS_MAX, bytes: DIFF_DDL_TOTAL_MAX_BYTES, itemBytes: DIFF_DDL_MAX_BYTES };
+
+/**
+ * The items as the renderer gets them, each DDL clipped to `itemBytes`. The size check counts the full DDL the core
+ * holds, not the clipped text: a diff of many long definitions is refused even though each one sent is short.
+ */
+export function checkedItems(items: DiffItem[], limits = LIMITS): DiffItem[] {
+  if (items.length > limits.items)
+    throw tooLarge('These schemas differ in too many objects to compare at once.');
+  if (ddlBytes(items) > limits.bytes)
+    throw tooLarge('These schemas differ in more DDL than one comparison holds.');
+  return items.map((item) => ({
+    ...item,
+    sourceDdl: clipDdl(item.sourceDdl, limits.itemBytes),
+    targetDdl: clipDdl(item.targetDdl, limits.itemBytes),
+  }));
+}
 
 export async function compareSchemas(
   services: CoreServices,
@@ -101,15 +119,7 @@ export async function compareSchemas(
     loadedTarget.session.dialect(),
   );
 
-  const items = comparison.items.map((item) => ({
-    ...item,
-    sourceDdl: clipDdl(item.sourceDdl),
-    targetDdl: clipDdl(item.targetDdl),
-  }));
-  if (items.length > DIFF_ITEMS_MAX)
-    throw tooLarge('These schemas differ in too many objects to compare at once.');
-  if (ddlBytes(items) > DIFF_DDL_TOTAL_MAX_BYTES)
-    throw tooLarge('These schemas differ in more DDL than one comparison holds.');
+  const items = checkedItems(comparison.items);
 
   const warnings = [...comparison.warnings];
   if (!options.ignoreGrants) warnings.push('Grants are not compared yet.');

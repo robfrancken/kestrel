@@ -3,15 +3,21 @@
 // Each statement sits in a nowdoc, byte for byte, closed by a terminator none of its lines starts with. down() is
 // empty: a diff migration only goes forward.
 
-const IDENTIFIER_CHAR = /[A-Za-z0-9_\u0080-￿]/;
+const IDENTIFIER_CHAR = /[A-Za-z0-9_\u0080-\uffff]/;
 
-/** `SQL`, or `SQL_1`, `SQL_2`… when a line of `sql` would close the nowdoc early (PHP 7.3's flexible syntax). */
+/** Where PHP ends a line inside a nowdoc: \r\n, \n or a lone \r. */
+const LINE_BREAK = /\r\n|\r|\n/;
+
+/**
+ * `SQL`, or `SQL_1`, `SQL_2`… when a line of `sql` would close the nowdoc early. With PHP 7.3's flexible syntax a line
+ * closes it when, after spaces and tabs, it starts with the terminator and no identifier character follows.
+ */
 function terminator(sql: string): string {
-  const lines = sql.split('\n');
+  const lines = sql.split(LINE_BREAK);
   for (let n = 0; ; n++) {
     const word = n === 0 ? 'SQL' : `SQL_${n}`;
     const closes = (line: string): boolean => {
-      const text = line.trimStart();
+      const text = line.replace(/^[ \t]+/, '');
       return text.startsWith(word) && !IDENTIFIER_CHAR.test(text.charAt(word.length));
     };
     if (!lines.some(closes)) return word;

@@ -1,5 +1,6 @@
 import { suiteError, type TableChange } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
+import { splitStatements } from '@suite/sql-tools';
 
 import { dependentViews } from './dependents';
 import { rulesFor } from './engines';
@@ -7,7 +8,7 @@ import { inOrder } from './order';
 import type { ScriptSource, Step } from './plan';
 import { ScriptBuilder } from './script-builder';
 import { scriptItem } from './script-items';
-import { isOneStatement, scriptText } from './statements';
+import { closesCleanly, isOneStatement, scriptText } from './statements';
 import { tableTargets } from './table-targets';
 
 // scriptSelection (WP 5.12 §2.4): the statements that apply the selected items to the target, from the held plan
@@ -91,7 +92,7 @@ export function scriptSelection(
       };
       b.drop({ ...fields, phase: 2 }, view.ref);
       if (recreate) {
-        b.fromServer({ ...fields, phase: 6 }, null, view.ddl);
+        b.fromServer({ ...fields, phase: 6 }, view.ref, `view ${view.ref.name}`, view.ddl);
         b.warnings.push(`Recreates view ${view.ref.name}, which depends on ${reason}.`);
       } else
         b.warnings.push(`Drops view ${view.ref.name}, which depends on ${reason}, which this script drops.`);
@@ -108,7 +109,8 @@ export function scriptSelection(
   const dataLossStatements = new Set<number>();
   let transactional = transactionalDdl;
   for (const part of ordered) {
-    if (!part.statements.every((s) => isOneStatement(s, b.sql))) {
+    // Each statement whole, and none ending inside a string or comment that would swallow the next once joined.
+    if (!part.statements.every((s) => isOneStatement(s, b.sql) && closesCleanly(s, b.sql))) {
       const names = part.itemIds.map((id) => held.planned.get(id)?.item.name ?? id).join(', ');
       b.warnings.push(`A statement for ${names} isn't one whole statement, so it isn't scripted.`);
       continue;
@@ -120,9 +122,13 @@ export function scriptSelection(
     }
     if (!part.transactional) transactional = false;
   }
+  const text = scriptText(statements, b.sql);
+  const split = splitStatements(text, b.sql).map((piece) => piece.text.trim());
+  if (split.length !== statements.length || split.some((piece, i) => piece !== statements[i]?.trim()))
+    throw suiteError('INTERNAL', "The script doesn't split back into its statements, so it isn't offered.");
   return {
     statements,
-    text: scriptText(statements, b.sql),
+    text,
     warnings: [...new Set(b.warnings)],
     destructiveItemIds: selection.filter((id) => held.planned.get(id)?.item.destructive === true),
     dataLossStatements,
