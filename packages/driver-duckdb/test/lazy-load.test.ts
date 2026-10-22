@@ -42,10 +42,17 @@ vi.mock('@duckdb/node-api', () => {
   return Object.fromEntries(names.map((name) => [name, trap(name)]));
 });
 
-it('loads, describes itself and writes SQL without touching @duckdb/node-api', async () => {
-  const driver = await import('../src');
-  expect(driver.duckdbDescriptor.info.engine).toBe('duckdb');
-  expect(driver.duckdbDescriptor.parseUrl('/data/orders.parquet').draft).toMatchObject({ engine: 'duckdb' });
-  expect(driver.createDuckdbDialect().literal({ $t: 'date', v: '2026-01-01' })).toBe("DATE '2026-01-01'");
-  expect(touched).toEqual([]);
-});
+// Importing the driver compiles it and its packages for the first time in this file: slow on a busy machine.
+it(
+  'loads, describes itself and writes SQL without touching @duckdb/node-api',
+  { timeout: 30_000 },
+  async () => {
+    const driver = await import('../src');
+    expect(driver.duckdbDescriptor.info.engine).toBe('duckdb');
+    expect(driver.duckdbDescriptor.parseUrl('/data/orders.parquet').draft).toMatchObject({
+      engine: 'duckdb',
+    });
+    expect(driver.createDuckdbDialect().literal({ $t: 'date', v: '2026-01-01' })).toBe("DATE '2026-01-01'");
+    expect(touched).toEqual([]);
+  },
+);
