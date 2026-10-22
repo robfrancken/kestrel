@@ -1,3 +1,5 @@
+import type { CellValue } from '@suite/contracts';
+import type { DriverSession } from '@suite/driver-api';
 import { runConformanceSuite } from '@suite/driver-api/conformance';
 import { splitStatements } from '@suite/sql-tools';
 import { LIBSQL_SERVER, libsqlToken, testDatabaseName } from '@suite/test-env';
@@ -66,17 +68,17 @@ runConformanceSuite(
   },
 );
 
-// A read-only token (`{"a":"ro"}`) is the server's own layer under a session that isn't read-only (plan §2.11).
-describe(`a read-only token on ${SERVER}`, () => {
-  const namespace = testDatabaseName('libsql_ro');
+// What only a real server shows: its read-only tokens, and its idle limit (plan §2.5, §2.11).
+describe(`sqld on ${SERVER}`, () => {
+  const namespace = testDatabaseName('libsql_server');
   beforeAll(() => createNamespace(namespace));
   afterAll(() => dropNamespace(namespace));
 
-  it('reads, and has its writes refused with READ_ONLY_VIOLATION', async () => {
-    const session = await libsqlDescriptor.connect(
+  const connect = (token: string) =>
+    libsqlDescriptor.connect(
       {
         ...params,
-        password: libsqlToken({ readOnly: true }),
+        password: token,
         socketPath: null,
         user: null,
         database: namespace,
@@ -89,18 +91,46 @@ describe(`a read-only token on ${SERVER}`, () => {
       },
       AbortSignal.timeout(15_000),
     );
+  const run = (session: DriverSession, sql: string, onRows: (rows: CellValue[][]) => void = () => {}) =>
+    session.execute(sql, {
+      signal: AbortSignal.timeout(15_000),
+      batchSize: 100,
+      onColumns: () => {},
+      onRows: (rows) => Promise.resolve(onRows(rows)),
+    });
+
+  // A read-only token (`{"a":"ro"}`) is the server's own layer under a session that isn't read-only.
+  it('reads with a read-only token, and has its writes refused with READ_ONLY_VIOLATION', async () => {
+    const session = await connect(libsqlToken({ readOnly: true }));
     try {
-      const run = (sql: string) =>
-        session.execute(sql, {
-          signal: AbortSignal.timeout(15_000),
-          batchSize: 100,
-          onColumns: () => {},
-          onRows: () => Promise.resolve(),
-        });
-      await expect(run('SELECT 1')).resolves.toMatchObject({ returnedRows: true });
-      await expect(run('CREATE TABLE t (a INTEGER)')).rejects.toMatchObject({ code: 'READ_ONLY_VIOLATION' });
+      await expect(run(session, 'SELECT 1')).resolves.toMatchObject({ returnedRows: true });
+      await expect(run(session, 'CREATE TABLE t (a INTEGER)')).rejects.toMatchObject({
+        code: 'READ_ONLY_VIOLATION',
+      });
     } finally {
       await session.close();
     }
   });
+
+  // The server drops a stream 10 s after its last request; inside a transaction the session keeps it alive.
+  it(
+    'keeps a transaction open across 12 s without a statement, then commits it',
+    { timeout: 30_000 },
+    async () => {
+      const session = await connect(TOKEN);
+      try {
+        await run(session, 'CREATE TABLE paused (a INTEGER)');
+        await run(session, 'BEGIN');
+        await run(session, 'INSERT INTO paused VALUES (1)');
+        await new Promise((resolve) => setTimeout(resolve, 12_000));
+        await run(session, 'COMMIT');
+        expect(session.transactionState()).toBe('idle');
+        const rows: CellValue[][] = [];
+        await run(session, 'SELECT count(*) FROM paused', (batch) => rows.push(...batch));
+        expect(rows).toEqual([[1]]);
+      } finally {
+        await session.close();
+      }
+    },
+  );
 });
