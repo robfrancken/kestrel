@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { duplicateIds, renderBefore } from '#app/shell/__tests__/harness';
 import type { CommandDefinition } from '#app/shell/types';
+import ErDiagramTab from '../components/ErDiagramTab.vue';
 import { tableKey } from '../model/model';
 import { useErDiagramStore } from '../stores/diagram';
 import { byTestId, mountDiagram, ref, run, settle, waitFor, type TestApp } from './helpers';
@@ -230,5 +232,25 @@ describe('the states', () => {
     await waitFor('erDiagram.canvas');
     const session = useErDiagramStore().get(app.shell.tabs.active()?.id ?? '');
     expect(session?.payload.value).toMatchObject({ mode: 'related', start: 'table_00042' });
+  });
+});
+
+// WP 5.14 (plan §2.4): two diagram tabs on screen at once, as split panes show them.
+describe('two diagram tabs on screen', () => {
+  it("Find focuses the active tab's search, not the first in the document", async () => {
+    const { app: mounted } = await opened();
+    const first = mounted.shell.tabs.active();
+    await run(mounted, 'erDiagram.open', { ref: ref.schema('audit') });
+    const second = useErDiagramStore().get(mounted.shell.tabs.active()?.id ?? '');
+    for (let i = 0; i < 100 && second?.status.value !== 'ready'; i++) await settle(20);
+    // The first tab's copy comes first in the document.
+    const off = renderBefore(mounted, ErDiagramTab, { tab: first });
+    await settle(100);
+    expect(document.querySelectorAll('[data-testid="erDiagram.list.search"]')).toHaveLength(2);
+    expect(duplicateIds()).toEqual([]);
+    await run(mounted, 'erDiagram.find');
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('erDiagram.list.search');
+    expect(mounted.el.contains(document.activeElement)).toBe(true);
+    off();
   });
 });

@@ -65,6 +65,10 @@ export interface DiagramSession {
   focus(key: string | null): void;
   /** The canvas offers its view while mounted, and withdraws it. */
   attachView(view: DiagramView | null): void;
+  /** The table list offers to focus its search while mounted, and withdraws it. */
+  attachSearch(focus: (() => void) | null): void;
+  /** Focuses this diagram's table search (Find), when its list is mounted. */
+  focusSearch(): void;
   setZoom(k: number): void;
   load(): Promise<void>;
   cancel(): void;
@@ -254,6 +258,7 @@ export function createSession(
   });
 
   let view: DiagramView | null = null;
+  let search: (() => void) | null = null;
 
   const session: DiagramSession = {
     connectionId,
@@ -279,6 +284,14 @@ export function createSession(
 
     attachView(next) {
       view = next;
+    },
+
+    attachSearch(focus) {
+      search = focus;
+    },
+
+    focusSearch() {
+      search?.();
     },
 
     setZoom(k) {

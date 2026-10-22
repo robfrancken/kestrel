@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { EngineId, SchemaInfo } from '@suite/contracts';
 import { CommonLabel, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
-import { computed, shallowRef, watch } from 'vue';
+import { computed, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useConnectionsStore } from '#app/shell/stores/connections';
@@ -32,7 +32,9 @@ const candidates = computed(() => {
 const info = computed(() => connections.infos[props.modelValue.connectionId] ?? null);
 const databases = shallowRef<string[]>([]);
 const schemas = shallowRef<SchemaInfo[]>([]);
-const id = (part: string) => `schema-diff-${props.side}-${part}`;
+/** Per picker, so two diff tabs on screen (WP 5.14) never share an id. */
+const uid = useId();
+const id = (part: string) => `${uid}-${props.side}-${part}`;
 
 async function load(): Promise<void> {
   const { connectionId, database } = props.modelValue;

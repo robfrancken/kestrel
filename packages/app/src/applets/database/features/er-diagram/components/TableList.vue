@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { CommonInput } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, shallowRef, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { tableLabel, testKey } from '../composables/labels';
@@ -13,6 +13,11 @@ import type { DiagramSession } from '../composables/session';
 const props = defineProps<{ session: DiagramSession }>();
 const { t } = useI18n();
 const prefix = useId();
+
+// Find focuses this diagram's search, through its session: another diagram can be on screen (WP 5.14).
+const searchBox = useTemplateRef<HTMLElement>('searchBox');
+onMounted(() => props.session.attachSearch(() => searchBox.value?.querySelector('input')?.focus()));
+onBeforeUnmount(() => props.session.attachSearch(null));
 
 const ROW_HEIGHT = 28;
 // At most DIAGRAM_MAX_TABLES names, filtered here: no request, so no debounce (03 §12 debounces RPC-backed search).
@@ -67,7 +72,7 @@ function onKeydown(event: KeyboardEvent): void {
 
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="erDiagram.list">
-    <div class="border-b p-2">
+    <div ref="searchBox" class="border-b p-2">
       <CommonInput
         v-model="filter"
         role="combobox"

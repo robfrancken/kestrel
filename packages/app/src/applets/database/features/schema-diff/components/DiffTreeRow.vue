@@ -9,7 +9,7 @@ import type { CheckState, TreeRow } from '../composables/tree-model';
 // One row of the diff tree: its check (tri-state for a group or a table with parts), its name, a status pill for the
 // change, and "Destructive" in words where applying it loses data, never by colour alone. The focused row is marked by
 // its bar and ring, not a fill: the pills keep their contrast on the plain background in every theme.
-const props = defineProps<{ row: TreeRow; check: CheckState; focused: boolean }>();
+const props = defineProps<{ row: TreeRow; check: CheckState; focused: boolean; domId: string }>();
 const emit = defineEmits<{ toggle: []; focus: [] }>();
 const { t } = useI18n();
 
@@ -22,7 +22,7 @@ const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : p
 
 <template>
   <div
-    :id="`schemaDiff-row-${row.id}`"
+    :id="domId"
     role="treeitem"
     :aria-level="row.level"
     :aria-checked="check"

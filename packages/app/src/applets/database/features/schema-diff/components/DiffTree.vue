@@ -2,7 +2,7 @@
 import type { DiffItem } from '@suite/contracts';
 import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
-import { computed, shallowRef } from 'vue';
+import { computed, shallowRef, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { checkState, groupOf, treeRows, type TreeRow } from '../composables/tree-model';
@@ -16,6 +16,9 @@ const props = defineProps<{
   focusedId: string | null;
   filter: string;
 }>();
+/** Row ids are per tree, so two diff tabs on screen (WP 5.14) never share one. */
+const prefix = useId();
+const rowId = (id: string): string => `${prefix}-row-${encodeURIComponent(id)}`;
 const emit = defineEmits<{
   /** Toggles what a row covers, from the selection as it is when the event lands. */
   toggle: [TreeRow];
@@ -109,7 +112,7 @@ const selectAll = () => emit('check', new Set(props.items.map((i) => i.id)));
       tabindex="0"
       aria-multiselectable="true"
       :aria-label="t('schemaDiff.tree.label')"
-      :aria-activedescendant="focusedId === null ? undefined : `schemaDiff-row-${focusedId}`"
+      :aria-activedescendant="focusedId === null ? undefined : rowId(focusedId)"
       class="focus-visible:ring-accent-ring min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset"
       data-testid="schemaDiff.tree"
       @keydown="onKeydown"
@@ -126,6 +129,7 @@ const selectAll = () => emit('check', new Set(props.items.map((i) => i.id)));
           <DiffTreeRow
             v-if="rows[v.index]"
             :row="rows[v.index]!"
+            :dom-id="rowId(rows[v.index]!.id)"
             :check="checkState(rows[v.index]!, checked)"
             :focused="rows[v.index]!.id === focusedId"
             @toggle="toggle(rows[v.index])"

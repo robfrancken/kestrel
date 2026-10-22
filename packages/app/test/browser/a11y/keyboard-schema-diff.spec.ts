@@ -27,10 +27,15 @@ test('keyboard only: compare two schemas, check differences and apply them', asy
   await tabTo(page, 'schemaDiff.tree');
   await expectFocusRing(page);
   const tree = page.getByTestId('schemaDiff.tree');
+  // The active descendant names the focused row's element; row ids are per tree (WP 5.14).
+  const activeRow = () =>
+    tree.evaluate((el) =>
+      document.getElementById(el.getAttribute('aria-activedescendant') ?? '')?.getAttribute('data-testid'),
+    );
   await page.keyboard.press('Home');
-  await expect(tree).toHaveAttribute('aria-activedescendant', 'schemaDiff-row-group:table');
+  await expect.poll(activeRow).toBe('schemaDiff.tree.row.group:table');
   await page.keyboard.press('ArrowDown');
-  await expect(tree).toHaveAttribute('aria-activedescendant', 'schemaDiff-row-i1');
+  await expect.poll(activeRow).toBe('schemaDiff.tree.row.i1');
   await page.keyboard.press('Space');
   await expect(page.getByTestId('schemaDiff.tree.row.i1')).toHaveAttribute('aria-checked', 'false');
   await page.keyboard.press('Shift+Space');

@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { duplicateIds, renderBefore } from '#app/shell/__tests__/harness';
+import SchemaDiffTab from '../components/SchemaDiffTab.vue';
 import {
   byTestId,
   CONNECTION_IDS,
@@ -57,11 +59,15 @@ describe('the diff tree', () => {
     byTestId('schemaDiff.tree')?.focus();
     press('Home');
     await settle();
-    const active = () => byTestId('schemaDiff.tree')?.getAttribute('aria-activedescendant');
-    expect(active()).toBe('schemaDiff-row-group:table');
+    // The active descendant names the focused row's element (its id is per tree, WP 5.14).
+    const active = () => {
+      const id = byTestId('schemaDiff.tree')?.getAttribute('aria-activedescendant') ?? '';
+      return document.getElementById(id)?.getAttribute('data-testid');
+    };
+    expect(active()).toBe('schemaDiff.tree.row.group:table');
     press('ArrowDown');
     await settle();
-    expect(active()).toBe('schemaDiff-row-i1');
+    expect(active()).toBe('schemaDiff.tree.row.i1');
     press(' ');
     await settle();
     expect(checked('i1')).toBe('false');
@@ -154,5 +160,28 @@ describe('the script pane', () => {
     await settle(50);
     expect(saveFile).toHaveBeenCalledWith(expect.objectContaining({ defaultPath: 'schema-diff.sql' }));
     expect(writes).toEqual([expect.objectContaining({ expect: 'any' })]);
+  });
+});
+
+// WP 5.14 (plan §2.4): two diff tabs on screen at once, as split panes show them.
+describe('two diff tabs on screen', () => {
+  it('share no element id, and Enter in one tree focuses its own definitions', async () => {
+    const opened = await ready();
+    const tab = opened.shell.tabs.active();
+    const off = renderBefore(opened, SchemaDiffTab, { tab });
+    await settle(50);
+    expect(duplicateIds()).toEqual([]);
+    // The app's own tree comes second in the document; its Enter must not focus the first copy's definitions.
+    const trees = document.querySelectorAll<HTMLElement>('[data-testid="schemaDiff.tree"]');
+    expect(trees).toHaveLength(2);
+    const mine = trees[1] as HTMLElement;
+    mine.focus();
+    for (const key of ['Home', 'ArrowDown', 'Enter']) {
+      mine.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+      await settle();
+    }
+    expect(document.activeElement?.getAttribute('data-testid')).toBe('schemaDiff.ddl');
+    expect(opened.el.contains(document.activeElement)).toBe(true);
+    off();
   });
 });

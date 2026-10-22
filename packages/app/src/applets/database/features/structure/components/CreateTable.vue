@@ -10,7 +10,7 @@ import {
   CommonTabsList,
   CommonTabsTrigger,
 } from '@suite/ui-kit';
-import { computed, onBeforeUnmount, onMounted, reactive, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, shallowRef, useId } from 'vue';
 
 import type { TabOf } from '#app/shell/types';
 import { useFeature, useT } from '../composables/context';
@@ -30,6 +30,9 @@ import InfoSection from './sections/InfoSection.vue';
 // like any change; the new table then opens in this tab.
 type CreatePayload = Extract<StructurePayload, { mode: 'create' }>;
 const props = defineProps<{ tab: TabOf<CreatePayload> }>();
+/** Per editor, so two create-table tabs on screen (WP 5.14) never share an id. */
+const uid = useId();
+const fieldId = (part: string): string => `${uid}-${part}`;
 const feature = useFeature();
 const t = useT();
 const staged = useStagedStore();
@@ -113,9 +116,9 @@ onBeforeUnmount(() => staged.dispose(props.tab.id));
 <template>
   <div class="flex h-full min-h-0 flex-col" data-testid="structure.create">
     <div class="mx-2 mt-2 flex items-center gap-2">
-      <CommonLabel for="structure-create-name">{{ t('structure.create.name') }}</CommonLabel>
+      <CommonLabel :for="fieldId('name')">{{ t('structure.create.name') }}</CommonLabel>
       <CommonInput
-        id="structure-create-name"
+        :id="fieldId('name')"
         v-model="name"
         class="h-8 w-64 font-mono"
         data-testid="structure.create.name"
@@ -172,40 +175,38 @@ onBeforeUnmount(() => staged.dispose(props.tab.id));
                   test-id="structure.create.option.engine"
                   @update:model-value="(v) => (options['engine'] = v)"
                 />
-                <CommonLabel for="structure-create-charset">{{
+                <CommonLabel :for="fieldId('charset')">{{
                   t('structure.create.option.charset')
                 }}</CommonLabel>
                 <CommonInput
-                  id="structure-create-charset"
+                  :id="fieldId('charset')"
                   v-model="options['charset']"
                   class="h-7 w-48 font-mono text-xs"
                   data-testid="structure.create.option.charset"
                 />
-                <CommonLabel for="structure-create-collate">{{
+                <CommonLabel :for="fieldId('collate')">{{
                   t('structure.create.option.collate')
                 }}</CommonLabel>
                 <CommonInput
-                  id="structure-create-collate"
+                  :id="fieldId('collate')"
                   v-model="options['collate']"
                   class="h-7 w-48 font-mono text-xs"
                   data-testid="structure.create.option.collate"
                 />
               </template>
               <template v-else-if="engine === 'sqlite'">
-                <CommonLabel for="structure-create-strict">{{
-                  t('structure.create.option.strict')
-                }}</CommonLabel>
+                <CommonLabel :for="fieldId('strict')">{{ t('structure.create.option.strict') }}</CommonLabel>
                 <CommonCheckbox
-                  id="structure-create-strict"
+                  :id="fieldId('strict')"
                   :model-value="options['strict'] === 'true'"
                   data-testid="structure.create.option.strict"
                   @update:model-value="(on) => setFlag('strict', on)"
                 />
-                <CommonLabel for="structure-create-rowid">{{
+                <CommonLabel :for="fieldId('rowid')">{{
                   t('structure.create.option.withoutRowid')
                 }}</CommonLabel>
                 <CommonCheckbox
-                  id="structure-create-rowid"
+                  :id="fieldId('rowid')"
                   :model-value="options['withoutRowid'] === 'true'"
                   data-testid="structure.create.option.withoutRowid"
                   @update:model-value="(on) => setFlag('withoutRowid', on)"
