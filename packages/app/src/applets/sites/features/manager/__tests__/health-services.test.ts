@@ -1,0 +1,141 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  byTestId,
+  click,
+  mountSites,
+  showSites,
+  showTab,
+  SITE_IDS,
+  textOf,
+  until,
+  waitFor,
+  watchParams,
+  type TestApp,
+} from './helpers';
+
+// WP 13.12c (local sites design §8, §10.4, §11.1): the health ladder in the Overview with the first failing rung's one
+// action, Check migrations, the Services tab (start, stop, one-shot logs, Add services), the Laravel log in the Logs
+// tab, and the header's direct URL, against the mock's `sites` scenario.
+
+let app: TestApp | null = null;
+afterEach(() => {
+  app?.unmount();
+  app = null;
+  vi.restoreAllMocks();
+});
+
+async function showSite(siteId: string, name: string): Promise<void> {
+  await click(`sites.sidebar.site.${siteId}`);
+  await until(() => textOf('sites.header.name') === name);
+}
+
+describe('the health ladder', () => {
+  it("shows the first failing rung's one action, and composer install follows task-vendor's log", async () => {
+    app = await mountSites();
+    await showSites(app);
+    await showSite(SITE_IDS.api, 'api');
+    await waitFor('sites.health.vendor');
+    expect(byTestId('sites.health.vendor')?.dataset['first']).toBe('true');
+    expect(textOf('sites.health.vendor.action')).toBe('Run composer install');
+    // One action: the later failing rungs (APP_KEY) wait their turn.
+    const actions = [...document.querySelectorAll<HTMLElement>('[data-testid$=".action"]')]
+      .map((el) => el.dataset['testid'])
+      .filter((id) => id !== 'sites.health.migrations.action');
+    expect(actions).toEqual(['sites.health.vendor.action']);
+    const fixes = watchParams(app, 'sites.fixCheck');
+
+    await click('sites.health.vendor.action');
+
+    await until(() => fixes.length === 1);
+    expect(fixes[0]).toEqual({ siteId: SITE_IDS.api, action: 'composerInstall' });
+    await waitFor('sites.logs.view');
+    await until(() => (byTestId('sites.logs.process') as HTMLSelectElement | null)?.value === 'task-vendor');
+    await until(() => textOf('sites.logs.view').includes('Installing dependencies from lock file'));
+  });
+
+  it('checks migrations only when asked, and shows the count', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await waitFor('sites.health.migrations.action');
+    expect(textOf('sites.health.migrations')).toContain('not checked');
+    const asked = watchParams(app, 'sites.checks');
+
+    await click('sites.health.migrations.action');
+
+    await until(() => textOf('sites.health.migrations').includes('Migrations pending: 2'));
+    expect(asked).toContainEqual({ siteId: SITE_IDS.shop, migrations: true });
+  });
+});
+
+describe('the Services tab', () => {
+  it('starts and stops a service, and shows its logs as text', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await showTab('services');
+    await waitFor('sites.services.mysql');
+    expect(textOf('sites.services.source')).toContain('compose.yaml');
+    expect(textOf('sites.services.mysql.ports')).toContain('127.0.0.1:3306');
+
+    await click('sites.services.mysql.toggle');
+    await until(() => textOf('sites.services.mysql').includes('Running'));
+    await click('sites.services.mysql.logs');
+    await until(() => textOf('sites.services.log').includes('ready for connections'));
+    // Container output is text: the view holds no element the output could have made.
+    expect(byTestId('sites.services.log')?.children).toHaveLength(0);
+
+    await click('sites.services.mysql.toggle');
+    await until(() => textOf('sites.services.mysql').includes('Stopped'));
+  });
+
+  it('says plainly that there is no Docker, with no error toast', async () => {
+    app = await mountSites({ scenario: 'sites-nodocker' });
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    await showSites(app);
+    await showTab('services');
+    await until(() => textOf('sites.services.runtime').includes('No Docker or Podman'));
+    expect(byTestId('sites.services.startAll')).toBeNull();
+    expect(byTestId('sites.services.add')).toBeNull();
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it('adds generated services to a site without a compose file and shows the .env lines with Copy', async () => {
+    app = await mountSites({ project: null });
+    await showSites(app);
+    await showSite(SITE_IDS.blog, 'blog');
+    await showTab('services');
+    await click('sites.services.add');
+    await click('sites.services.add.kind.mysql');
+    await click('sites.services.add.kind.redis');
+    await click('sites.services.add.submit');
+
+    await waitFor('sites.services.env.DB_HOST');
+    expect(textOf('sites.services.env.DB_PORT')).toContain('3306');
+    expect(textOf('sites.services.env.REDIS_HOST')).toContain('127.0.0.1');
+    const copy = vi.spyOn(app.shell.platform.clipboard, 'writeText');
+    await click('sites.services.env.copy');
+    expect(copy).toHaveBeenCalledWith(expect.stringContaining('DB_HOST=127.0.0.1\n'));
+    expect(copy.mock.calls[0]?.[0]).not.toMatch(/PASSWORD=\S/);
+  });
+});
+
+describe('the Logs tab and the header', () => {
+  it('offers the Laravel log, read-only: no Clear', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await showTab('logs');
+    const picker = (await waitFor('sites.logs.process')) as HTMLSelectElement;
+    expect([...picker.options].map((option) => option.value)).toContain('app');
+    picker.value = 'app';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+    await until(() => textOf('sites.logs.view').includes('Order 1042 paid'));
+    expect(byTestId('sites.logs.clear')).toBeNull();
+  });
+
+  it('shows the direct loopback URL beside the site’s *.localhost one', async () => {
+    app = await mountSites();
+    await showSites(app);
+    await until(() => /^http:\/\/127\.0\.0\.1:\d+$/.test(textOf('sites.header.directUrl')));
+    expect(textOf('sites.header.url')).toMatch(/\.localhost:8180$/);
+  });
+});

@@ -149,7 +149,7 @@ test('a crash-looping site shows its last lines and Restart', async ({ page }) =
   await expect(page.getByTestId('sites.process.web.state')).toHaveText('Crashed');
   await expect(page.getByTestId('sites.process.web.problem')).toContainText('Keeps crashing');
   await expect(page.getByTestId('sites.process.web.lastLines')).toContainText('PHP Fatal error');
-  await expect(page.getByTestId('sites.checks.vendor')).toContainText('vendor/ is missing');
+  await expect(page.getByTestId('sites.health.vendor')).toContainText('vendor/ is missing');
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('sites.process.web.restart').click();
   await expect(page.getByTestId('sites.process.web.lastLines')).toHaveCount(0);
@@ -200,7 +200,7 @@ test('works from the keyboard alone', async ({ page }) => {
   // The tabs are a tablist: arrows move between them.
   await page.getByTestId('sites.tabs.logs').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
+  await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
 });
 
 for (const [theme, kind] of [
@@ -213,7 +213,7 @@ for (const [theme, kind] of [
     const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
     await openSites(page, { project: PROJECTS.shop, settings: { 'appearance.theme': kind, [pick]: theme } });
     await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
-    await expect(page.getByTestId('sites.checks.php')).toBeVisible();
+    await expect(page.getByTestId('sites.health.php')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-overview-${theme}.png`) });
     await page.getByTestId('sites.tabs.logs').click();
     await expect(page.getByTestId('sites.logs.view')).toContainText('GET /');
