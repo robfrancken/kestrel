@@ -12,6 +12,8 @@ import {
   serverVariablesPostgres,
 } from './activity';
 import { explainPostgres } from './explain';
+import { currentAccountPostgres, principalsPostgres, privilegesPostgres } from './security';
+import { securityCapabilitiesPostgres } from './security/capabilities';
 import { parsePostgresUrl } from './url';
 
 // The Postgres driver descriptor (spec 02 §7.1, WP 1.1 item 1).
@@ -78,7 +80,8 @@ export const postgresInfo: DriverInfo = {
     backup: { kind: 'external', dump: ['pg_dump'], restore: ['pg_restore', 'psql'] },
     identifierMaxLength: 63,
     // WP 5.9: EXPLAIN (FORMAT JSON, VERBOSE, ANALYZE, BUFFERS) exists on every version the driver supports, as do
-    // WP 5.10's pg_stat_activity, pg_blocking_pids, pg_locks and the signal functions.
+    // WP 5.10's pg_stat_activity, pg_blocking_pids, pg_locks and the signal functions, and WP 5.11's pg_roles, ACLs
+    // and role DDL. `security` here is the oldest supported server's; capabilitiesFor gives the connected one's.
     features: [
       'explainPlan',
       'explainAnalyze',
@@ -87,7 +90,11 @@ export const postgresInfo: DriverInfo = {
       'killProcess',
       'serverStatus',
       'serverVariables',
+      'principals',
+      'privileges',
+      'securityDdl',
     ],
+    security: securityCapabilitiesPostgres(null),
   },
   urlSchemes: ['postgres', 'postgresql'],
   fileExtensions: [],
@@ -105,4 +112,7 @@ export const postgresDescriptor: DriverDescriptor = {
   locks: locksPostgres,
   serverStatus: serverStatusPostgres,
   serverVariables: serverVariablesPostgres,
+  principals: principalsPostgres,
+  currentAccount: currentAccountPostgres,
+  privileges: privilegesPostgres,
 };
