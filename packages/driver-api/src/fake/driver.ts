@@ -92,6 +92,10 @@ export function createFakeDriver(options: FakeDriverOptions = {}): FakeDriver {
       // The fake opens no sockets. It takes one from the factory, as a TCP driver would, and destroys it
       // unconnected, so the conformance suite's socketFactory group can count it.
       params.socketFactory?.().destroy();
+      // Nor does it speak HTTP. It sends one request through ConnectParams.fetch, as an HTTP driver would, and
+      // ignores the answer, so the conformance suite's fetch group can count it.
+      if (params.fetch)
+        await (await params.fetch('https://fake.invalid/connect', { method: 'POST' })).body?.cancel();
       const failure = server.failures.connect;
       if (failure) {
         server.failures.connect = null;

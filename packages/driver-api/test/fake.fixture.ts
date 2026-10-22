@@ -151,6 +151,8 @@ export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDr
     applicationName: 'TestApp',
     connectTimeoutMs: 5000,
     statementTimeoutMs: null,
+    // The transport the fetch group wraps. The fake sends its one request per connect here, and reaches nothing.
+    fetch: () => Promise.resolve(new Response(null, { status: 204 })),
   });
   const fixture: ConformanceFixture = {
     engine: 'fake',

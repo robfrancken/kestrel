@@ -155,6 +155,13 @@ export interface ConnectParams {
    * the driver opens its own sockets. Unix-socket connections (`socketPath`) don't use it.
    */
   socketFactory?: () => Socket;
+  /**
+   * The core's egress gate for HTTP (suite principles §3.2, WP 5.7): https, or plain http to a loopback host; every
+   * redirect hop checked; credential headers dropped on a change of origin; errors never carry the URL. A driver that
+   * speaks HTTP sends every request through it, cancels and auxiliary sessions included, and refuses to connect when
+   * it isn't set: it never falls back to the global `fetch`.
+   */
+  fetch?: (url: string, init: RequestInit) => Promise<Response>;
 }
 
 /** Spec 02 §7.3. */

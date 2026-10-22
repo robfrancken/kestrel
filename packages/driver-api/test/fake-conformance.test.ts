@@ -19,6 +19,7 @@ runConformanceSuite(fixture, {
   introspectionStatements: true,
   bulkTables: true,
   socketFactory: true,
+  fetch: true,
 });
 
 describe('declared conformance cases (WP 5.4)', () => {
