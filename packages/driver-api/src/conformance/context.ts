@@ -52,6 +52,11 @@ export const CONFORMANCE_GROUPS = [
 
 export type ConformanceGroup = (typeof CONFORMANCE_GROUPS)[number];
 
+/** The single tests inside a group that an engine may declare it can't run (WP 5.4), as `<group>.<case>`. */
+export const CONFORMANCE_CASES = ['structure.addForeignKey'] as const;
+
+export type ConformanceCase = (typeof CONFORMANCE_CASES)[number];
+
 export interface ConformanceOptions {
   env: TestEnv;
   /** The per-run database, e.g. `testDatabaseName('conformance')` from `@suite/test-env` (spec 04 §2.4). */
@@ -60,6 +65,8 @@ export interface ConformanceOptions {
   splitStatements(sql: string): string[];
   /** Groups the engine can't run, each with the reason shown in the skipped test's name. */
   skip?: Partial<Record<ConformanceGroup, string>>;
+  /** Single cases the engine can't run, each with its reason; the rest of their group still runs (WP 5.4). */
+  skipCases?: Partial<Record<ConformanceCase, string>>;
   /** A statement that raises exactly one notice, and its text. Without it the notices group is skipped. */
   notice?: { sql: string; message: string };
   /** A statement that sets the session time zone. Without it the time-zone test is skipped. */
