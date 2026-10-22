@@ -24,6 +24,12 @@ export type ChartStatus =
   | 'closed'
   | 'failed';
 
+/** Where the screen drew the plot: its size and locale, which the image exports draw it at too. */
+export interface ChartDrawn {
+  size: { width: number; height: number };
+  locale: string;
+}
+
 export interface ChartSession {
   readonly status: ShallowRef<ChartStatus>;
   readonly source: ComputedRef<ResultViewSource | null>;
@@ -37,6 +43,8 @@ export interface ChartSession {
   readonly state: ShallowRef<ChartViewState>;
   /** The tab edits a saved query whose chart isn't this one. */
   readonly canSave: ComputedRef<boolean>;
+  /** Where the plot was last drawn; null until it has shown (the view sets it). */
+  readonly drawn: ShallowRef<ChartDrawn | null>;
   setSpec(spec: ChartSpec): void;
   /** Back to the suggestion. */
   suggest(): void;
@@ -171,6 +179,7 @@ export function createChartSession(ctx: Pick<FeatureContext, 'core' | 'toasts' |
     error,
     state,
     canSave,
+    drawn: shallowRef<ChartDrawn | null>(null),
     setSpec: (chart) => write({ spec: plain(chart) }),
     suggest: () => write({ spec: null }),
     setSource(resultId) {

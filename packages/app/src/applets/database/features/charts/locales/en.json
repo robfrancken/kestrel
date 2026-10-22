@@ -7,7 +7,11 @@
       "show": "Chart the result",
       "toggleData": "Show the chart’s data as a table",
       "save": "Save the chart with the query",
-      "close": "Close the chart"
+      "close": "Close the chart",
+      "exportSvg": "Export the chart as SVG",
+      "exportPng": "Export the chart as PNG",
+      "copyImage": "Copy the chart as an image",
+      "copyData": "Copy the chart’s data"
     },
     "type": {
       "label": "Chart type",
@@ -50,7 +54,9 @@
       "chart": "Chart",
       "data": "Data",
       "save": "Save chart",
-      "close": "Close chart"
+      "close": "Close chart",
+      "export": "Export",
+      "copy": "Copy"
     },
     "plot": {
       "label": "{type} chart of {series} by {x}, {n} point | {type} chart of {series} by {x}, {n} points",
@@ -93,6 +99,23 @@
     "save": {
       "saved": "Chart saved with {name}",
       "failed": "The chart couldn’t be saved"
+    },
+    "export": {
+      "svg": "SVG",
+      "png": "PNG",
+      "title": "Export the chart",
+      "label": "File path",
+      "imageTitle": "{type} chart of {series} by {x}",
+      "done": "Exported the chart to {path}",
+      "failed": "The chart couldn’t be exported",
+      "tooLarge": "The image is too large. Export SVG instead."
+    },
+    "copy": {
+      "image": "As an image",
+      "data": "Data as tab-separated text",
+      "imageDone": "Copied the chart as an image",
+      "dataDone": "Copied the chart’s data",
+      "failed": "The chart couldn’t be copied"
     }
   }
 }

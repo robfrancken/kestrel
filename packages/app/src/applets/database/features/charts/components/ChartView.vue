@@ -10,6 +10,7 @@ import type { ResultViewHost } from '#app/shell/types';
 import { useShell } from '#app/shell/use-shell';
 import { plotLabels } from '../composables/labels';
 import type { ChartNotice } from '../composables/notices';
+import type { ChartDrawn } from '../composables/session';
 import { useChartsStore } from '../stores/charts';
 import ChartConfig from './ChartConfig.vue';
 import ChartPlot from './ChartPlot.vue';
@@ -125,6 +126,7 @@ const rows = computed(() => source.value?.rowCount ?? 0);
             :labels="labels"
             :locale="locale"
             @excluded="(n: number) => (pieExcluded = n)"
+            @drawn="(at: ChartDrawn) => (session.drawn.value = at)"
           />
         </template>
       </div>

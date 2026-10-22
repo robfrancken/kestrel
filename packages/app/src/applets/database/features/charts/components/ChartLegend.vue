@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import type { Plot } from '../plot/layout';
-import { dotsPath } from '../plot/marks';
+import { legendMarker } from '../plot/marks';
 import { OTHER_STYLE, SERIES_STYLES } from '../plot/styles';
 
 // The legend (WP 5.15 plan §2.5): for two series or more, and for a pie's slices. Each item shows the series' mark as
@@ -19,7 +19,7 @@ const items = computed(() =>
       stroke: style?.stroke ?? OTHER_STYLE.stroke,
       fill: style?.fill ?? OTHER_STYLE.fill,
       dash: style?.dash ?? OTHER_STYLE.dash,
-      marker: style ? dotsPath(Float64Array.of(8, 6), style.symbol, 7) : '',
+      marker: style ? legendMarker(style.symbol) : '',
     };
   }),
 );

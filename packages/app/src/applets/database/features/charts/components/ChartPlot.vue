@@ -4,6 +4,7 @@ import { computed, markRaw, nextTick, onBeforeUnmount, onMounted, shallowRef, wa
 import { useI18n } from 'vue-i18n';
 
 import { createCursor } from '../composables/cursor';
+import type { ChartDrawn } from '../composables/session';
 import { percentText } from '../plot/format';
 import { nearestPosition } from '../plot/hit';
 import { layoutPlot, type Plot, type PlotInput } from '../plot/layout';
@@ -15,7 +16,7 @@ import ChartLegend from './ChartLegend.vue';
 // tokens. One tab stop, a WAI-ARIA application with a cursor: ← → Home End PageUp PageDown move along x, ↑ ↓ change
 // series, Escape hides the tooltip; a polite live region says where the cursor is. The pointer moves the same cursor.
 const props = defineProps<{ spec: ChartSpec; data: ChartData; labels: PlotInput['labels']; locale: string }>();
-const emit = defineEmits<{ excluded: [n: number] }>();
+const emit = defineEmits<{ excluded: [n: number]; drawn: [at: ChartDrawn] }>();
 const { t } = useI18n();
 const styleOf = (style: number | 'other') => (style === 'other' ? OTHER_STYLE : (SERIES_STYLES[style] ?? OTHER_STYLE));
 
@@ -62,6 +63,7 @@ watch(
   plot,
   (current) => {
     emit('excluded', current.excluded);
+    emit('drawn', { size: { width: current.width, height: current.height }, locale: props.locale });
     // The first paint with these points, for the perf spec.
     void nextTick(() => requestAnimationFrame(() => performance.mark('charts.ready')));
   },

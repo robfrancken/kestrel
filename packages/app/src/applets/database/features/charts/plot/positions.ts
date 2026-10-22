@@ -63,12 +63,19 @@ export function xText(data: ChartData, labels: XLabels, locale: string): (at: nu
     data.axis === 'time' ? timeText(at, withTime) : data.axis === 'row' ? labels.row(at) : valueText(at, locale);
 }
 
+/** A row of the chart's data: its x as the table writes it, the x itself (null for a category), each series' value. */
+export interface TableRow {
+  label: string;
+  at: number | null;
+  values: (number | null)[];
+}
+
 /** The chart's points as table rows: each x with every series' value, and Other last when the core folded rows. */
 export function tableRows(
   data: ChartData,
   labels: XLabels,
   locale: string,
-): { count: number; row(k: number): { label: string; values: (number | null)[] } } {
+): { count: number; row(k: number): TableRow } {
   if (data.axis === 'category') {
     const names = data.categories.map((c) => categoryText(c, labels));
     const count = names.length + (data.other ? 1 : 0);
@@ -76,11 +83,17 @@ export function tableRows(
       count,
       row: (k) =>
         k < names.length
-          ? { label: names[k] ?? '', values: data.series.map((s) => s.ys[k] ?? null) }
-          : { label: labels.other, values: data.series.map((_, i) => data.other?.ys[i] ?? null) },
+          ? { label: names[k] ?? '', at: null, values: data.series.map((s) => s.ys[k] ?? null) }
+          : { label: labels.other, at: null, values: data.series.map((_, i) => data.other?.ys[i] ?? null) },
     };
   }
   const cursor = cursorPositions(data.series);
   const text = xText(data, labels, locale);
-  return { count: cursor.ats.length, row: (k) => ({ label: text(cursor.ats[k] ?? 0), values: cursor.valuesAt(k) }) };
+  return {
+    count: cursor.ats.length,
+    row: (k) => {
+      const at = cursor.ats[k] ?? 0;
+      return { label: text(at), at, values: cursor.valuesAt(k) };
+    },
+  };
 }
