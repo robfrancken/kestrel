@@ -1,4 +1,4 @@
-import type { BranchPlan } from '@suite/contracts';
+import { BRANCH_WARNINGS, type BranchPlan } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -9,13 +9,16 @@ import {
   onFinished,
   onProgress,
   parseRef,
+  planIsUntrusted,
   prefill,
   refOf,
   sqlDialect,
   startRun,
   stepLabel,
+  warningKey,
   type CreateForm,
 } from '../composables/branch';
+import catalog from '../locales/en.json';
 
 // Local sites design §9 and §11.1 (WP 13.12a): the Run branch dialog's pure rules. A hand-off's payload pre-fills it;
 // the ref field reads a branch, origin/<branch>, refs/heads/<branch>, refs/pull/<n>/head or #<n>; the plan shows each
@@ -199,10 +202,42 @@ describe('the plan', () => {
     expect(databaseModes(null)).toEqual(['seed', 'migrate', 'empty']);
     expect(databaseModes('mysql')).toEqual(['seed', 'migrate', 'empty']);
     expect(databaseModes('sqlite')).toEqual(['seed', 'migrate', 'empty', 'copy']);
+    // A run of someone else's code would get the main database.
+    expect(databaseModes('sqlite', true)).toEqual(['seed', 'migrate', 'empty']);
     expect(sqlDialect('postgres')).toBe('postgres');
     expect(sqlDialect('pgsql')).toBe('postgres');
     expect(sqlDialect('mariadb')).toBe('mariadb');
     expect(sqlDialect('oracle')).toBe('generic');
+  });
+
+  it("tells a run of someone else's code by its pull request, or by a pull request's ref alone", () => {
+    const pull = { number: 7, author: 'bob', fork: true };
+    expect(planIsUntrusted(plan({ head: { ref: 'refs/pull/7/head', sha: null }, pullRequest: pull }))).toBe(
+      true,
+    );
+    expect(planIsUntrusted(plan({ head: { ref: 'refs/pull/7/head', sha: null } }))).toBe(true);
+    expect(
+      planIsUntrusted(
+        plan({ head: { ref: 'refs/pull/7/head', sha: null }, pullRequest: { ...pull, fork: false } }),
+      ),
+    ).toBe(false);
+    expect(planIsUntrusted(plan())).toBe(false);
+  });
+
+  it("shows an untrusted run's APP_KEY as a new key, and its other masked rows with no value", () => {
+    const appKey = { key: 'APP_KEY', from: null, to: null, masked: true };
+    expect(envRow(appKey, true)).toEqual({ kind: 'generated' });
+    expect(envRow(appKey)).toEqual({ kind: 'masked' });
+    expect(envRow({ ...appKey, key: 'RESEND_KEY' }, true)).toEqual({ kind: 'masked' });
+  });
+
+  it('has a string for every warning, and names the fork only when it knows whose', () => {
+    const strings: Record<string, string> = catalog.sites.branch.warning;
+    for (const warning of BRANCH_WARNINGS) expect(strings[warning], warning).toBeTruthy();
+    expect(warningKey('fork', plan({ pullRequest: { number: 7, author: 'bob', fork: true } }))).toBe('fork');
+    expect(warningKey('fork', plan())).toBe('forkUnknown');
+    expect(strings.forkUnknown).toBeTruthy();
+    expect(warningKey('noRouter', plan())).toBe('noRouter');
   });
 
   it('applies a dirty worktree’s remove only once its typed text matches', () => {

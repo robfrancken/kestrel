@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BranchDatabaseMode } from '@suite/contracts';
+import { isUntrustedBranchRun, type BranchDatabaseMode } from '@suite/contracts';
 import {
   CommonAlert,
   CommonAlertDescription,
@@ -44,7 +44,13 @@ const name = computed(() => site.value?.name ?? branch.plan?.site.name ?? '');
 const invalid = computed(
   () => form.value !== null && form.value.text.trim() !== '' && branch.request === null,
 );
-const modes = computed(() => databaseModes(branch.plan?.database?.engine ?? null));
+// A run of someone else's code is never offered a copy of the main database (the core refuses it too).
+const modes = computed(() =>
+  databaseModes(
+    branch.plan?.database?.engine ?? null,
+    branch.request?.kind === 'create' && isUntrustedBranchRun(branch.request),
+  ),
+);
 const pullRequest = computed(() => {
   const shown = form.value;
   return shown?.handed && shown.pullRequest && shown.text.trim() === shown.handed.branch

@@ -61,7 +61,9 @@ export const useBranchSiteStore = defineStore('review.site', () => {
     if (!pull || !where || !sessions.session) return;
     const branch = pullBranch(pull.number);
     try {
-      await review.context().commands.execute(RUN_BRANCH, runBranchArgs(pull, where));
+      await review
+        .context()
+        .commands.execute(RUN_BRANCH, runBranchArgs(pull, sessions.session.testedSha, where));
     } catch (error) {
       review.fail('review.error.runLocally', error);
       return;

@@ -84,7 +84,9 @@ describe('the sites.runBranch hand-off', () => {
     expect(textOf('sites.branch.plan.step.fetch')).toContain('git fetch -- origin refs/pull/128/head');
     expect(byTestId('sites.branch.plan.step.fetch.network')).not.toBeNull();
     expect(byTestId('sites.branch.plan.step.migrate.network')).toBeNull();
-    expect(textOf('sites.branch.plan.warning.fork')).toBe('This runs code from @ana-dev’s fork.');
+    expect(textOf('sites.branch.plan.warning.fork')).toBe(
+      'This runs code from @ana-dev’s fork. It runs with your own access to this computer, so only run it if you trust it.',
+    );
     expect(textOf('sites.branch.plan.head')).toContain('fetched when it runs');
     // A masked .env change shows no value; the others show what changes.
     expect(textOf('sites.branch.plan.env.DATABASE_URL')).toMatch(/^DATABASE_URL\s*••••\s*value hidden$/);

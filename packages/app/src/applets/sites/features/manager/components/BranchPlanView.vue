@@ -6,7 +6,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import SqlPreview from '#app/shared/components/SqlPreview.vue';
-import { envRow, sqlDialect, stepTitle } from '../composables/branch';
+import { envRow, planIsUntrusted, sqlDialect, stepTitle, warningKey } from '../composables/branch';
 import { commandLine } from '../composables/view';
 import { useBranchStore } from '../stores/branch';
 
@@ -20,7 +20,6 @@ const branch = useBranchStore();
 
 const SECTION = 'text-text-3 text-caption font-medium tracking-wide uppercase';
 
-
 const head = computed(() =>
   props.plan.head.sha === null
     ? t('sites.branch.plan.headFetched', { ref: props.plan.head.ref })
@@ -28,7 +27,10 @@ const head = computed(() =>
 );
 const statements = computed(() => props.plan.database?.statements.join(';\n') ?? '');
 const values = computed(() => ({ author: props.plan.pullRequest?.author ?? '' }));
-const envRows = computed(() => props.plan.env.map((row) => ({ key: row.key, shown: envRow(row) })));
+const envRows = computed(() => {
+  const untrusted = planIsUntrusted(props.plan);
+  return props.plan.env.map((row) => ({ key: row.key, shown: envRow(row, untrusted) }));
+});
 </script>
 
 <template>
@@ -63,7 +65,7 @@ const envRows = computed(() => props.plan.env.map((row) => ({ key: row.key, show
         >
           <CircleAlert class="text-warning mt-px size-3.5 shrink-0" aria-hidden="true" />
           <span class="text-text-2 min-w-0 break-words">{{
-            t(`sites.branch.warning.${warning}`, values)
+            t(`sites.branch.warning.${warningKey(warning, plan)}`, values)
           }}</span>
         </li>
       </ul>
@@ -109,6 +111,9 @@ const envRows = computed(() => props.plan.env.map((row) => ({ key: row.key, show
           <span v-if="shown.kind === 'masked'" class="text-text-3">
             <span aria-hidden="true">{{ t('sites.branch.plan.masked') }}</span>
             <span class="sr-only">{{ t('sites.branch.plan.maskedLabel') }}</span>
+          </span>
+          <span v-else-if="shown.kind === 'generated'" class="text-text-3">
+            {{ t('sites.branch.plan.generated') }}
           </span>
           <span v-else-if="shown.kind === 'removed'" class="text-text-3 min-w-0 break-all">
             <s>{{ shown.from }}</s> {{ t('sites.branch.plan.removed') }}

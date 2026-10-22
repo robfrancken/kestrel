@@ -8,11 +8,13 @@ import {
 import type { CoreClient } from '@suite/rpc';
 
 import type { LinkPresenter, LinkService, PlatformService, ToastService } from '../shell/types';
+import { linkPayload } from './handoffs';
 
 // Links (suite principles §5.2): `<scheme>://<applet>/<command>?project=…&env=…&p=…`. The shell validates every link
 // against the catalogue's allowlist and payload schema before anything sees it, and hands it to the link presenter
 // (the handoffs feature), which resolves it against this machine's Projects and shows the confirmation sheet. A link
-// carries the Project's file name, an environment key and the payload: never a target id or a secret.
+// carries the Project's file name, an environment key and the payload: never a target id or a secret. What a link
+// can't vouch for (run branch's pull request) is dropped first (linkPayload).
 
 export interface LinkDeps {
   /** The brand's executableName. */
@@ -53,7 +55,8 @@ export function createLinkService(deps: LinkDeps): LinkService {
     async open(url, { external }) {
       let request: Parameters<LinkPresenter['present']>[0];
       try {
-        const link = parseDeepLink(url, deps.scheme);
+        const parsed = parseDeepLink(url, deps.scheme);
+        const link = { ...parsed, payload: linkPayload(parsed.commandId, parsed.payload) };
         request = { external, link, problem: null, description: deps.describe(link.commandId, link.payload) };
       } catch (error) {
         const problem = problemOf(error);

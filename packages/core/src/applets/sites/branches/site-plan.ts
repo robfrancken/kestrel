@@ -12,6 +12,7 @@ import type { SiteRecord } from '#core/store/types';
 import { approvalContext } from '../records';
 import { createStatement, dropStatement, engineOf } from './database';
 import { envValues } from './env';
+import { privateRef } from './git';
 import type { BranchJob, JobDatabase } from './job';
 import { branchUrl, repositoryOf } from './names';
 import { afterDatabase, finish, ROUTER_PORT, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
@@ -20,7 +21,8 @@ import { branchRecipe, commandLine } from './recipe';
 // Local sites design §9.2 and SITES-9: the plans for a branch site that runs already. Reset drops and recreates its
 // database, then migrates, seeds and runs the recipe's setup again (destructive). Remove stops it, drops the database
 // only when {brand} created it and it isn't the main one, removes the worktree only when git lists it as one (with
-// --force only after the typed text a dirty worktree asks for), and forgets the record. The git branch stays.
+// --force only after the typed text a dirty worktree asks for), deletes the ref its fetch wrote, and forgets the record.
+// The git branch stays.
 
 type BranchSite = SiteRecord & { branch: SiteBranch };
 
@@ -135,6 +137,8 @@ export async function sitePlan(
   const dirty = present && (await deps.git.dirty(worktree));
   const real = present ? await deps.realpath(worktree) : worktree;
   const registered = present && (await deps.git.worktrees(repository)).some((entry) => entry.path === real);
+  const fetched = privateRef(branch.slug);
+  const hasRef = (await deps.git.commit(repository, fetched)) !== null;
   const mainText = await deps.readText(path.join(mainRoot, '.env'));
   const kept = keepsDatabase(
     db,
@@ -159,6 +163,7 @@ export async function sitePlan(
             ? null
             : `${worktree} isn’t a worktree of ${repository}`,
       },
+      ...(hasRef ? [{ id: 'removeRef' as const, do: 'removeRef' as const, ref: fetched }] : []),
       { id: 'forget', do: 'forget' },
     ],
   };

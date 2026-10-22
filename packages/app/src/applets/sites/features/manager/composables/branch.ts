@@ -2,6 +2,7 @@ import {
   BRANCH_DATABASE_MODES,
   BRANCH_STEPS,
   BranchNameSchema,
+  isUntrustedBranchRun,
   RemoteRefSchema,
   type BranchDatabaseMode,
   type BranchPlan,
@@ -10,6 +11,7 @@ import {
   type BranchPullRequest,
   type BranchRunOutcome,
   type BranchStepState,
+  type BranchWarning,
   type CoreEvents,
   type HandoffEnvelope,
 } from '@suite/contracts';
@@ -139,23 +141,47 @@ export function stepTitle(
   return label === null ? step.title : t(`sites.branch.step.${label.key}`, { n: label.n ?? 0 });
 }
 
+/**
+ * Whether a plan runs code that may be someone else's: a fork's pull request, or a pull request's ref that doesn't
+ * say it isn't one (the contract's isUntrustedBranchRun, from what the plan shows).
+ */
+export const planIsUntrusted = (plan: Pick<BranchPlan, 'head' | 'pullRequest'>): boolean =>
+  isUntrustedBranchRun({
+    remoteRef: plan.head.ref,
+    ...(plan.pullRequest === null ? {} : { pullRequest: plan.pullRequest }),
+  });
+
+/** A warning's string under `sites.branch.warning`: a fork's names its author, a pull request of unknown origin can't. */
+export const warningKey = (warning: BranchWarning, plan: Pick<BranchPlan, 'pullRequest'>): string =>
+  warning === 'fork' && plan.pullRequest === null ? 'forkUnknown' : warning;
+
+/** The key the core gives an untrusted run a new value for (core branches/env.ts), so the site boots. */
+const GENERATED_KEY = 'APP_KEY';
+
 export type EnvRow =
   | { kind: 'masked' }
+  | { kind: 'generated' }
   | { kind: 'added'; to: string }
   | { kind: 'removed'; from: string }
   | { kind: 'changed'; from: string; to: string };
 
-/** One `.env` change as the plan shows it. A masked change has no value at all (§4.9): it shows none. */
-export function envRow(row: BranchPlan['env'][number]): EnvRow {
-  if (row.masked) return { kind: 'masked' };
+/**
+ * One `.env` change as the plan shows it. A masked change has no value at all (§4.9): it shows none, and an untrusted
+ * run's APP_KEY says it is a new one.
+ */
+export function envRow(row: BranchPlan['env'][number], untrusted = false): EnvRow {
+  if (row.masked) return untrusted && row.key === GENERATED_KEY ? { kind: 'generated' } : { kind: 'masked' };
   if (row.from === null) return { kind: 'added', to: row.to ?? '' };
   if (row.to === null) return { kind: 'removed', from: row.from };
   return { kind: 'changed', from: row.from, to: row.to };
 }
 
-/** The database choice (D6, seed first); `copy` copies the main SQLite file, so it is offered for SQLite only. */
-export function databaseModes(engine: string | null): BranchDatabaseMode[] {
-  return BRANCH_DATABASE_MODES.filter((mode) => mode !== 'copy' || engine === 'sqlite');
+/**
+ * The database choice (D6, seed first); `copy` copies the main SQLite file, so it is offered for SQLite only, and never
+ * to an untrusted run, whose code would get the main database.
+ */
+export function databaseModes(engine: string | null, untrusted = false): BranchDatabaseMode[] {
+  return BRANCH_DATABASE_MODES.filter((mode) => mode !== 'copy' || (engine === 'sqlite' && !untrusted));
 }
 
 const DIALECTS: Readonly<Record<string, SqlDialect>> = {

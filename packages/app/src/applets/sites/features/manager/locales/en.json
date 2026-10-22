@@ -272,6 +272,7 @@
         "env": ".env changes",
         "masked": "••••",
         "maskedLabel": "value hidden",
+        "generated": "a new key, made for this run",
         "removed": "removed",
         "to": "→",
         "sql": "SQL for {name}",
@@ -284,7 +285,10 @@
         "noConnection": "No database connection is linked to this environment, so {brand} can’t create the branch’s database. Link one in the Project overview.",
         "noSeeder": "The branch has no database seeder: its database is migrated but not seeded.",
         "noRouter": "The *.localhost addresses aren’t here yet: the branch site answers on its own loopback port.",
-        "fork": "This runs code from {'@'}{author}’s fork."
+        "fork": "This runs code from {'@'}{author}’s fork. It runs with your own access to this computer, so only run it if you trust it.",
+        "forkUnknown": "This pull request may come from someone else’s fork. Its code runs with your own access to this computer, so only run it if you trust it.",
+        "secretsWithheld": "Passwords and keys from your .env, such as mail, payment and third-party API keys, are left empty for this run, so features that need them won’t work here.",
+        "dbHostMismatch": "The linked database connection points at a different server than the .env’s DB_HOST and DB_PORT. The branch’s database may be created on one server while the site looks for it on another."
       },
       "typed": "Type {text} to confirm",
       "run": {

@@ -4,9 +4,12 @@ import {
   envLine,
   envRows,
   envValues,
+  isKeptEnvKey,
+  KEPT_ENV_KEYS,
+  newAppKey,
   rewriteEnv,
+  untrustedEnv,
   withheldKeys,
-  withholding,
 } from '#core/applets/sites/branches/env';
 
 // Local sites design §9.1 item 3 and §4.9: a branch's .env is the main one rewritten line by line, keeping comments and
@@ -116,40 +119,123 @@ describe('plan rows (§4.9)', () => {
   });
 });
 
-describe('withholding secrets from untrusted code', () => {
+describe('what an untrusted run keeps of the main .env', () => {
   const env = [
     MAIN,
     'APP_KEY=base64:c2VjcmV0',
+    'APP_ENV=local',
+    'APP_LOCALE=en',
+    'APP_MAINTENANCE_DRIVER=file',
+    'LOG_LEVEL=debug # was: token abc123',
+    '# MAIL_PASSWORD=commented-out-secret',
     'REDIS_URL=redis://:s3cret@127.0.0.1:6379',
-    'MAIL_PASS=',
-    'AWS_ACCESS_KEY_ID=AKIAEXAMPLE',
+    'RESEND_KEY=re_live_123',
+    'FLARE_KEY=flare_123',
+    'LOG_SLACK_WEBHOOK_URL=https://hooks.slack.com/services/T0/B0/x',
+    "'X_PASSWORD'=quoted-name",
+    'MAIL_PASS= # was: hunter3',
+    'CACHE_PREFIX=redis://u:leak@cache',
     '',
   ].join('\n');
+  // What a create run writes itself (create-plan.ts).
+  const changes = [
+    { key: 'APP_URL', value: 'http://x.test' },
+    { key: 'DB_DATABASE', value: 'shop_x' },
+    { key: 'SESSION_DOMAIN', value: null },
+  ];
 
-  it('finds every key whose value looks secret, once, except the ones the run sets and the empty ones', () => {
-    expect(withheldKeys(env, [{ key: 'APP_URL', value: 'http://x.test' }])).toEqual([
+  it("withholds every key with a value but the known non-secret ones and the run's own, by allow-list", () => {
+    expect(withheldKeys(env, changes)).toEqual([
       'DB_PASSWORD',
       'PRIVATE_KEY',
       'APP_KEY',
       'REDIS_URL',
+      'RESEND_KEY',
+      'FLARE_KEY',
+      'LOG_SLACK_WEBHOOK_URL',
+      // Read as a value, not as a comment: withheld, never copied.
+      'MAIL_PASS',
+      // A known key whose value is a URL with a password is withheld all the same.
+      'CACHE_PREFIX',
     ]);
-    expect(withheldKeys(env, [{ key: 'DB_PASSWORD', value: 'set-by-the-run' }])).not.toContain('DB_PASSWORD');
-    expect(withheldKeys('APP_NAME=shop\n', [])).toEqual([]);
+    // APP_KEY is listed even when empty: the run gets a new one.
+    expect(withheldKeys('APP_NAME=shop\nAPP_KEY=\nMAIL_PASSWORD=\n', [])).toEqual(['APP_KEY']);
   });
 
-  it('writes those values empty, a multi-line one included, and keeps every other line', () => {
-    const changes = [{ key: 'APP_URL', value: 'http://x.test' }];
-    const text = rewriteEnv(env, withholding(env, changes));
-    expect(text).not.toMatch(/hunter2|BEGIN KEY|END KEY|c2VjcmV0|s3cret/);
-    expect(envValues(text, ['DB_PASSWORD', 'PRIVATE_KEY', 'APP_KEY', 'REDIS_URL', 'APP_URL'])).toEqual({
+  it("writes them empty, gives the run an APP_KEY of its own, and drops the lines it can't read", () => {
+    const text = untrustedEnv(env, changes, () => 'base64:bmV3');
+    expect(text).not.toMatch(
+      /hunter2|BEGIN KEY|END KEY|c2VjcmV0|s3cret|re_live|flare_|hooks\.slack|quoted|leak|abc123|hunter3|commented-out/,
+    );
+    expect(
+      envValues(text, [
+        'APP_KEY',
+        'DB_PASSWORD',
+        'PRIVATE_KEY',
+        'RESEND_KEY',
+        'APP_URL',
+        'DB_DATABASE',
+        'APP_NAME',
+        'APP_LOCALE',
+        'LOG_LEVEL',
+      ]),
+    ).toEqual({
+      APP_KEY: 'base64:bmV3',
       DB_PASSWORD: '',
       PRIVATE_KEY: '',
-      APP_KEY: '',
-      REDIS_URL: '',
+      RESEND_KEY: '',
       APP_URL: 'http://x.test',
+      DB_DATABASE: 'shop_x',
+      APP_NAME: 'My Shop',
+      APP_LOCALE: 'en',
+      LOG_LEVEL: 'debug',
     });
-    expect(text).toContain('# The app');
-    expect(text).toContain('AWS_ACCESS_KEY_ID=AKIAEXAMPLE');
-    expect(text).toContain('export SESSION_DOMAIN=.shop.test');
+    // Only lines the core writes itself: no comment (a commented-out password) and no inline one.
+    expect(text).not.toContain('#');
+    expect(text).not.toContain('SESSION_DOMAIN');
+    expect(untrustedEnv('A=1\r\nB=2\r\n', [], () => 'k')).toBe('A=\r\nB=\r\n');
+  });
+
+  it('makes a Laravel key from 32 random bytes, new each time', () => {
+    const key = newAppKey();
+    expect(key).toMatch(/^base64:[A-Za-z0-9+/]{43}=$/);
+    expect(Buffer.from(key.slice('base64:'.length), 'base64')).toHaveLength(32);
+    expect(newAppKey()).not.toBe(key);
+  });
+
+  it('keeps the known non-secret keys in one list, a trailing * standing for a family', () => {
+    expect(KEPT_ENV_KEYS).toEqual([
+      'APP_NAME',
+      'APP_ENV',
+      'APP_DEBUG',
+      'APP_TIMEZONE',
+      'APP_LOCALE*',
+      'APP_FALLBACK_LOCALE',
+      'APP_FAKER_LOCALE',
+      'APP_MAINTENANCE_*',
+      'BCRYPT_ROUNDS',
+      'LOG_CHANNEL',
+      'LOG_STACK',
+      'LOG_LEVEL',
+      'LOG_DEPRECATIONS_CHANNEL',
+      'DB_CONNECTION',
+      'SESSION_DRIVER',
+      'SESSION_LIFETIME',
+      'SESSION_ENCRYPT',
+      'SESSION_PATH',
+      'BROADCAST_CONNECTION',
+      'FILESYSTEM_DISK',
+      'QUEUE_CONNECTION',
+      'CACHE_STORE',
+      'CACHE_PREFIX',
+      'MAIL_MAILER',
+      'MAIL_FROM_ADDRESS',
+      'MAIL_FROM_NAME',
+      'VITE_APP_NAME',
+    ]);
+    for (const key of ['APP_NAME', 'APP_LOCALE', 'APP_LOCALE_PHP', 'APP_MAINTENANCE_STORE', 'VITE_APP_NAME'])
+      expect(isKeptEnvKey(key), key).toBe(true);
+    for (const key of ['APP_KEY', 'APP_MAINTENANCE', 'app_name', 'APP_NAME_X', 'MAIL_PASSWORD', 'XAPP_NAME'])
+      expect(isKeptEnvKey(key), key).toBe(false);
   });
 });
