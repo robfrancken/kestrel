@@ -154,6 +154,9 @@ export const worktreeAddArgs = (worktree: string, commit: string): string[] => [
   commit,
 ];
 
+/** Deletes a ref; a ref that is gone already is no error. */
+export const refDeleteArgs = (ref: string): string[] => ['update-ref', '-d', '--', ref];
+
 export const worktreeRemoveArgs = (worktree: string, force: boolean): string[] => [
   'worktree',
   'remove',

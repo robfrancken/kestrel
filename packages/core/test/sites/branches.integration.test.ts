@@ -182,8 +182,8 @@ async function removed(client: CoreClient, siteId: string, typed?: string) {
   return { plan, ...(await applied(client, plan.planId, typed)) };
 }
 
-const SQLITE_ENV =
-  'APP_NAME=shop\nAPP_URL=http://shop.test\nDB_CONNECTION=sqlite\nSESSION_DOMAIN=.shop.test\nMAIL_PASSWORD=hunter2\n';
+const MAIN_KEY = 'base64:bWFpbi1jaGVja291dC1rZXktMzItYnl0ZXMtbG9uZyE=';
+const SQLITE_ENV = `APP_NAME=shop\nAPP_URL=http://shop.test\nAPP_KEY=${MAIN_KEY}\nDB_CONNECTION=sqlite\nSESSION_DOMAIN=.shop.test\nMAIL_PASSWORD=hunter2\n`;
 
 describe.skipIf(!hasGit)('run branch on a real repository', () => {
   it(
@@ -212,10 +212,11 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       const env = readFileSync(path.join(worktree, '.env'), 'utf8');
       // A branch of the user's own repository keeps the main checkout's secrets.
       expect(
-        envValues(env, ['APP_NAME', 'APP_URL', 'DB_DATABASE', 'SESSION_DOMAIN', 'MAIL_PASSWORD']),
+        envValues(env, ['APP_NAME', 'APP_URL', 'APP_KEY', 'DB_DATABASE', 'SESSION_DOMAIN', 'MAIL_PASSWORD']),
       ).toEqual({
         APP_NAME: 'shop',
         APP_URL: 'http://feature-x.shop.localhost:8180',
+        APP_KEY: MAIN_KEY,
         DB_DATABASE: sqlite,
         MAIL_PASSWORD: 'hunter2',
       });
@@ -283,7 +284,11 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       expect(site.branch?.head.fetchedAt).not.toBeNull();
       expect(git(repo.root, 'rev-parse', 'refs/suite/sites/pr-7')).toBe(repo.feature);
       const env = readFileSync(path.join(site.rootPath, '.env'), 'utf8');
-      expect(envValues(env, ['APP_NAME', 'MAIL_PASSWORD'])).toEqual({ APP_NAME: 'shop', MAIL_PASSWORD: '' });
+      const values = envValues(env, ['APP_NAME', 'APP_KEY', 'MAIL_PASSWORD']);
+      expect(values).toMatchObject({ APP_NAME: 'shop', MAIL_PASSWORD: '' });
+      // A key of its own, so the site boots without the main checkout's.
+      expect(values.APP_KEY).toMatch(/^base64:[A-Za-z0-9+/]{43}=$/);
+      expect(env).not.toContain(MAIN_KEY);
       expect(env).not.toContain('hunter2');
 
       // The run's log is the branch site's, and only a branch site has one.
@@ -295,7 +300,19 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
           code: 'NOT_FOUND',
         },
       );
-      expect((await removed(client, run.siteId)).done.outcome).toBe('ok');
+      // Read and followed only: it is no process to stop, and its log stays.
+      for (const call of [
+        () => client.sites.stop({ siteId: run.siteId, process: 'branch-run' }),
+        () => client.sites.logs.clear({ siteId: run.siteId, process: 'branch-run' }),
+      ])
+        await expect(call()).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      await client.sites.logs.follow({ siteId: run.siteId, process: 'branch-run' });
+      await client.sites.logs.unfollow({ siteId: run.siteId, process: 'branch-run' });
+
+      const remove = await removed(client, run.siteId);
+      expect(remove.plan.steps.map((step) => step.id)).toContain('removeRef');
+      expect(remove.done.outcome).toBe('ok');
+      expect(() => git(repo.root, 'rev-parse', '--verify', '--quiet', 'refs/suite/sites/pr-7')).toThrow();
     },
   );
 

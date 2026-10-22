@@ -132,7 +132,7 @@ function pick(event: Event): void {
         <CommonButton
           size="sm"
           variant="ghost"
-          :disabled="process === null"
+          :disabled="process === null || process === RUN_LOG"
           data-testid="sites.logs.clear"
           @click="logs.clear()"
         >

@@ -14,7 +14,7 @@ import type {
 
 import type { BranchEngine } from './database';
 import type { EnvChange } from './env';
-import { fetchArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
+import { fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
 import { commandLine } from './recipe';
 import type { RemoteEndpoint } from './remote';
 
@@ -39,7 +39,7 @@ export interface JobDatabase {
  * One step of a job, in run order; `id` is the plan step's. Commands keep `{php}` and `{pm}` until they run. A fetch
  * writes `into` (privateRef) and refuses a commit other than `expected`, the pull request's head the user reviewed; the
  * worktree is checked out at `commit` (a local branch's), or at what the fetch brought, shown as `into`. An env step that
- * withholds writes every secret-looking value empty (withholding).
+ * withholds writes the .env a run of untrusted code gets (untrustedEnv); remove deletes the fetch's ref (`removeRef`).
  */
 export type JobStep =
   | {
@@ -59,6 +59,7 @@ export type JobStep =
   | { id: 'stop'; do: 'stop' }
   | { id: 'dropDatabase'; do: 'dropDatabase'; skip: string | null }
   | { id: 'removeWorktree'; do: 'removeWorktree'; force: boolean; skip: string | null }
+  | { id: 'removeRef'; do: 'removeRef'; ref: string }
   | { id: 'forget'; do: 'forget' };
 
 /** What a create run's branch site record starts as. */
@@ -188,6 +189,13 @@ export function describeStep(step: JobStep, job: BranchJob, php: string): Branch
             argv: git(worktreeRemoveArgs(job.worktree, step.force)),
             network: false,
           };
+    case 'removeRef':
+      return {
+        id: step.id,
+        title: `Delete the fetched ref ${step.ref}`,
+        argv: git(refDeleteArgs(step.ref)),
+        network: false,
+      };
     case 'forget':
       return plain('Forget the branch site and its logs');
   }

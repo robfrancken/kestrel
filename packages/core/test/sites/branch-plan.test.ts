@@ -248,25 +248,33 @@ describe('a create plan', () => {
   });
 
   it("writes a fork's secrets empty and says so; a same-repository branch keeps them", async () => {
-    const { deps, projectId } = setup({ env: `${mysqlEnv}REDIS_URL=redis://:s3cret@127.0.0.1\n` });
+    const { deps, projectId } = setup({
+      env: `${mysqlEnv}REDIS_URL=redis://:s3cret@127.0.0.1\nRESEND_KEY=re_123\nAPP_KEY=base64:main\nLOG_LEVEL=debug\n`,
+    });
     const run = (extra: object) => buildPlan(create(projectId, { branch: 'pr-7', ...extra }), deps);
-    const withheld = [
-      { key: 'DB_PASSWORD', from: null, to: null, masked: true },
-      { key: 'REDIS_URL', from: null, to: null, masked: true },
-    ];
+    // By allow-list: a key the name rule misses (RESEND_KEY) is withheld too, and APP_KEY gets a new value.
+    const withheld = ['DB_PASSWORD', 'REDIS_URL', 'RESEND_KEY', 'APP_KEY'].map((key) => ({
+      key,
+      from: null,
+      to: null,
+      masked: true,
+    }));
 
     const fork = await run({
       remoteRef: 'refs/pull/7/head',
       pullRequest: { number: 7, author: 'bob', fork: true },
     });
     expect(fork.plan.env).toEqual(expect.arrayContaining(withheld));
+    expect(fork.plan.env.map((row) => row.key)).not.toContain('LOG_LEVEL');
     expect(fork.plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
     expect(fork.plan.steps.find((step) => step.id === 'env')?.title).toBe(
       'Write the branch’s .env from .env, with its secrets left empty',
     );
     expect(fork.job.steps.find((step) => step.do === 'env')).toMatchObject({ withhold: true });
-    // A pull request ref that doesn't say where it comes from is treated as a fork's.
-    expect((await run({ remoteRef: 'refs/pull/7/head' })).plan.warnings).toContain('secretsWithheld');
+    // A pull request ref that doesn't say where it comes from (a typed #7, a link) is treated as a fork's, and says so.
+    expect((await run({ remoteRef: 'refs/pull/7/head' })).plan.warnings).toEqual(
+      expect.arrayContaining(['fork', 'secretsWithheld']),
+    );
 
     for (const trusted of [
       await run({ remoteRef: 'refs/pull/7/head', pullRequest: { number: 7, author: 'ana', fork: false } }),
@@ -274,8 +282,31 @@ describe('a create plan', () => {
     ]) {
       expect(trusted.plan.env.map((row) => row.key)).not.toContain('DB_PASSWORD');
       expect(trusted.plan.warnings).not.toContain('secretsWithheld');
+      expect(trusted.plan.warnings).not.toContain('fork');
       expect(trusted.job.steps.find((step) => step.do === 'env')).toMatchObject({ withhold: false });
     }
+  });
+
+  it("refuses to copy the main SQLite database into a run of someone else's code", async () => {
+    const { deps, projectId } = setup();
+    const pull = { branch: 'pr-7', remoteRef: 'refs/pull/7/head', database: 'copy' };
+    await expect(buildPlan(create(projectId, pull), deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message:
+        'Copying would hand the main database to the pull request’s code: choose seed, migrate or empty',
+    });
+    const same = { ...pull, pullRequest: { number: 7, author: 'ana', fork: false } };
+    expect((await buildPlan(create(projectId, same), deps)).job.database).toMatchObject({ mode: 'copy' });
+  });
+
+  it("runs a local branch at its own commit: a pull request's headSha pins fetched runs only", async () => {
+    const { deps, projectId } = setup();
+    const { plan, job } = await buildPlan(
+      create(projectId, { pullRequest: { number: 7, author: 'ana', fork: false, headSha: 'b'.repeat(40) } }),
+      deps,
+    );
+    expect(plan.head).toEqual({ ref: 'refs/heads/feature-x', sha: SHA });
+    expect(job.steps.map((step) => step.do)).not.toContain('fetch');
   });
 
   it('fetches a branch that isn’t local, and needs an origin for it', async () => {
@@ -526,6 +557,29 @@ describe('reset and remove plans', () => {
     expect(plan.steps[2]?.argv).toEqual(['git', 'worktree', 'remove', '--', WORKTREE]);
     expect(plan.database?.statements).toEqual(['DROP DATABASE `shop_feature_x`']);
     expect(plan.approval.typedText).toBeNull();
+  });
+
+  it('deletes the ref its fetch wrote, when there is one, after removing the worktree', async () => {
+    const worktrees = [{ path: WORKTREE, head: SHA, branch: null }];
+    const fetched = withSite({ worktrees, commits: { 'refs/suite/sites/feature-x': SHA } });
+    const { plan } = await buildPlan({ kind: 'remove', siteId: fetched.siteId }, fetched.deps);
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'stop',
+      'dropDatabase',
+      'removeWorktree',
+      'removeRef',
+      'forget',
+    ]);
+    expect(plan.steps[3]).toEqual({
+      id: 'removeRef',
+      title: 'Delete the fetched ref refs/suite/sites/feature-x',
+      argv: ['git', 'update-ref', '-d', '--', 'refs/suite/sites/feature-x'],
+      network: false,
+    });
+    const local = withSite({ worktrees, commits: {} });
+    expect(
+      (await buildPlan({ kind: 'remove', siteId: local.siteId }, local.deps)).plan.steps.map((s) => s.id),
+    ).toEqual(['stop', 'dropDatabase', 'removeWorktree', 'forget']);
   });
 
   it('drops nothing for a site whose run failed before its database step', async () => {

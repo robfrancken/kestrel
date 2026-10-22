@@ -28,10 +28,12 @@ export interface RunBranchPayload {
 
 /**
  * sites.runBranch's envelope: the pull request goes with its ref, so sites' plan warns when it comes from a fork, and
- * with the head the user saw, so sites refuses to run a commit pushed since.
+ * with the commit the session tested, so sites refuses to run another one: after a push, the head-moved banner offers
+ * Start over at the new head instead.
  */
 export function runBranchArgs(
-  pull: Pick<PullDetail, 'number' | 'author' | 'fork' | 'headSha'>,
+  pull: Pick<PullDetail, 'number' | 'author' | 'fork'>,
+  testedSha: string,
   project: { projectId: string; environmentKey: string | null },
 ): HandoffEnvelope<RunBranchPayload> {
   return {
@@ -40,7 +42,7 @@ export function runBranchArgs(
     payload: {
       branch: pullBranch(pull.number),
       remoteRef: pullRemoteRef(pull.number),
-      pullRequest: { number: pull.number, author: pull.author.login, fork: pull.fork, headSha: pull.headSha },
+      pullRequest: { number: pull.number, author: pull.author.login, fork: pull.fork, headSha: testedSha },
     },
   };
 }

@@ -187,7 +187,13 @@ export async function createPlan(
     envSource(mainRoot, deps),
     deps.exists(path.join(mainRoot, SEEDER)),
   ]);
+  const untrusted = isUntrustedBranchRun(request);
   const mode = request.database ?? recipe.database ?? 'seed';
+  if (untrusted && mode === 'copy')
+    throw suiteError(
+      'INVALID_INPUT',
+      'Copying would hand the main database to the pull request’s code: choose seed, migrate or empty',
+    );
   const values = source
     ? envValues(source.text, [
         'DB_CONNECTION',
@@ -208,11 +214,11 @@ export async function createPlan(
     { key: 'SESSION_DOMAIN', value: null },
     ...Object.entries(recipe.env).map(([key, value]) => ({ key, value })),
   ];
-  const untrusted = isUntrustedBranchRun(request);
   const withheld = source && untrusted ? withheldKeys(source.text, changes) : [];
   // A Vite project builds its assets, so the branch site runs without a dev server.
   const build = recipe.build.length > 0 ? recipe.build : facts.vite ? [['{pm}', 'run', 'build']] : [];
   const into = privateRef(slug);
+  // The pull request's head pins a fetched run only: a local branch runs at its own commit, which the plan shows.
   const reviewed = request.pullRequest?.headSha ?? null;
   const steps: JobStep[] = [
     ...(fetchRef === null
@@ -233,7 +239,8 @@ export async function createPlan(
   if (db !== null && db.engine !== 'sqlite' && db.connectionId === null) warnings.push('noConnection');
   if (facts.laravel && db !== null && mode === 'seed' && !seeder) warnings.push('noSeeder');
   warnings.push('noRouter');
-  if (request.pullRequest?.fork) warnings.push('fork');
+  // Any run of code that may be someone else's says so, a pull request typed as #7 or opened from a link included.
+  if (untrusted) warnings.push('fork');
   if (withheld.length > 0) warnings.push('secretsWithheld');
   const connection = db?.connectionId ? deps.store.connections.get(db.connectionId) : null;
   if (db !== null && db.engine !== 'sqlite' && connection && !sameServer(db.engine, connection, values))

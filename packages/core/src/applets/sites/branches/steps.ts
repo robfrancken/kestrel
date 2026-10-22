@@ -11,9 +11,16 @@ import type { SiteLogs } from '../logs';
 import { spawnSiteProcess } from '../spawn';
 import { findProgram, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
-import { rewriteEnv, withholding } from './env';
+import { rewriteEnv, untrustedEnv } from './env';
 import { cloneInside, copyInside, writeInside } from './files';
-import { fetchArgs, gitEnv, worktreeAddArgs, worktreeRemoveArgs, type GitQueries } from './git';
+import {
+  fetchArgs,
+  gitEnv,
+  refDeleteArgs,
+  worktreeAddArgs,
+  worktreeRemoveArgs,
+  type GitQueries,
+} from './git';
 import { databaseRecord, type BranchJob, type JobStep } from './job';
 import { commandLine } from './recipe';
 import type { RunStep } from './runner';
@@ -185,9 +192,9 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
         return async () => {
           const text = await deps.readText(step.source);
           if (text === null) throw suiteError('IO_ERROR', `${step.source} can no longer be read`);
-          // Withheld from what the file holds now, not from what the plan read: a secret added since is left out too.
-          const changes = step.withhold ? withholding(text, step.changes) : step.changes;
-          await writeInside(job.worktree, path.join(job.siteRoot, '.env'), rewriteEnv(text, changes));
+          // Withheld from what the file holds now, not from what the plan read: a key added since is left out too.
+          const env = step.withhold ? untrustedEnv(text, step.changes) : rewriteEnv(text, step.changes);
+          await writeInside(job.worktree, path.join(job.siteRoot, '.env'), env);
           return undefined;
         };
       case 'dependencies':
@@ -251,6 +258,11 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
         return async (signal) => {
           if (step.skip !== null) return { skipped: step.skip };
           await git(worktreeRemoveArgs(job.worktree, step.force), job.repository, signal);
+          return undefined;
+        };
+      case 'removeRef':
+        return async (signal) => {
+          await git(refDeleteArgs(step.ref), job.repository, signal);
           return undefined;
         };
       case 'forget':

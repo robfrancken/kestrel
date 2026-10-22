@@ -28,10 +28,11 @@ import { byTestId, click, mountReview, startSession, until, waitFor, type TestAp
 const sha = (prefix: string): string => prefix.padEnd(40, '0');
 
 describe('the site target rules', () => {
-  it('hands sites the pull request with its ref, its author, whether it comes from a fork and its head', () => {
+  it('hands sites the pull request with its ref, its author, whether it comes from a fork and the tested commit', () => {
     expect(
       runBranchArgs(
-        { number: 131, author: { login: 'cy', association: 'CONTRIBUTOR' }, fork: true, headSha: sha('c1') },
+        { number: 131, author: { login: 'cy', association: 'CONTRIBUTOR' }, fork: true },
+        sha('c1'),
         { projectId: 'p1', environmentKey: 'local' },
       ),
     ).toEqual({
@@ -40,18 +41,14 @@ describe('the site target rules', () => {
       payload: {
         branch: 'pr-131',
         remoteRef: 'refs/pull/131/head',
-        // sites refuses the run if the pull request moved on from the head the user saw.
+        // sites refuses the run unless the pull request is still at the commit the session's results are about.
         pullRequest: { number: 131, author: 'cy', fork: true, headSha: sha('c1') },
       },
     });
     expect(
       runBranchArgs(
-        {
-          number: 7,
-          author: { login: 'dependabot[bot]', association: 'NONE' },
-          fork: false,
-          headSha: sha('d7'),
-        },
+        { number: 7, author: { login: 'dependabot[bot]', association: 'NONE' }, fork: false },
+        sha('d7'),
         { projectId: 'p1', environmentKey: null },
       ),
     ).not.toHaveProperty('environmentKey');
@@ -253,7 +250,7 @@ describe('Run locally', () => {
           number: 128,
           author: 'ana-dev',
           fork: false,
-          headSha: useSessionStore().detail!.headSha,
+          headSha: useSessionStore().session!.testedSha,
         },
       },
     });

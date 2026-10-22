@@ -1,10 +1,13 @@
+import { randomBytes } from 'node:crypto';
+
 import { hasUrlCredentials, isSecretKeyName, suiteError, type BranchPlan } from '@suite/contracts';
 
 // Local sites design §9.1 item 3 and §4.9: a branch's .env is the main checkout's, rewritten line by line so comments,
 // order and every other value stay as they were. Only the keys a run changes are read; the plan shows those, and a
 // secret-looking key or a URL with a password shows no value at all. Values are written so phpdotenv reads them back
 // as given: bare when plain, single-quoted (literal) when that's enough, else double-quoted with \ " $ escaped. A run of
-// someone else's code (a fork's pull request) gets every secret-looking value empty instead of the main checkout's.
+// someone else's code (a fork's pull request) gets a .env of lines the core writes itself: the values of known
+// non-secret keys (KEPT_ENV_KEYS) and its own, every other key empty, a new APP_KEY, and no comment or unread line.
 
 /** One key a run sets, or removes (`value` null). */
 export interface EnvChange {
@@ -110,25 +113,96 @@ const secret = (key: string, ...values: (string | null)[]): boolean =>
   isSecretKeyName(key) || values.some((value) => value !== null && hasUrlCredentials(value));
 
 /**
- * The keys of a .env text with a secret-looking value (§4.9: the key looks secret, or the value is a URL with a
- * password), once each, other than the keys `changes` set and those already empty: what a run of untrusted code
- * (isUntrustedBranchRun) gets empty.
+ * The keys whose values a run of untrusted code (isUntrustedBranchRun) keeps: Laravel's settings that hold no secret.
+ * A trailing `*` stands for every key that starts with the rest. A name rule can't do this: RESEND_KEY, FLARE_KEY and
+ * LOG_SLACK_WEBHOOK_URL are secrets whose names don't say so.
+ */
+export const KEPT_ENV_KEYS: readonly string[] = [
+  'APP_NAME',
+  'APP_ENV',
+  'APP_DEBUG',
+  'APP_TIMEZONE',
+  'APP_LOCALE*',
+  'APP_FALLBACK_LOCALE',
+  'APP_FAKER_LOCALE',
+  'APP_MAINTENANCE_*',
+  'BCRYPT_ROUNDS',
+  'LOG_CHANNEL',
+  'LOG_STACK',
+  'LOG_LEVEL',
+  'LOG_DEPRECATIONS_CHANNEL',
+  'DB_CONNECTION',
+  'SESSION_DRIVER',
+  'SESSION_LIFETIME',
+  'SESSION_ENCRYPT',
+  'SESSION_PATH',
+  'BROADCAST_CONNECTION',
+  'FILESYSTEM_DISK',
+  'QUEUE_CONNECTION',
+  'CACHE_STORE',
+  'CACHE_PREFIX',
+  'MAIL_MAILER',
+  'MAIL_FROM_ADDRESS',
+  'MAIL_FROM_NAME',
+  'VITE_APP_NAME',
+];
+
+export const isKeptEnvKey = (key: string): boolean =>
+  KEPT_ENV_KEYS.some((kept) => (kept.endsWith('*') ? key.startsWith(kept.slice(0, -1)) : key === kept));
+
+/** The key a run of untrusted code gets a new value for, so a Laravel site boots without the main checkout's. */
+const GENERATED_KEY = 'APP_KEY';
+
+/** A Laravel APP_KEY: `base64:` and 32 random bytes. */
+export const newAppKey = (): string => `base64:${randomBytes(32).toString('base64')}`;
+
+/** Whether an untrusted run keeps this value: a kept key's, unless it is a URL with a password or spans lines. */
+const keeps = (key: string, value: string): boolean =>
+  key !== GENERATED_KEY && isKeptEnvKey(key) && !hasUrlCredentials(value) && !/[\r\n\0]/.test(value);
+
+/**
+ * The keys a run of untrusted code doesn't get the main checkout's value of, once each: every key with a value other
+ * than the kept ones (keeps) and the ones `changes` set, and APP_KEY however it is set, as it gets a new value.
  */
 export function withheldKeys(text: string, changes: readonly EnvChange[]): string[] {
   const changed = new Set(changes.map((change) => change.key));
   const keys = scan(text.split(/\r?\n/))
-    .filter((entry) => entry.value !== '' && !changed.has(entry.key) && secret(entry.key, entry.value))
+    .filter(
+      ({ key, value }) =>
+        !changed.has(key) && (key === GENERATED_KEY || (value !== '' && !keeps(key, value))),
+    )
     .map((entry) => entry.key);
   return [...new Set(keys)];
 }
 
-/** `changes`, and every key withheldKeys finds in `text` written empty. */
-export const withholding = (text: string, changes: readonly EnvChange[]): EnvChange[] => [
-  ...changes,
-  ...withheldKeys(text, changes).map((key) => ({ key, value: '' })),
-];
+/**
+ * The .env a run of untrusted code gets: every assignment of `text` rewritten by the core (`changes` applied, a kept
+ * value as it was, APP_KEY new, any other key empty), and its blank lines. A comment (a commented-out password), an
+ * inline one, and a line scan can't read (`'X_PASSWORD'=…`, which phpdotenv might) are left out.
+ */
+export function untrustedEnv(text: string, changes: readonly EnvChange[], appKey = newAppKey): string {
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const lines = text.split(/\r?\n/);
+  const entries = scan(lines);
+  const read = new Set<number>();
+  for (const entry of entries) for (let i = entry.first; i <= entry.last; i += 1) read.add(i);
+  const only = lines.filter((line, i) => read.has(i) || line.trim() === '').join(eol);
+  const changed = new Set(changes.map((change) => change.key));
+  const fresh = appKey();
+  // One change per assignment, so rewriteEnv writes every line; for a key set twice, the last one's (as phpdotenv).
+  const own = entries
+    .filter((entry) => !changed.has(entry.key))
+    .map(({ key, value }) => ({
+      key,
+      value: key === GENERATED_KEY ? fresh : keeps(key, value) ? value : '',
+    }));
+  return rewriteEnv(only, [...changes, ...own]);
+}
 
 const masked = (key: string): BranchPlan['env'][number] => ({ key, from: null, to: null, masked: true });
+
+/** BranchPlanSchema's bound on the rows: a long .env withheld by allow-list shows the first ones. */
+const MAX_ROWS = 256;
 
 /**
  * The plan's rows (§4.9): each key the run changes, masked with no values when it looks secret, then each key it
@@ -144,5 +218,5 @@ export function envRows(
     if (from === value) return [];
     return [secret(key, from, value) ? masked(key) : { key, from, to: value, masked: false }];
   });
-  return [...changed, ...withheld.map(masked)];
+  return [...changed, ...withheld.map(masked)].slice(0, MAX_ROWS);
 }
