@@ -324,6 +324,42 @@
     "text": "For SQLite changes that `ALTER TABLE` cannot express, use SQLite's documented table-rebuild procedure and show a warning in the preview."
   },
   {
+    "id": "DIFF-1",
+    "area": "Schema diff",
+    "title": "Applying the generated script leaves no differences",
+    "text": "Golden scenarios per engine (Postgres 14 and 18, MySQL 8.4, MariaDB 11.8, SQLite): apply the generated script to the target and compare again. The result has no differences."
+  },
+  {
+    "id": "DIFF-2",
+    "area": "Schema diff",
+    "title": "Dependency ordering is correct",
+    "text": "Dependency ordering is correct in a scenario with foreign keys (including a cycle), views on views and an enum change; the script text splits back into exactly its statements."
+  },
+  {
+    "id": "DIFF-3",
+    "area": "Schema diff",
+    "title": "Destructive items are flagged and gated",
+    "text": "Destructive items are flagged. Applying one on production requires the typed connection name, including a narrowing column change. A target that changed since the compare is refused."
+  },
+  {
+    "id": "DIFF-4",
+    "area": "Schema diff",
+    "title": "A 500-table comparison completes in under 10 s",
+    "text": "A 500-table comparison completes in < 10 s against the local Docker Postgres 18 and MySQL 8.4."
+  },
+  {
+    "id": "DIFF-5",
+    "area": "Schema diff",
+    "title": "The compareSchemas hand-off opens the tab pre-filled and runs nothing",
+    "text": "The `database.compareSchemas` hand-off opens the tab pre-filled and runs nothing."
+  },
+  {
+    "id": "DIFF-6",
+    "area": "Schema diff",
+    "title": "Screenshots, a keyboard-only walkthrough, locale strings and axe",
+    "text": "Light and dark screenshots; a keyboard-only walkthrough (pick, compare, check items, apply); strings in the locale file; an axe screen with no serious or critical violation."
+  },
+  {
     "id": "SAFE-1",
     "area": "Safety",
     "title": "Safe mode levels per connection",

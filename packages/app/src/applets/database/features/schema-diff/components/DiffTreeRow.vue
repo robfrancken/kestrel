@@ -1,0 +1,66 @@
+<script setup lang="ts">
+import { CommonCheckbox } from '@suite/ui-kit';
+import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import StatusPill from '#app/shared/components/StatusPill.vue';
+import type { CheckState, TreeRow } from '../composables/tree-model';
+
+// One row of the diff tree: its check (tri-state for a group or a table with parts), its name, a status pill for the
+// change, and "Destructive" in words where applying it loses data, never by colour alone. The focused row is marked by
+// its bar and ring, not a fill: the pills keep their contrast on the plain background in every theme.
+const props = defineProps<{ row: TreeRow; check: CheckState; focused: boolean }>();
+const emit = defineEmits<{ toggle: []; focus: [] }>();
+const { t } = useI18n();
+
+const TONES = { added: 'success', removed: 'danger', changed: 'warning' } as const;
+const label = computed(() =>
+  props.row.item ? props.row.item.name : t(`schemaDiff.kind.${props.row.group}`),
+);
+const checkValue = computed(() => (props.check === 'mixed' ? 'indeterminate' : props.check === 'true'));
+</script>
+
+<template>
+  <div
+    :id="`schemaDiff-row-${row.id}`"
+    role="treeitem"
+    :aria-level="row.level"
+    :aria-checked="check"
+    :aria-selected="focused"
+    :aria-label="label"
+    class="flex h-7 cursor-default items-center gap-1.5 pr-2 text-sm"
+    :class="[
+      focused
+        ? 'shadow-[inset_2px_0_0_var(--selection-bar),inset_0_0_0_1px_var(--accent-ring)]'
+        : 'hover:bg-surface-2',
+    ]"
+    :style="{ paddingLeft: `${(row.level - 1) * 16 + 8}px` }"
+    :data-testid="`schemaDiff.tree.row.${row.id}`"
+    @click="emit('focus')"
+  >
+    <CommonCheckbox
+      :model-value="checkValue"
+      tabindex="-1"
+      :aria-label="label"
+      :data-testid="`schemaDiff.tree.check.${row.id}`"
+      @update:model-value="emit('toggle')"
+      @click.stop="emit('focus')"
+    />
+    <span class="min-w-0 flex-1 truncate" :class="{ 'font-medium': row.level === 1 }">{{ label }}</span>
+    <span v-if="row.level > 1 && row.item" class="text-text-2 text-xs">{{
+      t(`schemaDiff.kindOne.${row.item.kind}`)
+    }}</span>
+    <StatusPill
+      v-if="row.item"
+      :tone="TONES[row.item.change]"
+      :label="t(`schemaDiff.change.${row.item.change}`)"
+    />
+    <span
+      v-if="row.item?.destructive"
+      class="text-danger border-danger rounded-sm border px-1 text-xs font-medium"
+      data-testid="schemaDiff.tree.destructive"
+    >
+      {{ t('schemaDiff.destructive') }}
+    </span>
+  </div>
+</template>

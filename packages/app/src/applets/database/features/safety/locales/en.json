@@ -22,7 +22,8 @@
       "alterDrop": "Removes a column or constraint and its data",
       "deleteAll": "Deletes every row in the table",
       "disablesReadOnly": "Turns off read-only mode for this session",
-      "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write"
+      "unknownStatement": "Not a statement {brand} recognises, so it is treated as a write",
+      "dataLoss": "Loses data the target holds: a narrower type, or a value or object removed"
     },
     "confirm": {
       "heading": {
