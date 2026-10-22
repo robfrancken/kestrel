@@ -13,7 +13,7 @@ import {
 
 import { quoteIdentifier } from '../dialect/quote';
 import { securityCapabilitiesPostgres } from './capabilities';
-import { scramSalt, scramVerifier, sendsVerifier } from './scram';
+import { SCRAM_ITERATIONS, scramSalt, scramVerifier, sendsVerifier } from './scram';
 
 // Dialect.security on Postgres (WP 5.11 plan §2.2 and §2.6): the statements of one security operation. Every name is
 // quoted and at most 63 bytes (the server would truncate a longer one, so two names could become one); values go
@@ -28,12 +28,16 @@ export interface SecurityContext {
   versionNumber: number | null;
   /** The verifier's salt; random unless a test pins it. */
   salt?: () => Buffer;
+  /** The server's `scram_iterations` (Postgres 16 and later); null or absent when unknown. */
+  iterations?: number | null;
 }
 
 type Statement = { sql: string; display: string };
 type Built = { statements: Statement[]; warnings: string[] };
 
 const NAME_MAX_BYTES = 63;
+/** `rolconnlimit` is an int4. */
+const INT4_MAX = 2_147_483_647;
 const OPTIONS_SINCE = 160000;
 
 const BOOLEAN_ATTRIBUTES = [
@@ -128,8 +132,8 @@ export function securityPostgres(op: SecurityOperation, ctx: SecurityContext): B
     }
     if ('connectionLimit' in attributes) {
       const value = attributes['connectionLimit'];
-      if (typeof value !== 'number' || !Number.isInteger(value) || value < -1)
-        throw invalid('A connection limit is a whole number, or -1 for none.');
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < -1 || value > INT4_MAX)
+        throw invalid('A connection limit is a whole number up to 2147483647, or -1 for none.');
       parts.push(`CONNECTION LIMIT ${value}`);
     }
     if ('validUntil' in attributes) {
@@ -150,11 +154,16 @@ export function securityPostgres(op: SecurityOperation, ctx: SecurityContext): B
       return same('PASSWORD NULL');
     }
     const display = `PASSWORD ${PASSWORD_MASK}`;
+    // The server's own count when it asks for more work than the default, never less (review of #227).
+    const iterations = Math.max(ctx.iterations ?? SCRAM_ITERATIONS, SCRAM_ITERATIONS);
     if (sendsVerifier(password))
-      return { sql: `PASSWORD ${literal(scramVerifier(password, (ctx.salt ?? scramSalt)()))}`, display };
+      return {
+        sql: `PASSWORD ${literal(scramVerifier(password, (ctx.salt ?? scramSalt)(), iterations))}`,
+        display,
+      };
     warnings.push(
-      'This password has characters outside printable ASCII, so it goes to the server as text for the server to ' +
-        'hash. A server that logs statements can log it.',
+      'This password has characters outside ASCII, so it goes to the server as text for the server to hash. A ' +
+        'server that logs statements can log it.',
     );
     return { sql: `PASSWORD ${literal(password)}`, display };
   }

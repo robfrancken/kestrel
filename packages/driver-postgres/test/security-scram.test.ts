@@ -53,13 +53,20 @@ describe('scramVerifier', () => {
 });
 
 describe('sendsVerifier', () => {
-  it('is true for printable ASCII, where SASLprep changes nothing', () => {
-    for (const password of ['pencil', "it's a \\ test ~!", ' leading space'])
-      expect(sendsVerifier(password)).toBe(true);
+  it('is true for any ASCII password, which Postgres hashes unchanged (review of #227)', () => {
+    for (const password of [
+      'pencil',
+      "it's a \\ test ~!",
+      ' leading space',
+      'tab\there',
+      'bell\u0007',
+      'del\u007f',
+    ])
+      expect(sendsVerifier(password), JSON.stringify(password)).toBe(true);
   });
 
-  it('is false for anything SASLprep could change, and for an empty password', () => {
-    for (const password of ['pässword', 'tab\there', 'soft\u00adhyphen', 'nbsp\u00a0', '']) {
+  it('is false for anything outside ASCII, and for an empty password', () => {
+    for (const password of ['pässword', 'soft\u00adhyphen', 'nbsp\u00a0', '']) {
       expect(sendsVerifier(password), JSON.stringify(password)).toBe(false);
     }
   });

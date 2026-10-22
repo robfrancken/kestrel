@@ -213,6 +213,18 @@ describe('missing privileges to manage roles, and roles still in use (WP 5.11)',
     ).toEqual(privilege('ADMIN OPTION'));
   });
 
+  it('says credcheck refuses a hashed password, never that signing in failed (review of #227)', () => {
+    const error = mapPostgresError(
+      server('28000', { message: 'password type is not a plain text' }),
+      'ALTER ROLE "app" WITH PASSWORD \'SCRAM-SHA-256$4096:…\'',
+    );
+    expect(error).toMatchObject({ code: 'QUERY_ERROR', engineCode: '28000' });
+    expect(error.message).toMatch(/credcheck/);
+    expect(error.hint).toMatch(/credcheck\.encrypted_password_allowed/);
+    // Any other 28000 keeps its meaning.
+    expect(mapPostgresError(server('28000'), 'SELECT 1').code).toBe('AUTH_FAILED');
+  });
+
   it('says a role still owns or holds something (2BP01)', () => {
     const error = mapPostgresError(
       server('2BP01', {

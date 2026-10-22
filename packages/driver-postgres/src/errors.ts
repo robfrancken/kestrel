@@ -146,6 +146,18 @@ export function mapPostgresError(
   if (hint) extras.hint = hint;
   const position = Number(text(native.position));
   if (Number.isInteger(position) && position > 0) extras.position = errorPosition(statement, position);
+  // The credcheck extension refuses a password that arrives already hashed, as 28000. That's no failed sign-in, and
+  // the driver sends a SCRAM verifier so the password never reaches the server's logs (WP 5.11, review of #227).
+  if (code === '28000' && /password type is not a plain text/i.test(message))
+    return suiteError(
+      'QUERY_ERROR',
+      'The server’s credcheck extension refuses passwords that arrive already hashed, and this one is sent as a ' +
+        'SCRAM verifier so it never reaches the server’s logs.',
+      {
+        ...extras,
+        hint: 'An administrator can allow verifiers with credcheck.encrypted_password_allowed = on.',
+      },
+    );
   // A cancel from another session (pg_cancel_backend, WP 5.10) says "user request" too, without our own request.
   if (code === '57014')
     return suiteError(

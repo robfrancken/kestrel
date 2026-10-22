@@ -13,11 +13,14 @@ const SALT_BYTES = 16;
 export const scramSalt = (): Buffer => randomBytes(SALT_BYTES);
 
 /**
- * Whether the driver sends `password` as a verifier. Postgres SASLpreps a password before hashing it, and a client
- * signing in does too; for printable ASCII SASLprep changes nothing, so a verifier computed here matches. Any other
- * password (and an empty one, which Postgres treats as no password) goes to the server as text for it to hash.
+ * Whether the driver sends `password` as a verifier. Postgres SASLpreps a password before hashing it, but leaves an
+ * all-ASCII one as it is (pg_saslprep), so for any ASCII password a verifier computed here matches (review of #227).
+ * Any other password (and an empty one, which Postgres treats as no password) goes to the server as text for it to
+ * hash.
  */
-export const sendsVerifier = (password: string): boolean => /^[\x20-\x7e]+$/.test(password);
+export const sendsVerifier = (password: string): boolean =>
+  password.length > 0 &&
+  Array.from(password, (char) => char.charCodeAt(0)).every((code) => code > 0 && code < 0x80);
 
 export function scramVerifier(password: string, salt: Buffer, iterations = SCRAM_ITERATIONS): string {
   const salted = pbkdf2Sync(password, salt, iterations, 32, 'sha256');

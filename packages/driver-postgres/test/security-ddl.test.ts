@@ -13,11 +13,12 @@ import { scramVerifier } from '../src/security/scram';
 const SALT = Buffer.alloc(16, 9);
 const PG16 = 160000;
 
-const build = (op: SecurityOperation, versionNumber: number | null = 180000) =>
+const build = (op: SecurityOperation, versionNumber: number | null = 180000, iterations?: number | null) =>
   securityPostgres(op, {
     literal: (text) => stringLiteral(text, true),
     versionNumber,
     salt: () => SALT,
+    ...(iterations === undefined ? {} : { iterations }),
   });
 const sql = (op: SecurityOperation, versionNumber?: number | null) =>
   build(op, versionNumber).statements.map((statement) => statement.sql);
@@ -71,7 +72,30 @@ describe('passwords', () => {
     );
   });
 
-  it('sends a password SASLprep could change as text, masked, and says so', () => {
+  it('sends any ASCII password as a verifier, control characters included (review of #227)', () => {
+    const op: SecurityOperation = { kind: 'setPassword', name: 'app', password: 'tab\there' };
+    expect(sql(op)).toEqual([`ALTER ROLE "app" WITH PASSWORD '${scramVerifier('tab\there', SALT)}'`]);
+    expect(build(op).warnings).toEqual([]);
+  });
+
+  it('hashes with the server’s scram_iterations, never fewer than 4096 (review of #227)', () => {
+    const op: SecurityOperation = { kind: 'setPassword', name: 'app', password: 'pencil' };
+    const iterationsOf = (iterations: number | null) =>
+      Number(/SCRAM-SHA-256\$(\d+):/.exec(build(op, 180000, iterations).statements[0]?.sql ?? '')?.[1]);
+    expect(iterationsOf(10000)).toBe(10000);
+    expect(iterationsOf(1000)).toBe(4096);
+    expect(iterationsOf(null)).toBe(4096);
+    const dialect = postgresDialectFor({
+      version: '18.0',
+      versionNumber: 180000,
+      flavor: null,
+      standardStrings: true,
+      scramIterations: 8192,
+    });
+    expect(dialect.security?.(op).statements[0]?.sql).toMatch(/PASSWORD 'SCRAM-SHA-256\$8192:/);
+  });
+
+  it('sends a password outside ASCII as text, masked, and says so', () => {
     const op: SecurityOperation = { kind: 'setPassword', name: 'app', password: "pä'ss" };
     expect(sql(op)).toEqual([`ALTER ROLE "app" WITH PASSWORD 'pä''ss'`]);
     expect(display(op)).toEqual([`ALTER ROLE "app" WITH PASSWORD ${PASSWORD_MASK}`]);
@@ -278,6 +302,11 @@ describe('alter and drop', () => {
     refused({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { superuser: 'yes' } } });
     refused({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { connectionLimit: 1.5 } } });
     refused({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { connectionLimit: -2 } } });
+    // Postgres stores the limit as an int4 (review of #227).
+    refused({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { connectionLimit: 2 ** 31 } } });
+    expect(
+      sql({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { connectionLimit: 2 ** 31 - 1 } } }),
+    ).toEqual(['ALTER ROLE "app" WITH CONNECTION LIMIT 2147483647']);
     refused({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { validUntil: "2027'; DROP" } } });
     const unknown = build({ kind: 'alterPrincipal', name: 'app', patch: { attributes: { builtIn: true } } });
     expect(unknown.statements).toEqual([]);
