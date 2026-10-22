@@ -5,8 +5,8 @@ import { LocalAbsolutePathSchema, suiteError } from '@suite/contracts';
 
 import { writeAtomically } from './atomic-write';
 
-// Writing a file to the path the user picked in main's save dialog (WP 5.9 plan, Task E3): code.exportMarkdown and
-// explain.export. The handler's grant check has already resolved the path. Only absolute local paths with one of the
+// Writing a file to the path the user picked in main's save dialog (WP 5.9 plan, Task E3): code.exportMarkdown,
+// explain.export, diagram.export and chart.export. The handler's grant check has already resolved the path. Only absolute local paths with one of the
 // caller's extensions, within its size, into a folder that exists, atomically. It never creates folders, never
 // follows a link there and never logs the content.
 
@@ -62,4 +62,22 @@ export async function writeChosenFile(
     );
   // The checked real path itself: a link put there since is replaced, never written through.
   await writeAtomically(file, content, { what: `${capitalized(what)} file` });
+}
+
+/**
+ * A chosen-file export (explain.export, diagram.export, chart.export): the file the renderer built, in `format`, written
+ * with writeChosenFile to a path ending in `.<format>`. A PNG arrives as base64 and is written as its bytes; every
+ * other format is text.
+ */
+export function writeChosenExport(
+  file: string,
+  format: string,
+  data: string,
+  { maxBytes, what }: Pick<ChosenFileOptions, 'maxBytes' | 'what'>,
+): Promise<void> {
+  return writeChosenFile(file, format === 'png' ? Buffer.from(data, 'base64') : data, {
+    extensions: [`.${format}`],
+    maxBytes,
+    what,
+  });
 }

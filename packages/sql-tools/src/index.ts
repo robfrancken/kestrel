@@ -1,6 +1,18 @@
 // @suite/sql-tools: the API of spec 02 §8. Browser-safe: no Node built-ins.
-export { axisOf, chartProblem, chartProblemError, roleOf, toCategory, toNumber, toTime } from './charts';
-export type { ChartProblem, ChartProblemReason, ColumnRole } from './charts';
+export {
+  addRow,
+  axisOf,
+  chartProblem,
+  chartProblemError,
+  newTallies,
+  pointsPerSeries,
+  roleOf,
+  tallyValue,
+  toCategory,
+  toNumber,
+  toTime,
+} from './charts';
+export type { ChartAggregate, ChartProblem, ChartProblemReason, ColumnRole, Tally } from './charts';
 export { classify, opensFiles } from './classify';
 export { formatSql } from './format';
 export {

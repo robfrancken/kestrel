@@ -67,7 +67,6 @@ contract('chart', ({ test }) => {
         sampling: null,
       });
     },
-    { mockOnly: '5.15' },
   );
 
   test(
@@ -79,7 +78,6 @@ contract('chart', ({ test }) => {
       expect(data.categories[0]).toBe('row 1');
       expect(data.other).toEqual({ rows: 200, ys: [200] });
     },
-    { mockOnly: '5.15' },
   );
 
   test(
@@ -95,7 +93,7 @@ contract('chart', ({ test }) => {
       expect(points(data)).toBeLessThanOrEqual(CHART_POINTS_MAX);
       expect(data.sampling).not.toBeNull();
     },
-    { mockOnly: '5.15', timeout: 60_000 },
+    { timeout: 60_000 },
   );
 
   test(
@@ -124,7 +122,6 @@ contract('chart', ({ test }) => {
         { code: 'NOT_FOUND' },
       );
     },
-    { mockOnly: '5.15' },
   );
 
   test(
@@ -145,7 +142,6 @@ contract('chart', ({ test }) => {
       expect(await core.chart.export({ path: file, format: 'svg', data: SVG })).toBeNull();
       if (target === 'core') expect(readFileSync(file, 'utf8')).toBe(SVG);
     },
-    { mockOnly: '5.15' },
   );
 
   test(
@@ -157,6 +153,5 @@ contract('chart', ({ test }) => {
       expect(await core.chart.export({ path: png, format: 'png', data: bytes.toString('base64') })).toBeNull();
       if (target === 'core') expect(readFileSync(png).equals(bytes)).toBe(true);
     },
-    { mockOnly: '5.15' },
   );
 });
