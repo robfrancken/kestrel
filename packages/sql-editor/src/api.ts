@@ -32,6 +32,18 @@ export interface ExCommandEvent {
   name: 'write' | 'quit' | 'writeQuit';
 }
 
+/**
+ * A snippet the editor offers in completion (WP 5.13): typing a prefix of `prefix` offers it, labelled by `prefix` with
+ * `name` beside it. `body` is CodeMirror snippet text: `${1:placeholder}` and `${name}` are tab stops, `\{` and `\}`
+ * literal braces.
+ */
+export interface EditorSnippet {
+  prefix: string;
+  name: string;
+  body: string;
+  description?: string;
+}
+
 export interface SqlEditorProps {
   modelValue: string;
   dialect: SqlDialect;
@@ -54,6 +66,8 @@ export interface SqlEditorProps {
    * commands enabled while the editor has focus.
    */
   reservedKeys?: string[];
+  /** Snippets offered in completion (WP 5.13), by prefix. Ignored while `settings.autocomplete` is off. */
+  snippets?: EditorSnippet[];
 }
 
 /** <SqlDiffView>'s props (WP 5.12): two read-only texts side by side, their differences marked. */
@@ -82,6 +96,11 @@ export interface SqlEditorApi {
   /** Replaces the whole text with `fn(text)` in one undoable transaction. */
   formatWith(fn: (sql: string) => string): void;
   insertText(text: string): void;
+  /**
+   * Inserts CodeMirror snippet text over the selection (WP 5.13), selects its first tab stop and focuses the editor;
+   * Tab and Shift+Tab move between the stops, Escape leaves them.
+   */
+  insertSnippet(body: string): void;
   /**
    * Runs one of the editor's own commands by the id its `keymap` prop uses ('editor.find', 'editor.toggleComment',
    * …), focusing the editor first. False when the id isn't an editor command or the command did nothing.

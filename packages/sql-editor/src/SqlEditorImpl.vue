@@ -19,6 +19,7 @@ import { errorMarkersSpec } from './cm/diagnostics';
 import { formatListener } from './cm/format';
 import { EDITOR_COMMANDS, editorKeymap } from './cm/keymap';
 import { runExtensions, runHintText, runListener } from './cm/run';
+import { insertSnippet, snippetsFacet } from './cm/snippets';
 import { diffChange, fromHost } from './cm/sync';
 import { keyBindingsExtension } from './cm/vim';
 
@@ -32,6 +33,7 @@ const props = withDefaults(defineProps<SqlEditorProps>(), {
   label: 'SQL',
   keyBindings: 'default',
   reservedKeys: () => [],
+  snippets: () => [],
 });
 
 const emit = defineEmits<{
@@ -54,6 +56,7 @@ const keymapCompartment = new Compartment();
 const phrasesCompartment = new Compartment();
 const labelCompartment = new Compartment();
 const keyBindingsCompartment = new Compartment();
+const snippetsCompartment = new Compartment();
 
 /** The value last emitted as `update:modelValue` (compared by identity, so a large document isn't re-read). */
 let lastEmitted: string | null = null;
@@ -121,6 +124,7 @@ onMounted(() => {
         phrasesCompartment.of(EditorState.phrases.of(props.phrases)),
         labelCompartment.of(EditorView.contentAttributes.of({ 'aria-label': props.label })),
         keyBindingsCompartment.of([]),
+        snippetsCompartment.of(snippetsFacet.of(props.snippets)),
         listener,
       ],
     }),
@@ -187,6 +191,11 @@ follow(
   () => props.label,
   (label) => EditorView.contentAttributes.of({ 'aria-label': label }),
 );
+follow(
+  snippetsCompartment,
+  () => props.snippets,
+  (snippets) => snippetsFacet.of(snippets),
+);
 
 /** The latest key-bindings change. Vim loads asynchronously; a load that finishes after a newer change is dropped. */
 let keyBindingsChange = 0;
@@ -241,6 +250,10 @@ const api: SqlEditorApi = {
     const current = view.value;
     if (!current) return;
     current.dispatch(current.state.replaceSelection(text), { userEvent: 'input' });
+  },
+  insertSnippet: (body) => {
+    const current = view.value;
+    if (current) insertSnippet(current, body);
   },
 };
 
