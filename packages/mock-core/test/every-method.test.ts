@@ -96,6 +96,9 @@ describe('every RPC method', () => {
       core.schema.objects({ connectionId: ids.prodEu, database: 'shop', schema: 'public' }),
     );
     await call('schema.table', () => core.schema.table({ ref: ref('orders') }));
+    await call('schema.tables', () =>
+      core.schema.tables({ connectionId: ids.prodEu, database: 'shop', schema: 'public' }),
+    );
     await call('schema.ddl', () => core.schema.ddl({ ref: ref('orders') }));
     await call('schema.search', () =>
       core.schema.search({ connectionId: ids.prodEu, query: 'ord', limit: 5 }),
@@ -396,6 +399,9 @@ describe('every RPC method', () => {
     await call('explain.running', () => core.explain.running({ ...admin, processId: '4102' }));
     await call('explain.export', () =>
       core.explain.export({ path: '/tmp/plan.json', format: 'json', data: '{}' }),
+    );
+    await call('diagram.export', () =>
+      core.diagram.export({ path: '/tmp/diagram.mmd', format: 'mmd', data: 'erDiagram\n' }),
     );
     await call('activity.list', () => core.activity.list({ ...admin, includeIdle: true }));
     await call('activity.locks', () => core.activity.locks(admin));

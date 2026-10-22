@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { EngineIdSchema, type EngineId } from './drivers';
 import { ObjectRefSchema, type ObjectRef } from './objects';
-import { LocalAbsolutePathSchema } from './paths';
+import { chosenFileExportSchema } from './paths';
 import { utf8Text } from './text';
 
 // WP 4.1 for WP 5.9 (Visual EXPLAIN) and 5.10 (the plan of a running statement). A driver returns the plan normalised
@@ -158,19 +158,8 @@ export interface ExplainExport {
   data: string;
 }
 
-const base64 = z.base64();
-
-export const ExplainExportSchema = z
-  .object({
-    path: LocalAbsolutePathSchema,
-    format: z.enum(EXPLAIN_EXPORT_FORMATS),
-    data: utf8Text(EXPLAIN_EXPORT_MAX_BYTES, 'An exported plan'),
-  })
-  .refine(({ path, format }) => path.toLowerCase().endsWith(`.${format}`), {
-    message: "The file's extension must match its format",
-    path: ['path'],
-  })
-  .refine(({ format, data }) => format !== 'png' || base64.safeParse(data).success, {
-    message: 'A PNG is sent as base64',
-    path: ['data'],
-  });
+export const ExplainExportSchema = chosenFileExportSchema(
+  EXPLAIN_EXPORT_FORMATS,
+  EXPLAIN_EXPORT_MAX_BYTES,
+  'An exported plan',
+);

@@ -1,9 +1,10 @@
 import { expect } from 'vitest';
 
 import { contract, nextEvent } from './_harness';
-import { withItems } from './_harness/live';
+import { openFixture, withItems } from './_harness/live';
 
-// schema.* (spec 02 §5.8). Owner: WP 1.6. Cases run on a SQLite connection with a table each case creates.
+// schema.* (spec 02 §5.8). Owner: WP 1.6; schema.tables: WP 5.8. Cases run on a SQLite connection with a table each
+// case creates, except mock-only ones that need the mock's Postgres fixture.
 
 contract('schema', ({ test }) => {
   test('answers NOT_FOUND for a connection that is not open', async ({ core }) => {
@@ -64,4 +65,35 @@ contract('schema', ({ test }) => {
     await core.schema.refresh({ connectionId });
     expect(await seen).toEqual({ connectionId, database: null, schema: null, ref: null });
   });
+
+  test(
+    'schema.tables returns every table of the scope, in schema.objects order, as schema.table describes each',
+    async ({ core, target }) => {
+      const { connectionId, ref } = await withItems(core, target, 0);
+      const scope = { connectionId, database: null, schema: null };
+      const objects = await core.schema.objects({ ...scope, kinds: ['table'] });
+      const { items, truncated } = await core.schema.tables(scope);
+      expect(truncated).toBe(false);
+      expect(items.map((t) => t.ref)).toEqual(objects.map((o) => o.ref));
+      expect(items.map((t) => t.ref.name)).toContain(ref.name);
+      for (const item of items)
+        expect(item, item.ref.name).toEqual(await core.schema.table({ ref: item.ref }));
+    },
+    { mockOnly: '5.8' },
+  );
+
+  test(
+    'schema.tables leaves out views and materialized views',
+    async ({ core }) => {
+      const connectionId = await openFixture(core, 'prod-eu');
+      const scope = { connectionId, database: null, schema: 'public' };
+      const objects = await core.schema.objects(scope);
+      expect(objects.some((o) => o.ref.kind === 'view' || o.ref.kind === 'materializedView')).toBe(true);
+      const { items } = await core.schema.tables(scope);
+      expect(items.map((t) => t.ref.name)).toEqual(
+        objects.filter((o) => o.ref.kind === 'table').map((o) => o.ref.name),
+      );
+    },
+    { mockOnly: '5.8' },
+  );
 });
