@@ -29,7 +29,7 @@ import {
 
 import { FIXTURE_SSH_HOSTS, PROD_EU_HOST_KEY } from '../fixtures/connections';
 import { driverInfo } from '../fixtures/drivers';
-import { asMockEngine, SERVER_VERSIONS, sqlDialect } from '../fixtures/engines';
+import { asMockEngine, serverVersion, sqlDialect } from '../fixtures/engines';
 import { schemaKey, type MockServer } from '../fixtures/servers';
 import { sleep } from './latency';
 import { hashString } from './random';
@@ -186,14 +186,15 @@ function setState(mock: MockState, open: OpenConnection, state: ConnectionState,
 }
 
 function connectionInfo(mock: MockState, connection: ConnectionConfig, server: MockServer): ConnectionInfo {
-  const engine = asMockEngine(connection.engine);
+  const { engine } = connection;
   const capabilities = driverInfo(engine)?.capabilities;
   if (!capabilities) throw suiteError('UNSUPPORTED', `No driver for engine "${engine}"`);
+  const { version, number } = serverVersion(engine);
   return {
     connectionId: connection.id,
     engine,
-    serverVersion: SERVER_VERSIONS[engine].version,
-    serverVersionNumber: SERVER_VERSIONS[engine].number,
+    serverVersion: version,
+    serverVersionNumber: number,
     currentDatabase: connection.database ?? server.defaultDatabase,
     currentSchema: server.defaultSchema,
     capabilities: structuredClone(capabilities),
@@ -447,7 +448,7 @@ export async function testConnection(
     );
   }
   if (ok) ok &&= await run('ready', null);
-  return { ok, steps, serverVersion: ok ? SERVER_VERSIONS[engine].version : null };
+  return { ok, steps, serverVersion: ok ? serverVersion(draft.engine).version : null };
 }
 
 /** A session's state, creating it (closed) on first use. */

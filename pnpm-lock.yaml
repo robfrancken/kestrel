@@ -238,6 +238,9 @@ importers:
       '@duckdb/node-api':
         specifier: 1.5.6-r.2
         version: 1.5.6-r.2
+      '@libsql/hrana-client':
+        specifier: 0.10.0
+        version: 0.10.0
       better-sqlite3:
         specifier: ^13.0.3
         version: 13.0.3
@@ -440,6 +443,9 @@ importers:
       '@suite/driver-api':
         specifier: workspace:*
         version: link:../driver-api
+      '@suite/driver-libsql':
+        specifier: workspace:*
+        version: link:../driver-libsql
       '@suite/driver-mysql':
         specifier: workspace:*
         version: link:../driver-mysql
@@ -544,6 +550,9 @@ importers:
         specifier: workspace:*
         version: link:../sql-tools
     devDependencies:
+      '@suite/test-env':
+        specifier: workspace:*
+        version: link:../../test/env
       '@types/better-sqlite3':
         specifier: ^9.6.0
         version: 9.6.0

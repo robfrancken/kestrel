@@ -32,6 +32,15 @@ const EXPECTED = {
     transactionalDdl: false,
     returning: 'insertDelete',
   },
+  libsql: {
+    defaultPort: 443,
+    urlSchemes: ['libsql'],
+    fileExtensions: [],
+    schemas: false,
+    multipleDatabases: false,
+    transactionalDdl: true,
+    returning: 'full',
+  },
   sqlite: {
     defaultPort: null,
     urlSchemes: ['sqlite'],
@@ -44,9 +53,9 @@ const EXPECTED = {
 } as const;
 
 contract('drivers', ({ test }) => {
-  test('lists the four built-in engines', async ({ core }) => {
+  test('lists the five built-in engines', async ({ core }) => {
     const drivers = await core.drivers.list();
-    expect(drivers.map((d) => d.engine).sort()).toEqual(['mariadb', 'mysql', 'postgres', 'sqlite']);
+    expect(drivers.map((d) => d.engine).sort()).toEqual(['libsql', 'mariadb', 'mysql', 'postgres', 'sqlite']);
   });
 
   test('describes each engine’s ports, URL schemes, files and capabilities', async ({ core }) => {
@@ -76,5 +85,21 @@ contract('drivers', ({ test }) => {
     expect(keys['mysql']).toEqual(expect.arrayContaining(['host', 'port', 'user', 'password', 'socketPath']));
     expect(keys['sqlite']).toEqual(expect.arrayContaining(['file']));
     expect(keys['sqlite']).not.toContain('host');
+    expect(keys['libsql']).toEqual(expect.arrayContaining(['host', 'port', 'password', 'database']));
+    expect(keys['libsql']).not.toContain('file');
+  });
+
+  test('parses a libsql:// URL into a libSQL draft, its token into the secrets only', async ({ core }) => {
+    const { draft } = await core.connections.parseUrl({
+      url: 'libsql://h.example.test:8080?tls=0&authToken=t0k',
+    });
+    expect(draft).toMatchObject({
+      engine: 'libsql',
+      host: 'h.example.test',
+      port: 8080,
+      ssl: { mode: 'disable' },
+      secrets: { dbPassword: 't0k' },
+    });
+    expect(JSON.stringify({ ...draft, secrets: undefined })).not.toContain('t0k');
   });
 });

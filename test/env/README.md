@@ -25,6 +25,7 @@ pnpm test:env:down           # stop — this affects every worktree
 | bastion-b     | `bastion-b:22`, from bastion-a                  | SSH, second hop                                                                                                                                                                                           |
 | pg-private    | `pg-private:5432`, from bastion-b               | Postgres 18, only through both bastions                                                                                                                                                                   |
 | mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                                                                                                                                                                     |
+| libsql        | 127.0.0.1:38080, admin API 127.0.0.1:39090      | libSQL server (`libsql-server` v0.24.32, WP 5.7): Hrana over plain HTTP, namespaces (made and dropped through the admin API) and JWT auth                                                                 |
 | php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current`; the deploy fixture's repository `/srv/git/app.git` and `/srv/deploy` |
 
 Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
@@ -38,6 +39,7 @@ Credentials are test-only values in [.env](.env). The superusers are `postgres` 
 - `suite2fa` logs in with keyboard-interactive only: its password, then a one-time code from the TOTP secret `SUITE_TOTP_SECRET`.
 - `php-app` accepts `suite` with the same keys and password (no two-factor user).
 - `hostkeys/<server>/` holds the host keys of each bastion and of `php-app`.
+- `libsql/jwt-private.pem` and `libsql/jwt-public.pem` are the Ed25519 key pair `libsql` checks tokens with; only the public key is mounted. `libsqlToken()` from `@suite/test-env` signs a token for every namespace (`{ readOnly: true }` for a read-only one). A request without a token gets 401.
 
 Connect by hand:
 

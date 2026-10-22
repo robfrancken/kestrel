@@ -3,11 +3,13 @@ import { suiteError, type ConnectionDraft, type SslConfig } from '@suite/contrac
 
 import { DRIVERS } from '../fixtures/drivers';
 
-// connections.parseUrl (spec 02 §5.4, CONN-3): postgres://, postgresql://, mysql://, mariadb://, sqlite:// or a file
-// path. Query parameters such as sslmode are kept; a password goes to the write-only secrets.
+// connections.parseUrl (spec 02 §5.4, CONN-3): postgres://, postgresql://, mysql://, mariadb://, sqlite://, libsql://
+// or a file path. Query parameters such as sslmode are kept; a password or token goes to the write-only secrets.
 
 const SSL_MODES: SslConfig['mode'][] = ['disable', 'prefer', 'require', 'verify-ca', 'verify-full'];
 const FILE_PATH = /^(\/|~[\\/]|[A-Za-z]:[\\/]|\.{1,2}[\\/])/;
+/** A URL parameter name short and plain enough to repeat in a warning: never a token. */
+const SAFE_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,23}$/;
 
 export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraft>; warnings: string[] } {
   const text = url.trim();
@@ -31,6 +33,7 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
       draft: { engine: 'sqlite', file: decodeURIComponent(parsed.host + parsed.pathname) },
       warnings: [],
     };
+  if (driver.engine === 'libsql') return libsqlDraft(parsed);
   const warnings: string[] = [];
   const draft: Partial<ConnectionDraft> = {
     engine: driver.engine,
@@ -56,5 +59,25 @@ export function parseConnectionUrl(url: string): { draft: Partial<ConnectionDraf
   }
   draft.ssl = ssl;
   if (Object.keys(options).length > 0) draft.options = options;
+  return { draft, warnings };
+}
+
+/** libsql://host[:port][?tls=0][&authToken=…], as @suite/driver-libsql reads it (WP 5.7): the token to the secrets. */
+function libsqlDraft(parsed: URL): { draft: Partial<ConnectionDraft>; warnings: string[] } {
+  const tls = parsed.searchParams.get('tls') !== '0';
+  const token = parsed.searchParams.get('authToken');
+  const draft: Partial<ConnectionDraft> = {
+    engine: 'libsql',
+    host: parsed.hostname.replace(/^\[|\]$/g, ''),
+    port: parsed.port === '' ? null : Number(parsed.port),
+    ssl: { mode: tls ? 'verify-full' : 'disable', caFile: null, certFile: null, keyFile: null },
+  };
+  if (token) draft.secrets = { dbPassword: token };
+  const ignored = [...parsed.searchParams.keys()].filter((key) => key !== 'tls' && key !== 'authToken');
+  // A token pasted without `authToken=` arrives as a key: only short plain keys are named, the rest counted.
+  const named = ignored.filter((key) => SAFE_KEY.test(key));
+  const warnings = named.map((key) => `The URL parameter “${key}” was ignored.`);
+  const others = ignored.length - named.length;
+  if (others > 0) warnings.push(`${others} other URL parameter${others === 1 ? ' was' : 's were'} ignored.`);
   return { draft, warnings };
 }

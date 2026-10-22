@@ -11,6 +11,15 @@ import type { ConnectParams } from '@suite/driver-api';
 
 type Fetch = NonNullable<ConnectParams['fetch']>;
 
+/**
+ * libsql-server 0.24 picks the namespace from this header only, as base64 without padding; later servers read it
+ * first too, before the plain `x-namespace` they added.
+ */
+const NAMESPACE_HEADER = 'x-namespace-bin';
+
+/** A checked namespace is ASCII (endpoint.ts), so `btoa` encodes it whole. */
+const namespaceHeader = (namespace: string): string => btoa(namespace).replace(/=+$/, '');
+
 /** The most one answer may hold: a libSQL server caps a statement's result at 10 MB unless configured otherwise. */
 export const MAX_RESPONSE_BYTES = 64 * 1024 * 1024;
 
@@ -61,7 +70,7 @@ export function hranaFetch(
         'This connection speaks only version 2 of the libSQL HTTP protocol, and refused another kind of request.',
       );
     const headers = new Headers(request.headers);
-    if (namespace !== null) headers.set('x-namespace', namespace);
+    if (namespace !== null) headers.set(NAMESPACE_HEADER, namespaceHeader(namespace));
     const body = await request.arrayBuffer();
     const current = signal();
     const response = await fetch(url.href, {

@@ -43,7 +43,7 @@ describe('engine and fields', () => {
   it('offers the engines from drivers.list and renders their fields', async () => {
     app = await mountConnections();
     await openNew();
-    for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite'])
+    for (const engine of ['postgres', 'mysql', 'mariadb', 'sqlite', 'libsql'])
       expect(byTestId(`connections.form.engine.${engine}`)).not.toBeNull();
     expect(byTestId('connections.form.engine.postgres')?.getAttribute('aria-checked')).toBe('true');
     expect(input('connections.form.field.port').value).toBe('5432');
@@ -60,6 +60,22 @@ describe('engine and fields', () => {
     expect(byTestId('connections.form.field.file')).not.toBeNull();
     expect(byTestId('connections.form.field.host')).toBeNull();
     expect(byTestId('connections.form.tls.mode')).toBeNull();
+  });
+
+  it("shows a driver's own field labels, and the translated ones where a driver keeps the standard label", async () => {
+    app = await mountConnections();
+    await openNew();
+    const label = (forId: string): string | undefined =>
+      document.querySelector(`label[for="${forId}"]`)?.textContent?.trim();
+    expect(label('connections-secret-dbPassword')).toBe('Password');
+    expect(label('connections-form-database')).toBe('Database');
+
+    await click('connections.form.engine.libsql');
+    expect(label('connections-secret-dbPassword')).toBe('Auth token');
+    expect(byTestId('connections.form.field.database')).toBeNull();
+    await click('connections.form.advanced');
+    expect(label('connections-form-database')).toBe('Namespace');
+    expect(label('connections-form-host')).toMatch(/^Host\b/);
   });
 
   it('picks files through the platform dialogs', async () => {

@@ -16,7 +16,7 @@ Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <k
 
 <DocsScreenshot name="database-first-run" alt="The start page before any connection: a tile for each database engine, a box to paste a connection URL, and the apps to import connections from" caption="The start page: Connect your first database" />
 
-- click an engine's tile (**MySQL**, **MariaDB**, **PostgreSQL** or **SQLite**) to open the connection form for it;
+- click an engine's tile (**libSQL / Turso**, **MySQL**, **MariaDB**, **PostgreSQL** or **SQLite**) to open the connection form for it;
 - paste a connection URL into **Or paste a connection URL** and click **Continue** to open the form filled in;
 - or import connections from TablePlus, DBeaver, Beekeeper Studio or Sequel Ace (see [Switching to {brand}](./database/migrate/tableplus.md)).
 
@@ -24,8 +24,8 @@ Click **{applet.database}** in the applet rail (or press <kbd>⌥⌘1</kbd> / <k
 
 ## Your first connection
 
-1. Choose the **Database engine**: PostgreSQL, MySQL, MariaDB or SQLite.
-2. Fill in the fields. For a server that's usually **Host**, **Port**, **User**, **Password** and **Database**. For SQLite it's the **Database file**.
+1. Choose the **Database engine**: PostgreSQL, MySQL, MariaDB, SQLite or libSQL / Turso.
+2. Fill in the fields. For a server that's usually **Host**, **Port**, **User**, **Password** and **Database**. For SQLite it's the **Database file**, and for libSQL / Turso the **Host** and an **Auth token**.
 3. Give the connection a **Name**, and choose its **Environment**: local, development, testing, staging or production.
 4. Click **Test**. {brand} tries each step of the connection and shows which one worked and which one failed.
 5. Click **Save**, then open the connection from the start page: click its name, or select it and press <kbd>Enter</kbd>.

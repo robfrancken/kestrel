@@ -222,8 +222,47 @@ const sqliteInfo: DriverInfo = {
   fileExtensions: ['sqlite', 'sqlite3', 'db', 'db3'],
 };
 
+// A hand copy of @suite/driver-libsql's info (mock-core imports no driver), so drivers.list agrees on both targets.
+const libsqlInfo: DriverInfo = {
+  engine: 'libsql',
+  displayName: 'libSQL / Turso',
+  icon: 'libsql',
+  defaultPort: 443,
+  fields: [
+    {
+      key: 'host',
+      label: 'Host',
+      kind: 'text',
+      required: true,
+      group: 'main',
+      placeholder: 'mydb-myorg.turso.io',
+      help: 'A Turso database’s host, or a libSQL server’s. Paste a libsql:// URL to fill the form.',
+    },
+    { key: 'port', label: 'Port', kind: 'number', required: false, group: 'main', defaultValue: 443 },
+    {
+      key: 'password',
+      label: 'Auth token',
+      kind: 'password',
+      required: false,
+      group: 'main',
+      help: 'A database token, from `turso db tokens create`. Leave it empty for a server without authentication.',
+    },
+    {
+      key: 'database',
+      label: 'Namespace',
+      kind: 'text',
+      required: false,
+      group: 'advanced',
+      help: 'Only for a self-hosted libSQL server with namespaces. Leave it empty for Turso.',
+    },
+  ],
+  capabilities: { ...sqliteInfo.capabilities, backup: null },
+  urlSchemes: ['libsql'],
+  fileExtensions: [],
+};
+
 /** In the order the core's registry lists them (by driver file name). */
-export const DRIVERS: readonly DriverInfo[] = [mysqlInfo, mariadbInfo, postgresInfo, sqliteInfo];
+export const DRIVERS: readonly DriverInfo[] = [libsqlInfo, mysqlInfo, mariadbInfo, postgresInfo, sqliteInfo];
 
 export function driverInfo(engine: string): DriverInfo | undefined {
   return DRIVERS.find((d) => d.engine === engine);

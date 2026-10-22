@@ -913,5 +913,35 @@
     "area": "Split panes",
     "title": "Light and dark screenshots of two and four panes, a keyboard-only walkthrough spec, an axe screen with two panes and no serious or critical violation, strings in the locale file",
     "text": "Light and dark screenshots of two and four panes, a keyboard-only walkthrough spec, an axe screen with two panes and no serious or critical violation, strings in the locale file. (v2, [WP 5.14](wp/5.14-split-panes.md))"
+  },
+  {
+    "id": "LIBSQL-1",
+    "area": "libSQL / Turso driver",
+    "title": "Connect to a Turso database or a libSQL server by host or `libsql://` URL and auth token, and browse, query and edit it like SQLite",
+    "text": "Connect to a Turso database or a libSQL server by host or `libsql://` URL and auth token, and browse, query and edit it like SQLite. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-2",
+    "area": "libSQL / Turso driver",
+    "title": "The auth token is a stored secret",
+    "text": "The auth token is a stored secret: it never reaches the renderer, and never appears in a URL, an error, a log, the console log, history or diagnostics. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-3",
+    "area": "libSQL / Turso driver",
+    "title": "Every request goes through the egress gate and is in the Network ledger; HTTPS is verified, and plain HTTP goes only to this computer or inside an SSH tunnel",
+    "text": "Every request goes through the egress gate and is in the Network ledger; HTTPS is verified, and plain HTTP goes only to this computer or inside an SSH tunnel. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-4",
+    "area": "libSQL / Turso driver",
+    "title": "Cancel and the statement timeout end the wait within 1 s; an open transaction survives idle time; a result over the server's limit fails with a clear hint",
+    "text": "Cancel and the statement timeout end the wait within 1 s; an open transaction survives idle time; a result over the server's limit fails with a clear hint. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
+  },
+  {
+    "id": "LIBSQL-5",
+    "area": "libSQL / Turso driver",
+    "title": "SQLite's dialect, introspection and plans, with ATTACH and VACUUM INTO refused and libSQL's vector types shown faithfully",
+    "text": "SQLite's dialect, introspection and plans, with ATTACH and VACUUM INTO refused and libSQL's vector types shown faithfully. (v2, [WP 5.7](wp/5.7-driver-libsql.md))"
   }
 ]

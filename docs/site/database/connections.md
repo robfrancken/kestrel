@@ -41,7 +41,7 @@ With no connections yet, the start page helps you make the first one.
 
 <DocsScreenshot name="connection-form" alt="The New connection form for a PostgreSQL connection named shop-eu, in production, with its host, port, database, user and a password to store" caption="The connection form" />
 
-- **Database engine:** MySQL, MariaDB, PostgreSQL or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite. Less common options sit under **Advanced**.
+- **Database engine:** libSQL / Turso, MySQL, MariaDB, PostgreSQL or SQLite. The fields below change with the engine: a host, port, database and user for a server, a **Database file** for SQLite, a host and an **Auth token** for libSQL (see [libSQL and Turso](#libsql-and-turso)). Less common options sit under **Advanced**.
 - **Name** and **Group:** how the connection appears on the start page.
 - **Environment:** local, development, testing, staging or production. It sets the default safe mode and the colour of the environment badge.
 - **Safe mode:** **Use environment default**, or a level of your own. See [Safe mode](./safety.md).
@@ -51,7 +51,7 @@ Fields marked with an asterisk are required, and {brand} checks them as you type
 
 ### Paste a connection URL
 
-Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://` and `sqlite://` URLs, and plain file paths for SQLite. Query options such as `sslmode` fill in the matching fields.
+Paste a URL into the **Host** field, or click **Import from URL**, paste it and click **Fill in**. {brand} understands `postgres://`, `postgresql://`, `mysql://`, `mariadb://`, `sqlite://` and `libsql://` URLs, and plain file paths for SQLite. Query options such as `sslmode` fill in the matching fields.
 
 ## Passwords and other secrets
 
@@ -80,6 +80,24 @@ Under **TLS** in the form, choose a **Mode**:
 | **Require and verify the CA and host name** | Also check that the certificate matches the host name. The safest choice |
 
 For the verify modes, choose a **CA certificate** file if your server uses its own authority. If the server asks for a client certificate, choose the **Client certificate** and **Client key** files. Type a path, or click **Browse…**.
+
+## libSQL and Turso
+
+A **libSQL / Turso** connection reaches a Turso database, or a libSQL server you run yourself (`sqld`, or `turso dev` on your computer), over HTTPS. You browse, query and edit it as you would a SQLite file: libSQL is SQLite on a server.
+
+- **Host** and **Port:** the database's host, such as `mydb-myorg.turso.io`, and 443. Paste a `libsql://` URL into **Host** to fill the form, such as `libsql://mydb-myorg.turso.io?authToken=…`: the token goes into **Auth token**, never into the connection's settings.
+- **Auth token:** a database token, from `turso db tokens create`. It's a secret, stored and protected like a password, and sent only to the server. For a production database, a read-only token (`turso db tokens create --read-only`) makes the server refuse every change.
+- **Namespace**, under **Advanced:** only for a self-hosted server with namespaces, to choose one of its databases. Leave it empty for Turso.
+- **TLS:** every mode but **Off** is HTTPS, with the server's certificate and host name checked against the certificate authorities {brand} ships with. **Off** is plain HTTP, allowed only to a server on this computer (`libsql://127.0.0.1:8080?tls=0`) or inside an SSH tunnel. CA and client-certificate files aren't supported yet, and HTTPS can't go through an SSH tunnel: choose **Off** to send plain HTTP inside the tunnel.
+
+Every request goes to the connection's own host and shows in the **Network** ledger (see [Settings](../guide/settings.md#network)). What differs from a SQLite file:
+
+- A libSQL server keeps a session only while it's in use. An open transaction stays open while you work; a session left idle for a few seconds reconnects on its next statement and runs the connection's startup SQL again, so temporary tables don't survive a pause.
+- A statement's result comes back whole, and a libSQL server returns at most 10 MB per statement unless it's configured otherwise. For more, add a `LIMIT`, or open the table, which pages.
+- **Cancel** stops the wait at once, but the server may still finish the statement.
+- Vector columns (`F32_BLOB(3)` and libSQL's other vector types) show as binary, with their declared type; `SELECT vector_extract(col)` shows a vector as text.
+- `ATTACH` and `VACUUM INTO` are refused, as for SQLite, and there's no backup.
+- A local libSQL file opens as a SQLite connection: choose **SQLite** and pick the file.
 
 ## SSH tunnels
 

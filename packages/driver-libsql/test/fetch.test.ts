@@ -36,7 +36,9 @@ describe('hranaFetch', () => {
     const [url, init] = sent.mock.calls[0] ?? [];
     expect(url).toBe('https://db.example.test/v2/pipeline');
     const headers = new Headers(init?.headers);
-    expect(headers.get('x-namespace')).toBe('tenant_1');
+    // libsql-server 0.24 reads the namespace from x-namespace-bin only, as base64 without padding.
+    expect(headers.get('x-namespace-bin')).toBe('dGVuYW50XzE');
+    expect(headers.get('x-namespace')).toBeNull();
     expect(headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
     expect(init?.signal).toBe(controller.signal);
     expect(new TextDecoder().decode(init?.body as ArrayBuffer)).toBe('{"requests":[]}');
