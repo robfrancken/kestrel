@@ -3,6 +3,7 @@ import type { ExecuteOptions, ExecuteResult } from '@suite/driver-api';
 import type pg from 'pg';
 import Cursor from 'pg-cursor';
 
+import { bindValues } from './bind';
 import type { ColumnResolver, FieldInfo } from './columns';
 import { RAW_TYPES } from './raw-types';
 import type { PgType } from './types';
@@ -11,7 +12,8 @@ import { toCellValue } from './values';
 // Running one statement (spec 02 §7.3, WP 1.1 item 3). Every statement first goes through Parse + Describe, which
 // returns its row description without running it; then it runs through a pg-cursor portal, read `batchSize` rows at a
 // time, with each `onRows` awaited before the next read. A statement without a row description runs the same way and
-// completes on the first read, so nothing is ever buffered whole and nothing runs twice.
+// completes on the first read, so nothing is ever buffered whole and nothing runs twice. Bound values (WP 5.13) go
+// only into the portal's Bind: Describe parses the text alone, and the server infers each placeholder's type.
 
 /** What `execute` needs from the session. */
 export interface ExecuteContext {
@@ -117,6 +119,7 @@ export async function executeStatement(
   mapError: (error: unknown) => Error,
 ): Promise<ExecuteResult> {
   rejectCopy(sql);
+  const values = bindValues(opts.params);
   const cancelled = () => suiteError('CANCELLED', 'The statement was cancelled.');
   if (opts.signal.aborted) throw cancelled();
 
@@ -155,7 +158,7 @@ export async function executeStatement(
 
     ctx.takeCommandTag();
     const cursor = ctx.client.query(
-      new Cursor<(string | null)[]>(sql, undefined, { rowMode: 'array', types: RAW_TYPES }),
+      new Cursor<(string | null)[]>(sql, values, { rowMode: 'array', types: RAW_TYPES }),
     );
     const batchSize = Math.max(1, Math.floor(opts.batchSize));
     for (;;) {

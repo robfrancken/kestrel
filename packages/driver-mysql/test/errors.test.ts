@@ -1,7 +1,12 @@
 import { isSuiteError } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { mapConnectionError, mapQueryError, syntaxErrorPosition } from '../src/errors';
+import {
+  mapConnectionError,
+  mapQueryError,
+  PREPARED_UNSUPPORTED_HINT,
+  syntaxErrorPosition,
+} from '../src/errors';
 
 // WP 1.2 item 8: the error table, and positions for syntax errors (1064). The messages below are the servers' own
 // text, captured from the Docker servers (MySQL 8.0/8.4/9, MariaDB 10.11/11.8).
@@ -60,6 +65,26 @@ describe('mapQueryError: the error table', () => {
     expect(mapConnectionError(server(1049, '42000', "Unknown database 'x'"))).toMatchObject({
       code: 'DATABASE_NOT_FOUND',
     });
+  });
+});
+
+describe('mapQueryError: a prepared statement (WP 5.13)', () => {
+  const unsupported = server(
+    1295,
+    'HY000',
+    'This command is not supported in the prepared statement protocol yet',
+  );
+
+  it('gives errno 1295 a hint to type the value into the SQL', () => {
+    const error = mapQueryError(unsupported, 'LOCK TABLES t READ', true);
+    expect(error).toMatchObject({ code: 'QUERY_ERROR', engineCode: '1295', hint: PREPARED_UNSUPPORTED_HINT });
+    expect(PREPARED_UNSUPPORTED_HINT).toBe(
+      "MySQL can't take parameters in this statement. Type the value into the SQL instead.",
+    );
+  });
+
+  it('leaves 1295 without the hint when no value was bound', () => {
+    expect(mapQueryError(unsupported, "PREPARE s FROM 'LOCK TABLES t READ'").hint).toBeUndefined();
   });
 });
 

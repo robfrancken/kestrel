@@ -83,7 +83,7 @@ const scalar = (sql: string): unknown => db.prepare(sql).pluck().get();
  * leaves a half-reported write committed.
  */
 async function execute(message: Extract<ToWorker, { type: 'execute' }>): Promise<void> {
-  const { id, command } = message;
+  const { id, command, params } = message;
   const verb = command?.split(' ')[0] ?? '';
   let wrapped = false;
   try {
@@ -96,7 +96,7 @@ async function execute(message: Extract<ToWorker, { type: 'execute' }>): Promise
     let lastInsertId: string | null = null;
     if (stmt.reader) {
       stmt.raw(true);
-      const rows = stmt.iterate() as IterableIterator<unknown[]>;
+      const rows = stmt.iterate(...params) as IterableIterator<unknown[]>;
       let next = rows.next();
       const columns = columnMetas(stmt.columns(), next.done ? undefined : next.value);
       const kinds = columns.map((column) => column.kind);
@@ -119,7 +119,7 @@ async function execute(message: Extract<ToWorker, { type: 'execute' }>): Promise
         if (INSERTS.has(verb)) lastInsertId = String(scalar('SELECT last_insert_rowid()'));
       }
     } else {
-      const info = stmt.run();
+      const info = stmt.run(...params);
       if (DML.has(verb)) {
         rowsAffected = Number(info.changes);
         if (INSERTS.has(verb)) lastInsertId = String(info.lastInsertRowid);

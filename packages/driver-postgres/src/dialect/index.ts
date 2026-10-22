@@ -37,6 +37,7 @@ export function createPostgresDialect(options: PostgresDialectOptions): Dialect 
     explain: (sql) => `EXPLAIN ${sql}`,
     typeCatalog: () => POSTGRES_TYPES.map((type) => structuredClone(type)),
     kill: (target) => killSql(target, (value) => literal(value, standardStrings)),
+    parameterStyle: 'dollarNumber',
   };
 }
 
