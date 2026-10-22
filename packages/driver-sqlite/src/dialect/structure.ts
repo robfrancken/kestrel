@@ -2,7 +2,7 @@ import { suiteError, type StructureOperation, type TableChange, type TableStruct
 
 import { columnSql, constantDefault, createIndexSql, createTableSql } from './ddl';
 import { qualify, quoteIdentifier } from './quote';
-import { rebuildStatements, rebuildWarning } from './rebuild';
+import { rebuildStatements, rebuildWarning, renameCheckWarning } from './rebuild';
 
 // `Dialect.structure` (spec 02 §7.5, WP 1.3 item 8): native ALTER TABLE for what SQLite allows (rename table,
 // rename, add and drop column, plus CREATE/DROP INDEX), the 12-step rebuild for everything else.
@@ -98,20 +98,36 @@ function refuseRidingRename(current: TableStructure, change: TableChange): void 
     );
 }
 
-function alterTable(current: TableStructure | null, changes: TableChange[]): StructureResult {
+/** How the dialect may rebuild a table: libSQL servers refuse PRAGMA legacy_alter_table (WP 5.7). */
+export interface RebuildOptions {
+  legacyAlterTable: boolean;
+}
+
+function alterTable(
+  current: TableStructure | null,
+  changes: TableChange[],
+  options: RebuildOptions,
+): StructureResult {
   if (!current) throw suiteError('INVALID_INPUT', 'Changing a SQLite table needs its current structure');
   const native = changes.map((change) => nativeChange(current, change));
   if (native.every((sql): sql is string => sql !== null))
     return { statements: native, warnings: [], transactional: true };
   for (const change of changes) refuseRidingRename(current, change);
   return {
-    statements: rebuildStatements(current, changes),
-    warnings: [rebuildWarning(current.ref.name)],
+    statements: rebuildStatements(current, changes, options),
+    warnings: [
+      rebuildWarning(current.ref.name),
+      ...(options.legacyAlterTable ? [] : [renameCheckWarning(current.ref.name)]),
+    ],
     transactional: false,
   };
 }
 
-export function structure(op: StructureOperation, current: TableStructure | null): StructureResult {
+export function structure(
+  op: StructureOperation,
+  current: TableStructure | null,
+  options: RebuildOptions = { legacyAlterTable: true },
+): StructureResult {
   switch (op.kind) {
     case 'createTable': {
       const { table } = op;
@@ -137,7 +153,7 @@ export function structure(op: StructureOperation, current: TableStructure | null
       };
     }
     case 'alterTable':
-      return alterTable(current, op.changes);
+      return alterTable(current, op.changes, options);
     case 'dropObject': {
       const keyword = DROP[op.ref.kind];
       if (!keyword) throw suiteError('UNSUPPORTED', `SQLite has no ${op.ref.kind} objects to drop`);

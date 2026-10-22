@@ -8,6 +8,8 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
   'driver-postgres': ['driver-api', 'contracts', 'sql-tools'],
   'driver-mysql': ['driver-api', 'contracts', 'sql-tools'],
   'driver-sqlite': ['driver-api', 'contracts', 'sql-tools'],
+  // WP 5.7: libSQL writes SQLite's SQL, so it builds on the SQLite driver's family entry (and only that).
+  'driver-libsql': ['driver-api', 'contracts', 'sql-tools', 'driver-sqlite'],
   // The egress gate (suite principles §3.2): only the processes that open connections import it.
   egress: ['contracts'],
   ssh: ['contracts', 'egress'],
@@ -18,6 +20,7 @@ export const ALLOWED_DEPENDENCIES = /** @type {Readonly<Record<string, readonly 
     'driver-postgres',
     'driver-mysql',
     'driver-sqlite',
+    'driver-libsql',
     'egress',
     'ssh',
     'sql-tools',
@@ -39,6 +42,15 @@ export const UI_KIT_NODE_ENTRY = '/themes';
 
 /** Packages that may import @suite/ui-kit only through UI_KIT_NODE_ENTRY. */
 export const UI_KIT_THEMES_ONLY = new Set(['core', 'mock-core']);
+
+/**
+ * The only @suite/driver-sqlite subpath another driver may import (WP 5.7): the engine-agnostic SQLite modules
+ * (dialect, introspection, plans, value rules), never the driver itself.
+ */
+export const DRIVER_SQLITE_FAMILY_ENTRY = '/family';
+
+/** Packages that may import @suite/driver-sqlite only through DRIVER_SQLITE_FAMILY_ENTRY. */
+export const DRIVER_SQLITE_FAMILY_ONLY = new Set(['driver-libsql']);
 
 /** Packages that run in a browser or the renderer: no Node built-ins, no Electron (spec 01 §3). */
 export const BROWSER_SAFE = new Set([

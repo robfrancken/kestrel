@@ -27,7 +27,8 @@ ORDER BY m.name, c.cid`;
 export class SqliteIntrospector implements Introspector {
   constructor(
     private readonly run: Run,
-    private readonly file: string,
+    /** Null for a database with no file of its own (a libSQL server, WP 5.7). */
+    private readonly file: string | null,
     private readonly version: string,
   ) {}
 

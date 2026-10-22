@@ -18,6 +18,15 @@ const ruleTester = new RuleTester({
 
 ruleTester.run('boundaries', rule, {
   valid: [
+    // WP 5.7: the libSQL driver builds on the SQLite family entry, and the core may import the driver.
+    {
+      code: "import { createSqliteDialect } from '@suite/driver-sqlite/family';",
+      filename: at('packages/driver-libsql/src/dialect.ts'),
+    },
+    {
+      code: "import { libsqlDescriptor } from '@suite/driver-libsql';",
+      filename: at('packages/core/src/drivers/libsql.ts'),
+    },
     {
       code: "import { helper } from './helper';",
       filename: at('packages/app/src/applets/database/features/query/feature.ts'),
@@ -129,6 +138,23 @@ ruleTester.run('boundaries', rule, {
     },
   ],
   invalid: [
+    // WP 5.7: the SQLite driver itself, or any other entry of it, stays out of the libSQL driver's reach.
+    {
+      code: "import { sqliteDescriptor } from '@suite/driver-sqlite';",
+      filename: at('packages/driver-libsql/src/descriptor.ts'),
+      errors: [{ messageId: 'sqliteFamilyOnly' }],
+    },
+    {
+      code: "import { x } from '@suite/driver-sqlite/other';",
+      filename: at('packages/driver-libsql/src/x.ts'),
+      errors: [{ messageId: 'sqliteFamilyOnly' }],
+    },
+    // Other drivers don't get the family entry: drivers don't import each other.
+    {
+      code: "import { createSqliteDialect } from '@suite/driver-sqlite/family';",
+      filename: at('packages/driver-postgres/src/x.ts'),
+      errors: [{ messageId: 'notAllowed' }],
+    },
     {
       code: "import { x } from '../../code/features/run/feature';",
       filename: at('packages/app/src/applets/database/features/query.ts'),
