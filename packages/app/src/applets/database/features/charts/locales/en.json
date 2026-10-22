@@ -1,0 +1,98 @@
+{
+  "charts": {
+    "category": "Chart",
+    "tab": "Chart",
+    "toolbarButton": "Chart",
+    "command": {
+      "show": "Chart the result",
+      "toggleData": "Show the chart’s data as a table",
+      "save": "Save the chart with the query",
+      "close": "Close the chart"
+    },
+    "type": {
+      "label": "Chart type",
+      "bar": "Bar",
+      "line": "Line",
+      "area": "Area",
+      "scatter": "Scatter",
+      "pie": "Pie",
+      "unavailable": "This chart can’t show the series and x axis chosen"
+    },
+    "config": {
+      "label": "Chart settings",
+      "x": "X axis",
+      "rowNumber": "Row number",
+      "series": "Series {n}",
+      "seriesHeading": "Series",
+      "addSeries": "Add series",
+      "removeSeries": "Remove series {n}",
+      "aggregate": "Aggregation",
+      "suggest": "Suggest",
+      "show": "Show the chart settings",
+      "hide": "Hide the chart settings"
+    },
+    "aggregate": {
+      "none": "None",
+      "sum": "Sum",
+      "avg": "Average",
+      "count": "Count"
+    },
+    "seriesLabel": {
+      "none": "{column}",
+      "sum": "sum of {column}",
+      "avg": "average of {column}",
+      "count": "count of {column}"
+    },
+    "toolbar": {
+      "label": "Chart",
+      "source": "Result",
+      "mode": "Show",
+      "chart": "Chart",
+      "data": "Data",
+      "save": "Save chart",
+      "close": "Close chart"
+    },
+    "plot": {
+      "label": "{type} chart of {series} by {x}, {n} point | {type} chart of {series} by {x}, {n} points",
+      "pieLabel": "Pie chart of {series} by {x}, {n} slice | Pie chart of {series} by {x}, {n} slices",
+      "roleDescription": "chart",
+      "announce": "{x}: {values}",
+      "value": "{series} {value}",
+      "noValue": "{series} no value"
+    },
+    "other": "Other",
+    "null": "NULL",
+    "row": "Row {n}",
+    "table": {
+      "label": "The chart’s data"
+    },
+    "notice": {
+      "minMax": "Showing {shown} of {rows} points: each x range keeps its lowest and highest values.",
+      "every": "Showing every {step}th row ({shown} of {rows} points).",
+      "ranges": "x is grouped into {ranges} equal ranges.",
+      "firstRows": "Showing the first {rows} rows. Pick an aggregation to chart them all.",
+      "other": "{rows} more row is in Other. | {rows} more rows are in Other.",
+      "skipped": "{rows} row without a usable value is left out. | {rows} rows without a usable value are left out.",
+      "columns": "The chart’s columns aren’t in this result, so it shows a suggestion.",
+      "truncated": "The result was cut at {rows} rows; the chart shows those.",
+      "pieNegative": "Pie leaves out {n} category with a zero, negative or missing value. | Pie leaves out {n} categories with a zero, negative or missing value."
+    },
+    "state": {
+      "noResult": "Run the query to chart its result.",
+      "run": "Run all",
+      "waiting": "The chart draws once every row has arrived.",
+      "nothing": "No column of this result can be charted. A chart needs a number, a date or a category column.",
+      "noRows": "The result has no rows.",
+      "loading": "Reading {n} row… | Reading {n} rows…",
+      "cancel": "Cancel",
+      "cancelled": "Charting was cancelled.",
+      "closed": "The result was closed. Run the query again.",
+      "error": "The chart couldn’t be drawn",
+      "retry": "Retry"
+    },
+    "save": {
+      "saved": "Chart saved with {name}",
+      "failed": "The chart couldn’t be saved"
+    }
+  }
+}

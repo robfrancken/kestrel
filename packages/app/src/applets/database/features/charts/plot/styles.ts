@@ -7,18 +7,20 @@ export type SeriesSymbol = 'circle' | 'square' | 'triangle' | 'diamond' | 'cross
 export interface SeriesStyle {
   stroke: string;
   fill: string;
+  /** A small swatch in HTML (the tooltip). */
+  swatch: string;
   /** stroke-dasharray; '' for a solid line. */
   dash: string;
   symbol: SeriesSymbol;
 }
 
 export const SERIES_STYLES: readonly SeriesStyle[] = [
-  { stroke: 'stroke-chart-1', fill: 'fill-chart-1', dash: '', symbol: 'circle' },
-  { stroke: 'stroke-chart-2', fill: 'fill-chart-2', dash: '6 3', symbol: 'square' },
-  { stroke: 'stroke-chart-3', fill: 'fill-chart-3', dash: '2 3', symbol: 'triangle' },
-  { stroke: 'stroke-chart-4', fill: 'fill-chart-4', dash: '8 3 2 3', symbol: 'diamond' },
-  { stroke: 'stroke-chart-5', fill: 'fill-chart-5', dash: '1 3', symbol: 'cross' },
+  { stroke: 'stroke-chart-1', fill: 'fill-chart-1', swatch: 'bg-chart-1', dash: '', symbol: 'circle' },
+  { stroke: 'stroke-chart-2', fill: 'fill-chart-2', swatch: 'bg-chart-2', dash: '6 3', symbol: 'square' },
+  { stroke: 'stroke-chart-3', fill: 'fill-chart-3', swatch: 'bg-chart-3', dash: '2 3', symbol: 'triangle' },
+  { stroke: 'stroke-chart-4', fill: 'fill-chart-4', swatch: 'bg-chart-4', dash: '8 3 2 3', symbol: 'diamond' },
+  { stroke: 'stroke-chart-5', fill: 'fill-chart-5', swatch: 'bg-chart-5', dash: '1 3', symbol: 'cross' },
 ];
 
 /** A pie's Other slice: neutral, never a series colour. */
-export const OTHER_STYLE = { stroke: 'stroke-neutral', fill: 'fill-neutral' } as const;
+export const OTHER_STYLE = { stroke: 'stroke-neutral', fill: 'fill-neutral', swatch: 'bg-neutral', dash: '' } as const;

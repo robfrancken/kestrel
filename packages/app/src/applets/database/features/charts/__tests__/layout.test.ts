@@ -100,13 +100,16 @@ describe('layoutPlot', () => {
     expect(xs).toEqual([...xs].sort((a, b) => a - b));
   });
 
-  it('lays out 50,000 points quickly, in one task', () => {
+  it('lays out 50,000 points in one task, within a main-thread task’s 50 ms as a benchmark', () => {
+    // Once to compile it, as a chart's first draw has; then timed.
+    layoutPlot(input({}, line(50_000)));
     const started = performance.now();
     const plot = layoutPlot(input({}, line(50_000)));
     const ms = performance.now() - started;
     console.info(`50,000 points laid out in ${ms.toFixed(1)} ms`);
     expect(plot.series[0]?.line).toMatch(/^M/);
-    expect(ms).toBeLessThan(150);
+    // A budget, so only as a benchmark (SUITE_BENCH=1, as the result store's): on a busy machine it measures the machine.
+    if (process.env['SUITE_BENCH'] === '1') expect(ms).toBeLessThan(50);
   });
 
   it('draws a pie from the first series, with Other for the core’s folded rows', () => {

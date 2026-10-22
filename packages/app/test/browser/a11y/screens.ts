@@ -258,6 +258,23 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    // WP 5.15 (CHART-4): a bar chart of the orders by status, its settings open and the cursor on a bar.
+    name: 'chart',
+    open: async (page) => {
+      await openSqlite(page);
+      await runQuery(page, 'SELECT * FROM orders');
+      await page.locator('[data-testid$=".action.charts.show"]').first().click();
+      await expect(page.getByTestId('charts.view')).toHaveAttribute('data-status', 'ready', { timeout: 20_000 });
+      await page.getByTestId('charts.config.x').selectOption('status');
+      await page.getByTestId('charts.config.type.bar').click();
+      await page.getByTestId('charts.config.aggregate').selectOption('sum');
+      await expect(page.getByTestId('charts.plot')).toHaveAttribute('data-type', 'bar');
+      await page.getByTestId('charts.plot').focus();
+      await page.keyboard.press('ArrowRight');
+      await expect(page.getByTestId('charts.plot.tooltip')).toBeVisible();
+    },
+  },
+  {
     name: 'query parameter values',
     open: async (page) => {
       await openSqlite(page);

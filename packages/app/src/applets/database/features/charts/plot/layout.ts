@@ -1,7 +1,7 @@
 import type { ChartData, ChartSpec } from '@suite/contracts';
 
 import { visibleControls } from '#app/shared/controls';
-import { clipLabel, tickText, timeText, valueText } from './format';
+import { clipLabel, tickText } from './format';
 import {
   areaPath,
   barPath,
@@ -14,7 +14,7 @@ import {
   type PieSlice,
   type Rect,
 } from './marks';
-import { cursorPositions } from './positions';
+import { categoryText, cursorPositions, xText } from './positions';
 import { bandScale, linearScale, niceTicks, timeTicks, type TimeUnit } from './scale';
 import { SERIES_STYLES } from './styles';
 
@@ -107,12 +107,11 @@ export function layoutPlot(input: PlotInput): Plot {
   const seriesLabels = spec.series.map((_, i) => clipLabel(labels.series[i] ?? '', LABEL_MAX));
   const legend = count >= 2 ? seriesLabels.map((label, style) => ({ label, style })) : [];
   const empty = { width: size.width, height: size.height, xAxis: null, yAxis: null, baseline: null, series: [], slices: [] };
-  const categoryText = (c: string | null): string => visibleControls(c ?? labels.null);
 
   if (spec.type === 'pie') {
     const side = Math.max(0, Math.min(size.width, size.height) - 2 * 48);
     const frame = { x: (size.width - side) / 2, y: (size.height - side) / 2, width: side, height: side };
-    const names = data.categories.map(categoryText);
+    const names = data.categories.map((c) => categoryText(c, labels));
     const { slices, excluded } = pieSlices(data.series[0]?.ys ?? [], names, data.other?.ys[0] ?? null, frame);
     const named = slices.map((s) => ({ ...s, label: s.label ?? labels.other }));
     return {
@@ -175,7 +174,7 @@ export function layoutPlot(input: PlotInput): Plot {
   const rects: Bar[][] = spec.series.map(() => []);
   const yOf = (v: number | null): number | null => (finite(v) ? y(v) : null);
   if (onCategories) {
-    const names = [...data.categories.map(categoryText), ...(withOther ? [labels.other] : [])];
+    const names = [...data.categories.map((c) => categoryText(c, labels)), ...(withOther ? [labels.other] : [])];
     const band = bandScale(names.length, [frame.x, frame.x + frame.width], spec.type === 'bar' ? 0.2 : 0);
     // Every k-th label, so none overlap.
     const widest = Math.min(LABEL_MAX, Math.max(1, ...names.map((l) => [...l].length))) * CHAR + 8;
@@ -220,9 +219,7 @@ export function layoutPlot(input: PlotInput): Plot {
     const x = linearScale(xDomain, [frame.x, frame.x + frame.width]);
     const xStep = ticks.length > 1 ? (ticks[1] ?? 0) - (ticks[0] ?? 0) : 0;
     xAxis = { ticks: ticks.map((t) => ({ at: x(t), label: tickText(t, unit, locale, xStep) })), title: visibleControls(labels.x) };
-    const withTime = data.axis === 'time' && data.series.some((s) => s.xs.some((t) => t % DAY !== 0));
-    const text = (v: number): string =>
-      data.axis === 'time' ? timeText(v, withTime) : data.axis === 'row' ? labels.row(v) : valueText(v, locale);
+    const text = xText(data, labels, locale);
     for (const s of data.series) {
       const xy = new Float64Array(s.xs.length * 2);
       s.xs.forEach((v, k) => {

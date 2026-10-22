@@ -51,6 +51,11 @@ export function valueText(value: number | null, locale: string): string {
   return value === null ? '' : numberFormat(locale, { maximumFractionDigits: 6 }).format(value);
 }
 
+/** A share (0–1) as a whole percentage in the locale's way: `42%`. */
+export function percentText(share: number, locale: string): string {
+  return numberFormat(locale, { style: 'percent', maximumFractionDigits: 0 }).format(share);
+}
+
 /** A time as the grid writes it: `2026-03-05`, or `2026-03-05 13:45:10`, in UTC. */
 export function timeText(ms: number, withTime: boolean): string {
   const iso = new Date(ms).toISOString();
