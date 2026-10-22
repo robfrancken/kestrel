@@ -46,10 +46,19 @@ describe('execute', () => {
     ]);
     const returning = await run(session, "UPDATE t SET name = 'c' WHERE id = 2 RETURNING id, name");
     expect(returning.rows).toEqual([[2, 'c']]);
+    // With RETURNING, DuckDB answers rows rather than a count: each row returned is a row changed.
+    expect(returning.result).toMatchObject({ returnedRows: true, rowsAffected: 1, command: 'UPDATE' });
+    expect((await run(session, 'SELECT 1 AS one UNION ALL SELECT 2')).result.rowsAffected).toBeNull();
   });
 
   it('runs one statement at a time', async () => {
     await expect(run(session, 'SELECT 1; DROP TABLE t')).rejects.toMatchObject({ code: 'QUERY_ERROR' });
+    // DuckDB runs a PIVOT without an IN list as two statements, the first one its own: it stays refused, with a fix.
+    await expect(run(session, 'PIVOT t ON name USING count(*)')).rejects.toMatchObject({
+      code: 'QUERY_ERROR',
+      hint: expect.stringContaining('IN (') as string,
+    });
+    await expect(run(session, "PIVOT t ON name IN ('a', 'c') USING count(*)")).resolves.toBeDefined();
     expect((await run(session, 'SELECT count(*) FROM t')).rows).toEqual([[2]]);
   });
 
@@ -112,6 +121,26 @@ describe('execute', () => {
     expect(Date.now() - started).toBeLessThan(2000);
     await expect(closing.run('SELECT 1')).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
     await expect(closing.currentSchema()).rejects.toMatchObject({ code: 'CONNECTION_LOST' });
+  });
+
+  it('closes while a consumer never takes its rows: the statement ends, then the connection closes', async () => {
+    const closing = await connectDuckdb(params({ file }), signal);
+    const running = closing
+      .execute('SELECT i FROM range(10) t(i)', {
+        signal,
+        batchSize: 1,
+        onColumns: () => undefined,
+        onRows: () => new Promise<void>(() => undefined),
+      })
+      .then(
+        () => 'finished',
+        (error: { code?: string }) => error.code,
+      );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    const started = Date.now();
+    await closing.close();
+    expect(await running).toBe('CANCELLED');
+    expect(Date.now() - started).toBeLessThan(2000);
   });
 
   it('closes while a statement is still being read or prepared: nothing runs after (review of #253)', async () => {

@@ -39,6 +39,12 @@ const READ_ONLY_TYPES = new Set<StatementType>([
   StatementType.SET,
 ]);
 const READ_ONLY_KINDS = new Set(['read', 'transaction', 'session']);
+/** The statements that change rows: with RETURNING they answer the rows, each one a row changed. */
+const ROW_CHANGES = new Set<StatementType>([
+  StatementType.INSERT,
+  StatementType.UPDATE,
+  StatementType.DELETE,
+]);
 
 const significant = (sql: string) =>
   tokenize(sql, 'duckdb').filter((t) => t.type !== 'whitespace' && t.type !== 'comment');
@@ -60,6 +66,22 @@ function refuseStatement(sql: string): void {
         hint: 'Leave out GLOBAL.',
       },
     );
+}
+
+/**
+ * QUERY_ERROR for text DuckDB reads as several statements. A PIVOT without an IN list is one statement to the safety
+ * gate, but DuckDB first runs a statement of its own that lists the values, which no check here can see, so it is
+ * refused too, with the fix (WP 5.4, review of #253).
+ */
+function severalStatements(sql: string): Error {
+  const pivot = significant(sql).some(
+    (t) => (t.type === 'keyword' || t.type === 'identifier') && t.text.toUpperCase() === 'PIVOT',
+  );
+  return suiteError('QUERY_ERROR', 'Run one statement at a time', {
+    hint: pivot
+      ? "DuckDB runs a PIVOT without an IN list as two statements. List its values: PIVOT t ON col IN ('a', 'b')."
+      : 'DuckDB read this text as more than one statement.',
+  });
 }
 
 /** The statement's first keyword, or two for CREATE, DROP and ALTER (`CREATE TABLE`). */
@@ -105,6 +127,9 @@ export class DuckdbSession implements DriverSession {
    * closing it under DuckDB's runAndReadAll deadlocks a libuv thread for good (review of #253).
    */
   private readonly inFlight = new Set<Promise<unknown>>();
+  /** Settles when the session closes, so a statement stops waiting for a consumer that never takes its rows. */
+  private readonly closing: Promise<void>;
+  private markClosed = (): void => undefined;
 
   constructor(
     private readonly lease: InstanceLease,
@@ -112,6 +137,9 @@ export class DuckdbSession implements DriverSession {
     private readonly readOnly: boolean,
     private readonly timeoutMs: number | null,
   ) {
+    this.closing = new Promise((resolve) => {
+      this.markClosed = resolve;
+    });
     const version = duckdbVersion().replace(/^v/, '');
     this.server = { version: `DuckDB ${version}`, versionNumber: versionNumber(version), flavor: null };
     this.introspector = new DuckdbIntrospector((sql, params) => this.run(sql, params));
@@ -173,11 +201,9 @@ export class DuckdbSession implements DriverSession {
     try {
       const extracted = await this.connection.extractStatements(sql);
       this.stopIfClosed();
-      if (extracted.count !== 1)
-        throw suiteError('QUERY_ERROR', 'Run one statement at a time', {
-          hint: 'DuckDB read this text as more than one statement.',
-        });
+      if (extracted.count !== 1) throw severalStatements(sql);
       const prepared = await extracted.prepare(0);
+      const type = prepared.statementType;
       try {
         this.stopIfClosed();
         if (this.readOnly) this.refuseWrite(prepared.statementType, sql);
@@ -192,12 +218,17 @@ export class DuckdbSession implements DriverSession {
       } finally {
         prepared.destroySync();
       }
-      await this.stream(result, options);
+      const streamed = await this.stream(result, options);
       this.track(sql);
       const rows = result.returnType === ResultReturnType.QUERY_RESULT;
       return {
         returnedRows: rows,
-        rowsAffected: result.returnType === ResultReturnType.CHANGED_ROWS ? result.rowsChanged : null,
+        rowsAffected:
+          result.returnType === ResultReturnType.CHANGED_ROWS
+            ? result.rowsChanged
+            : rows && ROW_CHANGES.has(type)
+              ? streamed
+              : null,
         command: commandOf(sql),
         lastInsertId: null,
       };
@@ -218,20 +249,27 @@ export class DuckdbSession implements DriverSession {
     }
   }
 
-  /** Sends a result's rows in batches of `batchSize`, each `onRows` awaited. */
-  private async stream(result: DuckDBResult, options: ExecuteOptions): Promise<void> {
-    if (result.returnType !== ResultReturnType.QUERY_RESULT) return;
+  /**
+   * Sends a result's rows in batches of `batchSize`, each `onRows` awaited, and answers how many it sent. A close stops
+   * the wait for a consumer that never settles: the statement ends CANCELLED and its result closes.
+   */
+  private async stream(result: DuckDBResult, options: ExecuteOptions): Promise<number> {
+    if (result.returnType !== ResultReturnType.QUERY_RESULT) return 0;
     const types = result.columnTypes();
     options.onColumns(result.columnNames().map((name, i) => columnMetaOf(name, types[i]!)));
     const size = Math.max(1, options.batchSize);
     let batch: CellValue[][] = [];
+    let sent = 0;
     const send = async (rows: CellValue[][]) => {
-      try {
-        await options.onRows(rows);
-      } catch (error) {
-        throw new ConsumerFailure(error);
-      }
-      if (options.signal.aborted) throw cancelled();
+      const taken = Promise.resolve(options.onRows(rows)).then(
+        () => false,
+        (error: unknown) => {
+          throw new ConsumerFailure(error);
+        },
+      );
+      const closed = await Promise.race([taken, this.closing.then(() => true)]);
+      if (closed || options.signal.aborted) throw cancelled();
+      sent += rows.length;
     };
     for (;;) {
       const chunk = await result.fetchChunk();
@@ -245,6 +283,7 @@ export class DuckdbSession implements DriverSession {
       }
     }
     if (batch.length > 0) await send(batch);
+    return sent;
   }
 
   /**
@@ -302,6 +341,7 @@ export class DuckdbSession implements DriverSession {
   async close(): Promise<void> {
     if (this.closed) return;
     this.closed = true;
+    this.markClosed();
     if (this.inFlight.size > 0) {
       this.interrupt();
       await Promise.allSettled([...this.inFlight]);
