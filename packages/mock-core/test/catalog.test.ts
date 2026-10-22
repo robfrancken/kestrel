@@ -42,9 +42,14 @@ function reviewFile(method: string): string {
   return 'submit.ts';
 }
 
-// Deploy applet design §3.8: the same files as the core's.
+// Deploy applet design §3.8 and deploy Phase 2 plan §5: the same files as the core's.
 function deployFile(method: string): string {
   if (method.startsWith('deploy.recipe.')) return 'recipe.ts';
+  if (method.startsWith('deploy.servers.')) return 'servers.ts';
+  if (method.startsWith('deploy.changes.')) return 'changes.ts';
+  if (method.startsWith('deploy.jobs.')) return 'jobs.ts';
+  if (method.startsWith('deploy.env.')) return 'env.ts';
+  if (method.startsWith('deploy.repoKey.')) return 'repo-key.ts';
   const targets = ['deploy.targets.list', 'deploy.inspect', 'deploy.releases.list', 'deploy.lock.break'];
   return targets.includes(method) ? 'targets.ts' : 'runs.ts';
 }

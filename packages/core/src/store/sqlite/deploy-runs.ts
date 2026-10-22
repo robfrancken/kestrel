@@ -67,6 +67,10 @@ const toStored = (row: Row): StoredDeployRun => ({
       row.error_code === null
         ? null
         : { code: row.error_code as never, message: row.error_message ?? '', retryable: false },
+    // Deploy Phase 2 plan §3.7: one Server until WP 15.9b stores each leg.
+    servers: [],
+    serverCount: 1,
+    partial: false,
   },
   planHash: row.plan_hash,
   migrations: row.migrations_json === null ? null : fromJson(row.migrations_json),

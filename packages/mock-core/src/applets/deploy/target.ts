@@ -3,6 +3,8 @@ import {
   type DeployEnvironmentSettings,
   type DeployRungInfo,
   type DeployTargetProblem,
+  type DeployTargetServer,
+  type MainMethods,
   type Project,
   type ProjectEnvironment,
   type Server,
@@ -15,14 +17,16 @@ import { readRecipe, resolveRecipe, type RecipeRead } from './recipe';
 import { refusal } from './refusals';
 import { deployStore, type ResolvedRecipe } from './store';
 
-// A Project environment as a deploy target (deploy applet design §3.3, §3.8): its recipe entry, its one linked Server,
-// what stops it, its effective `deploy` rung, and whether main has approved the recipe it runs (review of #147).
+// A Project environment as a deploy target (deploy applet design §3.3, §3.8): its recipe entry, its linked Servers
+// (deploy Phase 2 plan §3.7: several, matched to the `servers` list by host), what stops it, its effective `deploy`
+// rung, and whether main has approved the recipe it runs (review of #147), with its worker and cron lines (§5.2).
 
 export interface TargetInfo {
   project: Project;
   environment: ProjectEnvironment;
   settings: DeployEnvironmentSettings | null;
-  servers: Server[];
+  /** The linked Servers, the migrate one first. */
+  servers: DeployTargetServer[];
   problem: DeployTargetProblem | null;
 }
 
@@ -31,12 +35,36 @@ export interface UsableTarget {
   project: Project;
   environment: ProjectEnvironment;
   settings: DeployEnvironmentSettings;
+  /** The migrate Server: the only one, or the one that runs migrations. */
   server: Server;
+  /** Every Server, the migrate one first. */
+  servers: Server[];
   recipe: ResolvedRecipe;
   /** The environment's branch: its setting, else the detected default branch, else main. */
   branch: string;
-  /** `<server name>:<path>`: the approval's target. */
+  /** `<server name>:<path>` (`web-1, web-2:<path>` for several): the approval's target. */
   label: string;
+}
+
+type RecipeProcess = NonNullable<NonNullable<MainMethods['main.confirmProgram']['params']['recipe']>['processes']>[number];
+
+const sameHost = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** The linked Servers in deploy order: the migrate one first (the list's, else the first by name), then by name. */
+function deployOrder(linked: readonly Server[], settings: DeployEnvironmentSettings | null): Server[] {
+  const byName = [...linked].sort((a, b) => a.name.localeCompare(b.name));
+  const host = settings?.servers?.find((entry) => entry.migrate)?.host;
+  const migrate = (host === undefined ? undefined : byName.find((s) => sameHost(s.host, host))) ?? byName[0];
+  return migrate === undefined ? [] : [migrate, ...byName.filter((s) => s !== migrate)];
+}
+
+/** With a `servers` list: a listed host without a linked Server, or a linked Server that isn't listed (§3.7). */
+function listProblem(servers: readonly Server[], settings: DeployEnvironmentSettings): DeployTargetProblem | null {
+  const listed = settings.servers;
+  if (listed === undefined) return null;
+  if (listed.some((entry) => !servers.some((s) => sameHost(s.host, entry.host)))) return 'serverMissing';
+  if (servers.some((s) => !listed.some((entry) => sameHost(s.host, entry.host)))) return 'serverNotListed';
+  return null;
 }
 
 interface Resolved extends TargetInfo {
@@ -47,7 +75,7 @@ interface Resolved extends TargetInfo {
 function problemOf(
   project: Project,
   read: RecipeRead,
-  settings: unknown,
+  settings: DeployEnvironmentSettings | null,
   servers: Server[],
 ): DeployTargetProblem | null {
   if (project.missing) return 'folderMissing';
@@ -55,8 +83,7 @@ function problemOf(
   if (read.state === 'invalid') return 'invalidRecipe';
   if (settings === null) return 'noSettings';
   if (servers.length === 0) return 'noServer';
-  if (servers.length > 1) return 'severalServers';
-  return null;
+  return listProblem(servers, settings);
 }
 
 /** The command lines the recipe runs on the Server, in the order they run: what main's box lists. */
@@ -70,13 +97,33 @@ export function recipeCommands(recipe: ResolvedRecipe): string[] {
   ];
 }
 
-/** What an approval covers: the Project environment, its Server and path, and the recipe exactly as it will run. */
-const approvalKey = ({ project, environment, server, settings, recipe }: UsableTarget): string =>
-  `${project.id}\u0000${environment.key}\u0000${JSON.stringify({ serverId: server.id, path: settings.path, recipe })}`;
+/** The worker, scheduler and cron lines the Server page installs, which join the recipe's approval (§5.2). */
+export function recipeProcesses(settings: DeployEnvironmentSettings): RecipeProcess[] {
+  return [
+    ...(settings.workers ?? []).map((w) => ({ kind: 'worker' as const, name: w.name, command: w.command, schedule: null })),
+    ...(settings.schedule
+      ? [{ kind: 'cron' as const, name: 'schedule', command: 'php artisan schedule:run', schedule: '* * * * *' }]
+      : []),
+    ...(settings.cron ?? []).map((c) => ({ kind: 'cron' as const, name: c.name, command: c.command, schedule: c.schedule })),
+  ];
+}
 
-/** A recipe that runs no command line has nothing to approve. */
-const approved = (mock: MockState, target: UsableTarget): boolean =>
-  recipeCommands(target.recipe).length === 0 || deployStore(mock).approvedRecipes.has(approvalKey(target));
+/** What an approval covers: the Project environment, its Servers and path, and the recipe exactly as it will run. */
+const approvalKey = ({ project, environment, servers, settings, recipe }: UsableTarget): string =>
+  `${project.id}\u0000${environment.key}\u0000${JSON.stringify({
+    serverIds: servers.map((s) => s.id),
+    path: settings.path,
+    recipe,
+    processes: recipeProcesses(settings),
+  })}`;
+
+/** A recipe that runs no command line and installs no process has nothing to approve. */
+const nothingToApprove = (target: UsableTarget): boolean =>
+  recipeCommands(target.recipe).length === 0 && recipeProcesses(target.settings).length === 0;
+
+/** Main has approved the recipe for this environment on this machine, as it will run. */
+export const approved = (mock: MockState, target: UsableTarget): boolean =>
+  nothingToApprove(target) || deployStore(mock).approvedRecipes.has(approvalKey(target));
 
 export function rememberApproval(mock: MockState, target: UsableTarget): void {
   deployStore(mock).approvedRecipes.add(approvalKey(target));
@@ -90,7 +137,7 @@ function resolve(
 ): Resolved {
   const found = read.state === 'ok' ? (read.section.environments[environment.key] ?? null) : null;
   const settings = found && structuredClone(found);
-  const servers = linkedServers(mock, project.id, environment.key);
+  const servers = deployOrder(linkedServers(mock, project.id, environment.key), settings);
   const problem = problemOf(project, read, settings, servers);
   const server = servers[0];
   const target =
@@ -100,16 +147,17 @@ function resolve(
           environment,
           settings,
           server,
+          servers,
           recipe: resolveRecipe(read.section.recipe, settings, project.detected),
           branch: settings.branch ?? project.detected.defaultBranch ?? 'main',
-          label: `${server.name}:${settings.path}`,
+          label: `${servers.map((s) => s.name).join(', ')}:${settings.path}`,
         }
       : null;
   return {
     project,
     environment,
     settings,
-    servers,
+    servers: servers.map((s, n) => ({ id: s.id, name: s.name, host: s.host, migrate: n === 0 })),
     problem: problem ?? (target !== null && !approved(mock, target) ? 'recipeNotApproved' : null),
     target,
   };
@@ -155,14 +203,27 @@ export function usableTarget(
  */
 export function approveRecipe(mock: MockState, projectId: string, environmentKey: string): void {
   const target = usableTarget(mock, projectId, environmentKey);
-  const commands = recipeCommands(target.recipe);
-  if (commands.length === 0) return;
+  if (nothingToApprove(target)) return;
+  const commands = [...recipeCommands(target.recipe), ...recipeProcesses(target.settings).map((p) => p.command)];
   if (commands.includes('decline'))
     throw suiteError(
       'PROMPT_CANCELLED',
       `The recipe for ${target.project.name} · ${target.environment.name} wasn’t approved`,
     );
   rememberApproval(mock, target);
+}
+
+/** One Server of the target by id (default: the migrate Server), or NOT_FOUND `notLinked`. */
+export function serverOf(target: UsableTarget, serverId: string | undefined): Server {
+  if (serverId === undefined) return target.server;
+  const server = target.servers.find((s) => s.id === serverId);
+  if (!server)
+    throw refusal(
+      'NOT_FOUND',
+      'notLinked',
+      `That Server isn’t linked to ${target.project.name} · ${target.environment.name}`,
+    );
+  return server;
 }
 
 /** The effective `deploy` rung of a Project environment, and where it came from. */

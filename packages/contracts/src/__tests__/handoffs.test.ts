@@ -52,8 +52,16 @@ describe('the hand-off catalogue (§5.3)', () => {
       'deploy.runSmokeChecks',
       'database.cloneTables',
       'sites.resetBranchDatabase',
+      // It carries SQL, and a link must never put SQL on screen under "This SQL runs on deploy" (deploy Phase 2 plan
+      // §1.2 edit 6): the link form is deploy.previewMigrations.
+      'database.openSqlReview',
     ])
       expect(handoffSpec(id)?.link, id).toBe(false);
+    expect(handoffSpec('deploy.openServer')?.link).toBe(true);
+    const server = handoffSpec('deploy.openServer')!.payload;
+    expect(server.safeParse({ serverId: 's1', jobId: 'job-1' }).success).toBe(true);
+    expect(server.safeParse({ serverId: 's1', jobId: '../x' }).success).toBe(false);
+    expect(server.safeParse({}).success).toBe(false);
   });
 
   it('marks the entries whose applets have no spec yet as provisional', () => {
@@ -74,10 +82,12 @@ describe('the hand-off catalogue (§5.3)', () => {
       'deploy.openDeploy',
       'deploy.previewMigrations',
       'deploy.openFailedDeploy',
+      'deploy.openServer',
+      // Deploy Phase 2 plan §1.2 edit 6: deploy's contract finalises it.
+      'database.openSqlReview',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
     for (const id of [
-      'database.openSqlReview',
       'database.cloneTables',
       'review.approvalFor',
       'deploy.runSmokeChecks',

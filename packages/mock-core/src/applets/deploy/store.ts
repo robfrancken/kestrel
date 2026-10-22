@@ -5,11 +5,15 @@ import type {
   DeployMigrate,
   DeployRelease,
   DeployRun,
+  DeployRunServerState,
   DeployStrategy,
+  ServerChangeSet,
+  ServerJob,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import type { MockState } from '#mock-core/runtime/state';
+import type { FakeMachine } from './machine';
 
 // The deploy applet's state in the mock: this machine's runs (in memory, like the code applet's run history) and what
 // each fake Server holds at each deploy path (deploy applet design §3.3): releases, the team's history and the lock.
@@ -32,6 +36,33 @@ export interface FakeDeployFolder {
   ranMigrations: Set<string>;
   /** Whether shared/.env exists. */
   env: boolean;
+  /** The .env file's keys and values (deploy Phase 2 plan §3.6): the mock's only copy, never sent back. */
+  envValues: Map<string, string>;
+  /** The keys and values when each release went live, for deploy.env.changedSince. */
+  envSnapshots: Map<string, Map<string, string>>;
+  /** The deploy key's public half, once created; and whether the git host's key is trusted. */
+  repoKey: { publicKey: string; fingerprint: string; comment: string } | null;
+  hostKnown: boolean;
+}
+
+/** A change set the Server page planned (§3.1): what applying it changes on the fake Server. */
+export interface ChangeRecord {
+  changeSet: ServerChangeSet;
+  /** Changes the fake Server once the job's files and commands succeeded. */
+  effect: () => void;
+  /** Workers and cron run the recipe's lines: applying needs main's approval of them (§5.2). */
+  needsApproval: { projectId: string; environmentKey: string } | null;
+}
+
+/** A server change job (§3.1), played on timers like a run. */
+export interface JobRecord {
+  job: ServerJob;
+  seq: number;
+  origin: OriginPort | null;
+  readonly watchers: Map<string, OriginPort>;
+  readonly timers: Set<ReturnType<typeof setTimeout>>;
+  log: string;
+  effect: () => void;
 }
 
 /** The recipe one environment runs: overrides applied, and `repository` and `migrate` defaulted from the facts. */
@@ -50,11 +81,30 @@ export interface ResolvedRecipe {
   steps: string[];
 }
 
+/**
+ * One Server's leg of a run (deploy Phase 2 plan §3.7): the migrate Server's first. A run on one Server has one leg,
+ * and its `servers` stays empty; a run on several shows each leg there.
+ */
+export interface RunLeg {
+  serverId: string;
+  serverName: string;
+  migrate: boolean;
+  state: DeployRunServerState;
+  releaseId: string | null;
+  previousReleaseId: string | null;
+  failedStep: string | null;
+  revertedTo: string | null;
+  live: boolean;
+}
+
 export interface RunRecord {
   run: DeployRun;
   /** Insertion order, for runs that started in the same millisecond. */
   seq: number;
+  /** The migrate Server: the only one, or the one that runs migrations. */
   serverId: string;
+  /** Every Server's leg, the migrate Server's first. */
+  legs: RunLeg[];
   /** What notifications and links name: the Project, its project-file name and the environment. */
   labels: { project: string; linkProject: string; environment: string };
   recipe: ResolvedRecipe;
@@ -90,11 +140,15 @@ export interface DeployStore {
    */
   readonly approvedRecipes: Set<string>;
   seq: number;
+  /** Each fake Server's machine, for the Server page (deploy Phase 2 plan §3.2). */
+  readonly machines: Map<string, FakeMachine>;
+  readonly changeSets: Map<string, ChangeRecord>;
+  readonly jobs: Map<string, JobRecord>;
 }
 
 const stores = new WeakMap<MockState, DeployStore>();
 
-export function stopTimers(record: RunRecord): void {
+export function stopTimers(record: Pick<RunRecord, 'timers'>): void {
   for (const timer of record.timers) clearTimeout(timer);
   record.timers.clear();
 }
@@ -109,15 +163,18 @@ export function deployStore(mock: MockState): DeployStore {
       lastRecipes: new Map(),
       approvedRecipes: new Set(),
       seq: 0,
+      machines: new Map(),
+      changeSets: new Map(),
+      jobs: new Map(),
     };
     store = created;
     stores.set(mock, created);
     // A closed window stops watching; the run itself goes on, as it does on the server.
     mock.lifecycle.released.push((origin) => {
-      for (const record of created.runs.values()) record.watchers.delete(origin.id);
+      for (const record of [...created.runs.values(), ...created.jobs.values()]) record.watchers.delete(origin.id);
     });
     mock.lifecycle.closed.push(() => {
-      for (const record of created.runs.values()) stopTimers(record);
+      for (const record of [...created.runs.values(), ...created.jobs.values()]) stopTimers(record);
     });
   }
   return store;
@@ -131,7 +188,17 @@ export function deployFolder(mock: MockState, serverId: string, path: string): F
   const key = folderKey(serverId, path);
   let folder = folders.get(key);
   if (!folder) {
-    folder = { releases: [], history: [], lock: null, ranMigrations: new Set(), env: false };
+    folder = {
+      releases: [],
+      history: [],
+      lock: null,
+      ranMigrations: new Set(),
+      env: false,
+      envValues: new Map(),
+      envSnapshots: new Map(),
+      repoKey: null,
+      hostKnown: false,
+    };
     folders.set(key, folder);
   }
   return folder;

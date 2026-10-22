@@ -2,6 +2,7 @@ import {
   suiteError,
   type DeployPlan,
   type DeployPlanStep,
+  type DeployRelease,
   type DeployRun,
   type DeployRunKind,
   type PreviewRequiredData,
@@ -23,12 +24,24 @@ import { addRun, runRecord } from './queries';
 import { deployLink, notify, recordTimeline } from './records';
 import { refusal } from './refusals';
 import { buildPlan, registerPlan } from './run-plan';
-import { changed, finish, folderOf, isFinal, labelOf, play, print, refuseLocked, stepTicks } from './stage';
-import { currentRelease, deployFolder, deployStore, type RunRecord } from './store';
+import {
+  changed,
+  finish,
+  isFinal,
+  labelOf,
+  legFolders,
+  play,
+  print,
+  refuseLocked,
+  setLegs,
+  stepTicks,
+} from './stage';
+import { currentRelease, deployFolder, deployStore, type RunLeg, type RunRecord } from './store';
 import { usableTarget, type UsableTarget } from './target';
 
 // Deploys and rollbacks in the mock (deploy applet design §3.4–§3.8): the same states, lock, approvals, plans and
-// refusals as the core; stage.ts plays each stage on timers.
+// refusals as the core; stage.ts plays each stage on timers. Deploy Phase 2 plan §3.7: an environment with several
+// Servers runs one leg per Server, prepared together, planned and approved once, and switched together.
 
 // ── Plans and approval ──────────────────────────────────────────────────────────────────────────────────────────
 
@@ -37,8 +50,9 @@ function activate(mock: MockState, record: RunRecord, approvalId: string): void 
   const { run } = record;
   run.approvalId = approvalId;
   run.state = 'running';
-  const folder = folderOf(mock, record);
-  if (folder.lock?.deployId === run.deployId) folder.lock.state = 'activating';
+  for (const [, folder] of legFolders(mock, record))
+    if (folder.lock?.deployId === run.deployId) folder.lock.state = 'activating';
+  setLegs(record, 'preswitch');
   recordTimeline(mock, record);
   changed(mock, record);
   const steps = run.steps.filter((step) => step.state === 'pending');
@@ -125,8 +139,9 @@ async function deliverPlan(mock: MockState, record: RunRecord): Promise<void> {
   if (run.state !== 'preparing') return; // cancelled meanwhile
   run.plan = plan;
   run.state = 'awaitingApproval';
-  const folder = folderOf(mock, record);
-  if (folder.lock?.deployId === run.deployId) folder.lock.state = 'prepared';
+  for (const [, folder] of legFolders(mock, record))
+    if (folder.lock?.deployId === run.deployId) folder.lock.state = 'prepared';
+  setLegs(record, 'prepared', ['preparing']);
   registerPlan(mock, record);
   changed(mock, record);
   if (plan.rung.rung !== 'allow' || record.origin === null) return notify(mock, record, 'waiting');
@@ -152,7 +167,7 @@ export interface NewRun {
 
 /** A run of the target as it starts: preparing, every step pending. */
 export function newRun(target: UsableTarget, input: NewRun, deployId: string, startedAt: string): DeployRun {
-  const { project, environment, server, settings, recipe } = target;
+  const { project, environment, server, servers, settings, recipe } = target;
   return {
     deployId,
     projectId: project.id,
@@ -179,16 +194,55 @@ export function newRun(target: UsableTarget, input: NewRun, deployId: string, st
     plan: null,
     failedTail: null,
     error: null,
+    servers: [],
+    serverCount: servers.length,
+    partial: false,
   };
 }
 
+/**
+ * Each Server's leg as the run starts: the migrate Server's with the run's releases, the others' from their own folders
+ * (or `releases`, a rollback's release per Server).
+ */
+function newLegs(
+  mock: MockState,
+  target: UsableTarget,
+  run: DeployRun,
+  releases?: ReadonlyMap<string, string>,
+): RunLeg[] {
+  return target.servers.map((server, n) => {
+    const folder = deployFolder(mock, server.id, run.path);
+    return {
+      serverId: server.id,
+      serverName: server.name,
+      migrate: n === 0,
+      state: 'pending',
+      releaseId: releases?.get(server.id) ?? run.releaseId,
+      previousReleaseId:
+        n === 0 || run.previousReleaseId === null
+          ? run.previousReleaseId
+          : (currentRelease(folder)?.releaseId ?? null),
+      failedStep: null,
+      revertedTo: null,
+      live: false,
+    };
+  });
+}
+
 /** What the mock keeps about a run; `origin` is null for a seeded one. */
-export function newRecord(target: UsableTarget, run: DeployRun, origin: OriginPort | null): RunRecord {
+export function newRecord(
+  mock: MockState,
+  target: UsableTarget,
+  run: DeployRun,
+  origin: OriginPort | null,
+  releases?: ReadonlyMap<string, string>,
+): RunRecord {
   const { project, environment, server, recipe } = target;
   return {
     run,
     seq: 0,
     serverId: server.id,
+    legs: newLegs(mock, target, run, releases),
     labels: {
       project: project.name,
       linkProject: project.fileName ?? project.name,
@@ -208,11 +262,20 @@ export function newRecord(target: UsableTarget, run: DeployRun, origin: OriginPo
   };
 }
 
-/** A new run of this window's, holding the server lock. The `mock/fail-*` refs make one step fail. */
-function createRun(mock: MockState, target: UsableTarget, input: NewRun, origin: OriginPort): RunRecord {
-  const { server, settings, recipe } = target;
+/**
+ * A new run of this window's, holding every Server's lock. The `mock/fail-*` refs make one step fail; on several
+ * Servers, `mock/fail-health` fails only the last Server's health check, after every Server switched.
+ */
+function createRun(
+  mock: MockState,
+  target: UsableTarget,
+  input: NewRun,
+  origin: OriginPort,
+  releases?: ReadonlyMap<string, string>,
+): RunRecord {
+  const { recipe } = target;
   const run = newRun(target, input, mock.id(), mock.iso());
-  const record = newRecord(target, run, origin);
+  const record = newRecord(mock, target, run, origin, releases);
   const ids = run.steps.map((step) => step.id);
   const lastBuild = ids.filter((id) => id.startsWith('build:') || id.startsWith('steps:')).at(-1) ?? null;
   if (input.kind === 'deploy' && recipe.strategy === 'releases' && recipe.repository === null)
@@ -220,15 +283,24 @@ function createRun(mock: MockState, target: UsableTarget, input: NewRun, origin:
   else if (input.ref === 'mock/fail-build') record.failAt = lastBuild;
   else if (input.ref === 'mock/fail-health' && ids.includes('health')) record.failAt = 'health';
   record.previewFails = input.ref === 'mock/fail-preview' && ids.includes('pretend');
-  deployFolder(mock, server.id, settings.path).lock = {
-    deployId: run.deployId,
-    by: DEPLOY_USER,
-    state: input.kind === 'deploy' && recipe.strategy === 'releases' ? 'preparing' : 'prepared',
-    since: run.startedAt,
-    ownerGone: false,
-  };
+  const preparing = input.kind === 'deploy' && recipe.strategy === 'releases';
+  for (const [, folder] of legFolders(mock, record))
+    folder.lock = {
+      deployId: run.deployId,
+      by: DEPLOY_USER,
+      state: preparing ? 'preparing' : 'prepared',
+      since: run.startedAt,
+      ownerGone: false,
+    };
+  setLegs(record, preparing ? 'preparing' : 'pending');
   addRun(mock, record);
   return record;
+}
+
+/** DEPLOY_LOCKED when any of the target's Servers is locked: no leg starts. */
+function refuseAnyLocked(mock: MockState, target: UsableTarget): void {
+  for (const server of target.servers)
+    refuseLocked(deployFolder(mock, server.id, target.settings.path), `${server.name}:${target.settings.path}`);
 }
 
 /** deploy.start: prepare on timers, then the plan; the script strategy plans straight away (§3.4). */
@@ -239,7 +311,7 @@ export async function startDeploy(
 ): Promise<{ deployId: string }> {
   const target = usableTarget(mock, params.projectId, params.environmentKey, 'approved');
   const folder = deployFolder(mock, target.server.id, target.settings.path);
-  refuseLocked(folder, target.label);
+  refuseAnyLocked(mock, target);
   const ref = params.ref ?? target.branch;
   const script = target.recipe.strategy === 'script';
   const head = branchCommits(ref, mock.now().getTime())[0]!;
@@ -276,21 +348,61 @@ export async function startDeploy(
   return { deployId: record.run.deployId };
 }
 
-/** deploy.rollback: switches back to a kept release; its plan is ready at once (§3.7). */
+/** deploy.rollback's params: exactly one of `releaseId`, `undoDeployId` and `toDeployId` (the schema checks). */
+type RollbackParams = {
+  projectId: string;
+  environmentKey: string;
+  releaseId?: string;
+  undoDeployId?: string;
+  toDeployId?: string;
+};
+
+/**
+ * The kept release each Server goes back to (deploy Phase 2 plan §3.7): the one named, or each Server's from before
+ * (`undoDeployId`, Roll back all) or of (`toDeployId`) a deploy of this environment.
+ */
+function rollbackReleases(mock: MockState, target: UsableTarget, params: RollbackParams): Map<string, DeployRelease> {
+  const { project, environment, settings } = target;
+  const wanted = new Map<string, string | null>();
+  if (params.releaseId !== undefined) for (const server of target.servers) wanted.set(server.id, params.releaseId);
+  else {
+    const deployId = params.undoDeployId ?? params.toDeployId ?? '';
+    const from = runRecord(mock, deployId);
+    if (from.run.projectId !== project.id || from.run.environmentKey !== environment.key)
+      throw suiteError('NOT_FOUND', `Deploy ${deployId} not found in ${project.name} · ${environment.name}`);
+    for (const server of target.servers) {
+      const leg = from.legs.find((l) => l.serverId === server.id);
+      wanted.set(server.id, leg === undefined ? null : params.undoDeployId !== undefined ? leg.previousReleaseId : leg.releaseId);
+    }
+  }
+  const releases = new Map<string, DeployRelease>();
+  for (const server of target.servers) {
+    const id = wanted.get(server.id) ?? null;
+    const release = deployFolder(mock, server.id, settings.path).releases.find(
+      (r) => r.releaseId === id && r.activatedAt !== null,
+    );
+    if (!release)
+      throw refusal('NOT_FOUND', 'releaseMissing', `${server.name}:${settings.path} keeps no release ${id ?? 'to go back to'}`);
+    releases.set(server.id, release);
+  }
+  if ([...releases.values()].every((release) => release.current))
+    throw refusal('INVALID_INPUT', 'alreadyLive', `${releases.get(target.server.id)?.releaseId ?? ''} is already live`);
+  return releases;
+}
+
+/** deploy.rollback: switches every Server back to a kept release; its plan is ready at once (§3.7). */
 export async function startRollback(
   mock: MockState,
-  params: { projectId: string; environmentKey: string; releaseId: string },
+  params: RollbackParams,
   origin: OriginPort,
 ): Promise<{ deployId: string }> {
   const target = usableTarget(mock, params.projectId, params.environmentKey, 'approved');
   if (target.recipe.strategy === 'script')
     throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases to roll back to');
+  refuseAnyLocked(mock, target);
+  const releases = rollbackReleases(mock, target, params);
+  const release = releases.get(target.server.id)!;
   const folder = deployFolder(mock, target.server.id, target.settings.path);
-  refuseLocked(folder, target.label);
-  const release = folder.releases.find((r) => r.releaseId === params.releaseId && r.activatedAt !== null);
-  if (!release)
-    throw refusal('NOT_FOUND', 'releaseMissing', `${target.label} keeps no release ${params.releaseId}`);
-  if (release.current) throw refusal('INVALID_INPUT', 'alreadyLive', `${params.releaseId} is already live`);
   const record = createRun(
     mock,
     target,
@@ -308,6 +420,7 @@ export async function startRollback(
       steps: rollbackSteps(target.recipe),
     },
     origin,
+    new Map([...releases].map(([serverId, kept]) => [serverId, kept.releaseId])),
   );
   await deliverPlan(mock, record);
   return { deployId: record.run.deployId };

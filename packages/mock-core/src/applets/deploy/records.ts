@@ -57,6 +57,7 @@ export function timelineData(run: DeployRun): DeployTimelineData {
     revertedTo: run.revertedTo,
     durationMs:
       run.finishedAt === null ? null : Math.max(0, Date.parse(run.finishedAt) - Date.parse(run.startedAt)),
+    ...(run.servers.length > 1 ? { servers: run.servers.map((leg) => leg.serverName) } : {}),
   };
 }
 

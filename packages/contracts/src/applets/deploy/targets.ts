@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { utf8Text } from '#contracts/text';
-import { DeployEnvironmentSettingsSchema, type DeployEnvironmentSettings } from './recipe';
+import { DEPLOY_SERVERS_MAX, DeployEnvironmentSettingsSchema, type DeployEnvironmentSettings } from './recipe';
 import {
   DeployIdSchema,
   DeployRunKindSchema,
@@ -22,7 +22,11 @@ export const DEPLOY_TARGET_PROBLEMS = [
   'invalidRecipe', // it does, and it doesn't validate
   'noSettings', // the recipe has no entry for this environment
   'noServer', // no shared/server link
-  'severalServers', // more than one link: Phase 1 deploys to one Server
+  'severalServers', // Phase 1's refusal of more than one link; not reported once WP 15.9 deploys to several
+  // Deploy Phase 2 plan §3.7, with the environment's `servers` list: a listed host has no linked Server, or a linked
+  // Server isn't listed. A teammate who linked only some of the Servers can't deploy a mixed fleet.
+  'serverMissing',
+  'serverNotListed',
   // Review of #147: main hasn't approved this exact command list for this environment on this machine (or the recipe
   // changed since). deploy.recipe.approve asks; nothing in the recipe runs on the server before that.
   'recipeNotApproved',
@@ -30,11 +34,20 @@ export const DEPLOY_TARGET_PROBLEMS = [
 
 export type DeployTargetProblem = (typeof DEPLOY_TARGET_PROBLEMS)[number];
 
+/** One of the environment's linked Servers (deploy Phase 2 plan §3.7). */
+export interface DeployTargetServer {
+  id: string;
+  name: string;
+  host: string;
+  migrate: boolean; // the Server that runs migrations
+}
+
 /** A Project environment as {applet.deploy} shows it in the sidebar. */
 export interface DeployTarget {
   environmentKey: string;
   settings: DeployEnvironmentSettings | null; // null without a valid recipe entry
-  server: { id: string; name: string } | null; // the one linked Server
+  server: { id: string; name: string } | null; // the only linked Server, or the migrate one
+  servers: DeployTargetServer[]; // every linked Server, the migrate one first; [] before WP 15.9
   problem: DeployTargetProblem | null;
   rung: DeployRungInfo; // the effective `deploy` rung
   lastRun: DeployRunSummary | null;
@@ -123,10 +136,18 @@ export const DEPLOY_CHECK_DETAIL_MAX_BYTES = 4096;
 
 export const DeployTargetProblemSchema = z.enum(DEPLOY_TARGET_PROBLEMS);
 
+export const DeployTargetServerSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  host: z.string(),
+  migrate: z.boolean(),
+});
+
 export const DeployTargetSchema = z.object({
   environmentKey: z.string(),
   settings: DeployEnvironmentSettingsSchema.nullable(),
   server: z.object({ id: z.string(), name: z.string() }).nullable(),
+  servers: z.array(DeployTargetServerSchema).max(DEPLOY_SERVERS_MAX).default(() => []),
   problem: DeployTargetProblemSchema.nullable(),
   rung: DeployRungInfoSchema,
   lastRun: DeployRunSummarySchema.nullable(),

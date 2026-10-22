@@ -1,6 +1,15 @@
-import type { DeployCommit, DeployPlanStep, DeployRelease, DeployStep } from '@suite/contracts';
+import type {
+  DeployCommit,
+  DeployEnvironmentSettings,
+  DeployPlanStep,
+  DeployRelease,
+  DeployStep,
+  ProjectEnvironment,
+  Server,
+} from '@suite/contracts';
 
 import { PROJECT_IDS } from '#mock-core/fixtures/projects';
+import { projectFileAt, projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import {
   branchCommits,
@@ -8,21 +17,92 @@ import {
   commandOutput,
   DEPLOY_USER,
   FAILED_BUILD_TAIL,
+  fakeSha,
   TEAMMATE,
 } from './canned';
+import { seedEnv } from './env';
+import { newJob, addJob } from './jobs';
+import { managedName, seedMachines } from './machine';
 import { activateSteps, pendingStep, prepareSteps, releaseIdFor } from './plan';
 import { timelineEntry } from './records';
 import { addRun } from './queries';
 import { newRecord, newRun } from './runs';
-import { deployFolder, type FakeDeployFolder } from './store';
+import { currentRelease, deployFolder, type FakeDeployFolder } from './store';
 import { rememberApproval, usableTarget, type UsableTarget } from './target';
 
 // The `deploy` scenario (deploy applet design §2.1): shop's staging Server (shop-staging) holds three releases, the
 // team's history and two runs of this machine's, one live and one that failed at its second build line; production
 // (shop-prod) holds two releases and a teammate's abandoned lock. Staging's recipe is approved, production's isn't.
 // Seeded on every load, like the code applet's runs.
+//
+// Deploy Phase 2 plan §5.7: shop's project file gains a `fleet` environment (tagged staging, team floor `deploy:
+// typed`) linked to web-1 and web-2, with `servers` naming both and web-1 migrating, each holding one release; and
+// staging gains a site, a worker and the scheduler, which the Server page shows.
 
 const MINUTE = 60_000;
+
+export const DEPLOY_SERVER_IDS = {
+  web1: '0191f0a0-0000-7000-8000-00000000c101',
+  web2: '0191f0a0-0000-7000-8000-00000000c102',
+};
+
+const FLEET: ProjectEnvironment = { key: 'fleet', name: 'Fleet', tag: 'staging' };
+
+const fleetServer = (id: string, name: string): Server => ({
+  id,
+  name,
+  host: `${name}.shop.example.com`,
+  port: 22,
+  user: 'deploy',
+  auth: 'agent',
+  keyPath: null,
+  jumpHosts: [],
+  environment: 'staging',
+  color: null,
+  secretPolicy: 'store',
+});
+
+/** What Phase 2 adds to staging's entry: a site, a queue worker and the scheduler. */
+export const STAGING_PHASE2: Partial<DeployEnvironmentSettings> = {
+  site: { domains: ['staging.shop.example.com'], php: '8.3', tls: 'letsencrypt', clientMaxBodySize: '64m' },
+  workers: [{ name: 'queue', command: 'php artisan queue:work --sleep=3 --tries=3', processes: 2 }],
+  schedule: true,
+};
+
+/** shop's project file with the fleet environment, its floor and staging's Server page settings. */
+function seedProjectFile(mock: MockState): void {
+  const { rootPath } = projectRecord(mock, PROJECT_IDS.shop);
+  const read = projectFileAt(mock, rootPath);
+  if (read.state !== 'ok' || read.file.environments.some((e) => e.key === FLEET.key)) return;
+  const file = structuredClone(read.file);
+  const deploy = file['deploy'] as { environments: Record<string, DeployEnvironmentSettings> } | undefined;
+  if (deploy === undefined) return;
+  file.environments = [...file.environments, FLEET];
+  const staging = deploy.environments['staging'];
+  if (staging) deploy.environments['staging'] = { ...staging, ...STAGING_PHASE2 };
+  deploy.environments[FLEET.key] = {
+    path: '/var/www/shop-fleet',
+    branch: 'main',
+    servers: [{ host: 'web-1.shop.example.com', migrate: true }, { host: 'web-2.shop.example.com' }],
+  };
+  file.safety = { ...file.safety, [FLEET.key]: { deploy: 'typed' } };
+  mock.projectFiles.set(rootPath, file);
+}
+
+/** web-1 and web-2, linked to shop's fleet. */
+function seedFleetServers(mock: MockState): void {
+  for (const server of [fleetServer(DEPLOY_SERVER_IDS.web1, 'web-1'), fleetServer(DEPLOY_SERVER_IDS.web2, 'web-2')]) {
+    if (mock.savedServers.has(server.id)) continue;
+    mock.savedServers.set(server.id, server);
+    mock.projectLinks.push({
+      projectId: PROJECT_IDS.shop,
+      environmentKey: FLEET.key,
+      applet: 'shared',
+      kind: 'server',
+      targetId: server.id,
+    });
+  }
+}
 
 /** How long each kind of step took, for the seeded runs. */
 const DURATIONS: Readonly<Record<string, number>> = {
@@ -168,7 +248,7 @@ function seedRuns(mock: MockState, target: UsableTarget, folder: FakeDeployFolde
       [failed, broken.log],
     ] as const
   ).map(([run, log]) => {
-    const record = newRecord(target, run, null);
+    const record = newRecord(mock, target, run, null);
     record.log = log;
     addRun(mock, record);
     return record;
@@ -189,18 +269,78 @@ function seedRuns(mock: MockState, target: UsableTarget, folder: FakeDeployFolde
   });
 }
 
+/** shop-staging's Activity: yesterday's site change, and a worker change whose validation failed and was reverted. */
+function seedJobs(mock: MockState, target: UsableTarget, now: number): void {
+  const name = managedName(target.settings.path);
+  const environment = { projectId: target.project.id, environmentKey: target.environment.key };
+  const jobs = [
+    { id: 'job_seed_site_1', area: 'site', minutes: 26 * 60, state: 'succeeded', failed: null },
+    { id: 'job_seed_workers_1', area: 'workers', minutes: 3 * 60, state: 'reverted', failed: 'validate' },
+  ] as const;
+  for (const seed of jobs) {
+    const createdAt = new Date(now - seed.minutes * MINUTE).toISOString();
+    const job = newJob(
+      mock,
+      {
+        changeSetId: `cs_seed_${seed.id}`,
+        serverId: target.server.id,
+        serverName: target.server.name,
+        request: { area: seed.area, ...environment, action: 'apply' },
+        operations: [
+          {
+            kind: 'command',
+            argv: seed.area === 'site' ? ['nginx', '-t'] : ['supervisorctl', 'avail'],
+            sudo: true,
+            why: 'validate',
+          },
+        ],
+        riskClass: 'write',
+        rung: { rung: 'confirm', source: 'default', team: null },
+        context: environment,
+        hash: fakeSha(seed.id).padEnd(64, '0'),
+        serverReaches: [],
+        warnings: [],
+        createdAt,
+        expiresAt: new Date(now - seed.minutes * MINUTE + 15 * MINUTE).toISOString(),
+      },
+      seed.id,
+      createdAt,
+    );
+    let failed = false;
+    for (const step of job.steps) {
+      failed ||= step.id === seed.failed;
+      Object.assign(step, failed && step.id !== seed.failed ? { state: 'skipped' } : { state: step.id === seed.failed ? 'failed' : 'ok', startedAt: createdAt, durationMs: 40, exitCode: step.id === seed.failed ? 1 : 0 });
+    }
+    Object.assign(job, {
+      state: seed.state,
+      finishedAt: new Date(now - seed.minutes * MINUTE + 9000).toISOString(),
+      failedStep: seed.failed,
+      reverted: seed.state === 'reverted',
+      error: seed.failed === null ? null : { code: 'TOOL_FAILED', message: 'supervisorctl avail exited with code 2', retryable: false },
+      failedTail: seed.failed === null ? null : `Error: Format string '%(ENV_X)s' for 'program:${name}-queue.command' contains names which cannot be expanded`,
+    });
+    addJob(mock, { job, seq: 0, origin: null, watchers: new Map(), timers: new Set(), log: '', effect: () => undefined });
+  }
+}
+
 export function seedDeploy(mock: MockState): void {
   if (!mock.projectRecords.has(PROJECT_IDS.shop)) return;
+  seedProjectFile(mock);
+  seedFleetServers(mock);
   let staging: UsableTarget;
   let production: UsableTarget;
+  let fleet: UsableTarget;
   try {
     staging = usableTarget(mock, PROJECT_IDS.shop, 'staging');
     production = usableTarget(mock, PROJECT_IDS.shop, 'production');
+    fleet = usableTarget(mock, PROJECT_IDS.shop, FLEET.key);
   } catch {
     return; // the links or the recipe changed since: nothing to seed onto
   }
-  // This machine approved staging's recipe already, so the demo deploys straight away; production still asks.
+  // This machine approved staging's and the fleet's recipes already, so the demo deploys straight away; production
+  // still asks.
   rememberApproval(mock, staging);
+  rememberApproval(mock, fleet);
   const now = mock.now().getTime();
   const ago = (minutes: number): number => now - minutes * MINUTE;
 
@@ -227,6 +367,9 @@ export function seedDeploy(mock: MockState): void {
   });
   settle(stagingFolder);
   seedRuns(mock, staging, stagingFolder, now);
+  seedEnv(stagingFolder, currentRelease(stagingFolder)?.releaseId ?? null);
+  seedMachines(mock);
+  seedJobs(mock, staging, now);
 
   const productionFolder = deployFolder(mock, production.server.id, production.settings.path);
   const main = branchCommits('main', now);
@@ -250,4 +393,10 @@ export function seedDeploy(mock: MockState): void {
     since: new Date(ago(120)).toISOString(),
     ownerGone: true,
   };
+
+  for (const server of fleet.servers) {
+    const folder = deployFolder(mock, server.id, fleet.settings.path);
+    release(folder, ago(4 * 24 * 60), main[4]!, { by: TEAMMATE, deployId: 'dep_seed_sam_6', branch: 'main', migrationsRan: 0 });
+    settle(folder);
+  }
 }

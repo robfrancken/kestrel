@@ -8,6 +8,8 @@ export { createMockCore } from '../runtime/core';
 export type { MockCore, MockCoreOptions } from '../runtime/core';
 export { CONNECTION_IDS, GROUP_IDS } from '../fixtures/connections';
 export { FAKE_FOLDERS, PROJECT_IDS, SAVED_SERVER_IDS } from '../fixtures/projects';
+// Deploy Phase 2 (deploy Phase 2 plan §5.7): the deploy scenario's fleet Servers, web-1 and web-2.
+export { DEPLOY_SERVER_IDS } from '../applets/deploy/fixtures';
 export { MOCK_SQL_FILE_PATHS, MOCK_SQL_FOLDER } from '../fixtures/files';
 // The review applet's GitHub (review design §5.2): the fake GitHub (`@suite/fake-github`) serves the same data.
 export {

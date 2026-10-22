@@ -4,7 +4,15 @@ import { boundedList } from '#contracts/bounded';
 import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
-import { utf8Text } from '#contracts/text';
+import { hasControl, utf8Text } from '#contracts/text';
+import {
+  DeployEnvChangedSinceSchema,
+  DeployEnvChangesSchema,
+  DeployEnvKeysSchema,
+  DeployRepoKeySchema,
+  DeployRepoKeyStateSchema,
+  DeploySshFingerprintSchema,
+} from './env';
 import { DeployProjectSectionSchema, DeployRefSchema, DeployReleaseIdSchema } from './recipe';
 import {
   DEPLOY_LOG_CHUNK_MAX_BYTES,
@@ -13,6 +21,17 @@ import {
   DeployRunSchema,
   DeployRunSummarySchema,
 } from './runs';
+import {
+  SERVER_JOB_LOG_CHUNK_MAX_BYTES,
+  SERVER_JOBS_PAGE_MAX,
+  ServerChangeRequestSchema,
+  ServerChangeSetSchema,
+  ServerJobIdSchema,
+  ServerJobSchema,
+  ServerJobSummarySchema,
+  ServerManagedStateSchema,
+  ServerProbeSchema,
+} from './server';
 import {
   DEPLOY_HISTORY_MAX,
   DEPLOY_RELEASES_MAX,
@@ -26,13 +45,27 @@ import {
 // they reject UNSUPPORTED, so a core without them fails closed. No method takes a host, a user or a command: the
 // Server comes from the environment's link and the commands from the project file. Refusals carry `data.reason`
 // (DEPLOY_REASONS, errors.ts).
+//
+// Deploy Phase 2 plan §5 (2.29.0): several Servers per environment, recent runs, the `.env` keys and the deploy key,
+// and the Server page's probe, state, change sets and jobs. The core implements them in WPs 15.9 to 15.14; until then
+// they reject UNSUPPORTED. `serverId` picks one of an environment's Servers, and defaults to the migrate Server (the
+// only one, in a one-Server environment). No method takes a sudo password.
 
 const project = { projectId: z.string() };
 const environment = { projectId: z.string(), environmentKey: EnvironmentKeySchema };
+const onServer = { ...environment, serverId: z.string().optional() };
 const byDeploy = z.object({ deployId: DeployIdSchema });
 const started = z.object({ deployId: DeployIdSchema });
+const byJob = z.object({ jobId: ServerJobIdSchema });
+const logChunk = (maxBytes: number) =>
+  z.object({
+    text: utf8Text(maxBytes, 'A log chunk'),
+    nextOffset: z.number().int().nonnegative(),
+    complete: z.boolean(),
+  });
 
 export const DEPLOY_RUNS_PAGE_MAX = 200;
+export const DEPLOY_RECENT_RUNS_MAX = 20;
 
 export const DEPLOY_METHODS = {
   // state 'absent': no `deploy` key; 'invalid': it doesn't validate, and `error` names the first problem's path.
@@ -63,18 +96,46 @@ export const DEPLOY_METHODS = {
   'deploy.recipe.approve': method(z.object(environment), VoidResult, '15.3'),
   'deploy.targets.list': method(z.object(project), z.array(DeployTargetSchema), '15.3'),
   // Read-only checks on the server; DEPLOY_TARGET_INVALID when the environment can't reach one.
-  'deploy.inspect': method(z.object(environment), z.array(DeployCheckSchema), '15.3'),
+  'deploy.inspect': method(z.object(onServer), z.array(DeployCheckSchema), '15.3'),
   // Starts the prepare stage (or, for the script strategy, builds the plan straight away). `ref` defaults to the
   // environment's branch. DEPLOY_TARGET_INVALID `recipeNotApproved` until deploy.recipe.approve; DEPLOY_LOCKED when
   // another deploy holds the server lock.
   'deploy.start': method(z.object({ ...environment, ref: DeployRefSchema.optional() }), started, '15.3'),
-  // Builds the rollback's plan straight away; it runs after deploy.approve, like a deploy.
-  'deploy.rollback': method(z.object({ ...environment, releaseId: DeployReleaseIdSchema }), started, '15.3'),
+  // Builds the rollback's plan straight away; it runs after deploy.approve, like a deploy. Exactly one of: `releaseId`
+  // (that release, on one Server); `undoDeployId`, every Server back to its release from before that deploy (Roll back
+  // all); `toDeployId`, every Server to its release from that deploy (deploy Phase 2 plan §3.7).
+  'deploy.rollback': method(
+    z
+      .object({
+        ...environment,
+        releaseId: DeployReleaseIdSchema.optional(),
+        undoDeployId: DeployIdSchema.optional(),
+        toDeployId: DeployIdSchema.optional(),
+      })
+      .refine(
+        (params) =>
+          [params.releaseId, params.undoDeployId, params.toDeployId].filter((value) => value !== undefined)
+            .length === 1,
+        'Roll back to a release, undo a deploy, or return to one: exactly one',
+      ),
+    started,
+    '15.3',
+  ),
   // Walks the `deploy` rung for the plan the user saw, deploys and rollbacks alike: `planHash` is that plan's `hash`.
   // PREVIEW_REQUIRED (`mismatch`) when the plan has changed since, (`expired`) past its expiresAt; INVALID_INPUT
-  // `notWaiting` for a run that isn't waiting. Then activation runs.
+  // `notWaiting` for a run that isn't waiting. Then activation runs. `overrideReason` (WP 15.8): why the user deploys
+  // past an unmet `required` release gate, recorded in the timeline; INVALID_INPUT `overrideReasonRequired` without it.
   'deploy.approve': method(
-    z.object({ deployId: DeployIdSchema, planHash: Sha256HexSchema }),
+    z.object({
+      deployId: DeployIdSchema,
+      planHash: Sha256HexSchema,
+      overrideReason: z
+        .string()
+        .min(1)
+        .max(500)
+        .refine((reason) => !hasControl(reason), 'One line of text')
+        .optional(),
+    }),
     z.object({ approvalId: z.string() }),
     '15.3',
   ),
@@ -101,18 +162,24 @@ export const DEPLOY_METHODS = {
   // The full log from the server, at most DEPLOY_LOG_CHUNK_MAX_BYTES a call. It is masked on the server and by the
   // core's redactor, but it is the server's own output and may still hold a secret: show it, never log it.
   'deploy.runs.log': method(
-    z.object({ deployId: DeployIdSchema, offset: z.number().int().nonnegative() }),
     z.object({
-      text: utf8Text(DEPLOY_LOG_CHUNK_MAX_BYTES, 'A log chunk'),
-      nextOffset: z.number().int().nonnegative(),
-      complete: z.boolean(),
+      deployId: DeployIdSchema,
+      offset: z.number().int().nonnegative(),
+      serverId: z.string().optional(),
     }),
+    logChunk(DEPLOY_LOG_CHUNK_MAX_BYTES),
     '15.3',
+  ),
+  // Home's Recent deploys (deploy Phase 2 plan §3.9): this machine's newest runs across Projects.
+  'deploy.runs.recent': method(
+    z.object({ limit: z.number().int().min(1).max(DEPLOY_RECENT_RUNS_MAX).default(5) }),
+    z.object({ runs: z.array(DeployRunSummarySchema).max(DEPLOY_RECENT_RUNS_MAX) }),
+    '15.9',
   ),
   // Read from the server: the live release, its releases (newest first) and its history from every machine (newest
   // first). `truncated` says the server had more.
   'deploy.releases.list': method(
-    z.object(environment),
+    z.object(onServer),
     z.object({
       current: z.string().nullable(),
       releases: boundedList(DeployReleaseSchema, DEPLOY_RELEASES_MAX),
@@ -122,5 +189,72 @@ export const DEPLOY_METHODS = {
   ),
   // `deployId` must name the lock's owner, and the lock must be breakable; walks the `write` rung, with the lock's
   // details as its preview.
-  'deploy.lock.break': method(z.object({ ...environment, deployId: DeployIdSchema }), VoidResult, '15.3'),
+  'deploy.lock.break': method(z.object({ ...onServer, deployId: DeployIdSchema }), VoidResult, '15.3'),
+
+  // ── The .env keys and the deploy key (deploy Phase 2 plan §3.6) ──────────────────────────────────────────────
+  // Names and emptiness only, parsed on the Server; values never leave it. NOT_FOUND `envMissing` is never raised
+  // here: a missing file is `exists: false`.
+  'deploy.env.keys': method(z.object(onServer), DeployEnvKeysSchema, '15.10'),
+  // Walks the `write` rung (the summary names the keys only), then sends the values on the script's stdin. Answers
+  // nothing, and no error names a value: INVALID_INPUT `unsupportedEnvValue` names the key.
+  'deploy.env.set': method(z.object({ ...onServer, changes: DeployEnvChangesSchema }), VoidResult, '15.10'),
+  // The keys whose values differ from the snapshot of the release that was live before the run, by name.
+  'deploy.env.changedSince': method(
+    z.object({ deployId: DeployIdSchema, serverId: z.string().optional() }),
+    DeployEnvChangedSinceSchema,
+    '15.10',
+  ),
+  'deploy.repoKey.get': method(z.object(onServer), DeployRepoKeyStateSchema, '15.10'),
+  // Walks the `write` rung, runs ssh-keygen on the Server and answers the public half; INVALID_INPUT `repoKeyExists`.
+  'deploy.repoKey.create': method(z.object(onServer), DeployRepoKeySchema, '15.10'),
+  // Walks the `write` rung, scans the git host again and appends only the key with the fingerprint the user saw;
+  // INVALID_INPUT `hostKeyChanged` when it changed between the two scans.
+  'deploy.repoKey.trustHost': method(
+    z.object({ ...onServer, fingerprint: DeploySshFingerprintSchema }),
+    VoidResult,
+    '15.10',
+  ),
+
+  // ── The Server page (deploy Phase 2 plan §3.1–§3.5) ──────────────────────────────────────────────────────────
+  'deploy.servers.probe': method(z.object({ serverId: z.string() }), ServerProbeSchema, '15.11'),
+  'deploy.servers.state': method(z.object({ serverId: z.string() }), ServerManagedStateSchema, '15.11'),
+  // Reads the Server, renders and diffs, and registers the change set as the approval's preview. INVALID_INPUT
+  // `sudoRequired` before anything else without root or passwordless sudo; `firewallLockout` (with the address and
+  // port) for a rule set that wouldn't keep this machine's SSH session reachable.
+  'deploy.changes.plan': method(
+    z.object({ serverId: z.string(), request: ServerChangeRequestSchema }),
+    ServerChangeSetSchema,
+    '15.11',
+  ),
+  // Walks the change set's rung for the change set the user saw (`hash`; PREVIEW_REQUIRED `mismatch` or `expired`),
+  // then starts the job on the Server.
+  'deploy.changes.apply': method(
+    z.object({ changeSetId: z.string(), hash: Sha256HexSchema }),
+    z.object({ jobId: ServerJobIdSchema }),
+    '15.11',
+  ),
+  'deploy.changes.discard': method(z.object({ changeSetId: z.string() }), VoidResult, '15.11'),
+  // The Server's jobs from every Project, newest first.
+  'deploy.jobs.list': method(
+    z.object({
+      serverId: z.string(),
+      cursor: z.string().optional(),
+      limit: z.number().int().min(1).max(SERVER_JOBS_PAGE_MAX).default(50),
+    }),
+    z.object({ jobs: z.array(ServerJobSummarySchema), nextCursor: z.string().nullable() }),
+    '15.11',
+  ),
+  // Re-attaches a detached job first.
+  'deploy.jobs.get': method(byJob, ServerJobSchema, '15.11'),
+  'deploy.jobs.watch': method(byJob, VoidResult, '15.11'),
+  'deploy.jobs.unwatch': method(byJob, VoidResult, '15.11'),
+  // Allowed at any time: before `files` it changes nothing; after, the job restores the backups, reloads and ends
+  // `cancelled`, reverted. INVALID_INPUT `alreadyFinished` for a finished job.
+  'deploy.jobs.cancel': method(byJob, VoidResult, '15.11'),
+  // Redacted by the core, but the server's own output: show it, never log it.
+  'deploy.jobs.log': method(
+    z.object({ jobId: ServerJobIdSchema, offset: z.number().int().nonnegative() }),
+    logChunk(SERVER_JOB_LOG_CHUNK_MAX_BYTES),
+    '15.11',
+  ),
 } as const;

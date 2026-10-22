@@ -62,6 +62,12 @@ export function listRuns(
   };
 }
 
+/** deploy.runs.recent: this machine's newest runs across Projects, for Home (deploy Phase 2 plan §3.9). */
+export function recentRuns(mock: MockState, limit: number): { runs: DeployRunSummary[] } {
+  const runs = [...deployStore(mock).runs.values()].sort(newestFirst).slice(0, limit);
+  return { runs: runs.map((record) => summaryOf(mock, record.run)) };
+}
+
 /** The newest run of a Project environment, for its target. */
 export function lastRun(mock: MockState, projectId: string, environmentKey: string): DeployRunSummary | null {
   const newest = [...deployStore(mock).runs.values()]
@@ -79,13 +85,18 @@ export function watchRun(mock: MockState, deployId: string, origin: OriginPort, 
   else watchers.delete(origin.id);
 }
 
-/** deploy.runs.log: the log from a byte offset, at most DEPLOY_LOG_CHUNK_MAX_BYTES, cut on a character boundary. */
+/**
+ * deploy.runs.log: the log from a byte offset, at most DEPLOY_LOG_CHUNK_MAX_BYTES, cut on a character boundary. The
+ * mock keeps one log per run, which every Server of it shares; a Server that isn't the run's is NOT_FOUND `notLinked`.
+ */
 export function runLog(
   mock: MockState,
-  deployId: string,
-  offset: number,
+  params: { deployId: string; offset: number; serverId?: string },
 ): { text: string; nextOffset: number; complete: boolean } {
+  const { deployId, offset, serverId } = params;
   const record = runRecord(mock, deployId);
+  if (serverId !== undefined && !record.legs.some((leg) => leg.serverId === serverId))
+    throw refusal('NOT_FOUND', 'notLinked', `Deploy ${deployId} didn’t run on that Server`);
   const bytes = new TextEncoder().encode(record.log);
   const start = Math.min(offset, bytes.length);
   let end = Math.min(bytes.length, start + DEPLOY_LOG_CHUNK_MAX_BYTES);

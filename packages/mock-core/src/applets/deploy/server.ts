@@ -17,7 +17,7 @@ import { lastRun } from './queries';
 import { clampBytes, refusal } from './refusals';
 import { discardRun } from './runs';
 import { currentRelease, deployFolder, type FakeDeployFolder, type FakeLock } from './store';
-import { rungInfo, targetInfos, usableTarget } from './target';
+import { rungInfo, serverOf, targetInfos, usableTarget } from './target';
 
 // What {applet.deploy} reads from a Project and its Servers (deploy applet design §3.7, §3.8): the targets, the
 // read-only checks, the releases and history, and breaking a stale lock.
@@ -29,7 +29,8 @@ export function listTargets(mock: MockState, projectId: string): DeployTarget[] 
   return targetInfos(mock, projectId).map(({ project, environment, settings, servers, problem }) => ({
     environmentKey: environment.key,
     settings,
-    server: servers.length === 1 ? { id: servers[0]!.id, name: servers[0]!.name } : null,
+    server: servers[0] ? { id: servers[0].id, name: servers[0].name } : null,
+    servers,
     problem,
     rung: rungInfo(mock, project.id, environment.key),
     lastRun: lastRun(mock, project.id, environment.key),
@@ -60,8 +61,13 @@ const check = (
 });
 
 /** deploy.inspect: canned answers that follow what the fake Server holds. */
-export function inspect(mock: MockState, projectId: string, environmentKey: string): DeployCheck[] {
-  const { server, settings, recipe } = usableTarget(mock, projectId, environmentKey);
+export function inspect(
+  mock: MockState,
+  params: { projectId: string; environmentKey: string; serverId?: string },
+): DeployCheck[] {
+  const target = usableTarget(mock, params.projectId, params.environmentKey);
+  const { settings, recipe } = target;
+  const server = serverOf(target, params.serverId);
   const folder = deployFolder(mock, server.id, settings.path);
   const live = currentRelease(folder);
   const fresh = folder.releases.length === 0;
@@ -127,8 +133,13 @@ const bounded = <T>(items: readonly T[], max: number): { items: T[]; truncated: 
 });
 
 /** deploy.releases.list; the script strategy keeps no releases (INVALID_INPUT `noReleases`). */
-export function listReleases(mock: MockState, projectId: string, environmentKey: string) {
-  const { server, settings, recipe } = usableTarget(mock, projectId, environmentKey);
+export function listReleases(
+  mock: MockState,
+  params: { projectId: string; environmentKey: string; serverId?: string },
+) {
+  const target = usableTarget(mock, params.projectId, params.environmentKey);
+  const { settings, recipe } = target;
+  const server = serverOf(target, params.serverId);
   if (recipe.strategy === 'script')
     throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
   const folder: FakeDeployFolder = deployFolder(mock, server.id, settings.path);
@@ -145,11 +156,14 @@ export function listReleases(mock: MockState, projectId: string, environmentKey:
  */
 export async function breakLock(
   mock: MockState,
-  params: { projectId: string; environmentKey: string; deployId: string },
+  params: { projectId: string; environmentKey: string; deployId: string; serverId?: string },
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<void> {
-  const { server, settings, label } = usableTarget(mock, params.projectId, params.environmentKey);
+  const target = usableTarget(mock, params.projectId, params.environmentKey);
+  const server = serverOf(target, params.serverId);
+  const { settings } = target;
+  const label = `${server.name}:${settings.path}`;
   const folder = deployFolder(mock, server.id, settings.path);
   const held = folder.lock;
   if (held === null) throw refusal('INVALID_INPUT', 'notLocked', `No deploy holds the lock on ${label}`);

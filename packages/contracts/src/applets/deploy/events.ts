@@ -3,10 +3,19 @@ import { z } from 'zod';
 import { event } from '#contracts/catalog';
 import { utf8Text } from '#contracts/text';
 import { DeployIdSchema, DeployRunSummarySchema, DeployStepIdSchema, DeployStepSchema } from './runs';
+import {
+  SERVER_JOB_OUTPUT_EVENT_MAX_BYTES,
+  ServerJobIdSchema,
+  ServerJobStepIdSchema,
+  ServerJobStepSchema,
+  ServerJobSummarySchema,
+} from './server';
 
 // Deploy applet design §3.8: what a run tells the windows. `deploy.run.changed` goes to every window, so each
 // sidebar and Activity list stays current (at most 4 a second per run). Output and step changes go to the window
-// that started the run and the windows that called deploy.runs.watch (output batched, at most 10 a second).
+// that started the run and the windows that called deploy.runs.watch (output batched, at most 10 a second). Deploy
+// Phase 2 plan §5.3: a run on several Servers names the Server of each output and step event (`serverId`; absent for
+// the migrate Server). §5.6: server change jobs follow the same routing.
 
 /** At most this much output text in one deploy.run.output event. */
 export const DEPLOY_OUTPUT_EVENT_MAX_BYTES = 64 * 1024;
@@ -20,9 +29,24 @@ export const DEPLOY_EVENTS = {
       deployId: DeployIdSchema,
       stepId: DeployStepIdSchema.nullable(),
       text: utf8Text(DEPLOY_OUTPUT_EVENT_MAX_BYTES, 'Deploy output'),
+      serverId: z.string().optional(),
     }),
     'origin',
   ),
   // beyond spec §3.8: a step's state or timing changed, so the run tab's step list follows without a refetch.
-  'deploy.run.step': event(z.object({ deployId: DeployIdSchema, step: DeployStepSchema }), 'origin'),
+  'deploy.run.step': event(
+    z.object({ deployId: DeployIdSchema, step: DeployStepSchema, serverId: z.string().optional() }),
+    'origin',
+  ),
+  'deploy.job.changed': event(z.object({ job: ServerJobSummarySchema }), 'broadcast'),
+  'deploy.job.step': event(z.object({ jobId: ServerJobIdSchema, step: ServerJobStepSchema }), 'origin'),
+  // Redacted by the core, but the server's own output: show it, never log it.
+  'deploy.job.output': event(
+    z.object({
+      jobId: ServerJobIdSchema,
+      stepId: ServerJobStepIdSchema.nullable(),
+      text: utf8Text(SERVER_JOB_OUTPUT_EVENT_MAX_BYTES, 'Job output'),
+    }),
+    'origin',
+  ),
 } as const;

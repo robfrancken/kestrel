@@ -167,6 +167,68 @@ describe('createProgramConfirmer', () => {
     ]);
   });
 
+  it('lists what an upload recipe uploads, and the workers and scheduled lines it installs (deploy Phase 2 plan §5.2)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: {
+        project: 'shop',
+        environment: 'Production',
+        server: 'web-1, web-2',
+        repository: null,
+        healthCheckUrl: null,
+        commands: ['composer install --no-dev'],
+        processes: [
+          { kind: 'worker', name: 'queue', command: 'php artisan queue:work --tries=3', schedule: null },
+          { kind: 'cron', name: 'schedule', command: 'php artisan schedule:run', schedule: '* * * * *' },
+          { kind: 'cron', name: 'r\u202Eeport', command: "php artisan report; echo '\u200Bx'", schedule: '0 3 * * 1-5' },
+        ],
+        uploadFrom: '/Users/me/Code/shop',
+      },
+    });
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Uploads from:',
+      '"/Users/me/Code/shop"',
+      '',
+      'Commands:',
+      '"composer install --no-dev"',
+      '',
+      'Keeps running:',
+      'queue: "php artisan queue:work --tries=3"',
+      '',
+      'On a schedule:',
+      'schedule "* * * * *": "php artisan schedule:run"',
+      'r\\u{202E}eport "0 3 * * 1-5": "php artisan report; echo \'\\u{200B}x\'"',
+    ]);
+    // Processes alone are something to approve, and Phase 1's recipes show as they did.
+    await s.ask({
+      use: 'deployRecipe',
+      name: '',
+      program: '/var/www/shop',
+      recipe: {
+        project: 'shop',
+        environment: 'Production',
+        server: 'web-1',
+        repository: null,
+        healthCheckUrl: null,
+        commands: [],
+        processes: [{ kind: 'worker', name: 'queue', command: 'php artisan queue:work', schedule: null }],
+      },
+    });
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/var/www/shop"',
+      '',
+      'Keeps running:',
+      'queue: "php artisan queue:work"',
+    ]);
+  });
+
   it('shows a repository or health check URL with hidden characters escaped', async () => {
     const s = setup();
     await s.ask({

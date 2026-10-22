@@ -1,7 +1,7 @@
 import { CORE_METHODS, type CoreMethodName, type ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PROJECT_IDS } from '../src/testing';
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '../src/testing';
 import { ids, open, setup, until } from './helpers';
 
 // WP 0.2 acceptance criterion 4: the mock implements every method of spec 02 §5. Each call below goes through the
@@ -700,6 +700,44 @@ describe('every RPC method', () => {
             });
         });
         await call('deploy.lock.break', () => seeded.core.deploy.lock.break({ ...shop, deployId }));
+        // Deploy Phase 2 (deploy Phase 2 plan §5): recent runs, the .env keys and deploy key, and the Server page,
+        // on the deploy scenario's shop-staging.
+        const staged = { projectId: PROJECT_IDS.shop, environmentKey: 'staging' };
+        const serverId = SAVED_SERVER_IDS.shopStaging;
+        await call('deploy.runs.recent', () => seeded.core.deploy.runs.recent({ limit: 3 }));
+        await call('deploy.env.keys', () => seeded.core.deploy.env.keys(staged));
+        await call('deploy.env.set', () =>
+          seeded.core.deploy.env.set({ ...staged, changes: [{ name: 'MAIL_PASSWORD', secret: 'pw' }] }),
+        );
+        await call('deploy.env.changedSince', () =>
+          seeded.core.deploy.env.changedSince({ deployId: 'dep_seed_staging_2' }),
+        );
+        const { host } = await call('deploy.repoKey.get', () => seeded.core.deploy.repoKey.get(staged));
+        await call('deploy.repoKey.create', () => seeded.core.deploy.repoKey.create(staged));
+        await call('deploy.repoKey.trustHost', () =>
+          seeded.core.deploy.repoKey.trustHost({ ...staged, fingerprint: host!.fingerprints[0]!.fingerprint }),
+        );
+        await call('deploy.servers.probe', () => seeded.core.deploy.servers.probe({ serverId }));
+        await call('deploy.servers.state', () => seeded.core.deploy.servers.state({ serverId }));
+        const discarded = await call('deploy.changes.plan', () =>
+          seeded.core.deploy.changes.plan({ serverId, request: { area: 'cron', ...staged, action: 'apply' } }),
+        );
+        await call('deploy.changes.discard', () =>
+          seeded.core.deploy.changes.discard({ changeSetId: discarded.changeSetId }),
+        );
+        const changes = await seeded.core.deploy.changes.plan({
+          serverId,
+          request: { area: 'service', service: 'redis', action: 'restart' },
+        });
+        const { jobId } = await call('deploy.changes.apply', () =>
+          seeded.core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash }),
+        );
+        await call('deploy.jobs.watch', () => seeded.core.deploy.jobs.watch({ jobId }));
+        await call('deploy.jobs.cancel', () => seeded.core.deploy.jobs.cancel({ jobId }));
+        await call('deploy.jobs.unwatch', () => seeded.core.deploy.jobs.unwatch({ jobId }));
+        await call('deploy.jobs.get', () => seeded.core.deploy.jobs.get({ jobId }));
+        await call('deploy.jobs.log', () => seeded.core.deploy.jobs.log({ jobId, offset: 0 }));
+        await call('deploy.jobs.list', () => seeded.core.deploy.jobs.list({ serverId }));
       } finally {
         seeded.close();
       }

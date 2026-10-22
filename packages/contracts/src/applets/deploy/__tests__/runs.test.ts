@@ -14,10 +14,13 @@ import {
   DeployRefusalDataSchema,
   DeployTargetInvalidDataSchema,
   DeployIdSchema,
+  DeployPlanSchema,
   DeployRunSchema,
+  DeployRunSummarySchema,
   DeployStepIdSchema,
   DeployTimelineDataSchema,
   type DeployRun,
+  type DeployRunServer,
   type DeployTimelineData,
 } from '../index';
 
@@ -25,7 +28,8 @@ import {
 
 const sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
 
-const run: DeployRun = {
+// A run as Phase 1 stored it: Phase 2's fields parse with their defaults.
+const run: Omit<DeployRun, 'servers' | 'serverCount' | 'partial'> = {
   deployId: 'd-1',
   projectId: 'p1',
   environmentKey: 'production',
@@ -73,10 +77,10 @@ const run: DeployRun = {
 };
 
 describe('deploy contracts', () => {
-  it('names every method and event deploy.*, and the core implements them in WP 15.3', () => {
+  it('names every method and event deploy.*, and the core implements them in Phase 1 (15.3) or Phase 2', () => {
     for (const [name, spec] of Object.entries(DEPLOY_METHODS)) {
       expect(name.startsWith('deploy.'), name).toBe(true);
-      expect(spec.impl, name).toBe('15.3');
+      expect(['15.3', '15.9', '15.10', '15.11', '15.12', '15.13', '15.14'], name).toContain(spec.impl);
       expect(CORE_METHODS).toHaveProperty([name]);
     }
     for (const name of Object.keys(DEPLOY_EVENTS)) expect(CORE_EVENTS).toHaveProperty([name]);
@@ -94,6 +98,7 @@ describe('deploy contracts', () => {
       'beforeSwitch:3',
       'afterSwitch:12',
       'steps:1',
+      'upload',
     ])
       expect(DeployStepIdSchema.safeParse(id).success, id).toBe(true);
     for (const id of ['build:0', 'build', 'build:1:2', 'deploy', 'steps:1000', 'Lock'])
@@ -107,7 +112,7 @@ describe('deploy contracts', () => {
   });
 
   it('accepts a failed run, and bounds its tail', () => {
-    expect(DeployRunSchema.parse(run)).toEqual(run);
+    expect(DeployRunSchema.parse(run)).toEqual({ ...run, serverCount: 1, partial: false, servers: [] });
     expect(DeployRunSchema.safeParse({ ...run, failedTail: 'é'.repeat(8193) }).success).toBe(false);
   });
 
@@ -188,5 +193,139 @@ describe('deploy contracts', () => {
       }).success,
     ).toBe(true);
     expect(Object.keys(DEPLOY_METHODS).some((name) => name.startsWith('main.'))).toBe(false);
+  });
+  // Deploy Phase 2 plan §3.7 and §5.3: several Servers per environment.
+  it('reads a Phase 1 run, summary and plan with the Phase 2 defaults', () => {
+    const summary = DeployRunSummarySchema.parse(run);
+    expect(summary).toMatchObject({ serverCount: 1, partial: false });
+    const plan = DeployPlanSchema.parse({
+      kind: 'deploy',
+      ref: 'main',
+      commit: null,
+      commits: [],
+      moreCommits: 0,
+      previous: null,
+      releaseId: null,
+      migrations: { status: 'none', driver: null, pending: [], tableMissing: false, error: null },
+      steps: [],
+      warnings: ['gateNotMet'],
+      serverReaches: [],
+      rung: { rung: 'typed', source: 'gate', team: null },
+      recipeChanged: null,
+      hash: 'a'.repeat(64),
+      createdAt: '2026-10-20T10:42:12.000Z',
+      expiresAt: '2026-10-20T10:57:12.000Z',
+    });
+    expect(plan).toMatchObject({ servers: [], gates: [], upload: null });
+  });
+
+  it('carries each Server’s leg of a run, and each Server’s release in the plan', () => {
+    const leg: DeployRunServer = {
+      serverId: 's2',
+      serverName: 'web-2',
+      migrate: false,
+      state: 'waiting',
+      releaseId: '20261020-104212-a1b2c3d',
+      previousReleaseId: null,
+      sha,
+      failedStep: null,
+      revertedTo: null,
+      live: false,
+      steps: run.steps,
+    };
+    const fleet = { ...run, serverCount: 2, partial: true, servers: [{ ...leg, serverId: 's1', serverName: 'web-1', migrate: true }, leg] };
+    expect(DeployRunSchema.parse(fleet)).toEqual(fleet);
+    expect(DeployRunSchema.safeParse({ ...fleet, servers: [{ ...leg, state: 'paused' }] }).success).toBe(false);
+    expect(DeployRunSchema.safeParse({ ...fleet, servers: Array(17).fill(leg) }).success).toBe(false);
+    const servers = [{ serverId: 's1', serverName: 'web-1', releaseId: '20261020-104212-a1b2c3d', previous: null, migrate: true }];
+    expect(DeployPlanSchema.shape.servers.safeParse(servers).success).toBe(true);
+    expect(DeployPlanSchema.shape.upload.safeParse({ bytes: 1024 }).success).toBe(true);
+  });
+
+  it('rolls back to one release, undoes a deploy, or returns to one, and exactly one of those', () => {
+    const rollback = DEPLOY_METHODS['deploy.rollback'].params;
+    const environment = { projectId: 'p', environmentKey: 'production' };
+    expect(rollback.safeParse({ ...environment, releaseId: '20261020-104212-a1b2c3d' }).success).toBe(true);
+    expect(rollback.safeParse({ ...environment, undoDeployId: 'd-1' }).success).toBe(true);
+    expect(rollback.safeParse({ ...environment, toDeployId: 'd-1' }).success).toBe(true);
+    expect(rollback.safeParse(environment).success).toBe(false);
+    expect(rollback.safeParse({ ...environment, undoDeployId: 'd-1', toDeployId: 'd-2' }).success).toBe(false);
+    expect(
+      rollback.safeParse({ ...environment, releaseId: '20261020-104212-a1b2c3d', undoDeployId: 'd-1' }).success,
+    ).toBe(false);
+  });
+
+  it('takes an override reason on approval, a Server on the reads, and lists recent runs', () => {
+    const approve = DEPLOY_METHODS['deploy.approve'].params;
+    const planHash = 'a'.repeat(64);
+    expect(approve.safeParse({ deployId: 'd-1', planHash, overrideReason: 'Hotfix, QA on call' }).success).toBe(true);
+    for (const overrideReason of ['', 'x'.repeat(501), 'a\nb'])
+      expect(approve.safeParse({ deployId: 'd-1', planHash, overrideReason }).success, overrideReason).toBe(false);
+    const environment = { projectId: 'p', environmentKey: 'production', serverId: 's2' };
+    for (const name of ['deploy.inspect', 'deploy.releases.list'] as const)
+      expect(DEPLOY_METHODS[name].params.safeParse(environment).success, name).toBe(true);
+    expect(DEPLOY_METHODS['deploy.lock.break'].params.safeParse({ ...environment, deployId: 'd-1' }).success).toBe(true);
+    expect(DEPLOY_METHODS['deploy.runs.log'].params.safeParse({ deployId: 'd-1', offset: 0, serverId: 's2' }).success).toBe(
+      true,
+    );
+    const recent = DEPLOY_METHODS['deploy.runs.recent'].params;
+    expect(recent.parse({})).toEqual({ limit: 5 });
+    expect(recent.safeParse({ limit: 21 }).success).toBe(false);
+    expect(recent.safeParse({ limit: 0 }).success).toBe(false);
+    const output = DEPLOY_EVENTS['deploy.run.output'].payload;
+    expect(output.safeParse({ deployId: 'd-1', stepId: null, text: 'x', serverId: 's2' }).success).toBe(true);
+    const step = DEPLOY_EVENTS['deploy.run.step'].payload;
+    expect(step.safeParse({ deployId: 'd-1', step: run.steps[0], serverId: 's2' }).success).toBe(true);
+  });
+
+  it('records the Servers and the gates of a run in its timeline data', () => {
+    const data = DeployTimelineDataSchema.parse({
+      deployId: 'd-1',
+      kind: 'deploy',
+      strategy: 'releases',
+      server: 'web-1',
+      path: '/var/www/shop',
+      branch: 'main',
+      sha,
+      releaseId: null,
+      previousReleaseId: null,
+      migrations: null,
+      approvalId: null,
+      failedStep: null,
+      revertedTo: null,
+      durationMs: null,
+      servers: ['web-1', 'web-2'],
+      gates: [{ gate: 'review', mode: 'required', state: 'pending', overridden: true, reason: 'Hotfix' }],
+    });
+    expect(secretKeyPaths(data)).toEqual([]);
+    expect(data.gates?.[0]?.overridden).toBe(true);
+  });
+
+  it('shows main the processes and the upload folder of a recipe', () => {
+    const confirm = MAIN_METHODS['main.confirmProgram'].params;
+    const recipe = {
+      project: 'shop',
+      environment: 'Production',
+      server: 'web-1, web-2',
+      repository: null,
+      healthCheckUrl: null,
+      commands: [],
+      processes: [
+        { kind: 'worker', name: 'queue', command: 'php artisan queue:work', schedule: null },
+        { kind: 'cron', name: 'schedule', command: 'php artisan schedule:run', schedule: '* * * * *' },
+      ],
+      uploadFrom: '/Users/me/Code/shop',
+    };
+    const params = { windowId: null, use: 'deployRecipe', name: '', program: '/var/www/shop', args: [], recipe };
+    expect(confirm.safeParse(params).success).toBe(true);
+    // Processes alone, or an upload alone, are something to approve.
+    expect(confirm.safeParse({ ...params, recipe: { ...recipe, uploadFrom: null } }).success).toBe(true);
+    expect(confirm.safeParse({ ...params, recipe: { ...recipe, processes: [] } }).success).toBe(true);
+    expect(confirm.safeParse({ ...params, recipe: { ...recipe, processes: [], uploadFrom: null } }).success).toBe(false);
+    const process = recipe.processes[0]!;
+    expect(confirm.safeParse({ ...params, recipe: { ...recipe, processes: Array(42).fill(process) } }).success).toBe(false);
+    expect(
+      confirm.safeParse({ ...params, recipe: { ...recipe, processes: [{ ...process, kind: 'daemon' }] } }).success,
+    ).toBe(false);
   });
 });

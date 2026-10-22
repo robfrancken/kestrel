@@ -22,6 +22,7 @@ export * from './errors';
 export * from './events';
 export * from './explain';
 export * from './filters';
+export * from './gates';
 export * from './git';
 export * from './handoffs';
 export * from './history';

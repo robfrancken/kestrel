@@ -6,8 +6,7 @@ import { breakLock, inspect, listReleases, listTargets } from '../server';
 
 export default defineMockHandlers({
   'deploy.targets.list': ({ projectId }, { mock }) => listTargets(mock, projectId),
-  'deploy.inspect': ({ projectId, environmentKey }, { mock }) => inspect(mock, projectId, environmentKey),
-  'deploy.releases.list': ({ projectId, environmentKey }, { mock }) =>
-    listReleases(mock, projectId, environmentKey),
+  'deploy.inspect': (params, { mock }) => inspect(mock, params),
+  'deploy.releases.list': (params, { mock }) => listReleases(mock, params),
   'deploy.lock.break': (params, { mock, origin, signal }) => breakLock(mock, params, origin, signal),
 });

@@ -221,6 +221,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     plan: null,
     failedTail: null,
     error: null,
+    // Deploy Phase 2 plan §3.7: one Server until WP 15.9 runs a leg per Server.
+    servers: [],
+    serverCount: 1,
+    partial: false,
     ...input,
   });
 
@@ -491,6 +495,11 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
         rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
         recipeChanged: changes,
+        // Deploy Phase 2 plan §5.3: one Server's plan (WP 15.9 lists several), no release gate before WP 15.8, and no
+        // upload before the upload source.
+        servers: [],
+        gates: [],
+        upload: null,
       },
       { serverId: a.serverId, path: run.path, recipe, script: script.text },
       now().getTime(),

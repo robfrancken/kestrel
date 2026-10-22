@@ -161,6 +161,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           environmentKey: environment.key,
           settings,
           server: servers.length === 1 && servers[0] ? servers[0] : null,
+          servers: [], // WP 15.9b lists every linked Server (deploy Phase 2 plan §3.7)
           problem,
           rung: await rungInfo(protection, project.id, environment.key),
           lastRun: runs.lastRun(project.id, environment.key),

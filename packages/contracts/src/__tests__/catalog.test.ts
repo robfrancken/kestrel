@@ -251,6 +251,25 @@ const SPEC_METHODS = [
   'deploy.runs.log',
   'deploy.releases.list',
   'deploy.lock.break',
+  // Deploy Phase 2 (deploy Phase 2 plan §5, 2.29.0): recent runs, the .env keys and deploy key, the Server page.
+  'deploy.runs.recent',
+  'deploy.env.keys',
+  'deploy.env.set',
+  'deploy.env.changedSince',
+  'deploy.repoKey.get',
+  'deploy.repoKey.create',
+  'deploy.repoKey.trustHost',
+  'deploy.servers.probe',
+  'deploy.servers.state',
+  'deploy.changes.plan',
+  'deploy.changes.apply',
+  'deploy.changes.discard',
+  'deploy.jobs.list',
+  'deploy.jobs.get',
+  'deploy.jobs.watch',
+  'deploy.jobs.unwatch',
+  'deploy.jobs.cancel',
+  'deploy.jobs.log',
 ];
 
 const BROADCAST = [
@@ -269,6 +288,7 @@ const BROADCAST = [
   'accounts.changed',
   'review.sessions.changed',
   'deploy.run.changed',
+  'deploy.job.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -288,12 +308,14 @@ const ORIGIN_ROUTED = [
   'accounts.signIn.changed',
   'deploy.run.output',
   'deploy.run.step',
+  'deploy.job.step',
+  'deploy.job.output',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(220);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(238);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -580,6 +602,7 @@ describe('derived catalog types', () => {
       | 'accounts.changed'
       | 'review.sessions.changed'
       | 'deploy.run.changed'
+      | 'deploy.job.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

@@ -6,6 +6,7 @@ import {
   suiteError,
   type DeployLockedData,
   type DeployRun,
+  type DeployRunServerState,
   type DeployRunState,
   type DeployRunSummary,
   type DeployStep,
@@ -25,29 +26,78 @@ import {
   environmentKeyOf,
   stopTimers,
   type FakeDeployFolder,
+  type RunLeg,
   type RunRecord,
 } from './store';
 
 // Playing a run's stage in the mock (deploy applet design §3.4, §3.7): its events, what each step prints and changes
-// on the fake Server, and how a run ends. Timers stand in for the script on the server.
+// on the fake Server, and how a run ends. Timers stand in for the script on the server. Deploy Phase 2 plan §3.7: each
+// step plays once and changes every Server's folder (migrations only the migrate Server's), and each leg's state and
+// steps follow, so a run on several Servers shows them side by side.
 
 export type FinalState = Exclude<DeployRunState, 'preparing' | 'awaitingApproval' | 'running' | 'detached'>;
 
 export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);
 
+const knownServer = (mock: MockState, serverId: string | null): string | null =>
+  serverId !== null && mock.savedServers.has(serverId) ? serverId : null;
+
 /** The run as the API returns it: `serverId` is null once the Server record is gone. */
 export const runView = (mock: MockState, run: DeployRun): DeployRun => ({
   ...structuredClone(run),
-  serverId: run.serverId !== null && mock.savedServers.has(run.serverId) ? run.serverId : null,
+  serverId: knownServer(mock, run.serverId),
+  servers: run.servers.map((leg) => ({ ...structuredClone(leg), serverId: knownServer(mock, leg.serverId) })),
 });
 
 export const summaryOf = (mock: MockState, run: DeployRun): DeployRunSummary =>
   DeployRunSummarySchema.parse(runView(mock, run));
 
-export const labelOf = (run: DeployRun): string => `${run.serverName}:${run.path}`;
+/** `web-1:/var/www/shop`, or `web-1, web-2:/var/www/shop` for several Servers: the approval's target. */
+export const labelOf = (run: DeployRun): string =>
+  `${run.servers.length > 1 ? run.servers.map((leg) => leg.serverName).join(', ') : run.serverName}:${run.path}`;
 
+/** The migrate Server's folder: the only one, or the one whose database migrates. */
 export const folderOf = (mock: MockState, record: RunRecord): FakeDeployFolder =>
   deployFolder(mock, record.serverId, record.run.path);
+
+/** Every leg with its Server's folder, the migrate Server's first. */
+export const legFolders = (mock: MockState, record: RunRecord): [RunLeg, FakeDeployFolder][] =>
+  record.legs.map((leg) => [leg, deployFolder(mock, leg.serverId, record.run.path)]);
+
+/** Steps only the migrate Server runs (§3.7: `StageInput.migrate`). */
+const MIGRATE_ONLY: readonly string[] = ['pretend', 'migrate'];
+
+/** The run's `servers` from its legs: empty for a run on one Server. */
+function syncLegs(record: RunRecord): void {
+  const { run, legs } = record;
+  run.servers =
+    legs.length < 2
+      ? []
+      : legs.map((leg) => ({
+          serverId: leg.serverId,
+          serverName: leg.serverName,
+          migrate: leg.migrate,
+          state: leg.state,
+          releaseId: leg.releaseId,
+          previousReleaseId: leg.previousReleaseId,
+          sha: run.sha,
+          failedStep: leg.failedStep,
+          revertedTo: leg.revertedTo,
+          live: leg.live,
+          steps: structuredClone(leg.migrate ? run.steps : run.steps.filter((s) => !MIGRATE_ONLY.includes(s.id))),
+        }));
+}
+
+/** Moves the legs (those in `from`, when given) to `state`. */
+export function setLegs(
+  record: RunRecord,
+  state: DeployRunServerState,
+  from?: readonly DeployRunServerState[],
+  which: (leg: RunLeg) => boolean = () => true,
+): void {
+  for (const leg of record.legs) if (which(leg) && (from === undefined || from.includes(leg.state))) leg.state = state;
+  syncLegs(record);
+}
 
 // ── Events ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -67,6 +117,7 @@ function toWindows<E extends RoutedEvent>(
 }
 
 export function changed(mock: MockState, record: RunRecord): void {
+  syncLegs(record);
   mock.events.broadcast('deploy.run.changed', { run: summaryOf(mock, record.run) });
 }
 
@@ -80,9 +131,16 @@ export function print(mock: MockState, record: RunRecord, stepId: string | null,
   }
 }
 
+/** A step's change goes out once per Server that runs it: the migrate Server's without a `serverId` (§5.3). */
 function setStep(mock: MockState, record: RunRecord, step: DeployStep, patch: Partial<DeployStep>): void {
   Object.assign(step, patch);
-  toWindows(mock, record, 'deploy.run.step', { deployId: record.run.deployId, step: structuredClone(step) });
+  const { deployId } = record.run;
+  toWindows(mock, record, 'deploy.run.step', { deployId, step: structuredClone(step) });
+  if (record.legs.length < 2) return;
+  syncLegs(record);
+  if (MIGRATE_ONLY.includes(step.id)) return;
+  for (const leg of record.legs.slice(1))
+    toWindows(mock, record, 'deploy.run.step', { deployId, step: structuredClone(step), serverId: leg.serverId });
 }
 
 // ── The fake server ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -175,7 +233,9 @@ function stepText(mock: MockState, record: RunRecord, step: DeployStep): string 
     case 'health':
       return `GET ${recipe.healthCheck?.url ?? '/'}\n`;
     case 'prune': {
-      const removed = prune(folderOf(mock, record), recipe.keepReleases, run.previousReleaseId);
+      const [removed = []] = legFolders(mock, record).map(([leg, folder]) =>
+        prune(folder, recipe.keepReleases, leg.previousReleaseId),
+      );
       return removed.length === 0
         ? 'Nothing to prune\n'
         : removed.map((id) => `Removed releases/${id}\n`).join('');
@@ -187,35 +247,39 @@ function stepText(mock: MockState, record: RunRecord, step: DeployStep): string 
   }
 }
 
-/** What a step changes on the server once it succeeded. */
+/** What a step changes on every Server once it succeeded; migrations change only the migrate Server's database. */
 function stepDone(mock: MockState, record: RunRecord, step: DeployStep): void {
   const { run } = record;
   const folder = folderOf(mock, record);
+  const folders = legFolders(mock, record);
   switch (step.id) {
     case 'fetch': {
       const head = branchCommits(run.ref ?? '', mock.now().getTime())[0]!;
       run.sha = head.sha;
       run.commitSubject = head.subject;
-      run.releaseId = releaseIdFor(folder, mock.now().getTime(), head.sha);
+      for (const [leg, own] of folders) leg.releaseId = releaseIdFor(own, mock.now().getTime(), head.sha);
+      run.releaseId = record.legs[0]?.releaseId ?? null;
       print(mock, record, step.id, `${run.ref ?? '?'} → ${head.sha.slice(0, 7)}\n`);
       return changed(mock, record);
     }
     case 'checkout':
-      folder.releases.unshift({
-        releaseId: run.releaseId ?? '',
-        sha: run.sha,
-        branch: run.branch,
-        deployId: run.deployId,
-        by: DEPLOY_USER,
-        preparedAt: mock.iso(),
-        activatedAt: null,
-        migrationsRan: 0,
-        current: false,
-      });
-      folder.releases.sort((a, b) => b.releaseId.localeCompare(a.releaseId));
+      for (const [leg, own] of folders) {
+        own.releases.unshift({
+          releaseId: leg.releaseId ?? '',
+          sha: run.sha,
+          branch: run.branch,
+          deployId: run.deployId,
+          by: DEPLOY_USER,
+          preparedAt: mock.iso(),
+          activatedAt: null,
+          migrationsRan: 0,
+          current: false,
+        });
+        own.releases.sort((a, b) => b.releaseId.localeCompare(a.releaseId));
+      }
       return;
     case 'shared':
-      folder.env = true;
+      for (const [, own] of folders) own.env = true;
       return;
     case 'migrate': {
       for (const name of record.pending) folder.ranMigrations.add(name);
@@ -224,20 +288,51 @@ function stepDone(mock: MockState, record: RunRecord, step: DeployStep): void {
       return;
     }
     case 'switch':
-      makeCurrent(folder, run.releaseId ?? '', mock.iso());
+      for (const [leg, own] of folders) {
+        makeCurrent(own, leg.releaseId ?? '', mock.iso());
+        // The .env keys as this release went live, for deploy.env.changedSince (deploy Phase 2 plan §3.6).
+        own.envSnapshots.set(leg.releaseId ?? '', new Map(own.envValues));
+        leg.live = true;
+      }
       run.live = true;
       return changed(mock, record);
     case 'unlock':
-      if (folder.lock?.deployId === run.deployId) folder.lock = null;
+      for (const [, own] of folders) if (own.lock?.deployId === run.deployId) own.lock = null;
       return;
     default:
       return;
   }
 }
 
+/**
+ * The last Server's health check failed after every Server switched (§3.7): it switches back, the others stay live,
+ * and the run ends failed and partial, for Roll back all.
+ */
+function failLastLeg(mock: MockState, record: RunRecord, step: DeployStep, durationMs: number): false {
+  const { run, recipe } = record;
+  const [leg, folder] = legFolders(mock, record).at(-1)!;
+  const tail = `${leg.serverName}: GET ${recipe.healthCheck?.url ?? '/'} → 500\n`;
+  if (leg.previousReleaseId !== null) {
+    makeCurrent(folder, leg.previousReleaseId, mock.iso());
+    leg.revertedTo = leg.previousReleaseId;
+  }
+  Object.assign(leg, { state: 'reverted', live: false, failedStep: step.id });
+  setStep(mock, record, step, { state: 'ok', durationMs, exitCode: 0 });
+  print(mock, record, step.id, tail);
+  Object.assign(run, {
+    partial: true,
+    failedStep: step.id,
+    failedTail: tail,
+    error: { code: 'TOOL_FAILED', message: `${step.id} failed on ${leg.serverName}`, retryable: false },
+  });
+  finish(mock, record, 'failed');
+  return false;
+}
+
 /** A step that failed ends the run: a failed health check switches back to the release before it first (§3.4). */
 function failStep(mock: MockState, record: RunRecord, step: DeployStep, durationMs: number): false {
   const { run, recipe } = record;
+  if (step.id === 'health' && record.legs.length > 1) return failLastLeg(mock, record, step, durationMs);
   const exitCode = step.id === 'health' ? 22 : step.id === 'fetch' ? 128 : 1;
   setStep(mock, record, step, { state: 'failed', durationMs, exitCode });
   let tail = FAILED_BUILD_TAIL;
@@ -257,6 +352,7 @@ function failStep(mock: MockState, record: RunRecord, step: DeployStep, duration
   run.failedStep = step.id;
   run.failedTail = tail;
   run.error = { code: 'TOOL_FAILED', message: `${step.id} exited with code ${exitCode}`, retryable: false };
+  for (const leg of record.legs) Object.assign(leg, { failedStep: step.id, revertedTo: run.revertedTo, live: run.live });
   finish(mock, record, 'failed');
   return false;
 }
@@ -266,6 +362,9 @@ export function stepTicks(mock: MockState, record: RunRecord, step: DeployStep):
   return [
     () => {
       started = mock.now().getTime();
+      // At the barrier: the others wait while the migrate Server migrates, and every Server switches together.
+      if (step.id === 'migrate') setLegs(record, 'waiting', ['preswitch'], (leg) => !leg.migrate);
+      if (step.id === 'switch') setLegs(record, 'switching');
       setStep(mock, record, step, { state: 'running', startedAt: mock.iso() });
       print(mock, record, step.id, stepText(mock, record, step));
     },
@@ -291,11 +390,16 @@ export function finish(mock: MockState, record: RunRecord, state: FinalState): v
       setStep(mock, record, step, { state: state === 'failed' ? 'skipped' : 'cancelled' });
   run.state = state;
   run.finishedAt = mock.iso();
-  const folder = folderOf(mock, record);
-  if (folder.lock?.deployId === run.deployId) folder.lock = null;
-  if (state !== 'succeeded' && run.kind === 'deploy')
-    folder.releases = folder.releases.filter((r) => r.releaseId !== run.releaseId || r.activatedAt !== null);
-  recordHistory(folder, run);
+  for (const [leg, folder] of legFolders(mock, record)) {
+    if (folder.lock?.deployId === run.deployId) folder.lock = null;
+    if (state !== 'succeeded' && run.kind === 'deploy')
+      folder.releases = folder.releases.filter((r) => r.releaseId !== leg.releaseId || r.activatedAt !== null);
+    recordHistory(folder, run);
+  }
+  // A partial run leaves the Servers that switched live (§3.7).
+  const legState: DeployRunServerState =
+    state === 'succeeded' || (state === 'failed' && run.partial) ? 'succeeded' : state === 'failed' ? 'failed' : 'cancelled';
+  setLegs(record, legState, ['pending', 'preparing', 'prepared', 'preswitch', 'waiting', 'switching']);
   if (state === 'succeeded' && run.kind === 'deploy')
     deployStore(mock).lastRecipes.set(
       environmentKeyOf(run.projectId, run.environmentKey),

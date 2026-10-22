@@ -59,6 +59,7 @@ describe('the deploy scenario', () => {
       ['local', 'noSettings', null, 'allow', 'default'],
       ['staging', null, 'shop-staging', 'confirm', 'default'],
       ['production', 'recipeNotApproved', 'shop-prod', 'block', 'team'],
+      ['fleet', null, 'web-1', 'typed', 'team'], // deploy Phase 2 plan §5.7
     ]);
     expect(targets[1]?.lastRun).toMatchObject({ state: 'failed', failedStep: 'build:2' });
 

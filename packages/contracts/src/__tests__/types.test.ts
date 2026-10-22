@@ -428,6 +428,51 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.DeployRefusalDataSchema>>().toEqualTypeOf<c.DeployRefusalData>();
   });
 
+  it('deploy Phase 2 (deploy Phase 2 plan §5)', () => {
+    expectTypeOf<Out<typeof c.DeploySourceSchema>>().toEqualTypeOf<c.DeploySource>();
+    expectTypeOf<Out<typeof c.DeployEnvironmentServerSchema>>().toEqualTypeOf<c.DeployEnvironmentServer>();
+    expectTypeOf<Out<typeof c.DeploySiteSchema>>().toEqualTypeOf<c.DeploySite>();
+    expectTypeOf<Out<typeof c.DeployWorkerSchema>>().toEqualTypeOf<c.DeployWorker>();
+    expectTypeOf<Out<typeof c.DeployCronJobSchema>>().toEqualTypeOf<c.DeployCronJob>();
+    expectTypeOf<Out<typeof c.DeployTargetServerSchema>>().toEqualTypeOf<c.DeployTargetServer>();
+    expectTypeOf<Out<typeof c.DeployRunServerStateSchema>>().toEqualTypeOf<c.DeployRunServerState>();
+    expectTypeOf<Out<typeof c.DeployRunServerSchema>>().toEqualTypeOf<c.DeployRunServer>();
+    expectTypeOf<Out<typeof c.DeployPlanServerSchema>>().toEqualTypeOf<c.DeployPlanServer>();
+    expectTypeOf<Out<typeof c.DeployTimelineGateSchema>>().toEqualTypeOf<c.DeployTimelineGate>();
+    expectTypeOf<Out<typeof c.DeployFirewallLockoutDataSchema>>().toEqualTypeOf<c.DeployFirewallLockoutData>();
+    expectTypeOf<Out<typeof c.DeployUnsafeValueDataSchema>>().toEqualTypeOf<c.DeployUnsafeValueData>();
+    expectTypeOf<Out<typeof c.ReleaseGateModeSchema>>().toEqualTypeOf<c.ReleaseGateMode>();
+    expectTypeOf<Out<typeof c.ReleaseGateStateSchema>>().toEqualTypeOf<c.ReleaseGateState>();
+    expectTypeOf<Out<typeof c.ReleaseGateRequestSchema>>().toEqualTypeOf<c.ReleaseGateRequest>();
+    expectTypeOf<Out<typeof c.ReleaseGateResultSchema>>().toEqualTypeOf<c.ReleaseGateResult>();
+    expectTypeOf<Out<typeof c.DeployEnvKeySchema>>().toEqualTypeOf<c.DeployEnvKey>();
+    expectTypeOf<Out<typeof c.DeployEnvKeysSchema>>().toEqualTypeOf<c.DeployEnvKeys>();
+    expectTypeOf<Out<typeof c.DeployEnvChangeSchema>>().toEqualTypeOf<c.DeployEnvChange>();
+    expectTypeOf<Out<typeof c.DeployEnvChangedSinceSchema>>().toEqualTypeOf<c.DeployEnvChangedSince>();
+    expectTypeOf<Out<typeof c.DeployRepoKeySchema>>().toEqualTypeOf<c.DeployRepoKey>();
+    expectTypeOf<Out<typeof c.DeployRepoHostSchema>>().toEqualTypeOf<c.DeployRepoHost>();
+    expectTypeOf<Out<typeof c.DeployRepoKeyStateSchema>>().toEqualTypeOf<c.DeployRepoKeyState>();
+    expectTypeOf<Out<typeof c.ServerProbeSchema>>().toEqualTypeOf<c.ServerProbe>();
+    expectTypeOf<Out<typeof c.ManagedFileSchema>>().toEqualTypeOf<c.ManagedFile>();
+    expectTypeOf<Out<typeof c.ManagedSiteSchema>>().toEqualTypeOf<c.ManagedSite>();
+    expectTypeOf<Out<typeof c.ManagedWorkerSchema>>().toEqualTypeOf<c.ManagedWorker>();
+    expectTypeOf<Out<typeof c.ManagedCronSchema>>().toEqualTypeOf<c.ManagedCron>();
+    expectTypeOf<Out<typeof c.FirewallRuleSchema>>().toEqualTypeOf<c.FirewallRule>();
+    expectTypeOf<Out<typeof c.ServerFirewallSchema>>().toEqualTypeOf<c.ServerFirewall>();
+    expectTypeOf<Out<typeof c.ServerCertificateSchema>>().toEqualTypeOf<c.ServerCertificate>();
+    expectTypeOf<Out<typeof c.ServerManagedStateSchema>>().toEqualTypeOf<c.ServerManagedState>();
+    expectTypeOf<Out<typeof c.ServerChangeRequestSchema>>().toEqualTypeOf<c.ServerChangeRequest>();
+    expectTypeOf<Out<typeof c.ServerOperationSchema>>().toEqualTypeOf<c.ServerOperation>();
+    expectTypeOf<Out<typeof c.ServerChangeWarningSchema>>().toEqualTypeOf<c.ServerChangeWarning>();
+    expectTypeOf<Out<typeof c.ServerChangeSetSchema>>().toEqualTypeOf<c.ServerChangeSet>();
+    expectTypeOf<Out<typeof c.ServerJobStepSchema>>().toEqualTypeOf<c.ServerJobStep>();
+    expectTypeOf<Out<typeof c.ServerJobSummarySchema>>().toEqualTypeOf<c.ServerJobSummary>();
+    expectTypeOf<Out<typeof c.ServerJobSchema>>().toEqualTypeOf<c.ServerJob>();
+    expectTypeOf<Out<typeof c.ServerChangeTimelineDataSchema>>().toEqualTypeOf<c.ServerChangeTimelineData>();
+    expectTypeOf<(typeof c.SERVER_JOB_STEP_IDS)[number]>().toEqualTypeOf<c.ServerJobStepId>();
+    expectTypeOf<(typeof c.DEPLOY_SERVER_REASONS)[number]>().toEqualTypeOf<c.DeployServerReason>();
+  });
+
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
     expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
     expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();
