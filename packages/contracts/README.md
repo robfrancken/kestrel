@@ -38,6 +38,7 @@ Each type is exported twice: as a TypeScript type (`ConnectionConfig`) and as a 
 | `params.ts`, `cloud.ts`                                  | query parameters (`QueryParams`, `PARAMETER_STYLES`, `QUERY_PARAM_KEY_PATTERN`, `QUERY_PARAMS_MAX`) and cloud tunnels and sign-in (`TunnelConfig`, `AuthConfig`, `cloudConflicts`) (WP 4.1 for WPs 5.13 and 5.19)                                                                                         |
 | `snippets.ts`                                            | the snippets library (`Snippet`, the setting `snippets.library`, one prefix per scope) and snippet files (`SnippetFile`, `parseSnippetFile`, `serializeSnippetFile`, `SNIPPET_FILE_INVALID_REASONS`, the `SNIPPET*` limits) (WP 5.13)                                                                     |
 | `diagram.ts`                                             | ER diagram exports (`DiagramExport`, `DIAGRAM_EXPORT_FORMATS`, `DIAGRAM_EXPORT_MAX_BYTES`; the params schema is shared with `explain.export`'s) (WP 5.8)                                                                                                                                                  |
+| `charts.ts`                                              | result charts' data and exports (`ChartData`, `ChartSampling`, `CHART_POINTS_MAX`, `CHART_CATEGORIES_MAX`, `CHART_LABEL_MAX_LENGTH`, `ChartExport`, `CHART_EXPORT_FORMATS`, `CHART_EXPORT_MAX_BYTES`); the chart itself is `ChartSpec` in `history.ts` (WP 5.15)                                          |
 
 ### Errors
 

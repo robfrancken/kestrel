@@ -39,7 +39,9 @@ export interface SavedQuery {
   order: number;
   createdAt: string;
   updatedAt: string;
-  meta?: SavedQueryMeta; // WP 4.1 for WP 5.15; both stores keep it as part of the saved query's JSON
+  // WP 4.1 for WP 5.15; both stores keep it as part of the saved query's JSON. A save without it keeps the stored one
+  // (WP 5.15), and `{}` clears it.
+  meta?: SavedQueryMeta;
 }
 
 /** What a saved query keeps besides its SQL. */

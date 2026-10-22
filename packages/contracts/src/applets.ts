@@ -72,6 +72,7 @@ export const NAMESPACE_OWNERS: Readonly<Record<string, 'shared' | 'database'>> =
   diff: 'database',
   snippets: 'database', // WP 5.13: snippet files
   diagram: 'database', // WP 5.8: ER diagram exports
+  chart: 'database', // WP 5.15: charts from results
 };
 
 /**

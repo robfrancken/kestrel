@@ -41,10 +41,17 @@ import {
 import { RowChangeSchema } from './edits';
 import { LedgerEntrySchema } from './egress';
 import { SuiteErrorSchema } from './errors';
+import { ChartDataSchema, ChartExportSchema } from './charts';
 import { DiagramExportSchema } from './diagram';
 import { ExplainExportSchema, ExplainPlanSchema, ExplainSqlSchema } from './explain';
 import { FilterGroupSchema, SortSpecSchema } from './filters';
-import { HistoryEntrySchema, HistoryQuerySchema, SavedQueryFolderSchema, SavedQuerySchema } from './history';
+import {
+  ChartSpecSchema,
+  HistoryEntrySchema,
+  HistoryQuerySchema,
+  SavedQueryFolderSchema,
+  SavedQuerySchema,
+} from './history';
 import { SuiteNotificationSchema } from './notifications';
 import { CompletionSchemaSchema, ObjectRefSchema, SchemaInfoSchema, SchemaNodeSchema } from './objects';
 import {
@@ -516,6 +523,7 @@ export const CORE_METHODS = {
     z.object({ queries: z.array(SavedQuerySchema), folders: z.array(SavedQueryFolderSchema) }),
     '1.7',
   ),
+  // WP 5.15: a save without `meta` keeps the stored one (a save of the SQL keeps its chart); `meta: {}` clears it.
   'savedQueries.save': method(
     z.object({
       query: SavedQuerySchema.omit({ id: true, createdAt: true, updatedAt: true }).extend({
@@ -764,6 +772,14 @@ export const CORE_METHODS = {
   // WP 5.8: writes an ER diagram as SVG, PNG or Mermaid text to a file the user chose in main's save dialog
   // (INVALID_INPUT `notChosen` otherwise), atomically. The core never logs `data`.
   'diagram.export': method(DiagramExportSchema, VoidResult, '5.8'),
+  // WP 5.15: the points a chart of a complete result (or its sorted or filtered view) draws, reduced in the core to at
+  // most CHART_POINTS_MAX. A chart the result can't draw is INVALID_INPUT, `data.reason` `incomplete`, `noSeries`,
+  // `unknownColumn`, `notChartable`, `notNumeric`, `mixedAggregates` or `pieShape` (with `data.column` where one is
+  // meant). Rows never cross to the renderer.
+  'chart.data': method(z.object({ resultId: z.string(), chart: ChartSpecSchema }), ChartDataSchema, '5.15'),
+  // WP 5.15: writes a chart as SVG or PNG to a file the user chose in main's save dialog (INVALID_INPUT `notChosen`
+  // otherwise), atomically. The core never logs `data`.
+  'chart.export': method(ChartExportSchema, VoidResult, '5.15'),
   // WP 4.1 for WP 5.10: the plan of the statement another session runs. The core takes its text from the process
   // list, splits it with sql-tools, refuses unless it is exactly one whole statement (INVALID_INPUT, `oneStatement`;
   // a truncated query text is refused the same way), and plans it with the driver's explainPlan. Never ANALYZE.

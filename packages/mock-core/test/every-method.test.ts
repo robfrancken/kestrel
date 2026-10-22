@@ -156,6 +156,12 @@ describe('every RPC method', () => {
     await call('results.saveCell', () =>
       core.results.saveCell({ resultId: id, row: 0, column: 1, filePath: '/tmp/cell.txt' }),
     );
+    await call('chart.data', () =>
+      core.chart.data({
+        resultId: view.resultId,
+        chart: { type: 'bar', x: null, series: [{ column: 'id', aggregate: 'none' }] },
+      }),
+    );
     await call('results.close', () => core.results.close({ resultIds: [id, view.resultId] }));
     await call('sessions.close', () => core.sessions.close({ connectionId: ids.prodEu, sessionKey: tab }));
 
@@ -402,6 +408,9 @@ describe('every RPC method', () => {
     );
     await call('diagram.export', () =>
       core.diagram.export({ path: '/tmp/diagram.mmd', format: 'mmd', data: 'erDiagram\n' }),
+    );
+    await call('chart.export', () =>
+      core.chart.export({ path: '/tmp/chart.svg', format: 'svg', data: '<svg xmlns="http://www.w3.org/2000/svg"/>' }),
     );
     await call('activity.list', () => core.activity.list({ ...admin, includeIdle: true }));
     await call('activity.locks', () => core.activity.locks(admin));
