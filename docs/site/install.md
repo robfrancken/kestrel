@@ -14,7 +14,7 @@
 | Windows | 10 and 11                                                                                                    | x64 and arm64                         |
 | Linux   | Ubuntu 22.04 or later, Debian 12 or later, Fedora 40 or later, and other glibc distributions of the same age | x64 and arm64                         |
 
-{brand} works with PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, and Turso databases and libSQL servers.
+{brand} works with PostgreSQL 14 to 18, MySQL 8.0, 8.4 and 9.x, MariaDB 10.11, 11.4 and 11.8, SQLite files, Turso databases and libSQL servers, and DuckDB databases, with Parquet, CSV and JSON files opened as tables.
 
 ## macOS
 
