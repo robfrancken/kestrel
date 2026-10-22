@@ -120,6 +120,29 @@ describe('the Plan sub-tab', () => {
     expect((await waitFor('query.plan.raw')).textContent).toContain('SCAN');
   });
 
+  it('draws the flame graph in the flame layout, and selecting a rect shows its details', async () => {
+    await planned(CONNECTION_IDS.localSqlite);
+    expect(byTestId('query.plan.flame')).toBeNull();
+    (await waitFor('query.plan.toolbar.layout.flame')).click();
+    await waitFor('query.plan.flame');
+    expect(byTestId('query.plan.tree')).toBeNull();
+    (await waitFor('query.plan.flame.n3')).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    await until(() => text('query.plan.details').includes('orders'));
+  });
+
+  it('shows statistics by step type and by table', async () => {
+    await planned(CONNECTION_IDS.localSqlite);
+    (await waitFor('query.plan.view.byType')).click();
+    await waitFor('query.plan.stats.byType');
+    expect(text('query.plan.stats.byType')).toContain('SEARCH');
+    expect(byTestId('query.plan.toolbar.layout')).toBeNull();
+    (await waitFor('query.plan.view.byTable')).click();
+    await waitFor('query.plan.stats.byTable');
+    const byTableText = text('query.plan.stats.byTable');
+    expect(byTableText).toContain('orders');
+    expect(byTableText).toContain('customers');
+  });
+
   it('shows a notice for a truncated plan', async () => {
     const tab = await planned(CONNECTION_IDS.localSqlite);
     expect(byTestId('query.plan.truncated')).toBeNull();
