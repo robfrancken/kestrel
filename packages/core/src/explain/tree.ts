@@ -20,6 +20,8 @@ export interface CopyLimits {
   maxNodes: number;
   /** The root is level 1. */
   maxDepth: number;
+  /** Told each copy, in pre-order: false leaves it and every later node out, as `maxNodes` does. The root stays. */
+  keep?: (copy: ExplainNode) => boolean;
 }
 
 /**
@@ -46,6 +48,10 @@ export function copyTree(
     kept++;
     const { from, into, depth } = next;
     const copy: ExplainNode = { ...map(from), children: [] };
+    if (!(limits.keep?.(copy) ?? true) && into) {
+      cut = true;
+      break;
+    }
     if (into) into.children.push(copy);
     else copied = copy;
     if (from.children.length === 0) continue;

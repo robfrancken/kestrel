@@ -96,6 +96,7 @@ export function createSafetyGate(deps: {
       level,
       statementsDigest: statementsDigest(input.statements.map((s) => s.sql)),
       floor: floored.rung,
+      purpose: input.purpose ?? 'run',
     };
     return { config, settings, level, decision, binding, floored, team };
   }

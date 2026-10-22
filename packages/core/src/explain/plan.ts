@@ -76,6 +76,8 @@ export async function planStatement(
     sessionKey,
     statements: analyze ? statements : summarize(runtime.dialect().explain(statement.sql), sqlToolsDialect),
     origin: 'editor',
+    // Its token is for this rolled-back ANALYZE only: query.run can't redeem it (review of #182).
+    ...(analyze ? { purpose: 'explainAnalyze' as const } : {}),
     ...(analyze && deps.protection.connectionPolicy(connectionId).protected
       ? { atLeast: 'confirm' as const }
       : {}),
@@ -121,9 +123,12 @@ export async function planOn(
   const controller = new AbortController();
   let onDriver: (() => boolean) | null = null;
   let timedOut = false;
+  /** True while the call's own statements run. Once it's over, a cancel stays off the server (review of #182). */
+  let explaining = true;
   let stopping: Promise<void> | null = null;
   const stop = (): void => {
-    stopping ??= stopCall(deps, session, onDriver, () => controller.abort());
+    const onCall = onDriver;
+    stopping ??= stopCall(deps, session, onCall && (() => explaining && onCall()), () => controller.abort());
   };
   const stopped = (): Promise<void> => stopping ?? Promise.resolve();
   if (opts.signal.aborted) throw cancelled();
@@ -148,12 +153,15 @@ export async function planOn(
     const plan = await session.exclusive(
       opts.origin,
       async (driver, tools) => {
-        const wrap = opts.analyze ? rollbackWrap(driver.transactionState()) : null;
-        if (wrap) {
-          await tools.exec(wrap.begin, controller.signal);
-          undone = false;
-        }
+        const before = driver.transactionState();
+        const wrap = opts.analyze ? rollbackWrap(before) : null;
+        let begun = false;
         try {
+          if (wrap) {
+            await tools.exec(wrap.begin, controller.signal);
+            begun = true;
+            undone = false;
+          }
           return await explain(driver, sql, {
             analyze: opts.analyze,
             signal: controller.signal,
@@ -163,14 +171,19 @@ export async function planOn(
             },
           });
         } finally {
-          // A cancelled call still rolls back, so its own signal can't stop this.
-          if (wrap)
+          // A server cancel now would stop the rollback, and with it the tab's own transaction.
+          explaining = false;
+          // A cancel that lands while BEGIN runs can leave the transaction BEGIN opened, so the end runs whenever the
+          // begin did or the transaction state moved. A cancelled call still rolls back: its own signal can't stop it.
+          if (wrap && (begun || driver.transactionState() !== before)) {
+            undone = false;
             try {
               for (const statement of wrap.end) await tools.exec(statement, new AbortController().signal);
               undone = true;
             } catch (caught) {
               deps.logger.warn('Rolling back EXPLAIN ANALYZE failed', { code: toSuiteError(caught).code });
             }
+          }
         }
       },
       { onStart: (onSlotDriver) => (onDriver = onSlotDriver) },
