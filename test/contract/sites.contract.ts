@@ -28,9 +28,10 @@ function folder(): string {
 
 /**
  * A git repository at `<temp>/shop` whose origin (`<temp>/origin.git`) has `refs/pull/7/head`: a branch run's
- * worktree goes to `<temp>/shop.worktrees`, so it is cleaned up with the folder.
+ * worktree goes to `<temp>/shop.worktrees`, so it is cleaned up with the folder. `env` is the main checkout's `.env`,
+ * not committed.
  */
-function pullRequestRepository(): string {
+function pullRequestRepository(env?: string): string {
   const base = folder();
   const root = path.join(base, 'shop');
   const origin = path.join(base, 'origin.git');
@@ -47,6 +48,7 @@ function pullRequestRepository(): string {
   git(root, 'commit', '-qm', 'First');
   git(root, 'remote', 'add', 'origin', origin);
   git(root, 'push', '-q', 'origin', 'main', 'main:refs/pull/7/head');
+  if (env !== undefined) writeFileSync(path.join(root, '.env'), env);
   return root;
 }
 
@@ -223,6 +225,52 @@ contract('sites', ({ test }) => {
       branch: { name: 'pr-7', ref: 'refs/pull/7/head', run: { runId: run.runId, state: 'done' } },
     });
     expect(await core.sites.branches.get({ projectId: project.id, branch: 'other' })).toBeNull();
+  });
+
+  test("suggests the repository's branches and origin's, and none outside a repository", async ({
+    core,
+    target,
+  }) => {
+    // The mock's shop repository has main and origin's feature-y; on the core, origin gets feature-y pushed.
+    let root = '/Users/dev/Code/shop';
+    if (target === 'core') {
+      root = pullRequestRepository();
+      execFileSync('git', ['push', '-q', 'origin', 'main:refs/heads/feature-y'], {
+        cwd: root,
+        stdio: 'ignore',
+      });
+    }
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+    const refs = await core.sites.branches.refs({ projectId: project.id });
+    expect(refs.local).toContain('main');
+    expect(refs.remote).toContain('feature-y');
+    expect(refs.remote).not.toContain('main');
+    const elsewhere = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
+    expect(await core.sites.branches.refs({ projectId: elsewhere.id })).toEqual({ local: [], remote: [] });
+    await expect(core.sites.branches.refs({ projectId: 'nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  test("plans a pull request that doesn't say fork: false as untrusted: a new APP_KEY, secrets withheld, no copy", async ({
+    core,
+    target,
+  }) => {
+    const root =
+      target === 'core' ? pullRequestRepository('APP_KEY=base64:main\nAPP_URL=http://localhost\n') : folder();
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+    const request = {
+      kind: 'create' as const,
+      projectId: project.id,
+      branch: 'pr-7',
+      remoteRef: 'refs/pull/7/head',
+    };
+    const plan = await core.sites.branches.plan(request);
+    expect(plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+    expect(plan.env).toContainEqual({ key: 'APP_KEY', from: null, to: null, masked: true });
+    await expect(core.sites.branches.plan({ ...request, database: 'copy' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
   });
 
   test('refuses a plan it never made, and a run it never started', async ({ core }) => {

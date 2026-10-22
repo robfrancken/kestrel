@@ -11,7 +11,7 @@ import type {
   Rung,
 } from '@suite/contracts';
 
-import type { AppStore, SiteRecord } from '#core/store/types';
+import type { AppStore, ProjectRecord, SiteRecord } from '#core/store/types';
 import type { SiteFacts } from '../detect';
 import type { GitQueries } from './git';
 import { describeStep, planId, type BranchJob, type JobDatabase, type JobStep } from './job';
@@ -43,6 +43,21 @@ export interface PlanDeps {
   /** The gate's answer for these statements on the connection (origin structure), or null when it allows them. */
   confirmation(connectionId: string, statements: string[]): ConfirmationRequired | null;
   rung(context: ApprovalContext, riskClass: RiskClass): Promise<Rung>;
+}
+
+/**
+ * A Project's main site (its first site that isn't a branch's), the folder its branches come from (the main site's,
+ * else the Project's, symlinks resolved), and the git repository that folder is in, or null.
+ */
+export async function mainCheckout(
+  project: Pick<ProjectRecord, 'id' | 'rootPath'>,
+  deps: Pick<PlanDeps, 'store' | 'git' | 'realpath'>,
+): Promise<{ main: SiteRecord | null; mainRoot: string; repository: string | null }> {
+  const main =
+    deps.store.sites.list().find((record) => record.projectId === project.id && record.branch === null) ??
+    null;
+  const mainRoot = await deps.realpath(main?.rootPath ?? project.rootPath);
+  return { main, mainRoot, repository: await deps.git.topLevel(mainRoot) };
 }
 
 const MIGRATE = ['{php}', 'artisan', 'migrate', '--force'];

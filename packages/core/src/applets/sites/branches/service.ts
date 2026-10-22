@@ -6,6 +6,7 @@ import {
   suiteError,
   type BranchPlan,
   type BranchPlanRequest,
+  type BranchRefs,
   type BranchRunOutcome,
   type PreviewRequiredData,
   type Site,
@@ -22,6 +23,7 @@ import { sitesService } from '../service';
 import { branchDeps } from './deps';
 import type { BranchJob } from './job';
 import { buildPlan } from './plan';
+import { branchRefs } from './refs';
 import { branchReports, VERB } from './report';
 import { runSteps } from './runner';
 import { jobSteps } from './steps';
@@ -42,6 +44,8 @@ export interface BranchesService {
   ): Promise<{ runId: string; siteId: string }>;
   cancel(runId: string, origin: OriginPort): void;
   get(projectId: string, branch: string): Promise<Site | null>;
+  /** The Run branch dialog's suggestions: reads refs only. */
+  refs(projectId: string): Promise<BranchRefs>;
 }
 
 interface Run {
@@ -282,6 +286,10 @@ export function branchesService(core: CoreServices): BranchesService {
         .list()
         .find((candidate) => candidate.projectId === projectId && candidate.branch?.name === branch);
       return record ? sites.view(record) : null;
+    },
+    // Without git, deps.plan() throws TOOL_NOT_FOUND (gitNotFound): rejected, as from the other methods.
+    async refs(projectId) {
+      return await branchRefs(projectId, deps.plan());
     },
   };
   services.set(core, service);

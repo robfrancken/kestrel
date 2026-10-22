@@ -36,8 +36,8 @@ export interface DeployOverrides {
 
 /**
  * The recipe (§3.2). `repository` and `migrate` default from the Project's detected facts when absent: the git remote,
- * and Laravel's `migrate --force` with the `laravel` preview. `migrate: null` turns migrations off. Only `steps` and
- * `timeoutMinutes` apply to the `script` strategy. Keys this version doesn't know are kept.
+ * and Laravel's `migrate --force` with the `laravel` preview. `migrate: null` turns migrations off. Only `steps`,
+ * `timeoutMinutes` and `php` apply to the `script` strategy. Keys this version doesn't know are kept.
  */
 export interface DeployRecipe {
   strategy: DeployStrategy;

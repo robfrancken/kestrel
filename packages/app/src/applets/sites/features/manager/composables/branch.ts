@@ -9,6 +9,7 @@ import {
   type BranchPlanRequest,
   type BranchPlanStep,
   type BranchPullRequest,
+  type BranchRefs,
   type BranchRunOutcome,
   type BranchStepState,
   type BranchWarning,
@@ -74,6 +75,20 @@ export function parseRef(text: string): BranchRef | null {
   if (!validBranch(ref.branch) || (ref.remoteRef !== undefined && !validRemoteRef(ref.remoteRef)))
     return null;
   return ref;
+}
+
+/**
+ * The ref field's suggestions (sites.branches.refs, ROB-164): the local branches, then origin's as `origin/<branch>`,
+ * so picking one fetches it. A local branch the field would read as something else (`origin/x`, `#12`) is left out.
+ */
+export function branchSuggestions(refs: BranchRefs): string[] {
+  return [
+    ...refs.local.filter((branch) => {
+      const read = parseRef(branch);
+      return read !== null && read.remoteRef === undefined;
+    }),
+    ...refs.remote.map((branch) => `origin/${branch}`),
+  ];
 }
 
 /** sites.runBranch's arguments as the dialog's form; null without a Project to run a branch of. */

@@ -99,6 +99,7 @@ function setup(options: Options = {}) {
     worktrees: () =>
       Promise.resolve(options.worktrees ?? [{ path: ROOT, head: SHA, branch: 'refs/heads/main' }]),
     dirty: () => Promise.resolve(options.dirty ?? false),
+    branches: () => Promise.resolve([]),
   };
   const deps: PlanDeps = {
     store,

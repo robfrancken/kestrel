@@ -60,6 +60,44 @@ async function planBranch(running: TestApp, branch: string): Promise<void> {
   await waitFor('sites.branch.plan');
 }
 
+const suggestions = (): string[] =>
+  [...(byTestId('sites.branch.suggestions')?.querySelectorAll('option') ?? [])].map((option) => option.value);
+
+describe('the ref field’s suggestions', () => {
+  it("suggests the Project's branches and origin's, and plans the one picked", async () => {
+    app = await mountSites();
+    const listed = watchParams(app, 'sites.branches.refs');
+    const plans = watchParams(app, 'sites.branches.plan');
+    await planBranch(app, 'origin/feature-y');
+    expect(listed).toEqual([{ projectId: PROJECT_IDS.shop }]);
+    const list = byTestId('sites.branch.suggestions');
+    expect(byTestId('sites.branch.branch')?.getAttribute('list')).toBe(list?.id);
+    expect(suggestions()).toEqual([
+      'feature-x',
+      'main',
+      'fix/checkout-totals',
+      'origin/feature-y',
+      'origin/release/2.4',
+      'origin/dependabot/npm_and_yarn/vite-6.0.1',
+    ]);
+    expect(plans.at(-1)).toMatchObject({ branch: 'feature-y', remoteRef: 'refs/heads/feature-y' });
+  });
+
+  it("suggests nothing when the Project's branches can't be listed, says nothing of it, and still plans", async () => {
+    app = await mountSites();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+    const plans = watchParams(app, 'sites.branches.plan');
+    await app.shell.commands.execute('sites.runBranch', {
+      projectId: 'nope',
+      payload: { branch: 'feature-x' },
+    });
+    await waitFor('sites.branch.problem');
+    expect(suggestions()).toEqual([]);
+    expect(toast).not.toHaveBeenCalled();
+    expect(plans).toHaveLength(1);
+  });
+});
+
 describe('the sites.runBranch hand-off', () => {
   it('opens the Run branch dialog pre-filled from the pull request, with its plan, and runs nothing', async () => {
     app = await mountSites();
@@ -91,6 +129,9 @@ describe('the sites.runBranch hand-off', () => {
     // A masked .env change shows no value; the others show what changes.
     expect(textOf('sites.branch.plan.env.DATABASE_URL')).toMatch(/^DATABASE_URL\s*••••\s*value hidden$/);
     expect(textOf('sites.branch.plan.env.SESSION_DOMAIN')).toContain('removed');
+    // A fork's run gets a new APP_KEY and the main checkout's secrets withheld, as the core plans it.
+    expect(textOf('sites.branch.plan.env.APP_KEY')).toContain('a new key, made for this run');
+    expect(byTestId('sites.branch.plan.warning.secretsWithheld')).not.toBeNull();
     expect(byTestId('sites.branch.plan.sql')).not.toBeNull();
     expect(applied).toEqual([]);
     expect(progressIds()).toEqual([]);

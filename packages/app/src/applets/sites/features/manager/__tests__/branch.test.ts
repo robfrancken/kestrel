@@ -2,6 +2,7 @@ import { BRANCH_WARNINGS, type BranchPlan } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
+  branchSuggestions,
   canApply,
   createRequest,
   databaseModes,
@@ -98,6 +99,29 @@ describe('the ref field', () => {
       '+main',
     ])
       expect(parseRef(text)).toBeNull();
+  });
+});
+
+describe('the ref field’s suggestions', () => {
+  it("suggests the local branches, then origin's as origin/<branch>, most recent first as the core sent them", () => {
+    expect(branchSuggestions({ local: ['feature-x', 'main'], remote: ['feature-y', 'release/2.4'] })).toEqual(
+      ['feature-x', 'main', 'origin/feature-y', 'origin/release/2.4'],
+    );
+    expect(branchSuggestions({ local: [], remote: [] })).toEqual([]);
+  });
+
+  it('reads each suggestion back as the branch it names, so picking one plans that branch', () => {
+    const shown = branchSuggestions({ local: ['main'], remote: ['feature-y'] });
+    expect(shown.map(parseRef)).toEqual([
+      { branch: 'main' },
+      { branch: 'feature-y', remoteRef: 'refs/heads/feature-y' },
+    ]);
+  });
+
+  it('leaves out a local branch the field would read as something else', () => {
+    expect(
+      branchSuggestions({ local: ['origin/old', 'refs/heads/x', '#12', 'ok'], remote: ['feature-y'] }),
+    ).toEqual(['ok', 'origin/feature-y']);
   });
 });
 
