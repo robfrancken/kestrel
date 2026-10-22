@@ -428,6 +428,18 @@ describe('every RPC method', () => {
     );
     await call('diff.script', () => core.diff.script({ diffId: diff.diffId, selection: ['i1'] }));
     await call('diff.apply', () => core.diff.apply({ diffId: diff.diffId, selection: ['i1'] }));
+
+    // snippets (WP 5.13): a written file reads back; an unknown path reads the mock's fixture
+    const snippet = {
+      name: 'Select all',
+      prefix: 'selall',
+      description: '',
+      body: 'SELECT * FROM ${1:table}',
+    };
+    await call('snippets.writeFile', () =>
+      core.snippets.writeFile({ path: '/tmp/snippets.json', snippets: [snippet] }),
+    );
+    await call('snippets.readFile', () => core.snippets.readFile({ path: '/tmp/snippets.json' }));
     const codeProject = await core.projects.create({ rootPath: '/Users/dev/Code/shop' });
     await core.settings.set({ key: 'shell.editorCommand', value: 'code -g {path}:{line}' });
     await call('app.openInEditor', () =>

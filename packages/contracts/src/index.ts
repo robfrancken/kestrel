@@ -37,6 +37,7 @@ export * from './safety';
 export * from './servers';
 export * from './sessions';
 export * from './settings';
+export * from './snippets';
 export * from './sql-files';
 export * from './structure';
 export * from './themes';

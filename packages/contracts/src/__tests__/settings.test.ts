@@ -79,8 +79,9 @@ describe('settings (spec 02 §11)', () => {
       'general.language': 'system',
       'review.refreshMinutes': 5,
       'deploy.historyLimit': 200,
+      'snippets.library': [],
     });
-    expect(SETTING_KEYS).toHaveLength(60);
+    expect(SETTING_KEYS).toHaveLength(61);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
