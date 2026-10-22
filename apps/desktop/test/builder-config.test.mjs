@@ -79,6 +79,19 @@ describe('electron-builder config', () => {
     expect(linux.desktop?.entry).toMatchObject({ Name: 'Acme Tools', Categories: 'Development;Database;' });
   });
 
+  // WP 5.4: DuckDB's binding loads libduckdb from its own folder, so the whole package leaves the asar, and each
+  // build keeps only its own platform and arch's (117 MB on macOS).
+  it("unpacks DuckDB's binding with its library, and ships only the target's", () => {
+    const built = builderConfig(brand, {});
+    expect(built.asarUnpack).toEqual(['**/*.node', '**/node_modules/@duckdb/node-bindings-*/**']);
+    expect(built.files).toEqual([
+      'out/**/*',
+      'package.json',
+      '!**/node_modules/@duckdb/node-bindings-*/**',
+      '**/node_modules/@duckdb/node-bindings-${platform}-${arch}/**',
+    ]);
+  });
+
   it('associates the four SQLite extensions with the app', () => {
     const associations = builderConfig(brand, {}).fileAssociations;
     expect(associations.flatMap((entry) => entry.ext).sort()).toEqual(['db', 'db3', 'sqlite', 'sqlite3']);

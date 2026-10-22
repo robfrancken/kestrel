@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -60,6 +60,25 @@ const sqliteDraft = (file: string): ConnectionDraft => ({
   ssh: null,
   options: { create: 'true' },
   secretPolicy: {},
+});
+
+// WP 5.4: duckdb.node loads libduckdb from its own folder, so the binding package must leave the asar, and a build
+// carries only its own platform and arch's.
+test("ships DuckDB's binding outside the asar, beside its library, for this build's arch only", () => {
+  const executable = packagedExecutable();
+  const resources =
+    process.platform === 'darwin'
+      ? path.resolve(path.dirname(executable), '../Resources')
+      : path.join(path.dirname(executable), 'resources');
+  const arch = /arm64/.test(executable) ? 'arm64' : process.platform === 'darwin' ? 'x64' : process.arch;
+  const own = `node-bindings-${process.platform}-${arch}`;
+  const library = { darwin: 'libduckdb.dylib', win32: 'duckdb.dll', linux: 'libduckdb.so' }[
+    process.platform as 'darwin' | 'win32' | 'linux'
+  ];
+  const duckdb = path.join(resources, 'app.asar.unpacked', 'node_modules', '@duckdb');
+  expect(existsSync(path.join(duckdb, own, 'duckdb.node'))).toBe(true);
+  expect(existsSync(path.join(duckdb, own, library))).toBe(true);
+  expect(readdirSync(duckdb).filter((name) => name.startsWith('node-bindings-'))).toEqual([own]);
 });
 
 test('the packaged app runs the Vue renderer and loads better-sqlite3 in the core, which answers it', async () => {
