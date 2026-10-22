@@ -31,6 +31,14 @@ A schema's tables, columns and foreign keys as a diagram, laid out automatically
 
 Server text (table, column, schema, type and key names, comments) is text only. It goes through `visibleControls` (`#app/shared/controls`), so bidi and control characters show as escapes, and long names are clipped with the full name in a tooltip and the details.
 
+## Export
+
+`export/` and the toolbar's **Export ▾** and **Copy ▾**:
+
+- **SVG and PNG**, of the view or the whole diagram. `export/svg.ts` draws a standalone SVG from the model and the layout, with the theme's colours written in. Every server string shows its control characters as escapes and is then XML-escaped, colours too. The SVG holds no script, `foreignObject`, link, image, `style` attribute or id. The PNG is drawn from it (`#app/shared/svg`, at most 8,192 px a side), at half the size when twice is too big for one message, and refused with a toast after that.
+- **Mermaid** (`export/mermaid.ts`): an `erDiagram` of the tables read. Every name and type is cut down to `[A-Za-z0-9_]` (a leading digit gets `t_`), so no server string can add a line, a comment or a directive; names that then collide get `_2`, `_3`. Stubs are left out. The golden file `__tests__/golden/shop.mmd` renders in Mermaid.
+- **Saving:** `export/save.ts` asks where to save with `pickExportPath` (main's save dialog, which grants the core that one path, or a prompt in a browser), and `diagram.export` writes the file. **Copy** puts the PNG (`clipboard.writeImage`) or the Mermaid text on the clipboard.
+
 ## Keyboard
 
 | Where  | Key                            | Does                                                                    |
@@ -48,7 +56,7 @@ Server text (table, column, schema, type and key names, comments) is text only. 
 
 ## Commands
 
-`erDiagram.open { ref?, depth? }` (palette, the explorer's context menus), and on the active tab `erDiagram.find`, `.fit`, `.zoomIn`, `.zoomOut`, `.actualSize`, `.showRelated`, `.showSchema`, `.toggleCompact`, `.relayout`, `.openData` and `.openStructure`. Tables open through `tableBrowser.open` and `structure.open`.
+`erDiagram.open { ref?, depth? }` (palette, the explorer's context menus), and on the active tab `erDiagram.find`, `.fit`, `.zoomIn`, `.zoomOut`, `.actualSize`, `.showRelated`, `.showSchema`, `.toggleCompact`, `.relayout`, `.openData`, `.openStructure`, `.exportSvg { whole? }`, `.exportPng { whole? }`, `.exportMermaid`, `.copyImage { whole? }` and `.copyMermaid`. Tables open through `tableBrowser.open` and `structure.open`.
 
 ## Performance
 

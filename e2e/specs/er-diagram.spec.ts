@@ -1,7 +1,10 @@
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { expect, reloadApp, test } from '../fixtures/app';
 import { pagesFor } from '../pages';
 import { loadFixture, runSql } from '../seed/fixtures';
-import { openSaved, openSqlite } from './helpers';
+import { openSaved, openSqlite, stubFileDialogs, userFolder } from './helpers';
 
 // WP 5.8 (ER diagrams) against the real core and drivers, in the built app. On SQLite: the diagram of a composite and
 // a self-referencing key, laid out in the renderer's module worker (the packaged app's first renderer worker, plan
@@ -31,6 +34,43 @@ test.describe('on SQLite', () => {
       await expect(page.getByTestId('erDiagram.details.relation.fk_1')).toContainText('er_parent (pa, pb)');
       await erDiagram.find('er_tree');
       await expect(erDiagram.edge('er_tree', 'fk_1')).toHaveCount(1);
+    },
+  );
+});
+
+test.describe('on SQLite, export', () => {
+  test.use({ requires: ['sqlite'] });
+
+  test(
+    'writes the whole diagram as PNG and SVG to the file the save dialog gave',
+    { tag: ['@ERD-3'] },
+    async ({ page, app, core, pick }) => {
+      const connection = await openSqlite(page, core, pick);
+      await runSql(
+        core,
+        connection.id,
+        `CREATE TABLE er_parent (id INTEGER PRIMARY KEY);
+         CREATE TABLE er_child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES er_parent (id))`,
+      );
+      const { erDiagram } = pagesFor(page);
+      await erDiagram.open();
+
+      const png = path.join(userFolder(), 'diagram.png');
+      await stubFileDialogs(app, { save: png });
+      await page.getByTestId('erDiagram.toolbar.export').click();
+      await page.getByTestId('erDiagram.export.pngWhole').click();
+      await expect.poll(() => existsSync(png)).toBe(true);
+      expect([...readFileSync(png).subarray(0, 8)]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+      const svg = path.join(userFolder(), 'diagram.svg');
+      await stubFileDialogs(app, { save: svg });
+      await page.getByTestId('erDiagram.toolbar.export').click();
+      await page.getByTestId('erDiagram.export.svgWhole').click();
+      await expect.poll(() => existsSync(svg)).toBe(true);
+      const text = readFileSync(svg, 'utf8');
+      expect(text.startsWith('<svg xmlns="http://www.w3.org/2000/svg"')).toBe(true);
+      expect(text).toContain('>er_child<');
+      expect(text).not.toMatch(/<script|<foreignObject|href=/);
     },
   );
 });

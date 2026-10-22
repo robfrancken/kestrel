@@ -1,5 +1,7 @@
 import type { ObjectRef } from '@suite/contracts';
 import {
+  ClipboardCopy,
+  FileDown,
   Fullscreen,
   LayoutGrid,
   Minimize2,
@@ -17,6 +19,7 @@ import { useConnectionsStore } from '#app/shell/stores/connections';
 import { plain, useWorkspaceStore } from '#app/shell/stores/workspace';
 import { defineFeature, type ContextKeys, type FeatureContext, type MenuContext } from '#app/shell/types';
 import type { DiagramSession } from './composables/session';
+import { copyImage, copyMermaid, saveDiagram } from './export/save';
 import type { DiagramTable } from './model/model';
 import type { RelatedDepth } from './model/related';
 import { useErDiagramStore } from './stores/diagram';
@@ -122,6 +125,18 @@ export async function openDiagram(ctx: FeatureContext, args: OpenDiagramArgs = {
   );
 }
 
+/** `{ whole: true }` exports the whole diagram; otherwise the view. */
+interface ExportArgs {
+  whole?: boolean;
+}
+
+function exportAs(format: 'svg' | 'png' | 'mmd', args: unknown): Promise<boolean> | undefined {
+  const session = activeSession();
+  return session && feature
+    ? saveDiagram(feature, session, format, (args as ExportArgs | undefined)?.whole ?? false)
+    : undefined;
+}
+
 /** A command on the active tab. */
 const onSession = (
   id: string,
@@ -206,6 +221,30 @@ export default defineFeature({
       s.setCompact(!s.payload.value.compact),
     ),
     onSession('erDiagram.relayout', 'erDiagram.command.relayout', LayoutGrid, (s) => s.relayout()),
+    {
+      ...onSession('erDiagram.exportSvg', 'erDiagram.command.exportSvg', FileDown, () => undefined),
+      run: (args) => exportAs('svg', args),
+    },
+    {
+      ...onSession('erDiagram.exportPng', 'erDiagram.command.exportPng', FileDown, () => undefined),
+      run: (args) => exportAs('png', args),
+    },
+    {
+      ...onSession('erDiagram.exportMermaid', 'erDiagram.command.exportMermaid', FileDown, () => undefined),
+      run: () => exportAs('mmd', { whole: true }),
+    },
+    {
+      ...onSession('erDiagram.copyImage', 'erDiagram.command.copyImage', ClipboardCopy, () => undefined),
+      run: (args) => {
+        const session = activeSession();
+        return session && feature
+          ? copyImage(feature, session, (args as ExportArgs | undefined)?.whole ?? false)
+          : undefined;
+      },
+    },
+    onSession('erDiagram.copyMermaid', 'erDiagram.command.copyMermaid', ClipboardCopy, (s) =>
+      feature ? copyMermaid(feature, s) : undefined,
+    ),
     onTable('erDiagram.openData', 'erDiagram.command.openData', Table2, 'tableBrowser.open'),
     onTable('erDiagram.openStructure', 'erDiagram.command.openStructure', Wrench, 'structure.open'),
   ],
