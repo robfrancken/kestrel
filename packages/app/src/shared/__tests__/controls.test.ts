@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { visibleControls } from '../composables/controls';
+import { visibleControls } from '../controls';
 
 // Text another session wrote (WP 5.10 plan §3): bidi and other control characters shown as escapes, so they can't
 // reorder or hide what the confirmation says.

@@ -1,6 +1,6 @@
-// Text another session wrote (WP 5.10 plan §3): its statement, its user. Bidi controls could reorder what the
-// confirmation says, and other control characters hide in it, so they show as escapes (`\u{202E}`). Tabs and line
-// breaks stay as they are.
+// Text another session wrote (WP 5.10 plan §3): its statement, its user, its client. Bidi controls could reorder what
+// the app shows around it, and other control characters hide in it, so they show as escapes (`\u{202E}`). Tabs and
+// line breaks stay as they are. The safety feature's confirmation and the server activity tab both show such text.
 
 /** Bidi marks, embeddings, overrides and isolates. */
 const BIDI = new Set([

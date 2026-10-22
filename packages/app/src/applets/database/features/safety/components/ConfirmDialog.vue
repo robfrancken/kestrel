@@ -14,10 +14,10 @@ import {
 import { computed, shallowRef, watch } from 'vue';
 
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { visibleControls } from '#app/shared/controls';
 
 import type { ConfirmQueue, ExecutionRequest, Pending } from '../composables/confirm-queue';
 import { useSafetyContext } from '../composables/context';
-import { visibleControls } from '../composables/controls';
 import { actionKey, headingKey, originKey } from '../composables/reasons';
 import StatementList from './StatementList.vue';
 
