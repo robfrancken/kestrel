@@ -47,6 +47,7 @@ export default defineConfig({
       'apps/desktop',
       'tools/eslint-plugin',
       'test/env',
+      'test/fake-github',
       'docs/site',
     ],
   },

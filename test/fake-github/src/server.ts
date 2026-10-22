@@ -105,7 +105,13 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
   const flows = new Map<string, { clientId: string; polls: number }>();
   const comments: Comment[] = [
     // Another tester's summary comment: its marker must not make it ours.
-    { id: 900, number: 128, repo: 'shop', login: 'bob', body: '<!-- suite:review-summary -->\nbob tested it' },
+    {
+      id: 900,
+      number: 128,
+      repo: 'shop',
+      login: 'bob',
+      body: '<!-- suite:review-summary -->\nbob tested it',
+    },
   ];
   const failedCheckRuns = new Set<string>();
   const requests: RecordedRequest[] = [];
@@ -170,7 +176,13 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         repo: { full_name: pull.fork ? `${pull.author.login}/${repo.name}` : full },
       },
       base: { ref: pull.baseRef, repo: { full_name: full } },
-      ...(detail ? { body: pull.body === '' ? null : pull.body, commits: pull.commits, changed_files: pull.changedFiles } : {}),
+      ...(detail
+        ? {
+            body: pull.body === '' ? null : pull.body,
+            commits: pull.commits,
+            changed_files: pull.changedFiles,
+          }
+        : {}),
     };
   };
 
@@ -199,7 +211,10 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     if (body['grant_type'] === 'refresh_token') {
       const refresh = body['refresh_token'] ?? '';
       if (!tokens.refresh.delete(refresh))
-        return { error: 'bad_refresh_token', error_description: 'The refresh token passed is incorrect or expired.' };
+        return {
+          error: 'bad_refresh_token',
+          error_description: 'The refresh token passed is incorrect or expired.',
+        };
       return issue();
     }
     const flow = flows.get(body['device_code'] ?? '');
@@ -228,11 +243,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
 
   const ROUTES: [string, RegExp, Route][] = [
     ['GET', /^\/user$/, () => ({ login: MOCK_LOGIN.login, name: MOCK_LOGIN.name, id: 1 })],
-    [
-      'GET',
-      /^\/rate_limit$/,
-      () => ({ resources: { core: { limit: 5000, remaining, reset } } }),
-    ],
+    ['GET', /^\/rate_limit$/, () => ({ resources: { core: { limit: 5000, remaining, reset } } })],
     [
       'GET',
       /^\/user\/installations$/,
@@ -246,7 +257,9 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       'GET',
       /^\/user\/installations\/1\/repositories$/,
       ({ query }) => {
-        const installed = repos.filter((r) => r.installed).map((r) => ({ name: r.name, owner: { login: OWNER } }));
+        const installed = repos
+          .filter((r) => r.installed)
+          .map((r) => ({ name: r.name, owner: { login: OWNER } }));
         const { slice, headers } = page(installed, query, '/user/installations/1/repositories');
         return { body: { total_count: installed.length, repositories: slice }, headers };
       },
@@ -348,7 +361,10 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       ({ params, body, auth }) => {
         repoNamed(params[0]!, auth);
         const id = ++posted;
-        return { status: 201, body: { id, url: `${base}/repos/acme/${params[0]}/statuses/${params[1]}`, ...body } };
+        return {
+          status: 201,
+          body: { id, url: `${base}/repos/acme/${params[0]}/statuses/${params[1]}`, ...body },
+        };
       },
     ],
     [
@@ -368,7 +384,13 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       /^\/repos\/acme\/([^/]+)\/issues\/(\d+)\/comments$/,
       ({ params, body, auth }) => {
         const repo = repoNamed(params[0]!, auth);
-        const comment = { id: ++posted, repo: repo.name, number: Number(params[1]), login: MOCK_LOGIN.login, body: String(body['body']) };
+        const comment = {
+          id: ++posted,
+          repo: repo.name,
+          number: Number(params[1]),
+          login: MOCK_LOGIN.login,
+          body: String(body['body']),
+        };
         comments.push(comment);
         return { status: 201, body: commentJson(repo.name, comment) };
       },
@@ -380,7 +402,8 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         const repo = repoNamed(params[0]!, auth);
         const comment = comments.find((c) => c.repo === repo.name && c.id === Number(params[1]));
         if (!comment) throw new HttpError(404, 'Not Found');
-        if (comment.login !== MOCK_LOGIN.login) throw new HttpError(403, 'Must have admin rights to Repository.');
+        if (comment.login !== MOCK_LOGIN.login)
+          throw new HttpError(403, 'Must have admin rights to Repository.');
         comment.body = String(body['body']);
         return commentJson(repo.name, comment);
       },
@@ -412,7 +435,8 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     requests.push({ method, path, query, body, auth });
 
     const index = canned.findIndex(
-      (c) => (c.method ?? method) === method && (typeof c.path === 'string' ? c.path === path : c.path.test(path)),
+      (c) =>
+        (c.method ?? method) === method && (typeof c.path === 'string' ? c.path === path : c.path.test(path)),
     );
     if (index >= 0) {
       const [{ response }] = canned.splice(index, 1) as [(typeof canned)[number]];
