@@ -3,9 +3,13 @@ import {
   suiteError,
   type DbPrincipal,
   type ObjectRef,
+  type PrincipalDraft,
   type PrincipalRef,
   type PrivilegeGrant,
+  type SafetyReason,
+  type SecurityCapabilities,
   type SecurityOperation,
+  type StatementSummary,
 } from '@suite/contracts';
 
 import {
@@ -15,6 +19,8 @@ import {
   type ServerEngine,
 } from '../fixtures/admin';
 import { literal, quoteIdentifier } from '../fixtures/engines';
+import { MARIADB_SECURITY, MYSQL_SECURITY, POSTGRES_SECURITY } from '../fixtures/security';
+import { hashString } from './random';
 import { qualify } from './sql';
 import type { MockState } from './state';
 
@@ -295,3 +301,148 @@ export function visibleAccounts(
     limitedBy: limited.privilege,
   };
 }
+
+// WP 5.11 PR 4: as the core decides (packages/core/src/users/{classify,own}.ts). A copy, as the mock can't import the
+// core: each operation's risk on top of the classifier's, and no destructive change to the connection's own account
+// but a new password.
+
+const SECURITY: Record<ServerEngine, SecurityCapabilities> = {
+  postgres: POSTGRES_SECURITY,
+  mysql: MYSQL_SECURITY,
+  mariadb: MARIADB_SECURITY,
+};
+
+export const securityOf = (engine: ServerEngine): SecurityCapabilities => SECURITY[engine];
+
+function narrows(
+  op: Extract<SecurityOperation, { kind: 'alterPrincipal' }>,
+  security: SecurityCapabilities,
+): boolean {
+  const { name, canLogin, attributes, host, kind } = op.patch as Partial<PrincipalDraft>;
+  if (
+    (name !== undefined && name !== op.name) ||
+    canLogin === false ||
+    host !== undefined ||
+    kind !== undefined
+  )
+    return true;
+  return Object.entries(attributes ?? {}).some(([key, value]) => {
+    const spec = security.attributes.find((attribute) => attribute.key === key);
+    if (spec?.kind === 'boolean') return value !== true;
+    if (spec?.kind === 'integer') return spec.unlimited === undefined || value !== spec.unlimited;
+    if (spec?.kind === 'timestamp') return value !== null;
+    return true;
+  });
+}
+
+function risk(
+  op: SecurityOperation,
+  security: SecurityCapabilities,
+): { destructive: boolean; reasons: SafetyReason[] } {
+  switch (op.kind) {
+    case 'alterPrincipal':
+      return narrows(op, security)
+        ? { destructive: true, reasons: ['revokesAccess'] }
+        : { destructive: false, reasons: [] };
+    case 'grantRole':
+      return op.admin === false || op.inherit === false || op.set === false
+        ? { destructive: true, reasons: ['revokesAccess'] }
+        : { destructive: false, reasons: [] };
+    case 'setPassword':
+    case 'revoke':
+    case 'revokeRole':
+      return { destructive: true, reasons: ['revokesAccess'] };
+    case 'dropPrincipal':
+      return { destructive: true, reasons: op.dropOwned ? ['drop', 'dataLoss'] : ['drop'] };
+    default:
+      return { destructive: false, reasons: [] };
+  }
+}
+
+/** The summaries of a batch's statements with each operation's risk raised on top; `of[i]` is statement i's op. */
+export function withRisk(
+  summaries: StatementSummary[],
+  of: number[],
+  ops: readonly SecurityOperation[],
+  engine: ServerEngine,
+): StatementSummary[] {
+  return summaries.map((summary, index) => {
+    const op = ops[of[index] ?? -1];
+    const raised = op
+      ? risk(op, securityOf(engine))
+      : { destructive: true, reasons: ['revokesAccess' as const] };
+    const { classification } = summary;
+    return {
+      ...summary,
+      classification: {
+        ...classification,
+        kind: classification.kind === 'read' ? 'ddl' : classification.kind,
+        destructive: classification.destructive || raised.destructive,
+        reasons: [...new Set([...classification.reasons, ...raised.reasons])],
+      },
+    };
+  });
+}
+
+/** Whether `ref` is the connection's own account: its user, at % or no host where accounts have hosts. */
+function isOwn(
+  mock: MockState,
+  connectionId: string,
+  engine: ServerEngine,
+  ref: { name: string; host?: string | null | undefined },
+): boolean {
+  const named = ref.name === mock.connection(connectionId).user;
+  return securityOf(engine).hosts ? named && (ref.host ?? '%') === '%' : named;
+}
+
+function targets(op: SecurityOperation): { name: string; host?: string | undefined }[] {
+  if (op.kind === 'alterPrincipal' || op.kind === 'dropPrincipal' || op.kind === 'setPassword') return [op];
+  if (op.kind === 'setConfig') return [{ name: op.name }];
+  if (op.kind === 'revoke') return op.grants.map((grant) => grant.principal);
+  if (op.kind === 'grantRole' || op.kind === 'revokeRole') return [op.member];
+  return [];
+}
+
+/** Settings that, on the own account, stop its sessions working (the core also checks short timeouts). */
+const LOCKING_SETTINGS = new Set(['default_transaction_read_only', 'role', 'session_authorization']);
+
+/**
+ * Refuses a destructive change to the connection's own account, a new password apart, an empty password and a
+ * setting that stops its sessions working (INVALID_INPUT ownAccount).
+ */
+export function checkOwnAccount(
+  mock: MockState,
+  connectionId: string,
+  engine: ServerEngine,
+  ops: readonly SecurityOperation[],
+): void {
+  for (const op of ops) {
+    if (!targets(op).some((target) => isOwn(mock, connectionId, engine, target))) continue;
+    const refused =
+      op.kind === 'setPassword'
+        ? op.password === ''
+        : op.kind === 'setConfig'
+          ? op.value !== null && LOCKING_SETTINGS.has(op.parameter.toLowerCase())
+          : risk(op, securityOf(engine)).destructive;
+    if (refused)
+      throw suiteError('INVALID_INPUT', "These changes would lock this connection's own account out.", {
+        hint: 'Use another account to change it.',
+        data: { reason: 'ownAccount' },
+      });
+  }
+}
+
+export function ownAccountWarnings(
+  mock: MockState,
+  connectionId: string,
+  engine: ServerEngine,
+  ops: readonly SecurityOperation[],
+): string[] {
+  return ops.some((op) => op.kind === 'setPassword' && isOwn(mock, connectionId, engine, op))
+    ? ['The saved connection still uses the old password: update it in the connection’s settings.']
+    : [];
+}
+
+/** A digest of the operations, passwords included, so a token covers them without the mock keeping a password. */
+export const operationsDigest = (ops: readonly SecurityOperation[]): string =>
+  String(hashString(JSON.stringify(ops)));

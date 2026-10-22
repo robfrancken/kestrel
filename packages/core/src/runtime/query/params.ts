@@ -20,6 +20,8 @@ import {
   type SqlDialect,
 } from '@suite/sql-tools';
 
+import { redactTexts } from '#core/util/redact';
+
 // query.run's params (WP 5.13, plan §2.5): the parameters are found once over the submitted text, and each statement
 // is rewritten to the driver's own placeholders ($1… or ?) with its values passed beside it, so a value never enters
 // the SQL. Only a driver without Dialect.parameterStyle gets literals (Dialect.literal()), and the run says so.
@@ -149,10 +151,9 @@ const textOf = (value: CellValue): string | null => {
  * `[redacted]`: a server quotes a bad input value in its error ("invalid input syntax for type uuid: …").
  */
 export function redactParamValues(message: string, used: QueryParams): string {
-  let redacted = message;
-  for (const [key, value] of Object.entries(used)) {
+  const secrets = Object.entries(used).flatMap(([key, value]) => {
     const text = SECRET_NAME_PATTERN.test(key) ? textOf(value) : null;
-    if (text !== null && text.length >= 4) redacted = redacted.replaceAll(text, '[redacted]');
-  }
-  return redacted;
+    return text === null ? [] : [text];
+  });
+  return redactTexts(message, secrets);
 }

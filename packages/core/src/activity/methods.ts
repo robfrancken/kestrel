@@ -36,19 +36,22 @@ export function adminMethod<K extends AdminRead>(
 
 /**
  * Runs a driver read in one queue slot of the connection's `meta` session, on its default database, as the app's own
- * read: its statements reach the console log with origin `app` (SQL-12).
+ * read: its statements reach the console log with origin `app` (SQL-12). `at` reads another database instead, on the
+ * `browse` session as table browsing does (WP 5.11: a Postgres database's own grants).
  */
 export async function onMeta<T>(
-  deps: ActivityDeps,
+  deps: Pick<ActivityDeps, 'connections'>,
   runtime: ConnectionRuntime,
   signal: AbortSignal,
   read: (driver: DriverSession, opts: IntrospectOptions) => Promise<T>,
+  at: { key: 'meta' | 'browse'; database: string | null } = {
+    key: 'meta',
+    database: runtime.defaultDatabase(),
+  },
 ): Promise<T> {
   if (signal.aborted) throw suiteError('CANCELLED', 'Cancelled');
-  const meta = await deps.connections.session(runtime.connectionId, 'meta', {
-    database: runtime.defaultDatabase(),
-  });
-  return meta.exclusive('app', (driver, tools) => read(driver, tools.opts));
+  const session = await deps.connections.session(runtime.connectionId, at.key, { database: at.database });
+  return session.exclusive('app', (driver, tools) => read(driver, tools.opts));
 }
 
 /** The session ended, or its id now belongs to another one. */
