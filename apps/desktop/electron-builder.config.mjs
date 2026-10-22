@@ -89,9 +89,16 @@ export function builderConfig(brand, env = {}, repository = undefined) {
     // Written into the packaged package.json, where Electron reads the app's name.
     extraMetadata: { productName: brand.name, author: `${brand.name} contributors` },
     directories: { output: 'dist', buildResources: 'build' },
-    files: ['out/**/*', 'package.json'],
+    files: [
+      'out/**/*',
+      'package.json',
+      // DuckDB's binding (WP 5.4): one package per platform and arch; each build keeps only its own.
+      '!**/node_modules/@duckdb/node-bindings-*/**',
+      '**/node_modules/@duckdb/node-bindings-${platform}-${arch}/**',
+    ],
     extraResources: [{ from: 'build/whats-new.md', to: 'whats-new.md' }, ...FONT_LICENSES],
-    asarUnpack: ['**/*.node'],
+    // duckdb.node loads libduckdb from its own folder (@rpath), so the whole binding package leaves the asar.
+    asarUnpack: ['**/*.node', '**/node_modules/@duckdb/node-bindings-*/**'],
     // better-sqlite3 ships N-API prebuilds for every platform, so nothing needs compiling here.
     npmRebuild: false,
     // Rendered from packages/brand by build/render-icons.mjs; electron-builder derives .icns and .ico from it.
