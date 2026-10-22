@@ -16,7 +16,6 @@ const network = (code: string) =>
 describe('libsqlError', () => {
   it.each([
     [new HttpServerError('Server returned HTTP status 401: Unauthorized', 401), 'AUTH_FAILED'],
-    [new HttpServerError('Server returned HTTP status 403', 403), 'AUTH_FAILED'],
     [new HttpServerError('Server returned HTTP status 404', 404), 'DATABASE_NOT_FOUND'],
     [hrana("Namespace `x` doesn't exist", 'NAMESPACE_DOESNT_EXIST'), 'DATABASE_NOT_FOUND'],
     [new HttpServerError('Server returned HTTP status 502', 502), 'CONNECTION_REFUSED'],
@@ -35,6 +34,16 @@ describe('libsqlError', () => {
     [hrana('SQLite error: no such table: nope', 'SQLITE_ERROR'), 'QUERY_ERROR'],
   ] as const)('maps %s to %s', (error, code) => {
     expect(libsqlError(error, ctx)).toMatchObject({ code });
+  });
+
+  it('maps a 403 to AUTH_FAILED while connecting, and to READ_ONLY_VIOLATION for a statement', () => {
+    // libsql-server 0.24 answers a write under a read-only token with HTTP 403 ("Authorization forbidden"), a bad
+    // token with 401. Reads always pass a read-only token, so a 403 on a statement is a write the token refuses.
+    const forbidden = new HttpServerError('Server returned HTTP status 403', 403);
+    expect(libsqlError(forbidden, { sql: null, token: TOKEN })).toMatchObject({ code: 'AUTH_FAILED' });
+    const write = libsqlError(forbidden, { sql: 'INSERT INTO t VALUES (1)', token: TOKEN });
+    expect(write.code).toBe('READ_ONLY_VIOLATION');
+    expect(write.hint).toMatch(/read-only token/);
   });
 
   it('says what to do about a result too large for the server', () => {

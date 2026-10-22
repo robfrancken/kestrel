@@ -87,6 +87,11 @@ function mapped(error: unknown, ctx: ErrorContext): SuiteErrorException {
       ? suiteError('CONNECTION_LOST', 'The libSQL server closed this session.')
       : mapped(error.cause, ctx);
   if (error instanceof HttpServerError) {
+    // A token the server accepts but that may not write gets 403: reads always pass, so on a statement it's a write.
+    if (error.status === 403 && ctx.sql !== null)
+      return suiteError('READ_ONLY_VIOLATION', 'The auth token doesn’t allow this statement.', {
+        hint: 'A read-only token can only read. To change data, use a token that can write.',
+      });
     if (error.status === 401 || error.status === 403)
       return suiteError('AUTH_FAILED', 'The libSQL server refused the auth token.', {
         hint: 'Check the token, or create a new one (turso db tokens create).',
