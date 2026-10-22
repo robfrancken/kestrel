@@ -3,7 +3,7 @@ import type { ObjectKind, ObjectRef, SchemaNode } from '@suite/contracts';
 import { text, type Run } from './run';
 
 // The explorer's objects from sqlite_schema (WP 1.3 item 7): tables, views, triggers and indexes, without SQLite's
-// own `sqlite_%` objects (statistics tables, automatic indexes).
+// own objects or libSQL's (LISTED).
 
 const KINDS: Record<string, ObjectKind> = {
   table: 'table',
@@ -12,9 +12,18 @@ const KINDS: Record<string, ObjectKind> = {
   index: 'index',
 };
 
-export const OBJECTS_SQL = `SELECT type, name FROM sqlite_schema
-WHERE type IN ('table', 'view', 'trigger', 'index') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\'
-ORDER BY name, type`;
+/**
+ * The sqlite_schema rows `m` the explorer and autocomplete show: not SQLite's own `sqlite_%` objects (statistics
+ * tables, automatic indexes), nor libSQL's (WP 5.7): its `libsql_%` tables, and the `<index>_shadow` table and
+ * `<index>_shadow_idx` index of each vector index. The vector index itself is listed.
+ */
+export const LISTED = `m.name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND m.name NOT LIKE 'libsql\\_%' ESCAPE '\\'
+AND m.name NOT IN (SELECT v.name || s.suffix FROM sqlite_schema v, (SELECT '_shadow' AS suffix UNION ALL
+  SELECT '_shadow_idx') s WHERE v.type = 'index' AND instr(lower(v.sql), 'libsql_vector_idx(') > 0)`;
+
+export const OBJECTS_SQL = `SELECT m.type, m.name FROM sqlite_schema m
+WHERE m.type IN ('table', 'view', 'trigger', 'index') AND ${LISTED}
+ORDER BY m.name, m.type`;
 
 export const objectRef = (name: string, kind: ObjectKind): ObjectRef => ({
   connectionId: '',
