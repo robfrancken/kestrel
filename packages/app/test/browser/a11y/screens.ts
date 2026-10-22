@@ -263,6 +263,42 @@ export const SCREENS: Screen[] = [
     },
   },
   {
+    name: 'snippets panel with a library',
+    settings: {
+      'snippets.library': [
+        {
+          id: 'screen-1',
+          name: 'Select all',
+          prefix: 'selall',
+          description: 'Every column of a table, limited',
+          body: 'SELECT * FROM ${1:table} LIMIT ${2:100};',
+          connectionId: LOCAL_SQLITE,
+        },
+        {
+          id: 'screen-2',
+          name: 'Count rows',
+          prefix: 'count',
+          description: '',
+          body: 'SELECT count(*) FROM ${1:table};',
+          connectionId: null,
+        },
+      ],
+    },
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'Show snippets');
+      await expect(page.getByTestId('snippets.item.screen-1')).toBeVisible();
+    },
+  },
+  {
+    name: 'snippet dialog',
+    open: async (page) => {
+      await openSqlite(page);
+      await runFromPalette(page, 'New snippet');
+      await expect(page.getByTestId('snippets.dialog')).toBeVisible();
+    },
+  },
+  {
     name: 'console log',
     open: async (page) => {
       await openSqlite(page);

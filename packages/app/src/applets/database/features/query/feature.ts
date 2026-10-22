@@ -14,6 +14,7 @@ import {
   WandSparkles,
 } from '@lucide/vue';
 import type { ExplainPlan, KeybindingSpec, TabState } from '@suite/contracts';
+import type { SqlEditorApi } from '@suite/sql-editor';
 import { v7 as uuidv7 } from 'uuid';
 import { createApp, watch, watchEffect, type Component } from 'vue';
 
@@ -205,6 +206,40 @@ async function saveCommand(args: { tabId?: string; name?: string } | undefined):
   return saveTab(feature, tab, { asNew: false, ...(args?.name ? { name: args.name } : {}) });
 }
 
+/** The tab's editor once its component has mounted it; null when that takes longer than `timeoutMs`. */
+function whenEditor(tab: QueryTab, timeoutMs = 10_000): Promise<SqlEditorApi | null> {
+  if (tab.editor.value) return Promise.resolve(tab.editor.value);
+  return new Promise((resolve) => {
+    const done = (api: SqlEditorApi | null): void => {
+      clearTimeout(timer);
+      stop();
+      resolve(api);
+    };
+    const timer = setTimeout(() => done(null), timeoutMs);
+    const stop = watch(tab.editor, (api) => {
+      if (api) done(api);
+    });
+  });
+}
+
+/**
+ * query.insertSnippet (WP 5.13): a snippet's body into the active query tab's editor at the cursor, or into a new tab
+ * on the active connection, with the first tab stop selected. The text is only inserted, never run.
+ */
+async function insertSnippetCommand(body: unknown): Promise<string | null> {
+  const ctx = feature;
+  const tabs = queryTabs();
+  if (!ctx || !tabs || typeof body !== 'string' || body === '') return null;
+  let tab = target(undefined);
+  if (!tab) {
+    if (useWorkspaceStore().activeConnectionId === null) return null;
+    tab = tabs.get(await openQueryTab(ctx, tabs, {})) ?? null;
+  }
+  if (!tab) return null;
+  (await whenEditor(tab))?.insertSnippet(body);
+  return tab.id;
+}
+
 const tabArg = (args: { tabId?: string } | undefined): string | null =>
   args?.tabId ?? (isQuery(feature?.tabs.active() ?? null) ? (feature?.tabs.active()?.id ?? null) : null);
 
@@ -244,6 +279,13 @@ export default defineFeature({
         const tabs = queryTabs();
         return feature && tabs ? openQueryTab(feature, tabs, args ?? {}) : null;
       },
+    },
+    {
+      id: 'query.insertSnippet',
+      title: 'query.command.insertSnippet',
+      category: 'query.category',
+      palette: false,
+      run: (args: { body?: unknown } | undefined) => insertSnippetCommand(args?.body),
     },
     {
       id: 'query.renameTab',

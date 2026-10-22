@@ -6,6 +6,7 @@
     },
     "command": {
       "newTab": "New query tab",
+      "insertSnippet": "Insert snippet",
       "renameTab": "Rename query tab…",
       "run": "Run statement",
       "runAll": "Run all",
