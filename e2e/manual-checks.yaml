@@ -32,7 +32,7 @@
   steps:
     - On an Ubuntu server you reach over SSH (with git, bash and curl), create a key for the deploying user (ssh-keygen -t ed25519) and add its public half to a private GitHub repository as a read-only deploy key. Don't connect to github.com from the server first, so its host key isn't trusted there yet.
     - In Kestrel, save the server, link it to a Project environment whose recipe's repository is the repository's git@github.com:… URL, allow the recipe, and run Checks.
-    - Expect the Repository check to fail, as git ls-remote can't trust github.com's key, with the hint "Give the server read access to the repository (a deploy key), and accept the git host’s key there once." On the server, run ssh -T git@github.com once, check the fingerprint against GitHub's published one, and accept it.
+    - Expect the Repository check to fail, as git ls-remote can't trust github.com's key, with the hint "Give the server read access to the repository with a deploy key, and trust the git host’s key there." (DEPLOY-19 covers making the key and trusting the host from Orbit.) On the server, run ssh -T git@github.com once, check the fingerprint against GitHub's published one, and accept it.
     - 'Run Checks again: expect Repository to pass. Remove the deploy key from GitHub and run Checks: expect Repository to fail again with the same hint.'
     - 'Add the key back and deploy: expect Fetch to pass and the release to go live.'
   verified: not yet walked
@@ -64,6 +64,52 @@
     - Wait three minutes, then open the lid. Expect the run to show Lost contact or to reconnect by itself within about a minute; with Lost contact, press Retry.
     - Expect the run to re-attach, its log to hold every line with none twice, and the plan to appear (or, for a local environment, the release to go live) as if nothing had happened.
     - "Quit Kestrel during another deploy's Build, start it again, and open that run from Orbit's Activity tab: expect it to re-attach the same way."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-19
+  title: A deploy key made on the server reaches a private GitHub repository, after trusting github.com by its fingerprint
+  steps:
+    - On an Ubuntu 24.04 server you reach over SSH, with git, bash and curl, that has never connected to github.com, link it to a Project environment whose recipe's repository is a private GitHub repository's git@github.com:… URL, and allow the recipe.
+    - "Open the environment's Environment tab and press Create deploy key, then confirm. Expect its public key and SHA256 fingerprint, and nothing else: the private key stays on the server, in <path>/.kestrel/deploy_key (mode 600)."
+    - Press Copy and add the key to the repository on GitHub as a read-only deploy key.
+    - Compare the git host's fingerprints Orbit shows with GitHub's published SSH key fingerprints (docs.github.com, "GitHub's SSH key fingerprints"). Press Trust host and confirm. Expect github.com to show as trusted, and the server's ~/.ssh/known_hosts to have gained exactly one line.
+    - 'Run Checks: expect Repository to pass. Deploy: expect Fetch to pass and the release to go live.'
+    - 'Remove the deploy key on GitHub and run Checks again: expect Repository to fail, with the hint to give the server read access with a deploy key.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-21
+  title: The Orbit Phase 2 e2e specs and integration tests pass on Windows, against Docker Desktop
+  steps:
+    - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build.
+    - Run pnpm test:e2e e2e/specs/deploy-server.spec.ts with E2E_REQUIRE=php-app,server-lab, so a missing container fails the run instead of skipping it.
+    - Run pnpm test:integration packages/core/test/integration/deploy-server.integration.test.ts packages/core/test/integration/deploy-fleet.integration.test.ts.
+    - Expect every test to pass. Orbit's change sets run on the server, so a Windows-only failure is a path or line-ending bug in the core, the seed or the test.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: DEPLOY-25
+  title: Let's Encrypt issues a certificate for a site on a public server, renews it, and removes it
+  steps:
+    - On an Ubuntu 24.04 VM with a public address, ports 80 and 443 open, and a throwaway DNS name pointing at it, install nginx, php8.3-fpm and certbot, and give the SSH user passwordless sudo. Save it as a Server and link it to a Project environment.
+    - In the project file, give the environment a site with that domain and "tls" set to "letsencrypt". On the Server page's Sites tab, review the site's changes and apply them. Expect http://<domain>/ to reach the app.
+    - Issue its certificate, with an email or without one. Expect the change set to show certbot certonly --webroot with the domain, the warning that Let's Encrypt must reach port 80, no DNS warning (the name resolves to the server), and Let's Encrypt's ACME endpoint among the hosts the server will reach. Apply it.
+    - Expect the job to succeed, https://<domain>/ to serve the app with a valid certificate, http:// to redirect to it, and the Server page to list the certificate with its expiry. With an email, expect the job's log, its record on the Activity tab and the timeline to show [not stored] where the email was.
+    - On the server, run sudo certbot renew --dry-run --run-deploy-hooks. Expect the renewal hook /etc/letsencrypt/renewal-hooks/deploy/kestrel-reload-nginx to reload nginx with no error.
+    - Remove the certificate. Expect the site to serve plain HTTP again and sudo certbot certificates not to list it. Point the DNS name elsewhere and review an issue again; expect the warning that a domain doesn't resolve to this server.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-28
+  title: The firewall's lockout guard and its timed revert, on a Multipass VM
+  steps:
+    - Start an Ubuntu 24.04 VM with Multipass (multipass launch 24.04 --name fw) and add your SSH key for its ubuntu user, who has passwordless sudo. Install ufw on it (sudo apt-get install ufw), leaving it inactive, and save the VM as a Server in Kestrel.
+    - On the Server page's Firewall tab, add rules that allow 22/tcp from anywhere, 80/tcp and 443/tcp, then review and apply them. Expect the job to show Checking access while a fresh connection proves the VM is still reachable, then Succeeded, and sudo ufw status verbose to show the rules.
+    - Change the SSH rule to allow only 10.255.255.0/24, an address that isn't this computer's, and review it. Expect a refusal that names this computer's address as the VM sees it and port 22, with nothing applied.
+    - Save a second Server for the VM through a jump host. Allow SSH only from the jump host's address and expect the guard to accept it; allow it only from this computer's own address and expect a refusal naming the jump host's address.
+    - "Prove the timed revert: apply a harmless change (add 8080/tcp) and, while the job shows Checking access, drop new SSH connections on the VM from your existing session: sudo iptables -I INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP. Expect the job to end Reverted after about two minutes, ufw's rules to be the ones from before the change, and your existing session to keep working. Then remove the iptables rule."
+    - Turn the firewall off from the Firewall tab, and expect sudo ufw status to say inactive.
   verified: not yet walked
   version: none
   os: [macOS]

@@ -1,3 +1,8 @@
+import { execFileSync } from 'node:child_process';
+import { rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import {
   DeployTimelineDataSchema,
   PREVIEW_TTL_MS,
@@ -550,7 +555,7 @@ describe('runs.list, runs.log and windows', () => {
 });
 
 // Review of #263: until WP 15.9b reads one Server of several, a `serverId` that isn't the environment's one Server is
-// refused rather than read from the only Server; and until deploy Phase 2 PR 18, an `upload` recipe never fetches.
+// refused rather than read from the only Server.
 describe('Phase 2 fields the core doesn’t take yet, refused rather than ignored', () => {
   it('refuses a Server that isn’t the environment’s on the reads, the lock break and the log', async () => {
     const t = start();
@@ -569,13 +574,94 @@ describe('Phase 2 fields the core doesn’t take yet, refused rather than ignore
     expect((await t.client.deploy.releases.list({ ...dev, serverId })).releases.items).toHaveLength(1);
     expect((await t.client.deploy.runs.log({ deployId, offset: 0, serverId })).complete).toBe(true);
   });
+});
 
-  it('refuses to deploy an upload recipe instead of fetching', async () => {
-    const t = start();
-    const { projectId, dev } = await deployable(t, {
+// The upload source (deploy Phase 2 plan PR 18, DEPLOY-29; Q7: off unless the recipe says `upload`): this machine's
+// commit goes up as git's archive of it, and prepare unpacks it in place of a fetch on the Server.
+describe('the upload source', () => {
+  const git = (cwd: string, ...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], {
+      cwd,
+      encoding: 'utf8',
+    }).trim();
+
+  /** A deployable Project whose recipe uploads, its folder a git repository with one commit on main. */
+  async function uploading(t: DeployTestCore) {
+    const ids = await deployable(t, {
       deploy: { ...SECTION, recipe: { ...SECTION.recipe, source: 'upload' } },
     });
-    await expect(t.client.deploy.start(dev)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    git(ids.root, 'init', '-q', '-b', 'main');
+    writeFileSync(path.join(ids.root, 'index.php'), '<?php echo "committed";\n');
+    git(ids.root, 'add', '-A');
+    git(ids.root, 'commit', '-q', '--no-gpg-sign', '-m', 'Ship the shop');
+    return { ...ids, sha: git(ids.root, 'rev-parse', 'HEAD') };
+  }
+
+  /** The member names of an archive the fake Server received. */
+  const names = (archive: Buffer | undefined): string[] => {
+    const file = path.join(tmpdir(), `received-${Math.random().toString(36).slice(2)}.tar`);
+    writeFileSync(file, archive ?? Buffer.alloc(0));
+    try {
+      return execFileSync('tar', ['-tf', file], { encoding: 'utf8' }).trim().split('\n').sort();
+    } finally {
+      rmSync(file, { force: true });
+    }
+  };
+
+  it('uploads this machine’s commit instead of fetching, and the plan shows its size', async () => {
+    const t = start();
+    const { dev, serverId, sha, root } = await uploading(t);
+    // What the working tree has and the commit doesn't never goes up.
+    writeFileSync(path.join(root, 'index.php'), '<?php echo "not committed";\n');
+    writeFileSync(path.join(root, 'untracked.txt'), 'never uploaded\n');
+    const { deployId } = await t.client.deploy.start(dev);
+    const run = await t.reach(deployId, 'succeeded');
+    expect(run.sha).toBe(sha);
+    expect(run.commitSubject).toBe('Ship the shop');
+    expect(run.steps.map((step) => step.id)).toEqual(
+      expect.arrayContaining(['lock', 'upload', 'shared', 'build:1']),
+    );
+    expect(run.steps.map((step) => step.id)).not.toContain('fetch');
+    expect(run.steps.map((step) => step.id)).not.toContain('checkout');
+    expect(stepStates(run)['upload']).toBe('ok');
+    const archive = t.server.uploaded(serverId, deployId);
+    expect(names(archive)).toContain('index.php');
+    expect(names(archive)).not.toContain('untracked.txt');
+    expect(run.plan?.upload).toEqual({ bytes: archive?.length });
+    // The Server reaches no git host: nothing is fetched there.
+    expect(run.plan?.serverReaches).not.toContain('github.com:22');
+  });
+
+  it('never uploads for a recipe that fetches: the source is off unless the recipe says upload', async () => {
+    const t = start();
+    const { dev, serverId } = await deployable(t);
+    const { deployId } = await t.client.deploy.start(dev);
+    const run = await t.reach(deployId, 'succeeded');
+    expect(t.server.uploaded(serverId, deployId)).toBeUndefined();
+    expect(run.plan?.upload).toBeNull();
+    expect(stepStates(run)).toMatchObject({ fetch: 'ok', checkout: 'ok' });
+  });
+
+  // The security review of #299: a cancel stops an upload that is still going, however large.
+  it('stops the upload when the run is cancelled', async () => {
+    let onUpload: (deployId: string) => void = () => undefined;
+    const held = new Promise<string>((resolve) => (onUpload = resolve));
+    const t = start({ holdUpload: (deployId) => (onUpload(deployId), new Promise<void>(() => undefined)) });
+    const { dev, serverId } = await uploading(t);
+    const started = t.client.deploy.start(dev);
+    const deployId = await held;
+    await t.client.deploy.cancel({ deployId });
+    await expect(started).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(t.server.uploaded(serverId, deployId)).toBeUndefined();
+  });
+
+  it('refuses a ref this machine’s repository doesn’t have, before anything reaches the Server', async () => {
+    const t = start();
+    const { dev, projectId, serverId } = await uploading(t);
+    await expect(t.client.deploy.start({ ...dev, ref: 'feature/nope' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
     expect((await t.client.deploy.runs.list({ projectId })).runs).toEqual([]);
+    expect(t.server.folder(serverId, '/var/www/app-dev').lock).toBeNull();
   });
 });

@@ -11,7 +11,7 @@ import { openApp, test, type MockApp } from './_harness';
 // test-results/ for the pull request. WP 15.15c (deploy Phase 2 plan PR 16): the Recipe form's worker and cron lines
 // refused as review focus 1 says; the write-only .env editor and the deploy key; a run on several Servers that fails
 // after the switch, and Roll back all; Home's Recent deploys. Deploy Phase 2 plan PR 7: a failed run's Investigate row,
-// whose changed .env keys are names only.
+// whose changed .env keys are names only. PR 18: the Recipe form's source, upload from this machine.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -115,6 +115,26 @@ test('the recipe validates inline and saves to the project file', async ({ page 
   expect(await serious(page)).toEqual([]);
   await page.getByTestId('deploy.recipe.php').fill('8.4');
   await page.getByTestId('deploy.recipe.env.staging.path').fill('/var/www/shop-staging');
+  await page.getByTestId('deploy.recipe.save').click();
+  await expect(page.getByText(/^Saved to .*project\.json$/)).toBeVisible();
+});
+
+test('the recipe can upload from this machine instead of a fetch on the server (deploy Phase 2 plan PR 18)', async ({
+  page,
+}) => {
+  await openDeploy(page);
+  await page.getByTestId('deploy.tabs.recipe').click();
+  await expect(page.getByTestId('deploy.recipe.repository')).toBeVisible();
+  await page.getByTestId('deploy.recipe.source.upload').click();
+  // The server fetches nothing then: no repository to name, and the hint says what goes up.
+  await expect(page.getByTestId('deploy.recipe.repository')).toBeHidden();
+  await expect(page.getByTestId('deploy.recipe')).toContainText('git’s archive of the commit');
+  expect(await serious(page)).toEqual([]);
+  // The script strategy can't upload: switching to it fetches again.
+  await page.getByTestId('deploy.recipe.strategy.script').click();
+  await page.getByTestId('deploy.recipe.strategy.releases').click();
+  await expect(page.getByTestId('deploy.recipe.repository')).toBeVisible();
+  await page.getByTestId('deploy.recipe.source.upload').click();
   await page.getByTestId('deploy.recipe.save').click();
   await expect(page.getByText(/^Saved to .*project\.json$/)).toBeVisible();
 });

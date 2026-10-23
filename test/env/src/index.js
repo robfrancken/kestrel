@@ -13,6 +13,7 @@ export {
   PHP_APP,
   PHP_APP_FROM_BASTION,
   PRIVATE_DATABASES,
+  SERVER_LAB,
   PUBLIC_DATABASES,
   testCredentials,
   testEnvHome,

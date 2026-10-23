@@ -12,7 +12,9 @@ import { testEnv } from './seed/test-env';
 // environment's PHP container (run-code design §7), which the code applet's runs reach over SSH: a local php may be a
 // containerised wrapper that can't run the runner's scripts, so the e2e never depends on one. `php-local` is the
 // exception the sites applet needs (local sites design §12): a real PHP 8.1 or later on this machine that serves on
-// its loopback, not a script that runs PHP in a container (Lerd's, Sail's, docker or podman).
+// its loopback, not a script that runs PHP in a container (Lerd's, Sail's, docker or podman). `server-lab` is the Docker
+// environment's Ubuntu server for the deploy applet's Server page (deploy Phase 2 plan PR 17): nginx, PHP-FPM,
+// Supervisor and cron, with passwordless sudo.
 
 export const REQUIREMENTS = [
   'sqlite',
@@ -22,6 +24,7 @@ export const REQUIREMENTS = [
   'ssh',
   'php-app',
   'php-local',
+  'server-lab',
 ] as const;
 export type Requirement = (typeof REQUIREMENTS)[number];
 
@@ -82,6 +85,11 @@ export async function phpAppEndpoint(): Promise<{ host: string; port: number; ap
   return { host: PHP_APP.host, port: PHP_APP.port, appPath: PHP_APP.appPath };
 }
 
+export async function serverLabEndpoint(): Promise<{ host: string; port: number }> {
+  const { SERVER_LAB } = await testEnv();
+  return { host: SERVER_LAB.host, port: SERVER_LAB.port };
+}
+
 /** A script that runs PHP somewhere else: its first 4 KB start with `#!` (or it is a .bat/.cmd) and name a container. */
 function isWrapper(binary: string): boolean {
   let fd: number | null = null;
@@ -127,20 +135,22 @@ export async function localPhp(env: NodeJS.ProcessEnv = process.env): Promise<st
 }
 
 /**
- * Probes the machine once per worker: SQLite always, databases, the first bastion and the PHP container by a TCP
- * connect, and a local PHP by running it.
+ * Probes the machine once per worker: SQLite always, databases, the first bastion, the PHP container and server-lab
+ * by a TCP connect, and a local PHP by running it.
  */
 export async function detectAvailable(): Promise<Requirement[]> {
   const bastion = await bastionEndpoint();
   const php = await phpAppEndpoint();
+  const lab = await serverLabEndpoint();
   const key = existsSync(await sshKeyFile());
-  const [postgres, mysql, mariadb, ssh, phpApp, phpLocal] = await Promise.all([
+  const [postgres, mysql, mariadb, ssh, phpApp, phpLocal, serverLab] = await Promise.all([
     engineAvailable('postgres'),
     engineAvailable('mysql'),
     engineAvailable('mariadb'),
     key ? reachable(bastion.host, bastion.port) : Promise.resolve(false),
     key ? reachable(php.host, php.port) : Promise.resolve(false),
     localPhp().then((binary) => binary !== null),
+    key ? reachable(lab.host, lab.port) : Promise.resolve(false),
   ]);
   const flags: Record<Requirement, boolean> = {
     sqlite: true,
@@ -150,6 +160,7 @@ export async function detectAvailable(): Promise<Requirement[]> {
     ssh,
     'php-app': phpApp,
     'php-local': phpLocal,
+    'server-lab': serverLab,
   };
   return REQUIREMENTS.filter((requirement) => flags[requirement]);
 }

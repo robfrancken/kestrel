@@ -32,6 +32,8 @@ import type {
 } from './runner/types';
 import { cutUtf8, tailUtf8 } from './text';
 import type { RunLabels } from './timeline';
+import type { TarSummary } from './tar-check';
+import type { LocalSource, UploadCommits } from './upload';
 
 // A run this core is driving (deploy applet design §3.4–§3.7): what it keeps in memory while it follows the run's
 // stages, the small facts the run engine (runs.ts) decides with, and how one stage event changes the run. A run on
@@ -96,6 +98,19 @@ export interface ActiveRun extends StageFollower {
   next: StageScript | null;
   migrations: StageMigrations | null;
   commits: { commit: DeployCommit; commits: DeployCommit[]; more: number } | null;
+  /** The upload source (deploy Phase 2 plan PR 18): the archive's size, as the migrate Server's prepare reported it. */
+  upload: { bytes: number } | null;
+  /**
+   * The upload source's commit in this machine's Project folder, resolved as the run started, and what each Server's
+   * prepare is told of it; null when the Servers fetch, and for a run this core re-attached (its prepares have it).
+   */
+  local: {
+    source: LocalSource;
+    sha: string;
+    commits: UploadCommits | null;
+    /** The archive each Server received, by Server, as this machine counted it: the plan's hash covers them. */
+    sent: Map<string, TarSummary>;
+  } | null;
   /** The release that was live when the run began, as the server's metadata names it: the plan's `previous`. */
   liveRelease: { releaseId: string; sha: string | null } | null;
   /** Rollback: the migrations the release being left ran, for the plan's warning. */
@@ -104,6 +119,8 @@ export interface ActiveRun extends StageFollower {
   auto: boolean;
   approving: boolean;
   stopping: boolean;
+  /** Aborted by a cancel: stops what the core does for the run itself, such as an upload still going. */
+  abort: AbortController;
   /** The timeline has the run's start entry. */
   recorded: boolean;
   /** The core is closing: nothing more is followed or sent. */
@@ -231,6 +248,9 @@ export function applyStageEvent(
       }
       save(a);
       a.channel.changed();
+      return;
+    case 'upload':
+      if (own) a.upload = { bytes: event.bytes };
       return;
     case 'migrations': {
       if (!own) return;

@@ -22,8 +22,14 @@ A rollback runs, on the server:
 4. **Health check**, when the recipe has one.
 5. **Unlock**.
 
-It builds nothing, and runs no migrations. **A rollback doesn't undo migrations**: if the release you leave ran some, the plan warns **The release being left ran migrations; rolling back the code doesn't undo them.** Roll the database back yourself if you need to, such as with a migration of its own.
+It builds nothing, and runs no migrations. With [several Servers](./several-servers.md), it rolls every one back at once, each to its own release from that deploy, and **Roll back all** on a deploy that failed after its switch puts every Server back where it was before it.
+
+**A rollback doesn't undo migrations**: if the release you leave ran some, the plan warns **The release being left ran migrations; rolling back the code doesn't undo them.** Roll the database back yourself if you need to, such as with a migration of its own.
 
 ## History
 
 Under the releases, **History from every machine** lists every deploy and rollback recorded on the server, by anyone on the team, with who ran it and when. The **Activity** tab lists the deploys run from this computer, with their steps and logs; **Settings → {applet.deploy}** sets how many it keeps (see [Settings](../guide/settings.md#deploy)).
+
+## Recent deploys
+
+**Recent deploys** on [Home](../guide/home.md) lists the five newest deploys and rollbacks from this computer, across your Projects: each with its environment, Project, what it deployed, such as `main@a1b2c3d`, how it went, and when. Click one to open it in {applet.deploy}; **All deploys** opens the applet. With no deploys yet, the section isn't there.
