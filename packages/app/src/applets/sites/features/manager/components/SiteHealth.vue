@@ -8,6 +8,7 @@ import { useI18n } from 'vue-i18n';
 import { useShell } from '#app/shell/use-shell';
 import { checkTestId, checkText, firstIssue, rungAction, shownChecks } from '../composables/health';
 import { useHealthStore } from '../stores/health';
+import { servingOf } from '../stores/sites';
 
 // The health ladder (local sites design §10.4, SITES-13), in the Overview in place of Phase 1's checks: the rungs
 // that apply, in the core's order, with the first one that isn't ok marked and given its one action (the core's fix,
@@ -17,14 +18,9 @@ const { t } = useI18n();
 const ctx = useShell();
 const health = useHealthStore();
 
-/** Each process's state: a fix task ending, a port moving or a process stopping changes what the ladder says. */
-const running = computed(() =>
-  JSON.stringify(
-    Object.entries(props.site.runtime.processes).map(([key, run]) => [key, run.state, run.port]),
-  ),
-);
+// Again as any process moves: a fix's task ending, a port moving or a process stopping changes what the ladder says.
 watch(
-  () => [props.site.id, running.value, props.site.url] as const,
+  () => [props.site.id, servingOf(props.site.runtime), props.site.url] as const,
   ([siteId]) => void health.load(siteId),
   { immediate: true },
 );
@@ -54,6 +50,8 @@ const ICON_CLASS = {
   problem: 'text-danger',
   skipped: 'text-text-3',
 };
+/** The marked rung's background, in its state's soft tone (only a warning or a problem is ever first). */
+const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-soft', skipped: '' };
 </script>
 
 <template>
@@ -66,7 +64,7 @@ const ICON_CLASS = {
         v-for="check in shown"
         :key="checkTestId(check)"
         class="flex min-h-7 items-center gap-2 rounded-md px-2 py-1"
-        :class="check === first ? 'bg-surface-2' : ''"
+        :class="check === first ? FIRST_CLASS[check.state] : ''"
         :data-state="check.state"
         :data-first="check === first ? 'true' : undefined"
         :data-testid="checkTestId(check)"

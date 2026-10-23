@@ -84,7 +84,7 @@ async function copy(): Promise<void> {
         <div
           v-for="line in env"
           :key="line.key"
-          class="flex min-w-0 gap-1"
+          class="flex min-w-0"
           :data-testid="`sites.services.env.${line.key}`"
         >
           <dt class="text-text-2 shrink-0">{{ t('sites.services.env.key', { key: line.key }) }}</dt>
