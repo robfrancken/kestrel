@@ -39,6 +39,7 @@ function expectedFiles(
             appUser,
             certificates: input.read.certificates,
             live: input.read.files,
+            appHome: input.read.homes.get(linked.settings.path) ?? null,
           }) ?? [];
       } catch {
         // A value its files can't hold: the page shows what is there, and Review changes says why.

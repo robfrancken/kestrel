@@ -13,6 +13,7 @@ export const VERB: Readonly<Record<BranchJob['kind'], string>> = {
   create: 'Run branch',
   resetDatabase: 'Reset the database of',
   remove: 'Remove the branch site',
+  update: 'Update the branch site',
 };
 
 export interface RunReport {

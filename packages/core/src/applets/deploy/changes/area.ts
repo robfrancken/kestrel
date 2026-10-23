@@ -56,6 +56,12 @@ export interface AreaInput<R extends ServerChangeRequest> {
   environment: LinkedEnvironment | null;
   /** The owner of the deploy path, checked (never root, a plain user name), when the area asked for it. */
   appUser: string | null;
+  /**
+   * That user's home and primary group as the Server reports them, unchecked (review of #292: Supervisor sets no HOME
+   * for `user=`, and a site's worker logs are its group's to read). Absent or null when not reported.
+   */
+  appHome?: string | null;
+  appGroup?: string | null;
   /** The files the area asked for, as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
   /** certbot's certificates, when the area asked for them; null when certbot couldn't list them. */
@@ -84,6 +90,11 @@ export interface AreaPlan {
   warnings?: ServerChangeWarning[];
   /** The hosts the Server itself will reach (apt, a PPA, Let's Encrypt). */
   serverReaches?: string[];
+  /**
+   * The change set runs the recipe's worker or cron lines: apply refuses `recipeNotApproved` until main approved the
+   * recipe that names them (§3.4, Q9).
+   */
+  needsApprovedRecipe?: boolean;
 }
 
 export interface AreaModule<R extends ServerChangeRequest> {
@@ -102,6 +113,7 @@ export interface AreaModule<R extends ServerChangeRequest> {
     /** certbot's certificates, null when unread (no root, or certbot failed); and the managed files as they are. */
     certificates?: readonly ServerCertificate[] | null;
     live?: ReadonlyMap<string, LiveFile>;
+    appHome?: string | null;
   }): PlannedFile[];
 }
 

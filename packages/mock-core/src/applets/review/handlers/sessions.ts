@@ -4,6 +4,7 @@ import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
 import { projectRecord } from '#mock-core/runtime/projects';
 import { pull } from '../github';
+import { compareSession, updateHead } from '../retest';
 import {
   currentSession,
   liveSession,
@@ -32,8 +33,13 @@ export default defineMockHandlers({
 
   'review.sessions.remove': ({ sessionId }, { mock }) => {
     session(mock, sessionId);
-    mockReview(mock).sessions.delete(sessionId);
-    mockReview(mock).previews.delete(sessionId);
+    const review = mockReview(mock);
+    review.sessions.delete(sessionId);
+    review.previews.delete(sessionId);
+    review.withdrawals.delete(sessionId);
+    // Review Phase 2 plan §3.4: a session's screenshots go with it.
+    for (const [id, kept] of review.evidence)
+      if (kept.evidence.sessionId === sessionId) review.evidence.delete(id);
     mock.events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
   },
 
@@ -50,10 +56,14 @@ export default defineMockHandlers({
       login,
       projectId: params.projectId ?? null,
       environmentKey: params.environmentKey ?? null,
+      ...(params.pullSteps === undefined ? {} : { pullSteps: params.pullSteps }),
     });
     if (current) {
       current.state = 'superseded';
       touch(mock, current, 'superseded');
+      // Review Phase 2 plan §3.4: Start over keeps the screenshots, on the new session.
+      for (const kept of mockReview(mock).evidence.values())
+        if (kept.evidence.sessionId === current.id) kept.evidence.sessionId = started.id;
     }
     mockReview(mock).sessions.set(started.id, started);
     if (p.pushOnStart !== undefined) p.headSha = p.pushOnStart;
@@ -68,6 +78,13 @@ export default defineMockHandlers({
     if (patch.extraSteps !== undefined) s.steps = withExtraSteps(s, patch.extraSteps);
     touch(mock, s, 'updated');
     return structuredClone(s);
+  },
+
+  // Review Phase 2 plan §3.1: what changed since the tested commit, and Update.
+  'review.sessions.compare': ({ sessionId }, { mock }) => compareSession(mock, sessionId),
+  'review.sessions.updateHead': ({ sessionId }, { mock }) => {
+    const { login } = requireAccount(mock, liveSession(mock, sessionId).repository.host);
+    return structuredClone(session(mock, updateHead(mock, sessionId, login).id));
   },
 
   'review.sessions.setStep': ({ sessionId, stepId, result, note }, { mock }) => {

@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 
 import { withBrand } from '@suite/brand';
-import { suiteError, type SuiteErrorException } from '@suite/contracts';
+import {
+  suiteError,
+  type DeployEnvironmentSettings,
+  type MainMethods,
+  type SuiteErrorException,
+} from '@suite/contracts';
 
 import { askOnce, REVIEW_LIMIT, type Refusal } from '#core/programs/ask-once';
 import type { MainClient } from '#core/services';
@@ -20,11 +25,45 @@ import type { UsableTarget } from './targets';
 // and the health check's URL. A recipe has nothing to approve only when it fetches nothing and runs no command line,
 // as the box's contract says: a releases recipe with no repository and no line, whose run fails at `fetch` before any
 // code runs on the server (the core only opens its SSH session and reads the deploy folder, read-only); the script
-// strategy always has a step.
+// strategy always has a step. Deploy Phase 2 plan Q9: the environment's worker, scheduler and cron lines run on the
+// Server as recipe lines do, so the box lists them ("Keeps running", "On a schedule") and the key covers them.
+
+/** A worker, scheduler or cron line as main's box lists it. */
+export type RecipeProcess = NonNullable<
+  NonNullable<MainMethods['main.confirmProgram']['params']['recipe']>['processes']
+>[number];
+
+/** The worker, scheduler and cron lines the Server page installs from the environment's settings, in that order. */
+export function recipeProcesses(settings: DeployEnvironmentSettings): RecipeProcess[] {
+  return [
+    ...(settings.workers ?? []).map((worker) => ({
+      kind: 'worker' as const,
+      name: worker.name,
+      command: worker.command,
+      schedule: null,
+    })),
+    ...(settings.schedule === true
+      ? [
+          {
+            kind: 'cron' as const,
+            name: 'schedule',
+            command: 'php artisan schedule:run',
+            schedule: '* * * * *',
+          },
+        ]
+      : []),
+    ...(settings.cron ?? []).map((job) => ({
+      kind: 'cron' as const,
+      name: job.name,
+      command: job.command,
+      schedule: job.schedule,
+    })),
+  ];
+}
 
 /**
  * What a recipe approval is about: the Project environment, every Server it runs on (deploy Phase 2 plan §3.7, the
- * migrate one first) and its path, and the recipe as it will run.
+ * migrate one first) and its path, the recipe as it will run, and the worker, scheduler and cron lines (Q9).
  */
 export interface RecipeUse {
   projectId: string;
@@ -32,6 +71,7 @@ export interface RecipeUse {
   serverIds: string[];
   path: string;
   recipe: ResolvedDeployRecipe;
+  processes: RecipeProcess[];
 }
 
 /** A target as a RecipeUse. */
@@ -41,6 +81,7 @@ export const recipeUse = (target: UsableTarget): RecipeUse => ({
   serverIds: target.servers.map((server) => server.id),
   path: target.settings.path,
   recipe: target.recipe,
+  processes: recipeProcesses(target.settings),
 });
 
 /** The Servers main's box names, in its 200 characters: as many names as fit, then how many more. */
@@ -57,38 +98,45 @@ export function shownServers(names: readonly string[], max = 200): string {
 
 /**
  * What main's box shows of a recipe: what the server fetches from (the script strategy fetches nothing), the URL it
- * checks after the switch (the script strategy checks none), and every command line in run order.
+ * checks after the switch (the script strategy checks none), every command line in run order, and the worker,
+ * scheduler and cron lines.
  */
-function shownRecipe(recipe: ResolvedDeployRecipe): {
+function shownRecipe(
+  recipe: ResolvedDeployRecipe,
+  processes: RecipeProcess[],
+): {
   repository: string | null;
   healthCheckUrl: string | null;
   commands: string[];
+  processes: RecipeProcess[];
 } {
   const releases = recipe.strategy === 'releases';
   return {
     repository: releases ? recipe.repository : null,
     healthCheckUrl: releases ? (recipe.healthCheck?.url ?? null) : null,
     commands: recipeCommands(recipe),
+    processes,
   };
 }
 
-/** Whether a recipe fetches nothing and runs no command line, so nothing of it reaches the Server to approve. */
+/** Whether a recipe fetches nothing and runs no line, its own or a process's: nothing of it reaches the Server. */
 const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
-  shown.repository === null && shown.commands.length === 0;
+  shown.repository === null && shown.commands.length === 0 && shown.processes.length === 0;
 
 /**
  * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, strategy, each phase's
  * lines (build, migrate's command, beforeSwitch, afterSwitch, steps), what the server fetches from, the health check's
- * URL, the migration preview, the shared links, the PHP version, the Servers, path]. Each phase apart, not
- * recipeCommands' flat list: a line moved to another phase runs at another time. (choice) The Servers and path are
- * part of it beyond the plan's key: main's box names them, so an approval covers only the Servers and folder it showed,
- * and a Server that joins the environment asks again. One Server keys as its id alone, as before several Servers
- * (deploy Phase 2 plan §3.7), so its approvals still hold. The preview, shared links and PHP version aren't in the box,
- * but they change how the fetched code runs, so a change to one asks again.
+ * URL, the migration preview, the shared links, the PHP version, the Servers, path, the worker, scheduler and cron
+ * lines]. Each phase apart, not recipeCommands' flat list: a line moved to another phase runs at another time.
+ * (choice) The Servers and path are part of it beyond the plan's key: main's box names them, so an approval covers
+ * only the Servers and folder it showed, and a Server that joins the environment asks again. One Server keys as its id
+ * alone, as before several Servers (deploy Phase 2 plan §3.7), so its approvals still hold. The preview, shared links
+ * and PHP version aren't in the box, but they change how the fetched code runs, so a change to one asks again. The
+ * worker, scheduler and cron lines (Q9) are in the box and the key: a changed one asks again.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
   const { recipe } = use;
-  const { repository, healthCheckUrl } = shownRecipe(recipe);
+  const { repository, healthCheckUrl } = shownRecipe(recipe, use.processes);
   const key = [
     'deployRecipe',
     use.projectId,
@@ -106,13 +154,34 @@ export function recipeApprovalHash(use: RecipeUse): string {
     recipe.php,
     use.serverIds.length === 1 ? use.serverIds[0] : use.serverIds,
     use.path,
+    use.processes.map((p) => [p.kind, p.name, p.command, p.schedule]),
   ];
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
 
+const processKey = (processes: readonly RecipeProcess[]): string =>
+  JSON.stringify(processes.map((p) => [p.kind, p.name, p.command, p.schedule]));
+
+/**
+ * Main's approval of the worker, scheduler and cron lines a change set rendered (review of #292): `changed` once the
+ * project file names other lines, since the change set would install lines main may never have shown; else whether main
+ * approved the recipe with exactly those lines.
+ */
+export function renderedApproval(
+  store: Pick<AppStore, 'programApprovals'>,
+  use: RecipeUse,
+  rendered: readonly RecipeProcess[],
+): 'approved' | 'notApproved' | 'changed' {
+  if (processKey(use.processes) !== processKey(rendered)) return 'changed';
+  return recipeApproved(store, use) ? 'approved' : 'notApproved';
+}
+
 /** Whether main approved this recipe for this Project environment (or it fetches nothing and runs no command line). */
 export function recipeApproved(store: Pick<AppStore, 'programApprovals'>, use: RecipeUse): boolean {
-  return nothingToApprove(shownRecipe(use.recipe)) || store.programApprovals.has(recipeApprovalHash(use));
+  return (
+    nothingToApprove(shownRecipe(use.recipe, use.processes)) ||
+    store.programApprovals.has(recipeApprovalHash(use))
+  );
 }
 
 /** The errors, each with `data.use`; they name the Project environment, never a command line. */
@@ -152,10 +221,11 @@ export function approveRecipe(
   context: { windowId: string | null; signal?: AbortSignal },
   deps: { store: Pick<AppStore, 'programApprovals'>; main: MainClient },
 ): Promise<void> {
-  const shown = shownRecipe(target.recipe);
+  const use = recipeUse(target);
+  const shown = shownRecipe(target.recipe, use.processes);
   if (nothingToApprove(shown)) return Promise.resolve();
   const { settings, servers, project, environment } = target;
-  const { repository, healthCheckUrl, commands } = shown;
+  const { repository, healthCheckUrl, commands, processes } = shown;
   const params = {
     windowId: context.windowId,
     use: 'deployRecipe' as const,
@@ -171,8 +241,13 @@ export function approveRecipe(
   };
   return askOnce(
     {
-      hash: recipeApprovalHash(recipeUse(target)),
-      shown: [settings.path, ...[repository, healthCheckUrl].filter((piece) => piece !== null), ...commands],
+      hash: recipeApprovalHash(use),
+      shown: [
+        settings.path,
+        ...[repository, healthCheckUrl].filter((piece) => piece !== null),
+        ...commands,
+        ...processes.flatMap((p) => [p.command, ...(p.schedule === null ? [] : [p.schedule])]),
+      ],
       signal: context.signal,
       ask: (signal) => deps.main.main.confirmProgram(params, signal === undefined ? {} : { signal }),
       refused: refused(target),

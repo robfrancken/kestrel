@@ -116,6 +116,9 @@ function fakeSession(server: FakeServer): SshSession {
               quoted ?? '',
               server.owners.get(quoted ?? '') ?? '',
               server.passwordless.has(quoted ?? '') ? 'nopasswd' : '',
+              // getent's home and `id -gn`'s group: the user's own, as adduser makes them.
+              server.owners.has(quoted ?? '') ? `/home/${server.owners.get(quoted ?? '') ?? ''}` : '',
+              server.owners.get(quoted ?? '') ?? '',
             ),
           );
         return Promise.resolve({ stdout: out.join(''), stderr: '', code: 0 });
@@ -459,6 +462,23 @@ describe('planning a change set', () => {
 
     t.fake.owners.delete('/var/www/shop');
     expect(await rejection(t.plan(site))).toMatchObject({ code: 'TOOL_FAILED' });
+  });
+
+  it('gives the area the app user’s home and primary group, as the Server reports them (review of #292)', async () => {
+    const seen: Array<[string | null | undefined, string | null | undefined]> = [];
+    const recording: typeof siteArea = {
+      ...siteArea,
+      plan: (input) => {
+        seen.push([input.appHome, input.appGroup]);
+        return siteArea.plan(input);
+      },
+    };
+    const t = setup({ areas: { ...AREAS, site: recording } });
+    await t.plan({ area: 'site', projectId: t.projectId, environmentKey: 'staging', action: 'apply' });
+    expect(seen).toEqual([['/home/deploy', 'deploy']]);
+    const script = t.fake.scripts.find((s) => s.startsWith(READ_HEADER)) ?? '';
+    expect(script).toContain('getent passwd -- "$u"');
+    expect(script).toContain('id -gn -- "$u"');
   });
 
   it('warns appUserSudo when the deploy path’s owner has passwordless sudo, even over root', async () => {

@@ -133,6 +133,17 @@ const create = (projectId: string, extra: object = {}) => ({
   ...extra,
 });
 
+// Review Phase 2 plan §1.2 item 1: moving a branch site to a new head is in the contract (2.30.0), and the core plans it
+// from review Phase 2 PR 8.
+describe('an update plan', () => {
+  it('is refused until PR 8 builds it', async () => {
+    const { deps } = setup();
+    await expect(buildPlan({ kind: 'update', siteId: 's1' }, deps)).rejects.toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+  });
+});
+
 describe('a create plan', () => {
   it('runs a local branch at its commit: worktree, .env, dependencies, SQLite, migrate, seed, build, start', async () => {
     const { deps, projectId } = setup();

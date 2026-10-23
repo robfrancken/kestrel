@@ -19,12 +19,13 @@ import {
 import { sha256Hex } from '#mock-core/runtime/hash';
 import type { MockState } from '#mock-core/runtime/state';
 import { appendTimeline } from '#mock-core/runtime/timeline';
-import { mockGitHub, nextPostedId, pullKey, pullUrl, repo } from './github';
+import { mockGitHub, nextPostedId, pullKey, pullUrl, recordPosted, repo, shortSha } from './github';
 import { mockReview, touch } from './sessions';
 
 // Signing off in the mock (review design §3.5): canned but realistic Markdown, the preview hash, then the review, the
 // summary comment and the check run (or status) in that order, each recorded as it succeeds. The core writes the real
-// Markdown (WP 14.3).
+// Markdown (WP 14.3). Phase 2 (plan §3.1–§3.2): the text names the base and marks carried, re-tested and pull-request
+// steps; what is posted lands in the repository's records and reviews, as GitHub keeps them for the gate.
 
 const RESULT_TEXT: Record<NonNullable<ReviewStep['result']>, string> = {
   pass: 'Passed',
@@ -38,7 +39,6 @@ const VERDICT_TEXT: Record<Verdict, string> = {
   comment: 'Commented',
 };
 
-const short = (sha: string): string => sha.slice(0, 7);
 const cell = (text: string): string => text.replace(/[|\\]/g, (c) => `\\${c}`).replace(/\s*\n\s*/g, ' ');
 
 function tally(s: ReviewSession): string {
@@ -47,13 +47,31 @@ function tally(s: ReviewSession): string {
   return `${counts.pass} of ${counts.total} passed${na}`;
 }
 
+function label(step: ReviewStep): string {
+  if (step.addedByTester) return `${cell(step.title)} (added by the tester)`;
+  if (step.fromPullRequest) return `${cell(step.title)} (from the pull request)`;
+  return cell(step.title);
+}
+
+function result(step: ReviewStep): string {
+  if (step.result === null) return step.retest ? 'To re-test' : 'Not tested';
+  const carried =
+    !step.retest && step.previous !== null ? ` (carried from ${shortSha(step.previous.sha)})` : '';
+  return `${RESULT_TEXT[step.result]}${carried}`;
+}
+
 function table(s: ReviewSession): string {
   const rows = s.steps.map((step) => {
-    const title = step.addedByTester ? `${cell(step.title)} (added by the tester)` : cell(step.title);
-    return `| ${title} | ${step.result === null ? 'Not tested' : RESULT_TEXT[step.result]} | ${cell(step.note)} |`;
+    const evidence =
+      step.evidence > 0 ? ` ${step.evidence} screenshot${step.evidence === 1 ? '' : 's'} kept.` : '';
+    return `| ${label(step)} | ${result(step)} | ${cell(step.note)}${evidence} |`;
   });
   return ['| Step | Result | Note |', '| --- | --- | --- |', ...rows].join('\n');
 }
+
+/** The hidden marker the gate reads the recorded base from (Phase 2 plan §3.2). */
+const marker = (s: ReviewSession): string =>
+  `<!-- suite:review-check v1 base=${JSON.stringify(s.baseRef)} head="${s.testedSha}" -->`;
 
 /** Where the checklist came from (§3.3): the team's file at its base ref, the built-in one, or the tester's own. */
 function source(s: ReviewSession): string {
@@ -71,7 +89,7 @@ function contents(
   summaryText: string,
 ) {
   const posts = VERDICT_POSTS[verdict];
-  const head = `**${VERDICT_TEXT[verdict]}** · Tested ${short(s.testedSha)} · ${tally(s)}`;
+  const head = `**${VERDICT_TEXT[verdict]}** · Tested ${shortSha(s.testedSha)} · ${tally(s)}`;
   const problems = s.steps
     .filter((step) => step.result === 'fail' || step.result === 'blocked')
     .map(
@@ -90,7 +108,7 @@ function contents(
           name: s.checklist.check,
           conclusion: posts.conclusion,
           title: tally(s),
-          summary: `${source(s)}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.`,
+          summary: `${source(s)} · Base: ${s.baseRef}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.\n${marker(s)}`,
         };
   const existing = mockGitHub(mock).comments.has(pullKey(s.repository, s.number));
   const comment = {
@@ -108,6 +126,9 @@ function warnings(mock: MockState, s: ReviewSession, account: Account): SubmitWa
   if (s.steps.some((step) => step.result === null)) found.push('stepsUnanswered');
   if (s.steps.some((step) => step.result === 'blocked')) found.push('blockedSteps');
   if (account.auth === 'token') found.push('tokenNoChecks');
+  if (s.currentBaseRef !== s.baseRef) found.push('baseChanged');
+  if (s.steps.some((step) => !step.retest && step.previous !== null && step.result !== null))
+    found.push('carriedSteps');
   return found;
 }
 
@@ -142,11 +163,18 @@ export async function previewSignOff(
 }
 
 /** Posts the parts `submission` still lacks, in order; a failure leaves it partial with that error. */
+const REVIEW_STATE = {
+  approve: 'APPROVED',
+  requestChanges: 'CHANGES_REQUESTED',
+  comment: 'COMMENTED',
+} as const satisfies Record<Verdict, string>;
+
 function postParts(
   mock: MockState,
   s: ReviewSession,
   submission: ReviewSubmission,
   posted: ReturnType<typeof contents>,
+  login: string,
 ): void {
   const url = pullUrl(s.repository, s.number);
   const key = pullKey(s.repository, s.number);
@@ -155,6 +183,8 @@ function postParts(
     if (submission.review === null) {
       const id = nextPostedId(mock);
       submission.review = { id, url: `${url}#pullrequestreview-${id}` };
+      const state = REVIEW_STATE[submission.verdict];
+      recordPosted(mock, s.repository, { review: { number: s.number, sha: submission.sha, login, state } });
     }
     if (submission.comment === null) {
       const comment = github.comments.get(key) ?? { id: nextPostedId(mock), url: '' };
@@ -175,6 +205,17 @@ function postParts(
         posted.record.kind === 'checkRun'
           ? { kind: 'checkRun', id, url: `https://${s.repository.host}/${repoSlug(s.repository)}/runs/${id}` }
           : { kind: 'status', id, url: null };
+      const conclusion = posted.record.kind === 'checkRun' ? posted.record.conclusion : posted.record.state;
+      recordPosted(mock, s.repository, {
+        record: {
+          sha: submission.sha,
+          kind: posted.record.kind,
+          name: posted.record.kind === 'checkRun' ? posted.record.name : posted.record.context,
+          conclusion,
+          base: s.baseRef,
+          thisApp: true,
+        },
+      });
     }
     submission.state = 'posted';
     submission.error = null;
@@ -199,7 +240,7 @@ export async function postSignOff(
     if (!found) throw suiteError('NOT_FOUND', `Submission ${params.retry} not found`);
     if (found.state === 'posted') return structuredClone(found);
     submission = found;
-    postParts(mock, s, submission, postedContents.get(found)!);
+    postParts(mock, s, submission, postedContents.get(found)!, account.login);
   } else {
     const preview = mockReview(mock).previews.get(s.id);
     if (!preview || preview.hash !== params.previewHash)
@@ -215,7 +256,7 @@ export async function postSignOff(
         data: { reason: 'mismatch' },
       });
     if (s.headSha !== s.testedSha && !params.acknowledge?.includes('headMoved'))
-      throw suiteError('REVIEW_STALE', `New commits since ${short(s.testedSha)}`, {
+      throw suiteError('REVIEW_STALE', `New commits since ${shortSha(s.testedSha)}`, {
         data: { testedSha: s.testedSha, headSha: s.headSha },
       });
     submission = {
@@ -232,7 +273,7 @@ export async function postSignOff(
     };
     postedContents.set(submission, posted);
     s.submissions.push(submission);
-    postParts(mock, s, submission, posted);
+    postParts(mock, s, submission, posted, account.login);
   }
   if (submission.state === 'posted') s.state = 'submitted';
   touch(mock, s, submission.state === 'posted' ? 'submitted' : 'updated');
@@ -242,7 +283,7 @@ export async function postSignOff(
 
 function recordSignOff(mock: MockState, s: ReviewSession, submission: ReviewSubmission): void {
   const counts = stepCounts(s.steps);
-  const target = `${repoSlug(s.repository)}#${s.number}@${short(submission.sha)}`;
+  const target = `${repoSlug(s.repository)}#${s.number}@${shortSha(submission.sha)}`;
   appendTimeline(mock, {
     projectId: s.projectId!,
     environmentKey: s.environmentKey,
@@ -265,6 +306,9 @@ function recordSignOff(mock: MockState, s: ReviewSession, submission: ReviewSubm
       na: counts.na,
       checkName: s.checklist.check,
       reviewUrl: submission.review?.url ?? null,
+      baseRef: s.baseRef,
+      carried: s.steps.filter((step) => !step.retest && step.previous !== null && step.result !== null)
+        .length,
     },
   });
 }

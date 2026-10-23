@@ -1,7 +1,15 @@
 import { z } from 'zod';
 
 import { LOGIN_MAX } from '#contracts/accounts';
-import { CheckNameSchema, REVIEW_LIMITS, ReviewChecklistSchema, type ReviewChecklist } from './checklists';
+import { ACCOUNTS_MAX, AccountHostSchema } from '#contracts/accounts';
+import { PULL_CHECKBOXES_MAX } from './checkboxes';
+import {
+  CheckNameSchema,
+  REVIEW_LIMITS,
+  ReviewChecklistSchema,
+  StepTitleSchema,
+  type ReviewChecklist,
+} from './checklists';
 import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
 import { PULL_TITLE_MAX, URL_MAX, VerdictSchema, type Verdict } from './sessions';
 
@@ -37,6 +45,35 @@ export interface PullDetail extends PullSummary {
   body: string;
   commits: number;
   changedFiles: number;
+  /** Phase 2 plan §3.6: the body's checkbox titles (pullCheckboxes), which a session starts with by default. */
+  checkboxes: string[];
+}
+
+/** Phase 2 plan §3.8: review.pulls.toTest answers at most this many, for Home's *Pull requests to test*. */
+export const PULLS_TO_TEST_MAX = 20;
+export const PULL_TO_TEST_REASONS = ['newCommits', 'baseChanged', 'requested', 'testing'] as const;
+export type PullToTestReason = (typeof PULL_TO_TEST_REASONS)[number];
+
+/**
+ * A pull request waiting for the user, across repositories: a tested one with new commits or a new base, one whose
+ * review is requested from them (GitHub's search, per account), or one they are testing with steps unanswered.
+ */
+export interface PullToTest {
+  repository: RepoRef;
+  number: number;
+  title: string;
+  url: string;
+  reason: PullToTestReason;
+  updatedAt: string;
+  testedSha: string | null;
+  headSha: string | null;
+}
+
+/** `unreachable`: the account hosts whose search failed (offline, rate-limited), so the list may miss some. */
+export interface PullsToTest {
+  items: PullToTest[];
+  truncated: boolean;
+  unreachable: string[];
 }
 
 /**
@@ -82,6 +119,25 @@ export const PullDetailSchema = z.object({
   body: z.string().max(PULL_BODY_MAX),
   commits: z.number().int().nonnegative(),
   changedFiles: z.number().int().nonnegative(),
+  checkboxes: z.array(StepTitleSchema).max(PULL_CHECKBOXES_MAX).default([]),
+});
+
+export const PullToTestSchema = z.object({
+  repository: RepoRefSchema,
+  number: PullNumberSchema,
+  title: z.string().max(PULL_TITLE_MAX),
+  url: z.string().max(URL_MAX),
+  reason: z.enum(PULL_TO_TEST_REASONS),
+  updatedAt: z.string(),
+  testedSha: GitShaSchema.nullable(),
+  headSha: GitShaSchema.nullable(),
+});
+
+/** At most one unreachable entry per account; accounts are one per kind and host. */
+export const PullsToTestSchema = z.object({
+  items: z.array(PullToTestSchema).max(PULLS_TO_TEST_MAX),
+  truncated: z.boolean(),
+  unreachable: z.array(AccountHostSchema).max(ACCOUNTS_MAX),
 });
 
 export const BaseChecklistsSchema = z.object({

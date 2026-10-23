@@ -1,10 +1,7 @@
 import { brand } from '@suite/brand';
 import {
   DEPLOY_DOMAIN_PATTERN,
-  DeployPathSchema,
-  suiteError,
   type DeploySite,
-  type DeployUnsafeValueData,
   type Server,
   type ServerCertificate,
   type ServerChangeRequest,
@@ -13,9 +10,21 @@ import {
 
 import { refusal } from '#core/applets/deploy/refusals';
 import type { AreaInput, AreaModule, LinkedEnvironment, PlannedFile, PlannedOperation } from '../area';
+import { claimOf, isOurs, refuseClaimed, refusedValue } from '../claim';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
-import { checked, fillTemplate, loadTemplate, managedName, UNIX_NAME, unsafeValue } from '../templates';
+import {
+  checked,
+  checkedAppUser,
+  command,
+  deployPath,
+  environmentOf,
+  fillTemplate,
+  managedName,
+  rootFile,
+  template,
+  unsafeValue,
+} from '../templates';
 
 // A site (deploy Phase 2 plan §3.4, DEPLOY-24): the project file's `site` as an nginx file and a PHP-FPM pool, both
 // root's files at managed paths. nginx serves `current/public` and passes PHP to the site's own pool through
@@ -29,20 +38,12 @@ import { checked, fillTemplate, loadTemplate, managedName, UNIX_NAME, unsafeValu
 type SiteRequest = Extract<ServerChangeRequest, { area: 'site' }>;
 
 const exe = brand.executableName;
-const NGINX_SITE = loadTemplate('nginx-site.conf');
-const FPM_POOL = loadTemplate('fpm-pool.conf');
+const NGINX_SITE = template('nginx-site.conf');
+const FPM_POOL = template('fpm-pool.conf');
 
-/** A path nginx and PHP-FPM read as one word (§4.2). */
-const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 const BODY_SIZE = /^[1-9][0-9]{0,3}[km]$/;
 const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const MANAGED_NAME = /^[A-Za-z0-9_-]{1,120}$/;
-
-/** The deploy path, checked: absolute and plain, as the contract says, and one word in either file. */
-function deployPath(path: string): string {
-  if (!DeployPathSchema.safeParse(path).success || !PLAIN_PATH.test(path)) throw unsafeValue('path');
-  return path;
-}
 
 /** What a site's files are called (§3.4): `<exe>-<slug>` in nginx's folders, PHP-FPM's and its socket. */
 export function siteNames(path: string) {
@@ -66,40 +67,12 @@ export interface SiteValues {
   tls: boolean;
 }
 
-/**
- * INVALID_INPUT `unsafeValue` naming `field`, saying why the value can't go on this Server: it is taken, or a user the
- * app must never run as. (A reason of their own would need a contract change.)
- */
-const refusedValue = (field: string, message: string, hint: string) =>
-  suiteError('INVALID_INPUT', message, {
-    hint,
-    data: { reason: 'unsafeValue', field } satisfies DeployUnsafeValueData,
-  });
-
-/** Users a pool must never run as, besides root: nginx's own (it reaches every site's socket), and nobody. */
-const SHARED_USERS: ReadonlySet<string> = new Set(['www-data', 'nobody']);
-
-const rootFile = (path: string, body: string | null): PlannedFile => ({
-  kind: 'file',
-  path,
-  owner: 'root',
-  group: 'root',
-  mode: '0644',
-  body,
-});
-
 /** The site's nginx file and its pool, every value checked against its file's format (§4.2). */
 export function renderSite({ path, site, php, appUser, tls }: SiteValues): PlannedFile[] {
   const names = siteNames(path);
   if (site.domains.length === 0) throw unsafeValue('site.domains');
   const version = checked('site.php', php, PHP_VERSION);
-  const user = checked('appUser', appUser, UNIX_NAME);
-  if (SHARED_USERS.has(user))
-    throw refusedValue(
-      'appUser',
-      `The app can’t run as ${user}: a pool run by a shared user could reach every site’s socket`,
-      'Give the deploy path to the app’s own user (chown -R), then try again.',
-    );
+  const user = checkedAppUser(appUser);
   const values = {
     exe,
     name: names.name,
@@ -135,11 +108,6 @@ function phpOf(environment: LinkedEnvironment, probe: ServerProbe, server: Serve
   return checked('site.php', cli, PHP_VERSION);
 }
 
-export function environmentOf(environment: LinkedEnvironment | null): LinkedEnvironment {
-  if (environment === null) throw new Error('A site change names a Project environment');
-  return environment;
-}
-
 export const noSite = (environment: LinkedEnvironment, what: string, hint?: string) =>
   refusal(
     'INVALID_INPUT',
@@ -155,17 +123,6 @@ export function siteOf(environment: LinkedEnvironment): DeploySite {
   return site;
 }
 
-/** The Project environment a live managed file's header names; null without a header. */
-function claimOf(file: LiveFile | undefined): { project: string; environmentKey: string } | null {
-  return file?.kind === 'file' ? (parseManaged(file.text)?.label ?? null) : null;
-}
-
-const isOurs = (
-  claim: { project: string; environmentKey: string },
-  environment: LinkedEnvironment,
-): boolean =>
-  claim.project === environment.project.name && claim.environmentKey === environment.environment.key;
-
 /** The domains a site file serves, from its `server_name` lines. */
 function servedDomains(text: string): Set<string> {
   const served = new Set<string>();
@@ -178,19 +135,17 @@ function servedDomains(text: string): Set<string> {
  * Refuses a site another Project environment holds (review of #290): two deploy paths can slug to one name, whose live
  * file's header then names the other, and two sites can serve one domain. Domains are checked when given (apply).
  */
-function refuseClaimed(
+function refuseOthers(
   environment: LinkedEnvironment,
   names: ReturnType<typeof siteNames>,
   live: ReadonlyMap<string, LiveFile>,
   domains: readonly string[] | null,
 ): void {
-  const claim = claimOf(live.get(names.available));
-  if (claim !== null && !isOurs(claim, environment))
-    throw refusedValue(
-      'path',
-      `${names.available} is ${claim.project} · ${claim.environmentKey}’s site`,
-      'Give this environment another deploy path, or remove that site first.',
-    );
+  refuseClaimed(names.available, live, environment, {
+    field: 'path',
+    what: 'site',
+    hint: 'Give this environment another deploy path, or remove that site first.',
+  });
   if (domains === null) return;
   for (const [path, file] of live) {
     if (path === names.available || file.kind !== 'file' || !path.startsWith('/etc/nginx/sites-available/'))
@@ -259,12 +214,6 @@ function poolVersions(live: ReadonlyMap<string, LiveFile>, name: string): string
   }
   return versions.sort();
 }
-
-/** A command a change set runs as root, and why (the job runs it in that purpose's phase). */
-export const command = (
-  why: Extract<PlannedOperation, { kind: 'command' }>['why'],
-  ...argv: string[]
-): PlannedOperation => ({ kind: 'command', argv, why });
 
 /**
  * nginx's and each pool's checks; then the site's pool before nginx moves onto its socket, and the pools it left after
@@ -336,7 +285,7 @@ export function siteApply(
   if (appUser === null) throw new Error('A site runs as the app’s user');
   const old = poolVersions(live, names.name).filter((v) => v !== php);
   const files = renderSite({ path, site: settings, php, appUser, tls: options.tls });
-  refuseClaimed(environment, names, live, settings.domains);
+  refuseOthers(environment, names, live, settings.domains);
   return [
     ...(options.acmeFolder === false
       ? []
@@ -376,7 +325,7 @@ export const site: AreaModule<SiteRequest> = {
     refuseNoNginx(server, probe);
     if (request.action === 'remove') {
       const pools = poolVersions(live, names.name);
-      refuseClaimed(environment, names, live, null);
+      refuseOthers(environment, names, live, null);
       // With `site` gone from the project file, only a site file whose header names this environment comes off.
       const claim = claimOf(live.get(names.available));
       if (environment.settings.site === undefined && (claim === null || !isOurs(claim, environment)))

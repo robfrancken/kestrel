@@ -353,4 +353,43 @@ describe('run branch', () => {
       code: 'INVALID_INPUT',
     });
   });
+
+  // Review Phase 2 plan §1.2 item 1: Update moves a running pull request's site to the head the tester reviewed.
+  it('updates a branch site to a new head: checkout, migrate without seeding, restart, the database kept', async () => {
+    const { core, run } = await runBranch('pr-43', {
+      remoteRef: 'refs/pull/43/head',
+      pullRequest: { number: 43, author: 'bob', fork: true },
+    });
+    const headSha = 'b'.repeat(40);
+    const plan = await core.sites.branches.plan({
+      kind: 'update',
+      siteId: run.siteId,
+      pullRequest: { number: 43, author: 'bob', fork: true, headSha },
+    });
+    expect(plan).toMatchObject({
+      kind: 'update',
+      head: { sha: headSha },
+      database: null,
+      approval: { riskClass: 'execute' },
+      warnings: ['fork'],
+    });
+    const ids = plan.steps.map((step) => step.id);
+    expect(ids).toEqual(expect.arrayContaining(['fetch', 'checkout', 'migrate', 'restart']));
+    expect(ids).not.toContain('seed');
+    expect(ids).not.toContain('database');
+    expect(plan.steps.find((step) => step.id === 'checkout')?.argv).toEqual([
+      'git',
+      'checkout',
+      '--detach',
+      headSha,
+    ]);
+    const finished: CoreEvents['sites.branches.finished'][] = [];
+    core.on('sites.branches.finished', (p) => finished.push(p));
+    await core.sites.branches.apply({ planId: plan.planId });
+    await until(() => finished.length > 0);
+    expect(finished[0]).toMatchObject({ siteId: run.siteId, outcome: 'ok' });
+    const site = await core.sites.branches.get({ projectId: SHOP_PROJECT, branch: 'pr-43' });
+    expect(site?.branch?.head.sha).toBe(headSha);
+    expect(site?.branch?.database).not.toBeNull();
+  });
 });

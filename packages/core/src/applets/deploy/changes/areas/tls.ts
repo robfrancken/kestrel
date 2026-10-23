@@ -7,8 +7,8 @@ import {
 } from '@suite/contracts';
 
 import type { AreaInput, AreaModule, LinkedEnvironment, PlannedFile } from '../area';
-import { checked, loadTemplate } from '../templates';
-import { command, environmentOf, noSite, servedBy, siteApply, siteNames, siteOf, toolMissing } from './site';
+import { checked, command, environmentOf, template } from '../templates';
+import { noSite, servedBy, siteApply, siteNames, siteOf, toolMissing } from './site';
 
 // TLS (deploy Phase 2 plan §3.4, D10, DEPLOY-25): Let's Encrypt through certbot on the Server, HTTP-01 through the
 // site's ACME folder, which the site serves on port 80. Issuing runs `certbot certonly --webroot` before any file
@@ -28,7 +28,7 @@ export const RENEWAL_HOOK = `/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload
 const ACME_ROOT = `/var/lib/${exe}/acme`;
 /** Where certbot on the Server goes: Let's Encrypt's ACME endpoint. */
 const ACME_ENDPOINT = 'acme-v02.api.letsencrypt.org';
-const HOOK_BODY = loadTemplate('tls-renewal-hook.sh');
+const HOOK_BODY = template('tls-renewal-hook.sh');
 
 /** An email certbot's argv takes as one word (§4.2): no leading `-`, no space, quote or control character. */
 const EMAIL =

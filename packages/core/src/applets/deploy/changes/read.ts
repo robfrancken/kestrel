@@ -18,7 +18,8 @@ import { isManagedPath } from './templates';
 // What a change set and the Server page read before anything changes (deploy Phase 2 plan §3.1 step 1, §3.2): one
 // read-only script that reports managed files (each path asked for, and with `managed` every `<exe>-` file in the
 // managed folders) with their bytes, and the owner of each deploy path, the app's user, with whether sudo lets that user
-// run anything without a password (§3.3, review of #284). It reads as root when
+// run anything without a password (§3.3, review of #284), its home and its primary group (review of #292: a worker gets
+// that HOME, and its logs that group). It reads as root when
 // the SSH user may (a pool or Supervisor file can be root's only), never anything under /etc/letsencrypt but the
 // renewal hooks. It inserts nothing but shellQuote'd values; its output is framed with a random marker, each file's
 // bytes as base64 and at most SERVER_FILE_MAX_BYTES of them, and checked again here: it is the server's own.
@@ -64,6 +65,9 @@ export interface ServerRead {
   /** certbot's certificates; null when not asked for, not read as root, or when certbot failed. */
   certificates: ServerCertificate[] | null;
   dns: ServerDns;
+  /** Each deploy path's owner's home (getent passwd) and primary group (id -gn); null when not reported. */
+  homes: Map<string, string | null>;
+  groups: Map<string, string | null>;
 }
 
 export interface ReadRequest {
@@ -99,7 +103,11 @@ export function readScript(marker: string, request: ReadRequest): string {
       `elif [ ! -e "$1" ]; then say file "$1" absent; elif [ ! -f "$1" ]; then say file "$1" other; ` +
       `elif ! r test -r "$1"; then say file "$1" unreadable; ` +
       `else say file "$1" file "$(r head -c ${SERVER_FILE_MAX_BYTES + 1} -- "$1" | base64 | tr -d '\\n')"; fi; }`,
-    `owner() { local u; u=$(stat -c %U -- "$1" 2>/dev/null || stat -f %Su -- "$1" 2>/dev/null); say owner "$1" "$u" "$(${request.root === null ? 'true' : 'nopasswd "$u"'})"; }`,
+    // The home and group of a name with a control character in it are never reported, as `one` reads no such file.
+    `owner() { local u h='' g=''; u=$(stat -c %U -- "$1" 2>/dev/null || stat -f %Su -- "$1" 2>/dev/null); ` +
+      `if [ -n "$u" ]; then h=$(getent passwd -- "$u" 2>/dev/null | cut -d: -f6); g=$(id -gn -- "$u" 2>/dev/null); fi; ` +
+      `case "$h$g" in *[[:cntrl:]]*) h=''; g='' ;; esac; ` +
+      `say owner "$1" "$u" "$(${request.root === null ? 'true' : 'nopasswd "$u"'})" "$h" "$g"; }`,
     // As root, `sudo -l -U` lists what the owner may run; NOPASSWD in it is the owner's passwordless sudo (§3.3).
     ...(request.root === null
       ? []
@@ -160,7 +168,12 @@ export function parseRead(output: string, marker: string): ServerRead {
   const passwordless = new Set<string>();
   let certificates: ServerCertificate[] | null = null;
   const dns: ServerDns = { addresses: [], resolved: new Map() };
-  for (const [key, path = '', kind = '', data = '', ...rest] of framedLines(output, marker)) {
+  const homes = new Map<string, string | null>();
+  const groups = new Map<string, string | null>();
+  for (const [key, path = '', kind = '', data = '', home = '', group = '', ...rest] of framedLines(
+    output,
+    marker,
+  )) {
     if (key === 'certs') {
       certificates = path === 'ok' ? [] : null;
       continue;
@@ -171,17 +184,20 @@ export function parseRead(output: string, marker: string): ServerRead {
       continue;
     }
     if (key === 'here') {
-      dns.addresses = addresses([path, kind, data, ...rest]);
+      dns.addresses = addresses([path, kind, data, home, group, ...rest]);
       continue;
     }
     if (key === 'resolves') {
-      if (DEPLOY_DOMAIN_PATTERN.test(path)) dns.resolved.set(path, addresses([kind, data, ...rest]));
+      if (DEPLOY_DOMAIN_PATTERN.test(path))
+        dns.resolved.set(path, addresses([kind, data, home, group, ...rest]));
       continue;
     }
     if (key === 'owner') {
-      // The engine checks the name (UNIX_NAME) before a renderer inserts it.
+      // The engine checks each name (UNIX_NAME) and the home (a plain path) before a renderer inserts it.
       owners.set(path, kind === '' ? null : kind.slice(0, 64));
       if (data === 'nopasswd') passwordless.add(path);
+      homes.set(path, home === '' ? null : home.slice(0, 4096));
+      groups.set(path, group === '' ? null : group.slice(0, 64));
       continue;
     }
     if (key !== 'file' || !isManagedPath(path) || files.has(path)) continue;
@@ -202,7 +218,7 @@ export function parseRead(output: string, marker: string): ServerRead {
       );
     }
   }
-  return { files, owners, passwordless, certificates, dns };
+  return { files, owners, passwordless, certificates, dns, homes, groups };
 }
 
 /** Reads the Server: TOOL_FAILED (never the server's stderr) when the script fails. */

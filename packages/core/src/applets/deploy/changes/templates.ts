@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { brand } from '@suite/brand';
 import {
+  DeployPathSchema,
   MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
   suiteError,
@@ -9,6 +10,8 @@ import {
   type ManagedFileArea,
   type SuiteErrorException,
 } from '@suite/contracts';
+
+import type { LinkedEnvironment, PlannedFile, PlannedOperation } from './area';
 
 // What every area's renderer shares (deploy Phase 2 plan §3.4, §4.2): the names of the files {applet.deploy}
 // manages, and the refusal for a value a file format can't hold. Each renderer checks every value it inserts against
@@ -32,6 +35,28 @@ export function slug(path: string): string {
   return `${joined.slice(0, 51)}-${createHash('sha256').update(path, 'utf8').digest('hex').slice(0, 8)}`;
 }
 
+/** A file of root's, 0644, at a managed path, as every area but TLS's renewal hook writes it; null removes it. */
+export const rootFile = (path: string, body: string | null): PlannedFile => ({
+  kind: 'file',
+  path,
+  owner: 'root',
+  group: 'root',
+  mode: '0644',
+  body,
+});
+
+/** A command a change set runs as root, and why. */
+export const command = (
+  why: Extract<PlannedOperation, { kind: 'command' }>['why'],
+  ...argv: string[]
+): PlannedOperation => ({ kind: 'command', argv, why });
+
+/** The Project environment a change names; the engine always passes one for the site, workers and cron areas. */
+export function environmentOf(environment: LinkedEnvironment | null): LinkedEnvironment {
+  if (environment === null) throw new Error('This change names a Project environment');
+  return environment;
+}
+
 /** `<exe>-<slug>`: the name of a Project environment's managed files, before each area's suffix. */
 export const managedName = (path: string): string => `${PREFIX}${slug(path)}`;
 
@@ -51,20 +76,6 @@ export function managedArea(path: string): ManagedFileArea | null {
 /** Root-owned, 0644; the renewal hook is a script certbot runs, 0755. */
 export const managedMode = (path: string): '0644' | '0755' => (managedArea(path) === 'tls' ? '0755' : '0644');
 
-/** The templates the areas render (changes/templates/), bundled as text through Vite's `?raw`. */
-const TEMPLATES = import.meta.glob<string>('./templates/*', {
-  eager: true,
-  query: '?raw',
-  import: 'default',
-});
-
-/** A template's text by its file name; a template missing from the bundle is the build's mistake. */
-export function loadTemplate(name: string): string {
-  const text = TEMPLATES[`./templates/${name}`];
-  if (text === undefined) throw new Error(`templates/${name} is missing from the bundle`);
-  return text;
-}
-
 /** INVALID_INPUT `unsafeValue`: `field` (a project file path such as `site.domains.0`) can't go into its file. */
 export function unsafeValue(field: string): SuiteErrorException {
   return suiteError('INVALID_INPUT', `${field} can’t be written into the server’s configuration`, {
@@ -73,10 +84,76 @@ export function unsafeValue(field: string): SuiteErrorException {
   });
 }
 
+/** A path every server-side format reads as one word: no space, quote, `;`, brace, `%` or newline (§4.2). */
+const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
+
+/** The environment's deploy path, checked: absolute and plain, as the contract says, and one word in any file. */
+export function deployPath(path: string): string {
+  if (!DeployPathSchema.safeParse(path).success || !PLAIN_PATH.test(path)) throw unsafeValue('path');
+  return path;
+}
+
 /** `value` when it matches `pattern` whole; `unsafeValue` naming `field` otherwise. */
 export function checked(field: string, value: string, pattern: RegExp): string {
   if (!pattern.test(value)) throw unsafeValue(field);
   return value;
+}
+
+/** A path from the Server (the app user's home), checked as one word in any file; null is refused too. */
+export const plainPath = (field: string, value: string | null): string =>
+  checked(field, value ?? '', PLAIN_PATH);
+
+/** Users the app never runs as, besides root: nginx's own, which reaches every site's socket, and nobody. */
+const SHARED_USERS: ReadonlySet<string> = new Set(['root', 'www-data', 'nobody']);
+
+/** The app's user as a pool, a Supervisor program or a cron line runs it: a plain name, and never a shared user. */
+export function checkedAppUser(user: string): string {
+  checked('appUser', user, UNIX_NAME);
+  if (SHARED_USERS.has(user))
+    throw suiteError('INVALID_INPUT', `The app can’t run as ${user}: a shared user could reach every site`, {
+      hint: 'Give the deploy path to the app’s own user (chown -R), then try again.',
+      data: { reason: 'unsafeValue', field: 'appUser' } satisfies DeployUnsafeValueData,
+    });
+  return user;
+}
+
+/** Groups many users share: a log folder readable by one would be readable by all of them. */
+const SHARED_GROUPS: ReadonlySet<string> = new Set([
+  'root',
+  'adm',
+  'sudo',
+  'staff',
+  'users',
+  'www-data',
+  'nogroup',
+]);
+
+/** The app user's primary group, as a folder only that user and root read is given to: its own, never a shared one. */
+export function checkedAppGroup(group: string | null): string {
+  checked('appGroup', group ?? '', UNIX_NAME);
+  if (group === null || SHARED_GROUPS.has(group))
+    throw suiteError('INVALID_INPUT', `The app’s group ${group ?? ''} is shared with other users`, {
+      hint: 'Give the app’s user a group of its own (usermod -g), then try again.',
+      data: { reason: 'unsafeValue', field: 'appGroup' } satisfies DeployUnsafeValueData,
+    });
+  return group;
+}
+
+/** The area templates (changes/templates/), bundled as text through Vite's `?raw`, like the job's apply.sh. */
+const TEMPLATES = import.meta.glob<string>('./templates/*', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+
+export type TemplateName =
+  'nginx-site.conf' | 'fpm-pool.conf' | 'supervisor-program.conf' | 'cron.conf' | 'tls-renewal-hook.sh';
+
+/** A template's text, as fillTemplate takes it. */
+export function template(name: TemplateName): string {
+  const text = TEMPLATES[`./templates/${name}`];
+  if (text === undefined) throw new Error(`templates/${name} is missing from the bundle`);
+  return text;
 }
 
 /**
