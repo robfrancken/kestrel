@@ -1,9 +1,7 @@
 import { brand } from '@suite/brand';
 import {
   DEPLOY_DOMAIN_PATTERN,
-  suiteError,
   type DeploySite,
-  type DeployUnsafeValueData,
   type Server,
   type ServerChangeRequest,
   type ServerProbe,
@@ -11,6 +9,7 @@ import {
 
 import { refusal } from '#core/applets/deploy/refusals';
 import type { AreaModule, LinkedEnvironment, PlannedFile, PlannedOperation } from '../area';
+import { claimOf, isOurs, refuseClaimed, refusedValue } from '../claim';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
 import {
@@ -66,16 +65,6 @@ export interface SiteValues {
   tls: boolean;
 }
 
-/**
- * INVALID_INPUT `unsafeValue` naming `field`, saying why the value can't go on this Server: another site holds it. (A
- * reason of its own would need a contract change.)
- */
-const refusedValue = (field: string, message: string, hint: string) =>
-  suiteError('INVALID_INPUT', message, {
-    hint,
-    data: { reason: 'unsafeValue', field } satisfies DeployUnsafeValueData,
-  });
-
 /** The site's nginx file and its pool, every value checked against its file's format (§4.2). */
 export function renderSite({ path, site, php, appUser, tls }: SiteValues): PlannedFile[] {
   const names = siteNames(path);
@@ -126,17 +115,6 @@ function siteOf(environment: LinkedEnvironment): DeploySite {
   return site;
 }
 
-/** The Project environment a live managed file's header names; null without a header. */
-function claimOf(file: LiveFile | undefined): { project: string; environmentKey: string } | null {
-  return file?.kind === 'file' ? (parseManaged(file.text)?.label ?? null) : null;
-}
-
-const isOurs = (
-  claim: { project: string; environmentKey: string },
-  environment: LinkedEnvironment,
-): boolean =>
-  claim.project === environment.project.name && claim.environmentKey === environment.environment.key;
-
 /** The domains a site file serves, from its `server_name` lines. */
 function servedDomains(text: string): Set<string> {
   const served = new Set<string>();
@@ -149,19 +127,17 @@ function servedDomains(text: string): Set<string> {
  * Refuses a site another Project environment holds (review of #290): two deploy paths can slug to one name, whose live
  * file's header then names the other, and two sites can serve one domain. Domains are checked when given (apply).
  */
-function refuseClaimed(
+function refuseOthers(
   environment: LinkedEnvironment,
   names: ReturnType<typeof siteNames>,
   live: ReadonlyMap<string, LiveFile>,
   domains: readonly string[] | null,
 ): void {
-  const claim = claimOf(live.get(names.available));
-  if (claim !== null && !isOurs(claim, environment))
-    throw refusedValue(
-      'path',
-      `${names.available} is ${claim.project} · ${claim.environmentKey}’s site`,
-      'Give this environment another deploy path, or remove that site first.',
-    );
+  refuseClaimed(names.available, live, environment, {
+    field: 'path',
+    what: 'site',
+    hint: 'Give this environment another deploy path, or remove that site first.',
+  });
   if (domains === null) return;
   for (const [path, file] of live) {
     if (path === names.available || file.kind !== 'file' || !path.startsWith('/etc/nginx/sites-available/'))
@@ -240,7 +216,7 @@ export const site: AreaModule<SiteRequest> = {
     const running = (v: string) => probe.php.some((p) => p.version === v && p.fpm === 'active');
     const pools = poolVersions(live, names.name);
     if (request.action === 'remove') {
-      refuseClaimed(environment, names, live, null);
+      refuseOthers(environment, names, live, null);
       // With `site` gone from the project file, only a site file whose header names this environment comes off.
       const claim = claimOf(live.get(names.available));
       if (environment.settings.site === undefined && (claim === null || !isOurs(claim, environment)))
@@ -277,7 +253,7 @@ export const site: AreaModule<SiteRequest> = {
       appUser,
       tls: settings.tls === 'letsencrypt' && secured(live.get(names.available), names.name),
     });
-    refuseClaimed(environment, names, live, settings.domains);
+    refuseOthers(environment, names, live, settings.domains);
     return {
       riskClass: 'write',
       operations: [

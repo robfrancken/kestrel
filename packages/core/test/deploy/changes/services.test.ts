@@ -11,7 +11,8 @@ import { services } from '#core/applets/deploy/changes/areas/services';
 
 // Services on a Server (deploy Phase 2 plan §3.4, Q3, PR 12): MySQL, MariaDB, PostgreSQL and Redis from the system's
 // own archive, with their distribution's defaults (bound to localhost, root through socket auth, no password made),
-// started and stopped through systemd. Removing one keeps its data (`dataStays`).
+// started and stopped through systemd. Removing one removes the package that holds its server, not only a metapackage,
+// and keeps its data (`dataStays`).
 
 const server = { id: 'srv1', name: 'web-1', user: 'deploy', environment: 'staging' } as Server;
 const ubuntu = { os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04.1 LTS' } } as ServerProbe;
@@ -62,11 +63,29 @@ describe('the services area', () => {
   });
 
   it('removes a service and keeps its data', () => {
-    expect(plan('postgresql', 'remove')).toEqual({
+    expect(plan('redis', 'remove')).toEqual({
       riskClass: 'destructive',
-      operations: [{ kind: 'packages', install: [], remove: ['postgresql'], sources: [] }],
+      operations: [{ kind: 'packages', install: [], remove: ['redis-server'], sources: [] }],
       warnings: ['dataStays'],
     });
+  });
+
+  it.each([
+    ['mysql', ubuntu, ['mysql-server', 'mysql-server-8.0']],
+    ['postgresql', ubuntu, ['postgresql', 'postgresql-16']],
+    ['postgresql', debian, ['postgresql', 'postgresql-15']],
+    ['mariadb', debian, ['mariadb-server']],
+  ] as const)(
+    'removes %s’s server package with its metapackage, so the server stops (review of #292)',
+    (service, on, remove) => {
+      expect(plan(service, 'remove', on).operations).toEqual([
+        { kind: 'packages', install: [], remove: [...remove], sources: [] },
+      ]);
+    },
+  );
+
+  it('refuses to remove MySQL on Debian, whose archive has none to remove', () => {
+    expect(() => plan('mysql', 'remove', debian)).toThrow(expect.objectContaining({ code: 'UNSUPPORTED' }));
   });
 
   it.each(['start', 'stop', 'restart'] as const)('%ss a service through systemd', (action) => {

@@ -32,7 +32,13 @@ function expectedFiles(
       let files: PlannedFile[] = [];
       try {
         files =
-          module.expected?.({ server: input.server, probe: input.probe, environment: linked, appUser }) ?? [];
+          module.expected?.({
+            server: input.server,
+            probe: input.probe,
+            environment: linked,
+            appUser,
+            appHome: input.read.homes.get(linked.settings.path) ?? null,
+          }) ?? [];
       } catch {
         // A value its files can't hold: the page shows what is there, and Review changes says why.
       }

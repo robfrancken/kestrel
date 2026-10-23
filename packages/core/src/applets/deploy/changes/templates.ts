@@ -99,6 +99,10 @@ export function checked(field: string, value: string, pattern: RegExp): string {
   return value;
 }
 
+/** A path from the Server (the app user's home), checked as one word in any file; null is refused too. */
+export const plainPath = (field: string, value: string | null): string =>
+  checked(field, value ?? '', PLAIN_PATH);
+
 /** Users the app never runs as, besides root: nginx's own, which reaches every site's socket, and nobody. */
 const SHARED_USERS: ReadonlySet<string> = new Set(['root', 'www-data', 'nobody']);
 
@@ -111,6 +115,28 @@ export function checkedAppUser(user: string): string {
       data: { reason: 'unsafeValue', field: 'appUser' } satisfies DeployUnsafeValueData,
     });
   return user;
+}
+
+/** Groups many users share: a log folder readable by one would be readable by all of them. */
+const SHARED_GROUPS: ReadonlySet<string> = new Set([
+  'root',
+  'adm',
+  'sudo',
+  'staff',
+  'users',
+  'www-data',
+  'nogroup',
+]);
+
+/** The app user's primary group, as a folder only that user and root read is given to: its own, never a shared one. */
+export function checkedAppGroup(group: string | null): string {
+  checked('appGroup', group ?? '', UNIX_NAME);
+  if (group === null || SHARED_GROUPS.has(group))
+    throw suiteError('INVALID_INPUT', `The app’s group ${group ?? ''} is shared with other users`, {
+      hint: 'Give the app’s user a group of its own (usermod -g), then try again.',
+      data: { reason: 'unsafeValue', field: 'appGroup' } satisfies DeployUnsafeValueData,
+    });
+  return group;
 }
 
 /** The area templates (changes/templates/), bundled as text through Vite's `?raw`, like the job's apply.sh. */
