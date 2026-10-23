@@ -3,7 +3,8 @@ import { CommonButton, CommonInput, CommonLabel } from '@suite/ui-kit';
 import { computed, reactive } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { facts, type SectionRow } from '../composables/view';
+import { servers } from '../composables/context';
+import { facts, LETS_ENCRYPT_TERMS, type SectionRow } from '../composables/view';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
 import EnvironmentCard from './EnvironmentCard.vue';
@@ -13,7 +14,8 @@ import ServerSection from './ServerSection.vue';
 // The Server's sites (plan §3.4 "Site", DEPLOY-24 and DEPLOY-25): for each linked environment, its project file's site
 // read-only, what the Server holds, its nginx and PHP-FPM files with their drift, and Review changes, Remove and the
 // certificate. {brand} never holds a private key: certbot runs on the Server. The Let's Encrypt email is optional,
-// stays in this field only until Review changes sends it, and is never stored. Sites no linked environment owns are
+// stays in this field only until Review changes sends it, and is never stored. Issue says that it accepts Let's
+// Encrypt's Subscriber Agreement (certbot's --agree-tos) and links it, opened through the shell. Sites no linked environment owns are
 // listed after, read-only.
 const { t } = useI18n();
 const page = useServerPageStore();
@@ -69,6 +71,13 @@ async function tls(card: Card): Promise<void> {
     ...(email === '' ? {} : { email }),
   });
 }
+
+/** Main opens https pages only, in the user's browser. */
+const openTerms = (): void => {
+  void servers()
+    .platform.openExternal(LETS_ENCRYPT_TERMS)
+    .catch(() => undefined);
+};
 
 const others = computed((): SectionRow[] =>
   (page.state?.sites ?? [])
@@ -157,6 +166,21 @@ const others = computed((): SectionRow[] =>
               )
             }}</CommonButton
           >
+          <p
+            v-if="!card.certificate"
+            class="text-text-2 flex basis-full flex-wrap items-center gap-x-1.5 text-xs"
+            :data-testid="`deploy.server.site.${card.env.environmentKey}.terms`"
+          >
+            {{ t('deploy.server.sites.terms') }}
+            <CommonButton
+              variant="link"
+              size="sm"
+              class="h-auto p-0 text-xs"
+              :data-testid="`deploy.server.site.${card.env.environmentKey}.terms.open`"
+              @click="openTerms"
+              >{{ t('deploy.server.sites.termsOpen') }}</CommonButton
+            >
+          </p>
         </template>
       </template>
     </EnvironmentCard>

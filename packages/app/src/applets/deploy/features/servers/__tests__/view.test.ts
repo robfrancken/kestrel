@@ -1,4 +1,5 @@
-import type { ServerOperation } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import type { ServerJob, ServerOperation } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -10,8 +11,11 @@ import {
   draftOf,
   facts,
   fileRequest,
+  handEditDiff,
   isFinalJob,
   jobTone,
+  managedHash,
+  recordedBody,
   ruleOf,
   serviceActions,
   sizeOf,
@@ -152,5 +156,68 @@ describe('the sections’ rules', () => {
       comment: 'ssh',
     } as const;
     expect(ruleOf(draftOf(rule))).toEqual({ rule });
+  });
+});
+
+describe('the hand edit Keep live keeps (the #284 review’s PR 15 follow-up)', () => {
+  const exe = brand.executableName;
+  const HASH = 'a'.repeat(64);
+  const PATH = `/etc/nginx/sites-available/${exe}-var-www-shop.conf`;
+  const stamped = (hash: string, body: string) =>
+    `# ${exe}-managed v1 sha256:${hash} · Shop · staging\n${body}`;
+
+  it('reads the hash a managed header names, and nothing else', () => {
+    expect(managedHash(stamped(HASH, 'server {}\n'))).toBe(HASH);
+    expect(managedHash(`; ${exe}-managed v1 sha256:${HASH} · pool\n[shop]\n`)).toBe(HASH);
+    expect(managedHash('server {}\n')).toBeNull();
+    expect(managedHash(`#${exe}-managed v1 sha256:${HASH}\n`)).toBeNull();
+    expect(managedHash(`# other-managed v1 sha256:${HASH}\n`)).toBeNull();
+    expect(managedHash(`# ${exe}-managed v1 sha256:${'A'.repeat(64)}\n`)).toBeNull();
+    expect(managedHash(null)).toBeNull();
+  });
+
+  it('finds the body a job wrote under the hash the live header names', () => {
+    const job = (path: string, after: string | null) =>
+      ({
+        changeSet: {
+          operations: [
+            { kind: 'command', argv: ['nginx', '-t'], sudo: true, why: 'validate' },
+            {
+              kind: 'file',
+              path,
+              owner: 'root',
+              group: 'root',
+              mode: '0644',
+              before: null,
+              beforeHash: null,
+              after,
+              diff: '',
+              drift: null,
+            },
+          ],
+        },
+      }) as unknown as Pick<ServerJob, 'changeSet'>;
+    expect(recordedBody(job(PATH, stamped(HASH, 'recorded\n')), PATH, HASH)).toBe('recorded\n');
+    expect(recordedBody(job(PATH, stamped('b'.repeat(64), 'other\n')), PATH, HASH)).toBeNull();
+    expect(recordedBody(job(`${PATH}.old`, stamped(HASH, 'recorded\n')), PATH, HASH)).toBeNull();
+    expect(recordedBody(job(PATH, null), PATH, HASH)).toBeNull();
+    expect(recordedBody(job(PATH, 'no header\n'), PATH, HASH)).toBeNull();
+  });
+
+  it('shows the edit as a unified diff with three lines of context', () => {
+    const recorded = `${['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'].join('\n')}\n`;
+    expect(handEditDiff(recorded, recorded.replace('e\n', 'e\nX\n'))).toBe(
+      '@@ -3,6 +3,7 @@\n c\n d\n e\n+X\n f\n g\n h\n',
+    );
+    expect(handEditDiff(recorded, recorded.replace('a\n', '').replace('j\n', 'J\n'))).toBe(
+      '@@ -1,4 +1,3 @@\n-a\n b\n c\n d\n@@ -7,4 +6,4 @@\n g\n h\n i\n-j\n+J\n',
+    );
+    expect(handEditDiff(recorded, recorded)).toBe('');
+    // Every line keeps its sign, so a removed line that starts with `--` is never read as a file header.
+    expect(diffLines(handEditDiff('-- x\n', '-- y\n')).map((line) => line.kind)).toEqual([
+      'hunk',
+      'remove',
+      'add',
+    ]);
   });
 });

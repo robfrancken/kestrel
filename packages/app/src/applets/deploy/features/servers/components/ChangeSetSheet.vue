@@ -17,10 +17,12 @@ import { areaAction, facts } from '../composables/view';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
 import OperationList from './OperationList.vue';
+import UnifiedDiff from './UnifiedDiff.vue';
 
 // Review changes (deploy Phase 2 plan §3.1, design §4.3 "Phase 2 server page"): the change set exactly as it will run,
 // its warnings, the hosts the Server will reach, and the rung it walks. Apply approves this change set (its hash); a
 // change set past 15 minutes, or one the core no longer holds, swaps Apply for Review again. Closing it discards it.
+// Keep live also shows the hand edit it keeps, from the text the Server's last job wrote (stores/changes.ts).
 const { t } = useI18n();
 const changes = useChangesStore();
 const page = useServerPageStore();
@@ -65,6 +67,10 @@ const rung = computed(() => {
     : t('deploy.changes.rung', { rung: t(`deploy.changes.rungName.${info.rung}`), source });
 });
 
+const keptPath = computed(() =>
+  changeSet.value?.request.area === 'keepLive' ? changeSet.value.request.path : '',
+);
+
 const onOpen = (open: boolean): void => {
   if (!open) changes.discard();
 };
@@ -99,6 +105,26 @@ const onOpen = (open: boolean): void => {
               {{ t(`deploy.changes.warning.${warning}`) }}
             </li>
           </ul>
+          <section v-if="changes.handEdit" class="grid gap-1.5" data-testid="deploy.changes.handEdit">
+            <h3 class="text-text text-xs font-medium">{{ t('deploy.changes.handEdit.title') }}</h3>
+            <p class="text-text-2 text-xs">{{ t('deploy.changes.handEdit.note') }}</p>
+            <p v-if="changes.handEdit.state === 'loading'" class="text-text-3 text-xs" role="status">
+              {{ t('deploy.changes.handEdit.loading') }}
+            </p>
+            <p
+              v-else-if="changes.handEdit.state === 'unknown'"
+              class="text-text-2 text-xs"
+              data-testid="deploy.changes.handEdit.unknown"
+            >
+              {{ t('deploy.changes.handEdit.unknown') }}
+            </p>
+            <UnifiedDiff
+              v-else
+              data-testid="deploy.changes.handEdit.diff"
+              :diff="changes.handEdit.diff"
+              :label="t('deploy.changes.handEdit.label', { path: keptPath })"
+            />
+          </section>
           <p v-if="changeSet.operations.length === 0" class="text-text-2 text-sm">
             {{ t('deploy.changes.nothing') }}
           </p>
