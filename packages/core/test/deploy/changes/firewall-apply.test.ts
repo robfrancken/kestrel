@@ -16,7 +16,12 @@ import type { SshSession } from '@suite/ssh';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import { createServerChanges } from '#core/applets/deploy/changes/plan';
-import { confirmScript } from '#core/applets/deploy/jobs/guard';
+import {
+  confirmScript,
+  GUARD_RETRY_MS,
+  guardRetryAfter,
+  proveReachable,
+} from '#core/applets/deploy/jobs/guard';
 import { createServerJobs, type JobStart, type ServerJobsDeps } from '#core/applets/deploy/jobs/jobs';
 import {
   jobRunDir,
@@ -420,6 +425,43 @@ describe('a firewall job waiting for its guard', () => {
     again.played[0]?.step('guard', 'ok', 0);
     again.played[0]?.end(ok);
     await vi.waitFor(async () => expect((await again.jobs.get(jobId, windowA)).state).toBe('succeeded'));
+  });
+});
+
+// ── Retrying ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+describe('trying new connections', () => {
+  it('spaces its tries at 6 s or more, backing off, so ufw’s `limit` on SSH never drops them all', () => {
+    const waits: number[] = [];
+    for (let last = 0, n = 0; n < 8; n += 1) waits.push((last = guardRetryAfter(last)));
+    expect(GUARD_RETRY_MS).toBeGreaterThanOrEqual(6000);
+    expect(waits.every((wait) => wait >= 6000)).toBe(true);
+    expect(waits.slice(0, 4)).toEqual([6000, 9000, 13_500, 20_000]);
+    expect(Math.max(...waits)).toBe(20_000);
+    // ufw's `limit` drops a sixth connection from one address within 30 s: at most four tries fit in any 30 s.
+    for (let n = 0; n + 4 < waits.length; n += 1)
+      expect(waits.slice(n, n + 4).reduce((sum, wait) => sum + wait, 0)).toBeGreaterThan(30_000);
+  });
+
+  it('waits that long between tries that fail', async () => {
+    const slept: number[] = [];
+    let tries = 0;
+    const proof = await proveReachable({
+      open: () => {
+        tries += 1;
+        return Promise.reject(new Error('timed out'));
+      },
+      runDir: jobRunDir('/home/deploy', 'job_1'),
+      pid: 4321,
+      stopped: () => tries >= 4,
+      until: Number.POSITIVE_INFINITY,
+      sleep: (ms) => {
+        slept.push(ms);
+        return Promise.resolve();
+      },
+    });
+    expect(proof).toBe('gaveUp');
+    expect(slept).toEqual([6000, 9000, 13_500, 20_000]);
   });
 });
 

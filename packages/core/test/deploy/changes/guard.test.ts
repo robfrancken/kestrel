@@ -104,6 +104,24 @@ describe('the lockout guard', () => {
     });
   });
 
+  it('walks the rules ufw keeps: a later rule with the same tuple changes the earlier one’s action in place', () => {
+    // ufw answers "Rule updated": the deny takes the allow's place (review of #294, B1).
+    expect(lockout(() => checkGuard([rule(), rule({ action: 'deny' })], v4, on))).toMatchObject({
+      data: { reason: 'firewallLockout' },
+    });
+    expect(
+      lockout(() => checkGuard([rule({ action: 'limit' }), rule({ action: 'deny' })], v6, on)),
+    ).not.toBeNull();
+    expect(
+      lockout(() => checkGuard([rule(), rule({ action: 'deny', from: '0.0.0.0/0' })], v4, on)),
+    ).not.toBeNull();
+    // Only in its own family: the IPv6 half keeps allowing.
+    expect(checkGuard([rule(), rule({ action: 'deny', from: '0.0.0.0/0' })], v6, on)).toEqual({
+      sshRestricted: true,
+    });
+    expect(checkGuard([rule({ action: 'deny' }), rule()], v4, on)).toEqual({ sshRestricted: false });
+  });
+
   it('counts `limit` as allowing, and a deny for others before it as restricting', () => {
     expect(checkGuard([rule({ action: 'limit' })], v4, on)).toEqual({ sshRestricted: false });
     expect(checkGuard([rule({ action: 'deny', from: '203.0.113.0/24' }), rule()], v4, on)).toEqual({

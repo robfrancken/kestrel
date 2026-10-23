@@ -7,15 +7,16 @@ import {
   type FirewallRule,
 } from '@suite/contracts';
 
-import { familyOf, sameFrom, type IpFamily } from '../guard';
+import { familyOf, sameFrom, sameTuple, type IpFamily } from '../guard';
 import { checked, unsafeValue } from '../templates';
 
 // ufw's rules as FirewallRules, and back (deploy Phase 2 plan §3.5, §4.2): pure; areas/firewall.ts reads the files and
-// plans. ufw keeps one `### tuple ###` line per rule, IPv4 rules in user.rules and IPv6 rules in user6.rules, numbered
-// as `ufw status numbered` lists them (IPv4 first); a rule from anywhere is a tuple in each. A rule FirewallRule can't
-// hold parses as null. A desired list becomes, in each family, deletes by number from the highest down of every rule
-// after the run both lists start with, then the desired rules after that run as adds, in order, each for the families
-// it needs.
+// plans. ufw keeps one `### tuple ###` line per rule, IPv4 rules in user.rules and IPv6 rules in user6.rules (which it
+// reads only with IPV6=yes); a rule from anywhere is a tuple in each. A rule FirewallRule can't hold parses as null, an
+// app profile's included: ufw numbers a profile once however many tuples it has (review of #294). A desired list
+// becomes, in each family, deletes of every rule after the run both lists start with, then the desired rules after
+// that run as adds, in order, each for the families it needs. Each delete names its rule (`ufw delete <rule>`), so the
+// change set shows what goes and no number can point at another rule.
 
 /** A comment ufw takes as one argv word: no leading dash or space, which ufw's parser could misread. */
 const COMMENT = /^(?:[A-Za-z0-9._][A-Za-z0-9 ._-]{0,63})?$/;
@@ -43,9 +44,7 @@ export function parseTuples(text: string, family: IpFamily): (Entry | null)[] {
     if (!line.startsWith('### tuple ### ')) return [];
     const fields = line.slice('### tuple ### '.length).split(' ');
     const comment = fields.at(-1)?.startsWith('comment=') ? commentOf(fields.pop()?.slice(8) ?? '') : '';
-    // `<action> <proto> <dport> <dst> <sport> <src> [<dapp> <sapp>] <direction>`: an app profile's ports are listed
-    // too, so a destination app with one port or range is that port.
-    if (fields.length === 9 && fields[7] === '-') fields.splice(6, 2);
+    // `<action> <proto> <dport> <dst> <sport> <src> <direction>`; nine fields name an app profile, never shown.
     if (fields.length !== 7) return [null];
     const [action = '', proto = '', dport = '', dst = '', sport = '', src = '', direction = ''] = fields;
     const ports = /^(\d{1,5})(?::(\d{1,5}))?$/.exec(dport);
@@ -68,17 +67,19 @@ export function parseTuples(text: string, family: IpFamily): (Entry | null)[] {
   });
 }
 
-const sameEntry = (a: Entry, b: Entry, comments = true): boolean =>
+const sameEntry = (a: Entry, b: Entry): boolean =>
   a.action === b.action &&
   a.proto === b.proto &&
   a.port === b.port &&
   a.toPort === b.toPort &&
-  (!comments || a.comment === b.comment) &&
+  a.comment === b.comment &&
   sameFrom(a.from, b.from);
 
 export interface LiveRules {
   /** As one list, a rule from anywhere once: what the Server page shows and a request names. */
   rules: FirewallRule[];
+  /** Where each of `rules` is in each family's list (null when it has no tuple there). */
+  at: { v4: number | null; v6: number | null }[];
   v4: Entry[];
   v6: Entry[];
 }
@@ -90,11 +91,13 @@ export interface LiveRules {
  */
 export function liveRules(files: { v4: string; v6: string }, ipv6: boolean): LiveRules | null {
   const parsed4 = parseTuples(files.v4, 'ipv4');
-  const parsed6 = parseTuples(files.v6, 'ipv6');
+  // ufw reads user6.rules only with IPV6=yes: whatever an earlier setting left there isn't a rule.
+  const parsed6 = ipv6 ? parseTuples(files.v6, 'ipv6') : [];
   const v4 = parsed4.filter((entry) => entry !== null);
   const v6 = parsed6.filter((entry) => entry !== null);
   if (v4.length !== parsed4.length || v6.length !== parsed6.length) return null;
   const rules: FirewallRule[] = [];
+  const at: LiveRules['at'] = [];
   const twinIn = (list: readonly Entry[], from: number, entry: Entry) =>
     list.slice(from).some((other) => other.from === 'any' && sameEntry(other, entry));
   let i = 0;
@@ -104,23 +107,22 @@ export function liveRules(files: { v4: string; v6: string }, ipv6: boolean): Liv
     const b = v6[j];
     if (a !== undefined && a.from !== 'any') {
       rules.push(a);
-      i += 1;
+      at.push({ v4: i++, v6: null });
     } else if (b !== undefined && b.from !== 'any') {
       rules.push(b);
-      j += 1;
+      at.push({ v4: null, v6: j++ });
     } else if (a !== undefined && b !== undefined && sameEntry(a, b)) {
       rules.push(a);
-      i += 1;
-      j += 1;
+      at.push({ v4: i++, v6: j++ });
     } else if (a !== undefined && !twinIn(v6, j, a)) {
       rules.push({ ...a, from: ipv6 ? '0.0.0.0/0' : 'any' });
-      i += 1;
+      at.push({ v4: i++, v6: null });
     } else if (b !== undefined && !twinIn(v4, i, b)) {
       rules.push({ ...b, from: '::/0' });
-      j += 1;
+      at.push({ v4: null, v6: j++ });
     } else return null;
   }
-  return rules.length > FIREWALL_RULES_MAX ? null : { rules, v4, v6 };
+  return rules.length > FIREWALL_RULES_MAX ? null : { rules, at, v4, v6 };
 }
 
 // ── Change sets ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -158,10 +160,11 @@ export function checkRules(rules: readonly FirewallRule[], ipv6: boolean, server
         `IPv6 is off in ufw on ${serverName} (IPV6=no in /etc/default/ufw): rule ${n + 1} can’t be added`,
       );
   });
+  // ufw keeps one rule per tuple and updates it in place, whatever the action or comment (review of #294, B1).
   for (const family of ['ipv4', 'ipv6'] as const) {
     const entries = entriesOf(rules, family, ipv6);
     entries.forEach(({ index, entry }, k) => {
-      const first = entries.slice(0, k).find((other) => sameEntry(other.entry, entry, false));
+      const first = entries.slice(0, k).find((other) => sameTuple(other.entry, entry, family));
       if (first !== undefined)
         throw suiteError(
           'INVALID_INPUT',
@@ -171,9 +174,8 @@ export function checkRules(rules: readonly FirewallRule[], ipv6: boolean, server
   }
 }
 
-/** The rule as a ufw argv, from `from`. */
-const ruleArgv = (rule: FirewallRule, from: string): string[] => [
-  'ufw',
+/** The rule in ufw's syntax, from `from`, without its comment (which ufw doesn't match on). */
+const ruleWords = (rule: FirewallRule, from: string): string[] => [
   rule.action,
   ...(rule.proto === 'any' ? [] : ['proto', rule.proto]),
   'from',
@@ -182,8 +184,11 @@ const ruleArgv = (rule: FirewallRule, from: string): string[] => [
   'any',
   'port',
   rule.toPort === null ? String(rule.port) : `${rule.port}:${rule.toPort}`,
-  ...(rule.comment === '' ? [] : ['comment', rule.comment]),
 ];
+
+/** `from` for the families a rule from anywhere changes in: one of them only, when the other half stays. */
+const fromFor = (rule: FirewallRule, in4: boolean, in6: boolean, ipv6: boolean): string =>
+  rule.from === 'any' && ipv6 && in4 !== in6 ? (in4 ? '0.0.0.0/0' : '::/0') : rule.from;
 
 /** The length of the run both lists start with. */
 function sharedStart(live: readonly Entry[], wanted: readonly Entry[]): number {
@@ -192,7 +197,7 @@ function sharedStart(live: readonly Entry[], wanted: readonly Entry[]): number {
   return n;
 }
 
-/** The ufw argv that turn the live lists into `desired`: deletes from the highest number down, then adds in order. */
+/** The ufw argv that turn the live lists into `desired`: deletes, each naming its rule, then adds in order. */
 export function ruleCommands(live: LiveRules, desired: readonly FirewallRule[], ipv6: boolean): string[][] {
   const want4 = entriesOf(desired, 'ipv4', ipv6);
   const want6 = entriesOf(desired, 'ipv6', ipv6);
@@ -205,9 +210,13 @@ export function ruleCommands(live: LiveRules, desired: readonly FirewallRule[], 
     want6.map((w) => w.entry),
   );
   const argv: string[][] = [];
-  for (let n = live.v4.length + live.v6.length; n >= 1; n -= 1) {
-    const kept = n <= live.v4.length ? n <= kept4 : n - live.v4.length <= kept6;
-    if (!kept) argv.push(['ufw', '--force', 'delete', String(n)]);
+  for (let k = live.rules.length - 1; k >= 0; k -= 1) {
+    const rule = live.rules[k] as FirewallRule;
+    const { v4, v6 } = live.at[k] ?? { v4: null, v6: null };
+    const drop4 = v4 !== null && v4 >= kept4;
+    const drop6 = v6 !== null && v6 >= kept6;
+    if (drop4 || drop6)
+      argv.push(['ufw', '--force', 'delete', ...ruleWords(rule, fromFor(rule, drop4, drop6, ipv6))]);
   }
   const add4 = new Set(want4.slice(kept4).map((w) => w.index));
   const add6 = new Set(want6.slice(kept6).map((w) => w.index));
@@ -216,8 +225,11 @@ export function ruleCommands(live: LiveRules, desired: readonly FirewallRule[], 
     const in6 = add6.has(index);
     if (!in4 && !in6) return;
     // A rule from anywhere whose other half is kept is added for the missing family only.
-    const from = rule.from === 'any' && ipv6 && in4 !== in6 ? (in4 ? '0.0.0.0/0' : '::/0') : rule.from;
-    argv.push(ruleArgv(rule, from));
+    argv.push([
+      'ufw',
+      ...ruleWords(rule, fromFor(rule, in4, in6, ipv6)),
+      ...(rule.comment === '' ? [] : ['comment', rule.comment]),
+    ]);
   });
   return argv;
 }

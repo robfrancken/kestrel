@@ -85,13 +85,11 @@ describe('ufw’s rules as the Server page shows them', () => {
         SSH4,
         tuple('limit tcp 2222 0.0.0.0/0 any 192.168.4.0/24 in'),
         tuple('deny udp 8000:8100 0.0.0.0/0 any 0.0.0.0/0 in', 'games (old)'),
-        tuple('allow tcp 2200 0.0.0.0/0 any 0.0.0.0/0 OpenSSH - in'),
       ),
       v6: rulesFile(
         SSH6,
         tuple('allow tcp 443 ::/0 any 2001:db8::/32 in'),
         tuple('deny udp 8000:8100 ::/0 any ::/0 in', 'games (old)'),
-        tuple('allow tcp 2200 ::/0 any ::/0 OpenSSH - in'),
       ),
       input: '"REJECT"',
     });
@@ -104,7 +102,6 @@ describe('ufw’s rules as the Server page shows them', () => {
         rule({ action: 'limit', port: 2222, from: '192.168.4.0/24', comment: '' }),
         rule({ port: 443, from: '2001:db8::/32', comment: '' }),
         rule({ action: 'deny', proto: 'udp', port: 8000, toPort: 8100, comment: 'games _old_' }),
-        rule({ port: 2200, comment: '' }),
       ],
     });
     // Read as root, with nothing changed.
@@ -141,6 +138,8 @@ describe('ufw’s rules as the Server page shows them', () => {
       'allow any any 0.0.0.0/0 any 10.0.0.0/8 in', // every port
       'allow tcp 80,443 0.0.0.0/0 any 0.0.0.0/0 in', // several ports
       'allow tcp 80,443 0.0.0.0/0 any 0.0.0.0/0 Nginx%20Full - in',
+      // An app profile, even with one port: ufw numbers a profile once however many tuples it has (review of #294).
+      'allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 OpenSSH - in',
       'reject tcp 25 0.0.0.0/0 any 0.0.0.0/0 in',
       'allow_log tcp 25 0.0.0.0/0 any 0.0.0.0/0 in',
       'allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 in_eth0',
@@ -155,6 +154,42 @@ describe('ufw’s rules as the Server page shows them', () => {
       const refused = await rejection(planFor({ area: 'firewall', action: 'apply', rules: [rule()] }, fake));
       expect(refused, fields).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
     }
+  });
+
+  it('shows no firewall with an app profile of two protocols, which ufw numbers once (review of #294, B2)', async () => {
+    const fake = fakeUfw({
+      v4: rulesFile(
+        SSH4,
+        tuple('allow tcp 22000 0.0.0.0/0 any 0.0.0.0/0 Syncthing - in'),
+        tuple('allow udp 21027 0.0.0.0/0 any 0.0.0.0/0 Syncthing - in'),
+        tuple('allow tcp 8080 0.0.0.0/0 any 0.0.0.0/0 in'),
+      ),
+    });
+    expect(await firewall.state?.({ session: ufwSession(fake), root: 'sudo', probe: probe() })).toEqual({
+      firewall: null,
+    });
+    expect(
+      await rejection(planFor({ area: 'firewall', action: 'apply', rules: [rule()] }, fake)),
+    ).toMatchObject({ data: { reason: 'notManaged' } });
+  });
+
+  it('reads no IPv6 rules while ufw’s IPv6 is off: ufw doesn’t read user6.rules then', async () => {
+    const fake = fakeUfw({
+      ipv6: 'no',
+      v4: rulesFile(SSH4, tuple('allow tcp 80 0.0.0.0/0 any 0.0.0.0/0 in', 'http')),
+      v6: rulesFile(SSH6, tuple('allow tcp 80 ::/0 any ::/0 in', 'http')),
+    });
+    expect(
+      (await firewall.state?.({ session: ufwSession(fake), root: 'sudo', probe: probe() }))?.firewall?.rules,
+    ).toEqual([rule(), rule({ port: 80, comment: 'http' })]);
+    const plan = await planFor(
+      { area: 'firewall', action: 'apply', rules: [rule(), rule({ port: 443, comment: 'https' })] },
+      fake,
+    );
+    expect(argvOf(plan)).toEqual([
+      ['ufw', '--force', 'delete', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '80'],
+      ['ufw', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '443', 'comment', 'https'],
+    ]);
   });
 
   it('shows no firewall when IPv4 and IPv6 list the same rules in different orders', async () => {
@@ -172,7 +207,7 @@ describe('a firewall change set', () => {
   const https = rule({ port: 443, comment: 'https' });
   const mysql = rule({ port: 3306, from: '10.0.0.0/8', comment: '' });
 
-  it('keeps what both lists share, deletes the rest from the highest number down, then adds in order', async () => {
+  it('keeps what both lists share, deletes the rest by what they are, then adds in order', async () => {
     const fake = fakeUfw({
       v4: rulesFile(
         SSH4,
@@ -186,12 +221,10 @@ describe('a firewall change set', () => {
       ),
     });
     const plan = await planFor({ area: 'firewall', action: 'apply', rules: [rule(), https, mysql] }, fake);
-    // Numbered as `ufw status numbered` lists them: IPv4 first (1–3), then IPv6 (4–6).
+    // Each delete names the rule it removes (review of #294), so the change set shows it, and no number can be off.
     expect(argvOf(plan)).toEqual([
-      ['ufw', '--force', 'delete', '6'],
-      ['ufw', '--force', 'delete', '5'],
-      ['ufw', '--force', 'delete', '3'],
-      ['ufw', '--force', 'delete', '2'],
+      ['ufw', '--force', 'delete', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '443'],
+      ['ufw', '--force', 'delete', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '80'],
       ['ufw', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '443', 'comment', 'https'],
       ['ufw', 'allow', 'proto', 'tcp', 'from', '10.0.0.0/8', 'to', 'any', 'port', '3306'],
     ]);
@@ -200,7 +233,7 @@ describe('a firewall change set', () => {
     expect(plan.warnings ?? []).toEqual([]);
     expect(plan.guard?.job).toEqual({
       hashes: { v4: sha(fake.v4), v6: sha(fake.v6) },
-      seconds: GUARD_SECONDS + COMMAND_SECONDS * 6,
+      seconds: GUARD_SECONDS + COMMAND_SECONDS * 4,
     });
   });
 
@@ -250,6 +283,24 @@ describe('a firewall change set', () => {
     expect(argvOf(plan)).toEqual([
       ['ufw', 'allow', 'proto', 'tcp', 'from', '::/0', 'to', 'any', 'port', '22', 'comment', 'ssh'],
       ['ufw', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '80', 'comment', 'http'],
+    ]);
+  });
+
+  it('deletes one family’s half of a rule from anywhere when the other half stays', async () => {
+    const fake = fakeUfw({
+      v4: rulesFile(SSH4, tuple('allow tcp 80 0.0.0.0/0 any 0.0.0.0/0 in', 'http')),
+      v6: rulesFile(SSH6, tuple('allow tcp 80 ::/0 any ::/0 in', 'http')),
+    });
+    const plan = await planFor(
+      {
+        area: 'firewall',
+        action: 'apply',
+        rules: [rule(), rule({ port: 80, from: '::/0', comment: 'http' })],
+      },
+      fake,
+    );
+    expect(argvOf(plan)).toEqual([
+      ['ufw', '--force', 'delete', 'allow', 'proto', 'tcp', 'from', '0.0.0.0/0', 'to', 'any', 'port', '80'],
     ]);
   });
 
@@ -325,6 +376,22 @@ describe('a firewall change set', () => {
       const refused = await rejection(planFor({ area: 'firewall', action: 'apply', rules: [rule(), bad] }));
       expect(refused, field).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsafeValue', field } });
     }
+  });
+
+  it('refuses a rule whose tuple repeats another’s with another action: ufw would overwrite it (review of #294, B1)', async () => {
+    for (const rules of [
+      [rule(), rule({ action: 'deny' })],
+      [rule({ action: 'limit' }), rule({ action: 'deny', comment: '' })],
+      [rule(), rule({ action: 'deny', from: '0.0.0.0/0' })],
+      [rule({ from: '::/0' }), rule({ action: 'deny' })],
+    ])
+      expect(
+        await rejection(planFor({ area: 'firewall', action: 'apply', rules })),
+        JSON.stringify(rules),
+      ).toMatchObject({
+        code: 'INVALID_INPUT',
+        message: expect.stringContaining('repeats rule 1') as unknown,
+      });
   });
 
   it('refuses a rule that repeats another, and IPv6 rules while ufw’s IPv6 is off', async () => {
@@ -466,7 +533,7 @@ const command = (...argv: string[]): ServerOperation => ({
   why: 'firewall',
 });
 const DELETE_AND_ADD: ServerOperation[] = [
-  command('ufw', '--force', 'delete', '2'),
+  command('ufw', '--force', 'delete', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '80'),
   command('ufw', 'allow', 'proto', 'tcp', 'from', 'any', 'to', 'any', 'port', '443'),
 ];
 const GUARD: JobGuard = { hashes: { v4: sha(RULES_V4), v6: sha(RULES_V6) }, seconds: 2 };
@@ -647,16 +714,31 @@ describe.runIf(unix)('the firewall job, run', () => {
     expect(ran.steps).toEqual(ran.planned.flatMap((step) => [`${step}:running`, `${step}:ok`]));
     expect(ran.guard).toMatchObject({ seconds: 30 });
     expect(log('calls.log')).toEqual([
-      'ufw --force delete 2',
+      'ufw --force delete allow proto tcp from any to any port 80',
       'ufw allow proto tcp from any to any port 443',
     ]);
     expect(log('armed.log')).toEqual(['armed', 'armed']);
-    expect(read('etc/ufw/user.rules')).toContain('# --force delete 2');
+    expect(read('etc/ufw/user.rules')).toContain('# --force delete allow proto tcp from any to any port 80');
     await waitFor(() => !alive(ran.guard?.pid));
     expect(alive(ran.guard?.pid)).toBe(false);
     expect(existsSync(lockDir)).toBe(false);
     // The backups the revert would have used are the files as planned.
     expect(readFileSync(path.join(ran.runDir, 'ufw', 'user.rules'), 'utf8')).toBe(RULES_V4);
+  });
+
+  it('takes a confirm that left only its claim as a confirm, and its revert leaves the rules (review of #294)', async () => {
+    const ran = await run(DELETE_AND_ADD, {
+      guard: { ...GUARD, seconds: 1 },
+      onEvent: (event, current) => {
+        // The core's claim is one exclusive create: an empty file is a whole confirm.
+        if (event['id'] === 'guard' && event['state'] === 'running')
+          writeFileSync(path.join(current.runDir, 'guard.settled'), '');
+      },
+    });
+    expect(ran.outcome).toMatchObject({ result: 'ok', reverted: false, revert: null });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    expect(log('calls.log')).toHaveLength(2);
+    expect(read('etc/ufw/user.rules')).not.toBe(RULES_V4);
   });
 
   it('puts both files back and reloads when no fresh connection confirms it in time', async () => {
@@ -697,7 +779,11 @@ describe.runIf(unix)('the firewall job, run', () => {
       reason: null,
       revert: 'restored',
     });
-    expect(log('calls.log')).toEqual(['ufw --force delete 2', 'ufw --force enable', 'ufw reload']);
+    expect(log('calls.log')).toEqual([
+      'ufw --force delete allow proto tcp from any to any port 80',
+      'ufw --force enable',
+      'ufw reload',
+    ]);
     expect(read('etc/ufw/user.rules')).toBe(RULES_V4);
     // The armed revert, when it wakes, finds the rules settled and leaves them.
     expect(existsSync(path.join(ran.runDir, 'guard.settled', 'reverted'))).toBe(true);

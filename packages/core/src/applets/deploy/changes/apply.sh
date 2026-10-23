@@ -317,9 +317,10 @@ job_revert() {
 # arms a revert, as root, in a session of its own, so it outlives the job and the SSH connection: JOB_GUARD_SECONDS
 # later it puts both files back and reloads ufw, or turns ufw off again when it was off. Only the core settles it the
 # other way, from an SSH connection it opened after the change, which proves this machine still reaches the server:
-# that connection makes `guard.settled` and writes `confirmed` in it (jobs/guard.ts). The revert makes the same folder
-# before it touches anything, so whichever comes first decides and the other changes nothing. The job waits in its
-# `guard` step for one of them; a failure or a cancel before then puts the rules back at once, the same way.
+# that connection creates `guard.settled` as a file, in one exclusive create, so a confirm is never half made
+# (jobs/guard.ts; review of #294). The revert makes a folder of that name before it touches anything, so whichever
+# comes first decides and the other changes nothing. The job waits in its `guard` step for one of them; a failure or a
+# cancel before then puts the rules back at once, the same way.
 
 # revert.sh <run folder> <seconds> <ufw was on: true|false> <ufw folder>, as root. With 0 seconds it runs at once.
 IFS= read -r -d '' JOB_FW_REVERT <<'REVERT' || true
@@ -399,7 +400,7 @@ job_fw_guard() {
   local until=$((JOB_FW_SINCE + JOB_GUARD_SECONDS + 120))
   job_begin guard
   job_say "Waiting for a new SSH connection to reach this server."
-  while [ ! -e "$JOB_RUN/guard.settled/confirmed" ]; do
+  while [ ! -f "$JOB_RUN/guard.settled" ]; do
     [ ! -e "$JOB_RUN/guard.settled/reverted" ] ||
       job_refuse firewallReverted "No new SSH connection reached this server in time, so the firewall's rules went back."
     [ "$(date +%s)" -lt "$until" ] ||
@@ -419,7 +420,7 @@ job_fw_restore_now() {
   job_begin revert
   job_root bash "$JOB_RUN/revert.sh" "$JOB_RUN" 0 "$JOB_FW_ACTIVE" "$JOB_UFW" </dev/null || true
   for _ in $(seq 120); do
-    if [ -e "$JOB_RUN/guard.settled/confirmed" ]; then
+    if [ -f "$JOB_RUN/guard.settled" ]; then
       job_say "A new SSH connection had already reached this server: the firewall change stays."
       JOB_STEP_NOW=''
       job_step revert skipped

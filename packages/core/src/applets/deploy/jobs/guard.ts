@@ -8,14 +8,21 @@ import { checkRunDir } from './protocol';
 // The firewall guard's other half (deploy Phase 2 plan §3.5, DEPLOY-28): once a firewall job has run its ufw argv and
 // waits in its `guard` step, the core proves this machine still reaches the Server. Each try opens a NEW connection
 // (servers.open makes new TCP connections all the way through the jump hosts; the job's own session would survive the
-// change through conntrack) and only over it settles the guard: it makes `guard.settled` in the job's run folder and
-// writes `confirmed` there, then stops the revert, after checking with `ps` that its pid is still that job's revert.sh.
-// The revert makes the same folder before it changes anything, so a confirm after it fired changes nothing and answers
-// `reverted`. With no new connection, the revert fires: the safe default, as when the core dies. Nothing here runs over
-// a session opened before the change.
+// change through conntrack) and only over it settles the guard: it creates the file `guard.settled` in the job's run
+// folder, in one exclusive create (bash's noclobber), so a confirm is never half made, then stops the revert, after
+// checking with `ps` that its pid is still that job's revert.sh. The revert makes a folder of that name before it
+// changes anything, so a confirm after it fired changes nothing and answers `reverted`. With no new connection, the
+// revert fires: the safe default, as when the core dies. Nothing here runs over a session opened before the change.
+// Tries are spaced 6 s and more apart (review of #294): ufw's `limit` drops a sixth connection from one address within
+// 30 s, so tries every 5 s would keep a `limit` SSH rule closed.
 
-/** How often the core tries a new connection while a firewall change waits for it. */
-export const GUARD_RETRY_MS = 5000;
+/** The first wait between tries. */
+export const GUARD_RETRY_MS = 6000;
+const GUARD_RETRY_MAX_MS = 20_000;
+
+/** The wait after a try that followed a wait of `last` (0 for the first try): half as long again each time, capped. */
+export const guardRetryAfter = (last: number, first = GUARD_RETRY_MS): number =>
+  last === 0 ? first : Math.min(Math.round(last * 1.5), Math.max(first, GUARD_RETRY_MAX_MS));
 
 /**
  * The confirm script for the job in `runDir` whose revert is `pid`: it answers `confirmed` (now or on an earlier try)
@@ -27,8 +34,8 @@ export function confirmScript(marker: string, runDir: string, pid: number): stri
   return [
     `K=${shellQuote(marker)}; R=${shellQuote(runDir)}; P=${shellQuote(String(pid))}`,
     `say() { printf '\\036%s\\037%s\\n' "$K" "$1"; }`,
-    `if mkdir -- "$R/guard.settled" 2>/dev/null; then printf 'confirmed\\n' > "$R/guard.settled/confirmed"; fi`,
-    'if [ ! -e "$R/guard.settled/confirmed" ]; then say reverted; exit 0; fi',
+    // A file the revert's folder can't become, created only if nothing is there; an earlier try's is this machine's own.
+    'if ! ( set -C; : > "$R/guard.settled" ) 2>/dev/null && [ ! -f "$R/guard.settled" ]; then say reverted; exit 0; fi',
     // Only a process that is still this job's revert (a pid can be reused), with its sleep: its session's group.
     'case "$(ps -o args= -p "$P" 2>/dev/null)" in',
     '  *"$R/revert.sh"*)',
@@ -51,12 +58,17 @@ export interface ProveInput {
   /** The last moment worth a try, on this machine's clock. */
   until: number;
   now?: () => number;
+  /** The first wait between tries (guardRetryAfter). */
   retryMs?: number;
+  /** Tests only: how to wait. */
+  sleep?: (ms: number) => Promise<void>;
 }
 
 /** Tries new connections until one settles the guard, the job stops waiting, or `until` passes. Never throws. */
 export async function proveReachable(input: ProveInput): Promise<GuardProof> {
   const now = input.now ?? Date.now;
+  const wait = input.sleep ?? sleep;
+  let waited = 0;
   for (;;) {
     if (input.stopped() || now() > input.until) return 'gaveUp';
     try {
@@ -73,6 +85,7 @@ export async function proveReachable(input: ProveInput): Promise<GuardProof> {
     } catch {
       // No new connection yet: the rules may drop it, or the network is slow. Try again until the revert fires.
     }
-    await sleep(input.retryMs ?? GUARD_RETRY_MS);
+    waited = guardRetryAfter(waited, input.retryMs);
+    await wait(waited);
   }
 }

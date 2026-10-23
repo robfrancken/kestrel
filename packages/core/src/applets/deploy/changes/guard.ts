@@ -103,6 +103,35 @@ export function sameFrom(a: string, b: string): boolean {
   );
 }
 
+/** Whether `from` is all of `family`: 'any', or a /0 of that family. */
+const wholeOf = (from: string, family: IpFamily): boolean => {
+  const of = familyOf(from);
+  return of.whole && (of.family === 'any' || of.family === family);
+};
+
+/**
+ * Whether two rules are one tuple to ufw in `family` (protocol, ports and source), whatever their action or comment:
+ * ufw keeps one rule per tuple, and adding the second updates the first in place ("Rule updated").
+ */
+export function sameTuple(a: FirewallRule, b: FirewallRule, family: IpFamily): boolean {
+  if (a.proto !== b.proto || a.port !== b.port || a.toPort !== b.toPort) return false;
+  const whole = wholeOf(a.from, family);
+  return whole ? wholeOf(b.from, family) : !wholeOf(b.from, family) && sameFrom(a.from, b.from);
+}
+
+/** The rules ufw keeps for `family`, in its order: a repeated tuple keeps the first one's place and the last action. */
+function familyRules(rules: readonly FirewallRule[], family: IpFamily): FirewallRule[] {
+  const kept: FirewallRule[] = [];
+  for (const rule of rules) {
+    const of = familyOf(rule.from);
+    if (of.family !== 'any' && of.family !== family) continue;
+    const at = kept.findIndex((other) => sameTuple(other, rule, family));
+    if (at === -1) kept.push(rule);
+    else kept[at] = { ...(kept[at] as FirewallRule), action: rule.action };
+  }
+  return kept;
+}
+
 /** Whether `rule` covers tcp to `port`. */
 const coversPort = (rule: FirewallRule, port: number): boolean =>
   (rule.proto === 'tcp' || rule.proto === 'any') && port >= rule.port && port <= (rule.toPort ?? rule.port);
@@ -115,11 +144,9 @@ function fromHolds(from: string, address: string, family: IpFamily): boolean {
 
 /** Whether tcp to `port` is allowed from every address of `family`. */
 function allowsAll(rules: readonly FirewallRule[], port: number, family: IpFamily): boolean {
-  for (const rule of rules) {
+  for (const rule of familyRules(rules, family)) {
     if (!coversPort(rule, port)) continue;
-    const of = familyOf(rule.from);
-    if (of.family !== 'any' && of.family !== family) continue;
-    if (of.whole) return rule.action !== 'deny';
+    if (wholeOf(rule.from, family)) return rule.action !== 'deny';
     // A deny for some sources leaves them out; an allow for some lets the rest fall through.
     if (rule.action === 'deny') return false;
   }
@@ -127,8 +154,8 @@ function allowsAll(rules: readonly FirewallRule[], port: number, family: IpFamil
 }
 
 /**
- * INVALID_INPUT `firewallLockout` (DeployFirewallLockoutData) unless `rules`, walked as ufw does, let tcp from the
- * client to its port through. `rules` null is a firewall that filters nothing (turned off), which passes. With ufw's
+ * INVALID_INPUT `firewallLockout` (DeployFirewallLockoutData) unless `rules`, walked as ufw keeps them (familyRules),
+ * let tcp from the client to its port through. `rules` null is a firewall that filters nothing (turned off), which passes. With ufw's
  * IPv6 off (`IPV6=no`), ufw drops all IPv6 but loopback, so an IPv6 client never passes. Answers whether SSH is allowed
  * only from some sources.
  */
@@ -141,7 +168,7 @@ export function checkGuard(
   const match =
     client.family === 'ipv6' && !options.ipv6
       ? undefined
-      : rules.find(
+      : familyRules(rules, client.family).find(
           (rule) => coversPort(rule, client.port) && fromHolds(rule.from, client.address, client.family),
         );
   if (match === undefined || match.action === 'deny')
