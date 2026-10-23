@@ -283,7 +283,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           {
             root: privilege,
             paths: wants.paths,
-            managed: false,
+            managed: wants.managed === true,
             owners: deployPath === null ? [] : [deployPath],
           },
           signal,
