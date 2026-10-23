@@ -1,0 +1,36 @@
+{
+  "sqlReview": {
+    "category": "SQL review",
+    "command": {
+      "open": "Review SQL that runs on deploy"
+    },
+    "tab": {
+      "title": "SQL review"
+    },
+    "banner": {
+      "title": "This SQL runs on deploy, not here",
+      "description": "Nothing here runs it. To try it yourself, open it as a query: it runs only when you run it, through the usual checks."
+    },
+    "summary": "No statements | {count} statement, {flagged} flagged | {count} statements, {flagged} flagged",
+    "statements": "Statements",
+    "statement": "Statement {n}",
+    "empty": "There are no statements to review",
+    "copy": "Copy",
+    "copied": "SQL copied",
+    "openAsQuery": "Open as a query",
+    "openAsQueryOff": "No database connection is linked to this environment",
+    "noConnection": "No database connection is linked to this environment, so this SQL can’t open as a query here.",
+    "noConnectionOpen": "Open a database connection to review this SQL",
+    "reason": {
+      "missingWhere": "No WHERE clause",
+      "drop": "Drops an object",
+      "truncate": "Truncates a table",
+      "alterDrop": "Drops a column or constraint",
+      "deleteAll": "Deletes every row",
+      "disablesReadOnly": "Turns off read-only",
+      "unknownStatement": "Not recognized",
+      "dataLoss": "Can lose data",
+      "revokesAccess": "Revokes access"
+    }
+  }
+}

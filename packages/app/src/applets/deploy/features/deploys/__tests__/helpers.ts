@@ -11,22 +11,32 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import type { FeatureDefinition } from '#app/shell/types';
 
 vi.setConfig({ testTimeout: 30_000 });
 
 // Mounts the whole app (every applet and feature, from discovery) on the mock core's `deploy` scenario: shop with a
 // recipe, staging linked to shop-staging (three releases, two runs of this machine's, its recipe allowed), production
 // linked to shop-prod (two releases, a teammate's abandoned lock, its recipe not allowed yet, deploys blocked by the
-// team floor) and local with no recipe entry.
+// team floor) and local with no recipe entry. `without` leaves features out by id, and `extra` adds stand-ins for them.
 
 export { byTestId, PROJECT_IDS, SAVED_SERVER_IDS, settle, type TestApp };
 
 export async function mountDeploy(
-  options: { settings?: Partial<Settings>; project?: string | null; environment?: string } = {},
+  options: {
+    settings?: Partial<Settings>;
+    project?: string | null;
+    environment?: string;
+    without?: string[];
+    extra?: FeatureDefinition[];
+  } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
     applets: discoverApplets(),
-    features: discoverFeatures(),
+    features: [
+      ...discoverFeatures().filter((entry) => !options.without?.includes(entry.feature.id)),
+      ...(options.extra ?? []),
+    ],
     catalogs: discoverFeatureLocales(),
     scenario: 'deploy',
     ...(options.settings ? { settings: options.settings } : {}),

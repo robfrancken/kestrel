@@ -300,7 +300,20 @@
       "live": "Live",
       "barrier": "Waiting for {servers} to finish before the switch",
       "partial": "{servers} stayed live on this release. Roll back all puts every Server back on the release before this deploy.",
-      "rollbackAll": "Roll back all"
+      "rollbackAll": "Roll back all",
+      "frame": "Open {file} at line {line} in your editor",
+      "investigate": {
+        "title": "Investigate",
+        "database": "Open database",
+        "scratchpad": "New scratchpad",
+        "envKeys": "Changed .env keys",
+        "since": "Since {release}:",
+        "added": "Added: {names}",
+        "removed": "Removed: {names}",
+        "changed": "Changed: {names}",
+        "unchanged": "No .env keys changed since {release}.",
+        "noBaseline": "No snapshot to compare with: the release before this deploy didn’t record its .env keys."
+      }
     },
     "cancel": {
       "title": "Cancel while migrating?",
@@ -323,6 +336,7 @@
         "notPreviewed": "Migrations run without a preview."
       },
       "tableMissing": "The database has no migrations table yet, so every migration counts as pending.",
+      "openInDatabase": "Open in {applet.database}",
       "recipeChanged": "The recipe changed since this machine’s last deploy here",
       "thenLine": "Then: {steps}",
       "then": {
@@ -403,7 +417,9 @@
       "envKeys": "Couldn’t read the .env keys",
       "setEnv": "Couldn’t save the .env",
       "repoKey": "Couldn’t get the deploy key",
-      "trustHost": "Couldn’t trust the git host"
+      "trustHost": "Couldn’t trust the git host",
+      "changedSince": "Couldn’t compare the .env keys",
+      "handoff": "Couldn’t open that"
     },
     "leg": {
       "pending": "Waiting",

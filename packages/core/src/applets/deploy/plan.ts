@@ -19,6 +19,7 @@ import {
 import { classify, type SqlDialect } from '@suite/sql-tools';
 
 import { redact } from '#core/server/logger';
+import { lineDiff } from '#core/util/line-diff';
 import type { ResolvedDeployRecipe } from './recipe';
 import type { StageMigrations } from './runner/types';
 import { cutUtf8 } from './text';
@@ -171,15 +172,9 @@ export const recipeText = (recipe: ResolvedDeployRecipe): string => JSON.stringi
 /** A line diff of the recipe against this machine's last deploy, or null when it didn't change. */
 export function recipeChanged(before: string | null, after: string): { diff: string } | null {
   if (before === null || before === after) return null;
-  const old = before.split('\n');
-  const next = after.split('\n');
-  const diff = [
-    '--- last deploy',
-    '+++ this deploy',
-    ...old.filter((line) => !next.includes(line)).map((line) => `-${line}`),
-    ...next.filter((line) => !old.includes(line)).map((line) => `+${line}`),
-  ];
-  return { diff: cutUtf8(diff.join('\n'), 64 * 1024) };
+  // recipeText ends without a newline on both sides: give each one, so the last line isn't marked.
+  const diff = lineDiff(`${before}\n`, `${after}\n`, { from: 'last deploy', to: 'this deploy' });
+  return { diff: cutUtf8(diff, 64 * 1024) };
 }
 
 /** The commits since the live release, newest first, at most DEPLOY_PLAN_COMMITS_MAX. */
