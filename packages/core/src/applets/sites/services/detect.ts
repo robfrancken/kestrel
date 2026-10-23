@@ -1,4 +1,4 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { realpath } from 'node:fs/promises';
 import path from 'node:path';
 
 import type { SitesProjectSection } from '@suite/contracts';
@@ -12,6 +12,7 @@ import {
 } from '#core/containers/compose';
 import { readTextNoFollow } from '#core/files/read';
 import { readJsonObject } from '#core/projects/detect';
+import { exists } from '../detect';
 import { sitesError } from '../view';
 
 // Plan §3.4 "The compose file" and the review of #256: which compose file describes a site's services, and whether it
@@ -46,15 +47,6 @@ const refused = (shown: string, why: string) =>
     'Services use a regular compose file inside the site folder.',
   );
 
-async function exists(file: string): Promise<boolean> {
-  try {
-    await lstat(file);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** `relative`'s real path, when its folder is the site folder or inside it once links are followed; null else. */
 async function insideFolder(root: string, relative: string): Promise<string | null> {
   try {
@@ -69,7 +61,8 @@ async function insideFolder(root: string, relative: string): Promise<string | nu
   }
 }
 
-async function requiresSail(root: string): Promise<boolean> {
+/** Whether the folder's composer.json requires laravel/sail. */
+export async function requiresSail(root: string): Promise<boolean> {
   const composer = await readJsonObject(path.join(root, 'composer.json'), (file) =>
     readTextNoFollow(file, MAX_COMPOSE_BYTES),
   );
@@ -124,7 +117,10 @@ export async function composeFileOf(
 }
 
 /** A Sail project's app services, built from Sail's runtimes: never started, since the app runs natively (Q2). */
-export function sailApps(services: readonly ComposeService[], root: string): string[] {
+export function sailApps(
+  services: readonly Pick<ComposeService, 'name' | 'build'>[],
+  root: string,
+): string[] {
   const runtimes = path.join(root, ...SAIL_RUNTIMES) + path.sep;
   return services
     .filter((service) => service.build !== null && path.resolve(root, service.build).startsWith(runtimes))
