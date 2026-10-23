@@ -13,8 +13,8 @@ import { fakeMain } from '../runtime/fakes';
 
 // Local sites design §10.4 (WP 13.9c, SITES-13), on a real core: the health ladder in its order, `.env` from
 // `.env.example`, the Laravel log read beside the processes and never cleared, and a fix task that runs once beside
-// the site's processes, never counting in its state and never restarted. Check migrations needs a real PHP, so it is
-// left to the unit tests' runner.
+// the site's processes, never counting in its state and never restarted. Check migrations needs a real PHP: its one
+// test here (a second press joins the running check) is skipped without one.
 
 const cores: CoreHandle[] = [];
 const dirs: string[] = [];
@@ -29,14 +29,16 @@ const temp = () => {
   return dir;
 };
 
-const hasNpm = (() => {
+const hasTool = (tool: string, flag: string) => {
   try {
-    execFileSync('npm', ['--version'], { stdio: 'ignore' });
+    execFileSync(tool, [flag], { stdio: 'ignore' });
     return true;
   } catch {
     return false;
   }
-})();
+};
+const hasNpm = hasTool('npm', '--version');
+const hasPhp = hasTool('php', '-v');
 
 function boot() {
   const dataDir = temp();
@@ -208,4 +210,26 @@ describe('the health ladder on a real core', () => {
       'stopped',
     );
   });
+
+  it.skipIf(!hasPhp)(
+    'joins a second Check migrations to the running one: one PHP process, one count',
+    async () => {
+      const { core, client } = boot();
+      const { root, site } = await siteIn(core, client, {
+        ...LARAVEL,
+        // Stands in for `artisan migrate:status`: says it ran, then reports one pending migration.
+        artisan:
+          "<?php file_put_contents(__DIR__ . '/runs.txt', 'x', FILE_APPEND); usleep(800000);" +
+          ' echo "  2024_01_01_000000_create_jobs_table ........ Pending\\n";',
+      });
+      const [first, second] = await Promise.all([
+        client.sites.checks({ siteId: site.id, migrations: true }),
+        client.sites.checks({ siteId: site.id, migrations: true }),
+      ]);
+      expect(readFileSync(path.join(root, 'runs.txt'), 'utf8')).toBe('x');
+      const migrations = first.find((row) => row.id === 'migrations');
+      expect(migrations).toMatchObject({ state: 'warning', problem: 'migrationsPending' });
+      expect(second.find((row) => row.id === 'migrations')).toEqual(migrations);
+    },
+  );
 });

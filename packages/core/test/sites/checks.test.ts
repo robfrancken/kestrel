@@ -1,4 +1,7 @@
 import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 
 import type { Site, SiteCheck, SiteProcess, SiteProcessRuntime } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
@@ -342,6 +345,37 @@ describe('Check migrations', () => {
     );
     expect(outcome).toEqual({ timedOut: true });
     expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it('stops a run when its caller cancels, and keeps no outcome', async () => {
+    const controller = new AbortController();
+    const started = Date.now();
+    const outcome = migrationStatus(node('setInterval(() => {}, 1000)'), {
+      cwd: process.cwd(),
+      env,
+      signal: controller.signal,
+    });
+    setTimeout(() => controller.abort(), 200);
+    await expect(outcome).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
+  it('starts nothing for a caller that has cancelled already', async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-migrations-'));
+    try {
+      const ran = path.join(dir, 'ran');
+      await expect(
+        migrationStatus(node(`require('fs').writeFileSync(${JSON.stringify(ran)}, '')`), {
+          cwd: process.cwd(),
+          env,
+          signal: AbortSignal.abort(),
+        }),
+      ).rejects.toMatchObject({ code: 'CANCELLED' });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(existsSync(ran)).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it.skipIf(process.platform === 'win32')('leaves no process of a hung run behind', async () => {

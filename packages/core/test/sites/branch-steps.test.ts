@@ -1,4 +1,12 @@
-import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -6,6 +14,7 @@ import { suiteError, type SiteBranch } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { BranchJob, JobDatabase } from '#core/applets/sites/branches/job';
+import { regularFileInside } from '#core/applets/sites/branches/files';
 import { jobSteps, type StepDeps } from '#core/applets/sites/branches/steps';
 
 // Local sites design §9.2 and the review of #164: a branch site records its database only once {brand} created it,
@@ -175,6 +184,56 @@ describe('the SQLite database step (§6.3)', () => {
       expect(granted).toEqual([]);
     } finally {
       rmSync(worktree, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('the file a grant names', () => {
+  const posix = process.platform !== 'win32';
+
+  function worktree(): string {
+    return realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-branch-grant-')));
+  }
+
+  it('is a regular file inside the worktree', async () => {
+    const root = worktree();
+    try {
+      const file = path.join(root, 'database', 'database.sqlite');
+      mkdirSync(path.dirname(file));
+      writeFileSync(file, '');
+      await expect(regularFileInside(root, file)).resolves.toBeUndefined();
+      // A folder there is no database file.
+      mkdirSync(path.join(root, 'folder.sqlite'));
+      await expect(regularFileInside(root, path.join(root, 'folder.sqlite'))).rejects.toMatchObject({
+        code: 'IO_ERROR',
+      });
+      await expect(regularFileInside(root, path.join(root, 'missing.sqlite'))).rejects.toMatchObject({
+        code: 'IO_ERROR',
+      });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(!posix)('is never a link, nor in a folder that became a link out of the worktree', async () => {
+    const root = worktree();
+    const elsewhere = worktree();
+    try {
+      writeFileSync(path.join(elsewhere, 'main.sqlite'), '');
+      // Swapped for a link after the core made it (the race of #270's review).
+      symlinkSync(path.join(elsewhere, 'main.sqlite'), path.join(root, 'database.sqlite'));
+      await expect(regularFileInside(root, path.join(root, 'database.sqlite'))).rejects.toMatchObject({
+        code: 'IO_ERROR',
+      });
+      symlinkSync(elsewhere, path.join(root, 'database'));
+      await expect(regularFileInside(root, path.join(root, 'database', 'main.sqlite'))).rejects.toMatchObject(
+        {
+          code: 'IO_ERROR',
+        },
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+      rmSync(elsewhere, { recursive: true, force: true });
     }
   });
 });

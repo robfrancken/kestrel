@@ -21,6 +21,14 @@ const DAILY = /^laravel-\d{4}-\d{2}-\d{2}\.log$/;
 /** One read is at most a page and the byte before it (logs.ts reads no more). */
 const MAX_READ = SITE_LOG_PAGE_BYTES + 1;
 
+/**
+ * What the log is, as stat or lstat reports it (it changes when the log rotates): its device, inode and birth time;
+ * where the file system has no inode numbers (FAT, some network shares), its device and birth time, so the log still
+ * opens there with every other check kept.
+ */
+export const logIdentity = (info: BigIntStats): string =>
+  identityFrom(info) ?? `${info.dev}:0:${info.birthtimeNs}`;
+
 /** The log's folder as its real path, when it is the site's own storage/logs; null else. */
 async function logsFolder(root: string): Promise<string | null> {
   try {
@@ -64,9 +72,9 @@ export function laravelLog(root: string): ExternalLog {
       if (file === null) return null;
       try {
         const info = await file.stat({ bigint: true });
-        const identity = identityFrom(info);
+        const identity = logIdentity(info);
         // Swapped since lstat looked (a link, a FIFO, another file): not the log.
-        if (!info.isFile() || identity === null || identity !== identityFrom(picked.seen)) {
+        if (!info.isFile() || identity !== logIdentity(picked.seen)) {
           await file.close();
           return null;
         }
