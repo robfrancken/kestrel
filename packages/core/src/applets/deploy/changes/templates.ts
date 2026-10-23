@@ -64,3 +64,34 @@ export function checked(field: string, value: string, pattern: RegExp): string {
   if (!pattern.test(value)) throw unsafeValue(field);
   return value;
 }
+
+/**
+ * A template's text (changes/templates/) with each `{{key}}` replaced by its value, and each block between
+ * `{{#if flag}}` and `{{/if}}`, on lines of their own, kept only when its flag is set. The caller has checked every
+ * value against the file's format; a value is inserted once and never read as template text. A key without a value,
+ * or a block left open, is the template's mistake.
+ */
+export function fillTemplate(
+  template: string,
+  values: Readonly<Record<string, string>>,
+  flags: Readonly<Record<string, boolean>> = {},
+): string {
+  const kept: string[] = [];
+  const open: boolean[] = [];
+  for (const line of template.split('\n')) {
+    const block = /^\{\{#if (\w+)\}\}$/.exec(line);
+    if (block) {
+      const flag = flags[block[1] ?? ''];
+      if (flag === undefined) throw new Error(`The template's {{#if ${block[1] ?? ''}}} has no flag`);
+      open.push(flag);
+    } else if (line === '{{/if}}') {
+      if (open.pop() === undefined) throw new Error('The template has an {{/if}} without its {{#if}}');
+    } else if (open.every(Boolean)) kept.push(line);
+  }
+  if (open.length > 0) throw new Error('The template has an {{#if}} without its {{/if}}');
+  return kept.join('\n').replace(/\{\{(\w+)\}\}/g, (_, key: string) => {
+    const value = values[key];
+    if (value === undefined) throw new Error(`The template's {{${key}}} has no value`);
+    return value;
+  });
+}

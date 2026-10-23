@@ -214,8 +214,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     return server;
   }
 
-  function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R> {
-    const found = areas[request.area] as AreaModule<R> | undefined;
+  function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R, unknown> {
+    const found = areas[request.area] as AreaModule<R, unknown> | undefined;
     if (!found)
       throw suiteError(
         'UNSUPPORTED',
@@ -286,7 +286,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           {
             root: privilege,
             paths: wants.paths,
-            managed: false,
+            managed: wants.managed === true,
             owners: deployPath === null ? [] : [deployPath],
           },
           signal,
@@ -301,7 +301,14 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
                 privilege,
               )
             : null;
-        const planned = await module.plan({
+        const inspected = await module.inspect?.({
+          session,
+          server,
+          probe,
+          privilege,
+          ...(signal === undefined ? {} : { signal }),
+        });
+        const planned = module.plan({
           request,
           server,
           probe,
@@ -309,8 +316,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           environment,
           appUser: app?.user ?? null,
           live: read.files,
-          session,
-          ...(signal === undefined ? {} : { signal }),
+          inspected,
         });
         const label = environment && {
           project: environment.project.name,

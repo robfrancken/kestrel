@@ -12,8 +12,9 @@ import { chosenFolder, contract } from './_harness';
 
 // deploy.servers.*, deploy.changes.* and deploy.jobs.* (deploy Phase 2 plan §3.1–§3.5, §5.6): the Server page. Frozen
 // by deploy Phase 2's contract PR (2.29.0). The probe (15.11a, PR 8) and the change-set engine's wiring (15.11b, PR
-// 9) run on both targets; each other case runs on the mock only until the Phase 2 PR that builds it in the core:
-// 15.12a (sites and PHP, PR 10), 15.13 (services, workers and cron, PR 12), 15.14 (the firewall, PR 13). Each case links one Server to a
+// 9), and sites and PHP (15.12a, PR 10) run on both targets; each other case runs on the mock only until the Phase 2
+// PR that builds it in the core: 15.13 (services, workers and cron, PR 12), 15.14 (the firewall, PR 13), and 15.16b
+// (PR 17) for a change-set job on the core's fake Server, which runs none yet. Each case links one Server to a
 // Project's dev environment (`allow`: change sets apply without asking), whose recipe has a site, a worker and the
 // scheduler. The core reaches the fake deploy server (packages/core/test/deploy) in place of SSH, as in
 // deploy.contract.ts.
@@ -151,26 +152,35 @@ contract('deploy-server', ({ test }) => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
   });
 
+  test('plans a site from the project file, and applies only the hash shown', async ({ core }) => {
+    const { dev, serverId } = await linked(core);
+    const changes = await core.deploy.changes.plan({
+      serverId,
+      request: { area: 'site', ...dev, action: 'apply' },
+    });
+    expect(changes).toMatchObject({ riskClass: 'write', context: dev, rung: { rung: 'allow' } });
+    const files = changes.operations.flatMap((op) => (op.kind === 'file' ? [op] : []));
+    expect(files.map((f) => [f.before, f.drift, f.owner, f.mode])).toEqual([
+      [null, 'missing', 'root', '0644'],
+      [null, 'missing', 'root', '0644'],
+    ]);
+    expect(files.every((f) => f.after?.split('\n')[0]?.includes('-managed v1 sha256:'))).toBe(true);
+    await expect(
+      core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: 'e'.repeat(64) }),
+    ).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'mismatch' },
+    });
+  });
+
   test(
-    'plans a site, applies only the hash shown, and records the job',
+    // The core's fake Server runs no change-set job yet: the job, the state and the timeline run on the mock only.
+    'applies a site change set and records the job',
     async ({ core }) => {
       const { dev, serverId } = await linked(core);
       const changes = await core.deploy.changes.plan({
         serverId,
         request: { area: 'site', ...dev, action: 'apply' },
-      });
-      expect(changes).toMatchObject({ riskClass: 'write', context: dev, rung: { rung: 'allow' } });
-      const files = changes.operations.flatMap((op) => (op.kind === 'file' ? [op] : []));
-      expect(files.map((f) => [f.before, f.drift])).toEqual([
-        [null, 'missing'],
-        [null, 'missing'],
-      ]);
-      expect(files.every((f) => f.after?.split('\n')[0]?.includes('-managed v1 sha256:'))).toBe(true);
-      await expect(
-        core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: 'e'.repeat(64) }),
-      ).rejects.toMatchObject({
-        code: 'PREVIEW_REQUIRED',
-        data: { reason: 'mismatch' },
       });
       const { jobId } = await core.deploy.changes.apply({
         changeSetId: changes.changeSetId,
@@ -191,28 +201,26 @@ contract('deploy-server', ({ test }) => {
         outcome: 'succeeded',
       });
     },
-    { mockOnly: '15.12a' },
+    { mockOnly: '15.16b' },
   );
 
-  test(
-    'discards a change set, which then can’t be applied; a Server-level change uses the Server’s tag',
-    async ({ core }) => {
-      const { serverId } = await linked(core);
-      const changes = await core.deploy.changes.plan({
-        serverId,
-        request: { area: 'php', version: '8.3', action: 'cliDefault' },
-      });
-      expect(changes.context).toEqual({ tag: 'development', name: 'web-1' });
-      await core.deploy.changes.discard({ changeSetId: changes.changeSetId });
-      await expect(
-        core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash }),
-      ).rejects.toMatchObject({
-        code: 'PREVIEW_REQUIRED',
-        data: { reason: 'missing' },
-      });
-    },
-    { mockOnly: '15.12a' },
-  );
+  test('discards a change set, which then can’t be applied; a Server-level change uses the Server’s tag', async ({
+    core,
+  }) => {
+    const { serverId } = await linked(core);
+    const changes = await core.deploy.changes.plan({
+      serverId,
+      request: { area: 'php', version: '8.3', action: 'cliDefault' },
+    });
+    expect(changes.context).toEqual({ tag: 'development', name: 'web-1' });
+    await core.deploy.changes.discard({ changeSetId: changes.changeSetId });
+    await expect(
+      core.deploy.changes.apply({ changeSetId: changes.changeSetId, hash: changes.hash }),
+    ).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'missing' },
+    });
+  });
 
   test(
     'installs a service from the archive, and cancels a job',

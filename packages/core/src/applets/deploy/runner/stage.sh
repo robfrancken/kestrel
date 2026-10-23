@@ -177,14 +177,19 @@ deploy_lock() { # <owner state>
   deploy_end lock
 }
 
-# Activate, preswitch and switch continue a prepared deploy: the lock must still be its own.
+# Activate, preswitch and switch continue a prepared deploy: the lock must still be its own. A switch goes on only from
+# its own preswitch (review of #279): the lock still `activating`, and the preswitch's status ok on this server. Both are
+# checked before the lock is taken over, so a refused stage leaves it as it was.
 deploy_resume_lock() {
-  local holder
-  holder=$(deploy_meta_field "$DEPLOY_META/lock/owner.json" deployId)
-  if [ "$holder" != "$DEPLOY_ID" ]; then
+  local owner="$DEPLOY_META/lock/owner.json"
+  if [ "$(deploy_meta_field "$owner" deployId)" != "$DEPLOY_ID" ]; then
     deploy_say "This deploy no longer holds the lock on this path."
     DEPLOY_RESULT=locked
     exit 75
+  fi
+  if [ "$DEPLOY_STAGE" = switch ] && { [ "$(deploy_meta_field "$owner" state)" != activating ] ||
+    ! grep -qF -- '"result":"ok"' "$DEPLOY_RUN/preswitch.status" 2>/dev/null; }; then
+    deploy_fail "This deploy's preswitch did not end on this server, so nothing switched."
   fi
   DEPLOY_LOCK_HELD=true
   deploy_write_owner activating
@@ -202,7 +207,7 @@ deploy_remove_release() { # <release id>
   [ -n "$1" ] || return 0
   [[ "$1" =~ ^[0-9]{8}-[0-9]{6}-[0-9a-f]{7,40}$ ]] || return 0
   [ "$1" != "$(deploy_current_id)" ] || return 0
-  rm -rf -- "$DEPLOY_PATH/releases/$1" "$DEPLOY_META/releases/$1.json"
+  rm -rf -- "$DEPLOY_PATH/releases/$1" "$DEPLOY_META/releases/$1.json" "$DEPLOY_META/env/$1.keys"
 }
 
 deploy_git() { git --git-dir="$DEPLOY_META/repo" "$@"; }
@@ -259,7 +264,12 @@ deploy_fetch() {
   local previous_sha='' range='' total=0 list='' first=true line
   deploy_begin fetch
   export GIT_TERMINAL_PROMPT=0
-  export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
+  # The server's own deploy key once {applet.deploy} made one (deploy Phase 2 plan §3.6): only that key, never a prompt.
+  if [ -f "$DEPLOY_META/deploy_key" ]; then
+    export GIT_SSH_COMMAND=$DEPLOY_KEY_SSH
+  else
+    export GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh -o BatchMode=yes}"
+  fi
   deploy_mirror
   DEPLOY_COMMIT=$(deploy_resolve_ref "$DEPLOY_REF") ||
     deploy_fail "No branch, tag or commit named $DEPLOY_REF in the repository's branches and tags."
@@ -416,6 +426,36 @@ deploy_health() {
   deploy_end health
 }
 
+# Each key's salted hash, for lines "<name>\t<value>" from env-keys.awk: "<name>\t<sha256(salt NUL value)>". The values
+# go only to sha256sum's stdin (printf is a builtin, so no process list shows them).
+deploy_env_hash() { # <salt>
+  local name value
+  while IFS=$'\t' read -r name value; do
+    printf '%s\t%s\n' "$name" "$(printf '%s\0%s' "$1" "$value" | sha256sum | cut -c 1-64)"
+  done
+}
+
+# The .env keys as this release goes live (deploy Phase 2 plan §3.6), for deploy.env.changedSince: env/<release>.keys,
+# mode 600, one salted hash per key. The salt is 32 random bytes made on first use, kept on this server. A deploy
+# without the snapshot only has nothing to compare with later, so this never fails the stage. The parser's errors could
+# quote the line it failed on, so they go nowhere.
+deploy_env_snapshot() {
+  local keys="$DEPLOY_META/env/$DEPLOY_RELEASE_ID.keys" salt
+  [ -f "$DEPLOY_ENV_FILE" ] && [ -r "$DEPLOY_ENV_FILE" ] || return 0
+  (
+    umask 077
+    mkdir -p -- "$DEPLOY_META/env" &&
+      if [ ! -s "$DEPLOY_META/salt" ]; then
+        head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n' > "$DEPLOY_META/salt.$$" &&
+          mv -n -- "$DEPLOY_META/salt.$$" "$DEPLOY_META/salt"
+        rm -f -- "$DEPLOY_META/salt.$$"
+      fi &&
+      salt=$(cat -- "$DEPLOY_META/salt") &&
+      awk -v mode=values -v env="$DEPLOY_ENV_FILE" "$DEPLOY_ENV_KEYS_PROGRAM" </dev/null 2>/dev/null | deploy_env_hash "$salt" > "$keys.tmp" &&
+      mv -f -- "$keys.tmp" "$keys"
+  ) || deploy_say "Could not record the .env keys of release $DEPLOY_RELEASE_ID."
+}
+
 # Keeps the newest keepReleases releases, never the live one or the one before it; and the 20 newest run folders.
 deploy_prune() {
   local current kept=0 name runs=0
@@ -428,7 +468,7 @@ deploy_prune() {
     # current and the previous release count towards keepReleases too.
     if [ "$kept" -gt $((DEPLOY_KEEP_RELEASES - 2)) ]; then
       deploy_say "Removing release $name."
-      rm -rf -- "$DEPLOY_PATH/releases/$name" "$DEPLOY_META/releases/$name.json"
+      rm -rf -- "$DEPLOY_PATH/releases/$name" "$DEPLOY_META/releases/$name.json" "$DEPLOY_META/env/$name.keys"
     fi
   done
   for name in $(ls -1t -- "$DEPLOY_META/runs"); do

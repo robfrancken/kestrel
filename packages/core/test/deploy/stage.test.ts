@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -6,7 +6,9 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,6 +20,7 @@ import { deployMetaDir } from '#core/applets/deploy/runner/layout';
 import { buildStageScript } from '#core/applets/deploy/runner/script';
 import { parseStageOutcome, StageStreamParser } from '#core/applets/deploy/runner/stream';
 import type { StageEvent, StageInput } from '#core/applets/deploy/runner/types';
+import { gnuMvShims } from './local-shell';
 
 // The stage library (stage.sh) run here with this machine's bash, on the `script` strategy, which needs only bash and
 // coreutils that macOS has too: locks, steps, the mask, the status file, history, cancel and the watchdog. The
@@ -108,25 +111,7 @@ function run(
 }
 
 let shimDir: string | null = null;
-
-/**
- * A folder to put first on PATH, or '' with GNU mv. BSD mv (macOS) has no -T; its -h is the same here: deploy_switch_to
- * renames the new link over `current` instead of moving it into the release `current` points to.
- */
-function shims(): string {
-  if (spawnSync('mv', ['--version']).status === 0) return '';
-  if (shimDir === null) {
-    shimDir = join(root, 'bin');
-    mkdirSync(shimDir);
-    writeFileSync(
-      join(shimDir, 'mv'),
-      '#!/bin/bash\nargs=()\nfor a in "$@"; do if [ "$a" = -fT ]; then args+=(-fh); else args+=("$a"); fi; done\n' +
-        'exec /bin/mv "${args[@]}"\n',
-      { mode: 0o755 },
-    );
-  }
-  return `${shimDir}:`;
-}
+const shims = (): string => (shimDir ??= gnuMvShims(root));
 
 const steps = (events: StageEvent[]) =>
   events.flatMap((event) => (event.type === 'step' ? [`${event.id}:${event.state}`] : []));
@@ -359,6 +344,7 @@ describe.runIf(process.platform !== 'win32')(
         by: 'Ada',
         startedAt: '2026-10-23T10:00:00.000Z',
         migrationCount: 0,
+        migrate: true,
         ...extra,
       }).text;
     }
@@ -469,5 +455,53 @@ describe.runIf(process.platform !== 'win32')(
       expect(existsSync(join(path, 'current'))).toBe(false);
       expect(readFileSync(join(meta, 'lock', 'owner.json'), 'utf8')).toBe(other);
     }, 20_000);
+
+    it('switches only after this deploy’s own preswitch ended ok, leaving the prepared lock alone (review of #279)', async () => {
+      const repo = repository();
+      const path = join(root, `fleet${count}`, 'web-1');
+      const prepare = await onServer(path, server(path, repo, {}));
+      const at = released(prepare.events);
+      const meta = deployMetaDir(path, 'releases');
+      const ran = await onServer(path, server(path, repo, { ...at, stage: 'switch' }));
+      expect(outcome(ran.events)).toMatchObject({ result: 'failed', live: false });
+      expect(output(ran.events)).toContain('preswitch did not end on this server');
+      expect(existsSync(join(path, 'current'))).toBe(false);
+      expect(owner(meta)).toMatchObject({ deployId: 'd-fleet', state: 'prepared' });
+    }, 20_000);
+
+    it('refuses to switch again to the release a hard-killed switch left live (review of #279)', async () => {
+      const repo = repository();
+      const path = join(root, `fleet${count}`, 'web-1');
+      // A first deploy makes a release live, then a second goes through its preswitch.
+      const first = await prepared(path, repo);
+      await onServer(path, server(path, repo, { ...first.at, stage: 'switch' }));
+      writeFileSync(join(repo, 'index.php'), '<?php echo "shop 2";\n');
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Ada',
+          '-c',
+          'user.email=ada@example.com',
+          'commit',
+          '-q',
+          '-a',
+          '--no-gpg-sign',
+          '-m',
+          'Second',
+        ],
+        { cwd: repo },
+      );
+      const { at, meta } = await prepared(path, repo, { deployId: 'd-fleet2' });
+      // The switch stage died right after moving `current`, before anything recorded it.
+      symlinkSync(`releases/${at.releaseId}`, join(path, '.current.tmp'));
+      renameSync(join(path, '.current.tmp'), join(path, 'current'));
+      const ran = await onServer(path, server(path, repo, { ...at, deployId: 'd-fleet2', stage: 'switch' }));
+      expect(outcome(ran.events)).toMatchObject({ result: 'failed' });
+      expect(output(ran.events)).toContain(`Release ${at.releaseId} is already live.`);
+      expect(existsSync(join(path, 'releases', first.at.releaseId ?? ''))).toBe(true);
+      expect(readlinkSync(join(path, 'current'))).toBe(`releases/${at.releaseId}`);
+      expect(existsSync(join(meta, 'lock'))).toBe(false);
+    }, 30_000);
   },
 );

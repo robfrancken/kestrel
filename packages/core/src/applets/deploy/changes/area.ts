@@ -50,7 +50,7 @@ export type PlannedOperation =
   | { kind: 'command'; argv: string[]; why: Extract<ServerOperation, { kind: 'command' }>['why'] }
   | Extract<ServerOperation, { kind: 'packages' }>;
 
-export interface AreaInput<R extends ServerChangeRequest> {
+export interface AreaInput<R extends ServerChangeRequest, F = undefined> {
   request: R;
   server: Server;
   probe: ServerProbe;
@@ -60,9 +60,8 @@ export interface AreaInput<R extends ServerChangeRequest> {
   appUser: string | null;
   /** The files the area asked for, as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
-  /** The plan's session, for an area that reads more than files (the firewall); the engine closes it. */
-  session: SshSession;
-  signal?: AbortSignal;
+  /** What the area's `inspect` read; undefined for an area without one. */
+  inspected?: F;
 }
 
 /**
@@ -90,10 +89,28 @@ export type AreaSections = Partial<
   Pick<ServerManagedState, 'sites' | 'workers' | 'cron' | 'firewall' | 'certificates'>
 >;
 
-export interface AreaModule<R extends ServerChangeRequest> {
-  /** The managed paths to read before planning, and whether its files run as the app's user (§3.3). */
-  reads(request: R, environment: LinkedEnvironment | null): { paths: string[]; appUser: boolean };
-  plan(input: AreaInput<R>): AreaPlan | Promise<AreaPlan>;
+/**
+ * An area module. `F` is what its `inspect` reads beyond managed files (the firewall: ufw's rules and $SSH_CONNECTION),
+ * which `plan` gets as `inspected`; `plan` itself stays synchronous and reads nothing.
+ */
+export interface AreaModule<R extends ServerChangeRequest, F = undefined> {
+  /**
+   * The managed paths to read before planning, whether its files run as the app's user (§3.3), and whether to read
+   * every `<exe>-` file in the managed folders too: a site's pool under another PHP version, or any pool of a version.
+   */
+  reads(
+    request: R,
+    environment: LinkedEnvironment | null,
+  ): { paths: string[]; appUser: boolean; managed?: boolean };
+  /** Reads what the area plans from beyond managed files, over the plan's session (the engine closes it). */
+  inspect?(input: {
+    session: SshSession;
+    server: Server;
+    probe: ServerProbe;
+    privilege: RootPrivilege;
+    signal?: AbortSignal;
+  }): Promise<F>;
+  plan(input: AreaInput<R, F>): AreaPlan;
   /**
    * The files a linked environment expects on the Server, rendered: deploy.servers.state's `outOfDate` and `missing`.
    * Called only for an environment whose deploy path is on the Server, with its owner as the app's user.
@@ -113,4 +130,6 @@ export interface AreaModule<R extends ServerChangeRequest> {
   }): Promise<AreaSections>;
 }
 
-export type AreaModules = { [A in ServerArea]?: AreaModule<Extract<ServerChangeRequest, { area: A }>> };
+export type AreaModules = {
+  [A in ServerArea]?: AreaModule<Extract<ServerChangeRequest, { area: A }>, unknown>;
+};

@@ -64,19 +64,11 @@ const probe = (installed = true): ServerProbe => ({
 
 type FirewallRequest = Extract<ServerChangeRequest, { area: 'firewall' }>;
 
-function planFor(request: FirewallRequest, fake: FakeUfw = fakeUfw()): Promise<AreaPlan> {
-  return Promise.resolve(
-    firewall.plan({
-      request,
-      server,
-      probe: probe(fake.installed),
-      privilege: 'sudo',
-      environment: null,
-      appUser: null,
-      live: new Map(),
-      session: ufwSession(fake),
-    }),
-  );
+/** inspect over a session to the fake, then plan, as the engine does. */
+async function planFor(request: FirewallRequest, fake: FakeUfw = fakeUfw()): Promise<AreaPlan> {
+  const context = { server, probe: probe(fake.installed), privilege: 'sudo' } as const;
+  const inspected = await firewall.inspect?.({ ...context, session: ufwSession(fake) });
+  return firewall.plan({ ...context, request, environment: null, appUser: null, live: new Map(), inspected });
 }
 
 const argvOf = (plan: AreaPlan) => plan.operations.map((op) => (op.kind === 'command' ? op.argv : op.kind));
@@ -376,6 +368,19 @@ describe('a firewall change set', () => {
       data: { reason: 'firewallLockout', address: '203.0.113.9' },
     });
     await expect(plan.guard?.recheck(ufwSession(fakeUfw()))).resolves.toBeUndefined();
+  });
+
+  it('refuses at apply when ufw’s rules or its IPv6 switch changed since the change set was made', async () => {
+    const plan = await planFor({ area: 'firewall', action: 'apply', rules: [rule(), rule({ port: 80 })] });
+    for (const changed of [
+      fakeUfw({ v4: rulesFile(SSH4, tuple('allow tcp 443 0.0.0.0/0 any 0.0.0.0/0 in')) }),
+      fakeUfw({ v6: rulesFile() }),
+      fakeUfw({ ipv6: 'no' }),
+    ])
+      expect(await rejection(plan.guard?.recheck(ufwSession(changed)) ?? Promise.resolve())).toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'changedSincePlan' },
+      });
   });
 });
 

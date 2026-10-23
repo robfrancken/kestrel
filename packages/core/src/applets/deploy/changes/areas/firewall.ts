@@ -31,7 +31,8 @@ import { checkRules, liveRules, ruleCommands, type LiveRules } from './firewall-
 // A change set takes the whole desired list in order and becomes ufw argv (firewall-rules.ts): deletes by number
 // (`ufw --force delete <n>`: one family's tuple each), then adds. Before anything, the guard
 // (changes/guard.ts) checks the rules the change set leaves against the $SSH_CONNECTION the read reports, and again,
-// once the change set is approved, against a fresh read over a new connection (`guard.recheck`). The job verifies
+// once the change set is approved, against a fresh read over a new connection (`guard.recheck`, which also refuses
+// `changedSincePlan` when ufw's files or IPv6 switch changed since the plan). The job verifies
 // ufw's files against their hashes as planned (the numbers depend on them) and arms a timed revert before its first
 // ufw argv (changes/apply.sh); only a connection the core opens after the change cancels it (jobs/guard.ts).
 
@@ -158,6 +159,15 @@ function guardOf(
   return {
     async recheck(session, signal) {
       const fresh = await readFirewall(session, context.root, signal);
+      // The approved argv fit ufw as it was read: its rule files (the deletes name rules by number) and its IPv6
+      // switch (which families a rule from anywhere is added for). The job checks the files again before it arms.
+      if (fresh.v4?.hash !== read.v4?.hash || fresh.v6?.hash !== read.v6?.hash || fresh.ipv6 !== read.ipv6)
+        throw refusal(
+          'INVALID_INPUT',
+          'changedSincePlan',
+          `ufw’s rules on ${context.server.name} changed since these changes were made: nothing was changed`,
+          'Review the changes again to see the rules as they are now.',
+        );
       if (fresh.client === null) throw noClient(context.server);
       checkGuard(rules, fresh.client, { ipv6: read.ipv6 });
     },
@@ -168,13 +178,17 @@ function guardOf(
   };
 }
 
-export const firewall: AreaModule<FirewallRequest> = {
+export const firewall: AreaModule<FirewallRequest, FirewallRead> = {
   reads: () => ({ paths: [], appUser: false }),
 
-  async plan({ request, server, probe, privilege, session, signal }) {
+  inspect({ session, server, probe, privilege, signal }) {
     if (probe.tools.ufw === null)
       throw refusal('INVALID_INPUT', 'toolMissing', `ufw isn’t installed on ${server.name}`);
-    const read = await readFirewall(session, privilege, signal);
+    return readFirewall(session, privilege, signal);
+  },
+
+  plan({ request, server, privilege, inspected: read }) {
+    if (read === undefined) throw new Error('A firewall change set is planned from what inspect read');
     if (read.v4 === null || read.v6 === null)
       throw suiteError(
         'TOOL_FAILED',
