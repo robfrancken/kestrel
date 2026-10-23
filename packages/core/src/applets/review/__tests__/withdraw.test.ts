@@ -105,4 +105,46 @@ describe('withdrawing the QA check', () => {
       data: { reason: 'nothingToWithdraw' },
     });
   });
+
+  it('finds the Approve in an earlier session of the pull request, and names the base it was signed off for', async () => {
+    const h = harness();
+    const first = await approvedThenRetargeted(h);
+    pull128(h).baseRef = 'main';
+    // Start over on main: the new session has no sign-off of its own, and the Approve's check still passes.
+    const again = await h.service.sessions.start(
+      { repository: shop, number: 128, checklist: { kind: 'builtIn' }, restart: true },
+      h.signal,
+    );
+    expect(again.id).not.toBe(first.id);
+    pull128(h).baseRef = 'release/1.x';
+    const preview = await h.service.withdraw.preview(again.id, h.signal);
+    expect(preview).toMatchObject({ sha: sha('a'), record: { kind: 'checkRun', conclusion: 'failure' } });
+    expect(preview.record.kind === 'checkRun' ? preview.record.summary : '').toContain(
+      'signed off for main at ' + sha('a').slice(0, 7),
+    );
+  });
+
+  it('has nothing to withdraw when the newest check posted was not an Approve', async () => {
+    const h = harness();
+    const session = await approvedThenRetargeted(h);
+    pull128(h).baseRef = 'main';
+    h.service.sessions.setStep({ sessionId: session.id, stepId: session.steps[0]!.id, result: 'fail' });
+    const changes = await h.service.submit.preview(
+      { sessionId: session.id, verdict: 'requestChanges', summary: '' },
+      h.signal,
+    );
+    await h.service.submit.post({ sessionId: session.id, previewHash: changes.previewHash }, h.signal);
+    pull128(h).baseRef = 'release/1.x';
+    await expect(h.service.withdraw.preview(session.id, h.signal)).rejects.toMatchObject({
+      data: { reason: 'nothingToWithdraw' },
+    });
+  });
+
+  it('withdraws a partial Approve whose check was posted', async () => {
+    const h = harness();
+    const session = await approvedThenRetargeted(h);
+    const [stored] = h.store.reviewSubmissions.list(session.id);
+    h.store.reviewSubmissions.update({ ...stored!.submission, state: 'partial', comment: null });
+    expect((await h.service.withdraw.preview(session.id, h.signal)).sha).toBe(sha('a'));
+  });
 });

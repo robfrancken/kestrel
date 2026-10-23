@@ -19,7 +19,7 @@ import {
 } from '@suite/contracts';
 import type { z } from 'zod';
 
-import type { AppStore, ReviewSessionRow } from '#core/store/types';
+import type { AppStore, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { baseChecklists } from './checklists';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { removeRowFiles } from './evidence/files';
@@ -77,6 +77,17 @@ export interface Sessions {
 
 const latestVerdict = (deps: ReviewDeps, sessionId: string): Verdict | null =>
   deps.store.reviewSubmissions.list(sessionId).at(-1)?.submission.verdict ?? null;
+
+/** Every sign-off on the pull request, across its sessions, oldest first, with the session it was posted in. */
+export const pullSubmissions = (
+  store: Pick<AppStore, 'reviewSessions' | 'reviewSubmissions'>,
+  pull: Pick<ReviewSessionRow, 'repository' | 'number'>,
+): { session: ReviewSessionRow; stored: ReviewSubmissionRow }[] =>
+  store.reviewSessions
+    .list({ repository: pull.repository }, SESSIONS_LIST_MAX)
+    .filter((session) => session.number === pull.number)
+    .flatMap((session) => store.reviewSubmissions.list(session.id).map((stored) => ({ session, stored })))
+    .sort((a, b) => a.stored.submission.at.localeCompare(b.stored.submission.at));
 
 export function createSessions(deps: ReviewDeps): Sessions {
   const { store, events, github } = deps;

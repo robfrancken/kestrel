@@ -52,8 +52,20 @@ export const inline = (text: string): string =>
     .replace(/\s*[\r\n]+\s*/g, ' ')
     .trim();
 
-/** Text from the repository: a zero-width non-joiner after `@`, so a checklist never mentions anyone. */
-export const quiet = (text: string): string => text.replace(/@/g, '@‌');
+/**
+ * Text from the repository (after `inline`), posted under the tester's name: it mentions no one (a zero-width
+ * non-joiner after `@`), references no issue (`#12`, `acme/shop#3`, `GH-4`), and makes no link, image or autolink
+ * (`[`, `]` and `!` escaped, `://` and `www.` broken), so a checklist or a checkbox can't post any (security review of
+ * #301).
+ */
+export const quiet = (text: string): string =>
+  text
+    .replace(/[[\]!]/g, (c) => `\\${c}`)
+    .replace(/@/g, '@\u200c')
+    .replace(/#(?=\d)/g, '#\u200c')
+    .replace(/\b(GH)-(?=\d)/gi, '$1\u200c-')
+    .replace(/:\/\//g, ':\u200c//')
+    .replace(/\b(www)\./gi, '$1\u200c.');
 
 /** The tester's summary: its lines and mentions kept, no HTML. */
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();

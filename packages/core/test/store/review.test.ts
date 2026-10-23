@@ -306,6 +306,18 @@ describe.each(STORES)('review sessions and evidence, Phase 2 (%s store)', (_name
     ]);
   });
 
+  it("stores the new session's first results in the same write, and none when it fails", () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    const at = '2026-10-02T11:00:00.000Z';
+    const results = [{ stepId: 'sign-in', result: 'pass' as const, note: 'Fine', updatedAt: at }];
+    expect(() => store.reviewSessions.insert(session('s2'), undefined, results)).toThrow();
+    expect(store.reviewResults.list('s2')).toEqual([]);
+    store.reviewSessions.insert(session('s2', { createdAt: at }), 's1', results);
+    expect(store.reviewResults.list('s2')).toEqual(results);
+    expect(store.reviewResults.list('s1')).toEqual([]);
+  });
+
   it('removes the screenshots with their session, and lists those of long-closed pull requests', () => {
     const { store } = fixture;
     store.reviewSessions.insert(session('s1', { closedAt: '2026-06-01T00:00:00.000Z' }));

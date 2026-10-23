@@ -309,6 +309,35 @@ describe('signOffText, Phase 2', () => {
     }
   });
 
+  it('posts no link, image, autolink or reference from repository text (security review of #301)', () => {
+    const posted = text(
+      session({
+        checklist: {
+          kind: 'file',
+          id: 'smoke',
+          name: 'See [docs](https://evil.example)',
+          check: 'QA',
+          source: { ref: 'main', sha: 'b' },
+        },
+        steps: [
+          step('img', '![](https://evil.example/x.png) or WWW.evil.example', 'fail'),
+          step('pr-ref', 'Fixes #12 and acme/shop#3, see GH-4', 'fail', { fromPullRequest: true }),
+          step('mine', 'My [link](https://ok.example) #5', 'fail', { addedByTester: true }),
+        ],
+      }),
+      { verdict: 'requestChanges' },
+    );
+    for (const body of [posted.review.body, recordOf(posted), posted.comment.body]) {
+      expect(body).toContain(`\\!\\[\\](https:${ZWNJ}//evil.example/x.png) or WWW${ZWNJ}.evil.example`);
+      expect(body).toContain(
+        `Fixes #${ZWNJ}12 and acme/shop#${ZWNJ}3, see GH${ZWNJ}-4 · *From the pull request*`,
+      );
+      // The tester's own text is theirs: posted as written.
+      expect(body).toContain('My [link](https://ok.example) #5 · *Added by the tester*');
+    }
+    expect(posted.comment.body).toContain(`Checklist: See \\[docs\\](https:${ZWNJ}//evil.example)`);
+  });
+
   it("counts each step's screenshots, kept by the tester and never uploaded", () => {
     const s = session({
       steps: [step('a', 'Sign in', 'pass', { evidence: 2 }), step('b', 'Refund', 'pass', { evidence: 1 })],

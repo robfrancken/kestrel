@@ -1,5 +1,3 @@
-import path from 'node:path';
-
 import {
   PULL_TITLE_MAX,
   suiteError,
@@ -11,9 +9,10 @@ import {
   type StepResult,
 } from '@suite/contracts';
 
-import type { ReviewSessionRow, ReviewStepRow } from '#core/store/types';
+import type { ReviewResultRow, ReviewSessionRow, ReviewStepRow } from '#core/store/types';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import type { RawComparison } from './github/api';
+import { compileGlob } from './glob';
 import type { Sessions } from './sessions';
 import { checkboxSteps, choiceOf, withExtraSteps } from './steps';
 import { cut } from './text';
@@ -23,34 +22,15 @@ import { cut } from './text';
 //
 // Which steps Update re-tests: A step whose `paths` globs match a changed file is re-tested,
 // and a step without `paths` keeps its result (Q5). Every step is re-tested when the comparison isn't a clean
-// fast-forward with every file listed (a force-push, a 404, 300 files), or when the base changed: then nothing tells
-// which results still hold.
+// fast-forward with every file listed (a force-push, a 404, 300 files, none at all), or when the base changed: then
+// nothing tells which results still hold.
 
 /**
- * Whether a repository path matches a step's glob: Node's `path.posix.matchesGlob` (git-style `**`, `*`, `?`, `{a,b}`;
- * POSIX paths whatever the OS). One function, so the matcher can change in one place.
+ * How much matching one answer may cost: the sum of the globs' sizes times the sum of the changed files' lengths (each
+ * plus one), which bounds the comparisons (glob.ts), about 100 ms at worst. Past it, every step with `paths` is
+ * re-tested without matching, which is never wrong, only cautious.
  */
-export function matchesGlob(glob: string, file: string): boolean {
-  return path.posix.matchesGlob(file, glob);
-}
-
-/** A glob marks its step when it matches a changed file, and also when it is negated or the matcher refuses it. */
-function marks(glob: string, files: readonly string[]): boolean {
-  // Negation would mean "everything but", which a list of changed files can't answer: re-test rather than guess.
-  if (glob.startsWith('!')) return true;
-  try {
-    return files.some((file) => matchesGlob(glob, file));
-  } catch {
-    return true;
-  }
-}
-
-/**
- * How many glob-against-file checks one answer may cost. Node compiles a glob on every call (some µs each), and the
- * limits allow 100 steps × 50 globs × 300 files: past this budget, every step with `paths` is re-tested without
- * matching, which is never wrong, only cautious.
- */
-const GLOB_CHECKS_MAX = 20_000;
+const GLOB_WORK_MAX = 20_000_000;
 
 /** The ids of the steps to re-test, in the steps' order. */
 export function affectedSteps(
@@ -58,18 +38,22 @@ export function affectedSteps(
   comparison: Pick<RawComparison, 'status' | 'files' | 'truncated'>,
   baseChanged: boolean,
 ): string[] {
+  const { files } = comparison;
+  // New commits with no file listed tell nothing about what they changed (security review of #301).
   const clean =
     !baseChanged &&
     !comparison.truncated &&
-    (comparison.status === 'ahead' || comparison.status === 'identical');
+    (comparison.status === 'identical' || (comparison.status === 'ahead' && files.length > 0));
   if (!clean) return steps.map((step) => step.id);
-  const checks = steps.reduce((sum, step) => sum + step.paths.length, 0) * comparison.files.length;
-  const affected =
-    checks > GLOB_CHECKS_MAX
-      ? (step: Pick<ReviewChecklistStep, 'paths'>) => step.paths.length > 0
-      : (step: Pick<ReviewChecklistStep, 'paths'>) =>
-          step.paths.some((glob) => marks(glob, comparison.files));
-  return steps.filter(affected).map((step) => step.id);
+  const globs = steps.map((step) => step.paths.map(compileGlob));
+  const size = globs.flat().reduce((sum, glob) => sum + (glob?.size ?? 0), 0);
+  const length = files.reduce((sum, file) => sum + file.length + 1, 0);
+  // A glob the matcher doesn't take (null) marks its step.
+  const affected = (index: number): boolean =>
+    size * length > GLOB_WORK_MAX
+      ? steps[index]!.paths.length > 0
+      : globs[index]!.some((glob) => glob === null || files.some((file) => glob.matches(file)));
+  return steps.filter((_, index) => affected(index)).map((step) => step.id);
 }
 
 /** Comparisons kept in memory: two fixed commits always compare the same. */
@@ -78,11 +62,7 @@ const COMPARISONS_MAX = 50;
 const IDENTICAL: RawComparison = { status: 'identical', aheadBy: 0, files: [], truncated: false };
 
 /** A result Update keeps for the new session. */
-interface Carried {
-  stepId: string;
-  result: StepResult;
-  note: string;
-}
+type Carried = Omit<ReviewResultRow, 'updatedAt'> & { result: StepResult };
 
 export interface Retest {
   compare(sessionId: string, signal: AbortSignal): Promise<SessionComparison>;
@@ -152,38 +132,44 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
     return { steps, carried };
   }
 
+  /** The pull request as GitHub has it, what changed since the tested commit, and the checklist at its base now. */
+  async function plan(row: ReviewSessionRow, account: Account, signal: AbortSignal) {
+    const pull = await github.pull(account.id, row.repository, row.number, signal);
+    const comparison = await compareCommits(account, row.repository, row.testedSha, pull.headSha, signal);
+    const listed = await sessions.checklistAt(account, row.repository, pull.baseRef, choiceOf(row), signal);
+    return { pull, comparison, baseChanged: pull.baseRef !== row.baseRef, listed };
+  }
+
   return {
+    // The steps Update would mark, worked out as Update does, so the banner's count is what Update does (§3.1).
     async compare(sessionId, signal) {
       const live = sessions.live(sessionId);
       const account = requireAccount(deps.accounts, live.repository.host);
       const row = await sessions.refreshHead(live, account, signal);
-      const session = sessions.view(row);
-      const comparison = await compareCommits(account, row.repository, row.testedSha, row.headSha, signal);
-      const baseChanged = session.currentBaseRef !== session.baseRef;
+      const { pull, comparison, baseChanged, listed } = await plan(row, account, signal);
+      const { steps } = carry(sessions.live(row.id), listed.steps, pull.body, comparison, baseChanged);
       return {
         testedSha: row.testedSha,
-        headSha: row.headSha,
+        headSha: pull.headSha,
         ...comparison,
         baseChanged,
-        retest: affectedSteps(session.steps, comparison, baseChanged),
+        retest: steps.filter((step) => step.retest).map((step) => step.id),
       };
     },
 
     async updateHead(sessionId, signal) {
       const row = sessions.live(sessionId);
       const account = requireAccount(deps.accounts, row.repository.host);
-      const pull = await github.pull(account.id, row.repository, row.number, signal);
-      if (pull.headSha === row.testedSha && pull.baseRef === row.baseRef)
+      const { pull, comparison, baseChanged, listed } = await plan(row, account, signal);
+      if (pull.headSha === row.testedSha && !baseChanged)
         throw suiteError('INVALID_INPUT', 'The pull request has no new commits since you tested it', {
           data: { reason: 'headUnchanged' },
         });
-      const comparison = await compareCommits(account, row.repository, row.testedSha, pull.headSha, signal);
-      const baseChanged = pull.baseRef !== row.baseRef;
-      const listed = await sessions.checklistAt(account, row.repository, pull.baseRef, choiceOf(row), signal);
-      const { steps, carried } = carry(row, listed.steps, pull.body, comparison, baseChanged);
 
-      // Read again after GitHub answered: another window may have updated or started over meanwhile.
+      // Read again after GitHub answered, and carry from that: another window may have set a result meanwhile, or
+      // updated or started over (then live refuses).
       const current = sessions.live(row.id);
+      const { steps, carried } = carry(current, listed.steps, pull.body, comparison, baseChanged);
       const at = deps.now().toISOString();
       const next: ReviewSessionRow = {
         ...current,
@@ -202,9 +188,12 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
         createdAt: at,
         updatedAt: at,
       };
-      // The old session is superseded and its evidence moves, in one write.
-      store.reviewSessions.insert(next, current.id);
-      for (const kept of carried) store.reviewResults.set(next.id, kept.stepId, kept.result, kept.note, at);
+      // The old session is superseded, its evidence moves and the carried results are stored, in one write.
+      store.reviewSessions.insert(
+        next,
+        current.id,
+        carried.map((kept) => ({ ...kept, updatedAt: at })),
+      );
       events.broadcast('review.sessions.changed', { sessionId: current.id, reason: 'superseded' });
       events.broadcast('review.sessions.changed', { sessionId: next.id, reason: 'created' });
       return sessions.view(next);

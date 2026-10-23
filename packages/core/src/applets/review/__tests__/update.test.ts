@@ -85,6 +85,7 @@ describe('review.sessions.compare (plan §3.1)', () => {
   it('names the files changed since the tested commit and the steps Update would re-test', async () => {
     const h = scoped();
     const session = await start(h);
+    await passAll(h, session.id);
     push(h, sha('b'), ['app/Refunds/Totals.php', 'README.md']);
     expect(await h.service.sessions.compare(session.id, h.signal)).toEqual({
       testedSha: sha('a'),
@@ -117,6 +118,7 @@ describe('review.sessions.compare (plan §3.1)', () => {
   it('re-tests every step when GitHub can’t compare (a force-push), and passes other errors on', async () => {
     const h = scoped();
     const session = await start(h);
+    await passAll(h, session.id);
     pull128(h).headSha = sha('c'); // no comparison known: unknown
     const comparison = await h.service.sessions.compare(session.id, h.signal);
     expect(comparison).toMatchObject({
@@ -131,7 +133,60 @@ describe('review.sessions.compare (plan §3.1)', () => {
   });
 });
 
+describe('review.sessions.compare counts what Update marks (security review of #301)', () => {
+  it('only answered steps, with titles changed at the base and the pull request’s checkboxes read again', async () => {
+    const h = scoped();
+    pull128(h).body = '- [ ] Totals update';
+    const session = await start(h);
+    // Answered: the admin step, the refunds step and the checkbox; the tester's own step isn't.
+    h.service.sessions.update(session.id, { extraSteps: ['Check the PDF'] });
+    for (const stepId of ['sign-in-as-the-seeded-admin', 'refunds', 'pr-totals-update'])
+      h.service.sessions.setStep({ sessionId: session.id, stepId, result: 'pass' });
+    h.github.files.set('main', SCOPED.replace('Refund two orders at once', 'Refund three orders at once'));
+    pull128(h).body = '- [ ] Totals update\n- [ ] Emails go out';
+    push(h, sha('b'), ['README.md'], 'diverged');
+    const comparison = await h.service.sessions.compare(session.id, h.signal);
+    const updated = await h.service.sessions.updateHead(session.id, h.signal);
+    const marked = updated.steps.filter((s) => s.retest).map((s) => s.id);
+    expect(marked).toEqual(['sign-in-as-the-seeded-admin', 'refunds', 'pr-totals-update']);
+    expect(comparison.retest).toEqual(marked);
+  });
+
+  it('nothing for a step to re-test that was never answered', async () => {
+    const h = scoped();
+    const session = await start(h);
+    push(h, sha('b'), ['app/Refunds/Totals.php']);
+    expect((await h.service.sessions.compare(session.id, h.signal)).retest).toEqual([]);
+  });
+});
+
 describe('review.sessions.updateHead (plan §3.1)', () => {
+  it('carries a result set while GitHub answered, from the session as it is then', async () => {
+    const h = scoped();
+    const session = await start(h);
+    push(h, sha('b'), ['README.md']);
+    const compare = h.github.compare.bind(h.github);
+    h.github.compare = async (...args) => {
+      h.service.sessions.setStep({
+        sessionId: session.id,
+        stepId: 'refunds',
+        result: 'fail',
+        note: 'Off by one',
+      });
+      h.service.sessions.update(session.id, { extraSteps: ['Check the PDF'] });
+      h.service.sessions.setStep({ sessionId: session.id, stepId: 'added-check-the-pdf', result: 'pass' });
+      return compare(...args);
+    };
+    const updated = await h.service.sessions.updateHead(session.id, h.signal);
+    expect(updated.steps.find((s) => s.id === 'added-check-the-pdf')).toMatchObject({ result: 'pass' });
+    expect(updated.steps.find((s) => s.id === 'refunds')).toMatchObject({
+      result: 'fail',
+      note: 'Off by one',
+      retest: false,
+      previous: { sha: sha('a'), result: 'fail', note: 'Off by one' },
+    });
+  });
+
   it('starts at the head, carries untouched results and marks the rest to re-test', async () => {
     const h = scoped();
     const session = await start(h);

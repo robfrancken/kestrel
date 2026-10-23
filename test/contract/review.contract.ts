@@ -410,9 +410,8 @@ contract('review', ({ test }) => {
       headSha: moved.headSha,
       baseChanged: false,
     });
-    // Without a clean fast-forward, every step is tested again.
-    if (comparison.status !== 'ahead' || comparison.truncated)
-      expect(comparison.retest).toEqual(moved.steps.map((step) => step.id));
+    // Without a clean fast-forward, every answered step is tested again.
+    if (comparison.status !== 'ahead' || comparison.truncated) expect(comparison.retest).toEqual([first.id]);
     const updated = await core.review.sessions.updateHead({ sessionId: session.id });
     expect(updated).toMatchObject({
       testedSha: moved.headSha,

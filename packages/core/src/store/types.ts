@@ -618,11 +618,11 @@ export interface AppStore {
    */
   reviewSessions: {
     /**
-     * Stores a new session; with `supersedes`, marks that session superseded and moves its evidence to the new one, in
-     * the same transaction. Refuses (INTERNAL) a second current session of a pull request. The Project, when given,
-     * must exist.
+     * Stores a new session with its first `results`; with `supersedes`, marks that session superseded and moves its
+     * evidence to the new one, all in the same transaction. Refuses (INTERNAL) a second current session of a pull
+     * request. The Project, when given, must exist.
      */
-    insert(row: ReviewSessionRow, supersedes?: string): void;
+    insert(row: ReviewSessionRow, supersedes?: string, results?: readonly ReviewResultRow[]): void;
     get(id: string): ReviewSessionRow | null;
     /** The pull request's session that isn't superseded. */
     current(repository: RepoRef, number: number): ReviewSessionRow | null;

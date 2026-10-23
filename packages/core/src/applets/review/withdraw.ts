@@ -10,7 +10,7 @@ import {
 import { sha256 } from '#core/files/hash-cache';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { inline, quiet, shortSha } from './markdown';
-import type { Sessions } from './sessions';
+import { pullSubmissions, type Sessions } from './sessions';
 
 // Review Phase 2 plan §3.2: withdrawing the QA check after a retarget. A check run belongs to a commit, so a sign-off
 // for a weaker base still passes once the pull request targets main. The tester can post one `failure` record (never
@@ -40,17 +40,21 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
   ): Promise<Omit<WithdrawPreview, 'previewHash'>> {
     const row = await sessions.refreshHead(sessions.live(sessionId), account, signal);
     const session = sessions.view(row);
-    const approved = store.reviewSubmissions
-      .list(row.id)
-      .filter(
-        (stored) =>
-          stored.submission.state === 'posted' &&
-          stored.submission.verdict === 'approve' &&
-          stored.submission.record !== null &&
-          sameLogin(stored.login, account.login),
-      )
-      .at(-1)?.submission;
-    if (session.currentBaseRef === session.baseRef || !approved || approved.sha !== session.headSha)
+    // The newest sign-off that put a check on the pull request, in any of its sessions (a partial one too, once its
+    // check was posted): only the tester's Approve on the head, for another base than the current one, still passes
+    // where it shouldn't (security review of #301).
+    const latest = pullSubmissions(store, row)
+      .filter(({ stored }) => stored.submission.record !== null)
+      .at(-1);
+    const approved = latest?.stored.submission;
+    if (
+      !latest ||
+      !approved ||
+      approved.verdict !== 'approve' ||
+      !sameLogin(latest.stored.login, account.login) ||
+      approved.sha !== session.headSha ||
+      latest.session.baseRef === session.currentBaseRef
+    )
       throw suiteError('INVALID_INPUT', 'There is no QA check of yours to withdraw on this pull request', {
         data: { reason: 'nothingToWithdraw' },
       });
@@ -60,7 +64,7 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
         sha: approved.sha,
         record: { kind: 'status', context: check, state: 'failure', description: TITLE },
       };
-    const was = quiet(inline(session.baseRef));
+    const was = quiet(inline(latest.session.baseRef));
     const now = quiet(inline(session.currentBaseRef));
     return {
       sha: approved.sha,

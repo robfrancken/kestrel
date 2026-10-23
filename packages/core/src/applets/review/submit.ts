@@ -1,6 +1,5 @@
 import {
   PREVIEW_TTL_MS,
-  SESSIONS_LIST_MAX,
   SUMMARY_COMMENT_MARKER,
   suiteError,
   toSuiteError,
@@ -17,7 +16,7 @@ import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { isCarried, shortSha, signOffText } from './markdown';
-import type { Sessions } from './sessions';
+import { pullSubmissions, type Sessions } from './sessions';
 import { signOffEvent } from './timeline';
 
 // Review design §3.5: signing off. The preview returns exactly what will be posted with the SHA-256 of its JSON, the
@@ -88,12 +87,10 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
 
   /** The tester's earlier sign-offs on the pull request, across its sessions, newest first. */
   const history = (row: ReviewSessionRow) =>
-    store.reviewSessions
-      .list({ repository: row.repository }, SESSIONS_LIST_MAX)
-      .filter((other) => other.number === row.number)
-      .flatMap((other) => store.reviewSubmissions.list(other.id).map((stored) => stored.submission))
+    pullSubmissions(store, row)
+      .map(({ stored }) => stored.submission)
       .filter((submission) => submission.state === 'posted')
-      .sort((a, b) => b.at.localeCompare(a.at));
+      .reverse();
 
   /** Refreshes the head, finds the tester's summary comment and builds the text, as GitHub has things now. */
   async function compose(
@@ -292,7 +289,10 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
             'INVALID_INPUT',
             `This sign-off was posted as @${stored.login}: sign in as them to retry it`,
           );
-        return postOnce(row, account, stored, signal);
+        // As GitHub has the pull request now: a retarget since the first try blocks an Approve (security review of #301).
+        const fresh = await sessions.refreshHead(row, account, signal);
+        refuseBlocked(sessions.view(fresh), stored.submission.verdict);
+        return postOnce(fresh, account, stored, signal);
       }
 
       const preview = previews.get(row.id);
