@@ -131,12 +131,15 @@ export interface PostedItem {
 }
 
 export interface GitHubApi {
-  /** GET /repos/{o}/{r}: the default branch and `permissions.push` (null when GitHub doesn't say). */
+  /**
+   * GET /repos/{o}/{r}: the default branch, `permissions.push` and `permissions.admin` (null when GitHub doesn't say;
+   * preflight shows an admin the recommended branch rules).
+   */
   repository(
     accountId: string,
     repo: RepoRef,
     signal: AbortSignal,
-  ): Promise<{ defaultBranch: string; canPush: boolean | null }>;
+  ): Promise<{ defaultBranch: string; canPush: boolean | null; admin: boolean | null }>;
   /**
    * GET /user/installations and each installation's repositories, at most REPOSITORIES_LIST_MAX (`truncated` when
    * there are more); no items for a token account.

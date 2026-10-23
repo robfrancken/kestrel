@@ -209,8 +209,9 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       );
       const defaultBranch = str(answer?.['default_branch']);
       if (defaultBranch === null || !isRefName(defaultBranch)) malformed('the repository');
-      const push = obj(answer?.['permissions'])?.['push'];
-      return { defaultBranch, canPush: typeof push === 'boolean' ? push : null };
+      const permissions = obj(answer?.['permissions']);
+      const flag = (value: unknown) => (typeof value === 'boolean' ? value : null);
+      return { defaultBranch, canPush: flag(permissions?.['push']), admin: flag(permissions?.['admin']) };
     },
 
     installedRepositories,
