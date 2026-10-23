@@ -143,3 +143,23 @@ describe("the pull request's checkboxes", () => {
     expect(plain.steps.some((step) => step.fromPullRequest)).toBe(false);
   });
 });
+
+describe('the base marker', () => {
+  it("ends a check run's summary as the core writes it: the head unquoted", async () => {
+    const core = start();
+    const session = await core.review.sessions.start({
+      repository: shop,
+      number: 134,
+      checklist: { kind: 'builtIn' },
+    });
+    const preview = await core.review.submit.preview({
+      sessionId: session.id,
+      verdict: 'comment',
+      summary: '',
+    });
+    const summary = preview.record.kind === 'checkRun' ? preview.record.summary : '';
+    expect(summary.split('\n').at(-1)).toBe(
+      `<!-- suite:review-check v1 base="release/1.x" head=${session.testedSha} -->`,
+    );
+  });
+});

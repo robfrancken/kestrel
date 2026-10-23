@@ -20,6 +20,11 @@ import type { ReviewPostedText } from '#core/store/types';
 // carry the full table. Every part names the checklist's source and marks the tester's own steps (§3.3). Step titles
 // and notes are escaped for tables and HTML; a mention in text that came from the repository never pings anyone (the
 // tester's own words keep theirs); every body stays below GitHub's limit.
+//
+// Review Phase 2 plan §3.1, §3.2, §3.4 and §3.6: every part names the base it was tested against, and the check run
+// ends with a marker the deploy gate reads it from (a commit status's description ends `· base <ref>` when it fits).
+// A session made by Update says where from, and marks carried results and steps to re-test; the pull request's own
+// checkboxes are labelled; each step's screenshots are counted, never uploaded.
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   approve: 'Approved',
@@ -40,21 +45,62 @@ const HISTORY_MAX = 5;
 export const shortSha = (sha: string): string => sha.slice(0, 7);
 
 /** One line for a table cell or a list item: backslashes and pipes escaped, line breaks as spaces, no HTML. */
-const inline = (text: string): string =>
+export const inline = (text: string): string =>
   text
     .replace(/[\\|]/g, (c) => `\\${c}`)
     .replace(/</g, '&lt;')
     .replace(/\s*[\r\n]+\s*/g, ' ')
     .trim();
 
-/** Text from the repository: a zero-width non-joiner after `@`, so a checklist never mentions anyone. */
-const quiet = (text: string): string => text.replace(/@/g, '@‌');
+/**
+ * Text from the repository (after `inline`), posted under the tester's name: it mentions no one (a zero-width
+ * non-joiner after `@`), references no issue (`#12`, `acme/shop#3`, `GH-4`), and makes no link, image or autolink
+ * (`[`, `]` and `!` escaped, `://` and `www.` broken), so a checklist or a checkbox can't post any (security review of
+ * #301).
+ */
+export const quiet = (text: string): string =>
+  text
+    .replace(/[[\]!]/g, (c) => `\\${c}`)
+    .replace(/@/g, '@\u200c')
+    .replace(/#(?=\d)/g, '#\u200c')
+    .replace(/\b(GH)-(?=\d)/gi, '$1\u200c-')
+    .replace(/:\/\//g, ':\u200c//')
+    .replace(/\b(www)\./gi, '$1\u200c.');
 
 /** The tester's summary: its lines and mentions kept, no HTML. */
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();
 
-const stepTitle = (step: ReviewStep): string =>
-  step.addedByTester ? `${inline(step.title)} · *Added by the tester*` : quiet(inline(step.title));
+const stepTitle = (step: ReviewStep): string => {
+  if (step.addedByTester) return `${inline(step.title)} · *Added by the tester*`;
+  const title = quiet(inline(step.title));
+  return step.fromPullRequest ? `${title} · *From the pull request*` : title;
+};
+
+/** A result Update carried from an older commit, untouched since (setting the step again clears `previous`). */
+export const isCarried = (step: ReviewStep): boolean =>
+  !step.retest && step.previous !== null && step.result !== null;
+
+/**
+ * The marker a check run's summary ends with, which the deploy gate reads the base from (§3.2): the base as a JSON
+ * string with `<` and `>` escaped, so no ref can close the comment (`a-->b`), and the head unquoted.
+ */
+export function checkMarker(base: string, head: string): string {
+  const quoted = JSON.stringify(base).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  return `<!-- suite:review-check v1 base=${quoted} head=${head} -->`;
+}
+
+/** GitHub's limit for a commit status's description. */
+const STATUS_DESCRIPTION_MAX = 140;
+
+const baseLine = (session: ReviewSession): string => `Base: ${quiet(inline(session.baseRef))}`;
+
+/** "Updated from 3f2a1c0: 2 of 7 steps tested again", for a session Update made; '' otherwise. */
+function updatedLine(session: ReviewSession): string {
+  if (session.updatedFrom === null) return '';
+  const total = session.steps.length;
+  const carried = session.steps.filter(isCarried).length;
+  return `Updated from ${shortSha(session.updatedFrom.sha)}: ${total - carried} of ${total} steps tested again`;
+}
 
 /** "6 of 7 passed · 1 N/A": what was answered, and how many steps weren't. */
 export function tally(counts: StepCounts): string {
@@ -94,6 +140,12 @@ function testedBy(session: ReviewSession, login: string): string {
   return `Tested by @${inline(login)} on ${where}${at}`;
 }
 
+/** The status's description: the tally, then `· base <ref>` when it fits, which the gate reads in token mode. */
+function statusDescription(tallyText: string, base: string): string {
+  const withBase = `${tallyText} · base ${base}`;
+  return withBase.length <= STATUS_DESCRIPTION_MAX ? withBase : tallyText;
+}
+
 const moreSteps = (count: number): string => `… and ${count} more ${count === 1 ? 'step' : 'steps'}`;
 
 /**
@@ -122,11 +174,24 @@ function fitted(head: string, rows: readonly string[], tail: string, rowsHead = 
 
 const TABLE_HEAD = '| Step | Result | Note |\n| --- | --- | --- |';
 
-const tableRows = (session: ReviewSession): string[] =>
-  session.steps.map(
-    (step) =>
-      `| ${stepTitle(step)} | ${step.result === null ? 'Not tested' : RESULT_TEXT[step.result]} | ${inline(step.note)} |`,
-  );
+function resultCell(step: ReviewStep): string {
+  if (step.result === null) return step.retest ? 'To re-test' : 'Not tested';
+  return isCarried(step)
+    ? `${RESULT_TEXT[step.result]} (carried from ${shortSha(step.previous!.sha)})`
+    : RESULT_TEXT[step.result];
+}
+
+/** The note, and how many screenshots the tester kept for the step (RV6: they stay on the tester's machine). */
+function noteCell(step: ReviewStep, login: string): string {
+  const shots =
+    step.evidence > 0
+      ? `${step.evidence} ${step.evidence === 1 ? 'screenshot' : 'screenshots'} kept by @${inline(login)}`
+      : '';
+  return [inline(step.note), shots].filter(Boolean).join(' · ');
+}
+
+const tableRows = (session: ReviewSession, login: string): string[] =>
+  session.steps.map((step) => `| ${stepTitle(step)} | ${resultCell(step)} | ${noteCell(step, login)} |`);
 
 export interface SignOffInput {
   session: ReviewSession;
@@ -142,8 +207,14 @@ export interface SignOffInput {
 export function signOffText({ session, account, verdict, summary, history }: SignOffInput): ReviewPostedText {
   const posts = VERDICT_POSTS[verdict];
   const counts = stepCounts(session.steps);
-  const heading = `**${VERDICT_TEXT[verdict]}** · Tested ${shortSha(session.testedSha)} · ${tally(counts)}`;
-  const footer = `${source(session)}\n\n${testedBy(session, account.login)}`;
+  const heading = [
+    `**${VERDICT_TEXT[verdict]}** · Tested ${shortSha(session.testedSha)} · ${tally(counts)}`,
+    updatedLine(session),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const origin = `${source(session)}\n${baseLine(session)}`;
+  const footer = `${origin}\n\n${testedBy(session, account.login)}`;
 
   const problems = session.steps
     .filter((step) => step.result === 'fail' || step.result === 'blocked')
@@ -156,7 +227,7 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
     body: fitted([heading, prose(summary)].filter(Boolean).join('\n\n'), problems, footer),
   };
 
-  const rows = tableRows(session);
+  const rows = tableRows(session, account.login);
   let record: SubmitRecord;
   if (account.auth === 'token')
     record =
@@ -166,7 +237,7 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
             kind: 'status',
             context: session.checklist.check,
             state: posts.status,
-            description: tally(counts),
+            description: statusDescription(tally(counts), session.baseRef),
           };
   else
     record = {
@@ -176,9 +247,9 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
       title: tally(counts),
       // No `actions`: a re-run request arrives as a webhook, which a desktop app can't receive.
       summary: fitted(
-        source(session),
+        [updatedLine(session), origin].filter(Boolean).join('\n'),
         rows,
-        `${testedBy(session, account.login)}\n\nTo test again, start a new session in ${brand.name}: this check isn't re-run from GitHub.`,
+        `${testedBy(session, account.login)}\n\nTo test again, start a new session in ${brand.name}: this check isn't re-run from GitHub.\n${checkMarker(session.baseRef, session.testedSha)}`,
         TABLE_HEAD,
       ),
     };
@@ -188,7 +259,7 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
     .map((sub) => `- ${VERDICT_TEXT[sub.verdict]} on ${shortSha(sub.sha)}, ${sub.at.slice(0, 10)}`);
   const comment = {
     body: fitted(
-      `${SUMMARY_COMMENT_MARKER}\n${heading}\n\n${source(session)}`,
+      `${SUMMARY_COMMENT_MARKER}\n${heading}\n\n${origin}`,
       rows,
       [
         testedBy(session, account.login),
@@ -201,4 +272,4 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
 }
 
 // Review Phase 2 plan §3.4: Export evidence's report.md escapes as the posted text does.
-export { inline, postedUrl, quiet, RESULT_TEXT, source as checklistSource, stepTitle };
+export { postedUrl, RESULT_TEXT, source as checklistSource, stepTitle };

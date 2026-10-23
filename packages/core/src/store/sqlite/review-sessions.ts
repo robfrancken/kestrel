@@ -1,8 +1,8 @@
-import { suiteError, type RepoRef, type ReviewSessionState } from '@suite/contracts';
+import { suiteError, type RepoRef, type ReviewSessionState, type StepResult } from '@suite/contracts';
 import type Database from 'better-sqlite3';
 
 import { definedOnly } from '../patch';
-import type { AppStore, ReviewSessionRow } from '../types';
+import type { AppStore, ReviewResultRow, ReviewSessionRow } from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
 
 // Review design §3.3: test sessions. The unique index lets a pull request have one session that isn't superseded;
@@ -77,6 +77,9 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
        @steps, @target, @environment, @projectId, @environmentKey, @state, @closedAt, @currentBaseRef, @updatedFrom,
        @notifiedSha, @notifiedBase, @notifiedMerged, @createdAt, @updatedAt)`,
   );
+  const insertResult = db.prepare<[string, string, StepResult | null, string, string]>(
+    'INSERT INTO review_results (session_id, step_id, result, note, updated_at) VALUES (?, ?, ?, ?, ?)',
+  );
   const moveEvidence = db.prepare<[string, string]>(
     'UPDATE review_evidence SET session_id = ? WHERE session_id = ?',
   );
@@ -108,39 +111,43 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
     return prepared;
   };
 
-  const insertOne = db.transaction((row: ReviewSessionRow, supersedes: string | undefined) => {
-    if (supersedes !== undefined) supersede.run(row.createdAt, supersedes);
-    insert.run({
-      id: row.id,
-      host: row.repository.host,
-      owner: row.repository.owner,
-      repo: row.repository.name,
-      number: row.number,
-      title: row.title,
-      author: row.author,
-      mine: row.mine ? 1 : 0,
-      baseRef: row.baseRef,
-      testedSha: row.testedSha,
-      headSha: row.headSha,
-      checklist: toJson(row.checklist),
-      steps: toJson(row.steps),
-      target: toJson(row.target),
-      environment: toJson(row.environment),
-      projectId: row.projectId,
-      environmentKey: row.environmentKey,
-      state: row.state,
-      closedAt: row.closedAt,
-      currentBaseRef: row.currentBaseRef,
-      updatedFrom: row.updatedFrom === null ? null : toJson(row.updatedFrom),
-      notifiedSha: row.notifiedSha,
-      notifiedBase: row.notifiedBase,
-      notifiedMerged: row.notifiedMerged ? 1 : 0,
-      createdAt: row.createdAt,
-      updatedAt: row.updatedAt,
-    });
-    // The new row exists now, so the evidence's foreign key holds.
-    if (supersedes !== undefined) moveEvidence.run(row.id, supersedes);
-  });
+  const insertOne = db.transaction(
+    (row: ReviewSessionRow, supersedes: string | undefined, results: readonly ReviewResultRow[]) => {
+      if (supersedes !== undefined) supersede.run(row.createdAt, supersedes);
+      insert.run({
+        id: row.id,
+        host: row.repository.host,
+        owner: row.repository.owner,
+        repo: row.repository.name,
+        number: row.number,
+        title: row.title,
+        author: row.author,
+        mine: row.mine ? 1 : 0,
+        baseRef: row.baseRef,
+        testedSha: row.testedSha,
+        headSha: row.headSha,
+        checklist: toJson(row.checklist),
+        steps: toJson(row.steps),
+        target: toJson(row.target),
+        environment: toJson(row.environment),
+        projectId: row.projectId,
+        environmentKey: row.environmentKey,
+        state: row.state,
+        closedAt: row.closedAt,
+        currentBaseRef: row.currentBaseRef,
+        updatedFrom: row.updatedFrom === null ? null : toJson(row.updatedFrom),
+        notifiedSha: row.notifiedSha,
+        notifiedBase: row.notifiedBase,
+        notifiedMerged: row.notifiedMerged ? 1 : 0,
+        createdAt: row.createdAt,
+        updatedAt: row.updatedAt,
+      });
+      // The new row exists now, so the evidence's and the results' foreign keys hold.
+      if (supersedes !== undefined) moveEvidence.run(row.id, supersedes);
+      for (const result of results)
+        insertResult.run(row.id, result.stepId, result.result, result.note, result.updatedAt);
+    },
+  );
 
   const read = (id: string): ReviewSessionRow | null => {
     const row = get.get(id);
@@ -148,9 +155,9 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
   };
 
   return {
-    insert(row, supersedes) {
+    insert(row, supersedes, results = []) {
       open();
-      insertOne(row, supersedes);
+      insertOne(row, supersedes, results);
     },
     get(id) {
       open();

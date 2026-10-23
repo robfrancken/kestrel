@@ -385,6 +385,20 @@ describe('the GitHub client, Phase 2', () => {
     }
     answer({ status: 'sideways', ahead_by: 1, files: [] });
     expect((await github.compare(id, shop, from, to, signal())).status).toBe('unknown');
+    // No list of files, or new commits with none listed, tells nothing about what changed (security review of #301).
+    for (const body of [
+      { status: 'ahead', ahead_by: 2 },
+      { status: 'ahead', ahead_by: 2, files: 'app/a.php' },
+      { status: 'ahead', ahead_by: 2, files: [] },
+      { status: 'diverged', ahead_by: 1, behind_by: 1, files: [] },
+    ]) {
+      answer(body);
+      expect((await github.compare(id, shop, from, to, signal())).status, JSON.stringify(body)).toBe(
+        'unknown',
+      );
+    }
+    answer({ status: 'behind', ahead_by: 0, behind_by: 3, files: [] });
+    expect((await github.compare(id, shop, from, to, signal())).status).toBe('behind');
     // An answer over the accounts service's 10 MB cap (patches included) is one it can't read.
     answer({
       status: 'ahead',
