@@ -9,7 +9,7 @@ import type { CoreClient } from '@suite/rpc';
 import { Client } from 'ssh2';
 
 import { userFolder, type PickPaths } from '../fixtures/dialogs';
-import { phpAppEndpoint } from '../requires';
+import { phpAppEndpoint, serverLabEndpoint } from '../requires';
 import { sshKeyFile } from './connections';
 import { answerHostKeys, fingerprintSha256 } from './host-keys';
 import { testEnv } from './test-env';
@@ -20,6 +20,11 @@ import { testEnv } from './test-env';
 // http://<id>-<environment>.deploy.test:8080. Recipes fetch from /srv/git/app.git, so no test reaches a git host.
 // DeployServer reaches php-app over its own SSH connection, not the app's, to commit, to seed a lock and to read what a
 // deploy left on the server.
+//
+// Deploy Phase 2 (plan PR 17): the Server page's specs use server-lab too (test/env/README.md, "server-lab"): Ubuntu
+// 24.04 with nginx, PHP-FPM, Supervisor and cron and passwordless sudo. There a test's deploy path gets a live release
+// of its own (liveRelease), and a deploy to php-app and server-lab together fetches from a repository each Server holds
+// at the same path, made with fixed names and dates so its commits have the same SHAs on both (sameRepository).
 
 /** The `.env` secret a step may print: the server masks it, so it never reaches the app. */
 export const DEPLOY_SECRET = 'e2e-very-secret-db-password';
@@ -41,9 +46,15 @@ function shellQuote(text: string): string {
   return `'${text.replaceAll("'", `'\\''`)}'`;
 }
 
-/** php-app's public host keys, base64, as `pnpm test:env:up` generated them. */
-async function phpAppHostKeys(): Promise<string[]> {
-  const dir = path.join((await testEnv()).testEnvHome(), 'hostkeys', 'php-app');
+/** The test environment's deploy targets. */
+export type DeployHost = 'php-app' | 'server-lab';
+
+const endpointOf = (host: DeployHost): Promise<{ host: string; port: number }> =>
+  host === 'php-app' ? phpAppEndpoint() : serverLabEndpoint();
+
+/** A server's public host keys, base64, as `pnpm test:env:up` generated them. */
+async function hostKeysOf(host: DeployHost): Promise<string[]> {
+  const dir = path.join((await testEnv()).testEnvHome(), 'hostkeys', host);
   return readdirSync(dir)
     .filter((file) => file.endsWith('.pub'))
     .map((file) => readFileSync(path.join(dir, file), 'utf8').trim().split(/\s+/)[1] ?? '');
@@ -52,17 +63,21 @@ async function phpAppHostKeys(): Promise<string[]> {
 /** One test's slice of php-app, over its own SSH connection. Close it with dispose(). */
 export class DeployServer {
   /** The test's id: its branch, and the prefix of its deploy paths and health-check hosts. */
-  readonly id = `e${randomBytes(5).toString('hex')}`;
+  id = `e${randomBytes(5).toString('hex')}`;
 
-  private constructor(private readonly client: Client) {}
+  private constructor(
+    private readonly client: Client,
+    /** Which server this is. */
+    readonly host: DeployHost,
+  ) {}
 
   /**
-   * Connects as the test user with the test key, accepting only php-app's generated host keys, and creates the test's
-   * branch from main.
+   * Connects to `target` (php-app unless said) as the test user with the test key, accepting only its generated host
+   * keys. On php-app, it creates the test's branch of the fixture repository from main.
    */
-  static async connect(): Promise<DeployServer> {
-    const { host, port } = await phpAppEndpoint();
-    const keys = await phpAppHostKeys();
+  static async connect(target: DeployHost = 'php-app', id?: string): Promise<DeployServer> {
+    const { host, port } = await endpointOf(target);
+    const keys = await hostKeysOf(target);
     const username = (await testEnv()).testCredentials().sshUser;
     const privateKey = readFileSync(await sshKeyFile());
     const client = new Client();
@@ -78,9 +93,57 @@ export class DeployServer {
         hostVerifier: (key: Buffer) => keys.includes(key.toString('base64')),
       });
     });
-    const server = new DeployServer(client);
-    await server.sh(`git --git-dir=${FIXTURE_REPOSITORY} branch ${shellQuote(server.branch)} main`);
+    const server = new DeployServer(client, target);
+    if (id !== undefined) server.id = id;
+    if (target === 'php-app')
+      await server.sh(`git --git-dir=${FIXTURE_REPOSITORY} branch ${shellQuote(server.branch)} main`);
     return server;
+  }
+
+  /** A live release at the environment's path, as a deploy would leave one: public/up answers ok, and a PHP page. */
+  async liveRelease(environmentKey: string): Promise<void> {
+    const release = `${this.path(environmentKey)}/releases/r1/public`;
+    await this.sh(
+      [
+        'set -e',
+        `mkdir -p ${shellQuote(release)}`,
+        `printf 'ok\\n' > ${shellQuote(`${release}/up`)}`,
+        `printf '%s' '<?php echo php_sapi_name();' > ${shellQuote(`${release}/index.php`)}`,
+        `ln -sfn releases/r1 ${shellQuote(`${this.path(environmentKey)}/current`)}`,
+      ].join('\n'),
+    );
+  }
+
+  /** The test's own repository on this server, /srv/git/<id>.git, which sameRepository fills. */
+  get repository(): string {
+    return `/srv/git/${this.id}.git`;
+  }
+
+  /**
+   * Commits `version` to main of the test's own repository here, with fixed names and `date`, and answers its SHA:
+   * the same commit on every server, so a deploy to several fetches one commit.
+   */
+  async commitSame(version: string, date: string): Promise<string> {
+    const git =
+      'GIT_AUTHOR_NAME=Fixture GIT_AUTHOR_EMAIL=fixture@example.com GIT_COMMITTER_NAME=Fixture ' +
+      `GIT_COMMITTER_EMAIL=fixture@example.com GIT_AUTHOR_DATE=${date} GIT_COMMITTER_DATE=${date} git`;
+    const repo = shellQuote(this.repository);
+    const out = await this.sh(
+      [
+        'set -e',
+        'd=$(mktemp -d)',
+        `if [ -d ${repo} ]; then git clone -q ${repo} "$d"; else git init -q -b main "$d"; fi`,
+        'cd "$d"',
+        "mkdir -p public && printf 'ok\\n' > public/up",
+        `printf '%s\\n' ${shellQuote(version)} > public/version.txt`,
+        'git add -A',
+        `${git} -c commit.gpgsign=false commit -q -m ${shellQuote(version)}`,
+        `if [ -d ${repo} ]; then git push -q origin main; else git clone -q --bare "$d" ${repo}; fi`,
+        'git rev-parse HEAD',
+        'rm -rf "$d"',
+      ].join('\n'),
+    );
+    return out.trim();
   }
 
   get branch(): string {
@@ -216,11 +279,14 @@ export class DeployServer {
     return deployId;
   }
 
-  /** Removes the test's deploy paths and branch, then closes the connection. */
+  /** Removes the test's deploy paths, branch and repository, then closes the connection. */
   async dispose(): Promise<void> {
     try {
       await this.sh(
-        `rm -rf -- /srv/deploy/${this.id}-*; git --git-dir=${FIXTURE_REPOSITORY} branch -D ${shellQuote(this.branch)} >/dev/null`,
+        `rm -rf -- /srv/deploy/${this.id}-* ${shellQuote(this.repository)}` +
+          (this.host === 'php-app'
+            ? `; git --git-dir=${FIXTURE_REPOSITORY} branch -D ${shellQuote(this.branch)} >/dev/null`
+            : ''),
       );
     } finally {
       this.client.end();
@@ -252,24 +318,27 @@ export function releasesSection(
 export interface DeployProject {
   root: string;
   projectId: string;
+  /** The first Server's id. */
   serverId: string;
+  /** Each Server's id, by its host. */
+  serverIds: Partial<Record<DeployHost, string>>;
   /** The project file, `.<executableName>/project.json` in the Project folder. */
   projectFile: string;
 }
 
 /**
  * A Project folder named shop with staging and production, its project file holding `deploy` (no recipe when left
- * out), and a saved Server for php-app. Unless `link` is false, the Server is linked to both environments and its host
- * key is trusted; otherwise the spec links it and accepts the key through the app's own prompt. The folder and the
+ * out), and a saved Server for each of `servers` (php-app when left out), named after it. Unless `link` is false, each
+ * Server is linked to both environments and its host key is trusted; otherwise the spec links it and accepts the key through the app's own prompt. The folder and the
  * Server's key are picked, as the user would (ROB-121). Call reloadApp afterwards: the UI reads Projects and Servers at
  * start-up.
  */
 export async function seedDeployProject(
   core: CoreClient,
   pick: PickPaths,
-  options: { deploy?: Record<string, unknown>; link?: boolean } = {},
+  options: { deploy?: Record<string, unknown>; link?: boolean; servers?: DeployHost[] } = {},
 ): Promise<DeployProject> {
-  const { host, port } = await phpAppEndpoint();
+  const hosts = options.servers ?? ['php-app'];
   const root = path.join(userFolder(), 'shop');
   const projectFile = path.join(root, `.${brand.executableName}`, 'project.json');
   mkdirSync(path.dirname(projectFile), { recursive: true });
@@ -288,44 +357,51 @@ export async function seedDeployProject(
   );
   const keyPath = await sshKeyFile();
   await pick('key', [keyPath]);
-  const server = await core.servers.create({
-    draft: {
-      name: 'php-app',
-      host,
-      port,
-      user: (await testEnv()).testCredentials().sshUser,
-      auth: 'key',
-      keyPath,
-      jumpHosts: [],
-      environment: 'staging',
-      color: null,
-      secretPolicy: 'ask',
-    },
-  });
+  const serverIds: Partial<Record<DeployHost, string>> = {};
+  const expected = new Map<string, string[]>();
+  for (const name of hosts) {
+    const { host, port } = await endpointOf(name);
+    const server = await core.servers.create({
+      draft: {
+        name,
+        host,
+        port,
+        user: (await testEnv()).testCredentials().sshUser,
+        auth: 'key',
+        keyPath,
+        jumpHosts: [],
+        environment: 'staging',
+        color: null,
+        secretPolicy: 'ask',
+      },
+    });
+    serverIds[name] = server.id;
+    expected.set(`${host}:${port}`, (await hostKeysOf(name)).map(fingerprintSha256));
+  }
   await pick('project', [root]);
   const project = await core.projects.create({ rootPath: root });
   if (options.link !== false) {
-    const fingerprints = (await phpAppHostKeys()).map(fingerprintSha256);
-    const answers = await answerHostKeys(core, {
-      decision: 'acceptAndSave',
-      expected: new Map([[`${host}:${port}`, fingerprints]]),
-    });
+    const answers = await answerHostKeys(core, { decision: 'acceptAndSave', expected });
     try {
-      const tested = await core.servers.test({ id: server.id });
-      expect(tested.ok, JSON.stringify(tested)).toBe(true);
+      for (const id of Object.values(serverIds)) {
+        const tested = await core.servers.test({ id });
+        expect(tested.ok, JSON.stringify(tested)).toBe(true);
+      }
     } finally {
       answers.stop();
     }
     for (const { key } of DEPLOY_ENVIRONMENTS)
-      await core.projects.link({
-        projectId: project.id,
-        environmentKey: key,
-        applet: 'shared',
-        kind: 'server',
-        targetId: server.id,
-      });
+      for (const targetId of Object.values(serverIds))
+        await core.projects.link({
+          projectId: project.id,
+          environmentKey: key,
+          applet: 'shared',
+          kind: 'server',
+          targetId,
+        });
   }
-  return { root, projectId: project.id, serverId: server.id, projectFile };
+  const first = serverIds[hosts[0] ?? 'php-app'] ?? '';
+  return { root, projectId: project.id, serverId: first, serverIds, projectFile };
 }
 
 /** The environment's newest run, as the core records it. */

@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { appletName } from '../../../packages/brand/src/index.ts';
 import {
   extractAllRequirements,
   extractAppletRequirements,
@@ -416,6 +417,28 @@ describe('buildMatrix and renderMarkdown', () => {
       perf: new Map(),
     });
     expect(fixme.uncovered).toContain('CONN-1');
+  });
+
+  it('names applets as the reader-facing matrix must, never by a placeholder (deploy Phase 2 plan PR 17)', () => {
+    const named = buildMatrix({
+      requirements: [
+        {
+          id: 'DEPLOY-16',
+          area: 'Deploy',
+          title: 'Migration SQL opens in {applet.database} as a read-only review',
+          text: 'Migration SQL opens in {applet.database} as a read-only review (workflow 8).',
+          phase: 2,
+        },
+      ],
+      tests: [],
+      manual: [],
+      perf: new Map(),
+    });
+    const markdown = renderMarkdown(named);
+    expect(markdown).toContain(
+      `| DEPLOY-16 | Migration SQL opens in ${appletName('database')} as a read-only review |`,
+    );
+    expect(markdown).not.toContain('{applet.');
   });
 
   it('lists a later phase’s uncovered requirement as planned, not missing', () => {
