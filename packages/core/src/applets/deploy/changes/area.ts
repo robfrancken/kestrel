@@ -69,8 +69,14 @@ export interface AreaPlan {
 }
 
 export interface AreaModule<R extends ServerChangeRequest> {
-  /** The managed paths to read before planning, and whether its files run as the app's user (§3.3). */
-  reads(request: R, environment: LinkedEnvironment | null): { paths: string[]; appUser: boolean };
+  /**
+   * The managed paths to read before planning, whether its files run as the app's user (§3.3), and whether to read
+   * every `<exe>-` file in the managed folders too: a site's pool under another PHP version, or any pool of a version.
+   */
+  reads(
+    request: R,
+    environment: LinkedEnvironment | null,
+  ): { paths: string[]; appUser: boolean; managed?: boolean };
   plan(input: AreaInput<R>): AreaPlan;
   /**
    * The files a linked environment expects on the Server, rendered: deploy.servers.state's `outOfDate` and `missing`.
