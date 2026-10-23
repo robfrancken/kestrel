@@ -742,7 +742,10 @@ export function sitesService(core: CoreServices): SitesService {
     async forget(siteId) {
       await ready;
       await supervisor.forget(siteId);
+      const file = store.sites.get(siteId)?.branch?.database?.file ?? null;
       store.sites.remove(siteId);
+      // §9.1: the SQLite file a branch run made was granted for as long as its site held it (the review of #270).
+      if (file !== null) savedGrantsOf(core).revoke('database', file);
       internals.projects.targetRemoved('sites', 'site', siteId);
       await logs.removeSite(siteId);
       stateQueues.delete(siteId);

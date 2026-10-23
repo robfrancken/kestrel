@@ -90,6 +90,27 @@ const windowWithFolderTab = (windowId: string, folder: string): WorkspaceState =
   activeProject: null,
 });
 
+/** A branch site whose run made the SQLite database `file` (local sites design §9.1). */
+const branchSite = (file: string) => ({
+  name: 'feature-x',
+  slug: 'feature-x',
+  rootPath: path.dirname(path.dirname(file)),
+  projectId: null,
+  environmentKey: null,
+  phpSetting: '',
+  processes: {},
+  branch: {
+    name: 'feature-x',
+    slug: 'feature-x',
+    ref: 'refs/heads/feature-x',
+    head: { sha: 'a'.repeat(40), subject: 'The feature', fetchedAt: null },
+    mainSiteId: 'main',
+    worktreePath: path.dirname(path.dirname(file)),
+    database: { engine: 'sqlite', name: 'database', connectionId: null, file, createdBy: 'sites' as const },
+    run: null,
+  },
+});
+
 describe('expandHome', () => {
   it('expands ~ to the home folder, resolves an absolute path, and refuses anything else (null)', () => {
     const home = path.resolve('/home/me');
@@ -623,6 +644,49 @@ describe.each(STORES)('%s store: saved-path grants', (_name, make) => {
       expect(swept.sweep()).toBe(folds ? 0 : 2);
       expect(touchedPaths(fsPromises)).toEqual([]);
       expect(f.store.savedPathGrants.all()).toHaveLength(folds ? 2 : 0);
+    });
+
+    it("keeps a branch site's SQLite file while the site holds it (the review of #270)", () => {
+      const file = work('feature-x', 'database', 'database.sqlite');
+      put('database', file, 2 * HOUR);
+      f.store.sites.insert(branchSite(file));
+      expect(saved.sweep()).toBe(0);
+    });
+  });
+
+  // The review of #270: removing a branch site takes its SQLite file's grant at once, not an hour later.
+  describe('revoke', () => {
+    const put = (kind: SavedPathKind, file: string, chosen = file) =>
+      f.store.savedPathGrants.put({
+        kind,
+        path: file,
+        chosen,
+        folderId: null,
+        chosenAt: new Date(clock.now).toISOString(),
+      });
+
+    it('drops the grant of a path no record holds, however fresh, by its real or chosen path', () => {
+      put('database', '/real/feature-x.sqlite', work('feature-x.sqlite'));
+      put('database', work('other.sqlite'));
+      put('key', work('feature-x.sqlite'));
+      clearTouched();
+      expect(saved.revoke('database', work('feature-x.sqlite'))).toBe(1);
+      expect(saved.revoke('database', '/real/feature-x.sqlite')).toBe(0);
+      // Compared as text, as the sweep does: the file may be gone already.
+      expect(touchedPaths(fsPromises)).toEqual([]);
+      expect(f.store.savedPathGrants.all().map((grant) => `${grant.kind} ${grant.path}`)).toEqual([
+        `database ${work('other.sqlite')}`,
+        `key ${work('feature-x.sqlite')}`,
+      ]);
+    });
+
+    it('keeps the grant while another record holds the path', () => {
+      const file = work('feature-x', 'database', 'database.sqlite');
+      put('database', file);
+      // Quick connect saved a connection for the branch's file: it still opens it.
+      f.store.connections.save(connection('c1', { engine: 'sqlite', file }));
+      expect(saved.revoke('database', file)).toBe(0);
+      expect(f.store.savedPathGrants.all()).toHaveLength(1);
     });
   });
 });

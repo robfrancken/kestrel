@@ -49,22 +49,37 @@ function connectionIdOf(args: { connectionId?: string } | undefined, active: str
 /**
  * The hand-off from a Project environment (suite integration §5.5, widened by suite principles §5.1): opens the target;
  * without one, the environment's linked connection. It never picks one of several, nor guesses at none: the Project
- * overview shows the environment's links to choose or make one. Without a Project, the connections list.
+ * overview shows the environment's links to choose or make one. Without a Project, the connections list. `database`
+ * opens it on that database (database.openConnection, local sites design §9.4).
  */
-async function openEnvironmentConnection(ctx: FeatureContext, args: HandoffArgs): Promise<unknown> {
+async function openEnvironmentConnection(
+  ctx: FeatureContext,
+  args: HandoffArgs,
+  database?: string,
+): Promise<unknown> {
   const { projectId, environmentKey, targetId } = args;
-  if (targetId !== undefined) return openConnection(ctx, targetId, { newWindow: false, background: false });
+  const open = (connectionId: string) =>
+    openConnection(ctx, connectionId, {
+      newWindow: false,
+      background: false,
+      ...(database === undefined ? {} : { database }),
+    });
+  if (targetId !== undefined) return open(targetId);
   if (projectId !== undefined && environmentKey !== undefined) {
     const { links } = await ctx.core.projects.resolve({ projectId, environmentKey });
     const linked = links.filter((l) => l.applet === 'database' && l.kind === 'connection');
     const [only] = linked;
-    if (linked.length === 1 && only !== undefined)
-      return openConnection(ctx, only.targetId, { newWindow: false, background: false });
+    if (linked.length === 1 && only !== undefined) return open(only.targetId);
     return ctx.commands.execute('projects.showOverview', { projectId, environmentKey });
   }
   if (ctx.commands.exists('openAnything.show'))
     return ctx.commands.execute('openAnything.show', { query: '' });
   return undefined;
+}
+
+/** database.openConnection's payload, checked against the catalogue before the command runs. */
+interface OpenConnectionPayload {
+  database?: string;
 }
 
 const hasConnection = (c: { 'connection.id': string | null }): boolean => c['connection.id'] !== null;
@@ -166,6 +181,28 @@ export default defineFeature({
       // "connect" in the palette (suite principles §5.4): the environment's connection.
       verb: { phrase: 'connections.verb.connect', needs: { applet: 'database', kind: 'connection' } },
       run: (args) => openEnvironmentConnection(feature(), (args ?? { payload: {} }) as HandoffArgs),
+    },
+    {
+      // Local sites design §9.4: `sites` opens a branch's database on the connection its run used, and a link may too.
+      // It isn't one of the Project overview's actions: openEnvironmentConnection is its Connect.
+      id: 'database.openConnection',
+      title: 'connections.command.openConnection',
+      category: 'connections.category',
+      icon: Plug,
+      palette: false,
+      handoff: {
+        kinds: [],
+        describe: (payload, t) => {
+          const { database } = payload as OpenConnectionPayload;
+          return database === undefined
+            ? t('connections.handoff.open')
+            : t('connections.handoff.openDatabase', { database });
+        },
+      },
+      run: (args) => {
+        const envelope = (args ?? { payload: {} }) as HandoffArgs<OpenConnectionPayload>;
+        return openEnvironmentConnection(feature(), envelope, envelope.payload.database);
+      },
     },
     {
       id: 'connections.openInNewWindow',
