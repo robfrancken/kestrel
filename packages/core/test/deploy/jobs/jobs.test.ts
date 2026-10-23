@@ -24,7 +24,14 @@ import { changeSet, EMAIL } from './fixtures';
 // and the Let's Encrypt email kept out of every record (Q6). A fake runner plays each job's events.
 
 const at = '2026-10-23T09:00:00.000Z';
-const ok: JobOutcome = { result: 'ok', failedStep: null, exitCode: null, reverted: false, reason: null };
+const ok: JobOutcome = {
+  result: 'ok',
+  failedStep: null,
+  exitCode: null,
+  reverted: false,
+  reason: null,
+  revert: null,
+};
 const STEPS: ServerJobStepId[] = ['lock', 'verify', 'files', 'commands', 'reload', 'unlock'];
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
@@ -236,7 +243,14 @@ describe('server jobs', () => {
     // certbot quotes the email in its errors.
     p.output('commands', `An unexpected error occurred: account ${EMAIL} is not valid\n`);
     p.step('commands', 'failed', 1);
-    p.end({ result: 'failed', failedStep: 'commands', exitCode: 1, reverted: true, reason: null });
+    p.end({
+      result: 'failed',
+      failedStep: 'commands',
+      exitCode: 1,
+      reverted: true,
+      reason: null,
+      revert: 'restored',
+    });
     await vi.waitFor(() => expect(t.events.of('deploy.job.output')).toHaveLength(1));
     const job = await t.jobs.get(jobId, windowA);
     expect(job.failedTail).toBe(`An unexpected error occurred: account ${EMAIL_NOT_STORED} is not valid\n`);
@@ -274,7 +288,14 @@ describe('server jobs', () => {
     p.step('commands', 'running');
     p.output('commands', `account ${EMAIL} is not valid\n`);
     p.step('commands', 'failed', 1);
-    p.end({ result: 'failed', failedStep: 'commands', exitCode: 1, reverted: true, reason: null });
+    p.end({
+      result: 'failed',
+      failedStep: 'commands',
+      exitCode: 1,
+      reverted: true,
+      reason: null,
+      revert: 'restored',
+    });
     await vi.waitFor(async () => expect((await again.jobs.get(jobId, windowA)).state).toBe('reverted'));
     expect((await again.jobs.get(jobId, windowA)).failedTail).toBeNull();
     expect(JSON.stringify(again.store.serverJobs.get(jobId))).not.toContain(EMAIL);
@@ -357,7 +378,14 @@ describe('server jobs', () => {
     p.step('reload', 'failed', 1);
     p.step('revert', 'running');
     p.step('revert', 'ok', 0);
-    p.end({ result: 'failed', failedStep: 'reload', exitCode: 1, reverted: true, reason: null });
+    p.end({
+      result: 'failed',
+      failedStep: 'reload',
+      exitCode: 1,
+      reverted: true,
+      reason: null,
+      revert: 'restored',
+    });
     await tick();
     const job = await t.jobs.get(jobId, windowA);
     expect(job).toMatchObject({ state: 'reverted', reverted: true, failedStep: 'reload' });
@@ -388,6 +416,7 @@ describe('server jobs', () => {
       exitCode: 3,
       reverted: false,
       reason: 'changedSincePlan',
+      revert: null,
     });
     await tick();
     expect(await t.jobs.get(jobId, windowA)).toMatchObject({
@@ -468,7 +497,14 @@ describe('server jobs', () => {
     const { jobId } = await t.start();
     const p = t.played[0]!;
     const cancel = vi.fn(() => {
-      p.end({ result: 'cancelled', failedStep: null, exitCode: null, reverted: true, reason: null });
+      p.end({
+        result: 'cancelled',
+        failedStep: null,
+        exitCode: null,
+        reverted: true,
+        reason: null,
+        revert: 'restored',
+      });
       return Promise.resolve();
     });
     p.handle.cancel = cancel;
@@ -495,6 +531,7 @@ describe('server jobs', () => {
       exitCode: null,
       reverted: false,
       reason: 'killed',
+      revert: null,
     });
     await tick();
     expect(await t.jobs.get(jobId, windowA)).toMatchObject({
