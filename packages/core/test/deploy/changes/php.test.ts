@@ -84,7 +84,7 @@ describe('the PHP area', () => {
     expect(planned).toMatchObject({
       riskClass: 'provision',
       warnings: ['packagesStay'],
-      serverReaches: ['ppa.launchpadcontent.net', 'archive.ubuntu.com'],
+      serverReaches: ['ppa.launchpadcontent.net', 'api.launchpad.net', 'archive.ubuntu.com'],
     });
     expect(planned.operations[0]).toEqual({
       kind: 'packages',

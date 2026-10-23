@@ -58,7 +58,10 @@ export const php: AreaModule<PhpRequest> = {
             { kind: 'command', argv: ['systemctl', 'enable', '--now', `php${version}-fpm`], why: 'enable' },
           ],
           warnings: ['packagesStay'],
-          serverReaches: ubuntu ? ['ppa.launchpadcontent.net', 'archive.ubuntu.com'] : ['deb.debian.org'],
+          // add-apt-repository asks Launchpad's API for the PPA's signing key.
+          serverReaches: ubuntu
+            ? ['ppa.launchpadcontent.net', 'api.launchpad.net', 'archive.ubuntu.com']
+            : ['deb.debian.org'],
         };
       }
       case 'remove': {
