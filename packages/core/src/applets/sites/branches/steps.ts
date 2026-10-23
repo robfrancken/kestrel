@@ -12,7 +12,7 @@ import { spawnSiteProcess } from '../spawn';
 import { programFor, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
 import { rewriteEnv, untrustedEnv } from './env';
-import { cloneInside, copyInside, writeInside } from './files';
+import { cloneInside, copyInside, regularFileInside, writeInside } from './files';
 import {
   fetchArgs,
   gitEnv,
@@ -215,7 +215,8 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           if (db.engine === 'sqlite') {
             if (db.copyFrom !== null) await copyInside(job.worktree, db.copyFrom, db.file!);
             else await writeInside(job.worktree, db.file!, '');
-            // The file the core just made inside the worktree, and only it.
+            // The file the core just made inside the worktree, and only it: still a regular file there.
+            await regularFileInside(job.worktree, db.file!);
             await deps.grantDatabase(db.file!);
           } else {
             if (step.recreate) {

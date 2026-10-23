@@ -6,7 +6,6 @@ import {
   isSuiteError,
   suiteError,
   type CORE_METHODS,
-  type EgressPurpose,
   type ParsedParamsOf,
   type PhpRuntime,
   type Site,
@@ -48,7 +47,7 @@ import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
 import { detectManagers } from './managers';
-import { answers, answersOnLoopback, loopbackProbe } from './ports';
+import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
   approvalContext,
   assignPorts,
@@ -65,7 +64,7 @@ import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
 import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
-import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan } from './tasks';
+import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan, taskSummary } from './tasks';
 import {
   approvedLaunchPlan,
   commandPlan,
@@ -141,14 +140,6 @@ export interface SitesService {
   /** The `*.localhost` router: whether it listens (a branch plan's `noRouter`, the health ladder), and its retry. */
   router: Pick<SiteRouter, 'state' | 'retry'>;
 }
-
-// Phase 1 has no `site` egress source (13.6 adds it); loopback is always allowed and never listed, so this only names
-// the applet's own probes in a test build's listed ledger.
-const LOOPBACK: EgressPurpose = {
-  applet: 'sites',
-  reason: 'loopback',
-  source: { kind: 'provider', id: 'sites' },
-};
 
 const errorCode = (error: unknown) => (isSuiteError(error) ? error.code : undefined);
 
@@ -265,7 +256,7 @@ export function sitesService(core: CoreServices): SitesService {
     }
   }
 
-  const probe = loopbackProbe(gate, LOOPBACK);
+  const probe = loopbackProbe(gate, LOOPBACK_PURPOSE);
   const supervisor = createSupervisor({
     store,
     logs,
@@ -277,7 +268,7 @@ export function sitesService(core: CoreServices): SitesService {
     stopTree: killPidTree,
     isAlive,
     probe,
-    answers: (port) => answersOnLoopback(gate, LOOPBACK, port),
+    answers: (port) => answersOnLoopback(gate, LOOPBACK_PURPOSE, port),
     identity: (pid) => processIdentity(pid, platform),
     changed: broadcastState,
     crashLoop,
@@ -329,6 +320,8 @@ export function sitesService(core: CoreServices): SitesService {
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();
   const migrationResults = new Map<string, MigrationsOutcome>();
+  /** The Check migrations each site runs now: a second press joins it, and starts no second PHP. */
+  const migrationChecks = new Map<string, Promise<void>>();
 
   /**
    * ROB-121: a folder the caller names is used only when it is a Project's root (trusted as stored) or the user chose
@@ -430,22 +423,27 @@ export function sitesService(core: CoreServices): SitesService {
 
   /**
    * Check migrations (§10.4, Q6): `artisan migrate:status` boots the app, so it runs only when the user asks, after
-   * the `execute` approval, and only its count is kept. Without a PHP that can run it, nothing runs.
+   * the `execute` approval, and only its count is kept. Without a PHP that can run it, nothing runs. A press while
+   * one runs joins it (and shares its outcome, or its cancel), so one site never runs two.
    */
-  async function checkMigrations(context: SiteContext, origin: OriginPort, signal: AbortSignal) {
+  function checkMigrations(context: SiteContext, origin: OriginPort, signal: AbortSignal): Promise<void> {
     const { record } = context;
-    let plan;
+    const running = migrationChecks.get(record.id);
+    if (running) return running;
+    let plan: ReturnType<typeof commandPlan>;
     try {
       plan = commandPlan(context, MIGRATE_STATUS, platform, true);
     } catch {
-      return;
+      return Promise.resolve();
     }
-    await approveRun(record, `Check the migrations of ${record.name}`, origin, signal);
-    const [program = '', ...args] = plan.argv;
-    migrationResults.set(
-      record.id,
-      await migrationStatus(commandFor(program, args, platform), { cwd: record.rootPath, env: plan.baseEnv }),
-    );
+    const check = (async () => {
+      await approveRun(record, `Check the migrations of ${record.name}`, origin, signal);
+      const [program = '', ...args] = plan.argv;
+      const options = { cwd: record.rootPath, env: plan.baseEnv, signal };
+      migrationResults.set(record.id, await migrationStatus(commandFor(program, args, platform), options));
+    })().finally(() => migrationChecks.delete(record.id));
+    migrationChecks.set(record.id, check);
+    return check;
   }
 
   /** A Laravel site's app log, as a read-only source of its logs (§10.4). */
@@ -634,7 +632,7 @@ export function sitesService(core: CoreServices): SitesService {
           migrations: migrationResults.get(siteId) ?? null,
         },
         {
-          answers: (host, port) => answers(gate, LOOPBACK, host, port),
+          answers: (host, port) => answers(gate, LOOPBACK_PURPOSE, host, port),
           free: probe,
           // The ladder's refresh with Check migrations asks the resolver again.
           localhostNames: () => localhostNames(migrations),
@@ -652,12 +650,14 @@ export function sitesService(core: CoreServices): SitesService {
       }
       const key = taskKeyOf(action);
       // Refused before anything is asked when there is nothing to install, or no composer or package manager.
-      taskPlan(await contextOf(record), key, platform);
-      const summary =
-        action === 'composerInstall'
-          ? `Run composer install in ${record.name}`
-          : `Install the packages of ${record.name}`;
-      await approveRun(record, summary, origin, signal);
+      const context = await contextOf(record);
+      taskPlan(context, key, platform);
+      await approveRun(
+        record,
+        taskSummary(action, record.name, context.facts.packageManager),
+        origin,
+        signal,
+      );
       await supervisor.start(siteId, [key]);
       return { process: key };
     },

@@ -14,13 +14,14 @@ import {
   writeSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
+import type { BigIntStats } from 'node:fs';
 import path from 'node:path';
 
 import { SITE_LOG_PAGE_BYTES, type CoreEvents } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { laravelLog } from '#core/applets/sites/app-log';
+import { laravelLog, logIdentity } from '#core/applets/sites/app-log';
 import { createSiteLogs, type SiteLogs } from '#core/applets/sites/logs';
 
 // Local sites design §10.4 (SITES-13): the Laravel log beside the processes' logs. It is the project's file, so it is
@@ -190,5 +191,20 @@ describe('the Laravel log', () => {
       rotated: false,
     });
     expect(await logs.follow('s1', 'app', window)).toEqual({ end: 0 });
+  });
+});
+
+describe('the log’s identity', () => {
+  const stats = (dev: bigint, ino: bigint, birthtimeNs: bigint) => ({ dev, ino, birthtimeNs }) as BigIntStats;
+
+  it('is the file’s device, inode and birth time', () => {
+    expect(logIdentity(stats(5n, 42n, 9n))).toBe('5:42:9');
+    expect(logIdentity(stats(5n, 42n, 9n))).not.toBe(logIdentity(stats(5n, 43n, 9n)));
+  });
+
+  it('falls back to the device and birth time where the file system has no inode numbers (FAT, some shares)', () => {
+    expect(logIdentity(stats(5n, 0n, 9n))).toBe('5:0:9');
+    expect(logIdentity(stats(5n, 0n, 9n))).not.toBe(logIdentity(stats(5n, 0n, 10n)));
+    expect(logIdentity(stats(5n, 0n, 9n))).not.toBe(logIdentity(stats(6n, 0n, 9n)));
   });
 });

@@ -14,7 +14,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import { copyEnvExample, taskKeyOf, taskPlan } from '#core/applets/sites/tasks';
+import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan, taskSummary } from '#core/applets/sites/tasks';
 import { siteContext, type ContextDeps } from '#core/applets/sites/view';
 import type { SiteRecord } from '#core/store/types';
 
@@ -117,6 +117,26 @@ describe('the fix tasks', () => {
     expect(taskKeyOf('packagesInstall')).toBe('task-packages');
   });
 
+  it('counts only its own actions as tasks, never a name an object inherits', () => {
+    expect(isTaskAction('composerInstall')).toBe(true);
+    expect(isTaskAction('packagesInstall')).toBe(true);
+    expect(isTaskAction('copyEnvExample')).toBe(false);
+    for (const inherited of ['toString', 'constructor', '__proto__', 'hasOwnProperty'])
+      expect(isTaskAction(inherited as Parameters<typeof isTaskAction>[0]), inherited).toBe(false);
+  });
+
+  it('says in the box that an install runs the project’s own scripts', () => {
+    expect(taskSummary('composerInstall', 'shop', null)).toBe(
+      'Run composer install in shop. It also runs the scripts in the project’s composer.json.',
+    );
+    expect(taskSummary('packagesInstall', 'shop', 'pnpm')).toBe(
+      'Install the packages of shop with pnpm install --frozen-lockfile. It also runs the install scripts of the project and its packages.',
+    );
+    expect(taskSummary('packagesInstall', 'shop', null)).toBe(
+      'Install the packages of shop. It also runs the install scripts of the project and its packages.',
+    );
+  });
+
   it('runs composer install --no-interaction in the folder, the site’s PHP first on PATH', async () => {
     const composer = tool('composer');
     const root = laravel();
@@ -208,6 +228,24 @@ describe('.env from .env.example', () => {
     symlinkSync(path.join(elsewhere, 'id_ed25519'), path.join(root, '.env.example'));
     await expect(copyEnvExample(root)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     expect(() => statSync(path.join(root, '.env'))).toThrow();
+  });
+
+  it.skipIf(!posix)('refuses a .env.example that is a link, even to a file in the folder', async () => {
+    // lstat refuses it on every system: Windows has no O_NOFOLLOW, so the read alone would follow it there.
+    const root = temp('suite-env-');
+    writeFileSync(path.join(root, 'example.txt'), 'APP_NAME=example\n');
+    symlinkSync(path.join(root, 'example.txt'), path.join(root, '.env.example'));
+    await expect(copyEnvExample(root)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      hint: 'A .env.example must be a regular file of at most 1 MB, not a link.',
+    });
+    expect(() => statSync(path.join(root, '.env'))).toThrow();
+  });
+
+  it('refuses a .env.example that is a folder', async () => {
+    const root = temp('suite-env-');
+    mkdirSync(path.join(root, '.env.example'));
+    await expect(copyEnvExample(root)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
 
   it('says there is nothing to copy without a .env.example', async () => {
