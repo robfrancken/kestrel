@@ -108,7 +108,9 @@
       "severalServers": "{environment} links more than one server; {applet.deploy} deploys to one for now.",
       "showOverview": "Show the Project",
       "noDeploys": "Nothing deployed to {environment} yet.",
-      "detached": "Lost contact with {server} during this deploy."
+      "detached": "Lost contact with {server} during this deploy.",
+      "serverMissing": "The recipe lists a Server for {environment} that isn’t linked to it.",
+      "serverNotListed": "A Server linked to {environment} isn’t in the recipe’s list of Servers."
     },
     "toolbar": {
       "deploy": "Deploy",
@@ -121,7 +123,8 @@
       "activity": "Activity",
       "releases": "Releases",
       "recipe": "Recipe",
-      "checks": "Checks"
+      "checks": "Checks",
+      "environment": "Environment"
     },
     "approval": {
       "title": "Allow this recipe to run",
@@ -211,13 +214,33 @@
         "healthTimeout": "A whole number of seconds from 1 to 300.",
         "timeoutMinutes": "A whole number of minutes from 1 to 240.",
         "path": "An absolute path of at least two folders, such as /var/www/shop.",
-        "branch": "A git branch, tag or commit."
+        "branch": "A git branch, tag or commit.",
+        "servers": "Each line is a host name or IP address, each once, with “migrate” after one of them at most.",
+        "domains": "Use lowercase domain names such as shop.example.com, one per line, each once.",
+        "sitePhp": "Use a PHP version such as 8.3.",
+        "bodySize": "Use a size such as 64m or 512k.",
+        "workers": "Each line is a name (lowercase letters, digits and -), a number of processes from 1 to 32, and a command with no %, and no ; or # after a space: Supervisor would cut it there.",
+        "cron": "Each line is a name, five schedule fields of numbers such as 0 3 * * 1-5, and a command with no %: cron reads it as a new line."
       },
       "noFile": {
         "title": "Write the project file first?",
         "message": "The recipe lives in the project file, which this Project doesn’t have yet. Write it now, with the Project’s environments, then save the recipe?",
         "confirm": "Write and save"
-      }
+      },
+      "serverSettings": "Servers, site, workers and cron",
+      "servers": "Servers",
+      "serversHint": "One host per line, as saved in Servers; add “migrate” after the one that runs migrations. Empty: the one linked Server.",
+      "siteOn": "Serve a site with nginx and PHP-FPM",
+      "domains": "Domains",
+      "domainsHint": "One per line, lowercase, such as shop.example.com.",
+      "sitePhpPlaceholder": "The recipe’s",
+      "bodySize": "Upload limit",
+      "tls": "HTTPS with a Let’s Encrypt certificate",
+      "workers": "Workers",
+      "workersHint": "One per line: a name, how many processes, and the command. For example: queue 2 php artisan queue:work",
+      "schedule": "Run Laravel’s scheduler every minute",
+      "cron": "Cron jobs",
+      "cronHint": "One per line: a name, five schedule fields and the command. For example: report 0 3 * * 1-5 php artisan report:daily"
     },
     "checks": {
       "run": "Run checks",
@@ -271,7 +294,13 @@
       "announce": "{step}: {state}",
       "failedAt": "Failed at {step} · exit code {code}",
       "reverted": "The health check failed, so the server switched back to {release}. Migrations that ran stay.",
-      "cancelledLive": "Cancelled after the switch: the new release stayed live."
+      "cancelledLive": "Cancelled after the switch: the new release stayed live.",
+      "serversTitle": "Servers",
+      "migrates": "Migrates",
+      "live": "Live",
+      "barrier": "Waiting for {servers} to finish before the switch",
+      "partial": "{servers} stayed live on this release. Roll back all puts every Server back on the release before this deploy.",
+      "rollbackAll": "Roll back all"
     },
     "cancel": {
       "title": "Cancel while migrating?",
@@ -347,7 +376,14 @@
       "lockNotBreakable": "The lock is still in use, so it can’t be broken.",
       "noProjectFile": "The Project has no project file yet.",
       "cursorExpired": "The list changed; it starts again from the newest.",
-      "releaseMissing": "The server no longer keeps that release."
+      "releaseMissing": "The server no longer keeps that release.",
+      "serverMissing": "A Server the recipe lists isn’t linked to this environment.",
+      "serverNotListed": "A Server linked to this environment isn’t in the recipe’s list.",
+      "envMissing": "There is no .env file to compare.",
+      "unsupportedEnvValue": "A value has a new line, or both a single quote and a variable, so the app couldn’t read it back exactly. Nothing was written.",
+      "repoKeyExists": "This server already has a deploy key.",
+      "hostKeyChanged": "The git host’s key changed since you looked. Compare it again.",
+      "noRepositoryHost": "The repository needs no SSH host key."
     },
     "error": {
       "load": "Couldn’t load the deploy targets",
@@ -363,7 +399,65 @@
       "refreshPlan": "Couldn’t refresh the plan",
       "cancel": "Couldn’t cancel the deploy",
       "inspect": "Couldn’t run the checks",
-      "breakLock": "Couldn’t break the lock"
+      "breakLock": "Couldn’t break the lock",
+      "envKeys": "Couldn’t read the .env keys",
+      "setEnv": "Couldn’t save the .env",
+      "repoKey": "Couldn’t get the deploy key",
+      "trustHost": "Couldn’t trust the git host"
+    },
+    "leg": {
+      "pending": "Waiting",
+      "preparing": "Preparing",
+      "prepared": "Prepared",
+      "preswitch": "Before switch",
+      "waiting": "At the barrier",
+      "switching": "Switching",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "cancelled": "Cancelled",
+      "reverted": "Switched back"
+    },
+    "env": {
+      "title": ".env",
+      "server": "Server",
+      "serverMigrates": "{name} (migrates)",
+      "noFile": "No .env yet at {file}: Save creates it.",
+      "empty": "Empty",
+      "removedOnSave": "Removed on save",
+      "setValue": "Set value",
+      "remove": "Remove {name}",
+      "keep": "Keep {name}",
+      "valueOf": "New value of {name}",
+      "newValue": "New value",
+      "newName": "Key name",
+      "none": "No keys yet.",
+      "truncated": "The file has more keys than shown here.",
+      "badName": "Use letters, digits and _, not starting with a digit.",
+      "exists": "That key exists: use its Set value.",
+      "add": "Add key",
+      "save": "Save",
+      "summarySet": "Set {names}",
+      "summaryRemove": "remove {names}",
+      "writeOnly": "Values go straight to the server and never come back here."
+    },
+    "repoKey": {
+      "title": "Deploy key",
+      "fingerprintLabel": "Fingerprint",
+      "copy": "Copy public key",
+      "copied": "Public key copied",
+      "addIt": "Add it to the repository host as a read-only deploy key. The private key never leaves the server.",
+      "none": "This server has no deploy key yet.",
+      "create": "Create deploy key",
+      "host": "Git host: {host}",
+      "trusted": "Trusted on this server",
+      "compare": "Compare these fingerprints with the ones your git host publishes before you trust it.",
+      "trust": "Trust its {type} key",
+      "noHost": "The repository needs no SSH host key."
+    },
+    "home": {
+      "title": "Recent deploys",
+      "all": "All deploys",
+      "where": "{project} · {environment}"
     }
   },
   "settings": {

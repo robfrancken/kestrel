@@ -1,0 +1,47 @@
+import type { DeployRunSummary, Project } from '@suite/contracts';
+import { defineStore } from 'pinia';
+import { shallowRef } from 'vue';
+
+import type { FeatureContext } from '#app/shell/types';
+
+// Home's Recent deploys (deploy Phase 2 plan §3.9, DEPLOY-20): this machine's five newest runs across Projects
+// (deploy.runs.recent), with the Projects they belong to for their names and environments. A run that changes reads
+// them again, at most once a second.
+
+export const RECENT_LIMIT = 5;
+const REFRESH_MS = 1000;
+
+export const useRecentDeploysStore = defineStore('deploy.recent', () => {
+  const runs = shallowRef<DeployRunSummary[]>([]);
+  const projects = shallowRef<ReadonlyMap<string, Project>>(new Map());
+
+  function listen(ctx: FeatureContext): () => void {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const readRuns = async (): Promise<void> => {
+      const found = await ctx.core.deploy.runs.recent({ limit: RECENT_LIMIT }).catch(() => null);
+      if (found) runs.value = found.runs;
+    };
+    const readProjects = async (): Promise<void> => {
+      const found = await ctx.core.projects.list().catch(() => null);
+      if (found) projects.value = new Map(found.map((project) => [project.id, project]));
+    };
+    const soon = (): void => {
+      timer ??= setTimeout(() => {
+        timer = null;
+        void readRuns();
+      }, REFRESH_MS);
+    };
+    void readRuns();
+    void readProjects();
+    const offs = [
+      ctx.core.on('deploy.run.changed', soon),
+      ctx.core.on('projects.changed', () => void readProjects()),
+    ];
+    return () => {
+      for (const off of offs) off();
+      if (timer !== null) clearTimeout(timer);
+    };
+  }
+
+  return { runs, projects, listen };
+});

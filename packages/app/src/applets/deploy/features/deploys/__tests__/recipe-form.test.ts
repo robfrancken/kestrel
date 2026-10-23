@@ -1,7 +1,7 @@
 import type { DeployProjectSection } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { formErrors, fromForm, toForm } from '../composables/recipe-form';
+import { blankEnvironment, formErrors, fromForm, toForm } from '../composables/recipe-form';
 
 // WP 15.5 (deploy applet design §3.2, §4.1 "Recipe"): the Recipe tab's form and the project file's `deploy` key. Saving
 // keeps what the form doesn't edit (unknown keys, each environment's overrides), and validation is the contract's own
@@ -66,13 +66,13 @@ describe('the recipe form', () => {
 
   it('adds an environment and drops an empty branch', () => {
     const form = toForm(section);
-    form.environments['production'] = { path: '/var/www/shop', branch: '' };
+    form.environments['production'] = { ...blankEnvironment(), path: '/var/www/shop' };
     expect(fromForm(form, section).environments['production']).toEqual({ path: '/var/www/shop' });
   });
 
   it('removes an environment whose path is cleared, when it was not in the file', () => {
     const form = toForm(section);
-    form.environments['production'] = { path: '', branch: '' };
+    form.environments['production'] = blankEnvironment();
     expect(fromForm(form, section).environments['production']).toBeUndefined();
   });
 });
@@ -88,7 +88,7 @@ describe('validation', () => {
     form.php = 'eight';
     form.keepReleases = '1';
     form.healthUrl = 'ftp://shop';
-    form.environments['staging'] = { path: 'relative/path', branch: '..bad' };
+    form.environments['staging'] = { ...blankEnvironment(), path: 'relative/path', branch: '..bad' };
     expect(Object.keys(formErrors(form, section)).sort()).toEqual([
       'environments.staging.branch',
       'environments.staging.path',
@@ -116,5 +116,78 @@ describe('validation', () => {
     const form = toForm(section);
     form.build = 'composer install\u0007';
     expect(Object.keys(formErrors(form, section))).toEqual(['build']);
+  });
+});
+
+// WP 15.15c (deploy Phase 2 plan §3.4, §3.7, PR 16): each environment's Servers, site, workers, scheduler and cron, as
+// lines the form shows and the contract validates, as the Server page's renderer does (§4.2).
+describe('Phase 2 environment settings', () => {
+  const phase2: DeployProjectSection = {
+    ...section,
+    environments: {
+      staging: {
+        path: '/var/www/staging',
+        servers: [{ host: 'web-1.example.com', migrate: true }, { host: 'web-2.example.com' }],
+        site: {
+          domains: ['shop.example.com', 'www.shop.example.com'],
+          php: '8.3',
+          tls: 'letsencrypt',
+          clientMaxBodySize: '64m',
+        },
+        workers: [{ name: 'queue', command: 'php artisan queue:work --tries=3', processes: 2 }],
+        schedule: true,
+        cron: [{ name: 'report', schedule: '0 3 * * 1-5', command: 'php artisan report:daily' }],
+      },
+    },
+  };
+
+  it('shows each list one entry per line, and round-trips the section', () => {
+    const form = toForm(phase2);
+    const staging = form.environments['staging']!;
+    expect(staging.servers).toBe('web-1.example.com migrate\nweb-2.example.com');
+    expect(staging.domains).toBe('shop.example.com\nwww.shop.example.com');
+    expect(staging.workers).toBe('queue 2 php artisan queue:work --tries=3');
+    expect(staging.cron).toBe('report 0 3 * * 1-5 php artisan report:daily');
+    expect([staging.siteOn, staging.tls, staging.schedule]).toEqual([true, true, true]);
+    expect(fromForm(form, phase2)).toEqual(phase2);
+    expect(formErrors(form, phase2)).toEqual({});
+  });
+
+  it('leaves out a site switched off, the scheduler off and empty lists', () => {
+    const form = toForm(phase2);
+    Object.assign(form.environments['staging']!, {
+      siteOn: false,
+      schedule: false,
+      servers: '',
+      workers: ' ',
+      cron: '',
+    });
+    expect(fromForm(form, phase2).environments['staging']).toEqual({ path: '/var/www/staging' });
+  });
+
+  it('refuses a worker command Supervisor would cut at a comment, and a cron command with % (review focus 1)', () => {
+    const form = toForm(phase2);
+    form.environments['staging']!.workers = 'queue 2 php artisan queue:work --queue=high #fast';
+    form.environments['staging']!.cron = 'report 0 3 * * * php artisan report --at=50%';
+    expect(formErrors(form, phase2)).toEqual({
+      'workers.staging': 'deploy.recipe.invalid.workers',
+      'cron.staging': 'deploy.recipe.invalid.cron',
+    });
+  });
+
+  it('refuses a malformed line, a domain nginx would refuse and two migrate Servers', () => {
+    const form = toForm(phase2);
+    Object.assign(form.environments['staging']!, {
+      servers: 'web-1.example.com migrate\nweb-2.example.com migrate',
+      domains: 'Shop.Example.com',
+      workers: 'queue two php artisan queue:work',
+      bodySize: '64 MB',
+    });
+    expect(Object.keys(formErrors(form, phase2)).sort()).toEqual([
+      'servers.staging',
+      'site.staging.bodySize',
+      'site.staging.domains',
+      'workers.staging',
+    ]);
   });
 });

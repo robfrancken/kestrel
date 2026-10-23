@@ -27,7 +27,7 @@ const canRollBack = (release: DeployRelease): boolean => !release.current && rel
 
 async function rollBack(release: DeployRelease): Promise<void> {
   starting.value = release.releaseId;
-  const deployId = await store.rollback(props.target.environmentKey, release.releaseId);
+  const deployId = await store.rollback(props.target.environmentKey, { releaseId: release.releaseId });
   starting.value = null;
   if (deployId) ui.openRun(deployId, props.target.environmentKey);
 }

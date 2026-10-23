@@ -1,20 +1,50 @@
 import {
   DeployProjectSectionSchema,
+  type DeployCronJob,
+  type DeployEnvironmentServer,
+  type DeployEnvironmentSettings,
   type DeployHealthCheck,
   type DeployMigratePreview,
   type DeployProjectSection,
   type DeployRecipe,
   type DeployStrategy,
+  type DeployWorker,
 } from '@suite/contracts';
 
 // The Recipe tab's form (deploy applet design §3.2, §4.1 "Recipe") as text fields, and the project file's `deploy` key
 // it writes. Saving starts from the section as it was read, so keys this version doesn't know and each environment's
 // overrides stay as they are. Validation is the contract's own schema; each refused field gets its locale message.
+// Phase 2's environment settings (deploy Phase 2 plan §3.4, §3.7) are lines too: a Server's host, `migrate` after the
+// one that runs migrations; a worker's name, process count and command; a cron job's name, five fields and command.
+// A line the form can't split reaches the schema as it is, so it is refused like any other bad value.
 
 export interface EnvironmentForm {
   path: string;
   branch: string;
+  servers: string;
+  siteOn: boolean;
+  domains: string;
+  sitePhp: string;
+  tls: boolean;
+  bodySize: string;
+  workers: string;
+  schedule: boolean;
+  cron: string;
 }
+
+export const blankEnvironment = (): EnvironmentForm => ({
+  path: '',
+  branch: '',
+  servers: '',
+  siteOn: false,
+  domains: '',
+  sitePhp: '',
+  tls: false,
+  bodySize: '',
+  workers: '',
+  schedule: false,
+  cron: '',
+});
 
 export interface RecipeForm {
   strategy: DeployStrategy;
@@ -50,6 +80,70 @@ const unlines = (text: string): string[] =>
 /** A number field as typed: blank is no number, so the schema refuses it. */
 const numberOf = (text: string): number => (text.trim() === '' ? Number.NaN : Number(text));
 
+function environmentForm(env: DeployEnvironmentSettings): EnvironmentForm {
+  const site = env.site;
+  return {
+    path: env.path,
+    branch: env.branch ?? '',
+    servers: lines(
+      (env.servers ?? []).map((server) => (server.migrate ? `${server.host} migrate` : server.host)),
+    ),
+    siteOn: site !== undefined,
+    domains: lines(site?.domains ?? []),
+    sitePhp: site?.php ?? '',
+    tls: site?.tls === 'letsencrypt',
+    bodySize: site?.clientMaxBodySize ?? '',
+    workers: lines((env.workers ?? []).map((w) => `${w.name} ${w.processes} ${w.command}`)),
+    schedule: env.schedule === true,
+    cron: lines((env.cron ?? []).map((job) => `${job.name} ${job.schedule} ${job.command}`)),
+  };
+}
+
+function serverOf(line: string): DeployEnvironmentServer {
+  const match = /^(\S+)\s+migrate$/.exec(line);
+  return match ? { host: match[1] ?? '', migrate: true } : { host: line };
+}
+
+/** `name processes command`; anything else stays whole in `name`, which the schema refuses. */
+function workerOf(line: string): DeployWorker {
+  const match = /^(\S+)\s+(\d+)\s+(.+)$/.exec(line);
+  return match
+    ? { name: match[1] ?? '', processes: Number(match[2]), command: match[3] ?? '' }
+    : { name: line, processes: Number.NaN, command: '' };
+}
+
+/** `name m h dom mon dow command`. */
+function cronOf(line: string): DeployCronJob {
+  const match = /^(\S+)\s+(\S+ \S+ \S+ \S+ \S+)\s+(.+)$/.exec(line);
+  return match
+    ? { name: match[1] ?? '', schedule: match[2] ?? '', command: match[3] ?? '' }
+    : { name: line, schedule: '', command: '' };
+}
+
+/** Writes the form's Phase 2 settings into an environment's entry, removing the ones left empty. */
+function applyPhase2(next: DeployEnvironmentSettings, env: EnvironmentForm): void {
+  const list = <T>(text: string, of: (line: string) => T): T[] | undefined => {
+    const entries = unlines(text).map(of);
+    return entries.length > 0 ? entries : undefined;
+  };
+  optional(next, 'servers', list(env.servers, serverOf));
+  optional(
+    next,
+    'site',
+    env.siteOn
+      ? {
+          domains: unlines(env.domains),
+          ...(env.sitePhp.trim() === '' ? {} : { php: env.sitePhp.trim() }),
+          tls: env.tls ? 'letsencrypt' : 'none',
+          clientMaxBodySize: env.bodySize.trim() || '64m',
+        }
+      : undefined,
+  );
+  optional(next, 'workers', list(env.workers, workerOf));
+  optional(next, 'schedule', env.schedule ? true : undefined);
+  optional(next, 'cron', list(env.cron, cronOf));
+}
+
 export function toForm(section: DeployProjectSection): RecipeForm {
   const { recipe } = section;
   const health = recipe.healthCheck;
@@ -72,10 +166,7 @@ export function toForm(section: DeployProjectSection): RecipeForm {
     healthTimeout: String(health?.timeoutSeconds ?? DEFAULT_HEALTH.timeoutSeconds),
     timeoutMinutes: String(recipe.timeoutMinutes),
     environments: Object.fromEntries(
-      Object.entries(section.environments).map(([key, env]) => [
-        key,
-        { path: env.path, branch: env.branch ?? '' },
-      ]),
+      Object.entries(section.environments).map(([key, env]) => [key, environmentForm(env)]),
     ),
   };
 }
@@ -123,38 +214,55 @@ export function fromForm(form: RecipeForm, base: DeployProjectSection): DeployPr
       delete environments[key];
       continue;
     }
-    const next = { ...known, path };
+    const next: DeployEnvironmentSettings = { ...known, path };
     optional(next, 'branch', env.branch.trim() || undefined);
+    applyPhase2(next, env);
     environments[key] = next;
   }
   return { ...base, recipe, environments };
 }
 
-/** The form field a schema issue's path points at (`recipe.healthCheck.url` is healthUrl). */
-function fieldOf(path: readonly PropertyKey[]): string | null {
-  const [root, key, sub] = path.map(String);
-  if (root === 'environments' && key !== undefined && (sub === 'path' || sub === 'branch'))
-    return `environments.${key}.${sub}`;
+const SITE_FIELDS: Readonly<Record<string, string>> = { php: 'sitePhp', clientMaxBodySize: 'bodySize' };
+
+/** An environment's field a schema issue points at, and the name of its message. */
+function environmentFieldOf(key: string, path: readonly string[]): { field: string; message: string } | null {
+  const [sub, part] = path;
+  if (sub === 'path' || sub === 'branch') return { field: `environments.${key}.${sub}`, message: sub };
+  if (sub === 'servers' || sub === 'workers' || sub === 'cron')
+    return { field: `${sub}.${key}`, message: sub };
+  if (sub !== 'site') return null;
+  const message = SITE_FIELDS[part ?? ''] ?? 'domains';
+  return { field: `site.${key}.${message === 'sitePhp' ? 'php' : message}`, message };
+}
+
+/** The form field a schema issue's path points at (`recipe.healthCheck.url` is healthUrl), and its message's name. */
+function fieldOf(path: readonly PropertyKey[]): { field: string; message: string } | null {
+  const [root, key, sub, ...rest] = path.map(String);
+  if (root === 'environments' && key !== undefined) return environmentFieldOf(key, [sub ?? '', ...rest]);
   if (root !== 'recipe' || key === undefined) return null;
-  if (key === 'migrate') return 'migrateRun';
-  if (key === 'healthCheck')
-    return sub === 'expectStatus' ? 'healthStatus' : sub === 'timeoutSeconds' ? 'healthTimeout' : 'healthUrl';
-  return key;
+  if (key === 'migrate') return { field: 'migrateRun', message: 'migrateRun' };
+  if (key === 'healthCheck') {
+    const field =
+      sub === 'expectStatus' ? 'healthStatus' : sub === 'timeoutSeconds' ? 'healthTimeout' : 'healthUrl';
+    return { field, message: field };
+  }
+  return { field: key, message: key };
 }
 
 /**
- * The fields the contract refuses, each with the i18n key of its message (`deploy.recipe.invalid.<field>`, an
- * environment's under `path` and `branch`). Empty when the form saves as it is.
+ * The fields the contract refuses, each with the i18n key of its message (`deploy.recipe.invalid.<name>`). An
+ * environment's path and branch are `environments.<key>.path`; its Phase 2 settings are `servers.<key>`,
+ * `site.<key>.domains`, `site.<key>.php`, `site.<key>.bodySize`, `workers.<key>` and `cron.<key>`. Empty when the form
+ * saves as it is.
  */
 export function formErrors(form: RecipeForm, base: DeployProjectSection): Record<string, string> {
   const parsed = DeployProjectSectionSchema.safeParse(fromForm(form, base));
   if (parsed.success) return {};
   const errors: Record<string, string> = {};
   for (const issue of parsed.error.issues) {
-    const field = fieldOf(issue.path);
-    if (field === null || field in errors) continue;
-    const message = field.startsWith('environments.') ? (field.split('.').at(-1) ?? field) : field;
-    errors[field] = `deploy.recipe.invalid.${message}`;
+    const found = fieldOf(issue.path);
+    if (found === null || found.field in errors) continue;
+    errors[found.field] = `deploy.recipe.invalid.${found.message}`;
   }
   return errors;
 }

@@ -1,5 +1,5 @@
 import type { Settings } from '@suite/contracts';
-import { PROJECT_IDS } from '@suite/mock-core/testing';
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '@suite/mock-core/testing';
 import { flushPromises } from '@vue/test-utils';
 import { vi } from 'vitest';
 
@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 30_000 });
 // linked to shop-prod (two releases, a teammate's abandoned lock, its recipe not allowed yet, deploys blocked by the
 // team floor) and local with no recipe entry.
 
-export { byTestId, PROJECT_IDS, settle, type TestApp };
+export { byTestId, PROJECT_IDS, SAVED_SERVER_IDS, settle, type TestApp };
 
 export async function mountDeploy(
   options: { settings?: Partial<Settings>; project?: string | null; environment?: string } = {},
@@ -69,7 +69,9 @@ export async function click(testId: string): Promise<void> {
 export const textOf = (testId: string): string => byTestId(testId)?.textContent?.trim() ?? '';
 
 /** Shows a sub-tab: Reka's tab triggers activate on mousedown, not click. */
-export async function showTab(tab: 'activity' | 'releases' | 'recipe' | 'checks'): Promise<void> {
+export async function showTab(
+  tab: 'activity' | 'releases' | 'recipe' | 'checks' | 'environment',
+): Promise<void> {
   const trigger = await waitFor(`deploy.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   await flushPromises();
