@@ -24,10 +24,11 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // package's exports, so the app can't import it): a fake Server for the deploy service, in place of SSH, WP 15.2's
 // runner and its scripts. It keeps each Server path's releases, `current`, lock, history and log in memory, and plays
 // each stage as stage.sh does, a step at a time on timers: the same steps and events, the lock taken and kept as
-// `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once), the unfinished release
-// removed and the history line written when a run ends, and a cancel that ends the running step. Its "scripts" are the
-// stage inputs as JSON, which only it reads. It answers the service's own commands (checks and log reads) and the
-// Server probe by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo.
+// `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once) and as `activating` after a
+// preswitch (several Servers, deploy Phase 2 plan §3.7), the unfinished release removed and the history line written
+// when a run ends, and a cancel that ends the running step. Its "scripts" are the stage inputs as JSON, which only it
+// reads. It answers the service's own commands (checks and log reads) and the Server probe by their header line: every
+// Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo.
 
 /** A Server path as the fake keeps it. */
 export interface FakeDeployFolder {
@@ -206,6 +207,42 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         live = true;
         output('switch', `current → releases/${id}\n`);
       });
+    // Activate in its three parts, which preswitch and switch share, as script.ts builds them.
+    const resume = (): void => {
+      if (f.lock?.deployId !== deployId) throw new Stopped('locked', 75);
+      lockHeld = true;
+      f.lock.state = 'activating';
+    };
+    const beforeSwitch = async (): Promise<void> => {
+      if (recipe.migrate && input.migrate !== false)
+        await step('migrate', () => {
+          const pending = FAKE_MIGRATIONS.filter((m) => !f.ran.has(m.name));
+          output(
+            'migrate',
+            `$ ${recipe.migrate?.run ?? ''}\n${pending.map((m) => `  ${m.name} DONE\n`).join('')}`,
+          );
+          for (const m of pending) f.ran.add(m.name);
+          const release = f.releases.find((r) => r.releaseId === releaseId);
+          if (release) release.migrationsRan = input.migrationCount;
+        });
+      await lines('beforeSwitch', recipe.beforeSwitch);
+    };
+    const fromSwitch = async (): Promise<void> => {
+      await switchTo(releaseId ?? '');
+      await lines('afterSwitch', recipe.afterSwitch);
+      if (recipe.healthCheck)
+        await step('health', () => output('health', `GET ${recipe.healthCheck?.url ?? ''} 200\n`));
+      await step('prune', () => {
+        const keep = new Set(f.releases.slice(0, recipe.keepReleases).map((r) => r.releaseId));
+        f.releases = f.releases.filter(
+          (r) => keep.has(r.releaseId) || r.releaseId === f.current || r.releaseId === previous,
+        );
+      });
+      await step('unlock', () => {
+        f.lock = null;
+        lockHeld = false;
+      });
+    };
 
     const stages: Record<StageInput['stage'], () => Promise<void>> = {
       async prepare() {
@@ -236,7 +273,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           output('shared', recipe.shared.map((p) => `Linked shared/${p}\n`).join('')),
         );
         await lines('build', recipe.build);
-        if (recipe.migrate?.preview === 'laravel')
+        if (recipe.migrate?.preview === 'laravel' && input.migrate !== false)
           await step('pretend', () => {
             const pending = FAKE_MIGRATIONS.filter((m) => !f.ran.has(m.name));
             output('pretend', `${pending.length} pending migrations\n`);
@@ -261,35 +298,17 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         newRelease = null;
       },
       async activate() {
-        if (f.lock?.deployId !== deployId) throw new Stopped('locked', 75);
-        lockHeld = true;
-        f.lock.state = 'activating';
-        if (recipe.migrate)
-          await step('migrate', () => {
-            const pending = FAKE_MIGRATIONS.filter((m) => !f.ran.has(m.name));
-            output(
-              'migrate',
-              `$ ${recipe.migrate?.run ?? ''}\n${pending.map((m) => `  ${m.name} DONE\n`).join('')}`,
-            );
-            for (const m of pending) f.ran.add(m.name);
-            const release = f.releases.find((r) => r.releaseId === releaseId);
-            if (release) release.migrationsRan = input.migrationCount;
-          });
-        await lines('beforeSwitch', recipe.beforeSwitch);
-        await switchTo(releaseId ?? '');
-        await lines('afterSwitch', recipe.afterSwitch);
-        if (recipe.healthCheck)
-          await step('health', () => output('health', `GET ${recipe.healthCheck?.url ?? ''} 200\n`));
-        await step('prune', () => {
-          const keep = new Set(f.releases.slice(0, recipe.keepReleases).map((r) => r.releaseId));
-          f.releases = f.releases.filter(
-            (r) => keep.has(r.releaseId) || r.releaseId === f.current || r.releaseId === previous,
-          );
-        });
-        await step('unlock', () => {
-          f.lock = null;
-          lockHeld = false;
-        });
+        resume();
+        await beforeSwitch();
+        await fromSwitch();
+      },
+      async preswitch() {
+        resume();
+        await beforeSwitch();
+      },
+      async switch() {
+        resume();
+        await fromSwitch();
       },
       async rollback() {
         await lock('activating');
@@ -337,16 +356,20 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           live,
         };
       }
-      // As stage.sh's exit trap: an unfinished release goes, the lock is kept only by a prepared deploy, and every run
-      // that is over writes its history line.
+      // As stage.sh's exit trap: an unfinished release goes, the lock is kept only by a prepare or a preswitch that
+      // succeeded (the run goes on in the next stage), and every run that is over writes its history line.
       if (outcome.result !== 'ok' && newRelease !== null)
         f.releases = f.releases.filter((r) => r.releaseId !== newRelease);
+      const continues = outcome.result === 'ok' && (input.stage === 'prepare' || input.stage === 'preswitch');
       if (lockHeld && f.lock?.deployId === deployId) {
-        if (outcome.result === 'ok' && input.stage === 'prepare')
-          Object.assign(f.lock, { state: 'prepared', alive: false });
+        if (continues)
+          Object.assign(
+            f.lock,
+            input.stage === 'prepare' ? { state: 'prepared', alive: false } : { alive: false },
+          );
         else f.lock = null;
       }
-      if (outcome.result !== 'locked' && (input.stage !== 'prepare' || outcome.result !== 'ok')) {
+      if (outcome.result !== 'locked' && !continues) {
         const outcomes: Record<string, DeployHistoryOutcome> = { ok: 'succeeded', cancelled: 'cancelled' };
         f.history.unshift({
           deployId,
