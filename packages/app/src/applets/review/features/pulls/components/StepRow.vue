@@ -1,5 +1,11 @@
 <script setup lang="ts">
-import { NOTE_MAX, STEP_RESULTS, type ReviewStep, type StepResult } from '@suite/contracts';
+import {
+  NOTE_MAX,
+  STEP_RESULTS,
+  type ReviewEvidence,
+  type ReviewStep,
+  type StepResult,
+} from '@suite/contracts';
 import { Ban, Check, ChevronRight, Circle, MessageSquarePlus, Minus, X } from '@lucide/vue';
 import {
   CommonButton,
@@ -14,16 +20,28 @@ import { useI18n } from 'vue-i18n';
 
 import { chordFromEvent } from '#app/services/keybindings';
 import { useShellInternal } from '#app/shell/use-shell';
+import { filesOf } from '../composables/evidence';
 import { stepKey } from '../composables/model';
+import AddScreenshot from './AddScreenshot.vue';
+import EvidenceStrip from './EvidenceStrip.vue';
 
 // One checklist step (review design §4.1): its title, its detail (expandable), Pass / Fail / Blocked / N/A as a radio
 // group labelled by the step, and a note that opens on Fail or Blocked or on click. While the row (not its note) has
 // the focus: ↑/↓ move, P, F, B and N record a result, ↵ edits the note; Esc in the note comes back to the row.
-const props = defineProps<{ step: ReviewStep; readOnly: boolean }>();
+// Review Phase 2 plan §3.4: the step's screenshots under it; an image pasted while the row (not its note) has the
+// focus, or dropped on the row, is added to the step.
+const props = defineProps<{
+  step: ReviewStep;
+  readOnly: boolean;
+  evidence: readonly ReviewEvidence[];
+  testedSha: string;
+}>();
 const emit = defineEmits<{
   result: [result: StepResult];
   note: [note: string];
   move: [by: 1 | -1];
+  evidence: [files: File[]];
+  view: [evidence: ReviewEvidence];
 }>();
 const { t } = useI18n();
 const shell = useShellInternal();
@@ -92,6 +110,10 @@ function finishFromRadio(event: KeyboardEvent): boolean {
   return true;
 }
 
+/** A button in the row other than a result's radio: ↵ presses it rather than editing the note. */
+const isButton = (target: HTMLElement | null): boolean =>
+  target?.tagName === 'BUTTON' && target.getAttribute('role') !== 'radio';
+
 function onKeydown(event: KeyboardEvent): void {
   if (finishFromRadio(event)) return;
   if ((event.target as HTMLElement | null)?.tagName === 'TEXTAREA') {
@@ -104,10 +126,37 @@ function onKeydown(event: KeyboardEvent): void {
   }
   const action = stepKey(event);
   if (action === null || (props.readOnly && action.kind !== 'move')) return;
+  if (action.kind === 'note' && isButton(event.target as HTMLElement | null)) return;
   event.preventDefault();
   if (action.kind === 'result') emit('result', action.result);
   else if (action.kind === 'move') emit('move', action.by);
   else void editNote();
+}
+
+/** An image pasted on the row; a paste into the note, or of text, is left to the browser. */
+function onPaste(event: ClipboardEvent): void {
+  if (props.readOnly || (event.target as HTMLElement | null)?.closest('textarea, input')) return;
+  const files = filesOf(event.clipboardData);
+  if (files.length === 0) return;
+  event.preventDefault();
+  emit('evidence', files);
+}
+
+const dropping = shallowRef(false);
+const carriesFiles = (event: DragEvent): boolean => event.dataTransfer?.types.includes('Files') ?? false;
+function onDragOver(event: DragEvent): void {
+  if (props.readOnly || !carriesFiles(event)) return;
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+  dropping.value = true;
+}
+function onDrop(event: DragEvent): void {
+  dropping.value = false;
+  if (props.readOnly) return;
+  const files = filesOf(event.dataTransfer);
+  if (files.length === 0) return;
+  event.preventDefault();
+  emit('evidence', files);
 }
 
 defineExpose({ focus });
@@ -117,9 +166,14 @@ defineExpose({ focus });
   <li
     ref="root"
     class="group border-line grid gap-1.5 border-b py-2 last:border-b-0"
+    :class="dropping ? 'bg-accent-soft' : ''"
     :data-testid="`review.step.${step.id}`"
     :data-result="step.result ?? 'none'"
     @keydown="onKeydown"
+    @paste="onPaste"
+    @dragover="onDragOver"
+    @dragleave="dropping = false"
+    @drop="onDrop"
   >
     <div class="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
       <div class="flex min-w-0 flex-1 basis-64 items-start gap-2">
@@ -185,6 +239,14 @@ defineExpose({ focus });
       >
         <MessageSquarePlus class="size-3.5" aria-hidden="true" />
       </CommonButton>
+      <AddScreenshot
+        v-if="!readOnly"
+        :step-id="step.id"
+        :title="step.title"
+        class="text-text-3 shrink-0 focus-visible:opacity-100"
+        :class="evidence.length > 0 ? '' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'"
+        @add="(files) => emit('evidence', files)"
+      />
     </div>
     <p
       v-if="step.detail && expanded"
@@ -213,5 +275,12 @@ defineExpose({ focus });
         @blur="onNoteBlur"
       />
     </div>
+    <EvidenceStrip
+      :step-id="step.id"
+      :title="step.title"
+      :evidence="evidence"
+      :tested-sha="testedSha"
+      @open="(item) => emit('view', item)"
+    />
   </li>
 </template>

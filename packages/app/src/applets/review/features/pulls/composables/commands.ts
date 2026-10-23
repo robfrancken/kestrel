@@ -1,6 +1,15 @@
-import { ClipboardCheck, ExternalLink, FolderGit2, RefreshCw, RotateCcw, Send } from '@lucide/vue';
+import {
+  ClipboardCheck,
+  ExternalLink,
+  FolderDown,
+  FolderGit2,
+  RefreshCw,
+  RotateCcw,
+  Send,
+} from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
+import { useEvidenceStore } from '../stores/evidence';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { headMoved } from './model';
@@ -79,6 +88,15 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
         return session !== null && headMoved(session);
       },
       run: () => sessions().startOver(),
+    },
+    {
+      // Review Phase 2 plan §3.4: the session's screenshots and a report, into a folder the user chooses.
+      id: 'review.exportEvidence',
+      title: 'review.command.exportEvidence',
+      category: 'review.category',
+      icon: FolderDown,
+      when: () => sessions().session !== null && useEvidenceStore().items.length > 0,
+      run: () => useEvidenceStore().exportAll(),
     },
   ];
 }
