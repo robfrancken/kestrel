@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import {
   suiteError,
   type DeployCheck,
@@ -18,6 +16,7 @@ import { probeServer } from '#core/servers/probe';
 import type { CoreServices, OriginPort } from '#core/services';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { createServerChanges, type ServerChanges } from './changes/plan';
+import { createDeployEnv, type DeployEnv } from './env';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
@@ -25,11 +24,13 @@ import { createJobRecorder } from './jobs/records';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
 import { approveRecipe, recipeApproved, recipeUse } from './recipe-approval';
 import { refusal } from './refusals';
+import { createDeployRepoKeys, type DeployRepoKeys } from './repo-key';
 import type { ServerDeployState } from './runner/types';
 import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeployRecorder } from './timeline';
 import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type UsableTarget } from './targets';
+import { approveWrite } from './write-approval';
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
 // the recipe in the project file, the targets and their checks, what each Server's deploy folder holds, its lock, and
@@ -74,6 +75,9 @@ export interface DeployService {
   };
   jobs: ServerJobs;
   changes: ServerChanges;
+  /** The `.env` keys and the deploy key (deploy Phase 2 plan §3.6). */
+  env: DeployEnv;
+  repoKey: DeployRepoKeys;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -163,6 +167,9 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       jobs.closeAll();
     },
   });
+
+  const openServer = (serverId: string, origin: OriginPort, signal: AbortSignal) =>
+    backend.open(serverId, origin, signal);
 
   /**
    * One Server of the target (deploy Phase 2 plan §3.7: the one asked for, else the migrate one), as that Server alone:
@@ -260,25 +267,13 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
         const { label } = target;
         const lock = breakableLock(state, params.deployId, label, target.recipe.timeoutMinutes);
         // The `write` rung, with the lock's details as its preview (production's `write` rung is `preview`, §3.6).
-        const summary = `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`;
-        const previewHash = createHash('sha256')
-          .update(JSON.stringify({ applet: 'deploy', target: label, lock }), 'utf8')
-          .digest('hex');
-        protection.registerPreview({
-          applet: 'deploy',
-          riskClass: 'write',
-          target: label,
-          payloadHash: previewHash,
-          summary,
-        });
-        await protection.requireApproval(
+        await approveWrite(
+          protection,
           {
-            applet: 'deploy',
-            riskClass: 'write',
             target: label,
             context: { projectId: params.projectId, environmentKey: params.environmentKey },
-            previewHash,
-            summary,
+            summary: `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`,
+            payload: lock,
           },
           origin,
           signal,
@@ -332,5 +327,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
 
     jobs,
     changes,
+    env: createDeployEnv({ target: oneServer, protection, open: openServer, store: core.store }),
+    repoKey: createDeployRepoKeys({ target: oneServer, protection, open: openServer }),
   };
 }

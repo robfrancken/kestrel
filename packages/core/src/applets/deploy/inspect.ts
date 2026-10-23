@@ -13,7 +13,14 @@ import { redact } from '#core/server/logger';
 import { abandoned } from './active';
 import { recipeCommands } from './recipe';
 import { assign, framedLines, newMarker, runRemote } from './remote';
-import { deployGitDir, deployMetaDir, otherStrategy, SCRIPT_NEEDS_A_CLONE } from './runner/layout';
+import {
+  deployGitDir,
+  deployKeyFile,
+  deployKeySsh,
+  deployMetaDir,
+  otherStrategy,
+  SCRIPT_NEEDS_A_CLONE,
+} from './runner/layout';
 import type { ServerDeployState, ServerLock } from './runner/types';
 import type { UsableTarget } from './targets';
 import { cutUtf8 } from './text';
@@ -41,6 +48,9 @@ export function checksScript(target: UsableTarget, marker: string): string {
     assign('O', deployMetaDir(settings.path, otherStrategy(recipe.strategy))),
     assign('G', deployGitDir(settings.path)),
     assign('R', recipe.strategy === 'script' ? '' : (recipe.repository ?? '')),
+    // git reaches the repository with the deploy key once there is one (deploy Phase 2 plan §3.6), as the fetch does.
+    assign('K', deployKeyFile(deployMetaDir(settings.path, recipe.strategy))),
+    assign('KS', deployKeySsh(deployKeyFile(deployMetaDir(settings.path, recipe.strategy)))),
     assign('S', recipe.strategy),
     assign('X', php),
     `say() { printf '\\036%s\\037%s\\037%s\\037%s\\n' "$M" "$1" "$2" "$(printf '%s' "$3" | tr -d '\\036\\037\\r\\n' | head -c 1000)"; }`,
@@ -48,9 +58,10 @@ export function checksScript(target: UsableTarget, marker: string): string {
     `nearest() { local d=$1; while [ ! -d "$d" ]; do d=$(dirname -- "$d"); done; printf '%s' "$d"; }`,
     `say bash ok "$BASH_VERSION"`,
     `if have git; then say git ok "$(git --version 2>&1 | head -n 1)"; else say git missing ''; fi`,
+    `if [ -f "$K" ]; then GS=$KS; else GS='ssh -o BatchMode=yes'; fi`,
     `if [ -z "$R" ]; then say repository none ''`,
     `elif ! have git; then say repository nogit ''`,
-    `elif GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND='ssh -o BatchMode=yes' timeout 20 git ls-remote --heads "$R" >/dev/null 2>&1; then say repository ok ''`,
+    `elif GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="$GS" timeout 20 git ls-remote --heads "$R" >/dev/null 2>&1; then say repository ok ''`,
     `else say repository unreachable "$?"; fi`,
     `if [ -d "$P" ]; then if [ -w "$P" ]; then say path ok ''; else say path readonly ''; fi`,
     `elif [ -w "$(nearest "$P")" ]; then say path missing ''; else say path denied "$(nearest "$P")"; fi`,
@@ -145,7 +156,7 @@ function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>)
       'repository',
       'fail',
       `git ls-remote ${recipe.repository ?? ''} failed (exit ${text})`,
-      'Give the server read access to the repository (a deploy key), and accept the git host’s key there once.',
+      'Give the server read access to the repository with a deploy key, and trust the git host’s key there.',
     );
   });
   fact('path', (code, text) => {
