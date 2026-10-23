@@ -1,7 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The review applet (review design §4): the pull request sidebar (repository picker, filter, list), the session panel
-// (start, target bar, checklist) and the finish dialog (verdict, previews, Post, Retry the rest).
+// (start, target bar, checklist) and the finish dialog (verdict, previews, Post, Retry the rest). Phase 2 (review Phase 2
+// plan §3): the re-test and retarget banners with Update and Withdraw, a step's screenshots, the viewer and Export
+// evidence….
 
 export type StepResult = 'pass' | 'fail' | 'blocked' | 'na';
 export type Verdict = 'approve' | 'requestChanges' | 'comment';
@@ -112,8 +114,94 @@ export class ReviewApplet {
     await expect(this.result).toBeVisible();
   }
 
+  /** Post, then Retry the rest when a part was refused (the fake refuses #131's first check run on each head). */
+  async postAll(): Promise<void> {
+    await this.postAndWait();
+    const retry = this.page.getByTestId('review.finish.retry');
+    if (await retry.isVisible()) {
+      await retry.click();
+      await expect(retry).toHaveCount(0);
+    }
+  }
+
   async closeFinish(): Promise<void> {
     await this.page.getByTestId('review.finish.close').click();
     await expect(this.dialog).toBeHidden();
+  }
+
+  /** The sidebar's refresh: the list and the open pull request read again. */
+  async refresh(): Promise<void> {
+    await this.page.getByTestId('review.pulls.refresh').click();
+  }
+
+  step(stepId: string): Locator {
+    return this.page.getByTestId(`review.step.${stepId}`);
+  }
+
+  /** Update, in the re-test or the retarget banner: the session moves to the new head and base. */
+  async update(): Promise<void> {
+    await this.page.getByTestId('review.banner.update').click();
+    await expect(this.page.getByTestId('review.banner.headMoved')).toBeHidden();
+    await expect(this.page.getByTestId('review.banner.baseChanged')).toBeHidden();
+  }
+
+  /** Withdraw the check…, its preview, Withdraw, then Done. */
+  async withdraw(): Promise<void> {
+    await this.page.getByTestId('review.banner.withdraw').click();
+    await expect(this.page.getByTestId('review.withdraw.preview')).toBeVisible();
+    await this.page.getByTestId('review.withdraw.post').click();
+    await expect(this.page.getByTestId('review.withdraw.result')).toBeVisible();
+    await this.page.getByTestId('review.withdraw.close').click();
+    await expect(this.page.getByTestId('review.withdraw.dialog')).toBeHidden();
+  }
+
+  /** A step's screenshot thumbnails. */
+  screenshots(stepId: string): Locator {
+    return this.page.locator(
+      `[data-testid^="review.step.${stepId}.evidence."]:not([data-testid$=".add"]):not([data-testid$=".file"])`,
+    );
+  }
+
+  /**
+   * Sends a file as a paste on the step's row (its Pass radio holds the focus), or as a drop on the row, as the
+   * clipboard or a file manager would. `bytes` is the file; `type` the type the browser would claim for it.
+   */
+  async sendScreenshot(
+    stepId: string,
+    how: 'paste' | 'drop',
+    file: { name: string; type: string; bytes: Buffer },
+  ): Promise<void> {
+    await this.page.getByTestId(`review.step.${stepId}.pass`).focus();
+    await this.page.evaluate(
+      ({ how, testId, name, type, base64 }) => {
+        const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+        const transfer = new DataTransfer();
+        transfer.items.add(new File([bytes], name, { type }));
+        const target =
+          how === 'paste' ? document.activeElement! : document.querySelector(`[data-testid="${testId}"]`)!;
+        if (how === 'paste')
+          target.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true }),
+          );
+        else
+          for (const kind of ['dragenter', 'dragover', 'drop'])
+            target.dispatchEvent(
+              new DragEvent(kind, { dataTransfer: transfer, bubbles: true, cancelable: true }),
+            );
+      },
+      {
+        how,
+        testId: `review.step.${stepId}`,
+        name: file.name,
+        type: file.type,
+        base64: file.bytes.toString('base64'),
+      },
+    );
+  }
+
+  /** Export evidence… from the session's menu; main's folder dialog must already be answered (stubFileDialogs). */
+  async exportEvidence(): Promise<void> {
+    await this.page.getByTestId('review.session.menu').click();
+    await this.page.getByTestId('review.evidence.export').click();
   }
 }

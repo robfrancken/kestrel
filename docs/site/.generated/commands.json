@@ -2416,6 +2416,18 @@
       "menus": []
     },
     {
+      "id": "database.openSqlReview",
+      "title": "Review SQL that runs on deploy",
+      "category": "SQL review",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "structure.open",
       "title": "Open structure",
       "category": "Structure",
@@ -3001,6 +3013,30 @@
       "menus": []
     },
     {
+      "id": "review.test",
+      "title": "Test a pull request",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.approvalFor",
+      "title": "Show the sign-off for a commit",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "review.testPullRequest",
       "title": "Test pull request",
       "category": "{applet.review}",
@@ -3063,6 +3099,18 @@
     {
       "id": "review.startOver",
       "title": "Start over at the new head",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "review.exportEvidence",
+      "title": "Export evidence…",
       "category": "{applet.review}",
       "applet": "review",
       "keys": {

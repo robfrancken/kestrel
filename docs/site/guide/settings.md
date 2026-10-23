@@ -229,9 +229,10 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 
 ## {applet.review} {#review}
 
-| Setting                                   | What it does                                                                                                                                                                  |
-| ----------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Refresh pull requests every (minutes)** | How often {applet.review} refreshes the list of pull requests while it's on screen: 5 minutes by default, up to 60. 0 refreshes only when you ask or come back to the window. |
+| Setting                                             | What it does                                                                                                                                                                                                                                                                                             |
+| --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Refresh pull requests every (minutes)**           | How often {applet.review} refreshes the list of pull requests while it's on screen, and checks the pull requests you tested for [notifications](../review/links.md#notifications): 5 minutes by default, up to 60. 0 refreshes only when you ask or come back to the window, and sends no notifications. |
+| **Keep screenshots of closed pull requests (days)** | How long a closed or merged pull request's [screenshots](../review/evidence.md) stay on this computer: 90 days by default, from 7 to 365.                                                                                                                                                                |
 
 ## {applet.deploy} {#deploy}
 
