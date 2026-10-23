@@ -4,7 +4,6 @@ import {
   isSuiteError,
   suiteError,
   type CORE_METHODS,
-  type EgressPurpose,
   type ParsedParamsOf,
   type PhpRuntime,
   type Site,
@@ -37,7 +36,7 @@ import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
-import { answers, answersOnLoopback, loopbackProbe } from './ports';
+import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
   approvalContext,
   assignPorts,
@@ -117,14 +116,6 @@ export interface SitesService {
   /** The `*.localhost` router: whether it listens (a branch plan's `noRouter`, the health ladder), and its retry. */
   router: Pick<SiteRouter, 'state' | 'retry'>;
 }
-
-// Phase 1 has no `site` egress source (13.6 adds it); loopback is always allowed and never listed, so this only names
-// the applet's own probes in a test build's listed ledger.
-const LOOPBACK: EgressPurpose = {
-  applet: 'sites',
-  reason: 'loopback',
-  source: { kind: 'provider', id: 'sites' },
-};
 
 const errorCode = (error: unknown) => (isSuiteError(error) ? error.code : undefined);
 
@@ -239,7 +230,7 @@ export function sitesService(core: CoreServices): SitesService {
     }
   }
 
-  const probe = loopbackProbe(gate, LOOPBACK);
+  const probe = loopbackProbe(gate, LOOPBACK_PURPOSE);
   const supervisor = createSupervisor({
     store,
     logs,
@@ -248,7 +239,7 @@ export function sitesService(core: CoreServices): SitesService {
     stopTree: killPidTree,
     isAlive,
     probe,
-    answers: (port) => answersOnLoopback(gate, LOOPBACK, port),
+    answers: (port) => answersOnLoopback(gate, LOOPBACK_PURPOSE, port),
     identity: (pid) => processIdentity(pid, platform),
     changed: broadcastState,
     crashLoop,
@@ -550,7 +541,7 @@ export function sitesService(core: CoreServices): SitesService {
       const context = await contextOf(recordOf(siteId));
       const routed = router.urlFor(siteHost(context.record, store));
       return siteChecks(siteView(context, runtimeOf(siteId), routed), context.facts, {
-        answers: (host, port) => answers(gate, LOOPBACK, host, port),
+        answers: (host, port) => answers(gate, LOOPBACK_PURPOSE, host, port),
         free: probe,
       });
     },
