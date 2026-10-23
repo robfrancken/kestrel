@@ -26,6 +26,9 @@ export interface DeployHealthCheck {
   timeoutSeconds: number;
 }
 
+/** Where a release comes from (deploy Phase 2 plan §5.1): a fetch on the server, or an upload from this machine. */
+export type DeploySource = 'fetch' | 'upload';
+
 /** What one environment replaces in the recipe. */
 export interface DeployOverrides {
   build?: string[];
@@ -41,6 +44,7 @@ export interface DeployOverrides {
  */
 export interface DeployRecipe {
   strategy: DeployStrategy;
+  source?: DeploySource; // absent: fetch; upload needs the releases strategy
   repository?: string;
   php?: string; // '8.3': a version on the server, linked first on PATH as `php`
   keepReleases: number;
@@ -55,11 +59,50 @@ export interface DeployRecipe {
   [key: string]: unknown;
 }
 
-/** One environment's entry. `branch` defaults to the detected default branch, else 'main'. */
+/**
+ * One of several Servers (deploy Phase 2 plan §3.7), matched by host with a linked Server, ignoring case: ids can't be
+ * committed. `migrate` marks the Server that runs migrations; without one, it is the first linked Server by name.
+ */
+export interface DeployEnvironmentServer {
+  host: string;
+  migrate?: boolean;
+}
+
+/** The nginx site and PHP-FPM pool the Server page renders for the environment (deploy Phase 2 plan §3.4). */
+export interface DeploySite {
+  domains: string[];
+  php?: string; // '8.3'; absent: the recipe's php
+  tls: 'letsencrypt' | 'none';
+  clientMaxBodySize: string; // nginx's client_max_body_size: '64m'
+}
+
+/** A Supervisor program run in `current` as the app's user; `name` is part of its file name. */
+export interface DeployWorker {
+  name: string;
+  command: string;
+  processes: number;
+}
+
+/** A cron line run in `current` as the app's user; `schedule` is five numeric fields. */
+export interface DeployCronJob {
+  name: string;
+  schedule: string;
+  command: string;
+}
+
+/**
+ * One environment's entry. `branch` defaults to the detected default branch, else 'main'. Phase 2's keys are all
+ * optional, and an environment without them reads back as written: `schedule` absent is false.
+ */
 export interface DeployEnvironmentSettings {
   path: string; // absolute POSIX path on the server
   branch?: string;
   overrides?: DeployOverrides;
+  servers?: DeployEnvironmentServer[];
+  site?: DeploySite;
+  workers?: DeployWorker[];
+  schedule?: boolean; // Laravel's scheduler, every minute
+  cron?: DeployCronJob[];
   [key: string]: unknown;
 }
 
@@ -161,6 +204,119 @@ export const DeployRepositorySchema = z
     'Must be user@host:path, ssh://…, https://… without a password, or a path on the server',
   );
 
+// Deploy Phase 2 plan §4.2: the values the Server page writes into server-side files. Each schema refuses what would
+// break out of its file format, as the renderer does again, so the Recipe form validates exactly as the renderer.
+
+/** A domain nginx and certbot take: lowercase LDH labels, at least one dot, no wildcard, at most 253 characters. */
+export const DEPLOY_DOMAIN_PATTERN =
+  /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+/** A worker's or cron job's name: part of a file and a Supervisor program name. */
+export const DEPLOY_PROCESS_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
+export const DEPLOY_SERVERS_MAX = 16;
+export const DEPLOY_DOMAINS_MAX = 20;
+export const DEPLOY_WORKERS_MAX = 20;
+export const DEPLOY_CRON_MAX = 20;
+export const DEPLOY_WORKER_PROCESSES_MAX = 32;
+
+export const DeployDomainSchema = z
+  .string()
+  .regex(DEPLOY_DOMAIN_PATTERN, 'Must be a lowercase domain name such as shop.example.com');
+
+/**
+ * Supervisor's configparser reads any whitespace before `;` or `#` as the start of an inline comment, Unicode spaces
+ * and U+0085 included (review of #263). The Server page's renderer refuses a worker command with the same rule.
+ */
+export const SUPERVISOR_COMMENT_PATTERN = /[\s\u0085][;#]/u;
+
+/** Supervisor expands `%(…)s`, and reads whitespace before `;` or `#` as the start of a comment. */
+export const DeployWorkerCommandSchema = DeployCommandSchema.refine(
+  (line) => !line.includes('%'),
+  'A worker command may not contain % (Supervisor expands it)',
+).refine(
+  (line) => !SUPERVISOR_COMMENT_PATTERN.test(line),
+  'A worker command may not contain " ;" or " #" (Supervisor reads a comment)',
+);
+
+/** cron reads `%` as a newline. */
+export const DeployCronCommandSchema = DeployCommandSchema.refine(
+  (line) => !line.includes('%'),
+  'A cron command may not contain % (cron reads it as a new line)',
+);
+
+/** Each field's range: minute, hour, day of month, month, day of week (0 and 7 are Sunday). */
+const CRON_FIELDS: readonly (readonly [number, number])[] = [
+  [0, 59],
+  [0, 23],
+  [1, 31],
+  [1, 12],
+  [0, 7],
+];
+
+/** One field: `*`, or a comma list of `n`, `n-m`, `*\/s` and `n-m/s`, every number in range. */
+function isCronField(field: string, [min, max]: readonly [number, number]): boolean {
+  if (field === '*') return true;
+  return field.split(',').every((part) => {
+    const match = /^(?:(\*)|(\d{1,2})(?:-(\d{1,2}))?)(?:\/(\d{1,2}))?$/.exec(part);
+    if (!match) return false;
+    const [, star, from, to, step] = match;
+    if (step !== undefined && (Number(step) < 1 || Number(step) > max)) return false;
+    if (star !== undefined) return step !== undefined;
+    const low = Number(from);
+    const high = to === undefined ? low : Number(to);
+    if (step !== undefined && to === undefined) return false;
+    return low >= min && high <= max && low <= high;
+  });
+}
+
+export const DeployCronScheduleSchema = z
+  .string()
+  .max(100)
+  .refine((schedule) => {
+    const fields = schedule.split(' ');
+    return fields.length === 5 && fields.every((field, n) => isCronField(field, CRON_FIELDS[n]!));
+  }, 'Must be five cron fields of numbers, such as 0 3 * * 1-5');
+
+const SERVER_HOST = /^(?:[A-Za-z0-9][A-Za-z0-9.-]*|\[[0-9A-Fa-f:.]+\]|[0-9A-Fa-f]*:[0-9A-Fa-f:.]+)$/;
+
+export const DeployEnvironmentServerSchema = z.strictObject({
+  host: z.string().max(253).regex(SERVER_HOST, 'Must be a host name or IP address'),
+  migrate: z.boolean().optional(),
+});
+
+export const DeploySiteSchema = z.strictObject({
+  domains: z
+    .array(DeployDomainSchema)
+    .min(1)
+    .max(DEPLOY_DOMAINS_MAX)
+    .refine((domains) => new Set(domains).size === domains.length, 'Each domain once'),
+  php: z
+    .string()
+    .regex(/^\d{1,2}\.\d{1,2}$/, "Must be a PHP version such as '8.3'")
+    .optional(),
+  tls: z.enum(['letsencrypt', 'none']).default('none'),
+  clientMaxBodySize: z
+    .string()
+    .regex(/^[1-9][0-9]{0,3}[km]$/, "Must be a size such as '64m'")
+    .default('64m'),
+});
+
+export const DeployWorkerSchema = z.strictObject({
+  name: z.string().regex(DEPLOY_PROCESS_NAME_PATTERN, 'Must be lowercase letters, digits and -'),
+  command: DeployWorkerCommandSchema,
+  processes: z.number().int().min(1).max(DEPLOY_WORKER_PROCESSES_MAX).default(1),
+});
+
+export const DeployCronJobSchema = z.strictObject({
+  name: z.string().regex(DEPLOY_PROCESS_NAME_PATTERN, 'Must be lowercase letters, digits and -'),
+  schedule: DeployCronScheduleSchema,
+  command: DeployCronCommandSchema,
+});
+
+/** Names must be unique in their list: they name files and programs. */
+const uniqueNames = <T extends { name: string }>(items: T[]): boolean =>
+  new Set(items.map((item) => item.name)).size === items.length;
+
+export const DeploySourceSchema = z.enum(['fetch', 'upload']);
 export const DeployStrategySchema = z.enum(['releases', 'script']);
 export const DeployMigratePreviewSchema = z.enum(['laravel', 'none']);
 
@@ -195,6 +351,7 @@ export const DeployOverridesSchema = z.strictObject({
 export const DeployRecipeSchema = z
   .looseObject({
     strategy: DeployStrategySchema.default('releases'),
+    source: DeploySourceSchema.optional(),
     repository: DeployRepositorySchema.optional(),
     php: z
       .string()
@@ -220,12 +377,35 @@ export const DeployRecipeSchema = z
         path: ['steps'],
         message: 'The script strategy needs at least one step',
       });
+    if (recipe.strategy === 'script' && recipe.source === 'upload')
+      ctx.addIssue({
+        code: 'custom',
+        path: ['source'],
+        message: 'Uploading a release needs the releases strategy',
+      });
   });
 
 export const DeployEnvironmentSettingsSchema = z.looseObject({
   path: DeployPathSchema,
   branch: DeployRefSchema.optional(),
   overrides: DeployOverridesSchema.optional(),
+  servers: z
+    .array(DeployEnvironmentServerSchema)
+    .max(DEPLOY_SERVERS_MAX)
+    .refine(
+      (servers) => new Set(servers.map((server) => server.host.toLowerCase())).size === servers.length,
+      'Each host once',
+    )
+    .refine((servers) => servers.filter((server) => server.migrate).length <= 1, 'At most one migrate Server')
+    .optional(),
+  site: DeploySiteSchema.optional(),
+  workers: z
+    .array(DeployWorkerSchema)
+    .max(DEPLOY_WORKERS_MAX)
+    .refine(uniqueNames, 'Each name once')
+    .optional(),
+  schedule: z.boolean().optional(),
+  cron: z.array(DeployCronJobSchema).max(DEPLOY_CRON_MAX).refine(uniqueNames, 'Each name once').optional(),
 });
 
 export const DeployProjectSectionSchema = z.looseObject({

@@ -548,3 +548,34 @@ describe('runs.list, runs.log and windows', () => {
     expect((await t.client.deploy.runs.list({ projectId, limit: 50 })).runs).toHaveLength(10);
   });
 });
+
+// Review of #263: until WP 15.9b reads one Server of several, a `serverId` that isn't the environment's one Server is
+// refused rather than read from the only Server; and until deploy Phase 2 PR 18, an `upload` recipe never fetches.
+describe('Phase 2 fields the core doesn’t take yet, refused rather than ignored', () => {
+  it('refuses a Server that isn’t the environment’s on the reads, the lock break and the log', async () => {
+    const t = start();
+    const { dev, serverId } = await deployable(t);
+    const { deployId } = await t.client.deploy.start(dev);
+    await t.reach(deployId, 'succeeded');
+    const other = { ...dev, serverId: 'srv_not_linked' };
+    const notLinked = { code: 'NOT_FOUND', data: { reason: 'notLinked' } };
+    await expect(t.client.deploy.inspect(other)).rejects.toMatchObject(notLinked);
+    await expect(t.client.deploy.releases.list(other)).rejects.toMatchObject(notLinked);
+    await expect(t.client.deploy.lock.break({ ...other, deployId })).rejects.toMatchObject(notLinked);
+    await expect(
+      t.client.deploy.runs.log({ deployId, offset: 0, serverId: 'srv_not_linked' }),
+    ).rejects.toMatchObject(notLinked);
+    // The environment's own Server is still fine.
+    expect((await t.client.deploy.releases.list({ ...dev, serverId })).releases.items).toHaveLength(1);
+    expect((await t.client.deploy.runs.log({ deployId, offset: 0, serverId })).complete).toBe(true);
+  });
+
+  it('refuses to deploy an upload recipe instead of fetching', async () => {
+    const t = start();
+    const { projectId, dev } = await deployable(t, {
+      deploy: { ...SECTION, recipe: { ...SECTION.recipe, source: 'upload' } },
+    });
+    await expect(t.client.deploy.start(dev)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    expect((await t.client.deploy.runs.list({ projectId })).runs).toEqual([]);
+  });
+});

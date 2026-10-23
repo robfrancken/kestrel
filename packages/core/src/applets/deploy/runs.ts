@@ -92,10 +92,12 @@ export interface DeployRuns {
   /** The run; a detached one re-attaches first. */
   get(deployId: string, origin: OriginPort): Promise<DeployRun>;
   watch(deployId: string, origin: OriginPort, on: boolean): void;
+  /** A `serverId` other than the run's is NOT_FOUND `notLinked` until WP 15.9b keeps a log per Server. */
   log(
     deployId: string,
     offset: number,
     origin: OriginPort,
+    serverId?: string,
   ): Promise<{ text: string; nextOffset: number; complete: boolean }>;
   lastRun(projectId: string, environmentKey: string): DeployRunSummary | null;
   /** This machine's run holding the lock on that Server path, as DEPLOY_LOCKED reports it. */
@@ -221,6 +223,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     plan: null,
     failedTail: null,
     error: null,
+    // Deploy Phase 2 plan §3.7: one Server until WP 15.9 runs a leg per Server.
+    servers: [],
+    serverCount: 1,
+    partial: false,
     ...input,
   });
 
@@ -491,6 +497,11 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
         rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
         recipeChanged: changes,
+        // Deploy Phase 2 plan §5.3: one Server's plan (WP 15.9 lists several), no release gate before WP 15.8, and no
+        // upload before the upload source.
+        servers: [],
+        gates: [],
+        upload: null,
       },
       { serverId: a.serverId, path: run.path, recipe, script: script.text },
       now().getTime(),
@@ -977,9 +988,11 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       else found.channel.unwatch(origin.id);
     },
 
-    async log(deployId, offset, origin) {
+    async log(deployId, offset, origin, asked) {
       const run = active.get(deployId)?.run ?? stored(deployId)?.run;
       if (!run) throw suiteError('NOT_FOUND', `Deploy ${deployId} not found`);
+      if (asked !== undefined && asked !== run.serverId)
+        throw refusal('NOT_FOUND', 'notLinked', `Deploy ${deployId} didn’t run on that Server`);
       const serverId = summaryOf(run).serverId;
       if (serverId === null) throw suiteError('NOT_FOUND', `The Server of deploy ${deployId} is gone`);
       const s = await backend.open(serverId, origin);
