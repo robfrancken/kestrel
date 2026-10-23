@@ -8,8 +8,9 @@ import { openApp, test, type MockApp } from './_harness';
 // sidebar's Servers open it; the Overview reads the probe and refreshes it; a Server whose sudo asks for a password
 // says what to add in every section; Activity lists the Server's jobs and opens one at its steps; a keyboard-only
 // walk; axe in Graphite and Graphite Light × crisp and soft, with screenshots to test-results/ for the pull request.
-// Review changes opens from the sections' actions, which PR 15 adds with its browser cases; until then the unit tests
-// (features/servers/__tests__/changes.test.ts) drive the sheet.
+// WP 15.15b (PR 15; DEPLOY-23 to DEPLOY-28): the sections. Drift's Apply and Keep live open Review changes, with the
+// hand edit in the diff; a firewall rule set that drops this machine's SSH session names the address and port; the
+// TLS email is gone once the sheet closes; and the sheet, PHP and Services pass axe too.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -118,12 +119,72 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('deploy.job.row.job_seed_site_1')).toBeVisible();
 });
 
+/** The drift row of the file edited on the server: shop-staging's nginx file. */
+const handEdited = (page: Page) =>
+  page.locator('li[data-testid^="deploy.server.drift."]').filter({ hasText: 'Edited on the server' });
+
+test('drift’s Apply and Keep live open Review changes, which shows the hand edit it replaces', async ({
+  page,
+}) => {
+  await openDeploy(page);
+  await openServer(page, STAGING);
+  await page.getByTestId('deploy.server.tabs.sites').click();
+  await expect(page.getByTestId('deploy.server.site.staging')).toContainText('staging.shop.example.com');
+  await handEdited(page).locator('[data-testid$=".apply"]').click();
+  await expect(page.getByTestId('deploy.changes.warning.handEditedOverwritten')).toBeVisible();
+  await page.getByTestId('deploy.changes.operation.0').click();
+  await expect(page.getByTestId('deploy.changes.diff')).toContainText('-    add_header X-Debug 1;');
+  await page.getByTestId('deploy.changes.discard').click();
+  await expect(page.getByTestId('deploy.changes')).toHaveCount(0);
+  await handEdited(page).locator('[data-testid$=".keepLive"]').click();
+  await expect(page.getByTestId('deploy.changes.request')).toContainText('Keep live');
+  await page.getByTestId('deploy.changes.discard').click();
+  await expect(page.getByTestId('deploy.changes')).toHaveCount(0);
+});
+
+test('a firewall rule set that drops this machine’s SSH session names the address and port', async ({
+  page,
+}) => {
+  await openDeploy(page);
+  await openServer(page, STAGING);
+  await page.getByTestId('deploy.server.tabs.firewall').click();
+  await expect(page.getByTestId('deploy.server.firewall.rule.0.port')).toHaveValue('22');
+  await page.getByTestId('deploy.server.firewall.rule.0.remove').click();
+  await page.getByTestId('deploy.server.firewall.apply').click();
+  await expect(page.getByText(/203\.0\.113\.7 to port 22/)).toBeVisible();
+  await expect(page.getByTestId('deploy.changes')).toHaveCount(0);
+  await page.getByTestId('deploy.server.firewall.reset').click();
+  await expect(page.getByTestId('deploy.server.firewall.rule.0.port')).toHaveValue('22');
+});
+
+test('the TLS email is gone once the sheet that shows it closes', async ({ page }) => {
+  await openDeploy(page);
+  await openServer(page, STAGING);
+  await page.getByTestId('deploy.server.tabs.sites').click();
+  // shop-staging has a certificate: remove it first, so the site can be issued one.
+  await page.getByTestId('deploy.server.site.staging.tls').click();
+  await page.getByTestId('deploy.changes.apply').click();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.job.state')).toHaveText('Succeeded', { timeout: 30_000 });
+  await page.getByTestId('deploy.server.tabs.sites').click();
+  const email = page.getByTestId('deploy.server.site.staging.email');
+  await email.fill('ops@example.com');
+  await page.getByTestId('deploy.server.site.staging.tls').click();
+  await expect(page.getByTestId('deploy.changes.request')).toContainText('TLS · issue');
+  await expect(email).toHaveValue('');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('deploy.changes')).toHaveCount(0);
+  await expect(email).toHaveValue('');
+});
+
 for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
 ] as const) {
   for (const shape of ['crisp', 'soft'] as const) {
     test(`axe and screenshots (${theme}, ${shape})`, async ({ page }, testInfo) => {
+      // Every section, the sheet and a job, each through axe.
+      test.slow();
       await page.setViewportSize({ width: 1280, height: 800 });
       await page.emulateMedia({ colorScheme: kind, reducedMotion: 'reduce' });
       const pick = kind === 'dark' ? 'appearance.darkTheme' : 'appearance.lightTheme';
@@ -132,11 +193,18 @@ for (const [theme, kind] of [
       await expect(page.getByTestId('deploy.server.overview.os')).toBeVisible();
       expect(await serious(page)).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath(`deploy-server-overview-${theme}-${shape}.png`) });
-      for (const tab of ['sites', 'workers', 'cron', 'firewall']) {
+      for (const tab of ['sites', 'php', 'services', 'workers', 'cron', 'firewall']) {
         await page.getByTestId(`deploy.server.tabs.${tab}`).click();
         await expect(page.getByTestId(`deploy.server.${tab}`)).toBeVisible();
         expect(await serious(page)).toEqual([]);
       }
+      await page.getByTestId('deploy.server.tabs.sites').click();
+      await handEdited(page).locator('[data-testid$=".apply"]').click();
+      await page.getByTestId('deploy.changes.operation.0').click();
+      await expect(page.getByTestId('deploy.changes.diff')).toBeVisible();
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`deploy-server-changes-${theme}-${shape}.png`) });
+      await page.getByTestId('deploy.changes.discard').click();
       await page.getByTestId('deploy.server.tabs.activity').click();
       await page.getByTestId('deploy.job.row.job_seed_workers_1').click();
       await expect(page.getByTestId('deploy.job.failure')).toBeVisible();

@@ -136,6 +136,7 @@ provide(TAB_ACTIONS, {
 function describe(target: TargetChoice): string {
   if (target.kind === 'folder') return folderName(target.path);
   if (target.kind === 'none') return t('code.target.none');
+  if (target.kind === 'site') return t('code.target.site');
   if (targetKey(target) === targetKey(facts.target.value) && facts.environment.value)
     return facts.environment.value.name;
   return target.environmentKey;

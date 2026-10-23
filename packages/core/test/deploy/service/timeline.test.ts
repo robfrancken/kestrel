@@ -55,6 +55,39 @@ describe('the deploy timeline', () => {
     expect(data).toMatchObject({ durationMs: 72_000, failedStep: 'build:2', migrations: null });
   });
 
+  it('names every Server of a run on several (deploy Phase 2 plan §3.7)', () => {
+    const leg = (serverId: string, serverName: string, migrate: boolean) => ({
+      serverId,
+      serverName,
+      migrate,
+      state: 'failed' as const,
+      releaseId: null,
+      previousReleaseId: null,
+      sha: null,
+      failedStep: null,
+      revertedTo: null,
+      live: false,
+      steps: [],
+    });
+    const fleet = { ...run, serverCount: 2, servers: [leg('s1', 'web-1', true), leg('s2', 'web-2', false)] };
+    const data = timelineData(fleet);
+    expect(DeployTimelineDataSchema.parse(data)).toEqual(data);
+    expect(data.servers).toEqual(['web-1', 'web-2']);
+    expect(timelineData(run)).not.toHaveProperty('servers');
+    const appended: Array<{ summary: string }> = [];
+    const posted: Array<{ body: string }> = [];
+    const recorder = createDeployRecorder({
+      timeline: { append: (input) => (appended.push(input), input) as never },
+      notifications: { post: (input) => (posted.push(input), input) as never },
+      logger: silent,
+    });
+    const labels = { project: 'shop', linkProject: 'shop', environment: 'Production' };
+    recorder.finished(fleet, labels);
+    recorder.notify(fleet, labels, 'failed');
+    expect(appended[0]?.summary).toBe('deploy main@aaaaaaa · web-1, web-2:/var/www/shop');
+    expect(posted[0]?.body).toBe('deploy main@aaaaaaa · web-1, web-2:/var/www/shop');
+  });
+
   it('appends start and finish entries and posts notifications, never failing the run', () => {
     const appended: unknown[] = [];
     const posted: Array<{ title: string; level: string }> = [];

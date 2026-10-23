@@ -18,7 +18,7 @@ import {
   stageStrategy,
 } from './layout';
 import { DEPLOY_EVENT_LINE_MAX_BYTES } from './stream';
-import type { StageInput, StageScript } from './types';
+import type { StageInput, StageName, StageScript } from './types';
 
 // The stage script builder (deploy applet design §3.4): one pure function from the run's values to the bash text that
 // runs on the server. It is the named builder `suite/no-shell-string` asks for. Every value goes into a DEPLOY_*
@@ -71,15 +71,42 @@ function healthResolve(url: string): string {
   return `${parsed.hostname}:${port}:127.0.0.1`;
 }
 
+/** The stages that go on with a prepared release: activate, or preswitch then switch on several Servers (§3.7). */
+const CONTINUES_PREPARE: readonly StageName[] = ['activate', 'preswitch', 'switch'];
+
+/** The recipe's migrations, as this Server runs them: none on a Server that isn't the migrate one. */
+const migrations = (input: StageInput) => (input.migrate === false ? null : input.recipe.migrate);
+
 function body(input: StageInput): string[] {
-  const { recipe } = input;
+  const migrate = migrations(input);
   const lists = (list: string, variable: string): string =>
     `deploy_run_list ${list} \${${variable}[@]+"\${${variable}[@]}"}`;
+  // Activate's steps, in the three parts that preswitch and switch share without copying them.
+  const resume = [
+    'deploy_resume_lock',
+    'DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"',
+    'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
+    'export DEPLOY_RELEASE DEPLOY_WORKDIR',
+    '[ -d "$DEPLOY_RELEASE" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."',
+    'deploy_set_previous',
+    'deploy_link_php',
+  ];
+  const beforeSwitch = [
+    ...(migrate === null ? [] : ['deploy_run migrate "$DEPLOY_MIGRATE"']),
+    lists('beforeSwitch', 'DEPLOY_BEFORE_SWITCH'),
+  ];
+  const fromSwitch = [
+    'deploy_switch',
+    lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
+    'deploy_health',
+    'deploy_prune',
+    'deploy_unlock',
+  ];
   switch (input.stage) {
     case 'prepare': {
       const lines = ['deploy_lock preparing', 'deploy_fetch', 'deploy_checkout', 'deploy_shared'];
       lines.push(lists('build', 'DEPLOY_BUILD'));
-      if (recipe.migrate?.preview === 'laravel') {
+      if (migrate?.preview === 'laravel') {
         if (PRETEND_HELPER.split('\n').some((line) => line.trim() === PRETEND_END))
           throw new Error('pretend.php contains its here-document terminator');
         lines.push(
@@ -92,22 +119,12 @@ function body(input: StageInput): string[] {
       return [...lines, 'DEPLOY_KEEP_LOCK=true'];
     }
     case 'activate':
-      return [
-        'deploy_resume_lock',
-        'DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"',
-        'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
-        'export DEPLOY_RELEASE DEPLOY_WORKDIR',
-        '[ -d "$DEPLOY_RELEASE" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."',
-        'deploy_set_previous',
-        'deploy_link_php',
-        ...(recipe.migrate === null ? [] : ['deploy_run migrate "$DEPLOY_MIGRATE"']),
-        lists('beforeSwitch', 'DEPLOY_BEFORE_SWITCH'),
-        'deploy_switch',
-        lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
-        'deploy_health',
-        'deploy_prune',
-        'deploy_unlock',
-      ];
+      return [...resume, ...beforeSwitch, ...fromSwitch];
+    case 'preswitch':
+      // Keeps the lock, `activating`, for the switch stage the core starts once every Server got here.
+      return [...resume, ...beforeSwitch, 'DEPLOY_KEEP_LOCK=true'];
+    case 'switch':
+      return [...resume, ...fromSwitch];
     case 'rollback':
       return [
         'deploy_lock activating',
@@ -170,8 +187,9 @@ export function buildStageScript(input: StageInput): StageScript {
   const { recipe } = input;
   const metaDir = deployMetaDir(input.path, input.strategy);
   const runDir = deployRunDir(input.path, input.strategy, input.deployId);
-  const releaseId = input.stage === 'activate' || input.stage === 'rollback' ? (input.releaseId ?? '') : '';
-  if ((input.stage === 'activate' || input.stage === 'rollback') && releaseId === '')
+  const continues = CONTINUES_PREPARE.includes(input.stage);
+  const releaseId = continues || input.stage === 'rollback' ? (input.releaseId ?? '') : '';
+  if ((continues || input.stage === 'rollback') && releaseId === '')
     throw new Error(`The ${input.stage} stage needs a release`);
   const health = recipe.healthCheck;
   const kind = input.stage === 'rollback' ? 'rollback' : 'deploy';
@@ -186,10 +204,10 @@ export function buildStageScript(input: StageInput): StageScript {
     assign('DEPLOY_BRANCH', input.branch),
     assign('DEPLOY_REF', input.ref),
     assign('DEPLOY_REPOSITORY', recipe.repository),
-    assign('DEPLOY_COMMIT', input.stage === 'activate' ? (input.sha ?? '') : ''),
+    assign('DEPLOY_COMMIT', continues ? (input.sha ?? '') : ''),
     assign('DEPLOY_RELEASE_ID', releaseId),
     assign('DEPLOY_PHP', recipe.php ?? ''),
-    assign('DEPLOY_MIGRATE', recipe.migrate?.run ?? ''),
+    assign('DEPLOY_MIGRATE', migrations(input)?.run ?? ''),
     assign('DEPLOY_MASK_PROGRAM', MASK_PROGRAM),
     assign('DEPLOY_BY_JSON', JSON.stringify(input.by)),
     assign('DEPLOY_META_HEAD', jsonMembers({ branch: input.branch, deployId: input.deployId, by: input.by })),
@@ -209,7 +227,8 @@ export function buildStageScript(input: StageInput): StageScript {
     `DEPLOY_HEALTH_TIMEOUT=${integer(health?.timeoutSeconds ?? 30, 1, 300, 'timeoutSeconds')}`,
     `DEPLOY_TIMEOUT_MINUTES=${integer(recipe.timeoutMinutes, 1, 240, 'timeoutMinutes')}`,
     `DEPLOY_KEEP_RELEASES=${integer(recipe.keepReleases, 2, 50, 'keepReleases')}`,
-    `DEPLOY_MIGRATION_COUNT=${integer(input.migrationCount, 0, 100_000, 'migrationCount')}`,
+    // A Server that runs no migrations records none in its release (review of #279).
+    `DEPLOY_MIGRATION_COUNT=${migrations(input) === null ? 0 : integer(input.migrationCount, 0, 100_000, 'migrationCount')}`,
     `DEPLOY_RUNS_KEPT=${RUN_FOLDERS_KEPT}`,
     `DEPLOY_EVENT_MAX_BYTES=${DEPLOY_EVENT_LINE_MAX_BYTES}`,
     `DEPLOY_ABANDONED_MINUTES=${ABANDONED_AFTER_MINUTES}`,

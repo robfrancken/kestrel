@@ -588,72 +588,61 @@ contract('deploy', ({ test }) => {
     });
   });
 
-  test(
-    'lists several Servers, the migrate one first, and refuses a servers list the links don’t match',
-    async ({ core }) => {
-      const { projectId, serverId, secondId, section } = await fleet(core);
-      const target = (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === 'dev');
-      expect(target).toMatchObject({ problem: null, server: { id: serverId, name: 'web-1' } });
-      expect(target?.servers).toEqual([
-        { id: serverId, name: 'web-1', host: SERVER.host, migrate: true },
-        { id: secondId, name: 'web-2', host: 'web-2.example.com', migrate: false },
-      ]);
-      const dev = section.environments['dev'];
-      const problem = async (servers: { host: string }[]) => {
-        await core.deploy.recipe.save({
-          projectId,
-          section: { ...section, environments: { ...section.environments, dev: { ...dev, servers } } },
-        });
-        return (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === 'dev')
-          ?.problem;
-      };
-      expect(await problem([{ host: SERVER.host }])).toBe('serverNotListed');
-      expect(
-        await problem([
-          { host: 'WEB-1.example.com' },
-          { host: 'web-2.example.com' },
-          { host: 'web-3.example.com' },
-        ]),
-      ).toBe('serverMissing');
-    },
-    { mockOnly: '15.9b' },
-  );
-
-  test(
-    'reads one Server of an environment by id, and refuses a Server that isn’t linked',
-    async ({ core }) => {
-      const { dev, staging, secondId } = await fleet(core);
-      expect((await core.deploy.inspect({ ...dev, serverId: secondId })).length).toBe(
-        DEPLOY_CHECK_IDS.length,
-      );
-      expect(await core.deploy.releases.list({ ...dev, serverId: secondId })).toMatchObject({
-        current: null,
+  test('lists several Servers, the migrate one first, and refuses a servers list the links don’t match', async ({
+    core,
+  }) => {
+    const { projectId, serverId, secondId, section } = await fleet(core);
+    const target = (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === 'dev');
+    expect(target).toMatchObject({ problem: null, server: { id: serverId, name: 'web-1' } });
+    expect(target?.servers).toEqual([
+      { id: serverId, name: 'web-1', host: SERVER.host, migrate: true },
+      { id: secondId, name: 'web-2', host: 'web-2.example.com', migrate: false },
+    ]);
+    const dev = section.environments['dev'];
+    const problem = async (servers: { host: string }[]) => {
+      await core.deploy.recipe.save({
+        projectId,
+        section: { ...section, environments: { ...section.environments, dev: { ...dev, servers } } },
       });
-      await expect(core.deploy.inspect({ ...staging, serverId: secondId })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-        data: { reason: 'notLinked' },
-      });
-    },
-    { mockOnly: '15.9b' },
-  );
+      return (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === 'dev')?.problem;
+    };
+    expect(await problem([{ host: SERVER.host }])).toBe('serverNotListed');
+    expect(
+      await problem([
+        { host: 'WEB-1.example.com' },
+        { host: 'web-2.example.com' },
+        { host: 'web-3.example.com' },
+      ]),
+    ).toBe('serverMissing');
+  });
 
-  test(
-    'lists this machine’s newest runs across Projects',
-    async ({ core }) => {
-      const one = await deployable(core);
-      const two = await deployable(core);
-      const first = await core.deploy.start(one.dev);
-      await reach(core, first.deployId, 'succeeded');
-      const second = await core.deploy.start(two.dev);
-      await reach(core, second.deployId, 'succeeded');
-      const { runs } = await core.deploy.runs.recent({ limit: 2 });
-      expect(runs.map((r) => [r.deployId, r.projectId])).toEqual([
-        [second.deployId, two.projectId],
-        [first.deployId, one.projectId],
-      ]);
-    },
-    { mockOnly: '15.9b' },
-  );
+  test('reads one Server of an environment by id, and refuses a Server that isn’t linked', async ({
+    core,
+  }) => {
+    const { dev, staging, secondId } = await fleet(core);
+    expect((await core.deploy.inspect({ ...dev, serverId: secondId })).length).toBe(DEPLOY_CHECK_IDS.length);
+    expect(await core.deploy.releases.list({ ...dev, serverId: secondId })).toMatchObject({
+      current: null,
+    });
+    await expect(core.deploy.inspect({ ...staging, serverId: secondId })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+      data: { reason: 'notLinked' },
+    });
+  });
+
+  test('lists this machine’s newest runs across Projects', async ({ core }) => {
+    const one = await deployable(core);
+    const two = await deployable(core);
+    const first = await core.deploy.start(one.dev);
+    await reach(core, first.deployId, 'succeeded');
+    const second = await core.deploy.start(two.dev);
+    await reach(core, second.deployId, 'succeeded');
+    const { runs } = await core.deploy.runs.recent({ limit: 2 });
+    expect(runs.map((r) => [r.deployId, r.projectId])).toEqual([
+      [second.deployId, two.projectId],
+      [first.deployId, one.projectId],
+    ]);
+  });
 
   test(
     'prepares on every Server, approves once and switches each, then rolls back all',

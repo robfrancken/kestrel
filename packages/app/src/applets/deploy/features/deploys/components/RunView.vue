@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowLeft, RotateCw, Square } from '@lucide/vue';
+import { ArrowLeft, RotateCcw, RotateCw, Square } from '@lucide/vue';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, onBeforeUnmount, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -12,12 +12,15 @@ import { useRunStore } from '../stores/run';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
 import PlanPanel from './PlanPanel.vue';
+import RunServers from './RunServers.vue';
 import RunLog from './RunLog.vue';
 import StepList from './StepList.vue';
 
 // A run (deploy applet design §4.1 "Run tab"): its kind, environment, branch@sha, state in words and colour, elapsed
 // time and Cancel (⌘.); the step list beside the plan (while it waits for approval) and the log. A failed run names its
-// step, exit code and last lines; a detached one offers Retry. Only step changes are announced.
+// step, exit code and last lines; a detached one offers Retry. Only step changes are announced. A run on several
+// Servers shows each Server's leg, and one that failed after some Servers switched offers Roll back all (deploy Phase 2
+// plan §3.7), which undoes the whole deploy on every Server as one run with one approval.
 const { t } = useI18n();
 const store = useRunStore();
 const targets = useTargetsStore();
@@ -55,6 +58,20 @@ const failedStep = computed(() => {
     exitCode: step?.exitCode ?? null,
   };
 });
+/** The Servers still live on the failed run's release: what Roll back all puts back. */
+const partialLive = computed(() => {
+  const shown = run.value;
+  if (!shown?.partial || !ownProject.value) return null;
+  return shown.servers.filter((leg) => leg.live).map((leg) => leg.serverName);
+});
+
+async function rollbackAll(): Promise<void> {
+  const shown = run.value;
+  if (!shown) return;
+  const deployId = await targets.rollback(shown.environmentKey, { undoDeployId: shown.deployId });
+  if (deployId !== undefined) ui.openRun(deployId, shown.environmentKey);
+}
+
 const revision = computed(() => {
   const shown = run.value;
   if (!shown) return '';
@@ -65,7 +82,7 @@ const revision = computed(() => {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" data-testid="deploy.run">
+  <div class="flex min-h-0 flex-1 flex-col" data-testid="deploy.run" :data-deploy-id="run?.deployId">
     <p class="sr-only" aria-live="polite" data-testid="deploy.run.announce">{{ store.announcement }}</p>
     <header class="border-line flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-3">
       <CommonButton
@@ -162,6 +179,21 @@ const revision = computed(() => {
         >
           {{ t('deploy.run.cancelledLive') }}
         </p>
+        <div
+          v-if="partialLive"
+          class="bg-warning-soft flex flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] px-3 py-2 text-sm"
+          role="status"
+          data-testid="deploy.run.partial"
+        >
+          <span class="min-w-0 flex-1">{{
+            t('deploy.run.partial', { servers: partialLive.join(', ') })
+          }}</span>
+          <CommonButton size="sm" data-testid="deploy.run.rollbackAll" @click="rollbackAll">
+            <RotateCcw class="size-3.5" aria-hidden="true" />
+            {{ t('deploy.run.rollbackAll') }}
+          </CommonButton>
+        </div>
+        <RunServers v-if="run.servers.length > 0" :run="run" />
         <PlanPanel
           v-if="waitingPlan"
           :run="waitingPlan"

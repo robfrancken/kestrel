@@ -11,9 +11,11 @@ import { brand } from '@suite/brand';
 
 import {
   age,
+  barrierWaitingFor,
   canCancelQuietly,
   formatDuration,
   isFinal,
+  legTone,
   orderedStatements,
   planThen,
   planWarnings,
@@ -23,6 +25,7 @@ import {
   shortSha,
   stepName,
 } from '../composables/view';
+import { envSummary, isEnvName, onServer, preferredHostKey } from '../composables/env';
 
 // WP 15.5 (deploy applet design §4.1): what the run tab, the plan panel and the recipe approval show, as plain
 // functions of the contract's values.
@@ -184,5 +187,70 @@ describe('times and files', () => {
     const name = `.${brand.executableName}`;
     expect(projectFilePath('/Users/dev/Code/shop/')).toBe(`/Users/dev/Code/shop/${name}/project.json`);
     expect(projectFilePath('C:\\Code\\shop')).toBe(`C:\\Code\\shop\\${name}\\project.json`);
+  });
+});
+
+// WP 15.15c (deploy Phase 2 plan §3.7): several Servers' legs.
+describe('several Servers', () => {
+  const leg = (serverName: string, state: Parameters<typeof legTone>[0]) => ({ serverName, state });
+
+  it('tones each leg’s state', () => {
+    expect(legTone('succeeded')).toBe('success');
+    expect(legTone('reverted')).toBe('danger');
+    expect(legTone('waiting')).toBe('warning');
+    expect(legTone('pending')).toBe('neutral');
+  });
+
+  it('names the Servers the barrier waits for, only while some wait', () => {
+    expect(
+      barrierWaitingFor([leg('web-1', 'preswitch'), leg('web-2', 'waiting'), leg('web-3', 'preswitch')]),
+    ).toEqual(['web-1', 'web-3']);
+    expect(barrierWaitingFor([leg('web-1', 'preswitch'), leg('web-2', 'preswitch')])).toEqual([]);
+    expect(barrierWaitingFor([leg('web-1', 'switching'), leg('web-2', 'switching')])).toEqual([]);
+    expect(barrierWaitingFor([])).toEqual([]);
+  });
+});
+
+// WP 15.15c (deploy Phase 2 plan §3.6): the Environment tab's rules.
+describe('the environment’s .env and deploy key', () => {
+  const t = (key: string, params: Record<string, unknown>) =>
+    `${key.split('.').at(-1)}:${String(params['names'])}`;
+
+  it('names the Server only for an environment with several', () => {
+    const one = { servers: [{ id: 's1', name: 'web', host: 'web', migrate: true }] };
+    const two = { servers: [...one.servers, { id: 's2', name: 'web-2', host: 'web-2', migrate: false }] };
+    expect(onServer(one, 's1')).toEqual({});
+    expect(onServer(two, 's2')).toEqual({ serverId: 's2' });
+    expect(onServer(two, null)).toEqual({});
+  });
+
+  it('says what Save sends by key name only', () => {
+    expect(
+      envSummary(
+        [
+          { name: 'A', secret: 'one' },
+          { name: 'B', secret: 'two' },
+          { name: 'C', secret: null },
+        ],
+        t,
+      ),
+    ).toBe('summarySet:A, B; summaryRemove:C');
+    expect(envSummary([], t)).toBe('');
+  });
+
+  it('checks a key name as phpdotenv reads it', () => {
+    expect(isEnvName('APP_KEY')).toBe(true);
+    expect(isEnvName('_x1')).toBe(true);
+    expect(isEnvName('1BAD')).toBe(false);
+    expect(isEnvName('BAD-NAME')).toBe(false);
+  });
+
+  it('trusts the strongest key the git host offered', () => {
+    const rsa = { type: 'rsa', fingerprint: 'SHA256:r' } as const;
+    const ecdsa = { type: 'ecdsa', fingerprint: 'SHA256:e' } as const;
+    const ed25519 = { type: 'ed25519', fingerprint: 'SHA256:d' } as const;
+    expect(preferredHostKey([rsa, ed25519, ecdsa])).toEqual(ed25519);
+    expect(preferredHostKey([rsa, ecdsa])).toEqual(ecdsa);
+    expect(preferredHostKey([])).toBeNull();
   });
 });

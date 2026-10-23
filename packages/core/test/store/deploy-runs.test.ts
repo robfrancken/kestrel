@@ -174,6 +174,57 @@ describe.each(STORES)('%s store: deploy runs', (_name, make) => {
     expect(f.store.deployRuns.get('d1')).toBeNull();
   });
 
+  it('keeps each Server’s leg of a run on several, and reads a run on one with none', () => {
+    const { server, row } = setup(f);
+    const second = f.store.servers.insert({ ...draft, name: 'web-2', host: 'web-2.example.com' });
+    const leg = (serverId: string, serverName: string, migrate: boolean) => ({
+      serverId,
+      serverName,
+      migrate,
+      state: 'succeeded' as const,
+      releaseId: '20261020-104212-aaaaaaa',
+      previousReleaseId: '20261019-090000-bbbbbbb',
+      sha: 'a'.repeat(40),
+      failedStep: null,
+      revertedTo: null,
+      live: true,
+      steps: [],
+    });
+    const base = row('d1', { state: 'failed' });
+    const fleet: StoredDeployRun = {
+      ...base,
+      run: {
+        ...base.run,
+        serverCount: 2,
+        partial: true,
+        servers: [
+          leg(server.id, 'web-1', true),
+          {
+            ...leg(second.id, 'web-2', false),
+            state: 'reverted',
+            live: false,
+            revertedTo: '20261019-090000-bbbbbbb',
+          },
+        ],
+      },
+    };
+    f.store.deployRuns.put(fleet);
+    expect(f.store.deployRuns.get('d1')).toEqual(fleet);
+    f.store.deployRuns.put(row('d2'));
+    expect(f.store.deployRuns.get('d2')?.run).toMatchObject({ servers: [], serverCount: 1, partial: false });
+  });
+
+  it('lists this machine’s newest runs across Projects', () => {
+    const { row } = setup(f);
+    const blog = f.store.projects.insert({ rootPath: '/work/blog', data: { ...data, name: 'blog' } });
+    f.store.deployRuns.put(row('a1'));
+    const other = row('b1');
+    f.store.deployRuns.put({ ...other, run: { ...other.run, projectId: blog.id } });
+    f.store.deployRuns.put(row('a2'));
+    expect(ids(f.store.deployRuns.recent(2))).toEqual(['a2', 'b1']);
+    expect(ids(f.store.deployRuns.recent(10))).toEqual(['a2', 'b1', 'a1']);
+  });
+
   it('refuses a run of an unknown Project', () => {
     const { row } = setup(f);
     const orphan = row('d1');

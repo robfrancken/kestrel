@@ -1,10 +1,11 @@
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
+  readlinkSync,
   rmSync,
   writeFileSync,
 } from 'node:fs';
@@ -21,7 +22,7 @@ import type { StageEvent, StageInput } from '#core/applets/deploy/runner/types';
 // The stage library (stage.sh) run here with this machine's bash, on the `script` strategy, which needs only bash and
 // coreutils that macOS has too: locks, steps, the mask, the status file, history, cancel and the watchdog. The
 // `releases` strategy (git, GNU mv -T, tail --pid, curl) runs against the Docker test environment in
-// deploy-runner.integration.test.ts.
+// deploy-runner.integration.test.ts. Only the stages of several Servers run it here, with git and no health check.
 
 const root = mkdtempSync(join(tmpdir(), 'deploy-stage-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -74,11 +75,21 @@ interface Ran {
   meta: string;
 }
 
-function run(path: string, text: string, onEvent?: (event: StageEvent, pid: number) => void): Promise<Ran> {
+function run(
+  path: string,
+  text: string,
+  onEvent?: (event: StageEvent, pid: number) => void,
+  strategy: StageInput['strategy'] = 'script',
+): Promise<Ran> {
   const file = join(root, `stage-${Math.random().toString(36).slice(2)}.sh`);
   writeFileSync(file, text);
   return new Promise((resolve) => {
-    const child = spawn('bash', [file], { cwd: path, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn('bash', [file], {
+      cwd: path,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: { ...process.env, PATH: `${shims()}${process.env['PATH'] ?? ''}` },
+    });
     const parser = new StageStreamParser(MARKER);
     const events: StageEvent[] = [];
     const take = (list: StageEvent[]) => {
@@ -91,9 +102,30 @@ function run(path: string, text: string, onEvent?: (event: StageEvent, pid: numb
     child.stderr.on('data', (chunk: Buffer) => take(parser.push(chunk)));
     child.on('close', (code) => {
       take(parser.end());
-      resolve({ events, code, meta: deployMetaDir(path, 'script') });
+      resolve({ events, code, meta: deployMetaDir(path, strategy) });
     });
   });
+}
+
+let shimDir: string | null = null;
+
+/**
+ * A folder to put first on PATH, or '' with GNU mv. BSD mv (macOS) has no -T; its -h is the same here: deploy_switch_to
+ * renames the new link over `current` instead of moving it into the release `current` points to.
+ */
+function shims(): string {
+  if (spawnSync('mv', ['--version']).status === 0) return '';
+  if (shimDir === null) {
+    shimDir = join(root, 'bin');
+    mkdirSync(shimDir);
+    writeFileSync(
+      join(shimDir, 'mv'),
+      '#!/bin/bash\nargs=()\nfor a in "$@"; do if [ "$a" = -fT ]; then args+=(-fh); else args+=("$a"); fi; done\n' +
+        'exec /bin/mv "${args[@]}"\n',
+      { mode: 0o755 },
+    );
+  }
+  return `${shimDir}:`;
 }
 
 const steps = (events: StageEvent[]) =>
@@ -266,3 +298,176 @@ describe.runIf(process.platform !== 'win32')('the stage library', () => {
     expect(history(ran.meta)[0]?.['outcome']).toBe('failed');
   }, 20_000);
 });
+
+describe.runIf(process.platform !== 'win32')(
+  'the stages of several Servers (deploy Phase 2 plan §3.7)',
+  () => {
+    const released = (events: StageEvent[]) => {
+      const event = events.find((each) => each.type === 'release');
+      if (event?.type !== 'release') throw new Error('prepare reported no release');
+      return { releaseId: event.releaseId, sha: event.sha };
+    };
+
+    /** A repository with one commit, which each Server's prepare fetches by its path. */
+    function repository(): string {
+      const repo = join(root, `repo${(count += 1)}`);
+      mkdirSync(repo);
+      const git = (...args: string[]) =>
+        execFileSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], {
+          cwd: repo,
+        });
+      git('init', '-q', '-b', 'main');
+      writeFileSync(join(repo, 'index.php'), '<?php echo "shop";\n');
+      git('add', 'index.php');
+      git('commit', '-q', '--no-gpg-sign', '-m', 'First');
+      return repo;
+    }
+
+    /** One Server's stage on the releases strategy; `extra` sets the stage and its release, `recipe` changes lines. */
+    function server(
+      path: string,
+      repo: string,
+      extra: Partial<StageInput>,
+      recipe: Partial<StageInput['recipe']> = {},
+    ): string {
+      mkdirSync(path, { recursive: true });
+      return buildStageScript({
+        stage: 'prepare',
+        deployId: 'd-fleet',
+        marker: MARKER,
+        path,
+        strategy: 'releases',
+        recipe: {
+          repository: repo,
+          php: null,
+          keepReleases: 5,
+          shared: [],
+          build: [],
+          migrate: { run: 'echo "migrating $DEPLOY_COMMIT"', preview: 'none' },
+          beforeSwitch: ['echo "before in $PWD"'],
+          afterSwitch: ['echo after'],
+          healthCheck: null,
+          timeoutMinutes: 5,
+          steps: [],
+          ...recipe,
+        },
+        environmentKey: 'production',
+        branch: 'main',
+        ref: 'main',
+        releaseId: null,
+        sha: null,
+        by: 'Ada',
+        startedAt: '2026-10-23T10:00:00.000Z',
+        migrationCount: 0,
+        ...extra,
+      }).text;
+    }
+
+    const onServer = (path: string, text: string) => run(path, text, undefined, 'releases');
+    const owner = (meta: string) =>
+      JSON.parse(readFileSync(join(meta, 'lock', 'owner.json'), 'utf8')) as Record<string, unknown>;
+
+    /** Prepare then preswitch on one Server: the state the barrier waits in. */
+    async function prepared(
+      path: string,
+      repo: string,
+      extra: Partial<StageInput> = {},
+      recipe: Partial<StageInput['recipe']> = {},
+    ) {
+      const prepare = await onServer(path, server(path, repo, extra, recipe));
+      expect(outcome(prepare.events)?.result).toBe('ok');
+      const at = { ...released(prepare.events), ...extra };
+      const ran = await onServer(path, server(path, repo, { ...at, stage: 'preswitch' }, recipe));
+      return { ran, at, meta: ran.meta };
+    }
+
+    it('runs preswitch on every Server, keeps each lock `activating` until switch, then switches', async () => {
+      const repo = repository();
+      const fleet = [
+        { path: join(root, `fleet${count}`, 'web-1'), migrate: true },
+        { path: join(root, `fleet${count}`, 'web-2'), migrate: false },
+      ];
+      const legs = [];
+      for (const { path, migrate } of fleet) {
+        const leg = await prepared(path, repo, { migrate });
+        expect(outcome(leg.ran.events)).toMatchObject({ result: 'ok', live: false });
+        expect(steps(leg.ran.events)).toEqual([
+          ...(migrate ? ['migrate:running', 'migrate:ok'] : []),
+          'beforeSwitch:1:running',
+          'beforeSwitch:1:ok',
+        ]);
+        expect(output(leg.ran.events)).toContain(`before in ${path}/releases/${leg.at.releaseId}`);
+        // Waiting at the barrier: still this deploy's lock, nothing live, and the run not over.
+        expect(owner(leg.meta)).toMatchObject({ deployId: 'd-fleet', state: 'activating' });
+        expect(existsSync(join(path, 'current'))).toBe(false);
+        expect(existsSync(join(leg.meta, 'history.jsonl'))).toBe(false);
+        legs.push({ path, ...leg });
+      }
+      expect(output(legs[0]?.ran.events ?? [])).toContain(`migrating ${legs[0]?.at.sha}`);
+
+      for (const { path, at, meta } of legs) {
+        const ran = await onServer(path, server(path, repo, { ...at, stage: 'switch', migrationCount: 1 }));
+        expect(outcome(ran.events)).toMatchObject({ result: 'ok', live: true });
+        expect(steps(ran.events)).toEqual([
+          'switch:running',
+          'switch:ok',
+          'afterSwitch:1:running',
+          'afterSwitch:1:ok',
+          'prune:running',
+          'prune:ok',
+          'unlock:running',
+          'unlock:ok',
+        ]);
+        expect(readlinkSync(join(path, 'current'))).toBe(`releases/${at.releaseId}`);
+        expect(existsSync(join(meta, 'lock'))).toBe(false);
+        const release = JSON.parse(
+          readFileSync(join(meta, 'releases', `${at.releaseId}.json`), 'utf8'),
+        ) as Record<string, unknown>;
+        // Only the migrate Server's release records the migrations.
+        expect(release).toMatchObject({
+          sha: at.sha,
+          deployId: 'd-fleet',
+          migrationsRan: at.migrate ? 1 : 0,
+        });
+        expect(release['activatedAt']).toBeTypeOf('string');
+        expect(history(meta)).toEqual([
+          expect.objectContaining({
+            deployId: 'd-fleet',
+            releaseId: at.releaseId,
+            sha: at.sha,
+            outcome: 'succeeded',
+          }),
+        ]);
+      }
+    }, 30_000);
+
+    it('frees the lock and ends the run when preswitch fails, with nothing switched', async () => {
+      const repo = repository();
+      const path = join(root, `fleet${count}`, 'web-1');
+      const { ran, at } = await prepared(path, repo, {}, { beforeSwitch: ['exit 4'] });
+      expect(outcome(ran.events)).toMatchObject({
+        result: 'failed',
+        failedStep: 'beforeSwitch:1',
+        exitCode: 4,
+      });
+      expect(existsSync(join(ran.meta, 'lock'))).toBe(false);
+      expect(existsSync(join(path, 'current'))).toBe(false);
+      expect(history(ran.meta)).toEqual([
+        expect.objectContaining({ releaseId: at.releaseId, sha: at.sha, outcome: 'failed' }),
+      ]);
+    }, 20_000);
+
+    it('switches nothing once the lock is no longer this deploy’s (broken at the barrier)', async () => {
+      const repo = repository();
+      const path = join(root, `fleet${count}`, 'web-1');
+      const { at, meta } = await prepared(path, repo);
+      const other =
+        '{"deployId":"other","by":"Bo","state":"preparing","pid":1,"since":"2026-10-23T10:05:00.000Z","releaseId":null}\n';
+      writeFileSync(join(meta, 'lock', 'owner.json'), other);
+      const ran = await onServer(path, server(path, repo, { ...at, stage: 'switch' }));
+      expect(outcome(ran.events)).toMatchObject({ result: 'locked', live: false });
+      expect(existsSync(join(path, 'current'))).toBe(false);
+      expect(readFileSync(join(meta, 'lock', 'owner.json'), 'utf8')).toBe(other);
+    }, 20_000);
+  },
+);

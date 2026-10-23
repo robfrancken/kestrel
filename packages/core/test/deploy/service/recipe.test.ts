@@ -138,7 +138,15 @@ describe('deploy.targets.list', () => {
       problem: 'recipeNotApproved',
       server: { id: serverId, name: 'web-1' },
     });
-    expect(targets['staging']).toMatchObject({ problem: 'severalServers', server: null });
+    // Deploy Phase 2 plan §3.7: several Servers deploy together; the first by name migrates.
+    expect(targets['staging']).toMatchObject({
+      problem: 'recipeNotApproved',
+      server: { id: serverId, name: 'web-1' },
+      servers: [
+        { id: serverId, name: 'web-1', migrate: true },
+        { id: other, name: 'web-2', migrate: false },
+      ],
+    });
     expect(targets['production']).toMatchObject({
       problem: 'noServer',
       rung: { rung: 'block', source: 'team', team: { projectName: 'shop', environmentKey: 'production' } },

@@ -988,6 +988,18 @@
       "menus": []
     },
     {
+      "id": "database.openConnection",
+      "title": "Open connection",
+      "category": "Connections",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "connections.openInNewWindow",
       "title": "Connect in new window",
       "category": "Connections",
@@ -2977,6 +2989,18 @@
       "menus": []
     },
     {
+      "id": "deploy.openServer",
+      "title": "Open server",
+      "category": "{applet.deploy}",
+      "applet": "deploy",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "review.testPullRequest",
       "title": "Test pull request",
       "category": "{applet.review}",
@@ -3147,6 +3171,78 @@
     {
       "id": "sites.runBranch",
       "title": "Run a branch",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.startSite",
+      "title": "Start the environment’s site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openSiteUrl",
+      "title": "Open the environment’s site in the browser",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.runBranchNamed",
+      "title": "Run a branch of the environment’s site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openDatabase",
+      "title": "Open the site’s database",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.tinker",
+      "title": "Tinker in the site",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.showBranchRuns",
+      "title": "Show the branch site’s runs on the timeline",
       "category": "{applet.sites}",
       "applet": "sites",
       "keys": {

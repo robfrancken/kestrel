@@ -1,8 +1,9 @@
 # servers (the deploy applet's Server page)
 
-Deploy Phase 2 plan §3.1–§3.5, PR 14 (WP 15.15a): a saved Server's page. Its Overview reads the read-only probe, each
-section shows what {applet.deploy} manages there, Activity lists the Server's jobs, and every change goes through
-Review changes. It talks only to `deploy.servers.*`, `deploy.changes.*`, `deploy.jobs.*` and `servers.get`. It never
+Deploy Phase 2 plan §3.1–§3.5, PRs 14 and 15 (WP 15.15a, 15.15b): a saved Server's page. Its Overview reads the
+read-only probe, each section shows what {applet.deploy} manages there with its drift, Activity lists the Server's
+jobs, and every change goes through Review changes. It talks only to `deploy.servers.*`, `deploy.changes.*`,
+`deploy.jobs.*`, `deploy.recipe.get` (read-only) and `servers.get`. It never
 sees a secret, never takes a sudo password, and starts nothing on arrival: Apply is the only button that changes a
 Server, and the change set's rung asks first.
 
@@ -18,7 +19,9 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 ## Pieces
 
 - `stores/page.ts`: the Server on screen, its probe (`deploy.servers.probe`), its managed state
-  (`deploy.servers.state`) and the sub-tab. A job that ends on it reads the probe and the state again.
+  (`deploy.servers.state`), each linked environment's project-file settings (`deploy.recipe.get`, for the sections'
+  read-only site, workers and cron) and the sub-tab. A job that ends on it, or a project file that changed, reads them
+  again.
 - `stores/jobs.ts`: Activity (`deploy.jobs.list`, kept current by `deploy.job.changed`) and the job on screen
   (`deploy.jobs.get`, which re-attaches a detached job; its log from the Server; then the step and output events
   `deploy.jobs.watch` routes here). Only step changes are announced.
@@ -29,15 +32,24 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 - `composables/view.ts`: pure rules (job tones, `sudo -n -- <argv>` as shown, diff lines, sizes, uptime).
   `composables/context.ts`: the feature context for the stores, and refusals worded from the locale by `data.reason`
   (a firewall lockout's address and port, an unsafe value's field, never the value).
-- `components/`: `ServerView` (header, Refresh, the eight tabs, the sheet), `OverviewTab`, the read-only sections
-  (`SitesTab`, `PhpTab`, `ServicesTab`, `WorkersTab`, `CronTab`, `FirewallTab`, each through `ServerSection`, which
-  shows the `sudoRequired` empty state instead without root or passwordless sudo), `ActivityTab` and `JobView`,
-  `ChangeSetSheet` with `OperationList` and `UnifiedDiff`. Diffs, job output and the failed tail are the Server's own
-  text: they render as text nodes, never HTML, and are never logged.
+- `components/`: `ServerView` (header, Refresh, the eight tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
+  and `JobView`, `ChangeSetSheet` with `OperationList` and `UnifiedDiff`. Diffs, job output and the failed tail are the
+  Server's own text: they render as text nodes, never HTML, and are never logged.
+- The sections, each through `ServerSection` (rows with their actions; the `sudoRequired` empty state instead without
+  root or passwordless sudo):
+  - `SitesTab`, `WorkersTab`, `CronTab`: an `EnvironmentCard` per linked environment, with its project file's
+    settings read-only, **Edit in recipe** (`deploy.openTarget`, for the window's own Project), what the Server holds,
+    and `ManagedFiles`: each managed file with its `DriftBadge`. A hand edit offers Apply (its change set shows the
+    edit it replaces) or Keep live; an out-of-date, missing or foreign file offers Review changes.
+  - Sites also removes a site and issues or removes its certificate. The optional Let's Encrypt email is component
+    state: Review changes takes it out of the field, and closing the sheet discards the change set that held it.
+  - `PhpTab` installs, removes and sets the CLI default; `ServicesTab` offers each service what its state allows.
+  - `FirewallTab` turns ufw on or off; `RuleEditor` edits the rules in ufw's order, checks each with the contract's
+    schema, and reviews the whole list. The core's lockout guard refuses a list that drops this machine's SSH session
+    (the refusal names the address and port), and the job reverts unless a fresh connection reaches the Server.
 
 ## Not yet
 
-- The sections' actions (drift's Apply and Keep live, sites, PHP, services, workers, cron and the firewall editor) are
-  PR 15's. Until then nothing on the page opens Review changes, so the sheet's browser cases come with PR 15; the unit
-  tests drive it through `useChangesStore().review`.
+- **Edit in recipe** runs `deploy.openTarget`, which opens the environment at its Activity: the Recipe tab is one
+  click further. Opening it at Recipe needs `deploy.openTarget` to take a sub-tab (the deploys feature's).
 - `UnifiedDiff.vue` is this feature's own. If another feature needs one, it moves to `packages/app/src/shared/`.

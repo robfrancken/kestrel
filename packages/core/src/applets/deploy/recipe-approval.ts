@@ -22,11 +22,14 @@ import type { UsableTarget } from './targets';
 // code runs on the server (the core only opens its SSH session and reads the deploy folder, read-only); the script
 // strategy always has a step.
 
-/** What a recipe approval is about: the Project environment, its Server and path, and the recipe as it will run. */
+/**
+ * What a recipe approval is about: the Project environment, every Server it runs on (deploy Phase 2 plan §3.7, the
+ * migrate one first) and its path, and the recipe as it will run.
+ */
 export interface RecipeUse {
   projectId: string;
   environmentKey: string;
-  serverId: string;
+  serverIds: string[];
   path: string;
   recipe: ResolvedDeployRecipe;
 }
@@ -35,10 +38,22 @@ export interface RecipeUse {
 export const recipeUse = (target: UsableTarget): RecipeUse => ({
   projectId: target.project.id,
   environmentKey: target.environment.key,
-  serverId: target.server.id,
+  serverIds: target.servers.map((server) => server.id),
   path: target.settings.path,
   recipe: target.recipe,
 });
+
+/** The Servers main's box names, in its 200 characters: as many names as fit, then how many more. */
+export function shownServers(names: readonly string[], max = 200): string {
+  for (let shown = names.length; shown > 0; shown--) {
+    const more = names.length - shown;
+    const text = `${names.slice(0, shown).join(', ')}${more === 0 ? '' : ` and ${more} more`}`;
+    if (text.length <= max) return text;
+  }
+  return `${Array.from(names[0] ?? '')
+    .slice(0, max - 1)
+    .join('')}…`;
+}
 
 /**
  * What main's box shows of a recipe: what the server fetches from (the script strategy fetches nothing), the URL it
@@ -64,11 +79,12 @@ const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
 /**
  * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, strategy, each phase's
  * lines (build, migrate's command, beforeSwitch, afterSwitch, steps), what the server fetches from, the health check's
- * URL, the migration preview, the shared links, the PHP version, serverId, path]. Each phase apart, not
- * recipeCommands' flat list: a line moved to another phase runs at another time. (choice) The Server and path are part
- * of it beyond the plan's key: main's box names them, so an approval covers only the Server and folder it showed. The
- * preview, shared links and PHP version aren't in the box, but they change how the fetched code runs, so a change to
- * one asks again.
+ * URL, the migration preview, the shared links, the PHP version, the Servers, path]. Each phase apart, not
+ * recipeCommands' flat list: a line moved to another phase runs at another time. (choice) The Servers and path are
+ * part of it beyond the plan's key: main's box names them, so an approval covers only the Servers and folder it showed,
+ * and a Server that joins the environment asks again. One Server keys as its id alone, as before several Servers
+ * (deploy Phase 2 plan §3.7), so its approvals still hold. The preview, shared links and PHP version aren't in the box,
+ * but they change how the fetched code runs, so a change to one asks again.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
   const { recipe } = use;
@@ -88,7 +104,7 @@ export function recipeApprovalHash(use: RecipeUse): string {
     recipe.migrate?.preview ?? null,
     recipe.shared,
     recipe.php,
-    use.serverId,
+    use.serverIds.length === 1 ? use.serverIds[0] : use.serverIds,
     use.path,
   ];
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
@@ -138,7 +154,7 @@ export function approveRecipe(
 ): Promise<void> {
   const shown = shownRecipe(target.recipe);
   if (nothingToApprove(shown)) return Promise.resolve();
-  const { settings, server, project, environment } = target;
+  const { settings, servers, project, environment } = target;
   const { repository, healthCheckUrl, commands } = shown;
   const params = {
     windowId: context.windowId,
@@ -146,7 +162,12 @@ export function approveRecipe(
     name: '',
     program: settings.path,
     args: [],
-    recipe: { project: project.name, environment: environment.name, server: server.name, ...shown },
+    recipe: {
+      project: project.name,
+      environment: environment.name,
+      server: shownServers(servers.map((s) => s.name)),
+      ...shown,
+    },
   };
   return askOnce(
     {

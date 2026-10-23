@@ -19,18 +19,32 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   kept current by `projects.changed` and `deploy.run.changed`. Starting a deploy or a rollback that the core refuses
   `recipeNotApproved` calls `deploy.recipe.approve` (main's "Run a program?" box lists the commands) and, approved,
   tries again (the coordinator's change to D3). Saving the recipe offers to write the project file first.
-- `stores/ui.ts`: what the window shows, the Deploy sheet, Create recipe's suggestion, and a Checks request.
+- `stores/ui.ts`: what the window shows (an environment and its sub-tab, a run, or a Server's page, which the servers
+  feature draws through its `deploy.server` tab type), the Deploy sheet, Create recipe's suggestion, and a Checks
+  request.
 - `stores/run.ts`: the run on screen. `deploy.runs.watch` routes its step and output events here; its log is read from
   the server first (`deploy.runs.log`), and output that arrives meanwhile is already in it. Approve sends the shown
-  plan's hash; a `PREVIEW_REQUIRED` answer swaps the button for Refresh plan.
+  plan's hash; a `PREVIEW_REQUIRED` answer swaps the button for Refresh plan. On several Servers (deploy Phase 2 plan
+  §3.7) the step list and log are the migrate Server's; the other legs' step events re-read the run, at most every
+  500 ms.
+- `stores/recent.ts`: Home's Recent deploys (`deploy.runs.recent`, five), read again at most once a second as runs
+  change.
 - `composables/view.ts`: pure rules (tones, step names, the plan's "Then:" line, flagged statements first, the commands
   a recipe approval covers, ages, the project file's path). `composables/recipe-form.ts`: the Recipe form as text
-  fields, validated by the contract's own schema; saving keeps unknown keys and each environment's overrides.
+  fields, validated by the contract's own schema; saving keeps unknown keys and each environment's overrides. An
+  environment's Servers, site, workers, scheduler and cron are lines too (`host migrate`, `name processes command`,
+  `name m h dom mon dow command`). `composables/env.ts`: the Environment tab's rules (the `serverId` a call carries,
+  the summary by key name, key names, the git host key Trust names).
   `composables/log.ts`: the run log's last 10,000 lines, ANSI codes stripped. `composables/releases.ts`: what the
   Server keeps, for the toolbar's live release and the Releases tab.
-- `components/`: the workbench, sidebar, target view (toolbar, empty states, recipe approval, Activity, Releases,
-  Recipe, Checks), run view (step list, plan panel, log) and the Deploy sheet. Server text (log lines, SQL, check
-  details, the failed tail) renders as text, never HTML, and is never logged.
+- `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
+  approval, Activity, Releases, Recipe, Checks, Environment), run view (step list, each Server's leg with Roll back
+  all, plan panel, log), the Deploy sheet and Home's section. Server text (log lines, SQL, check details, the failed
+  tail) renders as text, never HTML, and is never logged.
+- The Environment tab's `.env` editor is write-only: keys by name, a value typed into a password field held only by
+  the component (never a store), sent once on Save and cleared, and the change named by key only. The deploy key
+  panel shows only the public half and its fingerprint, and the git host's fingerprints beside a note to compare
+  them before Trust.
 
 ## Commands
 
@@ -40,8 +54,10 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
 | `deploy.cancel`                                                            | ⌘.   | Cancel the shown run (asks while `migrate` runs), or discard its plan              |
 | `deploy.rollback`, `deploy.openTarget`, `deploy.runChecks`                 | —    | The environment's Releases, Activity, or Checks (which run)                        |
 | `deploy.openDeploy`, `deploy.openFailedDeploy`, `deploy.previewMigrations` | —    | Catalogue hand-offs: `{ payload: { deployId } }` opens the run                     |
+| `deploy.openServer`                                                        | —    | Catalogue hand-off: `{ payload: { serverId, jobId? } }` opens the Server page      |
 
-Palette verbs: "deploy", "roll back", "open deploys". Settings → {applet.deploy}: `deploy.historyLimit`. The target's
+Palette verbs: "deploy", "roll back", "open deploys". Settings → {applet.deploy}: `deploy.historyLimit`. Home: Recent
+deploys (`deploys`, order 40), hidden while this machine has no run. The target's
 toolbar names the environment's effective deploy rung (the design's status bar shows only in the database workspace).
 
 ## Not yet

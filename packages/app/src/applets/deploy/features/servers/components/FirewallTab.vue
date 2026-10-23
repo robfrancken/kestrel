@@ -1,42 +1,57 @@
 <script setup lang="ts">
-import type { FirewallRule } from '@suite/contracts';
+import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import type { SectionRow } from '../composables/view';
+import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
+import RuleEditor from './RuleEditor.vue';
 import ServerSection from './ServerSection.vue';
 
-// The Server's firewall (plan §3.5): whether ufw is on, its default for incoming traffic, and its rules in the order
-// ufw matches them.
+// The Server's firewall (plan §3.5, DEPLOY-28): whether ufw is on and its default for incoming traffic, turning it on
+// or off, and its rules. Every change is a change set, guarded so this machine's SSH session stays reachable.
 const { t } = useI18n();
 const page = useServerPageStore();
+const changes = useChangesStore();
 const firewall = computed(() => page.state?.firewall ?? null);
-
-const ports = (rule: FirewallRule): string =>
-  `${rule.port}${rule.toPort === null ? '' : `:${rule.toPort}`}${rule.proto === 'any' ? '' : `/${rule.proto}`}`;
-
-const rows = computed((): SectionRow[] =>
-  (firewall.value?.rules ?? []).map((rule, n) => ({
-    key: String(n),
-    title: t('deploy.server.firewall.rule', {
-      action: t(`deploy.server.firewall.action.${rule.action}`),
-      ports: ports(rule),
-      from: rule.from === 'any' ? t('deploy.server.firewall.anywhere') : rule.from,
-    }),
-    details: rule.comment === '' ? [] : [{ text: rule.comment }],
-  })),
-);
 </script>
 
 <template>
-  <ServerSection section="firewall" :rows="rows" :empty="t('deploy.server.firewall.empty')">
-    <p v-if="firewall" class="text-text-2 text-sm" data-testid="deploy.server.firewall.status">
-      {{
-        t(firewall.active ? 'deploy.server.firewall.active' : 'deploy.server.firewall.inactive', {
-          incoming: t(`deploy.server.firewall.incoming.${firewall.defaultIncoming}`),
-        })
-      }}
+  <ServerSection section="firewall">
+    <template v-if="firewall">
+      <div class="flex flex-wrap items-center gap-2">
+        <p class="text-text-2 text-sm" data-testid="deploy.server.firewall.status">
+          {{
+            t(firewall.active ? 'deploy.server.firewall.active' : 'deploy.server.firewall.inactive', {
+              incoming: t(`deploy.server.firewall.incoming.${firewall.defaultIncoming}`),
+            })
+          }}
+        </p>
+        <CommonButton
+          v-if="firewall.active"
+          size="sm"
+          variant="outline"
+          class="ml-auto"
+          :disabled="changes.busy"
+          data-testid="deploy.server.firewall.disable"
+          @click="changes.reviewHere({ area: 'firewall', action: 'disable' })"
+          >{{ t('deploy.server.firewall.turnOff') }}</CommonButton
+        >
+        <CommonButton
+          v-else
+          size="sm"
+          class="ml-auto"
+          :disabled="changes.busy"
+          data-testid="deploy.server.firewall.enable"
+          @click="changes.reviewHere({ area: 'firewall', action: 'enable' })"
+          >{{ t('deploy.server.firewall.turnOn') }}</CommonButton
+        >
+      </div>
+      <p class="text-text-3 text-xs">{{ t('deploy.server.firewall.guard') }}</p>
+      <RuleEditor :rules="firewall.rules" />
+    </template>
+    <p v-else class="text-text-2 text-sm" data-testid="deploy.server.firewall.unknown">
+      {{ t('deploy.server.firewall.unknown') }}
     </p>
   </ServerSection>
 </template>
