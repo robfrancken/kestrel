@@ -4,6 +4,7 @@ import { computed, shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import {
+  openDatabaseArgs,
   pullBranch,
   runBranchArgs,
   runFromFinished,
@@ -23,6 +24,9 @@ import { useSessionStore } from './session';
 
 /** sites registers it with its Run branch dialog (its Phase 2 UI); until then the target bar offers only a URL. */
 const RUN_BRANCH = 'sites.runBranch';
+/** The target bar's Reset to clean state and Open database (Phase 2 plan §3.4 item 4), each shown while it exists. */
+const RESET_DATABASE = 'sites.resetBranchDatabase';
+const OPEN_DATABASE = 'database.openConnection';
 
 export const useBranchSiteStore = defineStore('review.site', () => {
   const review = useReviewStore();
@@ -110,6 +114,21 @@ export const useBranchSiteStore = defineStore('review.site', () => {
   /** Without a Project for the repository, Run locally offers to open one. */
   const openProject = (): void => review.runCommand('projects.open');
 
+  /** Reset to clean state: sites' dialog with the reset's plan, which asks before anything is dropped. */
+  const canReset = (): boolean => (site.value?.branch ?? null) !== null && review.hasCommand(RESET_DATABASE);
+  function resetDatabase(): void {
+    const id = site.value?.id;
+    if (id) review.runCommand(RESET_DATABASE, { payload: { siteId: id } });
+  }
+
+  /** Open database: the branch site's database in {applet.database}, by name. */
+  const databaseArgs = computed(() => (site.value ? openDatabaseArgs(site.value) : null));
+  const canOpenDatabase = (): boolean => databaseArgs.value !== null && review.hasCommand(OPEN_DATABASE);
+  function openDatabase(): void {
+    const args = databaseArgs.value;
+    if (args) review.runCommand(OPEN_DATABASE, args);
+  }
+
   /** Follows the session's branch site while the feature is set up. Returns the function that stops. */
   function listen(ctx: FeatureContext): () => void {
     /** Events name the site by its id: the one found, else the one the session's target recorded. */
@@ -170,6 +189,10 @@ export const useBranchSiteStore = defineStore('review.site', () => {
     runLocally,
     openInSites,
     openProject,
+    canReset,
+    resetDatabase,
+    canOpenDatabase,
+    openDatabase,
     listen,
   };
 });

@@ -11,13 +11,13 @@ import {
   CommonLabel,
   CommonSkeleton,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
-import { emptyState, headMoved, sha7 } from '../composables/model';
+import { baseChanged, canWithdraw, compareLine, emptyState, headMoved, sha7 } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
@@ -31,8 +31,11 @@ import TargetBar from './TargetBar.vue';
 // The session panel (review design §4.1): the open pull request's header, the banners (head moved, invalid checklist
 // file), then either a start card (a session pins the head as the tested commit) or the session's target bar and
 // checklist, with Finish… (⌘↵) as the toolbar's one primary button and its menu (Export evidence…, Phase 2 plan §3.4).
+// Without a pull request open it shows §4.2's empty states. Review Phase 2 plan §3.1–§3.2 (PR 9): the head-moved banner
+// says what changed and offers Update; after a retarget, a banner says so, with Update and, when the tester's Approve is
+// on the head, Withdraw the check….
 // Phase 2 plan §3.5–§3.6: preflight's warnings come first, and the start card offers the pull request's checkboxes as
-// steps. Without a pull request open it shows §4.2's empty states.
+// steps.
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
@@ -49,6 +52,36 @@ const empty = computed(() =>
 );
 const session = computed(() => sessions.session);
 const moved = computed(() => session.value !== null && headMoved(session.value));
+const retargeted = computed(() => session.value !== null && baseChanged(session.value));
+const withdrawable = computed(() => session.value !== null && canWithdraw(session.value));
+
+/** The head-moved banner's line: from the comparison once it is in, else the head and the tested commit. */
+const movedText = computed(() => {
+  const shown = session.value;
+  if (!shown) return '';
+  const found = sessions.comparison;
+  if (found === null || found.headSha !== shown.headSha)
+    return t('review.banner.headMoved', { head: sha7(shown.headSha), tested: sha7(shown.testedSha) });
+  const line = compareLine(found);
+  if (line.kind === 'rewritten')
+    return t('review.banner.rewritten', { head: line.head, tested: line.tested });
+  const commits = t(
+    'review.banner.commits',
+    { n: line.commits, tested: line.tested, head: line.head },
+    line.commits,
+  );
+  return `${commits} · ${t('review.banner.retest', { n: line.retest }, line.retest)}`;
+});
+
+const updating = shallowRef(false);
+async function update(): Promise<void> {
+  updating.value = true;
+  try {
+    await sessions.updateHead();
+  } finally {
+    updating.value = false;
+  }
+}
 const problem = computed(() => sessions.checklists?.problem ?? null);
 const latest = computed(() => session.value?.submissions.at(-1) ?? null);
 
@@ -83,14 +116,36 @@ const finish = (): void => store.runCommand('review.finish');
       <div class="grid min-h-0 flex-1 content-start gap-3 overflow-auto px-4 py-3">
         <PreflightBanners v-if="sessions.preflight" :pull="sessions.detail" :preflight="sessions.preflight" />
         <div
-          v-if="moved && session"
+          v-if="retargeted && session"
+          class="bg-warning-soft text-text flex flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
+          role="status"
+          data-testid="review.banner.baseChanged"
+        >
+          <span class="min-w-0 flex-1">{{
+            t('review.banner.baseChanged', { now: session.currentBaseRef, was: session.baseRef })
+          }}</span>
+          <CommonButton size="xs" :disabled="updating" data-testid="review.banner.update" @click="update">{{
+            updating ? t('review.banner.updating') : t('review.banner.update')
+          }}</CommonButton>
+          <CommonButton
+            v-if="withdrawable"
+            variant="outline"
+            size="xs"
+            data-testid="review.banner.withdraw"
+            @click="sessions.withdrawOpen = true"
+            >{{ t('review.banner.withdraw', { check: session.checklist.check }) }}</CommonButton
+          >
+        </div>
+        <div
+          v-else-if="moved && session"
           class="bg-warning-soft text-text flex flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
           role="status"
           data-testid="review.banner.headMoved"
         >
-          <span class="min-w-0 flex-1">{{
-            t('review.banner.headMoved', { head: sha7(session.headSha), tested: sha7(session.testedSha) })
-          }}</span>
+          <span class="min-w-0 flex-1" data-testid="review.banner.compare">{{ movedText }}</span>
+          <CommonButton size="xs" :disabled="updating" data-testid="review.banner.update" @click="update">{{
+            updating ? t('review.banner.updating') : t('review.banner.update')
+          }}</CommonButton>
           <CommonButton
             variant="outline"
             size="xs"

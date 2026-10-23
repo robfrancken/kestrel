@@ -10,19 +10,24 @@ import {
   type ReviewSession,
   type ReviewSubmission,
   type ReviewTarget,
+  type SessionComparison,
   type StepResult,
   type SubmitPreview,
   type SuiteError,
   type Verdict,
+  type WithdrawPreview,
+  type WithdrawRecord,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import {
+  baseChanged,
   checklistChoiceOf,
   defaultChecklistChoice,
   extraStepTitles,
+  headMoved,
   repoKey,
   sameRepo,
 } from '../composables/model';
@@ -31,6 +36,8 @@ import { useReviewStore } from './review';
 // The pull request in the session panel (review design §3.5, §4.1): its detail, its base branch's checklists, the
 // checklist the next session starts with, and the user's current session on it, with what changes that session (a
 // result, a note, the target, the browser, the tester's own steps) and what signs it off (preview, post, retry).
+// Review Phase 2 plan §3.1–§3.2 (PR 9): when the head moved or the base changed, what changed since the tested commit
+// (review.sessions.compare), Update (review.sessions.updateHead), and withdrawing the QA check after a retarget.
 // Review Phase 2 plan §3.5–§3.8: preflight's warnings for the check the session posts, whether the pull request's
 // checkboxes become steps, Copy link, and Deploy this… after an Approve.
 
@@ -51,6 +58,9 @@ export const useSessionStore = defineStore('review.session', () => {
   const choice = shallowRef<ChecklistChoice>({ kind: 'builtIn' });
   const session = shallowRef<ReviewSession | null>(null);
   const finishOpen = shallowRef(false);
+  /** What changed since the tested commit, while the head moved or the base changed; null otherwise or unknown. */
+  const comparison = shallowRef<SessionComparison | null>(null);
+  const withdrawOpen = shallowRef(false);
   /** What the tester should know before testing (§3.5); null until read, or when it can't be. */
   const preflight = shallowRef<PullPreflight | null>(null);
   /** Whether the next session takes the pull request's checkboxes as steps (§3.6). */
@@ -64,6 +74,7 @@ export const useSessionStore = defineStore('review.session', () => {
     checklists.value = null;
     session.value = null;
     finishOpen.value = false;
+    withdrawOpen.value = false;
     preflight.value = null;
     pullSteps.value = true;
   }
@@ -192,11 +203,13 @@ export const useSessionStore = defineStore('review.session', () => {
   async function setStep(stepId: string, result: StepResult | null, note?: string): Promise<void> {
     const shown = session.value;
     if (!shown) return;
-    // Shown at once; the change event brings the core's copy back.
+    // Shown at once; the change event brings the core's copy back. Setting a step clears Update's marks (§3.1).
     session.value = {
       ...shown,
       steps: shown.steps.map((step) =>
-        step.id === stepId ? { ...step, result, ...(note === undefined ? {} : { note }) } : step,
+        step.id === stepId
+          ? { ...step, result, ...(note === undefined ? {} : { note }), retest: false, previous: null }
+          : step,
       ),
     };
     try {
@@ -278,8 +291,57 @@ export const useSessionStore = defineStore('review.session', () => {
     }
   }
 
+  /**
+   * The comparison for the banner. Asked again when the session, its head or its base changes; a failure leaves the
+   * banner's Phase 1 line (the core's errors show when the tester presses Update).
+   */
+  async function loadComparison(): Promise<void> {
+    const shown = session.value;
+    if (!shown || !(headMoved(shown) || baseChanged(shown))) {
+      comparison.value = null;
+      return;
+    }
+    try {
+      const found = await core().review.sessions.compare({ sessionId: shown.id });
+      const now = session.value;
+      if (now?.id === shown.id && now.headSha === found.headSha) comparison.value = found;
+    } catch {
+      if (session.value?.id === shown.id) comparison.value = null;
+    }
+  }
+  watch(
+    () => {
+      const shown = session.value;
+      return shown ? `${shown.id} ${shown.headSha} ${shown.currentBaseRef} ${shown.state}` : '';
+    },
+    () => void loadComparison(),
+  );
+
+  /** Update: a new session at the head, carrying the results that still hold (the core decides which). */
+  async function updateHead(): Promise<void> {
+    const shown = session.value;
+    if (!shown) return;
+    try {
+      const fresh = await core().review.sessions.updateHead({ sessionId: shown.id });
+      if (session.value?.id === shown.id || session.value?.state === 'superseded') session.value = fresh;
+      void review.loadPulls();
+    } catch (error) {
+      review.fail('review.error.updateHead', error);
+    }
+  }
+
   // Signing off (§3.5): preview exactly what will be posted, then post that preview by its hash.
   const sessionId = (): string => session.value?.id ?? '';
+
+  // Withdrawing the QA check (§3.2): preview the failure record, then post exactly that preview by its hash.
+  const previewWithdraw = (): Promise<WithdrawPreview> =>
+    core().review.withdraw.preview({ sessionId: sessionId() });
+
+  async function postWithdraw(previewHash: string): Promise<WithdrawRecord> {
+    const posted = await core().review.withdraw.post({ sessionId: sessionId(), previewHash });
+    void review.loadPulls();
+    return posted;
+  }
 
   const preview = (verdict: Verdict, summary: string): Promise<SubmitPreview> =>
     core().review.submit.preview({ sessionId: sessionId(), verdict, summary });
@@ -308,6 +370,8 @@ export const useSessionStore = defineStore('review.session', () => {
     choice,
     session,
     finishOpen,
+    comparison,
+    withdrawOpen,
     preflight,
     pullSteps,
     clear,
@@ -325,6 +389,9 @@ export const useSessionStore = defineStore('review.session', () => {
     preview,
     post,
     retry,
+    updateHead,
+    previewWithdraw,
+    postWithdraw,
     copyLink,
     deployProject,
     deploy,
