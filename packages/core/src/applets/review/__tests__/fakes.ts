@@ -12,11 +12,24 @@ import { createMemoryStore } from '#core/store/memory';
 import type { AppStore, ProjectRecordData } from '#core/store/types';
 import { createTimelineService } from '#core/timeline/service';
 import type { ReviewAccounts } from '../deps';
-import type { GitHubApi, PostedItem, RawPullDetail } from '../github/api';
+import type {
+  GitHubApi,
+  PostedItem,
+  RawBranch,
+  RawBranchRules,
+  RawCheckRun,
+  RawCommitPull,
+  RawComparison,
+  RawPullDetail,
+  RawReview,
+  RawSearchPull,
+  RawStatus,
+} from '../github/api';
 import { createReviewService, type ReviewService } from '../service';
 
 // The review service's tests run on an in-memory GitHub (review design §5.2, 14.3): acme/shop with a few pull
-// requests, project files per ref, and every post recorded. `failNext` makes one call reject.
+// requests, project files per ref, and every post recorded. `failNext` makes one call reject. Review Phase 2 (PR 2):
+// each new read answers from a field a test sets, and by default finds nothing.
 
 export const shop: RepoRef = { host: 'github.com', owner: 'acme', name: 'shop' };
 export const sha = (c: string): string => c.repeat(40);
@@ -47,6 +60,9 @@ const pullOf = (number: number, patch: Partial<RawPullDetail> = {}): RawPullDeta
   body: 'Adds things.',
   commits: 3,
   changedFiles: 5,
+  state: 'open',
+  merged: false,
+  mergeSha: null,
   ...patch,
 });
 
@@ -99,6 +115,16 @@ export interface FakeGitHub extends GitHubApi {
   comments: { id: string; url: string; body: string; login: string; number: number }[];
   posts: Posted[];
   calls: string[];
+  // Review Phase 2: what the new reads answer. Keys: `<from>...<to>` for comparisons, the branch or the SHA otherwise.
+  comparisons: Map<string, RawComparison>;
+  branchRulesOf: Map<string, RawBranchRules | null>;
+  branches: Map<string, RawBranch>;
+  commitPullsOf: Map<string, RawCommitPull[]>;
+  checkRunsOf: Map<string, RawCheckRun[]>;
+  statusesOf: Map<string, RawStatus[]>;
+  reviewsOf: Map<number, RawReview[]>;
+  searched: RawSearchPull[];
+  rateLimits: Map<string, { remaining: number; resetAt: string }>;
   /** The next call of this method rejects with `error`. */
   failNext(method: keyof GitHubApi, error: unknown): void;
 }
@@ -137,6 +163,15 @@ export function fakeGitHub(): FakeGitHub {
     comments: [],
     posts: [],
     calls: [],
+    comparisons: new Map(),
+    branchRulesOf: new Map(),
+    branches: new Map(),
+    commitPullsOf: new Map(),
+    checkRunsOf: new Map(),
+    statusesOf: new Map(),
+    reviewsOf: new Map(),
+    searched: [],
+    rateLimits: new Map(),
     failNext(method, error) {
       failures.set(method, error);
     },
@@ -190,6 +225,33 @@ export function fakeGitHub(): FakeGitHub {
         fake.comments.push({ id, url, body: comment.body, login: 'ana', number });
         return { id, url };
       }),
+    compare: (_account, _repo, from, to) =>
+      answer(
+        'compare',
+        () =>
+          fake.comparisons.get(`${from}...${to}`) ?? {
+            status: 'unknown',
+            aheadBy: null,
+            files: [],
+            truncated: false,
+          },
+      ),
+    branchRules: (_account, _repo, branch) =>
+      answer('branchRules', () => fake.branchRulesOf.get(branch) ?? null),
+    branch: (_account, _repo, name) =>
+      answer('branch', () => {
+        const found = fake.branches.get(name);
+        if (!found) throw suiteError('NOT_FOUND', `Branch ${name} not found`);
+        return found;
+      }),
+    commitPulls: (_account, _repo, commit) =>
+      answer('commitPulls', () => fake.commitPullsOf.get(commit) ?? []),
+    checkRuns: (_account, _repo, commit, name) =>
+      answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
+    statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
+    reviews: (_account, _repo, number) => answer('reviews', () => fake.reviewsOf.get(number) ?? []),
+    searchRequested: () => answer('searchRequested', () => [...fake.searched]),
+    rateLimit: (accountId) => fake.rateLimits.get(accountId) ?? null,
   };
   return fake;
 }

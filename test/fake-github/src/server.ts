@@ -3,7 +3,13 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net';
 
 import { brand } from '@suite/brand';
-import { fixtureRepos, MOCK_LOGIN, type MockRepo } from '@suite/mock-core/review-fixtures';
+import {
+  fixtureRepos,
+  MOCK_LOGIN,
+  type MockPull,
+  type MockRecord,
+  type MockRepo,
+} from '@suite/mock-core/review-fixtures';
 
 // The fake GitHub (review design §5.1): a loopback HTTP server with exactly the endpoints the core uses, the device
 // flow included, serving the mock's repositories and pull requests (`@suite/mock-core/review-fixtures`, data only, so
@@ -11,7 +17,12 @@ import { fixtureRepos, MOCK_LOGIN, type MockRepo } from '@suite/mock-core/review
 // API share one base URL. Every request is recorded, with the kind of credential it carried but never the credential.
 //
 // Credentials: device-flow access tokens (`ghu_fake_<n>`, App user tokens: they may create check runs) and personal
-// access tokens (`ghp_…` or `github_pat_…`, which may not); anything starting `bad` is refused. Client IDs steer the
+// access tokens (`ghp_…` or `github_pat_…`, which may not); anything starting `bad` is refused.
+//
+// Review Phase 2 (plan §3.9): compare, branch rules and protection, the pull requests of a commit, check runs,
+// statuses, reviews and the search across repositories, from the same fixtures. A check run names the App that made
+// it: a token's device-flow client ID for one posted here, FAKE_APP_CLIENT_ID for the fixtures' own, and another App's
+// for a fixture marked `thisApp: false`. Posted reviews, check runs and statuses land where these reads see them. Client IDs steer the
 // device flow as the mock's do: `Iv1.denied`, `Iv1.expired`, `Iv1.slow` (one slow_down first), `Iv1.pending` (never
 // approved); any other is approved on its first poll.
 
@@ -51,18 +62,51 @@ export interface FakeGitHub {
   revokeRefreshTokens(): void;
   /** Someone pushed: the pull request's head moves to `sha`. */
   push(repo: string, number: number, sha: string): void;
+  /** Someone changed the pull request's base branch (review Phase 2 plan §3.2). */
+  retarget(repo: string, number: number, base: string): void;
   close(): Promise<void>;
 }
 
 const OWNER = 'acme';
+/** The App the fixtures' own check runs come from: the client ID test builds sign in with (core accounts/hosts.ts). */
+export const FAKE_APP_CLIENT_ID = 'Iv1.test';
+const FAKE_APP_ID = 4242;
+const OTHER_APP = { id: 9999, client_id: 'Iv1.other', slug: 'other-ci' };
 const PROJECT_FILE = `.${brand.executableName}/project.json`;
 const USER_CODE = 'WDJB-MJHT';
 
 interface Tokens {
-  access: Map<string, { expiresAt: number }>;
-  refresh: Set<string>;
+  /** Each access token's expiry and the client ID of the App it signs in with. */
+  access: Map<string, { expiresAt: number; clientId: string }>;
+  refresh: Map<string, string>;
   next: number;
 }
+
+/** A check run or commit status, as the reads return it. `at` is in ms. */
+interface Run {
+  id: number;
+  kind: MockRecord['kind'];
+  sha: string;
+  name: string;
+  conclusion: string;
+  description: string;
+  summary: string;
+  app: { id: number; client_id: string; slug: string };
+  at: number;
+}
+
+interface Review {
+  id: number;
+  number: number;
+  sha: string;
+  login: string;
+  state: string;
+  at: number;
+}
+
+/** The base marker a sign-off's check run ends with (review Phase 2 plan §3.2; `<` and `>` escaped in the base). */
+const checkMarker = (base: string, head: string): string =>
+  `<!-- suite:review-check v1 base=${JSON.stringify(base).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')} head=${head} -->`;
 
 interface Comment {
   id: number;
@@ -81,6 +125,9 @@ class HttpError extends Error {
     super(message);
   }
 }
+
+/** A posted field as text: what GitHub keeps of a string, '' for anything else. */
+const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
@@ -101,7 +148,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
   const interval = options.intervalSeconds ?? 1;
   const accessSeconds = options.accessTokenSeconds ?? 8 * 3600;
   const repos: MockRepo[] = fixtureRepos();
-  const tokens: Tokens = { access: new Map(), refresh: new Set(), next: 1 };
+  const tokens: Tokens = { access: new Map(), refresh: new Map(), next: 1 };
   const flows = new Map<string, { clientId: string; polls: number }>();
   const comments: Comment[] = [
     // Another tester's summary comment: its marker must not make it ours.
@@ -123,12 +170,12 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
   const reset = Math.floor(Date.now() / 1000) + 3600;
   let base = '';
 
-  const issue = () => {
+  const issue = (clientId: string) => {
     const n = tokens.next++;
     const access = `ghu_fake_${n}`;
     const refresh = `ghr_fake_${n}`;
-    tokens.access.set(access, { expiresAt: Date.now() + accessSeconds * 1000 });
-    tokens.refresh.add(refresh);
+    tokens.access.set(access, { expiresAt: Date.now() + accessSeconds * 1000, clientId });
+    tokens.refresh.set(refresh, clientId);
     return {
       access_token: access,
       token_type: 'bearer',
@@ -149,6 +196,42 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     return /^(?:ghp_|github_pat_)/.test(token) ? 'pat' : 'refused';
   };
 
+  /** The App a device-flow token signs in with, or null for a personal access token. */
+  const clientOf = (req: IncomingMessage): string | null =>
+    tokens.access.get((req.headers.authorization ?? '').replace(/^(?:Bearer|token)\s+/i, ''))?.clientId ??
+    null;
+
+  // Review Phase 2: the check runs, statuses and reviews GitHub keeps per repository, seeded from the fixtures.
+  const at = (ageMinutes: number) => started - ageMinutes * 60_000;
+  const runs = new Map<string, Run[]>();
+  const reviews = new Map<string, Review[]>();
+  // Ids of their own, so the ids of what tests post don't move.
+  let seeded = 500;
+  for (const repo of repos) {
+    runs.set(
+      repo.name,
+      (repo.records ?? []).map((record) => ({
+        id: ++seeded,
+        kind: record.kind,
+        sha: record.sha,
+        name: record.name,
+        conclusion: record.conclusion,
+        description: record.base === null ? 'Signed off' : `Signed off · base ${record.base}`,
+        summary: `Signed off.${record.base === null ? '' : `\n${checkMarker(record.base, record.sha)}`}`,
+        app: record.thisApp
+          ? { id: FAKE_APP_ID, client_id: FAKE_APP_CLIENT_ID, slug: 'suite-test' }
+          : OTHER_APP,
+        at: at(record.ageMinutes),
+      })),
+    );
+    reviews.set(
+      repo.name,
+      (repo.reviews ?? []).map((review) => ({ id: ++seeded, ...review, at: at(review.ageMinutes) })),
+    );
+  }
+  const newestFirst = <T extends { at: number; id: number }>(items: T[]): T[] =>
+    [...items].sort((a, b) => b.at - a.at || b.id - a.id);
+
   const repoNamed = (name: string, auth: RecordedRequest['auth']): MockRepo => {
     const repo = repos.find((r) => r.name === name);
     // GitHub hides a repository an App user token can't reach.
@@ -158,11 +241,23 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     return repo;
   };
 
+  /** An open pull request, else a merged one with its merge commit. */
+  const findPull = (repo: MockRepo, n: number): { pull: MockPull; mergeSha: string | null } | null => {
+    const open = repo.pulls.find((p) => p.number === n);
+    if (open) return { pull: open, mergeSha: null };
+    const merged = repo.merged?.find((p) => p.number === n);
+    return merged ? { pull: merged, mergeSha: merged.mergeSha } : null;
+  };
+
   const pullJson = (repo: MockRepo, n: number, detail: boolean) => {
-    const pull = repo.pulls.find((p) => p.number === n);
-    if (!pull) throw new HttpError(404, 'Not Found');
+    const found = findPull(repo, n);
+    if (!found) throw new HttpError(404, 'Not Found');
+    const { pull, mergeSha } = found;
     const full = `${OWNER}/${repo.name}`;
     return {
+      state: mergeSha === null ? 'open' : 'closed',
+      merged_at: mergeSha === null ? null : new Date(at(pull.ageMinutes)).toISOString(),
+      merge_commit_sha: mergeSha,
       number: pull.number,
       title: pull.title,
       html_url: `https://github.com/${full}/pull/${pull.number}`,
@@ -181,6 +276,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
             body: pull.body === '' ? null : pull.body,
             commits: pull.commits,
             changed_files: pull.changedFiles,
+            merged: mergeSha !== null,
           }
         : {}),
     };
@@ -210,12 +306,13 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     }
     if (body['grant_type'] === 'refresh_token') {
       const refresh = body['refresh_token'] ?? '';
-      if (!tokens.refresh.delete(refresh))
+      const clientId = tokens.refresh.get(refresh);
+      if (clientId === undefined || !tokens.refresh.delete(refresh))
         return {
           error: 'bad_refresh_token',
           error_description: 'The refresh token passed is incorrect or expired.',
         };
-      return issue();
+      return issue(clientId);
     }
     const flow = flows.get(body['device_code'] ?? '');
     if (!flow) return { error: 'incorrect_device_code' };
@@ -231,7 +328,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         if (flow.polls === 1) return { error: 'slow_down', interval: interval + 5 };
     }
     flows.delete(body['device_code'] ?? '');
-    return issue();
+    return issue(flow.clientId);
   };
 
   type Route = (ctx: {
@@ -239,6 +336,8 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     query: Record<string, string>;
     body: Record<string, unknown>;
     auth: RecordedRequest['auth'];
+    /** The App a device-flow token signs in with; null for a personal access token. */
+    clientId: string | null;
   }) => unknown;
 
   const ROUTES: [string, RegExp, Route][] = [
@@ -269,12 +368,26 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       /^\/search\/issues$/,
       ({ query }) => {
         const q = query['q'] ?? '';
-        const name = /repo:acme\/([^\s+]+)/.exec(q)?.[1] ?? '';
-        const repo = repos.find((r) => r.name === name);
-        const items = (repo?.pulls ?? [])
-          .filter((p) => !q.includes('review-requested:@me') || p.reviewRequested)
-          .map((p) => ({ number: p.number, pull_request: {} }));
-        return { total_count: items.length, incomplete_results: false, items };
+        const name = /repo:acme\/([^\s+]+)/.exec(q)?.[1];
+        // Without repo:, every repository the user reaches (review Phase 2 plan §3.8: Home's list).
+        const searched =
+          name === undefined
+            ? repos.filter((r) => r.installed && !r.rateLimited)
+            : repos.filter((r) => r.name === name);
+        const items = searched.flatMap((repo) =>
+          repo.pulls
+            .filter((p) => !q.includes('review-requested:@me') || p.reviewRequested)
+            .map((p) => ({
+              number: p.number,
+              title: p.title,
+              html_url: `https://github.com/${OWNER}/${repo.name}/pull/${p.number}`,
+              repository_url: `${base}/repos/${OWNER}/${repo.name}`,
+              updated_at: new Date(at(p.ageMinutes)).toISOString(),
+              pull_request: {},
+            })),
+        );
+        const perPage = Math.min(Number(query['per_page'] ?? 30), 100);
+        return { total_count: items.length, incomplete_results: false, items: items.slice(0, perPage) };
       },
     ],
     [
@@ -320,6 +433,201 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         };
       },
     ],
+    // Review Phase 2 (plan §3.9): the reads of re-testing, preflight and the gate.
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/compare\/([0-9a-f]{40,64})\.\.\.([0-9a-f]{40,64})$/,
+      ({ params, query, auth }) => {
+        const repo = repoNamed(params[0]!, auth);
+        const [from, to] = [params[1]!, params[2]!];
+        const found =
+          from === to
+            ? { status: 'identical' as const, aheadBy: 0, files: [] }
+            : repo.compares?.[`${from}...${to}`];
+        if (!found) throw new HttpError(404, 'Not Found');
+        const perPage = Math.min(Number(query['per_page'] ?? 250), 250);
+        return {
+          status: found.status,
+          ahead_by: found.aheadBy,
+          behind_by: found.status === 'diverged' || found.status === 'behind' ? 1 : 0,
+          total_commits: found.aheadBy,
+          commits: Array.from({ length: Math.min(found.aheadBy, perPage) }, (_, i) => ({
+            sha: createHash('sha1').update(`${from}${i}`).digest('hex'),
+          })),
+          files: found.files.map((filename) => ({ filename, status: 'modified' })),
+        };
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/rules\/branches\/(.+)$/,
+      ({ params, auth }) => {
+        const rulesets = repoNamed(params[0]!, auth).rules?.[params[1]!]?.rulesets;
+        if (!rulesets) return [];
+        const source = {
+          ruleset_source_type: 'Repository',
+          ruleset_source: `${OWNER}/${params[0]}`,
+          ruleset_id: 7,
+        };
+        return [
+          ...(rulesets.reviewsRequired === null
+            ? []
+            : [
+                {
+                  type: 'pull_request',
+                  ...source,
+                  parameters: {
+                    required_approving_review_count: rulesets.reviewsRequired,
+                    dismiss_stale_reviews_on_push: rulesets.dismissStale,
+                    require_code_owner_review: false,
+                    require_last_push_approval: false,
+                    required_review_thread_resolution: false,
+                  },
+                },
+              ]),
+          ...(rulesets.checks.length === 0
+            ? []
+            : [
+                {
+                  type: 'required_status_checks',
+                  ...source,
+                  parameters: {
+                    strict_required_status_checks_policy: false,
+                    required_status_checks: rulesets.checks.map((c) => ({
+                      context: c.context,
+                      ...(c.app ? { integration_id: FAKE_APP_ID } : {}),
+                    })),
+                  },
+                },
+              ]),
+        ];
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/branches\/(.+)$/,
+      ({ params, auth }) => {
+        const repo = repoNamed(params[0]!, auth);
+        const name = params[1]!;
+        const known =
+          repo.branchHeads?.[name] ??
+          repo.pulls.find((p) => p.headRef === name)?.headSha ??
+          (name === repo.defaultBranch || repo.pulls.some((p) => p.baseRef === name)
+            ? createHash('sha1').update(`${repo.name}:${name}`).digest('hex')
+            : undefined);
+        if (known === undefined) throw new HttpError(404, 'Branch not found');
+        const rules = repo.rules?.[name];
+        // classic: null is protection this reader isn't shown.
+        const protection =
+          rules?.classic === null
+            ? {}
+            : {
+                protected: rules?.classic?.protected ?? false,
+                protection: {
+                  enabled: rules?.classic?.protected ?? false,
+                  required_status_checks: {
+                    enforcement_level: rules?.classic?.protected ? 'non_admins' : 'off',
+                    contexts: (rules?.classic?.checks ?? []).map((c) => c.context),
+                    checks: (rules?.classic?.checks ?? []).map((c) => ({
+                      context: c.context,
+                      app_id: c.app ? FAKE_APP_ID : null,
+                    })),
+                  },
+                },
+              };
+        return { name, commit: { sha: known }, ...protection };
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/commits\/([0-9a-f]{40,64})\/pulls$/,
+      ({ params, auth }) => {
+        const repo = repoNamed(params[0]!, auth);
+        const commit = params[1]!;
+        const numbers = new Set<number>();
+        for (const p of [...repo.pulls, ...(repo.merged ?? [])])
+          if (p.headSha === commit) numbers.add(p.number);
+        for (const p of repo.merged ?? []) if (p.mergeSha === commit) numbers.add(p.number);
+        const inside = repo.commits?.[commit];
+        if (inside !== undefined) numbers.add(inside);
+        return [...numbers].map((n) => pullJson(repo, n, false));
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/commits\/([0-9a-f]{40,64})\/check-runs$/,
+      ({ params, query, auth }) => {
+        const repo = repoNamed(params[0]!, auth);
+        let found = newestFirst(
+          runs
+            .get(repo.name)!
+            .filter(
+              (run) =>
+                run.kind === 'checkRun' &&
+                run.sha === params[1] &&
+                (query['check_name'] === undefined || run.name === query['check_name']),
+            ),
+        );
+        // filter=latest (GitHub's default): the newest run of each name per App.
+        if (query['filter'] !== 'all')
+          found = found.filter(
+            (run, i) => found.findIndex((o) => o.name === run.name && o.app.id === run.app.id) === i,
+          );
+        return {
+          total_count: found.length,
+          check_runs: found.map((run) => ({
+            id: run.id,
+            name: run.name,
+            head_sha: run.sha,
+            status: 'completed',
+            conclusion: run.conclusion,
+            completed_at: new Date(run.at).toISOString(),
+            html_url: `https://github.com/${OWNER}/${repo.name}/runs/${run.id}`,
+            app: run.app,
+            output: { title: run.description, summary: run.summary },
+          })),
+        };
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/commits\/([0-9a-f]{40,64})\/statuses$/,
+      ({ params, auth }) => {
+        const repo = repoNamed(params[0]!, auth);
+        return newestFirst(
+          runs.get(repo.name)!.filter((run) => run.kind === 'status' && run.sha === params[1]),
+        ).map((run) => ({
+          id: run.id,
+          state: run.conclusion,
+          context: run.name,
+          description: run.description,
+          target_url: null,
+          created_at: new Date(run.at).toISOString(),
+          creator: { login: MOCK_LOGIN.login },
+        }));
+      },
+    ],
+    [
+      'GET',
+      /^\/repos\/acme\/([^/]+)\/pulls\/(\d+)\/reviews$/,
+      ({ params, query, auth }) => {
+        const repo = repoNamed(params[0]!, auth);
+        const list = reviews
+          .get(repo.name)!
+          .filter((r) => r.number === Number(params[1]))
+          .sort((a, b) => a.at - b.at || a.id - b.id)
+          .map((r) => ({
+            id: r.id,
+            user: { login: r.login },
+            state: r.state,
+            commit_id: r.sha,
+            submitted_at: new Date(r.at).toISOString(),
+            html_url: `https://github.com/${OWNER}/${repo.name}/pull/${r.number}#pullrequestreview-${r.id}`,
+          }));
+        const { slice, headers } = page(list, query, `/repos/acme/${repo.name}/pulls/${params[1]}/reviews`);
+        return { body: slice, headers };
+      },
+    ],
     [
       'POST',
       /^\/repos\/acme\/([^/]+)\/pulls\/(\d+)\/reviews$/,
@@ -329,6 +637,17 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         if (!['APPROVE', 'REQUEST_CHANGES', 'COMMENT'].includes(String(body['event'])))
           throw new HttpError(422, 'Unprocessable Entity');
         const id = ++posted;
+        const state = { APPROVE: 'APPROVED', REQUEST_CHANGES: 'CHANGES_REQUESTED', COMMENT: 'COMMENTED' }[
+          String(body['event']) as 'APPROVE'
+        ];
+        reviews.get(repo.name)!.push({
+          id,
+          number: Number(params[1]),
+          sha: String(body['commit_id']),
+          login: MOCK_LOGIN.login,
+          state,
+          at: Date.now(),
+        });
         return {
           status: 200,
           body: {
@@ -343,7 +662,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     [
       'POST',
       /^\/repos\/acme\/([^/]+)\/check-runs$/,
-      ({ params, body, auth }) => {
+      ({ params, body, auth, clientId }) => {
         const repo = repoNamed(params[0]!, auth);
         if (auth !== 'app') throw new HttpError(403, 'You must authenticate via a GitHub App.');
         const vat = repo.pulls.find((p) => p.number === 131);
@@ -352,6 +671,22 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
           throw new HttpError(403, 'Resource not accessible by integration');
         }
         const id = ++posted;
+        const output = (body['output'] ?? {}) as { title?: unknown; summary?: unknown };
+        runs.get(repo.name)!.push({
+          id,
+          kind: 'checkRun',
+          sha: String(body['head_sha']),
+          name: String(body['name']),
+          conclusion: String(body['conclusion']),
+          description: text(output.title),
+          summary: text(output.summary),
+          app: {
+            id: clientId === FAKE_APP_CLIENT_ID ? FAKE_APP_ID : FAKE_APP_ID + 1,
+            client_id: clientId ?? '',
+            slug: 'app',
+          },
+          at: Date.now(),
+        });
         return { status: 201, body: { id, html_url: `https://github.com/${OWNER}/${repo.name}/runs/${id}` } };
       },
     ],
@@ -359,8 +694,19 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
       'POST',
       /^\/repos\/acme\/([^/]+)\/statuses\/([0-9a-f]+)$/,
       ({ params, body, auth }) => {
-        repoNamed(params[0]!, auth);
+        const repo = repoNamed(params[0]!, auth);
         const id = ++posted;
+        runs.get(repo.name)!.push({
+          id,
+          kind: 'status',
+          sha: params[1]!,
+          name: String(body['context']),
+          conclusion: String(body['state']),
+          description: text(body['description']),
+          summary: '',
+          app: OTHER_APP,
+          at: Date.now(),
+        });
         return {
           status: 201,
           body: { id, url: `${base}/repos/acme/${params[0]}/statuses/${params[1]}`, ...body },
@@ -454,7 +800,13 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     if (!route) return json(res, 404, { message: 'Not Found' }, rateHeaders());
     try {
       const params = route[1].exec(path)!.slice(1);
-      const out = route[2]({ params, query, body: (body ?? {}) as Record<string, unknown>, auth });
+      const out = route[2]({
+        params,
+        query,
+        body: (body ?? {}) as Record<string, unknown>,
+        auth,
+        clientId: clientOf(req),
+      });
       const wrapped =
         out !== null && typeof out === 'object' && 'body' in out && ('status' in out || 'headers' in out)
           ? (out as { status?: number; body: unknown; headers?: Record<string, string> })
@@ -494,6 +846,10 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     push(repo, number, sha) {
       const pull = repos.find((r) => r.name === repo)?.pulls.find((p) => p.number === number);
       if (pull) pull.headSha = sha;
+    },
+    retarget(repo, number, baseRef) {
+      const pull = repos.find((r) => r.name === repo)?.pulls.find((p) => p.number === number);
+      if (pull) pull.baseRef = baseRef;
     },
     close: () =>
       new Promise<void>((resolve) => {

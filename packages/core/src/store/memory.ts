@@ -38,6 +38,7 @@ import {
   type ProjectRecord,
   type ReviewResultRow,
   type ReviewSessionRow,
+  type ReviewEvidenceRow,
   type ReviewSubmissionRow,
   type SavedPathGrant,
   type SavedPathKind,
@@ -156,6 +157,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
   // Oldest first.
   let reviewSubmissions: ReviewSubmissionRow[] = [];
+  // Review Phase 2 plan §3.4: by id; they go with their session and move when it is superseded.
+  const reviewEvidence = new Map<string, ReviewEvidenceRow>();
   /** As the SQLite store reports it: no environment once the Project is gone. */
   const readSession = (row: ReviewSessionRow): ReviewSessionRow => ({
     ...copy(row),
@@ -170,6 +173,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     reviewSessions.delete(id);
     reviewResults.delete(id);
     reviewSubmissions = reviewSubmissions.filter((row) => row.submission.sessionId !== id);
+    for (const [evidenceId, row] of reviewEvidence)
+      if (row.sessionId === id) reviewEvidence.delete(evidenceId);
   };
   // Newest first.
   let notifications: SuiteNotification[] = [];
@@ -1120,6 +1125,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         const old = supersedes === undefined ? undefined : reviewSessions.get(supersedes);
         if (old) Object.assign(old, { state: 'superseded', updatedAt: row.createdAt });
         reviewSessions.set(row.id, copy(row));
+        if (old)
+          for (const evidence of reviewEvidence.values())
+            if (evidence.sessionId === old.id) evidence.sessionId = row.id;
       },
       get(id) {
         open();
@@ -1211,6 +1219,48 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         // Only the parts and the state change, as the SQLite store's UPDATE writes them.
         const { review, record, comment, state, error } = copy(submission);
         Object.assign(found.submission, { review, record, comment, state, error });
+      },
+    },
+    reviewEvidence: {
+      insert(row) {
+        open();
+        requireSession(row.sessionId);
+        if (reviewEvidence.has(row.id)) throw suiteError('INTERNAL', `Evidence ${row.id} is stored already`);
+        reviewEvidence.set(row.id, copy(row));
+      },
+      list(sessionId) {
+        open();
+        return [...reviewEvidence.values()]
+          .filter((row) => row.sessionId === sessionId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          .map(copy);
+      },
+      get(id) {
+        open();
+        const found = reviewEvidence.get(id);
+        return found ? copy(found) : null;
+      },
+      remove(id) {
+        open();
+        reviewEvidence.delete(id);
+      },
+      totalBytes() {
+        open();
+        return [...reviewEvidence.values()].reduce((sum, row) => sum + row.bytes, 0);
+      },
+      olderThan(before) {
+        open();
+        return [...reviewEvidence.values()]
+          .filter((row) => {
+            const closedAt = reviewSessions.get(row.sessionId)?.closedAt ?? null;
+            return closedAt !== null && closedAt < before;
+          })
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          .map(copy);
+      },
+      orphans(ids) {
+        open();
+        return ids.filter((id) => !reviewEvidence.has(id));
       },
     },
     close() {

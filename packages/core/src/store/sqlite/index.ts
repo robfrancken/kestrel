@@ -21,6 +21,7 @@ import { createProjectLinksRepo } from './project-links';
 import { createProjectsRepo } from './projects';
 import { createReviewResultsRepo } from './review-results';
 import { createReviewSessionsRepo } from './review-sessions';
+import { createReviewEvidenceRepo } from './review-evidence';
 import { createReviewSubmissionsRepo } from './review-submissions';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
@@ -85,6 +86,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     reviewSessions: createReviewSessionsRepo(ctx),
     reviewResults: createReviewResultsRepo(ctx),
     reviewSubmissions: createReviewSubmissionsRepo(ctx),
+    reviewEvidence: createReviewEvidenceRepo(ctx),
     close() {
       if (closed) return;
       closed = true;
