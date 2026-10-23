@@ -1,5 +1,5 @@
 import type { DeployRun, DeployRunServer } from '@suite/contracts';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { StageName } from '#core/applets/deploy/runner/types';
 import { SECTION, serverDraft, useDeployCore, type DeployTestCore } from './core';
@@ -18,9 +18,15 @@ interface Pick {
 const picks = {
   hold: { serverId: '', stage: 'preswitch' } as Pick,
   fail: { serverId: '', stage: 'prepare' } as Pick,
+  /** A Server whose next upload fails once. */
+  upload: '',
 };
 let failStep = 'build:1';
+/** The fail is the stage's watchdog firing, not a step's exit. */
+let failByTimeout = false;
 let gate = opened();
+/** Every stage the fake played: `<serverId>:<stage>`. */
+let played: string[] = [];
 
 /** A promise to hold a stage on, and the function that lets it go. */
 function opened(): { promise: Promise<void>; open: () => void } {
@@ -38,12 +44,25 @@ const picked = (pick: Pick, stage: StageName, serverId: string) =>
 function core(): DeployTestCore {
   picks.hold = { serverId: '', stage: 'preswitch' };
   picks.fail = { serverId: '', stage: 'prepare' };
+  picks.upload = '';
   failStep = 'build:1';
+  failByTimeout = false;
   gate = opened();
+  played = [];
   return start({
-    hold: (input, serverId) => (picked(picks.hold, input.stage, serverId) ? gate.promise : null),
+    hold: (input, serverId) => {
+      played.push(`${serverId}:${input.stage}`);
+      return picked(picks.hold, input.stage, serverId) ? gate.promise : null;
+    },
     failAt: (input, serverId) =>
-      picked(picks.fail, input.stage, serverId) ? { step: failStep, exitCode: 4 } : null,
+      picked(picks.fail, input.stage, serverId)
+        ? { step: failStep, exitCode: 4, timeout: failByTimeout }
+        : null,
+    failUpload: (_input, serverId) => {
+      if (picks.upload !== serverId) return false;
+      picks.upload = '';
+      return true;
+    },
   });
 }
 
@@ -297,9 +316,12 @@ describe('re-attaching a run on several Servers', () => {
     const { deployId } = await t.client.deploy.start(env);
     await t.reach(deployId, 'awaitingApproval');
     const next = t.restart();
-    // The re-attach reads each prepare again, then plans again.
+    const scripts = vi.spyOn(next.server, 'script');
+    // The re-attach reads each prepare again, then plans again, once: each Server's switch is built once (review of #286).
     const run = await next.reach(deployId, 'awaitingApproval');
     expect(run.approvalId).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect(scripts.mock.calls.filter(([input]) => input.stage === 'switch')).toHaveLength(2);
     expect(states(run)).toEqual(['prepared', 'prepared']);
     await new Promise((resolve) => setTimeout(resolve, 60));
     expect(folders().map((f) => [f.lock?.state, f.current, f.history.length])).toEqual([
@@ -310,5 +332,106 @@ describe('re-attaching a run on several Servers', () => {
     await next.client.deploy.approve({ deployId, planHash: run.plan?.hash ?? '' });
     await next.reach(deployId, 'succeeded');
     expect(folders().every((f) => f.current !== null)).toBe(true);
+  });
+
+  it('switches no Server when a Server’s lock went while the run waited at the barrier (review of #286)', async () => {
+    const t = core();
+    const { secondId, env, folders } = await fleet(t);
+    picks.hold = { serverId: secondId, stage: 'preswitch' };
+    const { deployId } = await t.client.deploy.start(env);
+    await legsReach(t, deployId, ['waiting', 'preswitch']);
+    const next = t.restart();
+    gate.open();
+    await until(() => folders()[1]?.lock?.waiting === true);
+    // Overnight, a teammate breaks web-2's lock.
+    folders()[1]!.lock = null;
+    const run = await next.reach(deployId, 'failed');
+    expect(run).toMatchObject({ live: false, partial: false });
+    expect(run.error?.message).toContain('web-2');
+    expect(played.filter((p) => p.endsWith(':switch'))).toEqual([]);
+    for (const f of folders()) expect(f).toMatchObject({ lock: null, current: null, releases: [] });
+  });
+
+  it('follows a switch that started before the re-attach, and never starts it again', async () => {
+    const t = core();
+    const { secondId, env, folders } = await fleet(t);
+    picks.hold = { serverId: secondId, stage: 'switch' };
+    const { deployId } = await t.client.deploy.start(env);
+    await legsReach(t, deployId, ['succeeded', 'switching']);
+    const next = t.restart();
+    gate.open();
+    const run = await next.reach(deployId, 'succeeded');
+    expect(states(run)).toEqual(['succeeded', 'succeeded']);
+    expect(played.filter((p) => p === `${secondId}:switch`)).toHaveLength(1);
+    expect(folders().map((f) => f.current)).toEqual(run.servers.map((leg) => leg.releaseId));
+  });
+
+  it('never approves on a re-attach, even on an allow rung', async () => {
+    const t = core();
+    const { secondId, env, folders } = await fleet(t);
+    picks.hold = { serverId: secondId, stage: 'prepare' };
+    const { deployId } = await t.client.deploy.start(env);
+    await legsReach(t, deployId, ['prepared', 'preparing']);
+    const next = t.restart();
+    gate.open();
+    const scripts = vi.spyOn(next.server, 'script');
+    const run = await next.reach(deployId, 'awaitingApproval');
+    expect(run.approvalId).toBeNull();
+    await new Promise((resolve) => setTimeout(resolve, 60));
+    expect((await next.client.deploy.runs.get({ deployId })).state).toBe('awaitingApproval');
+    // One plan: each Server's switch stage was built once, so the stage that runs is the one hashed.
+    expect(scripts.mock.calls.filter(([input]) => input.stage === 'switch')).toHaveLength(2);
+    expect(folders().map((f) => f.current)).toEqual([null, null]);
+  });
+});
+
+describe('stopping a run on several Servers (review of #286)', () => {
+  it('records a cancel during the switch as it ended: partial, with the switched Server live', async () => {
+    const t = core();
+    const { secondId, env, folders } = await fleet(t);
+    picks.hold = { serverId: secondId, stage: 'switch' };
+    const { deployId } = await t.client.deploy.start(env);
+    await legsReach(t, deployId, ['succeeded', 'switching']);
+    await t.client.deploy.cancel({ deployId });
+    const run = await t.reach(deployId, 'cancelled');
+    expect(run).toMatchObject({ live: true, partial: true });
+    expect(run.servers.map((leg) => [leg.state, leg.live])).toEqual([
+      ['succeeded', true],
+      ['cancelled', false],
+    ]);
+    expect(folders()[0]?.current).toBe(run.servers[0]?.releaseId);
+    expect(folders()[1]?.current).toBeNull();
+  });
+
+  it('warns that migrations aren’t undone when a cancel stops the preswitches', async () => {
+    const t = core();
+    const { secondId, env } = await fleet(t);
+    picks.hold = { serverId: secondId, stage: 'preswitch' };
+    const { deployId } = await t.client.deploy.start(env);
+    await legsReach(t, deployId, ['waiting', 'preswitch']);
+    await t.client.deploy.cancel({ deployId });
+    const run = await t.reach(deployId, 'cancelled');
+    expect(run.plan?.warnings).toContain('migrationsNotUndone');
+  });
+
+  it('fails the run, switching nothing, when a Server’s preswitch runs past its timeout', async () => {
+    const t = core();
+    const { secondId, env, folders } = await fleet(t);
+    picks.fail = { serverId: secondId, stage: 'preswitch' };
+    failStep = 'beforeSwitch:1';
+    failByTimeout = true;
+    const { deployId } = await t.client.deploy.start(env);
+    const run = await t.reach(deployId, 'failed');
+    expect(run.error).toMatchObject({ code: 'TIMEOUT' });
+    expect(run.error?.message).toContain('web-2');
+    for (const f of folders()) expect(f).toMatchObject({ lock: null, current: null, releases: [] });
+  });
+
+  it('uploads every switch before any launch, trying a failed upload again', async () => {
+    const t = core();
+    const { secondId, env, folders } = await fleet(t);
+    picks.upload = secondId;
+    const run = await t.reach((await t.client.deploy.start(env)).deployId, 'succeeded');
+    expect(folders().map((f) => f.current)).toEqual(run.servers.map((leg) => leg.releaseId));
   });
 });

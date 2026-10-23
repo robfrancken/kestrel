@@ -56,8 +56,16 @@ export interface TestDeployServer extends DeployBackend {
 export interface TestDeployServerOptions {
   /** How long each step takes. */
   stepMs?: number;
-  /** A step to fail, with its exit code; `serverId` is the Server the stage runs on. */
-  failAt?: (input: StageInput, serverId: string) => { step: string; exitCode: number } | null;
+  /**
+   * A step to fail, with its exit code; `serverId` is the Server the stage runs on. With `timeout`, the stage's
+   * watchdog stops it there instead.
+   */
+  failAt?: (
+    input: StageInput,
+    serverId: string,
+  ) => { step: string; exitCode: number; timeout?: boolean } | null;
+  /** Whether uploading a script to the Server fails (once per call). */
+  failUpload?: (input: StageInput, serverId: string) => boolean;
   /** Holds a stage before its first step until the promise settles, or until the stage is cancelled. */
   hold?: (input: StageInput, serverId: string) => Promise<void> | null;
   /** The migration preview fails with this message (the database refused, say). */
@@ -104,7 +112,7 @@ interface Played {
 
 class Stopped extends Error {
   constructor(
-    readonly how: 'cancelled' | 'failed' | 'locked',
+    readonly how: 'cancelled' | 'failed' | 'locked' | 'timeout',
     readonly exitCode: number | null = null,
   ) {
     super(how);
@@ -192,6 +200,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       await sleep(stepMs);
       if (cancelled) throw new Stopped('cancelled');
       if (fail?.step === id) {
+        if (fail.timeout) throw new Stopped('timeout');
         output(id, `${id} failed\nerror: exit ${fail.exitCode}\n`);
         throw new Stopped('failed', fail.exitCode);
       }
@@ -364,7 +373,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           push({
             type: 'step',
             id: running,
-            state: how === 'cancelled' ? 'cancelled' : 'failed',
+            state: how === 'cancelled' || how === 'timeout' ? 'cancelled' : 'failed',
             at: now(),
             exitCode,
           });
@@ -566,7 +575,10 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     },
 
     runner: {
-      upload: () => Promise.resolve(),
+      upload: ({ session, script }) =>
+        options.failUpload?.(JSON.parse(script.text) as StageInput, serverOf(session))
+          ? Promise.reject(suiteError('TOOL_FAILED', 'Could not write the script on the server.'))
+          : Promise.resolve(),
       start({ session, script }) {
         return Promise.resolve(play(serverOf(session), JSON.parse(script.text) as StageInput));
       },

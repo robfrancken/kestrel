@@ -20,6 +20,7 @@ import type { StoredDeployRun } from '#core/store/types';
 import {
   abandoned,
   applyStageEvent,
+  CANCEL_WAIT_MS,
   errorOf,
   isFinal,
   liveReleaseOf,
@@ -138,8 +139,6 @@ export interface DeployRunsDeps {
 
 const RECONNECT_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const GRACE_MS = 2 * 60 * 1000;
-/** How long deploy.cancel waits for the stage to end after the runner's cancel (which waits up to 10 s itself). */
-const CANCEL_WAIT_MS = 30_000;
 export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const { services, backend } = deps;
   const { store, logger } = services;
@@ -363,13 +362,14 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           ?.cancel()
           .catch(() => undefined)
           .finally(() => {
+            // Whether a switch leg went live: its switch step ended ok (review of #286).
             if (leg)
               void fleet.ended(a, leg, {
                 result: 'timeout',
                 failedStep: null,
                 exitCode: null,
                 revertedTo: null,
-                live: false,
+                live: leg.record.steps.some((step) => step.id === 'switch' && step.state === 'ok'),
               });
             else
               finish(a, 'failed', {
@@ -530,6 +530,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     lockedNow,
     detach,
     recipeStillApproved: (a) => recipeStillApproved(a),
+    refuseMovedTarget: (a) => refuseMovedTarget(a),
   });
 
   // ── Plans and approval ────────────────────────────────────────────────────────────────────────────────────────

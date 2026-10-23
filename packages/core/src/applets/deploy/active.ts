@@ -39,6 +39,9 @@ import type { RunLabels } from './timeline';
 /** A failed step's tail: its last lines (DEPLOY-8). */
 export const TAIL_LINES = 100;
 
+/** How long a cancel waits for a stage to end after the runner's cancel (which waits up to 10 s itself). */
+export const CANCEL_WAIT_MS = 30_000;
+
 export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);

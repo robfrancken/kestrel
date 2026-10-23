@@ -11,7 +11,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Logger, OriginPort } from '#core/services';
-import { isFinal, liveReleaseOf, type ActiveLeg, type ActiveRun } from './active';
+import { CANCEL_WAIT_MS, isFinal, liveReleaseOf, sleep, type ActiveLeg, type ActiveRun } from './active';
 import type { DeployBackend } from './backend';
 import { activateSteps, pendingStep, prepareSteps, type PlanBinding } from './plan';
 import type { ResolvedDeployRecipe } from './recipe';
@@ -52,6 +52,8 @@ export interface FleetDeps {
   lockedNow(a: ActiveRun, leg: ActiveLeg): Promise<SuiteError>;
   detach(a: ActiveRun, error: unknown): void;
   recipeStillApproved(a: ActiveRun): boolean;
+  /** Refuses when the run's Servers or path are no longer its environment's. */
+  refuseMovedTarget(a: ActiveRun): Promise<void>;
 }
 
 export interface Fleet {
@@ -197,7 +199,8 @@ export function createFleet(deps: FleetDeps): Fleet {
       });
     } catch (error) {
       if (start === null || !isSuiteError(error) || error.code !== 'NOT_FOUND') throw error;
-      return startLeg(a, leg, start, origin);
+      if (await mayLaunch(a)) await startLeg(a, leg, start, origin);
+      return;
     }
     leg.handle = handle;
     leg.stage = stage;
@@ -205,10 +208,10 @@ export function createFleet(deps: FleetDeps): Fleet {
   }
 
   /**
-   * Stops every leg's stage and, for a deploy, removes what each Server prepared before its switch: its unfinished
-   * release and its lock. Nothing that went live is touched.
+   * Stops every leg's stage and, for a deploy, removes what each Server prepared before its switch (`failed`, the leg
+   * whose stage failed there, too): its unfinished release and its lock. Nothing that went live is touched.
    */
-  async function stop(a: ActiveRun): Promise<void> {
+  async function stop(a: ActiveRun, failed?: ActiveLeg): Promise<void> {
     a.stopping = true;
     await Promise.all(
       a.legs.flatMap((leg) => (leg.handle ? [leg.handle.cancel().catch(() => undefined)] : [])),
@@ -216,7 +219,7 @@ export function createFleet(deps: FleetDeps): Fleet {
     if (a.run.kind !== 'deploy') return;
     await Promise.all(
       a.legs
-        .filter((leg) => BEFORE_SWITCH.includes(leg.record.state))
+        .filter((leg) => leg === failed || BEFORE_SWITCH.includes(leg.record.state))
         .map(async (leg) => {
           try {
             await backend.runner.cleanup({
@@ -236,23 +239,110 @@ export function createFleet(deps: FleetDeps): Fleet {
     );
   }
 
-  /** The migrate Server's `migrate` step started: what it changed in the database stays. */
-  const migrateRan = (a: ActiveRun): boolean =>
-    a.legs[0]?.record.steps.some((step) => step.id === 'migrate' && step.startedAt !== null) ?? false;
+  /**
+   * Ends the run before any Server switched: every leg stops, every Server is cleaned up, and nothing live changed. When
+   * the migrate Server's `migrate` step started, what it changed in the database stays: the plan says so.
+   */
+  async function endBeforeSwitch(
+    a: ActiveRun,
+    state: 'failed' | 'cancelled',
+    ending: FleetEnding = {},
+  ): Promise<void> {
+    await stop(a, ending.failedLeg);
+    const plan = a.run.plan;
+    const migrated = a.legs[0]?.record.steps.some((step) => step.id === 'migrate' && step.startedAt !== null);
+    if (migrated && plan !== null && !plan.warnings.includes('migrationsNotUndone'))
+      plan.warnings.push('migrationsNotUndone');
+    deps.finish(a, state, { ...ending, live: false });
+  }
+
+  /** How the switches left the Servers: the migrate one's `live`, and `partial` when some went live and not all. */
+  const switchedEnding = (a: ActiveRun): Pick<FleetEnding, 'live' | 'partial'> => ({
+    live: a.legs[0]?.record.live ?? false,
+    partial:
+      a.legs.some((leg) => leg.record.live) && !a.legs.every((leg) => leg.record.state === 'succeeded'),
+  });
 
   /**
-   * A leg failed before the switch: every leg stops and every Server is cleaned up, its own too (its state says so only
-   * after), and nothing live changed.
+   * Ends the run once a switch or a rollback started on some Server: every leg is stopped and answers with how it
+   * ended (up to CANCEL_WAIT_MS), so `live` and `partial` say what the Servers run now (review of #286).
    */
+  async function endAfterSwitch(a: ActiveRun, state: 'failed' | 'cancelled', error?: unknown): Promise<void> {
+    await stop(a);
+    for (let waited = 0; waited < CANCEL_WAIT_MS; waited += 50) {
+      if (!a.legs.some((leg) => leg.record.state === 'switching')) break;
+      await sleep(50);
+    }
+    deps.finish(a, state, { ...switchedEnding(a), ...(error === undefined ? {} : { error }) });
+  }
+
+  /**
+   * Whether the run may still start a stage that runs recipe lines: its recipe still approved, and its Servers and path
+   * still its environment's. Else the run ends, before any Server switched.
+   */
+  async function mayLaunch(a: ActiveRun): Promise<boolean> {
+    let error: unknown = null;
+    if (!deps.recipeStillApproved(a))
+      error = refusal(
+        'DEPLOY_TARGET_INVALID',
+        'recipeNotApproved',
+        `The recipe for ${a.label} isn’t approved`,
+      );
+    else
+      try {
+        await deps.refuseMovedTarget(a);
+      } catch (moved) {
+        error = moved;
+      }
+    if (error === null) return true;
+    await endBeforeSwitch(a, 'failed', { error });
+    return false;
+  }
+
+  /** A leg failed before the switch: the run ends with nothing live changed, its Server cleaned up too. */
   async function failBeforeSwitch(a: ActiveRun, leg: ActiveLeg, outcome: StageOutcome): Promise<void> {
     const error = outcome.result === 'locked' ? await deps.lockedNow(a, leg) : legError(a, leg, outcome);
-    const afterMigrate = leg.stage === 'preswitch' && migrateRan(a);
-    await stop(a);
     leg.record.state = outcome.result === 'cancelled' ? 'cancelled' : 'failed';
-    const plan = a.run.plan;
-    if (afterMigrate && plan !== null && !plan.warnings.includes('migrationsNotUndone'))
-      plan.warnings.push('migrationsNotUndone');
-    deps.finish(a, 'failed', { failedLeg: leg, failedStep: outcome.failedStep, error, live: false });
+    await endBeforeSwitch(a, 'failed', { failedLeg: leg, failedStep: outcome.failedStep, error });
+  }
+
+  /**
+   * The first leg whose Server no longer holds this run's lock waiting at the barrier: a teammate may have broken it
+   * while the run was away, which removed that Server's release (review of #286).
+   */
+  async function lostLock(a: ActiveRun): Promise<ActiveLeg | null> {
+    const held = await Promise.all(
+      a.legs.map(async (leg) => {
+        try {
+          const { lock } = await backend.runner.read({
+            session: await deps.session(leg, a.origin),
+            path: a.run.path,
+            strategy: a.run.strategy,
+          });
+          return lock?.deployId === a.run.deployId && lock.waiting === true;
+        } catch {
+          return false;
+        }
+      }),
+    );
+    return a.legs.find((_, n) => !held[n]) ?? null;
+  }
+
+  const switchScript = (leg: ActiveLeg): StageScript => {
+    const script = leg.next.find((s) => s.stage === 'switch');
+    if (script === undefined) throw suiteError('INTERNAL', `No switch stage for ${leg.label}`);
+    return script;
+  };
+
+  /** Whether the leg's switch script is on its Server: the upload during its preswitch, else once more now. */
+  async function uploaded(a: ActiveRun, leg: ActiveLeg): Promise<boolean> {
+    if (leg.uploaded !== null && (await leg.uploaded)) return true;
+    try {
+      await backend.runner.upload({ session: await deps.session(leg, a.origin), script: switchScript(leg) });
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   /** Every leg prepared: one plan, once every Server prepared the same commit (a push during prepare fails, Q4). */
@@ -262,9 +352,7 @@ export function createFleet(deps: FleetDeps): Fleet {
       const which = a.legs
         .map((leg) => `${leg.record.serverName} prepared ${leg.record.sha?.slice(0, 7) ?? 'no commit'}`)
         .join(', ');
-      await stop(a);
-      return deps.finish(a, 'failed', {
-        live: false,
+      return endBeforeSwitch(a, 'failed', {
         error: suiteError('TOOL_FAILED', `${which}: the branch moved while they prepared`, {
           hint: 'Deploy again.',
         }),
@@ -274,33 +362,40 @@ export function createFleet(deps: FleetDeps): Fleet {
   }
 
   /**
-   * Every preswitch ended ok: every switch starts together, each launch sent at once and none before (§3.7). The legs
-   * are recorded as switching before any launch, so a re-attach follows a switch that started and never starts one
-   * twice (review of #279). A launch that fails detaches the run, and the re-attach sorts out which switch started.
+   * Every preswitch ended ok: every switch starts together, each launch sent at once and none before (§3.7). Before any
+   * launch (review of #286): the run may still launch, every Server still holds its lock waiting at the barrier, and
+   * every switch script is on its Server; else no Server switches. The legs are recorded as switching before any
+   * launch, so a re-attach follows a switch that started and never starts one twice (review of #279). A launch that
+   * fails detaches the run, and the re-attach sorts out which switch started.
    */
   async function barrier(a: ActiveRun): Promise<void> {
     if (a.stopping || isFinal(a.run.state)) return;
-    if (!deps.recipeStillApproved(a)) {
-      await stop(a);
-      return deps.finish(a, 'failed', {
-        live: false,
-        error: refusal(
-          'DEPLOY_TARGET_INVALID',
-          'recipeNotApproved',
-          `The recipe for ${a.label} isn’t approved`,
+    if (!(await mayLaunch(a))) return;
+    const lost = await lostLock(a);
+    if (lost !== null)
+      return endBeforeSwitch(a, 'failed', {
+        error: suiteError(
+          'TOOL_FAILED',
+          `${lost.label} no longer holds this deploy’s lock, so no Server switched`,
+          {
+            hint: 'Deploy again.',
+          },
         ),
       });
-    }
+    const ready = await Promise.all(a.legs.map((leg) => uploaded(a, leg)));
+    if (ready.includes(false))
+      return endBeforeSwitch(a, 'failed', {
+        error: suiteError(
+          'TOOL_FAILED',
+          'The switch stage couldn’t be written on every Server, so no Server switched',
+        ),
+      });
+    if (a.stopping || isFinal(a.run.state)) return;
     for (const leg of a.legs) leg.record.state = 'switching';
     deps.persist(a);
     a.channel.changed();
     const launched = await Promise.allSettled(
-      a.legs.map(async (leg) => {
-        const script = leg.next.find((s) => s.stage === 'switch');
-        if (script === undefined) throw suiteError('INTERNAL', `No switch stage for ${leg.label}`);
-        const uploaded = leg.uploaded !== null && (await leg.uploaded);
-        await startLeg(a, leg, script, a.origin, { uploaded });
-      }),
+      a.legs.map((leg) => startLeg(a, leg, switchScript(leg), a.origin, { uploaded: true })),
     );
     const failed = launched.find(rejected);
     if (failed) deps.detach(a, failed.reason);
@@ -312,11 +407,10 @@ export function createFleet(deps: FleetDeps): Fleet {
     const failedLeg = a.legs.find((leg) => leg.record.state !== 'succeeded');
     if (failedLeg === undefined) return deps.finish(a, 'succeeded', { live: own?.live ?? false });
     deps.finish(a, 'failed', {
+      ...switchedEnding(a),
       failedLeg,
       failedStep: failedLeg.record.failedStep,
       revertedTo: own?.revertedTo ?? null,
-      live: own?.live ?? false,
-      partial: a.legs.some((leg) => leg.record.live),
       error:
         failedLeg.error ?? suiteError('TOOL_FAILED', `The deploy failed on ${failedLeg.record.serverName}`),
     });
@@ -377,7 +471,9 @@ export function createFleet(deps: FleetDeps): Fleet {
       const started = await Promise.allSettled(legs.map((leg) => startLeg(a, leg, leg.next[0]!, origin)));
       const failed = started.find(rejected);
       if (failed) {
-        await stop(a);
+        // A rollback may have switched some Servers meanwhile; a preswitch switched none.
+        if (rollback) await endAfterSwitch(a, 'failed', failed.reason);
+        else await endBeforeSwitch(a, 'failed', { error: failed.reason });
         throw failed.reason;
       }
       if (rollback) return;
@@ -419,13 +515,19 @@ export function createFleet(deps: FleetDeps): Fleet {
       if (outcome.result !== 'ok') return failBeforeSwitch(a, leg, outcome);
       record.state = stage === 'prepare' ? 'prepared' : 'waiting';
       deps.persist(a);
-      if (stage === 'prepare' && a.legs.every((l) => l.record.state === 'prepared')) return prepared(a);
+      // Once per run: the plan only while preparing, the barrier only once every preswitch ended.
+      if (
+        stage === 'prepare' &&
+        a.run.state === 'preparing' &&
+        a.legs.every((l) => l.record.state === 'prepared')
+      )
+        return prepared(a);
       if (stage === 'preswitch' && a.legs.every((l) => l.record.state === 'waiting')) return barrier(a);
     },
 
     async cancel(a) {
-      await stop(a);
-      deps.finish(a, 'cancelled', { live: a.legs[0]?.record.live ?? false });
+      if (a.legs.some((leg) => leg.record.state === 'switching')) return endAfterSwitch(a, 'cancelled');
+      await endBeforeSwitch(a, 'cancelled');
     },
 
     async discard(a) {
@@ -473,6 +575,8 @@ export function createFleet(deps: FleetDeps): Fleet {
         // its events rebuild the plan's facts, and the plan waits for an approval (`auto` is off after a re-attach).
         a.run.state = 'preparing';
         if (a.run.kind === 'rollback') return deps.deliverPlan(a, null);
+        // Every leg prepares again as it is read, so the plan is built once, after the last (review of #286).
+        for (const leg of a.legs) leg.record.state = 'preparing';
         await Promise.all(a.legs.map((leg) => resume(a, leg, 'prepare', origin, null)));
         return;
       }
