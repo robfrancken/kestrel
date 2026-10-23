@@ -53,7 +53,7 @@ export interface StageInput {
   sha: string | null; // activate, preswitch and switch: the prepared SHA
   by: string; // who deploys (D12)
   startedAt: string; // the run's start, for the server's history line
-  migrationCount: number; // activate and switch: how many migrations the plan showed, for the release's metadata
+  migrationCount: number; // activate and switch: how many migrations the plan showed, for the release's metadata (0 where `migrate` is false)
   /**
    * Whether this Server runs migrations (deploy Phase 2 plan §3.7): false on every Server of an environment but the
    * migrate one, so its stages neither preview migrations (prepare) nor run them (preswitch). Absent means true, as for
@@ -116,6 +116,11 @@ export type ServerLock = Omit<DeployLockedData, 'reason'> & {
   pid: number | null;
   alive: boolean;
   releaseId: string | null;
+  /**
+   * Deploy Phase 2 plan §3.7: an `activating` lock whose preswitch ended ok and whose switch hasn't started. Its process
+   * is gone, but its run waits at the barrier for the other Servers. Absent means no.
+   */
+  waiting?: boolean;
 };
 
 /** What the server's metadata folder says (deploy.releases.list, lock checks, re-attach). */

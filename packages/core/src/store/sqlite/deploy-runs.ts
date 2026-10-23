@@ -1,11 +1,17 @@
-import { DEPLOY_FINAL_STATES, type DeployRunState, type DeployStep } from '@suite/contracts';
+import {
+  DEPLOY_FINAL_STATES,
+  type DeployRunServer,
+  type DeployRunState,
+  type DeployStep,
+} from '@suite/contracts';
 
 import type { AppStore, StoredDeployRun } from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
 
 // Deploy applet design §3.9: this machine's deploy runs. Lists order by start time, then by rowid (the order rows were
 // first put), so runs that started in the same millisecond keep their order. A Project's runs cascade with it; a
-// removed Server leaves server_id null.
+// removed Server leaves server_id null. A run on several Servers keeps its legs in servers_json (deploy Phase 2 plan
+// §3.7): NULL for a run on one Server.
 
 interface Row {
   id: string;
@@ -36,6 +42,9 @@ interface Row {
   error_message: string | null;
   started_at: string;
   finished_at: string | null;
+  servers_json: string | null;
+  server_count: number;
+  partial: number;
 }
 
 const toStored = (row: Row): StoredDeployRun => ({
@@ -67,10 +76,9 @@ const toStored = (row: Row): StoredDeployRun => ({
       row.error_code === null
         ? null
         : { code: row.error_code as never, message: row.error_message ?? '', retryable: false },
-    // Deploy Phase 2 plan §3.7: one Server until WP 15.9b stores each leg.
-    servers: [],
-    serverCount: 1,
-    partial: false,
+    servers: row.servers_json === null ? [] : fromJson<DeployRunServer[]>(row.servers_json),
+    serverCount: row.server_count,
+    partial: row.partial === 1,
   },
   planHash: row.plan_hash,
   migrations: row.migrations_json === null ? null : fromJson(row.migrations_json),
@@ -106,6 +114,9 @@ const toRow = ({ run, planHash, migrations, recipe }: StoredDeployRun): Row => (
   error_message: run.error?.message ?? null,
   started_at: run.startedAt,
   finished_at: run.finishedAt,
+  servers_json: run.servers.length === 0 ? null : toJson(run.servers),
+  server_count: run.serverCount,
+  partial: run.partial ? 1 : 0,
 });
 
 const COLUMNS: readonly (keyof Row)[] = [
@@ -137,6 +148,9 @@ const COLUMNS: readonly (keyof Row)[] = [
   'error_message',
   'started_at',
   'finished_at',
+  'servers_json',
+  'server_count',
+  'partial',
 ];
 const FINAL = DEPLOY_FINAL_STATES.map((state) => `'${state}'`).join(', ');
 const NEWEST_FIRST = 'ORDER BY started_at DESC, rowid DESC';
@@ -165,6 +179,7 @@ export function createDeployRunsRepo({ db, open }: RepoContext): AppStore['deplo
     `SELECT * FROM deploy_runs WHERE project_id = ? AND environment_key = ? AND kind = 'deploy'
        AND state = 'succeeded' ${NEWEST_FIRST} LIMIT 1`,
   );
+  const recent = db.prepare<[number], Row>(`SELECT * FROM deploy_runs ${NEWEST_FIRST} LIMIT ?`);
   const prune = db.prepare<[string, string, number]>(
     `DELETE FROM deploy_runs WHERE project_id = ? AND state IN (${FINAL}) AND id NOT IN (
        SELECT id FROM deploy_runs WHERE project_id = ? ${NEWEST_FIRST} LIMIT ?)`,
@@ -215,6 +230,10 @@ export function createDeployRunsRepo({ db, open }: RepoContext): AppStore['deplo
     prune(projectId, keep) {
       open();
       return prune.run(projectId, projectId, keep).changes;
+    },
+    recent(limit) {
+      open();
+      return recent.all(limit).map(toStored);
     },
   };
 }

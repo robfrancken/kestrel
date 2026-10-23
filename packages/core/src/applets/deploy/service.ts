@@ -27,7 +27,7 @@ import type { ServerDeployState } from './runner/types';
 import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeployRecorder } from './timeline';
-import { refuseOtherServer, rungInfo, targetInfos, usableTarget, type TargetDeps } from './targets';
+import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type UsableTarget } from './targets';
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
 // the recipe in the project file, the targets and their checks, what each Server's deploy folder holds, its lock, and
@@ -83,7 +83,12 @@ export function deployService(core: CoreServices): DeployService {
 }
 
 /** The lock `deployId` holds on the Server, as the UI shows it, when it is breakable now; refused otherwise. */
-function breakableLock(state: ServerDeployState, deployId: string, label: string): DeployLock {
+function breakableLock(
+  state: ServerDeployState,
+  deployId: string,
+  label: string,
+  stageTimeoutMinutes: number,
+): DeployLock {
   if (state.lock === null)
     throw refusal('INVALID_INPUT', 'notLocked', `No deploy holds the lock on ${label}`);
   if (state.lock.deployId !== deployId)
@@ -92,7 +97,7 @@ function breakableLock(state: ServerDeployState, deployId: string, label: string
       'lockOwnerMismatch',
       `The lock on ${label} belongs to deploy ${state.lock.deployId}`,
     );
-  const lock = lockView(state.lock, Date.now());
+  const lock = lockView(state.lock, Date.now(), stageTimeoutMinutes);
   if (!lock.breakable)
     throw refusal(
       'INVALID_INPUT',
@@ -142,10 +147,19 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
   });
 
+  /**
+   * One Server of the target (deploy Phase 2 plan §3.7: the one asked for, else the migrate one), as that Server alone:
+   * its checks, its folder and its lock are its own.
+   */
+  async function oneServer(params: Environment): Promise<UsableTarget> {
+    const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
+    const server = serverOf(target, params.serverId);
+    return { ...target, server, servers: [server], label: `${server.name}:${target.settings.path}` };
+  }
+
   /** The server's metadata folder, over one session closed after. */
   async function readServer(params: Environment, origin: OriginPort, signal: AbortSignal) {
-    const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
-    refuseOtherServer(target, params.serverId);
+    const target = await oneServer(params);
     const session = await backend.open(target.server.id, origin, signal);
     try {
       const state = await backend.runner.read({
@@ -194,8 +208,8 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
         listed.push({
           environmentKey: environment.key,
           settings,
-          server: servers.length === 1 && servers[0] ? servers[0] : null,
-          servers: [], // WP 15.9b lists every linked Server (deploy Phase 2 plan §3.7)
+          server: servers[0] ? { id: servers[0].id, name: servers[0].name } : null,
+          servers,
           problem,
           rung: await rungInfo(protection, project.id, environment.key),
           lastRun: runs.lastRun(project.id, environment.key),
@@ -203,9 +217,8 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       return listed;
     },
 
-    async inspect({ projectId, environmentKey, serverId }, origin, signal) {
-      const target = await usableTarget(targetDeps, projectId, environmentKey, 'reachable');
-      refuseOtherServer(target, serverId);
+    async inspect(params, origin, signal) {
+      const target = await oneServer(params);
       return inspectTarget(target, {
         open: () => backend.open(target.server.id, origin, signal),
         read: (session) =>
@@ -216,8 +229,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     async releases(params, origin, signal) {
-      const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
-      refuseOtherServer(target, params.serverId);
+      const target = await oneServer(params);
       if (target.recipe.strategy === 'script')
         throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
       const { session, state } = await readServer(params, origin, signal);
@@ -229,7 +241,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       const { target, session, state } = await readServer(params, origin, signal);
       try {
         const { label } = target;
-        const lock = breakableLock(state, params.deployId, label);
+        const lock = breakableLock(state, params.deployId, label, target.recipe.timeoutMinutes);
         // The `write` rung, with the lock's details as its preview (production's `write` rung is `preview`, §3.6).
         const summary = `Break the lock of deploy ${lock.deployId} (${lock.by}, ${lock.state} since ${lock.since})`;
         const previewHash = createHash('sha256')
@@ -262,7 +274,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           path: target.settings.path,
           strategy: target.recipe.strategy,
         });
-        const still = breakableLock(again, params.deployId, label);
+        const still = breakableLock(again, params.deployId, label, target.recipe.timeoutMinutes);
         const changed = () =>
           refusal(
             'INVALID_INPUT',

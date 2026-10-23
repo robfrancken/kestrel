@@ -204,6 +204,11 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         f.current = id;
         const release = f.releases.find((r) => r.releaseId === id);
         if (release) release.activatedAt = now();
+        // As stage.sh's deploy_switch: the release records its migrations as it goes live, none on a Server that
+        // doesn't run them.
+        if (release && input.stage !== 'rollback')
+          release.migrationsRan =
+            recipe.migrate !== null && input.migrate !== false ? input.migrationCount : 0;
         live = true;
         output('switch', `current → releases/${id}\n`);
       });
@@ -211,7 +216,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     const resume = (): void => {
       if (f.lock?.deployId !== deployId) throw new Stopped('locked', 75);
       lockHeld = true;
-      f.lock.state = 'activating';
+      Object.assign(f.lock, { state: 'activating', waiting: false });
     };
     const beforeSwitch = async (): Promise<void> => {
       if (recipe.migrate && input.migrate !== false)
@@ -222,8 +227,6 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
             `$ ${recipe.migrate?.run ?? ''}\n${pending.map((m) => `  ${m.name} DONE\n`).join('')}`,
           );
           for (const m of pending) f.ran.add(m.name);
-          const release = f.releases.find((r) => r.releaseId === releaseId);
-          if (release) release.migrationsRan = input.migrationCount;
         });
       await lines('beforeSwitch', recipe.beforeSwitch);
     };
@@ -365,7 +368,9 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         if (continues)
           Object.assign(
             f.lock,
-            input.stage === 'prepare' ? { state: 'prepared', alive: false } : { alive: false },
+            input.stage === 'prepare'
+              ? { state: 'prepared', alive: false }
+              : { alive: false, waiting: true, since: now() },
           );
         else f.lock = null;
       }

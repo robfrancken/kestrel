@@ -227,7 +227,8 @@ export function buildStageScript(input: StageInput): StageScript {
     `DEPLOY_HEALTH_TIMEOUT=${integer(health?.timeoutSeconds ?? 30, 1, 300, 'timeoutSeconds')}`,
     `DEPLOY_TIMEOUT_MINUTES=${integer(recipe.timeoutMinutes, 1, 240, 'timeoutMinutes')}`,
     `DEPLOY_KEEP_RELEASES=${integer(recipe.keepReleases, 2, 50, 'keepReleases')}`,
-    `DEPLOY_MIGRATION_COUNT=${integer(input.migrationCount, 0, 100_000, 'migrationCount')}`,
+    // A Server that runs no migrations records none in its release (review of #279).
+    `DEPLOY_MIGRATION_COUNT=${migrations(input) === null ? 0 : integer(input.migrationCount, 0, 100_000, 'migrationCount')}`,
     `DEPLOY_RUNS_KEPT=${RUN_FOLDERS_KEPT}`,
     `DEPLOY_EVENT_MAX_BYTES=${DEPLOY_EVENT_LINE_MAX_BYTES}`,
     `DEPLOY_ABANDONED_MINUTES=${ABANDONED_AFTER_MINUTES}`,

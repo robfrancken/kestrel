@@ -482,9 +482,10 @@ deploy_finish() {
   # A prepare or preswitch that succeeded hands its lock to the next stage: the run goes on.
   if [ "$DEPLOY_RESULT" = ok ] && $DEPLOY_KEEP_LOCK; then continues=true; fi
   if $DEPLOY_LOCK_HELD; then
-    # A prepared deploy waits for approval. A preswitch's lock stays `activating` until its switch stage.
+    # A prepared deploy waits for approval, and a preswitch, still `activating`, for its switch stage: `since` says when
+    # the wait began.
     if $continues; then
-      [ "$DEPLOY_STAGE" != prepare ] || deploy_write_owner prepared
+      if [ "$DEPLOY_STAGE" = prepare ]; then deploy_write_owner prepared; else deploy_write_owner activating; fi
     else
       rm -rf -- "$DEPLOY_META/lock"
     fi

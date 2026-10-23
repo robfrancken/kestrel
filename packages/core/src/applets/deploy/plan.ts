@@ -204,12 +204,18 @@ export interface PlanBinding {
   recipe: ResolvedDeployRecipe;
   /** The text of the stage the approval starts (activate, rollback or script), built before the approval. */
   script: string;
+  /**
+   * Several Servers (deploy Phase 2 plan §3.7): each Server's path and release, and the text of the two stages the
+   * approval starts there; [] for one Server.
+   */
+  servers: { serverId: string; path: string; releaseId: string | null; preswitch: string; switch: string }[];
 }
 
 /**
  * The plan, valid PREVIEW_TTL_MS from `now`, with its hash (§3.6): SHA-256 over the target, the ref, commit and
- * release, the script that will run, every step with its command, the migration statements with their bindings, the
- * recipe and the plan's own `createdAt`, so every plan, a refreshed one too, has its own.
+ * release, the script that will run, every Server's release and stages on several, every step with its command, the
+ * migration statements with their bindings, the recipe and the plan's own `createdAt`, so every plan, a refreshed one
+ * too, has its own.
  */
 export function finishPlan(input: PlanInput, binding: PlanBinding, now: number): DeployPlan {
   const facts = {
@@ -229,6 +235,7 @@ export function finishPlan(input: PlanInput, binding: PlanBinding, now: number):
         commit: facts.commit?.sha ?? null,
         releaseId: facts.releaseId,
         script: binding.script,
+        servers: binding.servers,
         steps: facts.steps.map((step) => [step.id, step.command]),
         statements: facts.migrations.pending.map((m) => [
           m.name,

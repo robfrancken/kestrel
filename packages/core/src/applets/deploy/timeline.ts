@@ -51,6 +51,13 @@ const OUTCOMES: Partial<Record<DeployRun['state'], TimelineOutcome>> = {
   discarded: 'cancelled',
 };
 
+/** The Servers a run went to (deploy Phase 2 plan §3.7): its own, or every leg's, the migrate one first. */
+const serverNames = (run: DeployRun): string[] =>
+  run.servers.length > 1 ? run.servers.map((leg) => leg.serverName) : [run.serverName];
+
+/** `web-1:/var/www/shop`, `web-1, web-2:/var/www/shop`. */
+const where = (run: DeployRun): string => `${serverNames(run).join(', ')}:${run.path}`;
+
 /** The entry's data: ids and names only. */
 export function timelineData(run: DeployRun): DeployTimelineData {
   const pending = run.plan?.migrations.status === 'pending' ? run.plan.migrations.pending : null;
@@ -59,6 +66,7 @@ export function timelineData(run: DeployRun): DeployTimelineData {
     kind: run.kind,
     strategy: run.strategy,
     server: run.serverName,
+    ...(run.servers.length > 1 ? { servers: serverNames(run) } : {}),
     path: run.path,
     branch: run.branch,
     sha: run.sha,
@@ -97,7 +105,7 @@ export function createDeployRecorder(deps: {
         applet: 'deploy',
         kind: run.kind,
         outcome: run.finishedAt === null ? null : (OUTCOMES[run.state] ?? null),
-        summary: summaryLine(`${what(run)} · ${run.serverName}:${run.path}`),
+        summary: summaryLine(`${what(run)} · ${where(run)}`),
         targetRef: run.deployId,
         rung: run.plan?.rung.rung ?? null,
         rungSource: run.plan?.rung.source ?? null,
@@ -132,7 +140,7 @@ export function createDeployRecorder(deps: {
           applet: 'deploy',
           level: kind === 'finished' ? 'success' : kind === 'failed' ? 'error' : 'info',
           title,
-          body: `${what(run)} · ${run.serverName}:${run.path}`,
+          body: `${what(run)} · ${where(run)}`,
           link: deployLink(run, labels),
           projectId: run.projectId,
           environmentKey: run.environmentKey,

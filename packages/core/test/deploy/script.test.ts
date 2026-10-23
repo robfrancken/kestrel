@@ -138,6 +138,12 @@ describe('buildStageScript', () => {
     expect(buildStageScript(input({ migrate: true })).text).toBe(buildStageScript(input()).text);
   });
 
+  it.runIf(posix)('records no migrations in the release of a Server that doesn’t run them', () => {
+    const count = (stage: StageInput) => assigned(buildStageScript(stage).text, ['DEPLOY_MIGRATION_COUNT']);
+    expect(count(switchStage)).toEqual(['2']);
+    expect(count({ ...switchStage, migrate: false })).toEqual(['0']);
+  });
+
   it('splits activate at the switch, so the two stages run exactly its steps', () => {
     const body = (stage: StageInput): string[] => {
       const { text } = buildStageScript(stage);

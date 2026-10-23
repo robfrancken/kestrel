@@ -15,7 +15,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
-import type { CoreServices, OriginPort } from '#core/services';
+import { notImplemented, type CoreServices, type OriginPort } from '#core/services';
 import type { StoredDeployRun } from '#core/store/types';
 import {
   abandoned,
@@ -92,7 +92,7 @@ export interface DeployRuns {
   /** The run; a detached one re-attaches first. */
   get(deployId: string, origin: OriginPort): Promise<DeployRun>;
   watch(deployId: string, origin: OriginPort, on: boolean): void;
-  /** A `serverId` other than the run's is NOT_FOUND `notLinked` until WP 15.9b keeps a log per Server. */
+  /** The log on the run's Server (the migrate one), or on one of its legs' (`serverId`); NOT_FOUND `notLinked` else. */
   log(
     deployId: string,
     offset: number,
@@ -100,6 +100,8 @@ export interface DeployRuns {
     serverId?: string,
   ): Promise<{ text: string; nextOffset: number; complete: boolean }>;
   lastRun(projectId: string, environmentKey: string): DeployRunSummary | null;
+  /** Deploy Phase 2 plan §3.9: this machine's newest runs across Projects, for Home. */
+  recent(limit: number): { runs: DeployRunSummary[] };
   /** This machine's run holding the lock on that Server path, as DEPLOY_LOCKED reports it. */
   localLock(serverId: string, path: string): Omit<DeployLockedData, 'reason'> | null;
   /** Its lock was broken (deploy.lock.break): a waiting run of this machine's is discarded. */
@@ -273,18 +275,19 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     recipeApproved(store, {
       projectId: a.run.projectId,
       environmentKey: a.run.environmentKey,
-      serverId: a.serverId,
+      serverIds: [a.serverId],
       path: a.run.path,
       recipe: a.recipe,
     });
 
   /**
-   * Refuses when the run's Server and path are no longer its environment's (relinked to another Server, or the path
-   * changed since the run started): approving would deploy where the environment no longer points (review of #154).
+   * Refuses when the run's Server and path are no longer its environment's (relinked to another Server, another Server
+   * added, or the path changed since the run started): approving would deploy where the environment no longer points
+   * (review of #154).
    */
   async function refuseMovedTarget(a: ActiveRun): Promise<void> {
     const target = await usableTarget(deps.targets, a.run.projectId, a.run.environmentKey, 'approved');
-    if (target.server.id !== a.serverId || target.settings.path !== a.run.path)
+    if (target.servers.length !== 1 || target.server.id !== a.serverId || target.settings.path !== a.run.path)
       throw refusal(
         'DEPLOY_TARGET_INVALID',
         'recipeNotApproved',
@@ -503,7 +506,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         gates: [],
         upload: null,
       },
-      { serverId: a.serverId, path: run.path, recipe, script: script.text },
+      { serverId: a.serverId, path: run.path, recipe, script: script.text, servers: [] },
       now().getTime(),
     );
     a.next = script;
@@ -800,6 +803,11 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     }
   }
 
+  /** Deploy Phase 2 plan §3.7: an environment with several Servers deploys through the coordinated switch. */
+  function refuseSeveral(target: UsableTarget): void {
+    if (target.servers.length > 1) throw notImplemented('Deploying to several Servers', '15.9c');
+  }
+
   /** A run that couldn't begin: forgotten, its session closed. */
   const abandon = (a: ActiveRun): void => {
     active.delete(a.run.deployId);
@@ -811,6 +819,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   return {
     async start(params, origin, signal) {
       const target = await usableTarget(deps.targets, params.projectId, params.environmentKey, 'approved');
+      refuseSeveral(target);
       const { recipe } = target;
       const ref = params.ref ?? target.branch;
       const script = recipe.strategy === 'script';
@@ -857,6 +866,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
     async rollback(params, origin, signal) {
       const target = await usableTarget(deps.targets, params.projectId, params.environmentKey, 'approved');
+      refuseSeveral(target);
       if (target.recipe.strategy === 'script')
         throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases to roll back to');
       const run = newRun(target, {
@@ -991,10 +1001,12 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     async log(deployId, offset, origin, asked) {
       const run = active.get(deployId)?.run ?? stored(deployId)?.run;
       if (!run) throw suiteError('NOT_FOUND', `Deploy ${deployId} not found`);
-      if (asked !== undefined && asked !== run.serverId)
+      // Every leg's run folder has the same path on its own Server (deploy Phase 2 plan §3.7).
+      if (asked !== undefined && asked !== run.serverId && !run.servers.some((leg) => leg.serverId === asked))
         throw refusal('NOT_FOUND', 'notLinked', `Deploy ${deployId} didn’t run on that Server`);
-      const serverId = summaryOf(run).serverId;
-      if (serverId === null) throw suiteError('NOT_FOUND', `The Server of deploy ${deployId} is gone`);
+      const serverId = asked ?? run.serverId;
+      if (serverId === null || !store.servers.get(serverId))
+        throw suiteError('NOT_FOUND', `The Server of deploy ${deployId} is gone`);
       const s = await backend.open(serverId, origin);
       try {
         return await readLog(s, deployRunDir(run.path, run.strategy, deployId), offset, isFinal(run.state));
@@ -1007,6 +1019,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       const row = store.deployRuns.list(projectId, { environmentKey, limit: 1 })?.runs[0];
       return row ? summaryOf(row.run) : null;
     },
+
+    recent: (limit) => ({ runs: store.deployRuns.recent(limit).map((row) => summaryOf(row.run)) }),
 
     localLock,
 

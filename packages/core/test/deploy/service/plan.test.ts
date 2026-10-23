@@ -69,7 +69,13 @@ const input = (patch: Partial<PlanInput> = {}): PlanInput => ({
   ...patch,
 });
 
-const binding = { serverId: 'srv1', path: '/var/www/shop', recipe, script: '#!/usr/bin/env bash\n' };
+const binding = {
+  serverId: 'srv1',
+  path: '/var/www/shop',
+  recipe,
+  script: '#!/usr/bin/env bash\n',
+  servers: [],
+};
 const NOW = Date.parse('2026-10-20T10:00:00.000Z');
 
 describe('planMigrations', () => {
@@ -134,6 +140,28 @@ describe('finishPlan', () => {
       finishPlan(input(), binding, NOW + 1),
     ];
     expect(new Set([base, ...changed.map((plan) => plan.hash)]).size).toBe(changed.length + 1);
+  });
+
+  it('covers every Server’s release and the two stages it runs there (deploy Phase 2 plan §3.7)', () => {
+    const leg = (serverId: string) => ({
+      serverId,
+      path: '/var/www/shop',
+      releaseId: '20261020-100000-aaaaaaa',
+      preswitch: '# preswitch\n',
+      switch: '# switch\n',
+    });
+    const fleet = { ...binding, servers: [leg('srv1'), leg('srv2')] };
+    const base = finishPlan(input(), fleet, NOW).hash;
+    const changed = [
+      binding,
+      { ...fleet, servers: [leg('srv1')] },
+      { ...fleet, servers: [leg('srv1'), leg('srv3')] },
+      { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), path: '/var/www/other' }] },
+      { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), releaseId: '20261020-100001-aaaaaaa' }] },
+      { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), preswitch: '# preswitch\nset -e\n' }] },
+      { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), switch: '# switch\nset -e\n' }] },
+    ].map((each) => finishPlan(input(), each, NOW).hash);
+    expect(new Set([base, ...changed]).size).toBe(changed.length + 1);
   });
 
   it('expires 15 minutes on, caps steps and hosts, and keeps each warning once', () => {
