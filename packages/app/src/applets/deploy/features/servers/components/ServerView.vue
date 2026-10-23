@@ -1,0 +1,139 @@
+<script setup lang="ts">
+import { RotateCw } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonTabs,
+  CommonTabsContent,
+  CommonTabsList,
+  CommonTabsTrigger,
+} from '@suite/ui-kit';
+import { computed, onBeforeUnmount, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import EmptyState from '#app/shared/components/EmptyState.vue';
+import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
+import { formatDateTime } from '#app/shared/dates';
+import type { TabOf } from '#app/shell/types';
+import type { ServerPagePayload } from '../feature';
+import { useChangesStore } from '../stores/changes';
+import { useJobsStore } from '../stores/jobs';
+import { SERVER_TABS, useServerPageStore, type ServerTab } from '../stores/page';
+import ActivityTab from './ActivityTab.vue';
+import ChangeSetSheet from './ChangeSetSheet.vue';
+import CronTab from './CronTab.vue';
+import FirewallTab from './FirewallTab.vue';
+import OverviewTab from './OverviewTab.vue';
+import PhpTab from './PhpTab.vue';
+import ServicesTab from './ServicesTab.vue';
+import SitesTab from './SitesTab.vue';
+import WorkersTab from './WorkersTab.vue';
+
+// The Server page (tab type `deploy.server`; design §4.1, plan PR 14): the Server's name, environment pill and address,
+// Refresh (the probe and the managed state again), then Overview, Sites, PHP, Services, Workers, Cron, Firewall and
+// Activity. The deploys workbench mounts it once per Server; a payload with a job opens Activity at that job.
+const props = defineProps<{ tab: TabOf<ServerPagePayload> }>();
+const { t } = useI18n();
+const page = useServerPageStore();
+const jobs = useJobsStore();
+const changes = useChangesStore();
+
+const SECTIONS = {
+  overview: OverviewTab,
+  sites: SitesTab,
+  php: PhpTab,
+  services: ServicesTab,
+  workers: WorkersTab,
+  cron: CronTab,
+  firewall: FirewallTab,
+  activity: ActivityTab,
+} as const satisfies Record<ServerTab, unknown>;
+
+const serverId = computed(() => props.tab.payload.serverId);
+void page.show(serverId.value);
+void jobs.load(serverId.value);
+// Each hand-off is a new payload, so the same job's link opens it again after Back.
+watch(
+  () => props.tab.payload,
+  (payload) => {
+    if (!payload.jobId) return;
+    page.tab = 'activity';
+    void jobs.open(payload.jobId);
+  },
+  { immediate: true },
+);
+onBeforeUnmount(() => {
+  changes.discard();
+  jobs.reset();
+  page.hide();
+});
+
+const server = computed(() => page.server);
+const address = computed(() =>
+  server.value ? `${server.value.user}@${server.value.host}:${server.value.port}` : '',
+);
+
+function onTab(value: string | number): void {
+  if ((SERVER_TABS as readonly unknown[]).includes(value)) page.tab = value as ServerTab;
+}
+
+function refresh(): void {
+  void page.refreshProbe();
+  void page.refreshState();
+}
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col" data-testid="deploy.server">
+    <EmptyState v-if="page.missing" :title="t('deploy.server.missing')" data-testid="deploy.server.missing" />
+    <template v-else>
+      <header class="border-line flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-b px-4 py-3">
+        <h2 class="text-title font-semibold" data-testid="deploy.server.name">{{ server?.name ?? '' }}</h2>
+        <EnvironmentBadge v-if="server" :environment="server.environment" :color="server.color" />
+        <span class="text-text-2 font-mono text-xs" data-testid="deploy.server.address">{{ address }}</span>
+        <span class="ml-auto flex items-center gap-2">
+          <span v-if="page.probe" class="text-text-3 text-xs" data-testid="deploy.server.probedAt">{{
+            t('deploy.server.probedAt', { time: formatDateTime(page.probe.probedAt) })
+          }}</span>
+          <CommonButton
+            size="sm"
+            variant="outline"
+            :disabled="page.probing"
+            data-testid="deploy.server.probe.refresh"
+            @click="refresh"
+          >
+            <RotateCw
+              class="size-3.5"
+              :class="page.probing ? 'animate-spin motion-reduce:animate-none' : ''"
+              aria-hidden="true"
+            />
+            {{ t('deploy.server.refresh') }}
+          </CommonButton>
+        </span>
+      </header>
+      <CommonTabs
+        :model-value="page.tab"
+        class="flex min-h-0 flex-1 flex-col gap-0"
+        @update:model-value="onTab"
+      >
+        <CommonTabsList class="mx-4 mt-2 self-start">
+          <CommonTabsTrigger
+            v-for="name in SERVER_TABS"
+            :key="name"
+            :value="name"
+            :data-testid="`deploy.server.tabs.${name}`"
+            >{{ t(`deploy.server.tabs.${name}`) }}</CommonTabsTrigger
+          >
+        </CommonTabsList>
+        <CommonTabsContent
+          v-for="name in SERVER_TABS"
+          :key="name"
+          :value="name"
+          class="flex min-h-0 flex-1 flex-col overflow-auto"
+        >
+          <component :is="SECTIONS[name]" />
+        </CommonTabsContent>
+      </CommonTabs>
+    </template>
+    <ChangeSetSheet />
+  </div>
+</template>
