@@ -200,7 +200,7 @@ test('works from the keyboard alone', async ({ page }) => {
   // The tabs are a tablist: arrows move between them.
   await page.getByTestId('sites.tabs.logs').focus();
   await page.keyboard.press('ArrowRight');
-  await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
+  await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
 });
 
 for (const [theme, kind] of [

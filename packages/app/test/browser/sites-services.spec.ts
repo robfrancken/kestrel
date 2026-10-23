@@ -155,7 +155,8 @@ test('the header shows the direct loopback URL beside the *.localhost one', asyn
 
 test('works from the keyboard alone', async ({ page }) => {
   await openSites(page, { project: true });
-  await page.getByTestId('sites.tabs.logs').focus();
+  // The tabs are a tablist: Services comes after Recipe.
+  await page.getByTestId('sites.tabs.recipe').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
   await expect(page.getByTestId('sites.services.mysql')).toBeVisible();
@@ -168,8 +169,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('sites.services.log')).toContainText('ready for connections');
 
   await showSite(page, SITES.blog, 'blog');
-  await page.getByTestId('sites.tabs.overview').focus();
-  await page.keyboard.press('ArrowRight');
+  await page.getByTestId('sites.tabs.recipe').focus();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByTestId('sites.tabs.services')).toHaveAttribute('data-state', 'active');
   await page.getByTestId('sites.services.add').focus();

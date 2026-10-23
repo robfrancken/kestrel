@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { Site, SiteProcess } from '@suite/contracts';
 import { Play, RotateCw, Square } from '@lucide/vue';
-import { CommonButton, CommonSpinner } from '@suite/ui-kit';
+import { CommonBadge, CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -11,8 +11,9 @@ import { useShell } from '#app/shell/use-shell';
 import { commandLine, isStarting, processActions, stateTone, uptime } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
-// One process in the Overview (local sites design §11.1): state, the command as it runs, port, uptime, restarts, and
-// its own Start, Restart or Stop. A crashed process shows its last lines with Restart, read once when it crashes.
+// One process in the Overview (local sites design §11.1): state, where it comes from when that isn't detection (the
+// recipe or the user's own, §10.1), the command as it runs, port, uptime, restarts, and its own Start, Restart or
+// Stop. A crashed process shows its last lines with Restart, read once when it crashes.
 const LAST_LINES = 50;
 const props = defineProps<{ site: Site; process: SiteProcess }>();
 const { t } = useI18n();
@@ -59,6 +60,13 @@ const ACTION = {
       <span class="w-16 shrink-0 truncate font-medium" :title="process.key">{{ process.key }}</span>
       <StatusPill :tone="stateTone(state)" :label="t(`sites.state.${state}`)" :data-testid="`${id}.state`" />
       <CommonSpinner v-if="isStarting(state)" class="text-text-3 size-3" aria-hidden="true" />
+      <CommonBadge
+        v-if="process.origin !== 'detected'"
+        variant="outline"
+        class="text-text-2 shrink-0 px-1.5 py-0 text-[10px]"
+        :data-testid="`${id}.origin`"
+        >{{ t(`sites.overview.origin.${process.origin}`) }}</CommonBadge
+      >
       <code class="text-text-2 min-w-0 flex-1 truncate font-mono" :title="command">{{ command }}</code>
       <span v-if="!process.enabled && state === 'stopped'" class="text-text-3 shrink-0">{{
         t('sites.overview.off')

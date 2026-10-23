@@ -1,7 +1,8 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The sites applet (local sites design §11): the sites sidebar, the shown site's header and tabs, its processes, the
-// Logs tab, Add site, and the Run branch dialog with a branch site's line (Phase 2).
+// Logs tab, Add site, the Run branch dialog with a branch site's line, and the Recipe tab and personal processes
+// (Phase 2).
 
 export class SitesApplet {
   readonly sidebar: Locator;
@@ -55,7 +56,7 @@ export class SitesApplet {
     await expect(this.page.getByTestId('sites.add.dialog')).toBeHidden();
   }
 
-  tab(name: 'overview' | 'logs' | 'settings'): Locator {
+  tab(name: 'overview' | 'logs' | 'settings' | 'recipe'): Locator {
     return this.page.getByTestId(`sites.tabs.${name}`);
   }
 
@@ -64,6 +65,18 @@ export class SitesApplet {
     return this.page.getByTestId(
       part === undefined ? `sites.process.${key}` : `sites.process.${key}.${part}`,
     );
+  }
+
+  /**
+   * Adds a process through the Add a process form of the Recipe tab (`recipe`, into the form, saved with Save to
+   * repository) or of Settings (`settings`, saved at once as the user's own).
+   */
+  async addProcess(where: 'recipe' | 'settings', key: string, run: string): Promise<void> {
+    await this.page.getByTestId(`sites.${where}.addProcess`).click();
+    await this.page.getByTestId(`sites.${where}.newProcess.key`).fill(key);
+    await this.page.getByTestId(`sites.${where}.newProcess.run`).fill(run);
+    await this.page.getByTestId(`sites.${where}.newProcess.add`).click();
+    await expect(this.page.getByTestId(`sites.${where}.newProcess`)).toBeHidden();
   }
 
   /** A step of the Run branch dialog's plan (`fetch`, `worktree`, `setup.1`, …). */

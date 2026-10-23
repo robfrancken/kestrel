@@ -81,8 +81,9 @@
     "tabs": {
       "overview": "Overview",
       "logs": "Logs",
-      "services": "Services",
-      "settings": "Settings"
+      "settings": "Settings",
+      "recipe": "Recipe",
+      "services": "Services"
     },
     "overview": {
       "processes": "Processes",
@@ -93,7 +94,11 @@
       "lastLines": "Last lines of {key}",
       "start": "Start {key}",
       "stop": "Stop {key}",
-      "restart": "Restart {key}"
+      "restart": "Restart {key}",
+      "origin": {
+        "project": "Recipe",
+        "personal": "Yours"
+      }
     },
     "uptime": {
       "seconds": "{n} s",
@@ -243,7 +248,10 @@
       "removeHint": "Removes the site from {brand}. Its folder and files stay as they are.",
       "removeTitle": "Remove {name}?",
       "removeMessage": "{brand} stops the site and forgets it. Its folder, its files and its database are left as they are.",
-      "removeConfirm": "Remove site"
+      "removeConfirm": "Remove site",
+      "run": "Command of {key}",
+      "removeProcess": "Remove {key}",
+      "personalHint": "Your own processes run on this computer only. {brand} asks before it runs their commands, and again when one changes."
     },
     "add": {
       "title": "Add site",
@@ -276,6 +284,10 @@
       "runtimes": "PHP and Node couldn’t be listed",
       "logs": "The log couldn’t be read",
       "clear": "The log couldn’t be cleared",
+      "recipe": "The recipe couldn’t be read",
+      "suggest": "The suggestion couldn’t be read",
+      "saveRecipe": "The recipe couldn’t be saved",
+      "writeFile": "The project file couldn’t be written",
       "checks": "Migrations couldn’t be checked",
       "fix": "The fix couldn’t run",
       "services": "The services couldn’t be changed",
@@ -406,6 +418,112 @@
       "error": {
         "cancel": "The run couldn’t be cancelled",
         "noProject": "Open a Project to run one of its branches"
+      }
+    },
+    "process": {
+      "addTitle": "Add a process",
+      "key": "Name",
+      "run": "Command",
+      "runPlaceholder": "{'{'}php{'}'} artisan queue:work",
+      "takesPort": "Takes a port",
+      "add": "Add",
+      "cancel": "Cancel",
+      "keyProblem": {
+        "pattern": "Lowercase letters, digits and dashes, starting with a letter: at most 32 characters.",
+        "reserved": "“{key}” is kept for the Laravel log and the fix tasks.",
+        "taken": "There is already a process called {key}."
+      }
+    },
+    "recipe": {
+      "state": {
+        "ok": "The recipe in {file}, shared with everyone who works on this project.",
+        "absent": "No recipe yet. This one is suggested from the folder’s files; nothing is written until you save it.",
+        "invalid": "The sites section of {file} isn’t valid at {path} ({message}). Until it is fixed in the file, the site runs its detected processes and your own.",
+        "noProject": "This site isn’t part of a Project, so it has no recipe to share. Add your own processes in Settings."
+      },
+      "approval": {
+        "title": "Approval needed",
+        "needed": "{brand} asks before it runs these commands from the recipe and your own processes, and again whenever one changes:",
+        "approved": "Its commands are approved on this computer. A changed command asks again."
+      },
+      "suggestionTitle": "Suggested from",
+      "sourceKind": {
+        "detected": "Detection",
+        "personal": "Your own processes",
+        "composer": "Composer",
+        "herd": "Herd",
+        "lerd": "Lerd",
+        "sail": "Sail",
+        "ddev": "DDEV",
+        "mise": "mise",
+        "toolVersions": "asdf"
+      },
+      "sourceFile": "{kind} ({file})",
+      "used": "Filled: {keys}",
+      "skipped": "Skipped: {entries}",
+      "skippedEntry": "{what} ({reason})",
+      "skipReason": {
+        "needsShell": "needs a shell",
+        "downloads": "downloads a package to run it",
+        "appLog": "the Laravel log shows already",
+        "herdService": "the compose file has no such service",
+        "ddevDatabase": "DDEV runs its own database"
+      },
+      "processes": "Processes",
+      "processesHint": "Commands run as typed tokens, never through a shell: {'{'}php{'}'}, {'{'}pm{'}'} and {'{'}port{'}'} are filled in when they run. Detected processes the recipe doesn’t name run as detected.",
+      "detected": "Detected",
+      "turnOff": "Don’t run {key}",
+      "remove": "Remove {key}",
+      "removedProcess": "Turned off: the detected process doesn’t run.",
+      "restore": "Restore",
+      "startsWithSite": "Starts with the site",
+      "runtime": "Runtimes",
+      "php": "PHP",
+      "phpPlaceholder": "From composer.json",
+      "node": "Node",
+      "nodePlaceholder": "From .nvmrc or package.json",
+      "docroot": "Document root",
+      "docrootPlaceholder": "Detected",
+      "services": {
+        "title": "Services",
+        "compose": "Compose file",
+        "composePlaceholder": "compose.yaml",
+        "start": "Start",
+        "startHint": "Service names, separated by spaces. Empty: all of them."
+      },
+      "branch": {
+        "title": "Run branch",
+        "database": "Database",
+        "databaseDefault": "Chosen in the Run branch dialog",
+        "setup": "Setup commands",
+        "build": "Build commands",
+        "linesHint": "One command per line.",
+        "env": ".env values",
+        "envHint": "Set in each branch’s .env. Secret values never go in the project file.",
+        "envKey": "Variable name",
+        "envAdd": "Add a variable",
+        "envRemove": "Remove {key}"
+      },
+      "save": "Save to repository",
+      "reset": "Discard changes",
+      "writes": "Writes {file}. {brand} never stages or commits it.",
+      "saved": "Saved to {file}",
+      "noFile": {
+        "title": "Write the project file?",
+        "message": "This Project has no {file} yet. {brand} writes one, then saves the recipe in it.",
+        "confirm": "Write the file"
+      },
+      "invalid": {
+        "run": "Starts with {'{'}php{'}'}, {'{'}pm{'}'}, a program name or a relative path inside the folder: at most 64 tokens.",
+        "quote": "A quote isn’t closed.",
+        "constraint": "A version constraint such as ^8.3.",
+        "path": "A path inside the site folder.",
+        "compose": "A .yml or .yaml file inside the site folder.",
+        "services": "Service names: letters, digits, dots, dashes and underscores, starting with a letter or a digit; at most 32.",
+        "commands": "Each line is a command that starts with {'{'}php{'}'}, {'{'}pm{'}'}, a program name or a relative path inside the folder: at most 20.",
+        "database": "Not a database choice.",
+        "envKey": "Capital letters, digits and underscores: not a secret, and not a key the branch run sets itself.",
+        "section": "The sites section can’t be saved as it is: it is too large, or it holds a key that can’t go in the project file."
       }
     },
     "health": {
