@@ -1,4 +1,9 @@
-import { DEPLOY_ID_PATTERN, ENVIRONMENT_KEY_PATTERN, type DeployProjectSection } from '@suite/contracts';
+import {
+  DEPLOY_ID_PATTERN,
+  DeployRecordIdSchema,
+  ENVIRONMENT_KEY_PATTERN,
+  type DeployProjectSection,
+} from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
@@ -6,8 +11,9 @@ import { DEFAULT_LAYOUT, useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useTargetsStore } from './targets';
 
 // What the window shows (deploy applet design §4.1): the environment picked in the sidebar and its sub-tab, or the run
-// opened over it, saved in the window's `applets.deploy.data`; and the Deploy sheet a hand-off opens. The shell shows a
-// later applet only through its welcome view, so the design's target and run tabs are the view's two pages.
+// opened over it, or a Server's page, saved in the window's `applets.deploy.data`; and the Deploy sheet a hand-off
+// opens. The shell shows a later applet only through its welcome view, so the design's target, run and Server tabs are
+// the view's pages (the servers feature's tab type draws the Server's).
 
 export const TARGET_TABS = ['activity', 'releases', 'recipe', 'checks'] as const;
 export type TargetTab = (typeof TARGET_TABS)[number];
@@ -16,6 +22,7 @@ interface Saved {
   environmentKey: string | null;
   tab: TargetTab;
   deployId: string | null;
+  serverId: string | null;
 }
 
 /** The saved choice, keeping only well-formed values: the data comes from disk. */
@@ -24,10 +31,12 @@ export function parseSaved(data: unknown): Saved {
   const key = saved['environmentKey'];
   const tab = saved['tab'];
   const deployId = saved['deployId'];
+  const serverId = saved['serverId'];
   return {
     environmentKey: typeof key === 'string' && ENVIRONMENT_KEY_PATTERN.test(key) ? key : null,
     tab: (TARGET_TABS as readonly unknown[]).includes(tab) ? (tab as TargetTab) : 'activity',
     deployId: typeof deployId === 'string' && DEPLOY_ID_PATTERN.test(deployId) ? deployId : null,
+    serverId: DeployRecordIdSchema.safeParse(serverId).success ? (serverId as string) : null,
   };
 }
 
@@ -39,6 +48,8 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
   const tab = shallowRef<TargetTab>('activity');
   /** The run shown over the target; null: the target. */
   const runId = shallowRef<string | null>(null);
+  /** The Server page shown instead; a hand-off's job opens its Activity there. Each opening is a new object. */
+  const server = shallowRef<{ serverId: string; jobId: string | null } | null>(null);
   /** The Deploy sheet (the `deploy.deploy` hand-off): it never starts a deploy on arrival. */
   const sheet = shallowRef<{ environmentKey: string; ref: string } | null>(null);
   /** Create recipe's suggestion, shown in the Recipe tab until saved. */
@@ -58,11 +69,18 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     chosenKey.value = environmentKey;
     tab.value = show;
     runId.value = null;
+    server.value = null;
   }
 
   function openRun(deployId: string, environmentKey?: string): void {
     if (environmentKey !== undefined && store.target(environmentKey)) chosenKey.value = environmentKey;
     runId.value = deployId;
+    server.value = null;
+  }
+
+  function openServer(serverId: string, jobId: string | null = null): void {
+    runId.value = null;
+    server.value = { serverId, jobId };
   }
 
   function closeRun(): void {
@@ -71,7 +89,12 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
 
   function save(): void {
     const part = workspace.applets['deploy'];
-    const data: Saved = { environmentKey: chosenKey.value, tab: tab.value, deployId: runId.value };
+    const data: Saved = {
+      environmentKey: chosenKey.value,
+      tab: tab.value,
+      deployId: runId.value,
+      serverId: server.value?.serverId ?? null,
+    };
     workspace.applets = {
       ...workspace.applets,
       deploy: { layout: part?.layout ?? structuredClone(DEFAULT_LAYOUT), data },
@@ -84,8 +107,9 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     chosenKey.value = restored.environmentKey;
     tab.value = restored.tab;
     runId.value = restored.deployId;
+    server.value = restored.serverId === null ? null : { serverId: restored.serverId, jobId: null };
     const offs = [
-      watch([chosenKey, tab, runId], save),
+      watch([chosenKey, tab, runId, server], save),
       watch(
         () => store.projectId,
         () => {
@@ -104,6 +128,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     chosenKey,
     tab,
     runId,
+    server,
     sheet,
     draft,
     checksAsked,
@@ -112,6 +137,7 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     select,
     openRun,
     closeRun,
+    openServer,
     listen,
   };
 });

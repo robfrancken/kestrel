@@ -33,6 +33,7 @@ const FACTS: SiteFacts = {
   database: null,
   appUrl: null,
   queue: false,
+  appKey: true,
   script: null,
 };
 

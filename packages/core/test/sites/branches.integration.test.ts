@@ -224,6 +224,8 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
         MAIL_PASSWORD: 'hunter2',
       });
       expect(existsSync(sqlite)).toBe(true);
+      // The file the run created is the user's to open in the database applet without picking it again (§6.3).
+      expect(await savedGrantsOf(core.services).require('database', sqlite)).toBe(realpathSync(sqlite));
       expect(readFileSync(path.join(repo.root, '.env'), 'utf8')).toBe(SQLITE_ENV);
       expect(git(repo.root, 'branch', '--show-current')).toBe('main');
 

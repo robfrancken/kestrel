@@ -265,19 +265,18 @@ contract('sites', ({ test }) => {
   });
 
   // §10.4 (2.28.0): copyEnvExample never invents a .env, and only a Laravel site has the app log.
-  test(
-    'copies no .env without a .env.example, and has no app log on a plain PHP site',
-    async ({ core, target }) => {
-      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
-      await expect(core.sites.fixCheck({ siteId: site.id, action: 'copyEnvExample' })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-      });
-      await expect(core.sites.logs.read({ siteId: site.id, process: APP_LOG })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    { mockOnly: '13.9' },
-  );
+  test('copies no .env without a .env.example, and has no app log on a plain PHP site', async ({
+    core,
+    target,
+  }) => {
+    const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+    await expect(core.sites.fixCheck({ siteId: site.id, action: 'copyEnvExample' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(core.sites.logs.read({ siteId: site.id, process: APP_LOG })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 
   test('plans a branch run, applies it step by step, and finds the branch site afterwards', async ({
     core,

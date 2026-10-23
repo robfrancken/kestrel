@@ -9,7 +9,8 @@
       "runChecks": "Run server checks",
       "openDeploy": "Open deploy",
       "openFailedDeploy": "Open failed deploy",
-      "previewMigrations": "Preview a deploy’s migrations"
+      "previewMigrations": "Preview a deploy’s migrations",
+      "openServer": "Open server"
     },
     "verb": {
       "deploy": "deploy",
@@ -21,7 +22,8 @@
       "deployRef": "The Deploy sheet, with {ref}",
       "openDeploy": "The deploy in {applet.deploy}",
       "openFailedDeploy": "The failed deploy, at its failing step",
-      "previewMigrations": "The deploy’s plan, at its migrations"
+      "previewMigrations": "The deploy’s plan, at its migrations",
+      "openServer": "The server’s page in {applet.deploy}"
     },
     "settings": {
       "title": "{applet.deploy}"
@@ -30,7 +32,8 @@
       "label": "Deploy targets",
       "thisProject": "This project",
       "where": "{server} · {path}",
-      "noServer": "No server linked"
+      "noServer": "No server linked",
+      "servers": "Servers"
     },
     "rung": {
       "allow": "no confirmation",
