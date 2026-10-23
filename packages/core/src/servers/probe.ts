@@ -111,7 +111,7 @@ export function probeScript(marker: string): string {
 const clean = (text: string, max: number): string => text.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, max);
 
 /** os-release values may be quoted. */
-const unquote = (text: string): string => text.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
+export const unquote = (text: string): string => text.replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
 
 /** A whole or decimal number, or 0 when it isn't one; whole numbers floor. */
 function number(text: string | undefined, whole = true): number {
