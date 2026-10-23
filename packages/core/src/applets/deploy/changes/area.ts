@@ -1,0 +1,87 @@
+import type {
+  DeployEnvironmentSettings,
+  DeployProjectSection,
+  Project,
+  ProjectEnvironment,
+  RiskClass,
+  Server,
+  ServerArea,
+  ServerChangeRequest,
+  ServerChangeWarning,
+  ServerOperation,
+  ServerProbe,
+} from '@suite/contracts';
+
+import type { RootPrivilege } from '../jobs/privilege';
+import type { HeaderLabel } from './header';
+import type { LiveFile } from './read';
+
+// What a change-set area is (deploy Phase 2 plan §3.4): a module in areas/ that says what to read, renders its files
+// and commands from the project file (or the request's own values), and, for the Server page, the files a linked
+// environment expects. The engine (plan.ts) owns everything they share: the probe and `sudoRequired`, the read, the
+// app's user, the headers, diffs and drift, the warnings, the rung and the hash, and the job.
+
+/** A Project environment linked to the Server, with its recipe entry. */
+export interface LinkedEnvironment {
+  project: Project;
+  environment: ProjectEnvironment;
+  settings: DeployEnvironmentSettings;
+  section: DeployProjectSection;
+}
+
+/** A file an area renders: the body under the managed header (null removes the file). */
+export interface PlannedFile {
+  kind: 'file';
+  path: string;
+  owner: string;
+  group: string;
+  mode: string;
+  body: string | null;
+  /** What the header names; the environment's own when left out (Keep live keeps the live header's). */
+  label?: HeaderLabel | null;
+}
+
+/** A command runs as root; the engine adds how (sudo -n, or as it is for root). */
+export type PlannedOperation =
+  | PlannedFile
+  | { kind: 'command'; argv: string[]; why: Extract<ServerOperation, { kind: 'command' }>['why'] }
+  | Extract<ServerOperation, { kind: 'packages' }>;
+
+export interface AreaInput<R extends ServerChangeRequest> {
+  request: R;
+  server: Server;
+  probe: ServerProbe;
+  privilege: RootPrivilege;
+  environment: LinkedEnvironment | null;
+  /** The owner of the deploy path, checked (never root, a plain user name), when the area asked for it. */
+  appUser: string | null;
+  /** The files the area asked for, as the Server has them. */
+  live: ReadonlyMap<string, LiveFile>;
+}
+
+/** An area's change set, in the order the job runs it (changes/script.ts). */
+export interface AreaPlan {
+  riskClass: RiskClass;
+  operations: PlannedOperation[];
+  warnings?: ServerChangeWarning[];
+  /** The hosts the Server itself will reach (apt, a PPA, Let's Encrypt). */
+  serverReaches?: string[];
+}
+
+export interface AreaModule<R extends ServerChangeRequest> {
+  /** The managed paths to read before planning, and whether its files run as the app's user (§3.3). */
+  reads(request: R, environment: LinkedEnvironment | null): { paths: string[]; appUser: boolean };
+  plan(input: AreaInput<R>): AreaPlan;
+  /**
+   * The files a linked environment expects on the Server, rendered: deploy.servers.state's `outOfDate` and `missing`.
+   * Called only for an environment whose deploy path is on the Server, with its owner as the app's user.
+   */
+  expected?(input: {
+    server: Server;
+    probe: ServerProbe;
+    environment: LinkedEnvironment;
+    appUser: string;
+  }): PlannedFile[];
+}
+
+export type AreaModules = { [A in ServerArea]?: AreaModule<Extract<ServerChangeRequest, { area: A }>> };

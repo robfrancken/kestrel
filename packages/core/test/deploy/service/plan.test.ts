@@ -215,6 +215,10 @@ describe('the plan’s facts', () => {
   it('diffs the recipe against the last deploy', () => {
     expect(recipeChanged(null, 'a')).toBeNull();
     expect(recipeChanged('a\nb', 'a\nb')).toBeNull();
-    expect(recipeChanged('a\nb', 'a\nc')?.diff).toBe('--- last deploy\n+++ this deploy\n-b\n+c');
+    expect(recipeChanged('a\nb', 'a\nc')?.diff).toBe(
+      '--- last deploy\n+++ this deploy\n@@ -1,2 +1,2 @@\n a\n-b\n+c',
+    );
+    // In order (deploy Phase 2 plan §2 choice 9): a moved line shows where it went.
+    expect(recipeChanged('a\nb\nc', 'b\nc\na')?.diff).toContain('@@ -1,3 +1,3 @@\n-a\n b\n c');
   });
 });

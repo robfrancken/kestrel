@@ -8,6 +8,7 @@ import {
   type DeployProjectSection,
   type DeployRelease,
   type DeployTarget,
+  type ServerManagedState,
   type ServerProbe,
 } from '@suite/contracts';
 
@@ -16,6 +17,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, OriginPort } from '#core/services';
 import { deployBackend, deployer, type DeployBackend } from './backend';
+import { createServerChanges, type ServerChanges } from './changes/plan';
 import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
@@ -31,8 +33,8 @@ import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type Us
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
 // the recipe in the project file, the targets and their checks, what each Server's deploy folder holds, its lock, and
-// the runs; and the Server page's probe and change jobs (deploy Phase 2 plan §3.1, §3.3). Windows that go away stop
-// getting a run's or a job's events; the runs and jobs themselves go on, on the Server (D2).
+// the runs; and the Server page's probe, change sets and their jobs (deploy Phase 2 plan §3.1–§3.3). Windows that go
+// away stop getting a run's or a job's events; the runs and jobs themselves go on, on the Server (D2).
 
 type Environment = { projectId: string; environmentKey: string; serverId?: string };
 type Bounded<T> = { items: T[]; truncated: boolean };
@@ -68,8 +70,10 @@ export interface DeployService {
   servers: {
     /** NOT_FOUND for a Server that isn't saved. */
     probe(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerProbe>;
+    state(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerManagedState>;
   };
   jobs: ServerJobs;
+  changes: ServerChanges;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -135,6 +139,14 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     }),
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
     runner: createJobRunner(),
+  });
+  const changes = createServerChanges({
+    store: core.store,
+    projects,
+    protection,
+    jobs,
+    open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
+    by: deployer(),
   });
   onLifecycle(core, {
     releaseOrigin: (origin) => {
@@ -310,8 +322,10 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           await session.close();
         }
       },
+      state: (serverId, origin, signal) => changes.state(serverId, origin, signal),
     },
 
     jobs,
+    changes,
   };
 }
