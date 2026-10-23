@@ -285,6 +285,12 @@ export function createSessions(deps: ReviewDeps): Sessions {
         environmentKey: params.projectId === undefined ? null : (params.environmentKey ?? null),
         state: 'open',
         closedAt: null,
+        // Review Phase 2 plan §3.1–§3.3: what PRs 3 and 4 track from here.
+        currentBaseRef: null,
+        updatedFrom: null,
+        notifiedSha: null,
+        notifiedBase: null,
+        notifiedMerged: false,
         createdAt: at,
         updatedAt: at,
       };

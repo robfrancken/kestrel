@@ -1,7 +1,20 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import type { ReviewSubmission } from '@suite/contracts';
+import Database from 'better-sqlite3';
 import { describe, expect, it } from 'vitest';
 
-import type { ProjectRecordData, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
+import { createSqliteStore } from '#core/store/sqlite';
+import { MIGRATIONS, migrate } from '#core/store/sqlite/migrate';
+
+import type {
+  ProjectRecordData,
+  ReviewEvidenceRow,
+  ReviewSessionRow,
+  ReviewSubmissionRow,
+} from '#core/store/types';
 import { STORES, useStore, type StoreFixture } from './fixtures';
 
 // Review design §3.3: test sessions, their results and their submissions, in both stores. A pull request has one
@@ -43,8 +56,32 @@ const session = (id: string, patch: Partial<ReviewSessionRow> = {}): ReviewSessi
   environmentKey: null,
   state: 'open',
   closedAt: null,
+  currentBaseRef: null,
+  updatedFrom: null,
+  notifiedSha: null,
+  notifiedBase: null,
+  notifiedMerged: false,
   createdAt: '2026-10-02T10:00:00.000Z',
   updatedAt: '2026-10-02T10:00:00.000Z',
+  ...patch,
+});
+
+/** A screenshot's row (review Phase 2 plan §3.4): its file is `<id>.<ext>` under the evidence folder. */
+const evidence = (
+  id: string,
+  sessionId: string,
+  patch: Partial<ReviewEvidenceRow> = {},
+): ReviewEvidenceRow => ({
+  id,
+  sessionId,
+  stepId: 'loads',
+  mime: 'image/png',
+  bytes: 1000,
+  width: 1440,
+  height: 900,
+  sha: sha('a'),
+  sha256: 'e'.repeat(64),
+  createdAt: '2026-10-02T10:01:00.000Z',
   ...patch,
 });
 
@@ -183,5 +220,149 @@ describe.each(STORES)('review sessions (%s store)', (_name, make) => {
     store.reviewSessions.remove('s2');
     store.reviewSessions.remove('nope');
     expect(store.reviewSessions.list({}, 10).map((s) => s.id)).toEqual(['s3']);
+  });
+});
+
+// Review Phase 2 plan §3.1–§3.4 (PR 2): what a session tracks after it starts, and its screenshots' rows.
+describe.each(STORES)('review sessions and evidence, Phase 2 (%s store)', (_name, make) => {
+  const fixture: StoreFixture = useStore(make);
+
+  it('keeps the base as last seen, where Update came from, and what was notified', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    expect(store.reviewSessions.get('s1')).toMatchObject({
+      currentBaseRef: null,
+      updatedFrom: null,
+      notifiedSha: null,
+      notifiedBase: null,
+      notifiedMerged: false,
+    });
+    store.reviewSessions.update('s1', {
+      currentBaseRef: 'release',
+      notifiedSha: sha('b'),
+      notifiedBase: 'release',
+      notifiedMerged: true,
+      updatedAt: '2026-10-02T12:00:00.000Z',
+    });
+    expect(store.reviewSessions.get('s1')).toMatchObject({
+      currentBaseRef: 'release',
+      notifiedSha: sha('b'),
+      notifiedBase: 'release',
+      notifiedMerged: true,
+    });
+    const from = { sessionId: 's1', sha: sha('a'), comparison: 'ahead' } as const;
+    store.reviewSessions.insert(session('s2', { updatedFrom: from, currentBaseRef: 'main' }), 's1');
+    expect(store.reviewSessions.get('s2')).toMatchObject({ updatedFrom: from, currentBaseRef: 'main' });
+  });
+
+  it("keeps a session's screenshots oldest first, with the total across sessions", () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    store.reviewSessions.insert(session('s2', { number: 131 }));
+    store.reviewEvidence.insert(evidence('e2', 's1', { createdAt: '2026-10-02T10:02:00.000Z', bytes: 300 }));
+    store.reviewEvidence.insert(evidence('e1', 's1', { bytes: 200 }));
+    store.reviewEvidence.insert(evidence('e3', 's2', { mime: 'image/webp', bytes: 500 }));
+    expect(store.reviewEvidence.list('s1').map((e) => e.id)).toEqual(['e1', 'e2']);
+    expect(store.reviewEvidence.get('e3')).toEqual(evidence('e3', 's2', { mime: 'image/webp', bytes: 500 }));
+    expect(store.reviewEvidence.get('nope')).toBeNull();
+    expect(store.reviewEvidence.totalBytes()).toBe(1000);
+    store.reviewEvidence.remove('e2');
+    store.reviewEvidence.remove('nope');
+    expect(store.reviewEvidence.list('s1').map((e) => e.id)).toEqual(['e1']);
+    expect(store.reviewEvidence.totalBytes()).toBe(700);
+  });
+
+  it('names the stored files no row has, for the sweep', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    store.reviewEvidence.insert(evidence('e1', 's1'));
+    expect(store.reviewEvidence.orphans(['e1', 'gone', 'e1-old'])).toEqual(['gone', 'e1-old']);
+    expect(store.reviewEvidence.orphans([])).toEqual([]);
+  });
+
+  it('refuses a screenshot for an unknown session, and a second one with the same id', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    expect(() => store.reviewEvidence.insert(evidence('e1', 'nope'))).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+    store.reviewEvidence.insert(evidence('e1', 's1'));
+    expect(() => store.reviewEvidence.insert(evidence('e1', 's1'))).toThrow();
+  });
+
+  it('moves the screenshots to the session that supersedes, in the same write, and nothing when it fails', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    store.reviewEvidence.insert(evidence('e1', 's1'));
+    store.reviewEvidence.insert(evidence('e2', 's1', { createdAt: '2026-10-02T10:02:00.000Z' }));
+    // A second current session of the pull request is refused, and the evidence stays.
+    expect(() => store.reviewSessions.insert(session('s2'))).toThrow();
+    expect(store.reviewEvidence.list('s1')).toHaveLength(2);
+    store.reviewSessions.insert(session('s2', { createdAt: '2026-10-02T11:00:00.000Z' }), 's1');
+    expect(store.reviewEvidence.list('s1')).toEqual([]);
+    expect(store.reviewEvidence.list('s2').map((e) => [e.id, e.sha])).toEqual([
+      ['e1', sha('a')],
+      ['e2', sha('a')],
+    ]);
+  });
+
+  it('removes the screenshots with their session, and lists those of long-closed pull requests', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1', { closedAt: '2026-06-01T00:00:00.000Z' }));
+    store.reviewSessions.insert(session('s2', { number: 131, closedAt: '2026-09-30T00:00:00.000Z' }));
+    store.reviewSessions.insert(session('s3', { number: 132 }));
+    store.reviewEvidence.insert(evidence('e1', 's1'));
+    store.reviewEvidence.insert(evidence('e2', 's2'));
+    store.reviewEvidence.insert(evidence('e3', 's3'));
+    expect(store.reviewEvidence.olderThan('2026-07-04T00:00:00.000Z').map((e) => e.id)).toEqual(['e1']);
+    expect(store.reviewSessions.pruneClosed('2026-07-04T00:00:00.000Z')).toBe(1);
+    expect(store.reviewEvidence.get('e1')).toBeNull();
+    store.reviewSessions.remove('s2');
+    expect(store.reviewEvidence.get('e2')).toBeNull();
+    expect(store.reviewEvidence.totalBytes()).toBe(1000);
+  });
+});
+
+describe('the Phase 2 review migration (sqlite)', () => {
+  it('reads a session written before it with its new fields empty', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-review-migration-'));
+    try {
+      const file = path.join(dir, 'suite.db');
+      const db = new Database(file);
+      db.pragma('foreign_keys = ON');
+      migrate(
+        db,
+        MIGRATIONS.filter((m) => m.version <= 16),
+      );
+      db.prepare(
+        `INSERT INTO review_sessions (id, host, owner, repo, number, title, author, mine, base_ref, tested_sha, head_sha,
+           checklist, steps, target, environment, project_id, environment_key, state, closed_at, created_at, updated_at)
+         VALUES ('old', 'github.com', 'acme', 'shop', 128, 'Add bulk refunds', 'bob', 0, 'main', ?, ?, ?, '[]',
+           '{"kind":"none"}', '{"os":"macOS 26","browser":null}', NULL, NULL, 'submitted', NULL, ?, ?)`,
+      ).run(
+        sha('a'),
+        sha('a'),
+        JSON.stringify({ kind: 'builtIn', id: null, name: 'Smoke test', check: 'QA', source: null }),
+        '2026-10-02T10:00:00.000Z',
+        '2026-10-02T10:00:00.000Z',
+      );
+      db.close();
+      const store = createSqliteStore(file);
+      try {
+        expect(store.reviewSessions.get('old')).toMatchObject({
+          state: 'submitted',
+          currentBaseRef: null,
+          updatedFrom: null,
+          notifiedSha: null,
+          notifiedBase: null,
+          notifiedMerged: false,
+        });
+        expect(store.reviewEvidence.list('old')).toEqual([]);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

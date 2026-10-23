@@ -1,8 +1,8 @@
-import { GitShaSchema, PULL_TITLE_MAX, URL_MAX, isRefName, suiteError } from '@suite/contracts';
+import { GitShaSchema, PULL_TITLE_MAX, URL_MAX, isRefName, suiteError, type RepoRef } from '@suite/contracts';
 
 import { isHostPage } from '#core/accounts/hosts';
 import { cut } from '../text';
-import type { PostedItem, RawPull } from './api';
+import type { PostedItem, RawPull, RawPullState } from './api';
 
 // Review design §3.2: reading what GitHub sends, defensively. A malformed item is skipped or refused, never trusted;
 // a page it links to must be on the repository's host.
@@ -15,6 +15,17 @@ export const str = (value: unknown): string | null => (typeof value === 'string'
 export const int = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) ? value : null;
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+export const isSha = (value: unknown): value is string => GitShaSchema.safeParse(value).success;
+
+const enc = encodeURIComponent;
+export const repoPath = (repo: RepoRef): string => `/repos/${enc(repo.owner)}/${enc(repo.name)}`;
+
+/** A branch as API path segments: `release/1.x` stays two segments, each encoded (an encoded `/` is refused). */
+export function branchPath(branch: string): string {
+  if (!isRefName(branch)) throw suiteError('INVALID_INPUT', 'Not a branch name');
+  return branch.split('/').map(enc).join('/');
+}
+
 export const idOf = (value: unknown): string | null => {
   const id = obj(value)?.['id'];
   return typeof id === 'number' || typeof id === 'string' ? String(id) : null;
@@ -79,4 +90,19 @@ export function posted(answer: unknown, what: string, host: string): PostedItem 
   const id = idOf(answer);
   if (id === null) malformed(what);
   return { id, url: hostPage(obj(answer)?.['html_url'], host) };
+}
+
+/**
+ * A pull request's state as GitHub reports it. An open one's `merge_commit_sha` is GitHub's test merge, so only a
+ * merged one has a merge commit.
+ */
+export function pullState(value: unknown): RawPullState {
+  const pull = obj(value);
+  const merged = pull?.['merged'] === true || str(pull?.['merged_at']) !== null;
+  const mergeSha = pull?.['merge_commit_sha'];
+  return {
+    state: pull?.['state'] === 'closed' || merged ? 'closed' : 'open',
+    merged,
+    mergeSha: merged && isSha(mergeSha) ? mergeSha : null,
+  };
 }
