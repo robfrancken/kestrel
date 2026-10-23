@@ -74,6 +74,10 @@ function healthResolve(url: string): string {
 /** The stages that go on with a prepared release: activate, or preswitch then switch on several Servers (§3.7). */
 const CONTINUES_PREPARE: readonly StageName[] = ['activate', 'preswitch', 'switch'];
 
+/** Switches only to a release that isn't live yet: a rollback, and a switch run again after a hard kill (review of #279). */
+const NOT_LIVE_YET =
+  '[ "$DEPLOY_RELEASE_ID" != "$DEPLOY_PREVIOUS_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is already live."';
+
 /** The recipe's migrations, as this Server runs them: none on a Server that isn't the migrate one. */
 const migrations = (input: StageInput) => (input.migrate === false ? null : input.recipe.migrate);
 
@@ -124,7 +128,7 @@ function body(input: StageInput): string[] {
       // Keeps the lock, `activating`, for the switch stage the core starts once every Server got here.
       return [...resume, ...beforeSwitch, 'DEPLOY_KEEP_LOCK=true'];
     case 'switch':
-      return [...resume, ...fromSwitch];
+      return [...resume, NOT_LIVE_YET, ...fromSwitch];
     case 'rollback':
       return [
         'deploy_lock activating',
@@ -133,7 +137,7 @@ function body(input: StageInput): string[] {
         'DEPLOY_WORKDIR=$DEPLOY_RELEASE',
         'export DEPLOY_COMMIT DEPLOY_RELEASE DEPLOY_WORKDIR',
         'deploy_set_previous',
-        '[ "$DEPLOY_RELEASE_ID" != "$DEPLOY_PREVIOUS_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is already live."',
+        NOT_LIVE_YET,
         'deploy_link_php',
         'deploy_switch',
         lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
@@ -161,6 +165,9 @@ function check(input: StageInput): void {
   // Where the metadata folder goes depends on the strategy, and the runner finds a run folder again by its stage.
   if (input.strategy !== stageStrategy(input.stage))
     throw new Error(`The ${input.stage} stage doesn't belong to the ${input.strategy} strategy`);
+  // Several Servers run these at once: a Server that migrated by default would migrate on every Server (review of #279).
+  if ((input.stage === 'preswitch' || input.stage === 'switch') && input.migrate === undefined)
+    throw new Error(`The ${input.stage} stage needs to know whether this Server migrates`);
   if (!valid(DeployRefSchema, input.branch)) throw new Error('Not a branch name');
   const ref = input.stage === 'rollback' ? DeployReleaseIdSchema : DeployRefSchema;
   if (!valid(ref, input.ref)) throw new Error('Not a ref');

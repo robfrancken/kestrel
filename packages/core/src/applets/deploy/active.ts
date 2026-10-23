@@ -7,6 +7,7 @@ import {
   type DeployCommit,
   type DeployLockedData,
   type DeployRun,
+  type DeployRunServer,
   type DeployRunState,
   type PreviewRequiredData,
   type SuiteError,
@@ -32,7 +33,8 @@ import { cutUtf8, tailUtf8 } from './text';
 import type { RunLabels } from './timeline';
 
 // A run this core is driving (deploy applet design §3.4–§3.7): what it keeps in memory while it follows the run's
-// stages, the small facts the run engine (runs.ts) decides with, and how one stage event changes the run.
+// stages, the small facts the run engine (runs.ts) decides with, and how one stage event changes the run. A run on
+// several Servers (deploy Phase 2 plan §3.7) follows one leg per Server, each with its own session and stage.
 
 /** A failed step's tail: its last lines (DEPLOY-8). */
 export const TAIL_LINES = 100;
@@ -41,10 +43,40 @@ export const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
 export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);
 
-/** A run this core is driving: its record and what follows it. */
-export interface ActiveRun {
-  run: DeployRun;
+/** What follows one stage on one Server: the run itself on one Server, or one leg of a run on several. */
+export interface StageFollower {
   serverId: string;
+  session: Promise<SshSession> | null;
+  handle: StageHandle | null;
+  stage: StageName | null;
+  timer: NodeJS.Timeout | null;
+  /** Each running step's output so far: a failed step's tail (DEPLOY-8). */
+  tails: Map<string, string>;
+}
+
+/** One Server's leg of a run on several (deploy Phase 2 plan §3.7). */
+export interface ActiveLeg extends StageFollower {
+  /** Its record: an element of the run's `servers`, which the store keeps. */
+  record: DeployRunServer;
+  /** `<server name>:<path>`. */
+  label: string;
+  /** The stages the approval starts on this Server, built with the plan: preswitch and switch, or a rollback. */
+  next: StageScript[];
+  /** The switch script's upload while the preswitch runs: whether it went up. */
+  uploaded: Promise<boolean> | null;
+  /** The release that was live on this Server when the run began. */
+  liveRelease: { releaseId: string; sha: string | null } | null;
+  /** Why this leg's stage failed, for the run's error. */
+  error: SuiteError | null;
+}
+
+/** A run this core is driving: its record and what follows it. */
+export interface ActiveRun extends StageFollower {
+  run: DeployRun;
+  /** The migrate Server: the only one, or the one that runs migrations. */
+  serverId: string;
+  /** Every Server's leg, the migrate one first; [] for a run on one Server, which follows its stage itself. */
+  legs: ActiveLeg[];
   recipe: ResolvedDeployRecipe;
   /** The environment's branch, which the plan compares the ref with. */
   environmentBranch: string;
@@ -54,9 +86,6 @@ export interface ActiveRun {
   /** The window that started it, while it is open: it gets output, and its approval runs an `allow` plan. */
   origin: OriginPort | null;
   channel: RunChannel;
-  session: Promise<SshSession> | null;
-  handle: StageHandle | null;
-  stage: StageName | null;
   /** The stage the approval starts, built with the plan, whose hash covers its text. */
   next: StageScript | null;
   migrations: StageMigrations | null;
@@ -71,9 +100,6 @@ export interface ActiveRun {
   stopping: boolean;
   /** The timeline has the run's start entry. */
   recorded: boolean;
-  /** Each running step's output so far: a failed step's tail (DEPLOY-8). */
-  tails: Map<string, string>;
-  timer: NodeJS.Timeout | null;
   /** The core is closing: nothing more is followed or sent. */
   closed: boolean;
   done: Promise<void>;
@@ -154,51 +180,65 @@ export function updateStep<Id extends string>(
 
 /**
  * Applies one of a stage's events to the run (step events are idempotent, so a re-attach can replay a log from byte 0)
- * and tells the windows. `save` keeps the record.
+ * and tells the windows. `save` keeps the record. On several Servers, `leg` is the Server it came from: its steps and
+ * release change, and the run's own fields follow the migrate Server's (deploy Phase 2 plan §3.7).
  */
 export function applyStageEvent(
   a: ActiveRun,
   event: Exclude<StageEvent, { type: 'stage' }>,
   save: (a: ActiveRun) => void,
+  leg?: ActiveLeg,
 ): void {
   const { run } = a;
+  const own = leg === undefined || leg.record.migrate;
+  const source = own ? undefined : leg?.serverId;
+  const tails = leg?.tails ?? a.tails;
   switch (event.type) {
     case 'step': {
-      const step = run.steps.find((s) => s.id === event.id);
+      const step = (leg?.record.steps ?? run.steps).find((s) => s.id === event.id);
       if (!step) return;
-      updateStep(step, event, a.tails);
-      a.channel.step(step);
+      updateStep(step, event, tails);
+      a.channel.step(step, source);
       save(a);
       return;
     }
-    case 'release':
+    case 'release': {
       if (!DEPLOY_RELEASE_ID_PATTERN.test(event.releaseId) || !SHA.test(event.sha)) return;
-      run.releaseId = event.releaseId;
-      run.sha = event.sha;
-      run.previousReleaseId = event.previousReleaseId;
+      const release = {
+        releaseId: event.releaseId,
+        sha: event.sha,
+        previousReleaseId: event.previousReleaseId,
+      };
+      if (leg) Object.assign(leg.record, release);
+      if (own) Object.assign(run, release);
       save(a);
       a.channel.changed();
       return;
+    }
     case 'commits':
       if (!SHA.test(event.commit.sha)) return;
-      a.commits = { commit: event.commit, commits: event.commits, more: event.more };
-      run.sha = event.commit.sha;
-      run.commitSubject = cutUtf8(event.commit.subject, 1000);
+      if (leg) leg.record.sha = event.commit.sha;
+      if (own) {
+        a.commits = { commit: event.commit, commits: event.commits, more: event.more };
+        run.sha = event.commit.sha;
+        run.commitSubject = cutUtf8(event.commit.subject, 1000);
+      }
       save(a);
       a.channel.changed();
       return;
     case 'migrations': {
+      if (!own) return;
       const { driver, pending, tableMissing, error } = event;
       a.migrations = { driver, pending, tableMissing, error };
       return;
     }
     case 'output': {
       const text = redact(event.text) as string;
-      a.channel.output(event.stepId, text);
-      if (event.stepId !== null && a.tails.has(event.stepId))
-        a.tails.set(
+      a.channel.output(event.stepId, text, source);
+      if (event.stepId !== null && tails.has(event.stepId))
+        tails.set(
           event.stepId,
-          tailUtf8((a.tails.get(event.stepId) ?? '') + text, DEPLOY_FAILED_TAIL_MAX_BYTES, TAIL_LINES),
+          tailUtf8((tails.get(event.stepId) ?? '') + text, DEPLOY_FAILED_TAIL_MAX_BYTES, TAIL_LINES),
         );
       return;
     }

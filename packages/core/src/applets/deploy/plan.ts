@@ -205,10 +205,10 @@ export interface PlanBinding {
   /** The text of the stage the approval starts (activate, rollback or script), built before the approval. */
   script: string;
   /**
-   * Several Servers (deploy Phase 2 plan §3.7): each Server's path and release, and the text of the two stages the
-   * approval starts there; [] for one Server.
+   * Several Servers (deploy Phase 2 plan §3.7): each Server's path and release, and the text of the stages the approval
+   * starts there (preswitch and switch, or a rollback); [] for one Server.
    */
-  servers: { serverId: string; path: string; releaseId: string | null; preswitch: string; switch: string }[];
+  servers: { serverId: string; path: string; releaseId: string | null; scripts: string[] }[];
 }
 
 /**

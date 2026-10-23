@@ -54,8 +54,10 @@ export interface TestDeployServer extends DeployBackend {
 export interface TestDeployServerOptions {
   /** How long each step takes. */
   stepMs?: number;
-  /** A step to fail, with its exit code. */
-  failAt?: (input: StageInput) => { step: string; exitCode: number } | null;
+  /** A step to fail, with its exit code; `serverId` is the Server the stage runs on. */
+  failAt?: (input: StageInput, serverId: string) => { step: string; exitCode: number } | null;
+  /** Holds a stage before its first step until the promise settles, or until the stage is cancelled. */
+  hold?: (input: StageInput, serverId: string) => Promise<void> | null;
   /** The migration preview fails with this message (the database refused, say). */
   previewError?: string;
 }
@@ -111,7 +113,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   const stepMs = options.stepMs ?? 8;
   const folders = new Map<string, FakeDeployFolder>();
   const sessions = new WeakMap<SshSession, string>();
-  /** Each stage played, by `<runDir>/<stage>`: its events so far, for attach. */
+  /** Each stage played, by `<serverId>:<runDir>/<stage>`: its events so far, for attach. */
   const playedStages = new Map<string, Played>();
   let pids = 1000;
 
@@ -155,8 +157,13 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     const f = folder(serverId, input.path);
     const { recipe, deployId } = input;
     const played: Played = { events: [], readers: new Set(), generation: 0, pid: ++pids, cancel: () => done };
-    playedStages.set(`${deployRunDir(input.path, input.strategy, deployId)}/${input.stage}`, played);
+    const runDir = deployRunDir(input.path, input.strategy, deployId);
+    playedStages.set(`${serverId}:${runDir}/${input.stage}`, played);
     let cancelled = false;
+    let stop = (): void => undefined;
+    const stopped = new Promise<void>((resolve) => {
+      stop = resolve;
+    });
     const push = (event: StageEvent): void => {
       played.events.push(event);
       for (const wake of played.readers) wake();
@@ -173,7 +180,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     let sha = input.sha;
     let live = false;
     const previous = f.current;
-    const fail = options.failAt?.(input) ?? null;
+    const fail = options.failAt?.(input, serverId) ?? null;
 
     const step = async (id: string, body?: () => void | Promise<void>): Promise<void> => {
       if (cancelled) throw new Stopped('cancelled');
@@ -310,7 +317,13 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         await beforeSwitch();
       },
       async switch() {
+        // As stage.sh (review of #279): only after this deploy's own preswitch ended ok, and never over its own release.
+        if (f.lock?.deployId !== deployId) throw new Stopped('locked', 75);
+        const before = playedStages.get(`${serverId}:${runDir}/preswitch`)?.events.at(-1);
+        if (f.lock.state !== 'activating' || before?.type !== 'stage' || before.outcome.result !== 'ok')
+          throw new Stopped('failed', 1);
         resume();
+        if (f.current === releaseId) throw new Stopped('failed', 1);
         await fromSwitch();
       },
       async rollback() {
@@ -336,6 +349,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
 
     const done = (async () => {
       await sleep(0);
+      const held = options.hold?.(input, serverId);
+      if (held) await Promise.race([held, stopped]);
       let outcome: StageOutcome;
       try {
         await stages[input.stage]();
@@ -393,6 +408,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
 
     played.cancel = async () => {
       cancelled = true;
+      stop();
       await done;
     };
     return follow(played, 0);
@@ -530,11 +546,12 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     },
 
     runner: {
+      upload: () => Promise.resolve(),
       start({ session, script }) {
         return Promise.resolve(play(serverOf(session), JSON.parse(script.text) as StageInput));
       },
-      attach({ runDir, stage, fromOffset }) {
-        const played = playedStages.get(`${runDir}/${stage}`);
+      attach({ session, runDir, stage, fromOffset }) {
+        const played = playedStages.get(`${serverOf(session)}:${runDir}/${stage}`);
         if (!played)
           return Promise.reject(suiteError('NOT_FOUND', 'The server has no record of this deploy stage.'));
         return Promise.resolve(follow(played, fromOffset));

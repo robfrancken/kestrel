@@ -177,14 +177,19 @@ deploy_lock() { # <owner state>
   deploy_end lock
 }
 
-# Activate, preswitch and switch continue a prepared deploy: the lock must still be its own.
+# Activate, preswitch and switch continue a prepared deploy: the lock must still be its own. A switch goes on only from
+# its own preswitch (review of #279): the lock still `activating`, and the preswitch's status ok on this server. Both are
+# checked before the lock is taken over, so a refused stage leaves it as it was.
 deploy_resume_lock() {
-  local holder
-  holder=$(deploy_meta_field "$DEPLOY_META/lock/owner.json" deployId)
-  if [ "$holder" != "$DEPLOY_ID" ]; then
+  local owner="$DEPLOY_META/lock/owner.json"
+  if [ "$(deploy_meta_field "$owner" deployId)" != "$DEPLOY_ID" ]; then
     deploy_say "This deploy no longer holds the lock on this path."
     DEPLOY_RESULT=locked
     exit 75
+  fi
+  if [ "$DEPLOY_STAGE" = switch ] && { [ "$(deploy_meta_field "$owner" state)" != activating ] ||
+    ! grep -qF -- '"result":"ok"' "$DEPLOY_RUN/preswitch.status" 2>/dev/null; }; then
+    deploy_fail "This deploy's preswitch did not end on this server, so nothing switched."
   fi
   DEPLOY_LOCK_HELD=true
   deploy_write_owner activating

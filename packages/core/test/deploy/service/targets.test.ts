@@ -132,16 +132,6 @@ describe('an environment’s Servers', () => {
     ]);
     expect((await targetOf(t, projectId, 'dev'))?.problem).toBe('recipeNotApproved');
   });
-
-  it('won’t deploy to several Servers before the coordinated switch (WP 15.9c)', async () => {
-    const t = start();
-    const { dev } = await fleet(t);
-    await t.client.deploy.recipe.approve(dev);
-    await expect(t.client.deploy.start(dev)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    await expect(t.client.deploy.rollback({ ...dev, releaseId: RELEASE })).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
-  });
 });
 
 describe('one Server of several, by id', () => {

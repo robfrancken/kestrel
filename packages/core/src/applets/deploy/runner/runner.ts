@@ -185,8 +185,10 @@ function parseRunDir(runDir: string, stage: StageName): { path: string; deployId
 
 export function createDeployRunner(): DeployRunner {
   return {
-    async start({ session, script, signal }) {
-      await upload(session, script, signal);
+    upload: ({ session, script, signal }) => upload(session, script, signal),
+
+    async start({ session, script, signal, uploaded = false }) {
+      if (!uploaded) await upload(session, script, signal);
       if (signal?.aborted) throw suiteError('CANCELLED', 'The deploy was cancelled before it started.');
       const { pid, offset } = await launchDetached(
         session,
