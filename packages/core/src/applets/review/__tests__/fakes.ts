@@ -256,21 +256,34 @@ export function fakeGitHub(): FakeGitHub {
   return fake;
 }
 
-export function fakeAccounts(accounts: Account[] = [ana]): ReviewAccounts & { accounts: Account[] } {
-  return {
+/** The App client ID an App sign-in used, as the fake GitHub's own check runs name it. */
+export const TEST_CLIENT_ID = 'Iv1.test';
+
+export interface FakeAccounts extends ReviewAccounts {
+  accounts: Account[];
+  /** What appClientId answers for an App sign-in. */
+  clientId: string | null;
+}
+
+export function fakeAccounts(accounts: Account[] = [ana]): FakeAccounts {
+  const fakes: FakeAccounts = {
     accounts,
+    clientId: TEST_CLIENT_ID,
     list: () => accounts.map((a) => ({ ...a })),
     forHost: (kind, host) => accounts.find((a) => a.kind === kind && a.host === host) ?? null,
+    appClientId: (accountId) =>
+      accounts.find((a) => a.id === accountId)?.auth === 'app' ? fakes.clientId : null,
     request: () => Promise.reject(new Error('The review service calls GitHub only through GitHubApi')),
     onRemoved: () => () => undefined,
   };
+  return fakes;
 }
 
 export interface Harness {
   service: ReviewService;
   store: AppStore;
   github: FakeGitHub;
-  accounts: ReviewAccounts & { accounts: Account[] };
+  accounts: FakeAccounts;
   events: { event: BroadcastEvent; payload: unknown }[];
   clock: { now: Date };
   signal: AbortSignal;

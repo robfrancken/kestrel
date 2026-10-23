@@ -162,6 +162,15 @@ describe('the device flow', () => {
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'clientIdRequired' } });
   });
 
+  it("names the App client ID a sign-in used, kept in memory or not, and none for a token (review's gate)", async () => {
+    h = await harness();
+    expect(h.service.appClientId(await signIn(h, { clientId: 'Iv1.custom' }))).toBe('Iv1.custom');
+    expect(h.service.appClientId(await signIn(h, { memoryOnly: true }))).toBe('Iv1.test');
+    const token = await h.service.addToken({ kind: 'github', token: 'ghp_pasted' });
+    expect(h.service.appClientId(token.id)).toBeNull();
+    expect(() => h.service.appClientId('nope')).toThrow(/not found/);
+  });
+
   it('replaces the account for the same host when signing in again', async () => {
     h = await harness();
     const first = await signIn(h);

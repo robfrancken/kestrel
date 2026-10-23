@@ -178,6 +178,9 @@ export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStat
   if (record?.conclusion === 'failure')
     return answer('changesRequested', null, `changes requested on ${shortSha(head)} (${tag})`);
   if (record?.conclusion === 'success') {
+    // A sign-off that records no base passes only in token mode, where a status may not have room for it (#295).
+    if (record.base === null && kind === 'checkRun')
+      return answer('stale', 'baseChanged', `the sign-off on ${shortSha(head)} doesn't record its base`);
     if (record.base !== null && record.base !== p.baseRef)
       return answer(
         'stale',
