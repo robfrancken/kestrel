@@ -26,6 +26,7 @@ import {
   removeRowFiles,
   writeEvidenceFile,
 } from './files';
+import { jpegOrientation, turnsQuarter } from './orientation';
 import { expiredEvidence } from './retention';
 import { evidenceRefusal, sniff } from './sniff';
 import { strip } from './strip';
@@ -170,6 +171,8 @@ export function createEvidence(
         const raw = decode(data);
         const image = sniff(raw);
         const bytes = strip(raw, image);
+        // The size it shows: a photo its EXIF turns a quarter is as wide as it is stored tall.
+        const turned = turnsQuarter(jpegOrientation(raw, image));
         if (store.reviewEvidence.totalBytes() + bytes.length > EVIDENCE_TOTAL_MAX_BYTES)
           throw evidenceRefusal(
             'storageFull',
@@ -181,8 +184,8 @@ export function createEvidence(
           stepId,
           mime: image.mime,
           bytes: bytes.length,
-          width: image.width,
-          height: image.height,
+          width: turned ? image.height : image.width,
+          height: turned ? image.width : image.height,
           sha: session.testedSha,
           sha256: sha256(bytes),
           createdAt: deps.now().toISOString(),

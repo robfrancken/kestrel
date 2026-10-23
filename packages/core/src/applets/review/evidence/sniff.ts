@@ -10,7 +10,9 @@ import {
 // or the browser's MIME type. A PNG, JPEG or WebP is walked from start to end with every length field checked against
 // the file, so a cut-off or inconsistent file is refused rather than repaired, and its size is checked against the
 // pixel caps before anything could decode it. Nothing here decodes pixels. Bytes after the end of the image (a second
-// picture after a JPEG's EOI, data after a PNG's IEND) become a `trailing` part, which strip.ts drops.
+// picture after a JPEG's EOI, data after a PNG's IEND) become a `trailing` part, which strip.ts drops. The #302
+// review's follow-ups: JPEG markers come from an allow-list, a file has at most IMAGE_PARTS_MAX parts (10 MiB of
+// four-byte segments would otherwise hold the core for most of a second), and animation frames lie inside the canvas.
 
 /** One piece of the file, in order: a PNG chunk, a JPEG segment (SOS with its scan), a WebP chunk. */
 export interface ImagePart {
@@ -45,12 +47,35 @@ const ascii = (b: Uint8Array, at: number, length: number): string =>
   String.fromCharCode(...b.subarray(at, at + length));
 const startsWith = (b: Uint8Array, bytes: readonly number[], at = 0): boolean =>
   b.length >= at + bytes.length && bytes.every((byte, i) => b[at + i] === byte);
+/** Whether `text` (Latin-1) is at `at`: an identifier such as `Exif\0\0` or `JFIF\0`. */
+export const startsWithText = (b: Uint8Array, at: number, text: string): boolean =>
+  [...text].every((char, i) => b[at + i] === char.charCodeAt(0));
 
 /** At least 1 a side, at most EVIDENCE_MAX_SIDE a side and EVIDENCE_MAX_PIXELS in all. */
 function checkSize(width: number, height: number): void {
   if (width < 1 || height < 1) throw damaged();
   if (width > EVIDENCE_MAX_SIDE || height > EVIDENCE_MAX_SIDE || width * height > EVIDENCE_MAX_PIXELS)
     throw evidenceRefusal('tooManyPixels', 'The image is too large to show, so it was not kept');
+}
+
+/** The most parts a file may have: far more than any real image's chunks, segments or frames. */
+export const IMAGE_PARTS_MAX = 65_536;
+
+/** Adds the part, refusing a file of more than IMAGE_PARTS_MAX. */
+function add(parts: ImagePart[], part: ImagePart): void {
+  if (parts.length >= IMAGE_PARTS_MAX) throw damaged();
+  parts.push(part);
+}
+
+/** A frame of `width` × `height` at (`x`, `y`) lies inside the canvas. */
+function checkFrame(
+  canvas: { width: number; height: number },
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+): void {
+  if (width < 1 || height < 1 || x + width > canvas.width || y + height > canvas.height) throw damaged();
 }
 
 const trailing = (b: Uint8Array, from: number): ImagePart[] =>
@@ -80,7 +105,13 @@ function walkPng(b: Uint8Array): SniffedImage {
     } else if (name === 'IHDR') throw damaged();
     if ((name.charCodeAt(0) & 0x20) === 0 && !PNG_CRITICAL.has(name)) throw damaged();
     if (name === 'IDAT') idat = true;
-    parts.push({ name, start: at, end, body: at + 8 });
+    // APNG's frame control: sequence, width, height, x, y, then the delay and how it's drawn.
+    if (name === 'fcTL') {
+      if (length !== 26) throw damaged();
+      const field = (n: number): number => u32be(b, at + 8 + 4 * n);
+      checkFrame({ width, height }, field(3), field(4), field(1), field(2));
+    }
+    add(parts, { name, start: at, end, body: at + 8 });
     at = end;
     if (name === 'IEND') {
       if (length !== 0 || !idat) throw damaged();
@@ -96,20 +127,29 @@ const isRestart = (marker: number): boolean => marker >= 0xd0 && marker <= 0xd7;
 
 const JPEG_NAMES: Record<number, string> = {
   0xc4: 'DHT',
+  0xcc: 'DAC',
   0xda: 'SOS',
   0xdb: 'DQT',
+  0xdc: 'DNL',
   0xdd: 'DRI',
   0xfe: 'COM',
 };
+/** The segments a JPEG may have: frames, tables, scans, APPn and comments. JPG, hierarchical and reserved ones aren't. */
+const isAllowed = (marker: number): boolean =>
+  isFrame(marker) || marker in JPEG_NAMES || (marker >= 0xe0 && marker <= 0xef);
 function jpegName(marker: number): string {
   if (marker >= 0xe0 && marker <= 0xef) return `APP${marker - 0xe0}`;
   if (isFrame(marker)) return `SOF${marker - 0xc0}`;
   return JPEG_NAMES[marker] ?? `FF${marker.toString(16).toUpperCase()}`;
 }
 
-/** Where a scan's entropy-coded data ends: the next marker that isn't a stuffed byte, a restart or a fill byte. */
+/**
+ * Where a scan's entropy-coded data ends: the next marker that isn't a stuffed byte, a restart or a fill byte. A plain
+ * loop: `indexOf` per 0xFF took 0.5 s on 10 MiB of them, this about 50 ms whatever the bytes.
+ */
 function scanEnd(b: Uint8Array, from: number): number {
-  for (let at = b.indexOf(0xff, from); at !== -1 && at + 1 < b.length; at = b.indexOf(0xff, at + 1)) {
+  for (let at = from; at + 1 < b.length; at++) {
+    if (b[at] !== 0xff) continue;
     const next = b[at + 1]!;
     if (next !== 0x00 && next !== 0xff && !isRestart(next)) return at;
   }
@@ -132,8 +172,7 @@ function walkJpeg(b: Uint8Array): SniffedImage {
       parts.push({ name: 'EOI', start: at, end: marker + 1, body: marker + 1 });
       return { mime: 'image/jpeg', ...size!, parts: [...parts, ...trailing(b, marker + 1)] };
     }
-    if (code === 0x00 || code === 0x01 || code === 0xd8 || isRestart(code) || marker + 3 > b.length)
-      throw damaged();
+    if (!isAllowed(code) || marker + 3 > b.length) throw damaged();
     const length = u16be(b, marker + 1);
     const body = marker + 3;
     let end = marker + 1 + length;
@@ -148,7 +187,7 @@ function walkJpeg(b: Uint8Array): SniffedImage {
       if (size === null) throw damaged();
       end = scanEnd(b, end);
     }
-    parts.push({ name: jpegName(code), start: at, end, body });
+    add(parts, { name: jpegName(code), start: at, end, body });
     at = end;
   }
 }
@@ -201,8 +240,13 @@ function walkWebp(b: Uint8Array): SniffedImage {
     else if (name === 'VP8 ' || name === 'VP8L') {
       const inner = bitstreamSize(b, name, body, length);
       checkSize(inner.width, inner.height);
+    } else if (name === 'ANMF') {
+      // The frame's x / 2, y / 2, width - 1 and height - 1, 24 bits each, before its duration and flags.
+      if (length < 16) throw damaged();
+      const field = (n: number): number => u24le(b, body + 3 * n);
+      checkFrame(size!, field(0) * 2, field(1) * 2, field(2) + 1, field(3) + 1);
     }
-    parts.push({ name, start: at, end, body });
+    add(parts, { name, start: at, end, body });
     at = end;
   }
   if (size === null || !parts.some((part) => WEBP_IMAGES.has(part.name))) throw damaged();

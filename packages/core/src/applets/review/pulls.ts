@@ -11,6 +11,7 @@ import {
 } from '@suite/contracts';
 
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { removeRowFiles } from './evidence/files';
 import { sessionsExpireBefore } from './evidence/retention';
 import type { RawPull } from './github/api';
 import type { Sessions } from './sessions';
@@ -64,7 +65,11 @@ export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSess
       else if (!isOpen && complete && row.closedAt === null)
         store.reviewSessions.update(row.id, { closedAt: now.toISOString(), updatedAt: row.updatedAt });
     }
-    const pruned = store.reviewSessions.pruneClosed(sessionsExpireBefore(store, now));
+    const before = sessionsExpireBefore(store, now);
+    // Their screenshots' rows go with them; the files go after (the sweep at start takes any left).
+    const evidence = store.reviewEvidence.olderThan(before);
+    const pruned = store.reviewSessions.pruneClosed(before);
+    void removeRowFiles(deps, evidence);
     if (pruned > 0) deps.logger.debug('Pruned the review sessions of closed pull requests', { pruned });
   }
 
