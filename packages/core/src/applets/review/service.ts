@@ -6,6 +6,7 @@ import { v7 as uuidv7 } from 'uuid';
 
 import { accountsService } from '#core/accounts';
 import { runtimeInternals } from '#core/runtime/internals';
+import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createApprovals, type Approvals } from './approvals';
 import { baseChecklists } from './checklists';
@@ -18,6 +19,8 @@ import { createRepositories, type Repositories } from './repository';
 import { createRetest, type Retest } from './retest';
 import { createSessions, type Sessions } from './sessions';
 import { createSubmit, type Submit } from './submit';
+import { createToTest, type ToTest } from './to-test';
+import { createWatcher, scheduleTicks, type Watcher } from './watch';
 import { createWithdraw, type Withdraw } from './withdraw';
 
 // The review applet's core service (review design §3.1), created on first use per core like the code applet's. It runs
@@ -26,7 +29,8 @@ import { createWithdraw, type Withdraw } from './withdraw';
 
 export interface ReviewService {
   repositories: Repositories;
-  pulls: Pulls;
+  /** With Home's list across repositories (Phase 2 plan §3.8). */
+  pulls: Omit<Pulls, 'trackClosed'> & ToTest;
   checklists(repository: RepoRef, baseRef: string, signal: AbortSignal): Promise<BaseChecklists>;
   /** With review Phase 2's compare and Update (retest.ts). */
   sessions: Omit<Sessions, 'live' | 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> &
@@ -39,23 +43,29 @@ export interface ReviewService {
   preflight: Preflight;
   /** Whether a commit was signed off: review.approvals.forCommit and the release gate (Phase 2 plan §3.7). */
   approvals: Approvals;
+  /** The background reader of tested pull requests, and its notifications (Phase 2 plan §3.3). */
+  watch: Watcher;
 }
 
 export function createReviewService(deps: ReviewDeps): ReviewService {
   const sessions = createSessions(deps);
+  const pulls = createPulls(deps, sessions);
+  const retest = createRetest(deps, sessions);
+  const evidence = createEvidence(deps, sessions);
   return {
     repositories: createRepositories(deps),
-    pulls: createPulls(deps, sessions),
+    pulls: { ...pulls, ...createToTest(deps) },
     checklists(repository, baseRef, signal) {
       const account = requireAccount(deps.accounts, repository.host);
       return baseChecklists(deps.github, account.id, repository, baseRef, signal);
     },
-    sessions: { ...sessions, ...createRetest(deps, sessions) },
+    sessions: { ...sessions, ...retest },
     submit: createSubmit(deps, sessions),
     withdraw: createWithdraw(deps, sessions),
-    evidence: createEvidence(deps, sessions),
+    evidence,
     preflight: createPreflight(deps),
     approvals: createApprovals(deps),
+    watch: createWatcher(deps, { sessions, pulls, retest, evidence }),
   };
 }
 
@@ -83,6 +93,7 @@ export function reviewService(core: CoreServices): ReviewService {
     events: core.events,
     logger: core.logger,
     timeline: runtimeInternals(core).timeline,
+    notifications: runtimeInternals(core).notifications,
     accounts,
     github: createGitHubApi(accounts),
     os: osLabel(process.platform, os.release()),
@@ -93,5 +104,12 @@ export function reviewService(core: CoreServices): ReviewService {
   services.set(core, created);
   // Review Phase 2 plan §3.4: retention and the sweep, once per core, before the first screenshot is added.
   void created.evidence.sweep();
+  // Review Phase 2 plan §3.3: the watcher ticks from the first review call (Home's list asks when it loads) until the
+  // core closes. An applet registers no start-up code of its own (spec 01 §3.1), so it starts here.
+  const watch = scheduleTicks(
+    (signal) => created.watch.tick(signal),
+    () => core.store.settings.get()['review.refreshMinutes'],
+  );
+  onLifecycle(core, { close: () => watch.close() });
   return created;
 }

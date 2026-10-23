@@ -26,6 +26,11 @@ import { cut } from './text';
 export interface Pulls {
   list(repository: RepoRef, filter: PullFilter, signal: AbortSignal): Promise<PullSummary[]>;
   get(repository: RepoRef, number: number, signal: AbortSignal): Promise<PullDetail>;
+  /**
+   * Notes which of the repository's sessions are closed, from its open pull requests (only a complete list says),
+   * and prunes the sessions closed long ago: on a refresh, and by the watcher (Phase 2 plan §3.3).
+   */
+  trackClosed(repository: RepoRef, open: ReadonlySet<number>, complete: boolean): void;
 }
 
 export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSession'>): Pulls {
@@ -74,6 +79,7 @@ export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSess
   }
 
   return {
+    trackClosed,
     async list(repository, filter, signal) {
       const account = requireAccount(deps.accounts, repository.host);
       const [pulls, requested] = await Promise.all([
