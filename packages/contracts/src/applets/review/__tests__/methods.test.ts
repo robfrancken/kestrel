@@ -204,6 +204,10 @@ describe('verdict rules (review design §3.5)', () => {
     detail: null,
     paths: [],
     addedByTester: false,
+    fromPullRequest: false,
+    retest: false,
+    previous: null,
+    evidence: 0,
     result,
     note: '',
   });

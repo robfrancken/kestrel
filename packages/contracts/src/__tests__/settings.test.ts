@@ -81,10 +81,11 @@ describe('settings (spec 02 §11)', () => {
       'connections.ssmPluginPath': '',
       'general.language': 'system',
       'review.refreshMinutes': 5,
+      'review.evidence.retentionDays': 90,
       'deploy.historyLimit': 200,
       'snippets.library': [],
     });
-    expect(SETTING_KEYS).toHaveLength(64);
+    expect(SETTING_KEYS).toHaveLength(65);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {

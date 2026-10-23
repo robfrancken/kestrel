@@ -36,11 +36,15 @@ function sitesFile(method: string): string {
   return 'sites.ts';
 }
 
-// Review design §3.6: the same files as the core's.
+// Review design §3.6 and review Phase 2 plan §6: the same files as the core's.
 function reviewFile(method: string): string {
   if (method.startsWith('review.repositories.')) return 'repositories.ts';
   if (method.startsWith('review.pulls.') || method.startsWith('review.checklists.')) return 'pulls.ts';
   if (method.startsWith('review.sessions.')) return 'sessions.ts';
+  if (method.startsWith('review.withdraw.')) return 'withdraw.ts';
+  if (method.startsWith('review.evidence.')) return 'evidence.ts';
+  if (method === 'review.preflight') return 'preflight.ts';
+  if (method.startsWith('review.approvals.')) return 'approvals.ts';
   return 'submit.ts';
 }
 

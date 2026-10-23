@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { Sha256HexSchema } from '#contracts/protection';
 import { CheckNameSchema } from './checklists';
-import { GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
+import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
 import { VerdictSchema, type Verdict } from './sessions';
 
 // Review design §3.5: signing off. The preview returns exactly what will be posted, with the SHA-256 of its canonical
@@ -19,6 +19,9 @@ export const SUBMIT_WARNINGS = [
   'stepsUnanswered',
   'blockedSteps',
   'tokenNoChecks', // signed in with a token: a commit status is posted instead of a check run
+  // Phase 2 plan §3.1 and §3.2:
+  'baseChanged', // the pull request now targets another base: Approve waits for Update
+  'carriedSteps', // some results were carried from an older commit by Update, and the text says so
 ] as const;
 export type SubmitWarning = (typeof SUBMIT_WARNINGS)[number];
 
@@ -62,7 +65,10 @@ export interface ReviewStaleData {
   headSha: string;
 }
 
-/** The `data` of a `reviewSignOff` timeline event (§3.6); its targetRef is `owner/repo#n@sha7`. */
+/**
+ * The `data` of a `reviewSignOff` timeline event (§3.6); its targetRef is `owner/repo#n@sha7`. Phase 2 adds the base
+ * it was signed off against and how many results Update carried from an older commit.
+ */
 export interface ReviewSignOffData {
   repository: RepoRef;
   number: number;
@@ -74,6 +80,25 @@ export interface ReviewSignOffData {
   na: number;
   checkName: string;
   reviewUrl: string | null;
+  baseRef?: string;
+  carried?: number;
+}
+
+/**
+ * Phase 2 plan §3.2: withdrawing the QA check after a retarget. It posts one `failure` record (never `neutral`, which a
+ * required check accepts) on the head the tester's Approve was posted on, after its own preview: no review and no
+ * comment, so it isn't a sign-off. review.withdraw.post refuses PREVIEW_REQUIRED as sign-offs do.
+ */
+export interface WithdrawPreview {
+  previewHash: string;
+  sha: string;
+  record:
+    | { kind: 'checkRun'; name: string; conclusion: 'failure'; title: string; summary: string }
+    | { kind: 'status'; context: string; state: 'failure'; description: string };
+}
+
+export interface WithdrawRecord {
+  record: { kind: 'checkRun' | 'status'; id: string; url: string | null };
 }
 
 /** §3.5's table: what each verdict posts. Comment only posts no commit status. */
@@ -144,4 +169,34 @@ export const ReviewSignOffDataSchema = z.object({
   na: z.number().int().nonnegative(),
   checkName: CheckNameSchema,
   reviewUrl: z.string().nullable(),
+  baseRef: GitRefNameSchema.optional(),
+  carried: z.number().int().nonnegative().optional(),
+});
+
+export const WithdrawPreviewSchema = z.object({
+  previewHash: Sha256HexSchema,
+  sha: GitShaSchema,
+  record: z.discriminatedUnion('kind', [
+    z.object({
+      kind: z.literal('checkRun'),
+      name: CheckNameSchema,
+      conclusion: z.literal('failure'),
+      title: z.string().min(1).max(200),
+      summary: body,
+    }),
+    z.object({
+      kind: z.literal('status'),
+      context: CheckNameSchema,
+      state: z.literal('failure'),
+      description: z.string().max(140),
+    }),
+  ]),
+});
+
+export const WithdrawRecordSchema = z.object({
+  record: z.object({
+    kind: z.enum(['checkRun', 'status']),
+    id: z.string().max(256),
+    url: z.string().max(2048).nullable(),
+  }),
 });

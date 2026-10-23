@@ -242,6 +242,18 @@ const SPEC_METHODS = [
   'review.sessions.setStep',
   'review.submit.preview',
   'review.submit.post',
+  'review.sessions.compare',
+  'review.sessions.updateHead',
+  'review.withdraw.preview',
+  'review.withdraw.post',
+  'review.pulls.toTest',
+  'review.evidence.add',
+  'review.evidence.list',
+  'review.evidence.get',
+  'review.evidence.remove',
+  'review.evidence.export',
+  'review.preflight',
+  'review.approvals.forCommit',
   // Deploy applet design §3.8
   'deploy.recipe.get',
   'deploy.recipe.suggest',
@@ -325,7 +337,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(247);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(259);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -392,6 +404,32 @@ describe('RPC catalog (spec 02 §5)', () => {
         'notifications.markRead',
       ]),
     ).toEqual(['11.4', '11.4', '11.4', '11.4', '11.4']);
+  });
+
+  it('gives review Phase 2 to WPs 14.9–14.13 (review Phase 2 plan §6)', () => {
+    const impl = (names: (keyof typeof CORE_METHODS)[]) => names.map((name) => CORE_METHODS[name].impl);
+    expect(
+      impl([
+        'review.sessions.compare',
+        'review.sessions.updateHead',
+        'review.withdraw.preview',
+        'review.withdraw.post',
+      ]),
+    ).toEqual(['14.9', '14.9', '14.9', '14.9']);
+    expect(
+      impl([
+        'review.evidence.add',
+        'review.evidence.list',
+        'review.evidence.get',
+        'review.evidence.remove',
+        'review.evidence.export',
+      ]),
+    ).toEqual(['14.10', '14.10', '14.10', '14.10', '14.10']);
+    expect(impl(['review.preflight', 'review.approvals.forCommit', 'review.pulls.toTest'])).toEqual([
+      '14.11',
+      '14.12',
+      '14.13',
+    ]);
   });
 
   it('asks main to confirm a pre-connect command, owned by WP 10.5 (database 1.x §7, amendment 2)', () => {

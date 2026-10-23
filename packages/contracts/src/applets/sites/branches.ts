@@ -28,6 +28,12 @@ export interface BranchPullRequest {
 export const BRANCH_DATABASE_MODES = ['seed', 'migrate', 'empty', 'copy'] as const;
 export type BranchDatabaseMode = (typeof BRANCH_DATABASE_MODES)[number];
 
+/**
+ * Review Phase 2 plan §1.2 item 1: `update` moves a running branch site to a new head (fetch, check the commit out,
+ * install where lockfiles changed, migrate without seeding, build, restart), keeping its database. With a pull
+ * request's `headSha`, the run refuses a fetched commit that differs. The core plans it from WP 13.x (review Phase 2
+ * PR 8); until then it rejects UNSUPPORTED.
+ */
 export type BranchPlanRequest =
   | {
       kind: 'create';
@@ -39,7 +45,8 @@ export type BranchPlanRequest =
       pullRequest?: BranchPullRequest;
     }
   | { kind: 'resetDatabase'; siteId: string }
-  | { kind: 'remove'; siteId: string };
+  | { kind: 'remove'; siteId: string }
+  | { kind: 'update'; siteId: string; pullRequest?: BranchPullRequest };
 
 /** Step ids in run order (§9.1); `setup` and `build` repeat per command as `setup.1`, `build.2`, … */
 export const BRANCH_STEPS = [
@@ -54,6 +61,9 @@ export const BRANCH_STEPS = [
   'setup',
   'build',
   'start',
+  // update (review Phase 2 plan §1.2 item 1): the worktree moves to the new commit, and the site restarts
+  'checkout',
+  'restart',
   // remove (§9.2)
   'stop',
   'dropDatabase',
@@ -181,6 +191,11 @@ export const BranchPlanRequestSchema = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('resetDatabase'), siteId: z.string() }),
   z.object({ kind: z.literal('remove'), siteId: z.string() }),
+  z.strictObject({
+    kind: z.literal('update'),
+    siteId: z.string(),
+    pullRequest: BranchPullRequestSchema.optional(),
+  }),
 ]);
 
 export const BranchStepStateSchema = z.enum(['running', 'done', 'failed', 'skipped']);
@@ -219,7 +234,7 @@ export const BranchPlanStepSchema = z.object({
 
 export const BranchPlanSchema = z.object({
   planId: Sha256HexSchema,
-  kind: z.enum(['create', 'resetDatabase', 'remove']),
+  kind: z.enum(['create', 'resetDatabase', 'remove', 'update']),
   site: z.object({
     name: z.string().min(1).max(200),
     slug: SiteSlugSchema,

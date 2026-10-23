@@ -382,6 +382,19 @@ describe('schemas match the spec types exactly', () => {
     >().toEqualTypeOf<c.SignOffPreviewRequiredData>();
     expectTypeOf<Out<typeof c.ReviewStaleDataSchema>>().toEqualTypeOf<c.ReviewStaleData>();
     expectTypeOf<Out<typeof c.ReviewSignOffDataSchema>>().toEqualTypeOf<c.ReviewSignOffData>();
+    // Review Phase 2 plan §6.
+    expectTypeOf<Out<typeof c.ComparisonStatusSchema>>().toEqualTypeOf<c.ComparisonStatus>();
+    expectTypeOf<Out<typeof c.SessionComparisonSchema>>().toEqualTypeOf<c.SessionComparison>();
+    expectTypeOf<Out<typeof c.WithdrawPreviewSchema>>().toEqualTypeOf<c.WithdrawPreview>();
+    expectTypeOf<Out<typeof c.WithdrawRecordSchema>>().toEqualTypeOf<c.WithdrawRecord>();
+    expectTypeOf<Out<typeof c.PullToTestSchema>>().toEqualTypeOf<c.PullToTest>();
+    expectTypeOf<Out<typeof c.PullsToTestSchema>>().toEqualTypeOf<c.PullsToTest>();
+    expectTypeOf<Out<typeof c.ReviewEvidenceSchema>>().toEqualTypeOf<c.ReviewEvidence>();
+    expectTypeOf<Out<typeof c.EvidenceExportSchema>>().toEqualTypeOf<c.EvidenceExport>();
+    expectTypeOf<Out<typeof c.PreflightWarningSchema>>().toEqualTypeOf<c.PreflightWarning>();
+    expectTypeOf<Out<typeof c.PullPreflightSchema>>().toEqualTypeOf<c.PullPreflight>();
+    expectTypeOf<Out<typeof c.ApprovalReasonSchema>>().toEqualTypeOf<c.ApprovalReason>();
+    expectTypeOf<Out<typeof c.ApprovalStatusSchema>>().toEqualTypeOf<c.ApprovalStatus>();
   });
 
   it('the deploy applet (deploy applet design §3.2–§3.9)', () => {

@@ -115,6 +115,9 @@ export const SettingsSchema = z.object({
     .default('system'),
   // Review design §3.1: how often the review applet refreshes its pull requests while it is on screen; 0 = manual.
   'review.refreshMinutes': int(0, 60).default(5),
+  // Review Phase 2 plan §3.4: days a closed pull request's screenshots are kept; its session goes after the longer of
+  // this and 90 days.
+  'review.evidence.retentionDays': int(7, 365).default(90),
   // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
   'deploy.historyLimit': int(10, 10_000).default(200),
   // WP 5.13 (snippets.ts): the snippets library, global or per connection. Portable: sync carries it.
