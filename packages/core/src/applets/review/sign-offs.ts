@@ -40,10 +40,12 @@ function statusBase(description: string): string | null {
   return match === null ? null : refOf(match[1]!);
 }
 
-/** The newest item by `at`; the later one in GitHub's own order on a tie. */
+/**
+ * The newest item by `at` from a list GitHub gives newest first: on a tie, the first one (security review of #303).
+ */
 export const newest = <T>(items: T[], at: (item: T) => string): T | undefined =>
   items.reduce<T | undefined>(
-    (best, item) => (best === undefined || Date.parse(at(item)) >= Date.parse(at(best)) ? item : best),
+    (best, item) => (best === undefined || Date.parse(at(item)) > Date.parse(at(best)) ? item : best),
     undefined,
   );
 
@@ -101,13 +103,22 @@ export function statusSignOff(statuses: RawStatus[], head: string, check: string
 }
 
 /**
- * Each reviewer's latest decision on a pull request, its author's aside: an APPROVED, CHANGES_REQUESTED or DISMISSED
- * review. A comment after an approval doesn't withdraw it, as on GitHub.
+ * Who may approve: the repository's owner, a member of its organisation or a collaborator, never a bot. On a public
+ * repository anyone can approve, so an outsider's review proves nothing (security review of #303, B1). GitHub's
+ * `author_association` is the signal; `GET /collaborators/{login}/permission` would be the exact one.
+ */
+const WRITERS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+
+/**
+ * Each writer's latest decision on a pull request, its author's aside: an APPROVED, CHANGES_REQUESTED or DISMISSED
+ * review, also one whose commit is gone. A comment after an approval doesn't withdraw it, as on GitHub. Reviews come
+ * oldest first, so on a tie the later one stands.
  */
 export function decisions(reviews: RawReview[], author: string): RawReview[] {
   const latest = new Map<string, RawReview>();
   for (const review of reviews) {
-    if (review.state === 'COMMENTED' || sameLogin(review.login, author)) continue;
+    if (review.state === 'COMMENTED' || review.bot || !WRITERS.has(review.association)) continue;
+    if (sameLogin(review.login, author)) continue;
     const key = review.login.toLowerCase();
     const kept = latest.get(key);
     if (kept === undefined || Date.parse(review.submittedAt) >= Date.parse(kept.submittedAt))

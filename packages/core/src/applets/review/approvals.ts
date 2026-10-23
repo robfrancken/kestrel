@@ -2,8 +2,10 @@ import { brand } from '@suite/brand';
 import {
   CheckNameSchema,
   DEFAULT_CHECK_NAME,
+  DeployProjectSectionSchema,
   formatDeepLink,
   GateModeSchema,
+  isDeployRepository,
   isSuiteError,
   parseRepoText,
   repoSlug,
@@ -74,6 +76,32 @@ function checkName(record: ProjectRecord | null): string {
   const check = CheckNameSchema.safeParse(record === null ? undefined : reviewSection(record)?.['check']);
   return check.success ? check.data : DEFAULT_CHECK_NAME;
 }
+
+/**
+ * What deploy ships to an environment, read from the project file's `deploy` section as deploy reads it: the recipe's
+ * repository, else the detected git remote; the environment's branch, else the detected default branch, else main.
+ * Null when the Project doesn't deploy there (security review of #303: the gate vouches only for what is shipped).
+ */
+function deployTarget(
+  record: ProjectRecord,
+  environmentKey: string,
+): { repository: string | null; branch: string } | null {
+  const section = DeployProjectSectionSchema.safeParse(record.data.lastGoodFile?.['deploy']);
+  const environment = section.success ? section.data.environments[environmentKey] : undefined;
+  if (!section.success || environment === undefined) return null;
+  const { gitRemote, defaultBranch } = record.data.detected;
+  return {
+    repository:
+      section.data.recipe.repository ??
+      (gitRemote !== null && isDeployRepository(gitRemote) ? gitRemote : null),
+    branch: environment.branch ?? defaultBranch ?? 'main',
+  };
+}
+
+const sameRepository = (a: RepoRef, b: RepoRef): boolean =>
+  a.host === b.host &&
+  a.owner.toLowerCase() === b.owner.toLowerCase() &&
+  a.name.toLowerCase() === b.name.toLowerCase();
 
 /** "just now", "12 min ago", "2 h ago", "3 days ago". */
 function ago(at: string, now: Date): string {
@@ -167,6 +195,18 @@ export function createApprovals(deps: ReviewDeps): Approvals {
       repository = text === null ? null : parseRepoText(text);
       if (repository === null) return unknownBecause('noRepository');
     }
+    const environmentKey = query.environmentKey;
+    const target =
+      record === null || environmentKey === undefined ? null : deployTarget(record, environmentKey);
+    if (target?.repository != null) {
+      const shipped = parseRepoText(target.repository);
+      if (shipped === null || !sameRepository(shipped, repository!))
+        return answer(
+          'unknown',
+          'noRepository',
+          `the sign-offs are read from ${repoSlug(repository!)}, but ${environmentKey} deploys from another repository`,
+        );
+    }
     const account = deps.accounts.forHost('github', repository!.host);
     if (!account) return unknownBecause('notSignedIn');
     const limit = github.rateLimit(account.id);
@@ -212,10 +252,15 @@ export function createApprovals(deps: ReviewDeps): Approvals {
             deps.accounts.appClientId(account.id),
           );
       if (found === 'noAppIdentity') return unknownBecause('noAppIdentity');
-      const reviewers = decisions(
-        await github.reviews(account.id, repository!, p.number, signal),
-        p.author.login,
-      );
+      const reviews = await github.reviews(account.id, repository!, p.number, signal);
+      // More reviews than the client reads: a later one might withdraw an approval, so nothing is concluded.
+      if (reviews.truncated)
+        return answer('unknown', 'unreachable', `#${p.number} has more reviews than can be read`, {
+          pull,
+          record: found,
+          approvedBy: null,
+        });
+      const reviewers = decisions(reviews.items, p.author.login);
       const approval = newest(
         reviewers.filter((r) => r.state === 'APPROVED' && r.commitId === h),
         (r) => r.submittedAt,
@@ -243,6 +288,14 @@ export function createApprovals(deps: ReviewDeps): Approvals {
             'stale',
             'baseChanged',
             `signed off for ${found.base}, but #${p.number} now targets ${p.baseRef}`,
+            details,
+          );
+        // Signed off against another branch than the one the environment deploys (security review of #303).
+        if (target !== null && p.baseRef !== target.branch)
+          return answer(
+            'stale',
+            'baseChanged',
+            `#${p.number} targets ${p.baseRef}, but ${environmentKey} deploys ${target.branch}`,
             details,
           );
         if (approvedBy === null)

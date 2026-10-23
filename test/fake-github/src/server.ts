@@ -618,7 +618,9 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
           .sort((a, b) => a.at - b.at || a.id - b.id)
           .map((r) => ({
             id: r.id,
-            user: { login: r.login },
+            // The fixtures' reviewers are the repository's collaborators.
+            user: { login: r.login, type: 'User' },
+            author_association: 'COLLABORATOR',
             state: r.state,
             commit_id: r.sha,
             submitted_at: new Date(r.at).toISOString(),

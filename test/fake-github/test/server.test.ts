@@ -185,7 +185,12 @@ describe('the fake GitHub, Phase 2', () => {
     github = await startFakeGitHub({ maxPerPage: 1 });
     const reviews = await getJson(github, '/repos/acme/shop/pulls/131/reviews?per_page=100');
     expect(reviews.body).toEqual([
-      expect.objectContaining({ user: { login: 'ana' }, state: 'APPROVED', commit_id: sha('5c4d3e2') }),
+      expect.objectContaining({
+        user: { login: 'ana', type: 'User' },
+        author_association: 'COLLABORATOR',
+        state: 'APPROVED',
+        commit_id: sha('5c4d3e2'),
+      }),
     ]);
   });
 
@@ -237,7 +242,7 @@ describe('the fake GitHub, Phase 2', () => {
     ]);
     await post('/repos/acme/shop/pulls/128/reviews', { commit_id: head, event: 'APPROVE', body: 'Lovely.' });
     expect((await getJson(fake, '/repos/acme/shop/pulls/128/reviews')).body).toEqual([
-      expect.objectContaining({ user: { login: 'ana' }, state: 'APPROVED', commit_id: head }),
+      expect.objectContaining({ user: { login: 'ana', type: 'User' }, state: 'APPROVED', commit_id: head }),
     ]);
   });
 

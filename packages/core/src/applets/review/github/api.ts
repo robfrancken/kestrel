@@ -107,11 +107,18 @@ export interface RawStatus {
   createdAt: string;
 }
 
+/**
+ * A pull request review. `association` is GitHub's `author_association` (OWNER, MEMBER, COLLABORATOR, CONTRIBUTOR …,
+ * NONE when it sends something else), `bot` whether a bot account wrote it, and `commitId` null when GitHub no longer
+ * has the commit (a force-push): the gate counts only a writer's approval (security review of #303).
+ */
 export interface RawReview {
   id: string;
   login: string;
+  association: string;
+  bot: boolean;
   state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
-  commitId: string;
+  commitId: string | null;
   submittedAt: string;
   url: string | null;
 }
@@ -234,8 +241,13 @@ export interface GitHubApi {
   ): Promise<RawCheckRun[]>;
   /** Newest first, as GitHub lists them, at most 100; ETag-cached. */
   statuses(accountId: string, repo: RepoRef, sha: string, signal: AbortSignal): Promise<RawStatus[]>;
-  /** Oldest first, as GitHub lists them, at most 1,000 (ten pages); ETag-cached. */
-  reviews(accountId: string, repo: RepoRef, number: number, signal: AbortSignal): Promise<RawReview[]>;
+  /** Oldest first, as GitHub lists them, at most 1,000 (ten pages; `truncated` when the tenth is full); ETag-cached. */
+  reviews(
+    accountId: string,
+    repo: RepoRef,
+    number: number,
+    signal: AbortSignal,
+  ): Promise<BoundedList<RawReview>>;
   /** Open pull requests whose review is requested from the user, newest first, at most PULLS_TO_TEST_MAX. */
   searchRequested(accountId: string, host: string, signal: AbortSignal): Promise<RawSearchPull[]>;
   /** What the account's last answer said of its rate limit, a 304 included; null before any. */

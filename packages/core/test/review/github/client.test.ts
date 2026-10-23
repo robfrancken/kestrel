@@ -518,9 +518,18 @@ describe('the GitHub client, Phase 2', () => {
     expect((await github.checkRuns(id, shop, sha('3f2a1c0'), 'QA', signal()))[0]?.appClientId).toBe(
       'Iv1.other',
     );
-    expect(await github.reviews(id, shop, 131, signal())).toEqual([
-      expect.objectContaining({ login: 'ana', state: 'APPROVED', commitId: sha('5c4d3e2') }),
-    ]);
+    expect(await github.reviews(id, shop, 131, signal())).toEqual({
+      items: [
+        expect.objectContaining({
+          login: 'ana',
+          association: 'COLLABORATOR',
+          bot: false,
+          state: 'APPROVED',
+          commitId: sha('5c4d3e2'),
+        }),
+      ],
+      truncated: false,
+    });
     const token = await h.service.addToken({ kind: 'github', host: 'github.com', token: 'ghp_token' });
     const head = sha('3f2a1c0');
     await github.createStatus(
@@ -563,12 +572,12 @@ describe('the GitHub client, Phase 2', () => {
       ['success', 'Iv1.other'],
     ]);
     await github.createReview(id, shop, 128, { commitId: head, event: 'APPROVE', body: 'Lovely.' }, signal());
-    expect(await github.reviews(id, shop, 128, signal())).toEqual([
+    expect((await github.reviews(id, shop, 128, signal())).items).toEqual([
       expect.objectContaining({ login: 'ana', state: 'APPROVED', commitId: head }),
     ]);
   });
 
-  it('pages through reviews 100 at a time, and skips one that names no commit or no user', async () => {
+  it('pages through reviews 100 at a time, keeps one whose commit is gone, and skips one with no user', async () => {
     const { id, github } = await app();
     const review = (n: number) => ({
       id: n,
@@ -582,7 +591,7 @@ describe('the GitHub client, Phase 2', () => {
       { path: '/repos/acme/shop/pulls/128/reviews' },
       { status: 200, body: Array.from({ length: 100 }, (_, i) => review(i + 1)) },
     );
-    expect(await github.reviews(id, shop, 128, signal())).toHaveLength(100);
+    expect(await github.reviews(id, shop, 128, signal())).toMatchObject({ truncated: false });
     expect(
       h.fake.requests
         .filter((r) => r.path === '/repos/acme/shop/pulls/128/reviews')
@@ -594,15 +603,53 @@ describe('the GitHub client, Phase 2', () => {
         status: 200,
         body: [
           { ...review(1), user: null },
-          { ...review(2), commit_id: 'HEAD' },
+          { ...review(2), commit_id: null, state: 'CHANGES_REQUESTED' },
           { ...review(3), state: 'MAYBE' },
-          { ...review(4), user: { login: 'cy' }, state: 'APPROVED' },
+          {
+            ...review(4),
+            user: { login: 'cy', type: 'User' },
+            state: 'APPROVED',
+            author_association: 'MEMBER',
+          },
+          { ...review(5), user: { login: 'ci[bot]', type: 'Bot' }, author_association: 'NONE' },
+          { ...review(6), commit_id: 'HEAD', author_association: 'OWNER'.repeat(20) },
         ],
       },
     );
-    expect((await github.reviews(id, shop, 128, signal())).map((r) => [r.login, r.state])).toEqual([
-      ['cy', 'APPROVED'],
+    expect(
+      (await github.reviews(id, shop, 128, signal())).items.map((r) => [
+        r.login,
+        r.state,
+        r.commitId,
+        r.association,
+        r.bot,
+      ]),
+    ).toEqual([
+      ['u2', 'CHANGES_REQUESTED', null, 'NONE', false],
+      ['cy', 'APPROVED', sha('3f2a1c0'), 'MEMBER', false],
+      ['ci[bot]', 'COMMENTED', sha('3f2a1c0'), 'NONE', true],
+      ['u6', 'COMMENTED', null, 'NONE', false],
     ]);
+  });
+
+  it('says reviews are cut short when the tenth page is full', async () => {
+    const { id, github } = await app();
+    for (let page = 0; page < 10; page++)
+      h.fake.respondNext(
+        { path: '/repos/acme/shop/pulls/128/reviews' },
+        {
+          status: 200,
+          body: Array.from({ length: 100 }, (_, i) => ({
+            id: page * 100 + i + 1,
+            user: { login: 'bob' },
+            state: 'COMMENTED',
+            commit_id: sha('3f2a1c0'),
+            submitted_at: '2026-10-24T08:00:00Z',
+          })),
+        },
+      );
+    const found = await github.reviews(id, shop, 128, signal());
+    expect([found.items.length, found.truncated]).toEqual([1000, true]);
   });
 
   it('searches review requests across repositories, on the account’s host only, at most 20', async () => {
@@ -830,7 +877,7 @@ describe('the GitHub client, Phase 2 hardening', () => {
       { path: '/repos/acme/shop/pulls/120/reviews' },
       { status: 200, body: [review(1, '24/10/2026'), review(2, '2026-10-24T08:00:00.000Z')] },
     );
-    expect((await github.reviews(id, shop, 120, signal())).map((r) => r.id)).toEqual(['2']);
+    expect((await github.reviews(id, shop, 120, signal())).items.map((r) => r.id)).toEqual(['2']);
     h.fake.respondNext(
       { path: `/repos/acme/shop/commits/${commit}/statuses` },
       {

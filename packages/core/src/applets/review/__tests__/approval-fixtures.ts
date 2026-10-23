@@ -28,11 +28,15 @@ export const ENVIRONMENTS: ProjectEnvironment[] = [
   { key: 'staging', name: 'Staging', tag: 'staging' },
 ];
 
-/** A Project for acme/shop (its git remote) with no project file on disk, whose last good file has `review`. */
+/**
+ * A Project for acme/shop (its git remote) with no project file on disk, whose last good file has `review`, and a
+ * `deploy` section when one is given.
+ */
 export function project(
   h: Harness,
   review: Record<string, unknown> = { check: 'QA' },
   gitRemote: string | null = 'git@github.com:acme/shop.git',
+  deploy?: Record<string, unknown>,
 ): string {
   const rootPath = mkdtempSync(path.join(tmpdir(), 'suite-review-gate-'));
   dirs.push(rootPath);
@@ -41,7 +45,13 @@ export function project(
     data: {
       ...projectData(gitRemote),
       environments: ENVIRONMENTS,
-      lastGoodFile: { version: 1, name: 'shop', environments: ENVIRONMENTS, review },
+      lastGoodFile: {
+        version: 1,
+        name: 'shop',
+        environments: ENVIRONMENTS,
+        review,
+        ...(deploy === undefined ? {} : { deploy }),
+      },
     },
   }).id;
 }
@@ -86,10 +96,18 @@ export const run = (patch: Partial<RawCheckRun> = {}, base: string | null = 'mai
   ...patch,
 });
 
-/** ana's APPROVED review on H. */
+/** A deploy section whose production environment ships `branch` (absent: the default) from `repository`. */
+export const deploySection = (repository?: string, branch?: string): Record<string, unknown> => ({
+  recipe: repository === undefined ? {} : { repository },
+  environments: { production: { path: '/srv/shop', ...(branch === undefined ? {} : { branch }) } },
+});
+
+/** ana's APPROVED review on H; ana is a collaborator. */
 export const review = (patch: Partial<RawReview> = {}): RawReview => ({
   id: String(++ids),
   login: 'ana',
+  association: 'COLLABORATOR',
+  bot: false,
   state: 'APPROVED',
   commitId: H,
   submittedAt: '2026-10-21T08:00:00Z',

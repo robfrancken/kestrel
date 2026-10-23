@@ -129,6 +129,8 @@ export interface FakeGitHub extends GitHubApi {
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
   reviewsOf: Map<number, RawReview[]>;
+  /** Whether a pull request has more reviews than the client reads (ten full pages). */
+  reviewsTruncated: boolean;
   searched: RawSearchPull[];
   rateLimits: Map<string, { remaining: number; resetAt: string }>;
   /** The next call of this method rejects with `error`. */
@@ -178,6 +180,7 @@ export function fakeGitHub(): FakeGitHub {
     checkRunsOf: new Map(),
     statusesOf: new Map(),
     reviewsOf: new Map(),
+    reviewsTruncated: false,
     searched: [],
     rateLimits: new Map(),
     failNext(method, error) {
@@ -265,7 +268,11 @@ export function fakeGitHub(): FakeGitHub {
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
-    reviews: (_account, _repo, number) => answer('reviews', () => fake.reviewsOf.get(number) ?? []),
+    reviews: (_account, _repo, number) =>
+      answer('reviews', () => ({
+        items: fake.reviewsOf.get(number) ?? [],
+        truncated: fake.reviewsTruncated,
+      })),
     searchRequested: () => answer('searchRequested', () => [...fake.searched]),
     rateLimit: (accountId) => fake.rateLimits.get(accountId) ?? null,
   };

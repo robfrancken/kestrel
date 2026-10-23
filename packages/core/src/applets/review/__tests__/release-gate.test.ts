@@ -12,6 +12,7 @@ import { gateMode } from '../approvals';
 import reviewGate from '../release-gate';
 import {
   D,
+  deploySection,
   github,
   H,
   marker,
@@ -323,6 +324,119 @@ describe('unknown: GitHub that is unknown or unreachable never reads as approved
     h.accounts.clientId = null;
     github(h, { pulls: [merged({ mergeSha: D })], runs: [run()], reviews: [review()] });
     expect(await stateOf(h, projectId)).toEqual(['unknown', 'noAppIdentity']);
+  });
+});
+
+describe('security review of #303', () => {
+  it("counts only an owner's, a member's or a collaborator's approval, never an outsider's or a bot's (B1)", async () => {
+    const h = harness();
+    const projectId = project(h);
+    for (const association of ['OWNER', 'MEMBER', 'COLLABORATOR']) {
+      github(h, { pulls: [merged({ mergeSha: D })], runs: [run()], reviews: [review({ association })] });
+      expect(await stateOf(h, projectId)).toEqual(['approved', null]);
+    }
+    for (const outsider of [
+      review({ login: 'throwaway', association: 'NONE' }),
+      review({ login: 'drive-by', association: 'CONTRIBUTOR' }),
+      review({ login: 'first', association: 'FIRST_TIME_CONTRIBUTOR' }),
+      review({ login: 'helper[bot]', association: 'MEMBER', bot: true }),
+    ]) {
+      github(h, { pulls: [merged({ mergeSha: D })], runs: [run()], reviews: [outsider] });
+      expect(await stateOf(h, projectId)).toEqual(['pending', 'noApproval']);
+    }
+    // An outsider's approval of an older commit doesn't make the head's missing sign-off stale either.
+    github(h, {
+      pulls: [merged({ mergeSha: D })],
+      runs: [],
+      reviews: [review({ association: 'NONE', commitId: OLDER })],
+    });
+    expect(await stateOf(h, projectId)).toEqual(['pending', null]);
+  });
+
+  it('keeps a review whose commit is gone, so a later request for changes still withdraws an approval', async () => {
+    const h = harness();
+    const projectId = project(h);
+    github(h, {
+      pulls: [merged({ mergeSha: D })],
+      runs: [run()],
+      reviews: [
+        review(),
+        review({ state: 'CHANGES_REQUESTED', commitId: null, submittedAt: '2026-10-21T09:00:00Z' }),
+      ],
+    });
+    expect(await stateOf(h, projectId)).toEqual(['pending', 'noApproval']);
+  });
+
+  it('answers unknown when the reviews run past what the client reads', async () => {
+    const h = harness();
+    const projectId = project(h);
+    github(h, { pulls: [merged({ mergeSha: D })], runs: [run()], reviews: [review()] });
+    h.github.reviewsTruncated = true;
+    const result = await gate(h, projectId);
+    expect([result.state, result.data['reason']]).toEqual(['unknown', 'unreachable']);
+    expect(result.summary).toBe('QA: #128 has more reviews than can be read');
+  });
+
+  it('takes the first of two statuses made at the same moment: GitHub lists the newest first', async () => {
+    const h = harness([{ ...ana, id: 'acc-token', auth: 'token' }]);
+    const projectId = project(h);
+    const same = '2026-10-21T08:00:00Z';
+    github(h, {
+      pulls: [merged({ mergeSha: D })],
+      statuses: [status({ createdAt: same }), status({ state: 'failure', createdAt: same })],
+      reviews: [review()],
+    });
+    expect(await stateOf(h, projectId)).toEqual(['approved', null]);
+    github(h, {
+      pulls: [merged({ mergeSha: D })],
+      statuses: [status({ state: 'failure', createdAt: same }), status({ createdAt: same })],
+      reviews: [review()],
+    });
+    expect(await stateOf(h, projectId)).toEqual(['changesRequested', null]);
+  });
+
+  it('calls a sign-off stale when its pull request targets another branch than the environment deploys', async () => {
+    const h = harness();
+    const signedOffForRelease = {
+      pulls: [merged({ mergeSha: D, baseRef: 'release' })],
+      runs: [run({}, 'release')],
+      reviews: [review()],
+    };
+    github(h, signedOffForRelease);
+    const result = await gate(h, project(h, { check: 'QA' }, undefined, deploySection(undefined, 'main')));
+    expect([result.state, result.data['reason']]).toEqual(['stale', 'baseChanged']);
+    expect(result.summary).toBe('QA: #128 targets release, but production deploys main');
+    // Without a branch, production deploys the detected default branch, else main.
+    expect(await stateOf(h, project(h, { check: 'QA' }, undefined, deploySection()))).toEqual([
+      'stale',
+      'baseChanged',
+    ]);
+    expect(
+      await stateOf(h, project(h, { check: 'QA' }, undefined, deploySection(undefined, 'release'))),
+    ).toEqual(['approved', null]);
+    // A Project that doesn't deploy has no branch to compare.
+    expect(await stateOf(h, project(h))).toEqual(['approved', null]);
+  });
+
+  it('answers unknown when review checks another repository than the one deploy ships from', async () => {
+    const h = harness();
+    github(h, { pulls: [merged({ mergeSha: D })], runs: [run()], reviews: [review()] });
+    const other = await gate(
+      h,
+      project(h, { check: 'QA' }, undefined, deploySection('git@github.com:acme/other.git')),
+    );
+    expect([other.state, other.data['reason']]).toEqual(['unknown', 'noRepository']);
+    expect(other.summary).toBe(
+      'QA: the sign-offs are read from acme/shop, but production deploys from another repository',
+    );
+    expect(h.github.calls).toEqual([]);
+    const elsewhere = project(h, { check: 'QA' }, undefined, deploySection('/srv/git/shop.git'));
+    expect(await stateOf(h, elsewhere)).toEqual(['unknown', 'noRepository']);
+    // The same repository written another way is the same.
+    for (const same of ['https://github.com/Acme/Shop.git', 'ssh://git@github.com/acme/shop', undefined]) {
+      const projectId = project(h, { check: 'QA' }, undefined, deploySection(same));
+      expect(await stateOf(h, projectId)).toEqual(['approved', null]);
+    }
   });
 });
 
