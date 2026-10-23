@@ -12,7 +12,13 @@
       "openProject": "Add a folder as a site",
       "runBranch": "Run a branch",
       "removeBranch": "Remove branch site…",
-      "resetBranchDatabase": "Reset branch database…"
+      "resetBranchDatabase": "Reset branch database…",
+      "startSite": "Start the environment’s site",
+      "openSiteUrl": "Open the environment’s site in the browser",
+      "runBranchNamed": "Run a branch of the environment’s site",
+      "openDatabase": "Open the site’s database",
+      "tinker": "Tinker in the site",
+      "showBranchRuns": "Show the branch site’s runs on the timeline"
     },
     "handoff": {
       "openSite": "The site in {applet.sites}",
@@ -76,7 +82,10 @@
       "noPhp": "No PHP",
       "separator": "·",
       "missing": "The site’s folder is gone: {path}",
-      "runBranch": "Run branch…"
+      "runBranch": "Run branch…",
+      "openDatabase": "Open database",
+      "tinker": "Tinker here",
+      "tinkerName": "Tinker: {branch}"
     },
     "tabs": {
       "overview": "Overview",
@@ -281,7 +290,8 @@
       "recipe": "The recipe couldn’t be read",
       "suggest": "The suggestion couldn’t be read",
       "saveRecipe": "The recipe couldn’t be saved",
-      "writeFile": "The project file couldn’t be written"
+      "writeFile": "The project file couldn’t be written",
+      "handoff": "That couldn’t be opened"
     },
     "branch": {
       "title": {
@@ -402,7 +412,8 @@
         },
         "showRun": "Show progress",
         "reset": "Reset database…",
-        "remove": "Remove…"
+        "remove": "Remove…",
+        "timeline": "Runs"
       },
       "error": {
         "cancel": "The run couldn’t be cancelled",
@@ -514,6 +525,20 @@
         "envKey": "Capital letters, digits and underscores: not a secret, and not a key the branch run sets itself.",
         "section": "The sites section can’t be saved as it is: it is too large, or it holds a key that can’t go in the project file."
       }
+    },
+    "verb": {
+      "startSite": "start site",
+      "openSite": "open site",
+      "runBranch": "run branch",
+      "branchName": "branch name",
+      "noSite": "This environment has no site",
+      "notRunning": "{name} isn’t running. Start it first."
+    },
+    "home": {
+      "title": "Sites",
+      "all": "All sites",
+      "open": "Open {name} in the browser",
+      "stop": "Stop {name}"
     }
   },
   "settings": {

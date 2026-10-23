@@ -1,22 +1,27 @@
 <script setup lang="ts">
 import type { Site, SiteBranch } from '@suite/contracts';
-import { Folder, GitBranch, GitCommitHorizontal, RotateCcw, ScrollText, Trash2 } from '@lucide/vue';
+import { Folder, GitBranch, GitCommitHorizontal, History, RotateCcw, ScrollText, Trash2 } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useShell } from '#app/shell/use-shell';
 import { RUN_LOG, stepTitle } from '../composables/branch';
+import { available, runHandoff } from '../composables/commands';
+import { runsHandoff } from '../composables/handoffs';
 import { useBranchStore } from '../stores/branch';
 import { useManagerUiStore } from '../stores/ui';
 
 // A branch site's line under its header (local sites design §9.3, §11.1): the branch (and the ref it was fetched
 // from, for a pull request), the commit it serves, its worktree, and where its last run stopped when it didn't finish;
-// then Reset database and Remove, each through its plan. Branch and ref text can come from a pull request: it renders
-// as text.
+// then its runs on the Project's timeline (while the timeline is there), and Reset database and Remove, each through
+// its plan. Branch and ref text can come from a pull request: it renders as text.
 const props = defineProps<{ site: Site; branch: SiteBranch }>();
 const { t } = useI18n();
+const ctx = useShell();
 const runs = useBranchStore();
 const ui = useManagerUiStore();
+const timeline = computed(() => available(runsHandoff(props.site), (id) => ctx.commands.exists(id)));
 
 const fetchedRef = computed(() =>
   props.branch.ref === `refs/heads/${props.branch.name}` ? null : props.branch.ref,
@@ -29,7 +34,6 @@ const runStep = computed(() => {
 });
 /** This window applied that run, so its dialog can show the progress again. */
 const ours = computed(() => run.value !== null && runs.run?.runId === run.value.runId);
-
 </script>
 
 <template>
@@ -78,12 +82,28 @@ const ours = computed(() => run.value !== null && runs.run?.runId === run.value.
         @click="runs.reopen()"
         >{{ t('sites.branch.line.showRun') }}</CommonButton
       >
-      <CommonButton v-else size="xs" variant="ghost" data-testid="sites.branch.line.log" @click="ui.showLog(site.id, RUN_LOG)">
+      <CommonButton
+        v-else
+        size="xs"
+        variant="ghost"
+        data-testid="sites.branch.line.log"
+        @click="ui.showLog(site.id, RUN_LOG)"
+      >
         <ScrollText class="size-3" aria-hidden="true" />
         {{ t('sites.branch.showLog') }}
       </CommonButton>
     </span>
     <span class="ml-auto flex shrink-0 items-center gap-1">
+      <CommonButton
+        v-if="timeline"
+        size="xs"
+        variant="ghost"
+        data-testid="sites.branch.line.timeline"
+        @click="runHandoff(timeline)"
+      >
+        <History class="size-3" aria-hidden="true" />
+        {{ t('sites.branch.line.timeline') }}
+      </CommonButton>
       <CommonButton
         v-if="branch.database"
         size="xs"
