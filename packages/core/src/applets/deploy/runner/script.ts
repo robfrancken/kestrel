@@ -11,6 +11,8 @@ import {
 import { shellQuote } from '#core/util/shell-quote';
 import {
   ABANDONED_AFTER_MINUTES,
+  deployKeyFile,
+  deployKeySsh,
   deployMetaDir,
   deployRunDir,
   otherStrategy,
@@ -29,15 +31,23 @@ import type { StageInput, StageName, StageScript } from './types';
 
 const STAGE_LIBRARY = loadText('./stage.sh');
 const MASK_PROGRAM = loadText('./mask.awk');
+/** The `.env` parser (deploy Phase 2 plan §3.6): the stage's snapshot and the key editor's scripts both run it. */
+export const ENV_KEYS_PROGRAM = loadText('./env-keys.awk');
+/** The key editor's own functions on the server (env.ts). */
+export const ENV_LIBRARY = loadText('./env.sh');
+/** The deploy key's and the git host's functions on the server (repo-key.ts). */
+export const REPO_KEY_LIBRARY = loadText('./repo-key.sh');
 const PRETEND_HELPER = loadText('../php/pretend.php');
 
 /** The here-document terminator around pretend.php; the helper must not contain it as a line. */
 const PRETEND_END = 'DEPLOY_PRETEND_PHP_END';
 
-function loadText(path: './stage.sh' | './mask.awk' | '../php/pretend.php'): string {
+function loadText(
+  path: './stage.sh' | './mask.awk' | './env-keys.awk' | './env.sh' | './repo-key.sh' | '../php/pretend.php',
+): string {
   // Bundled as text through Vite's `?raw`, like the code applet's PHP loader.
   const files = {
-    ...import.meta.glob<string>(['./stage.sh', './mask.awk'], {
+    ...import.meta.glob<string>(['./stage.sh', './mask.awk', './env-keys.awk', './env.sh', './repo-key.sh'], {
       eager: true,
       query: '?raw',
       import: 'default',
@@ -99,10 +109,12 @@ function body(input: StageInput): string[] {
     ...(migrate === null ? [] : ['deploy_run migrate "$DEPLOY_MIGRATE"']),
     lists('beforeSwitch', 'DEPLOY_BEFORE_SWITCH'),
   ];
+  // A release that stays live after its health check records its .env keys (deploy Phase 2 plan §3.6).
   const fromSwitch = [
     'deploy_switch',
     lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
     'deploy_health',
+    'deploy_env_snapshot',
     'deploy_prune',
     'deploy_unlock',
   ];
@@ -142,6 +154,7 @@ function body(input: StageInput): string[] {
         'deploy_switch',
         lists('afterSwitch', 'DEPLOY_AFTER_SWITCH'),
         'deploy_health',
+        'deploy_env_snapshot',
         'deploy_unlock',
       ];
     case 'script':
@@ -216,6 +229,8 @@ export function buildStageScript(input: StageInput): StageScript {
     assign('DEPLOY_PHP', recipe.php ?? ''),
     assign('DEPLOY_MIGRATE', migrations(input)?.run ?? ''),
     assign('DEPLOY_MASK_PROGRAM', MASK_PROGRAM),
+    assign('DEPLOY_ENV_KEYS_PROGRAM', ENV_KEYS_PROGRAM),
+    assign('DEPLOY_KEY_SSH', deployKeySsh(deployKeyFile(metaDir))),
     assign('DEPLOY_BY_JSON', JSON.stringify(input.by)),
     assign('DEPLOY_META_HEAD', jsonMembers({ branch: input.branch, deployId: input.deployId, by: input.by })),
     assign(

@@ -1,4 +1,4 @@
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import {
   existsSync,
   mkdirSync,
@@ -20,6 +20,7 @@ import { deployMetaDir } from '#core/applets/deploy/runner/layout';
 import { buildStageScript } from '#core/applets/deploy/runner/script';
 import { parseStageOutcome, StageStreamParser } from '#core/applets/deploy/runner/stream';
 import type { StageEvent, StageInput } from '#core/applets/deploy/runner/types';
+import { gnuMvShims } from './local-shell';
 
 // The stage library (stage.sh) run here with this machine's bash, on the `script` strategy, which needs only bash and
 // coreutils that macOS has too: locks, steps, the mask, the status file, history, cancel and the watchdog. The
@@ -110,25 +111,7 @@ function run(
 }
 
 let shimDir: string | null = null;
-
-/**
- * A folder to put first on PATH, or '' with GNU mv. BSD mv (macOS) has no -T; its -h is the same here: deploy_switch_to
- * renames the new link over `current` instead of moving it into the release `current` points to.
- */
-function shims(): string {
-  if (spawnSync('mv', ['--version']).status === 0) return '';
-  if (shimDir === null) {
-    shimDir = join(root, 'bin');
-    mkdirSync(shimDir);
-    writeFileSync(
-      join(shimDir, 'mv'),
-      '#!/bin/bash\nargs=()\nfor a in "$@"; do if [ "$a" = -fT ]; then args+=(-fh); else args+=("$a"); fi; done\n' +
-        'exec /bin/mv "${args[@]}"\n',
-      { mode: 0o755 },
-    );
-  }
-  return `${shimDir}:`;
-}
+const shims = (): string => (shimDir ??= gnuMvShims(root));
 
 const steps = (events: StageEvent[]) =>
   events.flatMap((event) => (event.type === 'step' ? [`${event.id}:${event.state}`] : []));

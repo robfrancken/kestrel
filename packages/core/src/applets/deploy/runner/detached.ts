@@ -2,7 +2,7 @@ import { suiteError } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { bashCommand, runRemote } from '../remote';
+import { bashCommand, runRemote, runWithInput } from '../remote';
 import type { MarkedStreamParser, OutputEvent } from './stream';
 
 // Detached scripts on a Server (deploy applet design §3.4 and §3.7, D2; deploy Phase 2 plan §2 choice 7): a deploy's
@@ -66,18 +66,14 @@ export async function uploadDetached(
   input: { files: DetachedFiles; marker: string; text: string; precondition?: string; signal?: AbortSignal },
 ): Promise<number | null> {
   const { files } = input;
-  const command = bashCommand(
+  return runWithInput(
+    session,
     `${input.precondition ?? ''}mkdir -p -- ${shellQuote(files.runDir)} && chmod 700 ${shellQuote(files.runDir)} && ` +
       `umask 077 && printf '%s\\n' ${shellQuote(input.marker)} > ${shellQuote(files.marker)} && ` +
       `cat > ${shellQuote(files.script)}`,
+    input.text,
+    input.signal,
   );
-  const remote = await session.spawn(command, input.signal === undefined ? {} : { signal: input.signal });
-  // The script may still be streaming in when a failed command closes the channel.
-  remote.stdin.on('error', () => undefined);
-  remote.stdout.resume();
-  remote.stderr.resume();
-  remote.stdin.end(input.text);
-  return (await remote.exited).code;
 }
 
 /**
