@@ -199,3 +199,6 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
   };
   return { review, record, comment };
 }
+
+// Review Phase 2 plan §3.4: Export evidence's report.md escapes as the posted text does.
+export { inline, postedUrl, quiet, RESULT_TEXT, source as checklistSource, stepTitle };
