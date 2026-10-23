@@ -68,7 +68,7 @@ const warnings = computed(() => planWarnings(plan.value));
 const gates = computed(() =>
   plan.value.gates.map((result) => ({
     result,
-    unmet: result.mode === 'required' && result.state !== 'approved',
+    unmet: result.mode !== 'advisory' && result.state !== 'approved',
     open: available(gateHandoff(props.run, result), (id) => ctx.commands.exists(id)),
   })),
 );

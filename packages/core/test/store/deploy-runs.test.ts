@@ -214,6 +214,18 @@ describe.each(STORES)('%s store: deploy runs', (_name, make) => {
     expect(f.store.deployRuns.get('d2')?.run).toMatchObject({ servers: [], serverCount: 1, partial: false });
   });
 
+  it('keeps the release gates a run was approved on, and reads a run without any as having none (WP 15.8)', () => {
+    const { row } = setup(f);
+    const gated: StoredDeployRun = {
+      ...row('d1'),
+      gates: [{ gate: 'review', mode: 'required', state: 'unknown', overridden: true, reason: 'Hotfix' }],
+    };
+    f.store.deployRuns.put(gated);
+    expect(f.store.deployRuns.get('d1')).toEqual(gated);
+    f.store.deployRuns.put({ ...row('d2'), gates: [] });
+    expect(f.store.deployRuns.get('d2')?.gates ?? []).toEqual([]);
+  });
+
   it('lists this machine’s newest runs across Projects', () => {
     const { row } = setup(f);
     const blog = f.store.projects.insert({ rootPath: '/work/blog', data: { ...data, name: 'blog' } });

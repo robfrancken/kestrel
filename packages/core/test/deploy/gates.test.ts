@@ -1,7 +1,15 @@
 import type { DeployRungInfo, ReleaseGateResult } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { gateLines, gateRequest, gatedRung, timelineGates, unmetGates } from '#core/applets/deploy/gates';
+import {
+  gateLines,
+  gateRequest,
+  gatedRung,
+  NO_COMMIT,
+  timelineGates,
+  unmetGates,
+  wasLive,
+} from '#core/applets/deploy/gates';
 
 // Deploy design §3.6 and the deploy Phase 2 plan §3.10 (WP 15.8): what deploy makes of the release gates' results.
 // A gate only ever raises the rung; a `required` gate that isn't approved, unknown included, asks at `typed` with a
@@ -33,6 +41,15 @@ describe('unmetGates', () => {
       expect(unmetGates([result({ state, mode: 'advisory' })])).toEqual([]);
     }
     expect(unmetGates([result()])).toEqual([]);
+  });
+
+  it("counts a mode it doesn't know as required: only advisory is ever let through (fail-safe)", () => {
+    expect(unmetGates([result({ mode: 'strict' as never, state: 'pending' })])).toHaveLength(1);
+  });
+
+  it('counts no commit to check as an unmet required gate', () => {
+    expect(unmetGates([NO_COMMIT])).toEqual([NO_COMMIT]);
+    expect(NO_COMMIT).toMatchObject({ mode: 'required', state: 'unknown' });
   });
 });
 
@@ -101,20 +118,54 @@ describe('timelineGates', () => {
 });
 
 describe('gateRequest', () => {
-  const run = { projectId: 'p1', environmentKey: 'staging', kind: 'deploy' as const };
+  const sha = 'a'.repeat(40);
+  const releases = {
+    projectId: 'p1',
+    environmentKey: 'staging',
+    kind: 'deploy' as const,
+    strategy: 'releases' as const,
+  };
+  const script = { ...releases, strategy: 'script' as const };
+  const ask = (ref: object) => ({ projectId: 'p1', environmentKey: 'staging', ref });
 
-  it('asks about the one SHA a deploy ships, else its branch, and nothing for a rollback', () => {
-    const sha = 'a'.repeat(40);
-    expect(gateRequest({ ...run, sha, ref: 'develop' })).toEqual({
-      projectId: 'p1',
-      environmentKey: 'staging',
-      ref: { sha },
-    });
-    expect(gateRequest({ ...run, sha: null, ref: 'develop' })).toEqual({
-      projectId: 'p1',
-      environmentKey: 'staging',
-      ref: { branch: 'develop' },
-    });
-    expect(gateRequest({ ...run, kind: 'rollback', sha, ref: null })).toBeNull();
+  it('asks about the one SHA a releases deploy ships, and never a branch head without one', () => {
+    expect(gateRequest({ ...releases, sha, ref: 'develop' }, false)).toEqual(ask({ sha }));
+    expect(gateRequest({ ...releases, sha: null, ref: 'develop' }, false)).toBe('noCommit');
+  });
+
+  it("sends a script deploy's ref as what it is: a SHA as a SHA, else as the branch", () => {
+    expect(gateRequest({ ...script, sha: null, ref: sha }, false)).toEqual(ask({ sha }));
+    expect(gateRequest({ ...script, sha: null, ref: 'develop' }, false)).toEqual(ask({ branch: 'develop' }));
+    expect(gateRequest({ ...script, sha, ref: 'develop' }, false)).toEqual(ask({ sha }));
+    expect(gateRequest({ ...script, sha: null, ref: null }, false)).toBe('noCommit');
+  });
+
+  it('exempts a rollback to a release that was live before, and gates one that never was, by its SHA', () => {
+    const rollback = { ...releases, kind: 'rollback' as const, ref: '20261024-1' };
+    expect(gateRequest({ ...rollback, sha }, true)).toBeNull();
+    expect(gateRequest({ ...rollback, sha }, false)).toEqual(ask({ sha }));
+    expect(gateRequest({ ...rollback, sha: null }, false)).toBe('noCommit');
+  });
+});
+
+describe('wasLive', () => {
+  const entry = (releaseId: string, outcome: 'succeeded' | 'failed' | 'cancelled') => ({
+    deployId: `dep_${releaseId}_${outcome}`,
+    kind: 'deploy' as const,
+    releaseId,
+    sha: null,
+    branch: null,
+    by: 'ana',
+    startedAt: '2026-10-24T08:00:00.000Z',
+    finishedAt: '2026-10-24T08:01:00.000Z',
+    outcome,
+  });
+
+  it('says a release was live only when a run that made it live succeeded', () => {
+    expect(wasLive([entry('r1', 'succeeded')], 'r1')).toBe(true);
+    expect(wasLive([entry('r1', 'failed'), entry('r1', 'cancelled'), entry('r2', 'succeeded')], 'r1')).toBe(
+      false,
+    );
+    expect(wasLive([], 'r1')).toBe(false);
   });
 });

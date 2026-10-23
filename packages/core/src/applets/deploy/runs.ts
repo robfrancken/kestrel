@@ -10,6 +10,7 @@ import {
   type DeployRun,
   type DeployRunState,
   type DeployRunSummary,
+  type ReleaseGateResult,
   type SuiteError,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
@@ -38,7 +39,7 @@ import {
 import type { DeployBackend } from './backend';
 import { createRunChannel, type ChannelTiming } from './channel';
 import { activeLegs, createFleet, deploySteps, legFinal, newLegs, type FleetEnding } from './fleet';
-import { gatedRung, gateLines, gateRequest, timelineGates, unmetGates } from './gates';
+import { gatedRung, gateLines, gateRequest, NO_COMMIT, timelineGates, unmetGates, wasLive } from './gates';
 import {
   approvalSummary,
   commitsShown,
@@ -163,7 +164,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const active = new Map<string, ActiveRun>();
   const records = createRunRecords({ store, logger });
   const { summaryOf, view } = records;
-  const persist = (a: ActiveRun): void => records.save(a.run, a.recipe);
+  const persist = (a: ActiveRun): void => records.save(a.run, a.recipe, a.gates);
   const attaching = new Map<string, Promise<ActiveRun>>();
 
   // A core that restarted lost every run it was following: deploy.runs.get re-attaches them (§3.7).
@@ -223,6 +224,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       abort: new AbortController(),
       recorded: false,
       gates: [],
+      liveBefore: false,
       tails: new Map(),
       timer: null,
       closed: false,
@@ -589,10 +591,42 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const nextStage = (a: ActiveRun): StageName =>
     a.run.kind === 'rollback' ? 'rollback' : a.recipe.strategy === 'script' ? 'script' : 'activate';
 
-  /** The release gates' results for the commit the run ships; none for a rollback. The registry never throws. */
-  async function checkGates(run: DeployRun, signal?: AbortSignal) {
-    const request = gateRequest(run);
-    return request === null ? [] : deps.gates.check(request, signal ?? new AbortController().signal);
+  /**
+   * The release gates' results for the commit the run ships: none for a rollback to a release that was live before,
+   * an unknown one when there is no commit to ask about. The registry never throws; a cancel stops it.
+   */
+  async function checkGates(a: ActiveRun, signal?: AbortSignal): Promise<ReleaseGateResult[]> {
+    const request = gateRequest(a.run, a.liveBefore);
+    if (request === null) return [];
+    if (request === 'noCommit') return [NO_COMMIT];
+    return deps.gates.check(request, signal ? AbortSignal.any([signal, a.abort.signal]) : a.abort.signal);
+  }
+
+  /**
+   * The gates as they stand now (WP 15.8, review of #309). The plan shows them, with `gateNotMet` and the rung they
+   * raise (never lower); its hash doesn't change. One that isn't met needs a reason: INVALID_INPUT without one.
+   */
+  async function gatesNow(
+    a: ActiveRun,
+    plan: DeployPlan,
+    reason: string | null,
+    signal?: AbortSignal,
+  ): Promise<{ gates: ReleaseGateResult[]; unmet: boolean }> {
+    const gates = await checkGates(a, signal);
+    const unmet = unmetGates(gates).length > 0;
+    plan.gates = gates;
+    plan.warnings = [
+      ...plan.warnings.filter((warning) => warning !== 'gateNotMet'),
+      ...(unmet ? (['gateNotMet'] as const) : []),
+    ];
+    plan.rung = gatedRung(plan.rung, gates);
+    if (unmet && reason === null)
+      throw refusal(
+        'INVALID_INPUT',
+        'overrideReasonRequired',
+        `A required release gate isn’t met for ${a.label}: give a reason to deploy anyway`,
+      );
+    return { gates, unmet };
   }
 
   /**
@@ -607,8 +641,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const legs = a.legs.length > 0 ? fleet.plan(a, migrationCount) : null;
     const script = legs === null ? stageScript(a, stage, migrationCount) : null;
     const rung = await rungInfo(deps.protection, run.projectId, run.environmentKey);
-    // One check per run, for the one commit every Server deploys (WP 15.8).
-    const gates = await checkGates(run);
+    // One check per run, for the one commit every Server deploys (WP 15.8); a cancel stops it.
+    const gates = await checkGates(a);
     const deploy = run.kind === 'deploy';
     const releases = recipe.strategy === 'releases';
     const last = deploy ? store.deployRuns.lastSucceeded(run.projectId, run.environmentKey) : null;
@@ -702,6 +736,15 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     a.run.plan = plan;
     a.run.state = 'awaitingApproval';
     persist(a);
+    // A cancel while the plan was being built (its release gates can take seconds, WP 15.8) discards the prepared run,
+    // as a cancel of a waiting one does.
+    if (a.abort.signal.aborted)
+      return discard(a, a.origin).catch((error: unknown) =>
+        logger.warn('Discarding a cancelled deploy failed', {
+          deployId: a.run.deployId,
+          code: isSuiteError(error) ? error.code : undefined,
+        }),
+      );
     registerPlan(a);
     a.channel.changed();
     if (plan.rung.rung !== 'allow' || origin === null)
@@ -734,31 +777,20 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     if (now().getTime() > Date.parse(plan.expiresAt)) throw stalePlan(a.label, 'expired');
     if (!recipeStillApproved(a))
       throw refusal('DEPLOY_TARGET_INVALID', 'recipeNotApproved', `The recipe for ${a.label} isn’t approved`);
+    // The contract bounds the reason; a blank one is no reason (review of #309).
+    const reason = overrideReason?.trim() || null;
     a.approving = true;
     let approvalId: string;
     try {
       await refuseMovedTarget(a);
       // The gates again, just before the decision (WP 15.8): one that isn't met now needs a reason, asked before any
       // prompt, and raises the rung; one met now never lowers what the plan showed.
-      const gates = await checkGates(run, signal);
-      const unmet = unmetGates(gates).length > 0;
-      // The plan shows what was decided on: the fresh results, and whether a reason is needed (its hash is unchanged).
-      plan.gates = gates;
-      plan.warnings = [
-        ...plan.warnings.filter((warning) => warning !== 'gateNotMet'),
-        ...(unmet ? (['gateNotMet'] as const) : []),
-      ];
-      if (unmet && overrideReason === undefined)
-        throw refusal(
-          'INVALID_INPUT',
-          'overrideReasonRequired',
-          `A required release gate isn’t met for ${a.label}: give a reason to deploy anyway`,
-        );
-      a.gates = timelineGates(gates, overrideReason ?? null);
+      const { gates, unmet } = await gatesNow(a, plan, reason, signal);
+      a.gates = timelineGates(gates, reason);
       const summary = [
         approvalSummary(plan, a.label),
         ...gateLines(gates),
-        ...(unmet ? [`Override: ${overrideReason}`] : []),
+        ...(unmet && reason !== null ? [`Override: ${reason}`] : []),
       ].join('\n');
       ({ approvalId } = await deps.protection.requireApproval(
         {
@@ -769,9 +801,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           previewHash: plan.hash,
           summary: Array.from(summary).slice(0, APPROVAL_SUMMARY_MAX).join(''),
           link: deployLink(run, a.labels),
-          ...(unmet
-            ? { atLeast: stricterRung(plan.rung.rung, 'typed'), atLeastFrom: 'gate' as const }
-            : { atLeast: plan.rung.rung }),
+          atLeast: plan.rung.rung,
+          ...(unmet ? { atLeastFrom: 'gate' as const } : {}),
         },
         origin,
         signal,
@@ -779,6 +810,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       // The run may have been discarded, or its environment relinked, while the prompt was open.
       if (run.state !== 'awaitingApproval') throw notWaiting(run.deployId);
       await refuseMovedTarget(a);
+      // And the gates once more: a sign-off withdrawn while the prompt was open needs a reason (review of #309).
+      a.gates = timelineGates((await gatesNow(a, plan, reason, signal)).gates, reason);
     } catch (error) {
       // A cancelled prompt used the preview up: register it again while the plan is valid (§3.6 step 2).
       if (run.state === 'awaitingApproval' && now().getTime() <= Date.parse(plan.expiresAt)) registerPlan(a);
@@ -866,7 +899,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   }
 
   /** Discards a run waiting for approval: its prepared release and lock go (`cleanup`); nothing ran live. */
-  async function discard(a: ActiveRun, origin: OriginPort): Promise<void> {
+  async function discard(a: ActiveRun, origin: OriginPort | null): Promise<void> {
     if (a.legs.length > 0) return fleet.discard(a);
     const { run } = a;
     if (run.kind === 'deploy' && run.strategy === 'releases')
@@ -935,6 +968,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       );
       a.auto = false;
       a.recorded = run.approvalId !== null;
+      a.gates = row.gates ?? [];
       const [own] = a.legs;
       if (own) {
         // Several Servers (deploy Phase 2 plan §3.7): the run's own steps are the migrate Server's, as when it started.
@@ -1188,6 +1222,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       signal,
     );
     try {
+      // Exempt from the gates only when every Server goes back to a release that was live there (review of #309).
+      a.liveBefore = true;
       for (const leg of a.legs) {
         const { record } = leg;
         record.releaseId = wanted.get(leg.serverId) ?? null;
@@ -1203,6 +1239,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           previousReleaseId: state.current,
           sha: release.sha !== null && SHA.test(release.sha) ? release.sha : null,
         });
+        a.liveBefore &&= wasLive(state.history, release.releaseId);
         leg.liveRelease = liveReleaseOf(state);
         // A Server already on its release has nothing to roll back: one whose failed switch went back, say.
         const there = state.current === record.releaseId;
@@ -1317,6 +1354,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           sha: release.sha !== null && SHA.test(release.sha) ? release.sha : null,
           previousReleaseId: state.current,
         });
+        a.liveBefore = wasLive(state.history, releaseId);
         a.liveRelease = liveReleaseOf(state);
         a.leavingMigrations = state.releases.find((r) => r.releaseId === state.current)?.migrationsRan ?? 0;
       } catch (error) {
