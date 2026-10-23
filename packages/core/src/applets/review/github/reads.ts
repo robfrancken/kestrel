@@ -4,6 +4,7 @@ import {
   COMPARE_PATH_MAX,
   isSuiteError,
   LOGIN_MAX,
+  PREFLIGHT_CHECKS_MAX,
   PULL_TITLE_MAX,
   PULLS_TO_TEST_MAX,
   RepoRefSchema,
@@ -30,6 +31,7 @@ import {
   hostPage,
   idOf,
   int,
+  isoDate,
   isSha,
   list,
   malformed,
@@ -37,6 +39,7 @@ import {
   pullState,
   rawPull,
   repoPath,
+  requirePullNumber,
   str,
   type Json,
 } from './json';
@@ -80,6 +83,9 @@ const COMPARISON_STATUSES = new Set(['ahead', 'behind', 'diverged', 'identical']
 const REVIEW_STATES = new Set(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED']);
 const STATUS_STATES = new Set(['success', 'failure', 'error', 'pending']);
 
+/** A GitHub App's client ID, as brand.json's `github.appClientId` allows it. */
+const CLIENT_ID = /^[A-Za-z0-9._-]{1,100}$/;
+
 const UNKNOWN: RawComparison = { status: 'unknown', aheadBy: null, files: [], truncated: false };
 
 function requireSha(sha: string): void {
@@ -96,21 +102,22 @@ function comparison(answer: Json | null): RawComparison | null {
   const aheadBy = int(answer?.['ahead_by']);
   if (status === null || !COMPARISON_STATUSES.has(status) || aheadBy === null || aheadBy < 0) return null;
   const entries = list(answer?.['files']);
-  const files: string[] = [];
-  for (const entry of entries) {
+  // One past the cap is enough to know the list is truncated; a huge answer is never walked (security review of #296).
+  const files = new Set<string>();
+  for (const entry of entries.slice(0, COMPARE_FILES_MAX + 1)) {
     const file = obj(entry);
     const names = [
       str(file?.['filename']),
       ...(file?.['previous_filename'] === undefined ? [] : [str(file['previous_filename'])]),
     ];
     if (!names.every(isComparePath)) return null;
-    for (const name of names) if (!files.includes(name)) files.push(name);
+    for (const name of names) files.add(name);
   }
   return {
     status: status as RawComparison['status'],
     aheadBy,
-    files: files.slice(0, COMPARE_FILES_MAX),
-    truncated: entries.length >= COMPARE_FILES_MAX || files.length > COMPARE_FILES_MAX,
+    files: [...files].slice(0, COMPARE_FILES_MAX),
+    truncated: entries.length >= COMPARE_FILES_MAX || files.size > COMPARE_FILES_MAX,
   };
 }
 
@@ -122,25 +129,50 @@ function requiredCheck(context: unknown, app: unknown): RequiredCheck | null {
     : null;
 }
 
-/** Adds the readable checks to `into` (once each), and returns how many it couldn't read. */
-function addChecks(into: RequiredCheck[], items: unknown[], appKey: string): number {
-  let skipped = 0;
-  for (const item of items) {
+/** Required checks as they are read: at most PREFLIGHT_CHECKS_MAX kept, each once, and how many were skipped. */
+interface CheckList {
+  checks: RequiredCheck[];
+  keys: Set<string>;
+  skipped: number;
+  /** Items looked at so far, across the answer's rules. */
+  read: number;
+}
+
+/** Of a whole answer, at most this many required checks are looked at; the rest count as skipped. */
+const CHECKS_READ_MAX = 2 * PREFLIGHT_CHECKS_MAX;
+
+const checkList = (): CheckList => ({ checks: [], keys: new Set(), skipped: 0, read: 0 });
+
+/**
+ * Adds the readable checks of `items` to `into`. Past CHECKS_READ_MAX items in all, or PREFLIGHT_CHECKS_MAX kept, the
+ * rest only count as skipped, so a huge answer costs no time (security review of #296).
+ */
+function addChecks(into: CheckList, items: unknown[], appKey: string): void {
+  const room = Math.max(CHECKS_READ_MAX - into.read, 0);
+  const looked = items.slice(0, room);
+  into.read += looked.length;
+  into.skipped += items.length - looked.length;
+  for (const item of looked) {
     const check =
       typeof item === 'string'
         ? requiredCheck(item, null)
         : requiredCheck(obj(item)?.['context'], obj(item)?.[appKey]);
-    if (check === null) skipped += 1;
-    else if (!into.some((c) => c.context === check.context && c.app === check.app)) into.push(check);
+    if (check === null || into.checks.length >= PREFLIGHT_CHECKS_MAX) {
+      into.skipped += 1;
+      continue;
+    }
+    const key = `${check.app ? 'app' : 'any'}:${check.context}`;
+    if (!into.keys.has(key)) {
+      into.keys.add(key);
+      into.checks.push(check);
+    }
   }
-  return skipped;
 }
 
 function rulesOf(answer: unknown): RawBranchRules | null {
   let reviewsRequired: number | null = null;
   let dismissStale = false;
-  const checks: RequiredCheck[] = [];
-  let skippedChecks = 0;
+  const found = checkList();
   for (const item of list(answer)) {
     const rule = obj(item);
     const parameters = obj(rule?.['parameters']);
@@ -150,10 +182,10 @@ function rulesOf(answer: unknown): RawBranchRules | null {
         reviewsRequired = Math.max(reviewsRequired ?? 0, count);
       if (parameters?.['dismiss_stale_reviews_on_push'] === true) dismissStale = true;
     } else if (rule?.['type'] === 'required_status_checks')
-      skippedChecks += addChecks(checks, list(parameters?.['required_status_checks']), 'integration_id');
+      addChecks(found, list(parameters?.['required_status_checks']), 'integration_id');
   }
-  if (reviewsRequired === null && checks.length === 0 && skippedChecks === 0) return null;
-  return { reviewsRequired, dismissStale, checks, skippedChecks };
+  if (reviewsRequired === null && found.checks.length === 0 && found.skipped === 0) return null;
+  return { reviewsRequired, dismissStale, checks: found.checks, skippedChecks: found.skipped };
 }
 
 function branchOf(answer: unknown): RawBranch {
@@ -171,12 +203,9 @@ function branchOf(answer: unknown): RawBranch {
     };
   if (!isProtected) return { sha, protected: false, checks: [], skippedChecks: 0 };
   const required = obj(protection['required_status_checks']);
-  const checks: RequiredCheck[] = [];
-  const skippedChecks =
-    required?.['checks'] !== undefined
-      ? addChecks(checks, list(required['checks']), 'app_id')
-      : addChecks(checks, list(required?.['contexts']), 'app_id');
-  return { sha, protected: true, checks, skippedChecks };
+  const found = checkList();
+  addChecks(found, list(required?.['checks'] ?? required?.['contexts']), 'app_id');
+  return { sha, protected: true, checks: found.checks, skippedChecks: found.skipped };
 }
 
 function checkRunOf(value: unknown, host: string): RawCheckRun | null {
@@ -184,7 +213,7 @@ function checkRunOf(value: unknown, host: string): RawCheckRun | null {
   const id = idOf(run);
   const name = str(run?.['name']);
   const headSha = run?.['head_sha'];
-  const completedAt = str(run?.['completed_at']);
+  const completedAt = isoDate(run?.['completed_at']);
   if (
     id === null ||
     name === null ||
@@ -205,7 +234,7 @@ function checkRunOf(value: unknown, host: string): RawCheckRun | null {
     completedAt,
     url: hostPage(run['html_url'], host),
     appId: idOf(app),
-    appClientId: clientId !== null && clientId.length <= 100 ? clientId : null,
+    appClientId: clientId !== null && CLIENT_ID.test(clientId) ? clientId : null,
     summary: cut(str(obj(run['output'])?.['summary']) ?? '', SUMMARY_MAX),
   };
 }
@@ -213,10 +242,18 @@ function checkRunOf(value: unknown, host: string): RawCheckRun | null {
 function statusOf(value: unknown): RawStatus | null {
   const status = obj(value);
   const id = idOf(status);
+  // Matched exactly, as required checks are: the name schema trims, and the gate matches by name.
   const context = CheckNameSchema.safeParse(status?.['context']);
   const state = str(status?.['state']);
-  const createdAt = str(status?.['created_at']);
-  if (id === null || !context.success || state === null || !STATUS_STATES.has(state) || createdAt === null)
+  const createdAt = isoDate(status?.['created_at']);
+  if (
+    id === null ||
+    !context.success ||
+    context.data !== status?.['context'] ||
+    state === null ||
+    !STATUS_STATES.has(state) ||
+    createdAt === null
+  )
     return null;
   const creator = str(obj(status?.['creator'])?.['login']);
   return {
@@ -235,7 +272,7 @@ function reviewOf(value: unknown, host: string): RawReview | null {
   const login = str(obj(review?.['user'])?.['login']);
   const state = str(review?.['state']);
   const commitId = review?.['commit_id'];
-  const submittedAt = str(review?.['submitted_at']);
+  const submittedAt = isoDate(review?.['submitted_at']);
   if (
     id === null ||
     login === null ||
@@ -262,7 +299,7 @@ function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   const number = int(item?.['number']);
   const title = str(item?.['title']);
   const url = hostPage(item?.['html_url'], host);
-  const updatedAt = str(item?.['updated_at']);
+  const updatedAt = isoDate(item?.['updated_at']);
   const repositoryUrl = str(item?.['repository_url']);
   const prefix = `${hostEndpoints(host).api}/repos/`;
   if (number === null || number < 1 || title === null || url === null || updatedAt === null) return null;
@@ -368,6 +405,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
 
     async reviews(accountId, repo, number, signal) {
       check(accountId, repo.host);
+      requirePullNumber(number);
       const found: RawReview[] = [];
       for (let page = 1; page <= REVIEW_PAGES; page++) {
         const items = list(

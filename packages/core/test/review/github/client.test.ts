@@ -665,3 +665,194 @@ describe('the GitHub client, Phase 2', () => {
     expect(h.fake.requests.length).toBe(before);
   });
 });
+
+// The security review of #296 (review Phase 2 plan, PR 2): the search's own rate limit, huge answers, exact names,
+// timestamps, ids and pull request numbers.
+describe('the GitHub client, Phase 2 hardening', () => {
+  const sha = (prefix: string) => prefix.padEnd(40, '0');
+
+  it("keeps the core rate limit when a search answers with GitHub's search limit (30 a minute)", async () => {
+    const { id, github } = await app();
+    h.fake.respondNext(
+      { path: '/search/issues' },
+      {
+        status: 200,
+        headers: { 'x-ratelimit-limit': '30', 'x-ratelimit-remaining': '29' },
+        body: { items: [] },
+      },
+    );
+    await github.searchRequested(id, 'github.com', signal());
+    // A search alone tells nothing about the core limit.
+    expect(github.rateLimit(id)).toBeNull();
+    await github.pulls(id, shop, signal());
+    const core = github.rateLimit(id);
+    expect(core?.remaining).toBeGreaterThan(30);
+    h.fake.respondNext(
+      { path: '/search/issues' },
+      {
+        status: 200,
+        headers: { 'x-ratelimit-limit': '30', 'x-ratelimit-remaining': '28' },
+        body: { items: [] },
+      },
+    );
+    await github.searchRequested(id, 'github.com', signal());
+    expect(github.rateLimit(id)).toEqual(core);
+    // reviewRequested searches too.
+    h.fake.respondNext(
+      { path: '/search/issues' },
+      {
+        status: 200,
+        headers: { 'x-ratelimit-limit': '30', 'x-ratelimit-remaining': '27' },
+        body: { items: [] },
+      },
+    );
+    await github.reviewRequested(id, repo('blog'), signal());
+    expect(github.rateLimit(id)).toEqual(core);
+  });
+
+  it('reads a compare answer of 50,000 files quickly: it stops past 300', async () => {
+    const { id, github } = await app();
+    const [from, to] = [sha('a'), sha('b')];
+    const files = Array.from({ length: 50_000 }, (_, i) => ({ filename: `app/f${i}.php` }));
+    h.fake.respondNext(
+      { path: `/repos/acme/shop/compare/${from}...${to}` },
+      { status: 200, body: { status: 'ahead', ahead_by: 1, files } },
+    );
+    const started = performance.now();
+    const found = await github.compare(id, shop, from, to, signal());
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(found).toMatchObject({ status: 'ahead', truncated: true });
+    expect(found.files).toHaveLength(300);
+    expect(found.files[299]).toBe('app/f299.php');
+  });
+
+  it('reads a rules answer of 50,000 checks quickly: it keeps 50 and counts the rest as skipped', async () => {
+    const { id, github } = await app();
+    const checks = Array.from({ length: 50_000 }, (_, i) => ({ context: `check-${i}` }));
+    h.fake.respondNext(
+      { path: '/repos/acme/shop/rules/branches/main' },
+      {
+        status: 200,
+        body: [{ type: 'required_status_checks', parameters: { required_status_checks: checks } }],
+      },
+    );
+    const started = performance.now();
+    const rules = await github.branchRules(id, shop, 'main', signal());
+    expect(performance.now() - started).toBeLessThan(2_000);
+    expect(rules?.checks).toHaveLength(50);
+    expect(rules?.skippedChecks).toBe(49_950);
+  });
+
+  it('matches status contexts exactly, as check names are matched', async () => {
+    const { id, github } = await app();
+    const commit = sha('3f2a1c0');
+    const status = (context: string, n: number) => ({
+      id: n,
+      context,
+      state: 'success',
+      description: '',
+      created_at: '2026-10-24T08:00:00Z',
+      creator: { login: 'ana' },
+    });
+    h.fake.respondNext(
+      { path: `/repos/acme/shop/commits/${commit}/statuses` },
+      { status: 200, body: [status(' QA', 1), status('QA ', 2), status('QA', 3)] },
+    );
+    expect((await github.statuses(id, shop, commit, signal())).map((s) => s.id)).toEqual(['3']);
+  });
+
+  it('skips items whose timestamps aren’t ISO dates, or whose ids are too long', async () => {
+    const { id, github } = await app();
+    const commit = sha('7e7e7e1');
+    const run = (patch: Record<string, unknown>) => ({
+      id: 1,
+      name: 'QA',
+      head_sha: commit,
+      status: 'completed',
+      conclusion: 'success',
+      completed_at: '2026-10-24T08:00:00Z',
+      app: { id: 4242, client_id: 'Iv1.test' },
+      output: { summary: '' },
+      ...patch,
+    });
+    h.fake.respondNext(
+      { path: `/repos/acme/shop/commits/${commit}/check-runs` },
+      {
+        status: 200,
+        body: {
+          check_runs: [
+            run({ completed_at: 'yesterday' }),
+            run({ id: 'x'.repeat(65) }),
+            run({ id: 2, app: { id: 'y'.repeat(65), client_id: 'Iv1.test' } }),
+            run({ id: 3, app: { id: 4242, client_id: 'not a client id!' } }),
+            run({ id: 4 }),
+          ],
+        },
+      },
+    );
+    expect(
+      (await github.checkRuns(id, shop, commit, 'QA', signal())).map((r) => [r.id, r.appId, r.appClientId]),
+    ).toEqual([
+      ['2', null, 'Iv1.test'],
+      ['3', '4242', null],
+      ['4', '4242', 'Iv1.test'],
+    ]);
+    const review = (n: number, submittedAt: unknown) => ({
+      id: n,
+      user: { login: 'ana' },
+      state: 'APPROVED',
+      commit_id: commit,
+      submitted_at: submittedAt,
+    });
+    h.fake.respondNext(
+      { path: '/repos/acme/shop/pulls/120/reviews' },
+      { status: 200, body: [review(1, '24/10/2026'), review(2, '2026-10-24T08:00:00.000Z')] },
+    );
+    expect((await github.reviews(id, shop, 120, signal())).map((r) => r.id)).toEqual(['2']);
+    h.fake.respondNext(
+      { path: `/repos/acme/shop/commits/${commit}/statuses` },
+      {
+        status: 200,
+        body: [
+          { id: 5, context: 'QA', state: 'success', description: '', created_at: 'soon', creator: null },
+        ],
+      },
+    );
+    expect(await github.statuses(id, shop, commit, signal())).toEqual([]);
+    h.fake.respondNext(
+      { path: '/search/issues' },
+      {
+        status: 200,
+        body: {
+          items: [
+            {
+              number: 1,
+              title: 'T',
+              html_url: 'https://github.com/acme/shop/pull/1',
+              repository_url: `${h.fake.url}/repos/acme/shop`,
+              updated_at: 'now',
+            },
+          ],
+        },
+      },
+    );
+    expect(await github.searchRequested(id, 'github.com', signal())).toEqual([]);
+    h.fake.respondNext(
+      { path: '/repos/acme/shop/pulls' },
+      { status: 200, body: [rawPull(1, { updated_at: 'today' }), rawPull(2)] },
+    );
+    expect((await github.pulls(id, shop, signal())).map((p) => p.number)).toEqual([2]);
+  });
+
+  it('refuses a pull request number GitHub never gives, before asking', async () => {
+    const { id, github } = await app();
+    const before = h.fake.requests.length;
+    for (const number of [0, -1, 1.5, 2_000_000_000]) {
+      await expect(github.reviews(id, shop, number, signal())).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+      await expect(github.pull(id, shop, number, signal())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    }
+    expect(h.fake.requests.length).toBe(before);
+  });
+});
