@@ -273,11 +273,19 @@ describe('the site area', () => {
 
   it('runs the app as the deploy path’s owner: never root, and warns when that user has sudo', () => {
     const env = environment();
-    expect(() => appUserOf('root', server, env, 'sudo')).toThrow(
+    expect(() => appUserOf('root', false, server, env, 'sudo')).toThrow(
       expect.objectContaining({ data: { reason: 'appUserRoot' } }),
     );
-    expect(appUserOf('deploy', server, env, 'sudo')).toEqual({ user: 'deploy', warning: 'appUserSudo' });
-    expect(appUserOf('www-app', server, env, 'sudo')).toEqual({ user: 'www-app', warning: null });
+    // The SSH user with passwordless sudo, or another owner sudo lets run anything as root.
+    expect(appUserOf('deploy', false, server, env, 'sudo')).toEqual({
+      user: 'deploy',
+      warning: 'appUserSudo',
+    });
+    expect(appUserOf('www-app', true, server, env, 'root')).toEqual({
+      user: 'www-app',
+      warning: 'appUserSudo',
+    });
+    expect(appUserOf('www-app', false, server, env, 'sudo')).toEqual({ user: 'www-app', warning: null });
   });
 });
 
