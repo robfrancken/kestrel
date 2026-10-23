@@ -158,3 +158,21 @@ export function servedCommit(
   if (served === null || served === session.testedSha || headMoved(session)) return null;
   return served;
 }
+
+/**
+ * Open database's arguments for the branch site (§3.4 item 4): its server database by name, on the connection its run
+ * used (else the one linked to the environment). Null without a Project, without a database, or for a SQLite file,
+ * which `database` doesn't open by name.
+ */
+export function openDatabaseArgs(
+  site: Pick<Site, 'branch' | 'projectId' | 'environmentKey'>,
+): HandoffEnvelope<{ database: string }> | null {
+  const database = site.branch?.database ?? null;
+  if (database === null || database.file !== null || site.projectId === null) return null;
+  return {
+    projectId: site.projectId,
+    ...(site.environmentKey === null ? {} : { environmentKey: site.environmentKey }),
+    ...(database.connectionId === null ? {} : { targetId: database.connectionId }),
+    payload: { database: database.name },
+  };
+}

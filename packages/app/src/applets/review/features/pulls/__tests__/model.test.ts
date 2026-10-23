@@ -10,7 +10,10 @@ import {
 import { describe, expect, it } from 'vitest';
 
 import {
+  baseChanged,
+  canWithdraw,
   checklistChoiceOf,
+  compareLine,
   defaultChecklistChoice,
   defaultVerdict,
   emptyState,
@@ -20,6 +23,7 @@ import {
   sameRepo,
   sha7,
   stepKey,
+  stepMark,
   targetAction,
   withRecent,
 } from '../composables/model';
@@ -284,5 +288,81 @@ describe('helpers', () => {
     ]);
     expect(sameRepo(SHOP, { ...SHOP })).toBe(true);
     expect(sameRepo(SHOP, null)).toBe(false);
+  });
+});
+
+// Review Phase 2 plan §3.1 and §3.2 (PR 9): the re-test banner's line, a retargeted session, what Withdraw needs, and
+// a step's mark after Update.
+describe('re-test and base changes', () => {
+  const comparison = {
+    testedSha: sha('5c4d3e2'),
+    headSha: sha('9b8e7d1'),
+    status: 'ahead' as const,
+    aheadBy: 2,
+    files: ['app/Refunds/Totals.php'],
+    truncated: false,
+    baseChanged: false,
+    retest: ['refunds'],
+  };
+
+  it('says how many commits came and how many steps Update re-tests, or that the history changed', () => {
+    expect(compareLine(comparison)).toEqual({
+      kind: 'ahead',
+      commits: 2,
+      retest: 1,
+      tested: '5c4d3e2',
+      head: '9b8e7d1',
+    });
+    expect(compareLine({ ...comparison, retest: [] })).toMatchObject({ kind: 'ahead', retest: 0 });
+    for (const status of ['diverged', 'behind', 'unknown'] as const)
+      expect(compareLine({ ...comparison, status, aheadBy: null })).toEqual({
+        kind: 'rewritten',
+        tested: '5c4d3e2',
+        head: '9b8e7d1',
+      });
+    expect(compareLine({ ...comparison, truncated: true })).toEqual({
+      kind: 'rewritten',
+      tested: '5c4d3e2',
+      head: '9b8e7d1',
+    });
+  });
+
+  it('knows a retargeted session, but not a superseded one', () => {
+    expect(baseChanged(session())).toBe(false);
+    expect(baseChanged(session({ currentBaseRef: 'release' }))).toBe(true);
+    expect(baseChanged(session({ currentBaseRef: 'release', state: 'superseded' }))).toBe(false);
+  });
+
+  it('offers Withdraw after a retarget, for an Approve posted with its record on the current head', () => {
+    const approved = {
+      id: 'sub1',
+      sessionId: 's1',
+      verdict: 'approve' as const,
+      sha: sha('3f2a1c0'),
+      state: 'posted' as const,
+      review: { id: '1', url: 'https://github.com/acme/shop/pull/128#r1' },
+      record: { kind: 'checkRun' as const, id: '2', url: null },
+      comment: { id: '3', url: 'https://github.com/acme/shop/pull/128#c3' },
+      error: null,
+      at: '2026-10-21T10:00:00.000Z',
+    };
+    const retargeted = session({ currentBaseRef: 'release', submissions: [approved] });
+    expect(canWithdraw(retargeted)).toBe(true);
+    expect(canWithdraw({ ...retargeted, currentBaseRef: 'main' })).toBe(false);
+    expect(canWithdraw({ ...retargeted, headSha: sha('9b8e7d1') })).toBe(false);
+    expect(canWithdraw({ ...retargeted, submissions: [{ ...approved, verdict: 'comment' }] })).toBe(false);
+    expect(canWithdraw({ ...retargeted, submissions: [{ ...approved, record: null }] })).toBe(false);
+    expect(canWithdraw({ ...retargeted, submissions: [{ ...approved, state: 'partial' }] })).toBe(false);
+  });
+
+  it('marks a step carried from an older commit, or to re-test with what it was', () => {
+    const previous = { sha: sha('5c4d3e2'), result: 'pass' as const, note: 'Fine' };
+    expect(stepMark(step('a'))).toBeNull();
+    expect(stepMark(step('a', { result: 'pass', previous }))).toEqual({ kind: 'carried', sha: '5c4d3e2' });
+    expect(stepMark(step('a', { retest: true, previous }))).toEqual({
+      kind: 'retest',
+      was: { result: 'pass', sha: '5c4d3e2', note: 'Fine' },
+    });
+    expect(stepMark(step('a', { retest: true }))).toEqual({ kind: 'retest', was: null });
   });
 });

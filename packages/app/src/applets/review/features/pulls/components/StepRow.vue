@@ -18,10 +18,11 @@ import { useDebounceFn } from '@vueuse/core';
 import { computed, nextTick, shallowRef, useTemplateRef, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import StatusPill from '#app/shared/components/StatusPill.vue';
 import { chordFromEvent } from '#app/services/keybindings';
 import { useShellInternal } from '#app/shell/use-shell';
 import { filesOf } from '../composables/evidence';
-import { stepKey } from '../composables/model';
+import { stepKey, stepMark } from '../composables/model';
 import AddScreenshot from './AddScreenshot.vue';
 import EvidenceStrip from './EvidenceStrip.vue';
 
@@ -29,7 +30,8 @@ import EvidenceStrip from './EvidenceStrip.vue';
 // group labelled by the step, and a note that opens on Fail or Blocked or on click. While the row (not its note) has
 // the focus: ↑/↓ move, P, F, B and N record a result, ↵ edits the note; Esc in the note comes back to the row.
 // Review Phase 2 plan §3.4: the step's screenshots under it; an image pasted while the row (not its note) has the
-// focus, or dropped on the row, is added to the step.
+// focus, or dropped on the row, is added to the step. §3.1 (PR 9): after Update, a pill says the result was carried
+// from an older commit, or that the step waits to be tested again, with what it was.
 const props = defineProps<{
   step: ReviewStep;
   readOnly: boolean;
@@ -73,6 +75,7 @@ const showNote = computed(
     noteOpen.value || note.value !== '' || props.step.result === 'fail' || props.step.result === 'blocked',
 );
 const status = computed(() => ICONS[props.step.result ?? 'none']);
+const mark = computed(() => stepMark(props.step));
 const ids = computed(() => `review-step-${props.step.id}`);
 
 const saveNote = useDebounceFn(() => emit('note', note.value), NOTE_SAVE_MS);
@@ -186,6 +189,37 @@ defineExpose({ focus });
         <div class="min-w-0">
           <p :id="`${ids}-title`" class="text-text text-sm">{{ step.title }}</p>
           <p v-if="step.addedByTester" class="text-text-3 text-xs">{{ t('review.step.addedByTester') }}</p>
+          <div v-if="mark" class="mt-0.5 flex flex-wrap items-center gap-1.5">
+            <StatusPill
+              v-if="mark.kind === 'retest'"
+              tone="warning"
+              :label="t('review.step.retest')"
+              :data-testid="`review.step.${step.id}.retest`"
+            />
+            <StatusPill
+              v-else
+              tone="neutral"
+              :label="t('review.step.carried', { sha: mark.sha })"
+              :data-testid="`review.step.${step.id}.carried`"
+            />
+            <span
+              v-if="mark.kind === 'retest' && mark.was"
+              class="text-text-3 text-xs"
+              :data-testid="`review.step.${step.id}.previous`"
+              >{{
+                mark.was.note === ''
+                  ? t('review.step.previous', {
+                      result: t(`review.result.${mark.was.result}`),
+                      sha: mark.was.sha,
+                    })
+                  : t('review.step.previousNote', {
+                      result: t(`review.result.${mark.was.result}`),
+                      sha: mark.was.sha,
+                      note: mark.was.note,
+                    })
+              }}</span
+            >
+          </div>
         </div>
         <CommonButton
           v-if="step.detail"
