@@ -5,6 +5,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import { readTextNoFollow } from '#core/files/read';
 import { readProjectFile } from '#core/projects/file';
+import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
 import { engineDialect } from '#core/runtime/safety';
 import { summaries } from '#core/runtime/table/statements';
@@ -73,6 +74,12 @@ export function branchDeps(core: CoreServices, sites: SitesService): BranchDeps 
         });
       },
       rung: async (context, riskClass) => (await internals.protection.effective(context)).rungs[riskClass],
+      router: () => ({
+        listening: sites.router.state().state === 'listening',
+        port: store.settings.get()['sites.routerPort'],
+      }),
+      worktreesFolder: () => store.settings.get()['sites.worktreesFolder'],
+      isFolder,
     }),
 
     steps: (origin) => ({

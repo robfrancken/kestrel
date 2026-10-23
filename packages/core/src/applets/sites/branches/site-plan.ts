@@ -14,8 +14,8 @@ import { createStatement, dropStatement, engineOf } from './database';
 import { envValues } from './env';
 import { privateRef } from './git';
 import type { BranchJob, JobDatabase } from './job';
-import { branchUrl, repositoryOf } from './names';
-import { afterDatabase, finish, ROUTER_PORT, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
+import { branchUrl, mainSlugOf, repositoryOf } from './names';
+import { afterDatabase, finish, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
 import { branchRecipe, commandLine } from './recipe';
 
 // Local sites design §9.2 and SITES-9: the plans for a branch site that runs already. Reset drops and recreates its
@@ -68,6 +68,17 @@ function keepsDatabase(
   return null;
 }
 
+/**
+ * The repository a branch site's worktree belongs to: its main site's (a worktree under `sites.worktreesFolder` says
+ * nothing about where the repository is), else the one its `<folder>.worktrees` folder is named after (D5).
+ */
+async function repositoryFor(record: BranchSite, deps: PlanDeps): Promise<string> {
+  const mainId = record.branch.mainSiteId;
+  const main = mainId === record.id ? null : deps.store.sites.get(mainId);
+  const topLevel = main ? await deps.git.topLevel(await deps.realpath(main.rootPath)) : null;
+  return topLevel ?? repositoryOf(record.branch.worktreePath);
+}
+
 export async function sitePlan(
   request: Extract<BranchPlanRequest, { kind: 'resetDatabase' | 'remove' }>,
   deps: PlanDeps,
@@ -75,16 +86,16 @@ export async function sitePlan(
   const record = branchSiteOf(deps.store, request.siteId);
   const { branch } = record;
   const worktree = branch.worktreePath;
-  const repository = repositoryOf(worktree);
+  const repository = await repositoryFor(record, deps);
   const mainRoot = path.join(repository, path.relative(worktree, record.rootPath));
   const recipe = branchRecipe(record.projectId === null ? null : await deps.projectFile(record.projectId));
   const db = recordedDatabase(record, recipe.database ?? 'seed', mainRoot);
-  const mainSlug = deps.store.sites.get(branch.mainSiteId)?.slug ?? record.slug;
+  const mainSlug = mainSlugOf(record, deps.store);
   const view = {
     site: {
       name: record.name,
       slug: branch.slug,
-      url: branchUrl(branch.slug, mainSlug, ROUTER_PORT),
+      url: branchUrl(branch.slug, mainSlug, deps.router().port),
       worktreePath: worktree,
     },
     head: { ref: branch.ref, sha: branch.head.sha },

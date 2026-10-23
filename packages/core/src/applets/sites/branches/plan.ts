@@ -9,7 +9,7 @@ import { sitePlan } from './site-plan';
 // it asks. Apply builds the plan again from the same request and runs it only when the id is the same. Each plan comes
 // with its job (job.ts), made from the same reads.
 
-export { ROUTER_PORT, type BuiltPlan, type PlanDeps } from './plan-common';
+export { type BuiltPlan, type PlanDeps } from './plan-common';
 
 /** sites.branches.plan: reads only. */
 export const buildPlan = (request: BranchPlanRequest, deps: PlanDeps): Promise<BuiltPlan> =>
