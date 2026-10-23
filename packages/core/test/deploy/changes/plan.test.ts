@@ -389,7 +389,7 @@ describe('planning a change set', () => {
 
   it('says an area that isn’t built yet is unsupported', async () => {
     const t = setup();
-    expect(await rejection(t.plan({ area: 'firewall', action: 'enable' }))).toMatchObject({
+    expect(await rejection(t.plan({ area: 'php', version: '8.3', action: 'install' }))).toMatchObject({
       code: 'UNSUPPORTED',
     });
   });

@@ -600,17 +600,11 @@ describe('buildJobScript', () => {
   it('runs only the programs a change set needs, never a shell', () => {
     for (const program of ['bash', 'sh', 'env', '/bin/bash', 'python3', 'apt-get', 'curl', 'php'])
       expect(build([command('other', program, '-c', 'id')]), program).toThrow('allowed');
-    const allowed = [
-      'nginx',
-      'php-fpm8.3',
-      'supervisorctl',
-      'systemctl',
-      'certbot',
-      'ufw',
-      'update-alternatives',
-    ];
+    const allowed = ['nginx', 'php-fpm8.3', 'supervisorctl', 'systemctl', 'certbot', 'update-alternatives'];
     for (const program of [...allowed, 'install'])
       expect(build([command('other', program, '--version')]), program).not.toThrow();
+    // ufw runs only in a firewall change set, behind its timed revert (firewall-script.test.ts).
+    expect(build([command('other', 'ufw', '--version')])).toThrow('firewall');
   });
 
   it('refuses to reload written files that nothing validated', () => {

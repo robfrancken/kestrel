@@ -8,13 +8,16 @@ import type {
   ServerArea,
   ServerChangeRequest,
   ServerChangeWarning,
+  ServerManagedState,
   ServerOperation,
   ServerProbe,
 } from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
 
 import type { RootPrivilege } from '../jobs/privilege';
 import type { HeaderLabel } from './header';
 import type { LiveFile } from './read';
+import type { JobGuard } from './script';
 
 // What a change-set area is (deploy Phase 2 plan §3.4): a module in areas/ that says what to read, renders its files
 // and commands from the project file (or the request's own values), and, for the Server page, the files a linked
@@ -57,6 +60,19 @@ export interface AreaInput<R extends ServerChangeRequest> {
   appUser: string | null;
   /** The files the area asked for, as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
+  /** The plan's session, for an area that reads more than files (the firewall); the engine closes it. */
+  session: SshSession;
+  signal?: AbortSignal;
+}
+
+/**
+ * A firewall change set's lockout guard (§3.5), kept in core memory with it: the engine runs `recheck` once the change
+ * set is approved, over a session it opens for it, and the job arms the timed revert from `job`.
+ */
+export interface AreaGuard {
+  /** Refuses `firewallLockout` when the rules no longer let this machine's SSH session through from where it is now. */
+  recheck(session: SshSession, signal?: AbortSignal): Promise<void>;
+  job: JobGuard;
 }
 
 /** An area's change set, in the order the job runs it (changes/script.ts). */
@@ -66,12 +82,18 @@ export interface AreaPlan {
   warnings?: ServerChangeWarning[];
   /** The hosts the Server itself will reach (apt, a PPA, Let's Encrypt). */
   serverReaches?: string[];
+  guard?: AreaGuard;
 }
+
+/** The sections of deploy.servers.state an area reads for itself. */
+export type AreaSections = Partial<
+  Pick<ServerManagedState, 'sites' | 'workers' | 'cron' | 'firewall' | 'certificates'>
+>;
 
 export interface AreaModule<R extends ServerChangeRequest> {
   /** The managed paths to read before planning, and whether its files run as the app's user (§3.3). */
   reads(request: R, environment: LinkedEnvironment | null): { paths: string[]; appUser: boolean };
-  plan(input: AreaInput<R>): AreaPlan;
+  plan(input: AreaInput<R>): AreaPlan | Promise<AreaPlan>;
   /**
    * The files a linked environment expects on the Server, rendered: deploy.servers.state's `outOfDate` and `missing`.
    * Called only for an environment whose deploy path is on the Server, with its owner as the app's user.
@@ -82,6 +104,13 @@ export interface AreaModule<R extends ServerChangeRequest> {
     environment: LinkedEnvironment;
     appUser: string;
   }): PlannedFile[];
+  /** Its section of deploy.servers.state, over the state's session: `root` null when the SSH user has no root. */
+  state?(input: {
+    session: SshSession;
+    root: RootPrivilege | null;
+    probe: ServerProbe;
+    signal?: AbortSignal;
+  }): Promise<AreaSections>;
 }
 
 export type AreaModules = { [A in ServerArea]?: AreaModule<Extract<ServerChangeRequest, { area: A }>> };

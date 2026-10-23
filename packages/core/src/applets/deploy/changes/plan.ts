@@ -29,7 +29,7 @@ import type { ServerJobs } from '../jobs/jobs';
 import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
 import { refusal } from '../refusals';
-import type { AreaModule, AreaModules, PlannedFile } from './area';
+import type { AreaGuard, AreaModule, AreaModules, PlannedFile } from './area';
 import { AREAS } from './areas';
 import { driftOf } from './drift';
 import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
@@ -47,7 +47,8 @@ import { isManagedPath } from './templates';
 // change set's class (for its Project environment, else the Server's own tag) and the hash, and registers it as the
 // approval's preview. Apply walks that rung for exactly that hash, then starts the job (changes/script.ts) through
 // the jobs service. Change sets live in core memory for PREVIEW_TTL_MS and apply once. Each area (site, TLS, PHP,
-// services, workers, cron, the firewall, Keep live) is a module in areas/ (area.ts).
+// services, workers, cron, the firewall, Keep live) is a module in areas/ (area.ts). A firewall change set's lockout
+// guard (§3.5) runs again once it is approved, over a connection opened for it, before its job starts.
 
 export interface ServerChangesDeps extends EnvironmentDeps {
   store: EnvironmentDeps['store'] & Pick<AppStore, 'servers'>;
@@ -98,6 +99,8 @@ interface StoredChangeSet {
   /** The SSH user's home, where the job's run folder goes. */
   home: string;
   privilege: RootPrivilege;
+  /** A firewall change set's lockout guard. */
+  guard: AreaGuard | null;
 }
 
 /** The most change sets the core keeps; the oldest go first. */
@@ -298,7 +301,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
                 privilege,
               )
             : null;
-        const planned = module.plan({
+        const planned = await module.plan({
           request,
           server,
           probe,
@@ -306,6 +309,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           environment,
           appUser: app?.user ?? null,
           live: read.files,
+          session,
+          ...(signal === undefined ? {} : { signal }),
         });
         const label = environment && {
           project: environment.project.name,
@@ -343,7 +348,13 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
         };
         register(changeSet);
-        keep({ changeSet, binding: bindingOf(server), home: probe.home, privilege });
+        keep({
+          changeSet,
+          binding: bindingOf(server),
+          home: probe.home,
+          privilege,
+          guard: planned.guard ?? null,
+        });
         // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
         // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
         return storedChangeSet(changeSet);
@@ -392,6 +403,10 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       if (changeSets.get(changeSetId) !== stored)
         throw stale(changeSet.riskClass, changeSet.serverName, 'missing');
       changeSets.delete(changeSetId);
+      // The rules must still let this machine through from where it is now, over a connection made after the approval.
+      const { guard } = stored;
+      if (guard !== null)
+        await withSession(changeSet.serverId, origin, signal, (session) => guard.recheck(session, signal));
       return deps.jobs.start(
         {
           changeSet,
@@ -403,6 +418,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
               by: deps.by,
               privilege: stored.privilege,
               operations: changeSet.operations,
+              ...(guard === null ? {} : { guard: guard.job }),
             }),
         },
         origin,
@@ -422,7 +438,14 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
         const owners = ownersToRead(environments, areas);
         const read = await readServer(session, { root, paths: [], managed: true, owners }, signal);
-        return managedState({ read, environments, areas, server, probe });
+        const state = managedState({ read, environments, areas, server, probe });
+        for (const module of Object.values(areas))
+          if (module.state)
+            Object.assign(
+              state,
+              await module.state({ session, root, probe, ...(signal === undefined ? {} : { signal }) }),
+            );
+        return state;
       });
     },
   };
