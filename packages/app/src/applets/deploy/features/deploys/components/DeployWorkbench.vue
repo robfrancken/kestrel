@@ -3,7 +3,8 @@ import { CommonResizableHandle, CommonResizablePanel, CommonResizablePanelGroup 
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
+import LazyFeatureComponent from '#app/shell/components/LazyFeatureComponent.vue';
+import { useShell, useShellInternal } from '#app/shell/use-shell';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
@@ -15,13 +16,28 @@ import TargetView from './TargetView.vue';
 
 // The deploy applet's whole view (deploy applet design §4.1): the shell renders a later applet only through its welcome
 // view, so the workbench lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved
-// layout), the shown environment or the run opened over it, and the Deploy sheet.
+// layout), the shown environment or the run opened over it, or a Server's page, and the Deploy sheet. The servers
+// feature registers the Server page as the tab type `deploy.server`; the workbench draws it through the registry, as
+// the query tab draws other features' result views, so neither feature imports the other.
 const { t } = useI18n();
 const ctx = useShell();
 const workspace = useWorkspaceStore();
 const store = useTargetsStore();
 const ui = useDeployUiStore();
 const layout = computed(() => workspace.layout);
+const serverPage = useShellInternal().registry.tabTypes.get('deploy.server') ?? null;
+const serverTab = computed(() =>
+  ui.server === null
+    ? null
+    : {
+        id: 'deploy.server',
+        type: 'deploy.server',
+        title: '',
+        connectionId: null,
+        pinned: false,
+        payload: ui.server,
+      },
+);
 
 function onResize(size: number): void {
   // Splitters report 0 while hidden or before layout (and always in DOM-less tests): keep the saved size.
@@ -60,7 +76,13 @@ const openProject = (): void => void ctx.commands.execute('projects.open').catch
       </template>
       <CommonResizablePanel id="deploy-main" :order="2">
         <div class="flex h-full min-h-0 flex-col">
-          <RunView v-if="ui.runId !== null" :key="ui.runId" />
+          <LazyFeatureComponent
+            v-if="serverTab && serverPage"
+            :key="serverTab.payload.serverId"
+            :loader="serverPage.component"
+            :component-props="{ tab: serverTab }"
+          />
+          <RunView v-else-if="ui.runId !== null" :key="ui.runId" />
           <TargetView v-else-if="ui.shown" :key="ui.shown.environmentKey" :target="ui.shown" />
         </div>
       </CommonResizablePanel>

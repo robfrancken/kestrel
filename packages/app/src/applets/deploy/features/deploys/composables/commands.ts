@@ -1,4 +1,4 @@
-import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Square } from '@lucide/vue';
+import { FolderGit2, ListChecks, Play, RotateCcw, Rocket, Server, Square } from '@lucide/vue';
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useRunStore } from '../stores/run';
@@ -29,6 +29,12 @@ function showTarget(args: Envelope<unknown>, tab: TargetTab): void {
 function openRun(args: Envelope<{ deployId: string }>): void {
   const deployId = args?.payload?.deployId;
   if (deployId !== undefined) useDeployUiStore().openRun(deployId);
+}
+
+/** Opens a Server's page (the sidebar, a job's notification): the servers feature draws it. */
+function openServer(args: Envelope<{ serverId: string; jobId?: string }>): void {
+  const payload = args?.payload;
+  if (payload?.serverId !== undefined) useDeployUiStore().openServer(payload.serverId, payload.jobId ?? null);
 }
 
 const shownRun = () => useRunStore().run;
@@ -134,6 +140,16 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       palette: false,
       handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.previewMigrations') },
       run: (args) => openRun(args as Envelope<{ deployId: string }>),
+    },
+    {
+      // Phase 2 plan §3.8: the Server page, at a job when the payload names one.
+      id: 'deploy.openServer',
+      title: 'deploy.command.openServer',
+      category: 'deploy.category',
+      icon: Server,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.openServer') },
+      run: (args) => openServer(args as Envelope<{ serverId: string; jobId?: string }>),
     },
   ];
 }

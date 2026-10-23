@@ -1,0 +1,268 @@
+{
+  "deploy": {
+    "server": {
+      "tabs": {
+        "overview": "Overview",
+        "sites": "Sites",
+        "php": "PHP",
+        "services": "Services",
+        "workers": "Workers",
+        "cron": "Cron",
+        "firewall": "Firewall",
+        "activity": "Activity"
+      },
+      "refresh": "Refresh",
+      "probedAt": "Read {time}",
+      "missing": "This server is no longer saved.",
+      "sudoRequired": "Changes to {server} need root or passwordless sudo.",
+      "sudoHint": "Add “{user} ALL=(ALL) NOPASSWD: ALL” to its sudoers file. {brand} never asks for a sudo password.",
+      "privilege": {
+        "root": "Root",
+        "sudo": "Passwordless sudo",
+        "sudoPassword": "sudo asks for a password",
+        "none": "No sudo"
+      },
+      "fpm": {
+        "active": "FPM running",
+        "inactive": "FPM stopped",
+        "missing": "No FPM"
+      },
+      "running": "running",
+      "stopped": "stopped",
+      "overview": {
+        "osLabel": "System",
+        "uptimeLabel": "Uptime",
+        "loadLabel": "Load",
+        "memoryLabel": "Memory",
+        "diskLabel": "Disk",
+        "privilegeLabel": "Access",
+        "phpLabel": "PHP",
+        "servicesLabel": "Services",
+        "toolsLabel": "Tools",
+        "unknownOs": "Unknown system",
+        "free": "{free} free of {total}",
+        "phpVersion": "PHP {version}",
+        "cliDefault": "CLI default",
+        "noPhp": "No PHP installed.",
+        "noServices": "No services installed.",
+        "notInstalled": "{tool}: not installed",
+        "reading": "Reading the server…",
+        "failed": "Couldn’t read the server",
+        "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or Debian 12."
+      },
+      "sites": {
+        "empty": "No sites managed here yet.",
+        "tls": "TLS",
+        "noTls": "No TLS",
+        "enabled": "Enabled",
+        "disabled": "Not enabled"
+      },
+      "services": {
+        "notInstalled": "Not installed",
+        "name": {
+          "mysql": "MySQL",
+          "mariadb": "MariaDB",
+          "postgresql": "PostgreSQL",
+          "redis": "Redis"
+        }
+      },
+      "workers": {
+        "empty": "No workers managed here yet.",
+        "running": "{running} of {processes} processes running"
+      },
+      "cron": {
+        "empty": "No cron files managed here yet.",
+        "scheduler": "Laravel’s scheduler, every minute"
+      },
+      "firewall": {
+        "empty": "No rules.",
+        "rule": "{action} {ports} from {from}",
+        "action": {
+          "allow": "Allow",
+          "deny": "Deny",
+          "limit": "Limit"
+        },
+        "anywhere": "anywhere",
+        "active": "ufw is on. Incoming traffic is {incoming} unless a rule allows it.",
+        "inactive": "ufw is off. Its rules apply once it is on.",
+        "incoming": {
+          "deny": "denied",
+          "allow": "allowed",
+          "reject": "rejected"
+        }
+      },
+      "activity": {
+        "empty": "No changes made to this server through {applet.deploy} yet.",
+        "serverLevel": "Server",
+        "more": "Show more"
+      },
+      "reason": {
+        "sudoRequired": "Changes to this server need root or passwordless sudo. {brand} never asks for a sudo password.",
+        "unsupportedOs": "This system isn’t supported: changes need Ubuntu 24.04 or Debian 12.",
+        "notLinked": "This server isn’t linked to that environment.",
+        "noSite": "The project file has no site for this environment.",
+        "notManaged": "That file has no {applet.deploy} header to keep.",
+        "firewallLockout": "These rules would block this machine’s SSH connection, from {address} to port {port}.",
+        "firewallReverted": "No fresh connection reached the server, so the firewall rules were restored.",
+        "phpInUse": "A site still uses this PHP version.",
+        "appUserRoot": "The deploy path belongs to root. The app never runs as root.",
+        "serverLocked": "Another change holds the server’s lock.",
+        "changedSincePlan": "A file changed on the server since you reviewed the changes. Nothing was written.",
+        "unsafeValue": "{field} has a value the server’s file can’t hold safely.",
+        "toolMissing": "A tool these changes need isn’t installed on the server.",
+        "recipeNotApproved": "This machine hasn’t allowed the recipe’s worker and cron lines for this environment.",
+        "noSettings": "The recipe doesn’t say where this environment deploys to.",
+        "alreadyFinished": "This job has already finished."
+      }
+    },
+    "changes": {
+      "title": "Review changes to {server}",
+      "warnings": "Warnings",
+      "warning": {
+        "handEditedOverwritten": "A file was edited on the server. Applying replaces the edit, as its diff shows.",
+        "foreignFile": "A file at a managed path wasn’t written by {brand}. Applying replaces it.",
+        "packagesStay": "If the job fails, its revert restores files but never uninstalls packages.",
+        "dataStays": "Removing the service keeps its data on the server.",
+        "dnsNotHere": "The domains don’t resolve to this server’s addresses yet, so certbot may fail.",
+        "acmeNeedsPort80": "Let’s Encrypt has to reach this server on port 80.",
+        "appUserSudo": "The app’s user has passwordless sudo: a bug in the app can run commands as root.",
+        "sshRestricted": "SSH is allowed only from some addresses: teammates elsewhere may lose access.",
+        "firewallInactive": "ufw is off: these rules apply once it is on."
+      },
+      "operations": "Changes",
+      "nothing": "Nothing to change.",
+      "file": {
+        "created": "New file",
+        "removed": "Removed",
+        "changed": "Changed",
+        "unchanged": "Unchanged"
+      },
+      "drift": {
+        "handEdited": "Edited on the server",
+        "outOfDate": "Differs from the project file",
+        "missing": "Missing on the server",
+        "foreign": "Not written by {brand}"
+      },
+      "diffOf": "Changes to {path}",
+      "why": {
+        "validate": "Validate",
+        "reload": "Reload",
+        "install": "Install",
+        "remove": "Remove",
+        "start": "Start",
+        "stop": "Stop",
+        "restart": "Restart",
+        "enable": "Enable",
+        "link": "Link",
+        "issue": "Issue certificate",
+        "firewall": "Firewall",
+        "other": "Prepare"
+      },
+      "packages": {
+        "install": "Install {packages}",
+        "remove": "Remove {packages}",
+        "sources": "Adds the source {sources}"
+      },
+      "reaches": "The server will reach {hosts}",
+      "rung": "Changes here: {rung} ({source})",
+      "blocked": "Changes here are blocked ({source})",
+      "rungName": {
+        "allow": "no confirmation",
+        "confirm": "confirm",
+        "preview": "preview first",
+        "typed": "type to confirm",
+        "block": "blocked"
+      },
+      "rungSource": {
+        "default": "default",
+        "personal": "your setting",
+        "team": "team",
+        "teamOf": "team: {project} · {environment}",
+        "connection": "connection",
+        "gate": "release gate"
+      },
+      "expired": "These changes are older than 15 minutes. Review them again before applying.",
+      "changed": "These changes are out of date. Review them again before applying.",
+      "discard": "Discard",
+      "again": "Review again",
+      "apply": "Apply",
+      "area": {
+        "site": "Site",
+        "tls": "TLS",
+        "php": "PHP",
+        "service": "Service",
+        "workers": "Workers",
+        "cron": "Cron",
+        "firewall": "Firewall",
+        "keepLive": "Keep live"
+      },
+      "action": {
+        "apply": "apply",
+        "remove": "remove",
+        "issue": "issue",
+        "install": "install",
+        "cliDefault": "set as CLI default",
+        "start": "start",
+        "stop": "stop",
+        "restart": "restart",
+        "enable": "enable",
+        "disable": "disable"
+      },
+      "error": {
+        "plan": "Couldn’t review the changes",
+        "apply": "Couldn’t apply the changes"
+      }
+    },
+    "job": {
+      "back": "Back to Activity",
+      "cancel": "Cancel",
+      "state": {
+        "running": "Running",
+        "waitingGuard": "Checking access",
+        "succeeded": "Succeeded",
+        "failed": "Failed",
+        "reverted": "Reverted",
+        "cancelled": "Cancelled",
+        "detached": "Lost contact"
+      },
+      "stepName": {
+        "lock": "Lock",
+        "verify": "Verify",
+        "packages": "Packages",
+        "files": "Files",
+        "validate": "Validate",
+        "commands": "Commands",
+        "reload": "Reload",
+        "revert": "Revert",
+        "guard": "Access check",
+        "unlock": "Unlock"
+      },
+      "stepState": {
+        "pending": "pending",
+        "running": "running",
+        "ok": "done",
+        "failed": "failed",
+        "skipped": "skipped",
+        "cancelled": "cancelled"
+      },
+      "announce": "{step}: {state}",
+      "seconds": "{n}s",
+      "failedAt": "Failed at {step} (exit code {code})",
+      "reverted": "The files were restored and the services reloaded.",
+      "cancelledReverted": "Cancelled. The files were restored.",
+      "cancelledClean": "Cancelled before anything changed.",
+      "guard": "The firewall reverts at {time} unless a fresh connection reaches {server}.",
+      "detached": "Lost contact with {server} during this job.",
+      "retry": "Retry",
+      "steps": "Steps",
+      "log": "Output",
+      "noOutput": "No output yet.",
+      "changes": "What this job changes",
+      "error": {
+        "list": "Couldn’t load the server’s activity",
+        "load": "Couldn’t load the job",
+        "cancel": "Couldn’t cancel the job"
+      }
+    }
+  }
+}
