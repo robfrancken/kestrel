@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { open, type FileHandle } from 'node:fs/promises';
+import { lstat, open, type FileHandle } from 'node:fs/promises';
 import path from 'node:path';
 
 import { suiteError, type PackageManager, type SiteCheckAction } from '@suite/contracts';
@@ -66,16 +66,37 @@ export function taskPlan(context: SiteContext, key: string, platform: NodeJS.Pla
 }
 
 /** Whether sites.fixCheck runs `action` as a task (the others are the core's own writes). */
-export const isTaskAction = (action: SiteCheckAction): action is TaskAction => action in TASK_KEYS;
+export const isTaskAction = (action: SiteCheckAction): action is TaskAction =>
+  Object.hasOwn(TASK_KEYS, action);
+
+/** What the box says a fix task runs: an install runs the project's own scripts too, so the box says so. */
+export function taskSummary(action: TaskAction, name: string, packageManager: PackageManager | null): string {
+  if (action === 'composerInstall')
+    return `Run composer install in ${name}. It also runs the scripts in the project’s composer.json.`;
+  const command =
+    packageManager === null
+      ? ''
+      : ` with ${[packageManager, ...FROZEN_INSTALL[packageManager].argv].join(' ')}`;
+  return `Install the packages of ${name}${command}. It also runs the install scripts of the project and its packages.`;
+}
 
 const EXAMPLE_MAX_BYTES = 1024 * 1024;
 
+/** Whether `file` is a regular file as lstat sees it: never a link, which Windows would follow when opening it. */
+const regularFile = (file: string): Promise<boolean> =>
+  lstat(file).then(
+    (info) => info.isFile(),
+    () => false,
+  );
+
 /**
- * `.env` from `.env.example` (§10.4 `copyEnvExample`): the example read without following a link out of the folder,
- * `.env` created exclusively (O_EXCL also refuses a link there, dangling or not) and user-only. Never overwrites.
+ * `.env` from `.env.example` (§10.4 `copyEnvExample`): the example read without following a link out of the folder
+ * (refused by lstat first, since Windows has no O_NOFOLLOW), `.env` created exclusively (O_EXCL also refuses a link
+ * there, dangling or not) and user-only. Never overwrites.
  */
 export async function copyEnvExample(root: string): Promise<void> {
-  const example = await readTextNoFollow(path.join(root, '.env.example'), EXAMPLE_MAX_BYTES);
+  const file = path.join(root, '.env.example');
+  const example = (await regularFile(file)) ? await readTextNoFollow(file, EXAMPLE_MAX_BYTES) : null;
   if (example === null)
     throw suiteError('INVALID_INPUT', 'There is no .env.example in the site folder to copy', {
       hint: 'A .env.example must be a regular file of at most 1 MB, not a link.',

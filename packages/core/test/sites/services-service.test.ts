@@ -112,11 +112,18 @@ function setup(
       throw suiteError('NOT_FOUND', `Site ${siteId} not found`);
     },
     section: () => Promise.resolve(options.section ?? null),
-    settings: () => ({ 'sites.containerRuntime': 'auto', 'sites.stopOnQuit': true, ...options.settings }),
+    settings: () => ({
+      'sites.containerRuntime': 'auto',
+      'sites.stopOnQuit': true,
+      'sites.basePort': 8200,
+      'sites.routerPort': 8180,
+      ...options.settings,
+    }),
     locate: (tool) => (tool === 'docker' ? DOCKER : null),
     run: docker.run,
     detached,
     approve,
+    probe: () => Promise.resolve(true),
     logger,
     now: () => now,
     platform: process.platform,
@@ -242,6 +249,7 @@ describe('sites.services.start', () => {
     const started = await services.start('site-1', undefined, false, origin, signal);
     expect(approve).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'site-1' }),
+      'execute',
       'Start mysql, redis for shop (images mysql/mysql-server:8.0, redis:alpine)',
       origin,
       signal,
@@ -270,6 +278,7 @@ describe('sites.services.start', () => {
     await services.start('site-1', ['mysql'], false, origin, signal);
     expect(approve).toHaveBeenCalledWith(
       expect.anything(),
+      'execute',
       'Start mysql for shop (images mysql/mysql-server:8.0)',
       origin,
       signal,
@@ -571,6 +580,7 @@ describe('the review of #265', () => {
     await services.start('site-1', ['mysql'], false, origin, signal);
     expect(approve).toHaveBeenCalledWith(
       expect.anything(),
+      'execute',
       'Start mysql for shop (images mysql/mysql-server:8.0, axllent/mailpit:v1.21; also starts mailpit)',
       origin,
       signal,

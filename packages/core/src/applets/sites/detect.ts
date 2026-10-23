@@ -45,7 +45,7 @@ const MAX_FILE_BYTES = 1024 * 1024;
 const readText = (file: string) => readTextNoFollow(file, MAX_FILE_BYTES);
 
 /** Whether anything is at `file`: a link counts, though it is never read. */
-async function exists(file: string): Promise<boolean> {
+export async function exists(file: string): Promise<boolean> {
   try {
     await lstat(file);
     return true;

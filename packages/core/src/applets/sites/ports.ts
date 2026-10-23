@@ -10,6 +10,14 @@ import { listenLoopback, type EgressGate } from '@suite/egress';
 export const PORT_RANGE = 800;
 /** Loopback only (§4.8): IPv4 and IPv6, since a dev server bound to `localhost` may listen on either. */
 export const LOOPBACK_HOSTS = ['127.0.0.1', '::1'] as const;
+
+// Phase 1 has no `site` egress source (13.6 adds it); loopback is always allowed and never listed, so this only names
+// the applet's own probes in a test build's listed ledger.
+export const LOOPBACK_PURPOSE: EgressPurpose = {
+  applet: 'sites',
+  reason: 'loopback',
+  source: { kind: 'provider', id: 'sites' },
+};
 const CONNECT_TIMEOUT_MS = 500;
 
 /** True when the port is free. */
