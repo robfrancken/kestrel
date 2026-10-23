@@ -17,13 +17,21 @@ export default defineFeature({
   id: 'manager',
   welcomeView: () => import('./components/SitesManager.vue'),
   commands: managerCommands(),
-  // Local sites design §4.2 "Settings" and §11.3: where preferred ports start, and what quitting and crashes do.
+  // Local sites design §4.2 "Settings" and §11.3: where preferred ports start, and what quitting and crashes do; Phase
+  // 2's router port, branch checkouts' folder and container runtime (2.28.0).
   settingsSections: [
     {
       id: 'sites',
       title: 'sites.settings.title',
       order: 75,
-      keys: ['sites.basePort', 'sites.stopOnQuit', 'sites.autoRestart'],
+      keys: [
+        'sites.basePort',
+        'sites.stopOnQuit',
+        'sites.autoRestart',
+        'sites.routerPort',
+        'sites.worktreesFolder',
+        'sites.containerRuntime',
+      ],
     },
   ],
   setup(ctx) {

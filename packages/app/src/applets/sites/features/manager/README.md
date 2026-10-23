@@ -105,7 +105,7 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 
 Every key is the applet's own (spec 03 §7.1): they don't clash with the database applet's ⌘N, ⌘R or ⇧⌘L.
 
-Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRestart`.
+Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRestart`, `sites.routerPort`, `sites.worktreesFolder` and `sites.containerRuntime`.
 
 ## Uses
 
