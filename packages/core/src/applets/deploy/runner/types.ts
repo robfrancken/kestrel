@@ -57,7 +57,7 @@ export interface StageInput {
   /**
    * Whether this Server runs migrations (deploy Phase 2 plan §3.7): false on every Server of an environment but the
    * migrate one, so its stages neither preview migrations (prepare) nor run them (preswitch). Absent means true, as for
-   * an environment's only Server.
+   * an environment's only Server; preswitch and switch, which only several Servers run, refuse it absent.
    */
   migrate?: boolean;
 }
@@ -147,7 +147,17 @@ export interface StageHandle {
 }
 
 export interface DeployRunner {
-  start(input: { session: SshSession; script: StageScript; signal?: AbortSignal }): Promise<StageHandle>;
+  /**
+   * Writes the script into its run folder without starting it (deploy Phase 2 plan §3.7: every switch script goes up
+   * while the preswitches run), so that `start` with `uploaded` only launches it.
+   */
+  upload(input: { session: SshSession; script: StageScript; signal?: AbortSignal }): Promise<void>;
+  start(input: {
+    session: SshSession;
+    script: StageScript;
+    signal?: AbortSignal;
+    uploaded?: boolean;
+  }): Promise<StageHandle>;
   attach(input: {
     session: SshSession;
     runDir: string;

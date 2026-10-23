@@ -6,7 +6,9 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -359,6 +361,7 @@ describe.runIf(process.platform !== 'win32')(
         by: 'Ada',
         startedAt: '2026-10-23T10:00:00.000Z',
         migrationCount: 0,
+        migrate: true,
         ...extra,
       }).text;
     }
@@ -469,5 +472,53 @@ describe.runIf(process.platform !== 'win32')(
       expect(existsSync(join(path, 'current'))).toBe(false);
       expect(readFileSync(join(meta, 'lock', 'owner.json'), 'utf8')).toBe(other);
     }, 20_000);
+
+    it('switches only after this deploy’s own preswitch ended ok, leaving the prepared lock alone (review of #279)', async () => {
+      const repo = repository();
+      const path = join(root, `fleet${count}`, 'web-1');
+      const prepare = await onServer(path, server(path, repo, {}));
+      const at = released(prepare.events);
+      const meta = deployMetaDir(path, 'releases');
+      const ran = await onServer(path, server(path, repo, { ...at, stage: 'switch' }));
+      expect(outcome(ran.events)).toMatchObject({ result: 'failed', live: false });
+      expect(output(ran.events)).toContain('preswitch did not end on this server');
+      expect(existsSync(join(path, 'current'))).toBe(false);
+      expect(owner(meta)).toMatchObject({ deployId: 'd-fleet', state: 'prepared' });
+    }, 20_000);
+
+    it('refuses to switch again to the release a hard-killed switch left live (review of #279)', async () => {
+      const repo = repository();
+      const path = join(root, `fleet${count}`, 'web-1');
+      // A first deploy makes a release live, then a second goes through its preswitch.
+      const first = await prepared(path, repo);
+      await onServer(path, server(path, repo, { ...first.at, stage: 'switch' }));
+      writeFileSync(join(repo, 'index.php'), '<?php echo "shop 2";\n');
+      execFileSync(
+        'git',
+        [
+          '-c',
+          'user.name=Ada',
+          '-c',
+          'user.email=ada@example.com',
+          'commit',
+          '-q',
+          '-a',
+          '--no-gpg-sign',
+          '-m',
+          'Second',
+        ],
+        { cwd: repo },
+      );
+      const { at, meta } = await prepared(path, repo, { deployId: 'd-fleet2' });
+      // The switch stage died right after moving `current`, before anything recorded it.
+      symlinkSync(`releases/${at.releaseId}`, join(path, '.current.tmp'));
+      renameSync(join(path, '.current.tmp'), join(path, 'current'));
+      const ran = await onServer(path, server(path, repo, { ...at, deployId: 'd-fleet2', stage: 'switch' }));
+      expect(outcome(ran.events)).toMatchObject({ result: 'failed' });
+      expect(output(ran.events)).toContain(`Release ${at.releaseId} is already live.`);
+      expect(existsSync(join(path, 'releases', first.at.releaseId ?? ''))).toBe(true);
+      expect(readlinkSync(join(path, 'current'))).toBe(`releases/${at.releaseId}`);
+      expect(existsSync(join(meta, 'lock'))).toBe(false);
+    }, 30_000);
   },
 );

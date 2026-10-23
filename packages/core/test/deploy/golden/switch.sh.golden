@@ -41,6 +41,7 @@ export DEPLOY_RELEASE DEPLOY_WORKDIR
 [ -d "$DEPLOY_RELEASE" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."
 deploy_set_previous
 deploy_link_php
+[ "$DEPLOY_RELEASE_ID" != "$DEPLOY_PREVIOUS_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is already live."
 deploy_switch
 deploy_run_list afterSwitch ${DEPLOY_AFTER_SWITCH[@]+"${DEPLOY_AFTER_SWITCH[@]}"}
 deploy_health

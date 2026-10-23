@@ -15,11 +15,12 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
-import { notImplemented, type CoreServices, type OriginPort } from '#core/services';
+import type { CoreServices, OriginPort } from '#core/services';
 import type { StoredDeployRun } from '#core/store/types';
 import {
   abandoned,
   applyStageEvent,
+  CANCEL_WAIT_MS,
   errorOf,
   isFinal,
   liveReleaseOf,
@@ -29,18 +30,19 @@ import {
   sleep,
   stalePlan,
   TAIL_LINES,
+  type ActiveLeg,
   type ActiveRun,
+  type StageFollower,
 } from './active';
 import type { DeployBackend } from './backend';
 import { createRunChannel, type ChannelTiming } from './channel';
+import { activeLegs, createFleet, deploySteps, legFinal, newLegs, type FleetEnding } from './fleet';
 import {
-  activateSteps,
   approvalSummary,
   commitsShown,
   finishPlan,
   pendingStep,
   planMigrations,
-  prepareSteps,
   recipeChanged,
   recipeText,
   rollbackSteps,
@@ -67,9 +69,18 @@ import { rungInfo, usableTarget, type TargetDeps, type UsableTarget } from './ta
 // run's record, the windows and, at its end, the timeline and notifications. A dropped connection re-attaches at the
 // byte offset with backoff; a run the core lost (a restart, a Server it can't reach) is `detached` until
 // deploy.runs.get re-attaches. Logs carry deploy ids, step ids, states, exit codes and error codes, never output.
+// Deploy Phase 2 plan §3.7: an environment with several Servers runs one leg per Server (fleet.ts), with the same
+// plan, approval, records and end; a run on one Server keeps the path above.
 
 export type DeployStartParams = { projectId: string; environmentKey: string; ref?: string };
-export type DeployRollbackParams = { projectId: string; environmentKey: string; releaseId: string };
+/** Exactly one of a release, a deploy to undo (Roll back all), or a deploy to return to (§3.7). */
+export type DeployRollbackParams = {
+  projectId: string;
+  environmentKey: string;
+  releaseId?: string;
+  undoDeployId?: string;
+  toDeployId?: string;
+};
 
 export interface DeployRuns {
   start(params: DeployStartParams, origin: OriginPort, signal?: AbortSignal): Promise<{ deployId: string }>;
@@ -128,8 +139,6 @@ export interface DeployRunsDeps {
 
 const RECONNECT_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const GRACE_MS = 2 * 60 * 1000;
-/** How long deploy.cancel waits for the stage to end after the runner's cancel (which waits up to 10 s itself). */
-const CANCEL_WAIT_MS = 30_000;
 export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const { services, backend } = deps;
   const { store, logger } = services;
@@ -164,6 +173,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const a: ActiveRun = {
       run,
       serverId: target.serverId,
+      legs: activeLegs(run),
       recipe: target.recipe,
       environmentBranch: target.environmentBranch,
       labels: {
@@ -225,7 +235,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     plan: null,
     failedTail: null,
     error: null,
-    // Deploy Phase 2 plan §3.7: one Server until WP 15.9 runs a leg per Server.
+    // Deploy Phase 2 plan §3.7: a run on one Server; one on several gets its legs as it starts.
     servers: [],
     serverCount: 1,
     partial: false,
@@ -234,24 +244,49 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
   // ── Sessions and stages ───────────────────────────────────────────────────────────────────────────────────────
 
-  const session = (a: ActiveRun, origin: OriginPort, signal?: AbortSignal): Promise<SshSession> => {
-    a.session ??= backend.open(a.serverId, origin, signal).catch((error: unknown) => {
-      a.session = null;
+  /** The session to the follower's Server: opened once, from the window that asks (none, once it closed). */
+  const session = (
+    on: StageFollower,
+    origin: OriginPort | null,
+    signal?: AbortSignal,
+  ): Promise<SshSession> => {
+    if (on.session) return on.session;
+    if (origin === null)
+      return Promise.reject(
+        suiteError('CONNECTION_LOST', 'No window is open to reach the Server from', { retryable: true }),
+      );
+    const opened = backend.open(on.serverId, origin, signal).catch((error: unknown) => {
+      on.session = null;
       throw error;
     });
-    return a.session;
+    on.session = opened;
+    return opened;
   };
 
-  const closeSession = (a: ActiveRun): void => {
-    const opened = a.session;
-    a.session = null;
+  const closeSession = (on: StageFollower): void => {
+    const opened = on.session;
+    on.session = null;
     void opened?.then((s) => s.close()).catch(() => undefined);
   };
 
-  /** What a stage script inserts (15.2's StageInput). The script strategy fetches nothing: its path stands in. */
-  function stageScript(a: ActiveRun, stage: StageName, migrationCount = 0): StageScript {
+  /** Stops following the run: its own and every leg's timer, stage and session. */
+  function stopFollowing(a: ActiveRun): void {
+    for (const on of [a, ...a.legs]) {
+      clearTimer(on);
+      on.handle = null;
+      closeSession(on);
+    }
+  }
+
+  /**
+   * What a stage script inserts (15.2's StageInput). The script strategy fetches nothing: its path stands in. On several
+   * Servers, `leg` gives its release and commit, and whether that Server migrates.
+   */
+  function stageScript(a: ActiveRun, stage: StageName, migrationCount = 0, leg?: ActiveLeg): StageScript {
     const { run, recipe } = a;
     const { strategy, repository, ...rest } = recipe;
+    const { releaseId, sha } = leg?.record ?? run;
+    const switching = stage === 'activate' || stage === 'preswitch' || stage === 'switch';
     return backend.script({
       stage,
       deployId: run.deployId,
@@ -261,33 +296,39 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       recipe: { ...rest, repository: repository ?? run.path },
       environmentKey: run.environmentKey,
       branch: run.branch ?? a.environmentBranch,
-      ref: stage === 'rollback' ? (run.releaseId ?? '') : (run.ref ?? a.environmentBranch),
-      releaseId: stage === 'activate' || stage === 'rollback' ? run.releaseId : null,
-      sha: stage === 'activate' ? run.sha : null,
+      ref: stage === 'rollback' ? (releaseId ?? '') : (run.ref ?? a.environmentBranch),
+      releaseId: switching || stage === 'rollback' ? releaseId : null,
+      sha: switching ? sha : null,
       by: deps.by,
       startedAt: run.startedAt,
       migrationCount,
+      ...(leg ? { migrate: leg.record.migrate } : {}),
     });
   }
+
+  /** The run's Servers, the migrate one first. */
+  const serverIdsOf = (a: ActiveRun): string[] =>
+    a.legs.length > 0 ? a.legs.map((leg) => leg.serverId) : [a.serverId];
 
   /** The recipe this run resolved is still one main approved for its environment (the review of #151's gate). */
   const recipeStillApproved = (a: ActiveRun): boolean =>
     recipeApproved(store, {
       projectId: a.run.projectId,
       environmentKey: a.run.environmentKey,
-      serverIds: [a.serverId],
+      serverIds: serverIdsOf(a),
       path: a.run.path,
       recipe: a.recipe,
     });
 
   /**
-   * Refuses when the run's Server and path are no longer its environment's (relinked to another Server, another Server
-   * added, or the path changed since the run started): approving would deploy where the environment no longer points
+   * Refuses when the run's Servers and path are no longer its environment's (relinked to another Server, a Server added
+   * or gone, or the path changed since the run started): approving would deploy where the environment no longer points
    * (review of #154).
    */
   async function refuseMovedTarget(a: ActiveRun): Promise<void> {
     const target = await usableTarget(deps.targets, a.run.projectId, a.run.environmentKey, 'approved');
-    if (target.servers.length !== 1 || target.server.id !== a.serverId || target.settings.path !== a.run.path)
+    const ids = target.servers.map((server) => server.id);
+    if (ids.join('\u0000') !== serverIdsOf(a).join('\u0000') || target.settings.path !== a.run.path)
       throw refusal(
         'DEPLOY_TARGET_INVALID',
         'recipeNotApproved',
@@ -304,79 +345,106 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     void follow(a, handle);
   }
 
-  function armTimer(a: ActiveRun): void {
-    if (a.timer) clearTimeout(a.timer);
-    a.timer = setTimeout(
+  /** The leg `on` is, when it is one of a run on several Servers. */
+  const legOf = (a: ActiveRun, on: StageFollower): ActiveLeg | undefined =>
+    on === a ? undefined : a.legs.find((leg) => leg === on);
+
+  function armTimer(a: ActiveRun, on: StageFollower): void {
+    if (on.timer) clearTimeout(on.timer);
+    on.timer = setTimeout(
       () => {
-        logger.warn('A deploy stage ran past its timeout', { deployId: a.run.deployId, stage: a.stage });
-        void a.handle
+        logger.warn('A deploy stage ran past its timeout', { deployId: a.run.deployId, stage: on.stage });
+        const leg = legOf(a, on);
+        const handle = on.handle;
+        // A leg's end goes through the fleet, as its stage's own end would; the stage's late end is no longer read.
+        if (leg) on.handle = null;
+        void handle
           ?.cancel()
           .catch(() => undefined)
-          .finally(() =>
-            finish(a, 'failed', {
-              error: suiteError('TIMEOUT', `The ${a.stage ?? 'deploy'} stage ran past its timeout`),
-            }),
-          );
+          .finally(() => {
+            // Whether a switch leg went live: its switch step ended ok (review of #286).
+            if (leg)
+              void fleet.ended(a, leg, {
+                result: 'timeout',
+                failedStep: null,
+                exitCode: null,
+                revertedTo: null,
+                live: leg.record.steps.some((step) => step.id === 'switch' && step.state === 'ok'),
+              });
+            else
+              finish(a, 'failed', {
+                error: suiteError('TIMEOUT', `The ${a.stage ?? 'deploy'} stage ran past its timeout`),
+              });
+          });
       },
       a.recipe.timeoutMinutes * 60 * 1000 + graceMs,
     );
-    a.timer.unref?.();
+    on.timer.unref?.();
   }
 
-  const clearTimer = (a: ActiveRun): void => {
-    if (a.timer) clearTimeout(a.timer);
-    a.timer = null;
+  const clearTimer = (on: StageFollower): void => {
+    if (on.timer) clearTimeout(on.timer);
+    on.timer = null;
   };
 
-  /** Follows a stage to its end; a dropped connection re-attaches at the byte offset (§3.7). */
-  async function follow(a: ActiveRun, handle: StageHandle): Promise<void> {
-    armTimer(a);
+  /**
+   * Follows a stage to its end, on the run's one Server or on one leg (`on`); a dropped connection re-attaches at the
+   * byte offset (§3.7).
+   */
+  async function follow(a: ActiveRun, handle: StageHandle, on: StageFollower = a): Promise<void> {
+    const leg = legOf(a, on);
+    armTimer(a, on);
     try {
       for await (const event of handle.events) {
-        if (a.closed || a.handle !== handle) return;
+        if (a.closed || on.handle !== handle) return;
         if (event.type === 'stage') {
-          clearTimer(a);
-          a.handle = null;
-          await stageEnded(a, event.outcome).catch((error: unknown) =>
-            finish(a, 'failed', { error: errorOf(error) }),
+          clearTimer(on);
+          on.handle = null;
+          await (leg ? fleet.ended(a, leg, event.outcome) : stageEnded(a, event.outcome)).catch(
+            (error: unknown) => finish(a, 'failed', { error: errorOf(error) }),
           );
           return;
         }
-        applyStageEvent(a, event, persist);
+        applyStageEvent(a, event, persist, leg);
       }
       throw suiteError('CONNECTION_LOST', 'The deploy’s log ended without its outcome', { retryable: true });
     } catch (error) {
-      clearTimer(a);
-      if (a.closed || a.handle !== handle) return;
-      a.handle = null;
-      await reconnect(a, handle.offset(), error);
+      clearTimer(on);
+      if (a.closed || on.handle !== handle) return;
+      on.handle = null;
+      await reconnect(a, handle.offset(), error, on);
     }
   }
 
-  async function reconnect(a: ActiveRun, offset: number, error: unknown): Promise<void> {
-    const stage = a.stage;
+  async function reconnect(
+    a: ActiveRun,
+    offset: number,
+    error: unknown,
+    on: StageFollower = a,
+  ): Promise<void> {
+    const stage = on.stage;
     logger.info('Lost the connection to a deploy', {
       deployId: a.run.deployId,
       code: isSuiteError(error) ? error.code : undefined,
     });
-    closeSession(a);
+    closeSession(on);
     for (const wait of reconnectMs) {
       await sleep(wait);
-      if (a.closed || isFinal(a.run.state)) return;
+      if (a.closed || isFinal(a.run.state) || a.run.state === 'detached') return;
       const origin = a.origin;
       if (origin === null || stage === null) break;
       try {
         const handle = await backend.runner.attach({
-          session: await session(a, origin),
+          session: await session(on, origin),
           runDir: deployRunDir(a.run.path, a.run.strategy, a.run.deployId),
           stage,
           fromOffset: offset,
         });
-        a.handle = handle;
-        void follow(a, handle);
+        on.handle = handle;
+        void follow(a, handle, on);
         return;
       } catch {
-        closeSession(a);
+        closeSession(on);
       }
     }
     detach(a, error);
@@ -384,7 +452,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
   /** The core lost the run: deploy.runs.get re-attaches it (§3.7). */
   function detach(a: ActiveRun, error: unknown): void {
-    clearTimer(a);
+    if (a.run.state === 'detached' || isFinal(a.run.state)) return;
     a.run.state = 'detached';
     a.run.error = isSuiteError(error)
       ? errorOf(error)
@@ -393,7 +461,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     a.channel.changed();
     a.channel.flush();
     active.delete(a.run.deployId);
-    closeSession(a);
+    stopFollowing(a);
     a.settle();
   }
 
@@ -428,26 +496,42 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     }
   }
 
-  /** DEPLOY_LOCKED with the lock's owner, read from the server (§3.7). */
-  async function lockedNow(a: ActiveRun): Promise<SuiteError> {
+  /** DEPLOY_LOCKED with the lock's owner, read from the server (§3.7): the run's one Server, or one leg's. */
+  async function lockedNow(a: ActiveRun, leg?: ActiveLeg): Promise<SuiteError> {
+    const label = leg?.label ?? a.label;
     if (a.origin !== null)
       try {
         const state = await backend.runner.read({
-          session: await session(a, a.origin),
+          session: await session(leg ?? a, a.origin),
           path: a.run.path,
           strategy: a.run.strategy,
         });
-        if (state.lock) return errorOf(lockedError(state.lock, a.label));
-        if (state.otherLock) return errorOf(lockedError(state.otherLock, a.label, 'other'));
+        if (state.lock) return errorOf(lockedError(state.lock, label));
+        if (state.otherLock) return errorOf(lockedError(state.otherLock, label, 'other'));
       } catch {
         // The owner is unknown; the error still says the path is locked.
       }
     return {
       code: 'DEPLOY_LOCKED',
-      message: `Another deploy holds the lock on ${a.label}`,
+      message: `Another deploy holds the lock on ${label}`,
       retryable: false,
     };
   }
+
+  const fleet = createFleet({
+    backend,
+    logger,
+    persist,
+    session: (leg, origin) => session(leg, origin),
+    follow: (a, handle, leg) => void follow(a, handle, leg),
+    stageScript: (a, stage, leg, migrationCount) => stageScript(a, stage, migrationCount, leg),
+    deliverPlan: (a, origin) => deliverPlan(a, origin),
+    finish: (a, state, ending) => finish(a, state, ending),
+    lockedNow,
+    detach,
+    recipeStillApproved: (a) => recipeStillApproved(a),
+    refuseMovedTarget: (a) => refuseMovedTarget(a),
+  });
 
   // ── Plans and approval ────────────────────────────────────────────────────────────────────────────────────────
 
@@ -455,12 +539,17 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const nextStage = (a: ActiveRun): StageName =>
     a.run.kind === 'rollback' ? 'rollback' : a.recipe.strategy === 'script' ? 'script' : 'activate';
 
-  /** The run's plan as it stands now, with a new hash, and the stage script it binds. */
+  /**
+   * The run's plan as it stands now, with a new hash, and the stage script it binds; on several Servers, the stages it
+   * starts on each (deploy Phase 2 plan §3.7).
+   */
   async function buildPlan(a: ActiveRun): Promise<DeployPlan> {
     const { run, recipe } = a;
     const stage = nextStage(a);
     const migrations = planMigrations(recipe, run.kind, a.migrations);
-    const script = stageScript(a, stage, migrations.status === 'pending' ? migrations.pending.length : 0);
+    const migrationCount = migrations.status === 'pending' ? migrations.pending.length : 0;
+    const legs = a.legs.length > 0 ? fleet.plan(a, migrationCount) : null;
+    const script = legs === null ? stageScript(a, stage, migrationCount) : null;
     const rung = await rungInfo(deps.protection, run.projectId, run.environmentKey);
     const deploy = run.kind === 'deploy';
     const releases = recipe.strategy === 'releases';
@@ -500,13 +589,19 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
         rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
         recipeChanged: changes,
-        // Deploy Phase 2 plan §5.3: one Server's plan (WP 15.9 lists several), no release gate before WP 15.8, and no
-        // upload before the upload source.
-        servers: [],
+        // Deploy Phase 2 plan §5.3: each Server's release on several, no release gate before WP 15.8, and no upload
+        // before the upload source.
+        servers: legs?.servers ?? [],
         gates: [],
         upload: null,
       },
-      { serverId: a.serverId, path: run.path, recipe, script: script.text, servers: [] },
+      {
+        serverId: a.serverId,
+        path: run.path,
+        recipe,
+        script: script?.text ?? '',
+        servers: legs?.binding ?? [],
+      },
       now().getTime(),
     );
     a.next = script;
@@ -562,9 +657,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<{ approvalId: string }> {
-    const { run } = a;
+    const { run, next } = a;
     const plan = run.plan;
-    if (run.state !== 'awaitingApproval' || a.approving || plan === null || a.next === null)
+    const ready = a.legs.length > 0 ? a.legs.some((leg) => leg.next.length > 0) : next !== null;
+    if (run.state !== 'awaitingApproval' || a.approving || plan === null || !ready)
       throw notWaiting(run.deployId);
     if (planHash !== plan.hash) throw stalePlan(a.label, 'mismatch');
     if (now().getTime() > Date.parse(plan.expiresAt)) throw stalePlan(a.label, 'expired');
@@ -605,7 +701,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     persist(a);
     a.channel.changed();
     try {
-      await launch(a, a.next, origin);
+      if (next !== null) await launch(a, next, origin);
+      else await fleet.launch(a, origin);
     } catch (error) {
       finish(a, 'failed', { error: errorOf(error) });
       throw error;
@@ -618,29 +715,43 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   function finish(
     a: ActiveRun,
     state: Extract<DeployRunState, 'succeeded' | 'failed' | 'cancelled' | 'discarded'>,
-    extras: { failedStep?: string | null; revertedTo?: string | null; live?: boolean; error?: unknown } = {},
+    extras: FleetEnding = {},
   ): void {
     const { run } = a;
     if (isFinal(run.state)) return;
-    clearTimer(a);
     const failedStep = extras.failedStep ?? null;
-    for (const step of run.steps) {
-      if (step.state !== 'running' && step.state !== 'pending') continue;
-      step.state =
-        step.id === failedStep
-          ? 'failed'
-          : state === 'cancelled' || state === 'discarded'
-            ? 'cancelled'
-            : 'skipped';
-      a.channel.step(step);
+    const { failedLeg } = extras;
+    /** Steps that won't run now: the failed one, the others cancelled or skipped. */
+    const settleSteps = (steps: DeployRun['steps'], failed: string | null, source?: string): void => {
+      for (const step of steps) {
+        if (step.state !== 'running' && step.state !== 'pending') continue;
+        step.state =
+          step.id === failed
+            ? 'failed'
+            : state === 'cancelled' || state === 'discarded'
+              ? 'cancelled'
+              : 'skipped';
+        a.channel.step(step, source);
+      }
+    };
+    if (a.legs.length === 0) settleSteps(run.steps, failedStep);
+    for (const leg of a.legs) {
+      // The migrate Server's steps are the run's own.
+      settleSteps(
+        leg.record.steps,
+        leg === failedLeg ? failedStep : null,
+        leg.record.migrate ? undefined : leg.serverId,
+      );
+      if (!legFinal(leg)) leg.record.state = 'cancelled';
     }
     run.state = state;
     run.finishedAt = now().toISOString();
     run.live = extras.live ?? run.live;
+    run.partial = extras.partial ?? run.partial;
     run.failedStep = failedStep;
     run.revertedTo = extras.revertedTo ?? null;
     run.error = extras.error === undefined ? null : errorOf(extras.error);
-    const tail = failedStep === null ? '' : (a.tails.get(failedStep) ?? '');
+    const tail = failedStep === null ? '' : ((failedLeg?.tails ?? a.tails).get(failedStep) ?? '');
     run.failedTail = tail === '' ? null : tailUtf8(tail, DEPLOY_FAILED_TAIL_MAX_BYTES, TAIL_LINES);
     records.keepPlan(run.deployId, run.plan);
     active.delete(run.deployId);
@@ -651,7 +762,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     if (state === 'failed') deps.recorder.notify(view(run), a.labels, 'failed');
     a.channel.changed();
     a.channel.flush();
-    closeSession(a);
+    stopFollowing(a);
     a.settle();
     logger.info('Deploy finished', {
       deployId: run.deployId,
@@ -664,6 +775,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
   /** Discards a run waiting for approval: its prepared release and lock go (`cleanup`); nothing ran live. */
   async function discard(a: ActiveRun, origin: OriginPort): Promise<void> {
+    if (a.legs.length > 0) return fleet.discard(a);
     const { run } = a;
     if (run.kind === 'deploy' && run.strategy === 'releases')
       await backend.runner.cleanup({
@@ -702,7 +814,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     if (pending) return pending;
     pending = (async () => {
       const { run } = row;
-      if (run.serverId === null) throw suiteError('NOT_FOUND', `The Server of deploy ${deployId} is gone`);
+      const servers = run.servers.length > 0 ? run.servers.map((leg) => leg.serverId) : [run.serverId];
+      if (servers.some((id) => id === null || !store.servers.get(id)))
+        throw suiteError('NOT_FOUND', `A Server of deploy ${deployId} is gone`);
       const project = await deps.targets.projects.get(run.projectId);
       const environment = project.environments.find((e) => e.key === run.environmentKey) ?? {
         key: run.environmentKey,
@@ -710,12 +824,13 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         tag: 'production' as const,
       };
       const recipe = JSON.parse(row.recipe) as ResolvedDeployRecipe;
+      const names = run.servers.length > 0 ? run.servers.map((leg) => leg.serverName) : [run.serverName];
       const a = createActive(
         {
           project,
           environment,
-          label: `${run.serverName}:${run.path}`,
-          serverId: run.serverId,
+          label: `${names.join(', ')}:${run.path}`,
+          serverId: run.serverId ?? '',
           recipe,
           environmentBranch: run.branch ?? run.ref ?? 'main',
         },
@@ -724,6 +839,23 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       );
       a.auto = false;
       a.recorded = run.approvalId !== null;
+      const [own] = a.legs;
+      if (own) {
+        // Several Servers (deploy Phase 2 plan §3.7): the run's own steps are the migrate Server's, as when it started.
+        a.run.steps = own.record.steps;
+        active.set(deployId, a);
+        try {
+          const { migrations } = row;
+          await fleet.reattach(a, origin, migrations?.status === 'pending' ? migrations.pending.length : 0);
+        } catch (error) {
+          active.delete(deployId);
+          stopFollowing(a);
+          throw error;
+        }
+        persist(a);
+        a.channel.changed();
+        return a;
+      }
       const stage: StageName =
         run.kind === 'rollback'
           ? 'rollback'
@@ -760,7 +892,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   /** DEPLOY_LOCKED when this machine already deploys to the path (the server's lock may not be taken yet). */
   function localLock(serverId: string, path: string): Omit<DeployLockedData, 'reason'> | null {
     for (const a of active.values())
-      if (a.serverId === serverId && a.run.path === path && !isFinal(a.run.state))
+      if (serverIdsOf(a).includes(serverId) && a.run.path === path && !isFinal(a.run.state))
         return { deployId: a.run.deployId, by: deps.by, state: lockState(a.run), since: a.run.startedAt };
     return null;
   }
@@ -769,14 +901,18 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
    * Refuses a target this machine or the server says is locked; the server's state, read. The other strategy's lock
    * refuses even when abandoned, since only a deploy with that strategy discards it.
    */
-  async function refuseLocked(target: UsableTarget, s: SshSession): Promise<ServerDeployState> {
+  async function refuseLocked(
+    target: UsableTarget,
+    s: SshSession,
+    label = target.label,
+  ): Promise<ServerDeployState> {
     const state = await backend.runner.read({
       session: s,
       path: target.settings.path,
       strategy: target.recipe.strategy,
     });
-    if (state.lock && !abandoned(state.lock, now().getTime())) throw lockedError(state.lock, target.label);
-    if (state.otherLock) throw lockedError(state.otherLock, target.label, 'other');
+    if (state.lock && !abandoned(state.lock, now().getTime())) throw lockedError(state.lock, label);
+    if (state.otherLock) throw lockedError(state.otherLock, label, 'other');
     return state;
   }
 
@@ -803,23 +939,194 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     }
   }
 
-  /** Deploy Phase 2 plan §3.7: an environment with several Servers deploys through the coordinated switch. */
-  function refuseSeveral(target: UsableTarget): void {
-    if (target.servers.length > 1) throw notImplemented('Deploying to several Servers', '15.9c');
+  /**
+   * A run on several Servers (deploy Phase 2 plan §3.7): created as this machine's on every Server, each with its leg
+   * and steps, the migrate Server's the run's own, and a session to each. A lock anywhere refuses it before any leg runs.
+   */
+  async function beginFleet(
+    target: UsableTarget,
+    run: DeployRun,
+    steps: (migrate: boolean) => DeployRun['steps'],
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<ActiveRun> {
+    for (const server of target.servers) {
+      const local = localLock(server.id, target.settings.path);
+      if (local) throw lockedError(local, `${server.name}:${target.settings.path}`);
+    }
+    const servers = newLegs(target, steps);
+    Object.assign(run, { servers, serverCount: servers.length, steps: servers[0]?.steps ?? [] });
+    const a = createActive(
+      { ...target, serverId: target.server.id, environmentBranch: target.branch },
+      run,
+      origin,
+    );
+    active.set(run.deployId, a);
+    try {
+      await Promise.all(a.legs.map((leg) => session(leg, origin, signal)));
+      return a;
+    } catch (error) {
+      abandon(a);
+      throw error;
+    }
   }
 
-  /** A run that couldn't begin: forgotten, its session closed. */
+  /** A run that couldn't begin: forgotten, its sessions closed. */
   const abandon = (a: ActiveRun): void => {
     active.delete(a.run.deployId);
-    closeSession(a);
+    stopFollowing(a);
   };
+
+  /** The script strategy runs its steps in place on one Server: several would run them with no barrier at all. */
+  function refuseScriptOnSeveral(target: UsableTarget): void {
+    if (target.servers.length > 1 && target.recipe.strategy === 'script')
+      throw suiteError(
+        'UNSUPPORTED',
+        `The script strategy deploys to one Server, and ${target.environment.name} has ${target.servers.length}`,
+        { hint: 'Use the releases strategy, or link one Server to this environment.' },
+      );
+  }
+
+  /** deploy.start on several Servers: prepare on every one, its plan once they all prepared (§3.7). */
+  async function startFleet(
+    target: UsableTarget,
+    run: DeployRun,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<{ deployId: string }> {
+    const a = await beginFleet(target, run, (migrate) => deploySteps(target.recipe, migrate), origin, signal);
+    try {
+      for (const leg of a.legs)
+        leg.liveRelease = liveReleaseOf(await refuseLocked(target, await session(leg, origin), leg.label));
+      a.liveRelease = a.legs[0]?.liveRelease ?? null;
+      if (target.recipe.repository === null) {
+        // Nothing the Servers could fetch from: the run fails at `fetch` without touching them.
+        persist(a);
+        finish(a, 'failed', {
+          failedStep: 'fetch',
+          failedLeg: a.legs[0],
+          error: suiteError('TOOL_FAILED', 'No repository to fetch from'),
+        });
+        return { deployId: run.deployId };
+      }
+      await fleet.start(a, origin);
+    } catch (error) {
+      abandon(a);
+      throw error;
+    }
+    persist(a);
+    records.prune(run.projectId);
+    a.channel.changed();
+    for (const leg of a.legs) if (leg.handle) void follow(a, leg.handle, leg);
+    return { deployId: run.deployId };
+  }
+
+  /**
+   * The release each Server goes back to (§3.7): the one named, or each Server's from before (`undoDeployId`, Roll back
+   * all) or of (`toDeployId`) one of this environment's deploys.
+   */
+  function rollbackReleases(target: UsableTarget, params: DeployRollbackParams): Map<string, string> {
+    const { releaseId } = params;
+    if (releaseId !== undefined) return new Map(target.servers.map((server) => [server.id, releaseId]));
+    const undo = params.undoDeployId !== undefined;
+    const deployId = params.undoDeployId ?? params.toDeployId ?? '';
+    const from = active.get(deployId)?.run ?? stored(deployId)?.run;
+    if (!from || from.projectId !== target.project.id || from.environmentKey !== target.environment.key)
+      throw suiteError(
+        'NOT_FOUND',
+        `Deploy ${deployId} not found in ${target.project.name} · ${target.environment.name}`,
+      );
+    const legs = from.servers.length > 0 ? from.servers : [from];
+    const wanted = new Map<string, string>();
+    for (const server of target.servers) {
+      const leg = legs.find((l) => l.serverId === server.id);
+      const release = undo ? leg?.previousReleaseId : leg?.releaseId;
+      if (!release)
+        throw refusal(
+          'NOT_FOUND',
+          'releaseMissing',
+          `${server.name}:${target.settings.path} keeps no release ${undo ? 'to go back to' : `from deploy ${deployId}`}`,
+        );
+      wanted.set(server.id, release);
+    }
+    return wanted;
+  }
+
+  /** deploy.rollback on several Servers: each back to its release, as one run with one approval (§3.7). */
+  async function rollbackFleet(
+    target: UsableTarget,
+    wanted: ReadonlyMap<string, string>,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<{ deployId: string }> {
+    const to = wanted.get(target.server.id) ?? '';
+    const run = newRun(target, {
+      kind: 'rollback',
+      ref: to,
+      branch: null,
+      sha: null,
+      commitSubject: null,
+      releaseId: to,
+      previousReleaseId: null,
+      steps: [],
+    });
+    const a = await beginFleet(
+      target,
+      run,
+      () => rollbackSteps(target.recipe).map(pendingStep),
+      origin,
+      signal,
+    );
+    try {
+      for (const leg of a.legs) {
+        const { record } = leg;
+        record.releaseId = wanted.get(leg.serverId) ?? null;
+        const state = await refuseLocked(target, await session(leg, origin), leg.label);
+        const release = state.releases.find((r) => r.releaseId === record.releaseId);
+        if (!release)
+          throw refusal(
+            'NOT_FOUND',
+            'releaseMissing',
+            `${leg.label} keeps no release ${record.releaseId ?? ''}`,
+          );
+        Object.assign(record, {
+          previousReleaseId: state.current,
+          sha: release.sha !== null && SHA.test(release.sha) ? release.sha : null,
+        });
+        leg.liveRelease = liveReleaseOf(state);
+        // A Server already on its release has nothing to roll back: one whose failed switch went back, say.
+        const there = state.current === record.releaseId;
+        if (there) {
+          Object.assign(record, { state: 'succeeded', live: true });
+          for (const step of record.steps) step.state = 'skipped';
+        }
+        if (record.migrate) {
+          Object.assign(run, { branch: release.branch, sha: record.sha, previousReleaseId: state.current });
+          a.liveRelease = leg.liveRelease;
+          if (!there)
+            a.leavingMigrations =
+              state.releases.find((r) => r.releaseId === state.current)?.migrationsRan ?? 0;
+        }
+      }
+      if (a.legs.every(legFinal))
+        throw refusal('INVALID_INPUT', 'alreadyLive', `${to} is already live on every Server`);
+    } catch (error) {
+      abandon(a);
+      throw error;
+    }
+    persist(a);
+    records.prune(run.projectId);
+    a.channel.changed();
+    await deliverPlan(a, origin);
+    return { deployId: run.deployId };
+  }
 
   // ── Methods ───────────────────────────────────────────────────────────────────────────────────────────────────
 
   return {
     async start(params, origin, signal) {
       const target = await usableTarget(deps.targets, params.projectId, params.environmentKey, 'approved');
-      refuseSeveral(target);
+      refuseScriptOnSeveral(target);
       const { recipe } = target;
       const ref = params.ref ?? target.branch;
       const script = recipe.strategy === 'script';
@@ -831,10 +1138,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         commitSubject: null,
         releaseId: null,
         previousReleaseId: null,
-        steps: (script ? scriptSteps(recipe) : [...prepareSteps(recipe), ...activateSteps(recipe)]).map(
-          pendingStep,
-        ),
+        steps: script ? scriptSteps(recipe).map(pendingStep) : deploySteps(recipe, true),
       });
+      if (target.servers.length > 1) return startFleet(target, run, origin, signal);
       const { a, s } = await begin(target, run, origin, signal);
       try {
         a.liveRelease = liveReleaseOf(await refuseLocked(target, s));
@@ -866,31 +1172,29 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
     async rollback(params, origin, signal) {
       const target = await usableTarget(deps.targets, params.projectId, params.environmentKey, 'approved');
-      refuseSeveral(target);
       if (target.recipe.strategy === 'script')
         throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases to roll back to');
+      const wanted = rollbackReleases(target, params);
+      if (target.servers.length > 1) return rollbackFleet(target, wanted, origin, signal);
+      const releaseId = wanted.get(target.server.id) ?? '';
       const run = newRun(target, {
         kind: 'rollback',
-        ref: params.releaseId,
+        ref: releaseId,
         branch: null,
         sha: null,
         commitSubject: null,
-        releaseId: params.releaseId,
+        releaseId,
         previousReleaseId: null,
         steps: rollbackSteps(target.recipe).map(pendingStep),
       });
       const { a, s } = await begin(target, run, origin, signal);
       try {
         const state = await refuseLocked(target, s);
-        const release = state.releases.find((r) => r.releaseId === params.releaseId);
+        const release = state.releases.find((r) => r.releaseId === releaseId);
         if (!release)
-          throw refusal(
-            'NOT_FOUND',
-            'releaseMissing',
-            `${target.label} keeps no release ${params.releaseId}`,
-          );
-        if (state.current === params.releaseId)
-          throw refusal('INVALID_INPUT', 'alreadyLive', `${params.releaseId} is already live`);
+          throw refusal('NOT_FOUND', 'releaseMissing', `${target.label} keeps no release ${releaseId}`);
+        if (state.current === releaseId)
+          throw refusal('INVALID_INPUT', 'alreadyLive', `${releaseId} is already live`);
         Object.assign(run, {
           branch: release.branch,
           sha: release.sha !== null && SHA.test(release.sha) ? release.sha : null,
@@ -918,26 +1222,38 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       const a = await activeRun(deployId, origin, () => notWaiting(deployId));
       const { run } = a;
       if (run.state !== 'awaitingApproval' || a.approving) throw notWaiting(deployId);
-      const state = await backend.runner.read({
-        session: await session(a, origin),
-        path: run.path,
-        strategy: run.strategy,
-      });
-      // The prepared release must still be there, under this run's lock; a rollback's release must still be kept.
-      const prepared = run.kind === 'deploy' && run.strategy === 'releases';
-      if (
-        prepared &&
-        (state.lock?.deployId !== deployId || !state.releases.some((r) => r.releaseId === run.releaseId))
-      ) {
-        finish(a, 'discarded');
-        throw notWaiting(deployId);
-      }
-      if (run.kind === 'rollback') {
-        if (!state.releases.some((r) => r.releaseId === run.releaseId))
-          throw refusal('NOT_FOUND', 'releaseMissing', `${a.label} keeps no release ${run.releaseId ?? ''}`);
-        run.previousReleaseId = state.current;
-        a.liveRelease = liveReleaseOf(state);
-        a.leavingMigrations = state.releases.find((r) => r.releaseId === state.current)?.migrationsRan ?? 0;
+      if (a.legs.length > 0) {
+        // Every Server's prepared release must still be there, under this run's lock.
+        if (!(await fleet.refresh(a, origin))) {
+          await fleet.discard(a);
+          throw notWaiting(deployId);
+        }
+      } else {
+        const state = await backend.runner.read({
+          session: await session(a, origin),
+          path: run.path,
+          strategy: run.strategy,
+        });
+        // The prepared release must still be there, under this run's lock; a rollback's release must still be kept.
+        const prepared = run.kind === 'deploy' && run.strategy === 'releases';
+        if (
+          prepared &&
+          (state.lock?.deployId !== deployId || !state.releases.some((r) => r.releaseId === run.releaseId))
+        ) {
+          finish(a, 'discarded');
+          throw notWaiting(deployId);
+        }
+        if (run.kind === 'rollback') {
+          if (!state.releases.some((r) => r.releaseId === run.releaseId))
+            throw refusal(
+              'NOT_FOUND',
+              'releaseMissing',
+              `${a.label} keeps no release ${run.releaseId ?? ''}`,
+            );
+          run.previousReleaseId = state.current;
+          a.liveRelease = liveReleaseOf(state);
+          a.leavingMigrations = state.releases.find((r) => r.releaseId === state.current)?.migrationsRan ?? 0;
+        }
       }
       const plan = await buildPlan(a);
       if (run.state !== 'awaitingApproval') throw notWaiting(deployId);
@@ -953,6 +1269,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         refusal('INVALID_INPUT', 'alreadyFinished', `Deploy ${deployId} has already finished`);
       const a = await activeRun(deployId, origin, alreadyFinished);
       if (a.run.state === 'awaitingApproval') return discard(a, origin);
+      if (a.legs.length > 0) return fleet.cancel(a);
       a.stopping = true;
       if (a.handle) await a.handle.cancel();
       await Promise.race([a.done, sleep(CANCEL_WAIT_MS)]);
@@ -1026,7 +1343,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
     lockBroken(deployId) {
       const a = active.get(deployId);
-      if (a && a.run.state === 'awaitingApproval') finish(a, 'discarded');
+      if (!a || a.run.state !== 'awaitingApproval') return;
+      // On several Servers, the others' prepared releases and locks go too.
+      if (a.legs.length > 0) void fleet.discard(a).catch(() => finish(a, 'discarded'));
+      else finish(a, 'discarded');
     },
 
     releaseOrigin(origin) {
@@ -1040,9 +1360,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       // The stages go on on the server; the next core finds these runs detached.
       for (const a of active.values()) {
         a.closed = true;
-        clearTimer(a);
         a.channel.flush();
-        closeSession(a);
+        stopFollowing(a);
         a.settle();
       }
       active.clear();
