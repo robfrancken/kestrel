@@ -88,8 +88,15 @@ function parsed(file: string): Record<string, string> {
   );
 }
 
-// Review focus 1 and 6: quotes, a dollar, backslashes, a hash, spaces, a percent, and a worker line's ` #`.
+// Review focus 1 and 6: quotes, a dollar, backslashes, a hash, spaces, a percent, and a worker line's ` #`; and
+// (review of #291) `="`, which phpdotenv reads as the start of a value over several lines unless it is double-quoted.
 const AWKWARD: Record<string, string> = {
+  EQUALS_QUOTE: 'a="b',
+  ONLY_EQUALS_QUOTE: '="',
+  QUOTE_AND_EXPANSION: "it's ${HOME}",
+  DOUBLE_DOLLAR: '$${X}',
+  ENDS_BACKSLASH: 'end\\',
+  ENDS_DOLLAR: 'end$',
   DB_PASSWORD: `p"a's$s\\w o#rd`,
   QUOTES: `it's "quoted"`,
   DOLLARS: 'a$b ${HOME} $$',
@@ -104,14 +111,11 @@ const AWKWARD: Record<string, string> = {
 };
 
 describe('envFileValue', () => {
-  it('single-quotes a value without a single quote, as it is', () => {
-    expect(envFileValue('plain')).toBe("'plain'");
-    expect(envFileValue('a$b ${HOME} "x" \\ #')).toBe(`'a$b \${HOME} "x" \\ #'`);
-    expect(envFileValue('')).toBe("''");
-  });
-
-  it('double-quotes one with a single quote, escaping backslashes and double quotes', () => {
-    expect(envFileValue(`it's "a" \\ $x`)).toBe(`"it's \\"a\\" \\\\ $x"`);
+  it('double-quotes every value, escaping backslashes, double quotes and dollars (review of #291)', () => {
+    expect(envFileValue('plain')).toBe('"plain"');
+    expect(envFileValue('')).toBe('""');
+    expect(envFileValue('a="b')).toBe('"a=\\"b"');
+    expect(envFileValue(`it's "a" \\ $x \${HOME}`)).toBe(`"it's \\"a\\" \\\\ \\$x \\\${HOME}"`);
   });
 });
 
@@ -120,7 +124,6 @@ describe('refuseUnsupportedEnv', () => {
     ['a new line', 'two\nlines'],
     ['a carriage return', 'two\rlines'],
     ['a NUL', 'a\0b'],
-    ['both a single quote and ${', "it's ${HOME}"],
   ])('refuses %s, naming the key and never the value', (_what, secret) => {
     let caught: unknown = null;
     try {
@@ -191,11 +194,11 @@ describe.runIf(posix)('writeEnv', () => {
       [
         '# The app',
         'APP_NAME=Shop',
-        "export APP_KEY='new'",
+        'export APP_KEY="new"',
         '',
-        "  DB_HOST='db.internal'",
+        '  DB_HOST="db.internal"',
         'MAIL_HOST=smtp.example.com',
-        "NEW_KEY='added'",
+        'NEW_KEY="added"',
         '',
       ].join('\n'),
     );
@@ -209,14 +212,30 @@ describe.runIf(posix)('writeEnv', () => {
     const fresh = folder();
     await writeEnv(recording().session, { file: fresh.file, createFolder: true }, [set('APP_KEY', 'k')]);
     expect(statSync(fresh.file).mode & 0o777).toBe(0o600);
-    expect(readFileSync(fresh.file, 'utf8')).toBe("APP_KEY='k'\n");
+    expect(readFileSync(fresh.file, 'utf8')).toBe('APP_KEY="k"\n');
+  });
+
+  it('keeps the file’s group (review of #291), so the app’s user can still read it', async () => {
+    const kept = folder('APP_NAME=Shop\n');
+    const own = statSync(kept.file).gid;
+    const other = execFileSync('id', ['-G'], { encoding: 'utf8' })
+      .trim()
+      .split(/\s+/)
+      .map(Number)
+      .find((gid) => gid !== own);
+    if (other === undefined) return; // this user is in one group only
+    execFileSync('chgrp', [String(other), kept.file]);
+    chmodSync(kept.file, 0o640);
+    await writeEnv(recording().session, { file: kept.file, createFolder: true }, [set('APP_KEY', 'k')]);
+    expect(statSync(kept.file)).toMatchObject({ gid: other });
+    expect(statSync(kept.file).mode & 0o777).toBe(0o640);
   });
 
   it('creates shared/ for the releases strategy only: a script checkout must be there already', async () => {
     count += 1;
     const shared = join(root, `fresh${count}`, 'shared', '.env');
     await writeEnv(recording().session, { file: shared, createFolder: true }, [set('APP_KEY', 'k')]);
-    expect(readFileSync(shared, 'utf8')).toBe("APP_KEY='k'\n");
+    expect(readFileSync(shared, 'utf8')).toBe('APP_KEY="k"\n');
     const checkout = join(root, `fresh${count}`, 'checkout', '.env');
     await expect(
       writeEnv(recording().session, { file: checkout, createFolder: false }, [set('APP_KEY', 'k')]),

@@ -52,12 +52,14 @@ env_removed() {
 # deploy.env.set: N records "<name>\0<value as the file holds it>\0" on stdin (env.ts quotes each value), and the
 # names in REMOVE. The file is rewritten line by line: a key's first assignment becomes its new line (keeping its
 # indent and `export`), its later ones and a removed key's go (with the lines their quoted values go on over), and new
-# keys go at the end. Every other line stays as it was. It is written to a new file in the same folder (0600, or the
-# old file's mode) and moved into place, so a deploy reading it never sees half of it. Exits 4 without the folder (D)
-# when it may not create it (NEW=0: a script checkout), 3 for a .env that is a link or not a file, 2 for records that
+# keys go at the end. Every other line stays as it was. It is written to a new file in the same folder and moved into
+# place, so a deploy reading it never sees half of it. The new file keeps the old one's mode and group, and as root its
+# owner too (review of #291: a `deploy:www-data 0640` file must stay readable by the app); a new one is 0600, and as
+# root its folder's owner's. Exits 4 without the folder (D) when it may not create it (NEW=0: a script checkout), 3 for
+# a .env that is a link or not a file, 5 when it can't keep the group (this user isn't in it), 2 for records that
 # aren't the N it was told, 1 when a write fails; nothing is changed then.
 env_write() {
-  local name value line lead key rest quote='' keep=1 written=' ' i mode
+  local name value line lead key rest quote='' keep=1 written=' ' i mode owner from
   local assignment='^([[:space:]]*(export[[:space:]]+)?)([A-Za-z_][A-Za-z0-9_.]*)[[:space:]]*=[[:space:]]*(.*)$'
   if [ ! -d "$D" ]; then
     [ "$NEW" = 1 ] || exit 4
@@ -114,8 +116,15 @@ env_write() {
       i=$((i + 1))
     done
   } > "$ENV_TEMP" || exit 1
+  # GNU stat, then BSD's.
+  if [ -f "$F" ]; then from=$F; else from=$D; fi
+  owner=$(stat -c %u:%g -- "$from" 2>/dev/null || stat -f %u:%g "$from") || exit 1
+  if [ "$(id -u)" = 0 ]; then
+    chown "$owner" "$ENV_TEMP" || exit 1
+  elif [ -f "$F" ]; then
+    chgrp "${owner#*:}" "$ENV_TEMP" || exit 5
+  fi
   if [ -f "$F" ]; then
-    # GNU stat, then BSD's.
     mode=$(stat -c %a -- "$F" 2>/dev/null || stat -f %Lp "$F") && chmod "$mode" "$ENV_TEMP" || exit 1
   fi
   mv -f -- "$ENV_TEMP" "$F" || exit 1
@@ -146,7 +155,7 @@ env_changed() {
   fi
   salt=$(cat -- "$S") || exit 1
   env_say baseline "$(sed -n 's/.*"deployId":"\([^"]*\)".*/\1/p' "$R" 2>/dev/null | head -n 1)"
-  awk -v mode=values -v env="$F" "$A" </dev/null | env_hash "$salt" |
+  awk -v mode=values -v env="$F" "$A" </dev/null 2>/dev/null | env_hash "$salt" |
     awk -v FS='\t' -v M="$M" -v B="$B" '
       FILENAME == B { base[$1] = $2; order[++n] = $1; next }
       {

@@ -12,7 +12,11 @@ import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
 import type { DeployBackend } from '#core/applets/deploy/backend';
 import { ENV_CHANGED_HEADER, ENV_KEYS_HEADER, ENV_WRITE_HEADER } from '#core/applets/deploy/env';
 import { CHECKS_HEADER } from '#core/applets/deploy/inspect';
-import { REPO_HOST_TRUST_HEADER, REPO_KEY_CREATE_HEADER, REPO_KEY_HEADER } from '#core/applets/deploy/repo-key';
+import {
+  REPO_HOST_TRUST_HEADER,
+  REPO_KEY_CREATE_HEADER,
+  REPO_KEY_HEADER,
+} from '#core/applets/deploy/repo-key';
 import { deployMetaDir, deployRunDir } from '#core/applets/deploy/runner/layout';
 import type {
   ReleaseMeta,
@@ -571,9 +575,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     file.endsWith('/shared/.env') ? file.slice(0, -'/shared/.env'.length) : file.slice(0, -'/.env'.length);
   const keyPath = (keyFile: string): string => keyFile.replace(/(?:\/\.git)?\/\.[^/]+\/deploy_key$/, '');
 
-  /** A value as env.ts writes it into the file: single- or double-quoted. */
-  const unquoted = (text: string): string =>
-    text.startsWith("'") ? text.slice(1, -1) : text.slice(1, -1).replace(/\\(["\\])/g, '$1');
+  /** A value as env.ts writes it into the file: double-quoted, with \\, \" and \$ escaped. */
+  const unquoted = (text: string): string => text.slice(1, -1).replace(/\\(["\\$])/g, '$1');
 
   /** 43 characters of base64 from a seed: a fingerprint's or an ed25519 key's shape. */
   const base64 = (seed: string): string => createHash('sha256').update(seed).digest('base64').slice(0, 43);
@@ -625,8 +628,10 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         const f = folder(serverId, envPath(value(script, 'F')));
         const fields = Buffer.concat(chunks).toString('utf8').split('\0').slice(0, -1);
         const env = new Map(f.env ?? []);
-        for (const name of /^REMOVE=\((.*)\)$/m.exec(script)?.[1]?.match(/[A-Za-z0-9_]+/g) ?? []) env.delete(name);
-        for (let i = 0; i + 1 < fields.length; i += 2) env.set(fields[i] ?? '', unquoted(fields[i + 1] ?? ''));
+        for (const name of /^REMOVE=\((.*)\)$/m.exec(script)?.[1]?.match(/[A-Za-z0-9_]+/g) ?? [])
+          env.delete(name);
+        for (let i = 0; i + 1 < fields.length; i += 2)
+          env.set(fields[i] ?? '', unquoted(fields[i + 1] ?? ''));
         f.env = env;
         resolve({ code: 0, signal: null });
       }),
@@ -640,7 +645,12 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     const host = value(script, 'H');
     return answer(
       framed(marker, [
-        ...(key ? [['pub', key.publicKey], ['fingerprint', `256 ${key.fingerprint} ${key.comment} (ED25519)`]] : []),
+        ...(key
+          ? [
+              ['pub', key.publicKey],
+              ['fingerprint', `256 ${key.fingerprint} ${key.comment} (ED25519)`],
+            ]
+          : []),
         ...(host === ''
           ? []
           : [
@@ -670,7 +680,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   }
 
   function trustHost(serverId: string, script: string): SshExecResult {
-    if (value(script, 'FP') !== hostFingerprint(value(script, 'H'))) return { stdout: '', stderr: '', code: 3 };
+    if (value(script, 'FP') !== hostFingerprint(value(script, 'H')))
+      return { stdout: '', stderr: '', code: 3 };
     knownHosts(serverId).add(value(script, 'HK'));
     return answer('');
   }

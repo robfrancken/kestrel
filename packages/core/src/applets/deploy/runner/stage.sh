@@ -437,7 +437,8 @@ deploy_env_hash() { # <salt>
 
 # The .env keys as this release goes live (deploy Phase 2 plan §3.6), for deploy.env.changedSince: env/<release>.keys,
 # mode 600, one salted hash per key. The salt is 32 random bytes made on first use, kept on this server. A deploy
-# without the snapshot only has nothing to compare with later, so this never fails the stage.
+# without the snapshot only has nothing to compare with later, so this never fails the stage. The parser's errors could
+# quote the line it failed on, so they go nowhere.
 deploy_env_snapshot() {
   local keys="$DEPLOY_META/env/$DEPLOY_RELEASE_ID.keys" salt
   [ -f "$DEPLOY_ENV_FILE" ] && [ -r "$DEPLOY_ENV_FILE" ] || return 0
@@ -450,7 +451,7 @@ deploy_env_snapshot() {
         rm -f -- "$DEPLOY_META/salt.$$"
       fi &&
       salt=$(cat -- "$DEPLOY_META/salt") &&
-      awk -v mode=values -v env="$DEPLOY_ENV_FILE" "$DEPLOY_ENV_KEYS_PROGRAM" </dev/null | deploy_env_hash "$salt" > "$keys.tmp" &&
+      awk -v mode=values -v env="$DEPLOY_ENV_FILE" "$DEPLOY_ENV_KEYS_PROGRAM" </dev/null 2>/dev/null | deploy_env_hash "$salt" > "$keys.tmp" &&
       mv -f -- "$keys.tmp" "$keys"
   ) || deploy_say "Could not record the .env keys of release $DEPLOY_RELEASE_ID."
 }

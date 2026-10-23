@@ -48,10 +48,14 @@ key_create() {
 
 # deploy.repoKey.trustHost: scans the host again, and appends to the SSH user's known_hosts only the key whose
 # fingerprint is FP, the one the user saw. Exits 3 when no key the host offers now has it (it changed since), 5 when
-# ssh already trusts another key of that type for the host (a changed host key is never replaced here), 1 when a write
-# fails. A key ssh trusts already is not added again.
+# ssh already trusts another key of that type for the host (a changed host key is never replaced here), 6 when ~/.ssh
+# or its known_hosts is a link or another user's (review of #291: never written through), 1 when a write fails. A key
+# ssh trusts already is not added again.
 key_trust() {
-  local line fingerprint match='' type known
+  local line fingerprint match='' type known path
+  for path in "$HOME/.ssh" "$HOME/.ssh/known_hosts"; do
+    if [ -L "$path" ] || { [ -e "$path" ] && [ ! -O "$path" ]; }; then exit 6; fi
+  done
   while IFS= read -r line; do
     case "$line" in '' | '#'*) continue ;; esac
     fingerprint=$(printf '%s\n' "$line" | ssh-keygen -lf - 2>/dev/null | awk '{ print $2 }')

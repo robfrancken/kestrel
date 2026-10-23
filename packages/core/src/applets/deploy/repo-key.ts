@@ -57,7 +57,10 @@ export function repositoryHost(repository: string | null): RepositoryHost | null
   else if (repository.startsWith('ssh://'))
     try {
       const url = new URL(repository);
-      host = { name: url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase(), port: url.port === '' ? 22 : Number(url.port) };
+      host = {
+        name: url.hostname.replace(/^\[(.*)\]$/, '$1').toLowerCase(),
+        port: url.port === '' ? 22 : Number(url.port),
+      };
     } catch {
       return null;
     }
@@ -70,7 +73,9 @@ const knownHostsName = (host: RepositoryHost): string =>
 
 /** The key's comment, `<exe> deploy key <server>:<path>`, in the characters the contract takes. */
 export function repoKeyComment(serverName: string, path: string): string {
-  return Array.from(`${brand.executableName} deploy key ${serverName}:${path}`.replace(/[^A-Za-z0-9._@:/ -]/g, '-'))
+  return Array.from(
+    `${brand.executableName} deploy key ${serverName}:${path}`.replace(/[^A-Za-z0-9._@:/ -]/g, '-'),
+  )
     .slice(0, COMMENT_MAX)
     .join('');
 }
@@ -84,7 +89,11 @@ const hostAssignments = (host: RepositoryHost | null): string[] => [
   assign('HK', host === null ? '' : knownHostsName(host)),
 ];
 
-export function repoKeyScript(input: { marker: string; keyFile: string; host: RepositoryHost | null }): string {
+export function repoKeyScript(input: {
+  marker: string;
+  keyFile: string;
+  host: RepositoryHost | null;
+}): string {
   return script(
     REPO_KEY_HEADER,
     [assign('M', input.marker), assign('K', input.keyFile), ...hostAssignments(input.host)],
@@ -114,7 +123,11 @@ export function createRepoKeyScript(input: {
 }
 
 export function trustHostScript(input: { host: RepositoryHost; fingerprint: string }): string {
-  return script(REPO_HOST_TRUST_HEADER, [...hostAssignments(input.host), assign('FP', input.fingerprint)], 'key_trust');
+  return script(
+    REPO_HOST_TRUST_HEADER,
+    [...hostAssignments(input.host), assign('FP', input.fingerprint)],
+    'key_trust',
+  );
 }
 
 /** `<bits> SHA256:<43> <comment> (<TYPE>)`, as `ssh-keygen -l` prints a key. */
@@ -219,6 +232,12 @@ export async function trustRepoHost(
       `The server already trusts another key of that type for ${name}`,
       'If the git host changed its key, remove the old one from the SSH user’s known_hosts on the server first.',
     );
+  if (code === 6)
+    throw suiteError(
+      'TOOL_FAILED',
+      'The SSH user’s ~/.ssh or known_hosts on the server is a link or another user’s, so nothing was trusted.',
+      { hint: 'Make them the SSH user’s own files, then try again.' },
+    );
   if (code !== 0) throw failed('trust the git host', code);
 }
 
@@ -232,15 +251,26 @@ export interface DeployRepoKeysDeps {
 export interface DeployRepoKeys {
   get(params: OnServer, origin: OriginPort, signal: AbortSignal): Promise<DeployRepoKeyState>;
   create(params: OnServer, origin: OriginPort, signal: AbortSignal): Promise<DeployRepoKey>;
-  trustHost(params: OnServer & { fingerprint: string }, origin: OriginPort, signal: AbortSignal): Promise<void>;
+  trustHost(
+    params: OnServer & { fingerprint: string },
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<void>;
 }
 
 export function createDeployRepoKeys(deps: DeployRepoKeysDeps): DeployRepoKeys {
   const keyFileOf = (target: UsableTarget) =>
     deployKeyFile(deployMetaDir(target.settings.path, target.recipe.strategy));
-  const onServer = <T>(target: UsableTarget, origin: OriginPort, signal: AbortSignal, use: (s: SshSession) => Promise<T>) =>
-    withSession(() => deps.open(target.server.id, origin, signal), use);
-  const context = (params: OnServer) => ({ projectId: params.projectId, environmentKey: params.environmentKey });
+  const onServer = <T>(
+    target: UsableTarget,
+    origin: OriginPort,
+    signal: AbortSignal,
+    use: (s: SshSession) => Promise<T>,
+  ) => withSession(() => deps.open(target.server.id, origin, signal), use);
+  const context = (params: OnServer) => ({
+    projectId: params.projectId,
+    environmentKey: params.environmentKey,
+  });
 
   return {
     async get(params, origin, signal) {
@@ -257,7 +287,12 @@ export function createDeployRepoKeys(deps: DeployRepoKeysDeps): DeployRepoKeys {
       const comment = repoKeyComment(target.server.name, path);
       await approveWrite(
         deps.protection,
-        { target: target.label, context: context(params), summary: `Create a deploy key · ${target.label}`, payload: { comment } },
+        {
+          target: target.label,
+          context: context(params),
+          summary: `Create a deploy key · ${target.label}`,
+          payload: { comment },
+        },
         origin,
         signal,
       );
@@ -292,7 +327,9 @@ export function createDeployRepoKeys(deps: DeployRepoKeysDeps): DeployRepoKeys {
         origin,
         signal,
       );
-      await onServer(target, origin, signal, (session) => trustRepoHost(session, { host, fingerprint }, signal));
+      await onServer(target, origin, signal, (session) =>
+        trustRepoHost(session, { host, fingerprint }, signal),
+      );
     },
   };
 }

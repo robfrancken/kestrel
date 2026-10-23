@@ -53,11 +53,19 @@ const kinds = (lines: string[][], kind: string): string[] =>
 
 /** deploy.env.keys' script: the parser with the file, framed with `marker`. */
 export function envKeysScript(file: string, marker: string): string {
-  return script(ENV_KEYS_HEADER, [assign('M', marker), assign('F', file), assign('A', ENV_KEYS_PROGRAM)], 'env_keys');
+  return script(
+    ENV_KEYS_HEADER,
+    [assign('M', marker), assign('F', file), assign('A', ENV_KEYS_PROGRAM)],
+    'env_keys',
+  );
 }
 
 /** The keys of `file` on the Server, by name and emptiness; `exists: false` without one. */
-export async function readEnvKeys(session: SshSession, file: string, signal?: AbortSignal): Promise<DeployEnvKeys> {
+export async function readEnvKeys(
+  session: SshSession,
+  file: string,
+  signal?: AbortSignal,
+): Promise<DeployEnvKeys> {
   const marker = newMarker();
   const lines = framedLines(
     await runRemote(session, envKeysScript(file, marker), 'read the .env keys', withSignal(signal)),
@@ -69,29 +77,32 @@ export async function readEnvKeys(session: SshSession, file: string, signal?: Ab
   const keys = lines.flatMap(([kind, name = '', empty]) =>
     kind === 'key' && DEPLOY_ENV_NAME_PATTERN.test(name) ? [{ name, empty: empty === '1' }] : [],
   );
-  return { file, exists: true, keys: keys.slice(0, DEPLOY_ENV_KEYS_MAX), truncated: keys.length > DEPLOY_ENV_KEYS_MAX };
+  return {
+    file,
+    exists: true,
+    keys: keys.slice(0, DEPLOY_ENV_KEYS_MAX),
+    truncated: keys.length > DEPLOY_ENV_KEYS_MAX,
+  };
 }
 
 /**
- * A value as the file holds it, so phpdotenv reads back the exact string: single-quoted (literal), or double-quoted
- * with `\` and `"` escaped when it has a single quote. refuseUnsupportedEnv keeps out what neither can hold.
+ * A value as the file holds it, so phpdotenv reads back the exact string: always double-quoted, with `\`, `"` and `$`
+ * escaped (review of #291: phpdotenv reads any line with `="` as the start of a value over several lines, which only
+ * a double-quoted value closes). refuseUnsupportedEnv keeps out what no quoting can hold on one line.
  */
 export function envFileValue(value: string): string {
-  return value.includes("'") ? `"${value.replace(/["\\]/g, '\\$&')}"` : `'${value}'`;
+  return `"${value.replace(/["\\$]/g, '\\$&')}"`;
 }
 
-/**
- * INVALID_INPUT `unsupportedEnvValue`, naming the key and never the value: a new line, a carriage return or a NUL
- * (one line per value), or both `'` and `${` (double quotes would expand the `${`).
- */
+/** INVALID_INPUT `unsupportedEnvValue`, naming the key and never the value: a new line, a carriage return or a NUL. */
 export function refuseUnsupportedEnv(changes: readonly DeployEnvChange[]): void {
   for (const { name, secret } of changes)
-    if (secret !== null && (/[\n\r\0]/.test(secret) || (secret.includes("'") && secret.includes('${'))))
+    if (secret !== null && /[\n\r\0]/.test(secret))
       throw refusal(
         'INVALID_INPUT',
         'unsupportedEnvValue',
         `The value of ${name} can’t be written so the app reads it back exactly`,
-        'Use one line, without both a single quote and ${.',
+        'Use one line.',
       );
 }
 
@@ -136,15 +147,30 @@ export async function writeEnv(
     removed: changes.filter((change) => change.secret === null).map((change) => change.name),
     count: set.length,
   });
-  const records = Buffer.from(set.map(({ name, secret }) => `${name}\0${envFileValue(secret)}\0`).join(''), 'utf8');
+  const records = Buffer.from(
+    set.map(({ name, secret }) => `${name}\0${envFileValue(secret)}\0`).join(''),
+    'utf8',
+  );
   const code = await runWithInput(session, text, records, signal);
   if (code === 0) return;
   if (code === 4)
     throw refusal('NOT_FOUND', 'envMissing', `There is no folder on the server for ${target.file}`);
   if (code === 3)
-    throw suiteError('TOOL_FAILED', `${target.file} on the server is a link or not a file, so it wasn’t changed.`, {
-      hint: 'Edit it where it is on the server.',
-    });
+    throw suiteError(
+      'TOOL_FAILED',
+      `${target.file} on the server is a link or not a file, so it wasn’t changed.`,
+      {
+        hint: 'Edit it where it is on the server.',
+      },
+    );
+  if (code === 5)
+    throw suiteError(
+      'TOOL_FAILED',
+      `${target.file} on the server belongs to a group the Server’s user isn’t in, so it wasn’t changed.`,
+      {
+        hint: 'Add the Server’s user to that group, or connect as root, so the app can still read the file.',
+      },
+    );
   throw suiteError('TOOL_FAILED', `Could not write the .env keys on the server (exit ${code ?? 'signal'}).`);
 }
 
@@ -155,7 +181,8 @@ export function envChangedScript(input: {
   releaseId: string | null;
   marker: string;
 }): string {
-  const release = input.releaseId !== null && DEPLOY_RELEASE_ID_PATTERN.test(input.releaseId) ? input.releaseId : null;
+  const release =
+    input.releaseId !== null && DEPLOY_RELEASE_ID_PATTERN.test(input.releaseId) ? input.releaseId : null;
   return script(
     ENV_CHANGED_HEADER,
     [
@@ -181,7 +208,12 @@ export async function envChangedSince(
 ): Promise<{ deployId: string | null; added: string[]; removed: string[]; changed: string[] } | null> {
   const marker = newMarker();
   const lines = framedLines(
-    await runRemote(session, envChangedScript({ ...input, marker }), 'compare the .env keys', withSignal(signal)),
+    await runRemote(
+      session,
+      envChangedScript({ ...input, marker }),
+      'compare the .env keys',
+      withSignal(signal),
+    ),
     marker,
   );
   if (lines.some(([kind]) => kind === 'missing'))
@@ -230,7 +262,11 @@ export interface DeployEnvDeps {
 
 export interface DeployEnv {
   keys(params: OnServer, origin: OriginPort, signal: AbortSignal): Promise<DeployEnvKeys>;
-  set(params: OnServer & { changes: DeployEnvChange[] }, origin: OriginPort, signal: AbortSignal): Promise<void>;
+  set(
+    params: OnServer & { changes: DeployEnvChange[] },
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<void>;
   changedSince(
     params: { deployId: string; serverId?: string },
     origin: OriginPort,
@@ -273,7 +309,12 @@ export function createDeployEnv(deps: DeployEnvDeps): DeployEnv {
       await withSession(
         () => deps.open(target.server.id, origin, signal),
         (session) =>
-          writeEnv(session, { file, createFolder: target.recipe.strategy === 'releases' }, params.changes, signal),
+          writeEnv(
+            session,
+            { file, createFolder: target.recipe.strategy === 'releases' },
+            params.changes,
+            signal,
+          ),
       );
     },
 
@@ -286,7 +327,9 @@ export function createDeployEnv(deps: DeployEnvDeps): DeployEnv {
           ? run.servers
           : [{ serverId: run.serverId, migrate: true, previousReleaseId: run.previousReleaseId }];
       const leg =
-        serverId === undefined ? (legs.find((each) => each.migrate) ?? legs[0]) : legs.find((each) => each.serverId === serverId);
+        serverId === undefined
+          ? (legs.find((each) => each.migrate) ?? legs[0])
+          : legs.find((each) => each.serverId === serverId);
       if (!leg) throw refusal('NOT_FOUND', 'notLinked', `Deploy ${deployId} didn’t run on that Server`);
       const legServer = leg.serverId;
       if (legServer === null || !deps.store.servers.get(legServer))

@@ -1,5 +1,14 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -49,7 +58,10 @@ const fingerprints: { ed25519: string; ecdsa: string; other: string } = { ed2551
 
 function hostKey(type: 'ed25519' | 'ecdsa', name: string): string {
   execFileSync('ssh-keygen', ['-q', '-t', type, '-N', '', '-f', join(root, name)]);
-  return readFileSync(join(root, `${name}.pub`), 'utf8').split(' ').slice(0, 2).join(' ');
+  return readFileSync(join(root, `${name}.pub`), 'utf8')
+    .split(' ')
+    .slice(0, 2)
+    .join(' ');
 }
 const fingerprintOf = (line: string): string =>
   execFileSync('ssh-keygen', ['-lf', '-'], { input: `${line}\n`, encoding: 'utf8' }).split(' ')[1] ?? '';
@@ -63,11 +75,9 @@ beforeAll(() => {
   hostKeys.other = hostKey('ed25519', 'host_other');
   for (const type of ['ed25519', 'ecdsa', 'other'] as const)
     fingerprints[type] = fingerprintOf(`git.example.com ${hostKeys[type]}`);
-  writeFileSync(
-    join(bin, 'ssh-keyscan'),
-    `#!/bin/sh\nprintf '%s\\n' "$*" >> '${scanned}'\ncat '${scan}'\n`,
-    { mode: 0o755 },
-  );
+  writeFileSync(join(bin, 'ssh-keyscan'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${scanned}'\ncat '${scan}'\n`, {
+    mode: 0o755,
+  });
   writeFileSync(join(bin, 'ssh'), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${sshLog}'\nexit 255\n`, {
     mode: 0o755,
   });
@@ -104,7 +114,9 @@ describe('repositoryHost', () => {
 describe('repoKeyComment', () => {
   it('names the Server and path in the characters a public key comment takes', () => {
     expect(repoKeyComment('web 1 (eu)', '/var/www/shop')).toMatch(/ deploy key web 1 -eu-:\/var\/www\/shop$/);
-    expect(DeployRepoKeySchema.shape.comment.safeParse(repoKeyComment('wéb;$(x)', '/srv/a')).success).toBe(true);
+    expect(DeployRepoKeySchema.shape.comment.safeParse(repoKeyComment('wéb;$(x)', '/srv/a')).success).toBe(
+      true,
+    );
   });
 });
 
@@ -137,15 +149,17 @@ describe.runIf(posix)('the deploy key', () => {
     const meta = deployMetaDir(checkout, 'script');
     const keyFile = deployKeyFile(meta);
     const comment = repoKeyComment('web-1', checkout);
-    await expect(createRepoKey(session(), { keyFile, metaDir: meta, comment, checkout })).rejects.toMatchObject({
+    await expect(
+      createRepoKey(session(), { keyFile, metaDir: meta, comment, checkout }),
+    ).rejects.toMatchObject({
       code: 'TOOL_FAILED',
     });
     expect(existsSync(meta)).toBe(false);
     execFileSync('git', ['init', '-q', '--', checkout]);
     await createRepoKey(session(), { keyFile, metaDir: meta, comment, checkout });
-    expect(execFileSync('git', ['-C', checkout, 'config', 'core.sshCommand'], { encoding: 'utf8' }).trim()).toBe(
-      deployKeySsh(keyFile),
-    );
+    expect(
+      execFileSync('git', ['-C', checkout, 'config', 'core.sshCommand'], { encoding: 'utf8' }).trim(),
+    ).toBe(deployKeySsh(keyFile));
   });
 
   it('reads the git host’s keys on the Server, and whether the SSH user knows it', async () => {
@@ -200,6 +214,27 @@ describe.runIf(posix)('trusting the git host', () => {
       trustRepoHost(session(), { host: HOST, fingerprint: fingerprints.ed25519 }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'hostKeyChanged' } });
     expect(readFileSync(knownHosts(), 'utf8')).toBe(`git.example.com ${hostKeys.other}\n`);
+  });
+
+  it('refuses a ~/.ssh or known_hosts that is a link (review of #291), and leaves its target alone', async () => {
+    offers(hostKeys.ed25519);
+    const elsewhere = join(root, 'elsewhere');
+    rmSync(join(home, '.ssh'), { recursive: true, force: true });
+    rmSync(elsewhere, { recursive: true, force: true });
+    mkdirSync(elsewhere);
+    symlinkSync(elsewhere, join(home, '.ssh'));
+    await expect(
+      trustRepoHost(session(), { host: HOST, fingerprint: fingerprints.ed25519 }),
+    ).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    expect(existsSync(join(elsewhere, 'known_hosts'))).toBe(false);
+    rmSync(join(home, '.ssh'));
+    mkdirSync(join(home, '.ssh'), { mode: 0o700 });
+    writeFileSync(join(elsewhere, 'authorized_keys'), 'kept\n');
+    symlinkSync(join(elsewhere, 'authorized_keys'), knownHosts());
+    await expect(
+      trustRepoHost(session(), { host: HOST, fingerprint: fingerprints.ed25519 }),
+    ).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    expect(readFileSync(join(elsewhere, 'authorized_keys'), 'utf8')).toBe('kept\n');
   });
 
   it('writes a host on another port as known_hosts names it', async () => {
@@ -277,7 +312,9 @@ describe.runIf(posix)('git on the Server uses the deploy key once it exists', ()
     expect(without.startsWith('-o BatchMode=yes ')).toBe(true);
     expect(without).toContain('git.example.com');
     writeFileSync(keyFile, 'not read\n', { mode: 0o600 });
-    expect(sshCalls(fetch)[0]?.startsWith(`-i ${keyFile} -o IdentitiesOnly=yes -o BatchMode=yes `)).toBe(true);
+    expect(sshCalls(fetch)[0]?.startsWith(`-i ${keyFile} -o IdentitiesOnly=yes -o BatchMode=yes `)).toBe(
+      true,
+    );
   });
 
   it('in the repository check', () => {

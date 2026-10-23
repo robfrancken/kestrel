@@ -135,6 +135,17 @@ describe.runIf(posix)('the .env parser', () => {
     await expect(readEnvKeys(session(), join(folder, '.env'))).rejects.toMatchObject({ code: 'TOOL_FAILED' });
   });
 
+  it('skips a value over 64 KiB, and reads a hostile one in linear time (review of #291)', async () => {
+    const big = `BIG="${'\\'.repeat(70_000)}"\nAFTER=1\n`;
+    const worst = `WORST="${'\\"'.repeat(30_000)}"\nMULTI="${'x\n'.repeat(20_000)}"\nAFTER=1\n`;
+    const started = Date.now();
+    expect((await readEnvKeys(session(), envFile(big))).keys).toEqual([{ name: 'AFTER', empty: false }]);
+    const read = values(envFile(worst));
+    expect(read.get('WORST')).toBe('"'.repeat(30_000));
+    expect(read.get('AFTER')).toBe('1');
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
   it('lists 500 keys at most', async () => {
     const text = Array.from({ length: 501 }, (_, i) => `KEY_${i}=${i}`).join('\n');
     const listed = await readEnvKeys(session(), envFile(text));
@@ -220,14 +231,20 @@ describe.runIf(posix)('the keys changed since a release went live', () => {
     expect(last?.type === 'stage' && last.outcome.result).toBe('ok');
     const snapshot = join(meta, 'env', `${RELEASE}.keys`);
     const text = readFileSync(snapshot, 'utf8');
-    expect(text.split('\n').filter(Boolean).map((line) => line.split('\t')[0])).toEqual([
-      'APP_KEY',
-      'DB_PASSWORD',
-      'OLD_FLAG',
-      'EMPTY',
-    ]);
+    expect(
+      text
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => line.split('\t')[0]),
+    ).toEqual(['APP_KEY', 'DB_PASSWORD', 'OLD_FLAG', 'EMPTY']);
     expect(text).toMatch(/^(?:[A-Z_]+\t[0-9a-f]{64}\n)+$/);
     expect(text).not.toContain('base64:one');
+    // An error of the parser could print the line it failed on: it goes nowhere (review of #291).
+    const stageLibrary = readFileSync(
+      fileURLToPath(new URL('../../src/applets/deploy/runner/stage.sh', import.meta.url)),
+      'utf8',
+    );
+    expect(stageLibrary).toContain('"$DEPLOY_ENV_KEYS_PROGRAM" </dev/null 2>/dev/null | deploy_env_hash');
     expect(text).not.toContain('hunter');
     expect(statSync(snapshot).mode & 0o777).toBe(0o600);
     expect(readFileSync(join(meta, 'salt'), 'utf8')).toMatch(/^[0-9a-f]{64}$/);
