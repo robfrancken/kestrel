@@ -39,9 +39,18 @@ const UNSAFE_FOLDER = 4;
 export const JOB_CANCEL_GRACE_MS = 60_000;
 
 /**
- * How a job ended. `reverted`: the job restored the files it had written (a failed validate, command or reload, or a
- * cancel past `files`). `reason`: a refusal before anything was touched (`serverLocked`, `changedSincePlan`), or
- * `killed` when the core had to KILL a job whose trap didn't end it in time.
+ * How a revert went (review of #284): `restored`, every file and link put back, checked and reloaded again as needed;
+ * `checkFailed`, put back but the validators failed, so nothing was reloaded; `reloadFailed`, put back and checked,
+ * but reloading failed; `restoreFailed`, some file or link couldn't be put back.
+ */
+export const REVERT_STATES = ['restored', 'checkFailed', 'reloadFailed', 'restoreFailed'] as const;
+export type RevertState = (typeof REVERT_STATES)[number];
+
+/**
+ * How a job ended. `reverted`: the job put back every file it had written (a failed validate, command or reload, or a
+ * cancel past `files`). `revert`: how its revert went, null when none ran (nothing had been written). `reason`: a
+ * refusal (`serverLocked`; `changedSincePlan`, before anything was written unless a revert ran), or `killed` when the
+ * core had to KILL a job whose trap didn't end it in time.
  */
 export interface JobOutcome {
   result: 'ok' | 'failed' | 'cancelled' | 'timeout';
@@ -49,6 +58,7 @@ export interface JobOutcome {
   exitCode: number | null;
   reverted: boolean;
   reason: 'serverLocked' | 'changedSincePlan' | 'killed' | null;
+  revert: RevertState | null;
 }
 
 export type JobEvent =
@@ -70,17 +80,20 @@ export const isJobStep = (value: unknown): value is ServerJobStepId =>
 /** A `job` event's outcome, or `job.status`'s: null when it isn't one. */
 export function parseJobOutcome(value: unknown): JobOutcome | null {
   if (!isObject(value)) return null;
-  const { result, failedStep, exitCode, reverted, reason } = value;
+  // A job.status from before PR 9b has no `revert`: read as none.
+  const { result, failedStep, exitCode, reverted, reason, revert = null } = value;
   if (!RESULTS.includes(result as JobOutcome['result'])) return null;
   if (failedStep !== null && !isJobStep(failedStep)) return null;
   if (!isExitCode(exitCode) || typeof reverted !== 'boolean') return null;
   if (reason !== null && !REASONS.includes(reason as NonNullable<JobOutcome['reason']>)) return null;
+  if (revert !== null && !REVERT_STATES.includes(revert as RevertState)) return null;
   return {
     result: result as JobOutcome['result'],
     failedStep,
     exitCode,
     reverted,
     reason: reason as JobOutcome['reason'],
+    revert: revert as RevertState | null,
   };
 }
 
@@ -108,6 +121,7 @@ const JOB_PROTOCOL: DetachedProtocol<JobEvent, JobOutcome> = {
     exitCode: null,
     reverted: false,
     reason: null,
+    revert: null,
   }),
   what: 'job',
 };
@@ -167,6 +181,7 @@ function handle(
           exitCode: null,
           reverted: false,
           reason: 'killed',
+          revert: null,
         }),
       ),
   };

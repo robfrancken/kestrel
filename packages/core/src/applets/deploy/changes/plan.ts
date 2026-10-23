@@ -81,8 +81,20 @@ export interface ServerChanges {
   state(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerManagedState>;
 }
 
+/** What a change set is bound to on its Server besides its id: a change to any of them refuses apply. */
+type ServerBinding = Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
+
+const bindingOf = (server: Server): ServerBinding => ({
+  host: server.host,
+  port: server.port,
+  user: server.user,
+  environment: server.environment,
+});
+
 interface StoredChangeSet {
   changeSet: ServerChangeSet;
+  /** The Server as planned (review of #284): apply refuses `mismatch` once its address, user or tag changed. */
+  binding: ServerBinding;
   /** The SSH user's home, where the job's run folder goes. */
   home: string;
   privilege: RootPrivilege;
@@ -278,7 +290,13 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         );
         const app =
           deployPath !== null && environment
-            ? appUserOf(read.owners.get(deployPath) ?? null, server, environment, privilege)
+            ? appUserOf(
+                read.owners.get(deployPath) ?? null,
+                read.passwordless.has(deployPath),
+                server,
+                environment,
+                privilege,
+              )
             : null;
         const planned = module.plan({
           request,
@@ -325,7 +343,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
         };
         register(changeSet);
-        keep({ changeSet, home: probe.home, privilege });
+        keep({ changeSet, binding: bindingOf(server), home: probe.home, privilege });
         // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
         // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
         return storedChangeSet(changeSet);
@@ -341,6 +359,14 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         changeSets.delete(changeSetId);
         throw stale(changeSet.riskClass, changeSet.serverName, 'expired');
       }
+      // The Server the change set was read from, still: the same address, user and tag (so the rung shown still holds).
+      const server = store.servers.get(changeSet.serverId);
+      const binding = server && bindingOf(server);
+      if (
+        !binding ||
+        Object.entries(stored.binding).some(([key, value]) => binding[key as keyof ServerBinding] !== value)
+      )
+        throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
       try {
         await protection.requireApproval(
           {

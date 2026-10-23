@@ -17,10 +17,11 @@ JOB_STEP_NOW=''           # the step that is running, for the traps
 JOB_DONE=false            # the body reached its end
 JOB_INTERRUPTED=false     # TERM, INT or HUP arrived (a cancel or the watchdog)
 JOB_RESULT=failed
-JOB_REASON=''             # serverLocked or changedSincePlan: refused before anything was changed
+JOB_REASON=''             # serverLocked or changedSincePlan (before anything was written, unless a revert ran)
 JOB_FAILED_STEP=''
 JOB_EXIT_CODE=''
 JOB_REVERTED=false
+JOB_REVERT=''             # how the revert went (restored, checkFailed, reloadFailed, restoreFailed); '' when none ran
 JOB_LOCK_HELD=false
 JOB_RELOADING=false       # the reload step began: a revert reloads again
 JOB_TOUCHED=()            # operation indexes of the files and links written so far, in order
@@ -45,8 +46,9 @@ job_say() { printf '%s\n' "$*"; }
 
 job_json_or_null() { if [ -z "$1" ]; then printf 'null'; else printf '"%s"' "$1"; fi; }
 
-# Runs its argv as root.
-job_root() { if $JOB_SUDO; then sudo -n -- "$@"; else "$@"; fi; }
+# Runs its argv as root, with umask 022 as an administrator's commands have: the job's own 077 would leave what apt,
+# dpkg and the tools write (keyrings, package lists, certificates) unreadable to the services that read them.
+job_root() { (umask 022; if $JOB_SUDO; then exec sudo -n -- "$@"; else exec "$@"; fi); }
 
 # Runs its argv in a session of its own, so a cancel's TERM to the job's process group never interrupts dpkg: the
 # trap waits for the command to end (util-linux setsid; without it, the command runs as it is).
@@ -61,14 +63,19 @@ job_refuse() { # <reason> <message>
   exit 75
 }
 
-job_changed() { job_refuse changedSincePlan "$1 changed on the server since these changes were made."; }
+job_changed() {
+  if [ "$JOB_TOUCHED_COUNT" -eq 0 ]; then
+    job_refuse changedSincePlan "$1 changed on the server since these changes were made: nothing was written."
+  fi
+  job_refuse changedSincePlan "$1 changed on the server while these changes were written: the files written before it go back."
+}
 
 # Operation <i> of the change set as an argv, run as root when the change set says sudo.
 job_command() { # <operation index>
   local -a argv
   argv=("${JOB_ARGV[@]:${JOB_ARGV_AT[$1]}:${JOB_ARGC[$1]}}")
   job_say "\$ ${argv[*]}"
-  if [ "${JOB_CMD_SUDO[$1]}" = 1 ]; then sudo -n -- "${argv[@]}"; else "${argv[@]}"; fi
+  if [ "${JOB_CMD_SUDO[$1]}" = 1 ]; then (umask 022; exec sudo -n -- "${argv[@]}"); else (umask 022; exec "${argv[@]}"); fi
 }
 
 # ── The server lock ──────────────────────────────────────────────────────────────────────────────────────────────
@@ -80,6 +87,23 @@ job_command() { # <operation index>
 
 job_owner_field() { # <owner.json text> <field>: an id or a number, from its own line
   printf '%s\n' "$1" | sed -n "s/^\"$2\":\"\{0,1\}\([A-Za-z0-9_-]*\)\"\{0,1\},\{0,1\}\$/\1/p" | head -n 1
+}
+
+# Whether the job <id> still runs as <pid>, as root sees every process: 0 it does, 1 it doesn't, 2 can't tell (no ps,
+# or ps or /proc failing), which never counts as gone. /proc/<pid>/cmdline where there is one, else ps.
+job_owner_runs() { # <job id> <pid>
+  local args code=0
+  if [ -r /proc/self/cmdline ]; then
+    [ -e "/proc/$2" ] || return 1
+    args=$(job_root cat -- "/proc/$2/cmdline" 2>/dev/null | tr '\000' ' ') || return 2
+  else
+    command -v ps >/dev/null 2>&1 || return 2
+    args=$(job_root ps -o args= -p "$2" 2>/dev/null) || code=$?
+    # ps answers 1 when no process has the pid; anything else is a failure.
+    [ "$code" -eq 0 ] || { [ "$code" -eq 1 ] && return 1; return 2; }
+  fi
+  case "$args" in *"/jobs/$1/job.sh"*) return 0 ;; esac
+  return 1
 }
 
 job_lock() {
@@ -95,15 +119,18 @@ job_lock() {
     [[ "$held" =~ ^job_[A-Za-z0-9-]{1,64}$ ]] || held=''
     [[ "$pid" =~ ^[0-9]{1,10}$ ]] || pid=''
     if [ -n "$held" ] && [ -n "$pid" ]; then
-      case "$(job_root ps -o args= -p "$pid" 2>/dev/null || true)" in
-        *"/jobs/$held/job.sh"*) job_refuse serverLocked "Another change holds the lock on this server: $owner" ;;
+      case "$(job_owner_runs "$held" "$pid"; printf '%s' "$?")" in
+        0) job_refuse serverLocked "Another change holds the lock on this server: $owner" ;;
+        2) job_refuse serverLocked "Can't tell whether the change holding the lock on this server still runs: $owner" ;;
       esac
       key=$held
     elif [ -n "$(find "$JOB_LOCK" -maxdepth 0 -mmin -1 2>/dev/null)" ]; then
       job_refuse serverLocked "Another change is taking the lock on this server."
     else
       # Left by a job killed before it wrote owner.json: its folder's inode tells one such lock from the next.
-      key="noowner-$(ls -di -- "$JOB_LOCK" | awk '{print $1}')"
+      key=$(ls -di -- "$JOB_LOCK" 2>/dev/null | awk '{print $1}')
+      [[ "$key" =~ ^[0-9]+$ ]] || job_refuse serverLocked "Can't tell this server's lock apart from an earlier one."
+      key="noowner-$key"
     fi
     job_root mkdir -m 0755 -- "$JOB_LOCK.takeover-$key" 2>/dev/null ||
       job_refuse serverLocked "Another change is taking over the lock on this server."
@@ -125,7 +152,13 @@ job_unlock() {
   job_begin unlock
   held=$(job_owner_field "$(job_root cat -- "$JOB_LOCK/owner.json" 2>/dev/null || true)" jobId)
   if [ "$held" = "$JOB_ID" ]; then
-    job_root rm -rf -- "$JOB_LOCK"
+    if ! job_root rm -rf -- "$JOB_LOCK"; then
+      job_say "Could not remove the lock $JOB_LOCK: the next change takes it over once this job has ended."
+      JOB_LOCK_HELD=false
+      JOB_STEP_NOW=''
+      job_step unlock failed 1
+      return 0
+    fi
   else
     job_say "The lock is no longer this job's, so it stays."
   fi
@@ -152,9 +185,9 @@ job_verify() {
 
 job_apt() { # <apt-get arguments>
   if $JOB_SUDO; then
-    job_shielded sudo -n -- env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"
+    (umask 022; job_shielded sudo -n -- env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@")
   else
-    job_shielded env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"
+    (umask 022; job_shielded env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@")
   fi
 }
 
@@ -164,9 +197,9 @@ job_packages() {
   job_begin packages
   for source in ${JOB_SOURCES[@]+"${JOB_SOURCES[@]}"}; do
     if $JOB_SUDO; then
-      job_shielded sudo -n -- add-apt-repository -y "$source"
+      (umask 022; job_shielded sudo -n -- add-apt-repository -y "$source")
     else
-      job_shielded add-apt-repository -y "$source"
+      (umask 022; job_shielded add-apt-repository -y "$source")
     fi
   done
   if [ "${#JOB_INSTALL[@]}" -gt 0 ]; then
@@ -225,10 +258,11 @@ job_reload_begin() {
   job_begin reload
 }
 
-# Puts back every file and link written, newest first, then validates again and, once the validators pass, reloads
-# again when the reload had begun (never a config that failed its check).
+# Puts back every file and link written, newest first, replacing whatever is at the path now (a file swapped for a link
+# is never written through). Then it validates again and, once the validators pass, reloads again when the reload had
+# begun: never a config that failed its check. JOB_REVERT says how it went, for the outcome.
 job_revert() {
-  local k i restored=true checked=true
+  local k i restored=true checked=true reloaded=true
   job_begin revert
   for ((k = JOB_TOUCHED_COUNT - 1; k >= 0; k--)); do
     i=${JOB_TOUCHED[$k]}
@@ -239,22 +273,37 @@ job_revert() {
         job_root rm -f -- "${JOB_LINK[$i]}" || restored=false
       fi
     elif [ -n "${JOB_BEFORE_HASH[$i]}" ]; then
-      job_root cp -p -- "$JOB_RUN/backup/$i" "${JOB_PATH[$i]}" && job_say "Restored ${JOB_PATH[$i]}" || restored=false
+      if job_root cp -p --remove-destination -- "$JOB_RUN/backup/$i" "${JOB_PATH[$i]}"; then
+        job_say "Restored ${JOB_PATH[$i]}"
+      else
+        restored=false
+      fi
+    elif job_root rm -f -- "${JOB_PATH[$i]}"; then
+      job_say "Removed ${JOB_PATH[$i]}"
     else
-      job_root rm -f -- "${JOB_PATH[$i]}" && job_say "Removed ${JOB_PATH[$i]}" || restored=false
+      restored=false
     fi
   done
+  $restored || job_say "Some files could not be put back: they may still hold the new text."
   for i in ${JOB_VALIDATE[@]+"${JOB_VALIDATE[@]}"}; do job_command "$i" || checked=false; done
-  if $JOB_RELOADING; then
-    if $checked; then
-      for i in ${JOB_RELOAD[@]+"${JOB_RELOAD[@]}"}; do job_command "$i" || checked=false; done
-    else
-      job_say "The restored configuration doesn't pass its check, so nothing was reloaded."
-    fi
+  if ! $checked; then
+    job_say "The restored files don't pass their check, so nothing was reloaded."
+  elif $JOB_RELOADING; then
+    for i in ${JOB_RELOAD[@]+"${JOB_RELOAD[@]}"}; do job_command "$i" || reloaded=false; done
+    $reloaded || job_say "The restored files pass their check, but reloading them failed."
   fi
   JOB_REVERTED=$restored
+  if ! $restored; then
+    JOB_REVERT=restoreFailed
+  elif ! $checked; then
+    JOB_REVERT=checkFailed
+  elif ! $reloaded; then
+    JOB_REVERT=reloadFailed
+  else
+    JOB_REVERT=restored
+  fi
   JOB_STEP_NOW=''
-  if $restored && $checked; then job_step revert ok 0; else job_step revert failed 1; fi
+  if [ "$JOB_REVERT" = restored ]; then job_step revert ok 0; else job_step revert failed 1; fi
 }
 
 # ── Ending ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -298,7 +347,7 @@ job_finish() {
   fi
   if [ "$JOB_RESULT" != ok ] && [ "$JOB_TOUCHED_COUNT" -gt 0 ]; then job_revert; fi
   job_unlock
-  outcome="{\"result\":\"$JOB_RESULT\",\"failedStep\":$(job_json_or_null "$JOB_FAILED_STEP"),\"exitCode\":${JOB_EXIT_CODE:-null},\"reverted\":$JOB_REVERTED,\"reason\":$(job_json_or_null "$JOB_REASON")}"
+  outcome="{\"result\":\"$JOB_RESULT\",\"failedStep\":$(job_json_or_null "$JOB_FAILED_STEP"),\"exitCode\":${JOB_EXIT_CODE:-null},\"reverted\":$JOB_REVERTED,\"reason\":$(job_json_or_null "$JOB_REASON"),\"revert\":$(job_json_or_null "$JOB_REVERT")}"
   printf '%s\n' "$outcome" > "$JOB_STATUS.tmp" && mv -f -- "$JOB_STATUS.tmp" "$JOB_STATUS"
   job_event "{\"type\":\"job\",\"outcome\":$outcome}"
   exit "$code"

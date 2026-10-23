@@ -17,7 +17,7 @@ import { redact } from '#core/server/logger';
 import type { Logger } from '#core/services';
 import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
-import type { JobOutcome } from './protocol';
+import type { JobOutcome, RevertState } from './protocol';
 
 // What a Server change job is as a record (deploy Phase 2 plan §2 choice 8, §5.6): its steps, the change set it
 // applied and how it ended, and what it leaves behind: a `serverChange` timeline entry when it was for a Project
@@ -116,7 +116,26 @@ export const endState = (outcome: JobOutcome): ServerJobState =>
         ? 'reverted'
         : 'failed';
 
-/** Why a job ended other than in success: a refusal with its reason, a timeout or a failed step. */
+/**
+ * What a revert left, ending the sentence before it: `, and the files were restored`, or a sentence of its own when
+ * the revert didn't finish (review of #284: a failed revert is said loudly).
+ */
+function revertText(revert: RevertState | null): string {
+  switch (revert) {
+    case null:
+      return '';
+    case 'restored':
+      return ', and the files were restored';
+    case 'checkFailed':
+      return '. The files were restored, but they failed their check, so nothing was reloaded';
+    case 'reloadFailed':
+      return '. The files were restored, but reloading them failed';
+    case 'restoreFailed':
+      return ', and restoring the files failed: some may still hold the new text';
+  }
+}
+
+/** Why a job ended other than in success: a refusal with its reason, a timeout, a failed step or a failed revert. */
 export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome): SuiteError | null {
   const refused = (reason: string, message: string, hint: string): SuiteError => ({
     code: 'INVALID_INPUT',
@@ -124,6 +143,14 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
     hint,
     retryable: false,
     data: { reason },
+  });
+  const { revert } = outcome;
+  const unfinished = revert !== null && revert !== 'restored';
+  const failed = (code: 'TOOL_FAILED' | 'TIMEOUT', message: string): SuiteError => ({
+    code,
+    message: `${message}${revertText(revert)}`,
+    ...(unfinished ? { hint: `Check the files on ${job.serverName}, and the services that read them.` } : {}),
+    retryable: false,
   });
   switch (outcome.reason) {
     case 'serverLocked':
@@ -133,11 +160,21 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
         'Wait for it to finish, then apply again.',
       );
     case 'changedSincePlan':
-      return refused(
-        'changedSincePlan',
-        `A file changed on ${job.serverName} since these changes were made: nothing was written`,
-        'Review the changes again to see the file as it is now.',
-      );
+      // Nothing was written only when no revert had anything to put back.
+      if (revert === null)
+        return refused(
+          'changedSincePlan',
+          `A file changed on ${job.serverName} since these changes were made: nothing was written`,
+          'Review the changes again to see the file as it is now.',
+        );
+      return revert === 'restored'
+        ? {
+            code: 'TOOL_FAILED',
+            message: `A file changed on ${job.serverName} while these changes were written: the files written before it were restored`,
+            hint: 'Review the changes again to see the files as they are now.',
+            retryable: false,
+          }
+        : failed('TOOL_FAILED', `A file changed on ${job.serverName} while these changes were written`);
     case 'killed':
       return {
         code: 'TOOL_FAILED',
@@ -148,15 +185,13 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
     case null:
       break;
   }
-  const restored = outcome.reverted ? ', and the files were restored' : '';
-  if (outcome.result === 'timeout')
-    return { code: 'TIMEOUT', message: `The job ran past its time limit${restored}`, retryable: false };
+  if (outcome.result === 'timeout') return failed('TIMEOUT', 'The job ran past its time limit');
   if (outcome.result === 'failed')
-    return {
-      code: 'TOOL_FAILED',
-      message: `${outcome.failedStep ?? 'The job'} exited with code ${outcome.exitCode ?? 'unknown'}${restored}`,
-      retryable: false,
-    };
+    return failed(
+      'TOOL_FAILED',
+      `${outcome.failedStep ?? 'The job'} exited with code ${outcome.exitCode ?? 'unknown'}`,
+    );
+  if (outcome.result === 'cancelled' && unfinished) return failed('TOOL_FAILED', 'The job was cancelled');
   return null;
 }
 

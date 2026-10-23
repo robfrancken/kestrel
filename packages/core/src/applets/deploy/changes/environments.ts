@@ -84,10 +84,12 @@ export const isAppUser = (owner: string | null | undefined): owner is string =>
 
 /**
  * §3.3: the app, its pool, workers and cron run as the deploy path's owner (`owner`, read on the Server), never root.
- * When that is the SSH user and it has passwordless sudo, the change set warns `appUserSudo`.
+ * When that user can run anything as root without a password (the SSH user with passwordless sudo, or an owner sudo
+ * says NOPASSWD for, as a cloud image's `ubuntu` while connected as root), the change set warns `appUserSudo`.
  */
 export function appUserOf(
   owner: string | null,
+  ownerSudo: boolean,
   server: Server,
   environment: LinkedEnvironment,
   privilege: RootPrivilege,
@@ -105,5 +107,6 @@ export function appUserOf(
       'Give the deploy path to the user the app should run as (chown -R), then try again.',
     );
   if (!isAppUser(owner)) throw unsafeValue('appUser');
-  return { user: owner, warning: owner === server.user && privilege === 'sudo' ? 'appUserSudo' : null };
+  const sudo = ownerSudo || (owner === server.user && privilege === 'sudo');
+  return { user: owner, warning: sudo ? 'appUserSudo' : null };
 }

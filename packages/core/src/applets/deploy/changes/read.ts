@@ -12,7 +12,8 @@ import { isManagedPath } from './templates';
 
 // What a change set and the Server page read before anything changes (deploy Phase 2 plan §3.1 step 1, §3.2): one
 // read-only script that reports managed files (each path asked for, and with `managed` every `<exe>-` file in the
-// managed folders) with their bytes, and the owner of each deploy path, the app's user (§3.3). It reads as root when
+// managed folders) with their bytes, and the owner of each deploy path, the app's user, with whether sudo lets that user
+// run anything without a password (§3.3, review of #284). It reads as root when
 // the SSH user may (a pool or Supervisor file can be root's only), never anything under /etc/letsencrypt but the
 // renewal hooks. It inserts nothing but shellQuote'd values; its output is framed with a random marker, each file's
 // bytes as base64 and at most SERVER_FILE_MAX_BYTES of them, and checked again here: it is the server's own.
@@ -43,6 +44,8 @@ export interface ServerRead {
   files: Map<string, LiveFile>;
   /** Each deploy path's owner; null when the path isn't there. */
   owners: Map<string, string | null>;
+  /** The deploy paths whose owner sudo lets run anything without a password (read as root only). */
+  passwordless: Set<string>;
 }
 
 export interface ReadRequest {
@@ -70,7 +73,14 @@ export function readScript(marker: string, request: ReadRequest): string {
       `elif [ ! -e "$1" ]; then say file "$1" absent; elif [ ! -f "$1" ]; then say file "$1" other; ` +
       `elif ! r test -r "$1"; then say file "$1" unreadable; ` +
       `else say file "$1" file "$(r head -c ${SERVER_FILE_MAX_BYTES + 1} -- "$1" | base64 | tr -d '\\n')"; fi; }`,
-    `owner() { say owner "$1" "$(stat -c %U -- "$1" 2>/dev/null || stat -f %Su -- "$1" 2>/dev/null)"; }`,
+    `owner() { local u; u=$(stat -c %U -- "$1" 2>/dev/null || stat -f %Su -- "$1" 2>/dev/null); say owner "$1" "$u" "$(${request.root === null ? 'true' : 'nopasswd "$u"'})"; }`,
+    // As root, `sudo -l -U` lists what the owner may run; NOPASSWD in it is the owner's passwordless sudo (§3.3).
+    ...(request.root === null
+      ? []
+      : [
+          `nopasswd() { case "$1" in ''|*[!a-z0-9_-]*) return ;; esac; ` +
+            `if r sudo -n -l -U "$1" 2>/dev/null | grep -q NOPASSWD; then printf nopasswd; fi; }`,
+        ]),
     ...request.paths.map((path) => `one ${shellQuote(path)}`),
     ...(request.managed
       ? [
@@ -88,10 +98,12 @@ const KINDS = new Set(['absent', 'link', 'other', 'unreadable']);
 export function parseRead(output: string, marker: string): ServerRead {
   const files = new Map<string, LiveFile>();
   const owners = new Map<string, string | null>();
+  const passwordless = new Set<string>();
   for (const [key, path = '', kind = '', data = ''] of framedLines(output, marker)) {
     if (key === 'owner') {
       // The engine checks the name (UNIX_NAME) before a renderer inserts it.
       owners.set(path, kind === '' ? null : kind.slice(0, 64));
+      if (data === 'nopasswd') passwordless.add(path);
       continue;
     }
     if (key !== 'file' || !isManagedPath(path) || files.has(path)) continue;
@@ -112,7 +124,7 @@ export function parseRead(output: string, marker: string): ServerRead {
       );
     }
   }
-  return { files, owners };
+  return { files, owners, passwordless };
 }
 
 /** Reads the Server: TOOL_FAILED (never the server's stderr) when the script fails. */
