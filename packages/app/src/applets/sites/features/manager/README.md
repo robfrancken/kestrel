@@ -5,7 +5,8 @@ tabs, and Add site. Phase 2's first slice (WP 13.12a, §9): the Run branch dialo
 and their Reset database and Remove. Phase 2's Recipe slice (WP 13.12b, §4.3, §10.1): the Recipe tab with Save to
 repository, and processes of the user's own in Settings. Phase 2's Services slice (WP 13.12c, §8, §10.4): the health
 ladder in the Overview, the Services tab with Add services, the Laravel log in the Logs tab and the header's direct URL.
-It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
+Its Home and palette slice (WP 13.12d, §10.5, §4.6): Home's Sites section, the palette verbs, and the site view's
+hand-offs to other applets. It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
 
 ## Where it shows
 
@@ -57,7 +58,13 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   contract's `SitesProjectSectionSchema`, per field path. Also the new-process name rule and a personal command read
   back from the box's lines.
 - `composables/view.ts`: the rules as plain functions: the state pill's tone, the header's one primary action, a
-  process's actions, the sidebar's groups and default site, the argv as text, uptime, and name and port validation.
+  process's actions, the sidebar's groups and default site, the argv as text, uptime, name and port validation, the
+  sites Home shows (running or partly running), and the site a palette verb acts on (the main site linked to the
+  envelope's environment).
+- `composables/handoffs.ts`: the site view's hand-offs as plain functions: Open database (a branch's server database
+  by name on its connection, a branch's SQLite file in Quick connect, a main site's environment connection), Tinker here
+  (`code.newScratchpad`, with the branch site's id) and a branch's runs on the timeline. Each shows only while its
+  command exists.
 - `composables/log-buffer.ts`: the Logs tab's lines as values (newest page, older pages, followed lines, a 20,000-line
   cap that drops the oldest) and Follow's "at the end" test.
 - `composables/health.ts`, `composables/services.ts`: the ladder's and the Services tab's rules as plain functions: the
@@ -70,6 +77,7 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   and fix tasks beside the processes; no Clear for the Laravel log), `SiteServices` with `AddServicesDialog`,
   `SiteSettings`,
   `SiteRecipe` with `RecipeProcessRow` and `RecipeInput`; `AddProcessForm` is shared by Recipe and Settings),
+  `home/HomeSites` (Home's Sites section, order 35: a row card per serving site, with Open in browser and Stop),
   `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled), `SitesEmpty`, and
   `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
@@ -88,6 +96,12 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 | `sites.runBranch`           | —    | Hand-off (workflow 7, linkable): the Run branch dialog, pre-filled      |
 | `sites.removeBranch`        | —    | The shown branch site's remove plan; the git branch stays               |
 | `sites.resetBranchDatabase` | —    | Hand-off (workflow 7, never a link): the branch site's reset plan       |
+| `sites.startSite`           | —    | Palette verb "start site": starts the environment's site and shows it   |
+| `sites.openSiteUrl`         | —    | Palette verb "open site": opens the environment's site, from any applet |
+| `sites.runBranchNamed`      | —    | Palette verb "run branch <name>": Run branch pre-filled; runs nothing   |
+| `sites.openDatabase`        | —    | The shown site's database in the database applet                        |
+| `sites.tinker`              | —    | A scratchpad in `code` that runs in the shown site                      |
+| `sites.showBranchRuns`      | —    | The shown branch site's runs on the Project's timeline                  |
 
 Every key is the applet's own (spec 03 §7.1): they don't clash with the database applet's ⌘N, ⌘R or ⇧⌘L.
 
@@ -105,4 +119,7 @@ Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRe
   clipboard), the workspace store's `activeProject` and layout.
 - Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port
   (`isAllowedExternalUrl`).
-- Other applets only through command ids: `shell.openInEditor`, guarded by `commandExists`.
+- The shell's Home: the `sites` section (`ctx.home.section`), shown while a site serves.
+- Other applets only through command ids, each guarded by `commandExists`: `shell.openInEditor`,
+  `database.openConnection` (with `payload.database`), `database.openEnvironmentConnection`,
+  `connections.quickConnect`, `code.newScratchpad` (with `payload.siteId`) and `shell.openTimeline`.

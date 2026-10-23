@@ -1,12 +1,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, type Page } from '@playwright/test';
 
-import { openApp, test, type MockApp } from './_harness';
+import { openApp, openPalette, test, type MockApp } from './_harness';
 
 // WP 13.5 (local sites design §12, "Browser"): the sites applet on the mock's `sites` scenario. The empty states; Add
 // site from the active Project and from a chosen folder; Start → running → URL; the Logs tab following and pausing on
 // scroll; a crashing site's last lines and Restart; the Settings tab's PHP picker with Lerd's wrapper disabled; a
 // keyboard-only walk; axe; and screenshots in Graphite and Graphite Light to test-results/ for the pull request.
+// WP 13.12d (§10.5, §4.6): Home's Sites section, the palette verbs, and the site view's hand-offs.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -23,6 +24,7 @@ const SITES = {
   shop: '0191f0a0-0000-7000-8000-00000000e001',
   blog: '0191f0a0-0000-7000-8000-00000000e002',
   api: '0191f0a0-0000-7000-8000-00000000e003',
+  featureX: '0191f0a0-0000-7000-8000-00000000e004',
 };
 
 /** Opens the app on a scenario, makes a Project active when asked, and shows the sites applet. */
@@ -203,6 +205,84 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('sites.tabs.settings')).toHaveAttribute('data-state', 'active');
 });
 
+test('Home lists the sites that serve, with Open and Stop, and opens one; it hides with none', async ({
+  page,
+}) => {
+  await openApp(page, app, { scenario: 'sites', home: true });
+  const section = page.getByTestId('home.section.sites');
+  await expect(page.getByTestId(`home.card.site.${SITES.shop}`)).toBeVisible();
+  await expect(page.getByTestId(`home.card.site.${SITES.featureX}`)).toBeVisible();
+  await expect(page.getByTestId(`home.card.site.${SITES.blog}`)).toHaveCount(0);
+  await expect(section).toContainText('http://shop.localhost:8180');
+  // Stop on a card stops that site, and its card goes.
+  await page.getByTestId(`home.card.site.${SITES.featureX}`).hover();
+  await expect(page.getByTestId(`home.card.site.${SITES.featureX}.open`)).toBeVisible();
+  await page.getByTestId(`home.card.site.${SITES.featureX}.stop`).click();
+  await expect(page.getByTestId(`home.card.site.${SITES.featureX}`)).toHaveCount(0);
+  expect(await serious(page)).toEqual([]);
+  // The card opens the site's view.
+  await page.getByTestId(`home.card.site.${SITES.shop}`).click();
+  await expect(page.getByTestId('shell.home')).toHaveCount(0);
+  await expect(page.getByTestId('sites.header.name')).toHaveText('shop');
+
+  await openApp(page, app, { scenario: 'projects', home: true });
+  await expect(page.getByTestId('home.section.projects')).toBeVisible();
+  await expect(page.getByTestId('home.section.sites')).toHaveCount(0);
+});
+
+test('"run branch <name>" in the palette opens Run branch pre-filled and runs nothing', async ({ page }) => {
+  await openSites(page, { project: PROJECTS.shop });
+  await openPalette(page);
+  await page.getByTestId('shell.palette.input').fill('run branch origin/feature-y');
+  await expect(page.getByTestId('shell.palette.verb.sites.runBranchNamed')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('sites.branch.dialog')).toBeVisible();
+  await expect(page.getByTestId('sites.branch.branch')).toHaveValue('feature-y');
+  await expect(page.getByTestId('sites.branch.plan.step.worktree')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByTestId('sites.branch.progress.fetch')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sites.branch.dialog')).toBeHidden();
+
+  // A name that is no branch: the dialog opens with it and says why.
+  await openPalette(page);
+  await page.getByTestId('shell.palette.input').fill('run branch bad..name');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('sites.branch.branch')).toHaveValue('bad..name');
+  await expect(page.getByTestId('sites.branch.hint')).toContainText('Not a branch name');
+});
+
+test('"start site" and "open site" act on the environment’s site', async ({ page }) => {
+  await openSites(page, { project: PROJECTS.shop });
+  await page.getByTestId('sites.header.stop').click();
+  await expect(page.getByTestId('sites.header.state')).toHaveText('Stopped');
+  // Leave the applet: the verb comes back to it.
+  await page.getByTestId('shell.switcher.database').click();
+  await openPalette(page);
+  await page.getByTestId('shell.palette.input').fill('start site');
+  await expect(page.getByTestId('shell.palette.verb.sites.startSite')).toBeVisible();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('sites.header.name')).toHaveText('shop');
+  await expect(page.getByTestId('sites.header.state')).toHaveText('Running');
+  await openPalette(page);
+  await page.getByTestId('shell.palette.input').fill('open site');
+  await expect(page.getByTestId('shell.palette.verb.sites.openSiteUrl')).toBeVisible();
+});
+
+test('the site view hands off: Open database and Tinker here for a Project’s PHP site, branch runs on the timeline', async ({
+  page,
+}) => {
+  await openSites(page, { project: PROJECTS.shop });
+  await expect(page.getByTestId('sites.header.openDatabase')).toBeVisible();
+  await expect(page.getByTestId('sites.header.tinker')).toBeVisible();
+  await showSite(page, SITES.blog, 'blog');
+  await expect(page.getByTestId('sites.header.openDatabase')).toHaveCount(0);
+  await expect(page.getByTestId('sites.header.tinker')).toHaveCount(0);
+  await showSite(page, SITES.featureX, 'feature-x');
+  await expect(page.getByTestId('sites.header.tinker')).toBeVisible();
+  await page.getByTestId('sites.branch.line.timeline').click();
+  await expect(page.getByTestId('projects.timeline')).toBeVisible();
+});
+
 for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
@@ -231,5 +311,11 @@ for (const [theme, kind] of [
     await page.getByTestId('shell.dialog.confirm').click();
     await expect(page.getByTestId('sites.add.process.web')).toBeVisible();
     await page.screenshot({ path: testInfo.outputPath(`sites-add-${theme}.png`) });
+    await page.keyboard.press('Escape');
+    await page.getByTestId('shell.rail.home').click();
+    await expect(page.getByTestId(`home.card.site.${SITES.shop}`)).toBeVisible();
+    await page
+      .getByTestId('home.section.sites')
+      .screenshot({ path: testInfo.outputPath(`sites-home-${theme}.png`) });
   });
 }
