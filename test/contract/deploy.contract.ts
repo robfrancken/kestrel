@@ -644,58 +644,50 @@ contract('deploy', ({ test }) => {
     ]);
   });
 
-  test(
-    'prepares on every Server, approves once and switches each, then rolls back all',
-    async ({ core }) => {
-      const { dev, serverId, secondId } = await fleet(core);
-      const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const { deployId } = await core.deploy.start(dev);
-      const run = await reach(core, deployId, 'succeeded');
-      expect(run).toMatchObject({ serverCount: 2, partial: false, serverId });
-      expect(run.plan?.servers.map((s) => [s.serverId, s.migrate])).toEqual([
-        [serverId, true],
-        [secondId, false],
-      ]);
-      expect(run.servers.map((s) => [s.serverId, s.state, s.live])).toEqual([
-        [serverId, 'succeeded', true],
-        [secondId, 'succeeded', true],
-      ]);
-      const back = await core.deploy.rollback({ ...dev, undoDeployId: deployId });
-      const rolled = await reach(core, back.deployId, 'succeeded');
-      expect(rolled.kind).toBe('rollback');
-      for (const id of [serverId, secondId])
-        expect((await core.deploy.releases.list({ ...dev, serverId: id })).current).toBe(
-          first.servers.find((s) => s.serverId === id)?.releaseId,
-        );
-    },
-    { mockOnly: '15.9c' },
-  );
+  test('prepares on every Server, approves once and switches each, then rolls back all', async ({ core }) => {
+    const { dev, serverId, secondId } = await fleet(core);
+    const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    const { deployId } = await core.deploy.start(dev);
+    const run = await reach(core, deployId, 'succeeded');
+    expect(run).toMatchObject({ serverCount: 2, partial: false, serverId });
+    expect(run.plan?.servers.map((s) => [s.serverId, s.migrate])).toEqual([
+      [serverId, true],
+      [secondId, false],
+    ]);
+    expect(run.servers.map((s) => [s.serverId, s.state, s.live])).toEqual([
+      [serverId, 'succeeded', true],
+      [secondId, 'succeeded', true],
+    ]);
+    const back = await core.deploy.rollback({ ...dev, undoDeployId: deployId });
+    const rolled = await reach(core, back.deployId, 'succeeded');
+    expect(rolled.kind).toBe('rollback');
+    for (const id of [serverId, secondId])
+      expect((await core.deploy.releases.list({ ...dev, serverId: id })).current).toBe(
+        first.servers.find((s) => s.serverId === id)?.releaseId,
+      );
+  });
 
-  test(
-    'undoes a one-Server deploy, and returns to one, by its id',
-    async ({ core }) => {
-      const { dev } = await deployable(core);
-      const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const second = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const undo = await reach(
-        core,
-        (await core.deploy.rollback({ ...dev, undoDeployId: second.deployId })).deployId,
-        'succeeded',
-      );
-      expect(undo).toMatchObject({ kind: 'rollback', releaseId: first.releaseId });
-      await expect(core.deploy.rollback({ ...dev, toDeployId: first.deployId })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'alreadyLive' },
-      });
-      const again = await reach(
-        core,
-        (await core.deploy.rollback({ ...dev, toDeployId: second.deployId })).deployId,
-        'succeeded',
-      );
-      expect(again.releaseId).toBe(second.releaseId);
-    },
-    { mockOnly: '15.9c' },
-  );
+  test('undoes a one-Server deploy, and returns to one, by its id', async ({ core }) => {
+    const { dev } = await deployable(core);
+    const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    const second = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    const undo = await reach(
+      core,
+      (await core.deploy.rollback({ ...dev, undoDeployId: second.deployId })).deployId,
+      'succeeded',
+    );
+    expect(undo).toMatchObject({ kind: 'rollback', releaseId: first.releaseId });
+    await expect(core.deploy.rollback({ ...dev, toDeployId: first.deployId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'alreadyLive' },
+    });
+    const again = await reach(
+      core,
+      (await core.deploy.rollback({ ...dev, toDeployId: second.deployId })).deployId,
+      'succeeded',
+    );
+    expect(again.releaseId).toBe(second.releaseId);
+  });
 
   test(
     'edits the .env keys write-only, and names the keys changed since the release before a run',
