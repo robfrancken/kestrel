@@ -95,10 +95,7 @@ export function personalRun(commands: readonly string[], key: string): string[] 
 }
 
 /** Why a new process can't take this name: the key rule, the Laravel log's and the fix tasks' keys, or a taken one. */
-export function processKeyProblem(
-  key: string,
-  taken: readonly string[],
-): 'pattern' | 'reserved' | 'taken' | null {
+export function processKeyProblem(key: string, taken: readonly string[]): 'pattern' | 'reserved' | 'taken' | null {
   if (!PROCESS_KEY_PATTERN.test(key)) return 'pattern';
   if (isReservedProcessKey(key)) return 'reserved';
   return taken.includes(key) ? 'taken' : null;
@@ -140,10 +137,7 @@ const listOr = <T>(list: T[], known: unknown): T[] | undefined =>
 const objectOr = <T extends object>(value: T, known: unknown): T | undefined =>
   Object.keys(value).length > 0 || known !== undefined ? value : undefined;
 
-function processOf(
-  row: ProcessForm,
-  known: SitesRecipeProcess | null | undefined,
-): SitesRecipeProcess | null {
+function processOf(row: ProcessForm, known: SitesRecipeProcess | null | undefined): SitesRecipeProcess | null {
   if (row.removed) return null;
   const entry: SitesRecipeProcess = { ...known, run: tokensOf(row.run) };
   // A switch the user didn't change keeps the file's exact value (an explicit `port: false` stays).

@@ -87,7 +87,7 @@ async function copy(): Promise<void> {
           class="flex min-w-0 gap-1"
           :data-testid="`sites.services.env.${line.key}`"
         >
-          <dt class="text-text-2 shrink-0">{{ line.key }}=</dt>
+          <dt class="text-text-2 shrink-0">{{ t('sites.services.env.key', { key: line.key }) }}</dt>
           <dd class="min-w-0 truncate">{{ line.value }}</dd>
         </div>
       </dl>

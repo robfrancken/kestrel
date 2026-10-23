@@ -606,6 +606,7 @@
       "env": {
         "title": "Add these lines to .env",
         "description": "{brand} doesn’t change your .env. Copy the lines and add them yourself.",
+        "key": "{key}=",
         "copy": "Copy the lines",
         "copied": ".env lines copied"
       }

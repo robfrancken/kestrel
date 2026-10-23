@@ -19,7 +19,8 @@ import { useManagerUiStore } from '../stores/ui';
 // app's own output: it renders as text, never HTML.
 const ROW_PX = 18;
 const props = defineProps<{ site: Site }>();
-const { t, te } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
 const ctx = useShell();
 const logs = useSiteLogsStore();
 const ui = useManagerUiStore();
@@ -41,7 +42,7 @@ const process = computed(() =>
 function label(key: string): string {
   if (key === RUN_LOG) return t('sites.logs.runLog');
   if (key === APP_LOG) return t('sites.logs.appLog');
-  return te(`sites.logs.task.${key}`) ? t(`sites.logs.task.${key}`) : key;
+  return i18n.te(`sites.logs.task.${key}`) ? t(`sites.logs.task.${key}`) : key;
 }
 const logPath = computed(() =>
   process.value === null ? null : (props.site.runtime.processes[process.value]?.logPath ?? null),

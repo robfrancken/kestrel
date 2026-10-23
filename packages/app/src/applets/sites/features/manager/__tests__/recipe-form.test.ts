@@ -45,20 +45,8 @@ describe('a command as text', () => {
   });
 
   it('splits what a person types: spaces, single and double quotes, and backslashes', () => {
-    expect(parseArgv('  npm run dev -- --port={port}  ')).toEqual([
-      'npm',
-      'run',
-      'dev',
-      '--',
-      '--port={port}',
-    ]);
-    expect(parseArgv(`php -r "echo \\"a b\\";" 'c d' e\\ f`)).toEqual([
-      'php',
-      '-r',
-      'echo "a b";',
-      'c d',
-      'e f',
-    ]);
+    expect(parseArgv('  npm run dev -- --port={port}  ')).toEqual(['npm', 'run', 'dev', '--', '--port={port}']);
+    expect(parseArgv(`php -r "echo \\"a b\\";" 'c d' e\\ f`)).toEqual(['php', '-r', 'echo "a b";', 'c d', 'e f']);
     expect(parseArgv('')).toEqual([]);
     expect(parseArgv('php "open')).toBeNull();
     expect(parseArgv("php 'open")).toBeNull();
@@ -92,13 +80,7 @@ describe('the recipe form', () => {
     const rows = Object.fromEntries(form.processes.map((row) => [row.key, row]));
     rows['horizon']!.manual = false;
     rows['vite']!.port = false;
-    form.processes.push({
-      key: 'reverb',
-      run: '{php} artisan reverb:start',
-      port: false,
-      manual: true,
-      removed: false,
-    });
+    form.processes.push({ key: 'reverb', run: '{php} artisan reverb:start', port: false, manual: true, removed: false });
     const processes = fromForm(form, section).processes;
     expect(processes?.['horizon']).toEqual({ run: ['{php}', 'artisan', 'horizon'] });
     expect(processes?.['vite']).toEqual({ run: section.processes?.['vite']?.run, note: 'kept' });
@@ -125,11 +107,7 @@ describe('the recipe form', () => {
     form.database = '';
     form.env = [...form.env, { key: 'APP_DEBUG', value: 'true' }];
     const saved = fromForm(form, section);
-    expect(saved.services).toEqual({
-      compose: 'compose.yaml',
-      start: ['mysql', 'redis'],
-      profiles: ['kept'],
-    });
+    expect(saved.services).toEqual({ compose: 'compose.yaml', start: ['mysql', 'redis'], profiles: ['kept'] });
     expect(saved.branch).toEqual({
       setup: [
         ['{php}', 'artisan', 'storage:link'],

@@ -37,9 +37,7 @@ export const useRecipeStore = defineStore('sites.manager.recipe', () => {
   /** The suggestion for a site whose file has no section yet: read once, and written nowhere until the user saves. */
   async function suggest(id: string): Promise<void> {
     if (id !== siteId.value || suggestion.value !== null) return;
-    const found = await tryCore('sites.error.suggest', () =>
-      manager().core.sites.recipe.suggest({ siteId: id }),
-    );
+    const found = await tryCore('sites.error.suggest', () => manager().core.sites.recipe.suggest({ siteId: id }));
     if (found !== undefined && id === siteId.value) suggestion.value = found;
   }
 
@@ -64,9 +62,7 @@ export const useRecipeStore = defineStore('sites.manager.recipe', () => {
         confirmLabel: ctx.i18n.t('sites.recipe.noFile.confirm'),
       });
       if (!confirmed) return false;
-      const written = await tryCore('sites.error.writeFile', () =>
-        ctx.core.projects.writeFile({ projectId }),
-      );
+      const written = await tryCore('sites.error.writeFile', () => ctx.core.projects.writeFile({ projectId }));
       if (written) saved = await tryCore('sites.error.saveRecipe', write);
     }
     if (!saved) return false;

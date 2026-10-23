@@ -114,7 +114,10 @@ test('without Docker, the Services tab says so plainly, with no error toast', as
   expect(await serious(page)).toEqual([]);
 });
 
-test('Add services writes nothing to the project and shows the .env lines with Copy', async ({ page, context }) => {
+test('Add services writes nothing to the project and shows the .env lines with Copy', async ({
+  page,
+  context,
+}) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await openSites(page);
   await showSite(page, SITES.blog, 'blog');
