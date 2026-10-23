@@ -23,7 +23,7 @@ import { afterAll, describe, expect, it } from 'vitest';
 import { AREAS } from '#core/applets/deploy/changes/areas';
 import { stampHeader } from '#core/applets/deploy/changes/header';
 import { changeSetHash } from '#core/applets/deploy/changes/hash';
-import type { AreaModule, AreaModules } from '#core/applets/deploy/changes/area';
+import type { AreaInput, AreaModule, AreaModules } from '#core/applets/deploy/changes/area';
 import { createServerChanges, type ServerChangesDeps } from '#core/applets/deploy/changes/plan';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { managedName } from '#core/applets/deploy/changes/templates';
@@ -62,6 +62,11 @@ interface FakeServer {
   privilege: 'sudo' | 'sudoPassword' | 'root';
   os: string;
   scripts: string[];
+  /** What `certbot certificates` lists (PR 11), its expiry as certbot prints it. */
+  certificates: { name: string; domains: string[]; expiry: string }[];
+  /** `hostname -I`, and what each domain resolves to. */
+  addresses: string[];
+  dns: Map<string, string[]>;
 }
 
 function fakeSession(server: FakeServer): SshSession {
@@ -97,6 +102,13 @@ function fakeSession(server: FakeServer): SshSession {
         const out: string[] = [];
         for (const [, quoted] of script.matchAll(/^one '([^']+)'$/gm)) out.push(one(quoted ?? ''));
         if (script.includes('for f in')) for (const file of server.files.keys()) out.push(one(file));
+        if (script.includes('certbot certificates')) {
+          out.push(say('certs', 'ok'));
+          for (const c of server.certificates) out.push(say('cert', c.name, c.domains.join(' '), c.expiry));
+        }
+        if (script.includes('say here')) out.push(say('here', ...server.addresses));
+        for (const [, domain = ''] of script.matchAll(/^resolve '([^']+)'$/gm))
+          out.push(say('resolves', domain, ...(server.dns.get(domain) ?? [])));
         for (const [, quoted] of script.matchAll(/^owner '([^']+)'$/gm))
           out.push(
             say(
@@ -246,6 +258,9 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     privilege: 'sudo',
     os: 'ubuntu 24.04',
     scripts: [],
+    certificates: [],
+    addresses: [],
+    dns: new Map(),
   };
   const previews: PreviewRegistration[] = [];
   const approvals: ApprovalRequest[] = [];
@@ -347,7 +362,9 @@ describe('Keep live', () => {
     ]);
     const { changeSetId, hash, serverId, request, operations, riskClass, createdAt } = changeSet;
     expect(changeSetId).toMatch(/^cs_/);
-    expect(hash).toBe(changeSetHash({ serverId, request, operations, riskClass, createdAt }));
+    // Salted with a random value of its own (review of #293): never the bare hash of what it covers.
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).not.toBe(changeSetHash({ serverId, request, operations, riskClass, createdAt }, ''));
     expect(t.previews).toEqual([
       {
         applet: 'deploy',
@@ -681,6 +698,56 @@ describe('applying a change set', () => {
   });
 });
 
+describe('what TLS reads (PR 11)', () => {
+  it('passes certbot’s certificates and the domains’ addresses to the area, and the Server page lists them', async () => {
+    const seen: { input?: AreaInput<Extract<ServerChangeRequest, { area: 'tls' }>> } = {};
+    const tlsArea: AreaModule<Extract<ServerChangeRequest, { area: 'tls' }>> = {
+      reads: () => ({ paths: [], appUser: false, certificates: true, resolve: ['shop.example.com'] }),
+      plan: (input) => {
+        seen.input = input;
+        return {
+          riskClass: 'write',
+          operations: [
+            {
+              kind: 'command',
+              argv: ['certbot', 'certonly', '--email', input.request.email ?? ''],
+              why: 'issue',
+            },
+          ],
+        };
+      },
+    };
+    const t = setup({ areas: { ...AREAS, tls: tlsArea } });
+    t.fake.certificates.push({
+      name: `${exe}-var-www-shop`,
+      domains: ['shop.example.com'],
+      expiry: '2027-01-22 09:00:00+00:00 (VALID: 89 days)',
+    });
+    t.fake.addresses.push('203.0.113.7', '2001:db8::7');
+    t.fake.dns.set('shop.example.com', ['203.0.113.7']);
+    const shown = await t.plan({
+      area: 'tls',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'issue',
+      email: 'ops@example.com',
+    });
+    const listed = [
+      { name: `${exe}-var-www-shop`, domains: ['shop.example.com'], expiresAt: '2027-01-22T09:00:00.000Z' },
+    ];
+    expect(seen.input?.certificates).toEqual(listed);
+    expect(seen.input?.dns).toEqual({
+      addresses: ['203.0.113.7', '2001:db8::7'],
+      resolved: new Map([['shop.example.com', ['203.0.113.7']]]),
+    });
+    // What the window sees has no email; the job applies the change set as hashed.
+    expect(JSON.stringify(shown)).not.toContain('ops@example.com');
+    await t.apply(shown.changeSetId, shown.hash);
+    expect(JSON.stringify(t.starts[0]?.changeSet.operations)).toContain('ops@example.com');
+    expect((await t.state()).certificates).toEqual(listed);
+  });
+});
+
 describe('the Server page’s managed state', () => {
   it('lists each managed file with its drift, and what a linked environment expects', async () => {
     const t = setup({ areas: { ...AREAS, site: siteArea } });
@@ -706,7 +773,8 @@ describe('the Server page’s managed state', () => {
       { projectId: t.projectId, environmentKey: 'staging', projectName: 'Shop' },
       { projectId: t.projectId, environmentKey: 'production', projectName: 'Shop' },
     ]);
-    expect(state).toMatchObject({ sites: [], workers: [], cron: [], firewall: null, certificates: null });
+    // certbot lists none on this Server (PR 11).
+    expect(state).toMatchObject({ sites: [], workers: [], cron: [], firewall: null, certificates: [] });
   });
 
   it('shows a file the project file now renders differently as outOfDate', async () => {

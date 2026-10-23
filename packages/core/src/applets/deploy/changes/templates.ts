@@ -140,13 +140,14 @@ export function checkedAppGroup(group: string | null): string {
 }
 
 /** The area templates (changes/templates/), bundled as text through Vite's `?raw`, like the job's apply.sh. */
-const TEMPLATES = import.meta.glob<string>('./templates/*.conf', {
+const TEMPLATES = import.meta.glob<string>('./templates/*', {
   eager: true,
   query: '?raw',
   import: 'default',
 });
 
-export type TemplateName = 'nginx-site.conf' | 'fpm-pool.conf' | 'supervisor-program.conf' | 'cron.conf';
+export type TemplateName =
+  'nginx-site.conf' | 'fpm-pool.conf' | 'supervisor-program.conf' | 'cron.conf' | 'tls-renewal-hook.sh';
 
 /** A template's text, as fillTemplate takes it. */
 export function template(name: TemplateName): string {

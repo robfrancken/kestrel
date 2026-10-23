@@ -33,9 +33,18 @@ export const EMAIL_NOT_STORED = '[not stored]';
 export const emailOf = (changeSet: ServerChangeSet): string | null =>
   changeSet.request.area === 'tls' ? (changeSet.request.email ?? null) : null;
 
-/** `text` without `email`. */
-export const withoutEmail = (text: string, email: string | null): string =>
-  email === null ? text : text.replaceAll(email, EMAIL_NOT_STORED);
+/** certbot's `--email <address>` and `--email=<address>`, in any case (review of #293). */
+const EMAIL_ARGUMENT = /(--email(?:=|[ \t]+))[^\s'"]+/gi;
+
+/**
+ * `text` without `email`, in any case (review of #293), and without whatever follows certbot's `--email`, so a log
+ * read or re-attached by a core that doesn't know the email still shows none.
+ */
+export function withoutEmail(text: string, email: string | null): string {
+  const masked = text.replace(EMAIL_ARGUMENT, `$1${EMAIL_NOT_STORED}`);
+  if (email === null || email === '') return masked;
+  return masked.replace(new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), EMAIL_NOT_STORED);
+}
 
 /**
  * A setting whose name looks like a secret's (SECRET_NAME_PATTERN), and its value: `env[DB_PASSWORD] = x`,

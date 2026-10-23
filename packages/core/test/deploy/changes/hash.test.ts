@@ -40,10 +40,19 @@ function changed(index: number, key: string, value: unknown) {
   return { ...facts, operations: operations as ServerOperation[] };
 }
 
+/** Each change set's own random salt (review of #293); these tests fix one. */
+const SALT = '5a'.repeat(32);
+const hashOf = (input: Parameters<typeof changeSetHash>[0]): string => changeSetHash(input, SALT);
+
 describe('changeSetHash', () => {
   it('writes JSON with sorted keys at every depth', () => {
     expect(canonicalJson({ b: [{ d: 1, c: null }], a: 'x' })).toBe('{"a":"x","b":[{"c":null,"d":1}]}');
     expect(canonicalJson({ a: undefined, b: 1 })).toBe('{"b":1}');
+  });
+
+  it('mixes in the change set’s own salt, so a stored hash confirms no guess of what it covers (review of #293)', () => {
+    expect(changeSetHash(facts, SALT)).toBe(hashOf(facts));
+    expect(changeSetHash(facts, '6b'.repeat(32))).not.toBe(hashOf(facts));
   });
 
   it('is the same for the same facts in any key order', () => {
@@ -54,12 +63,12 @@ describe('changeSetHash', () => {
       request: { action: 'apply', environmentKey: 'staging', projectId: 'p1', area: 'cron' } as const,
       serverId: 's1',
     };
-    expect(changeSetHash(reordered as typeof facts)).toBe(changeSetHash(facts));
-    expect(changeSetHash(facts)).toMatch(/^[0-9a-f]{64}$/);
+    expect(hashOf(reordered as typeof facts)).toBe(hashOf(facts));
+    expect(hashOf(facts)).toMatch(/^[0-9a-f]{64}$/);
   });
 
   it('covers every field of every operation', () => {
-    const base = changeSetHash(facts);
+    const base = hashOf(facts);
     const variants: Array<[number, string, unknown]> = [
       [0, 'path', '/etc/cron.d/app-other'],
       [0, 'owner', 'deploy'],
@@ -78,17 +87,15 @@ describe('changeSetHash', () => {
       [2, 'sources', ['ppa:ondrej/php']],
     ];
     for (const [index, key, value] of variants)
-      expect(changeSetHash(changed(index, key, value)), `${index}.${key}`).not.toBe(base);
-    expect(changeSetHash({ ...facts, operations: [command, file, packages] })).not.toBe(base);
+      expect(hashOf(changed(index, key, value)), `${index}.${key}`).not.toBe(base);
+    expect(hashOf({ ...facts, operations: [command, file, packages] })).not.toBe(base);
   });
 
   it('covers the Server, the request, the class and the time', () => {
-    const base = changeSetHash(facts);
-    expect(changeSetHash({ ...facts, serverId: 's2' })).not.toBe(base);
-    expect(changeSetHash({ ...facts, request: { ...facts.request, environmentKey: 'production' } })).not.toBe(
-      base,
-    );
-    expect(changeSetHash({ ...facts, riskClass: 'destructive' })).not.toBe(base);
-    expect(changeSetHash({ ...facts, createdAt: '2026-10-24T09:00:00.001Z' })).not.toBe(base);
+    const base = hashOf(facts);
+    expect(hashOf({ ...facts, serverId: 's2' })).not.toBe(base);
+    expect(hashOf({ ...facts, request: { ...facts.request, environmentKey: 'production' } })).not.toBe(base);
+    expect(hashOf({ ...facts, riskClass: 'destructive' })).not.toBe(base);
+    expect(hashOf({ ...facts, createdAt: '2026-10-24T09:00:00.001Z' })).not.toBe(base);
   });
 });

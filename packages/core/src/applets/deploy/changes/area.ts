@@ -6,6 +6,7 @@ import type {
   RiskClass,
   Server,
   ServerArea,
+  ServerCertificate,
   ServerChangeRequest,
   ServerChangeWarning,
   ServerOperation,
@@ -14,7 +15,7 @@ import type {
 
 import type { RootPrivilege } from '../jobs/privilege';
 import type { HeaderLabel } from './header';
-import type { LiveFile } from './read';
+import type { LiveFile, ServerDns } from './read';
 
 // What a change-set area is (deploy Phase 2 plan §3.4): a module in areas/ that says what to read, renders its files
 // and commands from the project file (or the request's own values), and, for the Server page, the files a linked
@@ -63,6 +64,23 @@ export interface AreaInput<R extends ServerChangeRequest> {
   appGroup?: string | null;
   /** The files the area asked for, as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
+  /** certbot's certificates, when the area asked for them; null when certbot couldn't list them. */
+  certificates?: readonly ServerCertificate[] | null;
+  /** The domains the area asked to resolve, on the Server. */
+  dns?: ServerDns;
+}
+
+/** What an area reads before it plans. */
+export interface AreaReads {
+  paths: string[];
+  /** Its files run as the app's user (§3.3). */
+  appUser: boolean;
+  /** Every `<exe>-` file in the managed folders too: a site's pool under another PHP version, or any pool of one. */
+  managed?: boolean;
+  /** certbot's certificates (PR 11). */
+  certificates?: boolean;
+  /** Domains to resolve on the Server (PR 11: TLS's pre-check). */
+  resolve?: string[];
 }
 
 /** An area's change set, in the order the job runs it (changes/script.ts). */
@@ -80,14 +98,8 @@ export interface AreaPlan {
 }
 
 export interface AreaModule<R extends ServerChangeRequest> {
-  /**
-   * The managed paths to read before planning, whether its files run as the app's user (§3.3), and whether to read
-   * every `<exe>-` file in the managed folders too: a site's pool under another PHP version, or any pool of a version.
-   */
-  reads(
-    request: R,
-    environment: LinkedEnvironment | null,
-  ): { paths: string[]; appUser: boolean; managed?: boolean };
+  /** The managed paths to read before planning, and what else the Server must say (AreaReads). */
+  reads(request: R, environment: LinkedEnvironment | null): AreaReads;
   plan(input: AreaInput<R>): AreaPlan;
   /**
    * The files a linked environment expects on the Server, rendered: deploy.servers.state's `outOfDate` and `missing`.
@@ -98,6 +110,9 @@ export interface AreaModule<R extends ServerChangeRequest> {
     probe: ServerProbe;
     environment: LinkedEnvironment;
     appUser: string;
+    /** certbot's certificates, null when unread (no root, or certbot failed); and the managed files as they are. */
+    certificates?: readonly ServerCertificate[] | null;
+    live?: ReadonlyMap<string, LiveFile>;
     appHome?: string | null;
   }): PlannedFile[];
 }
