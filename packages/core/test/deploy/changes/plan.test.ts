@@ -13,6 +13,7 @@ import {
   type EnvironmentTag,
   type PreviewRegistration,
   type Project,
+  type ServerDraft,
   type RiskClass,
   type ServerChangeRequest,
 } from '@suite/contracts';
@@ -56,6 +57,8 @@ interface FakeServer {
   files: Map<string, string>;
   links: Set<string>;
   owners: Map<string, string>;
+  /** Deploy paths whose owner sudo lets run anything without a password (`sudo -l -U` says NOPASSWD). */
+  passwordless: Set<string>;
   privilege: 'sudo' | 'sudoPassword' | 'root';
   os: string;
   scripts: string[];
@@ -95,7 +98,14 @@ function fakeSession(server: FakeServer): SshSession {
         for (const [, quoted] of script.matchAll(/^one '([^']+)'$/gm)) out.push(one(quoted ?? ''));
         if (script.includes('for f in')) for (const file of server.files.keys()) out.push(one(file));
         for (const [, quoted] of script.matchAll(/^owner '([^']+)'$/gm))
-          out.push(say('owner', quoted ?? '', server.owners.get(quoted ?? '') ?? ''));
+          out.push(
+            say(
+              'owner',
+              quoted ?? '',
+              server.owners.get(quoted ?? '') ?? '',
+              server.passwordless.has(quoted ?? '') ? 'nopasswd' : '',
+            ),
+          );
         return Promise.resolve({ stdout: out.join(''), stderr: '', code: 0 });
       }
       return Promise.resolve({ stdout: '', stderr: 'unknown', code: 127 });
@@ -161,7 +171,7 @@ const TAGS: Record<string, EnvironmentTag> = { staging: 'staging', production: '
 
 function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
   const store = createMemoryStore();
-  const server = store.servers.insert({
+  const draft: ServerDraft = {
     name: 'web-1',
     host: 'web-1.example.com',
     port: 22,
@@ -172,7 +182,8 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     environment: options.tag ?? 'staging',
     color: null,
     secretPolicy: 'store',
-  });
+  };
+  const server = store.servers.insert(draft);
   const root = mkdtempSync(path.join(tmpdir(), 'deploy-changes-'));
   dirs.push(root);
   const environments = [
@@ -228,6 +239,7 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     files: new Map(),
     links: new Set(),
     owners: new Map([['/var/www/shop', 'deploy']]),
+    passwordless: new Set(),
     privilege: 'sudo',
     os: 'ubuntu 24.04',
     scripts: [],
@@ -282,6 +294,7 @@ function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
     fake,
     store,
     projectId,
+    draft,
     serverId: server.id,
     previews,
     approvals,
@@ -431,6 +444,23 @@ describe('planning a change set', () => {
     expect(await rejection(t.plan(site))).toMatchObject({ code: 'TOOL_FAILED' });
   });
 
+  it('warns appUserSudo when the deploy path’s owner has passwordless sudo, even over root', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    const site = {
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    } as const;
+    t.fake.privilege = 'root';
+    t.fake.owners.set('/var/www/shop', 'ubuntu');
+    t.fake.passwordless.add('/var/www/shop');
+    expect((await t.plan(site)).warnings).toEqual(['dnsNotHere', 'appUserSudo']);
+    expect(t.fake.scripts.find((s) => s.startsWith(READ_HEADER))).toContain('sudo -n -l -U');
+    t.fake.passwordless.clear();
+    expect((await t.plan(site)).warnings).toEqual(['dnsNotHere']);
+  });
+
   it('shows each file as the Server has it, warns before replacing a hand edit or a foreign file', async () => {
     const t = setup({ areas: { ...AREAS, site: siteArea } });
     t.fake.owners.set('/var/www/shop', 'www-data');
@@ -575,6 +605,29 @@ describe('applying a change set', () => {
       code: 'PREVIEW_REQUIRED',
       data: { reason: 'missing' },
     });
+  });
+
+  it('refuses to apply when the Server’s host, port, user or tag changed since the plan', async () => {
+    const changes = [
+      { host: 'web-2.example.com' },
+      { port: 2222 },
+      { user: 'ops' },
+      { environment: 'production' as const },
+    ];
+    for (const change of changes) {
+      const t = setup();
+      t.fake.files.set(SITE, handEdited());
+      const changeSet = await t.plan({ area: 'keepLive', path: SITE });
+      t.store.servers.update(t.serverId, { ...t.draft, ...change });
+      expect(
+        await rejection(t.apply(changeSet.changeSetId, changeSet.hash)),
+        JSON.stringify(change),
+      ).toMatchObject({
+        code: 'PREVIEW_REQUIRED',
+        data: { reason: 'mismatch' },
+      });
+      expect(t.approvals).toEqual([]);
+    }
   });
 
   it('keeps the change set, and registers its preview again, when the approval is declined', async () => {

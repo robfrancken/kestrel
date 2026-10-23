@@ -9,7 +9,8 @@ import { appletName, brand } from '@suite/brand';
 // with `;` for the PHP-FPM pool and Supervisor's ini files. The body is everything after that line, and the hash is
 // SHA-256 of its UTF-8 bytes, so drift is a hand edit of the body. Only `<exe>-managed v1 sha256:<hash>` is read as
 // the header: the rest of the line is for people, with the display names read at render time, so a rename of the
-// product or the Project changes no hash.
+// product or the Project changes no hash. The header comes before any shebang: the renewal hook (PR 11) works without
+// one, as certbot runs its hooks through the shell, which reads a file with no `#!` as a shell script.
 
 export interface HeaderLabel {
   project: string;

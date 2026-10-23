@@ -42,8 +42,24 @@ export const JOB_TIMEOUT_SECONDS = 30 * 60;
 
 const MARKER = /^[0-9a-f]{32}$/;
 const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
-/** A command the change set runs: a name on root's PATH, or an absolute path. */
-const PROGRAM = /^(?:[a-z][a-z0-9._+-]*|(?:\/[a-z0-9._+-]+)+)$/;
+/**
+ * The programs a change set may run (review of #284): the tools the areas drive, by name on root's PATH. Never a shell
+ * or `env`; apt and dpkg run only from the packages operation, as apply.sh shapes them.
+ */
+const PROGRAMS: ReadonlySet<string> = new Set([
+  'nginx',
+  'supervisorctl',
+  'systemctl',
+  'ln',
+  'rm',
+  'install',
+  'certbot',
+  'ufw',
+  'update-alternatives',
+]);
+const PHP_FPM = /^php-fpm(?:\d{1,2}\.\d{1,2})?$/;
+/** Managed files are root's, readable by all; the renewal hook is a script, 0755 (§3.4). */
+const MODES: ReadonlySet<string> = new Set(['0644', '0755']);
 const SITE_AVAILABLE = /^\/etc\/nginx\/sites-available\/[A-Za-z0-9_-]{1,120}\.conf$/;
 const SITE_ENABLED = /^\/etc\/nginx\/sites-enabled\/[A-Za-z0-9_-]{1,120}\.conf$/;
 
@@ -124,7 +140,8 @@ function phases(operations: readonly ServerOperation[]): Phase[] {
 
 /**
  * The engine's operations, checked where they meet bash (and when a change set is planned): each valid, files only at
- * managed paths, links only a managed site's, in order. Answers each operation's phase.
+ * managed paths and root's with a managed mode, commands only of allowed programs, links only a managed site's, in
+ * order. Answers each operation's phase.
  */
 export function checkOperations(operations: readonly ServerOperation[]): Phase[] {
   if (operations.length > SERVER_OPERATIONS_MAX) throw new Error('A change set has too many operations');
@@ -132,11 +149,16 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
     ServerOperationSchema.parse(op);
     if (op.kind === 'file') {
       if (!isManagedPath(op.path)) throw new Error(`${op.path} is not a managed path`);
+      if (op.owner !== 'root' || op.group !== 'root')
+        throw new Error(`${op.path} must be owned by root:root`);
+      if (!MODES.has(op.mode)) throw new Error(`${op.path} must have mode 0644 or 0755`);
       if ((op.before === null) !== (op.beforeHash === null))
         throw new Error('A file’s hash goes with its text');
       if (op.after?.includes('\u0000')) throw new Error('A managed file can’t hold NUL');
     } else if (op.kind === 'command') {
-      if (!PROGRAM.test(op.argv[0] ?? '')) throw new Error('A command starts with a program name');
+      const program = op.argv[0] ?? '';
+      if (!PROGRAMS.has(program) && !PHP_FPM.test(program))
+        throw new Error(`A change set may not run ${program}: only the programs its areas drive are allowed`);
       if (op.why === 'link') linkOf(op.argv);
     }
   }

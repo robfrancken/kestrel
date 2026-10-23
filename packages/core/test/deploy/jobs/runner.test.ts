@@ -33,7 +33,7 @@ const MARKER = '0123456789abcdef0123456789abcdef';
 const RUN = jobRunDir('/home/deploy', 'job_1');
 const at = '2026-10-23T09:00:00.000Z';
 const frame = (json: unknown, marker = MARKER) => `\u001e${marker}\u001f${JSON.stringify(json)}\n`;
-const ok = { result: 'ok', failedStep: null, exitCode: null, reverted: false, reason: null };
+const ok = { result: 'ok', failedStep: null, exitCode: null, reverted: false, reason: null, revert: null };
 
 /** The script inside `bash -c '<script>'`, unquoted. */
 const inner = (command: string): string =>
@@ -259,7 +259,14 @@ describe('the job runner', () => {
   });
 
   it('reads job.status when the log ends without its job event, and fails at the running step without one', async () => {
-    const reverted = { result: 'failed', failedStep: 'validate', exitCode: 1, reverted: true, reason: null };
+    const reverted = {
+      result: 'failed',
+      failedStep: 'validate',
+      exitCode: 1,
+      reverted: true,
+      reason: null,
+      revert: 'restored',
+    };
     const run = async (status: string) => {
       const { fake } = session(
         (body) =>
@@ -276,7 +283,14 @@ describe('the job runner', () => {
     expect(await run(JSON.stringify(reverted))).toEqual({ type: 'job', outcome: reverted });
     expect(await run('')).toEqual({
       type: 'job',
-      outcome: { result: 'failed', failedStep: 'reload', exitCode: null, reverted: false, reason: null },
+      outcome: {
+        result: 'failed',
+        failedStep: 'reload',
+        exitCode: null,
+        reverted: false,
+        reason: null,
+        revert: null,
+      },
     });
   });
 

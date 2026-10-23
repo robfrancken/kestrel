@@ -227,7 +227,14 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
           .cancel()
           .catch(() => undefined)
           .finally(() =>
-            finish(a, { result: 'timeout', failedStep: null, exitCode: null, reverted: false, reason: null }),
+            finish(a, {
+              result: 'timeout',
+              failedStep: null,
+              exitCode: null,
+              reverted: false,
+              reason: null,
+              revert: null,
+            }),
           );
       },
       Math.max(0, a.deadline - now().getTime()),

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import {
   chmodSync,
   existsSync,
@@ -11,9 +11,10 @@ import {
   rmSync,
   statSync,
   symlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
-import { tmpdir, userInfo } from 'node:os';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -42,8 +43,6 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 const fake = path.join(root, 'fs');
 const bin = path.join(root, 'bin');
 const lockDir = path.join(root, 'lock', `${exe}-server`);
-const owner = /^[a-z_][a-z0-9_-]{0,31}$/.test(userInfo().username) ? userInfo().username : 'nobody';
-const group = spawnSync('id', ['-gn'], { encoding: 'utf8' }).stdout.trim();
 const unix = process.platform !== 'win32';
 
 const sha = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
@@ -58,6 +57,7 @@ function script(name: string, text: string): void {
 const TOOL = `
 name=$(basename "$0")
 printf '%s %s\\n' "$name" "$*" >> "$FAKE_ROOT/calls.log"
+printf '%s %s\\n' "$name" "$(umask)" >> "$FAKE_ROOT/umask.log"
 n=$(( $(cat "$FAKE_ROOT/count.$name" 2>/dev/null || echo 0) + 1 )); echo "$n" > "$FAKE_ROOT/count.$name"
 [ ! -f "$FAKE_ROOT/slow.$name" ] || sleep 5
 code=$(sed -n "\${n}p" "$FAKE_ROOT/exit.$name" 2>/dev/null); code=\${code:-$(tail -n 1 "$FAKE_ROOT/exit.$name" 2>/dev/null)}
@@ -73,24 +73,40 @@ beforeEach(() => {
     mkdirSync(at(dir), { recursive: true });
   mkdirSync(path.dirname(lockDir), { recursive: true });
   mkdirSync(bin, { recursive: true });
-  // sudo -n -- <argv>: logged as given, then run as this user with /etc/ moved under the fake root.
+  // sudo -n -- <argv>: logged as given, then run as this user with /etc/ moved under the fake root. This user can't
+  // give a file to root, and BSD cp has no --remove-destination, so the fake plays both as root and GNU cp would. The
+  // test can change a file as the job backs it up (`race`), and make removing the lock fail (`fail.unlock`).
   script(
     'sudo',
     `[ "$1" = -n ] && shift; [ "$1" = -- ] && shift
 printf '%s\\n' "$*" >> "$FAKE_ROOT/sudo.log"
 args=(); for a in "$@"; do case "$a" in /etc/*) a="$FAKE_ROOT$a" ;; esac; args+=("$a"); done
+if [ "\${args[0]}" = install ]; then
+  kept=(); skip=0
+  for a in "\${args[@]}"; do if [ $skip = 1 ]; then skip=0; elif [ "$a" = -o ] || [ "$a" = -g ]; then skip=1; else kept+=("$a"); fi; done
+  args=("\${kept[@]}")
+fi
+if [ "\${args[0]}" = cp ] && [ "\${args[2]}" = --remove-destination ]; then
+  rm -f -- "\${args[\${#args[@]}-1]}" || exit 1; args=(cp -p -- "\${args[4]}" "\${args[5]}")
+fi
+if [ "$1" = cp ] && [ -f "$FAKE_ROOT/race" ] && [ "$4" = "$(cat "$FAKE_ROOT/race")" ]; then printf 'edited\\n' >> "\${args[3]}"; fi
+if [ "$1" = rm ] && [ "$2" = -rf ] && [ -f "$FAKE_ROOT/fail.unlock" ]; then echo 'rm: cannot remove the lock'; exit 1; fi
 exec "\${args[@]}"`,
   );
   for (const tool of ['nginx', 'systemctl', 'apt-get', 'add-apt-repository', 'certbot']) script(tool, TOOL);
   writeFileSync(at(SITE), OLD_SITE);
 });
 
-function fileOp(target: string, before: string | null, after: string | null): ServerOperation {
+function fileOp(
+  target: string,
+  before: string | null,
+  after: string | null,
+): Extract<ServerOperation, { kind: 'file' }> {
   return {
     kind: 'file',
     path: target,
-    owner,
-    group,
+    owner: 'root',
+    group: 'root',
     mode: '0644',
     before,
     beforeHash: before === null ? null : sha(before),
@@ -202,6 +218,7 @@ describe.runIf(unix)('the job script', () => {
       exitCode: null,
       reverted: false,
       reason: null,
+      revert: null,
     });
     expect(ran.status).toEqual(ran.outcome);
     expect(ran.code).toBe(0);
@@ -215,7 +232,7 @@ describe.runIf(unix)('the job script', () => {
     // Each root command is the change set's own argv, or the script's fixed file handling.
     expect(log('sudo.log')).toEqual(
       expect.arrayContaining([
-        `install -o ${owner} -g ${group} -m 0644 -- ${jobRunDir(path.join(root, 'home'), 'job_1')}/files/0 ${SITE}`,
+        `install -o root -g root -m 0644 -- ${jobRunDir(path.join(root, 'home'), 'job_1')}/files/0 ${SITE}`,
         `ln -sfn -- ${SITE} ${LINK}`,
         'nginx -t',
         'systemctl reload nginx',
@@ -252,6 +269,7 @@ describe.runIf(unix)('the job script', () => {
       exitCode: 1,
       reverted: true,
       reason: null,
+      revert: 'restored',
     });
     expect(ran.steps).toContain('validate:failed');
     expect(ran.steps.slice(-4)).toEqual(['revert:running', 'revert:ok', 'unlock:running', 'unlock:ok']);
@@ -402,6 +420,135 @@ describe.runIf(unix)('the job script', () => {
   });
 });
 
+describe.runIf(unix)('the job script, hardened (review of #284)', () => {
+  it('runs root commands with umask 022, and keeps its own files private', async () => {
+    const ran = await run([
+      { kind: 'packages', install: ['php8.3-fpm'], remove: [], sources: ['ppa:ondrej/php'] },
+      ...SITE_APPLY,
+    ]);
+    expect(ran.outcome?.result).toBe('ok');
+    const umasks = new Set(log('umask.log').map((line) => line.split(' ')[1]));
+    expect(umasks).toEqual(new Set(['0022']));
+    expect(log('umask.log').map((line) => line.split(' ')[0])).toEqual(
+      expect.arrayContaining(['add-apt-repository', 'apt-get', 'nginx', 'systemctl']),
+    );
+    const staged = path.join(jobRunDir(path.join(root, 'home'), `job_${count}`), 'files', '1');
+    expect(statSync(staged).mode & 0o777).toBe(0o600);
+  });
+
+  it('says the files were restored but failed their check, so nothing was reloaded', async () => {
+    writeFileSync(at('exit.nginx'), '1\n1\n');
+    const ran = await run(SITE_APPLY);
+    expect(ran.outcome).toMatchObject({ failedStep: 'validate', reverted: true, revert: 'checkFailed' });
+    expect(ran.steps).toContain('revert:failed');
+    expect(ran.output).toContain('nothing was reloaded');
+    expect(calls('systemctl')).toEqual([]);
+    expect(read(SITE)).toBe(OLD_SITE);
+  });
+
+  it('says when reloading the restored files failed', async () => {
+    writeFileSync(at('exit.systemctl'), '1\n1\n');
+    const ran = await run(SITE_APPLY);
+    expect(ran.outcome).toMatchObject({ failedStep: 'reload', reverted: true, revert: 'reloadFailed' });
+  });
+
+  it('says when it couldn’t put a file back', async () => {
+    writeFileSync(at('slow.nginx'), '');
+    const folder = at('/etc/nginx/sites-available');
+    try {
+      const ran = await run(SITE_APPLY, (step, pid) => {
+        if (step === 'validate:running')
+          setTimeout(() => {
+            rmSync(at('slow.nginx'));
+            chmodSync(folder, 0o555); // nothing in it can be replaced now
+            process.kill(-pid, 'SIGTERM');
+          }, 300);
+      });
+      expect(ran.outcome).toMatchObject({ result: 'cancelled', reverted: false, revert: 'restoreFailed' });
+      expect(ran.steps).toContain('revert:failed');
+    } finally {
+      chmodSync(folder, 0o755);
+    }
+  });
+
+  it('restores a file that became a link with the file itself, leaving the link’s target alone', async () => {
+    writeFileSync(at('slow.nginx'), '');
+    const elsewhere = at('/etc/nginx/elsewhere.conf');
+    writeFileSync(elsewhere, 'not mine\n');
+    const ran = await run(SITE_APPLY, (step, pid) => {
+      if (step === 'validate:running')
+        setTimeout(() => {
+          rmSync(at('slow.nginx'));
+          rmSync(at(SITE));
+          symlinkSync(elsewhere, at(SITE));
+          process.kill(-pid, 'SIGTERM');
+        }, 300);
+    });
+    expect(ran.outcome).toMatchObject({ result: 'cancelled', revert: 'restored' });
+    expect(lstatSync(at(SITE)).isSymbolicLink()).toBe(false);
+    expect(read(SITE)).toBe(OLD_SITE);
+    expect(readFileSync(elsewhere, 'utf8')).toBe('not mine\n');
+  });
+
+  it('reports what it wrote when a later file changed as it was backed up', async () => {
+    const OLD_POOL = '[shop]\nuser = www-data\n';
+    writeFileSync(at(POOL), OLD_POOL);
+    writeFileSync(at('race'), POOL);
+    const ran = await run([
+      fileOp(SITE, OLD_SITE, NEW_SITE),
+      fileOp(POOL, OLD_POOL, NEW_POOL),
+      ...SITE_APPLY.slice(2),
+    ]);
+    expect(ran.outcome).toMatchObject({
+      failedStep: 'files',
+      reason: 'changedSincePlan',
+      reverted: true,
+      revert: 'restored',
+    });
+    expect(read(SITE)).toBe(OLD_SITE);
+    expect(read(POOL)).toBe(`${OLD_POOL}edited\n`);
+  });
+
+  it('reports an unlock that failed', async () => {
+    writeFileSync(at('fail.unlock'), '');
+    const ran = await run(SITE_APPLY);
+    expect(ran.steps).toContain('unlock:failed');
+    expect(ran.output).toContain('Could not remove the lock');
+  });
+
+  it.runIf(!existsSync('/proc'))('refuses the lock when it can’t tell whether its owner runs', async () => {
+    script('ps', 'exit 2\n');
+    try {
+      mkdirSync(lockDir);
+      writeFileSync(
+        path.join(lockDir, 'owner.json'),
+        `{\n"jobId":"job_gone",\n"pid":999999,\n"by":"Bo"\n}\n`,
+      );
+      const ran = await run(SITE_APPLY);
+      expect(ran.outcome).toMatchObject({ failedStep: 'lock', reason: 'serverLocked' });
+      expect(existsSync(`${lockDir}.takeover-job_gone`)).toBe(false);
+    } finally {
+      rmSync(path.join(bin, 'ps'));
+    }
+  });
+
+  it('takes over an old lock with no owner once, never when its folder can’t be told apart', async () => {
+    const old = new Date(Date.now() - 5 * 60 * 1000);
+    mkdirSync(lockDir);
+    utimesSync(lockDir, old, old);
+    expect((await run(SITE_APPLY)).outcome?.result).toBe('ok');
+    mkdirSync(lockDir);
+    utimesSync(lockDir, old, old);
+    script('ls', 'exit 0\n'); // an inode that reads empty
+    try {
+      expect((await run(SITE_APPLY)).outcome?.reason).toBe('serverLocked');
+      expect(existsSync(`${lockDir}.takeover-noowner-`)).toBe(false);
+    } finally {
+      rmSync(path.join(bin, 'ls'));
+    }
+  });
+});
+
 function lstatSafe(file: string): boolean {
   try {
     lstatSync(file);
@@ -441,6 +588,29 @@ describe('buildJobScript', () => {
     expect(
       build([command('reload', 'systemctl', 'reload', 'nginx'), fileOp(SITE, OLD_SITE, NEW_SITE)]),
     ).toThrow('order');
+  });
+
+  it('refuses a managed file that isn’t root’s, or has another mode', () => {
+    expect(build([{ ...fileOp(SITE, null, 'x\n'), owner: 'deploy' }])).toThrow('root');
+    expect(build([{ ...fileOp(SITE, null, 'x\n'), group: 'www-data' }])).toThrow('root');
+    expect(build([{ ...fileOp(SITE, null, 'x\n'), mode: '0666' }])).toThrow('0644');
+    expect(build([{ ...fileOp(SITE, null, 'x\n'), mode: '0755' }])).not.toThrow();
+  });
+
+  it('runs only the programs a change set needs, never a shell', () => {
+    for (const program of ['bash', 'sh', 'env', '/bin/bash', 'python3', 'apt-get', 'curl', 'php'])
+      expect(build([command('other', program, '-c', 'id')]), program).toThrow('allowed');
+    const allowed = [
+      'nginx',
+      'php-fpm8.3',
+      'supervisorctl',
+      'systemctl',
+      'certbot',
+      'ufw',
+      'update-alternatives',
+    ];
+    for (const program of [...allowed, 'install'])
+      expect(build([command('other', program, '--version')]), program).not.toThrow();
   });
 
   it('refuses to reload written files that nothing validated', () => {
