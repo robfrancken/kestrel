@@ -10,7 +10,8 @@ import { openApp, test, type MockApp } from './_harness';
 // and cancel; a rollback; a keyboard-only walk; axe in Graphite and Graphite Light × crisp and soft, with screenshots to
 // test-results/ for the pull request. WP 15.15c (deploy Phase 2 plan PR 16): the Recipe form's worker and cron lines
 // refused as review focus 1 says; the write-only .env editor and the deploy key; a run on several Servers that fails
-// after the switch, and Roll back all; Home's Recent deploys.
+// after the switch, and Roll back all; Home's Recent deploys. Deploy Phase 2 plan PR 7: a failed run's Investigate row,
+// whose changed .env keys are names only.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -171,6 +172,22 @@ test('a failed run names its step, exit code and last lines', async ({ page }) =
   await expect(page.getByTestId('deploy.run.failure')).toContainText('Failed at Build 2 · exit code 1');
   await expect(page.getByTestId('deploy.run.failedTail')).toBeVisible();
   await expect(page.getByTestId('deploy.run.step.build:2')).toHaveAttribute('data-state', 'failed');
+  expect(await serious(page)).toEqual([]);
+});
+
+test('a failed run’s Investigate row names the .env keys changed since, never their values', async ({
+  page,
+}) => {
+  await openDeploy(page);
+  await page.getByTestId('deploy.activity.row.dep_seed_staging_2').click();
+  await expect(page.getByTestId('deploy.run.investigate.database')).toBeVisible();
+  await expect(page.getByTestId('deploy.run.investigate.scratchpad')).toBeVisible();
+  await page.getByTestId('deploy.run.investigate.envKeys').click();
+  const result = page.getByTestId('deploy.run.investigate.envKeys.result');
+  await expect(result).toContainText('Added: MAIL_HOST');
+  await expect(result).toContainText('Changed: APP_KEY');
+  for (const value of ['smtp.example.com', 'base64:', 'staging-db-pass'])
+    await expect(page.getByTestId('deploy.run')).not.toContainText(value);
   expect(await serious(page)).toEqual([]);
 });
 

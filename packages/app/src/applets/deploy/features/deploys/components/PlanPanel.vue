@@ -1,22 +1,26 @@
 <script setup lang="ts">
 import type { DeployRun } from '@suite/contracts';
-import { ChevronDown } from '@lucide/vue';
+import { ChevronDown, Database } from '@lucide/vue';
 import {
   CommonButton,
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useShell } from '#app/shell/use-shell';
+import { available, linkedConnections, runHandoff, sqlReviewHandoff } from '../composables/handoffs';
 import { orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
 
 // The plan (deploy applet design §4.1 "Plan panel", §3.6): what going live will do, while the run waits for approval.
 // The commit and the commits since the live release, the migrations' SQL with the destructive statements first, the
 // steps still to run, the hosts the server will reach and the rung. Deploy to … approves exactly this plan (its hash);
 // past its expiry, or once the core says it changed, Refresh plan takes its place. SQL and the preview's error are the
-// server's own text: shown as text, never logged.
+// server's own text: shown as text, never logged. Open in {applet.database} (deploy Phase 2 plan §3.8, workflow 8) shows
+// the migrations' SQL in database's read-only review, on the environment's linked connection; it is hidden while that
+// command isn't registered or the environment has no linked connection.
 const props = defineProps<{
   run: DeployRun & { plan: NonNullable<DeployRun['plan']> };
   environment: string;
@@ -26,6 +30,7 @@ const props = defineProps<{
 }>();
 defineEmits<{ approve: []; discard: []; refresh: [] }>();
 const { t } = useI18n();
+const ctx = useShell();
 
 const plan = computed(() => props.run.plan);
 const rollback = computed(() => plan.value.kind === 'rollback');
@@ -51,6 +56,25 @@ const rungSource = computed(() => {
 });
 const warnings = computed(() => planWarnings(plan.value));
 const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
+
+const SQL_REVIEW = 'database.openSqlReview';
+const connections = shallowRef<string[]>([]);
+watch(
+  () => [props.run.projectId, props.run.environmentKey] as const,
+  (_now, _before, onCleanup) => {
+    let stale = false;
+    onCleanup(() => (stale = true));
+    connections.value = [];
+    if (!ctx.commands.exists(SQL_REVIEW)) return;
+    void linkedConnections(props.run).then((ids) => {
+      if (!stale) connections.value = ids;
+    });
+  },
+  { immediate: true },
+);
+const review = computed(() =>
+  available(sqlReviewHandoff(props.run, connections.value), (id) => ctx.commands.exists(id)),
+);
 </script>
 
 <template>
@@ -100,18 +124,31 @@ const commitCount = computed(() => plan.value.commits.length + plan.value.moreCo
     </CommonCollapsible>
 
     <div class="grid gap-1" data-testid="deploy.plan.migrations">
-      <p v-if="plan.migrations.status === 'pending'" class="text-text">
-        {{
-          t(
-            'deploy.plan.migrationsPending',
-            { n: plan.migrations.pending.length },
-            plan.migrations.pending.length,
-          )
-        }}
-        <span v-if="destructive > 0" class="text-danger font-medium">{{
-          t('deploy.plan.destructive', { n: destructive }, destructive)
-        }}</span>
-      </p>
+      <div v-if="plan.migrations.status === 'pending'" class="flex min-w-0 items-center gap-2">
+        <p class="text-text min-w-0">
+          {{
+            t(
+              'deploy.plan.migrationsPending',
+              { n: plan.migrations.pending.length },
+              plan.migrations.pending.length,
+            )
+          }}
+          <span v-if="destructive > 0" class="text-danger font-medium">{{
+            t('deploy.plan.destructive', { n: destructive }, destructive)
+          }}</span>
+        </p>
+        <CommonButton
+          v-if="review"
+          size="xs"
+          variant="ghost"
+          class="ml-auto shrink-0"
+          data-testid="deploy.plan.openInDatabase"
+          @click="runHandoff(review)"
+        >
+          <Database aria-hidden="true" />
+          {{ t('deploy.plan.openInDatabase') }}
+        </CommonButton>
+      </div>
       <p v-else-if="plan.migrations.status === 'failed'" class="text-danger">
         {{ t('deploy.plan.migrationsFailed') }}
         <span class="font-mono" v-text="plan.migrations.error ?? ''" />
