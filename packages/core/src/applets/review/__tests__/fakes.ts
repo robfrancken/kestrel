@@ -9,12 +9,13 @@ import {
   type RepoRef,
 } from '@suite/contracts';
 
+import type { NotificationInput } from '#core/notifications/service';
 import { silentLogger } from '#core/server/logger';
 import type { EventBus } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
 import type { AppStore, ProjectRecordData } from '#core/store/types';
 import { createTimelineService } from '#core/timeline/service';
-import type { ReviewAccounts } from '../deps';
+import type { ReviewAccounts, ReviewDeps } from '../deps';
 import type {
   GitHubApi,
   PostedItem,
@@ -311,6 +312,10 @@ export interface Harness {
   clock: { now: Date };
   signal: AbortSignal;
   evidenceDir: string;
+  /** What the service posted as notifications (review Phase 2 plan §3.3). */
+  notifications: NotificationInput[];
+  /** The service again, on the same store, GitHub and clock: what a restart of the core makes. */
+  restarted(): ReviewService;
 }
 
 let harnesses = 0;
@@ -333,20 +338,27 @@ export function harness(
   const github = fakeGitHub();
   const fakes = fakeAccounts(accounts);
   const timeline = createTimelineService({ store, events: bus, logger: silentLogger, now: () => clock.now });
-  const service = createReviewService({
+  const notifications: NotificationInput[] = [];
+  const deps: ReviewDeps = {
     store,
     events: bus,
     logger: silentLogger,
     timeline,
+    notifications: {
+      post(input) {
+        notifications.push(input);
+        return { ...input, id: `ntf-${notifications.length}`, at: clock.now.toISOString(), read: false };
+      },
+    },
     accounts: fakes,
     github,
     os: 'macOS 26',
     now: () => clock.now,
     newId: () => `id-${++ids}`,
     evidenceDir,
-  });
+  };
   return {
-    service,
+    service: createReviewService(deps),
     store,
     github,
     accounts: fakes,
@@ -354,6 +366,8 @@ export function harness(
     clock,
     signal: new AbortController().signal,
     evidenceDir,
+    notifications,
+    restarted: () => createReviewService(deps),
   };
 }
 

@@ -1,6 +1,7 @@
 import { suiteError, type Account } from '@suite/contracts';
 
 import type { AccountsApi } from '#core/accounts/api';
+import type { NotificationsService } from '#core/notifications/service';
 import type { EventBus, Logger } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import type { TimelineService } from '#core/timeline/service';
@@ -24,6 +25,8 @@ export interface ReviewDeps {
   events: EventBus;
   logger: Logger;
   timeline: Pick<TimelineService, 'append'>;
+  /** What the watcher posts when a tested pull request moves (review Phase 2 plan §3.3). */
+  notifications: Pick<NotificationsService, 'post'>;
   accounts: ReviewAccounts;
   github: GitHubApi;
   /** The OS and its version, as a session's environment names it ("macOS 26"). */

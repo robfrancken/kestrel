@@ -508,7 +508,7 @@ contract('review', ({ test }) => {
       const { items } = await core.review.pulls.toTest();
       expect(items).toContainEqual(expect.objectContaining({ number: 128, reason: 'requested' }));
     },
-    { mockOnly: '14.13' },
+    SLOW,
   );
 
   test('refuses a repository part that could leave its API path, and unknown patch keys', async ({

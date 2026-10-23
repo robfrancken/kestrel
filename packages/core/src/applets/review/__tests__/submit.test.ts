@@ -270,6 +270,7 @@ describe('review.submit.post', () => {
       events: { broadcast() {}, toOrigin() {} },
       logger: { error() {}, warn() {}, info() {}, debug() {} },
       timeline: { append: (input) => ({ ...input, id: 't', at: '', actor: { kind: 'user' } }) },
+      notifications: { post: (input) => ({ ...input, id: 'n', at: '', read: false }) },
       accounts: h.accounts,
       github: h.github,
       os: 'macOS 26',
