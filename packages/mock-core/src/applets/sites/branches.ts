@@ -289,8 +289,49 @@ async function sitePlan(
   });
 }
 
+/**
+ * Review Phase 2 plan §1.2 item 1: moving a running branch site to the head the user reviewed. It fetches (a pull
+ * request's ref), checks the commit out in the worktree, installs, migrates without seeding, builds and restarts, and
+ * keeps the branch database. The core plans it from review Phase 2 PR 8.
+ */
+async function updatePlan(
+  mock: MockState,
+  request: Extract<BranchPlanRequest, { kind: 'update' }>,
+): Promise<BranchPlan> {
+  const record = branchSite(mock, request.siteId);
+  const branch = record.branch!;
+  const site = siteView(mock, record);
+  const folder = folderOf(mock, record);
+  const pm = folder?.packageManager ?? 'npm';
+  const target = request.pullRequest?.headSha ?? 'FETCH_HEAD';
+  const steps = [
+    ...(branch.ref.startsWith('refs/')
+      ? [step('fetch', 'Fetch the branch', ['git', 'fetch', '--', 'origin', branch.ref], true)]
+      : []),
+    step('checkout', 'Check out the new head', ['git', 'checkout', '--detach', target]),
+    step('vendor', 'Install Composer packages', ['composer', 'install', '--no-interaction'], true),
+    ...(folder?.packageManager ? [step('nodeModules', 'Install npm packages', [pm, 'ci'], true)] : []),
+    step('migrate', 'Migrate', ['php', 'artisan', 'migrate', '--force']),
+    ...(folder?.vite ? [step('build.1', 'Build the assets', [pm, 'run', 'build'])] : []),
+    step('restart', 'Restart the site'),
+  ];
+  return withId({
+    kind: 'update',
+    site: { name: record.name, slug: branch.slug, url: site.url ?? '', worktreePath: branch.worktreePath },
+    head: { ref: branch.ref, sha: request.pullRequest?.headSha ?? null },
+    pullRequest: request.pullRequest ?? null,
+    steps,
+    env: [],
+    database: null,
+    approval: approvalFor(mock, record, 'execute'),
+    warnings: request.pullRequest?.fork ? ['fork'] : [],
+  });
+}
+
 function build(mock: MockState, request: BranchPlanRequest): Promise<BranchPlan> {
-  return request.kind === 'create' ? createPlan(mock, request) : sitePlan(mock, request.kind, request.siteId);
+  if (request.kind === 'create') return createPlan(mock, request);
+  if (request.kind === 'update') return updatePlan(mock, request);
+  return sitePlan(mock, request.kind, request.siteId);
 }
 
 /** sites.branches.plan: reads only. The plan is kept so apply can rebuild and compare it. */
@@ -304,6 +345,13 @@ const previewRequired = (reason: PreviewRequiredData['reason']): Error =>
   suiteError('PREVIEW_REQUIRED', 'The plan changed. Review it again before running it.', {
     data: { riskClass: 'execute', target: 'branch', reason } satisfies PreviewRequiredData,
   });
+
+const SUMMARY: Readonly<Record<BranchPlan['kind'], string>> = {
+  create: 'Run branch',
+  remove: 'Remove branch site',
+  resetDatabase: 'Reset the database of',
+  update: 'Update branch site',
+};
 
 /** sites.branches.apply: rebuilds the plan, refuses one that changed, asks its rung, then plays its steps. */
 export async function applyBranch(
@@ -337,7 +385,7 @@ export async function applyBranch(
       riskClass: plan.approval.riskClass,
       target: plan.site.name,
       context: approvalContextOf(site),
-      summary: `${plan.kind === 'create' ? 'Run branch' : plan.kind === 'remove' ? 'Remove branch site' : 'Reset the database of'} ${plan.site.name}`,
+      summary: `${SUMMARY[plan.kind]} ${plan.site.name}`,
     },
     origin,
     signal,
@@ -485,6 +533,20 @@ function finish(mock: MockState, run: BranchRun, request: BranchPlanRequest): vo
   } else if (request.kind === 'create') {
     const record = sitesOf(mock).records.get(run.siteId);
     if (record) startProcesses(mock, record);
+  } else if (request.kind === 'update') {
+    // The site now serves the head the plan named, and runs again on it.
+    const record = sitesOf(mock).records.get(run.siteId);
+    if (record?.branch) {
+      record.branch.head = {
+        sha: request.pullRequest?.headSha ?? record.branch.head.sha,
+        subject: request.pullRequest
+          ? `Pull request #${request.pullRequest.number}`
+          : record.branch.head.subject,
+        fetchedAt: mock.iso(),
+      };
+      stop(mock, record.id);
+      startProcesses(mock, record);
+    }
   }
   end(mock, run, 'ok');
 }

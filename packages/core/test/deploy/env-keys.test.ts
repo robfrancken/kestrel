@@ -137,13 +137,23 @@ describe.runIf(posix)('the .env parser', () => {
 
   it('skips a value over 64 KiB, and reads a hostile one in linear time (review of #291)', async () => {
     const big = `BIG="${'\\'.repeat(70_000)}"\nAFTER=1\n`;
-    const worst = `WORST="${'\\"'.repeat(30_000)}"\nMULTI="${'x\n'.repeat(20_000)}"\nAFTER=1\n`;
-    const started = Date.now();
+    const worst = (n: number) => `WORST="${'\\"'.repeat(n)}"\nMULTI="${'x\n'.repeat(n)}"\nAFTER=1\n`;
     expect((await readEnvKeys(session(), envFile(big))).keys).toEqual([{ name: 'AFTER', empty: false }]);
-    const read = values(envFile(worst));
-    expect(read.get('WORST')).toBe('"'.repeat(30_000));
+    const read = values(envFile(worst(16_000)));
+    expect(read.get('WORST')).toBe('"'.repeat(16_000));
     expect(read.get('AFTER')).toBe('1');
-    expect(Date.now() - started).toBeLessThan(5000);
+    // Four times the input takes about four times as long: a quadratic parser takes about sixteen. A ratio holds where
+    // a time limit wouldn't on a busy machine (the dev run's), and the fastest of three reads leaves out load spikes.
+    const timed = (n: number) => {
+      const file = envFile(worst(n));
+      const runs = [0, 1, 2].map(() => {
+        const started = process.hrtime.bigint();
+        values(file);
+        return Number(process.hrtime.bigint() - started);
+      });
+      return Math.min(...runs);
+    };
+    expect(timed(16_000) / timed(4_000)).toBeLessThan(9);
   });
 
   it('lists 500 keys at most', async () => {

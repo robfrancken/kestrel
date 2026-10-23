@@ -1,5 +1,6 @@
 import {
   BUILT_IN_CHECKLIST,
+  pullCheckboxes,
   stepCounts,
   suiteError,
   uniqueStepId,
@@ -7,6 +8,7 @@ import {
   type PullSummary,
   type RepoRef,
   type ReviewChecklist,
+  type ReviewEvidence,
   type ReviewSession,
   type ReviewSessionSummary,
   type ReviewStep,
@@ -17,8 +19,9 @@ import type { MockState } from '#mock-core/runtime/state';
 import type { MockPull } from '#mock-core/fixtures/review';
 import { baseChecklists, pull } from './github';
 
-// Review sessions in the mock (review design §3.3): in memory, like the GitHub they test against. A session's head is
-// refreshed from the pull request whenever it is read, so a push shows as headMoved.
+// Review sessions in the mock (review design §3.3): in memory, like the GitHub they test against. A session's head and
+// base are refreshed from the pull request whenever it is read, so a push shows as headMoved and a retarget as
+// baseChanged (Phase 2), and each step's evidence count from the evidence kept with it.
 
 export const MOCK_OS = 'macOS 26';
 
@@ -26,6 +29,10 @@ export interface MockReview {
   sessions: Map<string, ReviewSession>;
   /** The last preview of each session: what review.submit.post compares its hash with. */
   previews: Map<string, { hash: string; verdict: Verdict; summary: string; at: number }>;
+  /** Review Phase 2 plan §3.2: the last withdrawal preview of each session, by its hash. */
+  withdrawals: Map<string, string>;
+  /** Review Phase 2 plan §3.4: screenshots with their base64 bytes, by id. */
+  evidence: Map<string, { evidence: ReviewEvidence; data: string }>;
 }
 
 const stores = new WeakMap<MockState, MockReview>();
@@ -33,7 +40,7 @@ const stores = new WeakMap<MockState, MockReview>();
 export function mockReview(mock: MockState): MockReview {
   let review = stores.get(mock);
   if (!review) {
-    review = { sessions: new Map(), previews: new Map() };
+    review = { sessions: new Map(), previews: new Map(), withdrawals: new Map(), evidence: new Map() };
     stores.set(mock, review);
   }
   return review;
@@ -42,11 +49,19 @@ export function mockReview(mock: MockState): MockReview {
 export const sameRepo = (a: RepoRef, b: RepoRef): boolean =>
   a.host === b.host && a.owner === b.owner && a.name === b.name;
 
-/** The session, with its head as the pull request has it now. NOT_FOUND for an unknown id. */
+/** The session, with its head and base as the pull request has them now. NOT_FOUND for an unknown id. */
 export function session(mock: MockState, sessionId: string): ReviewSession {
   const found = mockReview(mock).sessions.get(sessionId);
   if (!found) throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
-  if (found.state !== 'superseded') found.headSha = pull(mock, found.repository, found.number).headSha;
+  if (found.state !== 'superseded') {
+    const now = pull(mock, found.repository, found.number);
+    found.headSha = now.headSha;
+    found.currentBaseRef = now.baseRef;
+  }
+  const counts = new Map<string, number>();
+  for (const { evidence } of mockReview(mock).evidence.values())
+    if (evidence.sessionId === found.id) counts.set(evidence.stepId, (counts.get(evidence.stepId) ?? 0) + 1);
+  for (const step of found.steps) step.evidence = counts.get(step.id) ?? 0;
   return found;
 }
 
@@ -101,8 +116,31 @@ export function lastSession(
   };
 }
 
+/** Review Phase 2 plan §6.1: what a new step starts with. */
+export const FRESH_STEP = {
+  fromPullRequest: false,
+  retest: false,
+  previous: null,
+  evidence: 0,
+  result: null,
+  note: '',
+} as const satisfies Partial<ReviewStep>;
+
 const toSteps = (checklist: ReviewChecklist): ReviewStep[] =>
-  checklist.steps.map((step) => ({ ...step, addedByTester: false, result: null, note: '' }));
+  checklist.steps.map((step) => ({ ...step, ...FRESH_STEP, addedByTester: false }));
+
+/** Phase 2 plan §3.6: the pull request's checkboxes as steps, ids `pr-<slug>`, after the checklist's. */
+export function checkboxSteps(body: string, taken: Set<string>): ReviewStep[] {
+  return pullCheckboxes(body).map((title) => ({
+    ...FRESH_STEP,
+    id: uniqueStepId(`pr ${title}`, taken),
+    title,
+    detail: null,
+    paths: [],
+    addedByTester: false,
+    fromPullRequest: true,
+  }));
+}
 
 /** The checklist a new session snapshots, and where it came from. */
 function chosenChecklist(
@@ -135,19 +173,25 @@ function chosenChecklist(
   return {
     checklist: { kind: 'adhoc', id: null, name: choice.name, check: base.check, source: null },
     steps: choice.steps.map((title) => ({
+      ...FRESH_STEP,
       id: uniqueStepId(title, taken),
       title,
       detail: null,
       paths: [],
       addedByTester: true,
-      result: null,
-      note: '',
     })),
   };
 }
 
-/** How many of a session's steps are its checklist's (they come first); the tester's extra steps follow. */
+/**
+ * How many of a session's steps are its checklist's and the pull request's (they come first); the tester's extra steps
+ * follow.
+ */
 const checklistSizes = new WeakMap<ReviewSession, number>();
+
+/** The tester's extra steps' titles, which Update copies. */
+export const extraTitles = (s: ReviewSession): string[] =>
+  s.steps.slice(checklistSizes.get(s) ?? s.steps.length).map((step) => step.title);
 
 export interface StartOptions {
   repository: RepoRef;
@@ -156,6 +200,8 @@ export interface StartOptions {
   login: string;
   projectId: string | null;
   environmentKey: string | null;
+  /** Phase 2 plan §3.6: the pull request's checkboxes as steps (default true). */
+  pullSteps?: boolean;
 }
 
 export function newSession(
@@ -163,7 +209,10 @@ export function newSession(
   options: StartOptions,
   at: MockPull = pull(mock, options.repository, options.number),
 ): ReviewSession {
-  const { checklist, steps } = chosenChecklist(mock, options.repository, at.baseRef, options.checklist);
+  const chosen = chosenChecklist(mock, options.repository, at.baseRef, options.checklist);
+  const { checklist } = chosen;
+  const taken = new Set(chosen.steps.map((step) => step.id));
+  const steps = [...chosen.steps, ...(options.pullSteps === false ? [] : checkboxSteps(at.body, taken))];
   const now = mock.iso();
   const session: ReviewSession = {
     id: mock.id(),
@@ -173,6 +222,7 @@ export function newSession(
     author: at.author.login,
     mine: at.author.login === options.login,
     baseRef: at.baseRef,
+    currentBaseRef: at.baseRef,
     testedSha: at.headSha,
     headSha: at.headSha,
     checklist,
@@ -183,6 +233,7 @@ export function newSession(
     environmentKey: options.environmentKey,
     state: 'open',
     submissions: [],
+    updatedFrom: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -200,13 +251,13 @@ export function withExtraSteps(s: ReviewSession, titles: readonly string[]): Rev
     const id = uniqueStepId(`added ${title}`, taken);
     const kept = previous.get(id);
     return {
+      ...FRESH_STEP,
+      ...(kept ?? {}),
       id,
       title,
       detail: null,
       paths: [],
       addedByTester: true,
-      result: kept?.result ?? null,
-      note: kept?.note ?? '',
     };
   });
   return [...own, ...added];

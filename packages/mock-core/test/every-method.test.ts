@@ -644,6 +644,52 @@ describe('every RPC method', () => {
     await call('review.sessions.remove', () => core.review.sessions.remove({ sessionId }));
     await call('accounts.remove', () => core.accounts.remove({ accountId: account.id }));
     {
+      // Review Phase 2 (plan §6): the `review` scenario's #131 has new commits since ana's approval, with two
+      // screenshots, and acme/docs' #12 was retargeted after her Approve.
+      const seeded = setup({ scenario: 'review' });
+      try {
+        const shop = { host: 'github.com', owner: 'acme', name: 'shop' };
+        const docs = { ...shop, name: 'docs' };
+        const sessions = await seeded.core.review.sessions.list({});
+        const vat = sessions.find((s) => s.number === 131)!;
+        const guide = sessions.find((s) => s.number === 12)!;
+        await call('review.sessions.compare', () =>
+          seeded.core.review.sessions.compare({ sessionId: vat.id }),
+        );
+        const [shot] = await call('review.evidence.list', () =>
+          seeded.core.review.evidence.list({ sessionId: vat.id }),
+        );
+        const updated = await call('review.sessions.updateHead', () =>
+          seeded.core.review.sessions.updateHead({ sessionId: vat.id }),
+        );
+        const { data } = await call('review.evidence.get', () =>
+          seeded.core.review.evidence.get({ evidenceId: shot!.id }),
+        );
+        await call('review.evidence.add', () =>
+          seeded.core.review.evidence.add({ sessionId: updated.id, stepId: 'refunds', data }),
+        );
+        await call('review.evidence.export', () =>
+          seeded.core.review.evidence.export({ sessionId: updated.id, path: '/Users/ana/Desktop' }),
+        );
+        await call('review.evidence.remove', () =>
+          seeded.core.review.evidence.remove({ evidenceId: shot!.id }),
+        );
+        const withdrawal = await call('review.withdraw.preview', () =>
+          seeded.core.review.withdraw.preview({ sessionId: guide.id }),
+        );
+        await call('review.withdraw.post', () =>
+          seeded.core.review.withdraw.post({ sessionId: guide.id, previewHash: withdrawal.previewHash }),
+        );
+        await call('review.preflight', () => seeded.core.review.preflight({ repository: docs, number: 12 }));
+        await call('review.approvals.forCommit', () =>
+          seeded.core.review.approvals.forCommit({ repository: shop, branch: 'main' }),
+        );
+        await call('review.pulls.toTest', () => seeded.core.review.pulls.toTest());
+      } finally {
+        seeded.close();
+      }
+    }
+    {
       // The deploy applet (WP 15.4): shop's recipe gains a local environment, whose `allow` rung deploys and rolls back
       // without asking; staging asks (confirm) before it activates.
       const projectId = codeProject.id;

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { boundedList } from '#contracts/bounded';
-import { method, VoidResult } from '#contracts/catalog';
+import { method, NoParams, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
 import { GitRefNameSchema, PullNumberSchema, RepoRefSchema, REPOSITORIES_LIST_MAX } from './repos';
@@ -10,12 +10,14 @@ import {
   PULLS_LIST_MAX,
   PullDetailSchema,
   PullFilterSchema,
+  PullsToTestSchema,
   PullSummarySchema,
 } from './pulls';
 import {
   ChecklistChoiceSchema,
   NOTE_MAX,
   ReviewSessionSchema,
+  SessionComparisonSchema,
   ReviewSessionSummarySchema,
   ReviewSubmissionSchema,
   SESSIONS_LIST_MAX,
@@ -25,8 +27,18 @@ import {
   SUMMARY_MAX,
   VerdictSchema,
 } from './sessions';
-import { ReviewIdSchema } from './checklists';
-import { SubmitPreviewSchema } from './submit';
+import { ApprovalQuerySchema, ApprovalStatusSchema } from './approvals';
+import { CheckNameSchema, ReviewIdSchema } from './checklists';
+import {
+  EVIDENCE_PER_SESSION_MAX,
+  EvidenceAddSchema,
+  EvidenceDataSchema,
+  EvidenceExportParamsSchema,
+  EvidenceExportSchema,
+  ReviewEvidenceSchema,
+} from './evidence';
+import { PullPreflightSchema } from './preflight';
+import { SubmitPreviewSchema, WithdrawPreviewSchema, WithdrawRecordSchema } from './submit';
 
 // Review design §3.6. The review work packages are numbered 14.x: the core implements these in WP 14.3 on WP 14.2's
 // GitHub client; until then it answers UNSUPPORTED and the mock answers. Every call needs an account for the
@@ -34,6 +46,9 @@ import { SubmitPreviewSchema } from './submit';
 
 const bySession = z.object({ sessionId: z.string() });
 const byRepository = z.object({ repository: RepoRefSchema });
+// Phase 2's methods refuse unknown keys.
+const session = z.strictObject({ sessionId: z.string().min(1).max(256) });
+const byEvidence = z.strictObject({ evidenceId: z.string().min(1).max(256) });
 
 export const REVIEW_METHODS = {
   // A Project's repository (its `review.repository`, else its git remote), or one typed as owner/name or a URL; give
@@ -94,6 +109,8 @@ export const REVIEW_METHODS = {
       projectId: z.string().optional(),
       environmentKey: EnvironmentKeySchema.optional(),
       restart: z.boolean().optional(),
+      // Phase 2 plan §3.6: the pull request's own checkboxes become steps unless false.
+      pullSteps: z.boolean().optional(),
     }),
     ReviewSessionSchema,
     '14.3',
@@ -138,4 +155,51 @@ export const REVIEW_METHODS = {
     ReviewSubmissionSchema,
     '14.3',
   ),
+
+  // Phase 2 plan §3.1: what changed since the tested commit (GitHub's compare), and the steps Update would re-test.
+  // Errors other than an unusable comparison (which is status 'unknown') pass through: RATE_LIMITED, AUTH_FAILED …
+  'review.sessions.compare': method(session, SessionComparisonSchema, '14.9'),
+  // Starts a new session at the pull request's head, from its base's checklist again, carrying the results of the
+  // steps the comparison leaves alone and marking the rest `retest`; the old one is superseded and its evidence moves.
+  // Rejects INVALID_INPUT (data.reason 'superseded' or 'headUnchanged'), NOT_FOUND for a file checklist gone from the
+  // base.
+  'review.sessions.updateHead': method(session, ReviewSessionSchema, '14.9'),
+  // Phase 2 plan §3.2: after a retarget, a failure record on the head the tester's Approve was posted on; INVALID_INPUT
+  // (data.reason 'nothingToWithdraw') when there is none. Post refuses PREVIEW_REQUIRED as review.submit.post does.
+  'review.withdraw.preview': method(session, WithdrawPreviewSchema, '14.9'),
+  'review.withdraw.post': method(
+    z.strictObject({ sessionId: session.shape.sessionId, previewHash: Sha256HexSchema }),
+    WithdrawRecordSchema,
+    '14.9',
+  ),
+
+  // Phase 2 plan §3.4: screenshots per step. INVALID_INPUT with data.reason an EvidenceReason, or 'superseded'.
+  'review.evidence.add': method(EvidenceAddSchema, ReviewEvidenceSchema, '14.10'),
+  'review.evidence.list': method(
+    session,
+    z.array(ReviewEvidenceSchema).max(EVIDENCE_PER_SESSION_MAX),
+    '14.10',
+  ),
+  'review.evidence.get': method(
+    byEvidence,
+    z.object({ evidence: ReviewEvidenceSchema, data: EvidenceDataSchema }),
+    '14.10',
+  ),
+  'review.evidence.remove': method(byEvidence, VoidResult, '14.10'),
+  // Writes `<path>/<owner>-<name>-<number>-<sha7>[-n]/` with the images and report.md; INVALID_INPUT (notChosen)
+  // unless the user chose `path` in main's folder dialog.
+  'review.evidence.export': method(EvidenceExportParamsSchema, EvidenceExportSchema, '14.10'),
+
+  // Phase 2 plan §3.5: warnings before testing, and the recommended branch rules for an admin. Reads only.
+  'review.preflight': method(
+    z.strictObject({ ...byRepository.shape, number: PullNumberSchema, check: CheckNameSchema.optional() }),
+    PullPreflightSchema,
+    '14.11',
+  ),
+
+  // Phase 2 plan §3.7: whether a commit was signed off, as the release gate's provider sees it. Reads only.
+  'review.approvals.forCommit': method(ApprovalQuerySchema, ApprovalStatusSchema, '14.12'),
+
+  // Phase 2 plan §3.8: Home's *Pull requests to test*, across every account's repositories. Reads only.
+  'review.pulls.toTest': method(NoParams, PullsToTestSchema, '14.13'),
 } as const;

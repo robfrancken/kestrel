@@ -27,6 +27,9 @@ import type { StageStepState } from '../runner/types';
 // - it writes its pid to `job.pid` first thing;
 // - each step is a `step` event, `\x1e<marker>\x1f{"type":"step","id":<SERVER_JOB_STEP_IDS>,"state":…,"at":…,
 //   "exitCode":…}`, and any other line is that step's output;
+// - a firewall change arms its timed revert with a `guard` event, `{"type":"guard","deadline":<epoch seconds>,
+//   "seconds":…,"pid":<the revert's>}`, before its first ufw argv; its `guard` step waits for the core's new connection
+//   (jobs/guard.ts);
 // - it ends with a `job` event, `{"type":"job","outcome":<JobOutcome>}`, and writes the same outcome to `job.status`,
 //   from its EXIT trap, so a follower that lost the log still learns how it ended;
 // - on TERM (deploy.jobs.cancel) its trap restores the files it backed up, reloads, unlocks and ends `cancelled`.
@@ -48,8 +51,9 @@ export type RevertState = (typeof REVERT_STATES)[number];
 
 /**
  * How a job ended. `reverted`: the job put back every file it had written (a failed validate, command or reload, or a
- * cancel past `files`). `revert`: how its revert went, null when none ran (nothing had been written). `reason`: a
- * refusal (`serverLocked`; `changedSincePlan`, before anything was written unless a revert ran), or `killed` when the
+ * cancel past `files`), or ufw's rule files. `revert`: how its revert went, null when none ran (nothing had been
+ * written). `reason`: a refusal (`serverLocked`; `changedSincePlan`, before anything was written unless a revert ran),
+ * `firewallReverted` when no new connection confirmed a firewall change before its timed revert, or `killed` when the
  * core had to KILL a job whose trap didn't end it in time.
  */
 export interface JobOutcome {
@@ -57,16 +61,30 @@ export interface JobOutcome {
   failedStep: ServerJobStepId | null;
   exitCode: number | null;
   reverted: boolean;
-  reason: 'serverLocked' | 'changedSincePlan' | 'killed' | null;
+  reason: 'serverLocked' | 'changedSincePlan' | 'firewallReverted' | 'killed' | null;
   revert: RevertState | null;
+}
+
+/** A firewall change's timed revert, armed: its pid, and when it fires on the Server's clock and from arming. */
+export interface JobGuardEvent {
+  type: 'guard';
+  deadline: number;
+  seconds: number;
+  pid: number;
 }
 
 export type JobEvent =
   | { type: 'step'; id: ServerJobStepId; state: StageStepState; at: string; exitCode: number | null }
+  | JobGuardEvent
   | { type: 'job'; outcome: JobOutcome };
 
 const RESULTS: readonly JobOutcome['result'][] = ['ok', 'failed', 'cancelled', 'timeout'];
-const REASONS: readonly NonNullable<JobOutcome['reason']>[] = ['serverLocked', 'changedSincePlan', 'killed'];
+const REASONS: readonly NonNullable<JobOutcome['reason']>[] = [
+  'serverLocked',
+  'changedSincePlan',
+  'firewallReverted',
+  'killed',
+];
 const STEP_STATES: readonly StageStepState[] = ['running', 'ok', 'failed', 'skipped', 'cancelled'];
 
 type Json = Record<string, unknown>;
@@ -97,11 +115,21 @@ export function parseJobOutcome(value: unknown): JobOutcome | null {
   };
 }
 
-function toJobEvent(value: unknown): JobEvent | null {
+/** A line's event, or null when it isn't one of the job's. */
+export function toJobEvent(value: unknown): JobEvent | null {
   if (!isObject(value)) return null;
   if (value['type'] === 'job') {
     const outcome = parseJobOutcome(value['outcome']);
     return outcome === null ? null : { type: 'job', outcome };
+  }
+  if (value['type'] === 'guard') {
+    // The Server's own numbers, bounded: a deadline before 2106, a revert within the hour (changes/script.ts), a pid.
+    const { deadline, seconds, pid } = value;
+    const within = (n: unknown, min: number, max: number): n is number =>
+      Number.isInteger(n) && (n as number) >= min && (n as number) <= max;
+    return within(deadline, 1, 2 ** 32) && within(seconds, 1, 3600) && within(pid, 2, 2 ** 31)
+      ? { type: 'guard', deadline, seconds, pid }
+      : null;
   }
   if (value['type'] !== 'step') return null;
   const { id, state, at, exitCode } = value;

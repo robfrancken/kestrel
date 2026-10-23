@@ -5,8 +5,9 @@
 #
 # The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it
 # is when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file
-# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps). Events are lines "\x1e<marker>\x1f<JSON>"; every other line
-# is output of the step that is running. On exit it writes job.status with the same outcome as its last event.
+# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps) and, for the firewall, its timed revert (setsid -f
+# nohup bash revert.sh). Events are lines "\x1e<marker>\x1f<JSON>"; every other line is output of the step that is
+# running. On exit it writes job.status with the same outcome as its last event.
 
 set -Eeuo pipefail
 umask 077
@@ -17,7 +18,8 @@ JOB_STEP_NOW=''           # the step that is running, for the traps
 JOB_DONE=false            # the body reached its end
 JOB_INTERRUPTED=false     # TERM, INT or HUP arrived (a cancel or the watchdog)
 JOB_RESULT=failed
-JOB_REASON=''             # serverLocked or changedSincePlan (before anything was written, unless a revert ran)
+JOB_REASON=''             # serverLocked or changedSincePlan (before anything was written, unless a revert ran), or
+                          # firewallReverted (no new connection confirmed a firewall change in time)
 JOB_FAILED_STEP=''
 JOB_EXIT_CODE=''
 JOB_REVERTED=false
@@ -29,6 +31,10 @@ JOB_TOUCHED_COUNT=0
 JOB_LINK_HAD=()           # per link operation: 1 when a link was there before, 0 when nothing was
 JOB_LINK_WAS=()           # and where it pointed
 JOB_WATCHDOG=''
+JOB_UFW=/etc/ufw          # ufw's folder: its rule files and its switch
+JOB_FW_ARMED=false        # the firewall's timed revert is armed and nothing has settled it yet
+JOB_FW_ACTIVE=false       # whether ufw was on before the change
+JOB_FW_SINCE=0            # when the revert was armed (seconds since the epoch)
 
 job_now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 
@@ -70,11 +76,27 @@ job_changed() {
   job_refuse changedSincePlan "$1 changed on the server while these changes were written: the files written before it go back."
 }
 
-# Operation <i> of the change set as an argv, run as root when the change set says sudo.
+# Operation <i> of the change set as an argv, run as root when the change set says sudo. The log shows it without the
+# Let's Encrypt email, which certbot gets and no log keeps (review of #293; `[not stored]` is records.ts's
+# EMAIL_NOT_STORED).
 job_command() { # <operation index>
-  local -a argv
+  local -a argv shown
+  local arg hide=false
   argv=("${JOB_ARGV[@]:${JOB_ARGV_AT[$1]}:${JOB_ARGC[$1]}}")
-  job_say "\$ ${argv[*]}"
+  for arg in "${argv[@]}"; do
+    if $hide; then
+      shown+=('[not stored]')
+      hide=false
+    elif [ "$arg" = --email ]; then
+      shown+=("$arg")
+      hide=true
+    elif [[ $arg == --email=* ]]; then
+      shown+=('--email=[not stored]')
+    else
+      shown+=("$arg")
+    fi
+  done
+  job_say "\$ ${shown[*]}"
   if [ "${JOB_CMD_SUDO[$1]}" = 1 ]; then (umask 022; exec sudo -n -- "${argv[@]}"); else (umask 022; exec "${argv[@]}"); fi
 }
 
@@ -306,6 +328,135 @@ job_revert() {
   if [ "$JOB_REVERT" = restored ]; then job_step revert ok 0; else job_step revert failed 1; fi
 }
 
+# ── The firewall's lockout guard (deploy Phase 2 plan §3.5) ─────────────────────────────────────────────────────
+# A firewall change set is ufw argv only. Before the first one, the job saves ufw's rule files into the run folder and
+# arms a revert, as root, in a session of its own, so it outlives the job and the SSH connection: JOB_GUARD_SECONDS
+# later it puts both files back and reloads ufw, or turns ufw off again when it was off. Only the core settles it the
+# other way, from an SSH connection it opened after the change, which proves this machine still reaches the server:
+# that connection creates `guard.settled` as a file, in one exclusive create, so a confirm is never half made
+# (jobs/guard.ts; review of #294). The revert makes a folder of that name before it touches anything, so whichever
+# comes first decides and the other changes nothing. The job waits in its `guard` step for one of them; a failure or a
+# cancel before then puts the rules back at once, the same way.
+
+# revert.sh <run folder> <seconds> <ufw was on: true|false> <ufw folder>, as root. With 0 seconds it runs at once.
+IFS= read -r -d '' JOB_FW_REVERT <<'REVERT' || true
+# The firewall's timed revert, written by a change-set job.
+set -u
+run=$1 dir=$4
+PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+[ "$2" -eq 0 ] || printf '%s\n' "$$" > "$run/revert.pid"
+sleep "$2"
+mkdir -- "$run/guard.settled" 2>/dev/null || exit 0
+state=restored
+for f in user.rules user6.rules; do
+  # A new file renamed into place: a link at the path is replaced, never written through.
+  if ! { cp -p -- "$run/ufw/$f" "$dir/$f.revert" && mv -f -- "$dir/$f.revert" "$dir/$f"; }; then
+    rm -f -- "$dir/$f.revert"
+    state=restoreFailed
+  fi
+done
+if [ "$state" = restored ]; then
+  if [ "$3" = true ]; then
+    { ufw --force enable && ufw reload; } || state=reloadFailed
+  else
+    ufw disable || state=reloadFailed
+  fi
+fi
+echo "The firewall's rules went back as they were before the change ($state)."
+printf '%s\n' "$state" > "$run/guard.settled/reverted"
+REVERT
+
+# Both rule files are as the change set saw them: its delete commands name rules by number.
+job_fw_verify() {
+  job_begin verify
+  [ "$(job_hash "$JOB_UFW/user.rules")" = "${JOB_UFW_HASH[0]}" ] &&
+    [ "$(job_hash "$JOB_UFW/user6.rules")" = "${JOB_UFW_HASH[1]}" ] ||
+    job_refuse changedSincePlan "ufw's rules changed on the server since these changes were made: nothing was changed."
+  job_end verify
+}
+
+job_fw_arm() {
+  local pid=''
+  case "$(job_root cat -- "$JOB_UFW/ufw.conf" 2>/dev/null | sed -n 's/^ENABLED=//p' | head -n 1)" in
+    yes | '"yes"') JOB_FW_ACTIVE=true ;;
+  esac
+  mkdir -m 700 -- "$JOB_RUN/ufw"
+  job_root cp -p -- "$JOB_UFW/user.rules" "$JOB_RUN/ufw/user.rules"
+  job_root cp -p -- "$JOB_UFW/user6.rules" "$JOB_RUN/ufw/user6.rules"
+  [ "$(job_hash "$JOB_RUN/ufw/user.rules")" = "${JOB_UFW_HASH[0]}" ] &&
+    [ "$(job_hash "$JOB_RUN/ufw/user6.rules")" = "${JOB_UFW_HASH[1]}" ] ||
+    job_refuse changedSincePlan "ufw's rules changed on the server as these changes started: nothing was changed."
+  printf '%s\n' "$JOB_FW_REVERT" > "$JOB_RUN/revert.sh"
+  JOB_FW_SINCE=$(date +%s)
+  job_root setsid -f nohup bash "$JOB_RUN/revert.sh" "$JOB_RUN" "$JOB_GUARD_SECONDS" "$JOB_FW_ACTIVE" "$JOB_UFW" \
+    </dev/null >>"$JOB_RUN/log" 2>&1
+  for _ in $(seq 50); do [ -s "$JOB_RUN/revert.pid" ] && break; sleep 0.1; done
+  pid=$(head -n 1 -- "$JOB_RUN/revert.pid" 2>/dev/null || true)
+  if ! [[ "$pid" =~ ^[0-9]+$ ]]; then
+    job_say "The firewall's timed revert didn't start, so no rule was changed."
+    exit 1
+  fi
+  JOB_FW_ARMED=true
+  job_event "{\"type\":\"guard\",\"deadline\":$((JOB_FW_SINCE + JOB_GUARD_SECONDS)),\"seconds\":$JOB_GUARD_SECONDS,\"pid\":$pid}"
+  job_say "Armed the timed revert: unless a new SSH connection reaches this server within $JOB_GUARD_SECONDS seconds, the firewall's rules go back."
+}
+
+# Operation <i>: a ufw argv, run only while the revert is armed and hasn't settled.
+job_fw_command() { # <operation index>
+  if ! $JOB_FW_ARMED; then
+    job_say "No ufw command runs before the firewall's timed revert is armed."
+    exit 1
+  fi
+  [ ! -e "$JOB_RUN/guard.settled" ] ||
+    job_refuse firewallReverted "The firewall's timed revert ran before every rule was changed: the rules go back."
+  job_command "$1"
+}
+
+job_fw_guard() {
+  local until=$((JOB_FW_SINCE + JOB_GUARD_SECONDS + 120))
+  job_begin guard
+  job_say "Waiting for a new SSH connection to reach this server."
+  while [ ! -f "$JOB_RUN/guard.settled" ]; do
+    [ ! -e "$JOB_RUN/guard.settled/reverted" ] ||
+      job_refuse firewallReverted "No new SSH connection reached this server in time, so the firewall's rules went back."
+    [ "$(date +%s)" -lt "$until" ] ||
+      job_refuse firewallReverted "The firewall's timed revert never ended, so the rules go back now."
+    sleep 1
+  done
+  JOB_FW_ARMED=false
+  job_say "A new SSH connection reached this server: the firewall change stays."
+  job_end guard
+}
+
+# Puts the rules back now, as the timed revert would, unless a new connection already confirmed them; then reads how
+# the revert went, this one's or the timed one's, which may be putting them back already.
+job_fw_restore_now() {
+  local state=''
+  JOB_FW_ARMED=false
+  job_begin revert
+  job_root bash "$JOB_RUN/revert.sh" "$JOB_RUN" 0 "$JOB_FW_ACTIVE" "$JOB_UFW" </dev/null || true
+  for _ in $(seq 120); do
+    if [ -f "$JOB_RUN/guard.settled" ]; then
+      job_say "A new SSH connection had already reached this server: the firewall change stays."
+      JOB_STEP_NOW=''
+      job_step revert skipped
+      return 0
+    fi
+    if [ -e "$JOB_RUN/guard.settled/reverted" ]; then
+      state=$(head -n 1 -- "$JOB_RUN/guard.settled/reverted")
+      break
+    fi
+    sleep 0.5
+  done
+  case "$state" in
+    restored | reloadFailed | restoreFailed) JOB_REVERT=$state ;;
+    *) JOB_REVERT=restoreFailed ;;
+  esac
+  if [ "$JOB_REVERT" = restoreFailed ]; then JOB_REVERTED=false; else JOB_REVERTED=true; fi
+  JOB_STEP_NOW=''
+  if [ "$JOB_REVERT" = restored ]; then job_step revert ok 0; else job_step revert failed 1; fi
+}
+
 # ── Ending ───────────────────────────────────────────────────────────────────────────────────────────────────────
 
 job_watchdog() {
@@ -346,6 +497,7 @@ job_finish() {
     JOB_STEP_NOW=''
   fi
   if [ "$JOB_RESULT" != ok ] && [ "$JOB_TOUCHED_COUNT" -gt 0 ]; then job_revert; fi
+  if [ "$JOB_RESULT" != ok ] && $JOB_FW_ARMED; then job_fw_restore_now; fi
   job_unlock
   outcome="{\"result\":\"$JOB_RESULT\",\"failedStep\":$(job_json_or_null "$JOB_FAILED_STEP"),\"exitCode\":${JOB_EXIT_CODE:-null},\"reverted\":$JOB_REVERTED,\"reason\":$(job_json_or_null "$JOB_REASON"),\"revert\":$(job_json_or_null "$JOB_REVERT")}"
   printf '%s\n' "$outcome" > "$JOB_STATUS.tmp" && mv -f -- "$JOB_STATUS.tmp" "$JOB_STATUS"

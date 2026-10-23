@@ -117,7 +117,7 @@ function fileOp(
 }
 
 const command = (
-  why: 'validate' | 'reload' | 'link' | 'other' | 'remove',
+  why: 'validate' | 'reload' | 'link' | 'other' | 'remove' | 'issue',
   ...argv: string[]
 ): ServerOperation => ({
   kind: 'command',
@@ -410,6 +410,47 @@ describe.runIf(unix)('the job script', () => {
     );
   });
 
+  it('prints certbot’s command line without the email, and runs it with the email (review of #293)', async () => {
+    const ran = await run([
+      command(
+        'issue',
+        'certbot',
+        'certonly',
+        '--email',
+        'ops@example.com',
+        '--email=ops@example.com',
+        '-d',
+        'x',
+      ),
+      ...SITE_APPLY,
+    ]);
+    expect(ran.outcome?.result).toBe('ok');
+    expect(ran.output).toContain('$ certbot certonly --email [not stored] --email=[not stored] -d x');
+    expect(ran.output).not.toContain('ops@example.com');
+    expect(calls('certbot')).toEqual([
+      'certbot certonly --email ops@example.com --email=ops@example.com -d x',
+    ]);
+  });
+
+  it('changes no file when certbot fails to issue the certificate the new site file names (PR 11)', async () => {
+    const hook = `/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload-nginx`;
+    mkdirSync(path.dirname(at(hook)), { recursive: true });
+    writeFileSync(at('exit.certbot'), '1\n');
+    const ran = await run([
+      command('issue', 'certbot', 'certonly', '--webroot', '-d', 'shop.example.com', '--non-interactive'),
+      fileOp(SITE, OLD_SITE, `${NEW_SITE}# ssl_certificate\n`),
+      { ...fileOp(hook, null, 'systemctl reload nginx\n'), mode: '0755' },
+      command('validate', 'nginx', '-t'),
+      command('reload', 'systemctl', 'reload', 'nginx'),
+    ]);
+    expect(ran.outcome).toMatchObject({ result: 'failed', failedStep: 'commands', reverted: false });
+    expect(ran.steps).not.toContain('files:running');
+    expect(read(SITE)).toBe(OLD_SITE);
+    expect(read(hook)).toBeNull();
+    expect(calls('nginx')).toEqual([]);
+    expect(calls('systemctl')).toEqual([]);
+  });
+
   it('runs the commands that come after the reload last, and a failing one restores and reloads', async () => {
     writeFileSync(at('exit.certbot'), '1\n');
     const ran = await run([...SITE_APPLY, command('remove', 'certbot', 'delete', '--cert-name', 'x')]);
@@ -600,17 +641,11 @@ describe('buildJobScript', () => {
   it('runs only the programs a change set needs, never a shell', () => {
     for (const program of ['bash', 'sh', 'env', '/bin/bash', 'python3', 'apt-get', 'curl', 'php'])
       expect(build([command('other', program, '-c', 'id')]), program).toThrow('allowed');
-    const allowed = [
-      'nginx',
-      'php-fpm8.3',
-      'supervisorctl',
-      'systemctl',
-      'certbot',
-      'ufw',
-      'update-alternatives',
-    ];
+    const allowed = ['nginx', 'php-fpm8.3', 'supervisorctl', 'systemctl', 'certbot', 'update-alternatives'];
     for (const program of [...allowed, 'install'])
       expect(build([command('other', program, '--version')]), program).not.toThrow();
+    // ufw runs only in a firewall change set, behind its timed revert (firewall-script.test.ts).
+    expect(build([command('other', 'ufw', '--version')])).toThrow('firewall');
   });
 
   it('refuses to reload written files that nothing validated', () => {

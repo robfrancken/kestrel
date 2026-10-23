@@ -1,6 +1,7 @@
 import {
   PULL_BODY_MAX,
   PULL_TITLE_MAX,
+  pullCheckboxes,
   PULLS_LIST_MAX,
   SESSIONS_LIST_MAX,
   type PullDetail,
@@ -90,11 +91,14 @@ export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSess
         deps.github.pull(account.id, repository, number, signal),
         deps.github.reviewRequested(account.id, repository, signal),
       ]);
+      const body = cut(pull.body, PULL_BODY_MAX);
       return {
         ...summary(repository, pull, account.login, new Set(requested)),
-        body: cut(pull.body, PULL_BODY_MAX),
+        body,
         commits: pull.commits,
         changedFiles: pull.changedFiles,
+        // Review Phase 2 plan §3.6: the body's own checkboxes, which PR 3 turns into steps.
+        checkboxes: pullCheckboxes(body),
       };
     },
   };

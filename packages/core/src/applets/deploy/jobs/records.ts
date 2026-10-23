@@ -33,9 +33,18 @@ export const EMAIL_NOT_STORED = '[not stored]';
 export const emailOf = (changeSet: ServerChangeSet): string | null =>
   changeSet.request.area === 'tls' ? (changeSet.request.email ?? null) : null;
 
-/** `text` without `email`. */
-export const withoutEmail = (text: string, email: string | null): string =>
-  email === null ? text : text.replaceAll(email, EMAIL_NOT_STORED);
+/** certbot's `--email <address>` and `--email=<address>`, in any case (review of #293). */
+const EMAIL_ARGUMENT = /(--email(?:=|[ \t]+))[^\s'"]+/gi;
+
+/**
+ * `text` without `email`, in any case (review of #293), and without whatever follows certbot's `--email`, so a log
+ * read or re-attached by a core that doesn't know the email still shows none.
+ */
+export function withoutEmail(text: string, email: string | null): string {
+  const masked = text.replace(EMAIL_ARGUMENT, `$1${EMAIL_NOT_STORED}`);
+  if (email === null || email === '') return masked;
+  return masked.replace(new RegExp(email.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), EMAIL_NOT_STORED);
+}
 
 /**
  * A setting whose name looks like a secret's (SECRET_NAME_PATTERN), and its value: `env[DB_PASSWORD] = x`,
@@ -175,6 +184,20 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
             retryable: false,
           }
         : failed('TOOL_FAILED', `A file changed on ${job.serverName} while these changes were written`);
+    case 'firewallReverted':
+      // The rules are back as they were, unless the revert itself failed: then say that loudly.
+      return {
+        code: 'INVALID_INPUT',
+        message:
+          revert === null || revert === 'restored'
+            ? `No new SSH connection reached ${job.serverName} after the firewall change, so its rules went back as they were`
+            : `No new SSH connection reached ${job.serverName} after the firewall change${revertText(revert)}`,
+        hint: unfinished
+          ? `Check the firewall on ${job.serverName} from its provider’s console: ufw status numbered.`
+          : 'Check that the rules let this machine connect (a port forward or a bastion, say), then apply again.',
+        retryable: false,
+        data: { reason: 'firewallReverted' },
+      };
     case 'killed':
       return {
         code: 'TOOL_FAILED',

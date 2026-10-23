@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { brand, withBrand } from '@suite/brand';
 import {
@@ -30,7 +30,7 @@ import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
-import type { AreaModule, AreaModules, PlannedFile } from './area';
+import type { AreaGuard, AreaModule, AreaModules, PlannedFile } from './area';
 import { AREAS } from './areas';
 import { driftOf } from './drift';
 import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
@@ -48,7 +48,8 @@ import { isManagedPath } from './templates';
 // change set's class (for its Project environment, else the Server's own tag) and the hash, and registers it as the
 // approval's preview. Apply walks that rung for exactly that hash, then starts the job (changes/script.ts) through
 // the jobs service. Change sets live in core memory for PREVIEW_TTL_MS and apply once. Each area (site, TLS, PHP,
-// services, workers, cron, the firewall, Keep live) is a module in areas/ (area.ts).
+// services, workers, cron, the firewall, Keep live) is a module in areas/ (area.ts). A firewall change set's lockout
+// guard (§3.5) runs again once it is approved, over a connection opened for it, before its job starts.
 
 export interface ServerChangesDeps extends EnvironmentDeps {
   store: EnvironmentDeps['store'] & Pick<AppStore, 'servers'>;
@@ -109,6 +110,8 @@ interface StoredChangeSet {
   /** The SSH user's home, where the job's run folder goes. */
   home: string;
   privilege: RootPrivilege;
+  /** A firewall change set's lockout guard. */
+  guard: AreaGuard | null;
   /**
    * The Project environment whose approved recipe it needs (workers, cron), and the lines it rendered: apply checks the
    * approval of those, never of what the project file says by then (review of #292).
@@ -232,8 +235,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     return server;
   }
 
-  function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R> {
-    const found = areas[request.area] as AreaModule<R> | undefined;
+  function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R, unknown> {
+    const found = areas[request.area] as AreaModule<R, unknown> | undefined;
     if (!found)
       throw suiteError(
         'UNSUPPORTED',
@@ -306,6 +309,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
             paths: wants.paths,
             managed: wants.managed === true,
             owners: deployPath === null ? [] : [deployPath],
+            certificates: wants.certificates === true,
+            resolve: wants.resolve ?? [],
           },
           signal,
         );
@@ -319,6 +324,13 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
                 privilege,
               )
             : null;
+        const inspected = await module.inspect?.({
+          session,
+          server,
+          probe,
+          privilege,
+          ...(signal === undefined ? {} : { signal }),
+        });
         const planned = module.plan({
           request,
           server,
@@ -329,6 +341,9 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           appHome: deployPath === null ? null : (read.homes.get(deployPath) ?? null),
           appGroup: deployPath === null ? null : (read.groups.get(deployPath) ?? null),
           live: read.files,
+          inspected,
+          ...(wants.certificates === true ? { certificates: read.certificates } : {}),
+          dns: read.dns,
         });
         const label = environment && {
           project: environment.project.name,
@@ -360,7 +375,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           ...facts,
           rung: await rungFor(context, planned.riskClass),
           context,
-          hash: changeSetHash(facts),
+          hash: changeSetHash(facts, randomBytes(32).toString('hex')),
           serverReaches: [...new Set(planned.serverReaches ?? [])],
           warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
           expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
@@ -371,6 +386,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           binding: bindingOf(server),
           home: probe.home,
           privilege,
+          guard: planned.guard ?? null,
           needsApproval:
             planned.needsApprovedRecipe === true && environment
               ? {
@@ -449,6 +465,10 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       if (changeSets.get(changeSetId) !== stored)
         throw stale(changeSet.riskClass, changeSet.serverName, 'missing');
       changeSets.delete(changeSetId);
+      // The rules must still let this machine through from where it is now, over a connection made after the approval.
+      const { guard } = stored;
+      if (guard !== null)
+        await withSession(changeSet.serverId, origin, signal, (session) => guard.recheck(session, signal));
       return deps.jobs.start(
         {
           changeSet,
@@ -460,6 +480,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
               by: deps.by,
               privilege: stored.privilege,
               operations: changeSet.operations,
+              ...(guard === null ? {} : { guard: guard.job }),
             }),
         },
         origin,
@@ -478,8 +499,19 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         const probe = await probeServer(session, signal);
         const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
         const owners = ownersToRead(environments, areas);
-        const read = await readServer(session, { root, paths: [], managed: true, owners }, signal);
-        return managedState({ read, environments, areas, server, probe });
+        const read = await readServer(
+          session,
+          { root, paths: [], managed: true, owners, certificates: root !== null },
+          signal,
+        );
+        const state = managedState({ read, environments, areas, server, probe });
+        for (const module of Object.values(areas))
+          if (module.state)
+            Object.assign(
+              state,
+              await module.state({ session, root, probe, ...(signal === undefined ? {} : { signal }) }),
+            );
+        return state;
       });
     },
   };

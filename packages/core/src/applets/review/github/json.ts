@@ -1,8 +1,16 @@
-import { GitShaSchema, PULL_TITLE_MAX, URL_MAX, isRefName, suiteError } from '@suite/contracts';
+import {
+  GitShaSchema,
+  PULL_TITLE_MAX,
+  PullNumberSchema,
+  URL_MAX,
+  isRefName,
+  suiteError,
+  type RepoRef,
+} from '@suite/contracts';
 
 import { isHostPage } from '#core/accounts/hosts';
 import { cut } from '../text';
-import type { PostedItem, RawPull } from './api';
+import type { PostedItem, RawPull, RawPullState } from './api';
 
 // Review design §3.2: reading what GitHub sends, defensively. A malformed item is skipped or refused, never trusted;
 // a page it links to must be on the repository's host.
@@ -15,10 +23,35 @@ export const str = (value: unknown): string | null => (typeof value === 'string'
 export const int = (value: unknown): number | null =>
   typeof value === 'number' && Number.isInteger(value) ? value : null;
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+export const isSha = (value: unknown): value is string => GitShaSchema.safeParse(value).success;
+
+const enc = encodeURIComponent;
+export const repoPath = (repo: RepoRef): string => `/repos/${enc(repo.owner)}/${enc(repo.name)}`;
+
+/** A branch as API path segments: `release/1.x` stays two segments, each encoded (an encoded `/` is refused). */
+export function branchPath(branch: string): string {
+  if (!isRefName(branch)) throw suiteError('INVALID_INPUT', 'Not a branch name');
+  return branch.split('/').map(enc).join('/');
+}
+
+/** GitHub's ids: a non-negative integer, or a short token (security review of #296: an id is never a long string). */
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 export const idOf = (value: unknown): string | null => {
   const id = obj(value)?.['id'];
-  return typeof id === 'number' || typeof id === 'string' ? String(id) : null;
+  if (typeof id === 'number') return Number.isSafeInteger(id) && id >= 0 ? String(id) : null;
+  return typeof id === 'string' && ID_PATTERN.test(id) ? id : null;
 };
+
+/** An ISO 8601 date and time as GitHub writes them (`2026-10-24T08:00:00Z`, with or without milliseconds). */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+export const isoDate = (value: unknown): string | null =>
+  typeof value === 'string' && ISO_DATE.test(value) && !Number.isNaN(Date.parse(value)) ? value : null;
+
+/** A pull request number GitHub can give; INVALID_INPUT before anything is sent otherwise. */
+export function requirePullNumber(number: number): void {
+  if (!PullNumberSchema.safeParse(number).success)
+    throw suiteError('INVALID_INPUT', 'Not a pull request number');
+}
 
 /** A page on `host` (an html_url) of at most URL_MAX characters; anything else is no page. */
 export function hostPage(value: unknown, host: string): string | null {
@@ -42,7 +75,7 @@ export function rawPull(value: unknown, host: string): RawPull | null {
   const headRef = str(head?.['ref']);
   const headSha = str(head?.['sha']);
   const baseRef = str(base?.['ref']);
-  const updatedAt = str(pull?.['updated_at']);
+  const updatedAt = isoDate(pull?.['updated_at']);
   if (
     number === null ||
     number < 1 ||
@@ -79,4 +112,19 @@ export function posted(answer: unknown, what: string, host: string): PostedItem 
   const id = idOf(answer);
   if (id === null) malformed(what);
   return { id, url: hostPage(obj(answer)?.['html_url'], host) };
+}
+
+/**
+ * A pull request's state as GitHub reports it. An open one's `merge_commit_sha` is GitHub's test merge, so only a
+ * merged one has a merge commit.
+ */
+export function pullState(value: unknown): RawPullState {
+  const pull = obj(value);
+  const merged = pull?.['merged'] === true || str(pull?.['merged_at']) !== null;
+  const mergeSha = pull?.['merge_commit_sha'];
+  return {
+    state: pull?.['state'] === 'closed' || merged ? 'closed' : 'open',
+    merged,
+    mergeSha: merged && isSha(mergeSha) ? mergeSha : null,
+  };
 }

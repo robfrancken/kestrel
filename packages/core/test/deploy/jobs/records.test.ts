@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
-import { endState, jobError } from '#core/applets/deploy/jobs/records';
+import { EMAIL_NOT_STORED, endState, jobError, withoutEmail } from '#core/applets/deploy/jobs/records';
 
 // How a job's end is worded (review of #284, PR 9b): a revert that couldn't restore the files, or restored them but
 // failed their check or the reload, says so; "nothing was written" only when nothing was.
@@ -15,6 +15,20 @@ const outcome = (fields: Partial<JobOutcome>): JobOutcome => ({
   reason: null,
   revert: null,
   ...fields,
+});
+
+describe('withoutEmail (review of #293)', () => {
+  it('masks the email in any case, and certbot’s --email argument whether the email is known or not', () => {
+    expect(withoutEmail('account OPS@Example.COM is not valid', 'ops@example.com')).toBe(
+      `account ${EMAIL_NOT_STORED} is not valid`,
+    );
+    const line = '$ certbot certonly --email ops@example.com --email=ops@example.com --agree-tos';
+    const masked = `$ certbot certonly --email ${EMAIL_NOT_STORED} --email=${EMAIL_NOT_STORED} --agree-tos`;
+    expect(withoutEmail(line, null)).toBe(masked);
+    expect(withoutEmail(line, 'ops@example.com')).toBe(masked);
+    expect(withoutEmail('--EMAIL\tops@example.com', null)).toBe(`--EMAIL\t${EMAIL_NOT_STORED}`);
+    expect(withoutEmail('no email here --emails x', null)).toBe('no email here --emails x');
+  });
 });
 
 describe('a job’s outcome', () => {

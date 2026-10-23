@@ -105,6 +105,8 @@ export function createSessions(deps: ReviewDeps): Sessions {
       author: row.author,
       mine: row.mine,
       baseRef: row.baseRef,
+      // Review Phase 2 plan §3.2: the base as last seen, which PR 3 tracks; until then the tested one.
+      currentBaseRef: row.baseRef,
       testedSha: row.testedSha,
       headSha: row.headSha,
       checklist: row.checklist,
@@ -114,6 +116,11 @@ export function createSessions(deps: ReviewDeps): Sessions {
         detail: step.detail,
         paths: step.paths,
         addedByTester: step.addedByTester,
+        // Review Phase 2 plan §6.1: PR 3 (checkboxes, Update) and PR 5 (evidence) fill these in.
+        fromPullRequest: false,
+        retest: false,
+        previous: null,
+        evidence: 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
       })),
@@ -126,6 +133,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         .list(row.id)
         .map((stored) => stored.submission)
         .slice(-SUBMISSIONS_MAX),
+      updatedFrom: null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -277,6 +285,12 @@ export function createSessions(deps: ReviewDeps): Sessions {
         environmentKey: params.projectId === undefined ? null : (params.environmentKey ?? null),
         state: 'open',
         closedAt: null,
+        // Review Phase 2 plan §3.1–§3.3: what PRs 3 and 4 track from here.
+        currentBaseRef: null,
+        updatedFrom: null,
+        notifiedSha: null,
+        notifiedBase: null,
+        notifiedMerged: false,
         createdAt: at,
         updatedAt: at,
       };

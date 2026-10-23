@@ -70,6 +70,8 @@
         "removeCertificate": "Remove certificate",
         "email": "Let’s Encrypt email",
         "emailOptional": "Optional",
+        "terms": "Issuing a certificate accepts the Let’s Encrypt Subscriber Agreement for you.",
+        "termsOpen": "Read the agreement",
         "others": "Other sites on this server"
       },
       "services": {
@@ -212,6 +214,13 @@
       },
       "operations": "Changes",
       "nothing": "Nothing to change.",
+      "handEdit": {
+        "title": "Edited on the server",
+        "note": "These lines changed since {applet.deploy} last wrote the file. Keep live records them as they are.",
+        "loading": "Looking for the text {applet.deploy} last wrote…",
+        "unknown": "The text {applet.deploy} last wrote isn’t in this server’s job history, so only the header line shows below.",
+        "label": "Edits to {path} on the server"
+      },
       "file": {
         "created": "New file",
         "removed": "Removed",

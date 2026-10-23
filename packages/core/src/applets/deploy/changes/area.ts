@@ -6,15 +6,19 @@ import type {
   RiskClass,
   Server,
   ServerArea,
+  ServerCertificate,
   ServerChangeRequest,
   ServerChangeWarning,
+  ServerManagedState,
   ServerOperation,
   ServerProbe,
 } from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
 
 import type { RootPrivilege } from '../jobs/privilege';
 import type { HeaderLabel } from './header';
-import type { LiveFile } from './read';
+import type { LiveFile, ServerDns } from './read';
+import type { JobGuard } from './script';
 
 // What a change-set area is (deploy Phase 2 plan §3.4): a module in areas/ that says what to read, renders its files
 // and commands from the project file (or the request's own values), and, for the Server page, the files a linked
@@ -47,7 +51,7 @@ export type PlannedOperation =
   | { kind: 'command'; argv: string[]; why: Extract<ServerOperation, { kind: 'command' }>['why'] }
   | Extract<ServerOperation, { kind: 'packages' }>;
 
-export interface AreaInput<R extends ServerChangeRequest> {
+export interface AreaInput<R extends ServerChangeRequest, F = undefined> {
   request: R;
   server: Server;
   probe: ServerProbe;
@@ -63,6 +67,35 @@ export interface AreaInput<R extends ServerChangeRequest> {
   appGroup?: string | null;
   /** The files the area asked for, as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
+  /** What the area's `inspect` read; undefined for an area without one. */
+  inspected?: F;
+  /** certbot's certificates, when the area asked for them; null when certbot couldn't list them. */
+  certificates?: readonly ServerCertificate[] | null;
+  /** The domains the area asked to resolve, on the Server. */
+  dns?: ServerDns;
+}
+
+/** What an area reads before it plans. */
+export interface AreaReads {
+  paths: string[];
+  /** Its files run as the app's user (§3.3). */
+  appUser: boolean;
+  /** Every `<exe>-` file in the managed folders too: a site's pool under another PHP version, or any pool of one. */
+  managed?: boolean;
+  /** certbot's certificates (PR 11). */
+  certificates?: boolean;
+  /** Domains to resolve on the Server (PR 11: TLS's pre-check). */
+  resolve?: string[];
+}
+
+/**
+ * A firewall change set's lockout guard (§3.5), kept in core memory with it: the engine runs `recheck` once the change
+ * set is approved, over a session it opens for it, and the job arms the timed revert from `job`.
+ */
+export interface AreaGuard {
+  /** Refuses `firewallLockout` when the rules no longer let this machine's SSH session through from where it is now. */
+  recheck(session: SshSession, signal?: AbortSignal): Promise<void>;
+  job: JobGuard;
 }
 
 /** An area's change set, in the order the job runs it (changes/script.ts). */
@@ -72,6 +105,7 @@ export interface AreaPlan {
   warnings?: ServerChangeWarning[];
   /** The hosts the Server itself will reach (apt, a PPA, Let's Encrypt). */
   serverReaches?: string[];
+  guard?: AreaGuard;
   /**
    * The change set runs the recipe's worker or cron lines: apply refuses `recipeNotApproved` until main approved the
    * recipe that names them (§3.4, Q9).
@@ -79,16 +113,27 @@ export interface AreaPlan {
   needsApprovedRecipe?: boolean;
 }
 
-export interface AreaModule<R extends ServerChangeRequest> {
-  /**
-   * The managed paths to read before planning, whether its files run as the app's user (§3.3), and whether to read
-   * every `<exe>-` file in the managed folders too: a site's pool under another PHP version, or any pool of a version.
-   */
-  reads(
-    request: R,
-    environment: LinkedEnvironment | null,
-  ): { paths: string[]; appUser: boolean; managed?: boolean };
-  plan(input: AreaInput<R>): AreaPlan;
+/** The sections of deploy.servers.state an area reads for itself. */
+export type AreaSections = Partial<
+  Pick<ServerManagedState, 'sites' | 'workers' | 'cron' | 'firewall' | 'certificates'>
+>;
+
+/**
+ * An area module. `F` is what its `inspect` reads beyond managed files (the firewall: ufw's rules and $SSH_CONNECTION),
+ * which `plan` gets as `inspected`; `plan` itself stays synchronous and reads nothing.
+ */
+export interface AreaModule<R extends ServerChangeRequest, F = undefined> {
+  /** The managed paths to read before planning, and what else the Server must say (AreaReads). */
+  reads(request: R, environment: LinkedEnvironment | null): AreaReads;
+  /** Reads what the area plans from beyond managed files, over the plan's session (the engine closes it). */
+  inspect?(input: {
+    session: SshSession;
+    server: Server;
+    probe: ServerProbe;
+    privilege: RootPrivilege;
+    signal?: AbortSignal;
+  }): Promise<F>;
+  plan(input: AreaInput<R, F>): AreaPlan;
   /**
    * The files a linked environment expects on the Server, rendered: deploy.servers.state's `outOfDate` and `missing`.
    * Called only for an environment whose deploy path is on the Server, with its owner as the app's user.
@@ -98,8 +143,20 @@ export interface AreaModule<R extends ServerChangeRequest> {
     probe: ServerProbe;
     environment: LinkedEnvironment;
     appUser: string;
+    /** certbot's certificates, null when unread (no root, or certbot failed); and the managed files as they are. */
+    certificates?: readonly ServerCertificate[] | null;
+    live?: ReadonlyMap<string, LiveFile>;
     appHome?: string | null;
   }): PlannedFile[];
+  /** Its section of deploy.servers.state, over the state's session: `root` null when the SSH user has no root. */
+  state?(input: {
+    session: SshSession;
+    root: RootPrivilege | null;
+    probe: ServerProbe;
+    signal?: AbortSignal;
+  }): Promise<AreaSections>;
 }
 
-export type AreaModules = { [A in ServerArea]?: AreaModule<Extract<ServerChangeRequest, { area: A }>> };
+export type AreaModules = {
+  [A in ServerArea]?: AreaModule<Extract<ServerChangeRequest, { area: A }>, unknown>;
+};
