@@ -1,11 +1,13 @@
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { connect } from 'node:net';
@@ -402,6 +404,155 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
         `The pull request moved to ${third.slice(0, 7)} since you reviewed it; run it again`,
       );
       expect(git(site.rootPath, 'rev-parse', 'HEAD')).toBe(second);
+    },
+  );
+
+  describe.skipIf(!posix)('an update of a fork’s branch site to a hostile commit (review of #305)', () => {
+    /** A fork's site at repo.feature, and a clone of origin to write the fork's next commits in. */
+    async function forkSite() {
+      const repo = repository(SQLITE_ENV);
+      const { core, client } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const pullRequest = { number: 7, author: 'bob', fork: true };
+      const created = await client.sites.branches.plan({
+        kind: 'create',
+        projectId,
+        branch: 'pr-7',
+        remoteRef: 'refs/pull/7/head',
+        pullRequest: { ...pullRequest, headSha: repo.feature },
+      });
+      const { run } = await applied(client, created.planId);
+      const site = await client.sites.get({ siteId: run.siteId });
+      // The router starts with the first running site, and a plan says whether it listens: let it settle first.
+      if (hasPhp)
+        await until(
+          () => Promise.resolve(sitesService(core.services).router.state().state),
+          (state) => state !== 'stopped',
+        );
+      const fork = path.join(path.dirname(repo.root), 'fork');
+      git(path.dirname(repo.root), 'clone', '-q', repo.origin, fork);
+      /** Commits what `change` writes on top of the feature and makes it the pull request's head. */
+      const push = (change: (root: string) => string[]): string => {
+        git(fork, 'checkout', '-q', '--detach', repo.feature);
+        git(fork, 'add', '-f', '--', ...change(fork));
+        git(fork, 'commit', '-qm', 'next');
+        git(fork, 'push', '-q', '--force', 'origin', 'HEAD:refs/pull/7/head');
+        return git(fork, 'rev-parse', 'HEAD');
+      };
+      const update = async (headSha: string) => {
+        const plan = await client.sites.branches.plan({
+          kind: 'update',
+          siteId: run.siteId,
+          pullRequest: { ...pullRequest, headSha },
+        });
+        return { plan, ...(await applied(client, plan.planId)) };
+      };
+      return { repo, client, site, push, update };
+    }
+
+    it(
+      'refuses a commit that links the .env or SQLite file to the main checkout’s, and keeps both',
+      { timeout: 90_000 },
+      async () => {
+        const { repo, site, push, update } = await forkSite();
+        const envFile = path.join(site.rootPath, '.env');
+        const env = readFileSync(envFile, 'utf8');
+        const sqlite = site.branch!.database!.file!;
+        writeFileSync(sqlite, 'branch rows');
+        const mainSqlite = path.join(repo.root, 'database', 'database.sqlite');
+        mkdirSync(path.dirname(mainSqlite), { recursive: true });
+        writeFileSync(mainSqlite, 'main rows');
+        const identity = (file: string) => {
+          const info = lstatSync(file);
+          return { file: info.isFile(), ino: info.ino };
+        };
+        const [envBefore, sqliteBefore] = [identity(envFile), identity(sqlite)];
+        // From the worktree (<base>/shop.worktrees/pr-7), the main checkout is <base>/shop.
+        const link = (name: string, target: string) => (root: string) => {
+          mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+          symlinkSync(target, path.join(root, name));
+          return [name];
+        };
+        const hostile = [
+          link('.env', '../../shop/.env'),
+          // macOS and Windows disks don't tell .ENV from .env.
+          link('.ENV', '../../shop/.env'),
+          link('database/database.sqlite', '../../../shop/database/database.sqlite'),
+          link('database', '../../shop/database'),
+        ];
+        for (const change of hostile) {
+          const head = push(change);
+          const { done, progress } = await update(head);
+          expect(done, head).toMatchObject({ outcome: 'failed', step: 'checkout' });
+          expect(progress.find((p) => p.state === 'failed')?.detail).toMatch(
+            /^The new commit would replace the branch site’s (\.env|database\/database\.sqlite)/,
+          );
+          expect(git(site.rootPath, 'rev-parse', 'HEAD')).toBe(repo.feature);
+          expect(identity(envFile)).toEqual(envBefore);
+          expect(readFileSync(envFile, 'utf8')).toBe(env);
+          expect(identity(sqlite)).toEqual(sqliteBefore);
+          expect(readFileSync(sqlite, 'utf8')).toBe('branch rows');
+        }
+        expect(readFileSync(mainSqlite, 'utf8')).toBe('main rows');
+        expect(readFileSync(path.join(repo.root, '.env'), 'utf8')).toBe(SQLITE_ENV);
+      },
+    );
+
+    it(
+      'refuses a head that installs differently than the plan read, then plans it from the fetched commit',
+      { timeout: 90_000 },
+      async () => {
+        const { repo, client, site, push, update } = await forkSite();
+        const head = push((root) => {
+          writeFileSync(path.join(root, 'package.json'), '{"name":"shop","private":true}\n');
+          writeFileSync(path.join(root, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}\n');
+          return ['package.json', 'package-lock.json'];
+        });
+        const first = await update(head);
+        expect(first.plan.steps.map((step) => step.id)).toEqual(['fetch', 'checkout', 'restart']);
+        expect(first.done).toMatchObject({ outcome: 'failed', step: 'checkout' });
+        expect(first.progress.find((p) => p.state === 'failed')?.detail).toBe(
+          'The new commit installs or builds differently than the plan read: plan the update again',
+        );
+        expect(git(site.rootPath, 'rev-parse', 'HEAD')).toBe(repo.feature);
+        // The fetch brought the commit, so the next plan reads it.
+        const again = await client.sites.branches.plan({
+          kind: 'update',
+          siteId: site.id,
+          pullRequest: { number: 7, author: 'bob', fork: true, headSha: head },
+        });
+        expect(again.steps.map((step) => step.id)).toEqual(['fetch', 'checkout', 'nodeModules', 'restart']);
+        expect(again.steps[2]?.argv).toEqual(['npm', 'ci']);
+      },
+    );
+  });
+
+  it(
+    'stops a branch site whose update fails after the checkout, and records the commit it now has',
+    { timeout: 60_000 },
+    async () => {
+      const repo = repository(SQLITE_ENV);
+      withRecipe(repo.root, { branch: { build: [['node', '-e', 'process.exit(3)']] } });
+      const { core, client } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const created = await client.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+      const { run, done } = await applied(client, created.planId);
+      // The recipe's build fails on create too, before the site starts: start it by hand.
+      expect(done).toMatchObject({ outcome: 'failed', step: 'build.1' });
+      await client.sites.start({ siteId: run.siteId }).catch(() => undefined);
+      git(repo.root, 'checkout', '-q', 'feature-x');
+      writeFileSync(path.join(repo.root, 'public', 'index.php'), "<?php echo 'next';\n");
+      git(repo.root, 'commit', '-qam', 'next');
+      const next = git(repo.root, 'rev-parse', 'HEAD');
+      git(repo.root, 'checkout', '-q', 'main');
+
+      const plan = await client.sites.branches.plan({ kind: 'update', siteId: run.siteId });
+      const moved = await applied(client, plan.planId);
+      expect(moved.done).toMatchObject({ outcome: 'failed', step: 'build.1' });
+      const site = await client.sites.get({ siteId: run.siteId });
+      expect(site.runtime.state).toBe('stopped');
+      expect(site.branch!.head.sha).toBe(next);
+      expect(git(site.rootPath, 'rev-parse', 'HEAD')).toBe(next);
     },
   );
 

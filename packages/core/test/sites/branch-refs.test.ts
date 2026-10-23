@@ -99,6 +99,8 @@ describe("a Project's branches", () => {
         read.push(cwd);
         return Promise.resolve(['refs/heads/main', 'refs/remotes/origin/feature-y']);
       },
+      entries: unused,
+      show: unused,
     };
     const deps = { store, git, realpath: (file: string) => Promise.resolve(file) };
     return { store, deps, read, projectId: project.id };

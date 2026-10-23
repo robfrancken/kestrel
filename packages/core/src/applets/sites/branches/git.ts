@@ -25,6 +25,12 @@ export interface WorktreeEntry {
   branch: string | null;
 }
 
+/** An entry of a commit's tree: its mode (`040000` a folder, `120000` a link, `100644` a file …) and its name. */
+export interface TreeEntry {
+  mode: string;
+  name: string;
+}
+
 export interface GitQueries {
   /** The repository's top level, or null when `cwd` isn't in one. */
   topLevel(cwd: string): Promise<string | null>;
@@ -42,6 +48,13 @@ export interface GitQueries {
    * most recent commit first, at most BRANCH_SCAN of them. Reads refs only: no fetch.
    */
   branches(cwd: string): Promise<string[]>;
+  /**
+   * The entries of `folder` (from the top, `/`-separated, '' for the top itself) in `commit`'s tree, read literally
+   * (no pathspec magic or wildcards); null when git can't list them.
+   */
+  entries(cwd: string, commit: string, folder: string): Promise<TreeEntry[] | null>;
+  /** The text of `file` (from the top) in `commit`, at most MAX_SHOW_BYTES; null when there is none. */
+  show(cwd: string, commit: string, file: string): Promise<string | null>;
 }
 
 const run = (binary: string, args: readonly string[], cwd: string): Promise<GitOutput> =>
@@ -59,6 +72,12 @@ export const SHA = /^[0-9a-f]{40,64}$/;
  * leaves out, and at most about 2.6 MB of output (a ref name is at most 256 characters after its namespace).
  */
 const BRANCH_SCAN = 10_000;
+
+/** The largest file `show` reads: a composer.json or package.json, as detection reads them. */
+const MAX_SHOW_BYTES = 1024 * 1024;
+
+/** One line of `git ls-tree -z`: mode, type, object id, a tab, the path. */
+const TREE_LINE = /^([0-7]{6}) [a-z]+ [0-9a-f]{40,64}\t(.+)$/s;
 
 export function gitQueries(binary: string): GitQueries {
   const ok = async (cwd: string, args: string[]): Promise<string | null> => {
@@ -116,6 +135,38 @@ export function gitQueries(binary: string): GitQueries {
           'refs/remotes/origin/',
         ])) ?? '';
       return text.split(/\r?\n/).filter((line) => line !== '');
+    },
+    async entries(cwd, commit, folder) {
+      if (!SHA.test(commit)) return null;
+      const prefix = folder === '' ? '' : `${folder}/`;
+      // The trailing slash lists the folder's contents; --literal-pathspecs reads a name like `:(top)x` as itself.
+      const { code, stdout } = await run(
+        binary,
+        [
+          '--literal-pathspecs',
+          'ls-tree',
+          '-z',
+          '--full-tree',
+          commit,
+          ...(prefix === '' ? [] : ['--', prefix]),
+        ],
+        cwd,
+      );
+      if (code !== 0) return null;
+      return stdout
+        .split('\0')
+        .filter((line) => line !== '')
+        .flatMap((line) => {
+          const [, mode, name] = TREE_LINE.exec(line) ?? [];
+          return mode !== undefined && name?.startsWith(prefix) === true
+            ? [{ mode, name: name.slice(prefix.length) }]
+            : [];
+        });
+    },
+    async show(cwd, commit, file) {
+      if (!SHA.test(commit)) return null;
+      const { code, stdout } = await run(binary, ['cat-file', 'blob', `${commit}:${file}`], cwd);
+      return code === 0 && stdout.length <= MAX_SHOW_BYTES ? stdout : null;
     },
   };
 }

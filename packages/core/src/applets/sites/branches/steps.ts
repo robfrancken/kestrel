@@ -13,7 +13,8 @@ import { spawnSiteProcess } from '../spawn';
 import { programFor, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
 import { rewriteEnv, untrustedEnv } from './env';
-import { cloneInside, copyInside, regularFileInside, writeInside } from './files';
+import { checkCommit } from './commit';
+import { cloneInside, copyInside, holdFiles, regularFileInside, writeInside } from './files';
 import {
   checkoutArgs,
   fetchArgs,
@@ -125,6 +126,8 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
   let fetchedAt: string | null = null;
   /** An update's lockfiles as they were before the checkout, by name. */
   const before = new Map<string, string | null>();
+  /** Set once an update's checkout starts moving the worktree's files to the new commit. */
+  let moved = false;
   const git = (args: string[], cwd: string, signal: AbortSignal) =>
     exec(deps, siteId, [deps.git.binary, ...args], cwd, gitEnv(), signal);
 
@@ -193,11 +196,22 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
         return async (signal) => {
           const commit = fetched ?? step.commit;
           if (!SHA.test(commit)) throw suiteError('INVALID_INPUT', 'There is no commit to check out');
+          // Review of #305: git switch replaces ignored files without a word, so the commit is read first, and the
+          // .env and SQLite file are checked again before any command.
+          await checkCommit(deps.git.queries, job.repository, commit, {
+            worktree: job.worktree,
+            siteRoot: job.siteRoot,
+            keep: step.keep,
+            facts: step.facts,
+          });
+          const unchanged = await holdFiles(job.worktree, step.keep);
           for (const other of job.steps)
             if (other.do === 'reinstall')
               before.set(other.lockfile, await lockfileText(path.join(job.siteRoot, other.lockfile)));
+          moved = true;
           await git(checkoutArgs(commit), job.worktree, signal);
           await headAt(commit, fetchedAt);
+          await unchanged();
           return undefined;
         };
       case 'env':
@@ -305,5 +319,23 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
         };
     }
   };
-  return job.steps.map((step) => ({ id: step.id, run: run(step) }));
+  /**
+   * Once an update's checkout moved the worktree, a step that fails or is cancelled stops the site: its processes would
+   * otherwise go on with the old commit's code loaded over the new commit's files (review of #305). The record names
+   * the commit the worktree has.
+   */
+  const stopsAfterCheckout =
+    (step: RunStep['run']): RunStep['run'] =>
+    async (signal) => {
+      const stop = () => deps.sites.stop(siteId).catch(() => undefined);
+      try {
+        const result = await step(signal);
+        if (moved && signal.aborted) await stop();
+        return result;
+      } catch (error) {
+        if (moved) await stop();
+        throw error;
+      }
+    };
+  return job.steps.map((step) => ({ id: step.id, run: stopsAfterCheckout(run(step)) }));
 }

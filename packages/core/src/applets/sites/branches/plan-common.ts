@@ -46,6 +46,8 @@ export interface PlanDeps {
   /** `sites.worktreesFolder`: '' puts worktrees beside the repository (D5). */
   worktreesFolder(): string;
   isFolder(file: string): Promise<boolean>;
+  /** Whether `file` itself is a regular file: a link there is not, whatever it leads to. */
+  isFile(file: string): Promise<boolean>;
 }
 
 /**

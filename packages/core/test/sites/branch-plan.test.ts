@@ -4,6 +4,7 @@ import type { BranchPullRequest, ConfirmationRequired, ProjectFile, SiteBranch }
 import { describe, expect, it } from 'vitest';
 
 import type { SiteFacts } from '#core/applets/sites/detect';
+import type { TreeEntry } from '#core/applets/sites/branches/commit';
 import type { GitQueries, WorktreeEntry } from '#core/applets/sites/branches/git';
 import { buildPlan, type PlanDeps } from '#core/applets/sites/branches/plan';
 import { createMemoryStore } from '#core/store/memory';
@@ -41,6 +42,25 @@ const sqliteEnv =
   'APP_NAME=shop\nAPP_URL=https://shop.test\nDB_CONNECTION=sqlite\nSESSION_DOMAIN=.shop.test\n';
 const mysqlEnv = 'APP_URL=https://shop.test\nDB_CONNECTION=mysql\nDB_DATABASE=shop\nDB_PASSWORD=hunter2\n';
 
+const tracked = (name: string, mode = '100644'): TreeEntry => ({ mode, name });
+const LARAVEL_COMPOSER = JSON.stringify({ require: { 'laravel/framework': '^12.0' } });
+const VITE_PACKAGE = JSON.stringify({ scripts: { dev: 'vite' }, devDependencies: { vite: '^7' } });
+/** What every commit holds unless a test says otherwise: the Laravel app FACTS describes, at the worktree's top. */
+const COMMIT_TREE: Record<string, TreeEntry[]> = {
+  '': [
+    tracked('artisan'),
+    tracked('composer.json'),
+    tracked('composer.lock'),
+    tracked('package.json'),
+    tracked('package-lock.json'),
+    tracked('database', '040000'),
+  ],
+};
+const COMMIT_FILES: Record<string, string> = {
+  'composer.json': LARAVEL_COMPOSER,
+  'package.json': VITE_PACKAGE,
+};
+
 const gate = (requireTypedName: boolean): ConfirmationRequired => ({
   status: 'needsConfirmation',
   token: `token-${Math.random()}`,
@@ -66,6 +86,12 @@ interface Options {
   /** `sites.worktreesFolder`, and the folders that exist. */
   worktreesFolder?: string;
   folders?: string[];
+  /** A commit's tree by folder, and its files' text by `<commit>:<path>` (an update reads the commit it moves to). */
+  tree?: Record<string, Record<string, TreeEntry[]>>;
+  blobs?: Record<string, string>;
+  /** Files that are there, but as a link. */
+  links?: string[];
+  realpaths?: Record<string, string>;
 }
 
 function setup(options: Options = {}) {
@@ -98,7 +124,10 @@ function setup(options: Options = {}) {
     files.set(path.join(ROOT, file), '');
   const git: GitQueries = {
     topLevel: (cwd) => Promise.resolve(cwd.startsWith(ROOT) ? ROOT : null),
-    commit: (_cwd, rev) => Promise.resolve((options.commits ?? { 'refs/heads/feature-x': SHA })[rev] ?? null),
+    commit: (_cwd, rev) =>
+      Promise.resolve(
+        (options.commits ?? { 'refs/heads/feature-x': SHA })[rev] ?? (rev === 'HEAD' ? SHA : null),
+      ),
     subject: () => Promise.resolve('A change'),
     originUrl: () =>
       Promise.resolve(options.origin === undefined ? 'git@github.com:acme/shop.git' : options.origin),
@@ -106,6 +135,12 @@ function setup(options: Options = {}) {
       Promise.resolve(options.worktrees ?? [{ path: ROOT, head: SHA, branch: 'refs/heads/main' }]),
     dirty: () => Promise.resolve(options.dirty ?? false),
     branches: () => Promise.resolve([]),
+    entries: (_cwd, commit, folder) => Promise.resolve((options.tree?.[commit] ?? COMMIT_TREE)[folder] ?? []),
+    show: (_cwd, commit, file) =>
+      Promise.resolve(
+        options.blobs?.[`${commit}:${file}`] ??
+          (options.tree?.[commit] ? null : (COMMIT_FILES[file] ?? null)),
+      ),
   };
   const deps: PlanDeps = {
     store,
@@ -113,8 +148,9 @@ function setup(options: Options = {}) {
     projectFile: () => Promise.resolve(options.file ?? null),
     git,
     exists: (file) => Promise.resolve(files.has(file)),
-    realpath: (file) => Promise.resolve(file),
+    realpath: (file) => Promise.resolve(options.realpaths?.[file] ?? file),
     readText: (file) => Promise.resolve(files.get(file) ?? null),
+    isFile: (file) => Promise.resolve(files.has(file) && !(options.links ?? []).includes(file)),
     detect: () => Promise.resolve({ ...FACTS, ...options.facts }),
     php: () => Promise.resolve('/usr/bin/php'),
     confirmation: () => options.confirmation ?? null,
@@ -771,6 +807,14 @@ describe('an update plan', () => {
       network: false,
     });
     expect(job.steps[0]).toMatchObject({ do: 'fetch', expected: NEW });
+    // What the checkout keeps (the branch's .env) and what the plan read of the commit, which the run checks again.
+    expect(job.steps[1]).toEqual({
+      id: 'checkout',
+      do: 'checkout',
+      commit: 'refs/suite/sites/pr-7',
+      keep: [path.join(WORKTREE, '.env')],
+      facts: { laravel: true, packageManager: 'npm', vite: true, composer: true, jsLock: true },
+    });
     expect(plan.steps[2]).toEqual({
       id: 'vendor',
       title: 'Install vendor again if composer.lock changed',
@@ -910,6 +954,138 @@ describe('an update plan', () => {
     const { plan } = await buildPlan(update(siteId), deps);
     expect(plan.warnings).toContain('dirtyWorktree');
     expect(plan.approval.typedText).toBeNull();
+  });
+
+  it('reads what to install and build from the commit it moves to, not the worktree’s files', async () => {
+    const pnpmApp = { '': [tracked('package.json'), tracked('pnpm-lock.yaml')] };
+    const local = updating({
+      commits: { 'refs/heads/feature-x': NEW },
+      tree: { [NEW]: pnpmApp },
+      blobs: { [`${NEW}:package.json`]: VITE_PACKAGE },
+    });
+    const { plan, job } = await buildPlan(update(local.siteId), local.deps);
+    expect(plan.steps.map((step) => step.id)).toEqual(['checkout', 'nodeModules', 'build.1', 'restart']);
+    expect(plan.steps[1]?.argv).toEqual(['pnpm', 'install', '--frozen-lockfile']);
+    expect(plan.steps[2]?.argv).toEqual(['pnpm', 'run', 'build']);
+    expect(job.pm).toBe('pnpm');
+    expect(job.steps[0]).toMatchObject({
+      do: 'checkout',
+      facts: { laravel: false, packageManager: 'pnpm', vite: true, composer: false, jsLock: true },
+    });
+
+    // A pull request's head that the repository has already (fetched before) is read the same way.
+    const fetched = updating(
+      { commits: { [NEW]: NEW }, tree: { [NEW]: pnpmApp }, blobs: { [`${NEW}:package.json`]: VITE_PACKAGE } },
+      PULL,
+    );
+    expect((await buildPlan(update(fetched.siteId, pinned()), fetched.deps)).job.pm).toBe('pnpm');
+    // One the repository hasn't got yet is planned from the worktree's commit: the run refuses it if it differs.
+    const pending = updating({ tree: { [NEW]: pnpmApp } }, PULL);
+    expect((await buildPlan(update(pending.siteId, pinned()), pending.deps)).job.steps[1]).toMatchObject({
+      do: 'checkout',
+      facts: { laravel: true, packageManager: 'npm' },
+    });
+  });
+
+  it('keeps the database as it is whatever the recipe says now: migrated, never seeded, created or copied', async () => {
+    const recipe = (database: 'empty' | 'copy'): ProjectFile => ({
+      version: 1,
+      environments: [LOCAL],
+      sites: { branch: { database } },
+    });
+    for (const database of ['empty', 'copy'] as const) {
+      const { deps, siteId, store } = updating({ file: recipe(database) }, PULL);
+      store.sites.update(siteId, {
+        branch: { ...store.sites.get(siteId)!.branch!, database: branchSite('p', 'sqlite').branch!.database },
+      });
+      const { plan, job } = await buildPlan(update(siteId, pinned()), deps);
+      expect(
+        plan.steps.map((step) => step.id),
+        database,
+      ).toContain('migrate');
+      expect(job.database, database).toMatchObject({ mode: 'migrate', copyFrom: null });
+      // The checkout keeps the SQLite file too.
+      expect(job.steps[1], database).toMatchObject({
+        keep: [path.join(WORKTREE, '.env'), path.join(WORKTREE, 'database', 'database.sqlite')],
+      });
+    }
+  });
+
+  it('refuses a .env or SQLite file that isn’t a regular file in the worktree (review of #305)', async () => {
+    const sqlite = path.join(WORKTREE, 'database', 'database.sqlite');
+    const withSqlite = (options: Options) => {
+      const context = updating(options, PULL);
+      context.files.set(sqlite, '');
+      context.store.sites.update(context.siteId, {
+        branch: {
+          ...context.store.sites.get(context.siteId)!.branch!,
+          database: branchSite('p', 'sqlite').branch!.database,
+        },
+      });
+      return context;
+    };
+    const refusals: [Options, string][] = [
+      [{ links: [path.join(WORKTREE, '.env')] }, '.env'],
+      [{ links: [sqlite] }, 'SQLite file'],
+      [{ realpaths: { [path.join(WORKTREE, 'database')]: '/code/shop/database' } }, 'SQLite file'],
+    ];
+    for (const [options, what] of refusals) {
+      const { deps, siteId } = withSqlite(options);
+      await expect(buildPlan(update(siteId, pinned()), deps), what).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: `pr-7’s ${what} isn’t a regular file in its worktree: remove the branch site and run it again`,
+      });
+    }
+    // A SQLite file that isn't there yet is no reason to refuse.
+    const missing = updating({}, PULL);
+    missing.store.sites.update(missing.siteId, {
+      branch: {
+        ...missing.store.sites.get(missing.siteId)!.branch!,
+        database: branchSite('p', 'sqlite').branch!.database,
+      },
+    });
+    await expect(buildPlan(update(missing.siteId, pinned()), missing.deps)).resolves.toBeDefined();
+  });
+
+  it('asks for the branch’s name before running someone else’s code over uncommitted changes', async () => {
+    const { deps, siteId } = updating({ dirty: true, env: forkEnv }, PULL);
+    const { plan } = await buildPlan(update(siteId, pinned({ author: 'bob', fork: true })), deps);
+    expect(plan.warnings).toEqual(expect.arrayContaining(['dirtyWorktree', 'fork']));
+    expect(plan.approval.typedText).toBe('feature-x');
+  });
+
+  it('lists the recipe’s processes in main’s box, so a fork with no build of its own still asks', async () => {
+    const file: ProjectFile = {
+      version: 1,
+      environments: [LOCAL],
+      sites: { processes: { horizon: { run: ['{php}', 'artisan', 'horizon'] } } },
+    };
+    const { deps, siteId } = updating({ file, env: forkEnv }, PULL);
+    const { job } = await buildPlan(update(siteId, pinned({ author: 'bob', fork: true })), deps);
+    expect(job.recipeLines).toEqual(["horizon: '{php}' artisan horizon"]);
+    expect(job.processLines).toEqual(["horizon: '{php}' artisan horizon"]);
+  });
+
+  it('refuses a branch site whose worktree is the repository’s main checkout', async () => {
+    const context = updating(
+      { worktrees: [{ path: ROOT, head: SHA, branch: 'refs/heads/main' }] },
+      { worktreePath: ROOT },
+    );
+    context.files.set(ROOT, '');
+    const main = context.store.sites.insert({
+      ...branchSite(context.projectId),
+      name: 'shop',
+      slug: 'shop',
+      rootPath: ROOT,
+      branch: null,
+    });
+    context.store.sites.update(context.siteId, {
+      branch: { ...context.store.sites.get(context.siteId)!.branch!, mainSiteId: main.id },
+    });
+    await expect(buildPlan(update(context.siteId), context.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      message: `${ROOT} is the repository’s main checkout`,
+    });
   });
 
   it('has another id for another commit reviewed', async () => {

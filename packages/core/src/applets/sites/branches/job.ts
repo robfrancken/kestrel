@@ -12,6 +12,7 @@ import type {
   SiteBranch,
 } from '@suite/contracts';
 
+import type { InstallFacts } from './commit';
 import type { BranchEngine } from './database';
 import type { EnvChange } from './env';
 import { checkoutArgs, fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
@@ -39,8 +40,10 @@ export interface JobDatabase {
  * One step of a job, in run order; `id` is the plan step's. Commands keep `{php}` and `{pm}` until they run. A fetch
  * writes `into` (privateRef) and refuses a commit other than `expected`, the pull request's head the user reviewed; the
  * worktree is created (or, on update, checked out) at `commit` (a local branch's), or at what the fetch brought, shown
- * as `into`. An env step that withholds writes the .env a run of untrusted code gets (untrustedEnv); an update installs
- * again only where checking out changed a lockfile (`reinstall`); remove deletes the fetch's ref (`removeRef`).
+ * as `into`. An env step that withholds writes the .env a run of untrusted code gets (untrustedEnv); an update's checkout
+ * leaves the files in `keep` (its .env and SQLite file) as they are and refuses a commit whose files install or build
+ * otherwise than `facts`, what its plan read, and the update installs again only where checking out changed a lockfile
+ * (`reinstall`); remove deletes the fetch's ref (`removeRef`).
  */
 export type JobStep =
   | {
@@ -52,7 +55,7 @@ export type JobStep =
       endpoint: RemoteEndpoint | null;
     }
   | { id: 'worktree'; do: 'worktree'; commit: string }
-  | { id: 'checkout'; do: 'checkout'; commit: string }
+  | { id: 'checkout'; do: 'checkout'; commit: string; keep: string[]; facts: InstallFacts }
   | { id: 'env'; do: 'env'; source: string; changes: EnvChange[]; withhold: boolean }
   | {
       id: 'vendor' | 'nodeModules';

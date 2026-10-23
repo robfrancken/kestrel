@@ -105,19 +105,11 @@ function branchDatabase(
 
 type DependencyStep = Extract<JobStep, { folder: string }>;
 
-/**
- * Clone-or-install steps for the folders `root` installs from a lockfile (D9): the main checkout's for a create, the
- * branch site's own for an update.
- */
-export async function dependencySteps(
-  root: string,
+/** Clone-or-install steps for what a folder installs from (D9): composer.json, and the package manager's lockfile. */
+export function installSteps(
+  { composer, jsLock }: { composer: boolean; jsLock: boolean },
   pm: PackageManager | null,
-  deps: PlanDeps,
-): Promise<DependencyStep[]> {
-  const [composer, jsLock] = await Promise.all([
-    deps.exists(path.join(root, 'composer.json')),
-    pm === null ? false : deps.exists(path.join(root, FROZEN_INSTALL[pm].lockfile)),
-  ]);
+): DependencyStep[] {
   return [
     ...(composer
       ? [
@@ -142,6 +134,19 @@ export async function dependencySteps(
         ]
       : []),
   ];
+}
+
+/** installSteps for the main checkout's folder, which a create's worktree starts as. */
+async function dependencySteps(
+  root: string,
+  pm: PackageManager | null,
+  deps: PlanDeps,
+): Promise<DependencyStep[]> {
+  const [composer, jsLock] = await Promise.all([
+    deps.exists(path.join(root, 'composer.json')),
+    pm === null ? false : deps.exists(path.join(root, FROZEN_INSTALL[pm].lockfile)),
+  ]);
+  return installSteps({ composer, jsLock }, pm);
 }
 
 /** The .env keys a branch run writes itself: its router URL, its database, no session domain, the recipe's own. */
@@ -343,7 +348,10 @@ const BOX_LINES = 40;
  * the branch site's start too (plan §2 choice 4). When they don't, the run starts the detected processes only, and
  * the branch site's first start asks for the rest itself.
  */
-function recipeBox(commands: string[], processes: string[]): Pick<BranchJob, 'recipeLines' | 'processLines'> {
+export function recipeBox(
+  commands: string[],
+  processes: string[],
+): Pick<BranchJob, 'recipeLines' | 'processLines'> {
   if (commands.length + processes.length > BOX_LINES) return { recipeLines: commands, processLines: [] };
   return { recipeLines: [...commands, ...processes], processLines: processes };
 }

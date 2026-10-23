@@ -46,6 +46,33 @@ export async function regularFileInside(worktree: string, file: string): Promise
   if (!info?.isFile()) throw suiteError('IO_ERROR', `${file} is not a regular file`);
 }
 
+/** What `file` itself is: its device and inode for a regular file, 'other' for anything else there, null for nothing. */
+async function identity(file: string): Promise<string | null> {
+  try {
+    const info = await lstat(file, { bigint: true });
+    return info.isFile() ? `${info.dev}:${info.ino}` : 'other';
+  } catch (error) {
+    return errorCode(error) === 'ENOENT' ? null : 'other';
+  }
+}
+
+/**
+ * Notes what each of `files` (in the worktree) is now. The check it returns throws (IO_ERROR) unless each is still
+ * missing, or still the same regular file in a folder that resolves inside the worktree: what an update's checkout
+ * must leave alone (review of #305).
+ */
+export async function holdFiles(worktree: string, files: readonly string[]): Promise<() => Promise<void>> {
+  const held = await Promise.all(files.map(identity));
+  return async () => {
+    for (const [i, file] of files.entries()) {
+      const now = await identity(file);
+      if (now !== held[i])
+        throw suiteError('IO_ERROR', `The checkout replaced ${file}: remove the branch site`);
+      if (now !== null) await regularFileInside(worktree, file);
+    }
+  };
+}
+
 /** Writes `text` to `file` in the worktree, user-only (0600), replacing what was there without following it. */
 export async function writeInside(worktree: string, file: string, text: string): Promise<void> {
   await folderInside(worktree, file);

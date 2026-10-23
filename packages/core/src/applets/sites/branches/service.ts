@@ -114,6 +114,12 @@ export function branchesService(core: CoreServices): BranchesService {
   }
 
   /** A create run's branch site, recorded before the first step: a run that fails keeps it for its remove plan. */
+  /** A branch site's main site, unless it is its own (a branch site run without one). */
+  function branchMainId(siteId: string | null): string | null {
+    const mainId = siteId === null ? null : (store.sites.get(siteId)?.branch?.mainSiteId ?? null);
+    return mainId === siteId ? null : mainId;
+  }
+
   function createSite(job: BranchJob): string {
     const create = job.create!;
     if (
@@ -270,8 +276,10 @@ export function branchesService(core: CoreServices): BranchesService {
           { windowId: origin.windowId, signal },
           core,
         );
-        // The box listed the recipe's processes too: approving it counts for the branch site's starts (§10.1).
-        const main = job.create?.mainSiteId ? store.sites.get(job.create.mainSiteId) : null;
+        // The box listed the recipe's processes too: approving it counts for the branch site's starts (§10.1), an
+        // update's restart included.
+        const mainId = job.create ? job.create.mainSiteId : branchMainId(job.siteId);
+        const main = mainId ? store.sites.get(mainId) : null;
         if (main && job.processLines.length > 0)
           store.programApprovals.add(
             recipeHash(job.processLines, { name: main.name, program: main.rootPath }),
