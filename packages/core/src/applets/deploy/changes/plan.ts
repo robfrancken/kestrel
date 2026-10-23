@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { brand, withBrand } from '@suite/brand';
 import {
@@ -309,6 +309,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
             paths: wants.paths,
             managed: wants.managed === true,
             owners: deployPath === null ? [] : [deployPath],
+            certificates: wants.certificates === true,
+            resolve: wants.resolve ?? [],
           },
           signal,
         );
@@ -340,6 +342,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           appGroup: deployPath === null ? null : (read.groups.get(deployPath) ?? null),
           live: read.files,
           inspected,
+          ...(wants.certificates === true ? { certificates: read.certificates } : {}),
+          dns: read.dns,
         });
         const label = environment && {
           project: environment.project.name,
@@ -371,7 +375,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           ...facts,
           rung: await rungFor(context, planned.riskClass),
           context,
-          hash: changeSetHash(facts),
+          hash: changeSetHash(facts, randomBytes(32).toString('hex')),
           serverReaches: [...new Set(planned.serverReaches ?? [])],
           warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
           expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
@@ -495,7 +499,11 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         const probe = await probeServer(session, signal);
         const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
         const owners = ownersToRead(environments, areas);
-        const read = await readServer(session, { root, paths: [], managed: true, owners }, signal);
+        const read = await readServer(
+          session,
+          { root, paths: [], managed: true, owners, certificates: root !== null },
+          signal,
+        );
         const state = managedState({ read, environments, areas, server, probe });
         for (const module of Object.values(areas))
           if (module.state)

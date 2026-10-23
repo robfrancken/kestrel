@@ -2,7 +2,12 @@ import { isUtf8 } from 'node:buffer';
 import { createHash } from 'node:crypto';
 
 import { brand } from '@suite/brand';
-import { SERVER_FILE_MAX_BYTES, suiteError } from '@suite/contracts';
+import {
+  DEPLOY_DOMAIN_PATTERN,
+  SERVER_FILE_MAX_BYTES,
+  suiteError,
+  type ServerCertificate,
+} from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
@@ -18,6 +23,10 @@ import { isManagedPath } from './templates';
 // the SSH user may (a pool or Supervisor file can be root's only), never anything under /etc/letsencrypt but the
 // renewal hooks. It inserts nothing but shellQuote'd values; its output is framed with a random marker, each file's
 // bytes as base64 and at most SERVER_FILE_MAX_BYTES of them, and checked again here: it is the server's own.
+//
+// What TLS needs too (PR 11, §3.4): the certificates `certbot certificates` lists as root, by name, domains and expiry
+// only (certbot reads its own files; the script prints none of their paths), and for the domains asked for, the
+// addresses they resolve to on the Server (`getent ahosts`) beside its own (`hostname -I`).
 
 /** The script's first line, so tests can tell it apart. */
 export const READ_HEADER = '# server files (read-only)';
@@ -41,12 +50,21 @@ export type LiveFile =
   | { kind: 'file'; text: string; hash: string }
   | { kind: 'absent' | 'link' | 'other' | 'large' | 'unreadable' | 'binary' };
 
+/** The Server's own addresses, and each domain asked for with the addresses it resolves to there. */
+export interface ServerDns {
+  addresses: string[];
+  resolved: Map<string, string[]>;
+}
+
 export interface ServerRead {
   files: Map<string, LiveFile>;
   /** Each deploy path's owner; null when the path isn't there. */
   owners: Map<string, string | null>;
   /** The deploy paths whose owner sudo lets run anything without a password (read as root only). */
   passwordless: Set<string>;
+  /** certbot's certificates; null when not asked for, not read as root, or when certbot failed. */
+  certificates: ServerCertificate[] | null;
+  dns: ServerDns;
   /** Each deploy path's owner's home (getent passwd) and primary group (id -gn); null when not reported. */
   homes: Map<string, string | null>;
   groups: Map<string, string | null>;
@@ -60,11 +78,19 @@ export interface ReadRequest {
   managed: boolean;
   /** Deploy paths whose owner to report. */
   owners: readonly string[];
+  /** List certbot's certificates (as root only). */
+  certificates?: boolean;
+  /** Domains to resolve on the Server. */
+  resolve?: readonly string[];
 }
 
 export function readScript(marker: string, request: ReadRequest): string {
   for (const path of request.paths)
     if (!isManagedPath(path)) throw new Error(`${path} is not a managed path`);
+  const resolve = request.resolve ?? [];
+  for (const domain of resolve)
+    if (!DEPLOY_DOMAIN_PATTERN.test(domain)) throw new Error('Only domains are resolved');
+  const certificates = request.certificates === true && request.root !== null;
   return [
     READ_HEADER,
     `K=${shellQuote(marker)}; X=${shellQuote(brand.executableName)}`,
@@ -96,20 +122,76 @@ export function readScript(marker: string, request: ReadRequest): string {
         ]
       : []),
     ...request.owners.map((path) => `owner ${shellQuote(path)}`),
+    // certbot's own list, cut to each certificate's name, domains and expiry: never a path under /etc/letsencrypt.
+    ...(certificates
+      ? [
+          'if ! command -v certbot >/dev/null 2>&1; then say certs ok;' +
+            ' elif c=$(r timeout 60 certbot certificates 2>/dev/null); then say certs ok;' +
+            ` printf '%s\\n' "$c" | awk '/^ *Certificate Name:/ { n = $3 } /^ *Domains:/ { sub(/^ *Domains: */, ""); d = $0 }` +
+            ` /^ *Expiry Date:/ { sub(/^ *Expiry Date: */, ""); printf "%s\\037%s\\037%s\\n", n, d, $0 }' |` +
+            ' while IFS= read -r line; do say cert "$line"; done; else say certs failed; fi',
+        ]
+      : []),
+    ...(resolve.length > 0
+      ? [
+          'say here $(hostname -I 2>/dev/null)',
+          `resolve() { say resolves "$1" $(timeout 5 getent ahosts "$1" 2>/dev/null | awk '{ print $1 }' | sort -u); }`,
+          ...resolve.map((domain) => `resolve ${shellQuote(domain)}`),
+        ]
+      : []),
     'true',
   ].join('\n');
 }
 
 const KINDS = new Set(['absent', 'link', 'other', 'unreadable']);
 
+const CERTIFICATE_NAME = /^[A-Za-z0-9._*-]{1,200}$/;
+const CERTIFICATE_DOMAIN = /^[A-Za-z0-9._*-]{1,253}$/;
+const ADDRESS = /^[0-9A-Fa-f.:%A-Za-z]{2,64}$/;
+
+/** A `cert` line: certbot's `2027-01-22 09:00:00+00:00 (VALID: 89 days)` as an ISO time; null when it doesn't parse. */
+function certificateOf(name: string, domains: string, expiry: string): ServerCertificate | null {
+  const [day, time] = expiry.trim().split(/\s+/);
+  const at = Date.parse(`${day ?? ''}T${time ?? ''}`);
+  const listed = domains.trim().split(/\s+/).filter(Boolean);
+  if (!CERTIFICATE_NAME.test(name) || Number.isNaN(at) || !listed.every((d) => CERTIFICATE_DOMAIN.test(d)))
+    return null;
+  return { name, domains: listed.slice(0, 100), expiresAt: new Date(at).toISOString() };
+}
+
+const addresses = (fields: string[]): string[] => fields.filter((field) => ADDRESS.test(field)).slice(0, 64);
+
 /** The read script's output. Lines for paths that aren't managed, or that don't parse, are left out. */
 export function parseRead(output: string, marker: string): ServerRead {
   const files = new Map<string, LiveFile>();
   const owners = new Map<string, string | null>();
   const passwordless = new Set<string>();
+  let certificates: ServerCertificate[] | null = null;
+  const dns: ServerDns = { addresses: [], resolved: new Map() };
   const homes = new Map<string, string | null>();
   const groups = new Map<string, string | null>();
-  for (const [key, path = '', kind = '', data = '', home = '', group = ''] of framedLines(output, marker)) {
+  for (const [key, path = '', kind = '', data = '', home = '', group = '', ...rest] of framedLines(
+    output,
+    marker,
+  )) {
+    if (key === 'certs') {
+      certificates = path === 'ok' ? [] : null;
+      continue;
+    }
+    if (key === 'cert') {
+      const found = certificateOf(path, kind, data);
+      if (certificates !== null && found !== null && certificates.length < 100) certificates.push(found);
+      continue;
+    }
+    if (key === 'here') {
+      dns.addresses = addresses([path, kind, data, home, group, ...rest]);
+      continue;
+    }
+    if (key === 'resolves') {
+      if (DEPLOY_DOMAIN_PATTERN.test(path))
+        dns.resolved.set(path, addresses([kind, data, home, group, ...rest]));
+      continue;
+    }
     if (key === 'owner') {
       // The engine checks each name (UNIX_NAME) and the home (a plain path) before a renderer inserts it.
       owners.set(path, kind === '' ? null : kind.slice(0, 64));
@@ -136,7 +218,7 @@ export function parseRead(output: string, marker: string): ServerRead {
       );
     }
   }
-  return { files, owners, passwordless, homes, groups };
+  return { files, owners, passwordless, certificates, dns, homes, groups };
 }
 
 /** Reads the Server: TOOL_FAILED (never the server's stderr) when the script fails. */

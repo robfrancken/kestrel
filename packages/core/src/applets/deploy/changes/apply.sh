@@ -76,11 +76,27 @@ job_changed() {
   job_refuse changedSincePlan "$1 changed on the server while these changes were written: the files written before it go back."
 }
 
-# Operation <i> of the change set as an argv, run as root when the change set says sudo.
+# Operation <i> of the change set as an argv, run as root when the change set says sudo. The log shows it without the
+# Let's Encrypt email, which certbot gets and no log keeps (review of #293; `[not stored]` is records.ts's
+# EMAIL_NOT_STORED).
 job_command() { # <operation index>
-  local -a argv
+  local -a argv shown
+  local arg hide=false
   argv=("${JOB_ARGV[@]:${JOB_ARGV_AT[$1]}:${JOB_ARGC[$1]}}")
-  job_say "\$ ${argv[*]}"
+  for arg in "${argv[@]}"; do
+    if $hide; then
+      shown+=('[not stored]')
+      hide=false
+    elif [ "$arg" = --email ]; then
+      shown+=("$arg")
+      hide=true
+    elif [[ $arg == --email=* ]]; then
+      shown+=('--email=[not stored]')
+    else
+      shown+=("$arg")
+    fi
+  done
+  job_say "\$ ${shown[*]}"
   if [ "${JOB_CMD_SUDO[$1]}" = 1 ]; then (umask 022; exec sudo -n -- "${argv[@]}"); else (umask 022; exec "${argv[@]}"); fi
 }
 
