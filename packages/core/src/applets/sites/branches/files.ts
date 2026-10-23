@@ -36,6 +36,16 @@ async function clear(file: string): Promise<void> {
   }
 }
 
+/**
+ * Throws (IO_ERROR) unless `file` is a regular file, not a link, in a folder that still resolves inside the worktree:
+ * what the core may grant once it made it, since the worktree's own processes could swap it since (review of #270).
+ */
+export async function regularFileInside(worktree: string, file: string): Promise<void> {
+  await folderInside(worktree, file);
+  const info = await lstat(file).catch(() => null);
+  if (!info?.isFile()) throw suiteError('IO_ERROR', `${file} is not a regular file`);
+}
+
 /** Writes `text` to `file` in the worktree, user-only (0600), replacing what was there without following it. */
 export async function writeInside(worktree: string, file: string, text: string): Promise<void> {
   await folderInside(worktree, file);

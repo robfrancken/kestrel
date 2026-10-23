@@ -65,7 +65,7 @@ import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
 import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
-import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan } from './tasks';
+import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan, taskSummary } from './tasks';
 import {
   approvedLaunchPlan,
   commandPlan,
@@ -329,6 +329,8 @@ export function sitesService(core: CoreServices): SitesService {
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();
   const migrationResults = new Map<string, MigrationsOutcome>();
+  /** The Check migrations each site runs now: a second press joins it, and starts no second PHP. */
+  const migrationChecks = new Map<string, Promise<void>>();
 
   /**
    * ROB-121: a folder the caller names is used only when it is a Project's root (trusted as stored) or the user chose
@@ -430,22 +432,27 @@ export function sitesService(core: CoreServices): SitesService {
 
   /**
    * Check migrations (§10.4, Q6): `artisan migrate:status` boots the app, so it runs only when the user asks, after
-   * the `execute` approval, and only its count is kept. Without a PHP that can run it, nothing runs.
+   * the `execute` approval, and only its count is kept. Without a PHP that can run it, nothing runs. A press while
+   * one runs joins it (and shares its outcome, or its cancel), so one site never runs two.
    */
-  async function checkMigrations(context: SiteContext, origin: OriginPort, signal: AbortSignal) {
+  function checkMigrations(context: SiteContext, origin: OriginPort, signal: AbortSignal): Promise<void> {
     const { record } = context;
-    let plan;
+    const running = migrationChecks.get(record.id);
+    if (running) return running;
+    let plan: ReturnType<typeof commandPlan>;
     try {
       plan = commandPlan(context, MIGRATE_STATUS, platform, true);
     } catch {
-      return;
+      return Promise.resolve();
     }
-    await approveRun(record, `Check the migrations of ${record.name}`, origin, signal);
-    const [program = '', ...args] = plan.argv;
-    migrationResults.set(
-      record.id,
-      await migrationStatus(commandFor(program, args, platform), { cwd: record.rootPath, env: plan.baseEnv }),
-    );
+    const check = (async () => {
+      await approveRun(record, `Check the migrations of ${record.name}`, origin, signal);
+      const [program = '', ...args] = plan.argv;
+      const options = { cwd: record.rootPath, env: plan.baseEnv, signal };
+      migrationResults.set(record.id, await migrationStatus(commandFor(program, args, platform), options));
+    })().finally(() => migrationChecks.delete(record.id));
+    migrationChecks.set(record.id, check);
+    return check;
   }
 
   /** A Laravel site's app log, as a read-only source of its logs (§10.4). */
@@ -652,12 +659,14 @@ export function sitesService(core: CoreServices): SitesService {
       }
       const key = taskKeyOf(action);
       // Refused before anything is asked when there is nothing to install, or no composer or package manager.
-      taskPlan(await contextOf(record), key, platform);
-      const summary =
-        action === 'composerInstall'
-          ? `Run composer install in ${record.name}`
-          : `Install the packages of ${record.name}`;
-      await approveRun(record, summary, origin, signal);
+      const context = await contextOf(record);
+      taskPlan(context, key, platform);
+      await approveRun(
+        record,
+        taskSummary(action, record.name, context.facts.packageManager),
+        origin,
+        signal,
+      );
       await supervisor.start(siteId, [key]);
       return { process: key };
     },
