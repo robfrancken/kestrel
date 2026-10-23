@@ -322,6 +322,36 @@ describe('requireApproval: the prompt (I2 expectations through the ladder)', () 
     expect(requests).toHaveLength(3);
   });
 
+  it('names the release gate as the source when atLeastFrom gate is what raised the rung (WP 15.8)', async () => {
+    const { protection, requests, decisions } = setup((r) => ({
+      kind: 'confirm',
+      confirmed: true,
+      ...(r.typed ? { typedText: r.typed.expected } : {}),
+    }));
+    const gate = { atLeast: 'typed', atLeastFrom: 'gate' } as const;
+    await protection.requireApproval(
+      request({ context: { tag: 'staging', name: 'stage' }, ...gate }),
+      windowA,
+    );
+    // Staging confirms already: a gate floor of confirm raised nothing, so the rung keeps its own source.
+    await protection.requireApproval(
+      request({ context: { tag: 'staging', name: 'stage' }, atLeast: 'confirm', atLeastFrom: 'gate' }),
+      windowA,
+    );
+    // On an allow rung the gate still asks: it only ever raises.
+    await protection.requireApproval(request({ context: { tag: 'local', name: 'mine' }, ...gate }), windowA);
+    expect(requests.map((r) => [r.rung, r.rungSource])).toEqual([
+      ['typed', 'gate'],
+      ['confirm', 'default'],
+      ['typed', 'gate'],
+    ]);
+    // Only protected environments' decisions are recorded: local's isn't.
+    expect(decisions.map((d) => [d.rung, d.source, d.team])).toEqual([
+      ['typed', 'gate', null],
+      ['confirm', 'default', null],
+    ]);
+  });
+
   it('asks in staging now (its execute rung is confirm), never in local', async () => {
     const { protection, requests } = setup();
     await protection.requireApproval(request({ context: { tag: 'staging', name: 'stage' } }), windowA);

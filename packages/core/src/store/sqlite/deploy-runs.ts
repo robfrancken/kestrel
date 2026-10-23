@@ -3,6 +3,7 @@ import {
   type DeployRunServer,
   type DeployRunState,
   type DeployStep,
+  type DeployTimelineGate,
 } from '@suite/contracts';
 
 import type { AppStore, StoredDeployRun } from '../types';
@@ -11,7 +12,7 @@ import { fromJson, toJson, type RepoContext } from './context';
 // Deploy applet design §3.9: this machine's deploy runs. Lists order by start time, then by rowid (the order rows were
 // first put), so runs that started in the same millisecond keep their order. A Project's runs cascade with it; a
 // removed Server leaves server_id null. A run on several Servers keeps its legs in servers_json (deploy Phase 2 plan
-// §3.7): NULL for a run on one Server.
+// §3.7): NULL for a run on one Server. gates_json holds the release gates its approval went on (WP 15.8), NULL for none.
 
 interface Row {
   id: string;
@@ -45,6 +46,7 @@ interface Row {
   servers_json: string | null;
   server_count: number;
   partial: number;
+  gates_json: string | null;
 }
 
 const toStored = (row: Row): StoredDeployRun => ({
@@ -83,9 +85,10 @@ const toStored = (row: Row): StoredDeployRun => ({
   planHash: row.plan_hash,
   migrations: row.migrations_json === null ? null : fromJson(row.migrations_json),
   recipe: row.recipe_json,
+  ...(row.gates_json === null ? {} : { gates: fromJson<DeployTimelineGate[]>(row.gates_json) }),
 });
 
-const toRow = ({ run, planHash, migrations, recipe }: StoredDeployRun): Row => ({
+const toRow = ({ run, planHash, migrations, recipe, gates = [] }: StoredDeployRun): Row => ({
   id: run.deployId,
   project_id: run.projectId,
   environment_key: run.environmentKey,
@@ -117,6 +120,7 @@ const toRow = ({ run, planHash, migrations, recipe }: StoredDeployRun): Row => (
   servers_json: run.servers.length === 0 ? null : toJson(run.servers),
   server_count: run.serverCount,
   partial: run.partial ? 1 : 0,
+  gates_json: gates.length === 0 ? null : toJson(gates),
 });
 
 const COLUMNS: readonly (keyof Row)[] = [
@@ -151,6 +155,7 @@ const COLUMNS: readonly (keyof Row)[] = [
   'servers_json',
   'server_count',
   'partial',
+  'gates_json',
 ];
 const FINAL = DEPLOY_FINAL_STATES.map((state) => `'${state}'`).join(', ');
 const NEWEST_FIRST = 'ORDER BY started_at DESC, rowid DESC';

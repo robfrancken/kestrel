@@ -41,6 +41,8 @@ const source = computed(() => {
   const { rungSource, team, environment } = props.request;
   if (rungSource === 'team' && team) return t('projects.confirm.source.team', { project: team.projectName });
   if (rungSource === 'personal') return t('projects.confirm.source.personal');
+  // Deploy WP 15.8: an unmet required release gate raised the rung.
+  if (rungSource === 'gate') return t('projects.confirm.source.gate');
   if (rungSource === 'default')
     return t('projects.confirm.source.default', { environment: t(`shell.environment.${environment.tag}`) });
   return null;

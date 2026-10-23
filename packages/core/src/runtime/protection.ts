@@ -206,10 +206,11 @@ export function createProtection(deps: {
       // Typed confirmation never degrades to a plain confirm: a blank name types the target instead.
       const typed = resolved.typed.trim() === '' ? request.target : resolved.typed;
       // One more floor when the action calls for it (a deploy whose migration preview failed, review of #147); the
-      // rung's source stays where the rest came from.
+      // rung's source stays where the rest came from, unless an unmet release gate is what raised it (WP 15.8).
       const own = policy.rungs[request.riskClass];
       const rung = request.atLeast === undefined ? own : stricterRung(own, request.atLeast);
-      const source = policy.sources[request.riskClass];
+      const source: RungSource =
+        request.atLeastFrom === 'gate' && rung !== own ? 'gate' : policy.sources[request.riskClass];
       const approvalId = `apr_${randomUUID()}`;
       const decide = (outcome: ApprovalDecision['outcome']): void =>
         record({

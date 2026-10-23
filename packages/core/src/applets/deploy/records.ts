@@ -1,4 +1,4 @@
-import type { DeployPlan, DeployRun, DeployRunSummary } from '@suite/contracts';
+import type { DeployPlan, DeployRun, DeployRunSummary, DeployTimelineGate } from '@suite/contracts';
 
 import type { Logger } from '#core/services';
 import type { AppStore, StoredDeployRun } from '#core/store/types';
@@ -16,7 +16,8 @@ export interface RunRecords {
   summaryOf: (run: Omit<DeployRun, 'plan'>) => DeployRunSummary;
   /** The run as the API returns it: `serverId`, and each leg's, is null once the Server record is gone. */
   view: (run: DeployRun) => DeployRun;
-  save(run: DeployRun, recipe: ResolvedDeployRecipe): void;
+  /** `gates`: what the approval went on (WP 15.8), kept for the finish entry of a run that re-attaches. */
+  save(run: DeployRun, recipe: ResolvedDeployRecipe, gates?: DeployTimelineGate[]): void;
   prune(projectId: string): void;
   /** Keeps a finished run's plan for deploy.runs.get. */
   keepPlan(deployId: string, plan: DeployPlan | null): void;
@@ -71,12 +72,13 @@ export function createRunRecords(deps: { store: AppStore; logger: Logger }): Run
       servers: run.servers.map((leg) => ({ ...structuredClone(leg), serverId: serverIdOf(leg) })),
     }),
 
-    save({ plan, ...run }, recipe) {
+    save({ plan, ...run }, recipe, gates = []) {
       store.deployRuns.put({
         run: structuredClone(run),
         planHash: plan?.hash ?? null,
         migrations: storedMigrations(plan),
         recipe: recipeText(recipe),
+        gates: structuredClone(gates),
       });
     },
 

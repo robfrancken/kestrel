@@ -125,16 +125,27 @@ export const useRunStore = defineStore('deploy.run', () => {
     }
   }
 
-  /** Approves the plan on screen (its hash): the shared ladder dialog asks; then activation runs. */
-  async function approve(): Promise<void> {
+  /**
+   * Approves the plan on screen (its hash): the shared ladder dialog asks; then activation runs. `overrideReason`: why
+   * the deploy goes past an unmet required release gate (WP 15.8). When the core finds one unmet only now, it refuses
+   * and the run is read again, so the plan asks for the reason.
+   */
+  async function approve(overrideReason?: string): Promise<void> {
     const shown = run.value;
     const plan = shown?.plan;
     if (!shown || !plan || busy.value) return;
     busy.value = true;
     await tryCore(
       'deploy.error.approve',
-      () => deploys().core.deploy.approve({ deployId: shown.deployId, planHash: plan.hash }),
+      () =>
+        deploys().core.deploy.approve({
+          deployId: shown.deployId,
+          planHash: plan.hash,
+          ...(overrideReason === undefined ? {} : { overrideReason }),
+        }),
       (error) => {
+        if (error.code === 'INVALID_INPUT' && error.data?.['reason'] === 'overrideReasonRequired')
+          void load(shown.deployId);
         if (error.code !== 'PREVIEW_REQUIRED') return false;
         stalePlan.value = true;
         return true;

@@ -200,7 +200,7 @@ const revision = computed(() => {
           :now="now"
           :stale="store.stalePlan"
           :busy="store.busy"
-          @approve="store.approve()"
+          @approve="store.approve($event)"
           @discard="store.cancel()"
           @refresh="store.refreshPlan()"
         />

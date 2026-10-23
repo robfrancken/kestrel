@@ -1,17 +1,25 @@
 <script setup lang="ts">
 import type { DeployRun } from '@suite/contracts';
-import { ChevronDown, Database } from '@lucide/vue';
+import { ChevronDown, Database, ShieldCheck } from '@lucide/vue';
 import {
   CommonButton,
   CommonCollapsible,
   CommonCollapsibleContent,
   CommonCollapsibleTrigger,
+  CommonInput,
+  CommonLabel,
 } from '@suite/ui-kit';
 import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { available, linkedConnections, runHandoff, sqlReviewHandoff } from '../composables/handoffs';
+import {
+  available,
+  gateHandoff,
+  linkedConnections,
+  runHandoff,
+  sqlReviewHandoff,
+} from '../composables/handoffs';
 import { orderedStatements, planThen, planWarnings, shortSha } from '../composables/view';
 
 // The plan (deploy applet design §4.1 "Plan panel", §3.6): what going live will do, while the run waits for approval.
@@ -20,7 +28,9 @@ import { orderedStatements, planThen, planWarnings, shortSha } from '../composab
 // past its expiry, or once the core says it changed, Refresh plan takes its place. SQL and the preview's error are the
 // server's own text: shown as text, never logged. Open in {applet.database} (deploy Phase 2 plan §3.8, workflow 8) shows
 // the migrations' SQL in database's read-only review, on the environment's linked connection; it is hidden while that
-// command isn't registered or the environment has no linked connection.
+// command isn't registered or the environment has no linked connection. The release gates (WP 15.8) show one row per
+// result with Open in {applet.review}; their summaries are GitHub-derived text, shown as text. A required gate that isn't
+// met (the core's `gateNotMet`) asks why before Deploy to … can approve, and the reason goes to the timeline.
 const props = defineProps<{
   run: DeployRun & { plan: NonNullable<DeployRun['plan']> };
   environment: string;
@@ -28,7 +38,7 @@ const props = defineProps<{
   stale: boolean;
   busy: boolean;
 }>();
-defineEmits<{ approve: []; discard: []; refresh: [] }>();
+const emit = defineEmits<{ approve: [overrideReason: string | undefined]; discard: []; refresh: [] }>();
 const { t } = useI18n();
 const ctx = useShell();
 
@@ -55,6 +65,18 @@ const rungSource = computed(() => {
     : t(`deploy.rungSource.${source}`);
 });
 const warnings = computed(() => planWarnings(plan.value));
+const gates = computed(() =>
+  plan.value.gates.map((result) => ({
+    result,
+    unmet: result.mode !== 'advisory' && result.state !== 'approved',
+    open: available(gateHandoff(props.run, result), (id) => ctx.commands.exists(id)),
+  })),
+);
+/** The override's reason (1–500 characters), asked while a required gate isn't met. */
+const reason = shallowRef('');
+const needsReason = computed(() => plan.value.warnings.includes('gateNotMet'));
+const canApprove = computed(() => !needsReason.value || reason.value.trim() !== '');
+const approve = () => emit('approve', needsReason.value ? reason.value.trim() : undefined);
 const commitCount = computed(() => plan.value.commits.length + plan.value.moreCommits);
 
 const SQL_REVIEW = 'database.openSqlReview';
@@ -180,6 +202,45 @@ const review = computed(() =>
       </li>
     </ul>
 
+    <div v-if="gates.length > 0" class="grid gap-1" data-testid="deploy.plan.gates">
+      <p class="text-text font-medium">{{ t('deploy.plan.gates.title') }}</p>
+      <ul class="grid gap-1">
+        <li
+          v-for="{ result, unmet, open } in gates"
+          :key="result.gate"
+          class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5"
+          :data-testid="`deploy.plan.gate.${result.gate}`"
+        >
+          <ShieldCheck class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+          <span :class="unmet ? 'text-danger font-medium' : 'text-text-2'">{{
+            unmet ? t('deploy.plan.gates.notMet') : t(`deploy.plan.gates.state.${result.state}`)
+          }}</span>
+          <span class="text-text-3">{{ t(`deploy.plan.gates.mode.${result.mode}`) }}</span>
+          <span class="text-text-2 min-w-0 flex-1 truncate" :title="result.summary" v-text="result.summary" />
+          <CommonButton
+            v-if="open"
+            size="xs"
+            variant="ghost"
+            class="shrink-0"
+            :data-testid="`deploy.plan.gate.${result.gate}.open`"
+            @click="runHandoff(open)"
+            >{{ t('deploy.plan.gates.open') }}</CommonButton
+          >
+        </li>
+      </ul>
+      <div v-if="needsReason" class="grid gap-1 pt-1">
+        <CommonLabel for="deploy-plan-override-reason">{{ t('deploy.plan.gates.reasonLabel') }}</CommonLabel>
+        <CommonInput
+          id="deploy-plan-override-reason"
+          v-model="reason"
+          maxlength="500"
+          autocomplete="off"
+          :placeholder="t('deploy.plan.gates.reasonPlaceholder')"
+          data-testid="deploy.plan.overrideReason"
+        />
+      </div>
+    </div>
+
     <CommonCollapsible v-if="plan.recipeChanged">
       <CommonCollapsibleTrigger as-child>
         <CommonButton
@@ -232,9 +293,9 @@ const review = computed(() =>
         <CommonButton
           v-else
           size="sm"
-          :disabled="busy || blocked"
+          :disabled="busy || blocked || !canApprove"
           data-testid="deploy.plan.approve"
-          @click="$emit('approve')"
+          @click="approve"
           >{{
             rollback
               ? t('deploy.plan.approveRollback', { environment })

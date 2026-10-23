@@ -11,6 +11,7 @@ import type {
   ConnectionGroup,
   DeployMigrations,
   DeployRun,
+  DeployTimelineGate,
   Draft,
   HistoryEntry,
   HistoryQuery,
@@ -279,6 +280,8 @@ export interface StoredDeployRun {
   planHash: string | null;
   migrations: DeployMigrations | null;
   recipe: string;
+  /** The release gates the approval went on (WP 15.8), so a re-attached run's finish entry still records them. */
+  gates?: DeployTimelineGate[];
 }
 
 /** Deploy Phase 2 plan §2 choice 8: a Server change job as this machine keeps it, with its run folder on the Server. */
