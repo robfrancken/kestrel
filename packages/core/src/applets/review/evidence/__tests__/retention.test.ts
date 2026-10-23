@@ -2,7 +2,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
 import { base64, fixture } from './images';
@@ -95,6 +95,17 @@ describe('session retention', () => {
     later(21);
     await h.service.pulls.list(shop, 'all', h.signal);
     expect(h.store.reviewSessions.get(session.id)).toBeNull();
+  });
+
+  it("deletes a pruned session's files with its rows", async () => {
+    // Longer than the sessions' 90 days, so the evidence's own retention hasn't run first.
+    h.store.settings.set('review.evidence.retentionDays', 365);
+    const { session } = await closedWithEvidence();
+    expect(files()).toHaveLength(1);
+    later(366);
+    await h.service.pulls.list(shop, 'all', h.signal);
+    expect(h.store.reviewSessions.get(session.id)).toBeNull();
+    await vi.waitFor(() => expect(files()).toEqual([]));
   });
 
   it('still keeps sessions 90 days when screenshots go sooner', async () => {

@@ -9,7 +9,7 @@ import {
   type SuiteError,
   type Verdict,
 } from '@suite/contracts';
-import { ExternalLink } from '@lucide/vue';
+import { ExternalLink, Rocket } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -36,6 +36,8 @@ import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { defaultVerdict, sha7 } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
+import { PREVIEW_TEXT } from './preview';
+import RecordText from './RecordText.vue';
 
 // The finish dialog (review design §3.5, §4.1): a verdict (choices that can't be made say why), the tester's summary,
 // the preview's warnings, and exactly what will be posted as text (review, check run or status, comment). Post sends
@@ -46,8 +48,6 @@ const store = useReviewStore();
 const sessions = useSessionStore();
 
 const PREVIEW_MS = 300;
-const PREVIEW_TEXT =
-  'bg-surface-1 text-text max-h-64 overflow-auto rounded-[var(--suite-radius-control)] p-2 font-mono text-xs whitespace-pre-wrap';
 
 const open = computed({
   get: () => sessions.finishOpen && sessions.session !== null,
@@ -112,20 +112,6 @@ const stale = computed(() => preview.value?.warnings.includes('headMoved') ?? fa
 const recordLabel = computed(() =>
   preview.value?.record.kind === 'status' ? t('review.finish.tab.status') : t('review.finish.tab.checkRun'),
 );
-const recordText = computed(() => {
-  const record = preview.value?.record;
-  if (!record) return '';
-  if (record.kind === 'checkRun')
-    return `${t('review.finish.record.checkRun', { name: record.name, conclusion: record.conclusion })}\n${record.title}\n\n${record.summary}`;
-  if (record.kind === 'status')
-    return t('review.finish.record.status', {
-      context: record.context,
-      state: record.state,
-      description: record.description,
-    });
-  return t('review.finish.record.none');
-});
-
 function choose(value: unknown): void {
   if (typeof value === 'string' && (VERDICTS as readonly string[]).includes(value))
     verdict.value = value as Verdict;
@@ -158,6 +144,16 @@ function retry(): void {
   const partial = submission.value;
   if (partial) void send(() => sessions.retry(partial.id));
 }
+
+/** Deploy this… (Phase 2 plan §3.7): an Approve posted, with the window's Project and the deploy applet there. */
+const deployable = computed(() => {
+  const posted = submission.value;
+  return (
+    posted?.state === 'posted' &&
+    posted.verdict === 'approve' &&
+    sessions.deployProject().projectId !== undefined
+  );
+});
 
 const links = computed(() => {
   const posted = submission.value;
@@ -304,7 +300,7 @@ const links = computed(() => {
               <pre :class="PREVIEW_TEXT">{{ preview.review.body }}</pre>
             </CommonTabsContent>
             <CommonTabsContent value="record" data-testid="review.finish.text.record">
-              <pre :class="PREVIEW_TEXT">{{ recordText }}</pre>
+              <RecordText :class="PREVIEW_TEXT" :record="preview.record" />
             </CommonTabsContent>
             <CommonTabsContent value="comment" data-testid="review.finish.text.comment">
               <pre :class="PREVIEW_TEXT">{{ preview.comment.body }}</pre>
@@ -317,6 +313,14 @@ const links = computed(() => {
         <CommonButton variant="outline" data-testid="review.finish.close" @click="open = false">{{
           submission?.state === 'posted' ? t('review.finish.done') : t('review.finish.cancel')
         }}</CommonButton>
+        <CommonButton
+          v-if="deployable && submission"
+          data-testid="review.finish.deploy"
+          @click="sessions.deploy(submission.sha)"
+        >
+          <Rocket class="size-3.5" aria-hidden="true" />
+          {{ t('review.finish.deploy', { sha: sha7(submission.sha) }) }}
+        </CommonButton>
         <CommonButton
           v-if="submission?.state === 'partial'"
           :disabled="posting"

@@ -1,18 +1,20 @@
 <script setup lang="ts">
 import type { PullDetail } from '@suite/contracts';
-import { ExternalLink } from '@lucide/vue';
+import { ExternalLink, Link } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { sha7 } from '../composables/model';
 import { useReviewStore } from '../stores/review';
+import { useSessionStore } from '../stores/session';
 
 // The session panel's header (review design §4.1): the title, author, branches, head commit, commit and file counts,
-// and Open on GitHub.
+// Open on GitHub, and Copy link (Phase 2 plan §3.8): a link that opens the pull request for testing.
 defineProps<{ pull: PullDetail }>();
 const { t } = useI18n();
 const store = useReviewStore();
+const sessions = useSessionStore();
 </script>
 
 <template>
@@ -25,6 +27,16 @@ const store = useReviewStore();
         {{ pull.title }}
       </h2>
       <StatusPill v-if="pull.draft" tone="neutral" :label="t('review.pull.pill.draft')" />
+      <CommonButton
+        variant="outline"
+        size="xs"
+        class="shrink-0"
+        data-testid="review.session.copyLink"
+        @click="sessions.copyLink()"
+      >
+        <Link class="size-3.5" aria-hidden="true" />
+        {{ t('review.session.copyLink') }}
+      </CommonButton>
       <CommonButton
         variant="outline"
         size="xs"

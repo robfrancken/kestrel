@@ -94,6 +94,22 @@ function withoutCredentials(url: string | null): string | null {
 const dependsOn = (pkg: unknown, name: string): boolean =>
   field(pkg, 'dependencies', name) !== undefined || field(pkg, 'devDependencies', name) !== undefined;
 
+/**
+ * What a folder's file names, composer.json and package.json say of it: a Laravel app, its package manager (by
+ * lockfile), and whether it uses Vite. A branch site's update reads the same from a commit (branches/commit.ts).
+ */
+export function appFacts(
+  names: ReadonlySet<string>,
+  composer: unknown,
+  pkg: unknown,
+): Pick<SiteFacts, 'laravel' | 'packageManager' | 'vite'> {
+  return {
+    laravel: names.has('artisan') && field(composer, 'require', 'laravel/framework') !== undefined,
+    packageManager: pkg === null ? null : packageManagerOf([...names]),
+    vite: stringOrNull(field(pkg, 'scripts', 'dev')) !== null && dependsOn(pkg, 'vite'),
+  };
+}
+
 export async function detectSite(rootPath: string): Promise<SiteFacts> {
   const at = (...parts: string[]) => path.join(rootPath, ...parts);
   const [entries, composer, pkg, envText, database, envFile] = await Promise.all([
@@ -109,7 +125,7 @@ export async function detectSite(rootPath: string): Promise<SiteFacts> {
     dev: stringOrNull(field(pkg, 'scripts', 'dev')),
     start: stringOrNull(field(pkg, 'scripts', 'start')),
   };
-  const laravel = names.has('artisan') && field(composer, 'require', 'laravel/framework') !== undefined;
+  const { laravel, packageManager, vite } = appFacts(names, composer, pkg);
   const [publicIndex, webIndex, publicDir, webDir] = await Promise.all([
     isFile(at('public', 'index.php')),
     isFile(at('web', 'index.php')),
@@ -137,9 +153,9 @@ export async function detectSite(rootPath: string): Promise<SiteFacts> {
     laravel,
     phpConstraint: stringOrNull(field(composer, 'require', 'php')),
     nodeConstraint: nvmrc ?? nodeVersion ?? stringOrNull(field(pkg, 'engines', 'node')),
-    packageManager: pkg === null ? null : packageManagerOf(entries),
+    packageManager,
     devScript: script === 'start' ? scripts.start : scripts.dev,
-    vite: scripts.dev !== null && dependsOn(pkg, 'vite'),
+    vite,
     vendor,
     nodeModules,
     env: envFile ? 'present' : exampleEnv ? 'exampleOnly' : 'missing',

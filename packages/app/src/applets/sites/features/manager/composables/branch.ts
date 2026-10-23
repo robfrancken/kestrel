@@ -15,6 +15,7 @@ import {
   type BranchWarning,
   type CoreEvents,
   type HandoffEnvelope,
+  type Site,
 } from '@suite/contracts';
 import type { SqlDialect } from '@suite/sql-tools';
 
@@ -136,6 +137,28 @@ export function createRequest(form: CreateForm): BranchPlanRequest | null {
 }
 
 /**
+ * The plan request for the form: a create, or, when the Project runs that branch already, an update of its branch site
+ * to the branch's new head, which keeps its database (review Phase 2 plan §1.2 item 1). The hand-off's pull request goes
+ * with either, so an update is pinned to the commit reviewed. Null while the field isn't a branch the core would take.
+ */
+export function planRequest(
+  form: CreateForm,
+  sites: readonly (Pick<Site, 'id' | 'projectId'> & { branch: { name: string } | null })[],
+): BranchPlanRequest | null {
+  const create = createRequest(form);
+  if (create?.kind !== 'create') return create;
+  const running = sites.find(
+    (site) => site.projectId === create.projectId && site.branch?.name === create.branch,
+  );
+  if (running === undefined) return create;
+  return {
+    kind: 'update',
+    siteId: running.id,
+    ...(create.pullRequest === undefined ? {} : { pullRequest: create.pullRequest }),
+  };
+}
+
+/**
  * A step's label (an i18n key under `sites.branch.step`), numbered for the recipe's `setup.<n>` and `build.<n>`; null
  * for an id this version doesn't know, which shows the core's own title.
  */
@@ -166,9 +189,15 @@ export const planIsUntrusted = (plan: Pick<BranchPlan, 'head' | 'pullRequest'>):
     ...(plan.pullRequest === null ? {} : { pullRequest: plan.pullRequest }),
   });
 
-/** A warning's string under `sites.branch.warning`: a fork's names its author, a pull request of unknown origin can't. */
-export const warningKey = (warning: BranchWarning, plan: Pick<BranchPlan, 'pullRequest'>): string =>
-  warning === 'fork' && plan.pullRequest === null ? 'forkUnknown' : warning;
+/**
+ * A warning's string under `sites.branch.warning`: a fork's names its author, a pull request of unknown origin can't;
+ * an update keeps a dirty worktree's changes, where a remove deletes them.
+ */
+export function warningKey(warning: BranchWarning, plan: Pick<BranchPlan, 'pullRequest' | 'kind'>): string {
+  if (warning === 'fork' && plan.pullRequest === null) return 'forkUnknown';
+  if (warning === 'dirtyWorktree' && plan.kind === 'update') return 'dirtyWorktreeUpdate';
+  return warning;
+}
 
 /** The key the core gives an untrusted run a new value for (core branches/env.ts), so the site boots. */
 const GENERATED_KEY = 'APP_KEY';

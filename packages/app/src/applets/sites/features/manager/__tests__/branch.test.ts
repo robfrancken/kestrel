@@ -1,4 +1,4 @@
-import { BRANCH_WARNINGS, type BranchPlan } from '@suite/contracts';
+import { BRANCH_STEPS, BRANCH_WARNINGS, type BranchPlan } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,6 +11,7 @@ import {
   onProgress,
   parseRef,
   planIsUntrusted,
+  planRequest,
   prefill,
   refOf,
   sqlDialect,
@@ -195,12 +196,38 @@ describe('the hand-off’s pre-fill', () => {
   });
 });
 
+// Review Phase 2 plan §1.2 item 1: a branch the Project runs already is updated to its new head, not run twice.
+describe('a branch that runs already', () => {
+  const running = [
+    { id: 'site-x', projectId: PROJECT, branch: { name: 'pr-7' } },
+    { id: 'site-other', projectId: 'project-blog', branch: { name: 'feature-x' } },
+    { id: 'site-main', projectId: PROJECT, branch: null },
+  ];
+  const pull = { number: 7, author: 'bob', fork: true, headSha: 'c'.repeat(40) };
+
+  it('is updated, with the pull request the hand-off sent', () => {
+    const handed = form('pr-7', {
+      handed: { branch: 'pr-7', remoteRef: 'refs/pull/7/head' },
+      pullRequest: pull,
+    });
+    expect(planRequest(handed, running)).toEqual({ kind: 'update', siteId: 'site-x', pullRequest: pull });
+    expect(planRequest(form('#7'), running)).toEqual({ kind: 'update', siteId: 'site-x' });
+  });
+
+  it('is run as a new branch site when only another Project runs it, and the field decides as it always did', () => {
+    expect(planRequest(form('feature-x'), running)).toMatchObject({ kind: 'create', branch: 'feature-x' });
+    expect(planRequest(form('a..b'), running)).toBeNull();
+  });
+});
+
 describe('the plan', () => {
   it('labels each step by its id, numbering recipe commands, and the core’s title for an id it doesn’t know', () => {
     expect(stepLabel('migrate', 'create')).toEqual({ key: 'migrate', n: null });
     expect(stepLabel('setup.2', 'create')).toEqual({ key: 'setup', n: 2 });
     expect(stepLabel('database', 'resetDatabase')).toEqual({ key: 'recreateDatabase', n: null });
     expect(stepLabel('somethingNew', 'create')).toBeNull();
+    const strings: Record<string, string> = catalog.sites.branch.step;
+    for (const step of BRANCH_STEPS) expect(strings[step], step).toBeTruthy();
   });
 
   it('shows a masked .env change with no value, and says which changes add or remove a key', () => {
@@ -262,6 +289,10 @@ describe('the plan', () => {
     expect(warningKey('fork', plan())).toBe('forkUnknown');
     expect(strings.forkUnknown).toBeTruthy();
     expect(warningKey('noRouter', plan())).toBe('noRouter');
+    // An update keeps uncommitted changes, where a remove would delete them.
+    expect(warningKey('dirtyWorktree', plan({ kind: 'remove' }))).toBe('dirtyWorktree');
+    expect(warningKey('dirtyWorktree', plan({ kind: 'update' }))).toBe('dirtyWorktreeUpdate');
+    expect(strings.dirtyWorktreeUpdate).toBeTruthy();
   });
 
   it('applies a dirty worktree’s remove only once its typed text matches', () => {

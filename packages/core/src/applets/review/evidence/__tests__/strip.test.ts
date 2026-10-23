@@ -1,10 +1,14 @@
 import { describe, expect, it } from 'vitest';
 
+import { jpegOrientation } from '../orientation';
 import { sniff } from '../sniff';
 import { strip } from '../strip';
 import {
   concat,
+  exifApp1,
+  fctl,
   fixture,
+  jfifApp0,
   jpegMarkers,
   jpegSegment,
   pngChunk,
@@ -62,10 +66,10 @@ describe('strip', () => {
         png.subarray(0, 8),
         ihdr!.bytes,
         pngChunk('acTL', new Uint8Array([0, 0, 0, 2, 0, 0, 0, 0])),
-        pngChunk('fcTL', new Uint8Array(26)),
+        fctl(0, 12, 8),
         pngChunk('tEXt', 'Software\x00Recorder'),
         ...rest.filter((chunk) => chunk.type !== 'IEND').map((chunk) => chunk.bytes),
-        pngChunk('fcTL', new Uint8Array(26)),
+        fctl(1, 12, 8),
         pngChunk('fdAT', new Uint8Array([0, 0, 0, 3, 1, 2, 3])),
         rest.at(-1)!.bytes,
       );
@@ -166,5 +170,68 @@ describe('strip', () => {
       for (const name of ['lossy.webp', 'lossless.webp'])
         expect(stripped(fixture(name))).toEqual(fixture(name));
     });
+  });
+});
+
+// The #302 review's follow-ups: JPEG segments by allow-list, APP0 cut to its header, and the EXIF orientation kept as
+// the one value that survives, so a phone photo still shows the right way up.
+describe('strip, hardened', () => {
+  const jpeg = fixture('screenshot.jpg');
+  // screenshot.jpg without its own APP0 (bytes 2–19) and EXIF APP1.
+  const bare = (() => {
+    const image = sniff(jpeg);
+    return concat(
+      ...image.parts
+        .filter((part) => part.name !== 'APP0' && part.name !== 'APP1')
+        .map((part) => jpeg.subarray(part.start, part.end)),
+    );
+  })();
+  const app1s = (bytes: Uint8Array) => sniff(bytes).parts.filter((part) => part.name === 'APP1');
+
+  it('cuts APP0 to its 16-byte header, so a JFIF thumbnail goes', () => {
+    const out = stripped(withJpegSegments(bare, [jfifApp0(4)]));
+    const app0 = sniff(out).parts.find((part) => part.name === 'APP0')!;
+    expect([...out.subarray(app0.start, app0.end)]).toEqual([
+      0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 1, 2, 1, 0, 72, 0, 72, 0, 0,
+    ]);
+    expect(has(out, '\xab\xab\xab')).toBe(false);
+    // An APP0 too short for its header goes whole.
+    expect(jpegMarkers(stripped(withJpegSegments(bare, [jpegSegment(0xe0, 'JFIF\0')])))).not.toContain(0xe0);
+  });
+
+  it.each(['II', 'MM'] as const)(
+    'keeps the orientation (%s) as a minimal EXIF, and nothing else from it',
+    (order) => {
+      const photo = withJpegSegments(bare, [jfifApp0(), exifApp1({ orientation: 6, order })]);
+      expect(jpegOrientation(photo, sniff(photo))).toBe(6);
+      const out = stripped(photo);
+      const [app1, ...others] = app1s(out);
+      expect(others).toEqual([]);
+      // Marker, length, "Exif\0\0", the TIFF header, one IFD entry and no next IFD.
+      expect(app1!.end - app1!.start).toBe(36);
+      expect(jpegOrientation(out, sniff(out))).toBe(6);
+      expect(has(out, 'PhoneCo')).toBe(false);
+      expect(jpegMarkers(out).slice(0, 2)).toEqual([0xe0, 0xe1]);
+    },
+  );
+
+  it('keeps no EXIF for the upright orientation, none, a value out of range, or a broken IFD', () => {
+    for (const exif of [
+      exifApp1({ orientation: 1 }),
+      exifApp1(),
+      exifApp1({ orientation: 9 }),
+      exifApp1({ orientation: 6, ifdAt: 4000 }),
+      exifApp1({ orientation: 6, ifdAt: 196 }),
+      jpegSegment(0xe1, 'Exif\0\0MM\0*'),
+    ]) {
+      const photo = withJpegSegments(bare, [exif]);
+      expect(app1s(stripped(photo))).toEqual([]);
+    }
+  });
+
+  it('reads the first EXIF only', () => {
+    const photo = withJpegSegments(bare, [exifApp1({ orientation: 3 }), exifApp1({ orientation: 6 })]);
+    expect(jpegOrientation(photo, sniff(photo))).toBe(3);
+    expect(app1s(stripped(photo))).toHaveLength(1);
   });
 });

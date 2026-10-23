@@ -1,4 +1,4 @@
-import { expect } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 import { openApp, test, type MockApp } from '../_harness';
 import { activate, expectFocusRing, palette, tabTo } from './keyboard';
@@ -52,4 +52,43 @@ test('keyboard only: choose a repository, test #128 and approve it', async ({ pa
   await expect(page.getByTestId('review.finish.result')).toContainText('Approve');
   await activate(page, 'review.finish.close');
   await expect(page.getByTestId('review.finish.dialog')).toBeHidden();
+});
+
+/** Chooses the repository from the palette, then opens the pull request from the list with the arrows and ↵. */
+async function openPullByKeyboard(page: Page, repository: string, number: number): Promise<void> {
+  await palette(page, 'Choose repository');
+  await expect(page.getByTestId('review.choose.input')).toBeFocused();
+  await page.keyboard.type(repository);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review.choose')).toBeHidden();
+  await tabTo(page, 'review.pulls.list');
+  const list = page.getByTestId('review.pulls.list');
+  const option = await page.getByTestId(`review.pulls.item.${number}`).getAttribute('id');
+  for (let i = 0; i < 20 && (await list.getAttribute('aria-activedescendant')) !== option; i++)
+    await page.keyboard.press('ArrowDown');
+  await expect(list).toHaveAttribute('aria-activedescendant', option ?? '');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('review.session.header')).toBeVisible();
+}
+
+// Review Phase 2 plan §3.1 and §3.2 (PR 9): the head-moved banner's Update, and the retarget banner's Withdraw with its
+// dialog, by keyboard.
+test('keyboard only: update #131 to its head, and withdraw #12’s check after its retarget', async ({
+  page,
+}) => {
+  await openApp(page, app, { scenario: 'review' });
+  await activate(page, 'shell.switcher.review');
+  await openPullByKeyboard(page, 'acme/shop', 131);
+  await expect(page.getByTestId('review.banner.compare')).toContainText('1 step to re-test');
+  await activate(page, 'review.banner.update');
+  await expect(page.getByTestId('review.step.refunds.retest')).toBeVisible();
+
+  await openPullByKeyboard(page, 'acme/docs', 12);
+  await expect(page.getByTestId('review.banner.baseChanged')).toBeVisible();
+  await activate(page, 'review.banner.withdraw');
+  await expect(page.getByTestId('review.withdraw.preview')).toContainText('Base changed: test again');
+  await activate(page, 'review.withdraw.post');
+  await expect(page.getByTestId('review.withdraw.result')).toBeVisible();
+  await activate(page, 'review.withdraw.close');
+  await expect(page.getByTestId('review.withdraw.dialog')).toBeHidden();
 });

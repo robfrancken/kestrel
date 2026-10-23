@@ -1,9 +1,11 @@
 import { EVIDENCE_MAX_SIDE } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { sniff } from '../sniff';
+import { IMAGE_PARTS_MAX, sniff } from '../sniff';
 import {
+  anmf,
   concat,
+  fctl,
   fixture,
   jpegSegment,
   pngChunk,
@@ -225,6 +227,91 @@ describe('sniff', () => {
       lossless[23] = 0xff;
       lossless[24] = lossless[24]! | 0x0f;
       refuses(lossless, 'tooManyPixels');
+    });
+  });
+});
+
+// The #302 review's follow-ups: JPEG markers by allow-list, a cap on the parts walked, and animation frames inside the
+// canvas.
+describe('sniff, hardened', () => {
+  const jpeg = fixture('screenshot.jpg');
+  const png = fixture('screenshot.png');
+
+  it.each([
+    ['JPG (0xC8)', 0xc8],
+    ['DHP, hierarchical (0xDE)', 0xde],
+    ['EXP (0xDF)', 0xdf],
+    ['JPG0, an extension (0xF0)', 0xf0],
+    ['a reserved marker (0x02)', 0x02],
+    ['a reserved marker (0xBF)', 0xbf],
+  ])('refuses a JPEG with %s', (_name, marker) =>
+    refuses(withJpegSegments(jpeg, [jpegSegment(marker, 'xx')]), 'unsupportedImage'),
+  );
+
+  it('takes the markers on the allow-list: DAC, DNL and every APPn', () => {
+    const allowed = [0xcc, 0xdc, ...Array.from({ length: 16 }, (_, n) => 0xe0 + n), 0xfe];
+    const image = sniff(
+      withJpegSegments(
+        jpeg,
+        allowed.map((marker) => jpegSegment(marker, 'xx')),
+      ),
+    );
+    expect(image.parts.slice(1, 4).map((part) => part.name)).toEqual(['DAC', 'DNL', 'APP0']);
+  });
+
+  it('refuses more parts than IMAGE_PARTS_MAX, quickly', () => {
+    /** `count` copies of `part`, back to back. */
+    const many = (count: number, part: Uint8Array) => Buffer.alloc(part.length * count, part);
+    // Just under the cap is fine.
+    expect(sniff(withJpegSegments(jpeg, [many(IMAGE_PARTS_MAX - 20, jpegSegment(0xfe, ''))]))).toMatchObject({
+      mime: 'image/jpeg',
+    });
+    refuses(withJpegSegments(jpeg, [many(IMAGE_PARTS_MAX, jpegSegment(0xfe, ''))]), 'unsupportedImage');
+    const [ihdr, ...rest] = pngChunks(png).map((chunk) => chunk.bytes);
+    refuses(pngOf(png, [ihdr!, many(IMAGE_PARTS_MAX, pngChunk('zzZz', '')), ...rest]), 'unsupportedImage');
+    const [vp8] = webpChunks(fixture('lossy.webp')).map((chunk) => chunk.bytes);
+    refuses(webpOf([vp8!, many(IMAGE_PARTS_MAX, webpChunk('ZZZZ', ''))]), 'unsupportedImage');
+
+    // 10 MiB of four-byte comments: the walk stops at the cap.
+    const bomb = withJpegSegments(jpeg, [many((10 * 1024 * 1024) / 4, jpegSegment(0xfe, ''))]);
+    const started = performance.now();
+    refuses(bomb, 'unsupportedImage');
+    expect(performance.now() - started).toBeLessThan(500);
+  });
+
+  describe('animation frames', () => {
+    const [ihdr, ...rest] = pngChunks(png).map((chunk) => chunk.bytes);
+    // screenshot.png is 12 × 8.
+    const apng = (...frames: Uint8Array[]) =>
+      pngOf(png, [
+        ihdr!,
+        pngChunk('acTL', new Uint8Array([0, 0, 0, frames.length, 0, 0, 0, 0])),
+        ...frames,
+        ...rest,
+      ]);
+
+    it('takes APNG frames inside the canvas, and refuses one past an edge or of a bad size', () => {
+      expect(sniff(apng(fctl(0, 12, 8), fctl(1, 4, 4, 8, 4))).mime).toBe('image/png');
+      refuses(apng(fctl(0, 13, 8)), 'unsupportedImage');
+      refuses(apng(fctl(0, 4, 4, 9, 0)), 'unsupportedImage');
+      refuses(apng(fctl(0, 4, 4, 0, 5)), 'unsupportedImage');
+      refuses(apng(fctl(0, 0, 8)), 'unsupportedImage');
+      // x + width overflowing 32 bits.
+      refuses(apng(fctl(0, 4, 4, 0xffff_fffe, 0)), 'unsupportedImage');
+      refuses(apng(pngChunk('fcTL', new Uint8Array(20))), 'unsupportedImage');
+    });
+
+    it('takes WebP ANMF frames inside the canvas, and refuses one past an edge', () => {
+      const [vp8x, , vp8] = webpChunks(fixture('alpha.webp')).map((chunk) => Buffer.from(chunk.bytes));
+      // An animation of the 12 × 8 canvas: VP8X with the animation flag, ANIM, then the frames.
+      vp8x![8] = 0x02;
+      const animation = (...frames: Uint8Array[]) =>
+        webpOf([vp8x!, webpChunk('ANIM', new Uint8Array(6)), ...frames]);
+      expect(sniff(animation(anmf(0, 0, 12, 8, vp8!), anmf(4, 2, 8, 6, vp8!))).mime).toBe('image/webp');
+      refuses(animation(anmf(0, 0, 13, 8, vp8!)), 'unsupportedImage');
+      refuses(animation(anmf(6, 0, 8, 8, vp8!)), 'unsupportedImage');
+      refuses(animation(anmf(0, 2, 12, 8, vp8!)), 'unsupportedImage');
+      refuses(animation(webpChunk('ANMF', new Uint8Array(10))), 'unsupportedImage');
     });
   });
 });

@@ -45,6 +45,7 @@ function job(recreate: boolean): BranchJob {
     pm: 'npm',
     steps: [{ id: 'database', do: 'database', recreate }],
     siteId: 'site-1',
+    untrusted: false,
     create: null,
   };
 }
@@ -65,6 +66,8 @@ function setup(sql: { create?: () => Promise<void>; drop?: () => Promise<void> }
         worktrees: unused,
         dirty: unused,
         branches: unused,
+        entries: unused,
+        show: unused,
       },
     },
     egress: { allow: () => ({ revoke: () => undefined }), noteUse: () => undefined },

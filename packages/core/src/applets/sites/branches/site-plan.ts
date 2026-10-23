@@ -24,9 +24,9 @@ import { branchRecipe, commandLine } from './recipe';
 // --force only after the typed text a dirty worktree asks for), deletes the ref its fetch wrote, and forgets the record.
 // The git branch stays.
 
-type BranchSite = SiteRecord & { branch: SiteBranch };
+export type BranchSite = SiteRecord & { branch: SiteBranch };
 
-function branchSiteOf(store: PlanDeps['store'], siteId: string): BranchSite {
+export function branchSiteOf(store: PlanDeps['store'], siteId: string): BranchSite {
   const record = store.sites.get(siteId);
   if (!record) throw suiteError('NOT_FOUND', `Site ${siteId} not found`);
   if (record.branch === null) throw suiteError('INVALID_INPUT', `${record.name} isn’t a branch site`);
@@ -34,7 +34,7 @@ function branchSiteOf(store: PlanDeps['store'], siteId: string): BranchSite {
 }
 
 /** The job's database from the site's record; the mode is the recipe's (default seed; copy is SQLite's only). */
-function recordedDatabase(
+export function recordedDatabase(
   record: BranchSite,
   mode: BranchDatabaseMode,
   mainRoot: string,
@@ -72,7 +72,7 @@ function keepsDatabase(
  * The repository a branch site's worktree belongs to: its main site's (a worktree under `sites.worktreesFolder` says
  * nothing about where the repository is), else the one its `<folder>.worktrees` folder is named after (D5).
  */
-async function repositoryFor(record: BranchSite, deps: PlanDeps): Promise<string> {
+export async function repositoryFor(record: BranchSite, deps: PlanDeps): Promise<string> {
   const mainId = record.branch.mainSiteId;
   const main = mainId === record.id ? null : deps.store.sites.get(mainId);
   const topLevel = main ? await deps.git.topLevel(await deps.realpath(main.rootPath)) : null;
@@ -112,6 +112,7 @@ export async function sitePlan(
     siteRoot: record.rootPath,
     database: db,
     siteId: record.id,
+    untrusted: false,
     create: null,
   };
 

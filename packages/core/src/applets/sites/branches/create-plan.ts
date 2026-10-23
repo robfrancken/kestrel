@@ -15,7 +15,15 @@ import { envRows, envValues, withheldKeys, type EnvChange } from './env';
 import { privateRef } from './git';
 import type { BranchJob, JobDatabase, JobStep } from './job';
 import { branchDatabaseName, branchUrl, isInside, siteRootIn, worktreePath } from './names';
-import { afterDatabase, finish, mainCheckout, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
+import {
+  afterDatabase,
+  buildCommands,
+  finish,
+  mainCheckout,
+  SEEDER,
+  type BuiltPlan,
+  type PlanDeps,
+} from './plan-common';
 import { recipeProcessLines } from '../recipe/approval';
 import { COMPOSER_INSTALL, FROZEN_INSTALL } from '../tasks';
 import { readSitesSection } from '../recipe/section';
@@ -29,7 +37,10 @@ import { remoteEndpoint, type RemoteEndpoint } from './remote';
 // checkout's secrets empty: that code still runs with the user's own access to this computer.
 
 /** The main checkout's .env, else its .env.example: the file a branch's .env starts from. */
-async function envSource(root: string, deps: PlanDeps): Promise<{ file: string; text: string } | null> {
+export async function envSource(
+  root: string,
+  deps: PlanDeps,
+): Promise<{ file: string; text: string } | null> {
   for (const name of ['.env', '.env.example']) {
     const file = path.join(root, name);
     const text = await deps.readText(file);
@@ -92,16 +103,13 @@ function branchDatabase(
   };
 }
 
-/** Clone-or-install steps for the folders the main checkout installs from a lockfile (D9). */
-async function dependencySteps(
-  mainRoot: string,
+type DependencyStep = Extract<JobStep, { folder: string }>;
+
+/** Clone-or-install steps for what a folder installs from (D9): composer.json, and the package manager's lockfile. */
+export function installSteps(
+  { composer, jsLock }: { composer: boolean; jsLock: boolean },
   pm: PackageManager | null,
-  deps: PlanDeps,
-): Promise<JobStep[]> {
-  const [composer, jsLock] = await Promise.all([
-    deps.exists(path.join(mainRoot, 'composer.json')),
-    pm === null ? false : deps.exists(path.join(mainRoot, FROZEN_INSTALL[pm].lockfile)),
-  ]);
+): DependencyStep[] {
   return [
     ...(composer
       ? [
@@ -127,6 +135,31 @@ async function dependencySteps(
       : []),
   ];
 }
+
+/** installSteps for the main checkout's folder, which a create's worktree starts as. */
+async function dependencySteps(
+  root: string,
+  pm: PackageManager | null,
+  deps: PlanDeps,
+): Promise<DependencyStep[]> {
+  const [composer, jsLock] = await Promise.all([
+    deps.exists(path.join(root, 'composer.json')),
+    pm === null ? false : deps.exists(path.join(root, FROZEN_INSTALL[pm].lockfile)),
+  ]);
+  return installSteps({ composer, jsLock }, pm);
+}
+
+/** The .env keys a branch run writes itself: its router URL, its database, no session domain, the recipe's own. */
+export const branchEnvChanges = (
+  url: string,
+  db: JobDatabase | null,
+  recipeEnv: Readonly<Record<string, string>>,
+): EnvChange[] => [
+  { key: 'APP_URL', value: url },
+  ...(db ? [{ key: 'DB_DATABASE', value: db.file ?? db.name }] : []),
+  { key: 'SESSION_DOMAIN', value: null },
+  ...Object.entries(recipeEnv).map(([key, value]) => ({ key, value })),
+];
 
 /**
  * `sites.worktreesFolder`, checked when the plan is made (sites Phase 2 plan, builder's choice 13): '' when unset, else
@@ -221,15 +254,9 @@ export async function createPlan(
   const mainSlug = main?.slug ?? slugOf(project.data.name);
   const router = deps.router();
   const url = branchUrl(slug, mainSlug, router.port);
-  const changes: EnvChange[] = [
-    { key: 'APP_URL', value: url },
-    ...(db ? [{ key: 'DB_DATABASE', value: db.file ?? db.name }] : []),
-    { key: 'SESSION_DOMAIN', value: null },
-    ...Object.entries(recipe.env).map(([key, value]) => ({ key, value })),
-  ];
+  const changes = branchEnvChanges(url, db, recipe.env);
   const withheld = source && untrusted ? withheldKeys(source.text, changes) : [];
-  // A Vite project builds its assets, so the branch site runs without a dev server.
-  const build = recipe.build.length > 0 ? recipe.build : facts.vite ? [['{pm}', 'run', 'build']] : [];
+  const build = buildCommands(recipe, facts.vite);
   const into = privateRef(slug);
   // The pull request's head pins a fetched run only: a local branch runs at its own commit, which the plan shows.
   const reviewed = request.pullRequest?.headSha ?? null;
@@ -276,6 +303,7 @@ export async function createPlan(
     pm: facts.packageManager ?? 'npm',
     steps,
     siteId: null,
+    untrusted,
     create: {
       name: branch,
       slug: `${slug}-${mainSlug}`,
@@ -320,7 +348,10 @@ const BOX_LINES = 40;
  * the branch site's start too (plan §2 choice 4). When they don't, the run starts the detected processes only, and
  * the branch site's first start asks for the rest itself.
  */
-function recipeBox(commands: string[], processes: string[]): Pick<BranchJob, 'recipeLines' | 'processLines'> {
+export function recipeBox(
+  commands: string[],
+  processes: string[],
+): Pick<BranchJob, 'recipeLines' | 'processLines'> {
   if (commands.length + processes.length > BOX_LINES) return { recipeLines: commands, processLines: [] };
   return { recipeLines: [...commands, ...processes], processLines: processes };
 }

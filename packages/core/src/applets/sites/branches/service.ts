@@ -31,7 +31,7 @@ import { jobSteps } from './steps';
 
 // Local sites design §9 (SITES-8, SITES-9): sites.branches.*. A plan is kept by its id for apply, which builds it
 // again, refuses one that changed (PREVIEW_REQUIRED), registers it as the preview, asks the ladder, asks main's box for
-// the recipe's own commands (D8), and starts the run. A run belongs to the window that applied it: only that window
+// the recipe's own commands (D8; for someone else's code, at each commit it pins), and starts the run. A run belongs to the window that applied it: only that window
 // may cancel it, its progress goes there, and it is cancelled when that window closes; its site's `branch.run` says
 // where it is for everyone else (`review`).
 
@@ -79,6 +79,18 @@ const previewRequired = (
 
 const errorCode = (error: unknown) => (isSuiteError(error) ? error.code : undefined);
 
+/** main.confirmProgram's longest name. */
+const NAME_MAX = 100;
+
+/**
+ * The name main's box shows the recipe's commands under: the Project's, and for someone else's code the commit it runs,
+ * which is part of the approval's key, so each new head of a fork's pull request asks again (review's RV5).
+ */
+function boxName(name: string, head: string | null): string {
+  const commit = head === null ? '' : ` at ${head}`;
+  return `${name.slice(0, NAME_MAX - commit.length)}${commit}`;
+}
+
 const services = new WeakMap<CoreServices, BranchesService>();
 
 export function branchesService(core: CoreServices): BranchesService {
@@ -102,6 +114,12 @@ export function branchesService(core: CoreServices): BranchesService {
   }
 
   /** A create run's branch site, recorded before the first step: a run that fails keeps it for its remove plan. */
+  /** A branch site's main site, unless it is its own (a branch site run without one). */
+  function branchMainId(siteId: string | null): string | null {
+    const mainId = siteId === null ? null : (store.sites.get(siteId)?.branch?.mainSiteId ?? null);
+    return mainId === siteId ? null : mainId;
+  }
+
   function createSite(job: BranchJob): string {
     const create = job.create!;
     if (
@@ -251,15 +269,17 @@ export function branchesService(core: CoreServices): BranchesService {
         await ensureProgramApproved(
           {
             use: 'siteCommand',
-            name: (project?.data.name ?? plan.site.name).slice(0, 100),
+            name: boxName(project?.data.name ?? plan.site.name, job.untrusted ? plan.head.sha : null),
             program: project?.rootPath ?? job.repository,
             args: job.recipeLines,
           },
           { windowId: origin.windowId, signal },
           core,
         );
-        // The box listed the recipe's processes too: approving it counts for the branch site's starts (§10.1).
-        const main = job.create?.mainSiteId ? store.sites.get(job.create.mainSiteId) : null;
+        // The box listed the recipe's processes too: approving it counts for the branch site's starts (§10.1), an
+        // update's restart included.
+        const mainId = job.create ? job.create.mainSiteId : branchMainId(job.siteId);
+        const main = mainId ? store.sites.get(mainId) : null;
         if (main && job.processLines.length > 0)
           store.programApprovals.add(
             recipeHash(job.processLines, { name: main.name, program: main.rootPath }),

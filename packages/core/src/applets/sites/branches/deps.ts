@@ -81,6 +81,11 @@ export function branchDeps(core: CoreServices, sites: SitesService): BranchDeps 
       }),
       worktreesFolder: () => store.settings.get()['sites.worktreesFolder'],
       isFolder,
+      isFile: (file) =>
+        lstat(file).then(
+          (info) => info.isFile(),
+          () => false,
+        ),
     }),
 
     steps: (origin) => ({

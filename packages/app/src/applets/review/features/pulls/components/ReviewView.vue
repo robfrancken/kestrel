@@ -8,6 +8,7 @@ import ChooseRepositoryDialog from './ChooseRepositoryDialog.vue';
 import FinishDialog from './FinishDialog.vue';
 import PullSidebar from './PullSidebar.vue';
 import SessionPanel from './SessionPanel.vue';
+import WithdrawDialog from './WithdrawDialog.vue';
 
 // The applet's whole view (review design §4.1): the shell renders a later applet only through its welcome view, so it
 // lays out its own sidebar of pull requests (sized and toggled like the shell's, in the applet's saved layout) beside
@@ -47,5 +48,6 @@ function onResize(size: number): void {
     </CommonResizablePanelGroup>
     <ChooseRepositoryDialog />
     <FinishDialog />
+    <WithdrawDialog />
   </div>
 </template>
