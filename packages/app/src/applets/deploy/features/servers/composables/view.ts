@@ -1,0 +1,93 @@
+import type {
+  ServerArea,
+  ServerChangeAction,
+  ServerJobState,
+  ServerOperation,
+  ServerPrivilege,
+} from '@suite/contracts';
+
+// What the Server page shows (deploy Phase 2 plan §3.1, §3.3), as plain functions of the contract's values, so the
+// views stay thin and the rules are unit-tested.
+
+export type Tone = 'success' | 'warning' | 'neutral' | 'danger';
+
+const JOB_TONES: Readonly<Record<ServerJobState, Tone>> = {
+  running: 'warning',
+  waitingGuard: 'warning',
+  succeeded: 'success',
+  failed: 'danger',
+  reverted: 'danger',
+  cancelled: 'neutral',
+  detached: 'warning',
+};
+
+/** A job's state pill: always shown with the state in words. */
+export const jobTone = (state: ServerJobState): Tone => JOB_TONES[state];
+
+/** `detached` isn't final: deploy.jobs.get re-attaches it. */
+export const isFinalJob = (state: ServerJobState): boolean =>
+  state === 'succeeded' || state === 'failed' || state === 'reverted' || state === 'cancelled';
+
+/** Changes need root or passwordless sudo: {brand} never asks for a sudo password (§3.3). */
+export const canChange = (privilege: ServerPrivilege): boolean =>
+  privilege === 'root' || privilege === 'sudo';
+
+/** One line of facts, the missing ones left out: "PHP 8.3 · TLS · Enabled". */
+export const facts = (...parts: (string | null | undefined)[]): string =>
+  parts.filter((part): part is string => typeof part === 'string' && part !== '').join(' · ');
+
+/** A change's area and action in words ("Site · apply"): a job's heading, a change set's first facts. */
+export const areaAction = (
+  t: (key: string) => string,
+  area: ServerArea,
+  action: ServerChangeAction,
+): string => facts(t(`deploy.changes.area.${area}`), t(`deploy.changes.action.${action}`));
+
+/** Plain words a reader can't split or misread: everything else is single-quoted, as a shell would read it back. */
+const PLAIN = /^[A-Za-z0-9_@%+=:,./-]+$/;
+
+/** A command operation as it runs on the Server: `sudo -n -- <argv>` when privileged, for reading only. */
+export function commandLine(op: Extract<ServerOperation, { kind: 'command' }>): string {
+  const words = op.argv.map((arg) => (PLAIN.test(arg) ? arg : `'${arg.replaceAll("'", `'\\''`)}'`));
+  return [...(op.sudo ? ['sudo', '-n', '--'] : []), ...words].join(' ');
+}
+
+export type DiffLineKind = 'header' | 'hunk' | 'add' | 'remove' | 'context';
+
+/** Each line of a unified diff with its kind; `---` and `+++` are headers only before the first hunk. */
+export function diffLines(diff: string): { kind: DiffLineKind; text: string }[] {
+  const lines = diff.split('\n');
+  if (lines.at(-1) === '') lines.pop();
+  let inHunk = false;
+  return lines.map((text) => {
+    if (text.startsWith('@@')) {
+      inHunk = true;
+      return { kind: 'hunk', text };
+    }
+    if (!inHunk && (text.startsWith('--- ') || text.startsWith('+++ '))) return { kind: 'header', text };
+    if (text.startsWith('+')) return { kind: 'add', text };
+    if (text.startsWith('-')) return { kind: 'remove', text };
+    return { kind: 'context', text };
+  });
+}
+
+/** Kilobytes (1024 bytes) in gigabytes, or megabytes below one, to one decimal place, for Intl's unit format. */
+export function sizeOf(kb: number): { unit: 'gigabyte' | 'megabyte'; value: number } {
+  const mb = kb / 1024;
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return mb >= 1024 ? { unit: 'gigabyte', value: round(mb / 1024) } : { unit: 'megabyte', value: round(mb) };
+}
+
+/** Uptime in its largest whole unit. */
+export function uptimeOf(seconds: number): { unit: 'day' | 'hour' | 'minute'; value: number } {
+  if (seconds >= 86_400) return { unit: 'day', value: Math.floor(seconds / 86_400) };
+  if (seconds >= 3_600) return { unit: 'hour', value: Math.floor(seconds / 3_600) };
+  return { unit: 'minute', value: Math.floor(seconds / 60) };
+}
+
+/** One item a Server page section lists, read-only; a path or a command line under its title is `code`. */
+export interface SectionRow {
+  key: string;
+  title: string;
+  details: { text: string; code?: boolean }[];
+}

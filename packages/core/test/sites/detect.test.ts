@@ -43,10 +43,11 @@ const laravel = (pkg: Record<string, unknown>, lock: string, extra: Record<strin
   });
 
 describe('detectSite', () => {
-  it('reads a Laravel folder: Vite, the queue, the database and APP_URL, never a password', async () => {
+  it('reads a Laravel folder: Vite, the queue, the database, APP_URL and whether APP_KEY is set, never a secret', async () => {
     const root = laravel({ scripts: { dev: 'vite' }, devDependencies: { vite: '^6' } }, 'pnpm-lock.yaml', {
       '.env': [
         'APP_URL=https://shop.test',
+        'APP_KEY=base64:c2hvcC1rZXktdGhhdC1pcy1zZWNyZXQ=',
         'QUEUE_CONNECTION=redis',
         'DB_CONNECTION=mysql',
         'DB_HOST=127.0.0.1',
@@ -73,9 +74,10 @@ describe('detectSite', () => {
       database: { driver: 'mysql', host: '127.0.0.1', port: 3306, loopback: true },
       appUrl: 'https://shop.test',
       queue: true,
+      appKey: true,
       script: null,
     });
-    expect(JSON.stringify(facts)).not.toMatch(/hunter2|"shop"/);
+    expect(JSON.stringify(facts)).not.toMatch(/hunter2|"shop"|c2hvcC1rZXk/);
   });
 
   it('notes a missing vendor/, a .env.example without .env, and no queue without one', async () => {
@@ -88,6 +90,7 @@ describe('detectSite', () => {
       nodeModules: false,
       env: 'exampleOnly',
       queue: false,
+      appKey: false,
       vite: false,
       database: null,
       appUrl: null,

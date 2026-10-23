@@ -265,6 +265,20 @@ describe('supervisor', () => {
     expect(h.spawned).toHaveLength(1);
   });
 
+  it('runs a fix task once: stopped with its exit code, never restarted (§10.4)', async () => {
+    const h = harness();
+    h.plan = { preferredPort: null, readiness: 'spawned', argv: ['/usr/bin/composer', 'install'], env: {} };
+    await h.supervisor.start(h.siteId, ['task-vendor']);
+    expect(state(h, 'task-vendor')).toMatchObject({ state: 'running', port: null });
+    expect(h.supervisor.keys(h.siteId)).toEqual(['task-vendor']);
+    h.spawned[0]?.exit(2);
+    await advance(60_000);
+    expect(state(h, 'task-vendor')).toMatchObject({ state: 'stopped', exitCode: 2, restarts: 0, pid: null });
+    expect(h.spawned).toHaveLength(1);
+    expect(rows(h)).toEqual([]);
+    expect(h.loops).toEqual([]);
+  });
+
   it('stops the process group with a 3 s grace and answers once it exited', async () => {
     const h = harness();
     await h.supervisor.start(h.siteId, ['web']);

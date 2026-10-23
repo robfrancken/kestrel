@@ -10,8 +10,8 @@ import { isFolder } from '#core/projects/service';
 import { packageManagerOf } from '#core/runtimes';
 
 // Local sites design §3.1 (SITES-1): what a folder is and how to serve it. Detection reads files only: it runs no
-// project code, and of .env it keeps the database's driver, host and port, APP_URL and the queue driver, never a
-// username or password (§4.9). A missing folder or a malformed file gives "unknown" and null facts, never an error.
+// project code, and of .env it keeps the database's driver, host and port, APP_URL, the queue driver and whether
+// APP_KEY is set, never a username, password or the key itself (§4.9). A missing folder or a malformed file gives "unknown" and null facts, never an error.
 // The folder's contents are the project's, so its files are read without following a link out of it (POSIX).
 
 /** What detection found: the contract's SiteDetection less its process list, plus what the processes and checks need. */
@@ -20,6 +20,8 @@ export interface SiteFacts extends Omit<SiteDetection, 'processes' | 'managers'>
   appUrl: string | null;
   /** .env's QUEUE_CONNECTION is set and isn't `sync`. */
   queue: boolean;
+  /** .env's APP_KEY is set (§10.4): its value is never kept. */
+  appKey: boolean;
   /** The package.json script a Node folder runs: `dev`, else `start`. */
   script: 'dev' | 'start' | null;
 }
@@ -36,14 +38,14 @@ export interface ProcessTemplate {
   env: Record<string, string>;
 }
 
-const ENV_KEYS = ['APP_URL', 'QUEUE_CONNECTION'] as const;
+const ENV_KEYS = ['APP_URL', 'QUEUE_CONNECTION', 'APP_KEY'] as const;
 /** Files bigger than this are not project metadata. */
 const MAX_FILE_BYTES = 1024 * 1024;
 
 const readText = (file: string) => readTextNoFollow(file, MAX_FILE_BYTES);
 
 /** Whether anything is at `file`: a link counts, though it is never read. */
-async function exists(file: string): Promise<boolean> {
+export async function exists(file: string): Promise<boolean> {
   try {
     await lstat(file);
     return true;
@@ -149,6 +151,7 @@ export async function detectSite(rootPath: string): Promise<SiteFacts> {
     },
     appUrl: withoutCredentials(stringOrNull(env.APP_URL)),
     queue: queue !== null && queue !== 'sync',
+    appKey: stringOrNull(env.APP_KEY) !== null,
     script,
   };
 }
