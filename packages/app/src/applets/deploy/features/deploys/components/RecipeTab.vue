@@ -11,10 +11,11 @@ import { computed, onMounted, reactive, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { formErrors, fromForm, toForm, type RecipeForm } from '../composables/recipe-form';
+import { blankEnvironment, formErrors, fromForm, toForm, type RecipeForm } from '../composables/recipe-form';
 import { PROJECT_FILE } from '../composables/view';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
+import RecipeEnvironment from './RecipeEnvironment.vue';
 import RecipeField from './RecipeField.vue';
 
 // The Recipe tab (deploy applet design §3.2, §4.1 "Recipe"): the project file's `deploy` key as a form, validated inline
@@ -48,8 +49,7 @@ function emptyRecipe(): DeployProjectSection['recipe'] {
 
 /** Every environment of the Project gets a row, the ones the recipe doesn't name yet blank. */
 function addEnvironments(): void {
-  for (const env of store.project?.environments ?? [])
-    form.environments[env.key] ??= { path: '', branch: '' };
+  for (const env of store.project?.environments ?? []) form.environments[env.key] ??= blankEnvironment();
 }
 
 function reset(section: DeployProjectSection | null): void {
@@ -270,27 +270,14 @@ async function save(): Promise<void> {
       <legend class="text-text-2 px-1 text-xs font-medium">{{ t('deploy.recipe.environments') }}</legend>
       <p class="text-text-3 text-xs">{{ t('deploy.recipe.environmentsHint') }}</p>
       <template v-for="env in store.project?.environments ?? []" :key="env.key">
-        <div
+        <RecipeEnvironment
           v-if="form.environments[env.key]"
-          class="grid gap-3 sm:grid-cols-[8rem_minmax(0,2fr)_minmax(0,1fr)]"
-          :data-testid="`deploy.recipe.env.${env.key}`"
-        >
-          <span class="text-text pt-6 text-xs font-medium">{{ env.name }}</span>
-          <RecipeField
-            v-model="form.environments[env.key]!.path"
-            :field="`env.${env.key}.path`"
-            :label="t('deploy.recipe.path')"
-            :placeholder="t('deploy.recipe.pathPlaceholder')"
-            :error="shownError(`environments.${env.key}.path`)"
-          />
-          <RecipeField
-            v-model="form.environments[env.key]!.branch"
-            :field="`env.${env.key}.branch`"
-            :label="t('deploy.recipe.branch')"
-            :placeholder="store.project?.detected.defaultBranch ?? ''"
-            :error="shownError(`environments.${env.key}.branch`)"
-          />
-        </div>
+          v-model:form="form.environments[env.key]!"
+          :environment="env"
+          :error-of="shownError"
+          :default-branch="store.project?.detected.defaultBranch ?? ''"
+          @touched="touched = true"
+        />
       </template>
     </fieldset>
 

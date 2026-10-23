@@ -11,9 +11,12 @@ import { useDeployUiStore } from './ui';
 // The run on screen (deploy applet design §4.1 "Run tab"): deploy.runs.get (which re-attaches a detached run), its log
 // from the server, then its step and output events (routed to this window by deploy.runs.watch) and deploy.run.changed.
 // Output that arrives while the log is read is already in it: requests and events share one ordered channel, so a line
-// sent after the last read's answer arrives after it.
+// sent after the last read's answer arrives after it. On several Servers (deploy Phase 2 plan §3.7) the step list and
+// the log are the migrate Server's; the other Servers' step events move their legs, which are read again with the run.
 
 const LOG_CHUNKS_MAX = 64;
+/** How often at most a run on several Servers is read again while its legs move. */
+const LEGS_REFRESH_MS = 500;
 
 export const useRunStore = defineStore('deploy.run', () => {
   const deployId = shallowRef<string | null>(null);
@@ -26,6 +29,7 @@ export const useRunStore = defineStore('deploy.run', () => {
   /** deploy.approve refused the plan as changed or expired (PREVIEW_REQUIRED): Refresh plan takes its place. */
   const stalePlan = shallowRef(false);
   const busy = shallowRef(false);
+  let legsTimer: ReturnType<typeof setTimeout> | null = null;
 
   const current = (id: string): boolean => deployId.value === id;
 
@@ -63,7 +67,17 @@ export const useRunStore = defineStore('deploy.run', () => {
     if (current(id)) await readLog(id);
   }
 
+  function refreshLegs(id: string): void {
+    if (legsTimer !== null) return;
+    legsTimer = setTimeout(() => {
+      legsTimer = null;
+      if (current(id)) void load(id);
+    }, LEGS_REFRESH_MS);
+  }
+
   function hide(): void {
+    if (legsTimer !== null) clearTimeout(legsTimer);
+    legsTimer = null;
     const id = deployId.value;
     if (id !== null)
       void deploys()
@@ -163,11 +177,13 @@ export const useRunStore = defineStore('deploy.run', () => {
 
   function listen(ctx: FeatureContext): () => void {
     const offs = [
-      ctx.core.on('deploy.run.output', ({ deployId: id, text }) => {
-        if (current(id) && following.value) log.value = appendLog(log.value, text);
+      ctx.core.on('deploy.run.output', ({ deployId: id, text, serverId }) => {
+        if (current(id) && serverId === undefined && following.value) log.value = appendLog(log.value, text);
       }),
-      ctx.core.on('deploy.run.step', ({ deployId: id, step }) => {
-        if (current(id)) onStep(step);
+      ctx.core.on('deploy.run.step', ({ deployId: id, step, serverId }) => {
+        if (!current(id)) return;
+        if (serverId === undefined) onStep(step);
+        if ((run.value?.servers.length ?? 0) > 0) refreshLegs(id);
       }),
       ctx.core.on('deploy.run.changed', ({ run: summary }) => onChanged(summary)),
     ];

@@ -116,11 +116,18 @@ export const useTargetsStore = defineStore('deploy.targets', () => {
     return started?.deployId;
   }
 
-  async function rollback(environmentKey: string, releaseId: string): Promise<string | undefined> {
+  /**
+   * Rolls back to a kept release (one Server), or undoes a whole deploy on every Server it ran on (Roll back all,
+   * deploy Phase 2 plan §3.7).
+   */
+  async function rollback(
+    environmentKey: string,
+    to: { releaseId: string } | { undoDeployId: string },
+  ): Promise<string | undefined> {
     const id = projectId.value;
     if (id === null) return undefined;
     const started = await withApprovedRecipe(environmentKey, 'deploy.error.rollback', () =>
-      deploys().core.deploy.rollback({ projectId: id, environmentKey, releaseId }),
+      deploys().core.deploy.rollback({ projectId: id, environmentKey, ...to }),
     );
     return started?.deployId;
   }

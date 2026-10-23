@@ -5,6 +5,8 @@ import {
   type DeployPlan,
   type DeployPlanStep,
   type DeployProjectSection,
+  type DeployRunServer,
+  type DeployRunServerState,
   type DeployRunState,
   type DeployStatement,
   type DeployStep,
@@ -31,6 +33,31 @@ const TONES: Readonly<Record<DeployRunState, Tone>> = {
 export const runTone = (state: DeployRunState): Tone => TONES[state];
 
 export const isFinal = (state: DeployRunState): boolean => DEPLOY_FINAL_STATES.includes(state);
+
+const LEG_TONES: Readonly<Record<DeployRunServerState, Tone>> = {
+  pending: 'neutral',
+  preparing: 'warning',
+  prepared: 'warning',
+  preswitch: 'warning',
+  waiting: 'warning',
+  switching: 'warning',
+  succeeded: 'success',
+  failed: 'danger',
+  cancelled: 'neutral',
+  reverted: 'danger',
+};
+
+/** One Server's leg of a run on several Servers (deploy Phase 2 plan §3.7), always with its state in words. */
+export const legTone = (state: DeployRunServerState): Tone => LEG_TONES[state];
+
+/**
+ * The barrier (§3.7): no Server switches before every Server finished its `preswitch`. While some wait there, the
+ * Servers still in `preswitch` are the ones they wait for.
+ */
+export function barrierWaitingFor(legs: readonly Pick<DeployRunServer, 'serverName' | 'state'>[]): string[] {
+  if (!legs.some((leg) => leg.state === 'waiting')) return [];
+  return legs.filter((leg) => leg.state === 'preswitch').map((leg) => leg.serverName);
+}
 
 export const shortSha = (sha: string | null): string => (sha === null ? '' : sha.slice(0, 7));
 

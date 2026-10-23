@@ -8,7 +8,9 @@ import { openApp, test, type MockApp } from './_harness';
 // the recipe approval (main's box, the coordinator's change to D3); recipe validation and save; a deploy streaming its
 // steps to a plan with a destructive statement flagged, approved through the ladder's dialog; the typed dialog; discard
 // and cancel; a rollback; a keyboard-only walk; axe in Graphite and Graphite Light × crisp and soft, with screenshots to
-// test-results/ for the pull request.
+// test-results/ for the pull request. WP 15.15c (deploy Phase 2 plan PR 16): the Recipe form's worker and cron lines
+// refused as review focus 1 says; the write-only .env editor and the deploy key; a run on several Servers that fails
+// after the switch, and Roll back all; Home's Recent deploys.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -196,6 +198,79 @@ test('checks run on the server and offer Break lock… for an abandoned lock', a
   expect(await serious(page)).toEqual([]);
 });
 
+test('the recipe refuses a worker or cron line its file would read as something else', async ({ page }) => {
+  await openDeploy(page);
+  await page.getByTestId('deploy.tabs.recipe').click();
+  await page
+    .getByTestId('deploy.recipe.workers.staging')
+    .fill('queue 2 php artisan queue:work --queue=high #fast');
+  await page.getByTestId('deploy.recipe.cron.staging').fill('report 0 3 * * * php artisan report --at=50%');
+  await expect(page.getByTestId('deploy.recipe.workers.staging.error')).toContainText(
+    'Supervisor would cut it',
+  );
+  await expect(page.getByTestId('deploy.recipe.cron.staging.error')).toContainText(
+    'cron reads it as a new line',
+  );
+  await expect(page.getByTestId('deploy.recipe.save')).toBeDisabled();
+});
+
+test('the .env editor is write-only, and the deploy key shows only its public half', async ({ page }) => {
+  const secret = 'n3w-secret-for-the-browser';
+  await openDeploy(page);
+  await page.getByTestId('deploy.tabs.environment').click();
+  await expect(page.getByTestId('deploy.env.key.DB_PASSWORD')).toBeVisible();
+  await page.getByTestId('deploy.env.key.DB_PASSWORD.set').click();
+  const value = page.getByTestId('deploy.env.key.DB_PASSWORD.value');
+  await expect(value).toHaveAttribute('type', 'password');
+  await value.fill(secret);
+  await expect(page.getByTestId('deploy.env.summary')).toHaveText('Set DB_PASSWORD');
+  await page.getByTestId('deploy.env.save').click();
+  await expect(page.getByTestId('projects.confirm')).not.toContainText(secret);
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.env.key.DB_PASSWORD.value')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText(secret);
+  expect(await serious(page)).toEqual([]);
+
+  await page.getByTestId('deploy.repoKey.create').click();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.repoKey.public')).toContainText('ssh-ed25519 ');
+  await expect(page.getByTestId('deploy.repoKey.fingerprint')).toContainText('SHA256:');
+  await expect(page.getByTestId('deploy.repoKey.compare')).toBeVisible();
+  await expect(page.getByTestId('deploy.repoKey.host')).toContainText('github.com:22');
+  expect(await serious(page)).toEqual([]);
+});
+
+test('a run on several Servers that fails after the switch offers Roll back all', async ({ page }) => {
+  await openDeploy(page, { environment: 'fleet' });
+  await page.getByTestId('deploy.toolbar.deploy').click();
+  await page.getByTestId('deploy.sheet.ref').fill('mock/fail-health');
+  await page.getByTestId('deploy.sheet.start').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Waiting for approval', { timeout: 30_000 });
+  await expect(page.getByTestId('deploy.run.servers')).toContainText('web-1');
+  await page.getByTestId('deploy.plan.approve').click();
+  await page.getByTestId('projects.confirm.typed').fill('fleet');
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.getByTestId('deploy.run.state')).toHaveText('Failed', { timeout: 30_000 });
+  await expect(page.getByTestId('deploy.run.partial')).toContainText('web-1');
+  expect(await serious(page)).toEqual([]);
+  await page.getByTestId('deploy.run.rollbackAll').click();
+  await expect(page.getByTestId('deploy.run.kind')).toHaveText('Rollback', { timeout: 30_000 });
+});
+
+test('Home’s Recent deploys opens a run, and All deploys opens the applet', async ({ page }) => {
+  await openDeploy(page);
+  await page.getByTestId('shell.rail.home').click();
+  const section = page.getByTestId('home.section.deploys');
+  await expect(section).toBeVisible();
+  expect(await serious(page)).toEqual([]);
+  const newest = section.locator('[data-testid^="home.card.deploy."]').first();
+  await newest.click();
+  await expect(page.getByTestId('deploy.run')).toBeVisible();
+  await page.getByTestId('shell.rail.home').click();
+  await page.getByTestId('home.link.deploys').click();
+  await expect(page.getByTestId('deploy.workbench')).toBeVisible();
+});
+
 test('works from the keyboard alone', async ({ page }) => {
   await openDeploy(page);
   const mac = await page.evaluate(() => /Mac/.test(navigator.userAgent));
@@ -247,6 +322,12 @@ for (const [theme, kind] of [
         path: testInfo.outputPath(`deploy-recipe-${theme}-${shape}.png`),
         fullPage: true,
       });
+      await page.getByTestId('deploy.tabs.environment').click();
+      await expect(page.getByTestId('deploy.repoKey.host')).toBeVisible();
+      await page.getByTestId('deploy.env.key.APP_KEY.set').click();
+      await page.getByTestId('deploy.env.add').click();
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`deploy-environment-${theme}-${shape}.png`) });
     });
   }
 }

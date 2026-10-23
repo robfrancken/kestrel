@@ -12,14 +12,16 @@ import { TARGET_TABS, useDeployUiStore, type TargetTab } from '../stores/ui';
 import ActivityTab from './ActivityTab.vue';
 import ChecksTab from './ChecksTab.vue';
 import DeployEmpty from './DeployEmpty.vue';
+import EnvironmentTab from './EnvironmentTab.vue';
 import RecipeApproval from './RecipeApproval.vue';
 import RecipeTab from './RecipeTab.vue';
 import ReleasesTab from './ReleasesTab.vue';
 import TargetToolbar from './TargetToolbar.vue';
 
 // One environment as a deploy target (deploy applet design §4.1 "Target tab", §4.2): its toolbar, then what stops it
-// (one sentence and one action) or its Activity, Releases, Recipe and Checks. Without a recipe, or without this
-// environment's entry in it, the Recipe tab is where the fix happens, so it shows once the user asks for it.
+// (one sentence and one action) or its Activity, Releases, Recipe, Checks and Environment (its .env keys and deploy
+// key, deploy Phase 2 plan §3.6). Without a recipe, or without this environment's entry in it, the Recipe tab is where
+// the fix happens, so it shows once the user asks for it.
 const props = defineProps<{ target: DeployTarget }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -103,9 +105,9 @@ const invalidText = computed(() => {
       @action="showOverview"
     />
     <DeployEmpty
-      v-else-if="problem === 'severalServers'"
-      state="severalServers"
-      :title="t('deploy.empty.severalServers', { environment: envName })"
+      v-else-if="problem === 'severalServers' || problem === 'serverMissing' || problem === 'serverNotListed'"
+      :state="problem"
+      :title="t(`deploy.empty.${problem}`, { environment: envName })"
       :action="t('deploy.empty.showOverview')"
       @action="showOverview"
     />
@@ -150,6 +152,9 @@ const invalidText = computed(() => {
         </CommonTabsContent>
         <CommonTabsContent value="checks" class="min-h-0 flex-1 overflow-auto">
           <ChecksTab :target="target" />
+        </CommonTabsContent>
+        <CommonTabsContent value="environment" class="min-h-0 flex-1 overflow-auto">
+          <EnvironmentTab :target="target" />
         </CommonTabsContent>
       </CommonTabs>
     </template>
