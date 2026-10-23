@@ -22,6 +22,7 @@ import type { z } from 'zod';
 import type { AppStore, ReviewSessionRow } from '#core/store/types';
 import { baseChecklists } from './checklists';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { removeRowFiles } from './evidence/files';
 import { checkboxSteps, toSteps, withExtraSteps } from './steps';
 import { cut } from './text';
 
@@ -90,8 +91,8 @@ export function createSessions(deps: ReviewDeps): Sessions {
   const view = (row: ReviewSessionRow): ReviewSession => {
     const results = new Map(store.reviewResults.list(row.id).map((result) => [result.stepId, result]));
     const evidence = new Map<string, number>();
-    for (const shot of store.reviewEvidence.list(row.id))
-      evidence.set(shot.stepId, (evidence.get(shot.stepId) ?? 0) + 1);
+    for (const { stepId } of store.reviewEvidence.list(row.id))
+      evidence.set(stepId, (evidence.get(stepId) ?? 0) + 1);
     return {
       id: row.id,
       repository: row.repository,
@@ -245,7 +246,10 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
     remove(sessionId) {
       find(sessionId);
+      // Review Phase 2 plan §3.4: the rows go with the session, then their files (the sweep at start takes any left).
+      const evidence = store.reviewEvidence.list(sessionId);
       store.reviewSessions.remove(sessionId);
+      void removeRowFiles(deps, evidence);
       events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
     },
 

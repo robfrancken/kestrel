@@ -1,5 +1,5 @@
 import { brand } from '@suite/brand';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useChangesStore } from '../stores/changes';
 import {
@@ -76,6 +76,16 @@ describe('Sites', () => {
     expect(textOf('deploy.changes.operation.0')).toContain(NGINX);
   });
 
+  it('drift’s Keep live shows the hand edit it keeps: the diff from the text the last job wrote', async () => {
+    app = await staging('sites');
+    await until(() => driftRow(NGINX) !== '');
+    await click(`${driftRow(NGINX)}.keepLive`);
+    await waitFor('deploy.changes.handEdit.diff');
+    expect(textOf('deploy.changes.handEdit')).toContain('Edited on the server');
+    expect(textOf('deploy.changes.handEdit.diff')).toContain('+    add_header X-Debug 1;');
+    expect(textOf('deploy.changes.handEdit.diff')).not.toContain('managed v1');
+  });
+
   it('drift’s Apply overwrites the hand edit through the site’s change set, which shows it', async () => {
     app = await staging('sites');
     await until(() => driftRow(NGINX) !== '');
@@ -103,6 +113,21 @@ describe('Sites', () => {
     await until(() => byTestId('deploy.changes') === null);
     await click('deploy.server.site.staging.recipe');
     await waitFor('deploy.target.staging');
+  });
+
+  it('links Let’s Encrypt’s Subscriber Agreement beside Issue, opened through the shell (the #293 note)', async () => {
+    app = await staging('sites');
+    expect(byTestId('deploy.server.site.staging.terms')).toBeNull();
+    await click('deploy.server.site.staging.tls');
+    await click('deploy.changes.apply');
+    await click('projects.confirm.run');
+    await until(() => textOf('deploy.job.state') === 'Succeeded', 20_000);
+    await showTab('sites');
+    await waitFor('deploy.server.site.staging.terms');
+    expect(textOf('deploy.server.site.staging.terms')).toContain('Subscriber Agreement');
+    const open = vi.spyOn(app.shell.featureContext.platform, 'openExternal').mockResolvedValue();
+    await click('deploy.server.site.staging.terms.open');
+    expect(open).toHaveBeenCalledWith('https://letsencrypt.org/repository/');
   });
 
   it('keeps the TLS email only while the sheet shows it', async () => {
