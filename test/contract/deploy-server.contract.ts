@@ -12,8 +12,8 @@ import { chosenFolder, contract } from './_harness';
 
 // deploy.servers.*, deploy.changes.* and deploy.jobs.* (deploy Phase 2 plan §3.1–§3.5, §5.6): the Server page. Frozen
 // by deploy Phase 2's contract PR (2.29.0). The probe (15.11a, PR 8) and the change-set engine's wiring (15.11b, PR
-// 9), and sites and PHP (15.12a, PR 10) run on both targets; each other case runs on the mock only until the Phase 2
-// PR that builds it in the core: 15.13 (services, workers and cron, PR 12), 15.14 (the firewall, PR 13), and 15.16b
+// 9), sites and PHP (15.12a, PR 10), and services, workers and cron (15.13, PR 12) run on both targets; each other
+// case runs on the mock only until the Phase 2 PR that builds it in the core: 15.14 (the firewall, PR 13), and 15.16b
 // (PR 17) for a change-set job on the core's fake Server, which runs none yet. Each case links one Server to a
 // Project's dev environment (`allow`: change sets apply without asking), whose recipe has a site, a worker and the
 // scheduler. The core reaches the fake deploy server (packages/core/test/deploy) in place of SSH, as in
@@ -123,23 +123,20 @@ contract('deploy-server', ({ test }) => {
     });
   });
 
-  test(
-    'lists what the Server manages, and what a linked environment expects as missing',
-    async ({ core }) => {
-      const { dev, serverId } = await linked(core);
-      const state = await core.deploy.servers.state({ serverId });
-      expect(state.environments).toMatchObject([dev]);
-      expect(state.files.map((f) => [f.area, f.drift]).sort()).toEqual([
-        ['cron', 'missing'],
-        ['site', 'missing'],
-        ['site', 'missing'],
-        ['workers', 'missing'],
-      ]);
-      expect(state.sites).toEqual([]);
-    },
-    // The engine is in the core (15.11b); what an environment expects comes from the site, workers and cron areas.
-    { mockOnly: '15.13' },
-  );
+  test('lists what the Server manages, and what a linked environment expects as missing', async ({
+    core,
+  }) => {
+    const { dev, serverId } = await linked(core);
+    const state = await core.deploy.servers.state({ serverId });
+    expect(state.environments).toMatchObject([dev]);
+    expect(state.files.map((f) => [f.area, f.drift]).sort()).toEqual([
+      ['cron', 'missing'],
+      ['site', 'missing'],
+      ['site', 'missing'],
+      ['workers', 'missing'],
+    ]);
+    expect(state.sites).toEqual([]);
+  });
 
   test('names the linked environments, and keeps live only a hand-edited managed file', async ({ core }) => {
     const { dev, serverId } = await linked(core);
@@ -222,20 +219,29 @@ contract('deploy-server', ({ test }) => {
     });
   });
 
+  test('plans installing a service from the archive', async ({ core }) => {
+    const { serverId } = await linked(core);
+    const changes = await core.deploy.changes.plan({
+      serverId,
+      request: { area: 'service', service: 'redis', action: 'install' },
+    });
+    expect(changes).toMatchObject({ riskClass: 'provision', warnings: ['packagesStay'] });
+    expect(changes.operations).toContainEqual({
+      kind: 'packages',
+      install: ['redis-server'],
+      remove: [],
+      sources: [],
+    });
+  });
+
   test(
+    // The core's fake Server runs no change-set job yet: the job and its cancel run on the mock only.
     'installs a service from the archive, and cancels a job',
     async ({ core }) => {
       const { serverId } = await linked(core);
       const changes = await core.deploy.changes.plan({
         serverId,
         request: { area: 'service', service: 'redis', action: 'install' },
-      });
-      expect(changes).toMatchObject({ riskClass: 'provision', warnings: ['packagesStay'] });
-      expect(changes.operations).toContainEqual({
-        kind: 'packages',
-        install: ['redis-server'],
-        remove: [],
-        sources: [],
       });
       const off = answerConfirms(core);
       const { jobId } = await core.deploy.changes.apply({
@@ -250,7 +256,7 @@ contract('deploy-server', ({ test }) => {
         data: { reason: 'alreadyFinished' },
       });
     },
-    { mockOnly: '15.13' },
+    { mockOnly: '15.16b' },
   );
 
   test(

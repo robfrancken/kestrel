@@ -13,7 +13,18 @@ import { refusal } from '#core/applets/deploy/refusals';
 import type { AreaModule, LinkedEnvironment, PlannedFile, PlannedOperation } from '../area';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
-import { checked, deployPath, fillTemplate, managedName, template, UNIX_NAME, unsafeValue } from '../templates';
+import {
+  checked,
+  checkedAppUser,
+  command,
+  deployPath,
+  environmentOf,
+  fillTemplate,
+  managedName,
+  rootFile,
+  template,
+  unsafeValue,
+} from '../templates';
 
 // A site (deploy Phase 2 plan §3.4, DEPLOY-24): the project file's `site` as an nginx file and a PHP-FPM pool, both
 // root's files at managed paths. nginx serves `current/public` and passes PHP to the site's own pool through
@@ -56,8 +67,8 @@ export interface SiteValues {
 }
 
 /**
- * INVALID_INPUT `unsafeValue` naming `field`, saying why the value can't go on this Server: it is taken, or a user the
- * app must never run as. (A reason of their own would need a contract change.)
+ * INVALID_INPUT `unsafeValue` naming `field`, saying why the value can't go on this Server: another site holds it. (A
+ * reason of its own would need a contract change.)
  */
 const refusedValue = (field: string, message: string, hint: string) =>
   suiteError('INVALID_INPUT', message, {
@@ -65,30 +76,12 @@ const refusedValue = (field: string, message: string, hint: string) =>
     data: { reason: 'unsafeValue', field } satisfies DeployUnsafeValueData,
   });
 
-/** Users a pool must never run as, besides root: nginx's own (it reaches every site's socket), and nobody. */
-const SHARED_USERS: ReadonlySet<string> = new Set(['www-data', 'nobody']);
-
-const rootFile = (path: string, body: string | null): PlannedFile => ({
-  kind: 'file',
-  path,
-  owner: 'root',
-  group: 'root',
-  mode: '0644',
-  body,
-});
-
 /** The site's nginx file and its pool, every value checked against its file's format (§4.2). */
 export function renderSite({ path, site, php, appUser, tls }: SiteValues): PlannedFile[] {
   const names = siteNames(path);
   if (site.domains.length === 0) throw unsafeValue('site.domains');
   const version = checked('site.php', php, PHP_VERSION);
-  const user = checked('appUser', appUser, UNIX_NAME);
-  if (SHARED_USERS.has(user))
-    throw refusedValue(
-      'appUser',
-      `The app can’t run as ${user}: a pool run by a shared user could reach every site’s socket`,
-      'Give the deploy path to the app’s own user (chown -R), then try again.',
-    );
+  const user = checkedAppUser(appUser);
   const values = {
     exe,
     name: names.name,
@@ -121,11 +114,6 @@ function phpOf(environment: LinkedEnvironment, probe: ServerProbe, server: Serve
       'Install a PHP version on the Server page first.',
     );
   return checked('site.php', cli, PHP_VERSION);
-}
-
-function environmentOf(environment: LinkedEnvironment | null): LinkedEnvironment {
-  if (environment === null) throw new Error('A site change names a Project environment');
-  return environment;
 }
 
 const noSite = (environment: LinkedEnvironment, what: string) =>
@@ -209,12 +197,6 @@ function poolVersions(live: ReadonlyMap<string, LiveFile>, name: string): string
   }
   return versions.sort();
 }
-
-const command = (why: 'other' | 'link' | 'validate' | 'reload', ...argv: string[]): PlannedOperation => ({
-  kind: 'command',
-  argv,
-  why,
-});
 
 /**
  * nginx's and each pool's checks; then the site's pool before nginx moves onto its socket, and the pools it left after

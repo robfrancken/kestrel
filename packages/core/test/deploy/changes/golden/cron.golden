@@ -1,0 +1,6 @@
+SHELL=/bin/bash
+PATH=/var/www/shop/.<exe>/bin:/usr/local/bin:/usr/bin:/bin
+# schedule
+* * * * * deploy cd /var/www/shop/current && php artisan schedule:run >/dev/null 2>&1
+# backup
+0 3 * * 1-5 deploy cd /var/www/shop/current && php artisan backup:run

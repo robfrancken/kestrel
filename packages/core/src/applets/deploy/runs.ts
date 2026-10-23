@@ -49,8 +49,8 @@ import {
   scriptSteps,
   serverReaches,
 } from './plan';
-import type { ResolvedDeployRecipe } from './recipe';
-import { recipeApproved } from './recipe-approval';
+import { readRecipe, type ResolvedDeployRecipe } from './recipe';
+import { recipeApproved, recipeProcesses, type RecipeProcess } from './recipe-approval';
 import { createRunRecords } from './records';
 import { lockedError, refusal } from './refusals';
 import { newMarker } from './remote';
@@ -161,6 +161,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     target: Pick<UsableTarget, 'environment' | 'project' | 'label'> & {
       serverId: string;
       recipe: ResolvedDeployRecipe;
+      processes: RecipeProcess[];
       environmentBranch: string;
     },
     run: DeployRun,
@@ -175,6 +176,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       serverId: target.serverId,
       legs: activeLegs(run),
       recipe: target.recipe,
+      processes: target.processes,
       environmentBranch: target.environmentBranch,
       labels: {
         project: target.project.name,
@@ -318,6 +320,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       serverIds: serverIdsOf(a),
       path: a.run.path,
       recipe: a.recipe,
+      processes: a.processes,
     });
 
   /**
@@ -824,6 +827,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         tag: 'production' as const,
       };
       const recipe = JSON.parse(row.recipe) as ResolvedDeployRecipe;
+      // The run keeps no worker or cron lines: the approval it needs covers the environment's as they are now (Q9).
+      const read = await readRecipe(store, project);
+      const settings = read.state === 'ok' ? read.section.environments[run.environmentKey] : undefined;
       const names = run.servers.length > 0 ? run.servers.map((leg) => leg.serverName) : [run.serverName];
       const a = createActive(
         {
@@ -832,6 +838,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           label: `${names.join(', ')}:${run.path}`,
           serverId: run.serverId ?? '',
           recipe,
+          processes: settings ? recipeProcesses(settings) : [],
           environmentBranch: run.branch ?? run.ref ?? 'main',
         },
         { ...structuredClone(run), state: 'preparing', error: null, plan: null },
@@ -926,7 +933,12 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const local = localLock(target.server.id, target.settings.path);
     if (local) throw lockedError(local, target.label);
     const a = createActive(
-      { ...target, serverId: target.server.id, environmentBranch: target.branch },
+      {
+        ...target,
+        serverId: target.server.id,
+        processes: recipeProcesses(target.settings),
+        environmentBranch: target.branch,
+      },
       run,
       origin,
     );
@@ -957,7 +969,12 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const servers = newLegs(target, steps);
     Object.assign(run, { servers, serverCount: servers.length, steps: servers[0]?.steps ?? [] });
     const a = createActive(
-      { ...target, serverId: target.server.id, environmentBranch: target.branch },
+      {
+        ...target,
+        serverId: target.server.id,
+        processes: recipeProcesses(target.settings),
+        environmentBranch: target.branch,
+      },
       run,
       origin,
     );

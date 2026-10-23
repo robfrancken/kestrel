@@ -22,7 +22,10 @@ import { managedName } from '#core/applets/deploy/changes/templates';
 const exe = brand.executableName;
 const CRON = `/etc/cron.d/${managedName('/var/www/shop')}`;
 const server = { id: 'srv1', name: 'web-1', user: 'deploy', environment: 'staging' } as Server;
-const probe = { php: [], tools: { nginx: null, supervisor: null, certbot: null, ufw: null } } as unknown as ServerProbe;
+const probe = {
+  php: [],
+  tools: { nginx: null, supervisor: null, certbot: null, ufw: null },
+} as unknown as ServerProbe;
 const BACKUP: DeployCronJob = { name: 'backup', schedule: '0 3 * * 1-5', command: 'php artisan backup:run' };
 
 function environment(
@@ -45,7 +48,15 @@ const request = (action: 'apply' | 'remove'): Extract<ServerChangeRequest, { are
 });
 
 const plan = (action: 'apply' | 'remove', env = environment(), appUser = 'deploy') =>
-  cron.plan({ request: request(action), server, probe, privilege: 'sudo', environment: env, appUser, live: new Map() });
+  cron.plan({
+    request: request(action),
+    server,
+    probe,
+    privilege: 'sudo',
+    environment: env,
+    appUser,
+    live: new Map(),
+  });
 
 const only = (env = environment(), action: 'apply' | 'remove' = 'apply'): PlannedFile => {
   const { operations } = plan(action, env);
@@ -129,7 +140,7 @@ describe('what a cron line refuses (§4.2, review focus 1)', () => {
     'date +%Y-%m-%d',
     'php artisan backup:run\n* * * * * root id',
     'php artisan backup:run\u0000',
-    'php artisan backup:run * * * * * root id',
+    'php artisan backup:run\u2028* * * * * root id',
     '   ',
   ])('refuses the command %j', (command) => {
     refused('cron.0.command', environment({ cron: [{ ...BACKUP, command }] }));

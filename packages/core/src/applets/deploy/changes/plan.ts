@@ -60,6 +60,11 @@ export interface ServerChangesDeps extends EnvironmentDeps {
   now?: () => Date;
   /** The area modules; the tests swap in their own. */
   areas?: AreaModules;
+  /**
+   * Whether main approved the environment's recipe, worker and cron lines included (Q9). Without it, a change set that
+   * runs those lines never applies.
+   */
+  recipeApproved?(projectId: string, environmentKey: string): Promise<boolean>;
 }
 
 export interface ServerChanges {
@@ -98,6 +103,8 @@ interface StoredChangeSet {
   /** The SSH user's home, where the job's run folder goes. */
   home: string;
   privilege: RootPrivilege;
+  /** The Project environment whose approved recipe it needs (workers, cron), checked again at apply. */
+  needsApproval: { projectId: string; environmentKey: string; name: string } | null;
 }
 
 /** The most change sets the core keeps; the oldest go first. */
@@ -343,7 +350,20 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
         };
         register(changeSet);
-        keep({ changeSet, binding: bindingOf(server), home: probe.home, privilege });
+        keep({
+          changeSet,
+          binding: bindingOf(server),
+          home: probe.home,
+          privilege,
+          needsApproval:
+            planned.needsApprovedRecipe === true && environment
+              ? {
+                  projectId: environment.project.id,
+                  environmentKey: environment.environment.key,
+                  name: environment.environment.name,
+                }
+              : null,
+        });
         // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
         // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
         return storedChangeSet(changeSet);
@@ -367,6 +387,18 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         Object.entries(stored.binding).some(([key, value]) => binding[key as keyof ServerBinding] !== value)
       )
         throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
+      // Worker and cron lines run only once main's box approved them with the recipe (Q9), checked when they would run.
+      const { needsApproval } = stored;
+      if (
+        needsApproval !== null &&
+        !(await deps.recipeApproved?.(needsApproval.projectId, needsApproval.environmentKey))
+      )
+        throw refusal(
+          'DEPLOY_TARGET_INVALID',
+          'recipeNotApproved',
+          `This machine hasn’t allowed the worker and cron lines for ${needsApproval.name}`,
+          'Approve the recipe, then apply the changes.',
+        );
       try {
         await protection.requireApproval(
           {

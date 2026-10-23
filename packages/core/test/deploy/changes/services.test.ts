@@ -1,4 +1,9 @@
-import { SERVER_SERVICE_IDS, type Server, type ServerChangeRequest, type ServerProbe } from '@suite/contracts';
+import {
+  SERVER_SERVICE_IDS,
+  type Server,
+  type ServerChangeRequest,
+  type ServerProbe,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { AREAS } from '#core/applets/deploy/changes/areas';

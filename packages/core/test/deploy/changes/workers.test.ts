@@ -115,7 +115,11 @@ const live = (entries: Array<[string, string]>) =>
 describe('the workers area', () => {
   it('is the workers area of the change-set engine, and reads every managed file as the app’s user', () => {
     expect(AREAS.workers).toBe(workers);
-    expect(workers.reads(request('apply'), environment())).toEqual({ paths: [], appUser: true, managed: true });
+    expect(workers.reads(request('apply'), environment())).toEqual({
+      paths: [],
+      appUser: true,
+      managed: true,
+    });
   });
 
   it('renders a program per worker: root’s file, run as the app’s user, logging into a root-owned folder', async () => {
@@ -171,7 +175,9 @@ describe('the workers area', () => {
       // Its name starts like this site's: shop-api's worker `queue`, or shop's `api-queue`. Its folder says.
       [`/etc/supervisor/conf.d/${other}-queue.conf`, '[program:z]\ndirectory=/var/www/shop-api/current\n'],
     ]);
-    expect(files(plan('apply', environment(), found).operations).map((op) => [op.path, op.body === null])).toEqual([
+    expect(
+      files(plan('apply', environment(), found).operations).map((op) => [op.path, op.body === null]),
+    ).toEqual([
       [file('queue'), false],
       [file('old'), true],
     ]);
@@ -223,15 +229,18 @@ describe('what a Supervisor program refuses (§4.2, review focus 1)', () => {
     'php artisan queue:work --name=%(ENV_HOME)s',
     'php artisan queue:work\n[program:evil]\ncommand=/bin/sh',
     'php artisan queue:work\u0000',
-    'php artisan queue:work [program:evil]',
+    'php artisan queue:work\u2028[program:evil]',
     '   ',
   ])('refuses the command %j, naming the field', (command) => {
     refused('workers.0.command', environment({ workers: [{ ...QUEUE, command }] }));
   });
 
-  it.each(['Queue', 'q;x', 'q]\n[program:evil', '-queue', 'q'.repeat(33)])('refuses the name %j', (worker) => {
-    refused('workers.0.name', environment({ workers: [{ ...QUEUE, name: worker }] }));
-  });
+  it.each(['Queue', 'q;x', 'q]\n[program:evil', '-queue', 'q'.repeat(33)])(
+    'refuses the name %j',
+    (worker) => {
+      refused('workers.0.name', environment({ workers: [{ ...QUEUE, name: worker }] }));
+    },
+  );
 
   it.each([0, 33, 1.5])('refuses %j processes', (processes) => {
     refused('workers.0.processes', environment({ workers: [{ ...QUEUE, processes }] }));
@@ -303,7 +312,13 @@ describe('workers through the engine', () => {
       kind: 'server',
       targetId: saved.id,
     });
-    const project = { id: projectId, name: 'Shop', rootPath: root, missing: false, environments } as unknown as Project;
+    const project = {
+      id: projectId,
+      name: 'Shop',
+      rootPath: root,
+      missing: false,
+      environments,
+    } as unknown as Project;
     const fake = createTestDeployServer();
     const starts: JobStart[] = [];
     const approved = { value: false };
@@ -314,7 +329,12 @@ describe('workers through the engine', () => {
       protection: {
         effective: () =>
           Promise.resolve(
-            effectivePolicy({ tag: 'staging', environment: null, personal: DEFAULT_SAFETY_LADDER, floor: null }),
+            effectivePolicy({
+              tag: 'staging',
+              environment: null,
+              personal: DEFAULT_SAFETY_LADDER,
+              floor: null,
+            }),
           ),
         registerPreview: () => ({ previewId: 'pv1' }),
         requireApproval: () => Promise.resolve({ approvalId: 'ap1' }),
@@ -342,7 +362,9 @@ describe('workers through the engine', () => {
     expect(starts).toEqual([]);
     approved.value = true;
     const second = await workersOf();
-    await expect(changes.apply(second.changeSetId, second.hash, windowA)).resolves.toEqual({ jobId: 'job_1' });
+    await expect(changes.apply(second.changeSetId, second.hash, windowA)).resolves.toEqual({
+      jobId: 'job_1',
+    });
     expect(asked).toEqual([
       [projectId, 'staging'],
       [projectId, 'staging'],

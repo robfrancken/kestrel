@@ -316,10 +316,21 @@ describe('deploy.recipe.approve', () => {
 
   it('asks for a recipe that runs no line of its own but keeps a worker running', async () => {
     const t = start();
-    const recipe: DeployRecipe = { ...SECTION.recipe, build: [], migrate: null, beforeSwitch: [], afterSwitch: [] };
+    const recipe: DeployRecipe = {
+      ...SECTION.recipe,
+      build: [],
+      migrate: null,
+      beforeSwitch: [],
+      afterSwitch: [],
+    };
     delete recipe.repository;
-    const dev = { ...SECTION.environments['dev']!, workers: [{ name: 'queue', command: 'php artisan queue:work', processes: 1 }] };
-    const { projectId } = await t.project({ deploy: { recipe, environments: { ...SECTION.environments, dev } } });
+    const dev = {
+      ...SECTION.environments['dev']!,
+      workers: [{ name: 'queue', command: 'php artisan queue:work', processes: 1 }],
+    };
+    const { projectId } = await t.project({
+      deploy: { recipe, environments: { ...SECTION.environments, dev } },
+    });
     await t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' });
     expect(t.programs).toHaveLength(1);
   });

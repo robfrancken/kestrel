@@ -11,6 +11,8 @@ import {
   type SuiteErrorException,
 } from '@suite/contracts';
 
+import type { LinkedEnvironment, PlannedFile, PlannedOperation } from './area';
+
 // What every area's renderer shares (deploy Phase 2 plan §3.4, §4.2): the names of the files {applet.deploy}
 // manages, and the refusal for a value a file format can't hold. Each renderer checks every value it inserts against
 // that format and refuses rather than escapes, naming the field, never the value: the contract's schemas checked them
@@ -31,6 +33,28 @@ export function slug(path: string): string {
   const joined = path.split('/').filter(Boolean).join('-').replaceAll('.', '_');
   if (joined.length <= SLUG_MAX) return joined;
   return `${joined.slice(0, 51)}-${createHash('sha256').update(path, 'utf8').digest('hex').slice(0, 8)}`;
+}
+
+/** A file of root's, 0644, at a managed path, as every area but TLS's renewal hook writes it; null removes it. */
+export const rootFile = (path: string, body: string | null): PlannedFile => ({
+  kind: 'file',
+  path,
+  owner: 'root',
+  group: 'root',
+  mode: '0644',
+  body,
+});
+
+/** A command a change set runs as root, and why. */
+export const command = (
+  why: Extract<PlannedOperation, { kind: 'command' }>['why'],
+  ...argv: string[]
+): PlannedOperation => ({ kind: 'command', argv, why });
+
+/** The Project environment a change names; the engine always passes one for the site, workers and cron areas. */
+export function environmentOf(environment: LinkedEnvironment | null): LinkedEnvironment {
+  if (environment === null) throw new Error('This change names a Project environment');
+  return environment;
 }
 
 /** `<exe>-<slug>`: the name of a Project environment's managed files, before each area's suffix. */
@@ -75,8 +99,26 @@ export function checked(field: string, value: string, pattern: RegExp): string {
   return value;
 }
 
+/** Users the app never runs as, besides root: nginx's own, which reaches every site's socket, and nobody. */
+const SHARED_USERS: ReadonlySet<string> = new Set(['root', 'www-data', 'nobody']);
+
+/** The app's user as a pool, a Supervisor program or a cron line runs it: a plain name, and never a shared user. */
+export function checkedAppUser(user: string): string {
+  checked('appUser', user, UNIX_NAME);
+  if (SHARED_USERS.has(user))
+    throw suiteError('INVALID_INPUT', `The app can’t run as ${user}: a shared user could reach every site`, {
+      hint: 'Give the deploy path to the app’s own user (chown -R), then try again.',
+      data: { reason: 'unsafeValue', field: 'appUser' } satisfies DeployUnsafeValueData,
+    });
+  return user;
+}
+
 /** The area templates (changes/templates/), bundled as text through Vite's `?raw`, like the job's apply.sh. */
-const TEMPLATES = import.meta.glob<string>('./templates/*.conf', { eager: true, query: '?raw', import: 'default' });
+const TEMPLATES = import.meta.glob<string>('./templates/*.conf', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
 
 export type TemplateName = 'nginx-site.conf' | 'fpm-pool.conf' | 'supervisor-program.conf' | 'cron.conf';
 

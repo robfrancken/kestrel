@@ -1,9 +1,12 @@
 import type { AreaModules } from '../area';
+import { cron } from './cron';
 import { keepLive } from './keep-live';
 import { php } from './php';
+import { services } from './services';
 import { site } from './site';
+import { workers } from './workers';
 
 // The change-set areas (deploy Phase 2 plan §3.4): each PR that builds one adds its module here. Until then, a
 // change set for it is UNSUPPORTED.
 
-export const AREAS: AreaModules = { keepLive, site, php };
+export const AREAS: AreaModules = { keepLive, site, php, service: services, workers, cron };

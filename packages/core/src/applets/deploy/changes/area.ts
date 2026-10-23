@@ -66,6 +66,11 @@ export interface AreaPlan {
   warnings?: ServerChangeWarning[];
   /** The hosts the Server itself will reach (apt, a PPA, Let's Encrypt). */
   serverReaches?: string[];
+  /**
+   * The change set runs the recipe's worker or cron lines: apply refuses `recipeNotApproved` until main approved the
+   * recipe that names them (§3.4, Q9).
+   */
+  needsApprovedRecipe?: boolean;
 }
 
 export interface AreaModule<R extends ServerChangeRequest> {
