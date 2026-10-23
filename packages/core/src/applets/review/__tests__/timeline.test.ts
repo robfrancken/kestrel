@@ -58,6 +58,9 @@ describe('the reviewSignOff timeline event', () => {
           na: 1,
           checkName: 'QA',
           reviewUrl: submission.review?.url,
+          // Review Phase 2 plan §3.2: the base it was signed off against, and the results Update carried.
+          baseRef: 'main',
+          carried: 0,
         },
       }),
     ]);

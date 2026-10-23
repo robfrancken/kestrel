@@ -7,7 +7,7 @@ import {
 } from '@suite/contracts';
 
 import type { TimelineInput } from '#core/timeline/service';
-import { shortSha, tally, VERDICT_TEXT } from './markdown';
+import { isCarried, shortSha, tally, VERDICT_TEXT } from './markdown';
 
 // Review design §3.6: a sign-off of a session started with a Project lands on that Project's timeline as
 // `reviewSignOff`: `ok` when every part was posted, `failed` when it stopped part way (Retry the rest records again).
@@ -30,6 +30,9 @@ export function signOffEvent(
     na: counts.na,
     checkName: session.checklist.check,
     reviewUrl: submission.review?.url ?? null,
+    // Review Phase 2 plan §3.2: the base it was signed off against, and how many results Update carried.
+    baseRef: session.baseRef,
+    carried: session.steps.filter(isCarried).length,
   };
   return {
     projectId: session.projectId,

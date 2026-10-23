@@ -157,7 +157,7 @@ describe('review.submit.post', () => {
       kind: 'status',
       context: 'QA',
       state: 'success',
-      description: '2 of 2 passed',
+      description: '2 of 2 passed · base main',
     });
     const approved = await h.service.submit.post(
       { sessionId: session.id, previewHash: approve.previewHash },
@@ -296,6 +296,25 @@ describe('review.submit.post', () => {
     ).rejects.toMatchObject({
       code: 'NOT_FOUND',
     });
+  });
+
+  it('refuses to retry the rest of an Approve once the pull request targets another base (security review of #301)', async () => {
+    const h = harness();
+    const session = await passed(h);
+    const shown = await preview(h, session.id);
+    h.github.failNext('createCheckRun', { code: 'NETWORK', message: 'Offline', retryable: true });
+    const partial = await h.service.submit.post(
+      { sessionId: session.id, previewHash: shown.previewHash },
+      h.signal,
+    );
+    expect(partial.state).toBe('partial');
+    h.github.pullRequests.find((p) => p.number === 128)!.baseRef = 'release/1.x';
+    const before = h.github.posts.length;
+    await expect(
+      h.service.submit.post({ sessionId: session.id, retry: partial.id }, h.signal),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'baseChanged' } });
+    expect(h.github.posts.length).toBe(before);
+    expect((await h.service.sessions.get(session.id, h.signal)).currentBaseRef).toBe('release/1.x');
   });
 
   it('retries only as the account that posted it, since the text says who tested', async () => {

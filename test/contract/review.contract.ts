@@ -391,57 +391,52 @@ contract('review', ({ test }) => {
       expect(step).toMatchObject({ retest: false, previous: null, evidence: 0 });
   });
 
-  test(
-    'compares the tested commit with a moved head, and updates to it',
-    async ({ core }) => {
-      await signIn(core, 'token');
-      // #132's head moves as soon as a session starts on it.
-      const session = await core.review.sessions.start({
-        repository: shop,
-        number: 132,
-        checklist: { kind: 'builtIn' },
-      });
-      const first = session.steps[0]!;
-      await core.review.sessions.setStep({ sessionId: session.id, stepId: first.id, result: 'pass' });
-      const moved = await core.review.sessions.get({ sessionId: session.id });
-      const comparison = await core.review.sessions.compare({ sessionId: session.id });
-      expect(comparison).toMatchObject({
-        testedSha: moved.testedSha,
-        headSha: moved.headSha,
-        baseChanged: false,
-      });
-      // Without a clean fast-forward, every step is tested again.
-      if (comparison.status !== 'ahead' || comparison.truncated)
-        expect(comparison.retest).toEqual(moved.steps.map((step) => step.id));
-      const updated = await core.review.sessions.updateHead({ sessionId: session.id });
-      expect(updated).toMatchObject({
-        testedSha: moved.headSha,
-        updatedFrom: { sessionId: session.id, sha: moved.testedSha, comparison: comparison.status },
-      });
-      expect(updated.steps.find((step) => step.id === first.id)).toMatchObject({
-        previous: { sha: moved.testedSha, result: 'pass' },
-      });
-      expect((await core.review.sessions.get({ sessionId: session.id })).state).toBe('superseded');
-      await expect(core.review.sessions.updateHead({ sessionId: updated.id })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'headUnchanged' },
-      });
-    },
-    { mockOnly: '14.9' },
-  );
+  test('compares the tested commit with a moved head, and updates to it', async ({ core, target }) => {
+    await signIn(core, 'token');
+    // #132's head moves as soon as a session starts on it: the mock does it, the fake GitHub is told.
+    const session = await core.review.sessions.start({
+      repository: shop,
+      number: 132,
+      checklist: { kind: 'builtIn' },
+    });
+    const pushed = 'd4c3b2a'.padEnd(40, '0');
+    if (target === 'core') fake.push('shop', 132, pushed);
+    const first = session.steps[0]!;
+    await core.review.sessions.setStep({ sessionId: session.id, stepId: first.id, result: 'pass' });
+    const moved = await core.review.sessions.get({ sessionId: session.id });
+    const comparison = await core.review.sessions.compare({ sessionId: session.id });
+    expect(comparison).toMatchObject({
+      testedSha: moved.testedSha,
+      headSha: moved.headSha,
+      baseChanged: false,
+    });
+    // Without a clean fast-forward, every answered step is tested again.
+    if (comparison.status !== 'ahead' || comparison.truncated) expect(comparison.retest).toEqual([first.id]);
+    const updated = await core.review.sessions.updateHead({ sessionId: session.id });
+    expect(updated).toMatchObject({
+      testedSha: moved.headSha,
+      updatedFrom: { sessionId: session.id, sha: moved.testedSha, comparison: comparison.status },
+    });
+    expect(updated.steps.find((step) => step.id === first.id)).toMatchObject({
+      previous: { sha: moved.testedSha, result: 'pass' },
+    });
+    expect((await core.review.sessions.get({ sessionId: session.id })).state).toBe('superseded');
+    await expect(core.review.sessions.updateHead({ sessionId: updated.id })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'headUnchanged' },
+    });
+    expect(updated.testedSha).toBe(pushed);
+    if (target === 'core') fake.push('shop', 132, 'a1b2c3d'.padEnd(40, '0'));
+  });
 
-  test(
-    'has no QA check to withdraw on a pull request that kept its base',
-    async ({ core }) => {
-      await signIn(core, 'token');
-      const session = await passedSession(core);
-      await expect(core.review.withdraw.preview({ sessionId: session.id })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'nothingToWithdraw' },
-      });
-    },
-    { mockOnly: '14.9' },
-  );
+  test('has no QA check to withdraw on a pull request that kept its base', async ({ core }) => {
+    await signIn(core, 'token');
+    const session = await passedSession(core);
+    await expect(core.review.withdraw.preview({ sessionId: session.id })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'nothingToWithdraw' },
+    });
+  });
 
   test('keeps screenshots per step by their bytes, exports them to a chosen folder, and refuses an SVG', async ({
     core,

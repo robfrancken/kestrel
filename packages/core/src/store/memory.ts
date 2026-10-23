@@ -1106,7 +1106,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
     },
     reviewSessions: {
-      insert(row, supersedes) {
+      insert(row, supersedes, results = []) {
         open();
         // As the SQLite store's foreign key, primary key and unique index require.
         if (row.projectId !== null && !projects.has(row.projectId))
@@ -1125,6 +1125,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         const old = supersedes === undefined ? undefined : reviewSessions.get(supersedes);
         if (old) Object.assign(old, { state: 'superseded', updatedAt: row.createdAt });
         reviewSessions.set(row.id, copy(row));
+        if (results.length > 0)
+          reviewResults.set(row.id, new Map(results.map((result) => [result.stepId, { ...result }])));
         if (old)
           for (const evidence of reviewEvidence.values())
             if (evidence.sessionId === old.id) evidence.sessionId = row.id;

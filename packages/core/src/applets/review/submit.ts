@@ -1,6 +1,5 @@
 import {
   PREVIEW_TTL_MS,
-  SESSIONS_LIST_MAX,
   SUMMARY_COMMENT_MARKER,
   suiteError,
   toSuiteError,
@@ -16,8 +15,8 @@ import {
 import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
-import { shortSha, signOffText } from './markdown';
-import type { Sessions } from './sessions';
+import { isCarried, shortSha, signOffText } from './markdown';
+import { pullSubmissions, type Sessions } from './sessions';
 import { signOffEvent } from './timeline';
 
 // Review design §3.5: signing off. The preview returns exactly what will be posted with the SHA-256 of its JSON, the
@@ -71,6 +70,15 @@ const hashOf = (session: ReviewSession, posted: ReviewPostedText, mode: 'create'
     ),
   );
 
+/** INVALID_INPUT (data.reason: the VerdictBlock) for a verdict verdictBlocks refuses for this session. */
+function refuseBlocked(session: ReviewSession, verdict: Verdict): void {
+  const block = verdictBlocks(session)[verdict];
+  if (block !== null)
+    throw suiteError('INVALID_INPUT', `This session can't be signed off with ${verdict}`, {
+      data: { reason: block },
+    });
+}
+
 export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
   const { store, github } = deps;
   const previews = new Map<string, Preview>();
@@ -79,12 +87,10 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
 
   /** The tester's earlier sign-offs on the pull request, across its sessions, newest first. */
   const history = (row: ReviewSessionRow) =>
-    store.reviewSessions
-      .list({ repository: row.repository }, SESSIONS_LIST_MAX)
-      .filter((other) => other.number === row.number)
-      .flatMap((other) => store.reviewSubmissions.list(other.id).map((stored) => stored.submission))
+    pullSubmissions(store, row)
+      .map(({ stored }) => stored.submission)
       .filter((submission) => submission.state === 'posted')
-      .sort((a, b) => b.at.localeCompare(a.at));
+      .reverse();
 
   /** Refreshes the head, finds the tester's summary comment and builds the text, as GitHub has things now. */
   async function compose(
@@ -236,16 +242,14 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     async preview({ sessionId, verdict, summary }, signal) {
       const row = sessions.live(sessionId);
       const account = requireAccount(deps.accounts, row.repository.host);
-      const block = verdictBlocks(sessions.view(row))[verdict];
-      if (block !== null)
-        throw suiteError('INVALID_INPUT', `This session can't be signed off with ${verdict}`, {
-          data: { reason: block },
-        });
+      refuseBlocked(sessions.view(row), verdict);
       const [composed, { canPush }] = await Promise.all([
         compose(row, account, verdict, summary, signal),
         github.repository(account.id, row.repository, signal),
       ]);
       const { session, posted, mode, hash } = composed;
+      // Again as GitHub has the pull request now: a retarget blocks Approve (review Phase 2 plan §3.2).
+      refuseBlocked(session, verdict);
       const now = deps.now().getTime();
       for (const [id, old] of previews) if (now - old.at > PREVIEW_TTL_MS) previews.delete(id);
       previews.set(sessionId, { hash, verdict, summary, at: now });
@@ -257,6 +261,9 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       if (session.steps.some((step) => step.result === null)) warnings.push('stepsUnanswered');
       if (session.steps.some((step) => step.result === 'blocked')) warnings.push('blockedSteps');
       if (account.auth === 'token') warnings.push('tokenNoChecks');
+      // Review Phase 2 plan §3.1 and §3.2.
+      if (session.currentBaseRef !== session.baseRef) warnings.push('baseChanged');
+      if (session.steps.some(isCarried)) warnings.push('carriedSteps');
       return {
         previewHash: hash,
         testedSha: session.testedSha,
@@ -282,7 +289,10 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
             'INVALID_INPUT',
             `This sign-off was posted as @${stored.login}: sign in as them to retry it`,
           );
-        return postOnce(row, account, stored, signal);
+        // As GitHub has the pull request now: a retarget since the first try blocks an Approve (security review of #301).
+        const fresh = await sessions.refreshHead(row, account, signal);
+        refuseBlocked(sessions.view(fresh), stored.submission.verdict);
+        return postOnce(fresh, account, stored, signal);
       }
 
       const preview = previews.get(row.id);
@@ -309,6 +319,8 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
           throw suiteError('PREVIEW_REQUIRED', 'The sign-off changed since its preview', {
             data: { reason: 'mismatch' },
           });
+        // The text names the tested base, not the current one, so a retarget since the preview is checked here.
+        refuseBlocked(session, preview.verdict);
         if (session.headSha !== session.testedSha && !params.acknowledge?.includes('headMoved'))
           throw suiteError('REVIEW_STALE', `New commits since ${shortSha(session.testedSha)}`, {
             data: { testedSha: session.testedSha, headSha: session.headSha },

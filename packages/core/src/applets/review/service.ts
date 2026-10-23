@@ -14,8 +14,10 @@ import { createGitHubApi } from './github/client';
 import { createPreflight, type Preflight } from './preflight';
 import { createPulls, type Pulls } from './pulls';
 import { createRepositories, type Repositories } from './repository';
+import { createRetest, type Retest } from './retest';
 import { createSessions, type Sessions } from './sessions';
 import { createSubmit, type Submit } from './submit';
+import { createWithdraw, type Withdraw } from './withdraw';
 
 // The review applet's core service (review design §3.1), created on first use per core like the code applet's. It runs
 // nothing and opens no connection itself: every GitHub call goes through the GitHubApi over the accounts service,
@@ -25,8 +27,11 @@ export interface ReviewService {
   repositories: Repositories;
   pulls: Pulls;
   checklists(repository: RepoRef, baseRef: string, signal: AbortSignal): Promise<BaseChecklists>;
-  sessions: Omit<Sessions, 'live' | 'refreshHead' | 'view' | 'changed' | 'lastSession'>;
+  /** With review Phase 2's compare and Update (retest.ts). */
+  sessions: Omit<Sessions, 'live' | 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> &
+    Retest;
   submit: Submit;
+  withdraw: Withdraw;
   /** Review Phase 2 plan §3.4: screenshots per step. */
   evidence: Evidence;
   /** Review Phase 2 plan §3.5: warnings before testing, and the recommended branch rules for an admin. */
@@ -42,8 +47,9 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
       const account = requireAccount(deps.accounts, repository.host);
       return baseChecklists(deps.github, account.id, repository, baseRef, signal);
     },
-    sessions,
+    sessions: { ...sessions, ...createRetest(deps, sessions) },
     submit: createSubmit(deps, sessions),
+    withdraw: createWithdraw(deps, sessions),
     evidence: createEvidence(deps, sessions),
     preflight: createPreflight(deps),
   };

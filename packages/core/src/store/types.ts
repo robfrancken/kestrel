@@ -194,6 +194,12 @@ export interface CodeRunRow {
 export interface ReviewStepRow extends ReviewChecklistStep {
   addedByTester: boolean;
   extra: boolean;
+  // Review Phase 2 plan §3.1 and §3.6; absent in a Phase 1 session's steps.
+  fromPullRequest?: boolean;
+  /** Update marked it: its result at the older commit is `previous`, and it waits to be tested again. */
+  retest?: boolean;
+  /** Its result at the commit Update started from; cleared once the tester sets the step again. */
+  previous?: { sha: string; result: StepResult; note: string } | null;
 }
 
 /**
@@ -612,11 +618,11 @@ export interface AppStore {
    */
   reviewSessions: {
     /**
-     * Stores a new session; with `supersedes`, marks that session superseded and moves its evidence to the new one, in
-     * the same transaction. Refuses (INTERNAL) a second current session of a pull request. The Project, when given,
-     * must exist.
+     * Stores a new session with its first `results`; with `supersedes`, marks that session superseded and moves its
+     * evidence to the new one, all in the same transaction. Refuses (INTERNAL) a second current session of a pull
+     * request. The Project, when given, must exist.
      */
-    insert(row: ReviewSessionRow, supersedes?: string): void;
+    insert(row: ReviewSessionRow, supersedes?: string, results?: readonly ReviewResultRow[]): void;
     get(id: string): ReviewSessionRow | null;
     /** The pull request's session that isn't superseded. */
     current(repository: RepoRef, number: number): ReviewSessionRow | null;

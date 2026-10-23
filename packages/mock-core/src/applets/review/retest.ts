@@ -12,8 +12,9 @@ import { repo } from './github';
 import { extraTitles, liveSession, mockReview, newSession, touch, withExtraSteps } from './sessions';
 
 // Re-testing on new commits in the mock (review Phase 2 plan §3.1): the fixtures' comparisons stand in for GitHub's
-// compare. Steps whose `paths` match a changed file are re-tested; when the comparison isn't a clean fast-forward with
-// every file listed, or the base changed, every step is. The core does the same with Node's matchesGlob (WP 14.9).
+// compare. Answered steps whose `paths` match a changed file are re-tested; when the comparison isn't a clean
+// fast-forward with every file listed, or the base changed, every answered step is. The core does the same with its own
+// glob matcher (WP 14.9, core's glob.ts).
 
 /** A glob as the step's `paths` write it: `**` any depth, `*` and `?` within a segment, `{a,b}` alternatives. */
 function globRegExp(glob: string): RegExp {
@@ -40,16 +41,19 @@ function globRegExp(glob: string): RegExp {
   return new RegExp(`^${out}$`);
 }
 
-/** The steps to re-test, by id. A negated glob (`!x`) isn't supported, so it marks its step. */
+/** The answered steps to re-test, by id. A negated glob (`!x`) isn't supported, so it marks its step. */
 function affected(steps: readonly ReviewStep[], comparison: Omit<SessionComparison, 'retest'>): string[] {
-  const all = comparison.baseChanged || comparison.status !== 'ahead' || comparison.truncated;
+  const clean =
+    comparison.status === 'identical' || (comparison.status === 'ahead' && comparison.files.length > 0);
+  const all = comparison.baseChanged || comparison.truncated || !clean;
   return steps
     .filter(
       (step) =>
-        all ||
-        step.paths.some(
-          (glob) => glob.startsWith('!') || comparison.files.some((file) => globRegExp(glob).test(file)),
-        ),
+        step.result !== null &&
+        (all ||
+          step.paths.some(
+            (glob) => glob.startsWith('!') || comparison.files.some((file) => globRegExp(glob).test(file)),
+          )),
     )
     .map((step) => step.id);
 }

@@ -1,10 +1,9 @@
-import { defineHandlers, pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { reviewService } from '../service';
 
-// Test sessions (review design §3.3). Comparing and updating to the head (review Phase 2 plan §3.1) land in WP 14.9
-// (Phase 2 PR 3); until then they reject UNSUPPORTED.
+// Test sessions (review design §3.3), and comparing and updating them to the pull request's head (review Phase 2
+// plan §3.1).
 export default defineHandlers({
-  ...pendingHandlers('14.9', ['review.sessions.compare', 'review.sessions.updateHead']),
   'review.sessions.list': (filter, { services }) => reviewService(services).sessions.list(filter),
   'review.sessions.get': ({ sessionId }, { services, signal }) =>
     reviewService(services).sessions.get(sessionId, signal),
@@ -15,4 +14,8 @@ export default defineHandlers({
   'review.sessions.update': ({ sessionId, patch }, { services }) =>
     reviewService(services).sessions.update(sessionId, patch),
   'review.sessions.setStep': (params, { services }) => reviewService(services).sessions.setStep(params),
+  'review.sessions.compare': ({ sessionId }, { services, signal }) =>
+    reviewService(services).sessions.compare(sessionId, signal),
+  'review.sessions.updateHead': ({ sessionId }, { services, signal }) =>
+    reviewService(services).sessions.updateHead(sessionId, signal),
 });

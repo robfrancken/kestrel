@@ -101,7 +101,9 @@ function comparison(answer: Json | null): RawComparison | null {
   const status = str(answer?.['status']);
   const aheadBy = int(answer?.['ahead_by']);
   if (status === null || !COMPARISON_STATUSES.has(status) || aheadBy === null || aheadBy < 0) return null;
-  const entries = list(answer?.['files']);
+  const entries = answer?.['files'];
+  // No list of files, or new commits with none listed, tells nothing about what changed (security review of #301).
+  if (!Array.isArray(entries) || (aheadBy > 0 && entries.length === 0)) return null;
   // One past the cap is enough to know the list is truncated; a huge answer is never walked (security review of #296).
   const files = new Set<string>();
   for (const entry of entries.slice(0, COMPARE_FILES_MAX + 1)) {
