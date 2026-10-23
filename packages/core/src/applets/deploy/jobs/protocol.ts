@@ -17,6 +17,7 @@ import {
   type DetachedFiles,
   type DetachedProtocol,
 } from '../runner/detached';
+import { shellQuote } from '#core/util/shell-quote';
 import { MarkedStreamParser, type OutputEvent } from '../runner/stream';
 import type { StageStepState } from '../runner/types';
 
@@ -32,6 +33,8 @@ import type { StageStepState } from '../runner/types';
 
 /** The script's name in its run folder: `job.sh`, `job.pid`, `job.status`, `job.marker`. */
 const JOB_SCRIPT = 'job';
+/** The upload's exit code when the folders above the job's aren't safe to run a script from (jobFolderGuard). */
+const UNSAFE_FOLDER = 4;
 /** A job's TERM trap restores files, validates and reloads: it gets longer than a deploy stage before KILL. */
 export const JOB_CANCEL_GRACE_MS = 60_000;
 
@@ -169,8 +172,8 @@ function handle(
   };
 }
 
-/** A run folder the core built, `<plain absolute home>/.<exe>/jobs/<job id>`, and nothing else. */
-function checkRunDir(runDir: string): void {
+/** The SSH user's home in a run folder the core built, `<plain absolute home>/.<exe>/jobs/<job id>`; throws otherwise. */
+export function checkRunDir(runDir: string): string {
   const jobId = runDir.slice(runDir.lastIndexOf('/') + 1);
   const home = runDir.slice(0, runDir.length - jobRunDir('', jobId).length);
   if (
@@ -179,19 +182,51 @@ function checkRunDir(runDir: string): void {
     jobRunDir(home, jobId) !== runDir
   )
     throw new Error('Not a job run folder');
+  return home;
+}
+
+/**
+ * Bash that runs before a job's upload (review of #273, B1). The job runs as a user who may have passwordless sudo, so
+ * no other user may be able to swap its script, or the files it installs as root, on the way there:
+ * - nothing it creates is readable or writable by others (`umask 077` first);
+ * - the home can't be written by its group or others (who could rename the folders below; sshd's StrictModes refuses
+ *   such a home for keys too), counting a link to the home as the folder it points to;
+ * - `~/.<exe>` and `~/.<exe>/jobs` are refused when they are a link, not a folder, or another user's; an existing one
+ *   loses group and other write, a missing one is created 700;
+ * - the job's own folder is new: created 700 without `-p`, so one that is already there is refused.
+ * Each refusal exits UNSAFE_FOLDER.
+ */
+export function jobFolderGuard(runDir: string): string {
+  const home = checkRunDir(runDir);
+  return [
+    'umask 077',
+    `H=${shellQuote(home)}; X=${shellQuote(`${home}/.${brand.executableName}`)}; J="$X/jobs"; R=${shellQuote(runDir)}`,
+    `[ -d "$H" ] && [ -z "$(find -H "$H" -maxdepth 0 \\( -perm -020 -o -perm -002 \\) 2>/dev/null)" ] || exit ${UNSAFE_FOLDER}`,
+    `for d in "$X" "$J"; do if [ -L "$d" ]; then exit ${UNSAFE_FOLDER}; elif [ -e "$d" ]; then` +
+      ` { [ -d "$d" ] && [ -O "$d" ] && chmod go-w "$d"; } || exit ${UNSAFE_FOLDER};` +
+      ` else mkdir -m 700 -- "$d" || exit ${UNSAFE_FOLDER}; fi; done`,
+    `mkdir -m 700 -- "$R" || exit ${UNSAFE_FOLDER}`,
+    '',
+  ].join('\n');
 }
 
 export function createJobRunner(): JobRunner {
   return {
     async start({ session, runDir, marker, text, signal }) {
-      checkRunDir(runDir);
       const files = jobFiles(runDir);
       const code = await uploadDetached(session, {
         files,
         marker,
         text,
+        precondition: jobFolderGuard(runDir),
         ...(signal === undefined ? {} : { signal }),
       });
+      if (code === UNSAFE_FOLDER)
+        throw suiteError(
+          'TOOL_FAILED',
+          `The job’s folder on the server isn’t safe to run from: ~/.${brand.executableName} or its jobs folder is a link, belongs to another user, or others can write to the home folder.`,
+          { hint: 'Fix the folder’s owner and permissions on the server (or remove it), then apply again.' },
+        );
       if (code !== 0) throw suiteError('TOOL_FAILED', 'Could not write the job script on the server.');
       if (signal?.aborted) throw suiteError('CANCELLED', 'The job was cancelled before it started.');
       const { pid, offset } = await launchDetached(session, files, runDir, 'job');

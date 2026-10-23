@@ -20,10 +20,19 @@ import { shellQuote } from '#core/util/shell-quote';
 // services the Server page installs, and the tools the change sets drive. It inserts nothing but a random marker, as
 // an assignment; every line is `\x1e<marker>\x1f<key>\x1f<field>…`, each field stripped of control characters and cut
 // on the server, and cut again here: it is the server's own output. A line with another marker (a login banner, a
-// profile's echo) is never read.
+// profile's echo) is never read. Commands that can hang (sudo's host lookup, systemd, a tool's start-up) run under
+// `timeout`, and the whole probe has a deadline and stops when its caller cancels (review of #273).
+//
+// `sudo -n true` tells passwordless sudo from the rest. Its "a password is required" also comes for a user sudo
+// doesn't know at all, so `sudoPassword` needs the user in an admin group (sudo, admin, wheel) too; anything else is
+// `none`. A NOPASSWD rule that allows only `true` still reads as `sudo`: the change sets' own sudo commands then fail.
 
 /** The script's first line, so tests can tell it apart. */
 export const PROBE_HEADER = '# server probe (read-only)';
+/** How long the whole probe may take. */
+export const PROBE_TIMEOUT_MS = 30_000;
+/** How long one command that can hang may take on the server. */
+const COMMAND_TIMEOUT_SECONDS = 5;
 
 /** The longest field the server sends; the parse cuts each to the contract's own limits. */
 const FIELD_MAX_BYTES = 512;
@@ -65,6 +74,8 @@ export function probeScript(marker: string): string {
     `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`,
     // One line of a command's output: control characters gone (so no field can frame another), cut on the server.
     `first() { head -c ${FIELD_MAX_BYTES} | head -n 1 | tr -d '\\000-\\037\\177'; }`,
+    // t <command…>: a command that can hang, cut off after a few seconds where coreutils' timeout is there.
+    `t() { if command -v timeout >/dev/null 2>&1; then timeout ${COMMAND_TIMEOUT_SECONDS} "$@"; else "$@"; fi; }`,
     'o=/etc/os-release',
     `os() { say "os.$1" "$(sed -n "s/^$2=//p" "$o" 2>/dev/null | first)"; }`,
     'if [ -r "$o" ]; then os id ID; os version VERSION_ID; os pretty PRETTY_NAME; fi',
@@ -74,21 +85,22 @@ export function probeScript(marker: string): string {
     `say disk "$(df -Pk / 2>/dev/null | awk 'NR==2{print $2" "$4}' | first)"`,
     'say uid "$(id -u | first)"',
     `say home "$(printf '%s' "$HOME" | first)"`,
+    'say groups "$(id -nG | first)"',
     'if command -v sudo >/dev/null 2>&1; then',
-    '  m=$(sudo -n true 2>&1 </dev/null); c=$?',
+    '  m=$(t sudo -n true 2>&1 </dev/null); c=$?',
     `  say sudo.exit "$c"; say sudo.message "$(printf '%s' "$m" | first)"`,
     'fi',
     'for d in /etc/php/*/; do v=$(basename -- "$d"); [[ "$v" =~ ^[0-9]{1,2}\\.[0-9]{1,2}$ ]] || continue',
-    '  if [ -x "/usr/sbin/php-fpm$v" ]; then f=$(systemctl is-active "php$v-fpm" 2>/dev/null | first); else f=missing; fi',
+    '  if [ -x "/usr/sbin/php-fpm$v" ]; then f=$(t systemctl is-active "php$v-fpm" 2>/dev/null | first); else f=missing; fi',
     '  say php "$v" "$f"',
     'done',
     `say php.cli "$(p=$(command -v php 2>/dev/null) && readlink -f -- "$p" | first)"`,
     // svc <id> <package> <unit>: the package's status and version, and whether its unit is active.
     `svc() { say service "$1" "$(dpkg-query -W -f='\${Status}' "$2" 2>/dev/null | first)"` +
-      ` "$(systemctl is-active "$3" 2>/dev/null | first)" "$(dpkg-query -W -f='\${Version}' "$2" 2>/dev/null | first)"; }`,
+      ` "$(t systemctl is-active "$3" 2>/dev/null | first)" "$(dpkg-query -W -f='\${Version}' "$2" 2>/dev/null | first)"; }`,
     ...services,
     // tool <id> <command> <argument>: the first line it prints about its version.
-    `tool() { if command -v "$2" >/dev/null 2>&1; then say tool "$1" "$("$2" "$3" 2>&1 </dev/null | first)"; fi; }`,
+    `tool() { if command -v "$2" >/dev/null 2>&1; then say tool "$1" "$(t "$2" "$3" 2>&1 </dev/null | first)"; fi; }`,
     ...tools,
     'true',
   ].join('\n');
@@ -110,15 +122,20 @@ function number(text: string | undefined, whole = true): number {
 /** The first `\d+(.\d+)+` in a tool's version line, else the line itself. */
 const version = (line: string): string => clean(/\d+(?:\.\d+)+/.exec(line)?.[0] ?? line, 64);
 
+/** The groups whose members Ubuntu, Debian and others let use sudo with their password. */
+const ADMIN_GROUPS = new Set(['sudo', 'admin', 'wheel']);
+
 function privilegeOf(
   uid: string | undefined,
+  groups: string,
   sudoExit: string | undefined,
   message: string,
 ): ServerPrivilege {
   if (uid === '0') return 'root';
   if (sudoExit === undefined) return 'none';
   if (sudoExit === '0') return 'sudo';
-  return /password is required/i.test(message) ? 'sudoPassword' : 'none';
+  const admin = groups.split(' ').some((group) => ADMIN_GROUPS.has(group));
+  return admin && /password is required/i.test(message) ? 'sudoPassword' : 'none';
 }
 
 /** The probe's output as a ServerProbe. TOOL_FAILED when the SSH user's home isn't a plain absolute path. */
@@ -179,7 +196,12 @@ export function parseProbe(output: string, marker: string, at: Date): ServerProb
     load: [number(load1, false), number(load5, false), number(load15, false)],
     memory: { totalKb: number(memTotal), availableKb: number(memAvailable) },
     disk: { totalKb: number(diskTotal), freeKb: number(diskFree) },
-    privilege: privilegeOf(field('uid'), field('sudo.exit'), field('sudo.message') ?? ''),
+    privilege: privilegeOf(
+      field('uid'),
+      field('groups') ?? '',
+      field('sudo.exit'),
+      field('sudo.message') ?? '',
+    ),
     home,
     php: phpVersions.slice(0, PHP_MAX),
     services: SERVER_SERVICE_IDS.map((serviceId): ServerService => {
@@ -202,13 +224,31 @@ export function parseProbe(output: string, marker: string, at: Date): ServerProb
   };
 }
 
-/** Probes the Server over `session`; TOOL_FAILED (never the server's stderr) when the script fails. */
-export async function probeServer(session: SshSession): Promise<ServerProbe> {
+/**
+ * Probes the Server over `session`: TOOL_FAILED (never the server's stderr) when the script fails, TIMEOUT past
+ * PROBE_TIMEOUT_MS, CANCELLED when `signal` aborts.
+ */
+export async function probeServer(session: SshSession, signal?: AbortSignal): Promise<ServerProbe> {
   const marker = randomBytes(16).toString('hex');
-  const result = await session.exec(`bash -c ${shellQuote(probeScript(marker))}`, {
-    maxOutputBytes: 256 * 1024,
-  });
-  if (result.code !== 0)
-    throw suiteError('TOOL_FAILED', `Could not probe the server (exit ${result.code ?? 'signal'}).`);
-  return parseProbe(result.stdout, marker, new Date());
+  const deadline = new AbortController();
+  const timer = setTimeout(() => deadline.abort(), PROBE_TIMEOUT_MS);
+  const stop = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+  try {
+    const result = await session.exec(`bash -c ${shellQuote(probeScript(marker))}`, {
+      maxOutputBytes: 256 * 1024,
+      signal: stop,
+    });
+    if (result.code !== 0)
+      throw suiteError('TOOL_FAILED', `Could not probe the server (exit ${result.code ?? 'signal'}).`);
+    return parseProbe(result.stdout, marker, new Date());
+  } catch (error) {
+    if (signal?.aborted) throw suiteError('CANCELLED', 'The probe was cancelled.');
+    if (deadline.signal.aborted)
+      throw suiteError('TIMEOUT', `The server didn’t answer the probe within ${PROBE_TIMEOUT_MS / 1000} s.`, {
+        retryable: true,
+      });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
 }

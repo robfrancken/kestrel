@@ -293,7 +293,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
         if (!core.store.servers.get(serverId)) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
         const session = await backend.open(serverId, origin, signal);
         try {
-          return await probeServer(session);
+          return await probeServer(session, signal);
         } finally {
           await session.close();
         }

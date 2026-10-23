@@ -13,7 +13,6 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import { redact } from '#core/server/logger';
 import type { EventBus, Logger, OriginPort } from '#core/services';
 import { serverJobSummary, UNFINISHED_SERVER_JOB_STATES, type AppStore } from '#core/store/types';
 import { errorOf, sleep, TAIL_LINES, updateStep } from '../active';
@@ -23,8 +22,9 @@ import type { DetachedFiles } from '../runner/detached';
 import type { OutputEvent } from '../runner/stream';
 import { readLog } from '../server';
 import { tailUtf8 } from '../text';
-import { createJobRecorder, endState, jobError, newJob } from './records';
+import { createJobRecorder, emailOf, endState, jobError, maskSecrets, newJob, withoutEmail } from './records';
 import {
+  checkRunDir,
   isJobStep,
   JOB_CANCEL_GRACE_MS,
   jobFiles,
@@ -106,6 +106,12 @@ interface ActiveJob {
   handle: JobHandle | null;
   /** Cancelled while no handle followed it: the next one is cancelled at once. */
   stopping: boolean;
+  /** The Let's Encrypt email the change set carried, in memory only: output loses it before the windows and tails. */
+  email: string | null;
+  /** False once a TLS issue was re-attached, whose email this core no longer knows: it keeps no failed tail. */
+  keepTail: boolean;
+  /** When the core gives up following and cancels it: its start plus the time limit, the same after a re-attach. */
+  deadline: number;
   /** Each running step's output so far: a failed step's tail. */
   tails: Map<ServerJobStepId, string>;
   timer: NodeJS.Timeout | null;
@@ -129,7 +135,12 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
   for (const stored of store.serverJobs.unfinished())
     store.serverJobs.put({ ...stored, job: { ...stored.job, state: 'detached' } });
 
-  function createActive(job: ServerJob, runDir: string, origin: OriginPort | null): ActiveJob {
+  function createActive(
+    job: ServerJob,
+    runDir: string,
+    origin: OriginPort | null,
+    known: Pick<ActiveJob, 'email' | 'keepTail' | 'deadline'>,
+  ): ActiveJob {
     let settle = (): void => undefined;
     const done = new Promise<void>((resolve) => {
       settle = resolve;
@@ -152,6 +163,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       session: null,
       handle: null,
       stopping: false,
+      ...known,
       tails: new Map(),
       timer: null,
       closed: false,
@@ -208,15 +220,18 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
     a.handle = handle;
     if (a.stopping) void handle.cancel().catch(() => undefined);
     clearTimer(a);
-    a.timer = setTimeout(() => {
-      logger.warn('A server job ran past its time limit', { jobId: a.job.jobId });
-      void handle
-        .cancel()
-        .catch(() => undefined)
-        .finally(() =>
-          finish(a, { result: 'timeout', failedStep: null, exitCode: null, reverted: false, reason: null }),
-        );
-    }, timeoutMs);
+    a.timer = setTimeout(
+      () => {
+        logger.warn('A server job ran past its time limit', { jobId: a.job.jobId });
+        void handle
+          .cancel()
+          .catch(() => undefined)
+          .finally(() =>
+            finish(a, { result: 'timeout', failedStep: null, exitCode: null, reverted: false, reason: null }),
+          );
+      },
+      Math.max(0, a.deadline - now().getTime()),
+    );
     a.timer.unref?.();
     void (async () => {
       try {
@@ -243,7 +258,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
   function apply(a: ActiveJob, event: Exclude<JobEvent, { type: 'job' }> | OutputEvent): void {
     if (event.type === 'output') {
       const stepId = isJobStep(event.stepId) ? event.stepId : null;
-      const text = redact(event.text) as string;
+      const text = maskSecrets(withoutEmail(event.text, a.email));
       a.channel.output(stepId, text);
       const tail = stepId === null ? undefined : a.tails.get(stepId);
       if (stepId !== null && tail !== undefined)
@@ -324,7 +339,8 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       failedStep: outcome.failedStep,
       reverted: outcome.reverted,
       error: jobError(job, outcome),
-      failedTail: tail === '' ? null : tailUtf8(tail, DEPLOY_FAILED_TAIL_MAX_BYTES, TAIL_LINES),
+      failedTail:
+        !a.keepTail || tail === '' ? null : tailUtf8(tail, DEPLOY_FAILED_TAIL_MAX_BYTES, TAIL_LINES),
       guardDeadline: null,
     });
     active.delete(job.jobId);
@@ -353,7 +369,12 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
     let pending = attaching.get(jobId);
     if (pending) return pending;
     pending = (async () => {
-      const a = createActive({ ...structuredClone(job), state: 'running', error: null }, runDir, origin);
+      const started = Date.parse(job.startedAt);
+      const a = createActive({ ...structuredClone(job), state: 'running', error: null }, runDir, origin, {
+        email: null,
+        keepTail: !(job.area === 'tls' && job.action === 'issue'),
+        deadline: (Number.isFinite(started) ? started : now().getTime()) + timeoutMs,
+      });
       let handle: JobHandle;
       try {
         handle = await deps.runner.attach({ session: await session(a, origin), runDir, fromOffset: 0 });
@@ -388,7 +409,12 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       const marker = randomBytes(16).toString('hex');
       const runDir = jobRunDir(input.home, jobId);
       const { text, steps } = input.build({ jobId, marker, files: jobFiles(runDir) });
-      const a = createActive(newJob(input.changeSet, jobId, steps, now().toISOString()), runDir, origin);
+      const at = now();
+      const a = createActive(newJob(input.changeSet, jobId, steps, at.toISOString()), runDir, origin, {
+        email: emailOf(input.changeSet),
+        keepTail: true,
+        deadline: at.getTime() + timeoutMs,
+      });
       active.set(jobId, a);
       let handle: JobHandle;
       try {
@@ -457,6 +483,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       const found = active.get(jobId);
       const row = found ? { job: found.job, runDir: found.runDir } : store.serverJobs.get(jobId);
       if (!row) throw notFound(jobId);
+      checkRunDir(row.runDir);
       const s = await deps.open(row.job.serverId, origin);
       try {
         return await readLog(s, row.runDir, offset, isFinal(row.job));

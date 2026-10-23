@@ -2,9 +2,9 @@ import { spawnSync } from 'node:child_process';
 
 import { ServerProbeSchema } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { parseProbe, PROBE_HEADER, probeScript, probeServer } from '#core/servers/probe';
+import { parseProbe, PROBE_HEADER, PROBE_TIMEOUT_MS, probeScript, probeServer } from '#core/servers/probe';
 
 // Deploy Phase 2 plan §2 choice 10 and §3.3: the read-only probe of a Server, parsed from the outputs Ubuntu 24.04,
 // Debian 12 and Alpine (unsupported) give. Every line is framed with a random marker; a field the server controls is
@@ -51,6 +51,7 @@ const DEBIAN = [
   say('disk', '20511356 15000000'),
   say('uid', '1001'),
   say('home', '/home/app'),
+  say('groups', 'app sudo'),
   say('sudo.exit', '1'),
   say('sudo.message', 'sudo: a password is required'),
   say('php', '8.3', 'missing'),
@@ -78,6 +79,13 @@ describe('the server probe', () => {
     expect([...script.matchAll(/sudo -.*$/gm)].map(([line]) => line)).toEqual([
       'sudo -n true 2>&1 </dev/null); c=$?',
     ]);
+    // Commands that can hang (a slow DNS lookup in sudo, systemd, a tool's start-up) run under `timeout`.
+    expect(script).toContain(
+      't() { if command -v timeout >/dev/null 2>&1; then timeout 5 "$@"; else "$@"; fi; }',
+    );
+    expect(script).toContain('m=$(t sudo -n true');
+    expect(script.match(/systemctl/g)).toHaveLength(script.match(/t systemctl/g)?.length ?? -1);
+    expect(script).toContain('"$(t "$2" "$3" 2>&1 </dev/null | first)"');
     await expect(script).toMatchFileSnapshot('golden/probe.sh.golden');
   });
 
@@ -124,6 +132,13 @@ describe('the server probe', () => {
       tools: { nginx: null, supervisor: null, certbot: null, ufw: null },
     });
     expect(probe.services.every((s) => !s.installed && !s.active && s.version === null)).toBe(true);
+  });
+
+  it('says none when sudo asks for a password but the user isn’t in an admin group', () => {
+    const groups = (names: string) => DEBIAN.replace(say('groups', 'app sudo'), say('groups', names));
+    expect(parseProbe(groups('app www-data'), MARKER, AT).privilege).toBe('none');
+    for (const group of ['admin', 'wheel'])
+      expect(parseProbe(groups(`app ${group}`), MARKER, AT).privilege).toBe('sudoPassword');
   });
 
   it('says none without sudo, or when sudo refuses for another reason', () => {
@@ -232,5 +247,39 @@ describe('the server probe', () => {
     const failed = probeServer(session(127));
     await expect(failed).rejects.toMatchObject({ code: 'TOOL_FAILED' });
     await expect(failed).rejects.not.toThrow(/secret stderr/);
+  });
+
+  describe('its deadline', () => {
+    afterEach(() => vi.useRealTimers());
+
+    /** A session whose probe never answers: it ends only when its signal aborts, as @suite/ssh's exec does. */
+    const silent = (seen: (AbortSignal | undefined)[]): SshSession => ({
+      exec: (_command, options) =>
+        new Promise((_resolve, reject) => {
+          seen.push(options?.signal);
+          options?.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+        }),
+      spawn: () => Promise.reject(new Error('not used')),
+      close: () => Promise.resolve(),
+    });
+
+    it('gives up with TIMEOUT when the server doesn’t answer in time', async () => {
+      vi.useFakeTimers();
+      const seen: (AbortSignal | undefined)[] = [];
+      const probing = probeServer(silent(seen));
+      const settled = expect(probing).rejects.toMatchObject({ code: 'TIMEOUT' });
+      await vi.advanceTimersByTimeAsync(PROBE_TIMEOUT_MS + 1);
+      await settled;
+      expect(seen[0]?.aborted).toBe(true);
+    });
+
+    it('stops when the caller cancels', async () => {
+      const seen: (AbortSignal | undefined)[] = [];
+      const cancel = new AbortController();
+      const probing = probeServer(silent(seen), cancel.signal);
+      cancel.abort();
+      await expect(probing).rejects.toMatchObject({ code: 'CANCELLED' });
+      expect(seen[0]?.aborted).toBe(true);
+    });
   });
 });

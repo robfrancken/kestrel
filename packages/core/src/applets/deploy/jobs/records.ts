@@ -2,6 +2,7 @@ import { brand } from '@suite/brand';
 import {
   formatDeepLink,
   isSuiteError,
+  SECRET_NAME_PATTERN,
   type ServerChangeSet,
   type ServerChangeTimelineData,
   type ServerJob,
@@ -12,6 +13,7 @@ import {
 } from '@suite/contracts';
 
 import type { NotificationsService } from '#core/notifications/service';
+import { redact } from '#core/server/logger';
 import type { Logger } from '#core/services';
 import type { TimelineService } from '#core/timeline/service';
 import { summaryLine } from '#core/timeline/text';
@@ -20,29 +22,55 @@ import type { JobOutcome } from './protocol';
 // What a Server change job is as a record (deploy Phase 2 plan §2 choice 8, §5.6): its steps, the change set it
 // applied and how it ended, and what it leaves behind: a `serverChange` timeline entry when it was for a Project
 // environment, and a notification that opens the Server page at it. Entries and notifications carry names, paths and
-// ids, never a file's contents. {brand} never stores the Let's Encrypt email (Q6, review of #263): a job record keeps
-// its change set without it.
+// ids, never a file's contents. A record keeps its change set without the Let's Encrypt email ({brand} never stores
+// it: Q6, review of #263) and with every secret-named setting in its file text masked (review of #273): a hand-edited
+// pool or program file can hold `env[DB_PASSWORD]` or `environment=…`.
 
 /** What a job record shows where the change set had the Let's Encrypt email. */
 export const EMAIL_NOT_STORED = '[not stored]';
 
-/** The change set as a job record keeps it: the Let's Encrypt email gone from the request, the argv and the files. */
-export function withoutEmail(changeSet: ServerChangeSet): ServerChangeSet {
-  const { request } = changeSet;
-  if (request.area !== 'tls' || request.email === undefined) return structuredClone(changeSet);
-  const { email, ...kept } = request;
-  const scrub = (text: string): string => text.replaceAll(email, EMAIL_NOT_STORED);
+/** The Let's Encrypt email a change set carries (a TLS issue may), which no record keeps. */
+export const emailOf = (changeSet: ServerChangeSet): string | null =>
+  changeSet.request.area === 'tls' ? (changeSet.request.email ?? null) : null;
+
+/** `text` without `email`. */
+export const withoutEmail = (text: string, email: string | null): string =>
+  email === null ? text : text.replaceAll(email, EMAIL_NOT_STORED);
+
+/**
+ * A setting whose name looks like a secret's (SECRET_NAME_PATTERN), and its value: `env[DB_PASSWORD] = x`,
+ * `php_admin_value[mail.smtp_password] = 'x'`, `DB_PASSWORD="x"` inside Supervisor's `environment=` list, `KEY: x`.
+ */
+const SECRET_SETTING = new RegExp(
+  `(?<key>[\\w.-]*(?:${SECRET_NAME_PATTERN.source})[\\w.-]*\\]?[ \\t]*[=:][ \\t]*)(?:"[^"\\n]*"|'[^'\\n]*'|[^\\s,;#]+)`,
+  'gi',
+);
+
+/** Server text as a record may keep it: URL credentials (redact) and secret-named settings' values masked. */
+export function maskSecrets(text: string): string {
+  return (redact(text) as string).replace(SECRET_SETTING, (...args: unknown[]) => {
+    const { key } = args.at(-1) as { key: string };
+    return `${key}[redacted]`;
+  });
+}
+
+/** The change set as a job record keeps it: no Let's Encrypt email, and the files' text masked (maskSecrets). */
+export function storedChangeSet(changeSet: ServerChangeSet): ServerChangeSet {
+  const email = emailOf(changeSet);
+  const clean = (text: string): string => maskSecrets(withoutEmail(text, email));
+  const request = structuredClone(changeSet.request);
+  if (request.area === 'tls') delete request.email;
   return {
     ...structuredClone(changeSet),
-    request: kept,
+    request,
     operations: changeSet.operations.map((op) => {
-      if (op.kind === 'command') return { ...op, argv: op.argv.map(scrub) };
+      if (op.kind === 'command') return { ...op, argv: op.argv.map((arg) => withoutEmail(arg, email)) };
       if (op.kind === 'file')
         return {
           ...op,
-          before: op.before === null ? null : scrub(op.before),
-          after: op.after === null ? null : scrub(op.after),
-          diff: scrub(op.diff),
+          before: op.before === null ? null : clean(op.before),
+          after: op.after === null ? null : clean(op.after),
+          diff: clean(op.diff),
         };
       return structuredClone(op);
     }),
@@ -71,7 +99,7 @@ export function newJob(
     failedStep: null,
     reverted: false,
     steps: steps.map((id) => ({ id, state: 'pending', startedAt: null, durationMs: null, exitCode: null })),
-    changeSet: withoutEmail(changeSet),
+    changeSet: storedChangeSet(changeSet),
     error: null,
     failedTail: null,
     guardDeadline: null,

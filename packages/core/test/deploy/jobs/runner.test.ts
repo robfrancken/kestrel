@@ -1,12 +1,27 @@
+import { spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { PassThrough, Writable } from 'node:stream';
 
 import { brand } from '@suite/brand';
 import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import {
   createJobRunner,
   JOB_CANCEL_GRACE_MS,
+  jobFolderGuard,
   jobRunDir,
   type JobHandle,
 } from '#core/applets/deploy/jobs/protocol';
@@ -116,7 +131,7 @@ describe('the job runner', () => {
     expect(handle.pid).toBe(4242);
     expect(uploads).toEqual(['echo hi\n']);
     expect(spawns[0]).toBe(
-      `mkdir -p -- '${RUN}' && chmod 700 '${RUN}' && umask 077 && printf '%s\\n' '${MARKER}' > '${RUN}/job.marker' && cat > '${RUN}/job.sh'`,
+      `${jobFolderGuard(RUN)}mkdir -p -- '${RUN}' && chmod 700 '${RUN}' && umask 077 && printf '%s\\n' '${MARKER}' > '${RUN}/job.marker' && cat > '${RUN}/job.sh'`,
     );
     expect(execs[0]).toContain(`cd -- '${RUN}' && rm -f -- '${RUN}/job.status' '${RUN}/job.pid'`);
     expect(execs[0]).toContain(`(setsid nohup bash '${RUN}/job.sh' </dev/null >>'${RUN}/log' 2>&1 &)`);
@@ -127,6 +142,88 @@ describe('the job runner', () => {
       { type: 'job', outcome: ok },
     ]);
     expect(spawns[1]).toBe(`exec tail -c +'1' -s 0.5 -F --pid='4242' -- '${RUN}/log'`);
+  });
+
+  it('refuses to write a job into folders another user could swap (review of #273, B1)', async () => {
+    const { fake, execs } = session(started, () => undefined);
+    fake.spawn = (command) => {
+      const proc = fakeProcess();
+      queueMicrotask(() =>
+        proc.stdin.on('finish', () => proc.finish(command.includes('[ -O "$d" ]') ? 4 : 0)),
+      );
+      return Promise.resolve(proc);
+    };
+    const refused = createJobRunner().start({ session: fake, runDir: RUN, marker: MARKER, text: '' });
+    await expect(refused).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    await expect(refused).rejects.toThrow(/link, belongs to another user, or .* can write to/);
+    expect(execs).toEqual([]); // nothing launched
+  });
+
+  it('guards the run folder’s parents: umask first, no link, owned, not writable by others, a fresh job folder', () => {
+    const guard = jobFolderGuard(RUN);
+    expect(guard.startsWith('umask 077\n')).toBe(true);
+    expect(guard).toContain(
+      `H='/home/deploy'; X='/home/deploy/.${brand.executableName}'; J="$X/jobs"; R='${RUN}'`,
+    );
+    expect(guard).toContain('find -H "$H" -maxdepth 0 \\( -perm -020 -o -perm -002 \\)');
+    expect(guard).toContain('if [ -L "$d" ]; then exit 4;');
+    expect(guard).toContain('[ -d "$d" ] && [ -O "$d" ] && chmod go-w "$d"');
+    expect(guard).toContain('mkdir -m 700 -- "$d"');
+    expect(guard).toMatch(/mkdir -m 700 -- "\$R" \|\| exit 4\n$/);
+    expect(guard).not.toContain('mkdir -p');
+  });
+
+  describe.skipIf(process.platform === 'win32')('the guard, run by bash', () => {
+    const homes: string[] = [];
+    const home = (mode = 0o750): string => {
+      const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-job-home-')));
+      chmodSync(dir, mode);
+      homes.push(dir);
+      return dir;
+    };
+    const exe = (dir: string) => path.join(dir, `.${brand.executableName}`);
+    const guard = (dir: string, jobId = 'job_1') =>
+      spawnSync('bash', ['-c', jobFolderGuard(jobRunDir(dir, jobId))], { encoding: 'utf8' }).status;
+    const mode = (dir: string) => statSync(dir).mode & 0o777;
+
+    afterAll(() => {
+      for (const dir of homes.splice(0)) rmSync(dir, { recursive: true, force: true });
+    });
+
+    it('creates the folders 700, and tightens existing ones the user owns', () => {
+      const dir = home();
+      expect(guard(dir)).toBe(0);
+      expect([mode(exe(dir)), mode(path.join(exe(dir), 'jobs')), mode(jobRunDir(dir, 'job_1'))]).toEqual([
+        0o700, 0o700, 0o700,
+      ]);
+      chmodSync(path.join(exe(dir), 'jobs'), 0o775);
+      expect(guard(dir, 'job_2')).toBe(0);
+      expect(mode(path.join(exe(dir), 'jobs')) & 0o022).toBe(0);
+    });
+
+    it('refuses a link, a file, an existing job folder and a home others can write to', () => {
+      const linked = home();
+      const elsewhere = home();
+      symlinkSync(elsewhere, exe(linked));
+      expect(guard(linked)).toBe(4);
+      expect(existsSync(path.join(elsewhere, 'jobs'))).toBe(false);
+
+      const jobsLink = home();
+      mkdirSync(exe(jobsLink), { mode: 0o700 });
+      symlinkSync(home(), path.join(exe(jobsLink), 'jobs'));
+      expect(guard(jobsLink)).toBe(4);
+
+      const file = home();
+      writeFileSync(exe(file), '');
+      expect(guard(file)).toBe(4);
+
+      const again = home();
+      expect(guard(again)).toBe(0);
+      expect(guard(again)).toBe(4); // the same job folder twice: never reused
+
+      expect(guard(home(0o770))).toBe(4);
+      expect(guard(home(0o1777))).toBe(4);
+    });
   });
 
   it('refuses a run folder that isn’t a job’s, before it touches the server', async () => {

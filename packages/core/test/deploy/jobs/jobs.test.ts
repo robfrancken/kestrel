@@ -63,7 +63,9 @@ function playedHandle(offset = 0) {
   };
 }
 
-function setup(options: { attach?: (fromOffset: number) => Promise<JobHandle>; store?: AppStore } = {}) {
+function setup(
+  options: { attach?: (fromOffset: number) => Promise<JobHandle>; store?: AppStore; timeoutMs?: number } = {},
+) {
   const store = options.store ?? createMemoryStore();
   const server =
     store.servers.list()[0] ??
@@ -127,6 +129,7 @@ function setup(options: { attach?: (fromOffset: number) => Promise<JobHandle>; s
     runner,
     timing: { changedMs: 0, outputMs: 0 },
     reconnectMs: [1, 1],
+    ...(options.timeoutMs === undefined ? {} : { timeoutMs: options.timeoutMs }),
   };
   const jobs = createServerJobs(deps);
   const start = (extra: Partial<JobStart> = {}) =>
@@ -228,9 +231,15 @@ describe('server jobs', () => {
   it('never keeps the Let’s Encrypt email: not in the record, the store, an event, the timeline or the log', async () => {
     const t = setup();
     const { jobId } = await t.start();
-    t.played[0]!.end();
-    await tick();
+    const p = t.played[0]!;
+    p.step('commands', 'running');
+    // certbot quotes the email in its errors.
+    p.output('commands', `An unexpected error occurred: account ${EMAIL} is not valid\n`);
+    p.step('commands', 'failed', 1);
+    p.end({ result: 'failed', failedStep: 'commands', exitCode: 1, reverted: true, reason: null });
+    await vi.waitFor(() => expect(t.events.of('deploy.job.output')).toHaveLength(1));
     const job = await t.jobs.get(jobId, windowA);
+    expect(job.failedTail).toBe(`An unexpected error occurred: account ${EMAIL_NOT_STORED} is not valid\n`);
     expect(job.changeSet.request).not.toHaveProperty('email');
     expect(job.changeSet.operations[1]).toMatchObject({
       argv: [
@@ -253,6 +262,90 @@ describe('server jobs', () => {
       t.logger.lines,
     ]);
     expect(everything).not.toContain(EMAIL);
+  });
+
+  it('keeps no failed tail for a re-attached TLS issue, whose email the core no longer knows', async () => {
+    const t = setup();
+    const { jobId } = await t.start();
+    t.jobs.closeAll();
+    const again = setup({ store: t.store });
+    await again.jobs.get(jobId, windowA);
+    const p = again.played[0]!;
+    p.step('commands', 'running');
+    p.output('commands', `account ${EMAIL} is not valid\n`);
+    p.step('commands', 'failed', 1);
+    p.end({ result: 'failed', failedStep: 'commands', exitCode: 1, reverted: true, reason: null });
+    await vi.waitFor(async () => expect((await again.jobs.get(jobId, windowA)).state).toBe('reverted'));
+    expect((await again.jobs.get(jobId, windowA)).failedTail).toBeNull();
+    expect(JSON.stringify(again.store.serverJobs.get(jobId))).not.toContain(EMAIL);
+  });
+
+  it('masks secret-named settings in the file text a job record keeps, and keeps the rest', async () => {
+    const t = setup();
+    const pool = [
+      '[app]',
+      'user = deploy',
+      'env[DB_PASSWORD] = hunter2',
+      "php_admin_value[mail.smtp_password] = 'p4ss word'",
+      'listen = /run/php/app.sock',
+    ].join('\n');
+    const worker =
+      'environment=APP_ENV="production",DB_PASSWORD="s3cret",REDIS_URL="redis://u:tok3n@cache:6379"';
+    const base = changeSet(t.server.id, { area: 'php', version: '8.3', action: 'install' });
+    const file = base.operations[0]!;
+    const { jobId } = await t.start({
+      changeSet: {
+        ...base,
+        operations: [
+          {
+            ...file,
+            kind: 'file',
+            before: pool,
+            after: `${pool}\nfastcgi_pass unix:/run/php/app.sock;`,
+            diff: `+${worker}`,
+          },
+        ] as typeof base.operations,
+      },
+    });
+    const stored = JSON.stringify(t.store.serverJobs.get(jobId));
+    for (const secret of ['hunter2', 'p4ss word', 's3cret', 'tok3n']) expect(stored).not.toContain(secret);
+    const op = (await t.jobs.get(jobId, windowA)).changeSet.operations[0];
+    expect(op).toMatchObject({ kind: 'file' });
+    if (op?.kind !== 'file') return;
+    expect(op.before).toContain('env[DB_PASSWORD] = [redacted]');
+    expect(op.before).toContain('user = deploy');
+    expect(op.after).toContain('fastcgi_pass unix:/run/php/app.sock;');
+    expect(op.diff).toContain('APP_ENV="production",DB_PASSWORD=[redacted],');
+  });
+
+  it('keeps a job’s time limit across a re-attach, from when it started', async () => {
+    const t = setup();
+    const { jobId } = await t.start();
+    t.jobs.closeAll();
+    const row = t.store.serverJobs.get(jobId)!;
+    t.store.serverJobs.put({
+      ...row,
+      job: { ...row.job, startedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString() },
+    });
+    const again = setup({ store: t.store, timeoutMs: 30 * 60 * 1000 });
+    await again.jobs.get(jobId, windowA);
+    await vi.waitFor(async () =>
+      expect(await again.jobs.get(jobId, windowA)).toMatchObject({
+        state: 'failed',
+        error: { code: 'TIMEOUT' },
+      }),
+    );
+  });
+
+  it('reads a log only from a run folder the core would have built', async () => {
+    const t = setup();
+    const { jobId } = await t.start();
+    t.played[0]!.end();
+    await tick();
+    const row = t.store.serverJobs.get(jobId)!;
+    t.store.serverJobs.put({ ...row, runDir: '/etc' });
+    await expect(t.jobs.log(jobId, 0, windowA)).rejects.toThrow(/run folder/);
+    expect(t.execs).toEqual([]);
   });
 
   it('ends reverted with the revert step before unlock, its redacted tail and why', async () => {
