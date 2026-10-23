@@ -9,8 +9,9 @@ import { openApp, test, type MockApp } from './_harness';
 // says what to add in every section; Activity lists the Server's jobs and opens one at its steps; a keyboard-only
 // walk; axe in Graphite and Graphite Light × crisp and soft, with screenshots to test-results/ for the pull request.
 // WP 15.15b (PR 15; DEPLOY-23 to DEPLOY-28): the sections. Drift's Apply and Keep live open Review changes, with the
-// hand edit in the diff; a firewall rule set that drops this machine's SSH session names the address and port; the
-// TLS email is gone once the sheet closes; and the sheet, PHP and Services pass axe too.
+// hand edit in the diff (Keep live's from the text the last job wrote); a firewall rule set that drops this machine's
+// SSH session names the address and port; the TLS email is gone once the sheet closes, and Issue links Let's
+// Encrypt's Subscriber Agreement; and the sheet, PHP and Services pass axe too.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -138,6 +139,8 @@ test('drift’s Apply and Keep live open Review changes, which shows the hand ed
   await expect(page.getByTestId('deploy.changes')).toHaveCount(0);
   await handEdited(page).locator('[data-testid$=".keepLive"]').click();
   await expect(page.getByTestId('deploy.changes.request')).toContainText('Keep live');
+  // The edit itself, from the text the site's last job wrote: not only the header line.
+  await expect(page.getByTestId('deploy.changes.handEdit.diff')).toContainText('+    add_header X-Debug 1;');
   await page.getByTestId('deploy.changes.discard').click();
   await expect(page.getByTestId('deploy.changes')).toHaveCount(0);
 });
@@ -157,7 +160,9 @@ test('a firewall rule set that drops this machine’s SSH session names the addr
   await expect(page.getByTestId('deploy.server.firewall.rule.0.port')).toHaveValue('22');
 });
 
-test('the TLS email is gone once the sheet that shows it closes', async ({ page }) => {
+test('the TLS email is gone once the sheet that shows it closes, and Issue links the agreement it accepts', async ({
+  page,
+}) => {
   await openDeploy(page);
   await openServer(page, STAGING);
   await page.getByTestId('deploy.server.tabs.sites').click();
@@ -167,6 +172,16 @@ test('the TLS email is gone once the sheet that shows it closes', async ({ page 
   await page.getByTestId('projects.confirm.run').click();
   await expect(page.getByTestId('deploy.job.state')).toHaveText('Succeeded', { timeout: 30_000 });
   await page.getByTestId('deploy.server.tabs.sites').click();
+  // Issue accepts Let's Encrypt's Subscriber Agreement for the user, and links it (opened by the shell, not here).
+  await expect(page.getByTestId('deploy.server.site.staging.terms')).toContainText('Subscriber Agreement');
+  await page.evaluate(() => {
+    window.open = (url) => {
+      document.body.dataset['opened'] = String(url);
+      return null;
+    };
+  });
+  await page.getByTestId('deploy.server.site.staging.terms.open').click();
+  await expect(page.locator('body')).toHaveAttribute('data-opened', 'https://letsencrypt.org/repository/');
   const email = page.getByTestId('deploy.server.site.staging.email');
   await email.fill('ops@example.com');
   await page.getByTestId('deploy.server.site.staging.tls').click();

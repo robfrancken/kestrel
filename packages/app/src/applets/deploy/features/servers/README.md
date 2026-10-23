@@ -40,9 +40,13 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   - `SitesTab`, `WorkersTab`, `CronTab`: an `EnvironmentCard` per linked environment, with its project file's
     settings read-only, **Edit in recipe** (`deploy.openTarget`, for the window's own Project), what the Server holds,
     and `ManagedFiles`: each managed file with its `DriftBadge`. A hand edit offers Apply (its change set shows the
-    edit it replaces) or Keep live; an out-of-date, missing or foreign file offers Review changes.
+    edit it replaces) or Keep live, whose sheet shows the hand edit itself: the diff from the text the Server's last
+    job wrote there (the job whose file text has the hash the header names, from `deploy.jobs.list` and
+    `deploy.jobs.get`, through the shared line diff). An out-of-date, missing or foreign file offers Review changes.
   - Sites also removes a site and issues or removes its certificate. The optional Let's Encrypt email is component
     state: Review changes takes it out of the field, and closing the sheet discards the change set that held it.
+    Issue says that it accepts the Let's Encrypt Subscriber Agreement (certbot's `--agree-tos`) and links Let's
+    Encrypt's legal repository, opened through the shell's `openExternal`.
   - `PhpTab` installs, removes and sets the CLI default; `ServicesTab` offers each service what its state allows.
   - `FirewallTab` turns ufw on or off; `RuleEditor` edits the rules in ufw's order, checks each with the contract's
     schema, and reviews the whole list. The core's lockout guard refuses a list that drops this machine's SSH session

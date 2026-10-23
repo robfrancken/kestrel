@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import {
   FirewallRuleSchema,
   type FirewallRule,
@@ -6,11 +7,14 @@ import {
   type ServerArea,
   type ServerChangeAction,
   type ServerChangeRequest,
+  type ServerJob,
   type ServerJobState,
   type ServerOperation,
   type ServerPrivilege,
   type ServerService,
 } from '@suite/contracts';
+
+import { diffLines as lineOps } from '#app/shared/line-diff';
 
 // What the Server page shows (deploy Phase 2 plan §3.1–§3.5), as plain functions of the contract's values, so the
 // views stay thin and the rules are unit-tested.
@@ -75,6 +79,77 @@ export function diffLines(diff: string): { kind: DiffLineKind; text: string }[] 
     if (text.startsWith('-')) return { kind: 'remove', text };
     return { kind: 'context', text };
   });
+}
+
+/**
+ * Let's Encrypt's legal repository, which links the Subscriber Agreement in force: certbot's `--agree-tos` accepts it
+ * for the user when a site is issued a certificate (the #293 note). Opened in the user's browser, never fetched.
+ */
+export const LETS_ENCRYPT_TERMS = 'https://letsencrypt.org/repository/';
+
+/** A managed file's header (§3.2): its first line names the SHA-256 of the body {applet.deploy} last wrote. */
+const HEADER = new RegExp(
+  `^[#;] ${brand.executableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}-managed v1 sha256:([0-9a-f]{64})(?:\\s|$)`,
+);
+
+/** The hash a managed file's header names; null for any other text. */
+export function managedHash(text: string | null): string | null {
+  if (text === null) return null;
+  const end = text.indexOf('\n');
+  return HEADER.exec(end === -1 ? text : text.slice(0, end))?.[1] ?? null;
+}
+
+/** A managed file's body: everything after its header line. */
+export const bodyOf = (text: string): string => {
+  const end = text.indexOf('\n');
+  return end === -1 ? '' : text.slice(end + 1);
+};
+
+/** The body a job wrote to `path` under the header that names `hash`: the text a hand edit started from. */
+export function recordedBody(job: Pick<ServerJob, 'changeSet'>, path: string, hash: string): string | null {
+  for (const op of job.changeSet.operations)
+    if (op.kind === 'file' && op.path === path && op.after !== null && managedHash(op.after) === hash)
+      return bodyOf(op.after);
+  return null;
+}
+
+const SIGNS = { same: ' ', add: '+', del: '-' } as const;
+
+/**
+ * The hand edit Keep live keeps (the #284 review's PR 15 follow-up): `recorded` to `live` as a unified diff, in hunks
+ * with three lines of context, for UnifiedDiff; '' when they're the same. Every line keeps its sign.
+ */
+export function handEditDiff(recorded: string, live: string, context = 3): string {
+  const trimmed = (text: string) => (text.endsWith('\n') ? text.slice(0, -1) : text);
+  let a = 0;
+  let b = 0;
+  // Each line with its number on each side (for an added line, the recorded lines before it).
+  const rows = lineOps(trimmed(recorded), trimmed(live)).map((op) => {
+    if (op.op !== 'add') a += 1;
+    if (op.op !== 'del') b += 1;
+    return { op, a, b };
+  });
+  const hunks: [number, number][] = [];
+  rows.forEach((row, n) => {
+    if (row.op.op === 'same') return;
+    const [start, end] = [Math.max(0, n - context), Math.min(rows.length - 1, n + context)];
+    const last = hunks.at(-1);
+    if (last && start <= last[1] + 1) last[1] = Math.max(last[1], end);
+    else hunks.push([start, end]);
+  });
+  return hunks
+    .flatMap(([start, end]) => {
+      const lines = rows.slice(start, end + 1);
+      const old = lines.filter((row) => row.op.op !== 'add');
+      const now = lines.filter((row) => row.op.op !== 'del');
+      const first = lines[0] ?? { a: 0, b: 0 };
+      return [
+        `@@ -${old[0]?.a ?? first.a},${old.length} +${now[0]?.b ?? first.b},${now.length} @@`,
+        ...lines.map((row) => `${SIGNS[row.op.op]}${row.op.text}`),
+      ];
+    })
+    .map((line) => `${line}\n`)
+    .join('');
 }
 
 /** Kilobytes (1024 bytes) in gigabytes, or megabytes below one, to one decimal place, for Intl's unit format. */
