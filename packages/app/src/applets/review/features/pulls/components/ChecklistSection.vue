@@ -17,6 +17,7 @@ import StepRow from './StepRow.vue';
 // The session's checklist (review design §4.1): the checklist picker, the OS (filled in) and the browser (remembered),
 // the progress, a row per step, and + Add a step. Choosing another checklist starts the session over with it. Each row
 // shows its step's screenshots (Phase 2 plan §3.4), from blob URLs this section makes and revokes, and opens the viewer.
+// The pull request's own checkboxes (§3.6) come under their own heading.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const shell = useShell();
@@ -31,6 +32,7 @@ provideEvidenceImages(
 const BROWSERS = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Arc', 'Brave', 'Opera'];
 
 const readOnly = computed(() => props.session.state === 'superseded');
+const firstFromPull = computed(() => props.session.steps.findIndex((step) => step.fromPullRequest));
 const counts = computed(() => stepCounts(props.session.steps));
 const answered = computed(() => props.session.steps.filter((step) => step.result !== null).length);
 const browsers = computed(() => {
@@ -120,20 +122,27 @@ function onAddKeydown(event: KeyboardEvent): void {
       >
     </div>
     <ul class="grid" data-testid="review.checklist.steps">
-      <StepRow
-        v-for="(step, index) in session.steps"
-        :key="step.id"
-        :ref="(row) => setRow(step.id, row)"
-        :step="step"
-        :read-only="readOnly"
-        :evidence="evidence.forStep(step.id)"
-        :tested-sha="session.testedSha"
-        @result="(result) => sessions.setStep(step.id, result)"
-        @note="(note) => sessions.setNote(step.id, note)"
-        @move="(by) => move(index, by)"
-        @evidence="(files) => evidence.add(step.id, files)"
-        @view="(item) => evidence.view(item)"
-      />
+      <template v-for="(step, index) in session.steps" :key="step.id">
+        <li
+          v-if="index === firstFromPull"
+          class="text-text-2 pt-3 pb-1 text-xs font-medium"
+          data-testid="review.checklist.fromPull"
+        >
+          <h4>{{ t('review.checklist.fromPull') }}</h4>
+        </li>
+        <StepRow
+          :ref="(row) => setRow(step.id, row)"
+          :step="step"
+          :read-only="readOnly"
+          :evidence="evidence.forStep(step.id)"
+          :tested-sha="session.testedSha"
+          @result="(result) => sessions.setStep(step.id, result)"
+          @note="(note) => sessions.setNote(step.id, note)"
+          @move="(by) => move(index, by)"
+          @evidence="(files) => evidence.add(step.id, files)"
+          @view="(item) => evidence.view(item)"
+        />
+      </template>
     </ul>
     <EvidenceViewer :session="session" />
     <div v-if="!readOnly" class="flex items-center gap-2">

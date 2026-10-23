@@ -58,13 +58,18 @@ export const useReviewStore = defineStore('review.pulls', () => {
     }
   }
 
-  async function copy(text: string): Promise<void> {
+  /** Puts `text` on the clipboard, with a toast titled `done` (an i18n key), or `failed` when it couldn't. */
+  async function copy(
+    text: string,
+    done = 'review.toast.copied',
+    failed = 'review.error.copy',
+  ): Promise<void> {
     const c = context();
     try {
       await c.platform.clipboard.writeText(text);
-      c.toasts.show({ kind: 'success', title: c.i18n.t('review.toast.copied') });
+      c.toasts.show({ kind: 'success', title: c.i18n.t(done) });
     } catch (error) {
-      fail('review.error.copy', error);
+      fail(failed, error);
     }
   }
 

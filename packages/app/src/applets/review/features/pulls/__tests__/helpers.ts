@@ -26,11 +26,17 @@ export async function mountReview(
     project?: boolean;
     /** False leaves out the sites applet's features, so nothing registers its sites.runBranch hand-off. */
     sites?: boolean;
+    /** False leaves out the deploy applet's features, so nothing registers deploy.deploy. */
+    deploy?: boolean;
   } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({
     applets: discoverApplets(),
-    features: discoverFeatures().filter((entry) => options.sites !== false || entry.applet !== 'sites'),
+    features: discoverFeatures().filter(
+      (entry) =>
+        (options.sites !== false || entry.applet !== 'sites') &&
+        (options.deploy !== false || entry.applet !== 'deploy'),
+    ),
     catalogs: discoverFeatureLocales(),
     scenario: options.scenario ?? 'review',
   });
