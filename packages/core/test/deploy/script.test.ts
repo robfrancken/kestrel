@@ -60,6 +60,10 @@ const rollback = input({
   releaseId: '20261019-090000-9f8e7d6',
   ref: '20261019-090000-9f8e7d6',
 });
+// Several Servers (deploy Phase 2 plan §3.7): activate in two stages, migrations on the migrate Server only.
+const preswitch = input({ stage: 'preswitch', releaseId: '20261020-104212-a1b2c3d', sha });
+const preswitchOther = { ...preswitch, migrate: false };
+const switchStage = input({ stage: 'switch', releaseId: '20261020-104212-a1b2c3d', sha, migrationCount: 2 });
 const scriptStage = input({
   stage: 'script',
   strategy: 'script',
@@ -81,6 +85,9 @@ describe('buildStageScript', () => {
     ['activate', activate],
     ['rollback', rollback],
     ['script', scriptStage],
+    ['preswitch', preswitch],
+    ['preswitch-other', preswitchOther],
+    ['switch', switchStage],
   ] as const)('writes the %s stage', async (name, stage) => {
     const { text, runDir, metaDir, stage: built } = buildStageScript(stage);
     expect(built).toBe(stage.stage);
@@ -122,8 +129,45 @@ describe('buildStageScript', () => {
     expect(buildStageScript(plain).text).not.toContain('deploy_run migrate');
   });
 
+  it('runs migrations only on the migrate Server: no preview in its prepare, no migrate in its preswitch', () => {
+    const prepare = buildStageScript(input({ migrate: false })).text;
+    expect(prepare).not.toContain('DEPLOY_PRETEND_PHP_END');
+    expect(prepare).not.toContain('deploy_pretend\n');
+    expect(buildStageScript(preswitch).text).toContain('deploy_run migrate "$DEPLOY_MIGRATE"');
+    expect(buildStageScript(preswitchOther).text).not.toContain('deploy_run migrate');
+    expect(buildStageScript(input({ migrate: true })).text).toBe(buildStageScript(input()).text);
+  });
+
+  it('splits activate at the switch, so the two stages run exactly its steps', () => {
+    const body = (stage: StageInput): string[] => {
+      const { text } = buildStageScript(stage);
+      return text
+        .slice(text.indexOf(library) + library.length)
+        .trim()
+        .split('\n');
+    };
+    // Both stages start as activate does: the lock, the release, the previous release and php.
+    const resume = body(activate).indexOf('deploy_link_php') + 1;
+    const [before, after] = [body(preswitch), body(switchStage)];
+    expect(before.slice(-2)).toEqual(['DEPLOY_KEEP_LOCK=true', 'DEPLOY_DONE=true']);
+    expect(after.slice(0, resume)).toEqual(before.slice(0, resume));
+    expect([...before.slice(0, -2), ...after.slice(resume)]).toEqual(body(activate));
+  });
+
+  it('builds preswitch and switch for the releases strategy, each with the prepared release', () => {
+    for (const stage of [preswitch, switchStage]) {
+      expect(() => buildStageScript({ ...stage, releaseId: null })).toThrow(/release/);
+      expect(() => buildStageScript({ ...stage, strategy: 'script' })).toThrow(/strategy/);
+      expect(() => buildStageScript({ ...stage, sha: 'HEAD' })).toThrow(/SHA/);
+      expect(assigned(buildStageScript(stage).text, ['DEPLOY_RELEASE_ID', 'DEPLOY_COMMIT'])).toEqual([
+        '20261020-104212-a1b2c3d',
+        sha,
+      ]);
+    }
+  });
+
   it.runIf(posix)('parses as bash', () => {
-    for (const stage of [input(), activate, rollback, scriptStage])
+    for (const stage of [input(), activate, rollback, scriptStage, preswitch, preswitchOther, switchStage])
       execFileSync('bash', ['-n'], { input: buildStageScript(stage).text });
   });
 

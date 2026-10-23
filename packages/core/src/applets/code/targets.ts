@@ -20,14 +20,15 @@ import { programApprover, type ProgramContext } from '#core/programs/approve';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { runtimeInternals } from '#core/runtime/internals';
-import { findPhp, phpVersionId, type PhpBinary } from '#core/runtimes';
+import { findPhp, phpVersionId, resolveSiteTarget, type PhpBinary, type SiteTarget } from '#core/runtimes';
 import type { CoreServices } from '#core/services';
 import { projectRecord } from './project';
 import type { ResolvedTarget } from './runners/types';
 
 // Run-code design §3.3 and §10: where a run happens. An environment's target comes from the `code` section of the
 // project file (the last good file when the current one is invalid; { target: 'local' } when absent); a server
-// target needs exactly one linked Server.
+// target needs exactly one linked Server, and a `sites` target the site linked to the environment (local sites design
+// §6.3), which the sites applet's resolver answers with the site's folder, PHP and environment.
 
 export type CodeRunParams = ParsedParamsOf<typeof CORE_METHODS, 'code.run'>;
 
@@ -40,6 +41,8 @@ export interface EnvironmentTarget {
   settings: CodeEnvironmentSettings;
   source: 'file' | 'default';
   server: { id: string; name: string } | null;
+  /** A `sites` target's site, as its resolver answers; null for any other target or when none knows the site. */
+  site: SiteTarget | null;
   problem: CodeEnvironmentProblem | null;
 }
 
@@ -97,12 +100,18 @@ export async function environmentTarget(
   const servers = links.filter((link) => link.applet === 'shared' && link.kind === 'server');
   const server =
     servers.length === 1 && servers[0] ? { id: servers[0].targetId, name: servers[0].name } : null;
+  const site =
+    settings.target === 'sites' && section !== 'invalid'
+      ? await resolveSiteTarget({ projectId, environmentKey })
+      : null;
   const problem: CodeEnvironmentProblem | null = project.missing
     ? 'folderMissing'
     : section === 'invalid'
       ? 'invalidSection'
       : settings.target === 'sites'
-        ? 'unsupportedTarget'
+        ? site === null
+          ? 'noSite'
+          : null
         : settings.target === 'server'
           ? servers.length === 0
             ? 'noServer'
@@ -110,7 +119,7 @@ export async function environmentTarget(
               ? 'severalServers'
               : null
           : null;
-  return { project, environment, settings, source: entry ? 'file' : 'default', server, problem };
+  return { project, environment, settings, source: entry ? 'file' : 'default', server, site, problem };
 }
 
 /** What planRun needs: the core's services, and the asking window for the PHP setting's "Run a program?" box. */
@@ -135,13 +144,28 @@ async function localTarget(
     return { target: { kind: 'failed', status: 'phpNotFound', detail: error.message }, php: null };
   }
   if (php === null) return { target: { kind: 'failed', status: 'phpNotFound' }, php: null };
+  return withPhp(php, cwd);
+}
+
+/** A local target with `php` in `cwd` (and the site's environment), or phpTooOld for one the loader can't run on. */
+function withPhp(
+  php: PhpBinary,
+  cwd: string,
+  env?: Record<string, string>,
+): { target: ResolvedTarget | FailedTarget; php: { version: string } } {
   if (phpVersionId(php.version) < MIN_PHP)
     return {
       target: { kind: 'failed', status: 'phpTooOld', detail: php.version },
       php: { version: php.version },
     };
-  return { target: { kind: 'local', binary: php.binary, cwd }, php: { version: php.version } };
+  return {
+    target: { kind: 'local', binary: php.binary, cwd, ...(env === undefined ? {} : { env }) },
+    php: { version: php.version },
+  };
 }
+
+/** A site's run: in its folder, with its PHP (detected or approved by the sites applet) and its environment. */
+const siteRun = (site: SiteTarget) => ({ root: site.cwd, ...withPhp(site.php, site.cwd, site.env) });
 
 const invalid = (detail: CodeEnvironmentProblem): FailedTarget => ({
   kind: 'failed',
@@ -163,16 +187,21 @@ export async function planRun(params: CodeRunParams, deps: PlanDeps): Promise<Ru
   // "Local folder…": runs there, with or without a Project, but never in place of an environment's protection.
   if (params.target !== undefined && params.environmentKey !== undefined)
     throw suiteError('INVALID_INPUT', 'A code run names an environment or a local folder, not both');
-  // Local sites design §6.3: a site target runs once WP 13.13 asks the site-target registry; until then it has none.
-  if (params.target?.kind === 'site')
-    return {
-      root: null,
-      protection: null,
-      label: `site ${params.target.siteId}`,
-      scratchpadName,
-      target: invalid('noSite'),
-      php: null,
-    };
+  // Local sites design §6.3: a site by its id (a branch site's "Tinker here"), from the sites applet's resolver. A link
+  // may name it, so it is only an id: a site the resolver doesn't know is noSite.
+  if (params.target?.kind === 'site') {
+    const site = await resolveSiteTarget({ siteId: params.target.siteId });
+    if (site === null)
+      return {
+        root: null,
+        protection: null,
+        label: `site ${params.target.siteId}`,
+        scratchpadName,
+        target: invalid('noSite'),
+        php: null,
+      };
+    return { protection: null, label: `site ${site.cwd}`, scratchpadName, ...siteRun(site) };
+  }
   if (params.target !== undefined) {
     const folder = path.resolve(params.target.path);
     // ROB-121: the user chose this folder for a code run ("Local folder…"). Checked at every plan, so Apply's re-plan too.
@@ -204,7 +233,7 @@ export async function planRun(params: CodeRunParams, deps: PlanDeps): Promise<Ru
         ? `docker ${settings.service}:${settings.path}`
         : settings.target === 'local'
           ? `local ${project.rootPath}`
-          : settings.target;
+          : `site ${env.site?.cwd ?? '?'}`;
   const base = {
     protection: { projectId: project.id, environmentKey: environment.key },
     label: `${project.name} · ${environment.name} (${where})`,
@@ -233,6 +262,10 @@ export async function planRun(params: CodeRunParams, deps: PlanDeps): Promise<Ru
       };
     case 'local':
       return { ...base, root: project.rootPath, ...(await localTarget(deps, project.rootPath)) };
+    case 'sites':
+      return env.site === null
+        ? { ...base, root: null, target: invalid('noSite') }
+        : { ...base, ...siteRun(env.site) };
     default:
       return { ...base, root: null, target: invalid('unsupportedTarget') };
   }

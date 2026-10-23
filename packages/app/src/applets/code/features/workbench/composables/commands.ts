@@ -12,11 +12,15 @@ import { environmentPolicy, initialTarget, targetKey } from './target';
 // The workbench's scratchpad commands (run-code design §6 "Sidebar", §8 hand-offs). They act on the scratchpad in
 // their args, else on the one shown. The code applet scopes them all.
 
-/** code.newScratchpad's payload (the hand-off catalogue's): code and a name to start with, and a safety level. */
+/**
+ * code.newScratchpad's payload (the hand-off catalogue's): code and a name to start with, a safety level, and a site
+ * to run in (a branch site's "Tinker here", local sites design §6.3).
+ */
 export interface NewScratchpadPayload {
   code?: string;
   name?: string;
   level?: CodeRunLevel;
+  siteId?: string;
 }
 
 /** The shown tab's personal scratchpad id, or null. */
@@ -67,13 +71,16 @@ export async function newScratchpad(args: HandoffArgs<NewScratchpadPayload>): Pr
   );
   if (!created) return;
   const ref = personalRef(created.id);
-  // A hand-off's environment, else where the tab would start; fixed when the hand-off sets a level for it.
+  // A hand-off's site, else its environment, else where the tab would start; fixed when the hand-off sets a level for
+  // it. A site runs by its id: the scratchpad keeps the envelope's Project, never runs as its environment.
   const target: TargetChoice | undefined =
-    projectId !== undefined && environmentKey !== undefined
-      ? { kind: 'environment', projectId, environmentKey }
-      : payload.level === undefined
-        ? undefined
-        : initialTarget(ref);
+    payload.siteId !== undefined
+      ? { kind: 'site', siteId: payload.siteId }
+      : projectId !== undefined && environmentKey !== undefined
+        ? { kind: 'environment', projectId, environmentKey }
+        : payload.level === undefined
+          ? undefined
+          : initialTarget(ref);
   const level = target ? await levelFor(payload.level, target) : {};
   await attempt('code.error.open', () =>
     useWorkbenchTabsStore().open(ref, {

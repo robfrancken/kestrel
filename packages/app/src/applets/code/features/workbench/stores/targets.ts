@@ -11,10 +11,14 @@ import { workbench } from '../composables/context';
 // Answers are cached; a Project change elsewhere drops that Project's, and a change to the safety settings drops every
 // environment's policy, so the toolbar and Run read the same answer.
 
-/** The chip's choice: a Project environment, a folder picked with "Local folder…", or neither (a global run). */
+/**
+ * The chip's choice: a Project environment, a folder picked with "Local folder…", a local site by its id (a branch
+ * site's "Tinker here", local sites design §6.3), or neither (a global run).
+ */
 export type TargetChoice =
   | { kind: 'environment'; projectId: string; environmentKey: string }
   | { kind: 'folder'; path: string }
+  | { kind: 'site'; siteId: string }
   | { kind: 'none' };
 
 export interface Detected {
@@ -65,6 +69,9 @@ export const useTargetsStore = defineStore('code.targets', () => {
         );
       case 'folder':
         return cached(detectCache, `folder:${choice.path}`, () => core.code.detect({ path: choice.path }));
+      case 'site':
+        // The site's folder and PHP are the core's to find (its sites resolver): the renderer has nothing to detect.
+        return Promise.resolve({ php: null, laravel: false, dockerServices: [] });
       default:
         return cached(detectCache, 'none', () => core.code.detect({}));
     }

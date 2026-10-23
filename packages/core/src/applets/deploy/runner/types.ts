@@ -13,7 +13,12 @@ import type { SshSession } from '@suite/ssh';
 // design §3.4 and §6). A stage is one detached bash script on the server. The service builds it with buildStageScript,
 // starts it with DeployRunner.start, and turns the StageEvents into run records, plans and window events.
 
-export type StageName = 'prepare' | 'activate' | 'rollback' | 'script';
+/**
+ * `activate` switches one Server. Several Servers run it as two stages (deploy Phase 2 plan §3.7): `preswitch` runs
+ * migrate and the before-switch lines and keeps the lock `activating`, and `switch` goes on from the switch once every
+ * Server's preswitch is ok.
+ */
+export type StageName = 'prepare' | 'activate' | 'preswitch' | 'switch' | 'rollback' | 'script';
 
 /**
  * The recipe as the service resolved it for one environment: the environment's overrides applied, `repository` and
@@ -44,11 +49,17 @@ export interface StageInput {
   environmentKey: string;
   branch: string;
   ref: string; // prepare and script: what to deploy (a branch, tag or SHA); rollback: the release id
-  releaseId: string | null; // activate and rollback: the release to switch to
-  sha: string | null; // activate: the prepared SHA
+  releaseId: string | null; // activate, preswitch, switch and rollback: the release to switch to
+  sha: string | null; // activate, preswitch and switch: the prepared SHA
   by: string; // who deploys (D12)
   startedAt: string; // the run's start, for the server's history line
-  migrationCount: number; // activate: how many migrations the plan showed, for the release's metadata
+  migrationCount: number; // activate and switch: how many migrations the plan showed, for the release's metadata
+  /**
+   * Whether this Server runs migrations (deploy Phase 2 plan §3.7): false on every Server of an environment but the
+   * migrate one, so its stages neither preview migrations (prepare) nor run them (preswitch). Absent means true, as for
+   * an environment's only Server.
+   */
+  migrate?: boolean;
 }
 
 /** A script ready to upload: `text` goes to `<runDir>/<stage>.sh` and runs with `path` as its working directory. */
