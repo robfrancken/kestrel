@@ -3,6 +3,7 @@ import type {
   CellValue,
   ColumnDefinition,
   EditValue,
+  FkAction,
   ObjectRef,
   RowChange,
   TableDefinition,
@@ -63,30 +64,32 @@ const CUSTOMERS = table(
   },
 );
 
-const ORDERS = table(
-  'suite_orders',
-  [
-    id,
-    col('customer_id', 'integer', { nullable: false }),
-    col('status', 'varchar(20)'),
-    col('total', 'numeric(10,2)'),
-  ],
-  {
-    indexes: [{ name: null, columns: [{ name: 'customer_id' }, { name: 'status' }], unique: false }],
-    foreignKeys: [
-      {
-        name: null,
-        columns: ['customer_id'],
-        referencedSchema: 'public',
-        referencedTable: 'suite_customers',
-        referencedColumns: ['id'],
-        onUpdate: 'noAction',
-        onDelete: 'cascade',
-      },
+/** suite_orders; its key to suite_customers is ON DELETE CASCADE unless an engine without cascading keys says not. */
+const orders = (onDelete: FkAction): TableDefinition =>
+  table(
+    'suite_orders',
+    [
+      id,
+      col('customer_id', 'integer', { nullable: false }),
+      col('status', 'varchar(20)'),
+      col('total', 'numeric(10,2)'),
     ],
-    checks: [{ name: null, expression: 'total >= 0' }],
-  },
-);
+    {
+      indexes: [{ name: null, columns: [{ name: 'customer_id' }, { name: 'status' }], unique: false }],
+      foreignKeys: [
+        {
+          name: null,
+          columns: ['customer_id'],
+          referencedSchema: 'public',
+          referencedTable: 'suite_customers',
+          referencedColumns: ['id'],
+          onUpdate: 'noAction',
+          onDelete,
+        },
+      ],
+      checks: [{ name: null, expression: 'total >= 0' }],
+    },
+  );
 
 const TYPES = table('suite_types', [
   id,
@@ -118,8 +121,12 @@ const structureOf = (def: TableDefinition): TableStructure =>
     columns: def.columns.map((c, i) => ({ name: c.name, ordinal: i + 1 })),
   }) as TableStructure;
 
-export function createFakeFixture(): { fixture: ConformanceFixture; fake: FakeDriver } {
+export function createFakeFixture(options: { ordersOnDelete?: FkAction } = {}): {
+  fixture: ConformanceFixture;
+  fake: FakeDriver;
+} {
   const fake = createFakeDriver({ password: FAKE_PASSWORD, speaksHttp: true });
+  const ORDERS = orders(options.ordersOnDelete ?? 'cascade');
   const dialect = fake.descriptor.createDialect(null);
   const create = (def: TableDefinition): string[] =>
     dialect.structure({ kind: 'createTable', table: def }, null).statements;

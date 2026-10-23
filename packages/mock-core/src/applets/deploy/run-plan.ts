@@ -3,6 +3,7 @@ import {
   stricterRung,
   type DeployMigrations,
   type DeployPlan,
+  type DeployPlanServer,
   type DeployPlanStep,
 } from '@suite/contracts';
 
@@ -26,7 +27,7 @@ import {
   type PlanInput,
 } from './plan';
 import { clampBytes } from './refusals';
-import { folderOf, labelOf, recipeText } from './stage';
+import { folderOf, labelOf, legFolders, recipeText } from './stage';
 import {
   currentRelease,
   deployStore,
@@ -76,9 +77,25 @@ function migrationsFor(mock: MockState, record: RunRecord, folder: FakeDeployFol
   };
 }
 
+/** Each Server's release, for a run on several (§3.7); [] for one. */
+function planServers(mock: MockState, record: RunRecord): DeployPlanServer[] {
+  if (record.legs.length < 2) return [];
+  return legFolders(mock, record).map(([leg, folder]) => {
+    const live = currentRelease(folder);
+    return {
+      serverId: leg.serverId,
+      serverName: leg.serverName,
+      releaseId: leg.releaseId,
+      previous: live && { releaseId: live.releaseId, sha: live.sha },
+      migrate: leg.migrate,
+    };
+  });
+}
+
 function planInput(mock: MockState, record: RunRecord): PlanInput {
   const { run, recipe } = record;
   const folder = folderOf(mock, record);
+  const phase2 = { servers: planServers(mock, record), gates: [], upload: null };
   const now = mock.now().getTime();
   const live = currentRelease(folder);
   const previous = live && { releaseId: live.releaseId, sha: live.sha };
@@ -111,6 +128,7 @@ function planInput(mock: MockState, record: RunRecord): PlanInput {
       serverReaches: [],
       rung,
       recipeChanged: null,
+      ...phase2,
     };
   }
   const ref = run.ref ?? record.environmentBranch;
@@ -146,6 +164,7 @@ function planInput(mock: MockState, record: RunRecord): PlanInput {
     // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
     rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
     recipeChanged: changes,
+    ...phase2,
   };
 }
 

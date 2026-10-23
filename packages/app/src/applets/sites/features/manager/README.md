@@ -2,8 +2,9 @@
 
 Local sites design §11 (WP 13.5, Phase 1): the sites sidebar, the shown site's header, its Overview, Logs and Settings
 tabs, and Add site. Phase 2's first slice (WP 13.12a, §9): the Run branch dialog, branch sites with their branch line,
-and their Reset database and Remove. It is the sites applet's only feature, so nothing in the applet crosses a feature
-boundary.
+and their Reset database and Remove. Phase 2's Recipe slice (WP 13.12b, §4.3, §10.1): the Recipe tab with Save to
+repository, and processes of the user's own in Settings. It is the sites applet's only feature, so nothing in the applet
+crosses a feature boundary.
 
 ## Where it shows
 
@@ -20,7 +21,12 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   follows the web process's port. Start, Restart and Stop answer once spawned: readiness and trouble arrive as
   `sites.state`, never as a failed request. The detected PHP and Node runtimes (`sites.runtimes`), read once.
 - `stores/ui.ts`: the selected site (else the active Project's first, or its empty state), the tab, the Logs tab's
-  process, and the Add site dialog's folder. Another Project shows its own site first.
+  process, the Add site dialog's folder, and a request to open Settings' Add a process form. Another Project shows its
+  own site first.
+- `stores/recipe.ts`: the shown site's recipe (`sites.recipe.get`: the section, its state, whether the next start asks
+  main's box, and the command lines it would show), the suggestion while the file has no section
+  (`sites.recipe.suggest`, read once), and Save to repository (`sites.recipe.save`; a Project without a project file
+  asks before `projects.writeFile`). Read again on `sites.changed` and `projects.changed`, and whenever the tab shows.
 - `stores/logs.ts`: the one process the Logs tab follows (`sites.logs.follow` while the tab shows it, `unfollow` when
   it goes); the newest page, earlier pages as the user scrolls up, and `sites.log` lines appended past the end. Lines
   that arrive while a page is read wait for it; a rotation or a clear (`reset`) reads the end again.
@@ -35,6 +41,11 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   hold while the field shows its branch), the plan request, step labels, `.env` rows (a masked one has no value), the
   database choices (`copy` for SQLite only), the typed text a dirty worktree's remove needs, and progress from the
   events. The branch site's run log is its `branch-run` log, which the Logs tab offers for a branch site.
+- `composables/recipe-form.ts`: the Recipe tab's form and the `sites` section it writes. A command edits as one line of
+  tokens (plain tokens bare, the rest single-quoted) and splits back into the same argv; nothing is a shell. Saving keeps
+  keys this version doesn't know at every level; a removed detected process is written as `null`. Errors are the
+  contract's `SitesProjectSectionSchema`, per field path. Also the new-process name rule and a personal command read
+  back from the box's lines.
 - `composables/view.ts`: the rules as plain functions: the state pill's tone, the header's one primary action, a
   process's actions, the sidebar's groups and default site, the argv as text, uptime, and name and port validation.
 - `composables/log-buffer.ts`: the Logs tab's lines as values (newest page, older pages, followed lines, a 20,000-line
@@ -42,7 +53,8 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 - `composables/pick.ts`: the folder (granted for purpose `project`, ROB-121) and the PHP binary, from main's dialogs,
   or typed in a browser.
 - `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `BranchLine` for a
-  branch site, `SiteOverview` with `ProcessRow` and the checks, `SiteLogs` with its virtualised view, `SiteSettings`),
+  branch site, `SiteOverview` with `ProcessRow` and the checks, `SiteLogs` with its virtualised view, `SiteSettings`,
+  `SiteRecipe` with `RecipeProcessRow` and `RecipeInput`; `AddProcessForm` is shared by Recipe and Settings),
   `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled), `SitesEmpty`, and
   `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
@@ -70,7 +82,7 @@ Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRe
 
 - The core: `sites.list`, `get`, `detect`, `create`, `update`, `remove`, `start`, `restart`, `stop`, `logs.read`,
   `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, `branches.plan`, `branches.apply`,
-  `branches.cancel`, and `projects.get`; the events `sites.changed`, `sites.state`, `sites.log`,
+  `branches.cancel`, `recipe.get`, `recipe.suggest`, `recipe.save`, `projects.get` and `projects.writeFile`; the events `sites.changed`, `sites.state`, `sites.log`,
   `sites.branches.progress`, `sites.branches.finished` and `projects.changed`.
 - The shell: commands, dialogs, toasts, platform (`openDirectory`, `openFile`, `openExternal`, `showItemInFolder`,
   clipboard), the workspace store's `activeProject` and layout.

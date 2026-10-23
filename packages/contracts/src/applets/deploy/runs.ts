@@ -2,6 +2,14 @@ import { z } from 'zod';
 
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import {
+  ReleaseGateModeSchema,
+  ReleaseGateResultSchema,
+  ReleaseGateStateSchema,
+  type ReleaseGateMode,
+  type ReleaseGateResult,
+  type ReleaseGateState,
+} from '#contracts/gates';
+import {
   Sha256HexSchema,
   RungSchema,
   RungSourceSchema,
@@ -12,10 +20,12 @@ import {
 } from '#contracts/protection';
 import { SafetyReasonSchema, type SafetyReason } from '#contracts/safety';
 import { utf8Text } from '#contracts/text';
-import { DeployStrategySchema, type DeployStrategy } from './recipe';
+import { DEPLOY_SERVERS_MAX, DeployStrategySchema, type DeployStrategy } from './recipe';
 
 // Deploy applet design §3.4–§3.9: runs, their steps and plans, and what the timeline records. A run is one stage
-// sequence on one Server: prepare, then (after approval) activate, or a rollback or script stage on its own.
+// sequence on one Server: prepare, then (after approval) activate, or a rollback or script stage on its own. Deploy
+// Phase 2 plan §3.7: an environment with several Servers runs one leg per Server, prepared together, approved once and
+// switched together; `servers` holds each leg, and the run's own fields are the migrate Server's.
 
 /**
  * A deploy id: the core's random id. It names the run's folder on the server, so it is a single path segment, and it
@@ -52,7 +62,7 @@ export type DeployStepState = 'pending' | 'running' | 'ok' | 'failed' | 'skipped
  * second build line).
  */
 export const DEPLOY_STEP_ID_PATTERN =
-  /^(?:lock|fetch|checkout|shared|pretend|migrate|switch|health|prune|unlock|(?:build|beforeSwitch|afterSwitch|steps):[1-9]\d{0,2})$/;
+  /^(?:lock|fetch|upload|checkout|shared|pretend|migrate|switch|health|prune|unlock|(?:build|beforeSwitch|afterSwitch|steps):[1-9]\d{0,2})$/;
 
 /**
  * beyond spec §3.8: `command` replaces `label`. It is the recipe line for a recipe step (and migrate's `run`), and
@@ -107,7 +117,8 @@ export type DeployWarning =
   | 'noHealthCheck'
   | 'noMigrationPreview'
   | 'recipeChanged'
-  | 'migrationsNotUndone';
+  | 'migrationsNotUndone'
+  | 'gateNotMet'; // a `required` release gate isn't approved (WP 15.8)
 
 /** The effective `deploy` rung for the run's environment, and where it came from. */
 export interface DeployRungInfo {
@@ -121,6 +132,15 @@ export interface DeployPlanStep {
   id: string;
   stage: DeployStage;
   command: string | null;
+}
+
+/** One Server's release in a plan for several Servers (deploy Phase 2 plan §3.7). */
+export interface DeployPlanServer {
+  serverId: string;
+  serverName: string;
+  releaseId: string | null;
+  previous: { releaseId: string; sha: string | null } | null;
+  migrate: boolean;
 }
 
 /**
@@ -148,6 +168,11 @@ export interface DeployPlan {
   serverReaches: string[];
   rung: DeployRungInfo;
   recipeChanged: { diff: string } | null;
+  // Deploy Phase 2 plan §5.3. `servers`: each Server's release, [] for one Server; the hash covers every Server's
+  // stages. `gates`: the release gates' results (WP 15.8). `upload`: the archive's size for the upload source.
+  servers: DeployPlanServer[];
+  gates: ReleaseGateResult[];
+  upload: { bytes: number } | null;
   hash: string; // lowercase hex SHA-256
   createdAt: string;
   expiresAt: string; // createdAt + 15 minutes (PREVIEW_TTL_MS): deploy.refreshPlan after that
@@ -173,6 +198,39 @@ export interface DeployRunSummary {
   failedStep: string | null;
   revertedTo: string | null; // the release a failed health check switched back to
   live: boolean; // the run's release is (or was left) live: a cancel after the switch
+  serverCount: number; // deploy Phase 2 plan §3.7: how many Servers the run deploys to
+  partial: boolean; // some Servers switched and one failed after its switch: Roll back all
+}
+
+/**
+ * A leg's state (deploy Phase 2 plan §3.7): `waiting` is prepared and through `beforeSwitch`, holding at the barrier
+ * until every other leg is too; `reverted` is a failed health check that switched it back.
+ */
+export type DeployRunServerState =
+  | 'pending'
+  | 'preparing'
+  | 'prepared'
+  | 'preswitch'
+  | 'waiting'
+  | 'switching'
+  | 'succeeded'
+  | 'failed'
+  | 'cancelled'
+  | 'reverted';
+
+/** One Server's leg of a run. `serverId` is null once the Server record is gone. */
+export interface DeployRunServer {
+  serverId: string | null;
+  serverName: string;
+  migrate: boolean;
+  state: DeployRunServerState;
+  releaseId: string | null;
+  previousReleaseId: string | null;
+  sha: string | null;
+  failedStep: string | null;
+  revertedTo: string | null;
+  live: boolean;
+  steps: DeployStep[];
 }
 
 /**
@@ -187,6 +245,16 @@ export interface DeployRun extends DeployRunSummary {
   plan: DeployPlan | null;
   failedTail: string | null;
   error: SuiteError | null;
+  servers: DeployRunServer[]; // each Server's leg; [] for a run on one Server
+}
+
+/** A release gate's result as the timeline records it (WP 15.8): `overridden` with the reason the user gave. */
+export interface DeployTimelineGate {
+  gate: string;
+  mode: ReleaseGateMode;
+  state: ReleaseGateState;
+  overridden: boolean;
+  reason: string | null;
 }
 
 /** `data` of the run's timeline entries (§3.9): ids and names only, no output. */
@@ -205,6 +273,8 @@ export interface DeployTimelineData {
   failedStep: string | null;
   revertedTo: string | null;
   durationMs: number | null;
+  servers?: string[]; // the Servers' names, for a run on several
+  gates?: DeployTimelineGate[];
 }
 
 export const DEPLOY_PLAN_COMMITS_MAX = 50;
@@ -222,6 +292,10 @@ const sha = z.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/);
 const iso = z.string();
 
 export const DeployIdSchema = z.string().regex(DEPLOY_ID_PATTERN);
+
+/** A Server id, a change set id or a page cursor: an id the core made, 1–256 characters (review of #263). */
+export const DEPLOY_RECORD_ID_MAX_LENGTH = 256;
+export const DeployRecordIdSchema = z.string().min(1).max(DEPLOY_RECORD_ID_MAX_LENGTH);
 export const DeployRunKindSchema = z.enum(['deploy', 'rollback']);
 export const DeployRunStateSchema = z.enum([
   'preparing',
@@ -280,6 +354,7 @@ export const DeployWarningSchema = z.enum([
   'noMigrationPreview',
   'recipeChanged',
   'migrationsNotUndone',
+  'gateNotMet',
 ]);
 
 export const DeployRungInfoSchema = z.object({
@@ -293,6 +368,17 @@ export const DeployPlanStepSchema = z.object({
   stage: DeployStageSchema,
   command: z.string().nullable(),
 });
+
+export const DeployPlanServerSchema = z.object({
+  serverId: z.string(),
+  serverName: z.string(),
+  releaseId: z.string().nullable(),
+  previous: z.object({ releaseId: z.string(), sha: sha.nullable() }).nullable(),
+  migrate: z.boolean(),
+});
+
+/** Release gates one plan shows: one per provider. */
+export const DEPLOY_PLAN_GATES_MAX = 20;
 
 export const DeployPlanSchema = z.object({
   kind: DeployRunKindSchema,
@@ -308,6 +394,15 @@ export const DeployPlanSchema = z.object({
   serverReaches: z.array(z.string().max(255)).max(DEPLOY_SERVER_REACHES_MAX),
   rung: DeployRungInfoSchema,
   recipeChanged: z.object({ diff: z.string().max(64 * 1024) }).nullable(),
+  servers: z
+    .array(DeployPlanServerSchema)
+    .max(DEPLOY_SERVERS_MAX)
+    .default(() => []),
+  gates: z
+    .array(ReleaseGateResultSchema)
+    .max(DEPLOY_PLAN_GATES_MAX)
+    .default(() => []),
+  upload: z.object({ bytes: count }).nullable().default(null),
   hash: Sha256HexSchema,
   createdAt: iso,
   expiresAt: iso,
@@ -332,6 +427,35 @@ export const DeployRunSummarySchema = z.object({
   failedStep: DeployStepIdSchema.nullable(),
   revertedTo: z.string().nullable(),
   live: z.boolean(),
+  serverCount: z.number().int().min(1).max(DEPLOY_SERVERS_MAX).default(1),
+  partial: z.boolean().default(false),
+});
+
+export const DeployRunServerStateSchema = z.enum([
+  'pending',
+  'preparing',
+  'prepared',
+  'preswitch',
+  'waiting',
+  'switching',
+  'succeeded',
+  'failed',
+  'cancelled',
+  'reverted',
+]);
+
+export const DeployRunServerSchema = z.object({
+  serverId: z.string().nullable(),
+  serverName: z.string(),
+  migrate: z.boolean(),
+  state: DeployRunServerStateSchema,
+  releaseId: z.string().nullable(),
+  previousReleaseId: z.string().nullable(),
+  sha: sha.nullable(),
+  failedStep: DeployStepIdSchema.nullable(),
+  revertedTo: z.string().nullable(),
+  live: z.boolean(),
+  steps: z.array(DeployStepSchema).max(DEPLOY_PLAN_STEPS_MAX),
 });
 
 export const DeployRunSchema = z.object({
@@ -343,6 +467,18 @@ export const DeployRunSchema = z.object({
   plan: DeployPlanSchema.nullable(),
   failedTail: utf8Text(DEPLOY_FAILED_TAIL_MAX_BYTES, 'A failed step tail').nullable(),
   error: SuiteErrorSchema.nullable(),
+  servers: z
+    .array(DeployRunServerSchema)
+    .max(DEPLOY_SERVERS_MAX)
+    .default(() => []),
+});
+
+export const DeployTimelineGateSchema = z.object({
+  gate: z.string(),
+  mode: ReleaseGateModeSchema,
+  state: ReleaseGateStateSchema,
+  overridden: z.boolean(),
+  reason: z.string().max(500).nullable(),
 });
 
 export const DeployTimelineDataSchema = z.object({
@@ -360,4 +496,6 @@ export const DeployTimelineDataSchema = z.object({
   failedStep: DeployStepIdSchema.nullable(),
   revertedTo: z.string().nullable(),
   durationMs: count.nullable(),
+  servers: z.array(z.string()).max(DEPLOY_SERVERS_MAX).optional(),
+  gates: z.array(DeployTimelineGateSchema).max(DEPLOY_PLAN_GATES_MAX).optional(),
 });

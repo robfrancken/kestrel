@@ -51,13 +51,26 @@ export function introspectionGroup(ctx: SuiteContext): void {
     expect(customers.columns.find((c) => c.isPrimaryKey)?.name).toBe(customers.primaryKey?.[0]);
   });
 
+  const ordersKey = () => orders.foreignKeys.find((f) => f.referencedTable === 'suite_customers');
+
   it('reports the foreign key, composite index and check of suite_orders', () => {
-    const fk = orders.foreignKeys.find((f) => f.referencedTable === 'suite_customers');
-    expect(fk?.onDelete).toBe('cascade');
+    expect(ordersKey()?.columns).toEqual(['customer_id']);
     expect(orders.indexes.some((i) => !i.primary && i.columns.length >= 2)).toBe(true);
     expect(orders.checks.length).toBeGreaterThan(0);
     expect(customers.referencedBy.some((r) => r.table === 'suite_orders')).toBe(true);
   });
+
+  // An engine without cascading foreign keys declares the case, and its fixture's key has no delete action.
+  const noCascade = ctx.options.skipCases?.['introspection.foreignKeyCascade'];
+  it(
+    noCascade === undefined
+      ? "reports suite_orders' foreign key as ON DELETE CASCADE"
+      : `reports suite_orders' foreign key with no delete action (ON DELETE CASCADE skipped: ${noCascade})`,
+    () => {
+      if (noCascade === undefined) expect(ordersKey()?.onDelete).toBe('cascade');
+      else expect(['noAction', 'restrict']).toContain(ordersKey()?.onDelete);
+    },
+  );
 
   it('reports no key for suite_nokey', async () => {
     const nokey = await ctx.session.introspector.table(ctx.ref('suite_nokey'));

@@ -14,6 +14,7 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { recipeHash } from '../recipe/approval';
 import { ensureProgramApproved } from '#core/programs/approve';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
@@ -257,6 +258,12 @@ export function branchesService(core: CoreServices): BranchesService {
           { windowId: origin.windowId, signal },
           core,
         );
+        // The box listed the recipe's processes too: approving it counts for the branch site's starts (§10.1).
+        const main = job.create?.mainSiteId ? store.sites.get(job.create.mainSiteId) : null;
+        if (main && job.processLines.length > 0)
+          store.programApprovals.add(
+            recipeHash(job.processLines, { name: main.name, program: main.rootPath }),
+          );
       }
       plans.delete(planId);
       const siteId = job.create !== null ? createSite(job) : job.siteId!;

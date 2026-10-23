@@ -1,4 +1,6 @@
+import { realpathSync } from 'node:fs';
 import { homedir } from 'node:os';
+import path from 'node:path';
 
 import {
   suiteError,
@@ -7,6 +9,7 @@ import {
   type PhpRuntime,
   type Site,
   type SiteProblem,
+  type SiteRecipeSummary,
   type SiteProcess,
   type SiteProcessRuntime,
   type SiteRuntime,
@@ -26,8 +29,11 @@ import {
 import type { SiteRecord } from '#core/store/types';
 import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { fillArgv } from './argv';
-import { detectSite, processTemplates, type ProcessTemplate, type SiteFacts } from './detect';
+import { detectSite, processTemplates, type SiteFacts } from './detect';
 import { siteState } from './machine';
+import { recipeLines, type RecipeKey } from './recipe/approval';
+import { layeredTemplates, recipeFacts, type LayeredTemplate } from './recipe/layers';
+import { docrootInside, type SectionRead } from './recipe/section';
 import type { LaunchPlan } from './supervisor';
 
 // Local sites design §4.2, §5.1 and §6.2: a site as the contract shows it, built from its record (the user's choices),
@@ -36,11 +42,22 @@ import type { LaunchPlan } from './supervisor';
 export const sitesError = (code: SuiteErrorCode, message: string, reason: SitesReason, hint?: string) =>
   suiteError(code, message, { data: { reason }, ...(hint === undefined ? {} : { hint }) });
 
+/** The project file's recipe for a site (§4.3), with the approval its commands need (§10.1). */
+export interface SiteRecipe {
+  read: Omit<SectionRead, 'state'> & { state: SiteRecipeSummary['state'] };
+  /** Main's box's lines for the site's recipe and personal processes; [] when there are none. */
+  lines: string[];
+  key: RecipeKey;
+  approval: SiteRecipeSummary['approval'];
+}
+
 /** What one read of a site's folder gives: everything its view, its checks and its launch plans need. */
 export interface SiteContext {
   record: SiteRecord;
+  /** Detection's, with the recipe's PHP and Node constraints and docroot over them. */
   facts: SiteFacts;
-  templates: ProcessTemplate[];
+  templates: LayeredTemplate[];
+  recipe: SiteRecipe;
   php: Site['php'];
   node: Site['node'];
   missing: boolean;
@@ -50,6 +67,9 @@ export interface ContextDeps {
   runtimes: () => Promise<DiscoveredRuntimes>;
   /** A PHP binary the user picked and approved (§6.2), or null. */
   picked: (binary: string) => Promise<PhpRuntime | null>;
+  /** The `sites` section of the main site's Project file, and whose list its commands are (§10.1). */
+  recipe: (record: SiteRecord) => Promise<{ read: SiteRecipe['read']; key: RecipeKey }>;
+  approval: (lines: readonly string[], key: RecipeKey) => SiteRecipeSummary['approval'];
   platform: NodeJS.Platform;
 }
 
@@ -76,25 +96,38 @@ async function phpOf(
 }
 
 export async function siteContext(record: SiteRecord, deps: ContextDeps): Promise<SiteContext> {
-  const [facts, exists, runtimes] = await Promise.all([
+  const [detected, exists, runtimes, recipe] = await Promise.all([
     detectSite(record.rootPath),
     isFolder(record.rootPath),
     deps.runtimes(),
+    deps.recipe(record),
   ]);
-  const templates = processTemplates(facts, deps.platform);
+  let read = recipe.read;
+  const wanted = read.section?.docroot;
+  if (wanted !== undefined && !(await docrootInside(record.rootPath, wanted)))
+    // -t <docroot> serves what it holds: a docroot a link takes out of the folder makes the recipe unusable.
+    read = {
+      state: 'invalid',
+      section: null,
+      error: { path: 'sites.docroot', message: 'Must be a folder inside the site folder' },
+    };
+  const facts = recipeFacts(detected, read.section, read.section?.docroot ?? null);
+  const templates = layeredTemplates(processTemplates(facts, deps.platform), read.section, record.processes);
+  const lines = recipeLines(templates);
   const usesNode = templates.some((template) => template.argv[0] === '{pm}');
   const node = usesNode ? pickNode(runtimes.node, facts.nodeConstraint) : null;
   return {
     record,
     facts,
     templates,
+    recipe: { read, lines, key: recipe.key, approval: deps.approval(lines, recipe.key) },
     php: await phpOf(record.phpSetting, facts.phpConstraint, runtimes, deps.picked),
     node: node && { runtime: node.runtime, problem: node.problem },
     missing: !exists,
   };
 }
 
-/** The site's processes: detected, with the record's switches and preferred ports. */
+/** The site's processes: detected, the recipe's and the user's own, with the record's switches and preferred ports. */
 export function processesOf(context: SiteContext): SiteProcess[] {
   const { record, facts, templates, php } = context;
   return templates.map((template) => {
@@ -104,7 +137,7 @@ export function processesOf(context: SiteContext): SiteProcess[] {
       argv: fillArgv(template.argv, { php: php.runtime?.binary ?? 'php', pm: facts.packageManager ?? 'npm' }),
       enabled: saved?.enabled ?? template.enabled,
       preferredPort: template.takesPort ? (saved?.preferredPort ?? null) : null,
-      origin: 'detected',
+      origin: template.origin,
       readiness: template.readiness,
     };
   });
@@ -138,7 +171,7 @@ export function siteView(context: SiteContext, runtimeOf: (key: string) => SiteP
     directUrl: served ? `http://127.0.0.1:${served.port}` : null,
     missing: context.missing,
     runtime,
-    recipe: { state: 'absent', approval: 'notNeeded' },
+    recipe: { state: context.recipe.read.state, approval: context.recipe.approval },
   };
 }
 
@@ -232,14 +265,64 @@ export function findProgram(name: string, env: NodeJS.ProcessEnv, platform: Node
   });
 }
 
+const notFound = (program: string) =>
+  suiteError('TOOL_NOT_FOUND', `${program} was not found`, { hint: `Install ${program}.` });
+
+/**
+ * A relative program's real path (plan §4 row 2, review of #260): the folder is the repository's, so a committed link
+ * (`vendor/bin/x` → anywhere) must not run a program outside it. The real path runs, so a link swapped afterwards
+ * changes nothing.
+ */
+function programInside(root: string, relative: string): string {
+  let real: string;
+  let base: string;
+  try {
+    real = realpathSync(path.join(root, relative));
+    base = realpathSync(root);
+  } catch {
+    throw notFound(relative);
+  }
+  if (!real.startsWith(base + path.sep))
+    throw sitesError(
+      'INVALID_INPUT',
+      `${relative} leads outside the site folder`,
+      'unsafeArgument',
+      'A recipe runs only programs inside the site folder, or on PATH.',
+    );
+  return real;
+}
+
+/**
+ * A command's program as it runs (§10.1): `{php}` and `{pm}` as filled; a relative path inside the folder, as its real
+ * path; else the program found on PATH and the usual install folders. TOOL_NOT_FOUND when it is nowhere.
+ */
+export function programFor(
+  written: string,
+  filled: string,
+  root: string,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform,
+): string {
+  if (written === '{php}' || written === '{pm}') return filled;
+  if (filled.includes('/')) return programInside(root, filled);
+  const found = findProgram(filled, env, platform);
+  if (found === null) throw notFound(filled);
+  return found;
+}
+
 /** How `key` launches now (§5.1): its runtime resolved, `{php}` and `{pm}` filled; refused with a reason otherwise. */
 export function launchPlan(context: SiteContext, key: string, platform: NodeJS.Platform): LaunchPlan {
   const template = context.templates.find((candidate) => candidate.key === key);
   if (!template) throw suiteError('NOT_FOUND', `${context.record.name} has no process ${key}`);
-  const tools = siteTools(context, template.argv, platform);
+  // A recipe's or the user's command gets the site's PHP and Node first on PATH, whatever program it names.
+  const tools = siteTools(context, template.argv, platform, { everyRuntime: template.origin !== 'detected' });
   const preferredPort = template.takesPort ? (context.record.processes[key]?.preferredPort ?? null) : null;
+  const [program = '', ...rest] = fillArgv(template.argv, { php: tools.php, pm: tools.pm });
   return {
-    argv: fillArgv(template.argv, { php: tools.php, pm: tools.pm }),
+    argv: [
+      programFor(template.argv[0] ?? '', program, context.record.rootPath, tools.env, platform),
+      ...rest,
+    ],
     baseEnv: tools.env,
     env: template.env,
     cwd: context.record.rootPath,
@@ -248,4 +331,24 @@ export function launchPlan(context: SiteContext, key: string, platform: NodeJS.P
     readyWithinMs: template.readyWithinMs,
     runtime: tools.label,
   };
+}
+
+/**
+ * launchPlan for a spawn (review of #260). Every start, restart, crash restart, re-adopted process's restart and
+ * branch launch spawns through here, rebuilt from a fresh read of the file and the record: a command from the recipe or
+ * the user's own settings runs only while the list that same read gives is approved. A command changed since its box
+ * was answered (a pull, a sites.update, a file rewritten while the box was open) is refused (PROMPT_CANCELLED), never
+ * run; the site's recipe.approval says 'needed' until a start asks again.
+ */
+export function approvedLaunchPlan(context: SiteContext, key: string, platform: NodeJS.Platform): LaunchPlan {
+  const template = context.templates.find((candidate) => candidate.key === key);
+  if (template !== undefined && template.origin !== 'detected' && context.recipe.approval !== 'approved')
+    throw suiteError(
+      'PROMPT_CANCELLED',
+      `The commands of ${context.record.name} changed since they were approved`,
+      {
+        hint: 'Start the site again to review them.',
+      },
+    );
+  return launchPlan(context, key, platform);
 }

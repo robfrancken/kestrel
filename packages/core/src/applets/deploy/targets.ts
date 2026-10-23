@@ -123,7 +123,8 @@ export async function usableTarget(
   const project = await deps.projects.get(projectId);
   if (!project.environments.some((e) => e.key === environmentKey))
     throw suiteError('NOT_FOUND', `Environment "${environmentKey}" not found in ${project.name}`);
-  const info = await targetInfo(deps, project, await readRecipe(deps.store, project), environmentKey);
+  const read = await readRecipe(deps.store, project);
+  const info = await targetInfo(deps, project, read, environmentKey);
   const { target, problem } = info;
   if (target === null || (needs === 'approved' && problem !== null)) {
     const reason = problem ?? 'noSettings';
@@ -133,7 +134,29 @@ export async function usableTarget(
       `${project.name} · ${info.environment.name} can’t be deployed yet (${reason})`,
     );
   }
+  // Review of #263: an `upload` recipe never falls back to a fetch on the Server (deploy Phase 2 plan PR 18).
+  if (needs === 'approved' && read.state === 'ok' && read.section.recipe.source === 'upload')
+    throw suiteError(
+      'UNSUPPORTED',
+      'Uploading a release from this machine is not implemented yet (deploy Phase 2 plan, PR 18)',
+    );
   return target;
+}
+
+/**
+ * Review of #263: until WP 15.9b reads one Server of several, a `serverId` that isn't the environment's one Server is
+ * NOT_FOUND `notLinked`, never read from the only Server instead.
+ */
+export function refuseOtherServer(
+  target: Pick<UsableTarget, 'server' | 'project' | 'environment'>,
+  serverId: string | undefined,
+): void {
+  if (serverId !== undefined && serverId !== target.server.id)
+    throw refusal(
+      'NOT_FOUND',
+      'notLinked',
+      `That Server isn’t linked to ${target.project.name} · ${target.environment.name}`,
+    );
 }
 
 /** The effective `deploy` rung of a Project environment, and where it came from. */
