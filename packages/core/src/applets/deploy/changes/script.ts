@@ -24,6 +24,10 @@ import { isManagedPath } from './templates';
 // new site file names), the files and the site's link, the validators, the reloads, then commands that come after them
 // (certbot deleting a certificate no file names any more). A change set has commands on one side of the files only, and
 // one that reloads files it wrote must validate them first.
+//
+// A firewall change set (§3.5) is ufw argv only, and never runs without its guard: the job checks ufw's rule files
+// against their hashes as planned, arms the timed revert, runs the argv (each refused while the revert isn't armed),
+// then waits in `guard` until a new connection from the core confirms the change or the revert puts the rules back.
 
 const LIBRARY = loadText();
 
@@ -62,6 +66,15 @@ const PHP_FPM = /^php-fpm(?:\d{1,2}\.\d{1,2})?$/;
 const MODES: ReadonlySet<string> = new Set(['0644', '0755']);
 const SITE_AVAILABLE = /^\/etc\/nginx\/sites-available\/[A-Za-z0-9_-]{1,120}\.conf$/;
 const SITE_ENABLED = /^\/etc\/nginx\/sites-enabled\/[A-Za-z0-9_-]{1,120}\.conf$/;
+const SHA256 = /^[0-9a-f]{64}$/;
+
+/** A firewall change set's guard, as its job arms it (§3.5; areas/firewall.ts plans it). */
+export interface JobGuard {
+  /** SHA-256 of /etc/ufw/user.rules and user6.rules as planned: the job refuses `changedSincePlan` otherwise. */
+  hashes: { v4: string; v6: string };
+  /** How long after arming the timed revert puts the rules back, unless a new connection confirmed the change. */
+  seconds: number;
+}
 
 export interface JobScriptInput {
   jobId: string;
@@ -73,6 +86,8 @@ export interface JobScriptInput {
   by: string;
   privilege: RootPrivilege;
   operations: readonly ServerOperation[];
+  /** A firewall change set's guard: required with ufw argv, refused without. */
+  guard?: JobGuard;
 }
 
 export type Phase = 'packages' | 'before' | 'files' | 'validate' | 'reload' | 'after';
@@ -159,6 +174,8 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
       const program = op.argv[0] ?? '';
       if (!PROGRAMS.has(program) && !PHP_FPM.test(program))
         throw new Error(`A change set may not run ${program}: only the programs its areas drive are allowed`);
+      if ((program === 'ufw') !== (op.why === 'firewall'))
+        throw new Error('ufw runs only as a firewall command, and a firewall command only runs ufw');
       if (op.why === 'link') linkOf(op.argv);
     }
   }
@@ -171,7 +188,20 @@ function check(input: JobScriptInput): Phase[] {
   checkRunDir(input.files.runDir);
   if (!input.files.runDir.endsWith(`/${input.jobId}`)) throw new Error('The run folder is another job’s');
   if (!PLAIN_PATH.test(input.lockDir)) throw new Error('The lock folder is a plain absolute path');
-  return checkOperations(input.operations);
+  const phaseList = checkOperations(input.operations);
+  const ufw = input.operations.filter((op) => op.kind === 'command' && op.why === 'firewall').length;
+  const { guard } = input;
+  if (guard === undefined) {
+    if (ufw > 0) throw new Error('A firewall change set arms its timed revert before any ufw command');
+  } else {
+    if (ufw === 0) throw new Error('A firewall guard goes with ufw commands');
+    if (ufw !== input.operations.length) throw new Error('A firewall change set holds only ufw commands');
+    if (!SHA256.test(guard.hashes.v4) || !SHA256.test(guard.hashes.v6))
+      throw new Error('A firewall guard names the SHA-256 of ufw’s rule files');
+    if (!Number.isInteger(guard.seconds) || guard.seconds < 1 || guard.seconds > 3600)
+      throw new Error('A firewall guard’s revert fires within an hour');
+  }
+  return phaseList;
 }
 
 const assign = (name: string, value: string): string => `${name}=${shellQuote(value)}`;
@@ -264,10 +294,28 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     list('JOB_INSTALL', packages?.install ?? []),
     list('JOB_REMOVE', packages?.remove ?? []),
     list('JOB_SOURCES', packages?.sources ?? []),
+    ...(input.guard === undefined
+      ? []
+      : [
+          list('JOB_UFW_HASH', [input.guard.hashes.v4, input.guard.hashes.v6]),
+          `JOB_GUARD_SECONDS=${input.guard.seconds}`,
+        ]),
   ];
 
   const steps: ServerJobStepId[] = ['lock'];
   const body: string[] = ['job_lock'];
+  if (input.guard !== undefined) {
+    steps.push('verify', 'commands', 'guard', 'unlock');
+    body.push(
+      'job_fw_verify',
+      'job_begin commands',
+      'job_fw_arm',
+      ...commands.map(([index]) => `job_fw_command ${index}`),
+      'job_end commands',
+      'job_fw_guard',
+    );
+    return { text: jobText(input.jobId, assignments, body), steps };
+  }
   if (files.length > 0) {
     steps.push('verify');
     body.push('job_verify');
@@ -299,15 +347,16 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
   run('reload', 'reload', 'job_reload_begin');
   run('commands', 'after');
   steps.push('unlock');
+  return { text: jobText(input.jobId, assignments, body), steps };
+}
 
-  const text = [
+const jobText = (jobId: string, assignments: readonly string[], body: readonly string[]): string =>
+  [
     '#!/usr/bin/env bash',
-    `# job ${input.jobId}: server changes written by the deploy applet, run detached on this server.`,
+    `# job ${jobId}: server changes written by the deploy applet, run detached on this server.`,
     ...assignments,
     LIBRARY.trimEnd(),
     ...body,
     'JOB_DONE=true',
     '',
   ].join('\n');
-  return { text, steps };
-}

@@ -407,8 +407,9 @@ describe('planning a change set', () => {
     });
   });
 
-  it('says an area that isn’t built yet is unsupported', async () => {
-    const t = setup();
+  it('says an area that has no module is unsupported', async () => {
+    // Every area is built now: the engine without one still refuses it, never plans it.
+    const t = setup({ areas: { keepLive: AREAS.keepLive } });
     expect(await rejection(t.plan({ area: 'firewall', action: 'enable' }))).toMatchObject({
       code: 'UNSUPPORTED',
     });

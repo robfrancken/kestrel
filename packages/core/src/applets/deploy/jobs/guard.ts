@@ -1,0 +1,91 @@
+import type { SshSession } from '@suite/ssh';
+
+import { shellQuote } from '#core/util/shell-quote';
+import { sleep } from '../active';
+import { bashCommand, framedLines, newMarker } from '../remote';
+import { checkRunDir } from './protocol';
+
+// The firewall guard's other half (deploy Phase 2 plan §3.5, DEPLOY-28): once a firewall job has run its ufw argv and
+// waits in its `guard` step, the core proves this machine still reaches the Server. Each try opens a NEW connection
+// (servers.open makes new TCP connections all the way through the jump hosts; the job's own session would survive the
+// change through conntrack) and only over it settles the guard: it creates the file `guard.settled` in the job's run
+// folder, in one exclusive create (bash's noclobber), so a confirm is never half made, then stops the revert, after
+// checking with `ps` that its pid is still that job's revert.sh. The revert makes a folder of that name before it
+// changes anything, so a confirm after it fired changes nothing and answers `reverted`. With no new connection, the
+// revert fires: the safe default, as when the core dies. Nothing here runs over a session opened before the change.
+// Tries are spaced 6 s and more apart (review of #294): ufw's `limit` drops a sixth connection from one address within
+// 30 s, so tries every 5 s would keep a `limit` SSH rule closed.
+
+/** The first wait between tries. */
+export const GUARD_RETRY_MS = 6000;
+const GUARD_RETRY_MAX_MS = 20_000;
+
+/** The wait after a try that followed a wait of `last` (0 for the first try): half as long again each time, capped. */
+export const guardRetryAfter = (last: number, first = GUARD_RETRY_MS): number =>
+  last === 0 ? first : Math.min(Math.round(last * 1.5), Math.max(first, GUARD_RETRY_MAX_MS));
+
+/**
+ * The confirm script for the job in `runDir` whose revert is `pid`: it answers `confirmed` (now or on an earlier try)
+ * or `reverted`, framed with `marker`.
+ */
+export function confirmScript(marker: string, runDir: string, pid: number): string {
+  checkRunDir(runDir);
+  if (!Number.isInteger(pid) || pid <= 1) throw new Error('A revert’s pid is a process id');
+  return [
+    `K=${shellQuote(marker)}; R=${shellQuote(runDir)}; P=${shellQuote(String(pid))}`,
+    `say() { printf '\\036%s\\037%s\\n' "$K" "$1"; }`,
+    // A file the revert's folder can't become, created only if nothing is there; an earlier try's is this machine's own.
+    'if ! ( set -C; : > "$R/guard.settled" ) 2>/dev/null && [ ! -f "$R/guard.settled" ]; then say reverted; exit 0; fi',
+    // Only a process that is still this job's revert (a pid can be reused), with its sleep: its session's group.
+    'case "$(ps -o args= -p "$P" 2>/dev/null)" in',
+    '  *"$R/revert.sh"*)',
+    '    if [ "$(id -u)" = 0 ]; then kill -TERM -- "-$P" 2>/dev/null; else sudo -n -- kill -TERM -- "-$P" 2>/dev/null; fi ;;',
+    'esac',
+    'say confirmed',
+  ].join('\n');
+}
+
+export type GuardProof = 'confirmed' | 'reverted' | 'gaveUp';
+
+export interface ProveInput {
+  /** A new connection to the Server, which the prover closes. */
+  open(): Promise<SshSession>;
+  runDir: string;
+  /** The revert's pid, from the job's `guard` event. */
+  pid: number;
+  /** True once the job no longer waits for its guard (it ended, or the core is closing). */
+  stopped(): boolean;
+  /** The last moment worth a try, on this machine's clock. */
+  until: number;
+  now?: () => number;
+  /** The first wait between tries (guardRetryAfter). */
+  retryMs?: number;
+  /** Tests only: how to wait. */
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/** Tries new connections until one settles the guard, the job stops waiting, or `until` passes. Never throws. */
+export async function proveReachable(input: ProveInput): Promise<GuardProof> {
+  const now = input.now ?? Date.now;
+  const wait = input.sleep ?? sleep;
+  let waited = 0;
+  for (;;) {
+    if (input.stopped() || now() > input.until) return 'gaveUp';
+    try {
+      const session = await input.open();
+      try {
+        if (input.stopped()) return 'gaveUp';
+        const marker = newMarker();
+        const result = await session.exec(bashCommand(confirmScript(marker, input.runDir, input.pid)));
+        const answer = framedLines(result.stdout, marker)[0]?.[0];
+        if (answer === 'confirmed' || answer === 'reverted') return answer;
+      } finally {
+        await session.close().catch(() => undefined);
+      }
+    } catch {
+      // No new connection yet: the rules may drop it, or the network is slow. Try again until the revert fires.
+    }
+    waited = guardRetryAfter(waited, input.retryMs);
+    await wait(waited);
+  }
+}

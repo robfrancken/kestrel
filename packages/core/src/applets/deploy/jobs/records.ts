@@ -184,6 +184,20 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
             retryable: false,
           }
         : failed('TOOL_FAILED', `A file changed on ${job.serverName} while these changes were written`);
+    case 'firewallReverted':
+      // The rules are back as they were, unless the revert itself failed: then say that loudly.
+      return {
+        code: 'INVALID_INPUT',
+        message:
+          revert === null || revert === 'restored'
+            ? `No new SSH connection reached ${job.serverName} after the firewall change, so its rules went back as they were`
+            : `No new SSH connection reached ${job.serverName} after the firewall change${revertText(revert)}`,
+        hint: unfinished
+          ? `Check the firewall on ${job.serverName} from its provider’s console: ufw status numbered.`
+          : 'Check that the rules let this machine connect (a port forward or a bastion, say), then apply again.',
+        retryable: false,
+        data: { reason: 'firewallReverted' },
+      };
     case 'killed':
       return {
         code: 'TOOL_FAILED',

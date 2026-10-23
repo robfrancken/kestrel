@@ -23,6 +23,7 @@ import {
   pullState,
   rawPull,
   repoPath,
+  requirePullNumber,
   str,
   type Json,
 } from './json';
@@ -57,14 +58,17 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     rateLimits.delete(accountId);
   });
 
-  /** An authorized request, remembering the rate limit its answer reported. */
+  /**
+   * An authorized request, remembering the rate limit its answer reported. A search answers with GitHub's search
+   * limit (30 a minute), not the core one the watcher budgets (security review of #296), so it isn't kept.
+   */
   async function request(
     accountId: string,
     req: AccountRequest,
     signal: AbortSignal,
   ): Promise<AccountResponse> {
     const response = await accounts.request(accountId, req, signal);
-    rateLimits.set(accountId, response.rateLimit);
+    if (!req.path.startsWith('/search/')) rateLimits.set(accountId, response.rateLimit);
     return response;
   }
 
@@ -229,6 +233,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
 
     async pull(accountId, repo, number, signal): Promise<RawPullDetail> {
       check(accountId, repo.host);
+      requirePullNumber(number);
       const answer = await orNotInstalled(accountId, repo, signal, () =>
         cachedGet(accountId, `${repoPath(repo)}/pulls/${number}`, undefined, signal),
       );

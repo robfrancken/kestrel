@@ -1,4 +1,12 @@
-import { GitShaSchema, PULL_TITLE_MAX, URL_MAX, isRefName, suiteError, type RepoRef } from '@suite/contracts';
+import {
+  GitShaSchema,
+  PULL_TITLE_MAX,
+  PullNumberSchema,
+  URL_MAX,
+  isRefName,
+  suiteError,
+  type RepoRef,
+} from '@suite/contracts';
 
 import { isHostPage } from '#core/accounts/hosts';
 import { cut } from '../text';
@@ -26,10 +34,24 @@ export function branchPath(branch: string): string {
   return branch.split('/').map(enc).join('/');
 }
 
+/** GitHub's ids: a non-negative integer, or a short token (security review of #296: an id is never a long string). */
+const ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
 export const idOf = (value: unknown): string | null => {
   const id = obj(value)?.['id'];
-  return typeof id === 'number' || typeof id === 'string' ? String(id) : null;
+  if (typeof id === 'number') return Number.isSafeInteger(id) && id >= 0 ? String(id) : null;
+  return typeof id === 'string' && ID_PATTERN.test(id) ? id : null;
 };
+
+/** An ISO 8601 date and time as GitHub writes them (`2026-10-24T08:00:00Z`, with or without milliseconds). */
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/;
+export const isoDate = (value: unknown): string | null =>
+  typeof value === 'string' && ISO_DATE.test(value) && !Number.isNaN(Date.parse(value)) ? value : null;
+
+/** A pull request number GitHub can give; INVALID_INPUT before anything is sent otherwise. */
+export function requirePullNumber(number: number): void {
+  if (!PullNumberSchema.safeParse(number).success)
+    throw suiteError('INVALID_INPUT', 'Not a pull request number');
+}
 
 /** A page on `host` (an html_url) of at most URL_MAX characters; anything else is no page. */
 export function hostPage(value: unknown, host: string): string | null {
@@ -53,7 +75,7 @@ export function rawPull(value: unknown, host: string): RawPull | null {
   const headRef = str(head?.['ref']);
   const headSha = str(head?.['sha']);
   const baseRef = str(base?.['ref']);
-  const updatedAt = str(pull?.['updated_at']);
+  const updatedAt = isoDate(pull?.['updated_at']);
   if (
     number === null ||
     number < 1 ||

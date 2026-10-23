@@ -22,6 +22,7 @@ import type { DetachedFiles } from '../runner/detached';
 import type { OutputEvent } from '../runner/stream';
 import { readLog } from '../server';
 import { tailUtf8 } from '../text';
+import { GUARD_RETRY_MS, proveReachable } from './guard';
 import { createJobRecorder, emailOf, endState, jobError, maskSecrets, newJob, withoutEmail } from './records';
 import {
   checkRunDir,
@@ -40,7 +41,9 @@ import {
 // (deploy.job.changed to all, steps and output to the window that applied it and those that watch it) and, at its
 // end, the timeline and a notification. A dropped connection re-attaches at the byte offset with backoff; a job the
 // core lost (a restart, a Server it can't reach) is `detached` until deploy.jobs.get re-attaches it. Logs carry job
-// ids, step ids, states and error codes, never output.
+// ids, step ids, states and error codes, never output. A firewall job waiting in its `guard` step is `waitingGuard`
+// while the core proves, from new connections only, that this machine still reaches the Server (jobs/guard.ts); a
+// re-attach replays its log and proves again.
 
 export interface JobStart {
   changeSet: ServerChangeSet;
@@ -88,12 +91,16 @@ export interface ServerJobsDeps {
   reconnectMs?: readonly number[];
   /** How long the core follows a job before it cancels it: the script's own 30-minute watchdog, and some grace. */
   timeoutMs?: number;
+  /** How often a firewall job's guard tries a new connection. */
+  guardRetryMs?: number;
 }
 
 const RECONNECT_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 const TIMEOUT_MS = 32 * 60 * 1000;
 /** How long deploy.jobs.cancel waits for the job to end after the runner's cancel (which waits for its trap). */
 const CANCEL_WAIT_MS = JOB_CANCEL_GRACE_MS + 30_000;
+/** How long past a firewall job's revert the core keeps trying: the revert puts the rules back, then the job ends. */
+const REVERT_GRACE_MS = 60_000;
 
 /** A job this core is following. */
 interface ActiveJob {
@@ -114,6 +121,11 @@ interface ActiveJob {
   deadline: number;
   /** Each running step's output so far: a failed step's tail. */
   tails: Map<ServerJobStepId, string>;
+  /** A firewall job's timed revert, from its `guard` event. */
+  guard: { pid: number; seconds: number } | null;
+  /** While it waits for its guard: the last moment a new connection is worth trying (this machine's clock). */
+  guardUntil: number;
+  proving: boolean;
   timer: NodeJS.Timeout | null;
   /** The core is closing: nothing more is followed or sent. */
   closed: boolean;
@@ -165,6 +177,9 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       stopping: false,
       ...known,
       tails: new Map(),
+      guard: null,
+      guardUntil: 0,
+      proving: false,
       timer: null,
       closed: false,
       done,
@@ -261,8 +276,14 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
     })();
   }
 
-  /** Applies a step or output event (step events are idempotent, so a re-attach can replay a log from byte 0). */
+  /** Applies a step, guard or output event (each is idempotent, so a re-attach can replay a log from byte 0). */
   function apply(a: ActiveJob, event: Exclude<JobEvent, { type: 'job' }> | OutputEvent): void {
+    if (event.type === 'guard') {
+      a.guard = { pid: event.pid, seconds: event.seconds };
+      a.job.guardDeadline = new Date(event.deadline * 1000).toISOString();
+      persist(a);
+      return;
+    }
     if (event.type === 'output') {
       const stepId = isJobStep(event.stepId) ? event.stepId : null;
       const text = maskSecrets(withoutEmail(event.text, a.email));
@@ -281,8 +302,55 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       steps.splice(unlock === -1 ? steps.length : unlock, 0, step);
     }
     updateStep(step, event, a.tails);
+    if (step.id === 'guard') {
+      if (event.state === 'running') waitForGuard(a);
+      else if (a.job.state === 'waitingGuard') {
+        a.job.state = 'running';
+        a.channel.changed();
+      }
+    }
     a.channel.step(step);
     persist(a);
+  }
+
+  /** The waits between reconnects: past a firewall change that dropped the connection, until its revert is done. */
+  function* reconnectWaits(a: ActiveJob): Generator<number> {
+    yield* reconnectMs;
+    while (a.job.state === 'waitingGuard' && now().getTime() < a.guardUntil + REVERT_GRACE_MS)
+      yield deps.guardRetryMs ?? GUARD_RETRY_MS;
+  }
+
+  /**
+   * A firewall job ran its ufw argv and waits for its guard: the core tries new connections from the window that
+   * applied it until one confirms the change, the job ends, or its revert has fired. Without that window, the revert
+   * puts the rules back.
+   */
+  function waitForGuard(a: ActiveJob): void {
+    const { job, guard } = a;
+    job.state = 'waitingGuard';
+    a.channel.changed();
+    if (guard === null || a.proving) return;
+    const origin = a.origin;
+    if (origin === null) {
+      logger.warn('No window is open to prove a firewall change from: its timed revert puts the rules back', {
+        jobId: job.jobId,
+      });
+      return;
+    }
+    a.proving = true;
+    a.guardUntil = now().getTime() + guard.seconds * 1000;
+    void proveReachable({
+      open: () => deps.open(job.serverId, origin),
+      runDir: a.runDir,
+      pid: guard.pid,
+      stopped: () => a.closed || a.job.state !== 'waitingGuard',
+      until: a.guardUntil,
+      now: () => now().getTime(),
+      ...(deps.guardRetryMs === undefined ? {} : { retryMs: deps.guardRetryMs }),
+    }).then((proof) => {
+      a.proving = false;
+      logger.info('Firewall guard', { jobId: job.jobId, proof });
+    });
   }
 
   async function reconnect(a: ActiveJob, offset: number, error: unknown): Promise<void> {
@@ -291,7 +359,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       code: isSuiteError(error) ? error.code : undefined,
     });
     closeSession(a);
-    for (const wait of reconnectMs) {
+    for (const wait of reconnectWaits(a)) {
       await sleep(wait);
       if (a.closed || isFinal(a.job)) return;
       const origin = a.origin;

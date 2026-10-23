@@ -6,9 +6,11 @@ import type {
   DeployStep,
   ProjectEnvironment,
   Server,
+  ServerOperation,
 } from '@suite/contracts';
 
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/fixtures/projects';
+import { sha256Hex } from '#mock-core/runtime/hash';
 import { projectFileAt, projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import {
@@ -22,7 +24,7 @@ import {
 } from './canned';
 import { seedEnv } from './env';
 import { newJob, addJob } from './jobs';
-import { seedMachines } from './machine';
+import { fullText, machineOf, seedMachines } from './machine';
 import { activateSteps, pendingStep, prepareSteps, releaseIdFor } from './plan';
 import { timelineEntry } from './records';
 import { addRun } from './queries';
@@ -269,6 +271,35 @@ function seedRuns(mock: MockState, target: UsableTarget, folder: FakeDeployFolde
 }
 
 /** shop-staging's Activity: yesterday's site change, and a worker change whose validation failed and was reverted. */
+/**
+ * The site job's nginx file as it wrote it: the text before the hand edit, which Keep live shows the edit from. Its
+ * header's hash comes from WebCrypto, so the text is filled in once that resolves, long before anyone opens the page.
+ */
+function recordedNginx(mock: MockState, target: UsableTarget): Extract<ServerOperation, { kind: 'file' }>[] {
+  const found = [...machineOf(mock, target.server.id).files].find(([path]) =>
+    path.startsWith('/etc/nginx/sites-available/'),
+  );
+  if (!found) return [];
+  const [path, file] = found;
+  const recorded = file.recorded ?? file.body;
+  const op: Extract<ServerOperation, { kind: 'file' }> = {
+    kind: 'file',
+    path,
+    owner: 'root',
+    group: 'root',
+    mode: '0644',
+    before: null,
+    beforeHash: null,
+    after: recorded,
+    diff: '',
+    drift: 'missing',
+  };
+  void fullText(path, { ...file, body: recorded, recorded }, sha256Hex).then((text) => {
+    op.after = text;
+  });
+  return [op];
+}
+
 function seedJobs(mock: MockState, target: UsableTarget, now: number): void {
   const name = managedName(target.settings.path);
   const environment = { projectId: target.project.id, environmentKey: target.environment.key };
@@ -286,6 +317,7 @@ function seedJobs(mock: MockState, target: UsableTarget, now: number): void {
         serverName: target.server.name,
         request: { area: seed.area, ...environment, action: 'apply' },
         operations: [
+          ...(seed.area === 'site' ? recordedNginx(mock, target) : []),
           {
             kind: 'command',
             argv: seed.area === 'site' ? ['nginx', '-t'] : ['supervisorctl', 'avail'],
