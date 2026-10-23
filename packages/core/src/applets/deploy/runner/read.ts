@@ -15,8 +15,9 @@ import { deployMetaDir, otherStrategy } from './layout';
 import type { ReleaseMeta, ServerDeployState } from './types';
 
 // What the server's metadata folder says (deploy applet design §3.3 and §3.7), read with one read-only command: the
-// release `current` points to, each release folder with its metadata, the lock's owner (and whether its process is
-// alive), the other strategy's lock at the same path, and the last DEPLOY_HISTORY_MAX lines of history.jsonl. Every
+// release `current` points to, each release folder with its metadata, the lock's owner (whether its process is alive,
+// and whether its run waits at the barrier between preswitch and switch), the other strategy's lock at the same path,
+// and the last DEPLOY_HISTORY_MAX lines of history.jsonl. Every
 // line is framed with a random marker; a line that doesn't parse as what it claims is skipped, since other machines and
 // people write these files too.
 
@@ -36,11 +37,15 @@ export function readScript(path: string, strategy: DeployStrategy, marker: strin
       ` m=$(head -c 4096 -- "$M/releases/$n.json" 2>/dev/null | head -n 1);` +
       ` emit "{\\"type\\":\\"release\\",\\"releaseId\\":\\"$n\\"}";` +
       ` [ -z "$m" ] || emit "{\\"type\\":\\"meta\\",\\"releaseId\\":\\"$n\\",\\"meta\\":$m}"; done`,
-    // lock <metadata folder> <event type>
+    // lock <metadata folder> <event type>. Waiting (deploy Phase 2 plan §3.7): an `activating` owner whose preswitch
+    // ended ok and whose switch hasn't started. The owner's deploy id names its run folder only when it is one segment.
     `lock() { if [ -f "$1/lock/owner.json" ]; then o=$(head -c 4096 -- "$1/lock/owner.json" | head -n 1);` +
       ` p=$(printf '%s' "$o" | sed -n 's/.*"pid":\\([0-9][0-9]*\\).*/\\1/p');` +
       ` a=false; if [ -n "$p" ] && kill -0 "$p" 2>/dev/null; then a=true; fi;` +
-      ` emit "{\\"type\\":\\"$2\\",\\"alive\\":$a,\\"owner\\":\${o:-null}}"; fi; }`,
+      ` d=$(printf '%s' "$o" | sed -n 's/.*"deployId":"\\([A-Za-z0-9_-]*\\)".*/\\1/p'); r="$1/runs/$d"; w=false;` +
+      ` if [ -n "$d" ] && [[ "$o" == *'"state":"activating"'* ]] && [ ! -e "$r/switch.pid" ] &&` +
+      ` grep -qF -- '"result":"ok"' "$r/preswitch.status" 2>/dev/null; then w=true; fi;` +
+      ` emit "{\\"type\\":\\"$2\\",\\"alive\\":$a,\\"waiting\\":$w,\\"owner\\":\${o:-null}}"; fi; }`,
     'lock "$M" lock; lock "$O" otherLock',
     `if [ -f "$M/history.jsonl" ]; then tail -n ${DEPLOY_HISTORY_MAX} -- "$M/history.jsonl" | while IFS= read -r h; do` +
       ` emit "{\\"type\\":\\"history\\",\\"entry\\":$h}"; done; fi`,
@@ -72,7 +77,7 @@ function releaseMeta(releaseId: string, meta: unknown): ReleaseMeta {
   };
 }
 
-function lockOwner(owner: unknown, alive: boolean): ServerDeployState['lock'] {
+function lockOwner(owner: unknown, alive: boolean, waiting: boolean): ServerDeployState['lock'] {
   if (!isObject(owner)) return null;
   const { deployId, by, state, pid, since, releaseId } = owner;
   if (typeof deployId !== 'string' || !DEPLOY_ID_PATTERN.test(deployId)) return null;
@@ -85,6 +90,7 @@ function lockOwner(owner: unknown, alive: boolean): ServerDeployState['lock'] {
     pid: Number.isInteger(pid) ? (pid as number) : null,
     alive,
     releaseId: DeployReleaseIdSchema.safeParse(releaseId).success ? (releaseId as string) : null,
+    waiting,
   };
 }
 
@@ -122,7 +128,7 @@ export function parseRead(output: string, marker: string): ServerDeployState {
         break;
       case 'lock':
       case 'otherLock':
-        state[event['type']] = lockOwner(event['owner'], event['alive'] === true);
+        state[event['type']] = lockOwner(event['owner'], event['alive'] === true, event['waiting'] === true);
         break;
       case 'history': {
         const entry = DeployHistoryEntrySchema.safeParse(event['entry']);

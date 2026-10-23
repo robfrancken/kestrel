@@ -14,7 +14,7 @@ const PLANS_KEPT = 100;
 
 export interface RunRecords {
   summaryOf: (run: Omit<DeployRun, 'plan'>) => DeployRunSummary;
-  /** The run as the API returns it: `serverId` is null once the Server record is gone. */
+  /** The run as the API returns it: `serverId`, and each leg's, is null once the Server record is gone. */
   view: (run: DeployRun) => DeployRun;
   save(run: DeployRun, recipe: ResolvedDeployRecipe): void;
   prune(projectId: string): void;
@@ -65,7 +65,11 @@ export function createRunRecords(deps: { store: AppStore; logger: Logger }): Run
       partial: run.partial,
     }),
 
-    view: (run) => ({ ...structuredClone(run), serverId: serverIdOf(run) }),
+    view: (run) => ({
+      ...structuredClone(run),
+      serverId: serverIdOf(run),
+      servers: run.servers.map((leg) => ({ ...structuredClone(leg), serverId: serverIdOf(leg) })),
+    }),
 
     save({ plan, ...run }, recipe) {
       store.deployRuns.put({

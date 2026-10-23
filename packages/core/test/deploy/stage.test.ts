@@ -423,7 +423,12 @@ describe.runIf(process.platform !== 'win32')(
         const release = JSON.parse(
           readFileSync(join(meta, 'releases', `${at.releaseId}.json`), 'utf8'),
         ) as Record<string, unknown>;
-        expect(release).toMatchObject({ sha: at.sha, deployId: 'd-fleet', migrationsRan: 1 });
+        // Only the migrate Server's release records the migrations.
+        expect(release).toMatchObject({
+          sha: at.sha,
+          deployId: 'd-fleet',
+          migrationsRan: at.migrate ? 1 : 0,
+        });
         expect(release['activatedAt']).toBeTypeOf('string');
         expect(history(meta)).toEqual([
           expect.objectContaining({

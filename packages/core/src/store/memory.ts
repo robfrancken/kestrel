@@ -707,6 +707,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         );
         return before - deployRuns.length;
       },
+      recent(limit) {
+        open();
+        return newestRuns(() => true)
+          .slice(0, limit)
+          .map(copy);
+      },
     },
     serverJobs: {
       put(row) {

@@ -431,6 +431,8 @@ export interface AppStore {
     lastSucceeded(projectId: string, environmentKey: string): StoredDeployRun | null;
     /** Keeps the Project's newest `keep` runs, and every unfinished one; returns how many went. */
     prune(projectId: string, keep: number): number;
+    /** Deploy Phase 2 plan §3.9: the newest `limit` runs across Projects, for Home. */
+    recent(limit: number): StoredDeployRun[];
   };
   /**
    * Deploy Phase 2 plan §2 choice 8: this machine's Server change jobs, newest first by start time (then by when they

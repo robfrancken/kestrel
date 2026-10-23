@@ -1,11 +1,11 @@
-import { defineHandlers, pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
 import { notImplemented } from '#core/services';
 import { deployService } from '../service';
 
 // Deploys, rollbacks and their runs (deploy applet design §3.4–§3.8). A run's progress arrives as deploy.run.changed,
 // deploy.run.step and deploy.run.output; a declined approval rejects PROMPT_CANCELLED and leaves the run waiting.
-// Deploy Phase 2 plan §3.7: undoing or returning to a deploy on every Server lands in WP 15.9c (Phase 2 PR 4), and the
-// recent runs across Projects in WP 15.9b (PR 3).
+// Deploy Phase 2 plan §3.7: undoing or returning to a deploy on every Server lands in WP 15.9c (Phase 2 PR 4). The
+// recent runs across Projects are for Home (§3.9).
 
 const runs = (services: Parameters<typeof deployService>[0]) => deployService(services).runs;
 
@@ -25,5 +25,5 @@ export default defineHandlers({
     runs(services).watch(deployId, origin, false),
   'deploy.runs.log': ({ deployId, offset, serverId }, { services, origin }) =>
     runs(services).log(deployId, offset, origin, serverId),
-  ...pendingHandlers('15.9b', ['deploy.runs.recent']),
+  'deploy.runs.recent': ({ limit }, { services }) => runs(services).recent(limit),
 });

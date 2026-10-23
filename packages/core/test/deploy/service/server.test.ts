@@ -34,6 +34,7 @@ const target = (deployPath: string, patch: Partial<UsableTarget['recipe']> = {})
   environment: { key: 'staging', name: 'Staging', tag: 'staging' },
   settings: { path: deployPath },
   server: { id: 's1', name: 'web-1' },
+  servers: [{ id: 's1', name: 'web-1' }],
   recipe: {
     ...SECTION.recipe,
     repository: path.join(deployPath, 'no-such-repo.git'),
@@ -284,13 +285,31 @@ describe('inspectTarget', () => {
       releaseId: null,
     };
     const at = (minutes: number) => Date.parse('2026-10-20T10:00:00.000Z') + minutes * 60_000;
-    expect(lockView(lock, at(29)).breakable).toBe(false);
-    expect(lockView(lock, at(30)).breakable).toBe(true);
+    expect(lockView(lock, at(29), 30).breakable).toBe(false);
+    expect(lockView(lock, at(30), 30).breakable).toBe(true);
     // The runner writes prepare's own PID, which exits once the plan is ready: a prepared lock's process is always gone.
-    expect(lockView({ ...lock, alive: false }, at(29)).breakable).toBe(false);
-    expect(lockView({ ...lock, alive: false }, at(30)).breakable).toBe(true);
-    expect(lockView({ ...lock, state: 'activating' }, at(90)).breakable).toBe(false);
-    expect(lockView({ ...lock, state: 'activating', alive: false }, at(1)).breakable).toBe(true);
+    expect(lockView({ ...lock, alive: false }, at(29), 30).breakable).toBe(false);
+    expect(lockView({ ...lock, alive: false }, at(30), 30).breakable).toBe(true);
+    expect(lockView({ ...lock, state: 'activating' }, at(90), 30).breakable).toBe(false);
+    expect(lockView({ ...lock, state: 'activating', alive: false }, at(1), 30).breakable).toBe(true);
+  });
+
+  it('keeps a lock waiting at the barrier unbreakable for the stage’s timeout (deploy Phase 2 plan §3.7)', () => {
+    // Its preswitch ended ok, so its process is gone, and the run waits for every other Server's preswitch.
+    const lock = {
+      deployId: 'dep_1',
+      by: 'Ana',
+      state: 'activating' as const,
+      since: '2026-10-20T10:00:00.000Z',
+      pid: 7,
+      alive: false,
+      releaseId: null,
+      waiting: true,
+    };
+    const at = (minutes: number) => Date.parse('2026-10-20T10:00:00.000Z') + minutes * 60_000;
+    expect(lockView(lock, at(44), 45).breakable).toBe(false);
+    expect(lockView(lock, at(45), 45).breakable).toBe(true);
+    expect(lockView({ ...lock, waiting: false }, at(1), 45).breakable).toBe(true);
   });
 });
 

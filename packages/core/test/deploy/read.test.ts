@@ -91,6 +91,7 @@ describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => 
       pid: process.pid,
       alive: true,
       releaseId: null,
+      waiting: false,
     });
     expect(state.history.map((item) => item.deployId)).toEqual(['d2', 'd1']);
   });
@@ -151,6 +152,43 @@ describe.runIf(process.platform !== 'win32')('reading the deploy folder', () => 
     writeFileSync(join(deployMetaDir(path, 'script'), 'lock', 'owner.json'), owner('d6'));
     expect(read(path, 'script')).toMatchObject({ lock: { deployId: 'd6' }, otherLock: { deployId: 'd5' } });
     expect(read(path, 'releases')).toMatchObject({ lock: { deployId: 'd5' }, otherLock: { deployId: 'd6' } });
+  });
+
+  it('says a lock waits at the barrier while its preswitch ended ok and its switch hasn’t started', () => {
+    // Deploy Phase 2 plan §3.7: the preswitch's process is gone, but its run isn't abandoned.
+    const path = join(root, 'barrier');
+    const meta = deployMetaDir(path, 'releases');
+    const run = join(meta, 'runs', 'd7');
+    mkdirSync(join(meta, 'lock'), { recursive: true });
+    mkdirSync(run, { recursive: true });
+    const owner = (state: string) =>
+      writeFileSync(
+        join(meta, 'lock', 'owner.json'),
+        `{"deployId":"d7","by":"Bo","state":"${state}","pid":999999,"since":"2026-10-23T10:00:00.000Z","releaseId":null}\n`,
+      );
+    const status = (result: string) =>
+      writeFileSync(
+        join(run, 'preswitch.status'),
+        `{"result":"${result}","failedStep":null,"exitCode":null,"revertedTo":null,"live":false}\n`,
+      );
+    const lock = () => {
+      const marker = newReadMarker();
+      return parseRead(
+        execFileSync('bash', [], { input: readScript(path, 'releases', marker), encoding: 'utf8' }),
+        marker,
+      ).lock;
+    };
+    owner('activating');
+    expect(lock()).toMatchObject({ deployId: 'd7', alive: false, waiting: false });
+    status('failed');
+    expect(lock()?.waiting).toBe(false);
+    status('ok');
+    expect(lock()?.waiting).toBe(true);
+    writeFileSync(join(run, 'switch.pid'), '4242\n');
+    expect(lock()?.waiting).toBe(false);
+    rmSync(join(run, 'switch.pid'));
+    owner('prepared');
+    expect(lock()?.waiting).toBe(false);
   });
 
   it('ignores lines with another marker', () => {

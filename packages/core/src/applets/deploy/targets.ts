@@ -3,6 +3,7 @@ import {
   type DeployEnvironmentSettings,
   type DeployRungInfo,
   type DeployTargetProblem,
+  type DeployTargetServer,
   type Project,
   type ProjectEnvironment,
 } from '@suite/contracts';
@@ -14,8 +15,9 @@ import { recipeApproved, recipeUse } from './recipe-approval';
 import { readRecipe, resolveRecipe, type RecipeRead, type ResolvedDeployRecipe } from './recipe';
 import { refusal } from './refusals';
 
-// A Project environment as a deploy target (deploy applet design §3.3, §3.8): its recipe entry, its one linked Server,
-// what stops it, its effective `deploy` rung, and whether main has approved the commands it runs (review of #147).
+// A Project environment as a deploy target (deploy applet design §3.3, §3.8): its recipe entry, its linked Servers
+// (deploy Phase 2 plan §3.7: several, matched to the `servers` list by host, the migrate one first), what stops it, its
+// effective `deploy` rung, and whether main has approved the commands it runs (review of #147).
 
 export interface TargetDeps {
   store: AppStore;
@@ -28,21 +30,55 @@ export interface UsableTarget {
   project: Project;
   environment: ProjectEnvironment;
   settings: DeployEnvironmentSettings;
+  /** The migrate Server: the only one, or the one that runs migrations. */
   server: { id: string; name: string };
+  /** Every Server it deploys to, the migrate one first. */
+  servers: { id: string; name: string }[];
   recipe: ResolvedDeployRecipe;
   /** The environment's branch: its setting, else the detected default branch, else main. */
   branch: string;
-  /** `<server name>:<path>`: the approval's target. */
+  /** `<server name>:<path>`, or `web-1, web-2:<path>` for several: the approval's target. */
   label: string;
 }
 
 export interface TargetInfo {
   environment: ProjectEnvironment;
   settings: DeployEnvironmentSettings | null;
-  /** The linked Servers (shared/server links). */
-  servers: { id: string; name: string }[];
+  /** The linked Servers (shared/server links), the migrate one first. */
+  servers: DeployTargetServer[];
   problem: DeployTargetProblem | null;
   target: UsableTarget | null;
+}
+
+type LinkedServer = Omit<DeployTargetServer, 'migrate'>;
+
+/** Hosts compare without case: the `servers` list is committed, and names a host as the team writes it. */
+const sameHost = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** The linked Servers in deploy order: the migrate one first (the list's, else the first by name), then by name. */
+function deployOrder(
+  linked: readonly LinkedServer[],
+  settings: DeployEnvironmentSettings | null,
+): LinkedServer[] {
+  const byName = [...linked].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  const host = settings?.servers?.find((entry) => entry.migrate === true)?.host;
+  const migrate = (host === undefined ? undefined : byName.find((s) => sameHost(s.host, host))) ?? byName[0];
+  return migrate === undefined ? [] : [migrate, ...byName.filter((s) => s !== migrate)];
+}
+
+/**
+ * With a `servers` list, every listed host needs a linked Server and every linked Server a listed host: a teammate who
+ * linked only some of the Servers can't deploy a mixed fleet (§3.7).
+ */
+function listProblem(
+  servers: readonly LinkedServer[],
+  settings: DeployEnvironmentSettings,
+): DeployTargetProblem | null {
+  const listed = settings.servers;
+  if (listed === undefined) return null;
+  if (listed.some((entry) => !servers.some((s) => sameHost(s.host, entry.host)))) return 'serverMissing';
+  if (servers.some((s) => !listed.some((entry) => sameHost(s.host, entry.host)))) return 'serverNotListed';
+  return null;
 }
 
 /** Every problem but the recipe's approval, in DEPLOY_TARGET_PROBLEMS' order. */
@@ -50,15 +86,14 @@ function problemOf(
   project: Project,
   read: RecipeRead,
   settings: DeployEnvironmentSettings | null,
-  servers: readonly unknown[],
+  servers: readonly LinkedServer[],
 ): DeployTargetProblem | null {
   if (project.missing) return 'folderMissing';
   if (read.state === 'absent') return 'noRecipe';
   if (read.state === 'invalid') return 'invalidRecipe';
   if (settings === null) return 'noSettings';
   if (servers.length === 0) return 'noServer';
-  if (servers.length > 1) return 'severalServers';
-  return null;
+  return listProblem(servers, settings);
 }
 
 async function targetInfo(
@@ -69,10 +104,17 @@ async function targetInfo(
 ): Promise<TargetInfo> {
   const { environment, links } = await deps.projects.resolve(project.id, environmentKey);
   const settings = read.state === 'ok' ? (read.section.environments[environment.key] ?? null) : null;
-  const servers = links
+  // projects.resolve drops links whose Server is gone, so each one's record is there.
+  const linked = links
     .filter((link) => link.applet === 'shared' && link.kind === 'server')
-    .map((link) => ({ id: link.targetId, name: link.name }));
-  const problem = problemOf(project, read, settings, servers);
+    .map((link) => ({
+      id: link.targetId,
+      name: link.name,
+      host: deps.store.servers.get(link.targetId)?.host ?? '',
+    }));
+  const ordered = deployOrder(linked, settings);
+  const problem = problemOf(project, read, settings, ordered);
+  const servers = ordered.map(({ id, name }) => ({ id, name }));
   const server = servers[0];
   const target: UsableTarget | null =
     problem === null && read.state === 'ok' && settings !== null && server !== undefined
@@ -81,15 +123,16 @@ async function targetInfo(
           environment,
           settings,
           server,
+          servers,
           recipe: resolveRecipe(read.section.recipe, settings, project.detected),
           branch: settings.branch ?? project.detected.defaultBranch ?? 'main',
-          label: `${server.name}:${settings.path}`,
+          label: `${servers.map((s) => s.name).join(', ')}:${settings.path}`,
         }
       : null;
   return {
     environment,
     settings,
-    servers,
+    servers: ordered.map((s, n) => ({ ...s, migrate: n === 0 })),
     problem:
       problem ??
       (target !== null && !recipeApproved(deps.store, recipeUse(target)) ? 'recipeNotApproved' : null),
@@ -143,20 +186,19 @@ export async function usableTarget(
   return target;
 }
 
-/**
- * Review of #263: until WP 15.9b reads one Server of several, a `serverId` that isn't the environment's one Server is
- * NOT_FOUND `notLinked`, never read from the only Server instead.
- */
-export function refuseOtherServer(
-  target: Pick<UsableTarget, 'server' | 'project' | 'environment'>,
+/** One of the target's Servers by id (the migrate one when absent), or NOT_FOUND `notLinked` (§3.7). */
+export function serverOf(
+  target: Pick<UsableTarget, 'server' | 'servers' | 'project' | 'environment'>,
   serverId: string | undefined,
-): void {
-  if (serverId !== undefined && serverId !== target.server.id)
+): { id: string; name: string } {
+  const server = serverId === undefined ? target.server : target.servers.find((s) => s.id === serverId);
+  if (server === undefined)
     throw refusal(
       'NOT_FOUND',
       'notLinked',
       `That Server isn’t linked to ${target.project.name} · ${target.environment.name}`,
     );
+  return server;
 }
 
 /** The effective `deploy` rung of a Project environment, and where it came from. */

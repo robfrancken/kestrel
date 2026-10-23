@@ -95,15 +95,18 @@ const notChecked = (id: DeployCheckId, why: string): DeployCheck => check(id, 'w
 /**
  * The lock as the UI shows it: breakable once its process is gone, or a prepared deploy is abandoned (§3.7). A prepared
  * lock's process is always gone (the runner writes prepare's own PID, which exits once the plan is ready), so a prepared
- * deploy waiting for approval is breakable only once abandoned (review of #154).
+ * deploy waiting for approval is breakable only once abandoned (review of #154). So is a Server's preswitch's, which
+ * waits for the other Servers' (deploy Phase 2 plan §3.7): its lock stays unbreakable for a stage's timeout from when
+ * the wait began, since breaking it would leave that Server out of a switch the others make (review of #279).
  */
-export function lockView(lock: ServerLock, now: number): DeployLock {
+export function lockView(lock: ServerLock, now: number, stageTimeoutMinutes: number): DeployLock {
+  const waiting = lock.waiting === true && now - Date.parse(lock.since) < stageTimeoutMinutes * 60 * 1000;
   return {
     deployId: lock.deployId,
     by: lock.by,
     state: lock.state,
     since: lock.since,
-    breakable: (!lock.alive && lock.state !== 'prepared') || abandoned(lock, now),
+    breakable: (!lock.alive && lock.state !== 'prepared' && !waiting) || abandoned(lock, now),
   };
 }
 
@@ -275,7 +278,7 @@ function probeChecks(target: UsableTarget, facts: Map<string, [string, string]>)
  */
 function otherLockCheck(target: UsableTarget, owner: ServerLock, now: number): DeployCheck {
   const where = `${deployMetaDir(target.settings.path, otherStrategy(target.recipe.strategy))}/lock`;
-  const { by, state, since, breakable } = lockView(owner, now);
+  const { by, state, since, breakable } = lockView(owner, now, target.recipe.timeoutMinutes);
   return check(
     'lock',
     'warn',
@@ -292,7 +295,7 @@ function stateChecks(target: UsableTarget, state: ServerDeployState | null, now:
       notChecked('lock', 'the server didn’t answer'),
       notChecked('current', 'the server didn’t answer'),
     ];
-  const lock = state.lock && lockView(state.lock, now);
+  const lock = state.lock && lockView(state.lock, now, target.recipe.timeoutMinutes);
   return [
     lock
       ? {
