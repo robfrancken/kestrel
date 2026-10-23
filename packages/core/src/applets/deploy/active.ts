@@ -18,6 +18,7 @@ import { redact } from '#core/server/logger';
 import type { OriginPort } from '#core/services';
 import type { RunChannel } from './channel';
 import type { ResolvedDeployRecipe } from './recipe';
+import type { RecipeProcess } from './recipe-approval';
 import { refusal } from './refusals';
 import { ABANDONED_AFTER_MINUTES } from './runner/layout';
 import type {
@@ -81,6 +82,8 @@ export interface ActiveRun extends StageFollower {
   /** Every Server's leg, the migrate one first; [] for a run on one Server, which follows its stage itself. */
   legs: ActiveLeg[];
   recipe: ResolvedDeployRecipe;
+  /** The worker, scheduler and cron lines its recipe's approval covers with it (deploy Phase 2 plan Q9). */
+  processes: RecipeProcess[];
   /** The environment's branch, which the plan compares the ref with. */
   environmentBranch: string;
   labels: RunLabels;

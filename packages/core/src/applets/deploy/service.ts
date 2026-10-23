@@ -22,7 +22,7 @@ import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
 import { createJobRecorder } from './jobs/records';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
-import { approveRecipe } from './recipe-approval';
+import { approveRecipe, recipeUse, renderedApproval } from './recipe-approval';
 import { refusal } from './refusals';
 import { createDeployRepoKeys, type DeployRepoKeys } from './repo-key';
 import type { ServerDeployState } from './runner/types';
@@ -151,6 +151,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     jobs,
     open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
     by: deployer(),
+    recipeApproval: async (projectId, environmentKey, rendered) =>
+      renderedApproval(
+        core.store,
+        recipeUse(await usableTarget(targetDeps, projectId, environmentKey, 'reachable')),
+        rendered,
+      ),
   });
   onLifecycle(core, {
     releaseOrigin: (origin) => {
