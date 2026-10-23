@@ -26,7 +26,8 @@
       "noRepository": "Choose a repository first, or use the pull request’s link.",
       "pulls": "The pull requests couldn’t be listed",
       "pull": "The pull request couldn’t be opened",
-      "runLocally": "The pull request couldn’t be handed to {applet.sites}"
+      "runLocally": "The pull request couldn’t be handed to {applet.sites}",
+      "updateHead": "The session couldn’t be updated to the new head"
     },
     "toast": {
       "copied": "Copied the address"
@@ -149,7 +150,10 @@
         "restarting": "Restarting",
         "crashed": "Crashed",
         "partial": "Partly running"
-      }
+      },
+      "updateSite": "Update the branch site",
+      "reset": "Reset to clean state",
+      "openDatabase": "Open database"
     },
     "checklist": {
       "label": "Checklist",
@@ -182,7 +186,11 @@
       "newLabel": "New step",
       "newPlaceholder": "What should be checked?",
       "addConfirm": "Add",
-      "addCancel": "Cancel"
+      "addCancel": "Cancel",
+      "retest": "To re-test",
+      "carried": "Carried from {sha}",
+      "previous": "Was {result} at {sha}",
+      "previousNote": "Was {result} at {sha}: {note}"
     },
     "result": {
       "pass": "Pass",
@@ -194,7 +202,14 @@
       "headMoved": "New commits since you started: the head is now {head}, and your results are about {tested}.",
       "startOver": "Start over at {head}",
       "invalidChecklist": "The checklist file on {ref} is invalid, so the built-in checklist is used.",
-      "invalidLine": "Line {line}: {message}"
+      "invalidLine": "Line {line}: {message}",
+      "commits": "{n} new commit since you tested {tested}, now at {head} | {n} new commits since you tested {tested}, now at {head}",
+      "retest": "nothing to re-test | {n} step to re-test | {n} steps to re-test",
+      "rewritten": "The head is now {head}, and its history changed since you tested {tested}: Update tests every step again.",
+      "update": "Update",
+      "updating": "Updating…",
+      "baseChanged": "This pull request now targets {now}. You tested it against {was}.",
+      "withdraw": "Withdraw the {check} check…"
     },
     "verdict": {
       "approve": "Approve",
@@ -209,7 +224,8 @@
       "block": {
         "ownPullRequest": "You opened this pull request.",
         "stepsUnanswered": "Every step needs a result first.",
-        "stepsFailed": "A step failed."
+        "stepsFailed": "A step failed.",
+        "baseChanged": "The pull request now targets another base: update the session first."
       },
       "summaryLabel": "Summary",
       "summaryPlaceholder": "Anything the author should know",
@@ -219,7 +235,9 @@
         "ownPullRequest": "You opened this pull request, so only Comment only is offered.",
         "stepsUnanswered": "Some steps have no result.",
         "blockedSteps": "Some steps are blocked.",
-        "tokenNoChecks": "Signed in with a token: a commit status is posted instead of a check run."
+        "tokenNoChecks": "Signed in with a token: a commit status is posted instead of a check run.",
+        "baseChanged": "The pull request now targets another base than the one you tested. Update the session to test it against that base.",
+        "carriedSteps": "Some results were carried from an earlier commit. What is posted says which."
       },
       "previewLabel": "What will be posted",
       "previewing": "Preparing the preview…",
@@ -263,6 +281,19 @@
       "truncated": "More repositories are reachable: type one to choose it.",
       "cancel": "Cancel",
       "submit": "Choose"
+    },
+    "withdraw": {
+      "title": "Withdraw the {check} check",
+      "intro": "This pull request now targets {now}, but you signed it off for {was}. A check belongs to a commit, so your success still counts on {now}. Withdrawing posts a failing {check} check on {sha}, so the pull request waits for a new sign-off.",
+      "previewLabel": "What is posted",
+      "previewing": "Preparing the preview…",
+      "previewError": "The withdrawal couldn’t be previewed",
+      "postError": "The check couldn’t be withdrawn",
+      "post": "Withdraw",
+      "cancel": "Cancel",
+      "done": "Done",
+      "posted": "Withdrawn: GitHub now shows the {check} check as failing on {sha}.",
+      "open": "Open on GitHub"
     },
     "evidence": {
       "add": "Add screenshot…",

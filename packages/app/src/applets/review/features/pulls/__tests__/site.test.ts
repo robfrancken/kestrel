@@ -8,6 +8,7 @@ import {
   runFromFinished,
   runFromProgress,
   runFromSite,
+  openDatabaseArgs,
   runPercent,
   servedCommit,
   siteTargetView,
@@ -160,6 +161,41 @@ describe('the site target rules', () => {
     // The head-moved banner already offers Start over.
     expect(servedCommit({ ...tested, headSha: sha('9b8e7d1') }, serving(sha('9b8e7d1')), ready)).toBeNull();
     expect(servedCommit(tested, null, ready)).toBeNull();
+  });
+
+  it("opens the branch site's server database by name, on the run's connection, and never a SQLite file", () => {
+    const branchSite = (
+      database: NonNullable<Site['branch']>['database'],
+      projectId: string | null = 'p1',
+    ): Pick<Site, 'branch' | 'projectId' | 'environmentKey'> => ({
+      projectId,
+      environmentKey: 'local',
+      branch: { ...({} as NonNullable<Site['branch']>), database },
+    });
+    const server = {
+      engine: 'mysql',
+      name: 'shop_pr_128',
+      connectionId: 'c1',
+      file: null,
+      createdBy: 'sites' as const,
+    };
+    expect(openDatabaseArgs(branchSite(server))).toEqual({
+      projectId: 'p1',
+      environmentKey: 'local',
+      targetId: 'c1',
+      payload: { database: 'shop_pr_128' },
+    });
+    expect(openDatabaseArgs(branchSite({ ...server, connectionId: null }))).toEqual({
+      projectId: 'p1',
+      environmentKey: 'local',
+      payload: { database: 'shop_pr_128' },
+    });
+    expect(
+      openDatabaseArgs(branchSite({ ...server, engine: 'sqlite', file: '/tmp/pr-128.sqlite' })),
+    ).toBeNull();
+    expect(openDatabaseArgs(branchSite(null))).toBeNull();
+    expect(openDatabaseArgs(branchSite(server, null))).toBeNull();
+    expect(openDatabaseArgs({ projectId: 'p1', environmentKey: null, branch: null })).toBeNull();
   });
 });
 

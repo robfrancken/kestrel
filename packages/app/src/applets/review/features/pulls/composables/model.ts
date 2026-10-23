@@ -6,6 +6,7 @@ import {
   type RepoRef,
   type ReviewSession,
   type ReviewStep,
+  type SessionComparison,
   type StepResult,
   type SuiteError,
   type Verdict,
@@ -110,6 +111,55 @@ export function defaultVerdict(session: Pick<ReviewSession, 'mine' | 'steps'>): 
 /** Someone pushed since the session started (§4.1's banner); a superseded session is history. */
 export const headMoved = (session: Pick<ReviewSession, 'headSha' | 'testedSha' | 'state'>): boolean =>
   session.state !== 'superseded' && session.headSha !== session.testedSha;
+
+// Review Phase 2 plan §3.1 and §3.2 (PR 9): the re-test banner, a retargeted pull request, and a step after Update.
+
+/** The pull request now targets another base than the one the session was tested against. */
+export const baseChanged = (session: Pick<ReviewSession, 'baseRef' | 'currentBaseRef' | 'state'>): boolean =>
+  session.state !== 'superseded' && session.currentBaseRef !== session.baseRef;
+
+/**
+ * Withdraw the QA check… is offered after a retarget, while the session's latest posted Approve put its record on the
+ * pull request's current head (the core checks the rest: that it was this tester's).
+ */
+export function canWithdraw(
+  session: Pick<ReviewSession, 'baseRef' | 'currentBaseRef' | 'state' | 'headSha' | 'submissions'>,
+): boolean {
+  if (!baseChanged(session)) return false;
+  const approved = session.submissions
+    .filter((sub) => sub.state === 'posted' && sub.verdict === 'approve' && sub.record !== null)
+    .at(-1);
+  return approved?.sha === session.headSha;
+}
+
+/** What the re-test banner says: new commits and steps to re-test, or that the history changed (every step). */
+export type CompareLine =
+  | { kind: 'ahead'; commits: number; retest: number; tested: string; head: string }
+  | { kind: 'rewritten'; tested: string; head: string };
+
+export function compareLine(comparison: SessionComparison): CompareLine {
+  const tested = sha7(comparison.testedSha);
+  const head = sha7(comparison.headSha);
+  if (comparison.status !== 'ahead' || comparison.truncated || comparison.aheadBy === null)
+    return { kind: 'rewritten', tested, head };
+  return { kind: 'ahead', commits: comparison.aheadBy, retest: comparison.retest.length, tested, head };
+}
+
+/** A step's mark after Update: its result carried from an older commit, or waiting to be tested again. */
+export type StepMark =
+  | { kind: 'carried'; sha: string }
+  | { kind: 'retest'; was: { result: StepResult; sha: string; note: string } | null };
+
+export function stepMark(step: Pick<ReviewStep, 'retest' | 'previous' | 'result'>): StepMark | null {
+  const { previous } = step;
+  if (step.retest)
+    return {
+      kind: 'retest',
+      was:
+        previous === null ? null : { result: previous.result, sha: sha7(previous.sha), note: previous.note },
+    };
+  return previous !== null && step.result !== null ? { kind: 'carried', sha: sha7(previous.sha) } : null;
+}
 
 /** The tester's own steps added to a session (ids `added-<slug>`, review.sessions.update's `extraSteps`). */
 const isExtra = (step: Pick<ReviewStep, 'id' | 'addedByTester'>): boolean =>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ReviewSession } from '@suite/contracts';
-import { Copy, ExternalLink, RotateCcw } from '@lucide/vue';
+import { Copy, Database, DatabaseBackup, ExternalLink, RefreshCw, RotateCcw } from '@lucide/vue';
 import { CommonButton, CommonProgress } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,7 +14,8 @@ import { useBranchSiteStore } from '../stores/site';
 // The target bar's branch site (review design §3.4, §4.1; WP 14.7): until the user presses Run in sites' dialog, a
 // line saying so; while sites sets the branch up, the step being run with its progress; a failed step's name with
 // Open in {applet.sites}, where its log is; once it serves, the URL with Open site. When the site serves another
-// commit than the tested one, Start over at it.
+// commit than the tested one, Start over at it, or (Phase 2 plan §3.4 item 4) Update the branch site to the tested one.
+// Once the site is there: Reset to clean state and Open database, each while its applet's command exists.
 const props = defineProps<{ session: ReviewSession; branch: string; readOnly: boolean }>();
 const emit = defineEmits<{ change: [] }>();
 const { t } = useI18n();
@@ -112,6 +113,26 @@ const stepLabel = (step: string): string => {
       >{{ t('review.target.openInSites') }}</CommonButton
     >
     <CommonButton
+      v-if="!readOnly && sites.canReset() && view.kind !== 'running'"
+      variant="ghost"
+      size="xs"
+      data-testid="review.target.reset"
+      @click="sites.resetDatabase()"
+    >
+      <DatabaseBackup class="size-3.5" aria-hidden="true" />
+      {{ t('review.target.reset') }}
+    </CommonButton>
+    <CommonButton
+      v-if="sites.canOpenDatabase() && view.kind !== 'running'"
+      variant="ghost"
+      size="xs"
+      data-testid="review.target.openDatabase"
+      @click="sites.openDatabase()"
+    >
+      <Database class="size-3.5" aria-hidden="true" />
+      {{ t('review.target.openDatabase') }}
+    </CommonButton>
+    <CommonButton
       v-if="!readOnly && view.kind !== 'running'"
       variant="ghost"
       size="xs"
@@ -128,6 +149,16 @@ const stepLabel = (step: string): string => {
       <span class="min-w-0 flex-1">{{
         t('review.target.served', { served: sha7(served), tested: sha7(session.testedSha) })
       }}</span>
+      <CommonButton
+        v-if="!readOnly && sites.canRun()"
+        variant="outline"
+        size="xs"
+        data-testid="review.target.updateSite"
+        @click="sites.runLocally()"
+      >
+        <RefreshCw class="size-3.5" aria-hidden="true" />
+        {{ t('review.target.updateSite') }}
+      </CommonButton>
       <CommonButton
         v-if="!readOnly"
         variant="outline"
