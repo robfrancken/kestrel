@@ -98,6 +98,34 @@ describe('the archive check', () => {
     ['a member twice', tar(file('a.txt'), file('a.txt')), /twice/],
     ['a control character', tar(file('a\nb.txt')), /control character/],
     ['a pax size', tar([...pax('x', { size: '1' }), ...file('a.txt')]), /doesn’t take/],
+    // The security review of #299: lengths are decimal only, and the ustar name is checked under a pax path too.
+    [
+      'a pax length that isn’t decimal',
+      tar(
+        [
+          header({ name: 'pax_header', type: 'x', size: 16, mode: 0o666 }),
+          padded(Buffer.from('0x10 path=a.txt\n')),
+        ],
+        file('a.txt'),
+      ),
+      /pax header it can’t read/,
+    ],
+    [
+      'a `..` ustar name under a pax path',
+      tar([...pax('x', { path: 'fine.txt' }), ...file('../evil.txt')]),
+      /outside the release/,
+    ],
+    [
+      'a Git LFS pointer',
+      tar(
+        file(
+          'logo.png',
+          `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 123\n`,
+        ),
+      ),
+      /Git LFS/,
+    ],
+    ['an empty folder: a submodule', tar([header({ name: 'lib/', type: '5', mode: 0o775 })]), /submodule/],
   ])('refuses %s', async (_what, bytes, message) => {
     await refusedBy(bytes, message);
   });
@@ -140,6 +168,7 @@ describe('the local source', () => {
     write(join(project, 'index.php'), '<?php echo "committed";\n');
     write(join(project, '.env'), 'APP_KEY=base64:secret\n');
     write(join(project, 'config', '.env.production'), 'DB_PASSWORD=hunter2\n');
+    write(join(project, 'config', '.env', 'production'), 'DB_PASSWORD=hunter2\n');
     write(join(project, 'vendor', 'autoload.php'), '<?php // committed by mistake\n');
     write(join(project, 'public', 'app.js'), 'console.log(1);\n');
     write(join(repo, 'outside.txt'), 'not the Project\n');
@@ -233,6 +262,71 @@ describe('the local source', () => {
         commits: [],
       });
       expect(await source.commits(second, null)).toMatchObject({ commits: [], more: 0 });
+    });
+
+    // The security review of #299: what goes up is the commit's own bytes, whatever this machine's git config would
+    // make of them in a checkout, and nothing a ref's short name, a replace ref, LFS or a submodule swaps in.
+    it('archives the committed bytes, never what this machine’s filters or line endings make of them', async () => {
+      const { repo, project } = repository();
+      write(join(project, '.gitattributes'), 'secret.txt filter=crypt\nstream.txt filter=stream\n');
+      write(join(project, 'secret.txt'), 'ciphertext\n');
+      write(join(project, 'stream.txt'), 'raw\n');
+      write(join(project, 'lines.txt'), 'a\nb\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '--no-gpg-sign', '-m', 'Encrypted');
+      const sha = git(repo, 'rev-parse', 'HEAD');
+      // An unlocked git-crypt's smudge, a required process filter, and Git for Windows' default line endings.
+      git(repo, 'config', 'filter.crypt.smudge', 'echo plaintext');
+      git(repo, 'config', 'filter.crypt.required', 'true');
+      git(repo, 'config', 'filter.stream.process', 'false');
+      git(repo, 'config', 'filter.stream.required', 'true');
+      git(repo, 'config', 'core.autocrlf', 'true');
+      const got = await archive(project, sha);
+      expect(got.read('secret.txt')).toBe('ciphertext\n');
+      expect(got.read('stream.txt')).toBe('raw\n');
+      expect(got.read('lines.txt')).toBe('a\nb\n');
+    });
+
+    it('resolves a ref by its exact name, never by git’s guesses at a short one', async () => {
+      const { repo, project, first, second } = repository();
+      git(repo, 'update-ref', 'refs/refs/heads/staging', first);
+      git(repo, 'update-ref', 'refs/tags/refs/heads/hotfix', first);
+      const source = localSource(project);
+      for (const ref of ['staging', 'refs/heads/staging', 'hotfix', 'refs/heads/hotfix'])
+        await expect(source.resolve(ref), ref).rejects.toMatchObject({ code: 'NOT_FOUND' });
+      // An annotated tag deploys its commit.
+      git(repo, 'tag', '-a', 'v0', '-m', 'Zero', first);
+      await expect(source.resolve('v0')).resolves.toBe(first);
+      await expect(source.resolve('refs/tags/v0')).resolves.toBe(first);
+      await expect(source.resolve('main')).resolves.toBe(second);
+    });
+
+    it('archives and lists the commit itself, never what a replace ref swaps in', async () => {
+      const { repo, project, first, second } = repository();
+      git(repo, 'replace', second, first);
+      expect((await archive(project, second)).names).toContain('routes.php');
+      expect((await localSource(project).commits(second, null)).commit.subject).toBe('Second: routes');
+    });
+
+    it('refuses a commit with a Git LFS pointer or a submodule, which would go up as a pointer or an empty folder', async () => {
+      const lfs = repository();
+      write(
+        join(lfs.project, 'logo.png'),
+        `version https://git-lfs.github.com/spec/v1\noid sha256:${'a'.repeat(64)}\nsize 123\n`,
+      );
+      git(lfs.repo, 'add', '-A');
+      git(lfs.repo, 'commit', '-q', '--no-gpg-sign', '-m', 'Logo');
+      await expect(archive(lfs.project, git(lfs.repo, 'rev-parse', 'HEAD'))).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: expect.stringMatching(/Git LFS/) as string,
+      });
+      const sub = repository();
+      git(sub.repo, 'update-index', '--add', '--cacheinfo', `160000,${sub.first},lib`);
+      git(sub.repo, 'commit', '-q', '--no-gpg-sign', '-m', 'A submodule');
+      await expect(archive(sub.project, git(sub.repo, 'rev-parse', 'HEAD'))).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: expect.stringMatching(/submodule/) as string,
+      });
     });
 
     it('fails when git archive fails, and when the Server stops taking the archive', async () => {

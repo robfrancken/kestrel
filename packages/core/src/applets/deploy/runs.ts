@@ -213,6 +213,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       auto: true,
       approving: false,
       stopping: false,
+      abort: new AbortController(),
       recorded: false,
       tails: new Map(),
       timer: null,
@@ -339,8 +340,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const { commits } = local;
     const runDir = deployRunDir(a.run.path, 'releases', a.run.deployId);
     const sent = await local.source.send(local.sha, (archive) =>
-      backend.runner.uploadArchive({ session: s, runDir, archive }),
+      backend.runner.uploadArchive({ session: s, runDir, archive, signal: a.abort.signal }),
     );
+    local.sent.set(leg?.record.serverId ?? a.serverId, sent);
     return stageScript(a, 'prepare', 0, leg, { ...sent, commits });
   }
 
@@ -641,6 +643,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         recipe,
         script: script?.text ?? '',
         servers: legs?.binding ?? [],
+        uploads: serverIdsOf(a).flatMap((serverId) => {
+          const sent = a.local?.sent.get(serverId);
+          return sent ? [{ serverId, ...sent }] : [];
+        }),
       },
       now().getTime(),
     );
@@ -1029,6 +1035,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const abandon = (a: ActiveRun): void => {
     active.delete(a.run.deployId);
     stopFollowing(a);
+    // A cancel that stopped the start (its upload) waits for the run to end: it has.
+    a.settle();
   };
 
   /** The script strategy runs its steps in place on one Server: several would run them with no barrier at all. */
@@ -1190,7 +1198,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       let local: ActiveRun['local'] = null;
       if (!script && recipe.uploadFrom !== undefined) {
         const source = localSource(recipe.uploadFrom);
-        local = { source, sha: await source.resolve(ref), commits: null };
+        local = { source, sha: await source.resolve(ref), commits: null, sent: new Map() };
       }
       const run = newRun(target, {
         kind: 'deploy',
@@ -1332,6 +1340,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         refusal('INVALID_INPUT', 'alreadyFinished', `Deploy ${deployId} has already finished`);
       const a = await activeRun(deployId, origin, alreadyFinished);
       if (a.run.state === 'awaitingApproval') return discard(a, origin);
+      a.abort.abort();
       if (a.legs.length > 0) return fleet.cancel(a);
       a.stopping = true;
       if (a.handle) await a.handle.cancel();

@@ -12,19 +12,29 @@ import { TarCheck, type TarSummary } from './tar-check';
 // a code host's other refs), and the commits since the live release are listed here, as the stage's fetch lists them
 // there. What goes up is `git archive` of that commit, run in the Project folder: the commit's tracked files below it,
 // never the working tree or an untracked file, without any `.env` or `.env.*` file and without a committed vendor/
-// (the build makes it on the Server). It is checked header by header as it streams (tar-check.ts), at most
-// UPLOAD_MAX_BYTES, and goes over the deploy's SSH session as data. git runs as argv with gitEnv(): no shell, no prompt.
+// (the build makes it on the Server). Each file goes up as committed, as a fetch on the Server would deliver it: this
+// machine's line-ending settings and filter drivers (an unlocked git-crypt's smudge) don't apply, and neither do replace
+// refs; the commit's own `.gitattributes` still do (export-ignore, export-subst, eol). It is checked header by header as
+// it streams (tar-check.ts), at most UPLOAD_MAX_BYTES, and goes over the deploy's SSH session as data. git runs as argv
+// with deployGitEnv(): no shell, no prompt.
 
 /** The largest release an upload sends. */
 export const UPLOAD_MAX_BYTES = 256 * 1024 * 1024;
 
-/** What `git archive` takes of the commit: the Project folder, without .env files or a committed vendor/. */
+/** What `git archive` takes of the commit: the Project folder, without .env files or folders or a committed vendor/. */
 export const ARCHIVE_PATHSPEC: readonly string[] = [
   '.',
   ':(exclude,glob)**/.env',
   ':(exclude,glob)**/.env.*',
+  ':(exclude,glob)**/.env/**',
   ':(exclude)vendor',
 ];
+
+/** gitEnv(), and the objects themselves: `git replace` can't swap the tree or the commits listed. */
+const deployGitEnv = (): NodeJS.ProcessEnv => ({ ...gitEnv(), GIT_NO_REPLACE_OBJECTS: '1' });
+
+/** A filter driver's name, as `-c filter.<name>.smudge=` can name it: `-c` splits at the first `=`. */
+const DRIVER = /^[^=\n]+$/;
 
 const QUERY_TIMEOUT_MS = 30_000;
 const SHA = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
@@ -73,12 +83,52 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
       timeoutMs: QUERY_TIMEOUT_MS,
       maxBuffer: 1024 * 1024,
       missing,
+      env: deployGitEnv(),
     });
     return code === 0 ? stdout.trim() : null;
   };
   const commit = async (rev: string): Promise<string | null> => {
     const sha = await git(['rev-parse', '--verify', '--quiet', '--end-of-options', `${rev}^{commit}`]);
     return sha !== null && SHA.test(sha) ? sha : null;
+  };
+  /** The commit the ref named exactly `refname` points at, a tag peeled; never git's guess at a short name. */
+  const exactRef = async (refname: string): Promise<string | null> => {
+    const id = await git(['show-ref', '--verify', '--hash', '--', refname]);
+    return id !== null && SHA.test(id) ? commit(id) : null;
+  };
+  /**
+   * The `-c` options that make git archive write each blob as committed: no line-ending conversion, and no filter
+   * driver from this machine's config run (an unlocked git-crypt's smudge would upload plaintext, a required process
+   * filter would fail the archive). A driver whose name `-c` can't name is refused.
+   */
+  const rawBlobs = async (): Promise<string[]> => {
+    const names = (await git(['config', '--name-only', '--get-regexp', '^filter\\.'])) ?? '';
+    const drivers = new Set(
+      names
+        .split('\n')
+        .map((name) => /^filter\.(.+)\.[^.]+$/.exec(name)?.[1])
+        .filter((driver): driver is string => driver !== undefined),
+    );
+    const options = ['-c', 'core.autocrlf=false', '-c', 'core.eol=lf'];
+    for (const driver of drivers) {
+      if (!DRIVER.test(driver))
+        throw suiteError(
+          'INVALID_INPUT',
+          'git’s config has a filter driver whose name can’t be switched off',
+          {
+            hint: 'Rename the filter driver in your git config, or deploy with a fetch on the Server.',
+          },
+        );
+      options.push(
+        '-c',
+        `filter.${driver}.smudge=`,
+        '-c',
+        `filter.${driver}.process=`,
+        '-c',
+        `filter.${driver}.required=false`,
+      );
+    }
+    return options;
   };
 
   return {
@@ -99,10 +149,11 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
         if ((await commit(ref)) !== ref || !contained) throw notFound(ref, root);
         return ref;
       }
-      // Branches and tags only: never a code host's other refs (refs/pull/*), which nobody merged.
+      // Branches and tags only: never a code host's other refs (refs/pull/*), which nobody merged. Each by its exact
+      // name, as the Server's fetch takes it: git's own guesses would take refs/refs/heads/x for refs/heads/x.
       if (ref.startsWith('refs/') && !/^refs\/(?:heads|tags)\//.test(ref)) throw notFound(ref, root);
       for (const candidate of ref.startsWith('refs/') ? [ref] : [`refs/heads/${ref}`, `refs/tags/${ref}`]) {
-        const found = await commit(candidate);
+        const found = await exactRef(candidate);
         if (found !== null) return found;
       }
       throw notFound(ref, root);
@@ -133,9 +184,10 @@ export function localSource(root: string, binary: string | null = findGit()): Lo
 
     async send(sha, send) {
       if (!SHA.test(sha)) throw new Error('An upload archives a full SHA');
-      const child = spawn(binary, ['archive', '--format=tar', sha, '--', ...ARCHIVE_PATHSPEC], {
+      const raw = await rawBlobs();
+      const child = spawn(binary, [...raw, 'archive', '--format=tar', sha, '--', ...ARCHIVE_PATHSPEC], {
         cwd: root,
-        env: gitEnv(),
+        env: deployGitEnv(),
         stdio: ['ignore', 'pipe', 'ignore'],
         windowsHide: true,
       });

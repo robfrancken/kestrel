@@ -209,11 +209,14 @@ export interface PlanBinding {
    * starts there (preswitch and switch, or a rollback); [] for one Server.
    */
   servers: { serverId: string; path: string; releaseId: string | null; scripts: string[] }[];
+  /** The upload source (PR 18): the archive each Server received, as this machine counted it; [] when they fetch. */
+  uploads: { serverId: string; bytes: number; sha256: string }[];
 }
 
 /**
  * The plan, valid PREVIEW_TTL_MS from `now`, with its hash (§3.6): SHA-256 over the target, the ref, commit and
- * release, the script that will run, every Server's release and stages on several, every step with its command, the
+ * release, the script that will run, every Server's release and stages on several, the archive an upload sent to each
+ * (its size and SHA-256, so the hash covers what went up, not only its commit), every step with its command, the
  * migration statements with their bindings, the recipe and the plan's own `createdAt`, so every plan, a refreshed one
  * too, has its own.
  */
@@ -236,6 +239,7 @@ export function finishPlan(input: PlanInput, binding: PlanBinding, now: number):
         releaseId: facts.releaseId,
         script: binding.script,
         servers: binding.servers,
+        uploads: binding.uploads,
         steps: facts.steps.map((step) => [step.id, step.command]),
         statements: facts.migrations.pending.map((m) => [
           m.name,

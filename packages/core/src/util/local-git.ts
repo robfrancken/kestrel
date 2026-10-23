@@ -35,20 +35,27 @@ export interface GitOutput {
 }
 
 /**
- * Runs one short git command: argv only, gitEnv(), stdin closed, no window, within `timeoutMs` and `maxBuffer` bytes of
- * output. Rejects with `missing()` when the binary isn't there; any other failure resolves with its code.
+ * Runs one short git command: argv only, `env` (gitEnv() unless given), stdin closed, no window, within `timeoutMs` and
+ * `maxBuffer` bytes of output. Rejects with `missing()` when the binary isn't there; any other failure resolves with
+ * its code.
  */
 export function runGit(
   binary: string,
   args: readonly string[],
   cwd: string,
-  options: { timeoutMs: number; maxBuffer: number; missing: () => Error },
+  options: { timeoutMs: number; maxBuffer: number; missing: () => Error; env?: NodeJS.ProcessEnv },
 ): Promise<GitOutput> {
   return new Promise((resolve, reject) => {
     execFile(
       binary,
       args,
-      { cwd, env: gitEnv(), timeout: options.timeoutMs, windowsHide: true, maxBuffer: options.maxBuffer },
+      {
+        cwd,
+        env: options.env ?? gitEnv(),
+        timeout: options.timeoutMs,
+        windowsHide: true,
+        maxBuffer: options.maxBuffer,
+      },
       (error, stdout) => {
         if (error && (error as NodeJS.ErrnoException).code === 'ENOENT') reject(options.missing());
         else resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, stdout });

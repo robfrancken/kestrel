@@ -32,6 +32,7 @@ import type {
 } from './runner/types';
 import { cutUtf8, tailUtf8 } from './text';
 import type { RunLabels } from './timeline';
+import type { TarSummary } from './tar-check';
 import type { LocalSource, UploadCommits } from './upload';
 
 // A run this core is driving (deploy applet design §3.4–§3.7): what it keeps in memory while it follows the run's
@@ -103,7 +104,13 @@ export interface ActiveRun extends StageFollower {
    * The upload source's commit in this machine's Project folder, resolved as the run started, and what each Server's
    * prepare is told of it; null when the Servers fetch, and for a run this core re-attached (its prepares have it).
    */
-  local: { source: LocalSource; sha: string; commits: UploadCommits | null } | null;
+  local: {
+    source: LocalSource;
+    sha: string;
+    commits: UploadCommits | null;
+    /** The archive each Server received, by Server, as this machine counted it: the plan's hash covers them. */
+    sent: Map<string, TarSummary>;
+  } | null;
   /** The release that was live when the run began, as the server's metadata names it: the plan's `previous`. */
   liveRelease: { releaseId: string; sha: string | null } | null;
   /** Rollback: the migrations the release being left ran, for the plan's warning. */
@@ -112,6 +119,8 @@ export interface ActiveRun extends StageFollower {
   auto: boolean;
   approving: boolean;
   stopping: boolean;
+  /** Aborted by a cancel: stops what the core does for the run itself, such as an upload still going. */
+  abort: AbortController;
   /** The timeline has the run's start entry. */
   recorded: boolean;
   /** The core is closing: nothing more is followed or sent. */

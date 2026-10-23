@@ -99,6 +99,7 @@ async function uploadArchive(
   } catch (error) {
     remote.kill();
     await runRemote(session, `rm -rf -- ${dir}`, 'remove the unfinished upload').catch(() => undefined);
+    if (signal?.aborted) throw suiteError('CANCELLED', 'The upload was cancelled');
     throw isSuiteError(error) || archive.errored === error
       ? error
       : suiteError('TOOL_FAILED', 'Could not write the release on the server.');

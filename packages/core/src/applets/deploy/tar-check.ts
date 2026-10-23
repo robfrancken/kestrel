@@ -8,12 +8,16 @@ import { suiteError } from '@suite/contracts';
 // refused. The archive must be POSIX ustar, begin with git's global header naming the commit, and hold only plain
 // files, folders and links, each at a relative path with no `.` or `..` segment and no control character, none twice,
 // none under a link, and no mode beyond 0777. Nothing may follow the end-of-archive blocks, and it may not grow past
-// its bound. The bytes and their SHA-256 are counted as they pass, for the plan and for the stage, which checks it got
+// its bound. What git archives but a checkout would fill is refused too: a Git LFS pointer, and a submodule, which git
+// writes as an empty folder (a commit's own folders are never empty). The bytes and their SHA-256 are counted as they pass, for the plan and for the stage, which checks it got
 // exactly these bytes before it unpacks them.
 
 const BLOCK = 512;
 /** A pax header's records: git writes a path or a link's target, at most a few KiB. */
 const PAX_MAX_BYTES = 64 * 1024;
+/** The largest Git LFS pointer file; a file this small is read to see whether it is one. */
+const LFS_POINTER_MAX = 1024;
+const LFS_POINTER = /^version https:\/\/(?:git-lfs\.github\.com\/spec\/v1|hawser\.github\.com\/spec\/v1)\n/;
 /** The per-file pax keys git writes, and the harmless ones; `size` would let the header's own size lie. */
 const PAX_FILE_KEYS: ReadonlySet<string> = new Set(['path', 'linkpath', 'mtime', 'comment']);
 // eslint-disable-next-line no-control-regex
@@ -62,7 +66,9 @@ function paxRecords(body: Buffer): Map<string, string> {
   let at = 0;
   while (at < body.length) {
     const space = body.indexOf(0x20, at);
-    const length = space === -1 ? NaN : Number(body.subarray(at, space).toString('latin1'));
+    // Decimal only: Number() would take `0x13` or `1e1`.
+    const digits = space === -1 ? '' : body.subarray(at, space).toString('latin1');
+    const length = /^[1-9][0-9]{0,5}$/.test(digits) ? Number(digits) : NaN;
     if (!Number.isInteger(length) || length <= space - at || at + length > body.length)
       throw refused('The archive has a pax header it can’t read');
     const record = body.subarray(space + 1, at + length);
@@ -106,12 +112,17 @@ export class TarCheck extends Transform {
   private want = BLOCK;
   /** The pax header being gathered: its type and its size without padding. */
   private pax: { type: 'x' | 'g'; size: number } | null = null;
+  /** A small file being gathered, to see whether it is a Git LFS pointer: its size without padding. */
+  private small: number | null = null;
   /** The next member's pax records. */
   private next: Map<string, string> | null = null;
   private headers = 0;
   private ended = false;
   private readonly seen = new Set<string>();
   private readonly links = new Set<string>();
+  /** The folders, and the folders something is in: one with nothing in it is a submodule. */
+  private readonly folders = new Set<string>();
+  private readonly parents = new Set<string>();
 
   constructor(private readonly options: { maxBytes: number; commit: string }) {
     super();
@@ -167,6 +178,7 @@ export class TarCheck extends Transform {
       this.gatheredBytes = 0;
       this.want = BLOCK;
       if (this.pax) this.paxBody(block.subarray(0, this.pax.size));
+      else if (this.small !== null) this.smallFile(block.subarray(0, this.small));
       else this.header(block);
     }
   }
@@ -186,10 +198,21 @@ export class TarCheck extends Transform {
     this.next = records;
   }
 
+  private smallFile(data: Buffer): void {
+    this.small = null;
+    if (LFS_POINTER.test(data.toString('latin1')))
+      throw refused('The commit has a Git LFS pointer, and upload sends no Git LFS file');
+  }
+
   private header(block: Buffer): void {
     if (block.every((byte) => byte === 0)) {
       if (this.next !== null) throw refused('The archive ended after a pax header');
       this.ended = true;
+      const empty = [...this.folders].find((folder) => !this.parents.has(folder));
+      if (empty !== undefined)
+        throw refused(
+          `The commit has a submodule at ${JSON.stringify(empty)}, and upload sends no submodule’s files`,
+        );
       return;
     }
     this.headers += 1;
@@ -212,16 +235,19 @@ export class TarCheck extends Transform {
     if (octal(block, 100, 108) > 0o777) throw refused('The archive has a member with a special mode');
     const name = field(block, 0, 100);
     const prefix = field(block, 345, 500);
-    const raw = records.get('path') ?? (prefix === '' ? name : `${prefix}/${name}`);
+    const ustar = prefix === '' ? name : `${prefix}/${name}`;
     if (type !== '0' && type !== '\0' && type !== '5' && type !== '2')
       throw refused('The archive has a member that isn’t a file, a folder or a link');
-    const path = checkedPath(raw, type === '5');
+    // An unpacker that ignores the pax path takes the ustar name: both must be safe.
+    const path = checkedPath(records.get('path') ?? ustar, type === '5');
+    if (records.has('path')) checkedPath(ustar, type === '5');
     if (this.seen.has(path)) throw refused('The archive has a member twice');
     const segments = path.split('/');
     for (let n = 1; n < segments.length; n++)
       if (this.links.has(segments.slice(0, n).join('/')))
         throw refused('The archive has a member under a link');
     this.seen.add(path);
+    for (let n = 1; n < segments.length; n++) this.parents.add(segments.slice(0, n).join('/'));
     if (type === '2') {
       const target = records.get('linkpath') ?? field(block, 157, 257);
       if (size !== 0 || target === '' || CONTROL.test(target))
@@ -229,6 +255,10 @@ export class TarCheck extends Transform {
       this.links.add(path);
     } else if (type === '5') {
       if (size !== 0) throw refused('The archive has a damaged folder');
+      this.folders.add(path);
+    } else if (size > 0 && size <= LFS_POINTER_MAX) {
+      this.small = size;
+      this.want = Math.ceil(size / BLOCK) * BLOCK;
     } else this.skip = Math.ceil(size / BLOCK) * BLOCK;
   }
 }

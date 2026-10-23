@@ -215,6 +215,20 @@ describe('the deploy runner', () => {
       createDeployRunner().uploadArchive({ session: killed.fake, runDir: RUN, archive: refusedArchive }),
     ).rejects.toThrow(/outside the release/);
     expect(killed.execs).toEqual([`rm -rf -- '${RUN}'`]);
+    // The security review of #299: a cancel stops an upload that is still going, and says so.
+    const controller = new AbortController();
+    const endless = new Readable({ read() {} });
+    const cancelled = session({ exec: () => ({}), onSpawn: () => undefined });
+    const uploading = createDeployRunner().uploadArchive({
+      session: cancelled.fake,
+      runDir: RUN,
+      archive: endless,
+      signal: controller.signal,
+    });
+    controller.abort();
+    endless.destroy(new Error('aborted'));
+    await expect(uploading).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(cancelled.execs).toEqual([`rm -rf -- '${RUN}'`]);
     // Only a run folder takes an archive.
     await expect(
       createDeployRunner().uploadArchive({

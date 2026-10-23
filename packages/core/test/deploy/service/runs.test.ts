@@ -642,6 +642,19 @@ describe('the upload source', () => {
     expect(stepStates(run)).toMatchObject({ fetch: 'ok', checkout: 'ok' });
   });
 
+  // The security review of #299: a cancel stops an upload that is still going, however large.
+  it('stops the upload when the run is cancelled', async () => {
+    let onUpload: (deployId: string) => void = () => undefined;
+    const held = new Promise<string>((resolve) => (onUpload = resolve));
+    const t = start({ holdUpload: (deployId) => (onUpload(deployId), new Promise<void>(() => undefined)) });
+    const { dev, serverId } = await uploading(t);
+    const started = t.client.deploy.start(dev);
+    const deployId = await held;
+    await t.client.deploy.cancel({ deployId });
+    await expect(started).rejects.toMatchObject({ code: 'CANCELLED' });
+    expect(t.server.uploaded(serverId, deployId)).toBeUndefined();
+  });
+
   it('refuses a ref this machine’s repository doesn’t have, before anything reaches the Server', async () => {
     const t = start();
     const { dev, projectId, serverId } = await uploading(t);

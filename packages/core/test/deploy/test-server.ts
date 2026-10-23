@@ -93,6 +93,8 @@ export interface TestDeployServerOptions {
   hold?: (input: StageInput, serverId: string) => Promise<void> | null;
   /** The migration preview fails with this message (the database refused, say). */
   previewError?: string;
+  /** Holds an upload until the promise settles, or until its signal aborts it (a cancel). */
+  holdUpload?: (deployId: string) => Promise<void> | null;
 }
 
 /** The pending migrations the fake's Laravel app has: the second one is destructive. */
@@ -761,7 +763,17 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     uploaded: (serverId, deployId) => archives.get(`${serverId}:${deployId}`),
 
     runner: {
-      async uploadArchive({ session, runDir, archive }) {
+      async uploadArchive({ session, runDir, archive, signal }) {
+        const held = options.holdUpload?.(runDir.slice(runDir.lastIndexOf('/') + 1));
+        if (held)
+          await new Promise<void>((resolve, reject) => {
+            void held.then(resolve);
+            signal?.addEventListener(
+              'abort',
+              () => reject(suiteError('CANCELLED', 'The upload was cancelled')),
+              { once: true },
+            );
+          });
         const chunks: Buffer[] = [];
         for await (const chunk of archive) chunks.push(chunk as Buffer);
         archives.set(
