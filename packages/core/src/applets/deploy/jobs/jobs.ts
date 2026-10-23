@@ -493,7 +493,9 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       checkRunDir(row.runDir);
       const s = await deps.open(row.job.serverId, origin);
       try {
-        return await readLog(s, row.runDir, offset, isFinal(row.job));
+        const chunk = await readLog(s, row.runDir, offset, isFinal(row.job));
+        // As the job's output is (review of #293): the Server's log may quote the email, and an older job's names it.
+        return { ...chunk, text: maskSecrets(withoutEmail(chunk.text, found?.email ?? null)) };
       } finally {
         await s.close();
       }

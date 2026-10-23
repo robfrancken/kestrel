@@ -533,13 +533,14 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         say('php', '8.3', 'active'),
         say('php.cli', '/usr/bin/php8.3'),
         say('tool', 'nginx', 'nginx version: nginx/1.24.0 (Ubuntu)'),
+        say('tool', 'supervisor', '4.2.5'),
       ].join(''),
     );
   }
 
   /**
    * The change-set engine's read (changes/read.ts): a Server with none of {applet.deploy}'s files yet, whose deploy
-   * paths belong to `deploy`.
+   * paths belong to `deploy` (home /home/deploy, group deploy).
    */
   function read(script: string): SshExecResult {
     const marker = quoted(script, 'K');
@@ -549,7 +550,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     return answer(
       [
         ...named('one').map((path) => say('file', path, 'absent')),
-        ...named('owner').map((path) => say('owner', path, 'deploy')),
+        ...named('owner').map((path) => say('owner', path, 'deploy', '', '/home/deploy', 'deploy')),
       ].join(''),
     );
   }

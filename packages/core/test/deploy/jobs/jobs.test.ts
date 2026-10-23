@@ -71,7 +71,13 @@ function playedHandle(offset = 0) {
 }
 
 function setup(
-  options: { attach?: (fromOffset: number) => Promise<JobHandle>; store?: AppStore; timeoutMs?: number } = {},
+  options: {
+    attach?: (fromOffset: number) => Promise<JobHandle>;
+    store?: AppStore;
+    timeoutMs?: number;
+    /** What the Server's log holds. */
+    log?: string;
+  } = {},
 ) {
   const store = options.store ?? createMemoryStore();
   const server =
@@ -99,8 +105,9 @@ function setup(
   const session: SshSession = {
     exec: (command) => {
       execs.push(command);
+      const log = Buffer.from(options.log ?? 'hello');
       return Promise.resolve({
-        stdout: `5\n${Buffer.from('hello').toString('base64')}`,
+        stdout: `${log.length}\n${log.toString('base64')}`,
         stderr: '',
         code: 0,
       });
@@ -356,6 +363,24 @@ describe('server jobs', () => {
         error: { code: 'TIMEOUT' },
       }),
     );
+  });
+
+  it('masks the email in the log it reads, and in the output a re-attach replays (review of #293)', async () => {
+    const log = `$ certbot certonly --email ${EMAIL} --email=${EMAIL}\naccount ${EMAIL.toUpperCase()} is not valid\n`;
+    const t = setup({ log });
+    const { jobId } = await t.start();
+    const read = await t.jobs.log(jobId, 0, windowA);
+    expect(read.text).toBe(
+      `$ certbot certonly --email ${EMAIL_NOT_STORED} --email=${EMAIL_NOT_STORED}\naccount ${EMAIL_NOT_STORED} is not valid\n`,
+    );
+    t.jobs.closeAll();
+    // A re-attached job's core no longer knows the email: certbot's argument is masked all the same.
+    const again = setup({ store: t.store, log });
+    await again.jobs.get(jobId, windowA);
+    again.played[0]!.output('commands', `$ certbot certonly --email ${EMAIL} --email=${EMAIL}\n`);
+    await vi.waitFor(() => expect(again.events.of('deploy.job.output')).toHaveLength(1));
+    expect(JSON.stringify(again.events.sent)).not.toContain(EMAIL);
+    expect((await again.jobs.log(jobId, 0, windowA)).text).not.toContain(`--email ${EMAIL}`);
   });
 
   it('reads a log only from a run folder the core would have built', async () => {

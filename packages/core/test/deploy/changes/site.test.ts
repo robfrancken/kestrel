@@ -105,17 +105,19 @@ const live = (entries: Array<[string, string]>) =>
   new Map<string, LiveFile>(entries.map(([path, body]) => [path, { kind: 'file', text: body, hash: 'h' }]));
 
 describe('the site area', () => {
-  it('is the site area of the change-set engine, and reads every managed file; only apply needs the app’s user', () => {
+  it('is the site area of the change-set engine, and reads every managed file; only apply needs the app’s user and certbot’s list', () => {
     expect(AREAS.site).toBe(site);
     expect(site.reads(request('apply'), environment())).toEqual({
       paths: [AVAILABLE],
       appUser: true,
       managed: true,
+      certificates: true,
     });
     expect(site.reads(request('remove'), environment())).toEqual({
       paths: [AVAILABLE],
       appUser: false,
       managed: true,
+      certificates: true,
     });
   });
 

@@ -1,0 +1,83 @@
+[
+  {
+    "command": "php artisan queue:work --tries=3",
+    "line": "/bin/bash -c 'php artisan queue:work --tries=3'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "php artisan queue:work --tries=3"
+    ]
+  },
+  {
+    "command": "php artisan horizon",
+    "line": "/bin/bash -c 'php artisan horizon'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "php artisan horizon"
+    ]
+  },
+  {
+    "command": "node server.js --name \"it's here\"",
+    "line": "/bin/bash -c 'node server.js --name \"it'\\''s here\"'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "node server.js --name \"it's here\""
+    ]
+  },
+  {
+    "command": "echo 'a b' \"c d\" && sleep 1",
+    "line": "/bin/bash -c 'echo '\\''a b'\\'' \"c d\" && sleep 1'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "echo 'a b' \"c d\" && sleep 1"
+    ]
+  },
+  {
+    "command": "php artisan queue:work --queue=high,low --sleep=3",
+    "line": "/bin/bash -c 'php artisan queue:work --queue=high,low --sleep=3'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "php artisan queue:work --queue=high,low --sleep=3"
+    ]
+  },
+  {
+    "command": "bash -c \"exec php artisan reverb:start\"",
+    "line": "/bin/bash -c 'bash -c \"exec php artisan reverb:start\"'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "bash -c \"exec php artisan reverb:start\""
+    ]
+  },
+  {
+    "command": "php artisan queue:work;echo done",
+    "line": "/bin/bash -c 'php artisan queue:work;echo done'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "php artisan queue:work;echo done"
+    ]
+  },
+  {
+    "command": "php artisan app:greet \"héllo wörld\"",
+    "line": "/bin/bash -c 'php artisan app:greet \"héllo wörld\"'",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "php artisan app:greet \"héllo wörld\""
+    ]
+  },
+  {
+    "command": "cd sub && ./run.sh 'x'\\''y'",
+    "line": "/bin/bash -c 'cd sub && ./run.sh '\\''x'\\''\\'\\'''\\''y'\\'''",
+    "split": [
+      "/bin/bash",
+      "-c",
+      "cd sub && ./run.sh 'x'\\''y'"
+    ]
+  }
+]

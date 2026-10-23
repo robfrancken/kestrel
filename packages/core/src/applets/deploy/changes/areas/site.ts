@@ -1,58 +1,49 @@
 import { brand } from '@suite/brand';
 import {
   DEPLOY_DOMAIN_PATTERN,
-  DeployPathSchema,
-  suiteError,
   type DeploySite,
-  type DeployUnsafeValueData,
   type Server,
+  type ServerCertificate,
   type ServerChangeRequest,
   type ServerProbe,
 } from '@suite/contracts';
 
 import { refusal } from '#core/applets/deploy/refusals';
-import type { AreaModule, LinkedEnvironment, PlannedFile, PlannedOperation } from '../area';
+import type { AreaInput, AreaModule, LinkedEnvironment, PlannedFile, PlannedOperation } from '../area';
+import { claimOf, isOurs, refuseClaimed, refusedValue } from '../claim';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
-import { checked, fillTemplate, managedName, UNIX_NAME, unsafeValue } from '../templates';
+import {
+  checked,
+  checkedAppUser,
+  command,
+  deployPath,
+  environmentOf,
+  fillTemplate,
+  managedName,
+  rootFile,
+  template,
+  unsafeValue,
+} from '../templates';
 
 // A site (deploy Phase 2 plan §3.4, DEPLOY-24): the project file's `site` as an nginx file and a PHP-FPM pool, both
 // root's files at managed paths. nginx serves `current/public` and passes PHP to the site's own pool through
 // `$realpath_root`, so a switch needs no reload; the pool runs as the app's user, the deploy path's owner, and opens no
 // log of its own (its master runs as root). The ACME folder is ready for TLS (PR 11), whose certificate brings the TLS
-// block. Every value is checked against nginx's and PHP-FPM's formats (§4.2): a domain or a path with a space, a
+// block: a site renders it while certbot lists the site's certificate and the project file asks for `letsencrypt`, and
+// the TLS area applies the site with it on or off (siteApply). Every value is checked against nginx's and PHP-FPM's formats (§4.2): a domain or a path with a space, a
 // quote, `;`, a brace or a newline is refused, naming the field and never the value. Apply validates both, then reloads
 // the pool before nginx; remove takes the link out first, so nginx never names a file that's gone.
 
 type SiteRequest = Extract<ServerChangeRequest, { area: 'site' }>;
 
 const exe = brand.executableName;
-const NGINX_SITE = loadTemplate('nginx-site.conf');
-const FPM_POOL = loadTemplate('fpm-pool.conf');
+const NGINX_SITE = template('nginx-site.conf');
+const FPM_POOL = template('fpm-pool.conf');
 
-function loadTemplate(name: 'nginx-site.conf' | 'fpm-pool.conf'): string {
-  // Bundled as text through Vite's `?raw`, like the job's apply.sh.
-  const files = import.meta.glob<string>('../templates/*.conf', {
-    eager: true,
-    query: '?raw',
-    import: 'default',
-  });
-  const text = files[`../templates/${name}`];
-  if (text === undefined) throw new Error(`templates/${name} is missing from the bundle`);
-  return text;
-}
-
-/** A path nginx and PHP-FPM read as one word (§4.2). */
-const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 const BODY_SIZE = /^[1-9][0-9]{0,3}[km]$/;
 const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const MANAGED_NAME = /^[A-Za-z0-9_-]{1,120}$/;
-
-/** The deploy path, checked: absolute and plain, as the contract says, and one word in either file. */
-function deployPath(path: string): string {
-  if (!DeployPathSchema.safeParse(path).success || !PLAIN_PATH.test(path)) throw unsafeValue('path');
-  return path;
-}
 
 /** What a site's files are called (§3.4): `<exe>-<slug>` in nginx's folders, PHP-FPM's and its socket. */
 export function siteNames(path: string) {
@@ -76,40 +67,12 @@ export interface SiteValues {
   tls: boolean;
 }
 
-/**
- * INVALID_INPUT `unsafeValue` naming `field`, saying why the value can't go on this Server: it is taken, or a user the
- * app must never run as. (A reason of their own would need a contract change.)
- */
-const refusedValue = (field: string, message: string, hint: string) =>
-  suiteError('INVALID_INPUT', message, {
-    hint,
-    data: { reason: 'unsafeValue', field } satisfies DeployUnsafeValueData,
-  });
-
-/** Users a pool must never run as, besides root: nginx's own (it reaches every site's socket), and nobody. */
-const SHARED_USERS: ReadonlySet<string> = new Set(['www-data', 'nobody']);
-
-const rootFile = (path: string, body: string | null): PlannedFile => ({
-  kind: 'file',
-  path,
-  owner: 'root',
-  group: 'root',
-  mode: '0644',
-  body,
-});
-
 /** The site's nginx file and its pool, every value checked against its file's format (§4.2). */
 export function renderSite({ path, site, php, appUser, tls }: SiteValues): PlannedFile[] {
   const names = siteNames(path);
   if (site.domains.length === 0) throw unsafeValue('site.domains');
   const version = checked('site.php', php, PHP_VERSION);
-  const user = checked('appUser', appUser, UNIX_NAME);
-  if (SHARED_USERS.has(user))
-    throw refusedValue(
-      'appUser',
-      `The app can’t run as ${user}: a pool run by a shared user could reach every site’s socket`,
-      'Give the deploy path to the app’s own user (chown -R), then try again.',
-    );
+  const user = checkedAppUser(appUser);
   const values = {
     exe,
     name: names.name,
@@ -127,7 +90,8 @@ export function renderSite({ path, site, php, appUser, tls }: SiteValues): Plann
   ];
 }
 
-const toolMissing = (message: string, hint: string) => refusal('INVALID_INPUT', 'toolMissing', message, hint);
+export const toolMissing = (message: string, hint: string) =>
+  refusal('INVALID_INPUT', 'toolMissing', message, hint);
 
 /** The site's PHP version: its own, else the recipe's, else the Server's CLI default. */
 function phpOf(environment: LinkedEnvironment, probe: ServerProbe, server: Server): string {
@@ -144,31 +108,20 @@ function phpOf(environment: LinkedEnvironment, probe: ServerProbe, server: Serve
   return checked('site.php', cli, PHP_VERSION);
 }
 
-function environmentOf(environment: LinkedEnvironment | null): LinkedEnvironment {
-  if (environment === null) throw new Error('A site change names a Project environment');
-  return environment;
-}
-
-const noSite = (environment: LinkedEnvironment, what: string) =>
-  refusal('INVALID_INPUT', 'noSite', `${environment.project.name} · ${environment.environment.name} ${what}`);
+export const noSite = (environment: LinkedEnvironment, what: string, hint?: string) =>
+  refusal(
+    'INVALID_INPUT',
+    'noSite',
+    `${environment.project.name} · ${environment.environment.name} ${what}`,
+    hint,
+  );
 
 /** The environment's `site`; `noSite` without one. */
-function siteOf(environment: LinkedEnvironment): DeploySite {
+export function siteOf(environment: LinkedEnvironment): DeploySite {
   const { site } = environment.settings;
   if (site === undefined) throw noSite(environment, 'has no site in its project file');
   return site;
 }
-
-/** The Project environment a live managed file's header names; null without a header. */
-function claimOf(file: LiveFile | undefined): { project: string; environmentKey: string } | null {
-  return file?.kind === 'file' ? (parseManaged(file.text)?.label ?? null) : null;
-}
-
-const isOurs = (
-  claim: { project: string; environmentKey: string },
-  environment: LinkedEnvironment,
-): boolean =>
-  claim.project === environment.project.name && claim.environmentKey === environment.environment.key;
 
 /** The domains a site file serves, from its `server_name` lines. */
 function servedDomains(text: string): Set<string> {
@@ -182,19 +135,17 @@ function servedDomains(text: string): Set<string> {
  * Refuses a site another Project environment holds (review of #290): two deploy paths can slug to one name, whose live
  * file's header then names the other, and two sites can serve one domain. Domains are checked when given (apply).
  */
-function refuseClaimed(
+function refuseOthers(
   environment: LinkedEnvironment,
   names: ReturnType<typeof siteNames>,
   live: ReadonlyMap<string, LiveFile>,
   domains: readonly string[] | null,
 ): void {
-  const claim = claimOf(live.get(names.available));
-  if (claim !== null && !isOurs(claim, environment))
-    throw refusedValue(
-      'path',
-      `${names.available} is ${claim.project} · ${claim.environmentKey}’s site`,
-      'Give this environment another deploy path, or remove that site first.',
-    );
+  refuseClaimed(names.available, live, environment, {
+    field: 'path',
+    what: 'site',
+    hint: 'Give this environment another deploy path, or remove that site first.',
+  });
   if (domains === null) return;
   for (const [path, file] of live) {
     if (path === names.available || file.kind !== 'file' || !path.startsWith('/etc/nginx/sites-available/'))
@@ -216,6 +167,39 @@ const secured = (file: LiveFile | undefined, name: string): boolean =>
   (parseManaged(file.text)?.body.includes(`ssl_certificate /etc/letsencrypt/live/${name}/fullchain.pem;`) ??
     false);
 
+/** certbot's certificate for the site, when the Server listed it. */
+const certificateOf = (
+  names: ReturnType<typeof siteNames>,
+  certificates: readonly ServerCertificate[] | null | undefined,
+): ServerCertificate | undefined => certificates?.find((certificate) => certificate.name === names.name);
+
+/**
+ * Whether the site has its certificate (PR 11): in certbot's list, covering every one of its domains (review of
+ * #293: a domain added since isn't sent to HTTPS before the certificate covers it), when the Server gave the list;
+ * else as its live file says. A certificate deleted by hand drops the block, which nginx -t would refuse.
+ */
+function certified(
+  names: ReturnType<typeof siteNames>,
+  certificates: readonly ServerCertificate[] | null | undefined,
+  live: ReadonlyMap<string, LiveFile>,
+  domains: readonly string[],
+): boolean {
+  if (!certificates) return secured(live.get(names.available), names.name);
+  const certificate = certificateOf(names, certificates);
+  return certificate !== undefined && domains.every((domain) => certificate.domains.includes(domain));
+}
+
+/** The domains the live site file serves when its header names this environment; null when it isn't its site. */
+export function servedBy(
+  environment: LinkedEnvironment,
+  live: ReadonlyMap<string, LiveFile>,
+): Set<string> | null {
+  const file = live.get(siteNames(environment.settings.path).available);
+  const claim = claimOf(file);
+  if (file?.kind !== 'file' || claim === null || !isOurs(claim, environment)) return null;
+  return servedDomains(parseManaged(file.text)?.body ?? file.text);
+}
+
 /** The PHP versions with this site's pool on the Server, any of them. */
 function poolVersions(live: ReadonlyMap<string, LiveFile>, name: string): string[] {
   const versions: string[] = [];
@@ -230,12 +214,6 @@ function poolVersions(live: ReadonlyMap<string, LiveFile>, name: string): string
   }
   return versions.sort();
 }
-
-const command = (why: 'other' | 'link' | 'validate' | 'reload', ...argv: string[]): PlannedOperation => ({
-  kind: 'command',
-  argv,
-  why,
-});
 
 /**
  * nginx's and each pool's checks; then the site's pool before nginx moves onto its socket, and the pools it left after
@@ -253,6 +231,78 @@ function checksAndReloads(current: string | null, left: readonly string[]): Plan
   ];
 }
 
+/** A version whose PHP-FPM isn't running keeps its files, but has nothing to check or reload. */
+const running = (probe: ServerProbe, version: string) =>
+  probe.php.some((p) => p.version === version && p.fpm === 'active');
+
+function refuseNoNginx(server: Server, probe: ServerProbe): void {
+  if (probe.tools.nginx === null)
+    throw toolMissing(
+      `nginx isn’t installed on ${server.name}`,
+      'Install nginx on the Server, then try again.',
+    );
+}
+
+type SiteInput = Pick<
+  AreaInput<ServerChangeRequest>,
+  'server' | 'probe' | 'environment' | 'appUser' | 'live' | 'certificates'
+>;
+
+/**
+ * What applying the environment's site runs, with its TLS block or without: the ACME folder, the site file and its
+ * pool (and the pools of the versions it left removed), the link, the checks and the reloads. The TLS area (PR 11)
+ * adds its own operations on either side: commands before the files, files beside them, commands after the reloads.
+ */
+export function siteApply(
+  input: SiteInput,
+  options: {
+    tls: boolean;
+    /** Make the ACME folder (default): a TLS remove, whose commands come after the reloads, has no use for it. */
+    acmeFolder?: boolean;
+    before?: PlannedOperation[];
+    files?: PlannedFile[];
+    after?: PlannedOperation[];
+  },
+): PlannedOperation[] {
+  const { server, probe, live, appUser } = input;
+  const environment = environmentOf(input.environment);
+  const { path } = environment.settings;
+  const names = siteNames(path);
+  refuseNoNginx(server, probe);
+  const settings = siteOf(environment);
+  const php = phpOf(environment, probe, server);
+  const fpm = probe.php.find((p) => p.version === php)?.fpm ?? 'missing';
+  if (fpm === 'missing')
+    throw toolMissing(
+      `PHP ${php}’s PHP-FPM isn’t installed on ${server.name}`,
+      `Install PHP ${php} on the Server page first.`,
+    );
+  if (fpm !== 'active')
+    throw toolMissing(
+      `php${php}-fpm is installed but not running on ${server.name}`,
+      `Start it (systemctl start php${php}-fpm), or install PHP ${php} again on the Server page.`,
+    );
+  if (appUser === null) throw new Error('A site runs as the app’s user');
+  const old = poolVersions(live, names.name).filter((v) => v !== php);
+  const files = renderSite({ path, site: settings, php, appUser, tls: options.tls });
+  refuseOthers(environment, names, live, settings.domains);
+  return [
+    ...(options.acmeFolder === false
+      ? []
+      : [command('other', 'install', '-d', '-m', '0755', `/var/lib/${exe}`, `/var/lib/${exe}/acme`)]),
+    ...(options.before ?? []),
+    ...files,
+    ...old.map((v) => rootFile(names.pool(v), null)),
+    ...(options.files ?? []),
+    command('link', 'ln', '-sfn', '--', names.available, names.enabled),
+    ...checksAndReloads(
+      php,
+      old.filter((v) => running(probe, v)),
+    ),
+    ...(options.after ?? []),
+  ];
+}
+
 export const site: AreaModule<SiteRequest> = {
   reads(request, linked) {
     const environment = environmentOf(linked);
@@ -263,23 +313,19 @@ export const site: AreaModule<SiteRequest> = {
       paths: [siteNames(environment.settings.path).available],
       appUser: request.action === 'apply',
       managed: true,
+      // Apply renders the TLS block while certbot lists the site's certificate; remove deletes that certificate.
+      certificates: true,
     };
   },
 
-  plan({ request, server, probe, environment: linked, appUser, live }) {
+  plan(input) {
+    const { request, server, probe, environment: linked, live } = input;
     const environment = environmentOf(linked);
-    const { path } = environment.settings;
-    const names = siteNames(path);
-    if (probe.tools.nginx === null)
-      throw toolMissing(
-        `nginx isn’t installed on ${server.name}`,
-        'Install nginx on the Server, then try again.',
-      );
-    // A version whose PHP-FPM isn't running keeps its files, but has nothing to check or reload.
-    const running = (v: string) => probe.php.some((p) => p.version === v && p.fpm === 'active');
-    const pools = poolVersions(live, names.name);
+    const names = siteNames(environment.settings.path);
+    refuseNoNginx(server, probe);
     if (request.action === 'remove') {
-      refuseClaimed(environment, names, live, null);
+      const pools = poolVersions(live, names.name);
+      refuseOthers(environment, names, live, null);
       // With `site` gone from the project file, only a site file whose header names this environment comes off.
       const claim = claimOf(live.get(names.available));
       if (environment.settings.site === undefined && (claim === null || !isOurs(claim, environment)))
@@ -290,55 +336,38 @@ export const site: AreaModule<SiteRequest> = {
           command('link', 'rm', '-f', '--', names.enabled),
           rootFile(names.available, null),
           ...pools.map((v) => rootFile(names.pool(v), null)),
-          ...checksAndReloads(null, pools.filter(running)),
+          ...checksAndReloads(
+            null,
+            pools.filter((v) => running(probe, v)),
+          ),
+          // Review of #293: the site's certificate goes with it, once nginx no longer names it, so certbot's timer
+          // doesn't keep failing to renew it through a site that's gone.
+          ...(certificateOf(names, input.certificates)
+            ? [command('remove', 'certbot', 'delete', '--cert-name', names.name, '--non-interactive')]
+            : []),
         ],
       };
     }
     const settings = siteOf(environment);
-    const php = phpOf(environment, probe, server);
-    const fpm = probe.php.find((p) => p.version === php)?.fpm ?? 'missing';
-    if (fpm === 'missing')
-      throw toolMissing(
-        `PHP ${php}’s PHP-FPM isn’t installed on ${server.name}`,
-        `Install PHP ${php} on the Server page first.`,
-      );
-    if (fpm !== 'active')
-      throw toolMissing(
-        `php${php}-fpm is installed but not running on ${server.name}`,
-        `Start it (systemctl start php${php}-fpm), or install PHP ${php} again on the Server page.`,
-      );
-    if (appUser === null) throw new Error('A site runs as the app’s user');
-    const old = pools.filter((v) => v !== php);
-    const files = renderSite({
-      path,
-      site: settings,
-      php,
-      appUser,
-      tls: settings.tls === 'letsencrypt' && secured(live.get(names.available), names.name),
-    });
-    refuseClaimed(environment, names, live, settings.domains);
     return {
       riskClass: 'write',
-      operations: [
-        command('other', 'install', '-d', '-m', '0755', `/var/lib/${exe}`, `/var/lib/${exe}/acme`),
-        ...files,
-        ...old.map((v) => rootFile(names.pool(v), null)),
-        command('link', 'ln', '-sfn', '--', names.available, names.enabled),
-        ...checksAndReloads(php, old.filter(running)),
-      ],
+      operations: siteApply(input, {
+        tls: settings.tls === 'letsencrypt' && certified(names, input.certificates, live, settings.domains),
+      }),
     };
   },
 
-  expected({ server, probe, environment, appUser }) {
-    const { site: settings } = environment.settings;
+  expected({ server, probe, environment, appUser, certificates, live }) {
+    const { site: settings, path } = environment.settings;
     if (settings === undefined) return [];
-    // Whether a certificate is in place isn't known here: the TLS area (PR 11) says so.
     return renderSite({
-      path: environment.settings.path,
+      path,
       site: settings,
       php: phpOf(environment, probe, server),
       appUser,
-      tls: false,
+      tls:
+        settings.tls === 'letsencrypt' &&
+        certified(siteNames(path), certificates, live ?? new Map(), settings.domains),
     });
   },
 };

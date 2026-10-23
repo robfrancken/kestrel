@@ -183,6 +183,7 @@ describe('deploy.recipe.approve', () => {
             'php artisan optimize',
             'php artisan queue:restart',
           ],
+          processes: [],
         },
       },
     ]);
@@ -283,6 +284,55 @@ describe('deploy.recipe.approve', () => {
       { recipe: { repository: 'git@github.com:example/app.git', commands: [] } },
     ]);
     expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBeNull();
+  });
+
+  it('lists the worker, scheduler and cron lines in main’s box, and asks again when one changes (Q9)', async () => {
+    const t = start();
+    const queue = { name: 'queue', command: 'php artisan queue:work', processes: 2 };
+    const backup = { name: 'backup', schedule: '0 3 * * *', command: 'php artisan backup:run' };
+    const dev = { ...SECTION.environments['dev']!, workers: [queue], schedule: true, cron: [backup] };
+    const section = { ...SECTION, environments: { ...SECTION.environments, dev } };
+    const { projectId } = await t.project({ deploy: section });
+    const env = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(env);
+    expect(t.programs[0]?.recipe?.processes).toEqual([
+      { kind: 'worker', name: 'queue', command: 'php artisan queue:work', schedule: null },
+      { kind: 'cron', name: 'schedule', command: 'php artisan schedule:run', schedule: '* * * * *' },
+      { kind: 'cron', name: 'backup', command: 'php artisan backup:run', schedule: '0 3 * * *' },
+    ]);
+    // A deploy runs on the approval that covered them.
+    const { deployId } = await t.client.deploy.start(env);
+    await t.reach(deployId, 'succeeded');
+    const changed = { ...dev, workers: [{ ...queue, command: 'php artisan queue:work --tries=3' }] };
+    await t.client.deploy.recipe.save({
+      projectId,
+      section: { ...section, environments: { ...section.environments, dev: changed } },
+    });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve(env);
+    expect(t.programs).toHaveLength(2);
+    expect(t.programs[1]?.recipe?.processes?.[0]?.command).toBe('php artisan queue:work --tries=3');
+  });
+
+  it('asks for a recipe that runs no line of its own but keeps a worker running', async () => {
+    const t = start();
+    const recipe: DeployRecipe = {
+      ...SECTION.recipe,
+      build: [],
+      migrate: null,
+      beforeSwitch: [],
+      afterSwitch: [],
+    };
+    delete recipe.repository;
+    const dev = {
+      ...SECTION.environments['dev']!,
+      workers: [{ name: 'queue', command: 'php artisan queue:work', processes: 1 }],
+    };
+    const { projectId } = await t.project({
+      deploy: { recipe, environments: { ...SECTION.environments, dev } },
+    });
+    await t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' });
+    expect(t.programs).toHaveLength(1);
   });
 
   it('never asks for a recipe that fetches nothing and runs no command line', async () => {
