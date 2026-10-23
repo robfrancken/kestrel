@@ -85,9 +85,11 @@ describe('the hand-off catalogue (§5.3)', () => {
       'deploy.openServer',
       // Deploy Phase 2 plan §1.2 edit 6: deploy's contract finalises it.
       'database.openSqlReview',
+      // Review Phase 2 plan §6.6: review's contract finalises it, with a commit or a branch.
+      'review.approvalFor',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    for (const id of ['database.cloneTables', 'review.approvalFor', 'deploy.runSmokeChecks'])
+    for (const id of ['database.cloneTables', 'deploy.runSmokeChecks'])
       expect(handoffSpec(id)?.provisional, id).toBe(true);
   });
 
@@ -159,6 +161,22 @@ describe('the hand-off catalogue (§5.3)', () => {
     expect(handoffSpec('database.compareSchemas')!.payload.safeParse({ environments: ['a'] }).success).toBe(
       false,
     );
+  });
+
+  it("takes review.approvalFor's commit or branch, at least one (review Phase 2 plan §6.6)", () => {
+    const approval = handoffSpec('review.approvalFor')!.payload;
+    const sha = 'a'.repeat(40);
+    expect(approval.safeParse({ sha }).success).toBe(true);
+    expect(approval.safeParse({ branch: 'main' }).success).toBe(true);
+    expect(approval.safeParse({ branch: 'main', sha }).success).toBe(true);
+    expect(approval.safeParse({}).success).toBe(false);
+    for (const bad of [
+      { sha: 'abc' },
+      { sha: 'A'.repeat(40) },
+      { branch: '--upload-pack=x' },
+      { branch: 'a..b' },
+    ])
+      expect(approval.safeParse(bad).success, JSON.stringify(bad)).toBe(false);
   });
 
   it('returns null for an unknown command, including prototype names', () => {

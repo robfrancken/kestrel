@@ -31,6 +31,54 @@ export interface MockPull {
   pushOnStart?: string;
 }
 
+/** Review Phase 2 plan §3.1: what GitHub's compare says between two commits, by `<from>...<to>` (full SHAs). */
+export interface MockCompare {
+  status: 'ahead' | 'behind' | 'diverged' | 'identical';
+  aheadBy: number;
+  files: string[];
+}
+
+/** Phase 2 plan §3.5: a required status check, and whether it is pinned to a GitHub App. */
+export interface MockRequiredCheck {
+  context: string;
+  app: boolean;
+}
+
+/**
+ * A branch's rules as GitHub shows them to someone who can read the repository: its rulesets (null when none apply),
+ * and classic protection's flag and required checks (null when GitHub refuses to say).
+ */
+export interface MockBranchRules {
+  rulesets: { reviewsRequired: number | null; dismissStale: boolean; checks: MockRequiredCheck[] } | null;
+  classic: { protected: boolean; checks: MockRequiredCheck[] } | null;
+}
+
+/** Phase 2 plan §3.7: a check run (this App's, or another App's) or a commit status on a commit. */
+export interface MockRecord {
+  sha: string;
+  kind: 'checkRun' | 'status';
+  name: string;
+  conclusion: 'success' | 'failure' | 'neutral';
+  /** The base the sign-off recorded (its marker), or null. */
+  base: string | null;
+  thisApp: boolean;
+  ageMinutes: number;
+}
+
+/** A pull request review: who, on which commit, with which state. */
+export interface MockReview {
+  number: number;
+  sha: string;
+  login: string;
+  state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'DISMISSED';
+  ageMinutes: number;
+}
+
+/** A merged pull request, for the deploy gate: its head at merge and its merge commit. */
+export interface MockMergedPull extends MockPull {
+  mergeSha: string;
+}
+
 export interface MockRepo {
   name: string;
   defaultBranch: string;
@@ -40,6 +88,17 @@ export interface MockRepo {
   pulls: MockPull[];
   /** Project file `review` sections by ref; refs without one have no project file. */
   sections: Record<string, unknown>;
+  // Review Phase 2 (plan §3): data the mock and the fake GitHub serve the same way. All optional.
+  admin?: boolean;
+  /** Branch heads besides the pull requests' (the default branch's, for the gate's branch lookups). */
+  branchHeads?: Record<string, string>;
+  rules?: Record<string, MockBranchRules>;
+  compares?: Record<string, MockCompare>;
+  merged?: MockMergedPull[];
+  /** Commits inside a pull request that are neither its head nor its merge: commit → pull request number. */
+  commits?: Record<string, number>;
+  records?: MockRecord[];
+  reviews?: MockReview[];
 }
 
 const SHOP_SECTION: ReviewSection = {
@@ -85,6 +144,75 @@ export function fixtureRepos(): MockRepo[] {
         main: SHOP_SECTION,
         'release/1.x': { checklists: [{ id: 'smoke', name: 'Smoke test', steps: [] }] },
       },
+      // Phase 2: the user is an admin, main has no rules (advisory), and release/1.x's are hidden.
+      admin: true,
+      branchHeads: { main: sha('e1e2e3f') },
+      rules: {
+        main: { rulesets: null, classic: { protected: false, checks: [] } },
+        'release/1.x': { rulesets: null, classic: null },
+      },
+      // #131 was approved at 5c4d3e2; its two new commits touch the refunds step's paths.
+      compares: {
+        [`${sha('5c4d3e2')}...${sha('9b8e7d1')}`]: {
+          status: 'ahead',
+          aheadBy: 2,
+          files: ['app/Refunds/Totals.php', 'app/Tax/Vat.php'],
+        },
+      },
+      // The deploy gate's commits: e1e2e3f merges #120 (approved), 7e7e7e0 is inside #120, d0d1d2d is a direct push.
+      merged: [
+        {
+          number: 120,
+          title: 'Add order export',
+          author: { login: 'bob', association: 'CONTRIBUTOR' },
+          headRef: 'feature/export',
+          headSha: sha('7e7e7e1'),
+          baseRef: 'main',
+          fork: false,
+          draft: false,
+          ageMinutes: 2_880,
+          reviewRequested: false,
+          body: 'Exports orders as CSV.',
+          commits: 2,
+          changedFiles: 4,
+          mergeSha: sha('e1e2e3f'),
+        },
+      ],
+      commits: { [sha('7e7e7e0')]: 120 },
+      records: [
+        {
+          sha: sha('7e7e7e1'),
+          kind: 'checkRun',
+          name: 'QA',
+          conclusion: 'success',
+          base: 'main',
+          thisApp: true,
+          ageMinutes: 2_900,
+        },
+        {
+          sha: sha('5c4d3e2'),
+          kind: 'checkRun',
+          name: 'QA',
+          conclusion: 'success',
+          base: 'main',
+          thisApp: true,
+          ageMinutes: 1_500,
+        },
+        // Review focus 5: another App's QA check on #128 counts for nothing.
+        {
+          sha: sha('3f2a1c0'),
+          kind: 'checkRun',
+          name: 'QA',
+          conclusion: 'success',
+          base: 'main',
+          thisApp: false,
+          ageMinutes: 60,
+        },
+      ],
+      reviews: [
+        { number: 120, sha: sha('7e7e7e1'), login: 'ana', state: 'APPROVED', ageMinutes: 2_900 },
+        { number: 131, sha: sha('5c4d3e2'), login: 'ana', state: 'APPROVED', ageMinutes: 1_500 },
+      ],
       pulls: [
         {
           number: 128,
@@ -97,7 +225,7 @@ export function fixtureRepos(): MockRepo[] {
           draft: false,
           ageMinutes: 120,
           reviewRequested: true,
-          body: 'Adds **Refund selected** to the orders list.\n\n- [ ] Refunds two orders at once\n- [ ] Sends one email per order',
+          body: 'Adds **Refund selected** to the orders list.',
           commits: 4,
           changedFiles: 12,
         },
@@ -143,7 +271,16 @@ export function fixtureRepos(): MockRepo[] {
           draft: false,
           ageMinutes: 300,
           reviewRequested: false,
-          body: 'Shows "In stock" or "Back soon" under the price.',
+          // Review Phase 2 plan §3.6: a PR template's checkboxes, one of them inside its instructions comment.
+          body: [
+            'Shows "In stock" or "Back soon" under the price.',
+            '',
+            '<!-- Tick what you checked:',
+            '- [ ] Template example',
+            '-->',
+            '- [ ] Out-of-stock products say Back soon',
+            '- [x] The badge reads well on a phone',
+          ].join('\n'),
           commits: 1,
           changedFiles: 3,
         },
@@ -175,6 +312,51 @@ export function fixtureRepos(): MockRepo[] {
       rateLimited: true,
       sections: {},
       pulls: [],
+    },
+    {
+      // Review Phase 2: no write access, a protected main, and #12 retargeted from release to main after ana's Approve.
+      name: 'docs',
+      defaultBranch: 'main',
+      canPush: false,
+      installed: true,
+      rateLimited: false,
+      sections: {},
+      pulls: [
+        {
+          number: 12,
+          title: 'Rewrite the install guide',
+          author: { login: 'cy', association: 'MEMBER' },
+          headRef: 'docs/install',
+          headSha: sha('12ab34c'),
+          baseRef: 'main',
+          fork: false,
+          draft: false,
+          ageMinutes: 90,
+          reviewRequested: true,
+          body: 'Covers Herd, lerd and Sail.',
+          commits: 3,
+          changedFiles: 5,
+        },
+      ],
+      admin: false,
+      rules: {
+        main: {
+          rulesets: { reviewsRequired: 1, dismissStale: true, checks: [{ context: 'QA', app: true }] },
+          classic: { protected: true, checks: [{ context: 'QA', app: true }] },
+        },
+      },
+      records: [
+        {
+          sha: sha('12ab34c'),
+          kind: 'checkRun',
+          name: 'QA',
+          conclusion: 'success',
+          base: 'release',
+          thisApp: true,
+          ageMinutes: 120,
+        },
+      ],
+      reviews: [{ number: 12, sha: sha('12ab34c'), login: 'ana', state: 'APPROVED', ageMinutes: 120 }],
     },
   ];
 }

@@ -75,10 +75,10 @@ describe('the GitHub client', () => {
   it('pages through the installations, and lists none for a token', async () => {
     const { id, github } = await app({ maxPerPage: 1 });
     expect(await github.installedRepositories(id, 'github.com', signal())).toEqual({
-      items: [shop, repo('blog'), repo('limits')],
+      items: [shop, repo('blog'), repo('limits'), repo('docs')],
       truncated: false,
     });
-    expect(h.fake.requests.filter((r) => r.path === '/user/installations/1/repositories')).toHaveLength(3);
+    expect(h.fake.requests.filter((r) => r.path === '/user/installations/1/repositories')).toHaveLength(4);
     const token = await h.service.addToken({ kind: 'github', host: 'github.com', token: 'ghp_token' });
     expect(await github.installedRepositories(token.id, 'github.com', signal())).toEqual({
       items: [],

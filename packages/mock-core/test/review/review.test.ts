@@ -36,7 +36,7 @@ describe('the review scenarios', () => {
       canPush: true,
     });
     expect(await core.review.repositories.list({ accountId: account!.id })).toEqual({
-      items: [shop, repo('blog'), repo('limits')],
+      items: [shop, repo('blog'), repo('limits'), repo('docs')],
       truncated: false,
     });
   });

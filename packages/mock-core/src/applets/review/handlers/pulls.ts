@@ -1,11 +1,12 @@
-import { PULLS_LIST_MAX, type PullSummary } from '@suite/contracts';
+import { PULLS_LIST_MAX, pullCheckboxes, type PullSummary } from '@suite/contracts';
 
 import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
 import type { MockState } from '#mock-core/runtime/state';
 import type { MockPull } from '#mock-core/fixtures/review';
-import { baseChecklists, pull, pullUrl, repo } from '../github';
+import { baseChecklists, madeAt, pull, pullUrl, repo } from '../github';
 import { lastSession } from '../sessions';
+import { pullsToTest } from '../to-test';
 
 // Open pull requests and their base branch's checklists (review design §2.1 items 4 and 6), from the mock's GitHub.
 
@@ -26,7 +27,7 @@ function summarise(
     baseRef: p.baseRef,
     fork: p.fork,
     draft: p.draft,
-    updatedAt: new Date(mock.now().getTime() - p.ageMinutes * 60_000).toISOString(),
+    updatedAt: madeAt(mock, p),
     reviewRequestedFromMe: p.reviewRequested,
     mine: p.author.login === login,
     lastSession: lastSession(mock, repository, p.number),
@@ -51,8 +52,12 @@ export default defineMockHandlers({
       body: p.body,
       commits: p.commits,
       changedFiles: p.changedFiles,
+      checkboxes: pullCheckboxes(p.body),
     };
   },
+
+  // Review Phase 2 plan §3.8: Home's list across repositories.
+  'review.pulls.toTest': (_params, { mock }) => pullsToTest(mock),
 
   'review.checklists.list': ({ repository, baseRef }, { mock }) => {
     requireAccount(mock, repository.host);

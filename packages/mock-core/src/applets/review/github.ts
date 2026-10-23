@@ -1,15 +1,26 @@
 import {
   DEFAULT_CHECK_NAME,
+  parseRepoText,
   ReviewSectionSchema,
   repoSlug,
   reviewChecklists,
   suiteError,
   type BaseChecklists,
   type RepoRef,
+  type ReviewSection,
 } from '@suite/contracts';
 
+import { projectFileAt, projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
-import { fixtureRepos, MOCK_HOST, sha, type MockPull, type MockRepo } from '#mock-core/fixtures/review';
+import {
+  fixtureRepos,
+  MOCK_HOST,
+  sha,
+  type MockPull,
+  type MockRecord,
+  type MockRepo,
+  type MockReview,
+} from '#mock-core/fixtures/review';
 
 // The mock's GitHub (review design §5.2): acme/shop with four open pull requests and a project file per base ref,
 // acme/blog with none, acme/legacy without the App installed, and acme/limits over its rate limit. What it posts is
@@ -19,6 +30,9 @@ import { fixtureRepos, MOCK_HOST, sha, type MockPull, type MockRepo } from '#moc
 // - #132's head moves as soon as a session starts on it, as if someone pushed right after;
 // - the first check run on #131 fails, so the sign-off is partial and Retry the rest posts it;
 // - #134's base, release/1.x, has an invalid checklist, so the built-in one is used.
+// Review Phase 2 (fixtures/review.ts): #131's two new commits touch the refunds step; acme/docs' #12 was retargeted
+// after ana's Approve; #120 merged as e1e2e3f with an approval; each sign-off the mock posts lands in its repository's
+// records and reviews, so the gate sees it.
 
 export interface MockGitHub {
   repos: MockRepo[];
@@ -104,4 +118,44 @@ export function baseChecklists(mock: MockState, repository: RepoRef, baseRef: st
 /** The next id GitHub would give a posted item. */
 export function nextPostedId(mock: MockState): string {
   return String(2_000_000 + ++mockGitHub(mock).posted);
+}
+
+/** A commit as people read it: 3f2a1c0. */
+export const shortSha = (sha: string): string => sha.slice(0, 7);
+
+/** When a record or review was made, from its age at the mock's clock. */
+export const madeAt = (mock: MockState, item: { ageMinutes: number }): string =>
+  new Date(mock.now().getTime() - item.ageMinutes * 60_000).toISOString();
+
+/** Records a posted check run or status, and a posted review, as GitHub would keep them (newest last). */
+export function recordPosted(
+  mock: MockState,
+  repository: RepoRef,
+  item: { record?: Omit<MockRecord, 'ageMinutes'>; review?: Omit<MockReview, 'ageMinutes'> },
+): void {
+  const found = repo(mock, repository);
+  if (item.record) (found.records ??= []).push({ ...item.record, ageMinutes: 0 });
+  if (item.review) (found.reviews ??= []).push({ ...item.review, ageMinutes: 0 });
+}
+
+/** The Project's file `review` section, when its file reads. */
+export function projectReviewSection(mock: MockState, projectId: string): ReviewSection | undefined {
+  const file = projectFileAt(mock, projectRecord(mock, projectId).rootPath);
+  return file.state === 'ok' ? (file.file['review'] as ReviewSection | undefined) : undefined;
+}
+
+/** A Project's repository: its `review.repository`, else its git remote; NOT_FOUND with neither (review design §3.3). */
+export function projectRepository(mock: MockState, projectId: string): RepoRef {
+  const section = projectReviewSection(mock, projectId);
+  const source =
+    typeof section?.repository === 'string'
+      ? section.repository
+      : (projectRecord(mock, projectId).detected.gitRemote ?? undefined);
+  if (source === undefined) throw suiteError('NOT_FOUND', 'This Project has no repository on a code host');
+  const repository = parseRepoText(source);
+  if (repository === null)
+    throw suiteError('INVALID_INPUT', `${source} names no repository`, {
+      data: { reason: 'notARepository' },
+    });
+  return repository;
 }

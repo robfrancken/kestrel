@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { LOGIN_MAX } from '#contracts/accounts';
 import { SuiteErrorSchema, type SuiteError } from '#contracts/errors';
 import { EnvironmentKeySchema } from '#contracts/projects';
+import { PULL_CHECKBOXES_MAX } from './checkboxes';
+import { EVIDENCE_PER_SESSION_MAX } from './evidence';
 import {
   CheckNameSchema,
   REVIEW_LIMITS,
@@ -25,6 +27,19 @@ export type Verdict = (typeof VERDICTS)[number];
 
 export const REVIEW_SESSION_STATES = ['open', 'submitted', 'superseded'] as const;
 export type ReviewSessionState = (typeof REVIEW_SESSION_STATES)[number];
+
+/**
+ * Review Phase 2 plan §3.1: how the head relates to the tested commit, as GitHub's compare says. Only `ahead` with a
+ * complete file list lets results carry over; anything else (a force-push, a 404, too many files) re-tests every step.
+ */
+export const COMPARISON_STATUSES = ['ahead', 'behind', 'diverged', 'identical', 'unknown'] as const;
+export type ComparisonStatus = (typeof COMPARISON_STATUSES)[number];
+/** GitHub lists at most 300 files of a comparison; `truncated` says it stopped there. */
+export const COMPARE_FILES_MAX = 300;
+export const COMPARE_PATH_MAX = 1_024;
+
+/** A session's steps: its checklist's, the pull request's checkboxes (Phase 2) and the tester's own. */
+export const SESSION_STEPS_MAX = 2 * REVIEW_LIMITS.steps + PULL_CHECKBOXES_MAX;
 
 export const NOTE_MAX = 4_000;
 export const SUMMARY_MAX = 4_000;
@@ -66,9 +81,18 @@ export interface SessionChecklist {
  * A step with its result. `addedByTester` marks the steps the tester typed (an ad-hoc checklist's and the extra
  * ones): everything posted labels them *Added by the tester*, and names the checklist's source: the team's file at
  * its base ref, the built-in checklist, or the tester's own (§3.3).
+ *
+ * Review Phase 2 plan §3.1, §3.4 and §3.6: `fromPullRequest` marks a step read from the pull request's own `- [ ]`
+ * lines (posted under *From the pull request*). After Update, `previous` is the step's result at the older commit: a
+ * step with `retest` lost it and must be tested again; one without kept it ("carried from 3f2a1c0"). `evidence` counts
+ * its screenshots. All four default, so a Phase 1 step parses.
  */
 export interface ReviewStep extends ReviewChecklistStep {
   addedByTester: boolean;
+  fromPullRequest: boolean;
+  retest: boolean;
+  previous: { sha: string; result: StepResult; note: string } | null;
+  evidence: number;
   result: StepResult | null;
   note: string;
 }
@@ -102,7 +126,8 @@ export interface ReviewSession {
   title: string;
   author: string; // the pull request's author's login
   mine: boolean; // the signed-in account opened the pull request: GitHub refuses its approval
-  baseRef: string;
+  baseRef: string; // the base the session was tested against: its checklist came from there (RV4)
+  currentBaseRef: string; // the base as last seen; differs from baseRef when the pull request was retargeted
   testedSha: string; // the head when the session started: every result is about this commit
   headSha: string; // the head as last seen; differs from testedSha when someone pushed since
   checklist: SessionChecklist;
@@ -113,8 +138,25 @@ export interface ReviewSession {
   environmentKey: string | null;
   state: ReviewSessionState;
   submissions: ReviewSubmission[]; // oldest first
+  /** The session Update started this one from, at which commit, and what the comparison found (null otherwise). */
+  updatedFrom: { sessionId: string; sha: string; comparison: ComparisonStatus } | null;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * review.sessions.compare (Phase 2 plan §3.1): what changed between the tested commit and the head, and the steps
+ * Update would mark to re-test, so the banner says exactly what Update does.
+ */
+export interface SessionComparison {
+  testedSha: string;
+  headSha: string;
+  status: ComparisonStatus;
+  aheadBy: number | null;
+  files: string[]; // changed paths (both names of a rename), at most COMPARE_FILES_MAX
+  truncated: boolean;
+  baseChanged: boolean;
+  retest: string[]; // step ids
 }
 
 export interface ReviewSessionSummary {
@@ -132,18 +174,24 @@ export interface ReviewSessionSummary {
 }
 
 /** Why a verdict can't be chosen (§3.5): the finish dialog explains each. */
-export type VerdictBlock = 'ownPullRequest' | 'stepsUnanswered' | 'stepsFailed';
+export type VerdictBlock = 'ownPullRequest' | 'stepsUnanswered' | 'stepsFailed' | 'baseChanged';
 
 /**
  * §3.5: Approve needs every step answered, none failed, and someone else's pull request; Request changes needs
- * someone else's pull request; Comment only is always offered. Null when the verdict can be chosen.
+ * someone else's pull request; Comment only is always offered. Null when the verdict can be chosen. Phase 2 plan §3.2:
+ * Approve also needs the base the session was tested against; a retargeted pull request is updated first.
  */
 export function verdictBlocks(
-  session: Pick<ReviewSession, 'mine' | 'steps'>,
+  session: Pick<ReviewSession, 'mine' | 'steps'> & Partial<Pick<ReviewSession, 'baseRef' | 'currentBaseRef'>>,
 ): Record<Verdict, VerdictBlock | null> {
   const own = session.mine ? 'ownPullRequest' : null;
+  const retargeted =
+    session.baseRef !== undefined &&
+    session.currentBaseRef !== undefined &&
+    session.baseRef !== session.currentBaseRef;
   const approve =
     own ??
+    (retargeted ? 'baseChanged' : null) ??
     (session.steps.some((step) => step.result === 'fail')
       ? 'stepsFailed'
       : session.steps.some((step) => step.result === null)
@@ -166,6 +214,7 @@ export function stepCounts(steps: readonly Pick<ReviewStep, 'result'>[]): StepCo
 export const StepResultSchema = z.enum(STEP_RESULTS);
 export const VerdictSchema = z.enum(VERDICTS);
 export const ReviewSessionStateSchema = z.enum(REVIEW_SESSION_STATES);
+export const ComparisonStatusSchema = z.enum(COMPARISON_STATUSES);
 
 const label = z.string().trim().min(1).max(80);
 /**
@@ -207,6 +256,13 @@ export const SessionChecklistSchema = z.object({
 export const ReviewStepSchema = z.object({
   ...ReviewChecklistStepSchema.shape,
   addedByTester: z.boolean(),
+  fromPullRequest: z.boolean().default(false),
+  retest: z.boolean().default(false),
+  previous: z
+    .object({ sha: GitShaSchema, result: StepResultSchema, note: z.string().max(NOTE_MAX) })
+    .nullable()
+    .default(null),
+  evidence: z.number().int().min(0).max(EVIDENCE_PER_SESSION_MAX).default(0),
   result: StepResultSchema.nullable(),
   note: z.string().max(NOTE_MAX),
 });
@@ -243,18 +299,40 @@ export const ReviewSessionSchema = z.object({
   author: z.string().max(LOGIN_MAX),
   mine: z.boolean(),
   baseRef: GitRefNameSchema,
+  currentBaseRef: GitRefNameSchema,
   testedSha: GitShaSchema,
   headSha: GitShaSchema,
   checklist: SessionChecklistSchema,
-  steps: z.array(ReviewStepSchema).max(2 * REVIEW_LIMITS.steps),
+  steps: z.array(ReviewStepSchema).max(SESSION_STEPS_MAX),
   target: ReviewTargetSchema,
   environment: ReviewEnvironmentSchema,
   projectId: z.string().nullable(),
   environmentKey: EnvironmentKeySchema.nullable(),
   state: ReviewSessionStateSchema,
   submissions: z.array(ReviewSubmissionSchema).max(SUBMISSIONS_MAX),
+  updatedFrom: z
+    .object({ sessionId: z.string().max(256), sha: GitShaSchema, comparison: ComparisonStatusSchema })
+    .nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
+});
+
+/** A changed path as GitHub's compare names it: repository-relative, one line, no control characters. */
+const ComparePathSchema = z
+  .string()
+  .min(1)
+  .max(COMPARE_PATH_MAX)
+  .refine((path) => !/\p{Cc}/u.test(path), 'No control characters');
+
+export const SessionComparisonSchema = z.object({
+  testedSha: GitShaSchema,
+  headSha: GitShaSchema,
+  status: ComparisonStatusSchema,
+  aheadBy: z.number().int().nonnegative().nullable(),
+  files: z.array(ComparePathSchema).max(COMPARE_FILES_MAX),
+  truncated: z.boolean(),
+  baseChanged: z.boolean(),
+  retest: z.array(ReviewIdSchema).max(SESSION_STEPS_MAX),
 });
 
 export const ReviewSessionSummarySchema = z.object({
