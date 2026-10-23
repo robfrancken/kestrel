@@ -4,18 +4,25 @@ import path from 'node:path';
 
 import { ServerChangeTimelineDataSchema, type ServerJob, type ServerJobState } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
-import { afterAll, expect } from 'vitest';
+import { afterAll, beforeAll, expect } from 'vitest';
 
+import { createTestDeployServer, useTestDeployBackend } from '../../packages/core/test/deploy/test-server';
 import { chosenFolder, contract } from './_harness';
 
 // deploy.servers.*, deploy.changes.* and deploy.jobs.* (deploy Phase 2 plan §3.1–§3.5, §5.6): the Server page. Frozen
-// by deploy Phase 2's contract PR (2.29.0); each case runs on the mock only until the Phase 2 PR that builds it in the
-// core: 15.11a (the probe and jobs, PR 8), 15.11b (the change-set engine, PR 9), 15.12a (sites and PHP, PR 10), 15.13
-// (services, workers and cron, PR 12), 15.14 (the firewall, PR 13). Each case links one Server to a Project's dev
-// environment (`allow`: change sets apply without asking), whose recipe has a site, a worker and the scheduler.
+// by deploy Phase 2's contract PR (2.29.0). The probe runs on both targets (15.11a, PR 8); each other case runs on the
+// mock only until the Phase 2 PR that builds it in the core: 15.11b (the change-set engine, PR 9), 15.12a (sites and
+// PHP, PR 10), 15.13 (services, workers and cron, PR 12), 15.14 (the firewall, PR 13). Each case links one Server to a
+// Project's dev environment (`allow`: change sets apply without asking), whose recipe has a site, a worker and the
+// scheduler. The core reaches the fake deploy server (packages/core/test/deploy) in place of SSH, as in
+// deploy.contract.ts.
 
 const dirs: string[] = [];
+beforeAll(() => {
+  useTestDeployBackend(createTestDeployServer());
+});
 afterAll(() => {
+  useTestDeployBackend(null);
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
@@ -104,19 +111,15 @@ async function finished(
 }
 
 contract('deploy-server', ({ test }) => {
-  test(
-    'probes a Server read-only',
-    async ({ core }) => {
-      const { serverId } = await linked(core);
-      const probe = await core.deploy.servers.probe({ serverId });
-      expect(probe).toMatchObject({ supported: true, privilege: 'sudo', home: '/home/deploy' });
-      expect(probe.load).toHaveLength(3);
-      await expect(core.deploy.servers.probe({ serverId: 'no-such-server' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    { mockOnly: '15.11a' },
-  );
+  test('probes a Server read-only', async ({ core }) => {
+    const { serverId } = await linked(core);
+    const probe = await core.deploy.servers.probe({ serverId });
+    expect(probe).toMatchObject({ supported: true, privilege: 'sudo', home: '/home/deploy' });
+    expect(probe.load).toHaveLength(3);
+    await expect(core.deploy.servers.probe({ serverId: 'no-such-server' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 
   test(
     'lists what the Server manages, and what a linked environment expects as missing',

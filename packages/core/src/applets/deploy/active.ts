@@ -26,6 +26,7 @@ import type {
   StageMigrations,
   StageName,
   StageScript,
+  StageStepState,
 } from './runner/types';
 import { cutUtf8, tailUtf8 } from './text';
 import type { RunLabels } from './timeline';
@@ -123,6 +124,35 @@ export const abandoned = (lock: NonNullable<ServerDeployState['lock']>, now: num
   lock.state === 'prepared' && now - Date.parse(lock.since) >= ABANDONED_AFTER_MINUTES * 60 * 1000;
 
 /**
+ * A step event applied to its step: a start clears its timing and opens its tail in `tails`; an end sets its state,
+ * duration and exit code, and drops the tail of a step that went well. Deploy runs and server jobs share it.
+ */
+export function updateStep<Id extends string>(
+  step: {
+    id: Id;
+    state: string;
+    startedAt: string | null;
+    durationMs: number | null;
+    exitCode: number | null;
+  },
+  event: { state: StageStepState; at: string; exitCode: number | null },
+  tails: Map<Id, string>,
+): void {
+  if (event.state === 'running') {
+    Object.assign(step, { state: 'running', startedAt: event.at, durationMs: null, exitCode: null });
+    tails.set(step.id, '');
+    return;
+  }
+  const took = step.startedAt === null ? NaN : Date.parse(event.at) - Date.parse(step.startedAt);
+  Object.assign(step, {
+    state: event.state,
+    durationMs: Number.isFinite(took) ? Math.max(0, took) : null,
+    exitCode: event.exitCode,
+  });
+  if (event.state === 'ok') tails.delete(step.id);
+}
+
+/**
  * Applies one of a stage's events to the run (step events are idempotent, so a re-attach can replay a log from byte 0)
  * and tells the windows. `save` keeps the record.
  */
@@ -136,18 +166,7 @@ export function applyStageEvent(
     case 'step': {
       const step = run.steps.find((s) => s.id === event.id);
       if (!step) return;
-      if (event.state === 'running') {
-        Object.assign(step, { state: 'running', startedAt: event.at, durationMs: null, exitCode: null });
-        a.tails.set(step.id, '');
-      } else {
-        const took = step.startedAt === null ? NaN : Date.parse(event.at) - Date.parse(step.startedAt);
-        Object.assign(step, {
-          state: event.state,
-          durationMs: Number.isFinite(took) ? Math.max(0, took) : null,
-          exitCode: event.exitCode,
-        });
-        if (event.state === 'ok') a.tails.delete(step.id);
-      }
+      updateStep(step, event, a.tails);
       a.channel.step(step);
       save(a);
       return;

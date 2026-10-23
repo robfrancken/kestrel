@@ -1,0 +1,37 @@
+# server probe (read-only)
+K='0123456789abcdef0123456789abcdef'
+PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+shopt -s nullglob
+say() { local IFS=$'\037'; printf '\036%s\037%s\n' "$K" "$*"; }
+first() { head -c 512 | head -n 1 | tr -d '\000-\037\177'; }
+t() { if command -v timeout >/dev/null 2>&1; then timeout 5 "$@"; else "$@"; fi; }
+o=/etc/os-release
+os() { say "os.$1" "$(sed -n "s/^$2=//p" "$o" 2>/dev/null | first)"; }
+if [ -r "$o" ]; then os id ID; os version VERSION_ID; os pretty PRETTY_NAME; fi
+say uptime "$(cut -d' ' -f1 /proc/uptime 2>/dev/null | first)"
+say load "$(cut -d' ' -f1-3 /proc/loadavg 2>/dev/null | first)"
+say memory "$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2} END{print t" "a}' /proc/meminfo 2>/dev/null | first)"
+say disk "$(df -Pk / 2>/dev/null | awk 'NR==2{print $2" "$4}' | first)"
+say uid "$(id -u | first)"
+say home "$(printf '%s' "$HOME" | first)"
+say groups "$(id -nG | first)"
+if command -v sudo >/dev/null 2>&1; then
+  m=$(t sudo -n true 2>&1 </dev/null); c=$?
+  say sudo.exit "$c"; say sudo.message "$(printf '%s' "$m" | first)"
+fi
+for d in /etc/php/*/; do v=$(basename -- "$d"); [[ "$v" =~ ^[0-9]{1,2}\.[0-9]{1,2}$ ]] || continue
+  if [ -x "/usr/sbin/php-fpm$v" ]; then f=$(t systemctl is-active "php$v-fpm" 2>/dev/null | first); else f=missing; fi
+  say php "$v" "$f"
+done
+say php.cli "$(p=$(command -v php 2>/dev/null) && readlink -f -- "$p" | first)"
+svc() { say service "$1" "$(dpkg-query -W -f='${Status}' "$2" 2>/dev/null | first)" "$(t systemctl is-active "$3" 2>/dev/null | first)" "$(dpkg-query -W -f='${Version}' "$2" 2>/dev/null | first)"; }
+svc 'mysql' 'mysql-server' 'mysql'
+svc 'mariadb' 'mariadb-server' 'mariadb'
+svc 'postgresql' 'postgresql' 'postgresql'
+svc 'redis' 'redis-server' 'redis-server'
+tool() { if command -v "$2" >/dev/null 2>&1; then say tool "$1" "$(t "$2" "$3" 2>&1 </dev/null | first)"; fi; }
+tool 'nginx' 'nginx' '-v'
+tool 'supervisor' 'supervisord' '--version'
+tool 'certbot' 'certbot' '--version'
+tool 'ufw' 'ufw' '--version'
+true
