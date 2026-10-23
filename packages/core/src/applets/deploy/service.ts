@@ -10,6 +10,7 @@ import {
   type ServerProbe,
 } from '@suite/contracts';
 
+import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { probeServer } from '#core/servers/probe';
@@ -124,6 +125,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     services: core,
     targets: targetDeps,
     protection,
+    gates: releaseGates(core),
     recorder: createDeployRecorder({
       timeline: internals.timeline,
       notifications: internals.notifications,

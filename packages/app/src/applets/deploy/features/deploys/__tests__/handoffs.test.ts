@@ -1,9 +1,10 @@
-import type { DeployPlan } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import { formatDeepLink, type DeployPlan, type ReleaseGateResult } from '@suite/contracts';
 import { CONNECTION_IDS } from '@suite/mock-core/testing';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { defineFeature } from '#app/shell/types';
-import { sqlReviewHandoff } from '../composables/handoffs';
+import { gateHandoff, sqlReviewHandoff } from '../composables/handoffs';
 import { useRunStore } from '../stores/run';
 import { useDeployUiStore } from '../stores/ui';
 import {
@@ -261,5 +262,34 @@ describe('investigating a failed deploy (workflow 9)', () => {
     await app.shell.commands.execute('deploy.openDeploy', { payload: { deployId: 'dep_seed_staging_1' } });
     await until(() => textOf('deploy.run.state') === 'Succeeded');
     expect(byTestId('deploy.run.investigate')).toBeNull();
+  });
+});
+
+describe('Open in {applet.review} from a release gate (WP 15.8)', () => {
+  const run = { projectId: 'p', environmentKey: 'production' };
+  const sha = 'e'.repeat(40);
+  const gate = (link: string | null): ReleaseGateResult => ({
+    gate: 'review',
+    mode: 'required',
+    state: 'stale',
+    summary: 'QA: #128 has new commits since @ana’s approval',
+    link,
+    data: {},
+  });
+  const link = (commandId: string, payload: unknown) =>
+    formatDeepLink({ commandId, project: 'shop', env: 'production', payload }, brand.executableName);
+
+  it("opens the approval view the result's link names, in the run's environment", () => {
+    expect(gateHandoff(run, gate(link('review.approvalFor', { sha })))).toEqual({
+      command: 'review.approvalFor',
+      args: { projectId: 'p', environmentKey: 'production', payload: { sha } },
+    });
+  });
+
+  it('offers nothing for no link, a malformed one, or one that opens anything but the approval view', () => {
+    expect(gateHandoff(run, gate(null))).toBeNull();
+    expect(gateHandoff(run, gate('https://github.com/acme/shop/pull/128'))).toBeNull();
+    expect(gateHandoff(run, gate(`${brand.executableName}://review/approvalFor?p=%%%`))).toBeNull();
+    expect(gateHandoff(run, gate(link('deploy.deploy', { ref: 'main' })))).toBeNull();
   });
 });

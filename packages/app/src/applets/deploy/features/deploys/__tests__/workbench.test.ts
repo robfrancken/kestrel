@@ -121,6 +121,64 @@ describe('a deploy', () => {
     expect(byTestId('deploy.run.cancel')).toBeNull();
   });
 
+  it('shows the release gates, and asks why before deploying past an unmet required one (WP 15.8)', async () => {
+    app = await mountDeploy();
+    await showDeploy(app, 'deploy.target.staging');
+    await click('deploy.toolbar.deploy');
+    await waitFor('deploy.sheet.ref');
+    await click('deploy.sheet.start');
+    await until(() => state() === 'Waiting for approval');
+    expect(byTestId('deploy.plan.gates')).toBeNull();
+    // What the core's plan carries when a required gate can't reach GitHub (the mock has no release gates).
+    const store = useRunStore();
+    const plan = store.run!.plan!;
+    store.run = {
+      ...store.run!,
+      plan: {
+        ...plan,
+        warnings: [...plan.warnings, 'gateNotMet'],
+        rung: { rung: 'typed', source: 'gate', team: null },
+        gates: [
+          {
+            gate: 'review',
+            mode: 'required',
+            state: 'unknown',
+            summary: 'QA: not signed in to github.com <b>x</b>',
+            link: null,
+            data: {},
+          },
+          {
+            gate: 'other',
+            mode: 'advisory',
+            state: 'approved',
+            summary: 'Other: fine',
+            link: null,
+            data: {},
+          },
+        ],
+      },
+    };
+    await waitFor('deploy.plan.gates');
+    expect(textOf('deploy.plan.gate.review')).toContain('Not met');
+    expect(textOf('deploy.plan.gate.review')).toContain('required');
+    // GitHub's text is shown as text, never as HTML.
+    expect(textOf('deploy.plan.gate.review')).toContain('QA: not signed in to github.com <b>x</b>');
+    expect(textOf('deploy.plan.gate.other')).toContain('Approved');
+    expect(textOf('deploy.plan.warning.gateNotMet')).toContain('A required release gate isn’t met');
+    expect(textOf('deploy.plan.rung')).toBe('Deploys here: type to confirm (release gate)');
+    const approve = byTestId('deploy.plan.approve') as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+    await type('deploy.plan.overrideReason', '   ');
+    expect(approve.disabled).toBe(true);
+    const approved = watchParams(app, 'deploy.approve');
+    await type('deploy.plan.overrideReason', 'Hotfix for the outage');
+    expect(approve.disabled).toBe(false);
+    await click('deploy.plan.approve');
+    await click('projects.confirm.run');
+    await until(() => approved.length === 1);
+    expect(approved[0]).toMatchObject({ overrideReason: 'Hotfix for the outage' });
+  });
+
   it('names a failed run’s step, exit code and last lines', async () => {
     app = await mountDeploy();
     await showDeploy(app, 'deploy.target.staging');

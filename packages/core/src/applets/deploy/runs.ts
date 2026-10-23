@@ -14,6 +14,7 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import type { ReleaseGates } from '#core/gates';
 import type { Protection } from '#core/runtime/protection';
 import type { CoreServices, OriginPort } from '#core/services';
 import type { StoredDeployRun } from '#core/store/types';
@@ -37,6 +38,7 @@ import {
 import type { DeployBackend } from './backend';
 import { createRunChannel, type ChannelTiming } from './channel';
 import { activeLegs, createFleet, deploySteps, legFinal, newLegs, type FleetEnding } from './fleet';
+import { gatedRung, gateLines, gateRequest, timelineGates, unmetGates } from './gates';
 import {
   approvalSummary,
   commitsShown,
@@ -97,8 +99,9 @@ export interface DeployRuns {
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<{ deployId: string }>;
+  /** `overrideReason`: why the deploy goes past an unmet `required` release gate (WP 15.8). */
   approve(
-    params: { deployId: string; planHash: string },
+    params: { deployId: string; planHash: string; overrideReason?: string },
     origin: OriginPort,
     signal?: AbortSignal,
   ): Promise<{ approvalId: string }>;
@@ -133,6 +136,8 @@ export interface DeployRunsDeps {
   services: Pick<CoreServices, 'store' | 'events' | 'logger'>;
   targets: TargetDeps;
   protection: Pick<Protection, 'requireApproval' | 'registerPreview' | 'effective'>;
+  /** The shared release-gate registry (WP 14.12): deploy asks it, never GitHub (WP 15.8). */
+  gates: Pick<ReleaseGates, 'check'>;
   recorder: DeployRecorder;
   backend: DeployBackend;
   /** Who deploys from this machine (D12). */
@@ -146,6 +151,8 @@ export interface DeployRunsDeps {
 }
 
 const RECONNECT_MS = [1000, 2000, 4000, 8000, 16000, 30000];
+/** ApprovalRequest's summary limit. */
+const APPROVAL_SUMMARY_MAX = 4000;
 const GRACE_MS = 2 * 60 * 1000;
 export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const { services, backend } = deps;
@@ -215,6 +222,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       stopping: false,
       abort: new AbortController(),
       recorded: false,
+      gates: [],
       tails: new Map(),
       timer: null,
       closed: false,
@@ -581,6 +589,12 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const nextStage = (a: ActiveRun): StageName =>
     a.run.kind === 'rollback' ? 'rollback' : a.recipe.strategy === 'script' ? 'script' : 'activate';
 
+  /** The release gates' results for the commit the run ships; none for a rollback. The registry never throws. */
+  async function checkGates(run: DeployRun, signal?: AbortSignal) {
+    const request = gateRequest(run);
+    return request === null ? [] : deps.gates.check(request, signal ?? new AbortController().signal);
+  }
+
   /**
    * The run's plan as it stands now, with a new hash, and the stage script it binds; on several Servers, the stages it
    * starts on each (deploy Phase 2 plan §3.7).
@@ -593,6 +607,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const legs = a.legs.length > 0 ? fleet.plan(a, migrationCount) : null;
     const script = legs === null ? stageScript(a, stage, migrationCount) : null;
     const rung = await rungInfo(deps.protection, run.projectId, run.environmentKey);
+    // One check per run, for the one commit every Server deploys (WP 15.8).
+    const gates = await checkGates(run);
     const deploy = run.kind === 'deploy';
     const releases = recipe.strategy === 'releases';
     const last = deploy ? store.deployRuns.lastSucceeded(run.projectId, run.environmentKey) : null;
@@ -626,15 +642,20 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           (migrations.status === 'notPreviewed' || migrations.status === 'failed') && 'noMigrationPreview',
           changes !== null && 'recipeChanged',
           !deploy && a.leavingMigrations > 0 && 'migrationsNotUndone',
+          unmetGates(gates).length > 0 && 'gateNotMet',
         ],
         serverReaches: deploy ? serverReaches(recipe) : [],
-        // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
-        rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
+        // A failed preview is approved at the typed rung at least; where the rung came from stays as it was. An unmet
+        // required release gate raises it too, and is then its source (WP 15.8).
+        rung: gatedRung(
+          migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
+          gates,
+        ),
         recipeChanged: changes,
-        // Deploy Phase 2 plan §5.3: each Server's release on several, no release gate before WP 15.8, and the archive
-        // an upload sent (PR 18).
+        // Deploy Phase 2 plan §5.3: each Server's release on several, the release gates' results (WP 15.8), and the
+        // archive an upload sent (PR 18).
         servers: legs?.servers ?? [],
-        gates: [],
+        gates,
         upload: deploy ? a.upload : null,
       },
       {
@@ -702,6 +723,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     planHash: string,
     origin: OriginPort,
     signal?: AbortSignal,
+    overrideReason?: string,
   ): Promise<{ approvalId: string }> {
     const { run, next } = a;
     const plan = run.plan;
@@ -716,6 +738,28 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     let approvalId: string;
     try {
       await refuseMovedTarget(a);
+      // The gates again, just before the decision (WP 15.8): one that isn't met now needs a reason, asked before any
+      // prompt, and raises the rung; one met now never lowers what the plan showed.
+      const gates = await checkGates(run, signal);
+      const unmet = unmetGates(gates).length > 0;
+      // The plan shows what was decided on: the fresh results, and whether a reason is needed (its hash is unchanged).
+      plan.gates = gates;
+      plan.warnings = [
+        ...plan.warnings.filter((warning) => warning !== 'gateNotMet'),
+        ...(unmet ? (['gateNotMet'] as const) : []),
+      ];
+      if (unmet && overrideReason === undefined)
+        throw refusal(
+          'INVALID_INPUT',
+          'overrideReasonRequired',
+          `A required release gate isn’t met for ${a.label}: give a reason to deploy anyway`,
+        );
+      a.gates = timelineGates(gates, overrideReason ?? null);
+      const summary = [
+        approvalSummary(plan, a.label),
+        ...gateLines(gates),
+        ...(unmet ? [`Override: ${overrideReason}`] : []),
+      ].join('\n');
       ({ approvalId } = await deps.protection.requireApproval(
         {
           applet: 'deploy',
@@ -723,9 +767,11 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           target: a.label,
           context: { projectId: run.projectId, environmentKey: run.environmentKey },
           previewHash: plan.hash,
-          summary: approvalSummary(plan, a.label),
+          summary: Array.from(summary).slice(0, APPROVAL_SUMMARY_MAX).join(''),
           link: deployLink(run, a.labels),
-          atLeast: plan.rung.rung,
+          ...(unmet
+            ? { atLeast: stricterRung(plan.rung.rung, 'typed'), atLeastFrom: 'gate' as const }
+            : { atLeast: plan.rung.rung }),
         },
         origin,
         signal,
@@ -743,7 +789,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     run.approvalId = approvalId;
     run.state = 'running';
     a.recorded = true;
-    deps.recorder.started(view(run), a.labels);
+    deps.recorder.started(view(run), a.labels, a.gates);
     persist(a);
     a.channel.changed();
     try {
@@ -803,7 +849,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     active.delete(run.deployId);
     persist(a);
     records.prune(run.projectId);
-    if (a.recorded) deps.recorder.finished(view(run), a.labels);
+    if (a.recorded) deps.recorder.finished(view(run), a.labels, a.gates);
     if (state === 'succeeded') deps.recorder.notify(view(run), a.labels, 'finished');
     if (state === 'failed') deps.recorder.notify(view(run), a.labels, 'failed');
     a.channel.changed();
@@ -1284,9 +1330,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       return { deployId: run.deployId };
     },
 
-    async approve({ deployId, planHash }, origin, signal) {
+    async approve({ deployId, planHash, overrideReason }, origin, signal) {
       const a = await activeRun(deployId, origin, () => notWaiting(deployId));
-      return approveActive(a, planHash, origin, signal);
+      return approveActive(a, planHash, origin, signal, overrideReason);
     },
 
     async refreshPlan(deployId, origin) {

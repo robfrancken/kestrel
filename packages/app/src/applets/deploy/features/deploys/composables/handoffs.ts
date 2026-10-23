@@ -1,4 +1,11 @@
-import type { DeployPlan, DeployRunSummary, HandoffEnvelope } from '@suite/contracts';
+import { brand } from '@suite/brand';
+import {
+  parseDeepLink,
+  type DeployPlan,
+  type DeployRunSummary,
+  type HandoffEnvelope,
+  type ReleaseGateResult,
+} from '@suite/contracts';
 
 import { deploys, tryCore } from './context';
 import type { Frame } from './frames';
@@ -26,6 +33,22 @@ export const available = (handoff: Handoff | null, exists: (id: string) => boole
 
 export async function runHandoff(handoff: Handoff): Promise<void> {
   await tryCore('deploy.error.handoff', () => deploys().commands.execute(handoff.command, handoff.args));
+}
+
+/**
+ * Open in {applet.review} on a release gate's row (WP 15.8): the approval view the result's link names, in the run's
+ * environment. The link is read as a deep link, never followed as a URL, and only review.approvalFor opens.
+ */
+export function gateHandoff(run: RunEnvironment, result: Pick<ReleaseGateResult, 'link'>): Handoff | null {
+  if (result.link === null) return null;
+  let link: ReturnType<typeof parseDeepLink>;
+  try {
+    link = parseDeepLink(result.link, brand.executableName);
+  } catch {
+    return null;
+  }
+  if (link.commandId !== 'review.approvalFor') return null;
+  return { command: link.commandId, args: { ...envelopeOf(run), payload: link.payload } };
 }
 
 /** The database connections linked to the run's environment (projects.resolve); none when it can't be read. */

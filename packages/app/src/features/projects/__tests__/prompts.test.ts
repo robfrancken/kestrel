@@ -182,6 +182,10 @@ describe('confirm prompt: the safety ladder (F3)', () => {
     expect(
       await source({ rungSource: 'team', team: { projectName: 'shop', environmentKey: 'production' } }),
     ).toContain('The team’s project file for shop requires this');
+    // Deploy WP 15.8: an unmet required release gate raised the rung.
+    expect(await source({ rungSource: 'gate' })).toContain(
+      'A required release gate isn’t met, so this asks for more',
+    );
   });
 
   it('a prompt without the ladder fields renders as before', async () => {

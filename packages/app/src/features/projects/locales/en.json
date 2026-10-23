@@ -101,7 +101,8 @@
       "source": {
         "default": "Default for {environment}",
         "personal": "Set by you",
-        "team": "The team’s project file for {project} requires this"
+        "team": "The team’s project file for {project} requires this",
+        "gate": "A required release gate isn’t met, so this asks for more"
       },
       "preview": "Previewed {age}: {summary}",
       "previewAge": "just now | {count} minute ago | {count} minutes ago",
@@ -210,7 +211,8 @@
       "source": {
         "team": "team",
         "personal": "you",
-        "default": "default"
+        "default": "default",
+        "gate": "release gate"
       },
       "rung": {
         "allow": "Allowed",

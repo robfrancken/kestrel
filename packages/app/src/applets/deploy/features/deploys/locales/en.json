@@ -47,7 +47,8 @@
       "personal": "your setting",
       "team": "team",
       "teamOf": "team: {project} · {environment}",
-      "connection": "connection"
+      "connection": "connection",
+      "gate": "release gate"
     },
     "state": {
       "preparing": "Preparing",
@@ -349,6 +350,25 @@
       "openInDatabase": "Open in {applet.database}",
       "recipeChanged": "The recipe changed since this machine’s last deploy here",
       "thenLine": "Then: {steps}",
+      "gates": {
+        "title": "Release gates",
+        "notMet": "Not met",
+        "state": {
+          "approved": "Approved",
+          "changesRequested": "Changes requested",
+          "pending": "Pending",
+          "stale": "Stale",
+          "none": "No pull request",
+          "unknown": "Unknown"
+        },
+        "mode": {
+          "required": "required",
+          "advisory": "advisory"
+        },
+        "open": "Open in {applet.review}",
+        "reasonLabel": "Why deploy without the sign-off?",
+        "reasonPlaceholder": "Recorded in the Project’s timeline"
+      },
       "then": {
         "build": "{n} build | {n} builds",
         "beforeSwitch": "{n} before switch | {n} before switch",
@@ -380,7 +400,8 @@
       "noHealthCheck": "There is no health check, so a broken release stays live.",
       "noMigrationPreview": "The migrations couldn’t be previewed; approving needs the typed confirmation.",
       "recipeChanged": "The recipe changed since the last deploy from this machine.",
-      "migrationsNotUndone": "The release being left ran migrations; rolling back the code doesn’t undo them."
+      "migrationsNotUndone": "The release being left ran migrations; rolling back the code doesn’t undo them.",
+      "gateNotMet": "A required release gate isn’t met: say why to deploy anyway, and approving needs the typed confirmation."
     },
     "reason": {
       "folderMissing": "The Project folder is gone.",

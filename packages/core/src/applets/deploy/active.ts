@@ -9,6 +9,7 @@ import {
   type DeployRun,
   type DeployRunServer,
   type DeployRunState,
+  type DeployTimelineGate,
   type PreviewRequiredData,
   type SuiteError,
 } from '@suite/contracts';
@@ -123,6 +124,8 @@ export interface ActiveRun extends StageFollower {
   abort: AbortController;
   /** The timeline has the run's start entry. */
   recorded: boolean;
+  /** The release gates the approval went on, with any override, for the timeline (WP 15.8). */
+  gates: DeployTimelineGate[];
   /** The core is closing: nothing more is followed or sent. */
   closed: boolean;
   done: Promise<void>;

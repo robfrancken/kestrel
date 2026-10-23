@@ -4,6 +4,7 @@ import {
   isSuiteError,
   type DeployRun,
   type DeployTimelineData,
+  type DeployTimelineGate,
   type TimelineOutcome,
 } from '@suite/contracts';
 
@@ -26,8 +27,9 @@ export interface RunLabels {
 
 export interface DeployRecorder {
   /** The run started changing the server: activation, a rollback or a script deploy. */
-  started(run: DeployRun, labels: RunLabels): void;
-  finished(run: DeployRun, labels: RunLabels): void;
+  /** `gates`: the release gates the approval went on, with any override (WP 15.8). */
+  started(run: DeployRun, labels: RunLabels, gates?: DeployTimelineGate[]): void;
+  finished(run: DeployRun, labels: RunLabels, gates?: DeployTimelineGate[]): void;
   notify(run: DeployRun, labels: RunLabels, what: 'finished' | 'failed' | 'waiting'): void;
 }
 
@@ -58,8 +60,8 @@ const serverNames = (run: DeployRun): string[] =>
 /** `web-1:/var/www/shop`, `web-1, web-2:/var/www/shop`. */
 const where = (run: DeployRun): string => `${serverNames(run).join(', ')}:${run.path}`;
 
-/** The entry's data: ids and names only. */
-export function timelineData(run: DeployRun): DeployTimelineData {
+/** The entry's data: ids and names only, and the release gates the approval went on. */
+export function timelineData(run: DeployRun, gates: DeployTimelineGate[] = []): DeployTimelineData {
   const pending = run.plan?.migrations.status === 'pending' ? run.plan.migrations.pending : null;
   return {
     deployId: run.deployId,
@@ -81,6 +83,7 @@ export function timelineData(run: DeployRun): DeployTimelineData {
     revertedTo: run.revertedTo,
     durationMs:
       run.finishedAt === null ? null : Math.max(0, Date.parse(run.finishedAt) - Date.parse(run.startedAt)),
+    ...(gates.length > 0 ? { gates } : {}),
   };
 }
 
@@ -97,7 +100,7 @@ export function createDeployRecorder(deps: {
   notifications: Pick<NotificationsService, 'post'>;
   logger: Logger;
 }): DeployRecorder {
-  const append = (run: DeployRun, labels: RunLabels): void => {
+  const append = (run: DeployRun, labels: RunLabels, gates?: DeployTimelineGate[]): void => {
     try {
       deps.timeline.append({
         projectId: run.projectId,
@@ -110,7 +113,7 @@ export function createDeployRecorder(deps: {
         rung: run.plan?.rung.rung ?? null,
         rungSource: run.plan?.rung.source ?? null,
         link: deployLink(run, labels),
-        data: { ...timelineData(run) },
+        data: { ...timelineData(run, gates) },
       });
     } catch (error) {
       // The Project may have gone meanwhile; the approval recorder behaves the same.
