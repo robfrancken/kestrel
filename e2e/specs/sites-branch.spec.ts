@@ -154,6 +154,60 @@ test(
   },
 );
 
+// Review Phase 2 plan §1.2 item 1 (PR 8): a branch that runs already moves to its new head. The update fetches nothing
+// for a local branch, checks the new commit out in the same worktree, restarts the site on it, and keeps its .env and
+// SQLite file.
+test(
+  'updates a running branch site to the branch’s new commit, keeping its .env and database',
+  { tag: ['@SITES-8'] },
+  async ({ core, pick }) => {
+    await needBranchCore(core);
+    const root = repository('shop');
+    const worktree = path.join(userFolder(), 'shop.worktrees', 'feature-x');
+    const projectId = await seedProject(core, pick, root);
+    const offPrompts = confirmPrompts(core);
+    let siteId: string | null = null;
+    try {
+      const created = await core.sites.branches.plan({ kind: 'create', projectId, branch: 'feature-x' });
+      const first = await run(core, created.planId);
+      expect(first.outcome).toBe('ok');
+      siteId = first.siteId;
+      const branchSite = first.siteId;
+      const env = readFileSync(path.join(worktree, '.env'), 'utf8');
+
+      git(root, 'checkout', '-q', 'feature-x');
+      writeFileSync(path.join(root, 'public', 'index.php'), "<?php echo 'feature-x, again';\n");
+      git(root, 'commit', '-qam', 'The feature, again');
+      const head = git(root, 'rev-parse', 'HEAD');
+      git(root, 'checkout', '-q', 'main');
+
+      const plan = await core.sites.branches.plan({ kind: 'update', siteId: branchSite });
+      expect(plan.steps.map((step) => step.id)).toEqual(['checkout', 'restart']);
+      expect(plan.head.sha).toBe(head);
+      expect((await run(core, plan.planId)).outcome).toBe('ok');
+      expect(git(worktree, 'rev-parse', 'HEAD')).toBe(head);
+      expect(readFileSync(path.join(worktree, '.env'), 'utf8')).toBe(env);
+      expect(existsSync(path.join(worktree, 'database', 'database.sqlite'))).toBe(true);
+      await expect
+        .poll(
+          async () => {
+            const { directUrl } = await core.sites.get({ siteId: branchSite });
+            return directUrl === null ? null : await (await fetch(directUrl)).text();
+          },
+          { timeout: 30_000 },
+        )
+        .toBe('feature-x, again');
+
+      const remove = await core.sites.branches.plan({ kind: 'remove', siteId: branchSite });
+      expect((await run(core, remove.planId)).outcome).toBe('ok');
+      siteId = null;
+    } finally {
+      if (siteId !== null) await core.sites.stop({ siteId }).catch(() => undefined);
+      offPrompts();
+    }
+  },
+);
+
 /** GETs a URL; `host` sends that Host header (the router maps it to a site), with the request to 127.0.0.1. */
 function get(url: string, host?: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {

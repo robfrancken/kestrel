@@ -19,6 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { databaseSql } from '#core/applets/sites/branches/database';
 import { envValues } from '#core/applets/sites/branches/env';
 import { recipeHash } from '#core/applets/sites/recipe/approval';
+import { sitesService } from '#core/applets/sites/service';
 import { savedGrantsOf } from '#core/files';
 import { silentLogger, startCore, type CoreHandle } from '#core/index';
 import { projectFilePath } from '#core/projects/file';
@@ -322,6 +323,85 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       expect(remove.plan.steps.map((step) => step.id)).toContain('removeRef');
       expect(remove.done.outcome).toBe('ok');
       expect(() => git(repo.root, 'rev-parse', '--verify', '--quiet', 'refs/suite/sites/pr-7')).toThrow();
+    },
+  );
+
+  it(
+    "moves a fork's branch site to the commit reviewed, keeping its .env and database, and asks the box per head",
+    { timeout: 60_000 },
+    async () => {
+      const repo = repository(SQLITE_ENV);
+      // The recipe's build runs on every update, and the fork's code is new at each head: main's box asks again (RV5).
+      withRecipe(repo.root, { branch: { build: [['node', '--version']] } });
+      const { core, main, client } = boot();
+      const projectId = await projectOn(core, client, repo.root);
+      const pullRequest = { number: 7, author: 'bob', fork: true };
+      const created = await client.sites.branches.plan({
+        kind: 'create',
+        projectId,
+        branch: 'pr-7',
+        remoteRef: 'refs/pull/7/head',
+        pullRequest: { ...pullRequest, headSha: repo.feature },
+      });
+      const { run } = await applied(client, created.planId);
+      const box = (head: string): unknown =>
+        expect.objectContaining({ use: 'siteCommand', name: `shop at ${head}`, args: ['node --version'] });
+      expect(main.programs).toEqual([box(repo.feature)]);
+      const site = await client.sites.get({ siteId: run.siteId });
+      const envFile = path.join(site.rootPath, '.env');
+      const env = readFileSync(envFile, 'utf8');
+      const sqlite = site.branch!.database!.file!;
+
+      // The fork pushes a commit; the tester reviewed it and updates the site to it.
+      const push = (text: string): string => {
+        git(repo.root, 'checkout', '-q', 'feature-x');
+        writeFileSync(path.join(repo.root, 'public', 'index.php'), `<?php echo '${text}';\n`);
+        git(repo.root, 'commit', '-qam', text);
+        const head = git(repo.root, 'rev-parse', 'HEAD');
+        git(repo.root, 'push', '-q', 'origin', 'feature-x:refs/pull/7/head');
+        git(repo.root, 'checkout', '-q', 'main');
+        return head;
+      };
+      // The router starts with the first running site, and a plan says whether it listens: let it settle first.
+      if (hasPhp)
+        await until(
+          () => Promise.resolve(sitesService(core.services).router.state().state),
+          (state) => state !== 'stopped',
+        );
+      const second = push('second');
+      const update = (headSha: string) =>
+        client.sites.branches.plan({
+          kind: 'update',
+          siteId: run.siteId,
+          pullRequest: { ...pullRequest, headSha },
+        });
+      const plan = await update(second);
+      expect(plan.steps.map((step) => step.id)).toEqual(['fetch', 'checkout', 'build.1', 'restart']);
+      expect(plan.head).toEqual({ ref: 'refs/pull/7/head', sha: second });
+      expect(plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+      const moved = await applied(client, plan.planId);
+      expect(moved.done).toEqual({ runId: moved.run.runId, siteId: run.siteId, outcome: 'ok' });
+      expect(main.programs).toEqual([box(repo.feature), box(second)]);
+      expect(git(site.rootPath, 'rev-parse', 'HEAD')).toBe(second);
+      expect(readFileSync(path.join(site.rootPath, 'public', 'index.php'), 'utf8')).toContain('second');
+      expect((await client.sites.get({ siteId: run.siteId })).branch).toMatchObject({
+        head: { sha: second, subject: 'second' },
+        database: { file: sqlite, createdBy: 'sites' },
+        run: { runId: moved.run.runId, step: 'restart', state: 'done' },
+      });
+      expect(readFileSync(envFile, 'utf8')).toBe(env);
+      expect(existsSync(sqlite)).toBe(true);
+
+      // The same head again asks nothing more; a head that moved since it was reviewed is refused before checkout.
+      expect((await applied(client, (await update(second)).planId)).done.outcome).toBe('ok');
+      expect(main.programs).toHaveLength(2);
+      const third = push('third');
+      const stale = await applied(client, (await update(second)).planId);
+      expect(stale.done).toMatchObject({ outcome: 'failed', step: 'fetch' });
+      expect(stale.progress.find((p) => p.state === 'failed')?.detail).toBe(
+        `The pull request moved to ${third.slice(0, 7)} since you reviewed it; run it again`,
+      );
+      expect(git(site.rootPath, 'rev-parse', 'HEAD')).toBe(second);
     },
   );
 

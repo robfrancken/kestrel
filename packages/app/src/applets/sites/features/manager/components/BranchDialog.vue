@@ -26,7 +26,8 @@ import { useManagerUiStore } from '../stores/ui';
 import BranchPlanView from './BranchPlanView.vue';
 import BranchProgress from './BranchProgress.vue';
 
-// The Run branch dialog (local sites design §9, §11.1; WP 13.12a), also for a branch site's Reset database and Remove:
+// The Run branch dialog (local sites design §9, §11.1; WP 13.12a), also for a branch site's Reset database and Remove,
+// and for an update when the branch runs already (it keeps its database, so there is no database choice):
 // the ref field (a branch, origin/<branch> or a pull request, with the Project's branches suggested) and the database
 // choice, the plan the core built, and Run, the one primary button, which applies that plan by its id. Opening it runs
 // nothing. Once Run is pressed the dialog follows the run; closing it leaves the run going.
@@ -35,7 +36,7 @@ const branch = useBranchStore();
 const sites = useSitesStore();
 const ui = useManagerUiStore();
 
-const kind = computed(() => branch.subject?.kind ?? 'create');
+const kind = computed(() => branch.request?.kind ?? branch.subject?.kind ?? 'create');
 const form = computed(() => (branch.subject?.kind === 'create' ? branch.subject.form : null));
 const site = computed(() =>
   branch.subject && branch.subject.kind !== 'create' ? sites.byId(branch.subject.siteId) : null,
@@ -118,7 +119,7 @@ function showSite(): void {
               {{ t('sites.branch.pullRequest', { number: pullRequest.number, author: pullRequest.author }) }}
             </p>
           </div>
-          <div class="grid gap-1">
+          <div v-if="kind !== 'update'" class="grid gap-1">
             <CommonLabel for="sites-branch-database">{{ t('sites.branch.database') }}</CommonLabel>
             <CommonNativeSelect
               id="sites-branch-database"
@@ -159,7 +160,7 @@ function showSite(): void {
             t('sites.branch.dismiss')
           }}</CommonButton>
           <CommonButton
-            :variant="kind === 'create' ? 'default' : 'destructive'"
+            :variant="kind === 'create' || kind === 'update' ? 'default' : 'destructive'"
             :disabled="!branch.ready"
             data-testid="sites.branch.run"
             @click="branch.apply()"

@@ -51,7 +51,8 @@ const run = (binary: string, args: readonly string[], cwd: string): Promise<GitO
     missing: () => sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.'),
   });
 
-const SHA = /^[0-9a-f]{40,64}$/;
+/** A commit's full id, as git names one (SHA-1 or SHA-256). */
+export const SHA = /^[0-9a-f]{40,64}$/;
 
 /**
  * How many refs `branches` reads: enough for both of sites.branches.refs' lists and the local names its remote list
@@ -145,6 +146,19 @@ export const worktreeAddArgs = (worktree: string, commit: string): string[] => [
   '--detach',
   '--',
   worktree,
+  commit,
+];
+
+/**
+ * Moves a worktree to `commit`, detached (update): no submodules, and the commit after `--`, which git switch reads as a
+ * commit, never as an option or a path (git checkout --detach takes no `--`). Uncommitted changes are kept, or git
+ * stops when the commit would overwrite them.
+ */
+export const checkoutArgs = (commit: string): string[] => [
+  'switch',
+  '--detach',
+  '--no-recurse-submodules',
+  '--',
   commit,
 ];
 

@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import type { ConfirmationRequired, ProjectFile } from '@suite/contracts';
+import type { BranchPullRequest, ConfirmationRequired, ProjectFile, SiteBranch } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { SiteFacts } from '#core/applets/sites/detect';
@@ -131,17 +131,6 @@ const create = (projectId: string, extra: object = {}) => ({
   projectId,
   branch: 'feature-x',
   ...extra,
-});
-
-// Review Phase 2 plan §1.2 item 1: moving a branch site to a new head is in the contract (2.30.0), and the core plans it
-// from review Phase 2 PR 8.
-describe('an update plan', () => {
-  it('is refused until PR 8 builds it', async () => {
-    const { deps } = setup();
-    await expect(buildPlan({ kind: 'update', siteId: 's1' }, deps)).rejects.toMatchObject({
-      code: 'UNSUPPORTED',
-    });
-  });
 });
 
 describe('a create plan', () => {
@@ -708,5 +697,227 @@ describe('reset and remove plans', () => {
     });
     expect(plan.steps[2]).toMatchObject({ id: 'removeWorktree', argv: null });
     expect(plan.database?.statements).toEqual([]);
+  });
+});
+
+// Review Phase 2 plan §1.2 item 1 and the local sites design §9.2: update moves a running branch site to a new head and
+// keeps its database: fetch (pinned to the commit reviewed), check that commit out in the site's worktree, install again
+// where a lockfile changed, migrate (never seed), build, restart. Someone else's code is updated only to a pinned commit,
+// and its .env, which its first run wrote without the main checkout's secrets, is left as it is.
+describe('an update plan', () => {
+  const NEW = 'c'.repeat(40);
+  const PULL = { name: 'pr-7', slug: 'pr-7', ref: 'refs/pull/7/head' };
+  const pinned = (extra: Partial<BranchPullRequest> = {}): BranchPullRequest => ({
+    number: 7,
+    author: 'ana',
+    fork: false,
+    headSha: NEW,
+    ...extra,
+  });
+  const forkEnv = `${sqliteEnv}MAIL_PASSWORD=hunter2\nAPP_KEY=base64:main\n`;
+
+  /** A branch site of shop, its worktree registered with git and holding a Laravel app with both lockfiles. */
+  function updating(
+    options: Options = {},
+    branch: Partial<SiteBranch> = {},
+    worktreeEnv = 'APP_NAME=shop\n',
+  ) {
+    const context = setup({ worktrees: [{ path: WORKTREE, head: SHA, branch: null }], ...options });
+    context.store.connections.save(connectionConfig({ id: 'db-1', engine: 'mysql', name: 'shop-local' }));
+    context.files.set(WORKTREE, '');
+    for (const file of ['composer.json', 'package-lock.json', 'database/seeders/DatabaseSeeder.php'])
+      context.files.set(path.join(WORKTREE, file), '');
+    context.files.set(path.join(WORKTREE, '.env'), worktreeEnv);
+    const record = branchSite(context.projectId);
+    const site = context.store.sites.insert({ ...record, branch: { ...record.branch!, ...branch } });
+    return { ...context, siteId: site.id };
+  }
+
+  const update = (siteId: string, pullRequest?: BranchPullRequest) =>
+    ({ kind: 'update', siteId, ...(pullRequest ? { pullRequest } : {}) }) as const;
+
+  it("moves a pull request's site to the head reviewed: fetch, check out, install, migrate, build, restart", async () => {
+    const { deps, siteId } = updating({}, PULL);
+    const { plan, job } = await buildPlan(update(siteId, pinned()), deps);
+    expect(plan.kind).toBe('update');
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'fetch',
+      'checkout',
+      'vendor',
+      'nodeModules',
+      'migrate',
+      'build.1',
+      'restart',
+    ]);
+    expect(plan.steps[0]).toEqual({
+      id: 'fetch',
+      title: 'Fetch refs/pull/7/head from origin',
+      argv: [
+        'git',
+        'fetch',
+        '--no-tags',
+        '--no-recurse-submodules',
+        '--',
+        'origin',
+        '+refs/pull/7/head:refs/suite/sites/pr-7',
+      ],
+      network: true,
+    });
+    // The commit after `--`: git switch reads it as a commit, never as an option or a path.
+    expect(plan.steps[1]).toEqual({
+      id: 'checkout',
+      title: `Check out the new commit in ${WORKTREE}`,
+      argv: ['git', 'switch', '--detach', '--no-recurse-submodules', '--', 'refs/suite/sites/pr-7'],
+      network: false,
+    });
+    expect(job.steps[0]).toMatchObject({ do: 'fetch', expected: NEW });
+    expect(plan.steps[2]).toEqual({
+      id: 'vendor',
+      title: 'Install vendor again if composer.lock changed',
+      argv: ['composer', 'install', '--no-interaction'],
+      network: true,
+    });
+    expect(plan.steps[3]?.argv).toEqual(['npm', 'ci']);
+    expect(plan.steps.find((step) => step.id === 'migrate')?.argv).toEqual([
+      '/usr/bin/php',
+      'artisan',
+      'migrate',
+      '--force',
+    ]);
+    expect(plan.steps.at(-1)).toEqual({
+      id: 'restart',
+      title: 'Restart the branch site',
+      argv: null,
+      network: false,
+    });
+    expect(plan.head).toEqual({ ref: 'refs/pull/7/head', sha: NEW });
+    expect(plan.pullRequest).toEqual(pinned());
+    // The branch database is kept: no SQL, and its .env is left as it is.
+    expect(plan.database).toEqual({
+      engine: 'mysql',
+      name: 'shop_feature_x',
+      connectionId: 'db-1',
+      statements: [],
+      confirmation: null,
+    });
+    expect(plan.env).toEqual([]);
+    expect(job.steps.map((step) => step.do)).not.toContain('env');
+    expect(plan.approval).toEqual({ riskClass: 'execute', rung: 'allow', typedText: null });
+    expect(plan.warnings).toEqual(['noRouter']);
+  });
+
+  it('checks a local branch out at its commit now, and fetches again a branch its first run fetched', async () => {
+    const local = updating({ commits: { 'refs/heads/feature-x': NEW } });
+    const { plan } = await buildPlan(update(local.siteId), local.deps);
+    expect(plan.steps.slice(0, 2).map((step) => step.id)).toEqual(['checkout', 'vendor']);
+    expect(plan.steps[0]?.argv).toEqual(['git', 'switch', '--detach', '--no-recurse-submodules', '--', NEW]);
+    expect(plan.head).toEqual({ ref: 'refs/heads/feature-x', sha: NEW });
+
+    const fetched = updating({ commits: { 'refs/heads/feature-x': SHA, 'refs/suite/sites/feature-x': SHA } });
+    const again = await buildPlan(update(fetched.siteId), fetched.deps);
+    expect(again.plan.steps[0]).toMatchObject({
+      id: 'fetch',
+      argv: expect.arrayContaining(['+refs/heads/feature-x:refs/suite/sites/feature-x']) as string[],
+    });
+    expect(again.plan.head).toEqual({ ref: 'refs/heads/feature-x', sha: null });
+  });
+
+  it('migrates a SQLite branch database too, never seeds, and runs only the recipe’s build again', async () => {
+    const file: ProjectFile = {
+      version: 1,
+      environments: [LOCAL],
+      sites: {
+        branch: { setup: [['{php}', 'artisan', 'storage:link']], build: [['{pm}', 'run', 'build:branch']] },
+      },
+    };
+    const { deps, siteId, store } = updating({ file }, PULL);
+    store.sites.update(siteId, {
+      branch: { ...store.sites.get(siteId)!.branch!, database: branchSite('p', 'sqlite').branch!.database },
+    });
+    const { plan, job } = await buildPlan(update(siteId, pinned()), deps);
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'fetch',
+      'checkout',
+      'vendor',
+      'nodeModules',
+      'migrate',
+      'build.1',
+      'restart',
+    ]);
+    expect(job.recipeLines).toEqual(["'{pm}' run build:branch"]);
+    expect(job.processLines).toEqual([]);
+  });
+
+  it("updates someone else's code only to the commit reviewed, and says its secrets stay withheld", async () => {
+    const withheld = 'APP_NAME=shop\nMAIL_PASSWORD=\nAPP_KEY=base64:fresh\n';
+    const { deps, siteId } = updating({ env: forkEnv }, PULL, withheld);
+    const { plan, job } = await buildPlan(update(siteId, pinned({ author: 'bob', fork: true })), deps);
+    expect(plan.warnings).toEqual(expect.arrayContaining(['fork', 'secretsWithheld']));
+    expect(plan.env).toEqual([]);
+    expect(job.steps.map((step) => step.do)).not.toContain('env');
+    expect(job.steps[0]).toMatchObject({ do: 'fetch', expected: NEW });
+
+    // Without a pinned commit (a link, a typed #7, or a fork that names none), nothing says which code would run.
+    for (const pullRequest of [undefined, pinned({ fork: true, headSha: undefined })])
+      await expect(buildPlan(update(siteId, pullRequest), deps)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message: 'Update someone else’s pull request from its review, which pins the commit you tested',
+      });
+    // The same repository's pull request may follow its head.
+    const unpinned = await buildPlan(update(siteId, pinned({ headSha: undefined })), deps);
+    expect(unpinned.job.steps[0]).toMatchObject({ do: 'fetch', expected: null });
+    expect(unpinned.plan.warnings).not.toContain('fork');
+  });
+
+  it("refuses to run someone else's code on a .env that holds the main checkout's secrets", async () => {
+    for (const worktreeEnv of ['MAIL_PASSWORD=hunter2\n', 'APP_KEY=base64:main\n']) {
+      const { deps, siteId } = updating({ env: forkEnv }, PULL, worktreeEnv);
+      await expect(
+        buildPlan(update(siteId, pinned({ author: 'bob', fork: true })), deps),
+        worktreeEnv,
+      ).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        message:
+          'pr-7’s .env holds secrets from the main checkout’s: remove the branch site and run it again',
+      });
+    }
+  });
+
+  it('refuses a pull request the site doesn’t run, a site that isn’t a branch’s, and a worktree git doesn’t list', async () => {
+    const pull = updating({}, PULL);
+    await expect(buildPlan(update(pull.siteId, pinned({ number: 8 })), pull.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const local = updating();
+    await expect(buildPlan(update(local.siteId, pinned()), local.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const main = updating();
+    const site = main.store.sites.insert({ ...branchSite(main.projectId), rootPath: ROOT, branch: null });
+    await expect(buildPlan(update(site.id), main.deps)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    await expect(buildPlan(update('nope'), main.deps)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    const unlisted = updating({ worktrees: [] });
+    await expect(buildPlan(update(unlisted.siteId), unlisted.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const gone = updating();
+    gone.files.delete(WORKTREE);
+    await expect(buildPlan(update(gone.siteId), gone.deps)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
+
+  it('warns about uncommitted changes, which git keeps or refuses to overwrite', async () => {
+    const { deps, siteId } = updating({ dirty: true });
+    const { plan } = await buildPlan(update(siteId), deps);
+    expect(plan.warnings).toContain('dirtyWorktree');
+    expect(plan.approval.typedText).toBeNull();
+  });
+
+  it('has another id for another commit reviewed', async () => {
+    const { deps, siteId } = updating({}, PULL);
+    const first = await buildPlan(update(siteId, pinned()), deps);
+    expect((await buildPlan(update(siteId, pinned()), deps)).plan.planId).toBe(first.plan.planId);
+    expect((await buildPlan(update(siteId, pinned({ headSha: 'd'.repeat(40) })), deps)).plan.planId).not.toBe(
+      first.plan.planId,
+    );
   });
 });

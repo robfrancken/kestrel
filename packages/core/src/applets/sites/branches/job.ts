@@ -14,7 +14,7 @@ import type {
 
 import type { BranchEngine } from './database';
 import type { EnvChange } from './env';
-import { fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
+import { checkoutArgs, fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs } from './git';
 import { commandLine } from './recipe';
 import type { RemoteEndpoint } from './remote';
 
@@ -38,8 +38,9 @@ export interface JobDatabase {
 /**
  * One step of a job, in run order; `id` is the plan step's. Commands keep `{php}` and `{pm}` until they run. A fetch
  * writes `into` (privateRef) and refuses a commit other than `expected`, the pull request's head the user reviewed; the
- * worktree is checked out at `commit` (a local branch's), or at what the fetch brought, shown as `into`. An env step that
- * withholds writes the .env a run of untrusted code gets (untrustedEnv); remove deletes the fetch's ref (`removeRef`).
+ * worktree is created (or, on update, checked out) at `commit` (a local branch's), or at what the fetch brought, shown
+ * as `into`. An env step that withholds writes the .env a run of untrusted code gets (untrustedEnv); an update installs
+ * again only where checking out changed a lockfile (`reinstall`); remove deletes the fetch's ref (`removeRef`).
  */
 export type JobStep =
   | {
@@ -51,11 +52,19 @@ export type JobStep =
       endpoint: RemoteEndpoint | null;
     }
   | { id: 'worktree'; do: 'worktree'; commit: string }
+  | { id: 'checkout'; do: 'checkout'; commit: string }
   | { id: 'env'; do: 'env'; source: string; changes: EnvChange[]; withhold: boolean }
-  | { id: 'vendor' | 'nodeModules'; do: 'dependencies'; folder: string; lockfile: string; install: string[] }
+  | {
+      id: 'vendor' | 'nodeModules';
+      do: 'dependencies' | 'reinstall';
+      folder: string;
+      lockfile: string;
+      install: string[];
+    }
   | { id: 'database'; do: 'database'; recreate: boolean }
   | { id: string; do: 'command'; argv: string[] }
   | { id: 'start'; do: 'start' }
+  | { id: 'restart'; do: 'restart' }
   | { id: 'stop'; do: 'stop' }
   | { id: 'dropDatabase'; do: 'dropDatabase'; skip: string | null }
   | { id: 'removeWorktree'; do: 'removeWorktree'; force: boolean; skip: string | null }
@@ -95,8 +104,10 @@ export interface BranchJob {
   processLines: string[];
   pm: PackageManager;
   steps: JobStep[];
-  /** reset and remove: the branch site. */
+  /** reset, remove and update: the branch site. */
   siteId: string | null;
+  /** Someone else's code (isUntrustedBranchRun): main's box asks for the recipe's commands at each commit it pins. */
+  untrusted: boolean;
   /** create: what its site record starts as. */
   create: JobSite | null;
 }
@@ -163,10 +174,21 @@ export function describeStep(step: JobStep, job: BranchJob, php: string): Branch
       return plain(
         `Write the branch’s .env from ${path.basename(step.source)}${step.withhold ? ', with its secrets left empty' : ''}`,
       );
-    case 'dependencies':
+    case 'checkout':
       return {
         id: step.id,
-        title: `Clone ${step.folder} from the main checkout when ${step.lockfile} matches, else install it`,
+        title: `Check out the new commit in ${job.worktree}`,
+        argv: git(checkoutArgs(step.commit)),
+        network: false,
+      };
+    case 'dependencies':
+    case 'reinstall':
+      return {
+        id: step.id,
+        title:
+          step.do === 'reinstall'
+            ? `Install ${step.folder} again if ${step.lockfile} changed`
+            : `Clone ${step.folder} from the main checkout when ${step.lockfile} matches, else install it`,
         argv: fillCommand(step.install, php, job.pm),
         network: true,
       };
@@ -181,6 +203,8 @@ export function describeStep(step: JobStep, job: BranchJob, php: string): Branch
       };
     case 'start':
       return plain('Start the branch site');
+    case 'restart':
+      return plain('Restart the branch site');
     case 'stop':
       return plain('Stop the branch site');
     case 'dropDatabase':

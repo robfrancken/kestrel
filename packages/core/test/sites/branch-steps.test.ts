@@ -45,6 +45,7 @@ function job(recreate: boolean): BranchJob {
     pm: 'npm',
     steps: [{ id: 'database', do: 'database', recreate }],
     siteId: 'site-1',
+    untrusted: false,
     create: null,
   };
 }

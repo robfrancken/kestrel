@@ -14,7 +14,15 @@ import { programFor, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
 import { rewriteEnv, untrustedEnv } from './env';
 import { cloneInside, copyInside, regularFileInside, writeInside } from './files';
-import { fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs, type GitQueries } from './git';
+import {
+  checkoutArgs,
+  fetchArgs,
+  refDeleteArgs,
+  SHA,
+  worktreeAddArgs,
+  worktreeRemoveArgs,
+  type GitQueries,
+} from './git';
 import { databaseRecord, type BranchJob, type JobStep } from './job';
 import { commandLine } from './recipe';
 import type { RunStep } from './runner';
@@ -101,19 +109,22 @@ const mainRootOf = (job: BranchJob): string =>
 const MAX_LOCKFILE_BYTES = 32 * 1024 * 1024;
 
 /**
- * Whether two lockfiles have the same text; false when either is missing, too big, or not a regular file. The
- * branch's is the branch's own: a committed link to /dev/urandom or a FIFO is never followed or read.
+ * A lockfile's text; null when it is missing, too big, or not a regular file. The branch's is the branch's own: a
+ * committed link to /dev/urandom or a FIFO is never followed or read.
  */
+const lockfileText = (file: string): Promise<string | null> => readTextNoFollow(file, MAX_LOCKFILE_BYTES);
+
+/** Whether two lockfiles have the same text; false when either can't be read (lockfileText). */
 async function sameLockfile(a: string, b: string): Promise<boolean> {
-  const [left, right] = await Promise.all([
-    readTextNoFollow(a, MAX_LOCKFILE_BYTES),
-    readTextNoFollow(b, MAX_LOCKFILE_BYTES),
-  ]);
+  const [left, right] = await Promise.all([lockfileText(a), lockfileText(b)]);
   return left !== null && left === right;
 }
 
 export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunStep[] {
   let fetched: string | null = null;
+  let fetchedAt: string | null = null;
+  /** An update's lockfiles as they were before the checkout, by name. */
+  const before = new Map<string, string | null>();
   const git = (args: string[], cwd: string, signal: AbortSignal) =>
     exec(deps, siteId, [deps.git.binary, ...args], cwd, gitEnv(), signal);
 
@@ -165,7 +176,9 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
                 'INVALID_INPUT',
                 `The pull request moved to ${fetched.slice(0, 7)} since you reviewed it; run it again`,
               );
-            await headAt(fetched, deps.now());
+            fetchedAt = deps.now();
+            // An update's site serves the old commit until the checkout moves it.
+            if (job.kind !== 'update') await headAt(fetched, fetchedAt);
             return undefined;
           });
       case 'worktree':
@@ -174,6 +187,17 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           const commit = fetched ?? step.commit;
           await git(worktreeAddArgs(job.worktree, commit), job.repository, signal);
           if (fetched === null) await headAt(commit, null);
+          return undefined;
+        };
+      case 'checkout':
+        return async (signal) => {
+          const commit = fetched ?? step.commit;
+          if (!SHA.test(commit)) throw suiteError('INVALID_INPUT', 'There is no commit to check out');
+          for (const other of job.steps)
+            if (other.do === 'reinstall')
+              before.set(other.lockfile, await lockfileText(path.join(job.siteRoot, other.lockfile)));
+          await git(checkoutArgs(commit), job.worktree, signal);
+          await headAt(commit, fetchedAt);
           return undefined;
         };
       case 'env':
@@ -223,6 +247,18 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           deps.setDatabase(siteId, databaseRecord(db));
           return undefined;
         };
+      case 'reinstall':
+        return async (signal) => {
+          const after = await lockfileText(path.join(job.siteRoot, step.lockfile));
+          if (
+            after !== null &&
+            after === before.get(step.lockfile) &&
+            (await deps.exists(path.join(job.siteRoot, step.folder)))
+          )
+            return { skipped: `${step.lockfile} didn’t change` };
+          await command(step.install, signal);
+          return undefined;
+        };
       case 'command':
         return async (signal) => {
           await command(step.argv, signal);
@@ -236,6 +272,12 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
       case 'stop':
         return async () => {
           await deps.sites.stop(siteId);
+          return undefined;
+        };
+      case 'restart':
+        return async () => {
+          await deps.sites.stop(siteId);
+          await deps.sites.launch(siteId);
           return undefined;
         };
       case 'dropDatabase':

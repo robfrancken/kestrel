@@ -297,6 +297,26 @@ describe('a branch site', () => {
     expect(byTestId('sites.branch.showSite')).toBeNull();
   });
 
+  // Review Phase 2 plan §1.2 item 1: run branch on a branch that runs already plans an update to its new head.
+  it('updates it to its new head when its branch is run again, keeping its database', async () => {
+    app = await mountSites();
+    const plans = watchParams(app, 'sites.branches.plan');
+    await app.shell.commands.execute('sites.runBranch', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      payload: { branch: 'feature-x' },
+    });
+    await waitFor('sites.branch.plan');
+    expect(plans).toEqual([{ kind: 'update', siteId: SITE_IDS.featureX }]);
+    expect(textOf('sites.branch.dialog')).toContain('Update feature-x');
+    expect(byTestId('sites.branch.database')).toBeNull();
+    expect(textOf('sites.branch.plan.step.checkout')).toContain('Check out the new commit');
+    expect(textOf('sites.branch.plan.step.restart')).toContain('Restart the site');
+    expect(textOf('sites.branch.run')).toBe('Update branch site');
+    await click('sites.branch.run');
+    await until(() => textOf('sites.branch.outcome') === 'feature-x runs the new commit.');
+  });
+
   it('resets its database through the reset plan, from review’s hand-off', async () => {
     app = await mountSites();
     await app.shell.commands.execute('sites.resetBranchDatabase', { payload: { siteId: SITE_IDS.featureX } });
