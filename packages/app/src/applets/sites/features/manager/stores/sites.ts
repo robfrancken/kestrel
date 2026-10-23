@@ -16,7 +16,7 @@ export type CreateSiteParams = ParamsOf<Methods, 'sites.create'>;
 export type SitePatch = ParamsOf<Methods, 'sites.update'>['patch'];
 
 /** Each process's state and port: the site's URL is its web process's port once that process runs. */
-const servingOf = (runtime: SiteRuntime): string =>
+export const servingOf = (runtime: SiteRuntime): string =>
   JSON.stringify(
     Object.entries(runtime.processes).map(([key, process]) => [key, process.state, process.port]),
   );

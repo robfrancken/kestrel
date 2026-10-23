@@ -12,11 +12,12 @@ import SiteHeader from './SiteHeader.vue';
 import SiteLogs from './SiteLogs.vue';
 import SiteOverview from './SiteOverview.vue';
 import SiteRecipe from './SiteRecipe.vue';
+import SiteServices from './SiteServices.vue';
 import SiteSettings from './SiteSettings.vue';
 
-// One site (local sites design §11.1): its header (and a branch site's branch line), then the Overview, Logs, Settings
-// and Recipe tabs. The Logs tab follows its process only while it is on screen. The site's recipe is read when it is
-// shown: Recipe edits it, and Settings edits the user's own commands it lists.
+// One site (local sites design §11.1): its header (and a branch site's branch line), then the Overview, Logs, Settings,
+// Recipe and Services tabs. The Logs tab follows its process, and the Services tab polls, only while on screen. The
+// site's recipe is read when it is shown: Recipe edits it, and Settings edits the user's own commands it lists.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ui = useManagerUiStore();
@@ -58,6 +59,9 @@ function onTab(value: string | number): void {
       </CommonTabsContent>
       <CommonTabsContent value="recipe" class="min-h-0 flex-1 overflow-auto">
         <SiteRecipe :site="site" />
+      </CommonTabsContent>
+      <CommonTabsContent value="services" class="min-h-0 flex-1 overflow-auto">
+        <SiteServices :site="site" />
       </CommonTabsContent>
     </CommonTabs>
   </div>

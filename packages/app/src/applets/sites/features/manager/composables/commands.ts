@@ -18,11 +18,13 @@ import {
 
 import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
+import { useHealthStore } from '../stores/health';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import { parseRef, prefill, type CreateForm, type RunBranchPayload } from './branch';
 import { manager, tryCore } from './context';
 import { openDatabaseHandoff, runsHandoff, tinkerHandoff, type Handoff } from './handoffs';
+import { browserUrl } from './health';
 import { isActive, linkedSite } from './view';
 
 // The manager's commands (local sites design §11.3), its hand-offs (§4.6), the hand-offs it calls from the site view,
@@ -38,12 +40,19 @@ export async function toggleSite(site: Site): Promise<void> {
   else await sites.start(site.id);
 }
 
+/**
+ * Opens the site's `*.localhost` URL, or its direct loopback one where this computer doesn't resolve `*.localhost`
+ * (§7.2), or when the router's URL is refused (port 80 has no explicit port, which main won't open).
+ */
 export function openInBrowser(site: Site): void {
-  const url = site.url;
-  if (url !== null)
-    void manager()
-      .platform.openExternal(url)
-      .catch(() => undefined);
+  const url = browserUrl(site, useHealthStore().localhostBroken);
+  if (url === null) return;
+  const { platform } = manager();
+  const direct = site.directUrl;
+  void platform
+    .openExternal(url)
+    .catch(() => (direct !== null && direct !== url ? platform.openExternal(direct) : undefined))
+    .catch(() => undefined);
 }
 
 /** A hand-off while its command exists (a missing applet hides it), else null. */
