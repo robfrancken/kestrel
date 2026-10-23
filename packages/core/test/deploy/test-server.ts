@@ -503,6 +503,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         say('php', '8.3', 'active'),
         say('php.cli', '/usr/bin/php8.3'),
         say('tool', 'nginx', 'nginx version: nginx/1.24.0 (Ubuntu)'),
+        say('tool', 'supervisor', '4.2.5'),
       ].join(''),
     );
   }

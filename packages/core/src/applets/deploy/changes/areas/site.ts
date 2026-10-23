@@ -1,7 +1,6 @@
 import { brand } from '@suite/brand';
 import {
   DEPLOY_DOMAIN_PATTERN,
-  DeployPathSchema,
   type DeploySite,
   type Server,
   type ServerChangeRequest,
@@ -12,7 +11,7 @@ import { refusal } from '#core/applets/deploy/refusals';
 import type { AreaModule, LinkedEnvironment, PlannedFile, PlannedOperation } from '../area';
 import { parseManaged } from '../header';
 import type { LiveFile } from '../read';
-import { checked, fillTemplate, managedName, UNIX_NAME, unsafeValue } from '../templates';
+import { checked, deployPath, fillTemplate, managedName, template, UNIX_NAME, unsafeValue } from '../templates';
 
 // A site (deploy Phase 2 plan §3.4, DEPLOY-24): the project file's `site` as an nginx file and a PHP-FPM pool, both
 // root's files at managed paths. nginx serves `current/public` and passes PHP to the site's own pool through
@@ -25,32 +24,12 @@ import { checked, fillTemplate, managedName, UNIX_NAME, unsafeValue } from '../t
 type SiteRequest = Extract<ServerChangeRequest, { area: 'site' }>;
 
 const exe = brand.executableName;
-const NGINX_SITE = loadTemplate('nginx-site.conf');
-const FPM_POOL = loadTemplate('fpm-pool.conf');
+const NGINX_SITE = template('nginx-site.conf');
+const FPM_POOL = template('fpm-pool.conf');
 
-function loadTemplate(name: 'nginx-site.conf' | 'fpm-pool.conf'): string {
-  // Bundled as text through Vite's `?raw`, like the job's apply.sh.
-  const files = import.meta.glob<string>('../templates/*.conf', {
-    eager: true,
-    query: '?raw',
-    import: 'default',
-  });
-  const text = files[`../templates/${name}`];
-  if (text === undefined) throw new Error(`templates/${name} is missing from the bundle`);
-  return text;
-}
-
-/** A path nginx and PHP-FPM read as one word (§4.2). */
-const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
 const BODY_SIZE = /^[1-9][0-9]{0,3}[km]$/;
 const PHP_VERSION = /^\d{1,2}\.\d{1,2}$/;
 const MANAGED_NAME = /^[A-Za-z0-9_-]{1,120}$/;
-
-/** The deploy path, checked: absolute and plain, as the contract says, and one word in either file. */
-function deployPath(path: string): string {
-  if (!DeployPathSchema.safeParse(path).success || !PLAIN_PATH.test(path)) throw unsafeValue('path');
-  return path;
-}
 
 /** What a site's files are called (§3.4): `<exe>-<slug>` in nginx's folders, PHP-FPM's and its socket. */
 export function siteNames(path: string) {

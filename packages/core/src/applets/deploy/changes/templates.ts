@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { brand } from '@suite/brand';
 import {
+  DeployPathSchema,
   MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
   suiteError,
@@ -59,10 +60,31 @@ export function unsafeValue(field: string): SuiteErrorException {
   });
 }
 
+/** A path every server-side format reads as one word: no space, quote, `;`, brace, `%` or newline (§4.2). */
+const PLAIN_PATH = /^(?:\/[A-Za-z0-9._-]+)+$/;
+
+/** The environment's deploy path, checked: absolute and plain, as the contract says, and one word in any file. */
+export function deployPath(path: string): string {
+  if (!DeployPathSchema.safeParse(path).success || !PLAIN_PATH.test(path)) throw unsafeValue('path');
+  return path;
+}
+
 /** `value` when it matches `pattern` whole; `unsafeValue` naming `field` otherwise. */
 export function checked(field: string, value: string, pattern: RegExp): string {
   if (!pattern.test(value)) throw unsafeValue(field);
   return value;
+}
+
+/** The area templates (changes/templates/), bundled as text through Vite's `?raw`, like the job's apply.sh. */
+const TEMPLATES = import.meta.glob<string>('./templates/*.conf', { eager: true, query: '?raw', import: 'default' });
+
+export type TemplateName = 'nginx-site.conf' | 'fpm-pool.conf' | 'supervisor-program.conf' | 'cron.conf';
+
+/** A template's text, as fillTemplate takes it. */
+export function template(name: TemplateName): string {
+  const text = TEMPLATES[`./templates/${name}`];
+  if (text === undefined) throw new Error(`templates/${name} is missing from the bundle`);
+  return text;
 }
 
 /**
