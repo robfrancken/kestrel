@@ -16,6 +16,7 @@ const source = (file: string): string =>
   readFileSync(fileURLToPath(new URL(`../../src/applets/deploy/runner/${file}`, import.meta.url)), 'utf8');
 const library = source('stage.sh').trimEnd();
 const maskProgram = source('mask.awk');
+const envKeysProgram = source('env-keys.awk');
 
 const HOSTILE = "'; rm -rf / #";
 
@@ -51,7 +52,10 @@ const input = (extra: Partial<StageInput> = {}): StageInput => ({
 
 /** The script without the library and the mask program, which every stage shares. */
 const outline = (text: string): string =>
-  text.replace(library, '# … stage.sh …').replace(shellQuote(maskProgram), "'# … mask.awk …'");
+  text
+    .replace(library, '# … stage.sh …')
+    .replace(shellQuote(maskProgram), "'# … mask.awk …'")
+    .replace(shellQuote(envKeysProgram), "'# … env-keys.awk …'");
 
 const sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
 const activate = input({ stage: 'activate', releaseId: '20261020-104212-a1b2c3d', sha, migrationCount: 2 });
@@ -106,7 +110,10 @@ describe('buildStageScript', () => {
     expect(metaDir.startsWith(parent) && /^\.[a-z0-9-]+$/.test(metaDir.slice(parent.length))).toBe(true);
     // Both strategies' folders at the path (DEPLOY_META and DEPLOY_OTHER_META) keep the brand's name out of the file.
     const folder = metaDir.slice(parent.length);
-    await expect(outline(text).replaceAll(`/${folder}'`, `/.<executableName>'`)).toMatchFileSnapshot(
+    const named = outline(text)
+      .replaceAll(`/${folder}'`, `/.<executableName>'`)
+      .replaceAll(`/${folder}/`, `/.<executableName>/`);
+    await expect(named).toMatchFileSnapshot(
       `golden/${name}.sh.golden`,
     );
   });

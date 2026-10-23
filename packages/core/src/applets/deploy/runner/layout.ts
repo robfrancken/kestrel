@@ -1,6 +1,7 @@
 import { brand } from '@suite/brand';
 import type { DeployStrategy } from '@suite/contracts';
 
+import { shellQuote } from '#core/util/shell-quote';
 import type { StageName } from './types';
 
 // The server layout (deploy applet design §3.3, D13): releases/, shared/ and `current` in the environment's path, and
@@ -44,6 +45,24 @@ export const SCRIPT_NEEDS_A_CLONE =
 export function deployMetaDir(path: string, strategy: DeployStrategy): string {
   const parent = strategy === 'script' ? deployGitDir(path) : path;
   return `${parent}/.${brand.executableName}`;
+}
+
+/** The app's `.env` (deploy Phase 2 plan §3.6): `shared/.env` for releases, the checkout's own for the script strategy. */
+export function deployEnvFile(path: string, strategy: DeployStrategy): string {
+  return strategy === 'script' ? `${path}/.env` : `${path}/shared/.env`;
+}
+
+/** The deploy key made on the server (§3.6): its private half never leaves this file, and no script reads it. */
+export function deployKeyFile(metaDir: string): string {
+  return `${metaDir}/deploy_key`;
+}
+
+/**
+ * git's ssh command once the deploy key exists: only that key, and never a prompt. git runs it through the shell, so
+ * the key's path is quoted inside it.
+ */
+export function deployKeySsh(keyFile: string): string {
+  return `ssh -i ${shellQuote(keyFile)} -o IdentitiesOnly=yes -o BatchMode=yes`;
 }
 
 /** Where a run's scripts, log, pid and status files live on the server. */
