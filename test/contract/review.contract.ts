@@ -482,7 +482,7 @@ contract('review', ({ test }) => {
       expect(own.warnings).toContain('ownPullRequest');
       expect((await core.review.preflight({ repository: shop, number: 128 })).check).toBe('QA');
     },
-    { mockOnly: '14.11' },
+    SLOW,
   );
 
   test(

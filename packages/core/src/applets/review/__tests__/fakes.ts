@@ -114,6 +114,9 @@ export interface FakeGitHub extends GitHubApi {
   /** Project file text per ref. */
   files: Map<string, string>;
   canPush: boolean | null;
+  admin: boolean | null;
+  /** The repositories the App's installations reach. */
+  installed: { items: RepoRef[]; truncated: boolean };
   defaultBranch: string;
   comments: { id: string; url: string; body: string; login: string; number: number }[];
   posts: Posted[];
@@ -162,6 +165,8 @@ export function fakeGitHub(): FakeGitHub {
     requested: [128],
     files: new Map([['main', PROJECT_FILE]]),
     canPush: true,
+    admin: false,
+    installed: { items: [shop], truncated: false },
     defaultBranch: 'main',
     comments: [],
     posts: [],
@@ -179,8 +184,16 @@ export function fakeGitHub(): FakeGitHub {
       failures.set(method, error);
     },
     repository: () =>
-      answer('repository', () => ({ defaultBranch: fake.defaultBranch, canPush: fake.canPush })),
-    installedRepositories: () => answer('installedRepositories', () => ({ items: [shop], truncated: false })),
+      answer('repository', () => ({
+        defaultBranch: fake.defaultBranch,
+        canPush: fake.canPush,
+        admin: fake.admin,
+      })),
+    installedRepositories: () =>
+      answer('installedRepositories', () => ({
+        items: [...fake.installed.items],
+        truncated: fake.installed.truncated,
+      })),
     // A detail is a RawPull too.
     pulls: () => answer('pulls', () => fake.pullRequests.map((p) => ({ ...p }))),
     reviewRequested: () => answer('reviewRequested', () => [...fake.requested]),
