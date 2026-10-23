@@ -1,5 +1,8 @@
 import {
   toSuiteError,
+  type DeployEnvironmentSettings,
+  type DeployProjectSection,
+  type ManagedEnvironment,
   type Server,
   type ServerManagedState,
   type ServerProbe,
@@ -13,8 +16,10 @@ import { servers } from '../composables/context';
 import { isFinalJob } from '../composables/view';
 
 // The Server on screen (deploy Phase 2 plan §3.1–§3.3, design §4.1 "Server page"): the saved Server, its read-only probe
-// (deploy.servers.probe) and what {applet.deploy} manages on it (deploy.servers.state), with the sub-tab shown. A job
-// that ends on it reads both again: it may have installed PHP, or rewritten a file.
+// (deploy.servers.probe) and what {applet.deploy} manages on it (deploy.servers.state), with the sub-tab shown; and the
+// project file of each linked environment (deploy.recipe.get), whose site, workers and cron the sections show
+// read-only. A job that ends on it reads them again: it may have installed PHP, or rewritten a file. So does a
+// project file that changed.
 
 export const SERVER_TABS = [
   'overview',
@@ -38,6 +43,8 @@ export const useServerPageStore = defineStore('deploy.server.page', () => {
   /** Why the last probe failed (no connection, say); the Overview offers Refresh. */
   const probeError = shallowRef<SuiteError | null>(null);
   const state = shallowRef<ServerManagedState | null>(null);
+  /** Each linked Project's `deploy` section; null when it has none, or an invalid one. */
+  const recipes = shallowRef<ReadonlyMap<string, DeployProjectSection | null>>(new Map());
   const tab = shallowRef<ServerTab>('overview');
 
   const shows = (id: string): boolean => serverId.value === id;
@@ -72,7 +79,23 @@ export const useServerPageStore = defineStore('deploy.server.page', () => {
     const read = await servers()
       .core.deploy.servers.state({ serverId: id })
       .catch(() => null);
-    if (shows(id) && read !== null) state.value = read;
+    if (!shows(id) || read === null) return;
+    state.value = read;
+    const projects = [...new Set(read.environments.map((env) => env.projectId))];
+    const sections = await Promise.all(
+      projects.map(async (projectId) => {
+        const found = await servers()
+          .core.deploy.recipe.get({ projectId })
+          .catch(() => null);
+        return [projectId, found?.section ?? null] as const;
+      }),
+    );
+    if (shows(id)) recipes.value = new Map(sections);
+  }
+
+  /** What the environment's project file says, or null. */
+  function settingsOf(env: ManagedEnvironment): DeployEnvironmentSettings | null {
+    return recipes.value.get(env.projectId)?.environments[env.environmentKey] ?? null;
   }
 
   function reset(): void {
@@ -82,6 +105,7 @@ export const useServerPageStore = defineStore('deploy.server.page', () => {
     probing.value = false;
     probeError.value = null;
     state.value = null;
+    recipes.value = new Map();
     tab.value = 'overview';
   }
 
@@ -107,6 +131,7 @@ export const useServerPageStore = defineStore('deploy.server.page', () => {
         void refreshProbe();
         void refreshState();
       }),
+      ctx.core.on('projects.changed', () => void refreshState()),
     ];
     return () => {
       for (const off of offs) off();
@@ -122,7 +147,9 @@ export const useServerPageStore = defineStore('deploy.server.page', () => {
     probing,
     probeError,
     state,
+    recipes,
     tab,
+    settingsOf,
     show,
     hide,
     refreshProbe,

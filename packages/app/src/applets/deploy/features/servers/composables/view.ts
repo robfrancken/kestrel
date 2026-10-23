@@ -1,12 +1,18 @@
-import type {
-  ServerArea,
-  ServerChangeAction,
-  ServerJobState,
-  ServerOperation,
-  ServerPrivilege,
+import {
+  FirewallRuleSchema,
+  type FirewallRule,
+  type ManagedEnvironment,
+  type ManagedFile,
+  type ServerArea,
+  type ServerChangeAction,
+  type ServerChangeRequest,
+  type ServerJobState,
+  type ServerOperation,
+  type ServerPrivilege,
+  type ServerService,
 } from '@suite/contracts';
 
-// What the Server page shows (deploy Phase 2 plan §3.1, §3.3), as plain functions of the contract's values, so the
+// What the Server page shows (deploy Phase 2 plan §3.1–§3.5), as plain functions of the contract's values, so the
 // views stay thin and the rules are unit-tested.
 
 export type Tone = 'success' | 'warning' | 'neutral' | 'danger';
@@ -85,9 +91,88 @@ export function uptimeOf(seconds: number): { unit: 'day' | 'hour' | 'minute'; va
   return { unit: 'minute', value: Math.floor(seconds / 60) };
 }
 
-/** One item a Server page section lists, read-only; a path or a command line under its title is `code`. */
+/** A button on a section's row: Review changes for `request`. */
+export interface SectionAction {
+  testid: string;
+  label: string;
+  request: ServerChangeRequest;
+}
+
+/** One item a Server page section lists; a path or a command line under its title is `code`. */
 export interface SectionRow {
   key: string;
   title: string;
   details: { text: string; code?: boolean }[];
+  actions?: SectionAction[];
+}
+
+/** The PHP versions the PHP section offers to install, from the ondrej/php PPA (D10), newest first. */
+export const PHP_VERSIONS = ['8.4', '8.3', '8.2', '8.1'] as const;
+
+/** What a service can do in its state (plan §3.4 "Service"). */
+export function serviceActions(
+  service: Pick<ServerService, 'installed' | 'active'> | undefined,
+): ('install' | 'start' | 'stop' | 'restart' | 'remove')[] {
+  if (!service?.installed) return ['install'];
+  return service.active ? ['restart', 'stop', 'remove'] : ['start', 'remove'];
+}
+
+/** A managed file's header names the Project and environment that wrote it (§3.2). */
+export const belongsTo = (
+  file: Pick<ManagedFile, 'projectLabel' | 'environmentKey'>,
+  env: { projectName: string; environmentKey: string },
+): boolean => file.projectLabel === env.projectName && file.environmentKey === env.environmentKey;
+
+/**
+ * The change set that rewrites a drifted file from the project file: its area's apply, for its environment. A TLS
+ * renewal hook belongs to no environment: a site's certificate rewrites it.
+ */
+export function fileRequest(
+  file: Pick<ManagedFile, 'area'>,
+  env: ManagedEnvironment | null,
+): ServerChangeRequest | null {
+  if (env === null || file.area === 'tls') return null;
+  return { area: file.area, projectId: env.projectId, environmentKey: env.environmentKey, action: 'apply' };
+}
+
+/** A firewall rule as the editor holds it: numbers as typed. */
+export interface RuleDraft {
+  action: FirewallRule['action'];
+  port: string;
+  toPort: string;
+  proto: FirewallRule['proto'];
+  from: string;
+  comment: string;
+}
+
+export const draftOf = (rule: FirewallRule): RuleDraft => ({
+  ...rule,
+  port: String(rule.port),
+  toPort: rule.toPort === null ? '' : String(rule.toPort),
+});
+
+export const BLANK_RULE: Readonly<RuleDraft> = {
+  action: 'allow',
+  port: '',
+  toPort: '',
+  proto: 'tcp',
+  from: 'any',
+  comment: '',
+};
+
+const portOf = (text: string): number => (/^\d{1,5}$/.test(text.trim()) ? Number(text.trim()) : Number.NaN);
+
+/** The rule a draft says, by the contract's own schema, or the first field it gets wrong. */
+export function ruleOf(draft: RuleDraft): { rule: FirewallRule } | { field: keyof RuleDraft } {
+  const parsed = FirewallRuleSchema.safeParse({
+    action: draft.action,
+    port: portOf(draft.port),
+    toPort: draft.toPort.trim() === '' ? null : portOf(draft.toPort),
+    proto: draft.proto,
+    from: draft.from.trim(),
+    comment: draft.comment.trim(),
+  });
+  if (parsed.success) return { rule: parsed.data };
+  const field = parsed.error.issues[0]?.path[0];
+  return { field: typeof field === 'string' && field in BLANK_RULE ? (field as keyof RuleDraft) : 'port' };
 }
