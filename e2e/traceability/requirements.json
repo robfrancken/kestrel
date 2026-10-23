@@ -729,6 +729,118 @@
     "phase": 3
   },
   {
+    "id": "REVIEW-1",
+    "area": "Review",
+    "title": "The applet appears",
+    "text": "The applet appears: rail tile, shortcut, palette entries, the pull-request sidebar and the session panel."
+  },
+  {
+    "id": "REVIEW-2",
+    "area": "Review",
+    "title": "Sign in to GitHub with the device flow or a token",
+    "text": "Sign in to GitHub with the device flow or a token. Accounts live in Settings → Accounts."
+  },
+  {
+    "id": "REVIEW-3",
+    "area": "Review",
+    "title": "Choose a repository",
+    "text": "Choose a repository: the Project's, or one typed."
+  },
+  {
+    "id": "REVIEW-4",
+    "area": "Review",
+    "title": "List open pull requests",
+    "text": "List open pull requests (All open, Review requested, Mine) and open one."
+  },
+  {
+    "id": "REVIEW-5",
+    "area": "Review",
+    "title": "Start a session on the head, which it pins, at a URL or through Run locally",
+    "text": "Start a session on the head, which it pins, at a URL or through Run locally."
+  },
+  {
+    "id": "REVIEW-6",
+    "area": "Review",
+    "title": "Work the base branch's checklist",
+    "text": "Work the base branch's checklist (or the built-in or typed one): a result and a note per step."
+  },
+  {
+    "id": "REVIEW-7",
+    "area": "Review",
+    "title": "Sign off",
+    "text": "Sign off: preview exactly what is posted, then post the review, the summary comment and the check run or status."
+  },
+  {
+    "id": "REVIEW-8",
+    "area": "Review",
+    "title": "Re-test on new commits",
+    "text": "Re-test on new commits: what changed, the steps to re-test by `paths`, carried results, Update through `sites`.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-9",
+    "area": "Review",
+    "title": "A sign-off records its base",
+    "text": "A sign-off records its base. A retarget blocks Approve, the gate calls it stale, and the tester can withdraw the check.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-10",
+    "area": "Review",
+    "title": "Notifications for tested pull requests with new commits, a new base, or a merge",
+    "text": "Notifications for tested pull requests with new commits, a new base, or a merge.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-11",
+    "area": "Review",
+    "title": "Screenshots per step",
+    "text": "Screenshots per step (paste, drop, pick), stored locally with metadata stripped, within limits, with retention.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-12",
+    "area": "Review",
+    "title": "The evidence viewer, Copy image, and Export evidence to a chosen folder",
+    "text": "The evidence viewer, Copy image, and Export evidence to a chosen folder.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-13",
+    "area": "Review",
+    "title": "Preflight warnings, and the recommended branch rules for an admin",
+    "text": "Preflight warnings, and the recommended branch rules for an admin.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-14",
+    "area": "Review",
+    "title": "The pull request's checkboxes become steps under *From the pull request*",
+    "text": "The pull request's checkboxes become steps under *From the pull request*.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-15",
+    "area": "Review",
+    "title": "The deploy gate",
+    "text": "The deploy gate: the registry, the provider, `review.approvals.forCommit`, the `review.approvalFor` view and Deploy this….",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-16",
+    "area": "Review",
+    "title": "Home's *Pull requests to test*",
+    "text": "Home's *Pull requests to test*.",
+    "phase": 2
+  },
+  {
+    "id": "REVIEW-17",
+    "area": "Review",
+    "title": "The palette verb, the `review.testPullRequest` deep link and Copy link",
+    "text": "The palette verb, the `review.testPullRequest` deep link and Copy link.",
+    "phase": 2
+  },
+  {
     "id": "DEPLOY-1",
     "area": "Deploy",
     "title": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers",

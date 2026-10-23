@@ -113,6 +113,47 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: REVIEW-7
+  title: A sign-off from Airlock satisfies a protected branch on real GitHub, goes stale on a push, and a token posts a status
+  steps:
+    - "On a sandbox repository with the GitHub App installed, protect main with a ruleset or classic protection: one required approving review, the required check QA, and stale approvals dismissed on push. Build Kestrel with the App's client ID in packages/brand/brand.json (github.appClientId)."
+    - Sign in to GitHub in Kestrel with the device flow (Settings → Accounts). From a second GitHub account, open a pull request against main.
+    - 'In Airlock, open the pull request, start a session, test it at a URL, pass every step and post Approve. On GitHub, expect the pull request to become mergeable, the QA check run to show under the App, and the summary comment to be yours "via" the App.'
+    - 'From the second account, push a commit to the pull request. Expect GitHub to dismiss the approval and Airlock to show the banner "1 new commit since you tested …" with Update and Start over.'
+    - "Sign out, sign in with a classic personal access token (Use a token instead), and sign the pull request off again: expect a commit status named QA, not a check run, and the finish dialog's warning that a token posts a status."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-9
+  title: Withdraw the QA check after a retarget blocks the merge on real GitHub
+  steps:
+    - 'On the REVIEW-7 sandbox, add a branch release and protect it as main is (one approval, the required check QA). Open a pull request against release from the second account, and approve it from Airlock with the device-flow sign-in: expect it to be mergeable.'
+    - 'On GitHub, change the pull request''s base to main. In Airlock, refresh: expect the banner "This pull request now targets main. You tested it against release." with Update and Withdraw the QA check…, and Approve disabled in the finish dialog.'
+    - 'Press Withdraw the QA check…, read the preview (one failing QA record, "Base changed: test again"), and press Withdraw. On GitHub, expect the newest QA check run on the head to be a failure, and the merge box to say the required check failed: the merge is blocked.'
+    - 'Repeat with a classic token sign-in, where Withdraw posts a failing QA commit status: expect the same block. This proves that a failure posted with a user token replaces the success for a required check (review Phase 2 plan Q14, fact 3).'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-13
+  title: Preflight reads classic protection and rulesets with the App's read permissions, and GitHub imports the recommended ruleset
+  steps:
+    - 'On the REVIEW-7 sandbox, protect main with classic branch protection only (required check QA from the App, no required review). Sign in to Kestrel with the device flow and open a pull request against main in Airlock: expect the warning "main doesn''t require an approving review", and no warning that QA isn''t required. This proves GET /repos/{owner}/{repo}/branches/main returns its protection to the App''s read permissions (Q14, fact 2).'
+    - 'Remove the classic protection and add a ruleset on main with the same rules. Open the pull request again: expect the same warnings, read from GET /repos/{owner}/{repo}/rules/branches/main. With neither, expect "… doesn''t require the QA check on main: your sign-off is a record only."'
+    - 'Require QA from the App in the ruleset and sign in with a classic token instead: expect "main requires QA from a GitHub App: a token posts a commit status, which won''t count".'
+    - 'As a repository admin, open Recommended branch rules… from the preflight banner, press Copy, and save the text as a .json file. On GitHub, open Settings → Rules → Rulesets → New ruleset → Import a ruleset and choose the file: expect GitHub to accept it with one required approval, stale approvals dismissed and the check QA required (Q14, fact 4). Open rules on GitHub opens that page in the browser.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-15
+  title: The deploy gate counts only the App's own QA check runs, matched by app.client_id
+  steps:
+    - 'On the REVIEW-7 sandbox, add a GitHub Actions workflow with a job named QA that always succeeds, so each commit gets a QA check run from GitHub Actions as well as any from the App.'
+    - 'Open a pull request from the second account and let the workflow pass on its head, without signing it off in Airlock. In a Project whose review.repository is the sandbox, open the sign-off for the head (Open in Airlock from Orbit''s plan row, or a kestrel://review/approvalFor link): expect "Not signed off", not Approved. The Actions check run has another app.client_id (Q14, fact 1).'
+    - "Approve the pull request from Airlock with the device-flow sign-in, and look again: expect Approved, with the App's QA check run and your review as the approval."
+    - 'With review.gates set to required for production in the project file, plan a deploy of that commit in Orbit: expect its Release gates row to say Approved. Push a commit and plan its deploy: expect Stale, with "Why deploy without the sign-off?" and the typed confirmation before it deploys.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
 - id: SITES-2
   title: Every PHP and Node is listed with its version, the best match serves, and a wrapper never does
   steps:

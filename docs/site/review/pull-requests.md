@@ -47,4 +47,29 @@ When there's nothing to list, {applet.review} says why, with what to do:
 
 Click a pull request to open it on the right. Its header shows its number and title, **Open on GitHub**, its author, its branches (such as `ana/refunds → main`), the commit it's at, and how many commits and files it changes. **Description** shows what the author wrote, as plain text.
 
-To test it, [start a session](./testing.md#sessions).
+To test it, [start a session](./testing.md#sessions). You can also open a pull request from [Home, the command palette or a link](./links.md).
+
+## Before you test
+
+When you open a pull request, {applet.review} reads the repository's settings and the base branch's rules on GitHub, and warns about anything that would make your sign-off count for less, before you spend time testing:
+
+| Warning                                                                                   | What to do                                                                                                             |
+| ----------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| **Your approval won't count: you don't have write access to** the repository.             | Ask for write access, or post your results as **Comment only**.                                                        |
+| **You opened this pull request: you can post results but not approve.**                   | Ask someone else to approve it.                                                                                        |
+| **The GitHub App isn't installed on** the repository.                                     | An owner or admin installs your organisation's App on it.                                                              |
+| The repository **doesn't require the QA check on main: your sign-off is a record only.**  | Require the check in the branch's rules, so a pull request can't merge without a sign-off (below).                     |
+| **main doesn't require an approving review.**                                             | Require one in the branch's rules.                                                                                     |
+| **main requires QA from a GitHub App: a token posts a commit status, which won't count.** | [Sign in with a code](./accounts.md#sign-in-with-a-code) instead of a token.                                           |
+| **main requires QA, but this checklist posts Design.**                                    | Choose the checklist that posts the required check, or change the [check name](./checklists.md#the-team-s-checklists). |
+
+{applet.review} reads both kinds of rules GitHub has, branch protection and rulesets. A rule it can't read leaves out its warning, rather than guessing.
+
+### Recommended branch rules
+
+If you're an admin of the repository, the warnings offer **Recommended branch rules…**: the rules that make a sign-off from {applet.review} count, as a ruleset for the base branch. It requires one approving review, dismisses approvals when new commits are pushed, and requires the checklist's check.
+
+1. Click **Copy**, and save the text as a `.json` file.
+2. Click **Open rules on GitHub**, then **New ruleset → Import a ruleset**, and choose the file.
+
+{brand} never changes a repository's rules itself.

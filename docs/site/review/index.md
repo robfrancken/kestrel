@@ -18,17 +18,21 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [Choose a repository](./pull-requests.md#choose-a-repository): the Project's, a recent one, or any `owner/name` or GitHub link.
 - [The list](./pull-requests.md#the-list): open pull requests, filtered to **All open**, **Requested** or **Mine**, with the ones you've tested marked.
 - [Open a pull request](./pull-requests.md#open-a-pull-request) to see what it changes and start testing it.
+- [Before you test](./pull-requests.md#before-you-test): warnings when your sign-off would count for less, and the [recommended branch rules](./pull-requests.md#recommended-branch-rules) for an admin.
 
 ## Testing
 
 - [Sessions](./testing.md#sessions): a session pins the commit you test, so every result is about that commit.
-- [Test at a URL](./testing.md#test-at-a-url): where you test the branch, such as a local site or a preview.
+- [Run locally](./testing.md#run-locally) as a branch site in [{applet.sites}](../sites/index.md), or [test at a URL](./testing.md#test-at-a-url), such as a preview.
 - [Work through the checklist](./testing.md#work-through-the-checklist): **Pass**, **Fail**, **Blocked** or **N/A** for each step, with notes, from the mouse or the keyboard.
-- [New commits](./testing.md#new-commits): start over at the new head, or sign off what you tested.
+- [New commits](./testing.md#new-commits): **Update** keeps what still holds and marks the steps to test again.
+- [A new base](./testing.md#a-new-base): test it again, and withdraw an approval made for the old base.
+- [Screenshots](./evidence.md): paste or drop them on a step, view them, and export them with a report. They stay on your computer.
 
 ## Checklists
 
 - [The team's checklists](./checklists.md), kept in the project file under `review`, and read from the pull request's base branch.
+- [Steps from the pull request](./checklists.md#from-the-pull-request): its description's checkboxes.
 - [The built-in smoke test](./checklists.md#the-built-in-smoke-test), and [custom steps](./checklists.md#custom-steps) of your own.
 
 ## Signing off
@@ -37,11 +41,18 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [What is posted](./signing-off.md#what-is-posted): exactly what goes to GitHub, previewed before you post.
 - [What stays on your computer](./signing-off.md#what-stays-on-your-computer): everything else.
 
+## Across {brand}
+
+- [Home](./links.md#home) lists the pull requests waiting for you, and [notifications](./links.md#notifications) say when one you tested moves on.
+- [The command palette](./links.md#the-command-palette): `test 128` or `test feature/refunds`.
+- [Links](./links.md#links): **Copy link** sends a pull request to whoever tests it.
+- [The deploy gate](./deploy-gate.md): {applet.deploy} checks that the commit it deploys was signed off.
+
 ## Not yet
 
-{applet.review} is new. It doesn't run the branch for you yet: run it yourself, such as with [{applet.sites}](../sites/index.md), and test it at its URL. It works with GitHub only.
+{applet.review} works with GitHub only.
 
 ## Settings
 
-- **Settings → {applet.review}** sets how often the list of pull requests refreshes. See [Settings](../guide/settings.md#review).
+- **Settings → {applet.review}** sets how often pull requests refresh, and how long screenshots of closed pull requests are kept. See [Settings](../guide/settings.md#review).
 - **Settings → Accounts** holds your GitHub sign-ins. See [Signing in to GitHub](./accounts.md).
