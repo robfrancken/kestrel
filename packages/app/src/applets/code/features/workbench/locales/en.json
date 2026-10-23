@@ -106,6 +106,8 @@
       "label": "Runs in {target}",
       "describeEnvironment": "{environment} · {kind}",
       "none": "No folder",
+      "site": "Site",
+      "describeSite": "Site · {name}",
       "pickFolder": "Local folder…",
       "folderPath": "Folder path",
       "noServer": "no Server",
@@ -120,7 +122,8 @@
         "severalServers": "Link only one Server to this environment to run on it.",
         "invalidSection": "The project file’s code section is invalid.",
         "unsupportedTarget": "This target isn’t supported yet.",
-        "folderMissing": "The Project folder is missing."
+        "folderMissing": "The Project folder is missing.",
+        "noSite": "No site on this computer answers for this target, or its PHP isn’t usable."
       }
     },
     "targetDialog": {

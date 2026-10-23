@@ -2,7 +2,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useScratchpadsStore } from '../stores/scratchpads';
 import { useWorkbenchTabsStore } from '../stores/tabs';
-import { click, mountCode, PROJECT_IDS, settle, shownLevel, until, waitFor, type TestApp } from './helpers';
+import {
+  click,
+  mountCode,
+  PROJECT_IDS,
+  settle,
+  shownLevel,
+  until,
+  waitFor,
+  watchParams,
+  type TestApp,
+} from './helpers';
 
 // Run-code C4 task 6 (suite integration §5.5, suite principles §5.1): the Project overview's hand-offs into the code
 // applet — Open on a scratchpad link, "New scratchpad" on an environment — and code.newScratchpad as a link.
@@ -95,6 +105,28 @@ describe('code.newScratchpad as a hand-off', () => {
       await settle(50);
       expect(shownLevel(), name).toBe(shown);
     }
+  });
+
+  // Local sites design §6.3: a branch site's "Tinker here" sends its id; the scratchpad keeps the site's Project, but
+  // runs in the site, and the chip says so with the scratchpad's name.
+  it("runs in the site its payload names, and Run sends the site's id", async () => {
+    app = await mountCode();
+    const sent = watchParams(app, 'code.run');
+    await app.shell.commands.execute('code.newScratchpad', {
+      projectId: PROJECT_IDS.shop,
+      environmentKey: 'local',
+      payload: { name: 'Tinker: feature-x', siteId: 'site-7', code: 'return 1;' },
+    });
+    await until(() => useWorkbenchTabsStore().active?.title === 'Tinker: feature-x');
+    const tab = useWorkbenchTabsStore().active;
+    expect(tab?.target).toEqual({ kind: 'site', siteId: 'site-7' });
+    const chip = await waitFor('code.target.trigger');
+    expect(chip?.textContent).toContain('Site');
+    expect(chip?.getAttribute('aria-label')).toContain('Tinker: feature-x');
+    await app.shell.commands.execute('code.run');
+    await until(() => sent.length > 0);
+    expect(sent[0]).toMatchObject({ target: { kind: 'site', siteId: 'site-7' } });
+    expect(sent[0]).not.toHaveProperty('environmentKey');
   });
 
   it('refuses arguments that do not fit the catalogue', async () => {

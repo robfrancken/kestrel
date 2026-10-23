@@ -173,6 +173,24 @@ describe('what Run sends', () => {
     expect(runParams('x', shared, { kind: 'none' }, 'write')).toEqual({ code: 'x', level: 'write' });
   });
 
+  // Local sites design §6.3: a branch site's "Tinker here" runs in the site, by its id, never as an environment.
+  it('sends a site target by its id, with a shared file’s Project and name', () => {
+    const site: TargetChoice = { kind: 'site', siteId: 'site-7' };
+    expect(runParams('x', personal, site, 'dryRun')).toEqual({
+      code: 'x',
+      level: 'dryRun',
+      scratchpadId: 'p1',
+      target: { kind: 'site', siteId: 'site-7' },
+    });
+    expect(runParams('x', shared, site, 'write')).toEqual({
+      code: 'x',
+      level: 'write',
+      target: { kind: 'site', siteId: 'site-7' },
+      projectId: 'shop',
+      sharedFileName: 'top-customers.php',
+    });
+  });
+
   it('sends a shared tab as its Project and file name', async () => {
     app = await mountCode();
     const sent = watchParams(app, 'code.run');

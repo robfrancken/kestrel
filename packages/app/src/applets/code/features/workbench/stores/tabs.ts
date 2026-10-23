@@ -61,6 +61,8 @@ function isTarget(value: unknown): value is TargetChoice {
       return isString(target['projectId']) && isString(target['environmentKey']);
     case 'folder':
       return isString(target['path']);
+    case 'site':
+      return isString(target['siteId']);
     case 'none':
       return true;
     default:

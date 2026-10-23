@@ -44,7 +44,8 @@ describe('code.environments.list', () => {
       Object.fromEntries(
         (await t.client.code.environments.list({ projectId: id })).map((e) => [e.environmentKey, e]),
       );
-    expect((await list())['local']).toMatchObject({ source: 'file', problem: 'unsupportedTarget' });
+    // Local sites design §6.3: no site answers for the environment (no sites resolver here).
+    expect((await list())['local']).toMatchObject({ source: 'file', problem: 'noSite' });
     expect((await list())['production']).toMatchObject({ problem: 'noServer', serverName: null });
     const a = t.store.servers.insert(serverDraft({ name: 'prod-a' }));
     const ref = { projectId: id, environmentKey: 'production', applet: 'shared', kind: 'server' };
