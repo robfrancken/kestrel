@@ -21,13 +21,13 @@ import type { ServerDeployState } from './runner/types';
 import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
 import { createDeployRecorder } from './timeline';
-import { rungInfo, targetInfos, usableTarget, type TargetDeps } from './targets';
+import { refuseOtherServer, rungInfo, targetInfos, usableTarget, type TargetDeps } from './targets';
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
 // the recipe in the project file, the targets and their checks, what each Server's deploy folder holds, its lock, and
 // the runs. Windows that go away stop getting a run's events; the runs themselves go on, on the Server (D2).
 
-type Environment = { projectId: string; environmentKey: string };
+type Environment = { projectId: string; environmentKey: string; serverId?: string };
 type Bounded<T> = { items: T[]; truncated: boolean };
 
 export interface DeployService {
@@ -112,6 +112,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
   /** The server's metadata folder, over one session closed after. */
   async function readServer(params: Environment, origin: OriginPort, signal: AbortSignal) {
     const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
+    refuseOtherServer(target, params.serverId);
     const session = await backend.open(target.server.id, origin, signal);
     try {
       const state = await backend.runner.read({
@@ -161,6 +162,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
           environmentKey: environment.key,
           settings,
           server: servers.length === 1 && servers[0] ? servers[0] : null,
+          servers: [], // WP 15.9b lists every linked Server (deploy Phase 2 plan §3.7)
           problem,
           rung: await rungInfo(protection, project.id, environment.key),
           lastRun: runs.lastRun(project.id, environment.key),
@@ -168,8 +170,9 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       return listed;
     },
 
-    async inspect({ projectId, environmentKey }, origin, signal) {
+    async inspect({ projectId, environmentKey, serverId }, origin, signal) {
       const target = await usableTarget(targetDeps, projectId, environmentKey, 'reachable');
+      refuseOtherServer(target, serverId);
       return inspectTarget(target, {
         open: () => backend.open(target.server.id, origin, signal),
         read: (session) =>
@@ -181,6 +184,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
 
     async releases(params, origin, signal) {
       const target = await usableTarget(targetDeps, params.projectId, params.environmentKey, 'reachable');
+      refuseOtherServer(target, params.serverId);
       if (target.recipe.strategy === 'script')
         throw refusal('INVALID_INPUT', 'noReleases', 'The script strategy keeps no releases');
       const { session, state } = await readServer(params, origin, signal);

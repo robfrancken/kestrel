@@ -52,6 +52,7 @@ describe('timeline events (§6)', () => {
     };
     expect(TimelineEventSchema.parse(agent)).toEqual(agent);
     expect(TIMELINE_KINDS).toContain('snapshotRestore');
+    expect(TIMELINE_KINDS).toContain('serverChange'); // deploy Phase 2 plan §5.7
   });
 
   it('rejects an agent without a name and an unknown kind, outcome or rung', () => {

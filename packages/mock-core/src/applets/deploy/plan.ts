@@ -144,7 +144,8 @@ export interface PlanBinding {
 
 /**
  * The plan, valid PREVIEW_TTL_MS from `now`, with its hash (§3.6): SHA-256 over the target, the ref and commit, the
- * release, every step with its command, the migration statements with their bindings, and the recipe.
+ * release, every step with its command, the migration statements with their bindings, and the recipe; with several
+ * Servers, every Server's release (deploy Phase 2 plan §3.7).
  */
 export async function finishPlan(input: PlanInput, binding: PlanBinding, now: number): Promise<DeployPlan> {
   const facts = {
@@ -161,6 +162,7 @@ export async function finishPlan(input: PlanInput, binding: PlanBinding, now: nu
       ref: facts.ref,
       commit: facts.commit?.sha ?? null,
       releaseId: facts.releaseId,
+      servers: facts.servers.map((server) => [server.serverId, server.releaseId]),
       steps: facts.steps.map((step) => [step.id, step.command]),
       statements: facts.migrations.pending.map((m) => [m.name, m.statements.map((s) => [s.sql, s.bindings])]),
       recipe: binding.recipe,

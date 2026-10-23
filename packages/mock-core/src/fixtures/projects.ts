@@ -145,6 +145,9 @@ export const SAVED_SERVER_IDS = {
   shopProd: '0191f0a0-0000-7000-8000-00000000c001',
   /** Only in the `deploy` scenario. */
   shopStaging: '0191f0a0-0000-7000-8000-00000000c002',
+  /** Only in the `deploy` scenario: the fleet environment's Servers (deploy Phase 2 plan §5.7). */
+  web1: '0191f0a0-0000-7000-8000-00000000c101',
+  web2: '0191f0a0-0000-7000-8000-00000000c102',
 };
 
 const LOCAL_ONLY: ProjectEnvironment[] = [{ key: 'local', name: 'Local', tag: 'local' }];

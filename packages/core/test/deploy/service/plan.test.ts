@@ -63,6 +63,9 @@ const input = (patch: Partial<PlanInput> = {}): PlanInput => ({
   serverReaches: [],
   rung: { rung: 'typed', source: 'default', team: null },
   recipeChanged: null,
+  servers: [],
+  gates: [],
+  upload: null,
   ...patch,
 });
 

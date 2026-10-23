@@ -190,10 +190,11 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: true,
     payload: z.strictObject({ deployId: DeployIdSchema }),
   }),
+  // Deploy Phase 2 plan §1.2 edit 6: final, and not a link. It carries SQL, and a link must never put SQL on screen under
+  // "This SQL runs on deploy": the link form is deploy.previewMigrations.
   handoff('database.openSqlReview', {
     workflows: [8],
-    link: true,
-    provisional: true,
+    link: false,
     target: connectionTarget,
     payload: z.strictObject({
       sql,
@@ -241,6 +242,13 @@ const ENTRIES: readonly HandoffSpec[] = [
     workflows: [],
     link: true,
     payload: z.strictObject({ deployId: DeployIdSchema }),
+  }),
+  // Deploy Phase 2 plan §3.8: opens the Server page, at a job when given (job notifications link here). It reads the
+  // job, it never acts on it.
+  handoff('deploy.openServer', {
+    workflows: [],
+    link: true,
+    payload: z.strictObject({ serverId: id, jobId: DeployIdSchema.optional() }),
   }),
   handoff('deploy.runSmokeChecks', {
     workflows: [10],
