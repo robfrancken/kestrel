@@ -16,6 +16,7 @@ const source = (file: string): string =>
   readFileSync(fileURLToPath(new URL(`../../src/applets/deploy/runner/${file}`, import.meta.url)), 'utf8');
 const library = source('stage.sh').trimEnd();
 const maskProgram = source('mask.awk');
+const envKeysProgram = source('env-keys.awk');
 
 const HOSTILE = "'; rm -rf / #";
 
@@ -51,7 +52,10 @@ const input = (extra: Partial<StageInput> = {}): StageInput => ({
 
 /** The script without the library and the mask program, which every stage shares. */
 const outline = (text: string): string =>
-  text.replace(library, '# … stage.sh …').replace(shellQuote(maskProgram), "'# … mask.awk …'");
+  text
+    .replace(library, '# … stage.sh …')
+    .replace(shellQuote(maskProgram), "'# … mask.awk …'")
+    .replace(shellQuote(envKeysProgram), "'# … env-keys.awk …'");
 
 const sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
 const activate = input({ stage: 'activate', releaseId: '20261020-104212-a1b2c3d', sha, migrationCount: 2 });
@@ -61,9 +65,15 @@ const rollback = input({
   ref: '20261019-090000-9f8e7d6',
 });
 // Several Servers (deploy Phase 2 plan §3.7): activate in two stages, migrations on the migrate Server only.
-const preswitch = input({ stage: 'preswitch', releaseId: '20261020-104212-a1b2c3d', sha });
+const preswitch = input({ stage: 'preswitch', releaseId: '20261020-104212-a1b2c3d', sha, migrate: true });
 const preswitchOther = { ...preswitch, migrate: false };
-const switchStage = input({ stage: 'switch', releaseId: '20261020-104212-a1b2c3d', sha, migrationCount: 2 });
+const switchStage = input({
+  stage: 'switch',
+  releaseId: '20261020-104212-a1b2c3d',
+  sha,
+  migrationCount: 2,
+  migrate: true,
+});
 const scriptStage = input({
   stage: 'script',
   strategy: 'script',
@@ -100,7 +110,10 @@ describe('buildStageScript', () => {
     expect(metaDir.startsWith(parent) && /^\.[a-z0-9-]+$/.test(metaDir.slice(parent.length))).toBe(true);
     // Both strategies' folders at the path (DEPLOY_META and DEPLOY_OTHER_META) keep the brand's name out of the file.
     const folder = metaDir.slice(parent.length);
-    await expect(outline(text).replaceAll(`/${folder}'`, `/.<executableName>'`)).toMatchFileSnapshot(
+    const named = outline(text)
+      .replaceAll(`/${folder}'`, `/.<executableName>'`)
+      .replaceAll(`/${folder}/`, `/.<executableName>/`);
+    await expect(named).toMatchFileSnapshot(
       `golden/${name}.sh.golden`,
     );
   });
@@ -144,6 +157,22 @@ describe('buildStageScript', () => {
     expect(count({ ...switchStage, migrate: false })).toEqual(['0']);
   });
 
+  it('needs to know whether this Server migrates for preswitch and switch, which run on several (review of #279)', () => {
+    const unsaid: StageInput = { ...preswitch };
+    delete unsaid.migrate;
+    expect(() => buildStageScript(unsaid)).toThrow(/migrate/);
+    expect(() => buildStageScript({ ...unsaid, stage: 'switch' })).toThrow(/migrate/);
+    expect(() =>
+      buildStageScript(input({ stage: 'activate', releaseId: preswitch.releaseId, sha })),
+    ).not.toThrow();
+  });
+
+  it('switches only to a release that isn’t live yet, as a rollback does (review of #279)', () => {
+    const guard = '[ "$DEPLOY_RELEASE_ID" != "$DEPLOY_PREVIOUS_ID" ] || deploy_fail';
+    expect(buildStageScript(switchStage).text).toContain(guard);
+    expect(buildStageScript(rollback).text).toContain(guard);
+  });
+
   it('splits activate at the switch, so the two stages run exactly its steps', () => {
     const body = (stage: StageInput): string[] => {
       const { text } = buildStageScript(stage);
@@ -157,7 +186,9 @@ describe('buildStageScript', () => {
     const [before, after] = [body(preswitch), body(switchStage)];
     expect(before.slice(-2)).toEqual(['DEPLOY_KEEP_LOCK=true', 'DEPLOY_DONE=true']);
     expect(after.slice(0, resume)).toEqual(before.slice(0, resume));
-    expect([...before.slice(0, -2), ...after.slice(resume)]).toEqual(body(activate));
+    // Then switch refuses a release that is live already (a switch run again after a hard kill), and goes on as activate.
+    expect(after[resume]).toContain('is already live');
+    expect([...before.slice(0, -2), ...after.slice(resume + 1)]).toEqual(body(activate));
   });
 
   it('builds preswitch and switch for the releases strategy, each with the prepared release', () => {

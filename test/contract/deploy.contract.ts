@@ -28,8 +28,8 @@ import { chosenFolder, contract, nextEvent } from './_harness';
 //
 // Deploy Phase 2 (deploy Phase 2 plan §5, 2.29.0): several Servers per environment, recent runs, the .env keys and the
 // deploy key. Each case the core doesn't implement yet runs on the mock only, until the Phase 2 PR that builds it:
-// 15.9b (targets and records for several Servers, PR 3), 15.9c (the coordinated switch, PR 4), 15.10a (.env and the
-// deploy key, PR 5). The Server page's cases are in deploy-server.contract.ts.
+// 15.9b (targets and records for several Servers, PR 3) and 15.9c (the coordinated switch, PR 4). The Server page's
+// cases are in deploy-server.contract.ts.
 
 const dirs: string[] = [];
 beforeAll(() => {
@@ -644,119 +644,107 @@ contract('deploy', ({ test }) => {
     ]);
   });
 
-  test(
-    'prepares on every Server, approves once and switches each, then rolls back all',
-    async ({ core }) => {
-      const { dev, serverId, secondId } = await fleet(core);
-      const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const { deployId } = await core.deploy.start(dev);
-      const run = await reach(core, deployId, 'succeeded');
-      expect(run).toMatchObject({ serverCount: 2, partial: false, serverId });
-      expect(run.plan?.servers.map((s) => [s.serverId, s.migrate])).toEqual([
-        [serverId, true],
-        [secondId, false],
-      ]);
-      expect(run.servers.map((s) => [s.serverId, s.state, s.live])).toEqual([
-        [serverId, 'succeeded', true],
-        [secondId, 'succeeded', true],
-      ]);
-      const back = await core.deploy.rollback({ ...dev, undoDeployId: deployId });
-      const rolled = await reach(core, back.deployId, 'succeeded');
-      expect(rolled.kind).toBe('rollback');
-      for (const id of [serverId, secondId])
-        expect((await core.deploy.releases.list({ ...dev, serverId: id })).current).toBe(
-          first.servers.find((s) => s.serverId === id)?.releaseId,
-        );
-    },
-    { mockOnly: '15.9c' },
-  );
-
-  test(
-    'undoes a one-Server deploy, and returns to one, by its id',
-    async ({ core }) => {
-      const { dev } = await deployable(core);
-      const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const second = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      const undo = await reach(
-        core,
-        (await core.deploy.rollback({ ...dev, undoDeployId: second.deployId })).deployId,
-        'succeeded',
+  test('prepares on every Server, approves once and switches each, then rolls back all', async ({ core }) => {
+    const { dev, serverId, secondId } = await fleet(core);
+    const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    const { deployId } = await core.deploy.start(dev);
+    const run = await reach(core, deployId, 'succeeded');
+    expect(run).toMatchObject({ serverCount: 2, partial: false, serverId });
+    expect(run.plan?.servers.map((s) => [s.serverId, s.migrate])).toEqual([
+      [serverId, true],
+      [secondId, false],
+    ]);
+    expect(run.servers.map((s) => [s.serverId, s.state, s.live])).toEqual([
+      [serverId, 'succeeded', true],
+      [secondId, 'succeeded', true],
+    ]);
+    const back = await core.deploy.rollback({ ...dev, undoDeployId: deployId });
+    const rolled = await reach(core, back.deployId, 'succeeded');
+    expect(rolled.kind).toBe('rollback');
+    for (const id of [serverId, secondId])
+      expect((await core.deploy.releases.list({ ...dev, serverId: id })).current).toBe(
+        first.servers.find((s) => s.serverId === id)?.releaseId,
       );
-      expect(undo).toMatchObject({ kind: 'rollback', releaseId: first.releaseId });
-      await expect(core.deploy.rollback({ ...dev, toDeployId: first.deployId })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'alreadyLive' },
-      });
-      const again = await reach(
-        core,
-        (await core.deploy.rollback({ ...dev, toDeployId: second.deployId })).deployId,
-        'succeeded',
-      );
-      expect(again.releaseId).toBe(second.releaseId);
-    },
-    { mockOnly: '15.9c' },
-  );
+  });
 
-  test(
-    'edits the .env keys write-only, and names the keys changed since the release before a run',
-    async ({ core }) => {
-      const { dev } = await deployable(core);
-      expect(await core.deploy.env.keys(dev)).toEqual({
-        file: '/var/www/app-dev/shared/.env',
-        exists: false,
-        keys: [],
-        truncated: false,
-      });
-      expect(
-        await core.deploy.env.set({ ...dev, changes: [{ name: 'APP_KEY', secret: 'base64:one' }] }),
-      ).toBeNull();
-      await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
-      await core.deploy.env.set({
-        ...dev,
-        changes: [
-          { name: 'APP_KEY', secret: 'base64:two' },
-          { name: 'MAIL_HOST', secret: 'smtp.example.com' },
-          { name: 'EMPTY', secret: '' },
-        ],
-      });
-      const keys = await core.deploy.env.keys(dev);
-      expect(keys.keys).toEqual([
-        { name: 'APP_KEY', empty: false },
-        { name: 'MAIL_HOST', empty: false },
-        { name: 'EMPTY', empty: true },
-      ]);
-      expect(JSON.stringify(keys)).not.toContain('base64:');
-      const { deployId } = await core.deploy.start(dev);
-      await reach(core, deployId, 'succeeded');
-      expect(await core.deploy.env.changedSince({ deployId })).toMatchObject({
-        added: ['MAIL_HOST', 'EMPTY'],
-        removed: [],
-        changed: ['APP_KEY'],
-      });
-      await expect(
-        core.deploy.env.set({ ...dev, changes: [{ name: 'APP_NAME', secret: 'two\nlines' }] }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedEnvValue' } });
-    },
-    { mockOnly: '15.10a' },
-  );
+  test('undoes a one-Server deploy, and returns to one, by its id', async ({ core }) => {
+    const { dev } = await deployable(core);
+    const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    const second = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    const undo = await reach(
+      core,
+      (await core.deploy.rollback({ ...dev, undoDeployId: second.deployId })).deployId,
+      'succeeded',
+    );
+    expect(undo).toMatchObject({ kind: 'rollback', releaseId: first.releaseId });
+    await expect(core.deploy.rollback({ ...dev, toDeployId: first.deployId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'alreadyLive' },
+    });
+    const again = await reach(
+      core,
+      (await core.deploy.rollback({ ...dev, toDeployId: second.deployId })).deployId,
+      'succeeded',
+    );
+    expect(again.releaseId).toBe(second.releaseId);
+  });
 
-  test(
-    'creates the deploy key once, and trusts the git host only by the fingerprint shown',
-    async ({ core }) => {
-      const { dev } = await deployable(core);
-      const before = await core.deploy.repoKey.get(dev);
-      expect(before).toMatchObject({ key: null, host: { name: 'github.com', port: 22, known: false } });
-      const key = await core.deploy.repoKey.create(dev);
-      expect(key.publicKey).toMatch(/^ssh-ed25519 /);
-      await expect(core.deploy.repoKey.create(dev)).rejects.toMatchObject({
-        data: { reason: 'repoKeyExists' },
-      });
-      await expect(
-        core.deploy.repoKey.trustHost({ ...dev, fingerprint: `SHA256:${'Z'.repeat(43)}` }),
-      ).rejects.toMatchObject({ data: { reason: 'hostKeyChanged' } });
-      await core.deploy.repoKey.trustHost({ ...dev, fingerprint: before.host!.fingerprints[0]!.fingerprint });
-      expect(await core.deploy.repoKey.get(dev)).toMatchObject({ key, host: { known: true } });
-    },
-    { mockOnly: '15.10a' },
-  );
+  test('edits the .env keys write-only, and names the keys changed since the release before a run', async ({
+    core,
+  }) => {
+    const { dev } = await deployable(core);
+    expect(await core.deploy.env.keys(dev)).toEqual({
+      file: '/var/www/app-dev/shared/.env',
+      exists: false,
+      keys: [],
+      truncated: false,
+    });
+    expect(
+      await core.deploy.env.set({ ...dev, changes: [{ name: 'APP_KEY', secret: 'base64:one' }] }),
+    ).toBeNull();
+    await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+    await core.deploy.env.set({
+      ...dev,
+      changes: [
+        { name: 'APP_KEY', secret: 'base64:two' },
+        { name: 'MAIL_HOST', secret: 'smtp.example.com' },
+        { name: 'EMPTY', secret: '' },
+      ],
+    });
+    const keys = await core.deploy.env.keys(dev);
+    expect(keys.keys).toEqual([
+      { name: 'APP_KEY', empty: false },
+      { name: 'MAIL_HOST', empty: false },
+      { name: 'EMPTY', empty: true },
+    ]);
+    expect(JSON.stringify(keys)).not.toContain('base64:');
+    const { deployId } = await core.deploy.start(dev);
+    await reach(core, deployId, 'succeeded');
+    expect(await core.deploy.env.changedSince({ deployId })).toMatchObject({
+      added: ['MAIL_HOST', 'EMPTY'],
+      removed: [],
+      changed: ['APP_KEY'],
+    });
+    await expect(
+      core.deploy.env.set({ ...dev, changes: [{ name: 'APP_NAME', secret: 'two\nlines' }] }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedEnvValue' } });
+  });
+
+  test('creates the deploy key once, and trusts the git host only by the fingerprint shown', async ({
+    core,
+  }) => {
+    const { dev } = await deployable(core);
+    const before = await core.deploy.repoKey.get(dev);
+    expect(before).toMatchObject({ key: null, host: { name: 'github.com', port: 22, known: false } });
+    const key = await core.deploy.repoKey.create(dev);
+    expect(key.publicKey).toMatch(/^ssh-ed25519 /);
+    await expect(core.deploy.repoKey.create(dev)).rejects.toMatchObject({
+      data: { reason: 'repoKeyExists' },
+    });
+    await expect(
+      core.deploy.repoKey.trustHost({ ...dev, fingerprint: `SHA256:${'Z'.repeat(43)}` }),
+    ).rejects.toMatchObject({ data: { reason: 'hostKeyChanged' } });
+    await core.deploy.repoKey.trustHost({ ...dev, fingerprint: before.host!.fingerprints[0]!.fingerprint });
+    expect(await core.deploy.repoKey.get(dev)).toMatchObject({ key, host: { known: true } });
+  });
 });

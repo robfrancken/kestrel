@@ -147,8 +147,7 @@ describe('finishPlan', () => {
       serverId,
       path: '/var/www/shop',
       releaseId: '20261020-100000-aaaaaaa',
-      preswitch: '# preswitch\n',
-      switch: '# switch\n',
+      scripts: ['# preswitch\n', '# switch\n'],
     });
     const fleet = { ...binding, servers: [leg('srv1'), leg('srv2')] };
     const base = finishPlan(input(), fleet, NOW).hash;
@@ -158,8 +157,14 @@ describe('finishPlan', () => {
       { ...fleet, servers: [leg('srv1'), leg('srv3')] },
       { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), path: '/var/www/other' }] },
       { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), releaseId: '20261020-100001-aaaaaaa' }] },
-      { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), preswitch: '# preswitch\nset -e\n' }] },
-      { ...fleet, servers: [leg('srv1'), { ...leg('srv2'), switch: '# switch\nset -e\n' }] },
+      {
+        ...fleet,
+        servers: [leg('srv1'), { ...leg('srv2'), scripts: ['# preswitch\nset -e\n', '# switch\n'] }],
+      },
+      {
+        ...fleet,
+        servers: [leg('srv1'), { ...leg('srv2'), scripts: ['# preswitch\n', '# switch\nset -e\n'] }],
+      },
     ].map((each) => finishPlan(input(), each, NOW).hash);
     expect(new Set([base, ...changed]).size).toBe(changed.length + 1);
   });

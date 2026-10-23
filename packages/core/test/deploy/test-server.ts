@@ -1,10 +1,22 @@
 import { createHash } from 'node:crypto';
+import { PassThrough, Readable } from 'node:stream';
 
-import { suiteError, type DeployHistoryEntry, type DeployHistoryOutcome } from '@suite/contracts';
-import type { SshExecResult, SshSession } from '@suite/ssh';
+import {
+  suiteError,
+  type DeployHistoryEntry,
+  type DeployHistoryOutcome,
+  type DeployRepoKey,
+} from '@suite/contracts';
+import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
 
 import type { DeployBackend } from '#core/applets/deploy/backend';
+import { ENV_CHANGED_HEADER, ENV_KEYS_HEADER, ENV_WRITE_HEADER } from '#core/applets/deploy/env';
 import { CHECKS_HEADER } from '#core/applets/deploy/inspect';
+import {
+  REPO_HOST_TRUST_HEADER,
+  REPO_KEY_CREATE_HEADER,
+  REPO_KEY_HEADER,
+} from '#core/applets/deploy/repo-key';
 import { deployMetaDir, deployRunDir } from '#core/applets/deploy/runner/layout';
 import type {
   ReleaseMeta,
@@ -30,7 +42,9 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // when a run ends, and a cancel that ends the running step. Its "scripts" are the stage inputs as JSON, which only it
 // reads. It answers the service's own commands (checks and log reads), the Server probe and the change-set engine's
 // read by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo, and none of
-// {applet.deploy}'s managed files yet.
+// {applet.deploy}'s managed files yet. The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
+// each path's `.env` values, their snapshots as releases go live, and its key, kept in memory; the git host offers one
+// ed25519 key (GitHub's published one for github.com).
 
 /** A Server path as the fake keeps it. */
 export interface FakeDeployFolder {
@@ -45,10 +59,17 @@ export interface FakeDeployFolder {
   /** Each run's log. */
   logs: Map<string, string>;
   deploys: number;
+  /** The `.env` file's values (null: no file), and its values as each release went live. */
+  env: Map<string, string> | null;
+  envSnapshots: Map<string, Map<string, string>>;
+  /** The deploy key's public half, once made. */
+  repoKey: DeployRepoKey | null;
 }
 
 export interface TestDeployServer extends DeployBackend {
   folder(serverId: string, path: string): FakeDeployFolder;
+  /** The hosts (as known_hosts names them) the Server's SSH user trusts. */
+  knownHosts(serverId: string): Set<string>;
   /** Drops every connection following the run's stages: their events end with a retryable CONNECTION_LOST. */
   drop(deployId: string): void;
 }
@@ -56,8 +77,18 @@ export interface TestDeployServer extends DeployBackend {
 export interface TestDeployServerOptions {
   /** How long each step takes. */
   stepMs?: number;
-  /** A step to fail, with its exit code. */
-  failAt?: (input: StageInput) => { step: string; exitCode: number } | null;
+  /**
+   * A step to fail, with its exit code; `serverId` is the Server the stage runs on. With `timeout`, the stage's
+   * watchdog stops it there instead.
+   */
+  failAt?: (
+    input: StageInput,
+    serverId: string,
+  ) => { step: string; exitCode: number; timeout?: boolean } | null;
+  /** Whether uploading a script to the Server fails (once per call). */
+  failUpload?: (input: StageInput, serverId: string) => boolean;
+  /** Holds a stage before its first step until the promise settles, or until the stage is cancelled. */
+  hold?: (input: StageInput, serverId: string) => Promise<void> | null;
   /** The migration preview fails with this message (the database refused, say). */
   previewError?: string;
 }
@@ -102,7 +133,7 @@ interface Played {
 
 class Stopped extends Error {
   constructor(
-    readonly how: 'cancelled' | 'failed' | 'locked',
+    readonly how: 'cancelled' | 'failed' | 'locked' | 'timeout',
     readonly exitCode: number | null = null,
   ) {
     super(how);
@@ -113,7 +144,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   const stepMs = options.stepMs ?? 8;
   const folders = new Map<string, FakeDeployFolder>();
   const sessions = new WeakMap<SshSession, string>();
-  /** Each stage played, by `<runDir>/<stage>`: its events so far, for attach. */
+  /** Each stage played, by `<serverId>:<runDir>/<stage>`: its events so far, for attach. */
   const playedStages = new Map<string, Played>();
   let pids = 1000;
 
@@ -130,6 +161,9 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         ran: new Set(),
         logs: new Map(),
         deploys: 0,
+        env: null,
+        envSnapshots: new Map(),
+        repoKey: null,
       };
       folders.set(key, found);
     }
@@ -157,8 +191,13 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     const f = folder(serverId, input.path);
     const { recipe, deployId } = input;
     const played: Played = { events: [], readers: new Set(), generation: 0, pid: ++pids, cancel: () => done };
-    playedStages.set(`${deployRunDir(input.path, input.strategy, deployId)}/${input.stage}`, played);
+    const runDir = deployRunDir(input.path, input.strategy, deployId);
+    playedStages.set(`${serverId}:${runDir}/${input.stage}`, played);
     let cancelled = false;
+    let stop = (): void => undefined;
+    const stopped = new Promise<void>((resolve) => {
+      stop = resolve;
+    });
     const push = (event: StageEvent): void => {
       played.events.push(event);
       for (const wake of played.readers) wake();
@@ -175,7 +214,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     let sha = input.sha;
     let live = false;
     const previous = f.current;
-    const fail = options.failAt?.(input) ?? null;
+    const fail = options.failAt?.(input, serverId) ?? null;
 
     const step = async (id: string, body?: () => void | Promise<void>): Promise<void> => {
       if (cancelled) throw new Stopped('cancelled');
@@ -185,6 +224,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       await sleep(stepMs);
       if (cancelled) throw new Stopped('cancelled');
       if (fail?.step === id) {
+        if (fail.timeout) throw new Stopped('timeout');
         output(id, `${id} failed\nerror: exit ${fail.exitCode}\n`);
         throw new Stopped('failed', fail.exitCode);
       }
@@ -201,6 +241,10 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         f.lock = { deployId, by: input.by, state, since: now(), pid: ++pids, alive: true, releaseId };
         lockHeld = true;
       });
+    /** As stage.sh's deploy_env_snapshot, once a release stays live. */
+    const snapshot = (id: string): void => {
+      if (f.env) f.envSnapshots.set(id, new Map(f.env));
+    };
     const switchTo = (id: string) =>
       step('switch', () => {
         f.current = id;
@@ -237,6 +281,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       await lines('afterSwitch', recipe.afterSwitch);
       if (recipe.healthCheck)
         await step('health', () => output('health', `GET ${recipe.healthCheck?.url ?? ''} 200\n`));
+      snapshot(releaseId ?? '');
       await step('prune', () => {
         const keep = new Set(f.releases.slice(0, recipe.keepReleases).map((r) => r.releaseId));
         f.releases = f.releases.filter(
@@ -312,7 +357,13 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         await beforeSwitch();
       },
       async switch() {
+        // As stage.sh (review of #279): only after this deploy's own preswitch ended ok, and never over its own release.
+        if (f.lock?.deployId !== deployId) throw new Stopped('locked', 75);
+        const before = playedStages.get(`${serverId}:${runDir}/preswitch`)?.events.at(-1);
+        if (f.lock.state !== 'activating' || before?.type !== 'stage' || before.outcome.result !== 'ok')
+          throw new Stopped('failed', 1);
         resume();
+        if (f.current === releaseId) throw new Stopped('failed', 1);
         await fromSwitch();
       },
       async rollback() {
@@ -321,6 +372,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         await switchTo(input.ref);
         await lines('afterSwitch', recipe.afterSwitch);
         if (recipe.healthCheck) await step('health');
+        snapshot(input.ref);
         await step('unlock', () => {
           f.lock = null;
           lockHeld = false;
@@ -338,6 +390,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
 
     const done = (async () => {
       await sleep(0);
+      const held = options.hold?.(input, serverId);
+      if (held) await Promise.race([held, stopped]);
       let outcome: StageOutcome;
       try {
         await stages[input.stage]();
@@ -349,7 +403,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           push({
             type: 'step',
             id: running,
-            state: how === 'cancelled' ? 'cancelled' : 'failed',
+            state: how === 'cancelled' || how === 'timeout' ? 'cancelled' : 'failed',
             at: now(),
             exitCode,
           });
@@ -395,6 +449,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
 
     played.cancel = async () => {
       cancelled = true;
+      stop();
       await done;
     };
     return follow(played, 0);
@@ -509,8 +564,131 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     return answer(`${bytes.length}\n${bytes.subarray(from, from + max).toString('base64')}`);
   }
 
+  /** `NAME='…'` at the start of a line of a script the service built. */
+  const value = (script: string, name: string): string =>
+    new RegExp(`(?:^|\\n)${name}='((?:[^']|'\\\\'')*)'`).exec(script)?.[1]?.replace(/'\\''/g, "'") ?? '';
+  const framed = (marker: string, lines: string[][]): string =>
+    lines.map((fields) => `\x1e${marker}\x1f${fields.join('\x1f')}\n`).join('');
+
+  /** The deploy path of a `.env` file or deploy key (deploy Phase 2 plan §3.6). */
+  const envPath = (file: string): string =>
+    file.endsWith('/shared/.env') ? file.slice(0, -'/shared/.env'.length) : file.slice(0, -'/.env'.length);
+  const keyPath = (keyFile: string): string => keyFile.replace(/(?:\/\.git)?\/\.[^/]+\/deploy_key$/, '');
+
+  /** A value as env.ts writes it into the file: double-quoted, with \\, \" and \$ escaped. */
+  const unquoted = (text: string): string => text.slice(1, -1).replace(/\\(["\\$])/g, '$1');
+
+  /** 43 characters of base64 from a seed: a fingerprint's or an ed25519 key's shape. */
+  const base64 = (seed: string): string => createHash('sha256').update(seed).digest('base64').slice(0, 43);
+  const known = new Map<string, Set<string>>();
+  const knownHosts = (serverId: string): Set<string> => {
+    let found = known.get(serverId);
+    if (!found) known.set(serverId, (found = new Set()));
+    return found;
+  };
+  const hostFingerprint = (host: string): string =>
+    host === 'github.com' ? 'SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU' : `SHA256:${base64(host)}`;
+
+  function envKeys(serverId: string, script: string): SshExecResult {
+    const env = folder(serverId, envPath(value(script, 'F'))).env;
+    const marker = value(script, 'M');
+    if (env === null) return answer(framed(marker, [['missing', '']]));
+    return answer(
+      framed(marker, [['exists', ''], ...[...env].map(([name, v]) => ['key', name, v === '' ? '1' : '0'])]),
+    );
+  }
+
+  function envChanged(serverId: string, script: string): SshExecResult {
+    const f = folder(serverId, envPath(value(script, 'F')));
+    const marker = value(script, 'M');
+    const releaseId = /\/env\/([^/]+)\.keys$/.exec(value(script, 'B'))?.[1];
+    const base = releaseId === undefined ? undefined : f.envSnapshots.get(releaseId);
+    if (f.env === null) return answer(framed(marker, [['missing', '']]));
+    if (base === undefined) return answer(framed(marker, [['nobaseline', '']]));
+    const live = f.env;
+    const by = f.releases.find((release) => release.releaseId === releaseId)?.deployId ?? '';
+    return answer(
+      framed(marker, [
+        ['baseline', by],
+        ...[...live].flatMap(([name, v]) =>
+          !base.has(name) ? [['added', name]] : base.get(name) !== v ? [['changed', name]] : [],
+        ),
+        ...[...base.keys()].filter((name) => !live.has(name)).map((name) => ['removed', name]),
+      ]),
+    );
+  }
+
+  /** The write script, fed its records on stdin: NUL-separated names and values as the file holds them. */
+  function envWrite(serverId: string, script: string): SshProcess {
+    const stdin = new PassThrough();
+    const chunks: Buffer[] = [];
+    stdin.on('data', (chunk: Buffer) => chunks.push(chunk));
+    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) =>
+      stdin.on('end', () => {
+        const f = folder(serverId, envPath(value(script, 'F')));
+        const fields = Buffer.concat(chunks).toString('utf8').split('\0').slice(0, -1);
+        const env = new Map(f.env ?? []);
+        for (const name of /^REMOVE=\((.*)\)$/m.exec(script)?.[1]?.match(/[A-Za-z0-9_]+/g) ?? [])
+          env.delete(name);
+        for (let i = 0; i + 1 < fields.length; i += 2)
+          env.set(fields[i] ?? '', unquoted(fields[i + 1] ?? ''));
+        f.env = env;
+        resolve({ code: 0, signal: null });
+      }),
+    );
+    return { stdin, stdout: Readable.from([]), stderr: Readable.from([]), exited, kill: () => undefined };
+  }
+
+  function repoKey(serverId: string, script: string): SshExecResult {
+    const marker = value(script, 'M');
+    const key = folder(serverId, keyPath(value(script, 'K'))).repoKey;
+    const host = value(script, 'H');
+    return answer(
+      framed(marker, [
+        ...(key
+          ? [
+              ['pub', key.publicKey],
+              ['fingerprint', `256 ${key.fingerprint} ${key.comment} (ED25519)`],
+            ]
+          : []),
+        ...(host === ''
+          ? []
+          : [
+              ['known', knownHosts(serverId).has(value(script, 'HK')) ? '1' : '0'],
+              ['hostkey', `256 ${hostFingerprint(host)} ${host} (ED25519)`],
+            ]),
+      ]),
+    );
+  }
+
+  function createKey(serverId: string, script: string): SshExecResult {
+    const keyFile = value(script, 'K');
+    const f = folder(serverId, keyPath(keyFile));
+    if (f.repoKey) return { stdout: '', stderr: '', code: 3 };
+    const comment = value(script, 'C');
+    f.repoKey = {
+      publicKey: `ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${base64(`${serverId}${keyFile}`)} ${comment}`,
+      fingerprint: `SHA256:${base64(`${serverId}${keyFile}:fingerprint`)}`,
+      comment,
+    };
+    return answer(
+      framed(value(script, 'M'), [
+        ['pub', f.repoKey.publicKey],
+        ['fingerprint', `256 ${f.repoKey.fingerprint} ${comment} (ED25519)`],
+      ]),
+    );
+  }
+
+  function trustHost(serverId: string, script: string): SshExecResult {
+    if (value(script, 'FP') !== hostFingerprint(value(script, 'H')))
+      return { stdout: '', stderr: '', code: 3 };
+    knownHosts(serverId).add(value(script, 'HK'));
+    return answer('');
+  }
+
   return {
     folder,
+    knownHosts,
 
     drop(deployId) {
       for (const [key, played] of playedStages)
@@ -528,9 +706,18 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(LOG_HEADER)) return Promise.resolve(log(serverId, script));
           if (script.startsWith(PROBE_HEADER)) return Promise.resolve(probe(script));
           if (script.startsWith(READ_HEADER)) return Promise.resolve(read(script));
+          if (script.startsWith(ENV_KEYS_HEADER)) return Promise.resolve(envKeys(serverId, script));
+          if (script.startsWith(ENV_CHANGED_HEADER)) return Promise.resolve(envChanged(serverId, script));
+          if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));
+          if (script.startsWith(REPO_KEY_CREATE_HEADER)) return Promise.resolve(createKey(serverId, script));
+          if (script.startsWith(REPO_HOST_TRUST_HEADER)) return Promise.resolve(trustHost(serverId, script));
           return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
         },
-        spawn: () => Promise.reject(new Error('The fake deploy server runs no processes')),
+        spawn: (command) => {
+          const script = unwrap(command);
+          if (script.startsWith(ENV_WRITE_HEADER)) return Promise.resolve(envWrite(serverId, script));
+          return Promise.reject(new Error('The fake deploy server runs no other processes'));
+        },
         close: () => Promise.resolve(),
       };
       sessions.set(session, serverId);
@@ -550,11 +737,15 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     },
 
     runner: {
+      upload: ({ session, script }) =>
+        options.failUpload?.(JSON.parse(script.text) as StageInput, serverOf(session))
+          ? Promise.reject(suiteError('TOOL_FAILED', 'Could not write the script on the server.'))
+          : Promise.resolve(),
       start({ session, script }) {
         return Promise.resolve(play(serverOf(session), JSON.parse(script.text) as StageInput));
       },
-      attach({ runDir, stage, fromOffset }) {
-        const played = playedStages.get(`${runDir}/${stage}`);
+      attach({ session, runDir, stage, fromOffset }) {
+        const played = playedStages.get(`${serverOf(session)}:${runDir}/${stage}`);
         if (!played)
           return Promise.reject(suiteError('NOT_FOUND', 'The server has no record of this deploy stage.'));
         return Promise.resolve(follow(played, fromOffset));

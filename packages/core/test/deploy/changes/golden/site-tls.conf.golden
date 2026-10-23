@@ -1,0 +1,59 @@
+server {
+    listen 80;
+    listen [::]:80;
+    server_name shop.example.com www.shop.example.com;
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/<exe>/acme;
+    }
+
+    location / {
+        return 301 https://$host$request_uri;
+    }
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name shop.example.com www.shop.example.com;
+
+    ssl_certificate /etc/letsencrypt/live/<exe>-var-www-shop/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/<exe>-var-www-shop/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    root /var/www/shop/current/public;
+    index index.php;
+    charset utf-8;
+    client_max_body_size 64m;
+
+    access_log /var/log/nginx/<exe>-var-www-shop.access.log;
+    error_log /var/log/nginx/<exe>-var-www-shop.error.log;
+
+    add_header X-Frame-Options "SAMEORIGIN";
+    add_header X-Content-Type-Options "nosniff";
+
+    location ^~ /.well-known/acme-challenge/ {
+        root /var/lib/<exe>/acme;
+    }
+
+    location / {
+        try_files $uri $uri/ /index.php?$query_string;
+    }
+
+    location = /favicon.ico { access_log off; log_not_found off; }
+    location = /robots.txt { access_log off; log_not_found off; }
+
+    error_page 404 /index.php;
+
+    location ~ ^/index\.php(/|$) {
+        fastcgi_pass unix:/run/php/<exe>-var-www-shop-8.3.sock;
+        include fastcgi_params;
+        fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
+        fastcgi_param DOCUMENT_ROOT $realpath_root;
+        fastcgi_hide_header X-Powered-By;
+    }
+
+    location ~ /\.(?!well-known).* {
+        deny all;
+    }
+}
