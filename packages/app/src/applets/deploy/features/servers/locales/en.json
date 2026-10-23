@@ -51,11 +51,26 @@
         "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or Debian 12."
       },
       "sites": {
-        "empty": "No sites managed here yet.",
         "tls": "TLS",
         "noTls": "No TLS",
         "enabled": "Enabled",
-        "disabled": "Not enabled"
+        "disabled": "Not enabled",
+        "domains": "Domains",
+        "certificate": "Certificate",
+        "tlsSetting": {
+          "letsencrypt": "Let’s Encrypt",
+          "none": "None"
+        },
+        "uploads": "Upload limit",
+        "noSite": "The project file has no site for this environment.",
+        "notLive": "Not on the server yet.",
+        "certificateUntil": "Certificate until {date}",
+        "remove": "Remove site",
+        "issueCertificate": "Issue certificate",
+        "removeCertificate": "Remove certificate",
+        "email": "Let’s Encrypt email",
+        "emailOptional": "Optional",
+        "others": "Other sites on this server"
       },
       "services": {
         "notInstalled": "Not installed",
@@ -64,15 +79,24 @@
           "mariadb": "MariaDB",
           "postgresql": "PostgreSQL",
           "redis": "Redis"
+        },
+        "action": {
+          "install": "Install",
+          "start": "Start",
+          "stop": "Stop",
+          "restart": "Restart",
+          "remove": "Remove"
         }
       },
       "workers": {
-        "empty": "No workers managed here yet.",
-        "running": "{running} of {processes} processes running"
+        "running": "{running} of {processes} processes running",
+        "worker": "{name} · runs {processes} at once",
+        "none": "The project file lists no workers for this environment.",
+        "restart": "Restart"
       },
       "cron": {
-        "empty": "No cron files managed here yet.",
-        "scheduler": "Laravel’s scheduler, every minute"
+        "scheduler": "Laravel’s scheduler, every minute",
+        "none": "The project file runs no scheduler or cron jobs for this environment."
       },
       "firewall": {
         "empty": "No rules.",
@@ -89,6 +113,43 @@
           "deny": "denied",
           "allow": "allowed",
           "reject": "rejected"
+        },
+        "rules": "Rules",
+        "add": "Add rule",
+        "reset": "Undo edits",
+        "turnOff": "Turn off",
+        "turnOn": "Turn on",
+        "guard": "Changes keep this machine’s SSH connection reachable, and revert after two minutes unless a fresh connection reaches the server.",
+        "unknown": "Reading the firewall…",
+        "field": {
+          "action": "Action",
+          "port": "Port",
+          "toPort": "To port",
+          "proto": "Protocol",
+          "from": "From",
+          "comment": "Comment"
+        },
+        "label": {
+          "action": "Action of rule {n}",
+          "port": "Port of rule {n}",
+          "toPort": "Last port of rule {n}’s range",
+          "proto": "Protocol of rule {n}",
+          "from": "Source of rule {n}",
+          "comment": "Comment of rule {n}",
+          "remove": "Remove rule {n}"
+        },
+        "proto": {
+          "tcp": "tcp",
+          "udp": "udp",
+          "any": "any"
+        },
+        "invalid": {
+          "action": "Rule {n}: pick an action.",
+          "port": "Rule {n}: the port is a number from 1 to 65535.",
+          "toPort": "Rule {n}: the last port is a number from the first port to 65535.",
+          "proto": "Rule {n}: a port range needs tcp or udp.",
+          "from": "Rule {n}: the source is “any”, an IP address or a range such as 10.0.0.0/8.",
+          "comment": "Rule {n}: a comment takes letters, digits, spaces and . _ - only, up to 64."
         }
       },
       "activity": {
@@ -113,6 +174,26 @@
         "recipeNotApproved": "This machine hasn’t allowed the recipe’s worker and cron lines for this environment.",
         "noSettings": "The recipe doesn’t say where this environment deploys to.",
         "alreadyFinished": "This job has already finished."
+      },
+      "files": "Managed files",
+      "environment": "{projectName} · {environmentKey}",
+      "editRecipe": "Edit in recipe",
+      "noEnvironments": "No Project environment on this machine is linked to this server.",
+      "review": "Review changes",
+      "overwrite": "Apply",
+      "keepLive": "Keep live",
+      "writtenFor": "Written for {project} · {environment}",
+      "driftHint": {
+        "handEdited": "Someone edited it on the server. Apply replaces the edit, showing it first; Keep live records the server’s text as it is.",
+        "outOfDate": "The project file now says something else.",
+        "missing": "The project file expects it, but it isn’t on the server.",
+        "foreign": "{brand} didn’t write it. Applying replaces it, showing it first."
+      },
+      "php": {
+        "install": "Install",
+        "remove": "Remove",
+        "cliDefault": "Set as CLI default",
+        "notInstalled": "Not installed"
       }
     },
     "changes": {
@@ -138,6 +219,7 @@
         "unchanged": "Unchanged"
       },
       "drift": {
+        "none": "Up to date",
         "handEdited": "Edited on the server",
         "outOfDate": "Differs from the project file",
         "missing": "Missing on the server",
