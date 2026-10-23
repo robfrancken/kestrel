@@ -10,112 +10,62 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
+import { runRemote } from '../remote';
+import {
+  attachDetached,
+  detachedFiles,
+  followDetached,
+  launchDetached,
+  uploadDetached,
+  type DetachedProtocol,
+} from './detached';
 import { deployGitDir, deployMetaDir, deployRunDir, SCRIPT_NEEDS_A_CLONE, stageStrategy } from './layout';
 import { newReadMarker, parseRead, readScript } from './read';
 import { parseStageOutcome, StageStreamParser } from './stream';
 import type { DeployRunner, StageEvent, StageHandle, StageName, StageOutcome, StageScript } from './types';
 
-// Start, follow, cancel and re-attach (deploy applet design §3.4 and §3.7, D2). The core uploads a stage script over
-// the session's stdin (no SFTP), starts it detached under setsid nohup bash with its output appended to the run's log,
-// and follows the log with tail --pid, counting bytes so a dropped connection resumes where it stopped. The stage's
-// process group id is its pid. Every remote command is built here from shellQuote'd values, the run's validated ids
-// and integers, and runs under bash (`bash -c`), whatever the account's login shell is.
+// Start, follow, cancel and re-attach a deploy's stages (deploy applet design §3.4 and §3.7, D2), each a detached
+// script in the run folder (detached.ts), named after its stage. A stage's log is read as StageEvents, ending with its
+// `stage` event. The runner's own commands (reads and clean-ups) are bash scripts of shellQuote'd values, the run's
+// validated ids and integers.
 
-/** How long a cancel waits for the stage's own TERM trap before it sends KILL (§3.7). */
-export const CANCEL_GRACE_MS = 10_000;
-const STATUS_POLL_MS = 500;
-const PID_WAIT_TRIES = 50; // × 0.1 s on the server
+export { CANCEL_GRACE_MS } from './detached';
+
 /** The upload's exit code when a script stage's path has no `.git` folder of its own to hold the metadata folder. */
 const NOT_A_CHECKOUT = 3;
 
-const bash = (script: string): string => `bash -c ${shellQuote(script)}`;
-const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-async function run(session: SshSession, script: string, what: string): Promise<string> {
-  const result = await session.exec(bash(script));
-  // The server's stderr stays out of the error: remote output can echo what it shouldn't (reviewing-for-security #9).
-  if (result.code !== 0)
-    throw suiteError('TOOL_FAILED', `Could not ${what} on the server (exit ${result.code ?? 'signal'}).`);
-  return result.stdout;
-}
-
-function stageFiles(runDir: string, stage: StageName) {
-  return {
-    script: `${runDir}/${stage}.sh`,
-    marker: `${runDir}/${stage}.marker`,
-    pid: `${runDir}/${stage}.pid`,
-    status: `${runDir}/${stage}.status`,
-    log: `${runDir}/log`,
-  };
-}
+/** A stage's log: StageEvents, ending with its `stage` event, or its status file after a hard kill. */
+const STAGE_PROTOCOL: DetachedProtocol<Exclude<StageEvent, { type: 'output' }>, StageOutcome> = {
+  parser: (marker, fromOffset) => new StageStreamParser(marker, fromOffset),
+  outcomeOf: (event) => (event.type === 'stage' ? event.outcome : null),
+  parseStatus: parseStageOutcome,
+  end: (outcome) => ({ type: 'stage', outcome }),
+  lost: (step) => ({ result: 'failed', failedStep: step, exitCode: null, revertedTo: null, live: false }),
+  what: 'deploy',
+};
 
 /**
- * Writes the script and its marker into the run folder (mode 700, files 600) over stdin. A script stage's run folder
- * is in the checkout's .git (layout.ts), which must already be a folder and not a link: `mkdir -p` never creates a
- * .git, and never follows one out of the checkout.
+ * Writes the script and its marker into the run folder over stdin. A script stage's run folder is in the checkout's
+ * .git (layout.ts), which must already be a folder and not a link: `mkdir -p` never creates a .git, and never follows
+ * one out of the checkout.
  */
 async function upload(session: SshSession, script: StageScript, signal?: AbortSignal): Promise<void> {
-  const files = stageFiles(script.runDir, script.stage);
   const git = shellQuote(deployGitDir(script.path));
   const checkout =
     stageStrategy(script.stage) === 'script'
       ? `[ -d ${git} ] && [ ! -L ${git} ] || exit ${NOT_A_CHECKOUT}; `
       : '';
-  const command = bash(
-    `${checkout}mkdir -p -- ${shellQuote(script.runDir)} && chmod 700 ${shellQuote(script.runDir)} && umask 077 && ` +
-      `printf '%s\\n' ${shellQuote(script.marker)} > ${shellQuote(files.marker)} && cat > ${shellQuote(files.script)}`,
-  );
-  const remote = await session.spawn(command, signal === undefined ? {} : { signal });
-  // The script may still be streaming in when a failed command closes the channel.
-  remote.stdin.on('error', () => undefined);
-  remote.stdout.resume();
-  remote.stderr.resume();
-  remote.stdin.end(script.text);
-  const { code } = await remote.exited;
+  const code = await uploadDetached(session, {
+    files: detachedFiles(script.runDir, script.stage),
+    marker: script.marker,
+    text: script.text,
+    precondition: checkout,
+    ...(signal === undefined ? {} : { signal }),
+  });
   if (checkout !== '' && code === NOT_A_CHECKOUT)
     throw suiteError('TOOL_FAILED', `${script.path} is not a git checkout. ${SCRIPT_NEEDS_A_CLONE}.`);
   if (code !== 0)
     throw suiteError('TOOL_FAILED', `Could not write the ${script.stage} script on the server.`);
-}
-
-/** Starts the stage detached and answers its pid, which the script writes first thing. */
-/**
- * Starts the stage detached and answers its pid, which the script writes first thing, and the log's size before it
- * started: an activate stage follows the run's log from there, so prepare's lines aren't read again.
- */
-async function launch(session: SshSession, script: StageScript): Promise<{ pid: number; offset: number }> {
-  const files = stageFiles(script.runDir, script.stage);
-  const log = shellQuote(files.log);
-  const out = await run(
-    session,
-    `cd -- ${shellQuote(script.path)} && rm -f -- ${shellQuote(files.status)} ${shellQuote(files.pid)} && ` +
-      `if [ -f ${log} ]; then wc -c < ${log}; else echo 0; fi && ` +
-      `(setsid nohup bash ${shellQuote(files.script)} </dev/null >>${log} 2>&1 &) && ` +
-      `for _ in $(seq ${PID_WAIT_TRIES}); do [ -s ${shellQuote(files.pid)} ] && break; sleep 0.1; done; ` +
-      `cat -- ${shellQuote(files.pid)}`,
-    `start the ${script.stage} stage`,
-  );
-  const [offset = '', pid = ''] = out.split('\n').map((line) => line.trim());
-  if (!/^\d+$/.test(offset) || !/^\d+$/.test(pid) || Number(pid) <= 1)
-    throw suiteError('TOOL_FAILED', `The ${script.stage} stage did not start.`);
-  return { pid: Number(pid), offset: Number(offset) };
-}
-
-/**
- * Bash that runs `command` only while the process `pidWord` names is still this stage's script (`ps` shows its path):
- * a pid can be reused. `pidWord` is a shell word: a quoted number, or "$p".
- */
-function ifOurs(pidWord: string, scriptPath: string, command: string): string {
-  return `S=${shellQuote(scriptPath)}; case "$(ps -o args= -p ${pidWord} 2>/dev/null)" in *"$S"*) ${command} ;; esac; true`;
-}
-
-async function readStatus(session: SshSession, status: string): Promise<StageOutcome | null> {
-  const result = await session.exec(bash(`cat -- ${shellQuote(status)} 2>/dev/null || true`));
-  try {
-    return parseStageOutcome(JSON.parse(result.stdout.trim()));
-  } catch {
-    return null;
-  }
 }
 
 /** What cleanupScript prints when the lock it was told to expect is no longer exactly that one. */
@@ -167,104 +117,6 @@ function cleanupScript(
   return lines.join('\n');
 }
 
-function follow(
-  session: SshSession,
-  runDir: string,
-  stage: StageName,
-  pid: number,
-  marker: string,
-  fromOffset: number,
-  live: boolean,
-) {
-  const files = stageFiles(runDir, stage);
-  const parser = new StageStreamParser(marker, fromOffset);
-  let cancelling: Promise<void> | null = null;
-
-  async function* events(): AsyncGenerator<StageEvent> {
-    // A stage that is still running is followed until its process ends; one that has ended is read to the end.
-    const from = `-c +${shellQuote(String(fromOffset + 1))}`;
-    const tail = await session.spawn(
-      bash(
-        live
-          ? `exec tail ${from} -s 0.5 -F --pid=${shellQuote(String(pid))} -- ${shellQuote(files.log)}`
-          : `exec tail ${from} -- ${shellQuote(files.log)}`,
-      ),
-    );
-    tail.stderr.resume();
-    let ended = false;
-    try {
-      for await (const chunk of tail.stdout as AsyncIterable<Buffer>) {
-        for (const event of parser.push(chunk)) {
-          yield event;
-          if (event.type === 'stage') ended = true;
-        }
-        if (ended) break;
-      }
-      if (!ended) yield* parser.end();
-    } finally {
-      tail.kill();
-    }
-    if (ended) return;
-    const { code } = await tail.exited;
-    // tail exits 0 once the stage's process is gone; anything else is a dropped connection: attach at offset().
-    if (code !== 0 && cancelling === null)
-      throw suiteError('CONNECTION_LOST', 'Lost the connection while following the deploy.', {
-        retryable: true,
-      });
-    if (cancelling !== null) await cancelling;
-    const outcome = (await readStatus(session, files.status)) ?? {
-      // Killed before its trap ran, and not by a cancel: nothing says how it ended.
-      result: 'failed',
-      failedStep: parser.currentStep(),
-      exitCode: null,
-      revertedTo: null,
-      live: false,
-    };
-    yield { type: 'stage', outcome };
-  }
-
-  const cancel = (path: string, deployId: string, releaseId: () => string | null): Promise<void> =>
-    (cancelling ??= (async () => {
-      // Signals go to the stage's process group only while its pid is still the stage's script.
-      const signal = (name: 'TERM' | 'KILL') =>
-        session.exec(
-          bash(
-            ifOurs(
-              shellQuote(String(pid)),
-              files.script,
-              `kill -${name} -- ${shellQuote(`-${pid}`)} 2>/dev/null`,
-            ),
-          ),
-        );
-      await signal('TERM');
-      for (let waited = 0; waited < CANCEL_GRACE_MS; waited += STATUS_POLL_MS) {
-        if ((await readStatus(session, files.status)) !== null) return;
-        await sleep(STATUS_POLL_MS);
-      }
-      await signal('KILL');
-      if ((await readStatus(session, files.status)) !== null) return;
-      await run(
-        session,
-        cleanupScript(path, stageStrategy(stage), deployId, releaseId(), { unfinished: stage === 'prepare' }),
-        'clean up the cancelled deploy',
-      );
-      const outcome: StageOutcome = {
-        result: 'cancelled',
-        failedStep: null,
-        exitCode: null,
-        revertedTo: null,
-        live: false,
-      };
-      await run(
-        session,
-        `printf '%s\\n' ${shellQuote(JSON.stringify(outcome))} > ${shellQuote(files.status)}`,
-        'record the cancel',
-      );
-    })());
-
-  return { events, parser, cancel };
-}
-
 function handle(
   session: SshSession,
   input: {
@@ -278,17 +130,16 @@ function handle(
     deployId: string;
   },
 ): StageHandle {
-  const followed = follow(
-    session,
-    input.runDir,
-    input.stage,
-    input.pid,
-    input.marker,
-    input.fromOffset,
-    input.live,
-  );
+  const followed = followDetached(session, {
+    files: detachedFiles(input.runDir, input.stage),
+    pid: input.pid,
+    marker: input.marker,
+    fromOffset: input.fromOffset,
+    live: input.live,
+    protocol: STAGE_PROTOCOL,
+  });
   let releaseId: string | null = null;
-  const events = (async function* () {
+  const events = (async function* (): AsyncGenerator<StageEvent> {
     for await (const event of followed.events()) {
       if (event.type === 'release') releaseId = event.releaseId;
       yield event;
@@ -297,9 +148,20 @@ function handle(
   return {
     pid: input.pid,
     events,
-    offset: () => followed.parser.offset(),
+    offset: () => followed.offset(),
     cancel: () =>
-      followed.cancel(input.path, input.deployId, () => (input.stage === 'prepare' ? releaseId : null)),
+      followed.cancel(async () => {
+        // Killed before its trap ran: remove what it left, then record the cancel itself.
+        const prepared = input.stage === 'prepare' ? releaseId : null;
+        await runRemote(
+          session,
+          cleanupScript(input.path, stageStrategy(input.stage), input.deployId, prepared, {
+            unfinished: input.stage === 'prepare',
+          }),
+          'clean up the cancelled deploy',
+        );
+        return { result: 'cancelled', failedStep: null, exitCode: null, revertedTo: null, live: false };
+      }),
   };
 }
 
@@ -326,7 +188,12 @@ export function createDeployRunner(): DeployRunner {
     async start({ session, script, signal }) {
       await upload(session, script, signal);
       if (signal?.aborted) throw suiteError('CANCELLED', 'The deploy was cancelled before it started.');
-      const { pid, offset } = await launch(session, script);
+      const { pid, offset } = await launchDetached(
+        session,
+        detachedFiles(script.runDir, script.stage),
+        script.path,
+        `${script.stage} stage`,
+      );
       return handle(session, {
         runDir: script.runDir,
         stage: script.stage,
@@ -341,35 +208,20 @@ export function createDeployRunner(): DeployRunner {
 
     async attach({ session, runDir, stage, fromOffset }) {
       const { path, deployId } = parseRunDir(runDir, stage);
-      const files = stageFiles(runDir, stage);
       // The marker, the pid, and whether that pid is still this stage's script (a pid can be reused).
-      const out = await run(
+      const { marker, pid, live } = await attachDetached(
         session,
-        `cat -- ${shellQuote(files.marker)}; cat -- ${shellQuote(files.pid)}; ` +
-          `p=$(head -n 1 -- ${shellQuote(files.pid)} 2>/dev/null); ` +
-          `if [[ "$p" =~ ^[0-9]+$ ]]; then ${ifOurs('"$p"', files.script, 'echo ours')}; fi`,
-        'read the deploy on the server',
+        detachedFiles(runDir, stage),
+        'deploy stage',
       );
-      const [marker = '', pid = '', ours = ''] = out.split('\n').map((line) => line.trim());
-      if (!/^[0-9a-f]{32}$/.test(marker) || !/^\d+$/.test(pid) || Number(pid) <= 1)
-        throw suiteError('NOT_FOUND', 'The server has no record of this deploy stage.');
-      return handle(session, {
-        runDir,
-        stage,
-        pid: Number(pid),
-        marker,
-        fromOffset,
-        live: ours === 'ours',
-        path,
-        deployId,
-      });
+      return handle(session, { runDir, stage, pid, marker, fromOffset, live, path, deployId });
     },
 
     async read({ session, path, strategy }) {
       if (!DeployPathSchema.safeParse(path).success) throw new Error('A deploy path is absolute and plain');
       const marker = newReadMarker();
       return parseRead(
-        await run(session, readScript(path, strategy, marker), 'read the deploy folder'),
+        await runRemote(session, readScript(path, strategy, marker), 'read the deploy folder'),
         marker,
       );
     },
@@ -380,7 +232,7 @@ export function createDeployRunner(): DeployRunner {
       if (releaseId !== null && !DeployReleaseIdSchema.safeParse(releaseId).success)
         throw new Error('Not a release id');
       if (lock && !DeployLockStateSchema.safeParse(lock.state).success) throw new Error('Not a lock state');
-      const output = await run(
+      const output = await runRemote(
         session,
         cleanupScript(path, strategy, deployId, releaseId, lock ? { lock } : {}),
         'clean up the deploy',

@@ -47,6 +47,9 @@ import {
   type StoredAccount,
   type StoredDeployRun,
   type StoredSecret,
+  type StoredServerJob,
+  serverJobSummary,
+  UNFINISHED_SERVER_JOB_STATES,
 } from './types';
 
 export interface MemoryStoreOptions {
@@ -138,6 +141,16 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       .sort((a, b) => b.row.run.startedAt.localeCompare(a.row.run.startedAt) || b.seq - a.seq)
       .map(({ row }) => row);
   const finalRun = (row: StoredDeployRun): boolean => DEPLOY_FINAL_STATES.includes(row.run.state);
+  // Server change jobs, in the order first put, newest first as the SQLite store lists them.
+  let serverJobs: StoredServerJob[] = [];
+  const newestJobs = (serverId: string): StoredServerJob[] =>
+    serverJobs
+      .map((row, seq) => ({ row, seq }))
+      .filter(({ row }) => row.job.serverId === serverId)
+      .sort((a, b) => b.row.job.startedAt.localeCompare(a.row.job.startedAt) || b.seq - a.seq)
+      .map(({ row }) => row);
+  const unfinishedJob = (row: StoredServerJob): boolean =>
+    UNFINISHED_SERVER_JOB_STATES.includes(row.job.state);
   const reviewSessions = new Map<string, ReviewSessionRow>();
   // Per session, by step id.
   const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
@@ -589,6 +602,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         deployRuns = deployRuns.map((row) =>
           row.run.serverId === id ? { ...row, run: { ...row.run, serverId: null } } : row,
         );
+        // As its ON DELETE CASCADE does.
+        serverJobs = serverJobs.filter((row) => row.job.serverId !== id);
       },
     },
     accounts: {
@@ -691,6 +706,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           (row) => row.run.projectId !== projectId || kept.has(row) || !finalRun(row),
         );
         return before - deployRuns.length;
+      },
+    },
+    serverJobs: {
+      put(row) {
+        open();
+        // A job needs its Server, as the SQLite store's foreign key does.
+        if (!servers.has(row.job.serverId))
+          throw suiteError('INTERNAL', `No Server with id ${row.job.serverId}`);
+        const at = serverJobs.findIndex((stored) => stored.job.jobId === row.job.jobId);
+        if (at === -1) serverJobs.push(copy(row));
+        else serverJobs[at] = copy(row);
+      },
+      get(jobId) {
+        open();
+        const row = serverJobs.find((stored) => stored.job.jobId === jobId);
+        return row ? copy(row) : null;
+      },
+      list(serverId, { after, limit }) {
+        open();
+        const rows = newestJobs(serverId);
+        let start = 0;
+        if (after !== undefined) {
+          const at = rows.findIndex((row) => row.job.jobId === after);
+          if (at === -1) return null;
+          start = at + 1;
+        }
+        const jobs = rows.slice(start, start + limit).map(({ job }) => serverJobSummary(job));
+        return { jobs, more: rows.length > start + limit };
+      },
+      unfinished() {
+        open();
+        return serverJobs
+          .map((row, seq) => ({ row, seq }))
+          .filter(({ row }) => unfinishedJob(row))
+          .sort((a, b) => a.row.job.startedAt.localeCompare(b.row.job.startedAt) || a.seq - b.seq)
+          .map(({ row }) => copy(row));
+      },
+      prune(serverId, keep) {
+        open();
+        const kept = new Set(newestJobs(serverId).slice(0, keep));
+        const before = serverJobs.length;
+        serverJobs = serverJobs.filter(
+          (row) => row.job.serverId !== serverId || kept.has(row) || unfinishedJob(row),
+        );
+        return before - serverJobs.length;
       },
     },
     serverSecrets: {
