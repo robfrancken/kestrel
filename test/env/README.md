@@ -1,6 +1,6 @@
 # Test environment
 
-Docker databases, SSH bastions and a PHP app server shared by every worktree on this machine (spec 04-quality.md §2).
+Docker databases, SSH bastions, a PHP app server and a lab server for deploys, shared by every worktree on this machine (spec 04-quality.md §2).
 
 ```bash
 pnpm test:env:up             # start (idempotent; takes a lock so worktrees take turns)
@@ -27,6 +27,7 @@ pnpm test:env:down           # stop — this affects every worktree
 | mysql-private | `mysql-private:3306`, from bastion-b            | MySQL 8.4, only through both bastions                                                                                                                                                                     |
 | libsql        | 127.0.0.1:38080, admin API 127.0.0.1:39090      | libSQL server (`libsql-server` v0.24.32, WP 5.7): Hrana over plain HTTP, namespaces (made and dropped through the admin API) and JWT auth                                                                 |
 | php-app       | 127.0.0.1:22023, or `php-app:22` from bastion-a | SSH; PHP 8.3 (with `pdo_mysql` and `pdo_pgsql`) and the fixture Laravel app at `/var/www/app`, also reachable as `/var/www/current`; the deploy fixture's repository `/srv/git/app.git` and `/srv/deploy` |
+| server-lab    | 127.0.0.1:22024                                 | SSH; Ubuntu 24.04 with nginx, PHP 8.3-FPM, Supervisor and cron under supervisord, and passwordless sudo for `suite`; also a deploy target (git, curl, Composer)                                           |
 
 Credentials are test-only values in [.env](.env). The superusers are `postgres` and `root`.
 
@@ -37,8 +38,8 @@ Credentials are test-only values in [.env](.env). The superusers are `postgres` 
 - `tls/ca.crt` signs `tls/server.crt` (valid for `localhost`, `127.0.0.1`, `pg18`, `mysql84`) and `tls/client.crt`. `tls/other-ca.crt` is an unrelated CA for negative tests.
 - `ssh/id_ed25519`, `ssh/id_rsa` and `ssh/id_ed25519_encrypted` (passphrase `SUITE_KEY_PASSPHRASE`) log in as `suite` on both bastions. `suite` also accepts its password.
 - `suite2fa` logs in with keyboard-interactive only: its password, then a one-time code from the TOTP secret `SUITE_TOTP_SECRET`.
-- `php-app` accepts `suite` with the same keys and password (no two-factor user).
-- `hostkeys/<server>/` holds the host keys of each bastion and of `php-app`.
+- `php-app` and `server-lab` accept `suite` with the same keys and password (no two-factor user).
+- `hostkeys/<server>/` holds the host keys of each bastion, of `php-app` and of `server-lab`.
 - `libsql/jwt-private.pem` and `libsql/jwt-public.pem` are the Ed25519 key pair `libsql` checks tokens with; only the public key is mounted. `libsqlToken()` from `@suite/test-env` signs a token for every namespace (`{ readOnly: true }` for a read-only one). A request without a token gets 401.
 
 Connect by hand:
@@ -47,6 +48,7 @@ Connect by hand:
 ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22022 suite@127.0.0.1
 ssh -i ~/.suite-test-env/ssh/id_ed25519 -J suite@127.0.0.1:22022 suite@bastion-b
 ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22023 suite@127.0.0.1
+ssh -i ~/.suite-test-env/ssh/id_ed25519 -p 22024 suite@127.0.0.1
 ```
 
 ## PHP app server
@@ -60,6 +62,17 @@ It also serves the deploy applet's tests (deploy applet design §5):
 - **Deploy folder:** `/srv/deploy`, writable by `suite`. Each test deploys to its own `/srv/deploy/<test id>`, so parallel workers never share a lock.
 - **Composer cache:** the image's `composer install` fills `/srv/composer-cache`, and `/etc/profile.d/composer-cache.sh` sets `COMPOSER_CACHE_DIR` for login shells, so a release's `composer install --prefer-dist` doesn't depend on Packagist.
 - **Health checks:** PHP's built-in server listens on `127.0.0.1:8080` inside the container, as `suite` (never root), with `php-app/router.php`. `http://<test id>.deploy.test:8080/<file>` serves `/srv/deploy/<test id>/current/public/<file>`, and answers `503` while there's no release, so each test's health check runs for real against its own release.
+
+## Lab server
+
+`server-lab` is where the deploy applet's Server page changes a real server (deploy Phase 2 plan PR 17): `packages/core/test/integration/deploy-server.integration.test.ts`, `deploy-fleet.integration.test.ts` and `e2e/specs/deploy-server.spec.ts`. It is Ubuntu 24.04, pinned by digest, built from `server-lab/`:
+
+- **Services:** supervisord is the container's init (`server-lab/supervisord.conf`). It runs sshd, nginx, PHP 8.3-FPM and cron, and reads the Supervisor programs that workers change sets write to `/etc/supervisor/conf.d`. A `systemctl` shim (`server-lab/systemctl`) maps systemd's verbs onto it: `is-active` reads the processes, `start`, `stop`, `restart` and `reload` go through supervisorctl (or `nginx -s reload`), and any other unit, such as `redis-server` once a change set installs it, through its `/etc/init.d` script. Test-only: never install the shim on a real server.
+- **Access:** `suite` has passwordless sudo, for that user only (`/etc/sudoers.d/server-lab-test-user`), as change sets run `sudo -n -- <argv>`. It shares `php-app`'s sshd config.
+- **A deploy target too:** git, curl and Composer, and `/srv/deploy` and `/srv/git` writable by `suite`. Tests deploy to their own `/srv/deploy/<test id>`. The several-Servers tests make a repository at the same `/srv/git/<test id>.git` on `php-app` and `server-lab`, with fixed names and dates, so its commits have the same SHAs on both.
+- **Port 80** stays inside the container: tests ask nginx with `curl -H 'Host: <test id>.lab.test' http://127.0.0.1/` over SSH.
+- **What it can't do:** ufw can't change a container's firewall, and Let's Encrypt can't reach it, so the firewall's lockout guard and issuing a certificate are manual checks (`e2e/manual-checks.yaml`, DEPLOY-28 and DEPLOY-25). certbot is installed, so a TLS change set's plan and the certificate list still run. Installing a service (Redis) needs the network for apt.
+- **Reset:** changes stay in the container: `docker rm -f suite-test-server-lab-1 && pnpm test:env:up` starts it fresh.
 
 ## Test databases
 

@@ -1,10 +1,14 @@
 import { expect, type Locator, type Page } from '@playwright/test';
 
 // The deploy applet (deploy applet design §4): the environments sidebar, an environment's toolbar and sub-tabs
-// (Activity, Releases, Recipe, Checks), the recipe's approval, the Deploy sheet, and a run's header, steps, log and
-// plan, approved through the safety ladder's dialog.
+// (Activity, Releases, Recipe, Checks, Environment), the recipe's approval, the Deploy sheet, and a run's header, steps,
+// log, plan and Servers, approved through the safety ladder's dialog. Deploy Phase 2 (plan PR 17): the Environment
+// tab's `.env` editor, and the Server page: its Overview, sections, managed files with their drift, Review changes and
+// the job a change set starts.
 
-export type DeployTab = 'activity' | 'releases' | 'recipe' | 'checks';
+export type DeployTab = 'activity' | 'releases' | 'recipe' | 'checks' | 'environment';
+export type ServerTab =
+  'overview' | 'sites' | 'php' | 'services' | 'workers' | 'cron' | 'firewall' | 'activity';
 
 export class DeployApplet {
   readonly workbench: Locator;
@@ -16,6 +20,11 @@ export class DeployApplet {
   readonly failedTail: Locator;
   readonly cancel: Locator;
   readonly breakLock: Locator;
+  readonly server: Locator;
+  readonly changes: Locator;
+  readonly job: Locator;
+  readonly jobState: Locator;
+  readonly env: Locator;
 
   constructor(readonly page: Page) {
     this.workbench = page.getByTestId('deploy.workbench');
@@ -27,6 +36,11 @@ export class DeployApplet {
     this.failedTail = page.getByTestId('deploy.run.failedTail');
     this.cancel = page.getByTestId('deploy.run.cancel');
     this.breakLock = page.getByTestId('deploy.checks.breakLock');
+    this.server = page.getByTestId('deploy.server');
+    this.changes = page.getByTestId('deploy.changes');
+    this.job = page.getByTestId('deploy.job');
+    this.jobState = page.getByTestId('deploy.job.state');
+    this.env = page.getByTestId('deploy.env');
   }
 
   /** Makes the Project active in the title bar's picker and shows the applet from the rail. */
@@ -118,6 +132,11 @@ export class DeployApplet {
    */
   async approve(typed?: string): Promise<void> {
     await this.page.getByTestId('deploy.plan.approve').click();
+    await this.confirm(typed);
+  }
+
+  /** Answers the safety ladder's dialog: types `typed` where the rung is typed, and waits for the dialog to close. */
+  async confirm(typed?: string): Promise<void> {
     const dialog = this.page.getByTestId('projects.confirm');
     await expect(dialog).toBeVisible();
     if (typed !== undefined) await this.page.getByTestId('projects.confirm.typed').fill(typed);
@@ -173,5 +192,68 @@ export class DeployApplet {
     await this.tab('activity');
     await this.page.getByTestId('deploy.activity.timeline').click();
     await expect(this.page.getByTestId('projects.timeline')).toBeVisible();
+  }
+
+  // ── Deploy Phase 2: the Environment tab and a run's Servers ──────────────────────────────────────────────────
+
+  /** A key of the environment's `.env`: its row, or with `.set`, `.value` or `.remove`, its controls. */
+  envKey(name: string): Locator {
+    return this.page.getByTestId(`deploy.env.key.${name}`);
+  }
+
+  /** Adds a key with its value in the `.env` editor and saves it, which asks at the `write` rung. */
+  async setEnv(name: string, value: string, typed?: string): Promise<void> {
+    await this.page.getByTestId('deploy.env.add').click();
+    await this.page.getByTestId('deploy.env.new.name').fill(name);
+    await this.page.getByTestId('deploy.env.new.value').fill(value);
+    await this.page.getByTestId('deploy.env.save').click();
+    await this.confirm(typed);
+  }
+
+  /** One Server's leg of a run on several, by its Server's id. */
+  runServer(serverId: string): Locator {
+    return this.page.getByTestId(`deploy.run.server.${serverId}`);
+  }
+
+  // ── Deploy Phase 2: the Server page ──────────────────────────────────────────────────────────────────────────
+
+  /** Opens a saved Server's page from the sidebar's Servers group. */
+  async openServer(serverId: string): Promise<void> {
+    await this.page.getByTestId(`deploy.sidebar.server.${serverId}`).click();
+    await expect(this.server).toBeVisible();
+  }
+
+  async serverTab(name: ServerTab): Promise<void> {
+    await this.page.getByTestId(`deploy.server.tabs.${name}`).click();
+    await expect(this.page.getByTestId(`deploy.server.tabs.${name}`)).toHaveAttribute('data-state', 'active');
+  }
+
+  /** An Overview row: `os`, `uptime`, `load`, `memory`, `disk`, `privilege`; or `php`, `services`, `tools`. */
+  overview(row: string): Locator {
+    return this.page.getByTestId(`deploy.server.overview.${row}`);
+  }
+
+  /** A section's action for an environment: `site.staging.apply`, `workers.staging.apply`, `cron.staging.apply`… */
+  sectionAction(action: string): Locator {
+    return this.page.getByTestId(`deploy.server.${action}`);
+  }
+
+  /** The managed file shown at `path`, with its drift badge and, for a hand edit, Apply and Keep live. */
+  managedFile(path: string): Locator {
+    return this.page.locator('[data-testid^="deploy.server.drift."]').filter({ hasText: path }).first();
+  }
+
+  /** Clicks a button that plans a change set, and waits for Review changes to show it. */
+  async review(button: Locator): Promise<void> {
+    await button.click();
+    await expect(this.changes).toBeVisible({ timeout: 60_000 });
+  }
+
+  /** Applies the change set on screen through the safety ladder's dialog, and waits for its job to end `state`. */
+  async applyChanges(state = 'Succeeded', typed?: string): Promise<void> {
+    await this.page.getByTestId('deploy.changes.apply').click();
+    await this.confirm(typed);
+    await expect(this.job).toBeVisible({ timeout: 60_000 });
+    await expect(this.jobState).toHaveText(state, { timeout: 300_000 });
   }
 }

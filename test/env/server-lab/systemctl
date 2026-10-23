@@ -1,0 +1,91 @@
+#!/bin/bash
+# server-lab's systemctl (test/env/server-lab): a container has no systemd, so the verbs the probe and the change-set
+# areas use map onto supervisord, which runs nginx, php8.3-fpm, cron and sshd (supervisord.conf), and any other unit
+# onto its /etc/init.d script, as `service` would (php<v>-fpm from the PPA, redis-server, mysql, postgresql).
+#   is-active <unit>                     active (0) or inactive (3), from the processes, so it needs no root
+#   start | stop | restart | reload <unit>
+#   enable | disable [--now] <unit>      --now starts or stops it; nothing else to enable here
+#   daemon-reload                        nothing to do
+# Test-only: never install this on a real server.
+set -u
+
+verb=${1:-}
+[ "$#" -gt 0 ] && shift
+now=false
+unit=''
+for arg in "$@"; do
+  case "$arg" in
+    --now) now=true ;;
+    -*) ;;
+    *) unit=${arg%.service} ;;
+  esac
+done
+
+# The supervisord program that runs a unit, or nothing.
+program() {
+  case "$1" in
+    nginx | cron) printf '%s' "$1" ;;
+    ssh | sshd) printf 'sshd' ;;
+    php8.3-fpm) printf 'php8.3-fpm' ;;
+  esac
+}
+
+# Whether the unit runs now, read from the processes.
+running() {
+  case "$1" in
+    nginx) pgrep -x nginx >/dev/null ;;
+    cron) pgrep -x cron >/dev/null ;;
+    ssh | sshd) pgrep -x sshd >/dev/null ;;
+    supervisor) pgrep -x supervisord >/dev/null ;;
+    php*-fpm)
+      local version=${1#php}
+      pgrep -f "php-fpm: master process .*/etc/php/${version%-fpm}/fpm/" >/dev/null
+      ;;
+    *) [ -x "/etc/init.d/$1" ] && "/etc/init.d/$1" status >/dev/null 2>&1 ;;
+  esac
+}
+
+# start, stop, restart or reload a unit, through supervisord or its init script.
+change() { # <verb> <unit>
+  local name
+  name=$(program "$2")
+  if [ -z "$name" ]; then
+    if [ ! -x "/etc/init.d/$2" ]; then
+      echo "Failed to $1 $2.service: Unit $2.service not found." >&2
+      return 5
+    fi
+    "/etc/init.d/$2" "$1"
+    return
+  fi
+  case "$1" in
+    start) running "$2" || supervisorctl start "$name" ;;
+    stop) ! running "$2" || supervisorctl stop "$name" ;;
+    restart) supervisorctl restart "$name" ;;
+    reload)
+      case "$name" in
+        nginx) nginx -s reload ;;
+        php*-fpm) supervisorctl signal USR2 "$name" ;; # PHP-FPM's graceful reload
+        *) supervisorctl signal HUP "$name" ;;
+      esac
+      ;;
+  esac
+}
+
+case "$verb" in
+  is-active)
+    if running "$unit"; then
+      echo active
+    else
+      echo inactive
+      exit 3
+    fi
+    ;;
+  start | stop | restart | reload) change "$verb" "$unit" ;;
+  enable) if $now; then change start "$unit"; fi ;;
+  disable) if $now; then change stop "$unit"; fi ;;
+  daemon-reload) ;;
+  *)
+    echo "server-lab's systemctl doesn't do $verb" >&2
+    exit 1
+    ;;
+esac

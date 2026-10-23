@@ -7,6 +7,7 @@ import { format, resolveConfig } from 'prettier';
 import ts from 'typescript';
 import { parse } from 'yaml';
 
+import { withBrand } from '../../packages/brand/src/index.ts';
 import { readRequirements, type Requirement } from './extract-requirements.ts';
 
 // The requirement traceability matrix (WP 3.2): every ID of 00 §4 and §6 and of the applet designs → the e2e specs
@@ -306,7 +307,10 @@ export function renderMarkdown(matrix: Matrix): string {
   for (const row of rows) {
     const { id, title } = row.requirement;
     const manual = row.manual ? `[${id}: ${cell(row.manual.title)}](#${anchor(id)})` : '';
-    lines.push(`| ${id} | ${cell(title)} | ${specsCell(row)} | ${row.oses.join(', ')} | ${manual} |`);
+    // The specs write `{brand}` and `{applet.<id>}`; this file is reader-facing, so it names them (scripts/brand.mjs).
+    lines.push(
+      `| ${id} | ${cell(withBrand(title))} | ${specsCell(row)} | ${row.oses.join(', ')} | ${manual} |`,
+    );
   }
 
   const failing = rows.flatMap((row) => row.tests.filter((test) => test.fails !== null));

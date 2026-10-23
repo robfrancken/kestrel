@@ -1,6 +1,6 @@
 # {applet.deploy}
 
-{applet.deploy} ({applet.deploy.descriptor}) is the {brand} applet for deploying a Project to its servers. Link a Server to an environment, describe the deploy once in the project file, and deploy: {brand} prepares a new release on the server, shows you its plan, with the migrations it will run and the SQL they send, and makes it live only when you approve. The last releases stay on the server, for a rollback. Every feature is free.
+{applet.deploy} ({applet.deploy.descriptor}) is the {brand} applet for deploying a Project to its servers, and for looking after those servers. Link a Server to an environment, describe the deploy once in the project file, and deploy: {brand} prepares a new release on the server, shows you its plan, with the migrations it will run and the SQL they send, and makes it live only when you approve. The last releases stay on the server, for a rollback. On each Server's page, set up its site, PHP, certificate, services, workers, cron and firewall, each change shown exactly before it runs. Every feature is free.
 
 Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kbd> / <kbd>Ctrl+Alt+5</kbd>. It works on the [Project](../guide/projects.md) you're in: each of its environments is a place you can deploy to.
 
@@ -12,6 +12,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Link a Server](./targets.md#link-a-server) to an environment, in the Projects overview.
 - [What the server needs](./targets.md#what-the-server-needs): SSH, bash, git, and read access to your repository.
 - [Checks](./targets.md#checks): read-only tests of the server before you deploy.
+- [Several Servers](./several-servers.md) for one environment, switched together.
 
 ## The recipe
 
@@ -34,10 +35,26 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘5</kb
 - [Releases](./releases.md#releases): the ones the server keeps, and which is live.
 - [Roll back](./releases.md#roll-back) to an earlier release.
 - [History](./releases.md#history) from every machine that deploys there.
+- [Recent deploys](./releases.md#recent-deploys) on Home, across your Projects.
+
+## The environment
+
+- [The .env file](./environment.md#the-env-file): its keys by name, and new values written straight to the server.
+- [Keys changed since the last good deploy](./environment.md#keys-changed-since-the-last-good-deploy), when a deploy fails.
+- [The deploy key](./environment.md#the-deploy-key) the server reads your repository with, and [trusting the git host](./environment.md#trust-the-git-host).
+
+## Servers
+
+- [The Server page](./servers.md): what's on a server, and every change shown before it runs.
+- [Managed files and drift](./servers.md#managed-files-and-drift): what {brand} wrote, and what someone changed by hand since.
+- [Sites, PHP and TLS](./sites.md): nginx and PHP-FPM for your app, PHP versions, and a Let's Encrypt certificate.
+- [Services](./services.md): MySQL, MariaDB, PostgreSQL and Redis on the server.
+- [Workers and cron](./workers-and-cron.md): queue workers under Supervisor, Laravel's scheduler and your own jobs.
+- [The firewall](./firewall.md), which never locks you out.
 
 ## Not yet
 
-{applet.deploy} is new. It deploys to one Server for each environment, from a repository the server can reach. It doesn't set up servers, web servers or databases, edit `.env` files on a server, or deploy from {applet.review}.
+{applet.deploy} deploys from a repository the server can reach. It doesn't set up a new server from scratch yet: install nginx, Supervisor, certbot and ufw, create its users and harden SSH yourself, or with your provider's tools. It doesn't deploy from {applet.review} yet either.
 
 ## Settings
 
