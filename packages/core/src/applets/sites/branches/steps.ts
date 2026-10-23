@@ -13,8 +13,17 @@ import { spawnSiteProcess } from '../spawn';
 import { programFor, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
 import { rewriteEnv, untrustedEnv } from './env';
-import { cloneInside, copyInside, regularFileInside, writeInside } from './files';
-import { fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs, type GitQueries } from './git';
+import { checkCommit } from './commit';
+import { cloneInside, copyInside, holdFiles, regularFileInside, writeInside } from './files';
+import {
+  checkoutArgs,
+  fetchArgs,
+  refDeleteArgs,
+  SHA,
+  worktreeAddArgs,
+  worktreeRemoveArgs,
+  type GitQueries,
+} from './git';
 import { databaseRecord, type BranchJob, type JobStep } from './job';
 import { commandLine } from './recipe';
 import type { RunStep } from './runner';
@@ -101,19 +110,24 @@ const mainRootOf = (job: BranchJob): string =>
 const MAX_LOCKFILE_BYTES = 32 * 1024 * 1024;
 
 /**
- * Whether two lockfiles have the same text; false when either is missing, too big, or not a regular file. The
- * branch's is the branch's own: a committed link to /dev/urandom or a FIFO is never followed or read.
+ * A lockfile's text; null when it is missing, too big, or not a regular file. The branch's is the branch's own: a
+ * committed link to /dev/urandom or a FIFO is never followed or read.
  */
+const lockfileText = (file: string): Promise<string | null> => readTextNoFollow(file, MAX_LOCKFILE_BYTES);
+
+/** Whether two lockfiles have the same text; false when either can't be read (lockfileText). */
 async function sameLockfile(a: string, b: string): Promise<boolean> {
-  const [left, right] = await Promise.all([
-    readTextNoFollow(a, MAX_LOCKFILE_BYTES),
-    readTextNoFollow(b, MAX_LOCKFILE_BYTES),
-  ]);
+  const [left, right] = await Promise.all([lockfileText(a), lockfileText(b)]);
   return left !== null && left === right;
 }
 
 export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunStep[] {
   let fetched: string | null = null;
+  let fetchedAt: string | null = null;
+  /** An update's lockfiles as they were before the checkout, by name. */
+  const before = new Map<string, string | null>();
+  /** Set once an update's checkout starts moving the worktree's files to the new commit. */
+  let moved = false;
   const git = (args: string[], cwd: string, signal: AbortSignal) =>
     exec(deps, siteId, [deps.git.binary, ...args], cwd, gitEnv(), signal);
 
@@ -165,7 +179,9 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
                 'INVALID_INPUT',
                 `The pull request moved to ${fetched.slice(0, 7)} since you reviewed it; run it again`,
               );
-            await headAt(fetched, deps.now());
+            fetchedAt = deps.now();
+            // An update's site serves the old commit until the checkout moves it.
+            if (job.kind !== 'update') await headAt(fetched, fetchedAt);
             return undefined;
           });
       case 'worktree':
@@ -174,6 +190,28 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           const commit = fetched ?? step.commit;
           await git(worktreeAddArgs(job.worktree, commit), job.repository, signal);
           if (fetched === null) await headAt(commit, null);
+          return undefined;
+        };
+      case 'checkout':
+        return async (signal) => {
+          const commit = fetched ?? step.commit;
+          if (!SHA.test(commit)) throw suiteError('INVALID_INPUT', 'There is no commit to check out');
+          // Review of #305: git switch replaces ignored files without a word, so the commit is read first, and the
+          // .env and SQLite file are checked again before any command.
+          await checkCommit(deps.git.queries, job.repository, commit, {
+            worktree: job.worktree,
+            siteRoot: job.siteRoot,
+            keep: step.keep,
+            facts: step.facts,
+          });
+          const unchanged = await holdFiles(job.worktree, step.keep);
+          for (const other of job.steps)
+            if (other.do === 'reinstall')
+              before.set(other.lockfile, await lockfileText(path.join(job.siteRoot, other.lockfile)));
+          moved = true;
+          await git(checkoutArgs(commit), job.worktree, signal);
+          await headAt(commit, fetchedAt);
+          await unchanged();
           return undefined;
         };
       case 'env':
@@ -223,6 +261,18 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           deps.setDatabase(siteId, databaseRecord(db));
           return undefined;
         };
+      case 'reinstall':
+        return async (signal) => {
+          const after = await lockfileText(path.join(job.siteRoot, step.lockfile));
+          if (
+            after !== null &&
+            after === before.get(step.lockfile) &&
+            (await deps.exists(path.join(job.siteRoot, step.folder)))
+          )
+            return { skipped: `${step.lockfile} didn’t change` };
+          await command(step.install, signal);
+          return undefined;
+        };
       case 'command':
         return async (signal) => {
           await command(step.argv, signal);
@@ -236,6 +286,12 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
       case 'stop':
         return async () => {
           await deps.sites.stop(siteId);
+          return undefined;
+        };
+      case 'restart':
+        return async () => {
+          await deps.sites.stop(siteId);
+          await deps.sites.launch(siteId);
           return undefined;
         };
       case 'dropDatabase':
@@ -263,5 +319,23 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
         };
     }
   };
-  return job.steps.map((step) => ({ id: step.id, run: run(step) }));
+  /**
+   * Once an update's checkout moved the worktree, a step that fails or is cancelled stops the site: its processes would
+   * otherwise go on with the old commit's code loaded over the new commit's files (review of #305). The record names
+   * the commit the worktree has.
+   */
+  const stopsAfterCheckout =
+    (step: RunStep['run']): RunStep['run'] =>
+    async (signal) => {
+      const stop = () => deps.sites.stop(siteId).catch(() => undefined);
+      try {
+        const result = await step(signal);
+        if (moved && signal.aborted) await stop();
+        return result;
+      } catch (error) {
+        if (moved) await stop();
+        throw error;
+      }
+    };
+  return job.steps.map((step) => ({ id: step.id, run: stopsAfterCheckout(run(step)) }));
 }

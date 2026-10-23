@@ -15,9 +15,10 @@ import type { AppStore, ProjectRecord, SiteRecord } from '#core/store/types';
 import type { SiteFacts } from '../detect';
 import type { GitQueries } from './git';
 import { describeStep, planId, type BranchJob, type JobDatabase, type JobStep } from './job';
+import type { BranchRecipe } from './recipe';
 
-// Local sites design §9.2: what the create, reset and remove plans share: their reads, the steps after the database,
-// and how a job becomes the plan the renderer sees, with its id.
+// Local sites design §9.2: what the create, reset, remove and update plans share: their reads, the steps after the
+// database, and how a job becomes the plan the renderer sees, with its id.
 
 export interface BuiltPlan {
   plan: BranchPlan;
@@ -45,6 +46,8 @@ export interface PlanDeps {
   /** `sites.worktreesFolder`: '' puts worktrees beside the repository (D5). */
   worktreesFolder(): string;
   isFolder(file: string): Promise<boolean>;
+  /** Whether `file` itself is a regular file: a link there is not, whatever it leads to. */
+  isFile(file: string): Promise<boolean>;
 }
 
 /**
@@ -81,6 +84,10 @@ export function afterDatabase(
     ...commands.build.map((argv, i) => ({ id: `build.${i + 1}`, do: 'command' as const, argv })),
   ];
 }
+
+/** The build commands a branch runs: the recipe's, else a Vite project's build, so it runs without a dev server. */
+export const buildCommands = (recipe: Pick<BranchRecipe, 'build'>, vite: boolean): string[][] =>
+  recipe.build.length > 0 ? recipe.build : vite ? [['{pm}', 'run', 'build']] : [];
 
 export interface PlanView {
   site: BranchPlan['site'];

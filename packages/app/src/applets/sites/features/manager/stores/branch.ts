@@ -6,19 +6,21 @@ import type { FeatureContext } from '#app/shell/types';
 import {
   branchSuggestions,
   canApply,
-  createRequest,
   onFinished,
   onProgress,
+  planRequest,
   startRun,
   type CreateForm,
   type RunView,
 } from '../composables/branch';
 import { manager, tryCore } from '../composables/context';
+import { useSitesStore } from './sites';
 
-// The Run branch dialog (local sites design §9, §11.1; WP 13.12a): what it plans (a branch of a Project, or a branch
-// site's reset or remove), the plan the core built, and the run this window applied. Opening it asks for a plan,
-// which reads only; Run applies that plan by its id, and the core asks its approval in main's box. Progress arrives
-// as sites.branches.progress and .finished, routed to this window. Closing the dialog leaves the run going.
+// The Run branch dialog (local sites design §9, §11.1; WP 13.12a): what it plans (a branch of a Project, an update of
+// the branch site that runs it already, or a branch site's reset or remove), the plan the core built, and the run this
+// window applied. Opening it asks for a plan, which reads only; Run applies that plan by its id, and the core asks its
+// approval in main's box. Progress arrives as sites.branches.progress and .finished, routed to this window. Closing the
+// dialog leaves the run going.
 
 export type BranchSubject =
   { kind: 'create'; form: CreateForm } | { kind: 'resetDatabase' | 'remove'; siteId: string };
@@ -46,10 +48,13 @@ export const useBranchStore = defineStore('sites.manager.branch', () => {
   /** The ref field's suggestions: the Project's branches and origin's (sites.branches.refs). */
   const suggestions = shallowRef<string[]>([]);
 
+  const sites = useSitesStore();
   const request = computed<BranchPlanRequest | null>(() => {
     const shown = subject.value;
     if (shown === null) return null;
-    return shown.kind === 'create' ? createRequest(shown.form) : { kind: shown.kind, siteId: shown.siteId };
+    return shown.kind === 'create'
+      ? planRequest(shown.form, sites.sites)
+      : { kind: shown.kind, siteId: shown.siteId };
   });
   const running = computed(() => run.value !== null && run.value.outcome === null);
   const ready = computed(

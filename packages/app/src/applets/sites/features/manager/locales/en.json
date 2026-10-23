@@ -308,12 +308,14 @@
       "title": {
         "create": "Run branch",
         "resetDatabase": "Reset the database of {name}",
-        "remove": "Remove {name}"
+        "remove": "Remove {name}",
+        "update": "Update {name}"
       },
       "description": {
         "create": "{brand} sets the branch up in a worktree of its own, with its own .env and database, and serves it. Nothing runs until you press Run branch.",
         "resetDatabase": "{brand} drops the branch’s database, creates it again, then migrates and seeds it. Nothing runs until you press Reset database.",
-        "remove": "{brand} stops the branch site, drops the database it created and removes the worktree. Nothing runs until you press Remove branch site."
+        "remove": "{brand} stops the branch site, drops the database it created and removes the worktree. Nothing runs until you press Remove branch site.",
+        "update": "{brand} fetches the branch’s new commit, checks it out in the branch site’s worktree, installs and migrates what changed, builds it and restarts the site. Its database and .env stay as they are. Nothing runs until you press Update branch site."
       },
       "branch": "Branch or pull request",
       "branchPlaceholder": "feature-x, origin/feature-x or #128",
@@ -349,6 +351,7 @@
       },
       "warning": {
         "dirtyWorktree": "The worktree has changes that aren’t committed. Removing it deletes them.",
+        "dirtyWorktreeUpdate": "The worktree has changes that aren’t committed. They’re kept, unless the new commit changes the same files: then the update stops at the checkout.",
         "branchCheckedOut": "The branch is checked out in the main folder too. The branch site serves its commit as it is now.",
         "lockfileDiffers": "The branch’s lockfiles differ from the main folder’s, so its packages are installed afresh.",
         "noConnection": "No database connection is linked to this environment, so {brand} can’t create the branch’s database. Link one in the Project overview.",
@@ -363,7 +366,8 @@
       "run": {
         "create": "Run branch",
         "resetDatabase": "Reset database",
-        "remove": "Remove branch site"
+        "remove": "Remove branch site",
+        "update": "Update branch site"
       },
       "dismiss": "Cancel",
       "cancel": "Cancel run",
@@ -383,12 +387,14 @@
         "running": {
           "create": "Setting the branch up…",
           "resetDatabase": "Resetting the database…",
-          "remove": "Removing the branch site…"
+          "remove": "Removing the branch site…",
+          "update": "Updating the branch site…"
         },
         "ok": {
           "create": "{name} is ready.",
           "resetDatabase": "The database of {name} is reset.",
-          "remove": "{name} is removed. The git branch stays."
+          "remove": "{name} is removed. The git branch stays.",
+          "update": "{name} runs the new commit."
         },
         "failed": "{step} failed.",
         "cancelled": "Cancelled at {step}. What was done stays: remove the branch site to clean it up."
@@ -396,6 +402,7 @@
       "step": {
         "fetch": "Fetch the branch",
         "worktree": "Create the worktree",
+        "checkout": "Check out the new commit",
         "env": "Write the branch’s .env",
         "vendor": "Install Composer packages",
         "nodeModules": "Install JavaScript packages",
@@ -406,6 +413,7 @@
         "setup": "Setup command {n}",
         "build": "Build command {n}",
         "start": "Start the site",
+        "restart": "Restart the site",
         "stop": "Stop the site",
         "dropDatabase": "Drop the database",
         "removeWorktree": "Remove the worktree",

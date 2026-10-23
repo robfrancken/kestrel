@@ -176,6 +176,16 @@ export function withheldKeys(text: string, changes: readonly EnvChange[]): strin
 }
 
 /**
+ * Whether a branch's .env holds the main checkout's value of a key in `withheld` (withheldKeys): a branch site first run
+ * as the user's own code, whose .env an update to someone else's code would hand over as it is.
+ */
+export function holdsWithheld(branchText: string, mainText: string, withheld: readonly string[]): boolean {
+  const main = envValues(mainText, withheld);
+  const branch = envValues(branchText, withheld);
+  return withheld.some((key) => main[key] !== undefined && main[key] !== '' && branch[key] === main[key]);
+}
+
+/**
  * The .env a run of untrusted code gets: every assignment of `text` rewritten by the core (`changes` applied, a kept
  * value as it was, APP_KEY new, any other key empty), and its blank lines. A comment (a commented-out password), an
  * inline one, and a line scan can't read (`'X_PASSWORD'=…`, which phpdotenv might) are left out.
