@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
-import { Send } from '@lucide/vue';
-import { CommonButton, CommonSkeleton } from '@suite/ui-kit';
+import { Ellipsis, FolderDown, Send } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonDropdownMenu,
+  CommonDropdownMenuContent,
+  CommonDropdownMenuItem,
+  CommonDropdownMenuTrigger,
+  CommonSkeleton,
+} from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
@@ -9,6 +16,7 @@ import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { emptyState, headMoved, sha7 } from '../composables/model';
+import { useEvidenceStore } from '../stores/evidence';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import ChecklistPicker from './ChecklistPicker.vue';
@@ -19,11 +27,12 @@ import TargetBar from './TargetBar.vue';
 
 // The session panel (review design §4.1): the open pull request's header, the banners (head moved, invalid checklist
 // file), then either a start card (a session pins the head as the tested commit) or the session's target bar and
-// checklist, with Finish… (⌘↵) as the toolbar's one primary button. Without a pull request open it shows §4.2's empty
-// states.
+// checklist, with Finish… (⌘↵) as the toolbar's one primary button and its menu (Export evidence…, Phase 2 plan §3.4).
+// Without a pull request open it shows §4.2's empty states.
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
+const evidence = useEvidenceStore();
 
 const empty = computed(() =>
   emptyState({
@@ -150,6 +159,29 @@ const finish = (): void => store.runCommand('review.finish');
         <span class="text-text-3 min-w-0 flex-1 truncate text-xs" data-testid="review.session.tested">{{
           t('review.session.tested', { sha: sha7(session.testedSha), checklist: session.checklist.name })
         }}</span>
+        <CommonDropdownMenu>
+          <CommonDropdownMenuTrigger as-child>
+            <CommonButton
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="t('review.session.menu')"
+              :title="t('review.session.menu')"
+              data-testid="review.session.menu"
+            >
+              <Ellipsis class="size-4" aria-hidden="true" />
+            </CommonButton>
+          </CommonDropdownMenuTrigger>
+          <CommonDropdownMenuContent align="end">
+            <CommonDropdownMenuItem
+              :disabled="evidence.items.length === 0"
+              data-testid="review.evidence.export"
+              @select="store.runCommand('review.exportEvidence')"
+            >
+              <FolderDown class="size-3.5" aria-hidden="true" />
+              {{ t('review.evidence.export') }}
+            </CommonDropdownMenuItem>
+          </CommonDropdownMenuContent>
+        </CommonDropdownMenu>
         <CommonButton :disabled="session.state === 'superseded'" data-testid="review.finish" @click="finish">
           <Send class="size-3.5" aria-hidden="true" />
           {{ t('review.finish.open') }}

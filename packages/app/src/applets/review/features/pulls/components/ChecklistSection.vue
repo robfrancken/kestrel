@@ -6,17 +6,26 @@ import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
+import { provideEvidenceImages } from '../composables/images';
 import { checklistChoiceOf } from '../composables/model';
+import { useEvidenceStore } from '../stores/evidence';
 import { useSessionStore } from '../stores/session';
 import ChecklistPicker from './ChecklistPicker.vue';
+import EvidenceViewer from './EvidenceViewer.vue';
 import StepRow from './StepRow.vue';
 
 // The session's checklist (review design §4.1): the checklist picker, the OS (filled in) and the browser (remembered),
-// the progress, a row per step, and + Add a step. Choosing another checklist starts the session over with it.
+// the progress, a row per step, and + Add a step. Choosing another checklist starts the session over with it. Each row
+// shows its step's screenshots (Phase 2 plan §3.4), from blob URLs this section makes and revokes, and opens the viewer.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const shell = useShell();
 const sessions = useSessionStore();
+const evidence = useEvidenceStore();
+provideEvidenceImages(
+  () => evidence.items,
+  (item) => evidence.read(item),
+);
 
 /** Browsers people test in; the choice is posted with the results. */
 const BROWSERS = ['Chrome', 'Safari', 'Firefox', 'Edge', 'Arc', 'Brave', 'Opera'];
@@ -117,11 +126,16 @@ function onAddKeydown(event: KeyboardEvent): void {
         :ref="(row) => setRow(step.id, row)"
         :step="step"
         :read-only="readOnly"
+        :evidence="evidence.forStep(step.id)"
+        :tested-sha="session.testedSha"
         @result="(result) => sessions.setStep(step.id, result)"
         @note="(note) => sessions.setNote(step.id, note)"
         @move="(by) => move(index, by)"
+        @evidence="(files) => evidence.add(step.id, files)"
+        @view="(item) => evidence.view(item)"
       />
     </ul>
+    <EvidenceViewer :session="session" />
     <div v-if="!readOnly" class="flex items-center gap-2">
       <template v-if="adding">
         <label for="review-new-step" class="sr-only">{{ t('review.step.newLabel') }}</label>

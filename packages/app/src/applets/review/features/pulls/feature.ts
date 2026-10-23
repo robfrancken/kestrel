@@ -11,9 +11,15 @@ export default defineFeature({
   id: 'pulls',
   welcomeView: () => import('./components/ReviewView.vue'),
   commands: pullsCommands(),
-  // Review design §3.6: how often the lists refresh while the applet is on screen, rendered from the settings schema.
+  // Review design §3.6: how often the lists refresh while the applet is on screen, and (Phase 2 plan §3.4) how long a
+  // closed pull request's screenshots are kept, rendered from the settings schema.
   settingsSections: [
-    { id: 'review', title: 'review.settings.title', order: 75, keys: ['review.refreshMinutes'] },
+    {
+      id: 'review',
+      title: 'review.settings.title',
+      order: 75,
+      keys: ['review.refreshMinutes', 'review.evidence.retentionDays'],
+    },
   ],
   setup(ctx) {
     const offs = [useReviewStore().listen(ctx), useBranchSiteStore().listen(ctx)];

@@ -12,6 +12,7 @@ import { baseChecklists } from './checklists';
 import { requireAccount, type ReviewDeps } from './deps';
 import { createEvidence, type Evidence } from './evidence/store';
 import { createGitHubApi } from './github/client';
+import { createPreflight, type Preflight } from './preflight';
 import { createPulls, type Pulls } from './pulls';
 import { createRepositories, type Repositories } from './repository';
 import { createSessions, type Sessions } from './sessions';
@@ -29,6 +30,8 @@ export interface ReviewService {
   submit: Submit;
   /** Review Phase 2 plan §3.4: screenshots per step. */
   evidence: Evidence;
+  /** Review Phase 2 plan §3.5: warnings before testing, and the recommended branch rules for an admin. */
+  preflight: Preflight;
   /** Whether a commit was signed off: review.approvals.forCommit and the release gate (Phase 2 plan §3.7). */
   approvals: Approvals;
 }
@@ -45,6 +48,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     sessions,
     submit: createSubmit(deps, sessions),
     evidence: createEvidence(deps, sessions),
+    preflight: createPreflight(deps),
     approvals: createApprovals(deps),
   };
 }
