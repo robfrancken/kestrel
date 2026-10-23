@@ -30,7 +30,10 @@ export function rungAction(check: SiteCheck): RungAction | null {
 }
 
 /** A rung's sentence: the problem's own when it names one, else the rung's for its state. */
-export function checkText(t: (key: string, values: Record<string, unknown>) => string, check: SiteCheck): string {
+export function checkText(
+  t: (key: string, values: Record<string, unknown>) => string,
+  check: SiteCheck,
+): string {
   const values = { ...check.values, process: check.process ?? '' };
   if (check.state === 'problem' && check.problem !== null) return t(`sites.problem.${check.problem}`, values);
   const plain = (check.id === 'php' || check.id === 'node') && !check.values['constraint'] ? 'Plain' : '';
@@ -39,7 +42,9 @@ export function checkText(t: (key: string, values: Record<string, unknown>) => s
 
 /** This computer's resolver doesn't send `*.localhost` names to loopback (the localhostNames rung). */
 export const localhostFailed = (checks: readonly SiteCheck[]): boolean =>
-  checks.some((check) => check.id === 'localhostNames' && (check.state === 'warning' || check.state === 'problem'));
+  checks.some(
+    (check) => check.id === 'localhostNames' && (check.state === 'warning' || check.state === 'problem'),
+  );
 
 /** The URL Open in browser opens: the `*.localhost` one, or the direct one where `*.localhost` doesn't resolve. */
 export const browserUrl = (site: Pick<Site, 'url' | 'directUrl'>, failed: boolean): string | null =>

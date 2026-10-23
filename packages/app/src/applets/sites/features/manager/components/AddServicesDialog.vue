@@ -60,7 +60,9 @@ async function copy(): Promise<void> {
   <CommonDialog v-model:open="open">
     <CommonDialogContent v-if="open" class="sm:max-w-md" data-testid="sites.services.add.dialog">
       <CommonDialogHeader>
-        <CommonDialogTitle>{{ t(env === null ? 'sites.services.add.title' : 'sites.services.env.title') }}</CommonDialogTitle>
+        <CommonDialogTitle>{{
+          t(env === null ? 'sites.services.add.title' : 'sites.services.env.title')
+        }}</CommonDialogTitle>
         <CommonDialogDescription>{{
           t(env === null ? 'sites.services.add.description' : 'sites.services.env.description')
         }}</CommonDialogDescription>
@@ -73,7 +75,9 @@ async function copy(): Promise<void> {
             :data-testid="`sites.services.add.kind.${kind}`"
             @update:model-value="(on: boolean | 'indeterminate') => choose(kind, on === true)"
           />
-          <CommonLabel :for="`sites-services-add-${kind}`">{{ t(`sites.services.kind.${kind}`) }}</CommonLabel>
+          <CommonLabel :for="`sites-services-add-${kind}`">{{
+            t(`sites.services.kind.${kind}`)
+          }}</CommonLabel>
         </div>
       </form>
       <dl v-else class="bg-surface-2 grid gap-0.5 rounded-md p-3 font-mono text-xs">

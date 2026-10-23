@@ -25,8 +25,11 @@ export const useHealthStore = defineStore('sites.manager.health', () => {
     const n = (asked += 1);
     if (siteId.value !== id) checks.value = [];
     siteId.value = id;
-    const call = () => manager().core.sites.checks({ siteId: id, ...(withMigrations ? { migrations: true } : {}) });
-    const found = withMigrations ? await tryCore('sites.error.checks', call) : await call().catch(() => undefined);
+    const call = () =>
+      manager().core.sites.checks({ siteId: id, ...(withMigrations ? { migrations: true } : {}) });
+    const found = withMigrations
+      ? await tryCore('sites.error.checks', call)
+      : await call().catch(() => undefined);
     if (found === undefined || n !== asked) return;
     const checked = found.find((check) => check.id === 'migrations' && check.state !== 'skipped');
     if (checked) migrations.set(id, checked);
@@ -46,7 +49,9 @@ export const useHealthStore = defineStore('sites.manager.health', () => {
   /** A rung's fix: a task the Logs tab follows, or (`.env` from `.env.example`) the ladder read again. */
   async function fix(id: string, action: SiteCheckAction): Promise<void> {
     busy.value = action;
-    const result = await tryCore('sites.error.fix', () => manager().core.sites.fixCheck({ siteId: id, action }));
+    const result = await tryCore('sites.error.fix', () =>
+      manager().core.sites.fixCheck({ siteId: id, action }),
+    );
     busy.value = null;
     if (result === undefined) return;
     if (result.process !== null) useManagerUiStore().showLog(id, result.process);

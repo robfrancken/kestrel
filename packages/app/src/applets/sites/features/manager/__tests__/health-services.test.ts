@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { useSiteLogsStore } from '../stores/logs';
 import {
   byTestId,
   click,
@@ -24,6 +25,12 @@ afterEach(() => {
   app = null;
   vi.restoreAllMocks();
 });
+
+/** The Logs tab's lines (its view is virtualised, so happy-dom renders none of them). */
+const logText = (): string =>
+  useSiteLogsStore()
+    .view.lines.map((line) => line.text)
+    .join('\n');
 
 async function showSite(siteId: string, name: string): Promise<void> {
   await click(`sites.sidebar.site.${siteId}`);
@@ -51,7 +58,8 @@ describe('the health ladder', () => {
     expect(fixes[0]).toEqual({ siteId: SITE_IDS.api, action: 'composerInstall' });
     await waitFor('sites.logs.view');
     await until(() => (byTestId('sites.logs.process') as HTMLSelectElement | null)?.value === 'task-vendor');
-    await until(() => textOf('sites.logs.view').includes('Installing dependencies from lock file'));
+    expect(useSiteLogsStore().target).toEqual({ siteId: SITE_IDS.api, process: 'task-vendor' });
+    await until(() => logText().includes('Installing dependencies from lock file'));
   });
 
   it('checks migrations only when asked, and shows the count', async () => {
@@ -128,7 +136,7 @@ describe('the Logs tab and the header', () => {
     expect([...picker.options].map((option) => option.value)).toContain('app');
     picker.value = 'app';
     picker.dispatchEvent(new Event('change', { bubbles: true }));
-    await until(() => textOf('sites.logs.view').includes('Order 1042 paid'));
+    await until(() => logText().includes('Order 1042 paid'));
     expect(byTestId('sites.logs.clear')).toBeNull();
   });
 

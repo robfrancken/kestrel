@@ -76,7 +76,9 @@ describe('the .env lines', () => {
 describe('Add services', () => {
   it('applies with a ready runtime to a site with no compose file of its own', () => {
     expect(canAddServices(services({ source: { kind: 'none', file: null, sail: false } }))).toBe(true);
-    expect(canAddServices(services({ source: { kind: 'generated', file: 'compose.yaml', sail: false } }))).toBe(true);
+    expect(
+      canAddServices(services({ source: { kind: 'generated', file: 'compose.yaml', sail: false } })),
+    ).toBe(true);
     expect(canAddServices(services())).toBe(false);
     expect(
       canAddServices(

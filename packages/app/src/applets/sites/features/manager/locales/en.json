@@ -81,6 +81,7 @@
     "tabs": {
       "overview": "Overview",
       "logs": "Logs",
+      "services": "Services",
       "settings": "Settings"
     },
     "overview": {
@@ -216,7 +217,12 @@
       "clear": "Clear",
       "reveal": "Reveal file",
       "copied": "Copied {n} line | Copied {n} lines",
-      "runLog": "Run log"
+      "runLog": "Run log",
+      "appLog": "Laravel log",
+      "task": {
+        "task-vendor": "composer install",
+        "task-packages": "Package install"
+      }
     },
     "siteSettings": {
       "name": "Name",
@@ -269,7 +275,12 @@
       "remove": "The site couldn’t be removed",
       "runtimes": "PHP and Node couldn’t be listed",
       "logs": "The log couldn’t be read",
-      "clear": "The log couldn’t be cleared"
+      "clear": "The log couldn’t be cleared",
+      "checks": "Migrations couldn’t be checked",
+      "fix": "The fix couldn’t run",
+      "services": "The services couldn’t be changed",
+      "serviceLogs": "The service’s logs couldn’t be read",
+      "addServices": "The services couldn’t be added"
     },
     "branch": {
       "title": {
@@ -395,6 +406,90 @@
       "error": {
         "cancel": "The run couldn’t be cancelled",
         "noProject": "Open a Project to run one of its branches"
+      }
+    },
+    "health": {
+      "migrationsUnchecked": "Migrations not checked yet: checking boots the app",
+      "copied": "Command copied",
+      "action": {
+        "composerInstall": "Run composer install",
+        "packagesInstall": "Install packages",
+        "copyEnvExample": "Copy .env.example to .env",
+        "copyCommand": "Copy the command",
+        "checkMigrations": "Check migrations"
+      }
+    },
+    "services": {
+      "loading": "Reading the services…",
+      "title": "Services",
+      "tool": {
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "runtimeState": {
+        "ready": "{tool} with Compose {version}",
+        "notInstalled": "No Docker or Podman was found. Install Docker, OrbStack, Colima or Podman to run this site’s services: {brand} uses yours and never installs one.",
+        "daemonDown": "{tool} is installed, but its engine isn’t running. Start it, and the services show here.",
+        "noCompose": "{tool} has no compose command. Install Docker Compose or podman-compose."
+      },
+      "sourceKind": {
+        "recipe": "From {file}, as the project file says",
+        "project": "From the project’s {file}",
+        "generated": "From {brand}’s own compose file, outside the repository",
+        "none": "No compose file"
+      },
+      "sail": "Laravel Sail: only its services start, and the app runs here.",
+      "loopbackOnly": {
+        "enforced": "Published ports stay on this computer (127.0.0.1).",
+        "notNeeded": "Published ports stay on this computer (127.0.0.1).",
+        "unsupported": "Compose {version} can’t keep published ports on this computer, so other computers on your network could reach them. Starting asks first."
+      },
+      "startAll": "Start all",
+      "addServices": "Add services…",
+      "state": {
+        "running": "Running",
+        "starting": "Starting",
+        "stopped": "Stopped",
+        "exited": "Exited",
+        "unknown": "Unknown",
+        "unhealthy": "Unhealthy"
+      },
+      "port": "{host}:{published}",
+      "start": "Start",
+      "stop": "Stop",
+      "startOne": "Start {name}",
+      "stopOne": "Stop {name}",
+      "logs": "Logs",
+      "logsOf": "Logs of {name}",
+      "closeLogs": "Close the logs",
+      "truncated": "Last lines only",
+      "noLogs": "No output yet.",
+      "none": "This site has no compose file. Add services runs MySQL, Postgres, Redis or Mailpit from {brand}’s own compose file, with no passwords and ports on this computer only.",
+      "lan": {
+        "title": "Other computers could reach these ports",
+        "description": "Compose {version} can’t keep them on this computer, so anyone on your network could connect while the services run.",
+        "port": "{service}: {port}",
+        "cancel": "Cancel",
+        "confirm": "Start anyway"
+      },
+      "kind": {
+        "mysql": "MySQL 8.4",
+        "postgres": "Postgres 18",
+        "redis": "Redis 8",
+        "mailpit": "Mailpit (catches the mail the app sends)"
+      },
+      "add": {
+        "title": "Add services",
+        "description": "{brand} writes its own compose file, outside the repository: ports on 127.0.0.1 only, and no passwords.",
+        "cancel": "Cancel",
+        "submit": "Add services",
+        "done": "Done"
+      },
+      "env": {
+        "title": "Add these lines to .env",
+        "description": "{brand} doesn’t change your .env. Copy the lines and add them yourself.",
+        "copy": "Copy the lines",
+        "copied": ".env lines copied"
       }
     }
   },

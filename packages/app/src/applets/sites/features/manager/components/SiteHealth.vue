@@ -19,7 +19,9 @@ const health = useHealthStore();
 
 /** Each process's state: a fix task ending, a port moving or a process stopping changes what the ladder says. */
 const running = computed(() =>
-  JSON.stringify(Object.entries(props.site.runtime.processes).map(([key, run]) => [key, run.state, run.port])),
+  JSON.stringify(
+    Object.entries(props.site.runtime.processes).map(([key, run]) => [key, run.state, run.port]),
+  ),
 );
 watch(
   () => [props.site.id, running.value, props.site.url] as const,
@@ -46,7 +48,12 @@ async function act(check: SiteCheck): Promise<void> {
 }
 
 const ICON = { ok: CircleCheck, warning: CircleAlert, problem: CircleX, skipped: CircleDashed } as const;
-const ICON_CLASS = { ok: 'text-success', warning: 'text-warning', problem: 'text-danger', skipped: 'text-text-3' };
+const ICON_CLASS = {
+  ok: 'text-success',
+  warning: 'text-warning',
+  problem: 'text-danger',
+  skipped: 'text-text-3',
+};
 </script>
 
 <template>

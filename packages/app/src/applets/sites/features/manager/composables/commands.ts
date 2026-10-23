@@ -15,10 +15,12 @@ import {
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
+import { useHealthStore } from '../stores/health';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import { prefill, type RunBranchPayload } from './branch';
 import { manager } from './context';
+import { browserUrl } from './health';
 import { isActive } from './view';
 
 // The manager's commands (local sites design §11.3) and its hand-offs (§4.6). Every key is the applet's own:
@@ -34,12 +36,19 @@ export async function toggleSite(site: Site): Promise<void> {
   else await sites.start(site.id);
 }
 
+/**
+ * Opens the site's `*.localhost` URL, or its direct loopback one where this computer doesn't resolve `*.localhost`
+ * (§7.2), or when the router's URL is refused (port 80 has no explicit port, which main won't open).
+ */
 export function openInBrowser(site: Site): void {
-  const url = site.url;
-  if (url !== null)
-    void manager()
-      .platform.openExternal(url)
-      .catch(() => undefined);
+  const url = browserUrl(site, useHealthStore().localhostBroken);
+  if (url === null) return;
+  const { platform } = manager();
+  const direct = site.directUrl;
+  void platform
+    .openExternal(url)
+    .catch(() => (direct !== null && direct !== url ? platform.openExternal(direct) : undefined))
+    .catch(() => undefined);
 }
 
 /** The Run branch dialog for a branch of the site's Project, with an empty ref field. */

@@ -12,9 +12,9 @@ import { openInBrowser, runBranchOf } from '../composables/commands';
 import { isActive, isStarting, primaryAction, stateTone } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
-// The shown site's header (local sites design §11.1): name, state pill, URL (click to copy), PHP, kind and environment;
-// exactly one primary button, Start site when nothing serves and Open in browser once it does, then Restart and Stop;
-// and for a Project's main site, Run branch… (Phase 2).
+// The shown site's header (local sites design §11.1): name, state pill, URL and the direct loopback URL beside it
+// (click to copy; §7.2), PHP, kind and environment; exactly one primary button, Start site when nothing serves and
+// Open in browser once it does, then Restart and Stop; and for a Project's main site, Run branch… (Phase 2).
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -109,6 +109,18 @@ async function copyUrl(url: string): Promise<void> {
           @click="copyUrl(site.url)"
         >
           {{ site.url }}
+        </button>
+        <span class="text-text-3" aria-hidden="true">{{ t('sites.header.separator') }}</span>
+      </template>
+      <template v-if="site.directUrl && site.directUrl !== site.url">
+        <button
+          type="button"
+          class="focus-visible:ring-ring text-text-3 rounded-sm font-mono outline-none hover:underline focus-visible:ring-2"
+          :title="t('sites.header.copyUrl', { url: site.directUrl })"
+          data-testid="sites.header.directUrl"
+          @click="copyUrl(site.directUrl)"
+        >
+          {{ site.directUrl }}
         </button>
         <span class="text-text-3" aria-hidden="true">{{ t('sites.header.separator') }}</span>
       </template>

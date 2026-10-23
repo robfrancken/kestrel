@@ -9,7 +9,7 @@ import { useSitesStore } from './sites';
 // What the window shows (local sites design §4.4 "Workspace", §11.1): the selected site, its tab and the process its
 // Logs tab follows, saved in the window's `applets.sites.data`; and the Add site dialog.
 
-export const SITE_TABS = ['overview', 'logs', 'settings'] as const;
+export const SITE_TABS = ['overview', 'logs', 'services', 'settings'] as const;
 export type SiteTab = (typeof SITE_TABS)[number];
 
 interface Saved {

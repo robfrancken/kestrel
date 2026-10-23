@@ -50,7 +50,11 @@ const sourceText = computed(() => {
 });
 
 const portText = (port: SiteServicePort): string =>
-  t('sites.services.port', { host: port.hostIp === '' ? '0.0.0.0' : port.hostIp, published: port.published, target: port.target });
+  t('sites.services.port', {
+    host: port.hostIp === '' ? '0.0.0.0' : port.hostIp,
+    published: port.published,
+    target: port.target,
+  });
 </script>
 
 <template>
@@ -78,7 +82,11 @@ const portText = (port: SiteServicePort): string =>
               class="mt-px size-3.5 shrink-0"
               aria-hidden="true"
             />
-            {{ t(`sites.services.loopbackOnly.${listed.loopbackOnly}`, { version: listed.runtime.version ?? '' }) }}
+            {{
+              t(`sites.services.loopbackOnly.${listed.loopbackOnly}`, {
+                version: listed.runtime.version ?? '',
+              })
+            }}
           </p>
         </template>
       </div>
@@ -108,7 +116,9 @@ const portText = (port: SiteServicePort): string =>
       </div>
 
       <section v-if="listed.services.length > 0" class="grid gap-1" :aria-label="t('sites.services.title')">
-        <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">{{ t('sites.services.title') }}</h3>
+        <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+          {{ t('sites.services.title') }}
+        </h3>
         <ul class="divide-line-faint grid divide-y">
           <li
             v-for="service in listed.services"
@@ -119,20 +129,28 @@ const portText = (port: SiteServicePort): string =>
             <span class="w-24 shrink-0 truncate font-mono font-medium">{{ service.name }}</span>
             <StatusPill
               :tone="serviceTone(service)"
-              :label="t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)"
+              :label="
+                t(`sites.services.state.${service.health === 'unhealthy' ? 'unhealthy' : service.state}`)
+              "
             />
             <span class="text-text-3 min-w-0 truncate font-mono" :title="service.image ?? ''">{{
               service.image ?? ''
             }}</span>
-            <span class="text-text-2 ml-auto shrink-0 font-mono" :data-testid="`sites.services.${service.name}.ports`">{{
-              service.ports.map(portText).join(', ')
-            }}</span>
+            <span
+              class="text-text-2 ml-auto shrink-0 font-mono"
+              :data-testid="`sites.services.${service.name}.ports`"
+              >{{ service.ports.map(portText).join(', ') }}</span
+            >
             <CommonButton
               size="sm"
               variant="ghost"
               class="h-6 shrink-0"
               :disabled="store.busy"
-              :aria-label="t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', { name: service.name })"
+              :aria-label="
+                t(isUp(service) ? 'sites.services.stopOne' : 'sites.services.startOne', {
+                  name: service.name,
+                })
+              "
               :data-testid="`sites.services.${service.name}.toggle`"
               @click="store.toggle(service.name)"
             >
@@ -153,16 +171,26 @@ const portText = (port: SiteServicePort): string =>
           </li>
         </ul>
       </section>
-      <p v-else-if="ready && listed.source.kind === 'none'" class="text-text-2 text-xs" data-testid="sites.services.empty">
+      <p
+        v-else-if="ready && listed.source.kind === 'none'"
+        class="text-text-2 text-xs"
+        data-testid="sites.services.empty"
+      >
         {{ t('sites.services.none') }}
       </p>
 
-      <section v-if="store.log" class="grid gap-1" :aria-label="t('sites.services.logsOf', { name: store.log.service })">
+      <section
+        v-if="store.log"
+        class="grid gap-1"
+        :aria-label="t('sites.services.logsOf', { name: store.log.service })"
+      >
         <div class="flex items-center gap-2">
           <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
             {{ t('sites.services.logsOf', { name: store.log.service }) }}
           </h3>
-          <span v-if="store.log.truncated" class="text-text-3 text-xs">{{ t('sites.services.truncated') }}</span>
+          <span v-if="store.log.truncated" class="text-text-3 text-xs">{{
+            t('sites.services.truncated')
+          }}</span>
           <CommonButton
             size="sm"
             variant="ghost"
@@ -184,8 +212,15 @@ const portText = (port: SiteServicePort): string =>
       </section>
     </template>
 
-    <CommonDialog :open="store.lanConfirm !== null" @update:open="(open: boolean) => !open && (store.lanConfirm = null)">
-      <CommonDialogContent v-if="store.lanConfirm" class="sm:max-w-md" data-testid="sites.services.lanConfirm">
+    <CommonDialog
+      :open="store.lanConfirm !== null"
+      @update:open="(open: boolean) => !open && (store.lanConfirm = null)"
+    >
+      <CommonDialogContent
+        v-if="store.lanConfirm"
+        class="sm:max-w-md"
+        data-testid="sites.services.lanConfirm"
+      >
         <CommonDialogHeader>
           <CommonDialogTitle>{{ t('sites.services.lan.title') }}</CommonDialogTitle>
           <CommonDialogDescription>{{
@@ -198,12 +233,18 @@ const portText = (port: SiteServicePort): string =>
           </li>
         </ul>
         <CommonDialogFooter>
-          <CommonButton variant="ghost" data-testid="sites.services.lanConfirm.cancel" @click="store.lanConfirm = null">{{
-            t('sites.services.lan.cancel')
-          }}</CommonButton>
-          <CommonButton variant="destructive" data-testid="sites.services.lanConfirm.submit" @click="store.confirmLan()">{{
-            t('sites.services.lan.confirm')
-          }}</CommonButton>
+          <CommonButton
+            variant="ghost"
+            data-testid="sites.services.lanConfirm.cancel"
+            @click="store.lanConfirm = null"
+            >{{ t('sites.services.lan.cancel') }}</CommonButton
+          >
+          <CommonButton
+            variant="destructive"
+            data-testid="sites.services.lanConfirm.submit"
+            @click="store.confirmLan()"
+            >{{ t('sites.services.lan.confirm') }}</CommonButton
+          >
         </CommonDialogFooter>
       </CommonDialogContent>
     </CommonDialog>

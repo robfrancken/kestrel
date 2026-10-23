@@ -8,11 +8,10 @@ import type { Tone } from './view';
 
 /** The wanted services that aren't running: what Start all starts. */
 export const startable = (services: SiteServices): string[] =>
-  services.services
-    .filter((service) => service.wanted && !isUp(service))
-    .map((service) => service.name);
+  services.services.filter((service) => service.wanted && !isUp(service)).map((service) => service.name);
 
-export const isUp = (service: SiteService): boolean => service.state === 'running' || service.state === 'starting';
+export const isUp = (service: SiteService): boolean =>
+  service.state === 'running' || service.state === 'starting';
 
 export function serviceTone(service: SiteService): Tone {
   if (service.health === 'unhealthy' || service.state === 'exited') return 'danger';

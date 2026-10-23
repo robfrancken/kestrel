@@ -15,7 +15,11 @@ import {
 // The health ladder's rules (local sites design §10.4): which rungs show, which one is marked first with its single
 // action, and when Open in browser takes the direct loopback URL instead of the *.localhost one.
 
-const check = (id: SiteCheck['id'], state: SiteCheck['state'], extra: Partial<SiteCheck> = {}): SiteCheck => ({
+const check = (
+  id: SiteCheck['id'],
+  state: SiteCheck['state'],
+  extra: Partial<SiteCheck> = {},
+): SiteCheck => ({
   id,
   process: null,
   state,
@@ -89,7 +93,9 @@ describe('Open in browser', () => {
   });
 
   it('knows the lookup failed from the localhostNames rung', () => {
-    expect(localhostFailed([check('localhostNames', 'warning', { problem: 'localhostNotResolved' })])).toBe(true);
+    expect(localhostFailed([check('localhostNames', 'warning', { problem: 'localhostNotResolved' })])).toBe(
+      true,
+    );
     expect(localhostFailed([check('localhostNames', 'ok')])).toBe(false);
     expect(localhostFailed([check('localhostNames', 'skipped')])).toBe(false);
   });

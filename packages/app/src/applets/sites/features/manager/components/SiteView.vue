@@ -9,10 +9,11 @@ import BranchLine from './BranchLine.vue';
 import SiteHeader from './SiteHeader.vue';
 import SiteLogs from './SiteLogs.vue';
 import SiteOverview from './SiteOverview.vue';
+import SiteServices from './SiteServices.vue';
 import SiteSettings from './SiteSettings.vue';
 
-// One site (local sites design §11.1): its header (and a branch site's branch line), then the Overview, Logs and
-// Settings tabs. The Logs tab follows its process only while it is on screen.
+// One site (local sites design §11.1): its header (and a branch site's branch line), then the Overview, Logs,
+// Services and Settings tabs. The Logs tab follows its process, and the Services tab polls, only while on screen.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ui = useManagerUiStore();
@@ -42,6 +43,9 @@ function onTab(value: string | number): void {
       </CommonTabsContent>
       <CommonTabsContent value="logs" class="flex min-h-0 flex-1 flex-col">
         <SiteLogs :site="site" />
+      </CommonTabsContent>
+      <CommonTabsContent value="services" class="min-h-0 flex-1 overflow-auto">
+        <SiteServices :site="site" />
       </CommonTabsContent>
       <CommonTabsContent value="settings" class="min-h-0 flex-1 overflow-auto">
         <SiteSettings :site="site" :project="project" />

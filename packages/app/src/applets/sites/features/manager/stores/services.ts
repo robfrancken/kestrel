@@ -35,7 +35,13 @@ export const useServicesStore = defineStore('sites.manager.services', () => {
 
   async function refresh(): Promise<void> {
     const id = siteId.value;
-    if (id !== null) take(id, await core().list({ siteId: id }).catch(() => undefined));
+    if (id !== null)
+      take(
+        id,
+        await core()
+          .list({ siteId: id })
+          .catch(() => undefined),
+      );
   }
 
   /** The Services tab shows this site: read now, then every 5 s while the window is visible. */
@@ -109,7 +115,9 @@ export const useServicesStore = defineStore('sites.manager.services', () => {
     busy.value = true;
     take(
       id,
-      await tryCore('sites.error.services', () => core().stop({ siteId: id, ...(names ? { services: names } : {}) })),
+      await tryCore('sites.error.services', () =>
+        core().stop({ siteId: id, ...(names ? { services: names } : {}) }),
+      ),
     );
     busy.value = false;
   }
