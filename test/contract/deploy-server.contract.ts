@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import { brand } from '@suite/brand';
 import { ServerChangeTimelineDataSchema, type ServerJob, type ServerJobState } from '@suite/contracts';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, beforeAll, expect } from 'vitest';
@@ -10,9 +11,9 @@ import { createTestDeployServer, useTestDeployBackend } from '../../packages/cor
 import { chosenFolder, contract } from './_harness';
 
 // deploy.servers.*, deploy.changes.* and deploy.jobs.* (deploy Phase 2 plan §3.1–§3.5, §5.6): the Server page. Frozen
-// by deploy Phase 2's contract PR (2.29.0). The probe runs on both targets (15.11a, PR 8); each other case runs on the
-// mock only until the Phase 2 PR that builds it in the core: 15.11b (the change-set engine, PR 9), 15.12a (sites and
-// PHP, PR 10), 15.13 (services, workers and cron, PR 12), 15.14 (the firewall, PR 13). Each case links one Server to a
+// by deploy Phase 2's contract PR (2.29.0). The probe (15.11a, PR 8) and the change-set engine's wiring (15.11b, PR
+// 9) run on both targets; each other case runs on the mock only until the Phase 2 PR that builds it in the core:
+// 15.12a (sites and PHP, PR 10), 15.13 (services, workers and cron, PR 12), 15.14 (the firewall, PR 13). Each case links one Server to a
 // Project's dev environment (`allow`: change sets apply without asking), whose recipe has a site, a worker and the
 // scheduler. The core reaches the fake deploy server (packages/core/test/deploy) in place of SSH, as in
 // deploy.contract.ts.
@@ -135,8 +136,20 @@ contract('deploy-server', ({ test }) => {
       ]);
       expect(state.sites).toEqual([]);
     },
-    { mockOnly: '15.11b' },
+    // The engine is in the core (15.11b); what an environment expects comes from the site, workers and cron areas.
+    { mockOnly: '15.13' },
   );
+
+  test('names the linked environments, and keeps live only a hand-edited managed file', async ({ core }) => {
+    const { dev, serverId } = await linked(core);
+    expect((await core.deploy.servers.state({ serverId })).environments).toMatchObject([dev]);
+    await expect(
+      core.deploy.changes.plan({
+        serverId,
+        request: { area: 'keepLive', path: `/etc/cron.d/${brand.executableName}-var-www-app-dev` },
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
+  });
 
   test(
     'plans a site, applies only the hash shown, and records the job',

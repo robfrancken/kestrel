@@ -14,6 +14,7 @@ import type {
   StageInput,
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
+import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { LOG_HEADER } from '#core/applets/deploy/server';
 import { PROBE_HEADER } from '#core/servers/probe';
 
@@ -26,8 +27,9 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // each stage as stage.sh does, a step at a time on timers: the same steps and events, the lock taken and kept as
 // `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once), the unfinished release
 // removed and the history line written when a run ends, and a cancel that ends the running step. Its "scripts" are the
-// stage inputs as JSON, which only it reads. It answers the service's own commands (checks and log reads) and the
-// Server probe by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo.
+// stage inputs as JSON, which only it reads. It answers the service's own commands (checks and log reads), the
+// Server probe and the change-set engine's read by their header line: every Server is Ubuntu 24.04 with PHP 8.3,
+// nginx and passwordless sudo, and none of {applet.deploy}'s managed files yet.
 
 /** A Server path as the fake keeps it. */
 export interface FakeDeployFolder {
@@ -452,6 +454,23 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     );
   }
 
+  /**
+   * The change-set engine's read (changes/read.ts): a Server with none of {applet.deploy}'s files yet, whose deploy
+   * paths belong to `deploy`.
+   */
+  function read(script: string): SshExecResult {
+    const marker = quoted(script, 'K');
+    const say = (...fields: string[]): string => `\x1e${marker}\x1f${fields.join('\x1f')}\n`;
+    const named = (verb: string) =>
+      [...script.matchAll(new RegExp(`^${verb} '([^']+)'$`, 'gm'))].map((match) => match[1] ?? '');
+    return answer(
+      [
+        ...named('one').map((path) => say('file', path, 'absent')),
+        ...named('owner').map((path) => say('owner', path, 'deploy')),
+      ].join(''),
+    );
+  }
+
   /** The service's log read: `<size>\n<base64 of the chunk>`. */
   function log(serverId: string, script: string): SshExecResult {
     const file = /F='(\/.+)\/\.[^/]+\/runs\/([^/]+)\/log'/.exec(script);
@@ -480,6 +499,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(CHECKS_HEADER)) return Promise.resolve(checks(serverId, script));
           if (script.startsWith(LOG_HEADER)) return Promise.resolve(log(serverId, script));
           if (script.startsWith(PROBE_HEADER)) return Promise.resolve(probe(script));
+          if (script.startsWith(READ_HEADER)) return Promise.resolve(read(script));
           return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
         },
         spawn: () => Promise.reject(new Error('The fake deploy server runs no processes')),

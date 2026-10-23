@@ -1,0 +1,307 @@
+# The change-set job library (deploy Phase 2 plan §3.1): static text that changes/script.ts appends after the values it
+# sets, followed by one line per step and operation. Nothing here is interpolated by the core. Every value arrives in a
+# JOB_* variable or array, shell-quoted by the builder, and is used only inside double quotes; operation indexes are
+# integers the builder wrote.
+#
+# The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it is
+# when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file handling
+# (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps). Events are lines "\x1e<marker>\x1f<JSON>"; every other line
+# is output of the step that is running. On exit it writes job.status with the same outcome as its last event.
+
+set -Eeuo pipefail
+umask 077
+# sshd's PATH leaves out the sbin folders on Debian, where nginx, php-fpm and ufw live (sudo uses its secure_path).
+PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+
+JOB_STEP_NOW=''           # the step that is running, for the traps
+JOB_DONE=false            # the body reached its end
+JOB_INTERRUPTED=false     # TERM, INT or HUP arrived (a cancel or the watchdog)
+JOB_RESULT=failed
+JOB_REASON=''             # serverLocked or changedSincePlan: refused before anything was changed
+JOB_FAILED_STEP=''
+JOB_EXIT_CODE=''
+JOB_REVERTED=false
+JOB_LOCK_HELD=false
+JOB_RELOADING=false       # the reload step began: a revert reloads again
+JOB_TOUCHED=()            # operation indexes of the files and links written so far, in order
+JOB_TOUCHED_COUNT=0
+JOB_LINK_HAD=()           # per link operation: 1 when a link was there before, 0 when nothing was
+JOB_LINK_WAS=()           # and where it pointed
+JOB_WATCHDOG=''
+
+job_now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
+
+job_event() { printf '\036%s\037%s\n' "$JOB_MARKER" "$1"; }
+
+job_step() { # <id> <state> [exit code]
+  job_event "{\"type\":\"step\",\"id\":\"$1\",\"state\":\"$2\",\"at\":\"$(job_now)\",\"exitCode\":${3:-null}}"
+}
+
+job_begin() { JOB_STEP_NOW=$1; job_step "$1" running; }
+
+job_end() { JOB_STEP_NOW=''; job_step "$1" ok 0; }
+
+job_say() { printf '%s\n' "$*"; }
+
+job_json_or_null() { if [ -z "$1" ]; then printf 'null'; else printf '"%s"' "$1"; fi; }
+
+# Runs its argv as root.
+job_root() { if $JOB_SUDO; then sudo -n -- "$@"; else "$@"; fi; }
+
+# Runs its argv in a session of its own, so a cancel's TERM to the job's process group never interrupts dpkg: the
+# trap waits for the command to end (util-linux setsid; without it, the command runs as it is).
+job_shielded() { if command -v setsid >/dev/null 2>&1; then setsid -w "$@"; else "$@"; fi; }
+
+# The SHA-256 of a file as root reads it.
+job_hash() { job_root cat -- "$1" | sha256sum | cut -d ' ' -f 1; }
+
+job_refuse() { # <reason> <message>
+  JOB_REASON=$1
+  job_say "$2"
+  exit 75
+}
+
+job_changed() { job_refuse changedSincePlan "$1 changed on the server since these changes were made."; }
+
+# Operation <i> of the change set as an argv, run as root when the change set says sudo.
+job_command() { # <operation index>
+  local -a argv
+  argv=("${JOB_ARGV[@]:${JOB_ARGV_AT[$1]}:${JOB_ARGC[$1]}}")
+  job_say "\$ ${argv[*]}"
+  if [ "${JOB_CMD_SUDO[$1]}" = 1 ]; then sudo -n -- "${argv[@]}"; else "${argv[@]}"; fi
+}
+
+# ── The server lock ──────────────────────────────────────────────────────────────────────────────────────────────
+# One folder for every change to this server, from any machine or SSH user: `mkdir` is atomic, it is made by root (so
+# it is root's even in a world-writable /run/lock), and /run is emptied at boot. owner.json names the job, one field
+# per line. A lock whose job is no longer running (its pid isn't that job's script, as root sees every process) is
+# stale: a takeover first makes `<lock>.takeover-<job id>`, which only one job can, and leaves it, so two jobs that
+# both found the same stale lock never both take it over.
+
+job_owner_field() { # <owner.json text> <field>: an id or a number, from its own line
+  printf '%s\n' "$1" | sed -n "s/^\"$2\":\"\{0,1\}\([A-Za-z0-9_-]*\)\"\{0,1\},\{0,1\}\$/\1/p" | head -n 1
+}
+
+job_lock() {
+  local owner held pid key
+  job_begin lock
+  if ! job_root mkdir -m 0755 -- "$JOB_LOCK" 2>/dev/null; then
+    if job_root test -L "$JOB_LOCK" || ! job_root test -d "$JOB_LOCK" || ! job_root test -O "$JOB_LOCK"; then
+      job_refuse serverLocked "$JOB_LOCK is not a folder root owns: no change can take the server lock."
+    fi
+    owner=$(job_root cat -- "$JOB_LOCK/owner.json" 2>/dev/null || true)
+    held=$(job_owner_field "$owner" jobId)
+    pid=$(job_owner_field "$owner" pid)
+    [[ "$held" =~ ^job_[A-Za-z0-9-]{1,64}$ ]] || held=''
+    [[ "$pid" =~ ^[0-9]{1,10}$ ]] || pid=''
+    if [ -n "$held" ] && [ -n "$pid" ]; then
+      case "$(job_root ps -o args= -p "$pid" 2>/dev/null || true)" in
+        *"/jobs/$held/job.sh"*) job_refuse serverLocked "Another change holds the lock on this server: $owner" ;;
+      esac
+      key=$held
+    elif [ -n "$(find "$JOB_LOCK" -maxdepth 0 -mmin -1 2>/dev/null)" ]; then
+      job_refuse serverLocked "Another change is taking the lock on this server."
+    else
+      # Left by a job killed before it wrote owner.json: its folder's inode tells one such lock from the next.
+      key="noowner-$(ls -di -- "$JOB_LOCK" | awk '{print $1}')"
+    fi
+    job_root mkdir -m 0755 -- "$JOB_LOCK.takeover-$key" 2>/dev/null ||
+      job_refuse serverLocked "Another change is taking over the lock on this server."
+    job_say "Taking over the lock left by ${held:-a job that is gone}, which is no longer running."
+    job_root rm -rf -- "$JOB_LOCK"
+    job_root mkdir -m 0755 -- "$JOB_LOCK" 2>/dev/null ||
+      job_refuse serverLocked "Another change took the lock on this server first."
+  fi
+  JOB_LOCK_HELD=true
+  printf '{\n"jobId":"%s",\n"pid":%s,\n"by":%s,\n"since":"%s"\n}\n' "$JOB_ID" "$$" "$JOB_BY_JSON" "$(job_now)" \
+    > "$JOB_RUN/owner.json"
+  job_root install -m 0644 -- "$JOB_RUN/owner.json" "$JOB_LOCK/owner.json"
+  job_end lock
+}
+
+job_unlock() {
+  local held
+  $JOB_LOCK_HELD || return 0
+  job_begin unlock
+  held=$(job_owner_field "$(job_root cat -- "$JOB_LOCK/owner.json" 2>/dev/null || true)" jobId)
+  if [ "$held" = "$JOB_ID" ]; then
+    job_root rm -rf -- "$JOB_LOCK"
+  else
+    job_say "The lock is no longer this job's, so it stays."
+  fi
+  JOB_LOCK_HELD=false
+  job_end unlock
+}
+
+# ── The steps ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Every file is as the change set saw it: the same SHA-256, or still absent when it was new. Nothing is touched before.
+job_verify() {
+  local i p
+  job_begin verify
+  for i in ${JOB_FILES[@]+"${JOB_FILES[@]}"}; do
+    p=${JOB_PATH[$i]}
+    if [ -z "${JOB_BEFORE_HASH[$i]}" ]; then
+      if job_root test -e "$p" || job_root test -L "$p"; then job_changed "$p"; fi
+    elif job_root test -L "$p" || ! job_root test -f "$p" || [ "$(job_hash "$p")" != "${JOB_BEFORE_HASH[$i]}" ]; then
+      job_changed "$p"
+    fi
+  done
+  job_end verify
+}
+
+job_apt() { # <apt-get arguments>
+  if $JOB_SUDO; then
+    job_shielded sudo -n -- env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"
+  else
+    job_shielded env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 "$@"
+  fi
+}
+
+# Packages stay installed whatever happens next: a revert never uninstalls.
+job_packages() {
+  local source
+  job_begin packages
+  for source in ${JOB_SOURCES[@]+"${JOB_SOURCES[@]}"}; do
+    if $JOB_SUDO; then job_shielded sudo -n -- add-apt-repository -y "$source"; else job_shielded add-apt-repository -y "$source"; fi
+  done
+  if [ "${#JOB_INSTALL[@]}" -gt 0 ]; then
+    job_apt update
+    job_apt -y --no-install-recommends install "${JOB_INSTALL[@]}"
+  fi
+  if [ "${#JOB_REMOVE[@]}" -gt 0 ]; then job_apt -y remove "${JOB_REMOVE[@]}"; fi
+  job_end packages
+}
+
+job_files_begin() {
+  job_begin files
+  mkdir -m 700 -- "$JOB_RUN/files" "$JOB_RUN/backup"
+}
+
+# Operation <i>: a managed file written or removed, after a backup of the file it replaces (checked against the
+# change set's hash once more, now that the backup can't change).
+job_file() { # <operation index>
+  local i=$1 p=${JOB_PATH[$1]}
+  if [ -n "${JOB_BEFORE_HASH[$i]}" ]; then
+    job_root cp -p -- "$p" "$JOB_RUN/backup/$i"
+    [ "$(job_hash "$JOB_RUN/backup/$i")" = "${JOB_BEFORE_HASH[$i]}" ] || job_changed "$p"
+  fi
+  JOB_TOUCHED[$JOB_TOUCHED_COUNT]=$i
+  JOB_TOUCHED_COUNT=$((JOB_TOUCHED_COUNT + 1))
+  if [ "${JOB_WRITE[$i]}" = 1 ]; then
+    printf '%s' "${JOB_AFTER[$i]}" > "$JOB_RUN/files/$i"
+    job_root install -o "${JOB_OWNER[$i]}" -g "${JOB_GROUP[$i]}" -m "${JOB_MODE[$i]}" -- "$JOB_RUN/files/$i" "$p"
+    job_say "Wrote $p"
+  else
+    job_root rm -f -- "$p"
+    job_say "Removed $p"
+  fi
+}
+
+# Operation <i>: a site's link made or removed (its argv as shown), after noting where it pointed, for a revert. A
+# file in its place isn't a link {brand} made: the job fails rather than replace it.
+job_link() { # <operation index>
+  local i=$1 l=${JOB_LINK[$1]}
+  if job_root test -L "$l"; then
+    JOB_LINK_HAD[$i]=1
+    JOB_LINK_WAS[$i]=$(job_root readlink -- "$l")
+  elif job_root test -e "$l"; then
+    job_say "$l is not a link: it stays as it is."
+    exit 1
+  else
+    JOB_LINK_HAD[$i]=0
+  fi
+  JOB_TOUCHED[$JOB_TOUCHED_COUNT]=$i
+  JOB_TOUCHED_COUNT=$((JOB_TOUCHED_COUNT + 1))
+  job_command "$i"
+}
+
+job_reload_begin() {
+  JOB_RELOADING=true
+  job_begin reload
+}
+
+# Puts back every file and link written, newest first, then validates again and, once the validators pass, reloads
+# again when the reload had begun (never a config that failed its check).
+job_revert() {
+  local k i restored=true checked=true
+  job_begin revert
+  for ((k = JOB_TOUCHED_COUNT - 1; k >= 0; k--)); do
+    i=${JOB_TOUCHED[$k]}
+    if [ -n "${JOB_LINK[$i]:-}" ]; then
+      if [ "${JOB_LINK_HAD[$i]:-0}" = 1 ]; then
+        job_root ln -sfn -- "${JOB_LINK_WAS[$i]}" "${JOB_LINK[$i]}" || restored=false
+      else
+        job_root rm -f -- "${JOB_LINK[$i]}" || restored=false
+      fi
+    elif [ -n "${JOB_BEFORE_HASH[$i]}" ]; then
+      job_root cp -p -- "$JOB_RUN/backup/$i" "${JOB_PATH[$i]}" && job_say "Restored ${JOB_PATH[$i]}" || restored=false
+    else
+      job_root rm -f -- "${JOB_PATH[$i]}" && job_say "Removed ${JOB_PATH[$i]}" || restored=false
+    fi
+  done
+  for i in ${JOB_VALIDATE[@]+"${JOB_VALIDATE[@]}"}; do job_command "$i" || checked=false; done
+  if $JOB_RELOADING; then
+    if $checked; then
+      for i in ${JOB_RELOAD[@]+"${JOB_RELOAD[@]}"}; do job_command "$i" || checked=false; done
+    else
+      job_say "The restored configuration doesn't pass its check, so nothing was reloaded."
+    fi
+  fi
+  JOB_REVERTED=$restored
+  JOB_STEP_NOW=''
+  if $restored && $checked; then job_step revert ok 0; else job_step revert failed 1; fi
+}
+
+# ── Ending ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+job_watchdog() {
+  local sleeper
+  trap 'kill "$sleeper" 2>/dev/null; exit 0' TERM
+  sleep "$1" &
+  sleeper=$!
+  wait "$sleeper" || exit 0
+  : > "$JOB_RUN/job.timeout"
+  kill -TERM -- "-$$" 2>/dev/null || true
+}
+
+job_on_term() {
+  JOB_INTERRUPTED=true
+  if [ -e "$JOB_RUN/job.timeout" ]; then JOB_RESULT=timeout; else JOB_RESULT=cancelled; fi
+  exit 143
+}
+
+job_finish() {
+  local code=$? outcome
+  set +e
+  trap '' TERM INT HUP
+  trap - EXIT
+  [ -z "$JOB_WATCHDOG" ] || kill "$JOB_WATCHDOG" 2>/dev/null
+  if $JOB_DONE && [ "$code" -eq 0 ]; then
+    JOB_RESULT=ok
+  elif ! $JOB_INTERRUPTED; then
+    JOB_RESULT=failed
+  fi
+  if [ -n "$JOB_STEP_NOW" ]; then
+    if $JOB_INTERRUPTED; then
+      job_step "$JOB_STEP_NOW" cancelled
+    else
+      job_step "$JOB_STEP_NOW" failed "$code"
+      JOB_FAILED_STEP=$JOB_STEP_NOW
+      JOB_EXIT_CODE=$code
+    fi
+    JOB_STEP_NOW=''
+  fi
+  if [ "$JOB_RESULT" != ok ] && [ "$JOB_TOUCHED_COUNT" -gt 0 ]; then job_revert; fi
+  job_unlock
+  outcome="{\"result\":\"$JOB_RESULT\",\"failedStep\":$(job_json_or_null "$JOB_FAILED_STEP"),\"exitCode\":${JOB_EXIT_CODE:-null},\"reverted\":$JOB_REVERTED,\"reason\":$(job_json_or_null "$JOB_REASON")}"
+  printf '%s\n' "$outcome" > "$JOB_STATUS.tmp" && mv -f -- "$JOB_STATUS.tmp" "$JOB_STATUS"
+  job_event "{\"type\":\"job\",\"outcome\":$outcome}"
+  exit "$code"
+}
+
+trap job_finish EXIT
+trap job_on_term TERM INT HUP
+printf '%s\n' "$$" > "$JOB_PID"
+job_watchdog "$JOB_TIMEOUT_SECONDS" &
+JOB_WATCHDOG=$!

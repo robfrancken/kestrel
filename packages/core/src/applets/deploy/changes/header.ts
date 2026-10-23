@@ -1,0 +1,72 @@
+import { createHash } from 'node:crypto';
+
+import { appletName, brand } from '@suite/brand';
+
+// The managed header (deploy Phase 2 plan §3.2, D9): the first line of every file {applet.deploy} writes,
+//
+//   # <exe>-managed v1 sha256:<64 hex> · {brand} {applet.deploy} · <Project name> · <environment key> · do not edit: …
+//
+// with `;` for the PHP-FPM pool and Supervisor's ini files. The body is everything after that line, and the hash is
+// SHA-256 of its UTF-8 bytes, so drift is a hand edit of the body. Only `<exe>-managed v1 sha256:<hash>` is read as
+// the header: the rest of the line is for people, with the display names read at render time, so a rename of the
+// product or the Project changes no hash.
+
+export interface HeaderLabel {
+  project: string;
+  environmentKey: string;
+}
+
+export interface ManagedText {
+  hash: string;
+  body: string;
+  /** The Project and environment the header names, for people; null for a Server-level file. */
+  label: HeaderLabel | null;
+}
+
+const VERSION = 'v1';
+const SEPARATOR = ' · ';
+const DO_NOT_EDIT = 'do not edit: edits show as drift';
+const LABEL_MAX = 200;
+const ENVIRONMENT_MAX = 100;
+const escaped = brand.executableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const HEADER = new RegExp(`^[#;] ${escaped}-managed ${VERSION} sha256:([0-9a-f]{64})(.*)$`);
+
+/** Control characters (a newline would end the header) become spaces, and the text is cut to `max`. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\u0000-\u001f\u007f]+/g;
+const oneLine = (text: string, max: number): string => text.replace(CONTROL, ' ').trim().slice(0, max);
+
+export const bodyHash = (body: string): string => createHash('sha256').update(body, 'utf8').digest('hex');
+
+/** `;` in the ini files (PHP-FPM pools and Supervisor programs), `#` in nginx, cron and shell files. */
+export const commentOf = (path: string): '#' | ';' =>
+  path.startsWith('/etc/php/') || path.startsWith('/etc/supervisor/') ? ';' : '#';
+
+/** The file text {applet.deploy} writes at `path`: the header for `body`, then `body`. */
+export function stampHeader(path: string, body: string, label: HeaderLabel | null): string {
+  const people = [`${brand.name} ${appletName('deploy')}`];
+  if (label !== null)
+    people.push(oneLine(label.project, LABEL_MAX), oneLine(label.environmentKey, ENVIRONMENT_MAX));
+  people.push(DO_NOT_EDIT);
+  const line = `${commentOf(path)} ${brand.executableName}-managed ${VERSION} sha256:${bodyHash(body)}`;
+  return `${line}${SEPARATOR}${people.join(SEPARATOR)}\n${body}`;
+}
+
+/** The header and body of a file's text, or null when its first line isn't a managed header. */
+export function parseManaged(text: string): ManagedText | null {
+  const end = text.indexOf('\n');
+  const first = end === -1 ? text : text.slice(0, end);
+  const match = HEADER.exec(first.replace(/\r$/, ''));
+  if (!match) return null;
+  // ` · <brand> <applet> · <Project> · <environment> · do not edit…`, read from the right: a Project's name may hold
+  // the separator.
+  const parts = (match[2] ?? '').split(SEPARATOR);
+  const label =
+    parts.length >= 5
+      ? {
+          project: oneLine(parts.slice(2, -2).join(SEPARATOR), LABEL_MAX),
+          environmentKey: oneLine(parts.at(-2) ?? '', ENVIRONMENT_MAX),
+        }
+      : null;
+  return { hash: match[1] as string, body: end === -1 ? '' : text.slice(end + 1), label };
+}

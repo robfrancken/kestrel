@@ -1,0 +1,655 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import { brand } from '@suite/brand';
+import {
+  DEFAULT_SAFETY_LADDER,
+  effectivePolicy,
+  ServerChangeSetSchema,
+  ServerManagedStateSchema,
+  suiteError,
+  type ApprovalRequest,
+  type EnvironmentTag,
+  type PreviewRegistration,
+  type Project,
+  type RiskClass,
+  type ServerChangeRequest,
+} from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+import { afterAll, describe, expect, it } from 'vitest';
+
+import { AREAS } from '#core/applets/deploy/changes/areas';
+import { stampHeader } from '#core/applets/deploy/changes/header';
+import { changeSetHash } from '#core/applets/deploy/changes/hash';
+import type { AreaModule, AreaModules } from '#core/applets/deploy/changes/area';
+import { createServerChanges, type ServerChangesDeps } from '#core/applets/deploy/changes/plan';
+import { READ_HEADER } from '#core/applets/deploy/changes/read';
+import { managedName } from '#core/applets/deploy/changes/templates';
+import type { JobStart } from '#core/applets/deploy/jobs/jobs';
+import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
+import { projectFilePath } from '#core/projects/file';
+import { PROBE_HEADER } from '#core/servers/probe';
+import { createMemoryStore } from '#core/store/memory';
+import { windowA } from '../../runtime/fakes';
+
+// The change-set engine (deploy Phase 2 plan §3.1–§3.3): a change set planned from what the Server has, bound by its
+// hash to the approval at its class's rung, and started as a job; Keep live; and the Server page's drift. A fake
+// Server answers the probe and the read script from files the test sets; test areas stand in for PRs 10–13's.
+
+const exe = brand.executableName;
+const SITE = `/etc/nginx/sites-available/${managedName('/var/www/shop')}.conf`;
+const HOOK = `/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload-nginx`;
+const CRON = `/etc/cron.d/${managedName('/var/www/shop')}`;
+const BODY = 'server {\n    listen 80;\n}\n';
+const label = { project: 'Shop', environmentKey: 'staging' };
+const dirs: string[] = [];
+afterAll(() => {
+  for (const dir of dirs) rmSync(dir, { recursive: true, force: true });
+});
+
+/** `bash -c '<script>'` as the core sends it. */
+const unwrap = (command: string): string =>
+  command.startsWith("bash -c '") ? command.slice("bash -c '".length, -1).replace(/'\\''/g, "'") : command;
+
+interface FakeServer {
+  files: Map<string, string>;
+  links: Set<string>;
+  owners: Map<string, string>;
+  privilege: 'sudo' | 'sudoPassword' | 'root';
+  os: string;
+  scripts: string[];
+}
+
+function fakeSession(server: FakeServer): SshSession {
+  const frame = (marker: string, ...fields: string[]) => `\u001e${marker}\u001f${fields.join('\u001f')}\n`;
+  return {
+    exec: (command) => {
+      const script = unwrap(command);
+      server.scripts.push(script);
+      const marker = /K='([0-9a-f]{32})'/.exec(script)?.[1] ?? '';
+      const say = (...fields: string[]) => frame(marker, ...fields);
+      if (script.startsWith(PROBE_HEADER)) {
+        const [id, version] = server.os.split(' ');
+        const out = [
+          say('os.id', id ?? ''),
+          say('os.version', version ?? ''),
+          say('os.pretty', server.os),
+          say('uid', server.privilege === 'root' ? '0' : '1000'),
+          say('home', '/home/deploy'),
+          say('groups', 'deploy sudo'),
+          say('sudo.exit', server.privilege === 'sudo' ? '0' : '1'),
+          say('sudo.message', server.privilege === 'sudo' ? '' : 'sudo: a password is required'),
+          say('php', '8.3', 'active'),
+        ];
+        return Promise.resolve({ stdout: out.join(''), stderr: '', code: 0 });
+      }
+      if (script.startsWith(READ_HEADER)) {
+        const one = (file: string) =>
+          server.links.has(file)
+            ? say('file', file, 'link')
+            : server.files.has(file)
+              ? say('file', file, 'file', Buffer.from(server.files.get(file) ?? '').toString('base64'))
+              : say('file', file, 'absent');
+        const out: string[] = [];
+        for (const [, quoted] of script.matchAll(/^one '([^']+)'$/gm)) out.push(one(quoted ?? ''));
+        if (script.includes('for f in')) for (const file of server.files.keys()) out.push(one(file));
+        for (const [, quoted] of script.matchAll(/^owner '([^']+)'$/gm))
+          out.push(say('owner', quoted ?? '', server.owners.get(quoted ?? '') ?? ''));
+        return Promise.resolve({ stdout: out.join(''), stderr: '', code: 0 });
+      }
+      return Promise.resolve({ stdout: '', stderr: 'unknown', code: 127 });
+    },
+    spawn: () => Promise.reject(new Error('not used')),
+    close: () => Promise.resolve(),
+  };
+}
+
+/** A Server-level test area whose class the test sets: stands in for php, service and firewall. */
+function serviceArea(riskClass: {
+  value: RiskClass;
+}): AreaModule<Extract<ServerChangeRequest, { area: 'service' }>> {
+  return {
+    reads: () => ({ paths: [], appUser: false }),
+    plan: ({ request }) => ({
+      riskClass: riskClass.value,
+      operations: [{ kind: 'command', argv: ['systemctl', request.action, 'redis-server'], why: 'restart' }],
+    }),
+  };
+}
+
+/** A Project test area: the site's nginx file, run as the app's user, linked, validated and reloaded. */
+const siteArea: AreaModule<Extract<ServerChangeRequest, { area: 'site' }>> = {
+  reads: () => ({ paths: [SITE, CRON], appUser: true }),
+  plan: ({ appUser }) => ({
+    riskClass: 'write',
+    operations: [
+      {
+        kind: 'file',
+        path: SITE,
+        owner: 'root',
+        group: 'root',
+        mode: '0644',
+        body: `# as ${appUser}\n${BODY}`,
+      },
+      { kind: 'file', path: CRON, owner: 'root', group: 'root', mode: '0644', body: null },
+      {
+        kind: 'command',
+        argv: ['ln', '-sfn', '--', SITE, SITE.replace('-available/', '-enabled/')],
+        why: 'link',
+      },
+      { kind: 'command', argv: ['nginx', '-t'], why: 'validate' },
+      { kind: 'command', argv: ['systemctl', 'reload', 'nginx'], why: 'reload' },
+    ],
+    warnings: ['dnsNotHere'],
+    serverReaches: ['acme-v02.api.letsencrypt.org'],
+  }),
+  expected: ({ appUser }) => [
+    {
+      kind: 'file',
+      path: SITE,
+      owner: 'root',
+      group: 'root',
+      mode: '0644',
+      body: `# as ${appUser}\n${BODY}`,
+    },
+    { kind: 'file', path: CRON, owner: 'root', group: 'root', mode: '0644', body: '* * * * * deploy true\n' },
+  ],
+};
+
+const TAGS: Record<string, EnvironmentTag> = { staging: 'staging', production: 'production' };
+
+function setup(options: { areas?: AreaModules; tag?: EnvironmentTag } = {}) {
+  const store = createMemoryStore();
+  const server = store.servers.insert({
+    name: 'web-1',
+    host: 'web-1.example.com',
+    port: 22,
+    user: 'deploy',
+    auth: 'agent',
+    keyPath: null,
+    jumpHosts: [],
+    environment: options.tag ?? 'staging',
+    color: null,
+    secretPolicy: 'store',
+  });
+  const root = mkdtempSync(path.join(tmpdir(), 'deploy-changes-'));
+  dirs.push(root);
+  const environments = [
+    { key: 'staging', name: 'Staging', tag: 'staging' as const },
+    { key: 'production', name: 'Production', tag: 'production' as const },
+  ];
+  mkdirSync(path.dirname(projectFilePath(root)), { recursive: true });
+  writeFileSync(
+    projectFilePath(root),
+    JSON.stringify({
+      version: 1,
+      name: 'Shop',
+      environments,
+      deploy: {
+        recipe: { strategy: 'releases', repository: 'git@github.com:example/shop.git' },
+        environments: { staging: { path: '/var/www/shop' }, production: { path: '/var/www/shop-prod' } },
+      },
+    }),
+  );
+  const { id: projectId } = store.projects.insert({
+    rootPath: root,
+    data: {
+      name: 'Shop',
+      color: null,
+      environments,
+      detected: {
+        laravel: true,
+        phpConstraint: null,
+        nodeEngines: null,
+        gitRemote: null,
+        defaultBranch: null,
+        envDatabase: null,
+      },
+      lastGoodFile: null,
+    },
+  });
+  const project = {
+    id: projectId,
+    name: 'Shop',
+    rootPath: root,
+    missing: false,
+    environments,
+  } as unknown as Project;
+  for (const environmentKey of ['staging', 'production'])
+    store.projectLinks.add({
+      projectId,
+      environmentKey,
+      applet: 'shared',
+      kind: 'server',
+      targetId: server.id,
+    });
+  const fake: FakeServer = {
+    files: new Map(),
+    links: new Set(),
+    owners: new Map([['/var/www/shop', 'deploy']]),
+    privilege: 'sudo',
+    os: 'ubuntu 24.04',
+    scripts: [],
+  };
+  const previews: PreviewRegistration[] = [];
+  const approvals: ApprovalRequest[] = [];
+  const starts: JobStart[] = [];
+  const approve = { decline: false };
+  let now = Date.parse('2026-10-24T09:00:00.000Z');
+  const deps: ServerChangesDeps = {
+    store,
+    projects: {
+      get: (id) =>
+        id === projectId ? Promise.resolve(project) : Promise.reject(suiteError('NOT_FOUND', id)),
+    },
+    protection: {
+      effective: (context) =>
+        Promise.resolve(
+          effectivePolicy({
+            tag: 'tag' in context ? context.tag : (TAGS[context.environmentKey] ?? 'local'),
+            environment: null,
+            personal: DEFAULT_SAFETY_LADDER,
+            floor: null,
+          }),
+        ),
+      registerPreview: (preview) => {
+        previews.push(preview);
+        return { previewId: `pv${previews.length}` };
+      },
+      requireApproval: (request) => {
+        approvals.push(request);
+        return approve.decline
+          ? Promise.reject(suiteError('PROMPT_CANCELLED', 'Declined'))
+          : Promise.resolve({ approvalId: 'ap1' });
+      },
+    },
+    jobs: {
+      start: (input) => {
+        starts.push(input);
+        return Promise.resolve({ jobId: 'job_1' });
+      },
+    },
+    open: () => Promise.resolve(fakeSession(fake)),
+    by: 'Ada',
+    now: () => new Date(now),
+    ...(options.areas ? { areas: options.areas } : {}),
+  };
+  const changes = createServerChanges(deps);
+  const signal = new AbortController().signal;
+  return {
+    changes,
+    fake,
+    store,
+    projectId,
+    serverId: server.id,
+    previews,
+    approvals,
+    starts,
+    approve,
+    advance: (ms: number) => (now += ms),
+    plan: (request: ServerChangeRequest) => changes.plan(server.id, request, windowA, signal),
+    apply: (changeSetId: string, hash: string) => changes.apply(changeSetId, hash, windowA, signal),
+    state: () => changes.state(server.id, windowA, signal),
+  };
+}
+
+const handEdited = () => stampHeader(SITE, BODY, label).replace('listen 80', 'listen 8080');
+const rejection = (promise: Promise<unknown>) =>
+  promise.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+describe('Keep live', () => {
+  it('re-stamps a hand-edited file’s header, and changes nothing in its body', async () => {
+    const t = setup();
+    t.fake.files.set(SITE, handEdited());
+    const changeSet = await t.plan({ area: 'keepLive', path: SITE });
+    expect(ServerChangeSetSchema.parse(changeSet)).toEqual(changeSet);
+    expect(changeSet).toMatchObject({
+      serverName: 'web-1',
+      riskClass: 'write',
+      context: { tag: 'staging', name: 'web-1' },
+      rung: { rung: 'confirm', source: 'default', team: null },
+      warnings: [],
+      serverReaches: [],
+      expiresAt: '2026-10-24T09:15:00.000Z',
+    });
+    const [op] = changeSet.operations;
+    if (op?.kind !== 'file') throw new Error('expected a file');
+    expect(op).toMatchObject({ path: SITE, owner: 'root', group: 'root', mode: '0644', drift: 'handEdited' });
+    expect(op.before).toBe(handEdited());
+    const [before, ...beforeBody] = (op.before ?? '').split('\n');
+    const [after, ...afterBody] = (op.after ?? '').split('\n');
+    expect(afterBody).toEqual(beforeBody);
+    expect(after).not.toBe(before);
+    expect(stampHeader(SITE, afterBody.join('\n'), label).split('\n')[0]).toBe(after);
+    expect(op.diff.split('\n').filter((line) => /^[-+][^-+]/.test(line))).toEqual([
+      `-${before}`,
+      `+${after}`,
+    ]);
+    const { changeSetId, hash, serverId, request, operations, riskClass, createdAt } = changeSet;
+    expect(changeSetId).toMatch(/^cs_/);
+    expect(hash).toBe(changeSetHash({ serverId, request, operations, riskClass, createdAt }));
+    expect(t.previews).toEqual([
+      {
+        applet: 'deploy',
+        riskClass: 'write',
+        target: 'web-1',
+        payloadHash: hash,
+        summary: 'keepLive apply · web-1 · 1 file, 0 commands',
+      },
+    ]);
+  });
+
+  it('refuses a file with no hand edit to keep, no header, or nothing there', async () => {
+    const t = setup();
+    t.fake.files.set(SITE, stampHeader(SITE, BODY, label));
+    t.fake.files.set(CRON, BODY);
+    for (const target of [SITE, CRON, HOOK, '/etc/cron.d/other-app'])
+      expect(await rejection(t.plan({ area: 'keepLive', path: target }))).toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notManaged' },
+      });
+  });
+});
+
+describe('planning a change set', () => {
+  it('refuses sudoRequired before it reads any file, and never asks for a password', async () => {
+    const t = setup();
+    t.fake.privilege = 'sudoPassword';
+    const error = await rejection(t.plan({ area: 'keepLive', path: SITE }));
+    expect(error).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'sudoRequired' } });
+    expect((error as { hint?: string }).hint).toContain('deploy ALL=(ALL) NOPASSWD: ALL');
+    expect(t.fake.scripts.some((script) => script.startsWith(READ_HEADER))).toBe(false);
+  });
+
+  it('refuses a Server that isn’t Ubuntu 24.04 or Debian 12', async () => {
+    const t = setup();
+    t.fake.os = 'alpine 3.20';
+    expect(await rejection(t.plan({ area: 'keepLive', path: SITE }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'unsupportedOs' },
+    });
+  });
+
+  it('says an area that isn’t built yet is unsupported', async () => {
+    const t = setup();
+    expect(await rejection(t.plan({ area: 'firewall', action: 'enable' }))).toMatchObject({
+      code: 'UNSUPPORTED',
+    });
+  });
+
+  it('refuses an environment the Server isn’t linked to', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.store.projectLinks.remove({
+      projectId: t.projectId,
+      environmentKey: 'production',
+      applet: 'shared',
+      kind: 'server',
+      targetId: t.serverId,
+    });
+    expect(
+      await rejection(
+        t.plan({ area: 'site', projectId: t.projectId, environmentKey: 'production', action: 'apply' }),
+      ),
+    ).toMatchObject({ code: 'NOT_FOUND', data: { reason: 'notLinked' } });
+  });
+
+  it('runs a Project area as the deploy path’s owner: never root, and warns when that user has sudo', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    const site = {
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    } as const;
+    const first = await t.plan(site);
+    expect(first.context).toEqual({ projectId: t.projectId, environmentKey: 'staging' });
+    expect(first.warnings).toEqual(['dnsNotHere', 'appUserSudo']);
+    expect(first.serverReaches).toEqual(['acme-v02.api.letsencrypt.org']);
+    const [written] = first.operations;
+    expect(written?.kind === 'file' && written.after).toContain('# as deploy\n');
+    expect(t.fake.scripts.find((s) => s.startsWith(READ_HEADER))).toContain("owner '/var/www/shop'");
+
+    t.fake.owners.set('/var/www/shop', 'www-data');
+    expect((await t.plan(site)).warnings).toEqual(['dnsNotHere']);
+
+    t.fake.owners.set('/var/www/shop', 'root');
+    expect(await rejection(t.plan(site))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'appUserRoot' },
+    });
+
+    t.fake.owners.set('/var/www/shop', 'Bad Name');
+    expect(await rejection(t.plan(site))).toMatchObject({
+      data: { reason: 'unsafeValue', field: 'appUser' },
+    });
+
+    t.fake.owners.delete('/var/www/shop');
+    expect(await rejection(t.plan(site))).toMatchObject({ code: 'TOOL_FAILED' });
+  });
+
+  it('shows each file as the Server has it, warns before replacing a hand edit or a foreign file', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.fake.owners.set('/var/www/shop', 'www-data');
+    t.fake.files.set(SITE, handEdited());
+    t.fake.files.set(CRON, 'someone else’s\n');
+    const changeSet = await t.plan({
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    });
+    expect(changeSet.warnings).toEqual(['handEditedOverwritten', 'foreignFile', 'dnsNotHere']);
+    const files = changeSet.operations.flatMap((op) => (op.kind === 'file' ? [op] : []));
+    expect(files.map((f) => [f.path, f.drift, f.before !== null, f.after !== null])).toEqual([
+      [SITE, 'handEdited', true, true],
+      [CRON, 'foreign', true, false],
+    ]);
+    expect(files[1]?.diff).toBe(`--- ${CRON}\n+++ /dev/null\n@@ -1 +0,0 @@\n-someone else’s`);
+    const commands = changeSet.operations.flatMap((op) => (op.kind === 'command' ? [op] : []));
+    expect(commands.every((op) => op.sudo)).toBe(true);
+  });
+
+  it('leaves out a file already as rendered, and never writes over a link or a file it can’t show', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.fake.owners.set('/var/www/shop', 'www-data');
+    t.fake.files.set(SITE, stampHeader(SITE, `# as www-data\n${BODY}`, label));
+    const same = await t.plan({
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    });
+    expect(same.operations.some((op) => op.kind === 'file')).toBe(false);
+    t.fake.links.add(SITE);
+    expect(
+      await rejection(
+        t.plan({ area: 'site', projectId: t.projectId, environmentKey: 'staging', action: 'apply' }),
+      ),
+    ).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } });
+  });
+
+  it('masks secret-named settings in what it shows, and applies the file as it is', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.fake.owners.set('/var/www/shop', 'www-data');
+    t.fake.files.set(SITE, stampHeader(SITE, 'env[DB_PASSWORD] = hunter22\n', label));
+    const shown = await t.plan({
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    });
+    const [file] = shown.operations;
+    expect(file?.kind === 'file' && [file.before, file.diff].join('\n')).not.toContain('hunter22');
+    expect(file?.kind === 'file' && file.before).toContain('env[DB_PASSWORD] = [redacted]');
+    await t.apply(shown.changeSetId, shown.hash);
+    const [kept] = t.starts[0]?.changeSet.operations ?? [];
+    expect(kept?.kind === 'file' && kept.before).toContain('hunter22');
+  });
+
+  it('runs commands without sudo when the SSH user is root', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.fake.privilege = 'root';
+    const changeSet = await t.plan({
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    });
+    expect(changeSet.operations.flatMap((op) => (op.kind === 'command' ? [op.sudo] : []))).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    expect(changeSet.warnings).not.toContain('appUserSudo');
+  });
+
+  it('asks at the change set’s class’s rung for the Server’s own tag, or the Project environment’s', async () => {
+    const riskClass = { value: 'write' as RiskClass };
+    const expected: Record<EnvironmentTag, Partial<Record<RiskClass, string>>> = {
+      development: { write: 'allow', destructive: 'confirm', execute: 'allow', provision: 'confirm' },
+      staging: { write: 'confirm', destructive: 'typed', execute: 'confirm', provision: 'confirm' },
+      production: { write: 'preview', destructive: 'typed', execute: 'confirm', provision: 'typed' },
+      local: {},
+      testing: {},
+    };
+    for (const tag of ['development', 'staging', 'production'] as const) {
+      const t = setup({ areas: { ...AREAS, service: serviceArea(riskClass), site: siteArea }, tag });
+      for (const value of ['write', 'destructive', 'execute', 'provision'] as const) {
+        riskClass.value = value;
+        const changeSet = await t.plan({ area: 'service', service: 'redis', action: 'restart' });
+        expect([tag, value, changeSet.rung.rung]).toEqual([tag, value, expected[tag][value]]);
+        expect(changeSet.context).toEqual({ tag, name: 'web-1' });
+      }
+    }
+    // A Project area asks at its environment's rung, whatever the Server's own tag.
+    const t = setup({ areas: { ...AREAS, site: siteArea }, tag: 'development' });
+    t.fake.owners.set('/var/www/shop-prod', 'www-data');
+    const production = await t.plan({
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'production',
+      action: 'apply',
+    });
+    expect(production.rung.rung).toBe('preview');
+  });
+});
+
+describe('applying a change set', () => {
+  it('applies only the hash shown, at the change set’s rung, then starts its job', async () => {
+    const t = setup();
+    t.fake.files.set(SITE, handEdited());
+    const changeSet = await t.plan({ area: 'keepLive', path: SITE });
+    expect(await rejection(t.apply(changeSet.changeSetId, 'e'.repeat(64)))).toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'mismatch', riskClass: 'write', target: 'web-1' },
+    });
+    expect(await t.apply(changeSet.changeSetId, changeSet.hash)).toEqual({ jobId: 'job_1' });
+    expect(t.approvals).toEqual([
+      expect.objectContaining({
+        applet: 'deploy',
+        riskClass: 'write',
+        target: 'web-1',
+        context: { tag: 'staging', name: 'web-1' },
+        previewHash: changeSet.hash,
+        atLeast: 'confirm',
+      }),
+    ]);
+    expect(t.approvals[0]?.link).toContain('deploy/openServer?');
+    const [start] = t.starts;
+    expect(start?.changeSet).toEqual(changeSet);
+    expect(start?.home).toBe('/home/deploy');
+    const built = start?.build({
+      jobId: 'job_1',
+      marker: 'a'.repeat(32),
+      files: jobFiles(jobRunDir('/home/deploy', 'job_1')),
+    });
+    expect(built?.steps).toEqual(['lock', 'verify', 'files', 'unlock']);
+    expect(built?.text).toContain(`JOB_LOCK='/run/lock/${exe}-server'`);
+    expect(built?.text).toContain('JOB_SUDO=true');
+    // Each change set applies once.
+    expect(await rejection(t.apply(changeSet.changeSetId, changeSet.hash))).toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'missing' },
+    });
+  });
+
+  it('keeps the change set, and registers its preview again, when the approval is declined', async () => {
+    const t = setup();
+    t.fake.files.set(SITE, handEdited());
+    const changeSet = await t.plan({ area: 'keepLive', path: SITE });
+    t.approve.decline = true;
+    expect(await rejection(t.apply(changeSet.changeSetId, changeSet.hash))).toMatchObject({
+      code: 'PROMPT_CANCELLED',
+    });
+    expect(t.previews).toHaveLength(2);
+    t.approve.decline = false;
+    expect(await t.apply(changeSet.changeSetId, changeSet.hash)).toEqual({ jobId: 'job_1' });
+  });
+
+  it('refuses an expired or discarded change set', async () => {
+    const t = setup();
+    t.fake.files.set(SITE, handEdited());
+    const first = await t.plan({ area: 'keepLive', path: SITE });
+    t.advance(15 * 60 * 1000 + 1);
+    expect(await rejection(t.apply(first.changeSetId, first.hash))).toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'expired' },
+    });
+    const second = await t.plan({ area: 'keepLive', path: SITE });
+    t.changes.discard(second.changeSetId);
+    expect(await rejection(t.apply(second.changeSetId, second.hash))).toMatchObject({
+      data: { reason: 'missing' },
+    });
+    expect(t.starts).toEqual([]);
+  });
+});
+
+describe('the Server page’s managed state', () => {
+  it('lists each managed file with its drift, and what a linked environment expects', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.fake.owners.set('/var/www/shop', 'www-data');
+    const pool = `/etc/php/8.3/fpm/pool.d/${managedName('/var/www/shop')}.conf`;
+    const workers = `/etc/supervisor/conf.d/${managedName('/var/www/other')}-queue.conf`;
+    t.fake.files.set(SITE, stampHeader(SITE, `# as www-data\n${BODY}`, label)); // as rendered
+    t.fake.files.set(pool, stampHeader(pool, '[shop]\n', label).replace('[shop]', '[edited]'));
+    t.fake.files.set(workers, '[program:x]\n'); // no header
+    t.fake.files.set(HOOK, stampHeader(HOOK, 'systemctl reload nginx\n', null));
+    t.fake.files.set('/etc/nginx/sites-available/default', 'server {}\n'); // not {brand}'s
+    const state = await t.state();
+    expect(ServerManagedStateSchema.parse(state)).toEqual(state);
+    // Production's deploy path isn't on the Server yet, so nothing says what it expects.
+    expect(state.files).toEqual([
+      { path: CRON, area: 'cron', drift: 'missing', projectLabel: 'Shop', environmentKey: 'staging' },
+      { path: HOOK, area: 'tls', drift: 'none', projectLabel: null, environmentKey: null },
+      { path: SITE, area: 'site', drift: 'none', projectLabel: 'Shop', environmentKey: 'staging' },
+      { path: pool, area: 'site', drift: 'handEdited', projectLabel: 'Shop', environmentKey: 'staging' },
+      { path: workers, area: 'workers', drift: 'foreign', projectLabel: null, environmentKey: null },
+    ]);
+    expect(state.environments).toEqual([
+      { projectId: t.projectId, environmentKey: 'staging', projectName: 'Shop' },
+      { projectId: t.projectId, environmentKey: 'production', projectName: 'Shop' },
+    ]);
+    expect(state).toMatchObject({ sites: [], workers: [], cron: [], firewall: null, certificates: null });
+  });
+
+  it('shows a file the project file now renders differently as outOfDate', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    t.fake.owners.set('/var/www/shop', 'www-data');
+    t.fake.files.set(SITE, stampHeader(SITE, BODY, label));
+    const state = await t.state();
+    expect(state.files.find((f) => f.path === SITE)?.drift).toBe('outOfDate');
+  });
+
+  it('reads without sudo for a user who has none, and needs no Project', async () => {
+    const t = setup();
+    t.fake.privilege = 'sudoPassword';
+    t.fake.files.set(SITE, handEdited());
+    const state = await t.state();
+    expect(state.files.map((f) => f.drift)).toEqual(['handEdited']);
+    expect(t.fake.scripts.find((s) => s.startsWith(READ_HEADER))).toContain('r() { "$@"; }');
+  });
+});

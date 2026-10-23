@@ -1,0 +1,402 @@
+import { randomUUID } from 'node:crypto';
+
+import { brand, withBrand } from '@suite/brand';
+import {
+  formatDeepLink,
+  PREVIEW_TTL_MS,
+  SERVER_CHANGE_WARNINGS,
+  SERVER_FILE_MAX_BYTES,
+  suiteError,
+  type ApprovalContext,
+  type DeployRungInfo,
+  type PreviewRequiredData,
+  type RiskClass,
+  type Server,
+  type ServerChangeRequest,
+  type ServerChangeSet,
+  type ServerChangeWarning,
+  type ServerManagedState,
+  type ServerOperation,
+} from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+
+import type { Protection } from '#core/runtime/protection';
+import { probeServer } from '#core/servers/probe';
+import type { OriginPort } from '#core/services';
+import type { AppStore } from '#core/store/types';
+import { lineDiff } from '#core/util/line-diff';
+import type { ServerJobs } from '../jobs/jobs';
+import { requireRoot, type RootPrivilege } from '../jobs/privilege';
+import { storedChangeSet } from '../jobs/records';
+import { refusal } from '../refusals';
+import type { AreaModule, AreaModules, PlannedFile } from './area';
+import { AREAS } from './areas';
+import { driftOf } from './drift';
+import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
+import { changeSetHash } from './hash';
+import { parseManaged, stampHeader, type HeaderLabel } from './header';
+import { readServer, type LiveFile } from './read';
+import { buildJobScript, checkOperations, SERVER_LOCK_DIR } from './script';
+import { managedState, ownersToRead } from './state';
+import { isManagedPath } from './templates';
+
+// The change-set engine (deploy Phase 2 plan §3.1–§3.3, DEPLOY-22, DEPLOY-23): deploy.changes.* and
+// deploy.servers.state. A change set is planned from what the Server has now: the probe (root or passwordless sudo,
+// else `sudoRequired` before anything is read), the files the area asks for, and the app's user. The area renders, the
+// engine stamps each file's header, diffs it against the live text and adds the drift, the warnings, the rung of the
+// change set's class (for its Project environment, else the Server's own tag) and the hash, and registers it as the
+// approval's preview. Apply walks that rung for exactly that hash, then starts the job (changes/script.ts) through
+// the jobs service. Change sets live in core memory for PREVIEW_TTL_MS and apply once. Each area (site, TLS, PHP,
+// services, workers, cron, the firewall, Keep live) is a module in areas/ (area.ts).
+
+export interface ServerChangesDeps extends EnvironmentDeps {
+  store: EnvironmentDeps['store'] & Pick<AppStore, 'servers'>;
+  protection: Pick<Protection, 'requireApproval' | 'registerPreview' | 'effective'>;
+  jobs: Pick<ServerJobs, 'start'>;
+  /** A connected session to the Server; the caller closes it. */
+  open(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
+  /** Who applies the change sets, as the server lock names them (deployer()). */
+  by: string;
+  now?: () => Date;
+  /** The area modules; the tests swap in their own. */
+  areas?: AreaModules;
+}
+
+export interface ServerChanges {
+  /** NOT_FOUND for a Server that isn't saved; INVALID_INPUT `sudoRequired` before anything is read. */
+  plan(
+    serverId: string,
+    request: ServerChangeRequest,
+    origin: OriginPort,
+    signal?: AbortSignal,
+  ): Promise<ServerChangeSet>;
+  /** PREVIEW_REQUIRED `missing`, `mismatch` or `expired` unless `hash` is a change set's that is still valid. */
+  apply(
+    changeSetId: string,
+    hash: string,
+    origin: OriginPort,
+    signal?: AbortSignal,
+  ): Promise<{ jobId: string }>;
+  discard(changeSetId: string): void;
+  state(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerManagedState>;
+}
+
+interface StoredChangeSet {
+  changeSet: ServerChangeSet;
+  /** The SSH user's home, where the job's run folder goes. */
+  home: string;
+  privilege: RootPrivilege;
+}
+
+/** The most change sets the core keeps; the oldest go first. */
+const MAX_CHANGE_SETS = 100;
+
+const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
+  suiteError(
+    'PREVIEW_REQUIRED',
+    reason === 'missing'
+      ? 'Review the changes first'
+      : reason === 'expired'
+        ? 'The changes are older than 15 minutes'
+        : 'The changes differ from the ones you saw',
+    {
+      hint: 'Review the changes again, then apply them.',
+      data: { riskClass, target, reason } satisfies PreviewRequiredData,
+    },
+  );
+
+/** deploy.openServer at the Server: where an approval's link goes. */
+const serverLink = (serverId: string): string =>
+  formatDeepLink({ commandId: 'deploy.openServer', payload: { serverId } }, brand.executableName);
+
+/** Facts only: `site apply · web-1 · 2 files, 3 commands`. */
+function summaryOf(changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | 'operations'>): string {
+  const { request, operations } = changeSet;
+  const count = (kind: ServerOperation['kind']) => operations.filter((op) => op.kind === kind).length;
+  const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+  const action = 'action' in request ? request.action : 'apply';
+  return `${request.area} ${action} · ${changeSet.serverName} · ${plural(count('file'), 'file')}, ${plural(count('command'), 'command')}`;
+}
+
+const DESCRIBED: Record<Exclude<LiveFile['kind'], 'file' | 'absent'>, string> = {
+  link: 'a link',
+  other: 'not a regular file',
+  large: `larger than ${SERVER_FILE_MAX_BYTES / 1024} KiB`,
+  unreadable: 'not readable',
+  binary: 'not text',
+};
+
+/**
+ * A planned file as the change set shows it: the live text before (so the diff shows exactly what is replaced), the
+ * stamped text after, the diff and the drift; null when the file is already as planned. A link, or a file it can't
+ * show, is refused.
+ */
+function fileOperation(
+  planned: PlannedFile,
+  live: LiveFile | undefined,
+  label: HeaderLabel | null,
+): ServerOperation | null {
+  if (!isManagedPath(planned.path)) throw new Error(`${planned.path} is not a managed path`);
+  const found = live ?? { kind: 'absent' };
+  if (found.kind !== 'file' && found.kind !== 'absent')
+    throw refusal(
+      'INVALID_INPUT',
+      'notManaged',
+      withBrand(`${planned.path} on the Server is ${DESCRIBED[found.kind]}: {brand} doesn’t change it`),
+    );
+  const before = found.kind === 'file' ? found.text : null;
+  const after =
+    planned.body === null
+      ? null
+      : stampHeader(planned.path, planned.body, planned.label === undefined ? label : planned.label);
+  if (before === after) return null;
+  const diff = lineDiff(before, after, {
+    from: before === null ? '/dev/null' : planned.path,
+    to: after === null ? '/dev/null' : planned.path,
+  });
+  if (Buffer.byteLength(diff, 'utf8') > SERVER_FILE_MAX_BYTES)
+    throw refusal('INVALID_INPUT', 'notManaged', `The changes to ${planned.path} are too large to show`);
+  return {
+    kind: 'file',
+    path: planned.path,
+    owner: planned.owner,
+    group: planned.group,
+    mode: planned.mode,
+    before,
+    beforeHash: found.kind === 'file' ? found.hash : null,
+    after,
+    diff,
+    drift: driftOf(before, planned.body),
+  };
+}
+
+/** The area's warnings and the engine's: a hand edit or a foreign file replaced; in the contract's order. */
+function warningsOf(
+  operations: readonly ServerOperation[],
+  extra: readonly (ServerChangeWarning | null)[],
+): ServerChangeWarning[] {
+  const found = new Set(extra);
+  for (const op of operations) {
+    if (op.kind !== 'file') continue;
+    const replaced =
+      op.after === null || parseManaged(op.after)?.body !== parseManaged(op.before ?? '')?.body;
+    if (op.drift === 'handEdited' && replaced) found.add('handEditedOverwritten');
+    if (op.drift === 'foreign') found.add('foreignFile');
+  }
+  return SERVER_CHANGE_WARNINGS.filter((warning) => found.has(warning));
+}
+
+export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
+  const { store, protection } = deps;
+  const now = deps.now ?? (() => new Date());
+  const areas = deps.areas ?? AREAS;
+  const changeSets = new Map<string, StoredChangeSet>();
+
+  function serverOf(serverId: string): Server {
+    const server = store.servers.get(serverId);
+    if (!server) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+    return server;
+  }
+
+  function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R> {
+    const found = areas[request.area] as AreaModule<R> | undefined;
+    if (!found)
+      throw suiteError(
+        'UNSUPPORTED',
+        `Changes to ${request.area} are not implemented yet (deploy Phase 2 plan, PRs 10 to 13)`,
+      );
+    return found;
+  }
+
+  async function rungFor(context: ApprovalContext, riskClass: RiskClass): Promise<DeployRungInfo> {
+    const policy = await protection.effective('tag' in context ? { tag: context.tag } : context);
+    const source = policy.sources[riskClass];
+    return { rung: policy.rungs[riskClass], source, team: source === 'team' ? policy.team : null };
+  }
+
+  const register = (changeSet: ServerChangeSet): void => {
+    protection.registerPreview({
+      applet: 'deploy',
+      riskClass: changeSet.riskClass,
+      target: changeSet.serverName,
+      payloadHash: changeSet.hash,
+      summary: summaryOf(changeSet),
+    });
+  };
+
+  function keep(stored: StoredChangeSet): void {
+    const at = now().getTime();
+    for (const [id, { changeSet }] of changeSets)
+      if (Date.parse(changeSet.expiresAt) < at) changeSets.delete(id);
+    while (changeSets.size >= MAX_CHANGE_SETS) changeSets.delete(changeSets.keys().next().value as string);
+    changeSets.set(stored.changeSet.changeSetId, stored);
+  }
+
+  async function withSession<T>(
+    serverId: string,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+    use: (session: SshSession) => Promise<T>,
+  ): Promise<T> {
+    const session = await deps.open(serverId, origin, signal);
+    try {
+      return await use(session);
+    } finally {
+      await session.close();
+    }
+  }
+
+  return {
+    async plan(serverId, request, origin, signal) {
+      const server = serverOf(serverId);
+      const module = moduleOf(request);
+      const environment =
+        'projectId' in request
+          ? await linkedEnvironment(deps, server, request.projectId, request.environmentKey)
+          : null;
+      return withSession(serverId, origin, signal, async (session) => {
+        const probe = await probeServer(session, signal);
+        const privilege = requireRoot(probe.privilege, server.user);
+        if (!probe.supported)
+          throw refusal(
+            'INVALID_INPUT',
+            'unsupportedOs',
+            `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or Debian 12`,
+          );
+        const wants = module.reads(request, environment);
+        const deployPath = wants.appUser && environment ? environment.settings.path : null;
+        const read = await readServer(
+          session,
+          {
+            root: privilege,
+            paths: wants.paths,
+            managed: false,
+            owners: deployPath === null ? [] : [deployPath],
+          },
+          signal,
+        );
+        const app =
+          deployPath !== null && environment
+            ? appUserOf(read.owners.get(deployPath) ?? null, server, environment, privilege)
+            : null;
+        const planned = module.plan({
+          request,
+          server,
+          probe,
+          privilege,
+          environment,
+          appUser: app?.user ?? null,
+          live: read.files,
+        });
+        const label = environment && {
+          project: environment.project.name,
+          environmentKey: environment.environment.key,
+        };
+        const operations = planned.operations.flatMap((op): ServerOperation[] => {
+          if (op.kind === 'file') {
+            const file = fileOperation(op, read.files.get(op.path), label);
+            return file === null ? [] : [file];
+          }
+          if (op.kind === 'command') return [{ ...op, argv: [...op.argv], sudo: privilege === 'sudo' }];
+          return [structuredClone(op)];
+        });
+        checkOperations(operations);
+        const context: ApprovalContext = environment
+          ? { projectId: environment.project.id, environmentKey: environment.environment.key }
+          : { tag: server.environment, name: server.name };
+        const at = now();
+        const facts = {
+          serverId: server.id,
+          request: structuredClone(request),
+          operations,
+          riskClass: planned.riskClass,
+          createdAt: at.toISOString(),
+        };
+        const changeSet: ServerChangeSet = {
+          changeSetId: `cs_${randomUUID()}`,
+          serverName: server.name,
+          ...facts,
+          rung: await rungFor(context, planned.riskClass),
+          context,
+          hash: changeSetHash(facts),
+          serverReaches: [...new Set(planned.serverReaches ?? [])],
+          warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
+          expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
+        };
+        register(changeSet);
+        keep({ changeSet, home: probe.home, privilege });
+        // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
+        // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
+        return storedChangeSet(changeSet);
+      });
+    },
+
+    async apply(changeSetId, hash, origin, signal) {
+      const stored = changeSets.get(changeSetId);
+      if (!stored) throw stale('write', changeSetId, 'missing');
+      const { changeSet } = stored;
+      if (hash !== changeSet.hash) throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
+      if (now().getTime() > Date.parse(changeSet.expiresAt)) {
+        changeSets.delete(changeSetId);
+        throw stale(changeSet.riskClass, changeSet.serverName, 'expired');
+      }
+      try {
+        await protection.requireApproval(
+          {
+            applet: 'deploy',
+            riskClass: changeSet.riskClass,
+            target: changeSet.serverName,
+            context: changeSet.context,
+            previewHash: changeSet.hash,
+            summary: summaryOf(changeSet),
+            link: serverLink(changeSet.serverId),
+            atLeast: changeSet.rung.rung,
+          },
+          origin,
+          signal,
+        );
+      } catch (error) {
+        // A declined prompt used the preview up: register it again while the change set is valid.
+        if (changeSets.get(changeSetId) === stored && now().getTime() <= Date.parse(changeSet.expiresAt))
+          register(changeSet);
+        throw error;
+      }
+      // Each change set applies once: another apply, or a discard, may have taken it while the prompt was open.
+      if (changeSets.get(changeSetId) !== stored)
+        throw stale(changeSet.riskClass, changeSet.serverName, 'missing');
+      changeSets.delete(changeSetId);
+      return deps.jobs.start(
+        {
+          changeSet,
+          home: stored.home,
+          build: (job) =>
+            buildJobScript({
+              ...job,
+              lockDir: SERVER_LOCK_DIR,
+              by: deps.by,
+              privilege: stored.privilege,
+              operations: changeSet.operations,
+            }),
+        },
+        origin,
+        signal,
+      );
+    },
+
+    discard(changeSetId) {
+      changeSets.delete(changeSetId);
+    },
+
+    async state(serverId, origin, signal) {
+      const server = serverOf(serverId);
+      const environments = await linkedEnvironments(deps, server);
+      return withSession(serverId, origin, signal, async (session) => {
+        const probe = await probeServer(session, signal);
+        const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
+        const owners = ownersToRead(environments, areas);
+        const read = await readServer(session, { root, paths: [], managed: true, owners }, signal);
+        return managedState({ read, environments, areas, server, probe });
+      });
+    },
+  };
+}
