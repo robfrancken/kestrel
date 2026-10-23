@@ -369,6 +369,154 @@ contract('review', ({ test }) => {
     });
   });
 
+  // Review Phase 2 (plan §6). The core builds each part in its own PR; until then the case runs on the mock only.
+
+  test("lists the pull request's own checkboxes, and gives a new session Phase 2's defaults", async ({
+    core,
+  }) => {
+    await signIn(core, 'token');
+    const own = await core.review.pulls.get({ repository: shop, number: 134 });
+    // The fixture's template comment holds a third checkbox, which is skipped.
+    expect(own.checkboxes).toEqual([
+      'Out-of-stock products say Back soon',
+      'The badge reads well on a phone',
+    ]);
+    const session = await core.review.sessions.start({
+      repository: shop,
+      number: 128,
+      checklist: { kind: 'file', id: 'smoke' },
+    });
+    expect(session).toMatchObject({ currentBaseRef: session.baseRef, updatedFrom: null });
+    for (const step of session.steps)
+      expect(step).toMatchObject({ retest: false, previous: null, evidence: 0 });
+  });
+
+  test(
+    'compares the tested commit with a moved head, and updates to it',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      // #132's head moves as soon as a session starts on it.
+      const session = await core.review.sessions.start({
+        repository: shop,
+        number: 132,
+        checklist: { kind: 'builtIn' },
+      });
+      const first = session.steps[0]!;
+      await core.review.sessions.setStep({ sessionId: session.id, stepId: first.id, result: 'pass' });
+      const moved = await core.review.sessions.get({ sessionId: session.id });
+      const comparison = await core.review.sessions.compare({ sessionId: session.id });
+      expect(comparison).toMatchObject({
+        testedSha: moved.testedSha,
+        headSha: moved.headSha,
+        baseChanged: false,
+      });
+      // Without a clean fast-forward, every step is tested again.
+      if (comparison.status !== 'ahead' || comparison.truncated)
+        expect(comparison.retest).toEqual(moved.steps.map((step) => step.id));
+      const updated = await core.review.sessions.updateHead({ sessionId: session.id });
+      expect(updated).toMatchObject({
+        testedSha: moved.headSha,
+        updatedFrom: { sessionId: session.id, sha: moved.testedSha, comparison: comparison.status },
+      });
+      expect(updated.steps.find((step) => step.id === first.id)).toMatchObject({
+        previous: { sha: moved.testedSha, result: 'pass' },
+      });
+      expect((await core.review.sessions.get({ sessionId: session.id })).state).toBe('superseded');
+      await expect(core.review.sessions.updateHead({ sessionId: updated.id })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'headUnchanged' },
+      });
+    },
+    { mockOnly: '14.9' },
+  );
+
+  test(
+    'has no QA check to withdraw on a pull request that kept its base',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      await expect(core.review.withdraw.preview({ sessionId: session.id })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'nothingToWithdraw' },
+      });
+    },
+    { mockOnly: '14.9' },
+  );
+
+  test(
+    'keeps screenshots per step by their bytes, exports them to a chosen folder, and refuses an SVG',
+    async ({ core, chooseFiles }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      const png =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+      const added = await core.review.evidence.add({ sessionId: session.id, stepId: 'refunds', data: png });
+      expect(added).toMatchObject({ mime: 'image/png', width: 1, height: 1, sha: session.testedSha });
+      expect(await core.review.evidence.list({ sessionId: session.id })).toEqual([added]);
+      expect(
+        (await core.review.sessions.get({ sessionId: session.id })).steps.find((s) => s.id === 'refunds'),
+      ).toMatchObject({
+        evidence: 1,
+      });
+      expect((await core.review.evidence.get({ evidenceId: added.id })).evidence).toEqual(added);
+      await expect(
+        core.review.evidence.add({ sessionId: session.id, stepId: 'refunds', data: btoa('<svg></svg>') }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedImage' } });
+      const folder = mkdtempSync(path.join(tmpdir(), 'suite-contract-evidence-'));
+      dirs.push(folder);
+      await chooseFiles([folder], 'folder');
+      const exported = await core.review.evidence.export({ sessionId: session.id, path: folder });
+      expect(exported.files).toBe(2);
+      expect(exported.folder.startsWith(folder)).toBe(true);
+      await core.review.evidence.remove({ evidenceId: added.id });
+      expect(await core.review.evidence.list({ sessionId: session.id })).toEqual([]);
+    },
+    { mockOnly: '14.10' },
+  );
+
+  test(
+    'warns before testing your own pull request, naming the check and the base',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const own = await core.review.preflight({ repository: shop, number: 134 });
+      expect(own).toMatchObject({ mine: true, auth: 'token', branch: { name: 'release/1.x' } });
+      expect(own.warnings).toContain('ownPullRequest');
+      expect((await core.review.preflight({ repository: shop, number: 128 })).check).toBe('QA');
+    },
+    { mockOnly: '14.11' },
+  );
+
+  test(
+    "answers whether a commit was signed off: #120's merge approved, a direct push in none",
+    async ({ core }) => {
+      const merge = 'e1e2e3f'.padEnd(40, '0');
+      expect(await core.review.approvals.forCommit({ repository: shop, sha: merge })).toMatchObject({
+        state: 'unknown',
+        reason: 'notSignedIn',
+      });
+      await signIn(core);
+      expect(await core.review.approvals.forCommit({ repository: shop, sha: merge })).toMatchObject({
+        state: 'approved',
+        pull: { number: 120, state: 'merged', mergeSha: merge },
+        approvedBy: { login: 'ana' },
+      });
+      expect(
+        (await core.review.approvals.forCommit({ repository: shop, sha: 'd0d1d2d'.padEnd(40, '0') })).state,
+      ).toBe('none');
+    },
+    { mockOnly: '14.12', ...SLOW },
+  );
+
+  test(
+    'lists pull requests to test across repositories, review requests included',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const { items } = await core.review.pulls.toTest();
+      expect(items).toContainEqual(expect.objectContaining({ number: 128, reason: 'requested' }));
+    },
+    { mockOnly: '14.13' },
+  );
+
   test('refuses a repository part that could leave its API path, and unknown patch keys', async ({
     core,
   }) => {

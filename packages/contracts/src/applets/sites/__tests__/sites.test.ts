@@ -5,7 +5,9 @@ import {
   BranchEnvChangeSchema,
   BranchNameSchema,
   BranchPlanRequestSchema,
+  BranchPlanSchema,
   BranchPullRequestSchema,
+  BRANCH_STEPS,
   BRANCH_WARNINGS,
   hasUrlCredentials,
   isUntrustedBranchRun,
@@ -227,7 +229,7 @@ describe('sites schemas', () => {
     expect(SiteRuntimeSchema.safeParse({ state: 'stopped', processes: processes(33) }).success).toBe(false);
   });
 
-  it('plans one of three kinds, with an optional pull request on create', () => {
+  it('plans one of four kinds, with an optional pull request on create and update', () => {
     expect(
       BranchPlanRequestSchema.safeParse({
         kind: 'create',
@@ -240,6 +242,21 @@ describe('sites schemas', () => {
     expect(BranchPlanRequestSchema.safeParse({ kind: 'resetDatabase', siteId: 's1' }).success).toBe(true);
     expect(BranchPlanRequestSchema.safeParse({ kind: 'remove', siteId: 's1' }).success).toBe(true);
     expect(BranchPlanRequestSchema.safeParse({ kind: 'drop', siteId: 's1' }).success).toBe(false);
+    // Review Phase 2 plan §1.2 item 1: a running branch site moves to the head the user reviewed (WP 13.x, PR 8).
+    const headSha = 'b'.repeat(40);
+    expect(
+      BranchPlanRequestSchema.safeParse({
+        kind: 'update',
+        siteId: 's1',
+        pullRequest: { number: 42, author: 'bob', fork: true, headSha },
+      }).success,
+    ).toBe(true);
+    expect(BranchPlanRequestSchema.safeParse({ kind: 'update', siteId: 's1' }).success).toBe(true);
+    expect(BranchPlanRequestSchema.safeParse({ kind: 'update', siteId: 's1', branch: 'pr-42' }).success).toBe(
+      false,
+    );
+    expect(BRANCH_STEPS).toEqual(expect.arrayContaining(['checkout', 'restart']));
+    expect(BranchPlanSchema.shape.kind.options).toEqual(['create', 'resetDatabase', 'remove', 'update']);
     expect(
       BranchPlanRequestSchema.safeParse({ kind: 'create', projectId: 'p1', branch: 'x', database: 'clone' })
         .success,

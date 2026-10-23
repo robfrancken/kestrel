@@ -58,6 +58,12 @@ export interface AreaInput<R extends ServerChangeRequest, F = undefined> {
   environment: LinkedEnvironment | null;
   /** The owner of the deploy path, checked (never root, a plain user name), when the area asked for it. */
   appUser: string | null;
+  /**
+   * That user's home and primary group as the Server reports them, unchecked (review of #292: Supervisor sets no HOME
+   * for `user=`, and a site's worker logs are its group's to read). Absent or null when not reported.
+   */
+  appHome?: string | null;
+  appGroup?: string | null;
   /** The files the area asked for, as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
   /** What the area's `inspect` read; undefined for an area without one. */
@@ -82,6 +88,11 @@ export interface AreaPlan {
   /** The hosts the Server itself will reach (apt, a PPA, Let's Encrypt). */
   serverReaches?: string[];
   guard?: AreaGuard;
+  /**
+   * The change set runs the recipe's worker or cron lines: apply refuses `recipeNotApproved` until main approved the
+   * recipe that names them (§3.4, Q9).
+   */
+  needsApprovedRecipe?: boolean;
 }
 
 /** The sections of deploy.servers.state an area reads for itself. */
@@ -120,6 +131,7 @@ export interface AreaModule<R extends ServerChangeRequest, F = undefined> {
     probe: ServerProbe;
     environment: LinkedEnvironment;
     appUser: string;
+    appHome?: string | null;
   }): PlannedFile[];
   /** Its section of deploy.servers.state, over the state's session: `root` null when the SSH user has no root. */
   state?(input: {

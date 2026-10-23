@@ -28,6 +28,7 @@ import { lineDiff } from '#core/util/line-diff';
 import type { ServerJobs } from '../jobs/jobs';
 import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
+import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
 import type { AreaGuard, AreaModule, AreaModules, PlannedFile } from './area';
 import { AREAS } from './areas';
@@ -61,6 +62,16 @@ export interface ServerChangesDeps extends EnvironmentDeps {
   now?: () => Date;
   /** The area modules; the tests swap in their own. */
   areas?: AreaModules;
+  /**
+   * Main's approval of the environment's recipe with exactly the worker, scheduler and cron lines a change set rendered
+   * (Q9, review of #292): `changed` when the project file names others now. Without it, a change set that runs those
+   * lines never applies.
+   */
+  recipeApproval?(
+    projectId: string,
+    environmentKey: string,
+    rendered: readonly RecipeProcess[],
+  ): Promise<'approved' | 'notApproved' | 'changed'>;
 }
 
 export interface ServerChanges {
@@ -101,6 +112,16 @@ interface StoredChangeSet {
   privilege: RootPrivilege;
   /** A firewall change set's lockout guard. */
   guard: AreaGuard | null;
+  /**
+   * The Project environment whose approved recipe it needs (workers, cron), and the lines it rendered: apply checks the
+   * approval of those, never of what the project file says by then (review of #292).
+   */
+  needsApproval: {
+    projectId: string;
+    environmentKey: string;
+    name: string;
+    processes: RecipeProcess[];
+  } | null;
 }
 
 /** The most change sets the core keeps; the oldest go first. */
@@ -315,6 +336,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           privilege,
           environment,
           appUser: app?.user ?? null,
+          appHome: deployPath === null ? null : (read.homes.get(deployPath) ?? null),
+          appGroup: deployPath === null ? null : (read.groups.get(deployPath) ?? null),
           live: read.files,
           inspected,
         });
@@ -360,6 +383,16 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           home: probe.home,
           privilege,
           guard: planned.guard ?? null,
+          needsApproval:
+            planned.needsApprovedRecipe === true && environment
+              ? {
+                  projectId: environment.project.id,
+                  environmentKey: environment.environment.key,
+                  name: environment.environment.name,
+                  // The settings the area rendered from: these are the lines the change set installs.
+                  processes: recipeProcesses(environment.settings),
+                }
+              : null,
         });
         // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
         // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
@@ -384,6 +417,25 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         Object.entries(stored.binding).some(([key, value]) => binding[key as keyof ServerBinding] !== value)
       )
         throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
+      // Worker and cron lines run only once main's box approved them with the recipe (Q9), checked when they would run:
+      // the lines this change set rendered, which must still be the project file's (review of #292).
+      const { needsApproval } = stored;
+      if (needsApproval !== null) {
+        const approval =
+          (await deps.recipeApproval?.(
+            needsApproval.projectId,
+            needsApproval.environmentKey,
+            needsApproval.processes,
+          )) ?? 'notApproved';
+        if (approval === 'changed') throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
+        if (approval !== 'approved')
+          throw refusal(
+            'DEPLOY_TARGET_INVALID',
+            'recipeNotApproved',
+            `This machine hasn’t allowed the worker and cron lines for ${needsApproval.name}`,
+            'Approve the recipe, then apply the changes.',
+          );
+      }
       try {
         await protection.requireApproval(
           {

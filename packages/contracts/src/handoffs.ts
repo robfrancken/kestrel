@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
 import { DeployRefSchema } from './applets/deploy/recipe';
 import { DeployIdSchema } from './applets/deploy/runs';
@@ -47,7 +48,6 @@ const MIB = 1024 * 1024;
 const id = z.string().min(1).max(256);
 const sql = z.string().max(MIB);
 const bindings = z.array(z.union([z.string(), z.number(), z.boolean(), z.null()])).max(1000);
-const branch = z.string().min(1).max(256);
 const table = z.strictObject(ObjectRefSchema.shape);
 const cells = z.record(z.string(), CellValueSchema);
 const connectionTarget = { applet: 'database', kind: 'connection' };
@@ -256,11 +256,14 @@ const ENTRIES: readonly HandoffSpec[] = [
     provisional: true,
     payload: z.strictObject({ deployId: id }),
   }),
+  // Review Phase 2 plan §3.8 and §6.6: the approval view for a commit or a branch (deploy's plan row, a merge
+  // notification). It reads only. `sha` wins when both are given.
   handoff('review.approvalFor', {
     workflows: [10],
     link: true,
-    provisional: true,
-    payload: z.strictObject({ branch }),
+    payload: z
+      .strictObject({ branch: GitRefNameSchema.optional(), sha: GitShaSchema.optional() })
+      .refine((payload) => payload.branch !== undefined || payload.sha !== undefined, 'Give branch or sha'),
   }),
   // Masking waits for its design (§10).
   handoff('database.cloneTables', {

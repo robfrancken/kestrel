@@ -34,7 +34,7 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
   'deploy.deploy': { ref: 'main' },
   'deploy.openDeploy': { deployId: 'd1' },
   'deploy.runSmokeChecks': { deployId: 'd1' },
-  'review.approvalFor': { branch: 'main' },
+  'review.approvalFor': { sha: 'a'.repeat(40) },
   'database.cloneTables': { fromEnv: 'staging', toEnv: 'local', tables: ['orders'] },
   'sites.compareEnvironment': {},
   'shell.openInEditor': { path: 'app/Models/User.php', line: 12, column: 3, remoteRoot: '/var/www/shop' },
