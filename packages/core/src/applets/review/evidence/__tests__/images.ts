@@ -117,3 +117,72 @@ export function webpOf(chunks: readonly Uint8Array[]): Uint8Array {
   head.writeUInt32LE(body.length, 4);
   return concat(head, body);
 }
+
+/** A JFIF APP0 segment, with a `side` × `side` RGB thumbnail when given. */
+export function jfifApp0(side = 0): Uint8Array {
+  const head = Buffer.from([0x4a, 0x46, 0x49, 0x46, 0x00, 1, 2, 1, 0, 72, 0, 72, side, side]);
+  return jpegSegment(0xe0, concat(head, new Uint8Array(side * side * 3).fill(0xab)));
+}
+
+/**
+ * An EXIF APP1 segment: IFD0 with Make and, when given, Orientation, and a GPS IFD with a latitude. `order` is the TIFF
+ * byte order; `ifdAt` moves IFD0 (past the end, for a broken one).
+ */
+export function exifApp1(
+  options: { orientation?: number; order?: 'II' | 'MM'; ifdAt?: number } = {},
+): Uint8Array {
+  const little = (options.order ?? 'II') === 'II';
+  const tiff = Buffer.alloc(200);
+  const u16 = (value: number, at: number) =>
+    little ? tiff.writeUInt16LE(value, at) : tiff.writeUInt16BE(value, at);
+  const u32 = (value: number, at: number) =>
+    little ? tiff.writeUInt32LE(value, at) : tiff.writeUInt32BE(value, at);
+  tiff.write(little ? 'II' : 'MM', 0, 'latin1');
+  u16(42, 2);
+  u32(options.ifdAt ?? 8, 4);
+  const entries: [tag: number, type: number, count: number, value: number][] = [[0x010f, 2, 8, 100]];
+  if (options.orientation !== undefined) entries.push([0x0112, 3, 1, options.orientation]);
+  entries.push([0x8825, 4, 1, 140]);
+  u16(entries.length, 8);
+  entries.forEach(([tag, type, count, value], i) => {
+    const at = 10 + i * 12;
+    u16(tag, at);
+    u16(type, at + 2);
+    u32(count, at + 4);
+    // A SHORT sits in the first two bytes of the value field.
+    if (type === 3) u16(value, at + 8);
+    else u32(value, at + 8);
+  });
+  tiff.write('PhoneCo\0', 100, 'latin1');
+  // The GPS IFD: GPSLatitudeRef "N".
+  u16(1, 140);
+  u16(0x0001, 142);
+  u16(2, 144);
+  u32(2, 146);
+  tiff.write('N\0', 150, 'latin1');
+  return jpegSegment(0xe1, concat(Buffer.from('Exif\0\0', 'latin1'), tiff));
+}
+
+/** A WebP ANMF chunk: the frame at (`x`, `y`), `width` × `height`, around `frame` (its image chunks). */
+export function anmf(x: number, y: number, width: number, height: number, frame: Uint8Array): Uint8Array {
+  const head = Buffer.alloc(16);
+  head.writeUIntLE(x / 2, 0, 3);
+  head.writeUIntLE(y / 2, 3, 3);
+  head.writeUIntLE(width - 1, 6, 3);
+  head.writeUIntLE(height - 1, 9, 3);
+  head.writeUIntLE(100, 12, 3);
+  return webpChunk('ANMF', concat(head, frame));
+}
+
+/** An APNG fcTL chunk: frame `sequence`, `width` × `height` at (`x`, `y`). */
+export function fctl(sequence: number, width: number, height: number, x = 0, y = 0): Uint8Array {
+  const data = Buffer.alloc(26);
+  data.writeUInt32BE(sequence, 0);
+  data.writeUInt32BE(width, 4);
+  data.writeUInt32BE(height, 8);
+  data.writeUInt32BE(x, 12);
+  data.writeUInt32BE(y, 16);
+  data.writeUInt16BE(1, 20);
+  data.writeUInt16BE(10, 22);
+  return pngChunk('fcTL', data);
+}

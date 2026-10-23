@@ -15,7 +15,7 @@ import type { ReviewEvidenceRow } from '#core/store/types';
 import { harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
 import { sniff } from '../sniff';
 import { strip } from '../strip';
-import { base64, fixture } from './images';
+import { base64, concat, exifApp1, fixture } from './images';
 
 // Review Phase 2 plan §3.4 items 1, 2, 6–8 and "Removing": a screenshot is checked, stripped, written to a `.part`
 // file and renamed into <dataDir>/review/evidence (mode 0700), and only then gets its row; its id is a uuid and names
@@ -93,6 +93,18 @@ describe('review.evidence.add', () => {
     const step = (await h.service.sessions.get(session.id, h.signal)).steps.find((s) => s.id === 'refunds');
     expect(step?.evidence).toBe(1);
     expect(sessionEvents(h).at(-1)).toEqual({ sessionId: session.id, reason: 'updated' });
+  });
+
+  it('stores a photo its EXIF turns at the size it shows', async () => {
+    const session = await start();
+    const jpeg = fixture('screenshot.jpg');
+    const photo = concat(jpeg.subarray(0, 2), exifApp1({ orientation: 6 }), jpeg.subarray(2));
+    const added = await h.service.evidence.add({
+      sessionId: session.id,
+      stepId: 'refunds',
+      data: base64(photo),
+    });
+    expect(added).toMatchObject({ mime: 'image/jpeg', width: 8, height: 12 });
   });
 
   it.skipIf(process.platform === 'win32')('keeps the folder 0700 and the files 0600', async () => {
