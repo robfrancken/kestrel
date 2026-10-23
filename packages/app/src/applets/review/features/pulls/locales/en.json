@@ -7,7 +7,8 @@
       "chooseRepository": "Choose repository…",
       "finish": "Finish testing…",
       "openOnGitHub": "Open on GitHub",
-      "startOver": "Start over at the new head"
+      "startOver": "Start over at the new head",
+      "exportEvidence": "Export evidence…"
     },
     "handoff": {
       "describe": "Pull request {pr}, ready to test"
@@ -101,7 +102,8 @@
       "startIntro": "Start a session to test {sha}. It pins this commit, so every result you record is about it.",
       "start": "Start testing {sha}",
       "description": "Description",
-      "tested": "Testing {sha} · {checklist}"
+      "tested": "Testing {sha} · {checklist}",
+      "menu": "More actions"
     },
     "target": {
       "none": "Where are you testing?",
@@ -261,6 +263,49 @@
       "truncated": "More repositories are reachable: type one to choose it.",
       "cancel": "Cancel",
       "submit": "Choose"
+    },
+    "evidence": {
+      "add": "Add screenshot…",
+      "addLabel": "Add a screenshot to {title}",
+      "listLabel": "Screenshots for {title}",
+      "thumbnail": "Screenshot {n} of {total} for {title}",
+      "fromCommit": "from {sha}",
+      "viewerTitle": "Screenshot",
+      "position": "{n} of {total}",
+      "dimensions": "{width} × {height}",
+      "size": {
+        "bytes": "{n} B",
+        "kilobytes": "{n} KB",
+        "megabytes": "{n} MB"
+      },
+      "prev": "Previous screenshot",
+      "next": "Next screenshot",
+      "copy": "Copy image",
+      "copied": "Copied the screenshot",
+      "remove": "Delete",
+      "removeTitle": "Delete this screenshot?",
+      "removeMessage": "It is deleted from this computer. Screenshots are never uploaded, so there is no other copy.",
+      "removeConfirm": "Delete",
+      "close": "Close",
+      "export": "Export evidence…",
+      "exportTitle": "Choose a folder for the evidence",
+      "exportPath": "Folder",
+      "exported": "Exported the evidence to {folder}",
+      "showInFolder": "Show in folder",
+      "refused": {
+        "unsupportedImage": "Only PNG, JPEG and WebP screenshots can be kept",
+        "tooLarge": "A screenshot can be at most 10 MB",
+        "tooManyPixels": "That image is too large to show",
+        "tooMany": "A session keeps at most 50 screenshots",
+        "storageFull": "Screenshots fill their 2 GB. Delete some first."
+      },
+      "error": {
+        "list": "The screenshots couldn’t be listed",
+        "add": "The screenshot couldn’t be added",
+        "copy": "The screenshot couldn’t be copied",
+        "remove": "The screenshot couldn’t be deleted",
+        "export": "The evidence couldn’t be exported"
+      }
     }
   },
   "settings": {
@@ -269,6 +314,12 @@
         "refreshMinutes": {
           "label": "Refresh pull requests every (minutes)",
           "description": "While this applet is on screen. 0 refreshes only when you ask or come back to the window."
+        },
+        "evidence": {
+          "retentionDays": {
+            "label": "Keep screenshots of closed pull requests (days)",
+            "description": "Screenshots stay on this computer only. They are deleted this many days after their pull request closes."
+          }
         }
       }
     }

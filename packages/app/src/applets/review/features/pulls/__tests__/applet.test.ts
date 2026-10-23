@@ -94,8 +94,8 @@ describe('the review applet’s text', () => {
         (key) =>
           !text.includes(`'${key}'`) &&
           !dynamic.some((prefix) => key.startsWith(prefix)) &&
-          // The Settings section's labels for the applet's setting (settings.setting.<key>.label).
-          !key.startsWith('settings.setting.review.refreshMinutes.'),
+          // The Settings section's labels for the applet's settings (settings.setting.<key>.label).
+          !key.startsWith('settings.setting.review.'),
       );
     expect(unused).toEqual([]);
   });
