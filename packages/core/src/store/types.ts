@@ -6,6 +6,7 @@ import type {
   CodeScratchpadDraft,
   CodeScratchpadPatch,
   CodeScratchpadRef,
+  ComparisonStatus,
   ConnectionConfig,
   ConnectionGroup,
   DeployMigrations,
@@ -21,6 +22,7 @@ import type {
   RepoRef,
   ReviewChecklistStep,
   ReviewEnvironment,
+  ReviewEvidence,
   ReviewSessionState,
   ReviewSubmission,
   ReviewTarget,
@@ -217,8 +219,25 @@ export interface ReviewSessionRow {
   state: ReviewSessionState;
   /** When its pull request was first seen closed (it is pruned 90 days later); null while it is open. */
   closedAt: string | null;
+  // Review Phase 2 plan §3.1–§3.3 (migration 017):
+  /** The pull request's base as last seen; null until read since the session started (so `baseRef`). */
+  currentBaseRef: string | null;
+  /** The session Update started this one from, at which commit, and what the comparison found. */
+  updatedFrom: { sessionId: string; sha: string; comparison: ComparisonStatus } | null;
+  /** The head, the base and the merge the watcher already notified about, so a restart doesn't repeat them. */
+  notifiedSha: string | null;
+  notifiedBase: string | null;
+  notifiedMerged: boolean;
   createdAt: string;
   updatedAt: string;
+}
+
+/**
+ * A screenshot (review Phase 2 plan §3.4): the contract's ReviewEvidence (with `sha`, the commit the session tested
+ * when it was added) and the SHA-256 of the stored, metadata-free file.
+ */
+export interface ReviewEvidenceRow extends ReviewEvidence {
+  sha256: string;
 }
 
 export interface ReviewResultRow {
@@ -593,8 +612,9 @@ export interface AppStore {
    */
   reviewSessions: {
     /**
-     * Stores a new session; with `supersedes`, marks that session superseded in the same transaction. Refuses
-     * (INTERNAL) a second current session of a pull request. The Project, when given, must exist.
+     * Stores a new session; with `supersedes`, marks that session superseded and moves its evidence to the new one, in
+     * the same transaction. Refuses (INTERNAL) a second current session of a pull request. The Project, when given,
+     * must exist.
      */
     insert(row: ReviewSessionRow, supersedes?: string): void;
     get(id: string): ReviewSessionRow | null;
@@ -608,14 +628,40 @@ export interface AppStore {
       patch: Partial<
         Pick<
           ReviewSessionRow,
-          'title' | 'headSha' | 'steps' | 'target' | 'environment' | 'state' | 'closedAt'
+          | 'title'
+          | 'headSha'
+          | 'steps'
+          | 'target'
+          | 'environment'
+          | 'state'
+          | 'closedAt'
+          | 'currentBaseRef'
+          | 'notifiedSha'
+          | 'notifiedBase'
+          | 'notifiedMerged'
         >
       > & { updatedAt: string },
     ): void;
     /** Removes the session with its results and submissions; an unknown id is a no-op. */
     remove(id: string): void;
-    /** Removes the sessions whose pull request closed before `before` (ISO); returns how many. */
+    /** Removes the sessions whose pull request closed before `before` (ISO), with their evidence; returns how many. */
     pruneClosed(before: string): number;
+  };
+  /** Review Phase 2 plan §3.4: each session's screenshots. Rows go with their session; their files are the caller's. */
+  reviewEvidence: {
+    /** NOT_FOUND for an unknown session; INTERNAL for an id already stored. */
+    insert(row: ReviewEvidenceRow): void;
+    /** Oldest first. */
+    list(sessionId: string): ReviewEvidenceRow[];
+    get(id: string): ReviewEvidenceRow | null;
+    /** An unknown id is a no-op. */
+    remove(id: string): void;
+    /** Every row's bytes, across sessions: what the 2 GiB cap is checked against. */
+    totalBytes(): number;
+    /** The evidence of sessions whose pull request closed before `before` (ISO), for retention. */
+    olderThan(before: string): ReviewEvidenceRow[];
+    /** Of these ids (files found in the evidence folder), the ones no row has, in the order given: the sweep's. */
+    orphans(ids: readonly string[]): string[];
   };
   /** A result and a note per step of a session; they go with their session. */
   reviewResults: {

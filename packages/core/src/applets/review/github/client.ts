@@ -10,9 +10,23 @@ import {
   type RepoRef,
 } from '@suite/contracts';
 
-import type { AccountRequest, AccountsApi } from '#core/accounts/api';
+import type { AccountRequest, AccountResponse, AccountsApi } from '#core/accounts/api';
 import type { GitHubApi, PostedItem, RawPullDetail } from './api';
-import { hostPage, idOf, int, list, malformed, obj, posted, rawPull, str, type Json } from './json';
+import {
+  hostPage,
+  idOf,
+  int,
+  list,
+  malformed,
+  obj,
+  posted,
+  pullState,
+  rawPull,
+  repoPath,
+  str,
+  type Json,
+} from './json';
+import { phase2Reads } from './reads';
 
 // Review design §3.2 and §3.7: GitHub's REST API, typed, over the accounts service (which signs, refreshes and maps
 // errors). Lists are cached per account and request with their ETags, so a refresh that finds nothing new costs no
@@ -33,13 +47,26 @@ interface Cached {
 }
 
 const enc = encodeURIComponent;
-const repoPath = (repo: RepoRef): string => `/repos/${enc(repo.owner)}/${enc(repo.name)}`;
 
 export function createGitHubApi(accounts: AccountsApi): GitHubApi {
   const cache = new Map<string, Cached>();
+  /** Review Phase 2 plan §3.3: what each account's last answer said of its rate limit, for the watcher. */
+  const rateLimits = new Map<string, AccountResponse['rateLimit']>();
   accounts.onRemoved((accountId) => {
     for (const [key, cached] of cache) if (cached.accountId === accountId) cache.delete(key);
+    rateLimits.delete(accountId);
   });
+
+  /** An authorized request, remembering the rate limit its answer reported. */
+  async function request(
+    accountId: string,
+    req: AccountRequest,
+    signal: AbortSignal,
+  ): Promise<AccountResponse> {
+    const response = await accounts.request(accountId, req, signal);
+    rateLimits.set(accountId, response.rateLimit);
+    return response;
+  }
 
   /** Keeps `cached` as the most recently used answer, dropping the least recently used past ETAG_CACHE_MAX. */
   function remember(key: string, cached: Cached): void {
@@ -64,7 +91,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     req: Omit<AccountRequest, 'reason'>,
     signal: AbortSignal,
   ): Promise<unknown> {
-    const response = await accounts.request(accountId, { ...req, reason: 'api' }, signal);
+    const response = await request(accountId, { ...req, reason: 'api' }, signal);
     return response.body;
   }
 
@@ -77,7 +104,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
   ): Promise<unknown> {
     const key = `${accountId} ${path}?${new URLSearchParams(query).toString()}`;
     const cached = cache.get(key);
-    const response = await accounts.request(
+    const response = await request(
       accountId,
       { method: 'GET', path, ...(query ? { query } : {}), etag: cached?.etag ?? null, reason: 'api' },
       signal,
@@ -166,6 +193,9 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
   }
 
   return {
+    ...phase2Reads({ check, call, cachedGet }),
+    rateLimit: (accountId) => rateLimits.get(accountId) ?? null,
+
     async repository(accountId, repo, signal) {
       check(accountId, repo.host);
       const answer = obj(
@@ -207,6 +237,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       const detail = obj(answer)!;
       return {
         ...pull,
+        ...pullState(detail),
         body: (str(detail['body']) ?? '').slice(0, PULL_BODY_MAX),
         commits: int(detail['commits']) ?? 0,
         changedFiles: int(detail['changed_files']) ?? 0,
