@@ -25,6 +25,11 @@ import { chosenFolder, contract, nextEvent } from './_harness';
 // own. Projects live in temp folders (the mock takes them as empty folders); each case links one Server to dev
 // (`allow`: activation follows the plan) and staging (`confirm`: deploy.approve asks first), and approves both recipes
 // (main's "Run a program?" box: the core's harness stands in for main, and the mock has none).
+//
+// Deploy Phase 2 (deploy Phase 2 plan §5, 2.29.0): several Servers per environment, recent runs, the .env keys and the
+// deploy key. Each case the core doesn't implement yet runs on the mock only, until the Phase 2 PR that builds it:
+// 15.9b (targets and records for several Servers, PR 3), 15.9c (the coordinated switch, PR 4), 15.10a (.env and the
+// deploy key, PR 5). The Server page's cases are in deploy-server.contract.ts.
 
 const dirs: string[] = [];
 beforeAll(() => {
@@ -159,6 +164,21 @@ function watch(core: CoreClient): Seen[] {
   core.on('deploy.run.output', (p) => seen.push({ name: 'output', ...p }));
   core.on('deploy.run.changed', (p) => seen.push({ name: 'changed', ...p }));
   return seen;
+}
+
+/** A second Server linked to dev, with dev's `servers` naming both and web-1 migrating; dev's recipe approved again. */
+async function fleet(core: CoreClient) {
+  const target = await deployable(core);
+  const second = await core.servers.create({
+    draft: { ...SERVER, name: 'web-2', host: 'web-2.example.com' },
+  });
+  await core.projects.link({ ...target.dev, applet: 'shared', kind: 'server', targetId: second.id });
+  const dev = SECTION.environments['dev']!;
+  const servers = [{ host: SERVER.host, migrate: true }, { host: 'web-2.example.com' }];
+  const section = { ...SECTION, environments: { ...SECTION.environments, dev: { ...dev, servers } } };
+  await core.deploy.recipe.save({ projectId: target.projectId, section });
+  await core.deploy.recipe.approve(target.dev);
+  return { ...target, secondId: second.id, section };
 }
 
 contract('deploy', ({ test }) => {
@@ -556,4 +576,198 @@ contract('deploy', ({ test }) => {
       complete: true,
     });
   });
+  test('reads a one-Server run, plan and target with the Phase 2 defaults', async ({ core }) => {
+    const { dev, projectId } = await deployable(core);
+    const { deployId } = await core.deploy.start(dev);
+    const run = await reach(core, deployId, 'succeeded');
+    expect(run).toMatchObject({ serverCount: 1, partial: false, servers: [] });
+    expect(run.plan).toMatchObject({ servers: [], gates: [], upload: null });
+    expect((await core.deploy.runs.list({ projectId })).runs[0]).toMatchObject({
+      serverCount: 1,
+      partial: false,
+    });
+  });
+
+  test(
+    'lists several Servers, the migrate one first, and refuses a servers list the links don’t match',
+    async ({ core }) => {
+      const { projectId, serverId, secondId, section } = await fleet(core);
+      const target = (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === 'dev');
+      expect(target).toMatchObject({ problem: null, server: { id: serverId, name: 'web-1' } });
+      expect(target?.servers).toEqual([
+        { id: serverId, name: 'web-1', host: SERVER.host, migrate: true },
+        { id: secondId, name: 'web-2', host: 'web-2.example.com', migrate: false },
+      ]);
+      const dev = section.environments['dev'];
+      const problem = async (servers: { host: string }[]) => {
+        await core.deploy.recipe.save({
+          projectId,
+          section: { ...section, environments: { ...section.environments, dev: { ...dev, servers } } },
+        });
+        return (await core.deploy.targets.list({ projectId })).find((t) => t.environmentKey === 'dev')
+          ?.problem;
+      };
+      expect(await problem([{ host: SERVER.host }])).toBe('serverNotListed');
+      expect(
+        await problem([
+          { host: 'WEB-1.example.com' },
+          { host: 'web-2.example.com' },
+          { host: 'web-3.example.com' },
+        ]),
+      ).toBe('serverMissing');
+    },
+    { mockOnly: '15.9b' },
+  );
+
+  test(
+    'reads one Server of an environment by id, and refuses a Server that isn’t linked',
+    async ({ core }) => {
+      const { dev, staging, secondId } = await fleet(core);
+      expect((await core.deploy.inspect({ ...dev, serverId: secondId })).length).toBe(
+        DEPLOY_CHECK_IDS.length,
+      );
+      expect(await core.deploy.releases.list({ ...dev, serverId: secondId })).toMatchObject({
+        current: null,
+      });
+      await expect(core.deploy.inspect({ ...staging, serverId: secondId })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+        data: { reason: 'notLinked' },
+      });
+    },
+    { mockOnly: '15.9b' },
+  );
+
+  test(
+    'lists this machine’s newest runs across Projects',
+    async ({ core }) => {
+      const one = await deployable(core);
+      const two = await deployable(core);
+      const first = await core.deploy.start(one.dev);
+      await reach(core, first.deployId, 'succeeded');
+      const second = await core.deploy.start(two.dev);
+      await reach(core, second.deployId, 'succeeded');
+      const { runs } = await core.deploy.runs.recent({ limit: 2 });
+      expect(runs.map((r) => [r.deployId, r.projectId])).toEqual([
+        [second.deployId, two.projectId],
+        [first.deployId, one.projectId],
+      ]);
+    },
+    { mockOnly: '15.9b' },
+  );
+
+  test(
+    'prepares on every Server, approves once and switches each, then rolls back all',
+    async ({ core }) => {
+      const { dev, serverId, secondId } = await fleet(core);
+      const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+      const { deployId } = await core.deploy.start(dev);
+      const run = await reach(core, deployId, 'succeeded');
+      expect(run).toMatchObject({ serverCount: 2, partial: false, serverId });
+      expect(run.plan?.servers.map((s) => [s.serverId, s.migrate])).toEqual([
+        [serverId, true],
+        [secondId, false],
+      ]);
+      expect(run.servers.map((s) => [s.serverId, s.state, s.live])).toEqual([
+        [serverId, 'succeeded', true],
+        [secondId, 'succeeded', true],
+      ]);
+      const back = await core.deploy.rollback({ ...dev, undoDeployId: deployId });
+      const rolled = await reach(core, back.deployId, 'succeeded');
+      expect(rolled.kind).toBe('rollback');
+      for (const id of [serverId, secondId])
+        expect((await core.deploy.releases.list({ ...dev, serverId: id })).current).toBe(
+          first.servers.find((s) => s.serverId === id)?.releaseId,
+        );
+    },
+    { mockOnly: '15.9c' },
+  );
+
+  test(
+    'undoes a one-Server deploy, and returns to one, by its id',
+    async ({ core }) => {
+      const { dev } = await deployable(core);
+      const first = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+      const second = await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+      const undo = await reach(
+        core,
+        (await core.deploy.rollback({ ...dev, undoDeployId: second.deployId })).deployId,
+        'succeeded',
+      );
+      expect(undo).toMatchObject({ kind: 'rollback', releaseId: first.releaseId });
+      await expect(core.deploy.rollback({ ...dev, toDeployId: first.deployId })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'alreadyLive' },
+      });
+      const again = await reach(
+        core,
+        (await core.deploy.rollback({ ...dev, toDeployId: second.deployId })).deployId,
+        'succeeded',
+      );
+      expect(again.releaseId).toBe(second.releaseId);
+    },
+    { mockOnly: '15.9c' },
+  );
+
+  test(
+    'edits the .env keys write-only, and names the keys changed since the release before a run',
+    async ({ core }) => {
+      const { dev } = await deployable(core);
+      expect(await core.deploy.env.keys(dev)).toEqual({
+        file: '/var/www/app-dev/shared/.env',
+        exists: false,
+        keys: [],
+        truncated: false,
+      });
+      expect(
+        await core.deploy.env.set({ ...dev, changes: [{ name: 'APP_KEY', secret: 'base64:one' }] }),
+      ).toBeNull();
+      await reach(core, (await core.deploy.start(dev)).deployId, 'succeeded');
+      await core.deploy.env.set({
+        ...dev,
+        changes: [
+          { name: 'APP_KEY', secret: 'base64:two' },
+          { name: 'MAIL_HOST', secret: 'smtp.example.com' },
+          { name: 'EMPTY', secret: '' },
+        ],
+      });
+      const keys = await core.deploy.env.keys(dev);
+      expect(keys.keys).toEqual([
+        { name: 'APP_KEY', empty: false },
+        { name: 'MAIL_HOST', empty: false },
+        { name: 'EMPTY', empty: true },
+      ]);
+      expect(JSON.stringify(keys)).not.toContain('base64:');
+      const { deployId } = await core.deploy.start(dev);
+      await reach(core, deployId, 'succeeded');
+      expect(await core.deploy.env.changedSince({ deployId })).toMatchObject({
+        added: ['MAIL_HOST', 'EMPTY'],
+        removed: [],
+        changed: ['APP_KEY'],
+      });
+      await expect(
+        core.deploy.env.set({ ...dev, changes: [{ name: 'APP_NAME', secret: 'two\nlines' }] }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedEnvValue' } });
+    },
+    { mockOnly: '15.10a' },
+  );
+
+  test(
+    'creates the deploy key once, and trusts the git host only by the fingerprint shown',
+    async ({ core }) => {
+      const { dev } = await deployable(core);
+      const before = await core.deploy.repoKey.get(dev);
+      expect(before).toMatchObject({ key: null, host: { name: 'github.com', port: 22, known: false } });
+      const key = await core.deploy.repoKey.create(dev);
+      expect(key.publicKey).toMatch(/^ssh-ed25519 /);
+      await expect(core.deploy.repoKey.create(dev)).rejects.toMatchObject({
+        data: { reason: 'repoKeyExists' },
+      });
+      await expect(
+        core.deploy.repoKey.trustHost({ ...dev, fingerprint: `SHA256:${'Z'.repeat(43)}` }),
+      ).rejects.toMatchObject({ data: { reason: 'hostKeyChanged' } });
+      await core.deploy.repoKey.trustHost({ ...dev, fingerprint: before.host!.fingerprints[0]!.fingerprint });
+      expect(await core.deploy.repoKey.get(dev)).toMatchObject({ key, host: { known: true } });
+    },
+    { mockOnly: '15.10a' },
+  );
 });

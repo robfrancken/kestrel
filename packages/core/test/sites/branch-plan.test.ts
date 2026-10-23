@@ -61,6 +61,11 @@ interface Options {
   dirty?: boolean;
   origin?: string | null;
   confirmation?: ConfirmationRequired | null;
+  /** The router (WP 13.9b): stopped on 8180 unless a test says otherwise. */
+  router?: { listening: boolean; port: number };
+  /** `sites.worktreesFolder`, and the folders that exist. */
+  worktreesFolder?: string;
+  folders?: string[];
 }
 
 function setup(options: Options = {}) {
@@ -114,6 +119,9 @@ function setup(options: Options = {}) {
     php: () => Promise.resolve('/usr/bin/php'),
     confirmation: () => options.confirmation ?? null,
     rung: (_context, riskClass) => Promise.resolve(riskClass === 'execute' ? 'allow' : 'confirm'),
+    router: () => options.router ?? { listening: false, port: 8180 },
+    worktreesFolder: () => options.worktreesFolder ?? '',
+    isFolder: (file) => Promise.resolve((options.folders ?? []).includes(file)),
   };
   return { store, deps, files, projectId: project.id };
 }
@@ -535,6 +543,47 @@ function branchSite(
   };
 }
 
+// WP 13.9b: the router's port from `sites.routerPort`, `noRouter` only while it isn't listening, and the
+// `sites.worktreesFolder` setting, checked when the plan is made.
+describe('the router and the worktrees folder in a create plan', () => {
+  it('names the branch on the router’s port, and warns noRouter only while the router isn’t listening', async () => {
+    const listening = setup({ router: { listening: true, port: 8280 } });
+    const { plan } = await buildPlan(create(listening.projectId), listening.deps);
+    expect(plan.site.url).toBe('http://feature-x.shop.localhost:8280');
+    expect(plan.env.find((change) => change.key === 'APP_URL')?.to).toBe(
+      'http://feature-x.shop.localhost:8280',
+    );
+    expect(plan.warnings).toEqual([]);
+    const onEighty = setup({ router: { listening: true, port: 80 } });
+    expect((await buildPlan(create(onEighty.projectId), onEighty.deps)).plan.site.url).toBe(
+      'http://feature-x.shop.localhost',
+    );
+  });
+
+  it('puts the worktree in <folder>/<repository folder>.worktrees when sites.worktreesFolder is set', async () => {
+    const folder = path.join('/elsewhere', 'trees');
+    const { deps, projectId } = setup({ worktreesFolder: folder, folders: [folder] });
+    const { plan } = await buildPlan(create(projectId), deps);
+    const worktree = path.join(folder, 'shop.worktrees', 'feature-x');
+    expect(plan.site.worktreePath).toBe(worktree);
+    expect(plan.steps[0]?.argv).toEqual(['git', 'worktree', 'add', '--detach', '--', worktree, SHA]);
+  });
+
+  it('refuses a worktrees folder that is relative, missing, or inside the Project', async () => {
+    for (const [folder, folders] of [
+      ['trees', ['trees']],
+      [path.join('/elsewhere', 'gone'), []],
+      [path.join(ROOT, 'trees'), [path.join(ROOT, 'trees')]],
+      [ROOT, [ROOT]],
+    ] as const) {
+      const { deps, projectId } = setup({ worktreesFolder: folder, folders: [...folders] });
+      await expect(buildPlan(create(projectId), deps), folder).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    }
+  });
+});
+
 describe('reset and remove plans', () => {
   function withSite(options: Options = {}, database: 'mysql' | 'sqlite' | null = 'mysql') {
     const context = setup(options);
@@ -616,6 +665,25 @@ describe('reset and remove plans', () => {
     expect(plan.steps[2]?.argv).toEqual(['git', 'worktree', 'remove', '--force', '--', WORKTREE]);
     expect(plan.warnings).toEqual(['dirtyWorktree']);
     expect(plan.approval.typedText).toBe('feature-x');
+  });
+
+  it('finds the repository through the main site when the worktree is in sites.worktreesFolder', async () => {
+    const context = setup();
+    const main = context.store.sites.insert({
+      ...branchSite(context.projectId),
+      rootPath: ROOT,
+      branch: null,
+    });
+    const worktree = path.join('/elsewhere', 'trees', 'shop.worktrees', 'feature-x');
+    const record = branchSite(context.projectId, null);
+    const site = context.store.sites.insert({
+      ...record,
+      rootPath: worktree,
+      branch: { ...record.branch!, mainSiteId: main.id, worktreePath: worktree },
+    });
+    const { job } = await buildPlan({ kind: 'remove', siteId: site.id }, context.deps);
+    expect(job.repository).toBe(ROOT);
+    expect(job.worktree).toBe(worktree);
   });
 
   it('keeps a database named like the main one, and a folder git doesn’t list as its worktree', async () => {

@@ -12,7 +12,13 @@
       "openProject": "Add a folder as a site",
       "runBranch": "Run a branch",
       "removeBranch": "Remove branch site…",
-      "resetBranchDatabase": "Reset branch database…"
+      "resetBranchDatabase": "Reset branch database…",
+      "startSite": "Start the environment’s site",
+      "openSiteUrl": "Open the environment’s site in the browser",
+      "runBranchNamed": "Run a branch of the environment’s site",
+      "openDatabase": "Open the site’s database",
+      "tinker": "Tinker in the site",
+      "showBranchRuns": "Show the branch site’s runs on the timeline"
     },
     "handoff": {
       "openSite": "The site in {applet.sites}",
@@ -76,12 +82,17 @@
       "noPhp": "No PHP",
       "separator": "·",
       "missing": "The site’s folder is gone: {path}",
-      "runBranch": "Run branch…"
+      "runBranch": "Run branch…",
+      "openDatabase": "Open database",
+      "tinker": "Tinker here",
+      "tinkerName": "Tinker: {branch}"
     },
     "tabs": {
       "overview": "Overview",
       "logs": "Logs",
-      "settings": "Settings"
+      "settings": "Settings",
+      "recipe": "Recipe",
+      "services": "Services"
     },
     "overview": {
       "processes": "Processes",
@@ -92,7 +103,11 @@
       "lastLines": "Last lines of {key}",
       "start": "Start {key}",
       "stop": "Stop {key}",
-      "restart": "Restart {key}"
+      "restart": "Restart {key}",
+      "origin": {
+        "project": "Recipe",
+        "personal": "Yours"
+      }
     },
     "uptime": {
       "seconds": "{n} s",
@@ -216,7 +231,12 @@
       "clear": "Clear",
       "reveal": "Reveal file",
       "copied": "Copied {n} line | Copied {n} lines",
-      "runLog": "Run log"
+      "runLog": "Run log",
+      "appLog": "Laravel log",
+      "task": {
+        "task-vendor": "composer install",
+        "task-packages": "Package install"
+      }
     },
     "siteSettings": {
       "name": "Name",
@@ -237,7 +257,10 @@
       "removeHint": "Removes the site from {brand}. Its folder and files stay as they are.",
       "removeTitle": "Remove {name}?",
       "removeMessage": "{brand} stops the site and forgets it. Its folder, its files and its database are left as they are.",
-      "removeConfirm": "Remove site"
+      "removeConfirm": "Remove site",
+      "run": "Command of {key}",
+      "removeProcess": "Remove {key}",
+      "personalHint": "Your own processes run on this computer only. {brand} asks before it runs their commands, and again when one changes."
     },
     "add": {
       "title": "Add site",
@@ -269,7 +292,17 @@
       "remove": "The site couldn’t be removed",
       "runtimes": "PHP and Node couldn’t be listed",
       "logs": "The log couldn’t be read",
-      "clear": "The log couldn’t be cleared"
+      "clear": "The log couldn’t be cleared",
+      "recipe": "The recipe couldn’t be read",
+      "suggest": "The suggestion couldn’t be read",
+      "saveRecipe": "The recipe couldn’t be saved",
+      "writeFile": "The project file couldn’t be written",
+      "handoff": "That couldn’t be opened",
+      "checks": "Migrations couldn’t be checked",
+      "fix": "The fix couldn’t run",
+      "services": "The services couldn’t be changed",
+      "serviceLogs": "The service’s logs couldn’t be read",
+      "addServices": "The services couldn’t be added"
     },
     "branch": {
       "title": {
@@ -390,11 +423,217 @@
         },
         "showRun": "Show progress",
         "reset": "Reset database…",
-        "remove": "Remove…"
+        "remove": "Remove…",
+        "timeline": "Runs"
       },
       "error": {
         "cancel": "The run couldn’t be cancelled",
         "noProject": "Open a Project to run one of its branches"
+      }
+    },
+    "process": {
+      "addTitle": "Add a process",
+      "key": "Name",
+      "run": "Command",
+      "runPlaceholder": "{'{'}php{'}'} artisan queue:work",
+      "takesPort": "Takes a port",
+      "add": "Add",
+      "cancel": "Cancel",
+      "keyProblem": {
+        "pattern": "Lowercase letters, digits and dashes, starting with a letter: at most 32 characters.",
+        "reserved": "“{key}” is kept for the Laravel log and the fix tasks.",
+        "taken": "There is already a process called {key}."
+      }
+    },
+    "recipe": {
+      "state": {
+        "ok": "The recipe in {file}, shared with everyone who works on this project.",
+        "absent": "No recipe yet. This one is suggested from the folder’s files; nothing is written until you save it.",
+        "invalid": "The sites section of {file} isn’t valid at {path} ({message}). Until it is fixed in the file, the site runs its detected processes and your own.",
+        "noProject": "This site isn’t part of a Project, so it has no recipe to share. Add your own processes in Settings."
+      },
+      "approval": {
+        "title": "Approval needed",
+        "needed": "{brand} asks before it runs these commands from the recipe and your own processes, and again whenever one changes:",
+        "approved": "Its commands are approved on this computer. A changed command asks again."
+      },
+      "suggestionTitle": "Suggested from",
+      "sourceKind": {
+        "detected": "Detection",
+        "personal": "Your own processes",
+        "composer": "Composer",
+        "herd": "Herd",
+        "lerd": "Lerd",
+        "sail": "Sail",
+        "ddev": "DDEV",
+        "mise": "mise",
+        "toolVersions": "asdf"
+      },
+      "sourceFile": "{kind} ({file})",
+      "used": "Filled: {keys}",
+      "skipped": "Skipped: {entries}",
+      "skippedEntry": "{what} ({reason})",
+      "skipReason": {
+        "needsShell": "needs a shell",
+        "downloads": "downloads a package to run it",
+        "appLog": "the Laravel log shows already",
+        "herdService": "the compose file has no such service",
+        "ddevDatabase": "DDEV runs its own database"
+      },
+      "processes": "Processes",
+      "processesHint": "Commands run as typed tokens, never through a shell: {'{'}php{'}'}, {'{'}pm{'}'} and {'{'}port{'}'} are filled in when they run. Detected processes the recipe doesn’t name run as detected.",
+      "detected": "Detected",
+      "turnOff": "Don’t run {key}",
+      "remove": "Remove {key}",
+      "removedProcess": "Turned off: the detected process doesn’t run.",
+      "restore": "Restore",
+      "startsWithSite": "Starts with the site",
+      "runtime": "Runtimes",
+      "php": "PHP",
+      "phpPlaceholder": "From composer.json",
+      "node": "Node",
+      "nodePlaceholder": "From .nvmrc or package.json",
+      "docroot": "Document root",
+      "docrootPlaceholder": "Detected",
+      "services": {
+        "title": "Services",
+        "compose": "Compose file",
+        "composePlaceholder": "compose.yaml",
+        "start": "Start",
+        "startHint": "Service names, separated by spaces. Empty: all of them."
+      },
+      "branch": {
+        "title": "Run branch",
+        "database": "Database",
+        "databaseDefault": "Chosen in the Run branch dialog",
+        "setup": "Setup commands",
+        "build": "Build commands",
+        "linesHint": "One command per line.",
+        "env": ".env values",
+        "envHint": "Set in each branch’s .env. Secret values never go in the project file.",
+        "envKey": "Variable name",
+        "envAdd": "Add a variable",
+        "envRemove": "Remove {key}"
+      },
+      "save": "Save to repository",
+      "reset": "Discard changes",
+      "writes": "Writes {file}. {brand} never stages or commits it.",
+      "saved": "Saved to {file}",
+      "noFile": {
+        "title": "Write the project file?",
+        "message": "This Project has no {file} yet. {brand} writes one, then saves the recipe in it.",
+        "confirm": "Write the file"
+      },
+      "invalid": {
+        "run": "Starts with {'{'}php{'}'}, {'{'}pm{'}'}, a program name or a relative path inside the folder: at most 64 tokens.",
+        "quote": "A quote isn’t closed.",
+        "constraint": "A version constraint such as ^8.3.",
+        "path": "A path inside the site folder.",
+        "compose": "A .yml or .yaml file inside the site folder.",
+        "services": "Service names: letters, digits, dots, dashes and underscores, starting with a letter or a digit; at most 32.",
+        "commands": "Each line is a command that starts with {'{'}php{'}'}, {'{'}pm{'}'}, a program name or a relative path inside the folder: at most 20.",
+        "database": "Not a database choice.",
+        "envKey": "Capital letters, digits and underscores: not a secret, and not a key the branch run sets itself.",
+        "section": "The sites section can’t be saved as it is: it is too large, or it holds a key that can’t go in the project file."
+      }
+    },
+    "verb": {
+      "startSite": "start site",
+      "openSite": "open site",
+      "runBranch": "run branch",
+      "branchName": "branch name",
+      "noSite": "This environment has no site",
+      "notRunning": "{name} isn’t running. Start it first."
+    },
+    "home": {
+      "title": "Sites",
+      "all": "All sites",
+      "open": "Open {name} in the browser",
+      "stop": "Stop {name}"
+    },
+    "health": {
+      "migrationsUnchecked": "Migrations not checked yet: checking boots the app",
+      "copied": "Command copied",
+      "action": {
+        "composerInstall": "Run composer install",
+        "packagesInstall": "Install packages",
+        "copyEnvExample": "Copy .env.example to .env",
+        "copyCommand": "Copy the command",
+        "checkMigrations": "Check migrations"
+      }
+    },
+    "services": {
+      "loading": "Reading the services…",
+      "title": "Services",
+      "tool": {
+        "docker": "Docker",
+        "podman": "Podman"
+      },
+      "runtimeState": {
+        "ready": "{tool} with Compose {version}",
+        "notInstalled": "No Docker or Podman was found. Install Docker, OrbStack, Colima or Podman to run this site’s services: {brand} uses yours and never installs one.",
+        "daemonDown": "{tool} is installed, but its engine isn’t running. Start it, and the services show here.",
+        "noCompose": "{tool} has no compose command. Install Docker Compose or podman-compose."
+      },
+      "sourceKind": {
+        "recipe": "From {file}, as the project file says",
+        "project": "From the project’s {file}",
+        "generated": "From {brand}’s own compose file, outside the repository",
+        "none": "No compose file"
+      },
+      "sail": "Laravel Sail: only its services start, and the app runs here.",
+      "loopbackOnly": {
+        "enforced": "Published ports stay on this computer (127.0.0.1).",
+        "notNeeded": "Published ports stay on this computer (127.0.0.1).",
+        "unsupported": "Compose {version} can’t keep published ports on this computer, so other computers on your network could reach them. Starting asks first."
+      },
+      "startAll": "Start all",
+      "addServices": "Add services…",
+      "state": {
+        "running": "Running",
+        "starting": "Starting",
+        "stopped": "Stopped",
+        "exited": "Exited",
+        "unknown": "Unknown",
+        "unhealthy": "Unhealthy"
+      },
+      "port": "{host}:{published}",
+      "start": "Start",
+      "stop": "Stop",
+      "startOne": "Start {name}",
+      "stopOne": "Stop {name}",
+      "logs": "Logs",
+      "logsOf": "Logs of {name}",
+      "closeLogs": "Close the logs",
+      "truncated": "Last lines only",
+      "noLogs": "No output yet.",
+      "none": "This site has no compose file. Add services runs MySQL, Postgres, Redis or Mailpit from {brand}’s own compose file, with no passwords and ports on this computer only.",
+      "lan": {
+        "title": "Other computers could reach these ports",
+        "description": "Compose {version} can’t keep them on this computer, so anyone on your network could connect while the services run.",
+        "port": "{service}: {port}",
+        "cancel": "Cancel",
+        "confirm": "Start anyway"
+      },
+      "kind": {
+        "mysql": "MySQL 8.4",
+        "postgres": "Postgres 18",
+        "redis": "Redis 8",
+        "mailpit": "Mailpit (catches the mail the app sends)"
+      },
+      "add": {
+        "title": "Add services",
+        "description": "{brand} writes its own compose file, outside the repository: ports on 127.0.0.1 only, and no passwords.",
+        "cancel": "Cancel",
+        "submit": "Add services",
+        "done": "Done"
+      },
+      "env": {
+        "title": "Add these lines to .env",
+        "description": "{brand} doesn’t change your .env. Copy the lines and add them yourself.",
+        "key": "{key}=",
+        "copy": "Copy the lines",
+        "copied": ".env lines copied"
       }
     }
   },

@@ -3,6 +3,7 @@ import type { Site, SiteCheck, SiteCheckAction, SiteProblem } from '@suite/contr
 import { nodeSatisfies } from '#core/runtimes';
 import type { SiteFacts } from './detect';
 import { MIGRATIONS_TIMEOUT_MS, type MigrationsOutcome } from './health/migrations';
+import type { SiteRouter } from './router';
 
 // Local sites design §10.4 (SITES-6, SITES-13): the health ladder, one row per rung in SITE_CHECK_IDS order, `port`
 // once per port-taking process. The UI marks the first row that isn't ok or skipped, with its one action. The rows
@@ -18,17 +19,14 @@ export interface CheckProbes {
   localhostNames(): Promise<boolean>;
 }
 
-/** The router as the ladder sees it (§7.2): off while no site runs. */
-export type RouterStatus =
-  { state: 'off' } | { state: 'listening'; port: number } | { state: 'failed'; port: number; inUse: boolean };
-
 /** What the ladder reads besides the probes. */
 export interface LadderInputs {
   site: Site;
   facts: SiteFacts;
   /** Whether the folder is across WSL's file system boundary; null where there is none. */
   wslPath: boolean | null;
-  router: RouterStatus;
+  /** The router's state (§7.2): stopped while no site runs. */
+  router: ReturnType<SiteRouter['state']>;
   /** The last Check migrations; null until the user asks. */
   migrations: MigrationsOutcome | null;
 }
@@ -126,20 +124,20 @@ async function portChecks(site: Site, probes: CheckProbes): Promise<SiteCheck[]>
   return checks;
 }
 
-function routerCheck(router: RouterStatus): SiteCheck {
+function routerCheck(router: LadderInputs['router']): SiteCheck {
   switch (router.state) {
-    case 'off':
+    case 'stopped':
       return row('router', 'skipped');
     case 'listening':
       return row('router', 'ok', null, { port: router.port });
+    case 'portInUse':
+      return row('router', 'problem', 'routerPortInUse', { port: router.port });
     case 'failed':
-      return router.inUse
-        ? row('router', 'problem', 'routerPortInUse', { port: router.port })
-        : row('router', 'warning', null, { port: router.port });
+      return row('router', 'warning', null, { port: router.port });
   }
 }
 
-async function localhostNamesCheck(router: RouterStatus, probes: CheckProbes): Promise<SiteCheck> {
+async function localhostNamesCheck(router: LadderInputs['router'], probes: CheckProbes): Promise<SiteCheck> {
   if (router.state !== 'listening') return row('localhostNames', 'skipped');
   return (await probes.localhostNames())
     ? row('localhostNames', 'ok')

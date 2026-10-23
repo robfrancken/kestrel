@@ -18,6 +18,7 @@ import {
   type SitesProjectSection,
   type SitesRecipeState,
 } from '@suite/contracts';
+import { startLoopbackRouter } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
 
 import { savedGrantsOf } from '#core/files';
@@ -31,8 +32,9 @@ import { discoverRuntimes, findPhp, phpVersion, registerSiteTargets } from '#cor
 import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { laravelLog } from './app-log';
+import { siteHost } from './branches/names';
 import { RUN_LOG } from './branches/steps';
-import { siteChecks, type RouterStatus } from './checks';
+import { siteChecks } from './checks';
 import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
@@ -53,6 +55,8 @@ import {
   withPatches,
 } from './records';
 import { commandFor } from './argv';
+import { createSiteRouter, siteRoutes, type SiteRouter } from './router';
+import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
 import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
@@ -62,6 +66,7 @@ import {
   commandPlan,
   launchPlan,
   processesOf,
+  servedPort,
   siteContext,
   siteRuntime,
   sitesError,
@@ -126,6 +131,8 @@ export interface SitesService {
   context(record: SiteRecord): Promise<SiteContext>;
   changed(siteId: string, reason: 'created' | 'updated' | 'removed'): void;
   logs: Pick<SiteLogs, 'open' | 'note' | 'pathOf'>;
+  /** The `*.localhost` router: whether it listens (a branch plan's `noRouter`, the health ladder), and its retry. */
+  router: Pick<SiteRouter, 'state' | 'retry'>;
 }
 
 // Phase 1 has no `site` egress source (13.6 adds it); loopback is always allowed and never listed, so this only names
@@ -227,6 +234,7 @@ export function sitesService(core: CoreServices): SitesService {
         if (!record) return;
         const runtime = siteRuntime(processesOf(await contextOf(record)), runtimeOf(siteId), tasksOf(siteId));
         events.broadcast('sites.state', { siteId, runtime });
+        router.refresh();
       })
       .catch((error: unknown) => logger.warn('Telling a site’s state failed', { code: errorCode(error) }));
     stateQueues.set(siteId, next);
@@ -268,6 +276,20 @@ export function sitesService(core: CoreServices): SitesService {
     crashLoop,
     platform,
   });
+  // The `*.localhost` router (sites Phase 2 plan §3.2): it starts with the first running site and follows every site's
+  // state; each site's route is its served port on 127.0.0.1.
+  const router = createSiteRouter({
+    start: startLoopbackRouter,
+    port: () => store.settings.get()['sites.routerPort'],
+    pages: routerPages,
+    routes: () => siteRoutes(store, (siteId) => servedPort(runtimeOf(siteId))),
+    logger,
+  });
+  /** sites.changed, and the router's table: a site came, went, or changed its name or URL. */
+  function announce(siteId: string, reason: 'created' | 'updated' | 'removed'): void {
+    events.broadcast('sites.changed', { siteId, reason });
+    router.refresh();
+  }
   // A branch run the last core didn't finish ended with it (§9.1).
   for (const record of store.sites.list())
     if (record.branch?.run?.state === 'running')
@@ -285,17 +307,21 @@ export function sitesService(core: CoreServices): SitesService {
       supervisor.close();
       logs.close();
       unregister();
+      void router.close();
     },
   });
 
   const viewOf = async (record: SiteRecord): Promise<Site> =>
-    siteView(await contextOf(record), runtimeOf(record.id), tasksOf(record.id));
+    siteView(
+      await contextOf(record),
+      runtimeOf(record.id),
+      router.urlFor(siteHost(record, store)),
+      tasksOf(record.id),
+    );
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();
   const migrationResults = new Map<string, MigrationsOutcome>();
-  // The router's wiring arrives with WP 13.9b: until then it never listens, and its rungs are skipped.
-  const routerStatus = (): RouterStatus => ({ state: 'off' });
 
   /**
    * ROB-121: a folder the caller names is used only when it is a Project's root (trusted as stored) or the user chose
@@ -508,7 +534,7 @@ export function sitesService(core: CoreServices): SitesService {
           throw error;
         }
       }
-      events.broadcast('sites.changed', { siteId: record.id, reason: 'created' });
+      announce(record.id, 'created');
       return viewOf(record);
     },
 
@@ -543,7 +569,7 @@ export function sitesService(core: CoreServices): SitesService {
           internals.projects.unlink(linkOf(projectId, record.environmentKey, siteId));
         await internals.projects.link(linkOf(projectId, next.environmentKey!, siteId));
       }
-      events.broadcast('sites.changed', { siteId, reason: 'updated' });
+      announce(siteId, 'updated');
       return viewOf(updated);
     },
 
@@ -587,13 +613,13 @@ export function sitesService(core: CoreServices): SitesService {
         await checkMigrations(context, origin, signal);
         context = await contextOf(recordOf(siteId));
       }
-      const router = routerStatus();
+      const routed = router.urlFor(siteHost(context.record, store));
       return siteChecks(
         {
-          site: siteView(context, runtimeOf(siteId), tasksOf(siteId)),
+          site: siteView(context, runtimeOf(siteId), routed, tasksOf(siteId)),
           facts: context.facts,
           wslPath: wslPath(record.rootPath, platform, await runsUnderWsl(platform)),
-          router,
+          router: router.state(),
           migrations: migrationResults.get(siteId) ?? null,
         },
         {
@@ -610,7 +636,7 @@ export function sitesService(core: CoreServices): SitesService {
       const record = recordOf(siteId);
       if (!isTaskAction(action)) {
         await copyEnvExample(record.rootPath);
-        events.broadcast('sites.changed', { siteId, reason: 'updated' });
+        announce(siteId, 'updated');
         return { process: null };
       }
       const key = taskKeyOf(action);
@@ -655,7 +681,7 @@ export function sitesService(core: CoreServices): SitesService {
         }
       }
       if (moved) store.sites.update(main.id, { processes });
-      events.broadcast('sites.changed', { siteId: main.id, reason: 'updated' });
+      announce(main.id, 'updated');
       return viewOf(recordOf(siteId));
     },
 
@@ -702,13 +728,14 @@ export function sitesService(core: CoreServices): SitesService {
       await logs.removeSite(siteId);
       stateQueues.delete(siteId);
       migrationResults.delete(siteId);
-      events.broadcast('sites.changed', { siteId, reason: 'removed' });
+      announce(siteId, 'removed');
     },
 
     view: viewOf,
     context: contextOf,
-    changed: (siteId, reason) => events.broadcast('sites.changed', { siteId, reason }),
+    changed: announce,
     logs,
+    router,
   };
   services.set(core, service);
   return service;

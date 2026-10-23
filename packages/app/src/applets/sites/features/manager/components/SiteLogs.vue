@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Site, SiteLogLine } from '@suite/contracts';
+import { APP_LOG, TASK_PROCESS_PREFIX, type Site, type SiteLogLine } from '@suite/contracts';
 import { ArrowDownToLine, Copy, FolderOpen, Trash2 } from '@lucide/vue';
 import { CommonButton, CommonNativeSelect, CommonNativeSelectOption } from '@suite/ui-kit';
 import { useVirtualizer } from '@tanstack/vue-virtual';
@@ -12,25 +12,38 @@ import { atBottom } from '../composables/log-buffer';
 import { useSiteLogsStore } from '../stores/logs';
 import { useManagerUiStore } from '../stores/ui';
 
-// The Logs tab (local sites design §5.2, §11.1): a process picker (a branch site also has its run log, §9.1), the
-// followed log in a virtualised monospace view, Follow (on by default, paused once the user scrolls up, back on at the
-// end), Copy, Clear and Reveal file. Scrolling to the top reads earlier lines. Log text is the app's own output: it
-// renders as text, never HTML.
+// The Logs tab (local sites design §5.2, §10.4, §11.1): a process picker (a Laravel site also has its Laravel log, a
+// fix's task its own log, and a branch site its run log, §9.1), the followed log in a virtualised monospace view,
+// Follow (on by default, paused once the user scrolls up, back on at the end), Copy, Clear (not for the Laravel log,
+// which is the app's own file and read-only) and Reveal file. Scrolling to the top reads earlier lines. Log text is the
+// app's own output: it renders as text, never HTML.
 const ROW_PX = 18;
 const props = defineProps<{ site: Site }>();
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
 const ctx = useShell();
 const logs = useSiteLogsStore();
 const ui = useManagerUiStore();
 
+const isTask = (key: string | null): key is string => key !== null && key.startsWith(TASK_PROCESS_PREFIX);
+// A fix's task shows once it has run; the one the ladder just started shows before its first state arrives.
 const keys = computed(() => [
-  ...props.site.processes.map((p) => p.key),
-  ...(props.site.branch === null ? [] : [RUN_LOG]),
+  ...new Set([
+    ...props.site.processes.map((p) => p.key),
+    ...(props.site.kind === 'laravel' ? [APP_LOG] : []),
+    ...Object.keys(props.site.runtime.processes).filter(isTask),
+    ...(isTask(ui.logProcess) ? [ui.logProcess] : []),
+    ...(props.site.branch === null ? [] : [RUN_LOG]),
+  ]),
 ]);
 const process = computed(() =>
   ui.logProcess !== null && keys.value.includes(ui.logProcess) ? ui.logProcess : (keys.value[0] ?? null),
 );
-const label = (key: string): string => (key === RUN_LOG ? t('sites.logs.runLog') : key);
+function label(key: string): string {
+  if (key === RUN_LOG) return t('sites.logs.runLog');
+  if (key === APP_LOG) return t('sites.logs.appLog');
+  return i18n.te(`sites.logs.task.${key}`) ? t(`sites.logs.task.${key}`) : key;
+}
 const logPath = computed(() =>
   process.value === null ? null : (props.site.runtime.processes[process.value]?.logPath ?? null),
 );
@@ -130,6 +143,7 @@ function pick(event: Event): void {
           {{ t('sites.logs.copy') }}
         </CommonButton>
         <CommonButton
+          v-if="process !== APP_LOG"
           size="sm"
           variant="ghost"
           :disabled="process === null || process === RUN_LOG"

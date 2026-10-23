@@ -14,6 +14,35 @@ import { DEPLOY_TARGET_PROBLEMS, DeployLockSchema, type DeployLock } from './tar
 // - NOT_FOUND: 'releaseMissing' (a rollback to a release the server no longer has).
 // A plan hash that isn't the current plan's is PREVIEW_REQUIRED with PreviewRequiredData (`missing`, `expired` or
 // `mismatch`), as every approval in the suite.
+//
+// Deploy Phase 2 plan §5.3 and §5.6:
+// - INVALID_INPUT: 'overrideReasonRequired' (an unmet `required` gate, WP 15.8), 'unsupportedEnvValue' (naming the key,
+//   never the value), 'repoKeyExists', 'hostKeyChanged' (the git host's key changed between scan and trust),
+//   'noRepositoryHost' (a repository on the Server itself needs no key).
+// - NOT_FOUND: 'envMissing' (no .env file to compare or edit), 'notLinked' (a Server that isn't linked to the
+//   environment the request names).
+// - The Server page's refusals (DEPLOY_SERVER_REASONS), as INVALID_INPUT: 'firewallLockout' carries the address and
+//   port it would lock out (DeployFirewallLockoutData), 'unsafeValue' the field (DeployUnsafeValueData), never the
+//   value. A change set's stale or expired hash is PREVIEW_REQUIRED, as a plan's.
+
+/** Why a Server page method refuses (deploy Phase 2 plan §5.6). */
+export const DEPLOY_SERVER_REASONS = [
+  'sudoRequired', // neither root nor passwordless sudo: {brand} never asks for a sudo password
+  'unsupportedOs',
+  'notLinked',
+  'noSite', // TLS or a site removal for an environment without a `site`
+  'notManaged', // Keep live on a file without a managed header
+  'firewallLockout',
+  'firewallReverted', // no fresh connection reached the Server, so the timed revert restored the rules
+  'phpInUse', // a managed pool still uses that version
+  'appUserRoot', // the deploy path belongs to root: the app, workers and cron never run as root
+  'serverLocked', // another change set holds the Server's lock
+  'changedSincePlan', // a file changed on the Server since the change set was made: nothing was written
+  'unsafeValue',
+  'toolMissing', // nginx, PHP-FPM, Supervisor, certbot or ufw isn't installed
+] as const;
+
+export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];
 
 export const DEPLOY_REASONS = [
   ...DEPLOY_TARGET_PROBLEMS,
@@ -28,6 +57,13 @@ export const DEPLOY_REASONS = [
   'noProjectFile',
   'cursorExpired',
   'releaseMissing',
+  'overrideReasonRequired',
+  'envMissing',
+  'unsupportedEnvValue',
+  'repoKeyExists',
+  'hostKeyChanged',
+  'noRepositoryHost',
+  ...DEPLOY_SERVER_REASONS,
 ] as const;
 
 export type DeployReason = (typeof DEPLOY_REASONS)[number];
@@ -47,9 +83,28 @@ export interface DeployTargetInvalidData {
   reason: (typeof DEPLOY_TARGET_PROBLEMS)[number];
 }
 
+/** `data` of a firewall rule set that wouldn't keep this machine's SSH session reachable (§3.5). */
+export interface DeployFirewallLockoutData {
+  reason: 'firewallLockout';
+  address: string; // the client address the Server sees: this machine, or the last jump host
+  port: number; // the port sshd answered on
+}
+
+/** `data` of a value a server-side file can't hold: the field's path, never the value (§4.2). */
+export interface DeployUnsafeValueData {
+  reason: 'unsafeValue';
+  field: string;
+}
+
 export const DeployReasonSchema = z.enum(DEPLOY_REASONS);
 export const DeployRefusalDataSchema = z.object({ reason: DeployReasonSchema });
 export const DeployLockedDataSchema = DeployLockSchema.omit({ breakable: true }).extend({
   reason: z.literal('locked'),
 });
 export const DeployTargetInvalidDataSchema = z.object({ reason: z.enum(DEPLOY_TARGET_PROBLEMS) });
+export const DeployFirewallLockoutDataSchema = z.object({
+  reason: z.literal('firewallLockout'),
+  address: z.string(),
+  port: z.number().int().min(1).max(65_535),
+});
+export const DeployUnsafeValueDataSchema = z.object({ reason: z.literal('unsafeValue'), field: z.string() });

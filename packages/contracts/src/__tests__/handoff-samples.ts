@@ -29,6 +29,7 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
   'database.openSqlReview': { sql: 'drop table orders', flags: [{ statement: 0, reason: 'drop' }] },
   'database.compareSchemas': { environments: ['staging', 'production'] },
   'deploy.openFailedDeploy': { deployId: 'd1' },
+  'deploy.openServer': { serverId: 's1', jobId: 'job-1' },
   'database.openConnection': {},
   'deploy.deploy': { ref: 'main' },
   'deploy.openDeploy': { deployId: 'd1' },

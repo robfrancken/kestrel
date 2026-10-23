@@ -7,9 +7,10 @@ import { defaultSiteId } from '../composables/view';
 import { useSitesStore } from './sites';
 
 // What the window shows (local sites design §4.4 "Workspace", §11.1): the selected site, its tab and the process its
-// Logs tab follows, saved in the window's `applets.sites.data`; and the Add site dialog.
+// Logs tab follows, saved in the window's `applets.sites.data`; the Add site dialog; and a request to open Settings'
+// Add a process form (the unknown kind's empty state, §11.2).
 
-export const SITE_TABS = ['overview', 'logs', 'settings'] as const;
+export const SITE_TABS = ['overview', 'logs', 'settings', 'recipe', 'services'] as const;
 export type SiteTab = (typeof SITE_TABS)[number];
 
 interface Saved {
@@ -41,6 +42,8 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
   const logProcess = shallowRef<string | null>(null);
   /** The Add site dialog while open, with the folder it starts from (null: the active Project's, if it has no site). */
   const addDialog = shallowRef<{ rootPath: string | null } | null>(null);
+  /** The site whose Settings tab should open its Add a process form; Settings clears it once open. */
+  const newProcessFor = shallowRef<string | null>(null);
 
   const shownId = computed(() =>
     store.byId(chosenId.value) ? chosenId.value : defaultSiteId(store.sites, store.projectId),
@@ -61,6 +64,12 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
 
   function openAdd(rootPath: string | null = null): void {
     addDialog.value = { rootPath };
+  }
+
+  /** The site's Settings tab, with its Add a process form open. */
+  function addProcess(siteId: string): void {
+    select(siteId, 'settings');
+    newProcessFor.value = siteId;
   }
 
   function save(): void {
@@ -93,5 +102,18 @@ export const useManagerUiStore = defineStore('sites.manager.ui', () => {
     };
   }
 
-  return { chosenId, tab, logProcess, addDialog, shownId, shown, select, showLog, openAdd, listen };
+  return {
+    chosenId,
+    tab,
+    logProcess,
+    addDialog,
+    newProcessFor,
+    shownId,
+    shown,
+    select,
+    showLog,
+    openAdd,
+    addProcess,
+    listen,
+  };
 });

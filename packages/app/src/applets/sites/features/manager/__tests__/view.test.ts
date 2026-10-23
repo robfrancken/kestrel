@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import {
   commandLine,
   defaultSiteId,
+  homeSites,
   hostsSites,
+  linkedSite,
   primaryAction,
   processActions,
   sidebarGroups,
@@ -15,7 +17,8 @@ import {
 } from '../composables/view';
 
 // Local sites design §11.1–§11.2: the state pill per state, the header's one primary action, the per-process actions,
-// the sidebar's "This project" first, and the Add site and Settings fields' validation.
+// the sidebar's "This project" first, and the Add site and Settings fields' validation. §10.5: the sites Home shows,
+// and the site a palette verb acts on.
 
 const SHOP = 'project-shop';
 
@@ -169,5 +172,32 @@ describe('field validation', () => {
     expect(validPort('65535')).toBe(65_535);
     for (const text of ['', '80', '1023', '65536', '8200.5', '8e3', 'abc', '-8200'])
       expect(validPort(text), text).toBeNull();
+  });
+});
+
+describe('Home and the palette (§10.5)', () => {
+  it('shows the sites that serve, main and branch, in the list’s order', () => {
+    const sites = [
+      site('shop', { projectId: SHOP, state: 'running' }),
+      site('feature-x', { projectId: SHOP, state: 'partial', mainSiteId: 'shop' }),
+      site('blog', { state: 'stopped' }),
+      site('api', { state: 'restarting' }),
+      site('old', { state: 'crashed' }),
+      site('new', { state: 'starting' }),
+    ];
+    expect(homeSites(sites).map((s) => s.id)).toEqual(['shop', 'feature-x']);
+    expect(homeSites([])).toEqual([]);
+  });
+
+  it('acts on the main site linked to the environment, never a branch site or another Project’s', () => {
+    const sites = [
+      site('feature-x', { projectId: SHOP, mainSiteId: 'shop' }),
+      site('blog'),
+      site('shop', { projectId: SHOP }),
+    ];
+    expect(linkedSite(sites, { projectId: SHOP, environmentKey: 'local' })?.id).toBe('shop');
+    expect(linkedSite(sites, { projectId: SHOP, environmentKey: 'staging' })).toBeNull();
+    expect(linkedSite(sites, { projectId: 'other', environmentKey: 'local' })).toBeNull();
+    expect(linkedSite(sites, {})).toBeNull();
   });
 });

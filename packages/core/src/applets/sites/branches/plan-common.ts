@@ -19,9 +19,6 @@ import { describeStep, planId, type BranchJob, type JobDatabase, type JobStep } 
 // Local sites design §9.2: what the create, reset and remove plans share: their reads, the steps after the database,
 // and how a job becomes the plan the renderer sees, with its id.
 
-/** The router's port (§7.2, D3) until WP 13.9 adds the `sites.routerPort` setting and the router itself. */
-export const ROUTER_PORT = 8180;
-
 export interface BuiltPlan {
   plan: BranchPlan;
   job: BranchJob;
@@ -43,6 +40,11 @@ export interface PlanDeps {
   /** The gate's answer for these statements on the connection (origin structure), or null when it allows them. */
   confirmation(connectionId: string, statements: string[]): ConfirmationRequired | null;
   rung(context: ApprovalContext, riskClass: RiskClass): Promise<Rung>;
+  /** The router (WP 13.9b): whether it listens, and `sites.routerPort`, which branch URLs name. */
+  router(): { listening: boolean; port: number };
+  /** `sites.worktreesFolder`: '' puts worktrees beside the repository (D5). */
+  worktreesFolder(): string;
+  isFolder(file: string): Promise<boolean>;
 }
 
 /**

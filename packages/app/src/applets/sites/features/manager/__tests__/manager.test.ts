@@ -99,10 +99,10 @@ describe('the site view', () => {
   it('lists the checks that apply, APP_URL among them', async () => {
     app = await mountSites();
     await showSites(app);
-    await waitFor('sites.checks.php');
-    expect(textOf('sites.checks.php')).toContain('8.4.3');
-    expect(textOf('sites.checks.appUrl')).toContain('https://shop.test');
-    expect(byTestId('sites.checks.port.web')).not.toBeNull();
+    await waitFor('sites.health.php');
+    expect(textOf('sites.health.php')).toContain('8.4.3');
+    expect(textOf('sites.health.appUrl')).toContain('https://shop.test');
+    expect(byTestId('sites.health.port.web')).not.toBeNull();
   });
 });
 

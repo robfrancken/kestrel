@@ -61,6 +61,8 @@ export function createRunRecords(deps: { store: AppStore; logger: Logger }): Run
       failedStep: run.failedStep,
       revertedTo: run.revertedTo,
       live: run.live,
+      serverCount: run.serverCount,
+      partial: run.partial,
     }),
 
     view: (run) => ({ ...structuredClone(run), serverId: serverIdOf(run) }),

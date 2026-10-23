@@ -1,29 +1,35 @@
-import type { Site } from '@suite/contracts';
+import type { HandoffEnvelope, Site } from '@suite/contracts';
 import {
+  Database,
   DatabaseBackup,
   ExternalLink,
   FileCode,
   FolderOpen,
   GitBranch,
   Globe,
+  History,
   Play,
   Plus,
   RotateCw,
   ScrollText,
+  SquareTerminal,
   Trash2,
 } from '@lucide/vue';
 
-import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
+import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
+import { useHealthStore } from '../stores/health';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
-import { prefill, type RunBranchPayload } from './branch';
-import { manager } from './context';
-import { isActive } from './view';
+import { parseRef, prefill, type CreateForm, type RunBranchPayload } from './branch';
+import { manager, tryCore } from './context';
+import { openDatabaseHandoff, runsHandoff, tinkerHandoff, type Handoff } from './handoffs';
+import { browserUrl } from './health';
+import { isActive, linkedSite } from './view';
 
-// The manager's commands (local sites design §11.3) and its hand-offs (§4.6). Every key is the applet's own:
-// commands are active only while the sites applet is on screen (spec 03 §7.1), so ⌘N, ⌘R and ⇧⌘L don't clash with the
-// database applet's.
+// The manager's commands (local sites design §11.3), its hand-offs (§4.6), the hand-offs it calls from the site view,
+// and the palette verbs (§10.5). Every key is the applet's own: commands are active only while the sites applet is on
+// screen (spec 03 §7.1), so ⌘N, ⌘R and ⇧⌘L don't clash with the database applet's.
 
 const shown = (): Site | null => useManagerUiStore().shown;
 
@@ -34,13 +40,36 @@ export async function toggleSite(site: Site): Promise<void> {
   else await sites.start(site.id);
 }
 
+/**
+ * Opens the site's `*.localhost` URL, or its direct loopback one where this computer doesn't resolve `*.localhost`
+ * (§7.2), or when the router's URL is refused (port 80 has no explicit port, which main won't open).
+ */
 export function openInBrowser(site: Site): void {
-  const url = site.url;
-  if (url !== null)
-    void manager()
-      .platform.openExternal(url)
-      .catch(() => undefined);
+  const url = browserUrl(site, useHealthStore().localhostBroken);
+  if (url === null) return;
+  const { platform } = manager();
+  const direct = site.directUrl;
+  void platform
+    .openExternal(url)
+    .catch(() => (direct !== null && direct !== url ? platform.openExternal(direct) : undefined))
+    .catch(() => undefined);
 }
+
+/** A hand-off while its command exists (a missing applet hides it), else null. */
+export const available = (handoff: Handoff | null, exists: (id: string) => boolean): Handoff | null =>
+  handoff !== null && exists(handoff.command) ? handoff : null;
+
+/** Runs a hand-off; a failure says so in a toast. */
+export async function runHandoff(handoff: Handoff): Promise<void> {
+  await tryCore('sites.error.handoff', () => manager().commands.execute(handoff.command, handoff.args));
+}
+
+/** Tinker here, with the scratchpad named after the branch. */
+export const tinkerOf = (site: Site): Handoff | null =>
+  tinkerHandoff(
+    site,
+    manager().i18n.t('sites.header.tinkerName', { branch: site.branch?.name ?? site.name }),
+  );
 
 /** The Run branch dialog for a branch of the site's Project, with an empty ref field. */
 export function runBranchOf(site: Site): void {
@@ -55,15 +84,49 @@ export function runBranchOf(site: Site): void {
   });
 }
 
-/** sites.runBranch: the dialog pre-filled from the hand-off; without a Project there is no branch to run. */
-function runBranch(args: HandoffArgs<RunBranchPayload>): void {
-  const form = prefill(args, useSitesStore().projectId);
+/** The Run branch dialog with a create form; without a Project there is no branch to run. */
+function openRunBranch(form: CreateForm | null): void {
   if (form !== null) {
     useBranchStore().openCreate(form);
     return;
   }
   const ctx = manager();
   ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.branch.error.noProject') });
+}
+
+/** sites.runBranch: the dialog pre-filled from the hand-off. */
+function runBranch(args: HandoffArgs<RunBranchPayload>): void {
+  openRunBranch(prefill(args, useSitesStore().projectId));
+}
+
+/** A palette verb's arguments: the window's Project environment, and the text after the phrase (§5.4). */
+type VerbArgs = HandoffEnvelope<unknown> & { query?: string };
+
+/** The environment's site, for a verb; a toast when it has none (its link points at a site that is gone). */
+function verbSite(args: VerbArgs | undefined): Site | null {
+  const site = linkedSite(useSitesStore().sites, args ?? {});
+  if (site === null) {
+    const ctx = manager();
+    ctx.toasts.show({ kind: 'error', title: ctx.i18n.t('sites.verb.noSite') });
+  }
+  return site;
+}
+
+/**
+ * "run branch <name>": the Run branch dialog pre-filled through the ref field's rules (`origin/x` fetches x, `#12` is
+ * a pull request). A name that is no branch opens the dialog with the text as typed, which says why. Runs nothing.
+ */
+function runBranchNamed(args: VerbArgs | undefined): void {
+  const text = args?.query?.trim() ?? '';
+  const ref = parseRef(text);
+  const form = prefill({ ...args, payload: ref ?? { branch: text } }, useSitesStore().projectId);
+  openRunBranch(form !== null && ref === null ? { ...form, handed: null } : form);
+}
+
+/** The shown site's hand-off, while its command exists. */
+function shownHandoff(build: (site: Site) => Handoff | null, context: ContextKeys): Handoff | null {
+  const site = shown();
+  return site === null ? null : available(build(site), (id) => context.commandExists(id));
 }
 
 export function managerCommands(): CommandDefinition<unknown>[] {
@@ -181,6 +244,91 @@ export function managerCommands(): CommandDefinition<unknown>[] {
           t('sites.handoff.runBranch', { branch: (payload as RunBranchPayload).branch }),
       },
       run: (args) => runBranch(args as HandoffArgs<RunBranchPayload>),
+    },
+    {
+      // §10.5: "start site" in the palette starts the environment's site and shows it.
+      id: 'sites.startSite',
+      title: 'sites.command.startSite',
+      category: 'sites.category',
+      icon: Play,
+      palette: false,
+      verb: { phrase: 'sites.verb.startSite', needs: { applet: 'sites', kind: 'site' } },
+      run: async (args) => {
+        const site = verbSite(args as VerbArgs | undefined);
+        if (site === null) return;
+        useManagerUiStore().select(site.id);
+        if (!isActive(site.runtime.state)) await useSitesStore().start(site.id);
+      },
+    },
+    {
+      // §10.5: "open site" opens the environment's site in the browser, from any applet.
+      id: 'sites.openSiteUrl',
+      title: 'sites.command.openSiteUrl',
+      category: 'sites.category',
+      icon: ExternalLink,
+      palette: false,
+      global: true,
+      verb: { phrase: 'sites.verb.openSite', needs: { applet: 'sites', kind: 'site' } },
+      run: (args) => {
+        const site = verbSite(args as VerbArgs | undefined);
+        if (site === null) return;
+        if (site.url !== null) {
+          openInBrowser(site);
+          return;
+        }
+        const ctx = manager();
+        ctx.toasts.show({ kind: 'info', title: ctx.i18n.t('sites.verb.notRunning', { name: site.name }) });
+      },
+    },
+    {
+      // §10.5: "run branch <name>", its own command, never a catalogue hand-off or a link.
+      id: 'sites.runBranchNamed',
+      title: 'sites.command.runBranchNamed',
+      category: 'sites.category',
+      icon: GitBranch,
+      palette: false,
+      verb: {
+        phrase: 'sites.verb.runBranch',
+        needs: { applet: 'sites', kind: 'site' },
+        argument: { placeholder: 'sites.verb.branchName' },
+      },
+      run: (args) => runBranchNamed(args as VerbArgs | undefined),
+    },
+    {
+      // §4.6: the shown site's database in the database applet (the header's Open database).
+      id: 'sites.openDatabase',
+      title: 'sites.command.openDatabase',
+      category: 'sites.category',
+      icon: Database,
+      when: (context) => shownHandoff(openDatabaseHandoff, context) !== null,
+      run: async (_args, { context }) => {
+        const handoff = shownHandoff(openDatabaseHandoff, context);
+        if (handoff) await runHandoff(handoff);
+      },
+    },
+    {
+      // §6.3: a scratchpad in `code` that runs in the shown site (the header's Tinker here).
+      id: 'sites.tinker',
+      title: 'sites.command.tinker',
+      category: 'sites.category',
+      icon: SquareTerminal,
+      when: (context) => shownHandoff(tinkerOf, context) !== null,
+      run: async (_args, { context }) => {
+        const handoff = shownHandoff(tinkerOf, context);
+        if (handoff) await runHandoff(handoff);
+      },
+    },
+    {
+      // §9.1 item 8: the shown branch site's runs on the Project's timeline (the branch line's Runs).
+      id: 'sites.showBranchRuns',
+      title: 'sites.command.showBranchRuns',
+      category: 'sites.category',
+      icon: History,
+      when: (context) => shownHandoff(runsHandoff, context) !== null,
+      run: async (_args, { context }) => {
+        const handoff = shownHandoff(runsHandoff, context);
+        if (handoff) await runHandoff(handoff);
+      },
     },
     {
       // The shown branch site's remove plan (§9.2): the git branch itself stays.

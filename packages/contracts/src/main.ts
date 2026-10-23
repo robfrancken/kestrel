@@ -2,7 +2,12 @@ import { z } from 'zod';
 
 import { method, NoParams, type ParamsOf, type ResultOf } from './catalog';
 import { PRE_CONNECT_LIMITS } from './connections';
-import { DEPLOY_COMMAND_MAX_LENGTH, DEPLOY_RECIPE_COMMANDS_MAX } from './applets/deploy/recipe';
+import {
+  DEPLOY_COMMAND_MAX_LENGTH,
+  DEPLOY_CRON_MAX,
+  DEPLOY_RECIPE_COMMANDS_MAX,
+  DEPLOY_WORKERS_MAX,
+} from './applets/deploy/recipe';
 import { LedgerEntrySchema } from './egress';
 
 // Spec 02 §5.21: methods the core calls on the main process over its parent port. The renderer cannot reach them.
@@ -53,6 +58,9 @@ export const MAIN_METHODS = {
   // deploy path on the Server. Review of #154: the box also shows what the server fetches (`repository`) and the URL it
   // checks after the switch (`healthCheckUrl`), null when the recipe fetches nothing (the script strategy) or checks
   // nothing. A recipe that fetches code is approved even with no command line, since the code it fetches runs too.
+  // Deploy Phase 2 plan §5.2: `processes` are the worker, scheduler and cron lines the Server page installs, which run
+  // on the Server too ("Keeps running", "On a schedule"); `uploadFrom` is the local Project folder an `upload` recipe
+  // archives ("Uploads from").
   // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
   // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
   'main.confirmProgram': method(
@@ -72,11 +80,30 @@ export const MAIN_METHODS = {
             repository: z.string().max(2048).nullable(), // what the server fetches from, as the recipe resolves it
             healthCheckUrl: z.string().max(2048).nullable(),
             commands: z.array(z.string().max(DEPLOY_COMMAND_MAX_LENGTH)).max(DEPLOY_RECIPE_COMMANDS_MAX),
+            processes: z
+              .array(
+                z.object({
+                  kind: z.enum(['worker', 'cron']),
+                  name: z.string().max(100),
+                  command: z.string().max(DEPLOY_COMMAND_MAX_LENGTH),
+                  schedule: z.string().max(100).nullable(), // null for a worker
+                }),
+              )
+              .max(DEPLOY_WORKERS_MAX + DEPLOY_CRON_MAX + 1) // and the scheduler
+              .optional(),
+            uploadFrom: z.string().max(4096).nullable().optional(),
           })
-          .refine((recipe) => recipe.commands.length > 0 || recipe.repository !== null, {
-            message: 'A recipe that fetches nothing and runs no command line has nothing to approve',
-            path: ['commands'],
-          })
+          .refine(
+            (recipe) =>
+              recipe.commands.length > 0 ||
+              recipe.repository !== null ||
+              (recipe.processes?.length ?? 0) > 0 ||
+              (recipe.uploadFrom ?? null) !== null,
+            {
+              message: 'A recipe that fetches nothing and runs no command line has nothing to approve',
+              path: ['commands'],
+            },
+          )
           .optional(),
       })
       .refine((params) => (params.use === 'deployRecipe') === (params.recipe !== undefined), {

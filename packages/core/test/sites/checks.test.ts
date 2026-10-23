@@ -106,7 +106,7 @@ function inputs(patch: Partial<LadderInputs> = {}): LadderInputs {
     site: laravelSite(),
     facts: facts(),
     wslPath: null,
-    router: { state: 'off' },
+    router: { state: 'stopped', port: 8180 },
     migrations: null,
     ...patch,
   };
@@ -212,20 +212,14 @@ describe('the health ladder', () => {
       state: 'warning',
       problem: 'localhostNotResolved',
     });
-    const taken = await siteChecks(
-      inputs({ router: { state: 'failed', port: 8180, inUse: true } }),
-      probes(),
-    );
+    const taken = await siteChecks(inputs({ router: { state: 'portInUse', port: 8180 } }), probes());
     expect(rowOf(taken, 'router')).toMatchObject({
       state: 'problem',
       problem: 'routerPortInUse',
       values: { port: 8180 },
     });
     expect(rowOf(taken, 'localhostNames')?.state).toBe('skipped');
-    const failed = await siteChecks(
-      inputs({ router: { state: 'failed', port: 8180, inUse: false } }),
-      probes(),
-    );
+    const failed = await siteChecks(inputs({ router: { state: 'failed', port: 8180 } }), probes());
     expect(rowOf(failed, 'router')).toMatchObject({
       state: 'warning',
       problem: null,

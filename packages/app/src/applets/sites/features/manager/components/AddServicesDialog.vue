@@ -1,0 +1,118 @@
+<script setup lang="ts">
+import { SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
+import { Copy } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCheckbox,
+  CommonDialog,
+  CommonDialogContent,
+  CommonDialogDescription,
+  CommonDialogFooter,
+  CommonDialogHeader,
+  CommonDialogTitle,
+  CommonLabel,
+} from '@suite/ui-kit';
+import { computed, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useShell } from '#app/shell/use-shell';
+import { envText } from '../composables/services';
+import { useServicesStore } from '../stores/services';
+
+// Add services (local sites design §8, plan §3.4): MySQL, Postgres, Redis or Mailpit in {brand}'s own compose file,
+// outside the repository, with ports on 127.0.0.1 and no passwords. Then the .env lines to use, with Copy: {brand}
+// never writes the user's .env.
+const open = defineModel<boolean>('open', { required: true });
+const { t } = useI18n();
+const ctx = useShell();
+const store = useServicesStore();
+
+const kinds = shallowRef<ServiceKind[]>([]);
+const env = shallowRef<{ key: string; value: string }[] | null>(null);
+watch(open, (now) => {
+  if (!now) return;
+  kinds.value = [];
+  env.value = null;
+});
+
+const chosen = (kind: ServiceKind): boolean => kinds.value.includes(kind);
+function choose(kind: ServiceKind, on: boolean): void {
+  kinds.value = on ? [...kinds.value, kind] : kinds.value.filter((each) => each !== kind);
+}
+
+/** In the order the kinds are offered, whichever order they were ticked in. */
+const ordered = computed(() => SERVICE_KINDS.filter(chosen));
+
+async function submit(): Promise<void> {
+  if (ordered.value.length === 0) return;
+  const lines = await store.add([...ordered.value]);
+  if (lines !== null) env.value = lines;
+}
+
+async function copy(): Promise<void> {
+  if (env.value === null) return;
+  await ctx.platform.clipboard.writeText(envText(env.value));
+  ctx.toasts.show({ kind: 'success', title: t('sites.services.env.copied') });
+}
+</script>
+
+<template>
+  <CommonDialog v-model:open="open">
+    <CommonDialogContent v-if="open" class="sm:max-w-md" data-testid="sites.services.add.dialog">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{
+          t(env === null ? 'sites.services.add.title' : 'sites.services.env.title')
+        }}</CommonDialogTitle>
+        <CommonDialogDescription>{{
+          t(env === null ? 'sites.services.add.description' : 'sites.services.env.description')
+        }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <form v-if="env === null" class="grid gap-2" @submit.prevent="submit">
+        <div v-for="kind in SERVICE_KINDS" :key="kind" class="flex items-center gap-2">
+          <CommonCheckbox
+            :id="`sites-services-add-${kind}`"
+            :model-value="chosen(kind)"
+            :data-testid="`sites.services.add.kind.${kind}`"
+            @update:model-value="(on: boolean | 'indeterminate') => choose(kind, on === true)"
+          />
+          <CommonLabel :for="`sites-services-add-${kind}`">{{
+            t(`sites.services.kind.${kind}`)
+          }}</CommonLabel>
+        </div>
+      </form>
+      <dl v-else class="bg-surface-2 grid gap-0.5 rounded-md p-3 font-mono text-xs">
+        <div
+          v-for="line in env"
+          :key="line.key"
+          class="flex min-w-0"
+          :data-testid="`sites.services.env.${line.key}`"
+        >
+          <dt class="text-text-2 shrink-0">{{ t('sites.services.env.key', { key: line.key }) }}</dt>
+          <dd class="min-w-0 truncate">{{ line.value }}</dd>
+        </div>
+      </dl>
+      <CommonDialogFooter>
+        <template v-if="env === null">
+          <CommonButton variant="ghost" data-testid="sites.services.add.cancel" @click="open = false">{{
+            t('sites.services.add.cancel')
+          }}</CommonButton>
+          <CommonButton
+            :disabled="ordered.length === 0 || store.busy"
+            data-testid="sites.services.add.submit"
+            @click="submit"
+            >{{ t('sites.services.add.submit') }}</CommonButton
+          >
+        </template>
+        <template v-else>
+          <CommonButton variant="outline" data-testid="sites.services.env.copy" @click="copy">
+            <Copy class="size-3.5" aria-hidden="true" />
+            {{ t('sites.services.env.copy') }}
+          </CommonButton>
+          <CommonButton data-testid="sites.services.add.done" @click="open = false">{{
+            t('sites.services.add.done')
+          }}</CommonButton>
+        </template>
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
+</template>

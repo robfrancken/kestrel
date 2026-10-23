@@ -2,8 +2,11 @@
 
 Local sites design §11 (WP 13.5, Phase 1): the sites sidebar, the shown site's header, its Overview, Logs and Settings
 tabs, and Add site. Phase 2's first slice (WP 13.12a, §9): the Run branch dialog, branch sites with their branch line,
-and their Reset database and Remove. It is the sites applet's only feature, so nothing in the applet crosses a feature
-boundary.
+and their Reset database and Remove. Phase 2's Recipe slice (WP 13.12b, §4.3, §10.1): the Recipe tab with Save to
+repository, and processes of the user's own in Settings. Phase 2's Services slice (WP 13.12c, §8, §10.4): the health
+ladder in the Overview, the Services tab with Add services, the Laravel log in the Logs tab and the header's direct URL.
+Its Home and palette slice (WP 13.12d, §10.5, §4.6): Home's Sites section, the palette verbs, and the site view's
+hand-offs to other applets. It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
 
 ## Where it shows
 
@@ -20,7 +23,21 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   follows the web process's port. Start, Restart and Stop answer once spawned: readiness and trouble arrive as
   `sites.state`, never as a failed request. The detected PHP and Node runtimes (`sites.runtimes`), read once.
 - `stores/ui.ts`: the selected site (else the active Project's first, or its empty state), the tab, the Logs tab's
-  process, and the Add site dialog's folder. Another Project shows its own site first.
+  process, the Add site dialog's folder, and a request to open Settings' Add a process form. Another Project shows its
+  own site first.
+- `stores/recipe.ts`: the shown site's recipe (`sites.recipe.get`: the section, its state, whether the next start asks
+  main's box, and the command lines it would show), the suggestion while the file has no section
+  (`sites.recipe.suggest`, read once), and Save to repository (`sites.recipe.save`; a Project without a project file
+  asks before `projects.writeFile`). Read again on `sites.changed` and `projects.changed`, and whenever the tab shows.
+- `stores/health.ts`: the shown site's health ladder (`sites.checks`, read again as its processes change), Check
+  migrations (`migrations: true`, only when asked: it boots the app; the count stays shown until the next check), and
+  a rung's fix (`sites.fixCheck`), whose task the Logs tab then follows. Whether this computer resolves `*.localhost`
+  is one lookup per core lifetime, so the last ladder that said tells Open in browser to use the direct URL.
+- `stores/services.ts`: the shown site's services (`sites.services.list`), read when the tab opens, after each action
+  and every 5 s while it shows; start (Start all or one), stop, one-shot logs, and Add services (`sites.services.add`,
+  whose `.env` lines are shown with Copy, never written). Where Compose can't keep published ports on loopback
+  (`loopbackOnly: 'unsupported'`, or a `lanPorts` refusal), a start waits for the user's yes after the ports are listed,
+  then sends `allowLan`.
 - `stores/logs.ts`: the one process the Logs tab follows (`sites.logs.follow` while the tab shows it, `unfollow` when
   it goes); the newest page, earlier pages as the user scrolls up, and `sites.log` lines appended past the end. Lines
   that arrive while a page is read wait for it; a rotation or a clear (`reset`) reads the end again.
@@ -35,14 +52,32 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   hold while the field shows its branch), the plan request, step labels, `.env` rows (a masked one has no value), the
   database choices (`copy` for SQLite only), the typed text a dirty worktree's remove needs, and progress from the
   events. The branch site's run log is its `branch-run` log, which the Logs tab offers for a branch site.
+- `composables/recipe-form.ts`: the Recipe tab's form and the `sites` section it writes. A command edits as one line of
+  tokens (plain tokens bare, the rest single-quoted) and splits back into the same argv; nothing is a shell. Saving keeps
+  keys this version doesn't know at every level; a removed detected process is written as `null`. Errors are the
+  contract's `SitesProjectSectionSchema`, per field path. Also the new-process name rule and a personal command read
+  back from the box's lines.
 - `composables/view.ts`: the rules as plain functions: the state pill's tone, the header's one primary action, a
-  process's actions, the sidebar's groups and default site, the argv as text, uptime, and name and port validation.
+  process's actions, the sidebar's groups and default site, the argv as text, uptime, name and port validation, the
+  sites Home shows (running or partly running), and the site a palette verb acts on (the main site linked to the
+  envelope's environment).
+- `composables/handoffs.ts`: the site view's hand-offs as plain functions: Open database (a branch's server database
+  by name on its connection, a branch's SQLite file in Quick connect, a main site's environment connection), Tinker here
+  (`code.newScratchpad`, with the branch site's id) and a branch's runs on the timeline. Each shows only while its
+  command exists.
 - `composables/log-buffer.ts`: the Logs tab's lines as values (newest page, older pages, followed lines, a 20,000-line
   cap that drops the oldest) and Follow's "at the end" test.
+- `composables/health.ts`, `composables/services.ts`: the ladder's and the Services tab's rules as plain functions: the
+  rungs shown, the first failing one and its one action (the core's fix, or for an empty APP_KEY the command to copy),
+  the URL Open in browser takes, what Start all starts, the ports other computers could reach, and the `.env` text.
 - `composables/pick.ts`: the folder (granted for purpose `project`, ROB-121) and the PHP binary, from main's dialogs,
   or typed in a browser.
 - `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `BranchLine` for a
-  branch site, `SiteOverview` with `ProcessRow` and the checks, `SiteLogs` with its virtualised view, `SiteSettings`),
+  branch site, `SiteOverview` with `ProcessRow` and `SiteHealth`, `SiteLogs` with its virtualised view (the Laravel log
+  and fix tasks beside the processes; no Clear for the Laravel log), `SiteServices` with `AddServicesDialog`,
+  `SiteSettings`,
+  `SiteRecipe` with `RecipeProcessRow` and `RecipeInput`; `AddProcessForm` is shared by Recipe and Settings),
+  `home/HomeSites` (Home's Sites section, order 35: a row card per serving site, with Open in browser and Stop),
   `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled), `SitesEmpty`, and
   `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
@@ -61,6 +96,12 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 | `sites.runBranch`           | —    | Hand-off (workflow 7, linkable): the Run branch dialog, pre-filled      |
 | `sites.removeBranch`        | —    | The shown branch site's remove plan; the git branch stays               |
 | `sites.resetBranchDatabase` | —    | Hand-off (workflow 7, never a link): the branch site's reset plan       |
+| `sites.startSite`           | —    | Palette verb "start site": starts the environment's site and shows it   |
+| `sites.openSiteUrl`         | —    | Palette verb "open site": opens the environment's site, from any applet |
+| `sites.runBranchNamed`      | —    | Palette verb "run branch <name>": Run branch pre-filled; runs nothing   |
+| `sites.openDatabase`        | —    | The shown site's database in the database applet                        |
+| `sites.tinker`              | —    | A scratchpad in `code` that runs in the shown site                      |
+| `sites.showBranchRuns`      | —    | The shown branch site's runs on the Project's timeline                  |
 
 Every key is the applet's own (spec 03 §7.1): they don't clash with the database applet's ⌘N, ⌘R or ⇧⌘L.
 
@@ -70,10 +111,15 @@ Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRe
 
 - The core: `sites.list`, `get`, `detect`, `create`, `update`, `remove`, `start`, `restart`, `stop`, `logs.read`,
   `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, `branches.plan`, `branches.apply`,
-  `branches.cancel`, and `projects.get`; the events `sites.changed`, `sites.state`, `sites.log`,
+  `branches.cancel`, `recipe.get`, `recipe.suggest`, `recipe.save`, `fixCheck`, `services.list`, `services.start`,
+  `services.stop`, `services.add`, `services.logs`, `projects.get` and `projects.writeFile`; the events
+  `sites.changed`, `sites.state`, `sites.log`,
   `sites.branches.progress`, `sites.branches.finished` and `projects.changed`.
 - The shell: commands, dialogs, toasts, platform (`openDirectory`, `openFile`, `openExternal`, `showItemInFolder`,
   clipboard), the workspace store's `activeProject` and layout.
 - Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port
   (`isAllowedExternalUrl`).
-- Other applets only through command ids: `shell.openInEditor`, guarded by `commandExists`.
+- The shell's Home: the `sites` section (`ctx.home.section`), shown while a site serves.
+- Other applets only through command ids, each guarded by `commandExists`: `shell.openInEditor`,
+  `database.openConnection` (with `payload.database`), `database.openEnvironmentConnection`,
+  `connections.quickConnect`, `code.newScratchpad` (with `payload.siteId`) and `shell.openTimeline`.
