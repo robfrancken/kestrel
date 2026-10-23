@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Project, Site } from '@suite/contracts';
-import { ExternalLink, GitBranch, Play, RotateCw, Square } from '@lucide/vue';
+import { Database, ExternalLink, GitBranch, Play, RotateCw, Square, SquareTerminal } from '@lucide/vue';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -8,13 +8,15 @@ import { useI18n } from 'vue-i18n';
 import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
-import { openInBrowser, runBranchOf } from '../composables/commands';
+import { available, openInBrowser, runBranchOf, runHandoff, tinkerOf } from '../composables/commands';
+import { openDatabaseHandoff } from '../composables/handoffs';
 import { isActive, isStarting, primaryAction, stateTone } from '../composables/view';
 import { useSitesStore } from '../stores/sites';
 
 // The shown site's header (local sites design §11.1): name, state pill, URL (click to copy), PHP, kind and environment;
 // exactly one primary button, Start site when nothing serves and Open in browser once it does, then Restart and Stop;
-// and for a Project's main site, Run branch… (Phase 2).
+// for a Project's main site, Run branch… (Phase 2); and the hand-offs (§4.6), Open database and Tinker here, each shown
+// only while its applet's command exists.
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
@@ -27,6 +29,9 @@ const environment = computed(
 );
 const php = computed(() => props.site.php.runtime);
 const usesPhp = computed(() => props.site.kind === 'laravel' || props.site.kind === 'php');
+const exists = (id: string): boolean => ctx.commands.exists(id);
+const openDatabase = computed(() => available(openDatabaseHandoff(props.site), exists));
+const tinker = computed(() => available(tinkerOf(props.site), exists));
 
 async function copyUrl(url: string): Promise<void> {
   await ctx.platform.clipboard.writeText(url);
@@ -128,6 +133,28 @@ async function copyUrl(url: string): Promise<void> {
         :label="environment.name"
         data-testid="sites.header.environment"
       />
+      <span v-if="openDatabase || tinker" class="ml-auto flex shrink-0 items-center gap-1">
+        <CommonButton
+          v-if="openDatabase"
+          size="xs"
+          variant="ghost"
+          data-testid="sites.header.openDatabase"
+          @click="runHandoff(openDatabase)"
+        >
+          <Database class="size-3" aria-hidden="true" />
+          {{ t('sites.header.openDatabase') }}
+        </CommonButton>
+        <CommonButton
+          v-if="tinker"
+          size="xs"
+          variant="ghost"
+          data-testid="sites.header.tinker"
+          @click="runHandoff(tinker)"
+        >
+          <SquareTerminal class="size-3" aria-hidden="true" />
+          {{ t('sites.header.tinker') }}
+        </CommonButton>
+      </span>
     </div>
     <p v-if="site.missing" class="text-danger text-xs" role="alert" data-testid="sites.header.missing">
       {{ t('sites.header.missing', { path: site.rootPath }) }}
