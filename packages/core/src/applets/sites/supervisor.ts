@@ -5,6 +5,7 @@ import {
   isSuiteError,
   SITE_PROBLEMS,
   suiteError,
+  TASK_PROCESS_PREFIX,
   type SiteProblem,
   type SiteProcessRuntime,
 } from '@suite/contracts';
@@ -20,7 +21,8 @@ import { freePort, PORT_RANGE, type PortProbe } from './ports';
 // state machine (machine.ts) and does the effects: ports, the start marker, spawn (own process group, output to the
 // log file), readiness on the port, restarts with backoff, Stop (SIGTERM to the group, SIGKILL after 3 s; taskkill on
 // Windows), the `public/hot` rule, quitting, and re-adopting what the last core left running. A process's trouble is
-// its runtime's `problem`, told through `changed` (at most 4 times a second per site), never a rejected request.
+// its runtime's `problem`, told through `changed` (at most 4 times a second per site), never a rejected request. A fix
+// task (`task-*`, §10.4) runs once: its exit leaves it stopped with its exit code, and it is never restarted.
 
 /** How one process runs, rebuilt from the site's record and folder at every spawn. */
 export interface LaunchPlan {
@@ -74,6 +76,8 @@ export interface Supervisor {
   stop(siteId: string, keys?: readonly string[]): Promise<void>;
   /** The process's runtime; null when it hasn't run under this core. */
   runtime(siteId: string, key: string): SiteProcessRuntime | null;
+  /** The keys of the site's processes and tasks that ran under this core. */
+  keys(siteId: string): string[];
   /** Stops the site's processes and forgets them. */
   forget(siteId: string): Promise<void>;
   /** Start-up (§5.3): re-adopts what the last core left running, and stops what an unfinished quit asked to stop. */
@@ -136,6 +140,9 @@ const problemOf = (error: unknown): SiteProblem | null => {
 };
 
 const clock = (date: Date): string => date.toTimeString().slice(0, 8);
+
+/** A fix task's key (§10.4): its slot runs once. */
+export const isTaskKey = (key: string): boolean => key.startsWith(TASK_PROCESS_PREFIX);
 
 /** The line each start writes to the log (§5.2): "— started 14:03:11 · PHP 8.4.3 · port 8201 —". */
 function marker(at: Date, plan: LaunchPlan, port: number | null): string {
@@ -298,6 +305,10 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
     const running = slot.running;
     slot.running = null;
     if (running !== null) await finish(slot, running);
+    if (isTaskKey(slot.key)) {
+      move(slot, 'stopped', { pid: null, port: null, exitCode: code, problem: null });
+      return;
+    }
     const { recent, outcome } = afterExit(slot.exits, Date.now(), settings()['sites.autoRestart']);
     slot.exits = recent;
     if (outcome.kind === 'restart') {
@@ -525,6 +536,8 @@ export function createSupervisor(deps: SupervisorDeps): Supervisor {
       const slot = slots.get(`${siteId}/${key}`);
       return slot ? { ...slot.runtime } : null;
     },
+
+    keys: (siteId) => siteSlots(siteId).map((slot) => slot.key),
 
     async forget(siteId) {
       await Promise.all(siteSlots(siteId).map(stopSlot));

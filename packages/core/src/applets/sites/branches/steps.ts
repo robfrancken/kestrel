@@ -51,6 +51,8 @@ export interface StepDeps {
   setHead(siteId: string, head: { sha: string; subject: string; fetchedAt: string | null }): void;
   /** Saves the branch site's database once it exists, or null once it is dropped. */
   setDatabase(siteId: string, database: SiteBranch['database']): void;
+  /** Grants the `database` path to a SQLite file the run created, so opening it needs no re-pick (§6.3). */
+  grantDatabase(file: string): Promise<void>;
   /** Serialises fetches per repository, so a fetch's ref is read before another fetch replaces it. */
   exclusive<T>(repository: string, run: () => Promise<T>): Promise<T>;
   readText(file: string): Promise<string | null>;
@@ -213,6 +215,8 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           if (db.engine === 'sqlite') {
             if (db.copyFrom !== null) await copyInside(job.worktree, db.copyFrom, db.file!);
             else await writeInside(job.worktree, db.file!, '');
+            // The file the core just made inside the worktree, and only it.
+            await deps.grantDatabase(db.file!);
           } else {
             if (step.recreate) {
               await deps.database.drop(db.connectionId!, db.engine, db.name);

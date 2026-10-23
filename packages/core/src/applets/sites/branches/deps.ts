@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import type { OriginPort } from '@suite/rpc';
 
+import { savedGrantsOf } from '#core/files';
 import { readTextNoFollow } from '#core/files/read';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
@@ -102,6 +103,7 @@ export function branchDeps(core: CoreServices, sites: SitesService): BranchDeps 
         const record = store.sites.get(siteId);
         if (record?.branch) store.sites.update(siteId, { branch: { ...record.branch, database } });
       },
+      grantDatabase: (file) => savedGrantsOf(core).grant('database', [file]),
       exclusive(repository, run) {
         const next = (repositories.get(repository) ?? Promise.resolve()).catch(() => undefined).then(run);
         repositories.set(repository, next);
