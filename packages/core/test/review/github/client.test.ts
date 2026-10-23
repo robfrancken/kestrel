@@ -37,7 +37,11 @@ const rawPull = (number: number, extra: Record<string, unknown> = {}) => ({
 describe('the GitHub client', () => {
   it('reads a repository, its open pull requests and the reviews asked of the user', async () => {
     const { id, github } = await app();
-    expect(await github.repository(id, shop, signal())).toEqual({ defaultBranch: 'main', canPush: true });
+    expect(await github.repository(id, shop, signal())).toEqual({
+      defaultBranch: 'main',
+      canPush: true,
+      admin: null,
+    });
     const pulls = await github.pulls(id, shop, signal());
     expect(pulls.map((p) => [p.number, p.fork, p.draft])).toEqual([
       [128, false, false],
@@ -199,6 +203,24 @@ describe('the GitHub client', () => {
       github.createReview(token.id, shop, 128, { commitId: head, event: 'COMMENT', body: 'x' }, signal()),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', detail: 'Validation Failed' });
     expect(id).not.toBe(token.id);
+  });
+
+  it("reads push and admin from the permissions, and nothing from a value that isn't a flag", async () => {
+    const { id, github } = await app();
+    h.fake.respondNext(
+      { path: '/repos/acme/docs' },
+      { status: 200, body: { default_branch: 'main', permissions: { push: false, admin: true } } },
+    );
+    expect(await github.repository(id, repo('docs'), signal())).toEqual({
+      defaultBranch: 'main',
+      canPush: false,
+      admin: true,
+    });
+    h.fake.respondNext(
+      { path: '/repos/acme/docs' },
+      { status: 200, body: { default_branch: 'main', permissions: { push: 'yes', admin: 1 } } },
+    );
+    expect(await github.repository(id, repo('docs'), signal())).toMatchObject({ canPush: null, admin: null });
   });
 
   it("skips a pull request whose page isn't on the account's host, and caps titles", async () => {
