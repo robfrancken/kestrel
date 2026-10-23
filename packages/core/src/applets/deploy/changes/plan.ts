@@ -115,7 +115,8 @@ function summaryOf(changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | '
   const count = (kind: ServerOperation['kind']) => operations.filter((op) => op.kind === kind).length;
   const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
   const action = 'action' in request ? request.action : 'apply';
-  return `${request.area} ${action} · ${changeSet.serverName} · ${plural(count('file'), 'file')}, ${plural(count('command'), 'command')}`;
+  const counts = `${plural(count('file'), 'file')}, ${plural(count('command'), 'command')}`;
+  return `${request.area} ${action} · ${changeSet.serverName} · ${counts}`;
 }
 
 const DESCRIBED: Record<Exclude<LiveFile['kind'], 'file' | 'absent'>, string> = {

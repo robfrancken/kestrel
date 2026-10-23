@@ -18,8 +18,8 @@ import type { LiveFile } from './read';
 
 // What a change-set area is (deploy Phase 2 plan §3.4): a module in areas/ that says what to read, renders its files
 // and commands from the project file (or the request's own values), and, for the Server page, the files a linked
-// environment expects. The engine (plan.ts) owns everything they share: the probe and `sudoRequired`, the read, the app's
-// user, the headers, diffs and drift, the warnings, the rung and the hash, and the job.
+// environment expects. The engine (plan.ts) owns everything they share: the probe and `sudoRequired`, the read, the
+// app's user, the headers, diffs and drift, the warnings, the rung and the hash, and the job.
 
 /** A Project environment linked to the Server, with its recipe entry. */
 export interface LinkedEnvironment {

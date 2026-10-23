@@ -3,9 +3,9 @@
 # JOB_* variable or array, shell-quoted by the builder, and is used only inside double quotes; operation indexes are
 # integers the builder wrote.
 #
-# The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it is
-# when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file handling
-# (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps). Events are lines "\x1e<marker>\x1f<JSON>"; every other line
+# The job runs detached as the SSH user. Each privileged action is one argv run as root (`sudo -n -- <argv>`, or as it
+# is when the SSH user is root): the change set's own commands exactly as shown, and this library's fixed file
+# handling (test, cat, cp -p, install, rm, ln, readlink, mkdir, ps). Events are lines "\x1e<marker>\x1f<JSON>"; every other line
 # is output of the step that is running. On exit it writes job.status with the same outcome as its last event.
 
 set -Eeuo pipefail
@@ -163,7 +163,11 @@ job_packages() {
   local source
   job_begin packages
   for source in ${JOB_SOURCES[@]+"${JOB_SOURCES[@]}"}; do
-    if $JOB_SUDO; then job_shielded sudo -n -- add-apt-repository -y "$source"; else job_shielded add-apt-repository -y "$source"; fi
+    if $JOB_SUDO; then
+      job_shielded sudo -n -- add-apt-repository -y "$source"
+    else
+      job_shielded add-apt-repository -y "$source"
+    fi
   done
   if [ "${#JOB_INSTALL[@]}" -gt 0 ]; then
     job_apt update
