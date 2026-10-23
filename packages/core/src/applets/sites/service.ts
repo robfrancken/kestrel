@@ -1,3 +1,4 @@
+import { homedir } from 'node:os';
 import path from 'node:path';
 
 import {
@@ -17,6 +18,7 @@ import {
   type SiteRuntime,
   type SitesProjectSection,
   type SitesRecipeState,
+  type SitesRecipeSuggestion,
 } from '@suite/contracts';
 import { startLoopbackRouter } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
@@ -35,14 +37,17 @@ import { laravelLog } from './app-log';
 import { siteHost } from './branches/names';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
+import { processTemplates } from './detect';
 import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
 import { processIdentity } from './identity';
 import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
+import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
+import { detectManagers } from './managers';
 import { answers, answersOnLoopback, loopbackProbe } from './ports';
 import {
   approvalContext,
@@ -117,6 +122,8 @@ export interface SitesService {
   recipe(siteId: string): Promise<SitesRecipeState>;
   /** sites.recipe.save: writes the section into the main site's Project file; never stages or commits. */
   saveRecipe(siteId: string, section: SitesProjectSection): Promise<Site>;
+  /** sites.recipe.suggest: a section from the main site's folder and the user's own processes; writes nothing. */
+  suggestRecipe(siteId: string): Promise<SitesRecipeSuggestion>;
   readLog(siteId: string, process: string, before: number | undefined, limit: number): Promise<SiteLogPage>;
   followLog(siteId: string, process: string, origin: OriginPort): Promise<{ end: number }>;
   unfollowLog(siteId: string, process: string, origin: OriginPort): Promise<void>;
@@ -487,12 +494,16 @@ export function sitesService(core: CoreServices): SitesService {
     },
 
     async detect(rootPath) {
-      const context = await contextOf(draftRecord(await chosenRoot(rootPath)));
+      const root = await chosenRoot(rootPath);
+      const [context, managers] = await Promise.all([
+        contextOf(draftRecord(root)),
+        detectManagers(root, homedir(), platform),
+      ]);
       const processes = processesOf({
         ...context,
         record: { ...context.record, processes: withPorts({}, context.templates) },
       });
-      return { ...detectionOf(context), processes, managers: [] };
+      return { ...detectionOf(context), processes, managers };
     },
 
     async create(params, origin, signal) {
@@ -683,6 +694,14 @@ export function sitesService(core: CoreServices): SitesService {
       if (moved) store.sites.update(main.id, { processes });
       announce(main.id, 'updated');
       return viewOf(recordOf(siteId));
+    },
+
+    async suggestRecipe(siteId) {
+      await ready;
+      // The recipe is the main checkout's, so it is suggested from the main site's folder and processes (§10.1).
+      const main = mainOf(recordOf(siteId));
+      const { facts } = await contextOf(main);
+      return suggestRecipe(main.rootPath, processTemplates(facts, platform), main.processes);
     },
 
     async readLog(siteId, process, before, limit) {

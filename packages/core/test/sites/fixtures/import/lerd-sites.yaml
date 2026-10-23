@@ -1,0 +1,19 @@
+sites:
+    - name: other
+      domains:
+        - other.test
+      path: /nowhere/other
+      php_version: "8.3"
+      secured: false
+    - name: shop
+      domains:
+        - shop.test
+        - www.shop.test
+      path: ROOT
+      php_version: "8.5"
+      node_version: "22"
+      secured: true
+      framework: laravel
+      wired_services:
+        - mailpit
+        - redis

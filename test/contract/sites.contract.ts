@@ -241,19 +241,23 @@ contract('sites', ({ test }) => {
     });
   });
 
-  test(
-    'suggests a recipe without writing it',
-    async ({ core }) => {
-      const root = await chosenFolder(core, folder());
-      const project = await core.projects.create({ rootPath: root });
-      await core.projects.writeFile({ projectId: project.id });
-      const site = await core.sites.create({ rootPath: root, projectId: project.id });
-      const suggestion = await core.sites.recipe.suggest({ siteId: site.id });
-      expect(Array.isArray(suggestion.sources)).toBe(true);
-      expect((await core.sites.recipe.get({ siteId: site.id })).state).toBe('absent');
-    },
-    { mockOnly: '13.8' },
-  );
+  // §10.2: on the core, composer.json's dev script is a source; the mock reads no files.
+  test('suggests a recipe without writing it', async ({ core, target }) => {
+    const dir = folder();
+    const dev = 'npx concurrently "php artisan serve" "php artisan pail" --names=server,logs';
+    writeFileSync(path.join(dir, 'composer.json'), JSON.stringify({ scripts: { dev: [dev] } }));
+    const root = await chosenFolder(core, dir);
+    const project = await core.projects.create({ rootPath: root });
+    await core.projects.writeFile({ projectId: project.id });
+    const site = await core.sites.create({ rootPath: root, projectId: project.id });
+    const suggestion = await core.sites.recipe.suggest({ siteId: site.id });
+    expect(Array.isArray(suggestion.sources)).toBe(true);
+    if (target === 'core')
+      expect(suggestion.sources.find((source) => source.kind === 'composer')?.skipped).toContain(
+        'scripts.dev.pail: appLog',
+      );
+    expect((await core.sites.recipe.get({ siteId: site.id })).state).toBe('absent');
+  });
 
   // §8 (2.28.0): a folder without a compose file has no services, whatever the container runtime's state.
   test('lists no services for a folder without a compose file, and starts none', async ({ core, target }) => {
