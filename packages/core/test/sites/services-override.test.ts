@@ -9,6 +9,7 @@ import { sailConfig } from './fakes/docker';
 // 127.0.0.1 (Compose 2.24.4's `!override`); an older Compose can't take it, so the ports are named instead.
 
 const sail = parseConfig(sailConfig('/code/shop'))!;
+const NO_EXTRAS = { dependsOn: [], networkMode: null, envFiles: [] };
 
 describe('loopbackPlan', () => {
   it('moves Sail’s published ports to 127.0.0.1, and keeps a service’s loopback ports in its new list', () => {
@@ -40,11 +41,34 @@ describe('loopbackPlan', () => {
         image: 'redis:8',
         build: null,
         ports: [{ target: 6379, published: '6379', protocol: 'tcp', mode: null, hostIp: '127.0.0.1' }],
+        ...NO_EXTRAS,
       },
-      { name: 'worker', image: 'busybox', build: null, ports: [] },
+      { name: 'worker', image: 'busybox', build: null, ports: [], ...NO_EXTRAS },
     ];
-    expect(loopbackPlan(services, '2.29.7')).toEqual({ loopbackOnly: 'notNeeded', exposed: [], text: null });
-    expect(loopbackPlan(services, '2.20.2')).toEqual({ loopbackOnly: 'notNeeded', exposed: [], text: null });
+    const none = { loopbackOnly: 'notNeeded', exposed: [], hostNetwork: [], text: null };
+    expect(loopbackPlan(services, '2.29.7')).toEqual(none);
+    expect(loopbackPlan(services, '2.20.2')).toEqual(none);
+  });
+
+  it('counts a service on the host’s network as reachable from other computers, ports moved or not', () => {
+    const mailpit: ComposeService = {
+      ...NO_EXTRAS,
+      name: 'mailpit',
+      image: 'axllent/mailpit',
+      build: null,
+      ports: [],
+      networkMode: 'host',
+    };
+    expect(loopbackPlan([mailpit], '2.29.7')).toEqual({
+      loopbackOnly: 'unsupported',
+      exposed: [],
+      hostNetwork: ['mailpit'],
+      text: null,
+    });
+    const plan = loopbackPlan([...sail, mailpit], '2.29.7');
+    expect(plan).toMatchObject({ loopbackOnly: 'unsupported', hostNetwork: ['mailpit'] });
+    expect(plan.text).toContain('"mysql":');
+    expect(plan.text).not.toContain('mailpit');
   });
 
   it('says unsupported on a Compose older than 2.24.4, and names the ports other computers would reach', () => {
@@ -67,6 +91,7 @@ describe('loopbackPlan', () => {
           { target: 8080, published: '', protocol: null, mode: null, hostIp: '::' },
           { target: 9000, published: '9000-9001', protocol: 'udp', mode: 'host', hostIp: '192.168.1.5' },
         ],
+        ...NO_EXTRAS,
       },
     ];
     expect(loopbackPlan(services, '2.24.4').text).toBe(

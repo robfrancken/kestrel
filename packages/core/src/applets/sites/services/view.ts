@@ -62,11 +62,7 @@ function portsOf(service: ComposeService, container: ComposeContainer | undefine
       if (published < 1 || published > 65_535) continue;
       const hostIp = port.hostIp ?? '0.0.0.0';
       // The override moves what isn't on loopback to 127.0.0.1.
-      add(
-        plan.loopbackOnly === 'enforced' && !isLoopback(hostIp) ? '127.0.0.1' : hostIp,
-        published,
-        port.target,
-      );
+      add(plan.text !== null && !isLoopback(hostIp) ? '127.0.0.1' : hostIp, published, port.target);
     }
   return ports.slice(0, 32);
 }

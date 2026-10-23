@@ -3,7 +3,13 @@ import path from 'node:path';
 
 import type { SitesProjectSection } from '@suite/contracts';
 
-import { COMPOSE_FILES, type ComposeService } from '#core/containers/compose';
+import {
+  checkComposeFile,
+  COMPOSE_FILES,
+  envFileInside,
+  MAX_COMPOSE_BYTES,
+  type ComposeService,
+} from '#core/containers/compose';
 import { readTextNoFollow } from '#core/files/read';
 import { readJsonObject } from '#core/projects/detect';
 import { sitesError } from '../view';
@@ -22,21 +28,15 @@ export interface ComposeSource {
   shown: string;
   /** Laravel Sail: composer.json requires laravel/sail and the file builds from Sail's runtimes. */
   sail: boolean;
+  /** The sha-256 of the bytes checked; null for {brand}'s own generated file. A start runs only these bytes. */
+  hash: string | null;
+  /** The file names `env_file:`, whose paths are checked once `config` lists them unread. */
+  envFiles: boolean;
 }
 
 /** The generated file's name in `<dataDir>/sites/<siteId>/compose/`. */
 export const GENERATED_COMPOSE = 'compose.yaml';
-const MAX_COMPOSE_BYTES = 1024 * 1024;
 const SAIL_RUNTIMES = ['vendor', 'laravel', 'sail', 'runtimes'];
-
-/**
- * Compose loads the files a compose file names in `include:` and `extends:`, and since 2.26 from git and OCI
- * references too, so `config` alone could read outside the folder or reach the network. Without a YAML parser in the
- * core yet, a file that names either key anywhere is refused, as is text a YAML parser could turn into one: escapes
- * and escaped line breaks, binary scalars, and tag directives.
- */
-const LOADS_FILES = /\b(?:include|extends)\b/i;
-const HIDDEN_TEXT = /\\(?:[xuU]|\r?\n)|!!binary|tag:yaml\.org|^%TAG/m;
 
 const refused = (shown: string, why: string) =>
   sitesError(
@@ -69,15 +69,6 @@ async function insideFolder(root: string, relative: string): Promise<string | nu
   }
 }
 
-/** The file's text once checked: a regular file, not a link, at most 1 MiB, that loads no other file. */
-async function checkedText(file: string, shown: string): Promise<string> {
-  const text = await readTextNoFollow(file, MAX_COMPOSE_BYTES);
-  if (text === null) throw refused(shown, 'is not a regular file of at most 1 MiB (a link is not followed)');
-  if (LOADS_FILES.test(text) || HIDDEN_TEXT.test(text))
-    throw refused(shown, 'loads other files (include: or extends:), which services don’t follow yet');
-  return text;
-}
-
 async function requiresSail(root: string): Promise<boolean> {
   const composer = await readJsonObject(path.join(root, 'composer.json'), (file) =>
     readTextNoFollow(file, MAX_COMPOSE_BYTES),
@@ -92,7 +83,7 @@ async function requiresSail(root: string): Promise<boolean> {
 /**
  * The compose file of a site in `root`: the recipe's (INVALID_INPUT `noComposeFile` when it isn't a regular file
  * inside the folder), else the first default name in the folder, else the generated one in `composeDir`, else null.
- * A file that loads others is refused (INVALID_INPUT).
+ * A file that fails checkComposeFile, or a project whose `.env` links outside the folder, is refused (INVALID_INPUT).
  */
 export async function composeFileOf(
   root: string,
@@ -113,13 +104,23 @@ export async function composeFileOf(
   if (shown === undefined) {
     const generated = path.join(composeDir, GENERATED_COMPOSE);
     if (!(await exists(generated))) return null;
-    return { kind: 'generated', file: generated, shown: GENERATED_COMPOSE, sail: false };
+    return {
+      kind: 'generated',
+      file: generated,
+      shown: GENERATED_COMPOSE,
+      sail: false,
+      hash: null,
+      envFiles: false,
+    };
   }
   const file = await insideFolder(root, shown);
   if (file === null) throw refused(shown, 'is not inside the site folder');
-  const text = await checkedText(file, shown);
-  const sail = text.includes(SAIL_RUNTIMES.join('/')) && (await requiresSail(root));
-  return { kind, file, shown, sail };
+  const checked = await checkComposeFile(file);
+  if (!checked.ok) throw refused(shown, checked.why);
+  if (!(await envFileInside(root)))
+    throw refused(shown, 'would be read with a .env that links outside the site folder');
+  const sail = checked.text.includes(SAIL_RUNTIMES.join('/')) && (await requiresSail(root));
+  return { kind, file, shown, sail, hash: checked.hash, envFiles: checked.envFiles };
 }
 
 /** A Sail project's app services, built from Sail's runtimes: never started, since the app runs natively (Q2). */

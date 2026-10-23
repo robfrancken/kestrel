@@ -27,7 +27,12 @@ export interface LoopbackPlan {
   loopbackOnly: SiteServices['loopbackOnly'];
   /** What the compose file publishes beyond loopback, as written. */
   exposed: ExposedPort[];
-  /** The override file's text when it is `enforced`; else null. */
+  /**
+   * The services on the host's own network (`network_mode: host`): whatever they listen on, other computers can reach,
+   * and no override moves it (review of #265). Any of them makes loopbackOnly `unsupported`.
+   */
+  hostNetwork: string[];
+  /** The override file's text when there are ports to move and this Compose can; else null. */
   text: string | null;
 }
 
@@ -46,7 +51,9 @@ function moved(port: ComposePort): Record<string, unknown> {
 
 /** Whether the services' ports need moving, whether this Compose can, and the override that does it. */
 export function loopbackPlan(services: readonly ComposeService[], version: string | null): LoopbackPlan {
-  const exposed = services.flatMap((service) =>
+  const hostNetwork = services.filter((service) => service.networkMode === 'host').map((s) => s.name);
+  const withPorts = services.filter((service) => service.networkMode !== 'host');
+  const exposed = withPorts.flatMap((service) =>
     service.ports
       .filter((port) => !onLoopback(port))
       .map((port) => ({
@@ -56,10 +63,12 @@ export function loopbackPlan(services: readonly ComposeService[], version: strin
         target: port.target,
       })),
   );
-  if (exposed.length === 0) return { loopbackOnly: 'notNeeded', exposed, text: null };
-  if (!supportsOverride(version)) return { loopbackOnly: 'unsupported', exposed, text: null };
+  const lan = hostNetwork.length > 0;
+  if (exposed.length === 0)
+    return { loopbackOnly: lan ? 'unsupported' : 'notNeeded', exposed, hostNetwork, text: null };
+  if (!supportsOverride(version)) return { loopbackOnly: 'unsupported', exposed, hostNetwork, text: null };
   // `!override` replaces a service's whole list, so a service keeps its loopback ports in it too.
-  const lines = services
+  const lines = withPorts
     .filter((service) => service.ports.some((port) => !onLoopback(port)))
     .flatMap((service) => [
       `  ${JSON.stringify(service.name)}:`,
@@ -67,5 +76,10 @@ export function loopbackPlan(services: readonly ComposeService[], version: strin
     ]);
   const header =
     '# Moves every published port to 127.0.0.1: written before each start, never edited by hand.';
-  return { loopbackOnly: 'enforced', exposed, text: [header, 'services:', ...lines, ''].join('\n') };
+  return {
+    loopbackOnly: lan ? 'unsupported' : 'enforced',
+    exposed,
+    hostNetwork,
+    text: [header, 'services:', ...lines, ''].join('\n'),
+  };
 }

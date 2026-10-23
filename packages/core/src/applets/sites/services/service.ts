@@ -17,7 +17,14 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
-import { composeBase, parseConfig, parsePs, type ComposeContainer } from '#core/containers/compose';
+import {
+  composeBase,
+  parseConfig,
+  parsePs,
+  resolvesInside,
+  type ComposeContainer,
+  type ComposeService,
+} from '#core/containers/compose';
 import {
   containerBinary,
   containerEnv,
@@ -38,7 +45,7 @@ import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
 import { approvalContext } from '../records';
 import { sitesError } from '../view';
-import { composeFileOf, sailApps } from './detect';
+import { composeFileOf, sailApps, type ComposeSource } from './detect';
 import { LOOPBACK_OVERRIDE, loopbackPlan } from './override';
 import { logLines, servicesView, type ServicesLook } from './view';
 
@@ -46,7 +53,9 @@ import { logLines, servicesView, type ServicesLook } from './view';
 // belong to the main site (a branch site uses its main site's, plan §2 choice 7). Every command is argv; a service is
 // checked against the compose file's own list before anything runs; `up` takes {brand}'s loopback override as a second
 // `-f`. What `config` prints holds values interpolated from .env, so it is parsed in memory and never returned or
-// logged; a failure shows the window its last 20 lines, redacted, and nothing else keeps them. Logs are one-shot reads.
+// logged, and the few values that reach the panel are port numbers, addresses and redacted image names; a failure
+// shows the window its last 20 lines, redacted, and nothing else keeps them. Logs are one-shot reads. `config` reads
+// no env file before its path is checked, and `up` runs only the bytes the check and the box saw (review of #265).
 // Quitting stops only what {brand} started this session, and only with sites.stopOnQuit.
 
 export interface ServicesDeps {
@@ -92,25 +101,38 @@ const FAILURE_LINES = 20;
 const FAILURE_BYTES = 4096;
 
 const ENV_KEY = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=/gm;
+/** `config`'s flag that leaves env files unread (Compose 2.2x): looked for in `config --help`, once per binary. */
+const NO_ENV_RESOLUTION = '--no-env-resolution';
 
-/** The values of the site's `.env` secret-named keys: Compose interpolates them, so its errors can quote them. */
-async function envSecrets(root: string): Promise<string[]> {
+/**
+ * The values Compose may interpolate that are secret by name: the site's `.env` keys and the environment it runs
+ * with. Its errors, and the model `config` prints, can hold them.
+ */
+async function secretsOf(root: string, env: NodeJS.ProcessEnv): Promise<string[]> {
+  const fromEnv = Object.entries(env).flatMap(([key, value]) =>
+    value !== undefined && isSecretKeyName(key) ? [value] : [],
+  );
   const text = await readTextNoFollow(path.join(root, '.env'), 1024 * 1024);
-  if (text === null) return [];
+  if (text === null) return fromEnv;
   const keys = [...text.matchAll(ENV_KEY)].map((match) => match[1]!).filter(isSecretKeyName);
-  return Object.values(parseEnv(text, keys)).filter((value) => value !== undefined);
+  return [...fromEnv, ...Object.values(parseEnv(text, keys)).filter((value) => value !== undefined)];
 }
 
 /**
  * A failed command's last lines, for the window that asked and never for a log: capped, with URL credentials and the
- * site's `.env` secrets redacted.
+ * secrets Compose may have interpolated redacted.
  */
-async function failure(verb: string, output: { code: number | null; stderr: string }, root: string) {
+async function failure(
+  verb: string,
+  output: { code: number | null; stderr: string },
+  root: string,
+  env: NodeJS.ProcessEnv,
+) {
   const lines = output.stderr
     .split(/\r?\n/)
     .filter((line) => line.trim() !== '')
     .slice(-FAILURE_LINES);
-  const text = redactTexts(String(redact(lines.join('\n'))), await envSecrets(root));
+  const text = redactTexts(String(redact(lines.join('\n'))), await secretsOf(root, env));
   return suiteError('IO_ERROR', `Compose could not ${verb} (exit ${output.code ?? 'by signal'})`, {
     detail: cutUtf8(text, FAILURE_BYTES),
   });
@@ -148,11 +170,30 @@ interface Inspection extends ServicesLook {
   main: SiteRecord;
   /** The command line before its subcommand, without the override. */
   base: string[];
+  /** Every service of the file, a Sail app's too: what `depends_on` can name. */
+  all: ComposeService[];
+}
+
+/** The site's own Compose project name: from its id, never the file's `name:` or the folder's (review of #265). */
+const projectName = (main: SiteRecord): string =>
+  `sites-${main.id.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
+
+/** `names` and every service they depend on, transitively: what `up -d <names>` starts. */
+function withDependencies(all: readonly ComposeService[], names: readonly string[]): string[] {
+  const found = new Set<string>();
+  const visit = (name: string): void => {
+    if (found.has(name)) return;
+    found.add(name);
+    for (const next of all.find((service) => service.name === name)?.dependsOn ?? []) visit(next);
+  };
+  for (const name of names) visit(name);
+  return [...found];
 }
 
 export function sitesServices(deps: ServicesDeps): SitesServices {
   const started = new Map<string, Started>();
   let cached: { setting: string; runtime: ContainerRuntime; at: number } | null = null;
+  const configFlags = new Map<string, Promise<string[]>>();
 
   async function runtimeNow(): Promise<ContainerRuntime> {
     const setting = deps.settings()['sites.containerRuntime'];
@@ -163,11 +204,40 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
   }
 
   const composeDir = (main: SiteRecord) => path.join(deps.dataDir, 'sites', main.id, 'compose');
+  const envOf = (binary: string) => containerEnv(binary, deps.platform);
   const options = (binary: string, cwd: string, timeoutMs: number) => ({
     cwd,
     timeoutMs,
-    env: containerEnv(binary, deps.platform),
+    env: envOf(binary),
   });
+  const failed = (
+    verb: string,
+    output: { code: number | null; stderr: string },
+    root: string,
+    binary: string,
+  ) => failure(verb, output, root, envOf(binary));
+
+  /** `--no-env-resolution` where this Compose has it; [] where it doesn't (then a file naming env_file is refused). */
+  function noEnvResolution(binary: string): Promise<string[]> {
+    let flags = configFlags.get(binary);
+    if (!flags) {
+      flags = deps
+        .run(binary, ['compose', 'config', '--help'], { timeoutMs: TIMEOUT_MS.inspect, env: envOf(binary) })
+        .then((help) =>
+          help.code === 0 && help.stdout.includes(NO_ENV_RESOLUTION) ? [NO_ENV_RESOLUTION] : [],
+        );
+      configFlags.set(binary, flags);
+    }
+    return flags;
+  }
+
+  const refusedFile = (source: ComposeSource, why: string) =>
+    sitesError(
+      'INVALID_INPUT',
+      `The compose file ${source.shown} ${why}`,
+      'noComposeFile',
+      'Services use a regular compose file inside the site folder.',
+    );
 
   async function ps(
     binary: string,
@@ -178,7 +248,8 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
       [...inspection.base, 'ps', '--all', '--format', 'json'],
       options(binary, inspection.main.rootPath, TIMEOUT_MS.inspect),
     );
-    if (output.code !== 0) throw await failure('list the containers', output, inspection.main.rootPath);
+    if (output.code !== 0)
+      throw await failed('list the containers', output, inspection.main.rootPath, binary);
     const containers = parsePs(output.stdout);
     if (containers === null)
       throw suiteError('IO_ERROR', 'Compose listed its containers in a form this version can’t read');
@@ -192,19 +263,32 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
       runtimeNow(),
       composeFileOf(main.rootPath, section, composeDir(main)),
     ]);
-    const base = source === null ? [] : composeBase(main.rootPath, [source.file]);
-    const empty = { services: [], containers: [], plan: loopbackPlan([], runtime.version) };
+    const base = source === null ? [] : composeBase(projectName(main), main.rootPath, [source.file]);
+    const empty = { services: [], all: [], containers: [], plan: loopbackPlan([], runtime.version) };
     if (source === null || runtime.state !== 'ready' || runtime.binary === null)
       return { site, main, runtime, source, section, base, ...empty };
     const binary = runtime.binary;
+    const flags = await noEnvResolution(binary);
+    if (source.envFiles && flags.length === 0)
+      throw refusedFile(source, 'names env_file:, which this Compose reads before its path can be checked');
     const config = await deps.run(
       binary,
-      [...base, 'config', '--format', 'json'],
+      [...base, 'config', '--format', 'json', ...flags],
       options(binary, main.rootPath, TIMEOUT_MS.inspect),
     );
-    if (config.code !== 0) throw await failure('read the compose file', config, main.rootPath);
-    const all = parseConfig(config.stdout);
-    if (all === null) throw suiteError('IO_ERROR', 'Compose printed a model this version can’t read');
+    if (config.code !== 0) throw await failed('read the compose file', config, main.rootPath, binary);
+    const parsed = parseConfig(config.stdout);
+    if (parsed === null) throw suiteError('IO_ERROR', 'Compose printed a model this version can’t read');
+    for (const service of parsed)
+      for (const file of service.envFiles)
+        if (!(await resolvesInside(main.rootPath, file)))
+          throw refusedFile(source, `gives ${service.name.slice(0, 64)} an env_file outside the site folder`);
+    // Compose filled in the user's environment: an image name can carry a token.
+    const secrets = await secretsOf(main.rootPath, envOf(binary));
+    const all = parsed.map((service) => ({
+      ...service,
+      image: service.image === null ? null : redactTexts(service.image, secrets),
+    }));
     const apps = source.sail ? sailApps(all, main.rootPath) : [];
     const services = all
       .filter(
@@ -213,7 +297,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
       .slice(0, MAX_SITE_SERVICES);
     const containers = await ps(binary, { base, main });
     const plan = loopbackPlan(all, runtime.version);
-    return { site, main, runtime, source, section, services, containers, plan, base };
+    return { site, main, runtime, source, section, services, all, containers, plan, base };
   }
 
   const view = (inspection: Inspection) =>
@@ -258,30 +342,55 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
         names ?? listed.services.filter((service) => service.wanted).map((service) => service.name);
       if (chosen.length === 0) return listed;
       const { plan, main, site } = inspection;
-      if (plan.loopbackOnly === 'unsupported' && !allowLan) {
-        const ours = new Set(inspection.services.map((service) => service.name));
-        const ports = plan.exposed
-          .filter((port) => ours.has(port.service))
-          .map((port) => `${port.service} ${port.hostIp}:${port.published}`);
+      const source = inspection.source!;
+      const ours = new Set(inspection.services.map((service) => service.name));
+      const reach = [
+        ...(plan.text === null
+          ? plan.exposed
+              .filter((port) => ours.has(port.service))
+              .map((port) => `${port.service} ${port.hostIp}:${port.published}`)
+          : []),
+        ...plan.hostNetwork.filter((name) => ours.has(name)).map((name) => `${name} (the host’s network)`),
+      ];
+      if (plan.loopbackOnly === 'unsupported' && reach.length > 0 && !allowLan)
         throw sitesError(
           'INVALID_INPUT',
-          `Starting would let other computers reach ${ports.join(', ')}`.slice(0, 1000),
+          `Starting would let other computers reach ${reach.join(', ')}`.slice(0, 1000),
           'lanPorts',
-          'Compose 2.24.4 or later keeps them on this computer.',
+          plan.hostNetwork.length > 0
+            ? 'A service on the host’s network can’t be kept on this computer.'
+            : 'Compose 2.24.4 or later keeps them on this computer.',
         );
-      }
-      await deps.approve(site, `Start ${chosen.join(', ')} for ${site.name}`.slice(0, 200), origin, signal);
-      const files = [inspection.source!.file];
+      // The box names what `up` starts: the images, and the services the chosen ones depend on.
+      const starting = withDependencies(inspection.all, chosen);
+      const images = [
+        ...new Set(
+          starting.flatMap((name) => inspection.all.find((service) => service.name === name)?.image ?? []),
+        ),
+      ];
+      const extra = starting.filter((name) => !chosen.includes(name));
+      const what = [
+        ...(images.length > 0 ? [`images ${images.join(', ')}`] : []),
+        ...(extra.length > 0 ? [`also starts ${extra.join(', ')}`] : []),
+      ];
+      const summary = `Start ${chosen.join(', ')} for ${site.name}${what.length > 0 ? ` (${what.join('; ')})` : ''}`;
+      await deps.approve(site, summary.slice(0, 1000), origin, signal);
+      // What runs is what was checked and shown: a file changed since (while the box was open) is refused.
+      const now = await composeFileOf(main.rootPath, inspection.section, composeDir(main));
+      if (now?.file !== source.file || now.hash !== source.hash)
+        throw refusedFile(source, 'changed since its services were read: look at them again before starting');
+      const files = [source.file];
       if (plan.text !== null) files.push(await writeOverride(main, plan.text));
+      // Running before: whatever the user started (a Sail app from `sail up -d` too), which quitting leaves alone.
       const before = new Set(
-        listed.services.filter((service) => service.state === 'running').map((s) => s.name),
+        inspection.containers.filter((container) => container.state === 'running').map((c) => c.service),
       );
       const up = await deps.run(
         binary,
-        [...composeBase(main.rootPath, files), 'up', '-d', ...chosen],
+        [...composeBase(projectName(main), main.rootPath, files), 'up', '-d', ...chosen],
         options(binary, main.rootPath, TIMEOUT_MS.up),
       );
-      if (up.code !== 0) throw await failure(`start ${chosen.join(', ')}`, up, main.rootPath);
+      if (up.code !== 0) throw await failed(`start ${chosen.join(', ')}`, up, main.rootPath, binary);
       const containers = await ps(binary, inspection);
       // Started here: what runs now and didn't before (a service it depends on too), never what the user ran.
       const here = started.get(main.id)?.names ?? new Set<string>();
@@ -302,7 +411,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
         [...inspection.base, 'stop', ...chosen],
         options(binary, main.rootPath, TIMEOUT_MS.stop),
       );
-      if (stopped.code !== 0) throw await failure(`stop ${chosen.join(', ')}`, stopped, main.rootPath);
+      if (stopped.code !== 0) throw await failed(`stop ${chosen.join(', ')}`, stopped, main.rootPath, binary);
       for (const name of chosen) started.get(main.id)?.names.delete(name);
       return view({ ...inspection, containers: await ps(binary, inspection) });
     },
@@ -324,7 +433,8 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
         ],
         { ...options(binary, inspection.main.rootPath, TIMEOUT_MS.logs), maxBuffer: LOGS_BUFFER },
       );
-      if (output.code !== 0) throw await failure(`read ${service}'s log`, output, inspection.main.rootPath);
+      if (output.code !== 0)
+        throw await failed(`read ${service}'s log`, output, inspection.main.rootPath, binary);
       return logLines(output.stdout);
     },
 

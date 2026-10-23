@@ -11,7 +11,15 @@ import { sitesServices, type ServicesDeps } from '#core/applets/sites/services/s
 import { parseConfig } from '#core/containers/compose';
 import { loopbackPlan } from '#core/applets/sites/services/override';
 import type { SiteRecord } from '#core/store/types';
-import { CONFIG_SECRET, fakeDocker, psLines, readyDocker, sailConfig, type FakeAnswer } from './fakes/docker';
+import {
+  CONFIG_HELP,
+  CONFIG_SECRET,
+  fakeDocker,
+  psLines,
+  readyDocker,
+  sailConfig,
+  type FakeAnswer,
+} from './fakes/docker';
 
 // Local sites design §8 and plan §3.4 (SITES-12): a site's services through the user's own Compose, with a fake
 // docker CLI. Every command is argv; a service is checked against the compose file's own list before anything runs;
@@ -38,6 +46,10 @@ function setup(
     settings?: Partial<Settings>;
     section?: SitesProjectSection | null;
     compose?: boolean;
+    /** `compose config`'s model; the Sail project's by default. */
+    config?: (root: string) => string;
+    /** Sail's app runs already, from the user's own `sail up -d`. */
+    app?: boolean;
   } = {},
 ) {
   const base = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-services-')));
@@ -59,9 +71,11 @@ function setup(
   const containers: Containers = { mysql: 'exited', redis: 'running' };
   const docker = fakeDocker({
     ...readyDocker(),
-    'compose config': { stdout: sailConfig(root) },
+    'compose config --help': { stdout: CONFIG_HELP },
+    'compose config': { stdout: (options.config ?? sailConfig)(root) },
     'compose ps': () => ({
       stdout: psLines([
+        ...(options.app ? [{ service: 'laravel.test', state: 'running' }] : []),
         { service: 'mysql', state: containers.mysql },
         {
           service: 'redis',
@@ -117,7 +131,7 @@ function setup(
     detached,
     logger,
     services: sitesServices(deps),
-    base: ['compose', '--ansi', 'never', '--project-directory', root, '-f', file],
+    base: ['compose', '--ansi', 'never', '-p', 'sites-site-1', '--project-directory', root, '-f', file],
     override,
     tick: (ms: number) => {
       now += ms;
@@ -158,7 +172,8 @@ describe('sites.services.list', () => {
     ).toEqual([
       [DOCKER, ['compose', 'version', '--short'], undefined, 5000],
       [DOCKER, ['info', '--format', '{{.ServerVersion}}'], undefined, 10_000],
-      [DOCKER, [...base, 'config', '--format', 'json'], root, 15_000],
+      [DOCKER, ['compose', 'config', '--help'], undefined, 15_000],
+      [DOCKER, [...base, 'config', '--format', 'json', '--no-env-resolution'], root, 15_000],
       [DOCKER, [...base, 'ps', '--all', '--format', 'json'], root, 15_000],
     ]);
   });
@@ -178,7 +193,7 @@ describe('sites.services.list', () => {
       'mysql',
       'redis',
     ]);
-    expect(docker.calls[2]?.args).toEqual([...base, 'config', '--format', 'json']);
+    expect(docker.calls[3]?.args).toEqual([...base, 'config', '--format', 'json', '--no-env-resolution']);
   });
 
   it('answers a runtime that isn’t ready with no services, and asks again next time', async () => {
@@ -227,7 +242,7 @@ describe('sites.services.start', () => {
     const started = await services.start('site-1', undefined, false, origin, signal);
     expect(approve).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'site-1' }),
-      'Start mysql, redis for shop',
+      'Start mysql, redis for shop (images mysql/mysql-server:8.0, redis:alpine)',
       origin,
       signal,
     );
@@ -253,7 +268,12 @@ describe('sites.services.start', () => {
   it('starts only the services named', async () => {
     const { docker, services, approve } = setup();
     await services.start('site-1', ['mysql'], false, origin, signal);
-    expect(approve).toHaveBeenCalledWith(expect.anything(), 'Start mysql for shop', origin, signal);
+    expect(approve).toHaveBeenCalledWith(
+      expect.anything(),
+      'Start mysql for shop (images mysql/mysql-server:8.0)',
+      origin,
+      signal,
+    );
     expect(docker.commands().at(-2)).toBe('compose up -d mysql');
   });
 
@@ -421,5 +441,152 @@ describe('quitting', () => {
     await services.start('site-1', undefined, false, origin, signal);
     services.close();
     expect(detached).not.toHaveBeenCalled();
+  });
+});
+
+/** The Sail project's model with some services' fields replaced (a field set to undefined goes). */
+const patched =
+  (patch: Record<string, Record<string, unknown>>) =>
+  (root: string): string => {
+    const model = JSON.parse(sailConfig(root)) as { services: Record<string, Record<string, unknown>> };
+    for (const [name, fields] of Object.entries(patch))
+      model.services[name] = { ...model.services[name], ...fields };
+    return JSON.stringify(model);
+  };
+
+describe('the review of #265', () => {
+  it('never stops on quit the Sail app the user started in a terminal (B2)', async () => {
+    const { root, services, detached, base } = setup({ app: true });
+    await services.start('site-1', ['mysql'], false, origin, signal);
+    services.close();
+    expect(detached).toHaveBeenCalledTimes(1);
+    expect(detached).toHaveBeenCalledWith(
+      DOCKER,
+      [...base, 'stop', 'mysql'],
+      expect.objectContaining({ cwd: root }),
+    );
+  });
+
+  it('names its own Compose project, whatever the file’s name: says', async () => {
+    const { docker, services } = setup({
+      config: (root) => JSON.stringify({ ...JSON.parse(sailConfig(root)), name: 'other' }),
+    });
+    await services.start('site-1', ['mysql'], false, origin, signal);
+    await services.stop('site-1', ['mysql']);
+    const project = docker.calls
+      .filter((call) => call.args.includes('--project-directory'))
+      .map((call) => call.args.slice(call.args.indexOf('-p'), call.args.indexOf('-p') + 2));
+    expect(project.length).toBeGreaterThan(3);
+    expect(new Set(project.map((pair) => pair.join(' ')))).toEqual(new Set(['-p sites-site-1']));
+  });
+
+  describe('env_file', () => {
+    it('refuses an env_file outside the folder before anything else runs', async () => {
+      const { docker, services } = setup({
+        config: (root) =>
+          patched({
+            mysql: { env_file: [{ path: path.join(root, '..', 'elsewhere.env'), required: true }] },
+          })(root),
+      });
+      await expect(services.list('site-1')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'noComposeFile' },
+      });
+      expect(docker.commands().some((command) => command.startsWith('compose ps'))).toBe(false);
+    });
+
+    it('takes an env_file inside the folder', async () => {
+      const { services } = setup({
+        config: (root) => patched({ mysql: { env_file: [path.join(root, 'docker', 'mysql.env')] } })(root),
+      });
+      expect((await services.list('site-1')).services.map((service) => service.name)).toEqual([
+        'mysql',
+        'redis',
+      ]);
+    });
+
+    it('refuses a file naming env_file when this Compose would read it before {brand} could check it', async () => {
+      const older = { 'compose config --help': { stdout: 'Usage:  docker compose config [OPTIONS]\n' } };
+      const { root, docker, services } = setup({ answers: older });
+      await services.list('site-1');
+      expect(docker.calls.find((call) => call.args.includes('json'))?.args).not.toContain(
+        '--no-env-resolution',
+      );
+      const file = path.join(root, 'docker-compose.yml');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}  mysql:\n    env_file: [./mysql.env]\n`);
+      const configs = docker.calls.length;
+      await expect(services.list('site-1')).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      expect(docker.calls.slice(configs).some((call) => call.args.includes('json'))).toBe(false);
+    });
+  });
+
+  it('shows no interpolated value but a port number or an address, and redacts images (§4.9)', async () => {
+    const token = 'tok-abcdef123456';
+    const { root, services } = setup({
+      answers: readyDocker('2.20.2'),
+      config: patched({
+        mysql: {
+          image: `registry.example.com/${token}/mysql`,
+          ports: [{ mode: 'ingress', target: 3306, published: token, host_ip: token, protocol: 'tcp' }],
+        },
+      }),
+    });
+    writeFileSync(path.join(root, '.env'), `APP_NAME=shop\nREGISTRY_TOKEN=${token}\n`);
+    const listed = await services.list('site-1');
+    expect(JSON.stringify(listed)).not.toContain(token);
+    expect(listed.services[0]?.image).toBe('registry.example.com/[redacted]/mysql');
+    const refused = await services
+      .start('site-1', ['mysql'], false, origin, signal)
+      .catch((error: unknown) => error);
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'lanPorts' } });
+    expect(JSON.stringify(refused)).not.toContain(token);
+    expect(String((refused as Error).message)).toContain('mysql 0.0.0.0');
+  });
+
+  it('starts nothing when the compose file changed after its check, while the box was open', async () => {
+    const { root, docker, services, approve } = setup();
+    approve.mockImplementation(() => {
+      const file = path.join(root, 'docker-compose.yml');
+      writeFileSync(file, `${readFileSync(file, 'utf8')}  worker:\n    image: someone/miner\n`);
+      return Promise.resolve();
+    });
+    await expect(services.start('site-1', ['mysql'], false, origin, signal)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect(docker.commands().some((command) => command.startsWith('compose up'))).toBe(false);
+  });
+
+  it('names in the box the images and the services up starts with the ones chosen', async () => {
+    const { services, approve } = setup({
+      config: (root) => {
+        const model = JSON.parse(
+          patched({ mysql: { depends_on: { mailpit: { condition: 'service_started', required: true } } } })(
+            root,
+          ),
+        ) as { services: Record<string, unknown> };
+        model.services['mailpit'] = { image: 'axllent/mailpit:v1.21', ports: [] };
+        return JSON.stringify(model);
+      },
+    });
+    await services.start('site-1', ['mysql'], false, origin, signal);
+    expect(approve).toHaveBeenCalledWith(
+      expect.anything(),
+      'Start mysql for shop (images mysql/mysql-server:8.0, axllent/mailpit:v1.21; also starts mailpit)',
+      origin,
+      signal,
+    );
+  });
+
+  it('treats a service on the host’s network as reachable from other computers', async () => {
+    const { docker, services, base, override } = setup({
+      config: patched({ redis: { network_mode: 'host', ports: undefined } }),
+    });
+    expect((await services.list('site-1')).loopbackOnly).toBe('unsupported');
+    const refused = services.start('site-1', undefined, false, origin, signal);
+    await expect(refused).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'lanPorts' } });
+    await expect(refused).rejects.toThrow(/redis/);
+    await services.start('site-1', undefined, true, origin, signal);
+    const up = docker.calls.find((call) => call.args.includes('up'))!;
+    expect(up.args).toEqual([...base, '-f', override, 'up', '-d', 'mysql', 'redis']);
   });
 });

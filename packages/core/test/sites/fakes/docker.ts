@@ -1,8 +1,8 @@
 import type { CommandOptions, CommandOutput, RunCommand } from '#core/containers/runtime';
 
 // A fake `docker` (or `podman`) CLI for the services tests: Docker is down on this machine, and unit tests never run
-// it. Each command answers by its argv without Compose's global options (`--ansi never`, `--project-directory <root>`
-// and every `-f <file>`): the longest key that starts that command answers it, and anything unknown succeeds silently.
+// it. Each command answers by its argv without Compose's global options (`--ansi never`, `-p <project>`,
+// `--project-directory <root>` and every `-f <file>`): the longest key that starts that command answers it, and anything unknown succeeds silently.
 
 export interface FakeCall {
   file: string;
@@ -17,7 +17,7 @@ export interface FakeDocker {
   commands(): string[];
 }
 
-const GLOBAL_OPTIONS = new Set(['--ansi', '--project-directory', '-f']);
+const GLOBAL_OPTIONS = new Set(['--ansi', '-p', '--project-directory', '-f']);
 
 /** A command without Compose's global options and their values. */
 export function commandOf(args: readonly string[]): string {
@@ -83,6 +83,15 @@ export function sailConfig(root: string): string {
     },
   });
 }
+
+/** What `compose config --help` lists of its flags, in a Compose that has `--no-env-resolution` (2.2x). */
+export const CONFIG_HELP = [
+  'Usage:  docker compose config [OPTIONS] [SERVICE...]',
+  '      --format string           Format the output. Values: [yaml | json] (default "yaml")',
+  "      --no-env-resolution       Don't resolve service env files",
+  "      --no-interpolate          Don't interpolate environment variables",
+  '',
+].join('\n');
 
 /** The password `sailConfig` interpolated from `.env`: it must never leave the core's memory. */
 export const CONFIG_SECRET = 's3cret-from-dot-env';
