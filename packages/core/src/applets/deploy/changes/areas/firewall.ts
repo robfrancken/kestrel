@@ -202,7 +202,7 @@ export const firewall: AreaModule<FirewallRequest, FirewallRead> = {
         withBrand(
           `${server.name}’s firewall has rules {applet.deploy} can’t show, so it doesn’t change them`,
         ),
-        'Rules for every port, several ports, an app profile with several ports, an interface, outgoing or routed traffic, `reject` or logging: change or remove them with ufw on the server first.',
+        'Rules for every port, several ports, an app profile (allow OpenSSH, say), an interface, outgoing or routed traffic, `reject` or logging: change or remove them with ufw on the server first.',
       );
     if (read.client === null) throw noClient(server);
     if (request.action === 'apply') checkRules(request.rules, read.ipv6, server.name);
