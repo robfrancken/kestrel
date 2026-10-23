@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test';
+import { brand } from '@suite/brand';
 
 import { leaveHome, type MockApp, openApp, runFromPalette, test } from './_harness';
 
@@ -305,5 +306,20 @@ test('sets startup SQL and a pre-connect command, tests them, and cancels a runn
   await press(page, 'connections.opening.cancel');
   await expect(page.getByTestId('connections.opening')).toBeHidden();
   await expect(page.getByTestId('connections.welcome')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+// Local sites design §9.4 (WP 13.14): a link (or `sites`' Open database) opens the environment's connection on the
+// database it names, a branch site's, and the explorer follows it there.
+test("a link opens the environment's connection on the database it names", async ({ page }) => {
+  const errors: string[] = [];
+  await openApp(page, app, { scenario: 'projects', settings: { 'labs.projects': true }, errors });
+  const payload = Buffer.from(JSON.stringify({ database: 'shop_archive' })).toString('base64url');
+  const link = `${brand.executableName}://database/openConnection?project=shop&env=staging&p=${payload}`;
+  await page.goto(`${app.url}?scenario=projects&link=${encodeURIComponent(link)}`);
+  await expect(page.getByTestId('handoffs.sheet.message')).toContainText('shop_archive');
+  await press(page, 'handoffs.sheet.open');
+  await expect(page.getByTestId('explorer.header.name')).toHaveText('staging-shop');
+  await expect(page.getByTestId('explorer.header.database')).toContainText('shop_archive');
   expect(errors).toEqual([]);
 });

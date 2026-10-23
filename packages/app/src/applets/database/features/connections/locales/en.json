@@ -16,7 +16,8 @@
       "newGroup": "New connection group…",
       "exportFile": "Export connections…",
       "importFile": "Import connections…",
-      "openEnvironmentConnection": "Connect"
+      "openEnvironmentConnection": "Connect",
+      "openConnection": "Open connection"
     },
     "welcome": {
       "new": "New connection",
@@ -434,6 +435,10 @@
       "urlPlaceholder": "postgres://user{'@'}host:5432/database",
       "continue": "Continue",
       "urlHint": "Opens the connection form filled in. The password is never saved from the URL unless you choose to."
+    },
+    "handoff": {
+      "open": "Open the connection",
+      "openDatabase": "Open the connection on the {database} database"
     }
   }
 }
