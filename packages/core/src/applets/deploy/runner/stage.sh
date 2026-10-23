@@ -30,7 +30,7 @@ DEPLOY_EXIT_CODE=''
 DEPLOY_REVERTED_TO=''
 DEPLOY_LIVE=false
 DEPLOY_LOCK_HELD=false    # this stage holds the server lock
-DEPLOY_KEEP_LOCK=false    # a prepared deploy keeps the lock for its activate stage
+DEPLOY_KEEP_LOCK=false    # a prepare or preswitch that succeeds keeps the lock for the stage after it
 DEPLOY_NEW_RELEASE=''     # prepare: the release folder being built, removed unless the stage succeeds
 DEPLOY_WATCHDOG=''
 
@@ -177,7 +177,7 @@ deploy_lock() { # <owner state>
   deploy_end lock
 }
 
-# Activate continues a prepared deploy: the lock must still be its own.
+# Activate, preswitch and switch continue a prepared deploy: the lock must still be its own.
 deploy_resume_lock() {
   local holder
   holder=$(deploy_meta_field "$DEPLOY_META/lock/owner.json" deployId)
@@ -377,7 +377,7 @@ deploy_switch() {
   [ -d "$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID" ] || deploy_fail "Release $DEPLOY_RELEASE_ID is not on this server."
   deploy_switch_to "$DEPLOY_RELEASE_ID"
   DEPLOY_LIVE=true
-  if [ "$DEPLOY_STAGE" = activate ] && [ -f "$meta" ]; then
+  if { [ "$DEPLOY_STAGE" = activate ] || [ "$DEPLOY_STAGE" = switch ]; } && [ -f "$meta" ]; then
     prepared=$(deploy_meta_field "$meta" preparedAt)
     deploy_release_meta "$prepared" "$(deploy_now)" "$DEPLOY_MIGRATION_COUNT" > "$meta.tmp" && mv -f -- "$meta.tmp" "$meta"
   fi
@@ -459,7 +459,7 @@ deploy_history_outcome() {
 }
 
 deploy_finish() {
-  local code=$? outcome
+  local code=$? outcome continues=false
   set +e
   trap - ERR TERM INT HUP EXIT
   [ -z "$DEPLOY_WATCHDOG" ] || kill "$DEPLOY_WATCHDOG" 2>/dev/null
@@ -479,12 +479,19 @@ deploy_finish() {
   fi
   # Prepare changes nothing live: whatever stopped it, its release folder goes.
   if [ "$DEPLOY_RESULT" != ok ] && [ -n "$DEPLOY_NEW_RELEASE" ]; then deploy_remove_release "$DEPLOY_NEW_RELEASE"; fi
+  # A prepare or preswitch that succeeded hands its lock to the next stage: the run goes on.
+  if [ "$DEPLOY_RESULT" = ok ] && $DEPLOY_KEEP_LOCK; then continues=true; fi
   if $DEPLOY_LOCK_HELD; then
-    if [ "$DEPLOY_RESULT" = ok ] && $DEPLOY_KEEP_LOCK; then deploy_write_owner prepared; else rm -rf -- "$DEPLOY_META/lock"; fi
+    # A prepared deploy waits for approval. A preswitch's lock stays `activating` until its switch stage.
+    if $continues; then
+      [ "$DEPLOY_STAGE" != prepare ] || deploy_write_owner prepared
+    else
+      rm -rf -- "$DEPLOY_META/lock"
+    fi
   fi
   outcome="{\"result\":\"$DEPLOY_RESULT\",\"failedStep\":$(deploy_json_or_null "$DEPLOY_FAILED_STEP"),\"exitCode\":${DEPLOY_EXIT_CODE:-null},\"revertedTo\":$(deploy_json_or_null "$DEPLOY_REVERTED_TO"),\"live\":$DEPLOY_LIVE}"
-  # The run is over unless a prepare succeeded (activate follows) or another deploy held the lock (nothing ran).
-  if [ "$DEPLOY_RESULT" != locked ] && { [ "$DEPLOY_STAGE" != prepare ] || [ "$DEPLOY_RESULT" != ok ]; }; then
+  # The run is over unless it goes on in the next stage, or another deploy held the lock (nothing ran).
+  if [ "$DEPLOY_RESULT" != locked ] && ! $continues; then
     printf '{%s,"releaseId":%s,"sha":%s,"finishedAt":"%s","outcome":"%s"}\n' "$DEPLOY_HISTORY_HEAD" \
       "$(deploy_json_or_null "${DEPLOY_RELEASE_ID:-}")" "$(deploy_json_or_null "${DEPLOY_COMMIT:-}")" "$(deploy_now)" \
       "$(deploy_history_outcome)" >> "$DEPLOY_META/history.jsonl"
