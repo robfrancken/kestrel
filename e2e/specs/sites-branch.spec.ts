@@ -19,7 +19,7 @@ import { closeApp, launchWith, pathPicker, userFolder } from './helpers';
 // file, the branch site serves the branch's page and is listed under its main site → remove leaves no worktree and no
 // site, and the main checkout and its branch are untouched. Driven through the core client. WP 13.12a adds the same
 // run through the Run branch dialog (plan, Run, progress, the branch line, Remove from the UI; the router's
-// `<branch>.<slug>.localhost` name is checked once a plan has no `noRouter`, WP 13.9), and a `sites.runBranch` link that
+// `<branch>.<slug>.localhost` name is checked once the site's URL is the router's, WP 13.9b), and a `sites.runBranch` link that
 // opens the pre-filled dialog and runs nothing. Needs a real PHP (`php-local`) and git. Run by the daily dev run only.
 
 test.use({ requires: ['php-local'] });
@@ -125,10 +125,10 @@ test(
 
       const branchSite = siteId;
       await expect
-        .poll(async () => (await core.sites.get({ siteId: branchSite })).url, { timeout: 30_000 })
+        .poll(async () => (await core.sites.get({ siteId: branchSite })).directUrl, { timeout: 30_000 })
         .not.toBeNull();
-      const { url } = await core.sites.get({ siteId: branchSite });
-      expect(await (await fetch(url!)).text()).toBe('feature-x');
+      const { directUrl } = await core.sites.get({ siteId: branchSite });
+      expect(await (await fetch(directUrl!)).text()).toBe('feature-x');
 
       await reloadApp(page);
       await activateProject(page, projectId);
@@ -188,7 +188,6 @@ test(
       await expect(page.getByTestId('sites.branch.plan.env.DB_DATABASE')).toBeVisible();
       // Nothing ran yet: there is no branch site before Run.
       expect(await core.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
-      const routed = (await page.getByTestId('sites.branch.plan.warning.noRouter').count()) === 0;
       await sites.branchRun.click();
       await expect(sites.progress().first()).toBeVisible();
       await expect(sites.branchOutcome).toHaveText('feature-x is ready.', { timeout: 180_000 });
@@ -198,16 +197,17 @@ test(
       expect(site?.branch?.worktreePath).toBe(worktree);
       expect(existsSync(path.join(worktree, '.env'))).toBe(true);
       await expect
-        .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).url, { timeout: 30_000 })
+        .poll(async () => (await core.sites.get({ siteId: site?.id ?? '' })).directUrl, { timeout: 30_000 })
         .not.toBeNull();
-      const { url } = await core.sites.get({ siteId: site?.id ?? '' });
-      expect((await get(url ?? '')).body).toBe('feature-x');
-      if (routed) {
-        // <branch slug>.<main site's slug>.localhost on the router's port (§7.2).
-        const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
-        const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
-        expect((await get('http://127.0.0.1:8180/', host)).body).toBe('feature-x');
-      }
+      const served = await core.sites.get({ siteId: site?.id ?? '' });
+      expect((await get(served.directUrl ?? '')).body).toBe('feature-x');
+      // The router starts with the first running site; while it listens, the site's URL is <branch slug>.<main site's
+      // slug>.localhost on its port (§7.2, WP 13.9b), and the router forwards that Host, port included, to the site.
+      const main = await core.sites.get({ siteId: site?.branch?.mainSiteId ?? '' });
+      const host = `${site?.branch?.slug ?? ''}.${main.slug}.localhost`;
+      const routed = new RegExp(`^http://${host.replaceAll('.', '\\.')}:(\\d+)$`).exec(served.url ?? '');
+      if (routed)
+        expect((await get(`http://127.0.0.1:${routed[1]}/`, `${host}:${routed[1]}`)).body).toBe('feature-x');
 
       await page.getByTestId('sites.branch.showSite').click();
       await expect(sites.name).toHaveText('feature-x');

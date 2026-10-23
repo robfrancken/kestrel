@@ -14,16 +14,8 @@ import { createStatement, engineOf, sameServer, servesEngine } from './database'
 import { envRows, envValues, withheldKeys, type EnvChange } from './env';
 import { privateRef } from './git';
 import type { BranchJob, JobDatabase, JobStep } from './job';
-import { branchDatabaseName, branchUrl, siteRootIn, worktreePath } from './names';
-import {
-  afterDatabase,
-  finish,
-  mainCheckout,
-  ROUTER_PORT,
-  SEEDER,
-  type BuiltPlan,
-  type PlanDeps,
-} from './plan-common';
+import { branchDatabaseName, branchUrl, isInside, siteRootIn, worktreePath } from './names';
+import { afterDatabase, finish, mainCheckout, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
 import { recipeProcessLines } from '../recipe/approval';
 import { readSitesSection } from '../recipe/section';
 import { branchRecipe, commandLine } from './recipe';
@@ -84,8 +76,7 @@ function branchDatabase(
         mainDatabase !== undefined && path.isAbsolute(mainDatabase)
           ? mainDatabase
           : path.join(where.mainRoot, 'database', 'database.sqlite');
-      const inside = path.relative(where.mainRoot, copyFrom);
-      if (inside.startsWith('..') || path.isAbsolute(inside))
+      if (!isInside(copyFrom, where.mainRoot))
         throw suiteError('INVALID_INPUT', 'Only a SQLite file inside the main checkout can be copied');
     }
     const file = path.join(where.siteRoot, 'database', 'database.sqlite');
@@ -145,6 +136,26 @@ async function dependencySteps(
   ];
 }
 
+/**
+ * `sites.worktreesFolder`, checked when the plan is made (sites Phase 2 plan, builder's choice 13): '' when unset, else
+ * the folder's real path. It must be absolute, an existing folder, and outside the Project folder and the repository,
+ * whose own files the worktree would otherwise sit among.
+ */
+async function worktreesFolder(deps: PlanDeps, projectRoot: string, repository: string): Promise<string> {
+  const setting = deps.worktreesFolder();
+  if (setting === '') return '';
+  const refuse = (why: string) =>
+    suiteError('INVALID_INPUT', `The worktrees folder ${setting} ${why}`, {
+      hint: 'Choose another folder for branch worktrees in Settings, or clear it to put them beside the repository.',
+    });
+  if (!path.isAbsolute(setting)) throw refuse('isn’t an absolute path');
+  if (!(await deps.isFolder(setting))) throw refuse('isn’t an existing folder');
+  const folder = await deps.realpath(setting);
+  for (const root of [await deps.realpath(projectRoot), repository])
+    if (isInside(folder, root)) throw refuse(`is inside ${root}`);
+  return folder;
+}
+
 export async function createPlan(
   request: Extract<BranchPlanRequest, { kind: 'create' }>,
   deps: PlanDeps,
@@ -165,7 +176,7 @@ export async function createPlan(
   );
   if (repository === null) throw suiteError('INVALID_INPUT', `${mainRoot} is not in a git repository`);
   const slug = slugOf(branch);
-  const worktree = worktreePath(repository, slug);
+  const worktree = worktreePath(repository, slug, await worktreesFolder(deps, project.rootPath, repository));
   // {brand} never writes into a folder it didn't create.
   if (await deps.exists(worktree))
     throw suiteError('INVALID_INPUT', `${worktree} exists already`, {
@@ -216,7 +227,8 @@ export async function createPlan(
   const where = { projectId, environmentKey, slug, mainRoot, siteRoot };
   const db = branchDatabase(values.DB_CONNECTION, values.DB_DATABASE, where, mode, deps);
   const mainSlug = main?.slug ?? slugOf(project.data.name);
-  const url = branchUrl(slug, mainSlug, ROUTER_PORT);
+  const router = deps.router();
+  const url = branchUrl(slug, mainSlug, router.port);
   const changes: EnvChange[] = [
     { key: 'APP_URL', value: url },
     ...(db ? [{ key: 'DB_DATABASE', value: db.file ?? db.name }] : []),
@@ -247,7 +259,7 @@ export async function createPlan(
   if (checkedOut.some((entry) => entry.branch === `refs/heads/${branch}`)) warnings.push('branchCheckedOut');
   if (db !== null && db.engine !== 'sqlite' && db.connectionId === null) warnings.push('noConnection');
   if (facts.laravel && db !== null && mode === 'seed' && !seeder) warnings.push('noSeeder');
-  warnings.push('noRouter');
+  if (!router.listening) warnings.push('noRouter');
   // Any run of code that may be someone else's says so, a pull request typed as #7 or opened from a link included.
   if (untrusted) warnings.push('fork');
   if (withheld.length > 0) warnings.push('secretsWithheld');

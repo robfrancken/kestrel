@@ -122,7 +122,10 @@ function boot() {
     validateResults: true,
   });
   cores.push(core);
-  core.services.store.settings.set('sites.basePort', 30_000 + Math.floor(Math.random() * 300) * 100);
+  const basePort = 30_000 + Math.floor(Math.random() * 300) * 100;
+  core.services.store.settings.set('sites.basePort', basePort);
+  // Its own router port too (WP 13.9b), so suites running at once never meet on 8180.
+  core.services.store.settings.set('sites.routerPort', basePort + 99);
   const window = (windowId: string): CoreClient => {
     const [transport, port] = createMemoryPair();
     core.connect(port);
@@ -215,7 +218,7 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
         envValues(env, ['APP_NAME', 'APP_URL', 'APP_KEY', 'DB_DATABASE', 'SESSION_DOMAIN', 'MAIL_PASSWORD']),
       ).toEqual({
         APP_NAME: 'shop',
-        APP_URL: 'http://feature-x.shop.localhost:8180',
+        APP_URL: `http://feature-x.shop.localhost:${core.services.store.settings.get()['sites.routerPort']}`,
         APP_KEY: MAIN_KEY,
         DB_DATABASE: sqlite,
         MAIL_PASSWORD: 'hunter2',
@@ -241,9 +244,9 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       if (hasPhp) {
         const running = await until(
           () => client.sites.get({ siteId: run.siteId }),
-          (s) => s.url !== null,
+          (s) => s.directUrl !== null,
         );
-        expect(await (await fetch(running.url!)).text()).toBe('feature-x');
+        expect(await (await fetch(running.directUrl!)).text()).toBe('feature-x');
       }
 
       const remove = await removed(client, run.siteId);

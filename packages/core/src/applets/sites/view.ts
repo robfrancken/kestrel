@@ -146,13 +146,28 @@ export function processesOf(context: SiteContext): SiteProcess[] {
 /** The processes whose port is the site's URL (§7.1): Laravel's and plain PHP's web, a Node folder's dev. */
 const URL_PROCESSES = ['web', 'dev'];
 
-export function siteView(context: SiteContext, runtimeOf: (key: string) => SiteProcessRuntime): Site {
+/** The port the site's URL process serves on while it runs, else null. */
+export function servedPort(processOf: (key: string) => SiteProcessRuntime | undefined): number | null {
+  const served = URL_PROCESSES.map(processOf).find(
+    (process) => process?.state === 'running' && process.port !== null,
+  );
+  return served?.port ?? null;
+}
+
+/**
+ * The site as the renderer sees it. `routed` is the router's URL for it while the router listens (sites Phase 2 plan,
+ * builder's choice 6): its `url` while it serves, and `directUrl` stays the loopback one.
+ */
+export function siteView(
+  context: SiteContext,
+  runtimeOf: (key: string) => SiteProcessRuntime,
+  routed: string | null = null,
+): Site {
   const { record } = context;
   const processes = processesOf(context);
   const runtime = siteRuntime(processes, runtimeOf);
-  const served = URL_PROCESSES.map((key) => runtime.processes[key]).find(
-    (process) => process?.state === 'running' && process.port !== null,
-  );
+  const port = servedPort((key) => runtime.processes[key]);
+  const direct = port === null ? null : `http://127.0.0.1:${port}`;
   return {
     id: record.id,
     name: record.name,
@@ -166,9 +181,8 @@ export function siteView(context: SiteContext, runtimeOf: (key: string) => SiteP
     node: context.node,
     processes,
     branch: record.branch,
-    url: served ? `http://127.0.0.1:${served.port}` : null,
-    // The router's URL arrives with WP 13.9 and the recipe with WP 13.8; until then the URL is the direct one.
-    directUrl: served ? `http://127.0.0.1:${served.port}` : null,
+    url: direct === null ? null : (routed ?? direct),
+    directUrl: direct,
     missing: context.missing,
     runtime,
     recipe: { state: context.recipe.read.state, approval: context.recipe.approval },

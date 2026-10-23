@@ -43,6 +43,12 @@ describe('worktree paths (D5)', () => {
     );
   });
 
+  it('goes into sites.worktreesFolder when it is set (WP 13.9b)', () => {
+    expect(worktreePath(path.join('/code', 'shop'), 'feature-x', path.join('/trees'))).toBe(
+      path.join('/trees', 'shop.worktrees', 'feature-x'),
+    );
+  });
+
   it('puts the branch site where the main site sits in the repository', () => {
     const worktree = path.join('/code', 'mono.worktrees', 'pr-7');
     expect(siteRootIn(worktree, path.join('/code', 'mono'), path.join('/code', 'mono'))).toBe(worktree);
@@ -59,6 +65,10 @@ describe('worktree paths (D5)', () => {
 describe('branch URLs (§7.2)', () => {
   it('names the branch under its main site on the router port', () => {
     expect(branchUrl('feature-x', 'shop', 8180)).toBe('http://feature-x.shop.localhost:8180');
+  });
+
+  it('leaves the port out on 80, as a browser does', () => {
+    expect(branchUrl('feature-x', 'shop', 80)).toBe('http://feature-x.shop.localhost');
   });
 });
 

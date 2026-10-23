@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { request } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -48,6 +49,8 @@ function boot(
   });
   cores.push(core);
   core.services.store.settings.set('sites.basePort', settings.basePort);
+  // Its own router port too (WP 13.9b), the last of its range, so suites running at once never meet on 8180.
+  core.services.store.settings.set('sites.routerPort', settings.basePort + 99);
   core.services.store.settings.set('sites.stopOnQuit', settings.stopOnQuit ?? true);
   const [transport, server] = createMemoryPair();
   core.connect(server);
@@ -103,7 +106,7 @@ describe.skipIf(!hasPhp)('local sites with real processes', () => {
     const { core, client } = boot(temp('suite-sites-data-'), { basePort: basePort() });
     const site = await client.sites.create({ rootPath: await siteFolder(core, 'plain') });
     await client.sites.start({ siteId: site.id });
-    const { url } = await running(client, site.id);
+    const { directUrl: url } = await running(client, site.id);
     expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
     expect(await (await fetch(url!)).text()).toBe('plain ok');
     const page = await until(
@@ -113,6 +116,42 @@ describe.skipIf(!hasPhp)('local sites with real processes', () => {
     expect(page.lines[0]?.text).toMatch(/^— started /);
     await client.sites.stop({ siteId: site.id });
     await expect(fetch(url!)).rejects.toThrow();
+  });
+
+  // Sites Phase 2 plan §3.2 (WP 13.9b): the router starts with the site and forwards by Host to its port.
+  it('answers through the router by Host, and gives the site the router URL while it listens', async () => {
+    const port = basePort();
+    const routerPort = port + 99;
+    const { core, client } = boot(temp('suite-sites-data-'), { basePort: port });
+    const site = await client.sites.create({ rootPath: await siteFolder(core, 'plain') });
+    await client.sites.start({ siteId: site.id });
+    const served = await until(
+      () => client.sites.get({ siteId: site.id }),
+      (current: Site) => current.url?.endsWith(`.localhost:${routerPort}`) ?? false,
+    );
+    expect(served.url).toBe(`http://${site.slug}.localhost:${routerPort}`);
+    expect(served.directUrl).toMatch(/^http:\/\/127\.0\.0\.1:\d+$/);
+    const viaRouter = (host: string) =>
+      new Promise<{ status: number; body: string }>((resolve, reject) => {
+        const req = request(
+          { host: '127.0.0.1', port: routerPort, path: '/', headers: { Host: host } },
+          (res) => {
+            let body = '';
+            res.setEncoding('utf8');
+            res.on('data', (chunk: string) => (body += chunk));
+            res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+          },
+        );
+        req.on('error', reject);
+        req.end();
+      });
+    expect(await viaRouter(`${site.slug}.localhost:${routerPort}`)).toEqual({
+      status: 200,
+      body: 'plain ok',
+    });
+    expect((await viaRouter(`elsewhere.localhost:${routerPort}`)).status).toBe(404);
+    await client.sites.stop({ siteId: site.id });
+    expect((await viaRouter(`${site.slug}.localhost:${routerPort}`)).status).toBe(503);
   });
 
   it.skipIf(!posix)('restarts the web process after kill -9', async () => {
@@ -127,7 +166,7 @@ describe.skipIf(!hasPhp)('local sites with real processes', () => {
         current.runtime.processes.web?.state === 'running' && current.runtime.processes.web.restarts === 1,
     );
     expect(after.runtime.processes.web?.pid).not.toBe(before.pid);
-    expect(await (await fetch(after.url!)).text()).toBe('plain ok');
+    expect(await (await fetch(after.directUrl!)).text()).toBe('plain ok');
     await client.sites.stop({ siteId: site.id });
   });
 
@@ -158,7 +197,7 @@ describe.skipIf(!hasPhp)('local sites with real processes', () => {
       const second = boot(dataDir, { basePort: port });
       const adopted = await second.client.sites.get({ siteId: site.id });
       expect(adopted.runtime.processes.web).toMatchObject({ state: 'running', pid });
-      expect(await (await fetch(adopted.url!)).text()).toBe('plain ok');
+      expect(await (await fetch(adopted.directUrl!)).text()).toBe('plain ok');
       await second.client.sites.stop({ siteId: site.id });
       await until(() => Promise.resolve(groupGone(pid!)), Boolean, 5000);
 
