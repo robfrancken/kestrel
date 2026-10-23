@@ -159,6 +159,23 @@ export function recipeApprovalHash(use: RecipeUse): string {
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
 
+const processKey = (processes: readonly RecipeProcess[]): string =>
+  JSON.stringify(processes.map((p) => [p.kind, p.name, p.command, p.schedule]));
+
+/**
+ * Main's approval of the worker, scheduler and cron lines a change set rendered (review of #292): `changed` once the
+ * project file names other lines, since the change set would install lines main may never have shown; else whether main
+ * approved the recipe with exactly those lines.
+ */
+export function renderedApproval(
+  store: Pick<AppStore, 'programApprovals'>,
+  use: RecipeUse,
+  rendered: readonly RecipeProcess[],
+): 'approved' | 'notApproved' | 'changed' {
+  if (processKey(use.processes) !== processKey(rendered)) return 'changed';
+  return recipeApproved(store, use) ? 'approved' : 'notApproved';
+}
+
 /** Whether main approved this recipe for this Project environment (or it fetches nothing and runs no command line). */
 export function recipeApproved(store: Pick<AppStore, 'programApprovals'>, use: RecipeUse): boolean {
   return (

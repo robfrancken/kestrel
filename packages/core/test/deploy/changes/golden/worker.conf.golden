@@ -1,5 +1,5 @@
 [program:<exe>-var-www-shop-queue]
-command=/bin/bash -lc 'php artisan queue:work --tries=3'
+command=/bin/bash -c 'php artisan queue:work --tries=3'
 directory=/var/www/shop/current
 user=deploy
 numprocs=2
@@ -8,7 +8,7 @@ autostart=true
 autorestart=true
 stopasgroup=true
 killasgroup=true
-stopwaitsecs=3600
-environment=PATH="/var/www/shop/.<exe>/bin:/usr/local/bin:/usr/bin:/bin"
+stopwaitsecs=600
+environment=HOME="/home/deploy",PATH="/var/www/shop/.<exe>/bin:/usr/local/bin:/usr/bin:/bin"
 redirect_stderr=true
-stdout_logfile=/var/log/<exe>/var-www-shop-queue.log
+stdout_logfile=/var/log/<exe>/var-www-shop/queue.log

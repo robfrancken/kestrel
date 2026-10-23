@@ -540,7 +540,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
 
   /**
    * The change-set engine's read (changes/read.ts): a Server with none of {applet.deploy}'s files yet, whose deploy
-   * paths belong to `deploy`.
+   * paths belong to `deploy` (home /home/deploy, group deploy).
    */
   function read(script: string): SshExecResult {
     const marker = quoted(script, 'K');
@@ -550,7 +550,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     return answer(
       [
         ...named('one').map((path) => say('file', path, 'absent')),
-        ...named('owner').map((path) => say('owner', path, 'deploy')),
+        ...named('owner').map((path) => say('owner', path, 'deploy', '', '/home/deploy', 'deploy')),
       ].join(''),
     );
   }
