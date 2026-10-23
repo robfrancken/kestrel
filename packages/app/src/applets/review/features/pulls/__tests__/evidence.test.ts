@@ -44,7 +44,8 @@ const JPEG = bytes(
   ...[0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x08, 0x00, 0x0c, 0x03],
   ...[0x01, 0x22, 0x00, 0x02, 0x11, 0x01, 0x03, 0x11, 0x01, 0xff, 0xd9],
 );
-const file = (data: Uint8Array<ArrayBuffer>, name: string, type: string): File => new File([data], name, { type });
+const file = (data: Uint8Array<ArrayBuffer>, name: string, type: string): File =>
+  new File([data], name, { type });
 const png = (name = 'shot.png'): File => file(PNG, name, 'image/png');
 
 async function mount(): Promise<TestApp> {

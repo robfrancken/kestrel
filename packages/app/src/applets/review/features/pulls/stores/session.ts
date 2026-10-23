@@ -5,6 +5,7 @@ import {
   type CORE_METHODS,
   type ParamsOf,
   type PullDetail,
+  type PullPreflight,
   type RepoRef,
   type ReviewSession,
   type ReviewSubmission,
@@ -15,15 +16,26 @@ import {
   type Verdict,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
-import { shallowRef } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
-import { checklistChoiceOf, defaultChecklistChoice, extraStepTitles, sameRepo } from '../composables/model';
+import {
+  checklistChoiceOf,
+  defaultChecklistChoice,
+  extraStepTitles,
+  repoKey,
+  sameRepo,
+} from '../composables/model';
 import { useReviewStore } from './review';
 
 // The pull request in the session panel (review design §3.5, §4.1): its detail, its base branch's checklists, the
 // checklist the next session starts with, and the user's current session on it, with what changes that session (a
 // result, a note, the target, the browser, the tester's own steps) and what signs it off (preview, post, retry).
+// Review Phase 2 plan §3.5–§3.8: preflight's warnings for the check the session posts, whether the pull request's
+// checkboxes become steps, Copy link, and Deploy this… after an Approve.
+
+const TEST_PULL_REQUEST = 'review.testPullRequest';
+const DEPLOY = 'deploy.deploy';
 
 type SessionPatch = ParamsOf<typeof CORE_METHODS, 'review.sessions.update'>['patch'];
 
@@ -39,6 +51,10 @@ export const useSessionStore = defineStore('review.session', () => {
   const choice = shallowRef<ChecklistChoice>({ kind: 'builtIn' });
   const session = shallowRef<ReviewSession | null>(null);
   const finishOpen = shallowRef(false);
+  /** What the tester should know before testing (§3.5); null until read, or when it can't be. */
+  const preflight = shallowRef<PullPreflight | null>(null);
+  /** Whether the next session takes the pull request's checkboxes as steps (§3.6). */
+  const pullSteps = shallowRef(true);
   let openRequest = 0;
 
   function clear(): void {
@@ -48,6 +64,8 @@ export const useSessionStore = defineStore('review.session', () => {
     checklists.value = null;
     session.value = null;
     finishOpen.value = false;
+    preflight.value = null;
+    pullSteps.value = true;
   }
 
   /** Opens a pull request with its base branch's checklists and the user's current session (§2.1 items 4–6). */
@@ -73,6 +91,42 @@ export const useSessionStore = defineStore('review.session', () => {
       if (mine === openRequest) detailError.value = toSuiteError(error);
     }
   }
+
+  /** The check the session posts, else the one the chosen checklist would: what preflight compares. */
+  const check = computed((): string | null => {
+    if (session.value) return session.value.checklist.check;
+    const lists = checklists.value;
+    if (!lists) return null;
+    const picked = choice.value;
+    return picked.kind === 'file'
+      ? (lists.checklists.find((list) => list.id === picked.id)?.check ?? lists.check)
+      : lists.check;
+  });
+
+  /** Preflight reads only and never fails the panel: a read it can't make shows no warnings. */
+  async function loadPreflight(): Promise<void> {
+    const pull = detail.value;
+    const name = check.value;
+    if (!pull || name === null) return;
+    const mine = openRequest;
+    try {
+      const found = await core().review.preflight({
+        repository: pull.repository,
+        number: pull.number,
+        check: name,
+      });
+      if (mine === openRequest && detail.value?.number === pull.number) preflight.value = found;
+    } catch {
+      if (mine === openRequest) preflight.value = null;
+    }
+  }
+  watch(
+    () =>
+      detail.value && check.value
+        ? `${repoKey(detail.value.repository)}#${detail.value.number}:${check.value}`
+        : null,
+    (key) => key !== null && void loadPreflight(),
+  );
 
   async function reload(): Promise<void> {
     const shown = session.value;
@@ -111,6 +165,7 @@ export const useSessionStore = defineStore('review.session', () => {
         checklist,
         ...projectFields(repo),
         ...(restart ? { restart: true } : {}),
+        ...(pullSteps.value ? {} : { pullSteps: false }),
       });
       if (review.browser !== null && started.environment.browser === null)
         started = await core().review.sessions.update({
@@ -182,6 +237,47 @@ export const useSessionStore = defineStore('review.session', () => {
   const addStep = (title: string): Promise<void> =>
     update({ extraSteps: [...extraStepTitles(session.value?.steps ?? []), title] });
 
+  /** Copy link (§3.8): a link that opens this pull request for testing, with the session's Project. */
+  async function copyLink(): Promise<void> {
+    const pull = detail.value;
+    if (!pull) return;
+    const shown = session.value;
+    const project =
+      shown && shown.projectId !== null
+        ? {
+            projectId: shown.projectId,
+            ...(shown.environmentKey === null ? {} : { environmentKey: shown.environmentKey }),
+          }
+        : projectFields(pull.repository);
+    const c = review.context();
+    try {
+      await c.links.copy(TEST_PULL_REQUEST, { ...project, payload: { pr: pull.url } });
+      c.toasts.show({ kind: 'success', title: c.i18n.t('review.toast.linkCopied') });
+    } catch (error) {
+      review.fail('review.error.copyLink', error);
+    }
+  }
+
+  /**
+   * Deploy this… (§3.7): an Approve was posted for `sha`, so deploy's sheet opens with it. It needs the window's Project
+   * for the pull request's repository and the deploy applet's command; it runs nothing itself, and the sheet asks for
+   * the rest.
+   */
+  const deployProject = (): { projectId?: string; environmentKey?: string } =>
+    session.value && review.hasCommand(DEPLOY) ? projectFields(session.value.repository) : {};
+
+  async function deploy(sha: string): Promise<void> {
+    const project = deployProject();
+    if (project.projectId === undefined) return;
+    finishOpen.value = false;
+    try {
+      await review.context().commands.execute('app.switchApplet', { appletId: 'deploy' });
+      await review.context().commands.execute(DEPLOY, { ...project, payload: { ref: sha } });
+    } catch (error) {
+      review.fail('review.error.deploy', error);
+    }
+  }
+
   // Signing off (§3.5): preview exactly what will be posted, then post that preview by its hash.
   const sessionId = (): string => session.value?.id ?? '';
 
@@ -212,6 +308,8 @@ export const useSessionStore = defineStore('review.session', () => {
     choice,
     session,
     finishOpen,
+    preflight,
+    pullSteps,
     clear,
     open,
     reload,
@@ -227,5 +325,8 @@ export const useSessionStore = defineStore('review.session', () => {
     preview,
     post,
     retry,
+    copyLink,
+    deployProject,
+    deploy,
   };
 });

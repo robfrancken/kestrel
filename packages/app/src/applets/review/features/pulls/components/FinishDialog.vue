@@ -9,7 +9,7 @@ import {
   type SuiteError,
   type Verdict,
 } from '@suite/contracts';
-import { ExternalLink } from '@lucide/vue';
+import { ExternalLink, Rocket } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -158,6 +158,16 @@ function retry(): void {
   const partial = submission.value;
   if (partial) void send(() => sessions.retry(partial.id));
 }
+
+/** Deploy this… (Phase 2 plan §3.7): an Approve posted, with the window's Project and the deploy applet there. */
+const deployable = computed(() => {
+  const posted = submission.value;
+  return (
+    posted?.state === 'posted' &&
+    posted.verdict === 'approve' &&
+    sessions.deployProject().projectId !== undefined
+  );
+});
 
 const links = computed(() => {
   const posted = submission.value;
@@ -317,6 +327,14 @@ const links = computed(() => {
         <CommonButton variant="outline" data-testid="review.finish.close" @click="open = false">{{
           submission?.state === 'posted' ? t('review.finish.done') : t('review.finish.cancel')
         }}</CommonButton>
+        <CommonButton
+          v-if="deployable && submission"
+          data-testid="review.finish.deploy"
+          @click="sessions.deploy(submission.sha)"
+        >
+          <Rocket class="size-3.5" aria-hidden="true" />
+          {{ t('review.finish.deploy', { sha: sha7(submission.sha) }) }}
+        </CommonButton>
         <CommonButton
           v-if="submission?.state === 'partial'"
           :disabled="posting"

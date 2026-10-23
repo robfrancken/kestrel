@@ -26,10 +26,14 @@
       "noRepository": "Choose a repository first, or use the pull request’s link.",
       "pulls": "The pull requests couldn’t be listed",
       "pull": "The pull request couldn’t be opened",
-      "runLocally": "The pull request couldn’t be handed to {applet.sites}"
+      "runLocally": "The pull request couldn’t be handed to {applet.sites}",
+      "copyLink": "The link couldn’t be copied",
+      "copyRules": "The ruleset couldn’t be copied",
+      "deploy": "The deploy couldn’t be opened"
     },
     "toast": {
-      "copied": "Copied the address"
+      "copied": "Copied the address",
+      "linkCopied": "Copied a link to test this pull request"
     },
     "sidebar": {
       "label": "Pull requests"
@@ -103,7 +107,8 @@
       "start": "Start testing {sha}",
       "description": "Description",
       "tested": "Testing {sha} · {checklist}",
-      "menu": "More actions"
+      "menu": "More actions",
+      "copyLink": "Copy link"
     },
     "target": {
       "none": "Where are you testing?",
@@ -170,7 +175,9 @@
       "progressLabel": "{done} of {total} steps have a result",
       "switchTitle": "Start over with another checklist?",
       "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
-      "switchConfirm": "Start over"
+      "switchConfirm": "Start over",
+      "pullSteps": "Add its checkbox as a step | Add its {n} checkboxes as steps",
+      "fromPull": "From the pull request"
     },
     "step": {
       "addedByTester": "Added by the tester",
@@ -251,7 +258,8 @@
         "comment": "Comment"
       },
       "cancel": "Cancel",
-      "done": "Done"
+      "done": "Done",
+      "deploy": "Deploy {sha}…"
     },
     "choose": {
       "title": "Choose repository",
@@ -306,6 +314,30 @@
         "remove": "The screenshot couldn’t be deleted",
         "export": "The evidence couldn’t be exported"
       }
+    },
+    "preflight": {
+      "label": "Before you test",
+      "warning": {
+        "noWriteAccess": "Your approval won’t count: you don’t have write access to {repository}.",
+        "ownPullRequest": "You opened this pull request: you can post results but not approve.",
+        "appNotInstalled": "The GitHub App isn’t installed on {repository}.",
+        "advisoryOnly": "{repository} doesn’t require the {check} check on {branch}: your sign-off is a record only.",
+        "reviewsNotRequired": "{branch} doesn’t require an approving review.",
+        "statusNotAccepted": "{branch} requires {check} from a GitHub App: a token posts a commit status, which won’t count.",
+        "checkNameDiffers": "{branch} requires {required}, but this checklist posts {check}."
+      },
+      "install": "Install on GitHub",
+      "rulesHint": "You’re an admin of this repository.",
+      "rules": "Recommended branch rules…"
+    },
+    "rules": {
+      "title": "Recommended branch rules for {branch}",
+      "description": "Import this ruleset on GitHub (Settings → Rules → Rulesets → New ruleset → Import a ruleset) to require an approving review and the {check} check. {brand} never changes branch rules.",
+      "textLabel": "The ruleset, as JSON",
+      "copy": "Copy",
+      "copied": "Copied the ruleset",
+      "open": "Open rules on GitHub",
+      "close": "Close"
     }
   },
   "settings": {

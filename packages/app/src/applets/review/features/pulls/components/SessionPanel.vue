@@ -3,10 +3,12 @@ import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
 import { Ellipsis, FolderDown, Send } from '@lucide/vue';
 import {
   CommonButton,
+  CommonCheckbox,
   CommonDropdownMenu,
   CommonDropdownMenuContent,
   CommonDropdownMenuItem,
   CommonDropdownMenuTrigger,
+  CommonLabel,
   CommonSkeleton,
 } from '@suite/ui-kit';
 import { computed } from 'vue';
@@ -22,13 +24,15 @@ import { useSessionStore } from '../stores/session';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
 import EmptyView from './EmptyView.vue';
+import PreflightBanners from './PreflightBanners.vue';
 import SessionHeader from './SessionHeader.vue';
 import TargetBar from './TargetBar.vue';
 
 // The session panel (review design §4.1): the open pull request's header, the banners (head moved, invalid checklist
 // file), then either a start card (a session pins the head as the tested commit) or the session's target bar and
 // checklist, with Finish… (⌘↵) as the toolbar's one primary button and its menu (Export evidence…, Phase 2 plan §3.4).
-// Without a pull request open it shows §4.2's empty states.
+// Phase 2 plan §3.5–§3.6: preflight's warnings come first, and the start card offers the pull request's checkboxes as
+// steps. Without a pull request open it shows §4.2's empty states.
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
@@ -77,6 +81,7 @@ const finish = (): void => store.runCommand('review.finish');
     <template v-else>
       <SessionHeader :pull="sessions.detail" />
       <div class="grid min-h-0 flex-1 content-start gap-3 overflow-auto px-4 py-3">
+        <PreflightBanners v-if="sessions.preflight" :pull="sessions.detail" :preflight="sessions.preflight" />
         <div
           v-if="moved && session"
           class="bg-warning-soft text-text flex flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
@@ -140,6 +145,26 @@ const finish = (): void => store.runCommand('review.finish');
               :label="choiceLabel(sessions.choice)"
               @choose="(choice) => (sessions.choice = choice)"
             />
+          </div>
+          <div v-if="sessions.detail.checkboxes.length > 0" class="grid gap-1">
+            <div class="flex items-center gap-2">
+              <CommonCheckbox
+                id="review-pull-steps"
+                :model-value="sessions.pullSteps"
+                data-testid="review.checklist.pullSteps"
+                @update:model-value="(value) => (sessions.pullSteps = value === true)"
+              />
+              <CommonLabel for="review-pull-steps" class="text-text text-xs font-normal">{{
+                t(
+                  'review.checklist.pullSteps',
+                  { n: sessions.detail.checkboxes.length },
+                  sessions.detail.checkboxes.length,
+                )
+              }}</CommonLabel>
+            </div>
+            <ul class="text-text-2 grid list-disc gap-0.5 pl-10 text-xs">
+              <li v-for="title in sessions.detail.checkboxes" :key="title">{{ title }}</li>
+            </ul>
           </div>
           <CommonButton data-testid="review.session.start" @click="sessions.start()">{{
             t('review.session.start', { sha: sha7(sessions.detail.headSha) })
