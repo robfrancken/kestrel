@@ -2,8 +2,8 @@
 
 Deploy applet design §4 (WP 15.5): a Project environment deployed to its linked Server, watched, cancelled and rolled
 back. It is the deploy applet's only feature, so nothing in the applet crosses a feature boundary. It talks only to
-`deploy.*` (and `projects.get`, `projects.writeFile`), never sees a secret or a `.env` value, and starts nothing on
-arrival: hand-offs open UI.
+`deploy.*` (and `projects.get`, `projects.resolve`, `projects.writeFile`), never sees a secret or a `.env` value, and
+starts nothing on arrival: hand-offs open UI.
 
 ## Where it shows
 
@@ -36,11 +36,19 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
   `name m h dom mon dow command`). `composables/env.ts`: the Environment tab's rules (the `serverId` a call carries,
   the summary by key name, key names, the git host key Trust names).
   `composables/log.ts`: the run log's last 10,000 lines, ANSI codes stripped. `composables/releases.ts`: what the
-  Server keeps, for the toolbar's live release and the Releases tab.
+  Server keeps, for the toolbar's live release and the Releases tab. `composables/handoffs.ts`: the run's hand-offs to
+  other applets (deploy Phase 2 plan §3.8) as `{ command, args }`, each shown only while its command exists.
+  `composables/frames.ts`: the failed tail's PHP stack frames (`…/releases/<id>/app/X.php:42`, `… line 42`), matched
+  by a strict pattern and linked only under the run's own release folder.
 - `components/`: the workbench, sidebar (environments, then saved Servers), target view (toolbar, empty states, recipe
   approval, Activity, Releases, Recipe, Checks, Environment), run view (step list, each Server's leg with Roll back
   all, plan panel, log), the Deploy sheet and Home's section. Server text (log lines, SQL, check details, the failed
   tail) renders as text, never HTML, and is never logged.
+- Hand-offs (workflows 8 and 9): the plan's migrations open in `database.openSqlReview` (not a link: it carries SQL),
+  hidden while that command isn't registered or the environment has no linked connection. A failed run's tail links
+  its stack frames to `shell.openInEditor` (`remoteRoot` the release folder), and its Investigate row offers
+  `database.openConnection`, `code.newScratchpad` and, when asked, the `.env` keys changed since the last good deploy
+  (`deploy.env.changedSince`): names only, or that there is no snapshot to compare with.
 - The Environment tab's `.env` editor is write-only: keys by name, a value typed into a password field held only by
   the component (never a store), sent once on Save and cleared, and the change named by key only. The deploy key
   panel shows only the public half and its fingerprint, and the git host's fingerprints beside a note to compare

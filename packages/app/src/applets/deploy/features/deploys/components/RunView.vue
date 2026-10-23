@@ -11,6 +11,8 @@ import { formatDuration, isFinal, runTone, shortSha, stepName } from '../composa
 import { useRunStore } from '../stores/run';
 import { useTargetsStore } from '../stores/targets';
 import { useDeployUiStore } from '../stores/ui';
+import FailedTail from './FailedTail.vue';
+import InvestigatePanel from './InvestigatePanel.vue';
 import PlanPanel from './PlanPanel.vue';
 import RunServers from './RunServers.vue';
 import RunLog from './RunLog.vue';
@@ -20,7 +22,8 @@ import StepList from './StepList.vue';
 // time and Cancel (⌘.); the step list beside the plan (while it waits for approval) and the log. A failed run names its
 // step, exit code and last lines; a detached one offers Retry. Only step changes are announced. A run on several
 // Servers shows each Server's leg, and one that failed after some Servers switched offers Roll back all (deploy Phase 2
-// plan §3.7), which undoes the whole deploy on every Server as one run with one approval.
+// plan §3.7), which undoes the whole deploy on every Server as one run with one approval. A failed run's tail links its
+// stack frames into the editor, and its Investigate row offers the hand-offs of workflow 9 (Phase 2 plan §3.8).
 const { t } = useI18n();
 const store = useRunStore();
 const targets = useTargetsStore();
@@ -164,13 +167,9 @@ const revision = computed(() => {
           <p v-if="run.revertedTo" class="text-text-2 text-xs" data-testid="deploy.run.reverted">
             {{ t('deploy.run.reverted', { release: run.revertedTo }) }}
           </p>
-          <pre
-            v-if="run.failedTail"
-            class="bg-surface-1 max-h-40 overflow-auto rounded p-2 font-mono text-xs whitespace-pre-wrap"
-            data-testid="deploy.run.failedTail"
-            v-text="run.failedTail"
-          />
+          <FailedTail v-if="run.failedTail" :run="run" :tail="run.failedTail" />
         </div>
+        <InvestigatePanel v-if="run.state === 'failed'" :run="run" />
         <p
           v-if="run.state === 'cancelled' && run.live"
           class="text-text-2 text-sm"
