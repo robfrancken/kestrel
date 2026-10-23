@@ -1,0 +1,77 @@
+{
+  "review": {
+    "command": {
+      "test": "Test a pull request",
+      "approvalFor": "Show the sign-off for a commit"
+    },
+    "verb": {
+      "test": "test",
+      "argument": "pr number, link or branch",
+      "notAPullRequest": "That isn’t a pull request number, link or branch.",
+      "noRepository": "This Project has no repository on a code host",
+      "noPull": "No open pull request from {branch}",
+      "others": "Opened #{number}. Also from {branch}: {others}"
+    },
+    "home": {
+      "title": "Pull requests to test",
+      "empty": "Nothing waiting for you to test.",
+      "all": "All pull requests",
+      "unreachable": "Couldn’t reach {hosts}, so this list may miss some.",
+      "reason": {
+        "newCommits": "New commits",
+        "baseChanged": "New base",
+        "requested": "Review requested",
+        "testing": "Testing"
+      }
+    },
+    "approval": {
+      "describe": {
+        "sha": "Whether {sha} was signed off",
+        "branch": "Whether the head of {branch} was signed off"
+      },
+      "title": {
+        "sha": "Sign-off for {sha}",
+        "branch": "Sign-off for {branch}"
+      },
+      "loading": "Asking GitHub…",
+      "noProject": "Open this from a Project: a commit alone doesn’t say which repository it belongs to.",
+      "error": "The sign-off couldn’t be read",
+      "state": {
+        "approved": "Approved",
+        "changesRequested": "Changes requested",
+        "pending": "Not signed off",
+        "stale": "Out of date",
+        "none": "No pull request",
+        "unknown": "Unknown"
+      },
+      "pull": "#{number} {title}",
+      "branches": "Base {base} · head {head}",
+      "pullState": {
+        "open": "Open",
+        "merged": "Merged",
+        "closed": "Closed"
+      },
+      "record": "{kind} {name}: {conclusion} on {sha}",
+      "recordBase": "Signed off for {base}",
+      "kind": {
+        "checkRun": "Check run",
+        "status": "Status"
+      },
+      "conclusion": {
+        "success": "Success",
+        "failure": "Failure",
+        "neutral": "Neutral",
+        "other": "Other"
+      },
+      "approver": "Approved by {'@'}{login}",
+      "open": {
+        "pull": "Open pull request",
+        "record": "Open check",
+        "review": "Open review"
+      },
+      "test": "Test this pull request",
+      "close": "Close",
+      "openFailed": "The page couldn’t be opened"
+    }
+  }
+}
