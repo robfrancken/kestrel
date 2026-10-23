@@ -11,10 +11,12 @@ import type { GitHubApi } from './github/api';
 
 /**
  * beyond spec §3.7: the accounts service also lists its accounts (as accounts.list does), so review.repositories.list
- * can find an account's host by its id.
+ * can find an account's host by its id; and names the App client ID an App sign-in used, so the deploy gate counts
+ * only that App's check runs (review Phase 2 plan §1.2 item 3).
  */
 export interface ReviewAccounts extends AccountsApi {
   list(): Account[];
+  appClientId(accountId: string): string | null;
 }
 
 export interface ReviewDeps {

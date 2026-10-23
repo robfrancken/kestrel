@@ -81,6 +81,17 @@ const STATUS_DESCRIPTION_MAX = 140;
 const REVIEW_PAGES = 10;
 const COMPARISON_STATUSES = new Set(['ahead', 'behind', 'diverged', 'identical']);
 const REVIEW_STATES = new Set(['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED', 'DISMISSED']);
+/** GitHub's `author_association` values; anything else reads as NONE. */
+const ASSOCIATIONS = new Set([
+  'OWNER',
+  'MEMBER',
+  'COLLABORATOR',
+  'CONTRIBUTOR',
+  'FIRST_TIME_CONTRIBUTOR',
+  'FIRST_TIMER',
+  'MANNEQUIN',
+  'NONE',
+]);
 const STATUS_STATES = new Set(['success', 'failure', 'error', 'pending']);
 
 /** A GitHub App's client ID, as brand.json's `github.appClientId` allows it. */
@@ -268,12 +279,18 @@ function statusOf(value: unknown): RawStatus | null {
   };
 }
 
+/**
+ * A review, or null. One whose commit GitHub no longer has (`commit_id` null after a force-push) is kept with a null
+ * commit: it is still the reviewer's latest decision (security review of #303).
+ */
 function reviewOf(value: unknown, host: string): RawReview | null {
   const review = obj(value);
   const id = idOf(review);
-  const login = str(obj(review?.['user'])?.['login']);
+  const user = obj(review?.['user']);
+  const login = str(user?.['login']);
   const state = str(review?.['state']);
   const commitId = review?.['commit_id'];
+  const association = str(review?.['author_association']);
   const submittedAt = isoDate(review?.['submitted_at']);
   if (
     id === null ||
@@ -281,15 +298,16 @@ function reviewOf(value: unknown, host: string): RawReview | null {
     login.length > LOGIN_MAX ||
     state === null ||
     !REVIEW_STATES.has(state) ||
-    !isSha(commitId) ||
     submittedAt === null
   )
     return null;
   return {
     id,
     login,
+    association: association !== null && ASSOCIATIONS.has(association) ? association : 'NONE',
+    bot: user?.['type'] === 'Bot',
     state: state as RawReview['state'],
-    commitId,
+    commitId: isSha(commitId) ? commitId : null,
     submittedAt,
     url: hostPage(review?.['html_url'], host),
   };
@@ -422,9 +440,10 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
           const review = reviewOf(item, repo.host);
           if (review !== null) found.push(review);
         }
-        if (items.length < 100) break;
+        if (items.length < 100) return { items: found, truncated: false };
       }
-      return found;
+      // A full tenth page: there may be more, so the list isn't the reviewers' last word.
+      return { items: found, truncated: true };
     },
 
     async searchRequested(accountId, host, signal) {

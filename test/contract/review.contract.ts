@@ -498,7 +498,7 @@ contract('review', ({ test }) => {
         (await core.review.approvals.forCommit({ repository: shop, sha: 'd0d1d2d'.padEnd(40, '0') })).state,
       ).toBe('none');
     },
-    { mockOnly: '14.12', ...SLOW },
+    SLOW,
   );
 
   test(

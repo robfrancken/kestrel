@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { repo } from '#mock-core/applets/review/github';
+import { setup } from '../helpers';
 import { docs, reviewScenario, sha, shop } from './helpers';
 
 // Review Phase 2 plan §3.5, §3.7 and §3.8 in the mock: preflight, the gate's states, and Home's list.
@@ -55,6 +57,29 @@ describe('the gate', () => {
     expect((await core.review.approvals.forCommit({ repository: docs, sha: sha('12ab34c') })).reason).toBe(
       'baseChanged',
     );
+  });
+
+  it('approves a success that records no base only with a token, not an App sign-in (#295)', async () => {
+    const { mock, core, close: stop } = setup({ scenario: 'review' });
+    close = stop;
+    for (const record of repo(mock.state, shop).records ?? []) record.base = null;
+    expect(await core.review.approvals.forCommit({ repository: shop, sha: sha('e1e2e3f') })).toMatchObject({
+      state: 'stale',
+      reason: 'baseChanged',
+    });
+    await core.accounts.addToken({ kind: 'github', token: 'ghp_mock' });
+    repo(mock.state, shop).records!.push({
+      sha: sha('7e7e7e1'),
+      kind: 'status',
+      name: 'QA',
+      conclusion: 'success',
+      base: null,
+      thisApp: true,
+      ageMinutes: 10,
+    });
+    expect(await core.review.approvals.forCommit({ repository: shop, sha: sha('e1e2e3f') })).toMatchObject({
+      state: 'approved',
+    });
   });
 
   it('names the approver and the pull request, and resolves a branch to its head', async () => {

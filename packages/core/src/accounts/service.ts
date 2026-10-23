@@ -34,6 +34,8 @@ export interface AccountsDeps extends VaultDeps {
 
 export interface AccountsService extends AccountsApi {
   list(): Account[];
+  /** The GitHub App client ID an App sign-in used (not a secret); null for a token. NOT_FOUND for an unknown id. */
+  appClientId(accountId: string): string | null;
   startSignIn(
     params: { kind: AccountKind; host?: string; clientId?: string; memoryOnly?: boolean },
     origin: OriginPort,
@@ -198,6 +200,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
 
   return {
     list: () => vault.all().map((a) => vault.view(a)),
+    appClientId: (accountId) => vault.get(accountId).clientId,
 
     forHost: (kind, host) => {
       const found = vault.all().find((a) => a.kind === kind && a.host === host);

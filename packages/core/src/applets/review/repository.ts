@@ -21,7 +21,7 @@ export interface Repositories {
 }
 
 /** The Project's `review.repository` (from the file, else its last good copy), else its git remote. */
-async function projectRepositoryText(deps: ReviewDeps, projectId: string): Promise<string | null> {
+export async function projectRepositoryText(deps: ReviewDeps, projectId: string): Promise<string | null> {
   const record = deps.store.projects.get(projectId);
   if (!record) throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
   const read = await readProjectFile(record.rootPath);

@@ -7,6 +7,7 @@ import { v7 as uuidv7 } from 'uuid';
 import { accountsService } from '#core/accounts';
 import { runtimeInternals } from '#core/runtime/internals';
 import type { CoreServices } from '#core/services';
+import { createApprovals, type Approvals } from './approvals';
 import { baseChecklists } from './checklists';
 import { requireAccount, type ReviewDeps } from './deps';
 import { createEvidence, type Evidence } from './evidence/store';
@@ -36,6 +37,8 @@ export interface ReviewService {
   evidence: Evidence;
   /** Review Phase 2 plan §3.5: warnings before testing, and the recommended branch rules for an admin. */
   preflight: Preflight;
+  /** Whether a commit was signed off: review.approvals.forCommit and the release gate (Phase 2 plan §3.7). */
+  approvals: Approvals;
 }
 
 export function createReviewService(deps: ReviewDeps): ReviewService {
@@ -52,6 +55,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     withdraw: createWithdraw(deps, sessions),
     evidence: createEvidence(deps, sessions),
     preflight: createPreflight(deps),
+    approvals: createApprovals(deps),
   };
 }
 

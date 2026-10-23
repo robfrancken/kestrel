@@ -129,6 +129,8 @@ export interface FakeGitHub extends GitHubApi {
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
   reviewsOf: Map<number, RawReview[]>;
+  /** Whether a pull request has more reviews than the client reads (ten full pages). */
+  reviewsTruncated: boolean;
   searched: RawSearchPull[];
   rateLimits: Map<string, { remaining: number; resetAt: string }>;
   /** The next call of this method rejects with `error`. */
@@ -178,6 +180,7 @@ export function fakeGitHub(): FakeGitHub {
     checkRunsOf: new Map(),
     statusesOf: new Map(),
     reviewsOf: new Map(),
+    reviewsTruncated: false,
     searched: [],
     rateLimits: new Map(),
     failNext(method, error) {
@@ -265,28 +268,45 @@ export function fakeGitHub(): FakeGitHub {
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
-    reviews: (_account, _repo, number) => answer('reviews', () => fake.reviewsOf.get(number) ?? []),
+    reviews: (_account, _repo, number) =>
+      answer('reviews', () => ({
+        items: fake.reviewsOf.get(number) ?? [],
+        truncated: fake.reviewsTruncated,
+      })),
     searchRequested: () => answer('searchRequested', () => [...fake.searched]),
     rateLimit: (accountId) => fake.rateLimits.get(accountId) ?? null,
   };
   return fake;
 }
 
-export function fakeAccounts(accounts: Account[] = [ana]): ReviewAccounts & { accounts: Account[] } {
-  return {
+/** The App client ID an App sign-in used, as the fake GitHub's own check runs name it. */
+export const TEST_CLIENT_ID = 'Iv1.test';
+
+export interface FakeAccounts extends ReviewAccounts {
+  accounts: Account[];
+  /** What appClientId answers for an App sign-in. */
+  clientId: string | null;
+}
+
+export function fakeAccounts(accounts: Account[] = [ana]): FakeAccounts {
+  const fakes: FakeAccounts = {
     accounts,
+    clientId: TEST_CLIENT_ID,
     list: () => accounts.map((a) => ({ ...a })),
     forHost: (kind, host) => accounts.find((a) => a.kind === kind && a.host === host) ?? null,
+    appClientId: (accountId) =>
+      accounts.find((a) => a.id === accountId)?.auth === 'app' ? fakes.clientId : null,
     request: () => Promise.reject(new Error('The review service calls GitHub only through GitHubApi')),
     onRemoved: () => () => undefined,
   };
+  return fakes;
 }
 
 export interface Harness {
   service: ReviewService;
   store: AppStore;
   github: FakeGitHub;
-  accounts: ReviewAccounts & { accounts: Account[] };
+  accounts: FakeAccounts;
   events: { event: BroadcastEvent; payload: unknown }[];
   clock: { now: Date };
   signal: AbortSignal;
