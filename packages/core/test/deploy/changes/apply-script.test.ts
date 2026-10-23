@@ -117,7 +117,7 @@ function fileOp(
 }
 
 const command = (
-  why: 'validate' | 'reload' | 'link' | 'other' | 'remove',
+  why: 'validate' | 'reload' | 'link' | 'other' | 'remove' | 'issue',
   ...argv: string[]
 ): ServerOperation => ({
   kind: 'command',
@@ -408,6 +408,25 @@ describe.runIf(unix)('the job script', () => {
     expect(log('sudo.log')).toContain(
       'env DEBIAN_FRONTEND=noninteractive apt-get -o DPkg::Lock::Timeout=600 -y --no-install-recommends install php8.3-fpm php8.3-cli',
     );
+  });
+
+  it('changes no file when certbot fails to issue the certificate the new site file names (PR 11)', async () => {
+    const hook = `/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload-nginx`;
+    mkdirSync(path.dirname(at(hook)), { recursive: true });
+    writeFileSync(at('exit.certbot'), '1\n');
+    const ran = await run([
+      command('issue', 'certbot', 'certonly', '--webroot', '-d', 'shop.example.com', '--non-interactive'),
+      fileOp(SITE, OLD_SITE, `${NEW_SITE}# ssl_certificate\n`),
+      { ...fileOp(hook, null, 'systemctl reload nginx\n'), mode: '0755' },
+      command('validate', 'nginx', '-t'),
+      command('reload', 'systemctl', 'reload', 'nginx'),
+    ]);
+    expect(ran.outcome).toMatchObject({ result: 'failed', failedStep: 'commands', reverted: false });
+    expect(ran.steps).not.toContain('files:running');
+    expect(read(SITE)).toBe(OLD_SITE);
+    expect(read(hook)).toBeNull();
+    expect(calls('nginx')).toEqual([]);
+    expect(calls('systemctl')).toEqual([]);
   });
 
   it('runs the commands that come after the reload last, and a failing one restores and reloads', async () => {

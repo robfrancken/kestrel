@@ -51,6 +51,20 @@ export function managedArea(path: string): ManagedFileArea | null {
 /** Root-owned, 0644; the renewal hook is a script certbot runs, 0755. */
 export const managedMode = (path: string): '0644' | '0755' => (managedArea(path) === 'tls' ? '0755' : '0644');
 
+/** The templates the areas render (changes/templates/), bundled as text through Vite's `?raw`. */
+const TEMPLATES = import.meta.glob<string>('./templates/*', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+});
+
+/** A template's text by its file name; a template missing from the bundle is the build's mistake. */
+export function loadTemplate(name: string): string {
+  const text = TEMPLATES[`./templates/${name}`];
+  if (text === undefined) throw new Error(`templates/${name} is missing from the bundle`);
+  return text;
+}
+
 /** INVALID_INPUT `unsafeValue`: `field` (a project file path such as `site.domains.0`) can't go into its file. */
 export function unsafeValue(field: string): SuiteErrorException {
   return suiteError('INVALID_INPUT', `${field} can’t be written into the server’s configuration`, {

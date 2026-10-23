@@ -285,6 +285,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
             paths: wants.paths,
             managed: wants.managed === true,
             owners: deployPath === null ? [] : [deployPath],
+            certificates: wants.certificates === true,
+            resolve: wants.resolve ?? [],
           },
           signal,
         );
@@ -306,6 +308,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           environment,
           appUser: app?.user ?? null,
           live: read.files,
+          ...(wants.certificates === true ? { certificates: read.certificates } : {}),
+          dns: read.dns,
         });
         const label = environment && {
           project: environment.project.name,
@@ -421,7 +425,11 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
         const probe = await probeServer(session, signal);
         const root = probe.privilege === 'root' || probe.privilege === 'sudo' ? probe.privilege : null;
         const owners = ownersToRead(environments, areas);
-        const read = await readServer(session, { root, paths: [], managed: true, owners }, signal);
+        const read = await readServer(
+          session,
+          { root, paths: [], managed: true, owners, certificates: root !== null },
+          signal,
+        );
         return managedState({ read, environments, areas, server, probe });
       });
     },
