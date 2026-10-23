@@ -46,10 +46,10 @@ server {
     error_page 404 /index.php;
 
     location ~ ^/index\.php(/|$) {
-        fastcgi_pass unix:/run/php/<exe>-var-www-shop.sock;
+        fastcgi_pass unix:/run/php/<exe>-var-www-shop-8.3.sock;
+        include fastcgi_params;
         fastcgi_param SCRIPT_FILENAME $realpath_root$fastcgi_script_name;
         fastcgi_param DOCUMENT_ROOT $realpath_root;
-        include fastcgi_params;
         fastcgi_hide_header X-Powered-By;
     }
 

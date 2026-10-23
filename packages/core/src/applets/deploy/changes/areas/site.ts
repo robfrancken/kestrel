@@ -2,7 +2,9 @@ import { brand } from '@suite/brand';
 import {
   DEPLOY_DOMAIN_PATTERN,
   DeployPathSchema,
+  suiteError,
   type DeploySite,
+  type DeployUnsafeValueData,
   type Server,
   type ServerChangeRequest,
   type ServerProbe,
@@ -59,7 +61,8 @@ export function siteNames(path: string) {
     name,
     available: `/etc/nginx/sites-available/${name}.conf`,
     enabled: `/etc/nginx/sites-enabled/${name}.conf`,
-    socket: `/run/php/${name}.sock`,
+    // Each version's master binds its own socket: one finding another listening on its path exits (review of #290).
+    socket: (php: string) => `/run/php/${name}-${php}.sock`,
     pool: (php: string) => `/etc/php/${php}/fpm/pool.d/${name}.conf`,
   };
 }
@@ -72,6 +75,19 @@ export interface SiteValues {
   /** The TLS block, for the certificate TLS issued as `<exe>-<slug>` (PR 11). */
   tls: boolean;
 }
+
+/**
+ * INVALID_INPUT `unsafeValue` naming `field`, saying why the value can't go on this Server: it is taken, or a user the
+ * app must never run as. (A reason of their own would need a contract change.)
+ */
+const refusedValue = (field: string, message: string, hint: string) =>
+  suiteError('INVALID_INPUT', message, {
+    hint,
+    data: { reason: 'unsafeValue', field } satisfies DeployUnsafeValueData,
+  });
+
+/** Users a pool must never run as, besides root: nginx's own (it reaches every site's socket), and nobody. */
+const SHARED_USERS: ReadonlySet<string> = new Set(['www-data', 'nobody']);
 
 const rootFile = (path: string, body: string | null): PlannedFile => ({
   kind: 'file',
@@ -86,6 +102,14 @@ const rootFile = (path: string, body: string | null): PlannedFile => ({
 export function renderSite({ path, site, php, appUser, tls }: SiteValues): PlannedFile[] {
   const names = siteNames(path);
   if (site.domains.length === 0) throw unsafeValue('site.domains');
+  const version = checked('site.php', php, PHP_VERSION);
+  const user = checked('appUser', appUser, UNIX_NAME);
+  if (SHARED_USERS.has(user))
+    throw refusedValue(
+      'appUser',
+      `The app can’t run as ${user}: a pool run by a shared user could reach every site’s socket`,
+      'Give the deploy path to the app’s own user (chown -R), then try again.',
+    );
   const values = {
     exe,
     name: names.name,
@@ -93,13 +117,13 @@ export function renderSite({ path, site, php, appUser, tls }: SiteValues): Plann
       .map((domain, n) => checked(`site.domains.${n}`, domain, DEPLOY_DOMAIN_PATTERN))
       .join(' '),
     root: `${path}/current/public`,
-    socket: names.socket,
+    socket: names.socket(version),
     clientMaxBodySize: checked('site.clientMaxBodySize', site.clientMaxBodySize, BODY_SIZE),
-    user: checked('appUser', appUser, UNIX_NAME),
+    user,
   };
   return [
     rootFile(names.available, fillTemplate(NGINX_SITE, values, { tls })),
-    rootFile(names.pool(checked('site.php', php, PHP_VERSION)), fillTemplate(FPM_POOL, values)),
+    rootFile(names.pool(version), fillTemplate(FPM_POOL, values)),
   ];
 }
 
@@ -120,17 +144,70 @@ function phpOf(environment: LinkedEnvironment, probe: ServerProbe, server: Serve
   return checked('site.php', cli, PHP_VERSION);
 }
 
-/** The environment's `site`; `noSite` without one. */
-function siteOf(environment: LinkedEnvironment | null): { environment: LinkedEnvironment; site: DeploySite } {
+function environmentOf(environment: LinkedEnvironment | null): LinkedEnvironment {
   if (environment === null) throw new Error('A site change names a Project environment');
+  return environment;
+}
+
+const noSite = (environment: LinkedEnvironment, what: string) =>
+  refusal('INVALID_INPUT', 'noSite', `${environment.project.name} · ${environment.environment.name} ${what}`);
+
+/** The environment's `site`; `noSite` without one. */
+function siteOf(environment: LinkedEnvironment): DeploySite {
   const { site } = environment.settings;
-  if (site === undefined)
-    throw refusal(
-      'INVALID_INPUT',
-      'noSite',
-      `${environment.project.name} · ${environment.environment.name} has no site in its project file`,
+  if (site === undefined) throw noSite(environment, 'has no site in its project file');
+  return site;
+}
+
+/** The Project environment a live managed file's header names; null without a header. */
+function claimOf(file: LiveFile | undefined): { project: string; environmentKey: string } | null {
+  return file?.kind === 'file' ? (parseManaged(file.text)?.label ?? null) : null;
+}
+
+const isOurs = (
+  claim: { project: string; environmentKey: string },
+  environment: LinkedEnvironment,
+): boolean =>
+  claim.project === environment.project.name && claim.environmentKey === environment.environment.key;
+
+/** The domains a site file serves, from its `server_name` lines. */
+function servedDomains(text: string): Set<string> {
+  const served = new Set<string>();
+  for (const [, names = ''] of text.matchAll(/^\s*server_name\s+([^;]*);/gm))
+    for (const domain of names.split(/\s+/)) if (domain !== '') served.add(domain);
+  return served;
+}
+
+/**
+ * Refuses a site another Project environment holds (review of #290): two deploy paths can slug to one name, whose live
+ * file's header then names the other, and two sites can serve one domain. Domains are checked when given (apply).
+ */
+function refuseClaimed(
+  environment: LinkedEnvironment,
+  names: ReturnType<typeof siteNames>,
+  live: ReadonlyMap<string, LiveFile>,
+  domains: readonly string[] | null,
+): void {
+  const claim = claimOf(live.get(names.available));
+  if (claim !== null && !isOurs(claim, environment))
+    throw refusedValue(
+      'path',
+      `${names.available} is ${claim.project} · ${claim.environmentKey}’s site`,
+      'Give this environment another deploy path, or remove that site first.',
     );
-  return { environment, site };
+  if (domains === null) return;
+  for (const [path, file] of live) {
+    if (path === names.available || file.kind !== 'file' || !path.startsWith('/etc/nginx/sites-available/'))
+      continue;
+    const served = servedDomains(parseManaged(file.text)?.body ?? file.text);
+    const taken = domains.findIndex((domain) => served.has(domain));
+    if (taken !== -1)
+      throw refusedValue(
+        `site.domains.${taken}`,
+        `site.domains.${taken} is served by another site on this Server (${path})`,
+        'Remove that domain from the other site first.',
+      );
+  }
 }
 
 /** Whether the live site file is the one TLS issued: its body names this site's certificate. */
@@ -160,25 +237,37 @@ const command = (why: 'other' | 'link' | 'validate' | 'reload', ...argv: string[
   why,
 });
 
-/** nginx's and each pool's checks, then the pools' reloads before nginx's. */
-function checksAndReloads(versions: readonly string[]): PlannedOperation[] {
+/**
+ * nginx's and each pool's checks; then the site's pool before nginx moves onto its socket, and the pools it left after
+ * nginx stopped sending to them, so nginx never points at a socket with no pool behind it. A revert replays the same
+ * list over the restored files, which is the same move the other way.
+ */
+function checksAndReloads(current: string | null, left: readonly string[]): PlannedOperation[] {
+  const reload = (v: string) => command('reload', 'systemctl', 'reload', `php${v}-fpm`);
   return [
     command('validate', 'nginx', '-t'),
-    ...versions.map((v) => command('validate', `php-fpm${v}`, '-t')),
-    ...versions.map((v) => command('reload', 'systemctl', 'reload', `php${v}-fpm`)),
+    ...[...(current === null ? [] : [current]), ...left].map((v) => command('validate', `php-fpm${v}`, '-t')),
+    ...(current === null ? [] : [reload(current)]),
     command('reload', 'systemctl', 'reload', 'nginx'),
+    ...left.map(reload),
   ];
 }
 
 export const site: AreaModule<SiteRequest> = {
-  reads(_request, linked) {
-    const { environment } = siteOf(linked);
-    // Every managed file: the site's pool may be under another PHP version.
-    return { paths: [siteNames(environment.settings.path).available], appUser: true, managed: true };
+  reads(request, linked) {
+    const environment = environmentOf(linked);
+    if (request.action === 'apply') siteOf(environment);
+    // Every managed file: the site's pool may be under another PHP version, and another site may serve its domains.
+    // Only apply writes a pool that runs as the app's user.
+    return {
+      paths: [siteNames(environment.settings.path).available],
+      appUser: request.action === 'apply',
+      managed: true,
+    };
   },
 
   plan({ request, server, probe, environment: linked, appUser, live }) {
-    const { environment, site: settings } = siteOf(linked);
+    const environment = environmentOf(linked);
     const { path } = environment.settings;
     const names = siteNames(path);
     if (probe.tools.nginx === null)
@@ -186,41 +275,56 @@ export const site: AreaModule<SiteRequest> = {
         `nginx isn’t installed on ${server.name}`,
         'Install nginx on the Server, then try again.',
       );
-    // A version whose PHP-FPM is gone keeps its files, but has nothing to check or reload.
-    const running = (v: string) => probe.php.some((p) => p.version === v && p.fpm !== 'missing');
+    // A version whose PHP-FPM isn't running keeps its files, but has nothing to check or reload.
+    const running = (v: string) => probe.php.some((p) => p.version === v && p.fpm === 'active');
     const pools = poolVersions(live, names.name);
-    if (request.action === 'remove')
+    if (request.action === 'remove') {
+      refuseClaimed(environment, names, live, null);
+      // With `site` gone from the project file, only a site file whose header names this environment comes off.
+      const claim = claimOf(live.get(names.available));
+      if (environment.settings.site === undefined && (claim === null || !isOurs(claim, environment)))
+        throw noSite(environment, `has no site on ${server.name}`);
       return {
         riskClass: 'destructive',
         operations: [
           command('link', 'rm', '-f', '--', names.enabled),
           rootFile(names.available, null),
           ...pools.map((v) => rootFile(names.pool(v), null)),
-          ...checksAndReloads(pools.filter(running)),
+          ...checksAndReloads(null, pools.filter(running)),
         ],
       };
+    }
+    const settings = siteOf(environment);
     const php = phpOf(environment, probe, server);
-    if (!running(php))
+    const fpm = probe.php.find((p) => p.version === php)?.fpm ?? 'missing';
+    if (fpm === 'missing')
       throw toolMissing(
         `PHP ${php}’s PHP-FPM isn’t installed on ${server.name}`,
         `Install PHP ${php} on the Server page first.`,
       );
+    if (fpm !== 'active')
+      throw toolMissing(
+        `php${php}-fpm is installed but not running on ${server.name}`,
+        `Start it (systemctl start php${php}-fpm), or install PHP ${php} again on the Server page.`,
+      );
     if (appUser === null) throw new Error('A site runs as the app’s user');
     const old = pools.filter((v) => v !== php);
+    const files = renderSite({
+      path,
+      site: settings,
+      php,
+      appUser,
+      tls: settings.tls === 'letsencrypt' && secured(live.get(names.available), names.name),
+    });
+    refuseClaimed(environment, names, live, settings.domains);
     return {
       riskClass: 'write',
       operations: [
         command('other', 'install', '-d', '-m', '0755', `/var/lib/${exe}`, `/var/lib/${exe}/acme`),
-        ...renderSite({
-          path,
-          site: settings,
-          php,
-          appUser,
-          tls: settings.tls === 'letsencrypt' && secured(live.get(names.available), names.name),
-        }),
+        ...files,
         ...old.map((v) => rootFile(names.pool(v), null)),
         command('link', 'ln', '-sfn', '--', names.available, names.enabled),
-        ...checksAndReloads([php, ...old.filter(running)]),
+        ...checksAndReloads(php, old.filter(running)),
       ],
     };
   },

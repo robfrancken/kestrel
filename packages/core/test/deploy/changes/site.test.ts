@@ -105,11 +105,16 @@ const live = (entries: Array<[string, string]>) =>
   new Map<string, LiveFile>(entries.map(([path, body]) => [path, { kind: 'file', text: body, hash: 'h' }]));
 
 describe('the site area', () => {
-  it('is the site area of the change-set engine, and reads every managed file as the app’s user', () => {
+  it('is the site area of the change-set engine, and reads every managed file; only apply needs the app’s user', () => {
     expect(AREAS.site).toBe(site);
     expect(site.reads(request('apply'), environment())).toEqual({
       paths: [AVAILABLE],
       appUser: true,
+      managed: true,
+    });
+    expect(site.reads(request('remove'), environment())).toEqual({
+      paths: [AVAILABLE],
+      appUser: false,
       managed: true,
     });
   });
@@ -130,7 +135,12 @@ describe('the site area', () => {
     expect(nginx).not.toContain('ssl_certificate');
     const pool = bodyOf(operations, POOL) ?? '';
     expect(pool).toContain('user = deploy\n');
-    expect(pool).toContain(`listen = /run/php/${name}.sock\n`);
+    expect(pool).toContain(`listen = /run/php/${name}-8.3.sock\n`);
+    expect(nginx).toContain(`fastcgi_pass unix:/run/php/${name}-8.3.sock;`);
+    // fastcgi_params sets DOCUMENT_ROOT too: the last one wins, so `current` resolves.
+    expect(nginx.indexOf('fastcgi_param DOCUMENT_ROOT $realpath_root;')).toBeGreaterThan(
+      nginx.indexOf('include fastcgi_params;'),
+    );
     // The master runs as root: no log it would open as root where the app's user could put a link.
     expect(pool).not.toMatch(/slowlog|error_log|access\.log/);
     await expect(golden(nginx)).toMatchFileSnapshot('golden/site.conf.golden');
@@ -214,13 +224,31 @@ describe('the site area', () => {
       [POOL, false],
       [OLD, true],
     ]);
+    // The new pool first, then nginx onto its socket, then the old pool: no moment without a pool behind nginx.
     expect(argvs(operations).slice(2)).toEqual([
       ['nginx', '-t'],
       ['php-fpm8.3', '-t'],
       ['php-fpm8.2', '-t'],
       ['systemctl', 'reload', 'php8.3-fpm'],
+      ['systemctl', 'reload', 'nginx'],
+      ['systemctl', 'reload', 'php8.2-fpm'],
+    ]);
+  });
+
+  it('never puts two pools on one socket, moving either way (review of #290)', () => {
+    // Each version's master binds its own socket, so one never finds the other listening and exits.
+    const socket = (php: string) =>
+      /listen = (.+)\n/.exec(
+        renderSite({ path: '/var/www/shop', site: SITE, php, appUser: 'deploy', tls: false })[1]?.body ?? '',
+      )?.[1];
+    expect(socket('8.3')).not.toBe(socket('8.2'));
+    const back = plan('apply', environment({ site: { php: '8.2' } }), live([[POOL, '[new]\n']]));
+    expect(bodyOf(back.operations, AVAILABLE)).toContain(`fastcgi_pass unix:${socket('8.2')};`);
+    // A revert replays the same reloads over the restored files: 8.2 drops its pool, nginx goes back, 8.3 comes back.
+    expect(argvs(back.operations).slice(-3)).toEqual([
       ['systemctl', 'reload', 'php8.2-fpm'],
       ['systemctl', 'reload', 'nginx'],
+      ['systemctl', 'reload', 'php8.3-fpm'],
     ]);
   });
 
@@ -239,20 +267,58 @@ describe('the site area', () => {
       [AVAILABLE, null],
       [POOL, null],
     ]);
+    // nginx stops sending to the site before its pools go.
     expect(argvs(operations).slice(1)).toEqual([
       ['nginx', '-t'],
       ['php-fpm8.3', '-t'],
-      ['systemctl', 'reload', 'php8.3-fpm'],
       ['systemctl', 'reload', 'nginx'],
+      ['systemctl', 'reload', 'php8.3-fpm'],
     ]);
+    // Its `site` already gone from the project file, the site whose header names this environment still comes off.
+    const ours = new Map(others);
+    ours.set(AVAILABLE, {
+      kind: 'file',
+      text: stampHeader(AVAILABLE, 'server {}\n', { project: 'Shop', environmentKey: 'staging' }),
+      hash: 'h',
+    });
+    const gone = plan('remove', environment({ site: null }), ours);
+    expect(files(gone.operations).map((op) => op.path)).toEqual([AVAILABLE, POOL]);
+    expect(() => plan('remove', environment({ site: null }), others)).toThrow(
+      expect.objectContaining({ data: { reason: 'noSite' } }),
+    );
+  });
+
+  it('refuses a site another Project environment claims: its file, or one of its domains (review of #290)', () => {
+    const theirs = live([
+      [AVAILABLE, stampHeader(AVAILABLE, 'server {}\n', { project: 'Blog', environmentKey: 'staging' })],
+    ]);
+    for (const action of ['apply', 'remove'] as const)
+      expect(() => plan(action, environment(), theirs)).toThrow(
+        expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'unsafeValue', field: 'path' } }),
+      );
+    const ours = live([
+      [AVAILABLE, stampHeader(AVAILABLE, 'server {}\n', { project: 'Shop', environmentKey: 'staging' })],
+    ]);
+    expect(() => plan('apply', environment(), ours)).not.toThrow();
+    const blog = `/etc/nginx/sites-available/${managedName('/var/www/blog')}.conf`;
+    const served = live([
+      [blog, '# x\nserver {\n    server_name blog.example.com www.shop.example.com;\n}\n'],
+    ]);
+    expect(() => plan('apply', environment(), served)).toThrow(
+      expect.objectContaining({ data: { reason: 'unsafeValue', field: 'site.domains.1' } }),
+    );
   });
 
   it('refuses an environment without a site, and a Server without nginx or the site’s PHP-FPM', () => {
     expect(() => site.reads(request('apply'), environment({ site: null }))).toThrow(
       expect.objectContaining({ data: { reason: 'noSite' } }),
     );
-    expect(() => site.reads(request('remove'), environment({ site: null }))).toThrow(
-      expect.objectContaining({ data: { reason: 'noSite' } }),
+    const stopped = { ...probe, php: probe.php.map((p) => ({ ...p, fpm: 'inactive' as const })) };
+    expect(() => plan('apply', environment(), new Map(), { probe: stopped })).toThrow(
+      /php8\.3-fpm is installed but not running/,
+    );
+    expect(() => plan('apply', environment(), new Map(), { probe: stopped })).toThrow(
+      expect.objectContaining({ data: { reason: 'toolMissing' } }),
     );
     const noNginx = { ...probe, tools: { ...probe.tools, nginx: null } };
     expect(() => plan('apply', environment(), new Map(), { probe: noNginx })).toThrow(
@@ -342,7 +408,7 @@ describe('what the site’s files refuse (§4.2)', () => {
     refused('site.php', () => plan('apply', environment({ site: { php } })));
   });
 
-  it.each(['deploy;', 'Deploy', 'de ploy', 'deploy\nuser = root', '-deploy'])(
+  it.each(['deploy;', 'Deploy', 'de ploy', 'deploy\nuser = root', '-deploy', 'www-data', 'nobody'])(
     'refuses the app user %j',
     (appUser) => {
       refused('appUser', () => plan('apply', environment(), new Map(), { appUser }));
