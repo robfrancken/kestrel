@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   existsSync,
   mkdirSync,
@@ -21,6 +22,7 @@ import { buildStageScript } from '#core/applets/deploy/runner/script';
 import { parseStageOutcome, StageStreamParser } from '#core/applets/deploy/runner/stream';
 import type { StageEvent, StageInput } from '#core/applets/deploy/runner/types';
 import { gnuMvShims } from './local-shell';
+import { file, header, tarOf } from './tar-fixtures';
 
 // The stage library (stage.sh) run here with this machine's bash, on the `script` strategy, which needs only bash and
 // coreutils that macOS has too: locks, steps, the mask, the status file, history, cancel and the watchdog. The
@@ -505,3 +507,141 @@ describe.runIf(process.platform !== 'win32')(
     }, 30_000);
   },
 );
+
+describe.runIf(process.platform !== 'win32')('the upload source (deploy Phase 2 plan PR 18)', () => {
+  const SHA = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
+  const commit = { sha: SHA, subject: 'Uploaded', author: 'Ada', at: '2026-10-24T10:00:00+02:00' };
+
+  /** A prepare that unpacks `archive`, put in its run folder as the core sends it; `upload` overrides what it says. */
+  function uploadPrepare(archive: Buffer, upload: Partial<NonNullable<StageInput['upload']>> = {}) {
+    count += 1;
+    const path = join(root, `upload${count}`);
+    const deployId = `d-upload${count}`;
+    mkdirSync(join(deployMetaDir(path, 'releases'), 'runs', deployId), { recursive: true });
+    writeFileSync(join(deployMetaDir(path, 'releases'), 'runs', deployId, 'release.tar'), archive);
+    const { text } = buildStageScript({
+      stage: 'prepare',
+      deployId,
+      marker: MARKER,
+      path,
+      strategy: 'releases',
+      recipe: {
+        repository: path,
+        php: null,
+        keepReleases: 5,
+        shared: [],
+        build: ['test -f index.php && echo "built in $PWD"'],
+        migrate: null,
+        beforeSwitch: [],
+        afterSwitch: [],
+        healthCheck: null,
+        timeoutMinutes: 5,
+        steps: [],
+      },
+      environmentKey: 'production',
+      branch: 'main',
+      ref: 'main',
+      releaseId: null,
+      sha: SHA,
+      by: 'Ada',
+      startedAt: '2026-10-24T10:00:00.000Z',
+      migrationCount: 0,
+      upload: {
+        bytes: archive.length,
+        sha256: createHash('sha256').update(archive).digest('hex'),
+        commits: { commit, commits: [commit], more: 0 },
+        ...upload,
+      },
+    });
+    return { path, text, tar: join(deployMetaDir(path, 'releases'), 'runs', deployId, 'release.tar') };
+  }
+
+  const releasesOf = (path: string) =>
+    existsSync(join(path, 'releases')) ? readdirSync(join(path, 'releases')) : [];
+  const owner = (meta: string) =>
+    JSON.parse(readFileSync(join(meta, 'lock', 'owner.json'), 'utf8')) as Record<string, unknown>;
+
+  it('unpacks the archive into a new release instead of fetching, and reports its commits and size', async () => {
+    const archive = tarOf(
+      [
+        file('index.php', '<?php echo "uploaded";\n'),
+        [header({ name: 'public/', type: '5', mode: 0o775 })],
+        [header({ name: 'public/index.php', type: '2', mode: 0o777, linkname: '../index.php' })],
+      ],
+      SHA,
+    );
+    const { path, text, tar } = uploadPrepare(archive);
+    const ran = await run(path, text, undefined, 'releases');
+    expect(outcome(ran.events)).toMatchObject({ result: 'ok' });
+    expect(steps(ran.events)).toEqual([
+      'lock:running',
+      'lock:ok',
+      'upload:running',
+      'upload:ok',
+      'shared:running',
+      'shared:ok',
+      'build:1:running',
+      'build:1:ok',
+    ]);
+    const [releaseId = ''] = releasesOf(path);
+    expect(releaseId).toMatch(/^\d{8}-\d{6}-a1b2c3d$/);
+    const release = join(path, 'releases', releaseId);
+    expect(readFileSync(join(release, 'index.php'), 'utf8')).toBe('<?php echo "uploaded";\n');
+    expect(readlinkSync(join(release, 'public', 'index.php'))).toBe('../index.php');
+    expect(output(ran.events)).toContain(`built in ${release}`);
+    // The archive goes once unpacked; the plan's commits and size come from the stage's events.
+    expect(existsSync(tar)).toBe(false);
+    expect(ran.events).toContainEqual({ type: 'commits', commit, commits: [commit], more: 0 });
+    expect(ran.events).toContainEqual({ type: 'upload', bytes: archive.length });
+    expect(ran.events).toContainEqual({ type: 'release', releaseId, sha: SHA, previousReleaseId: null });
+    expect(JSON.parse(readFileSync(join(ran.meta, 'releases', `${releaseId}.json`), 'utf8'))).toMatchObject({
+      releaseId,
+      sha: SHA,
+    });
+    expect(owner(ran.meta)).toMatchObject({ state: 'prepared', releaseId });
+  });
+
+  it.each([
+    ['an absolute member', file('/tmp/escaped-by-upload.txt')],
+    ['a `..` member', file('../escaped.txt')],
+    ['a `..` inside a member', file('public/../../escaped.txt')],
+  ])('refuses %s before unpacking anything', async (_what, member) => {
+    const { path, text } = uploadPrepare(tarOf([file('index.php'), member], SHA));
+    const ran = await run(path, text, undefined, 'releases');
+    expect(outcome(ran.events)).toMatchObject({ result: 'failed', failedStep: 'upload' });
+    expect(output(ran.events)).toContain('outside the release');
+    expect(existsSync(join(path, 'escaped.txt'))).toBe(false);
+    expect(existsSync(join(path, 'releases', 'escaped.txt'))).toBe(false);
+    expect(existsSync('/tmp/escaped-by-upload.txt')).toBe(false);
+    expect(releasesOf(path)).toEqual([]);
+    expect(existsSync(join(ran.meta, 'lock'))).toBe(false);
+  });
+
+  it('never writes through a link the archive made', async () => {
+    const outside = mkdtempSync(join(root, 'outside-'));
+    const { path, text } = uploadPrepare(
+      tarOf(
+        [
+          [header({ name: 'out', type: '2', mode: 0o777, linkname: outside })],
+          file('out/planted.txt', 'planted\n'),
+        ],
+        SHA,
+      ),
+    );
+    const ran = await run(path, text, undefined, 'releases');
+    expect(outcome(ran.events)).toMatchObject({ result: 'failed', failedStep: 'upload' });
+    expect(readdirSync(outside)).toEqual([]);
+    expect(releasesOf(path)).toEqual([]);
+  });
+
+  it('refuses an archive that isn’t the one the core sent: another size or SHA-256', async () => {
+    const archive = tarOf([file('index.php')], SHA);
+    for (const changed of [{ bytes: archive.length + 1 }, { sha256: 'f'.repeat(64) }]) {
+      const { path, text } = uploadPrepare(archive, changed);
+      const ran = await run(path, text, undefined, 'releases');
+      expect(outcome(ran.events)).toMatchObject({ result: 'failed', failedStep: 'upload' });
+      expect(output(ran.events)).toContain('not the one');
+      expect(releasesOf(path)).toEqual([]);
+    }
+  });
+});

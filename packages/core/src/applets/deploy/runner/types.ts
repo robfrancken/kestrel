@@ -1,3 +1,5 @@
+import type { Readable } from 'node:stream';
+
 import type {
   DeployBinding,
   DeployCommit,
@@ -50,7 +52,7 @@ export interface StageInput {
   branch: string;
   ref: string; // prepare and script: what to deploy (a branch, tag or SHA); rollback: the release id
   releaseId: string | null; // activate, preswitch, switch and rollback: the release to switch to
-  sha: string | null; // activate, preswitch and switch: the prepared SHA
+  sha: string | null; // activate, preswitch and switch: the prepared SHA; an upload's prepare: the commit uploaded
   by: string; // who deploys (D12)
   startedAt: string; // the run's start, for the server's history line
   migrationCount: number; // activate and switch: how many migrations the plan showed, for the release's metadata (0 where `migrate` is false)
@@ -60,6 +62,19 @@ export interface StageInput {
    * an environment's only Server; preswitch and switch, which only several Servers run, refuse it absent.
    */
   migrate?: boolean;
+  /**
+   * The upload source (deploy Phase 2 plan PR 18): a releases prepare unpacks `<runDir>/release.tar`, which the core
+   * sent (DeployRunner.uploadArchive), instead of fetching. Its size and SHA-256 as the core counted them, which the
+   * stage checks before unpacking, and the commits the core listed, which the stage reports as a fetch would.
+   */
+  upload?: StageUpload;
+}
+
+/** What an upload's prepare is told of the archive in its run folder. */
+export interface StageUpload {
+  bytes: number;
+  sha256: string;
+  commits: { commit: DeployCommit; commits: DeployCommit[]; more: number };
 }
 
 /** A script ready to upload: `text` goes to `<runDir>/<stage>.sh` and runs with `path` as its working directory. */
@@ -95,6 +110,7 @@ export type StageEvent =
   | { type: 'step'; id: string; state: StageStepState; at: string; exitCode: number | null }
   | { type: 'release'; releaseId: string; sha: string; previousReleaseId: string | null }
   | { type: 'commits'; commit: DeployCommit; commits: DeployCommit[]; more: number }
+  | { type: 'upload'; bytes: number }
   | ({ type: 'migrations' } & StageMigrations)
   | { type: 'output'; stepId: string | null; text: string }
   | { type: 'stage'; outcome: StageOutcome };
@@ -152,6 +168,17 @@ export interface DeployRunner {
    * while the preswitches run), so that `start` with `uploaded` only launches it.
    */
   upload(input: { session: SshSession; script: StageScript; signal?: AbortSignal }): Promise<void>;
+  /**
+   * The upload source (deploy Phase 2 plan PR 18): streams `archive` into `<runDir>/release.tar` on the Server, the run
+   * folder made as a script's is, before the prepare script that unpacks it is built. A failed upload leaves no run
+   * folder behind.
+   */
+  uploadArchive(input: {
+    session: SshSession;
+    runDir: string;
+    archive: Readable;
+    signal?: AbortSignal;
+  }): Promise<void>;
   start(input: {
     session: SshSession;
     script: StageScript;

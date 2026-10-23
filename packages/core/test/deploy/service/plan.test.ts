@@ -75,6 +75,7 @@ const binding = {
   recipe,
   script: '#!/usr/bin/env bash\n',
   servers: [],
+  uploads: [],
 };
 const NOW = Date.parse('2026-10-20T10:00:00.000Z');
 
@@ -138,6 +139,17 @@ describe('finishPlan', () => {
         NOW,
       ),
       finishPlan(input(), binding, NOW + 1),
+      // The security review of #299: what an upload sent, not only its commit.
+      finishPlan(
+        input(),
+        { ...binding, uploads: [{ serverId: 'srv1', bytes: 10, sha256: 'a'.repeat(64) }] },
+        NOW,
+      ),
+      finishPlan(
+        input(),
+        { ...binding, uploads: [{ serverId: 'srv1', bytes: 10, sha256: 'b'.repeat(64) }] },
+        NOW,
+      ),
     ];
     expect(new Set([base, ...changed.map((plan) => plan.hash)]).size).toBe(changed.length + 1);
   });

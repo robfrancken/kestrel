@@ -36,12 +36,13 @@ const builtIn = (id: string, stage: DeployStage, command: string | null = null):
 const lines = (list: string, commands: readonly string[], stage: DeployStage): DeployPlanStep[] =>
   commands.map((command, index) => builtIn(`${list}:${index + 1}`, stage, command));
 
-/** `releases` only; changes nothing live. */
+/** `releases` only; changes nothing live. An upload unpacks what this machine sent instead of fetching (PR 18). */
 export function prepareSteps(recipe: ResolvedDeployRecipe): DeployPlanStep[] {
   return [
     builtIn('lock', 'prepare'),
-    builtIn('fetch', 'prepare'),
-    builtIn('checkout', 'prepare'),
+    ...(recipe.uploadFrom === undefined
+      ? [builtIn('fetch', 'prepare'), builtIn('checkout', 'prepare')]
+      : [builtIn('upload', 'prepare')]),
     builtIn('shared', 'prepare'),
     ...lines('build', recipe.build, 'prepare'),
     ...(recipe.migrate?.preview === 'laravel' ? [builtIn('pretend', 'prepare')] : []),
@@ -150,10 +151,14 @@ export function planMigrations(
     : failedPreview(stage.driver, 'The migration preview is too large to show.');
 }
 
-/** The hosts the server itself contacts for this recipe: the repository's, Packagist and npm (§3.11). */
+/**
+ * The hosts the server itself contacts for this recipe: the repository's, Packagist and npm (§3.11). The script
+ * strategy and an upload fetch no repository there.
+ */
 export function serverReaches(recipe: ResolvedDeployRecipe): string[] {
   const reaches: string[] = [];
-  const repository = recipe.strategy === 'script' ? '' : (recipe.repository ?? '');
+  const fetches = recipe.strategy === 'releases' && recipe.uploadFrom === undefined;
+  const repository = fetches ? (recipe.repository ?? '') : '';
   const scp = /^[^@/]+@([^:]+):/.exec(repository);
   if (scp?.[1]) reaches.push(`${scp[1]}:22`);
   else if (/^(?:ssh|https):\/\//.test(repository)) {
@@ -204,11 +209,14 @@ export interface PlanBinding {
    * starts there (preswitch and switch, or a rollback); [] for one Server.
    */
   servers: { serverId: string; path: string; releaseId: string | null; scripts: string[] }[];
+  /** The upload source (PR 18): the archive each Server received, as this machine counted it; [] when they fetch. */
+  uploads: { serverId: string; bytes: number; sha256: string }[];
 }
 
 /**
  * The plan, valid PREVIEW_TTL_MS from `now`, with its hash (§3.6): SHA-256 over the target, the ref, commit and
- * release, the script that will run, every Server's release and stages on several, every step with its command, the
+ * release, the script that will run, every Server's release and stages on several, the archive an upload sent to each
+ * (its size and SHA-256, so the hash covers what went up, not only its commit), every step with its command, the
  * migration statements with their bindings, the recipe and the plan's own `createdAt`, so every plan, a refreshed one
  * too, has its own.
  */
@@ -231,6 +239,7 @@ export function finishPlan(input: PlanInput, binding: PlanBinding, now: number):
         releaseId: facts.releaseId,
         script: binding.script,
         servers: binding.servers,
+        uploads: binding.uploads,
         steps: facts.steps.map((step) => [step.id, step.command]),
         statements: facts.migrations.pending.map((m) => [
           m.name,

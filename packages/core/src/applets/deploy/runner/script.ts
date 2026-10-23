@@ -1,6 +1,8 @@
 import {
   DEPLOY_ID_PATTERN,
+  DEPLOY_PLAN_COMMITS_MAX,
   DeployCommandSchema,
+  DeployCommitSchema,
   DeployPathSchema,
   DeployRefSchema,
   DeployReleaseIdSchema,
@@ -20,7 +22,7 @@ import {
   stageStrategy,
 } from './layout';
 import { DEPLOY_EVENT_LINE_MAX_BYTES } from './stream';
-import type { StageInput, StageName, StageScript } from './types';
+import type { StageInput, StageName, StageScript, StageUpload } from './types';
 
 // The stage script builder (deploy applet design §3.4): one pure function from the run's values to the bash text that
 // runs on the server. It is the named builder `suite/no-shell-string` asks for. Every value goes into a DEPLOY_*
@@ -60,6 +62,8 @@ function loadText(
 }
 
 const MARKER = /^[0-9a-f]{32}$/;
+/** An upload's size as a stage takes it: far above the core's own bound, below what bash's integers hold. */
+const UPLOAD_BYTES_MAX = 2 ** 40;
 
 function integer(value: number, min: number, max: number, what: string): string {
   if (!Number.isInteger(value) || value < min || value > max)
@@ -120,7 +124,9 @@ function body(input: StageInput): string[] {
   ];
   switch (input.stage) {
     case 'prepare': {
-      const lines = ['deploy_lock preparing', 'deploy_fetch', 'deploy_checkout', 'deploy_shared'];
+      // The upload source unpacks the archive the core sent in place of fetch and checkout (deploy Phase 2 plan PR 18).
+      const source = input.upload === undefined ? ['deploy_fetch', 'deploy_checkout'] : ['deploy_unpack'];
+      const lines = ['deploy_lock preparing', ...source, 'deploy_shared'];
       lines.push(lists('build', 'DEPLOY_BUILD'));
       if (migrate?.preview === 'laravel') {
         if (PRETEND_HELPER.split('\n').some((line) => line.trim() === PRETEND_END))
@@ -199,6 +205,26 @@ function check(input: StageInput): void {
   if (recipe.migrate !== null) lines.push(recipe.migrate.run);
   if (!lines.every((line) => valid(DeployCommandSchema, line)))
     throw new Error('A command line is not one line of text');
+  if (input.upload !== undefined) checkUpload(input, input.upload);
+}
+
+/**
+ * The upload source (deploy Phase 2 plan PR 18) unpacks into a new release, so only a releases prepare takes one
+ * (`upload` needs the releases strategy), of the full SHA it archived, with that commit's list as the plan shows it.
+ */
+function checkUpload(input: StageInput, upload: StageUpload): void {
+  if (input.stage !== 'prepare') throw new Error(`The ${input.stage} stage takes no upload`);
+  if (input.sha === null) throw new Error('An upload names the full SHA it archived');
+  const { commit, commits, more } = upload.commits;
+  if (!valid(DeployCommitSchema, commit) || commit.sha !== input.sha)
+    throw new Error('An upload’s commits name another commit');
+  if (commits.length > DEPLOY_PLAN_COMMITS_MAX || !commits.every((c) => valid(DeployCommitSchema, c)))
+    throw new Error('An upload’s commits are not a plan’s');
+  if (!Number.isInteger(more) || more < 0)
+    throw new Error('An upload’s count of other commits is not a count');
+  if (!Number.isInteger(upload.bytes) || upload.bytes < 1 || upload.bytes > UPLOAD_BYTES_MAX)
+    throw new Error('An upload’s size is a positive number of bytes');
+  if (!/^[0-9a-f]{64}$/.test(upload.sha256)) throw new Error('An upload’s SHA-256 is 64 hex characters');
 }
 
 /** The stage's bash script. Pure: the same input gives the same text. */
@@ -224,7 +250,7 @@ export function buildStageScript(input: StageInput): StageScript {
     assign('DEPLOY_BRANCH', input.branch),
     assign('DEPLOY_REF', input.ref),
     assign('DEPLOY_REPOSITORY', recipe.repository),
-    assign('DEPLOY_COMMIT', continues ? (input.sha ?? '') : ''),
+    assign('DEPLOY_COMMIT', continues || input.upload !== undefined ? (input.sha ?? '') : ''),
     assign('DEPLOY_RELEASE_ID', releaseId),
     assign('DEPLOY_PHP', recipe.php ?? ''),
     assign('DEPLOY_MIGRATE', migrations(input)?.run ?? ''),
@@ -259,6 +285,14 @@ export function buildStageScript(input: StageInput): StageScript {
     assignList('DEPLOY_BEFORE_SWITCH', recipe.beforeSwitch),
     assignList('DEPLOY_AFTER_SWITCH', recipe.afterSwitch),
     assignList('DEPLOY_STEPS', recipe.steps),
+    ...(input.upload === undefined
+      ? []
+      : [
+          `DEPLOY_UPLOAD_BYTES=${input.upload.bytes}`,
+          assign('DEPLOY_UPLOAD_SHA256', input.upload.sha256),
+          // The `commits` event the stage prints as is: JSON on one line, its control characters escaped.
+          assign('DEPLOY_UPLOAD_COMMITS', JSON.stringify({ type: 'commits', ...input.upload.commits })),
+        ]),
   ];
   const text = [
     '#!/usr/bin/env bash',

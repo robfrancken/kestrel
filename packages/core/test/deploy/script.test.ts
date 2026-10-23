@@ -74,6 +74,19 @@ const switchStage = input({
   migrationCount: 2,
   migrate: true,
 });
+// The upload source (deploy Phase 2 plan PR 18): prepare unpacks the archive the core sent instead of fetching.
+const uploaded = {
+  bytes: 20480,
+  sha256: 'c'.repeat(64),
+  commits: {
+    commit: { sha, subject: 'Ship it: the "new" checkout', author: 'Ada', at: '2026-10-20T10:40:00+02:00' },
+    commits: [
+      { sha, subject: 'Ship it: the "new" checkout', author: 'Ada', at: '2026-10-20T10:40:00+02:00' },
+    ],
+    more: 3,
+  },
+};
+const prepareUpload = input({ sha, upload: uploaded });
 const scriptStage = input({
   stage: 'script',
   strategy: 'script',
@@ -98,6 +111,7 @@ describe('buildStageScript', () => {
     ['preswitch', preswitch],
     ['preswitch-other', preswitchOther],
     ['switch', switchStage],
+    ['prepare-upload', prepareUpload],
   ] as const)('writes the %s stage', async (name, stage) => {
     const { text, runDir, metaDir, stage: built } = buildStageScript(stage);
     expect(built).toBe(stage.stage);
@@ -113,9 +127,7 @@ describe('buildStageScript', () => {
     const named = outline(text)
       .replaceAll(`/${folder}'`, `/.<executableName>'`)
       .replaceAll(`/${folder}/`, `/.<executableName>/`);
-    await expect(named).toMatchFileSnapshot(
-      `golden/${name}.sh.golden`,
-    );
+    await expect(named).toMatchFileSnapshot(`golden/${name}.sh.golden`);
   });
 
   it('builds the script stage for the script strategy only, since the metadata folder depends on it', () => {
@@ -258,6 +270,41 @@ describe('buildStageScript', () => {
     expect(assigned(buildStageScript(input()).text, ['DEPLOY_HEALTH_RESOLVE'])).toEqual([
       'shop.example.com:443:127.0.0.1',
     ]);
+  });
+
+  it('unpacks the uploaded archive in prepare instead of fetching, with its size, SHA-256 and commits', () => {
+    const { text } = buildStageScript(prepareUpload);
+    const body = text.slice(text.indexOf(library) + library.length);
+    expect(body).toContain('deploy_unpack\n');
+    expect(body).not.toContain('deploy_fetch');
+    expect(body).not.toContain('deploy_checkout');
+    expect(assigned(text, ['DEPLOY_COMMIT', 'DEPLOY_UPLOAD_BYTES', 'DEPLOY_UPLOAD_SHA256'])).toEqual([
+      sha,
+      '20480',
+      'c'.repeat(64),
+    ]);
+    // The commits event the stage prints for the plan, as the fetch would have: one line of JSON.
+    const [event = ''] = assigned(text, ['DEPLOY_UPLOAD_COMMITS']);
+    expect(event).not.toContain('\n');
+    expect(JSON.parse(event)).toEqual({ type: 'commits', ...uploaded.commits });
+    // A fetch's prepare has none of it.
+    expect(outline(buildStageScript(input()).text)).not.toContain('DEPLOY_UPLOAD_');
+  });
+
+  it('uploads only to a releases prepare, of a full SHA whose commits it names (upload needs releases)', () => {
+    expect(() => buildStageScript({ ...prepareUpload, strategy: 'script', stage: 'script' })).toThrow(
+      /upload/,
+    );
+    expect(() => buildStageScript({ ...activate, upload: uploaded })).toThrow(/upload/);
+    expect(() => buildStageScript({ ...prepareUpload, sha: null })).toThrow(/SHA/);
+    expect(() => buildStageScript({ ...prepareUpload, sha: 'b'.repeat(40) })).toThrow(/commit/);
+    expect(() => buildStageScript({ ...prepareUpload, upload: { ...uploaded, bytes: 0 } })).toThrow(/bytes/);
+    expect(() => buildStageScript({ ...prepareUpload, upload: { ...uploaded, bytes: 1.5 } })).toThrow(
+      /bytes/,
+    );
+    expect(() =>
+      buildStageScript({ ...prepareUpload, upload: { ...uploaded, sha256: `${'c'.repeat(63)};` } }),
+    ).toThrow(/SHA-256/);
   });
 
   it('refuses values it would have to trust', () => {

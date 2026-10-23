@@ -119,6 +119,34 @@ describe('validation', () => {
   });
 });
 
+// Deploy Phase 2 plan PR 18 (DEPLOY-29, Q7): where a release comes from. A recipe that says nothing fetches on the
+// Server; upload is the recipe's explicit choice, and needs the releases strategy.
+describe('the source', () => {
+  it('reads a recipe without a source as a fetch, and writes none for it', () => {
+    const form = toForm(section);
+    expect(form.source).toBe('fetch');
+    expect('source' in fromForm(form, section).recipe).toBe(false);
+  });
+
+  it('writes upload, and keeps a fetch the file names', () => {
+    const form = toForm(section);
+    form.source = 'upload';
+    const saved = fromForm(form, section);
+    expect(saved.recipe.source).toBe('upload');
+    expect(toForm(saved).source).toBe('upload');
+    const explicit = { ...section, recipe: { ...section.recipe, source: 'fetch' as const } };
+    expect(fromForm(toForm(explicit), explicit).recipe.source).toBe('fetch');
+  });
+
+  it('refuses upload with the script strategy', () => {
+    const form = toForm(section);
+    form.source = 'upload';
+    form.strategy = 'script';
+    form.steps = 'git pull --ff-only';
+    expect(formErrors(form, section)).toEqual({ source: 'deploy.recipe.invalid.source' });
+  });
+});
+
 // WP 15.15c (deploy Phase 2 plan §3.4, §3.7, PR 16): each environment's Servers, site, workers, scheduler and cron, as
 // lines the form shows and the contract validates, as the Server page's renderer does (§4.2).
 describe('Phase 2 environment settings', () => {

@@ -26,7 +26,9 @@ import type { UsableTarget } from './targets';
 // as the box's contract says: a releases recipe with no repository and no line, whose run fails at `fetch` before any
 // code runs on the server (the core only opens its SSH session and reads the deploy folder, read-only); the script
 // strategy always has a step. Deploy Phase 2 plan Q9: the environment's worker, scheduler and cron lines run on the
-// Server as recipe lines do, so the box lists them ("Keeps running", "On a schedule") and the key covers them.
+// Server as recipe lines do, so the box lists them ("Keeps running", "On a schedule") and the key covers them. Deploy
+// Phase 2 plan PR 18: an `upload` recipe fetches nothing on the Server, and its code comes from this machine's Project
+// folder instead, which the box shows ("Uploads from") and the key covers; it always has something to approve.
 
 /** A worker, scheduler or cron line as main's box lists it. */
 export type RecipeProcess = NonNullable<
@@ -97,31 +99,40 @@ export function shownServers(names: readonly string[], max = 200): string {
 }
 
 /**
- * What main's box shows of a recipe: what the server fetches from (the script strategy fetches nothing), the URL it
- * checks after the switch (the script strategy checks none), every command line in run order, and the worker,
- * scheduler and cron lines.
+ * What main's box shows of a recipe: what the server fetches from (the script strategy and an upload fetch nothing),
+ * the folder an upload comes from, the URL it checks after the switch (the script strategy checks none), every command
+ * line in run order, and the worker, scheduler and cron lines.
  */
 function shownRecipe(
   recipe: ResolvedDeployRecipe,
   processes: RecipeProcess[],
 ): {
   repository: string | null;
+  uploadFrom: string | null;
   healthCheckUrl: string | null;
   commands: string[];
   processes: RecipeProcess[];
 } {
   const releases = recipe.strategy === 'releases';
+  const uploadFrom = releases ? (recipe.uploadFrom ?? null) : null;
   return {
-    repository: releases ? recipe.repository : null,
+    repository: releases && uploadFrom === null ? recipe.repository : null,
+    uploadFrom,
     healthCheckUrl: releases ? (recipe.healthCheck?.url ?? null) : null,
     commands: recipeCommands(recipe),
     processes,
   };
 }
 
-/** Whether a recipe fetches nothing and runs no line, its own or a process's: nothing of it reaches the Server. */
+/**
+ * Whether a recipe fetches nothing, uploads nothing and runs no line, its own or a process's: nothing of it reaches the
+ * Server.
+ */
 const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
-  shown.repository === null && shown.commands.length === 0 && shown.processes.length === 0;
+  shown.repository === null &&
+  shown.uploadFrom === null &&
+  shown.commands.length === 0 &&
+  shown.processes.length === 0;
 
 /**
  * The key of the user's approval: SHA-256 of JSON ['deployRecipe', projectId, environmentKey, strategy, each phase's
@@ -132,11 +143,12 @@ const nothingToApprove = (shown: ReturnType<typeof shownRecipe>): boolean =>
  * only the Servers and folder it showed, and a Server that joins the environment asks again. One Server keys as its id
  * alone, as before several Servers (deploy Phase 2 plan §3.7), so its approvals still hold. The preview, shared links
  * and PHP version aren't in the box, but they change how the fetched code runs, so a change to one asks again. The
- * worker, scheduler and cron lines (Q9) are in the box and the key: a changed one asks again.
+ * worker, scheduler and cron lines (Q9) are in the box and the key: a changed one asks again. So is the folder an upload
+ * comes from (PR 18), added only when the recipe uploads, so every approval of a recipe that fetches still holds.
  */
 export function recipeApprovalHash(use: RecipeUse): string {
   const { recipe } = use;
-  const { repository, healthCheckUrl } = shownRecipe(recipe, use.processes);
+  const { repository, uploadFrom, healthCheckUrl } = shownRecipe(recipe, use.processes);
   const key = [
     'deployRecipe',
     use.projectId,
@@ -155,6 +167,7 @@ export function recipeApprovalHash(use: RecipeUse): string {
     use.serverIds.length === 1 ? use.serverIds[0] : use.serverIds,
     use.path,
     use.processes.map((p) => [p.kind, p.name, p.command, p.schedule]),
+    ...(uploadFrom === null ? [] : [['uploadFrom', uploadFrom]]),
   ];
   return createHash('sha256').update(JSON.stringify(key)).digest('hex');
 }
@@ -225,7 +238,7 @@ export function approveRecipe(
   const shown = shownRecipe(target.recipe, use.processes);
   if (nothingToApprove(shown)) return Promise.resolve();
   const { settings, servers, project, environment } = target;
-  const { repository, healthCheckUrl, commands, processes } = shown;
+  const { repository, uploadFrom, healthCheckUrl, commands, processes } = shown;
   const params = {
     windowId: context.windowId,
     use: 'deployRecipe' as const,
@@ -236,7 +249,11 @@ export function approveRecipe(
       project: project.name,
       environment: environment.name,
       server: shownServers(servers.map((s) => s.name)),
-      ...shown,
+      repository,
+      ...(uploadFrom === null ? {} : { uploadFrom }),
+      healthCheckUrl,
+      commands,
+      processes,
     },
   };
   return askOnce(
@@ -244,7 +261,7 @@ export function approveRecipe(
       hash: recipeApprovalHash(use),
       shown: [
         settings.path,
-        ...[repository, healthCheckUrl].filter((piece) => piece !== null),
+        ...[repository, uploadFrom, healthCheckUrl].filter((piece) => piece !== null),
         ...commands,
         ...processes.flatMap((p) => [p.command, ...(p.schedule === null ? [] : [p.schedule])]),
       ],
