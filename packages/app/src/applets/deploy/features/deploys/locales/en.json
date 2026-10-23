@@ -163,6 +163,15 @@
         "releases": "Each deploy builds a new release folder and switches to it at once. Old releases stay for rollback.",
         "script": "Runs your steps in place, in the environment’s path. No releases, no rollback."
       },
+      "source": "Code comes from",
+      "sourceName": {
+        "fetch": "The server fetches",
+        "upload": "This machine uploads"
+      },
+      "sourceHint": {
+        "fetch": "The server fetches the commit from the repository with its own deploy key.",
+        "upload": "This machine sends git’s archive of the commit from the Project folder: its committed files only, without .env files or vendor/, at most 256 MiB."
+      },
       "repository": "Repository",
       "repositoryHint": "Where the server fetches from. Blank uses the Project’s git remote.",
       "php": "PHP version",
@@ -200,6 +209,7 @@
       "saved": "Saved to {file}",
       "invalid": {
         "strategy": "Pick a strategy.",
+        "source": "Uploading needs the zero-downtime strategy.",
         "repository": "Use user{'@'}host:path, ssh://…, https://… without a password, or a path on the server.",
         "php": "A PHP version such as 8.3.",
         "keepReleases": "A whole number from 2 to 50.",

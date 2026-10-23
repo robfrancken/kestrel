@@ -7,6 +7,7 @@ import {
   type DeployMigratePreview,
   type DeployProjectSection,
   type DeployRecipe,
+  type DeploySource,
   type DeployStrategy,
   type DeployWorker,
 } from '@suite/contracts';
@@ -16,7 +17,8 @@ import {
 // overrides stay as they are. Validation is the contract's own schema; each refused field gets its locale message.
 // Phase 2's environment settings (deploy Phase 2 plan §3.4, §3.7) are lines too: a Server's host, `migrate` after the
 // one that runs migrations; a worker's name, process count and command; a cron job's name, five fields and command.
-// A line the form can't split reaches the schema as it is, so it is refused like any other bad value.
+// A line the form can't split reaches the schema as it is, so it is refused like any other bad value. The source
+// (deploy Phase 2 plan PR 18) is a fetch unless the recipe says `upload`: the form writes `upload` only when chosen.
 
 export interface EnvironmentForm {
   path: string;
@@ -48,6 +50,7 @@ export const blankEnvironment = (): EnvironmentForm => ({
 
 export interface RecipeForm {
   strategy: DeployStrategy;
+  source: DeploySource;
   repository: string;
   php: string;
   keepReleases: string;
@@ -149,6 +152,7 @@ export function toForm(section: DeployProjectSection): RecipeForm {
   const health = recipe.healthCheck;
   return {
     strategy: recipe.strategy,
+    source: recipe.source ?? 'fetch',
     repository: recipe.repository ?? '',
     php: recipe.php ?? '',
     keepReleases: String(recipe.keepReleases),
@@ -197,6 +201,12 @@ export function fromForm(form: RecipeForm, base: DeployProjectSection): DeployPr
     timeoutMinutes: numberOf(form.timeoutMinutes),
     steps: unlines(form.steps),
   };
+  // Absent is a fetch: a fetch the file named stays named, and upload is written only when chosen.
+  optional(
+    recipe,
+    'source',
+    form.source === 'upload' ? 'upload' : base.recipe.source === 'fetch' ? 'fetch' : undefined,
+  );
   optional(recipe, 'repository', form.repository.trim() || undefined);
   optional(recipe, 'php', form.php.trim() || undefined);
   const run = form.migrateRun.trim();

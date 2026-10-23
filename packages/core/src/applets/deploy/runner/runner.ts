@@ -1,6 +1,10 @@
+import type { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+
 import {
   DEPLOY_ID_PATTERN,
   DeployLockStateSchema,
+  isSuiteError,
   DeployPathSchema,
   DeployReleaseIdSchema,
   suiteError,
@@ -10,7 +14,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
-import { runRemote } from '../remote';
+import { bashCommand, runRemote } from '../remote';
 import {
   attachDetached,
   detachedFiles,
@@ -66,6 +70,39 @@ async function upload(session: SshSession, script: StageScript, signal?: AbortSi
     throw suiteError('TOOL_FAILED', `${script.path} is not a git checkout. ${SCRIPT_NEEDS_A_CLONE}.`);
   if (code !== 0)
     throw suiteError('TOOL_FAILED', `Could not write the ${script.stage} script on the server.`);
+}
+
+/**
+ * The upload source (deploy Phase 2 plan PR 18): streams the archive into `<runDir>/release.tar` over stdin, the run
+ * folder made as uploadDetached makes it (700, files 600). An upload that fails, on the Server or because the archive
+ * was refused as it streamed, takes the run folder with it: nothing ran there yet.
+ */
+async function uploadArchive(
+  session: SshSession,
+  runDir: string,
+  archive: Readable,
+  signal?: AbortSignal,
+): Promise<void> {
+  parseRunDir(runDir, 'prepare');
+  const dir = shellQuote(runDir);
+  const remote = await session.spawn(
+    bashCommand(
+      `umask 077 && mkdir -p -- ${dir} && chmod 700 ${dir} && cat > ${shellQuote(`${runDir}/release.tar`)}`,
+    ),
+    signal === undefined ? {} : { signal },
+  );
+  remote.stdout.resume();
+  remote.stderr.resume();
+  try {
+    await pipeline(archive, remote.stdin);
+    if ((await remote.exited).code !== 0) throw new Error('cat failed');
+  } catch (error) {
+    remote.kill();
+    await runRemote(session, `rm -rf -- ${dir}`, 'remove the unfinished upload').catch(() => undefined);
+    throw isSuiteError(error) || archive.errored === error
+      ? error
+      : suiteError('TOOL_FAILED', 'Could not write the release on the server.');
+  }
 }
 
 /** What cleanupScript prints when the lock it was told to expect is no longer exactly that one. */
@@ -186,6 +223,8 @@ function parseRunDir(runDir: string, stage: StageName): { path: string; deployId
 export function createDeployRunner(): DeployRunner {
   return {
     upload: ({ session, script, signal }) => upload(session, script, signal),
+
+    uploadArchive: ({ session, runDir, archive, signal }) => uploadArchive(session, runDir, archive, signal),
 
     async start({ session, script, signal, uploaded = false }) {
       if (!uploaded) await upload(session, script, signal);

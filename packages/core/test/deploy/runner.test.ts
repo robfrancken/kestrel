@@ -11,7 +11,7 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { PassThrough, Writable } from 'node:stream';
+import { PassThrough, Readable, Writable } from 'node:stream';
 
 import type { SshExecResult, SshProcess, SshSession } from '@suite/ssh';
 import { describe, expect, it, vi } from 'vitest';
@@ -156,6 +156,73 @@ describe('the deploy runner', () => {
     expect(spawns[1]).toBe(`exec tail -c +'1' -s 0.5 -F --pid='4242' -- '${RUN}/log'`);
     expect(events.map((event) => event.type)).toEqual(['step', 'output', 'stage']);
     expect(handle.offset()).toBeGreaterThan(0);
+  });
+
+  it('streams an upload’s archive into its run folder over stdin (deploy Phase 2 plan PR 18)', async () => {
+    const { fake, spawns, execs } = session({
+      exec: () => ({}),
+      onSpawn: (_body, proc) => proc.stdin.on('finish', () => proc.finish(0)),
+    });
+    let sent = '';
+    await createDeployRunner().uploadArchive({
+      session: fake,
+      runDir: RUN,
+      archive: Readable.from([Buffer.from('tar '), Buffer.from('bytes')]),
+    });
+    expect(spawns).toEqual([
+      `umask 077 && mkdir -p -- '${RUN}' && chmod 700 '${RUN}' && cat > '${RUN}/release.tar'`,
+    ]);
+    expect(execs).toEqual([]);
+    // What reached the Server's stdin, byte for byte.
+    const again = session({
+      exec: () => ({}),
+      onSpawn: (_body, proc) =>
+        proc.stdin.on('finish', () => {
+          sent = proc.written;
+          proc.finish(0);
+        }),
+    });
+    await createDeployRunner().uploadArchive({
+      session: again.fake,
+      runDir: RUN,
+      archive: Readable.from([Buffer.from('tar bytes')]),
+    });
+    expect(sent).toBe('tar bytes');
+  });
+
+  it('removes the run folder when an upload fails: the Server refused, or the archive was refused', async () => {
+    const failing = session({
+      exec: () => ({}),
+      onSpawn: (_body, proc) => proc.stdin.on('finish', () => proc.finish(1)),
+    });
+    await expect(
+      createDeployRunner().uploadArchive({
+        session: failing.fake,
+        runDir: RUN,
+        archive: Readable.from(['x']),
+      }),
+    ).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    expect(failing.execs).toEqual([`rm -rf -- '${RUN}'`]);
+    const refusedArchive = new Readable({
+      read() {
+        this.destroy(
+          Object.assign(new Error('The archive has a member outside the release'), { code: 'INVALID_INPUT' }),
+        );
+      },
+    });
+    const killed = session({ exec: () => ({}), onSpawn: () => undefined });
+    await expect(
+      createDeployRunner().uploadArchive({ session: killed.fake, runDir: RUN, archive: refusedArchive }),
+    ).rejects.toThrow(/outside the release/);
+    expect(killed.execs).toEqual([`rm -rf -- '${RUN}'`]);
+    // Only a run folder takes an archive.
+    await expect(
+      createDeployRunner().uploadArchive({
+        session: killed.fake,
+        runDir: `${PATH}/releases/x`,
+        archive: Readable.from(['x']),
+      }),
+    ).rejects.toThrow(/run folder/);
   });
 
   it('writes a script stage only into the checkout’s existing .git, and never creates one', async () => {

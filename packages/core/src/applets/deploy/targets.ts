@@ -124,7 +124,7 @@ async function targetInfo(
           settings,
           server,
           servers,
-          recipe: resolveRecipe(read.section.recipe, settings, project.detected),
+          recipe: resolveRecipe(read.section.recipe, settings, project.detected, project.rootPath),
           branch: settings.branch ?? project.detected.defaultBranch ?? 'main',
           label: `${servers.map((s) => s.name).join(', ')}:${settings.path}`,
         }
@@ -177,12 +177,6 @@ export async function usableTarget(
       `${project.name} · ${info.environment.name} can’t be deployed yet (${reason})`,
     );
   }
-  // Review of #263: an `upload` recipe never falls back to a fetch on the Server (deploy Phase 2 plan PR 18).
-  if (needs === 'approved' && read.state === 'ok' && read.section.recipe.source === 'upload')
-    throw suiteError(
-      'UNSUPPORTED',
-      'Uploading a release from this machine is not implemented yet (deploy Phase 2 plan, PR 18)',
-    );
   return target;
 }
 

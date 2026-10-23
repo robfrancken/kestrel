@@ -47,6 +47,8 @@ export interface FleetDeps {
   session(leg: ActiveLeg, origin: OriginPort | null): Promise<SshSession>;
   follow(a: ActiveRun, handle: StageHandle, leg: ActiveLeg): void;
   stageScript(a: ActiveRun, stage: StageName, leg: ActiveLeg, migrationCount?: number): StageScript;
+  /** A leg's prepare script, once an upload's archive reached that Server (deploy Phase 2 plan PR 18). */
+  prepareScript(a: ActiveRun, leg: ActiveLeg, origin: OriginPort): Promise<StageScript>;
   deliverPlan(a: ActiveRun, origin: OriginPort | null): Promise<void>;
   finish(a: ActiveRun, state: 'succeeded' | 'failed' | 'cancelled' | 'discarded', ending?: FleetEnding): void;
   lockedNow(a: ActiveRun, leg: ActiveLeg): Promise<SuiteError>;
@@ -428,7 +430,9 @@ export function createFleet(deps: FleetDeps): Fleet {
     async start(a, origin) {
       for (const leg of a.legs) leg.record.state = 'preparing';
       const started = await Promise.allSettled(
-        a.legs.map((leg) => startLeg(a, leg, deps.stageScript(a, 'prepare', leg), origin, { follow: false })),
+        a.legs.map(async (leg) =>
+          startLeg(a, leg, await deps.prepareScript(a, leg, origin), origin, { follow: false }),
+        ),
       );
       const failed = started.find(rejected);
       if (failed) {

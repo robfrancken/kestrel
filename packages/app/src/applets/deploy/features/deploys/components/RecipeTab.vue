@@ -76,6 +76,16 @@ const detectedRemote = computed(() => store.project?.detected.gitRemote ?? '');
 function onStrategy(value: unknown): void {
   if (value !== 'releases' && value !== 'script') return;
   form.strategy = value;
+  // Only the releases strategy uploads (deploy Phase 2 plan PR 18): the script strategy's code is the checkout's own.
+  if (value === 'script') form.source = 'fetch';
+  touched.value = true;
+}
+
+const uploading = computed(() => form.source === 'upload');
+
+function onSource(value: unknown): void {
+  if (value !== 'fetch' && value !== 'upload') return;
+  form.source = value;
   touched.value = true;
 }
 
@@ -136,8 +146,38 @@ async function save(): Promise<void> {
     </div>
 
     <template v-if="releases">
+      <div class="grid gap-1">
+        <CommonLabel id="deploy-recipe-source" class="text-text-2 text-xs font-medium">{{
+          t('deploy.recipe.source')
+        }}</CommonLabel>
+        <CommonToggleGroup
+          type="single"
+          variant="outline"
+          size="sm"
+          :spacing="0"
+          :model-value="form.source"
+          aria-labelledby="deploy-recipe-source"
+          class="justify-self-start"
+          data-testid="deploy.recipe.source"
+          @update:model-value="onSource"
+        >
+          <CommonToggleGroupItem
+            v-for="source in ['fetch', 'upload']"
+            :key="source"
+            :value="source"
+            class="px-3 text-xs"
+            :data-testid="`deploy.recipe.source.${source}`"
+            >{{ t(`deploy.recipe.sourceName.${source}`) }}</CommonToggleGroupItem
+          >
+        </CommonToggleGroup>
+        <p class="text-text-3 text-xs">{{ t(`deploy.recipe.sourceHint.${form.source}`) }}</p>
+        <p v-if="shownError('source')" class="text-danger text-xs" data-testid="deploy.recipe.source.error">
+          {{ t(shownError('source') ?? '') }}
+        </p>
+      </div>
       <div class="grid gap-4 sm:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <RecipeField
+          v-if="!uploading"
           v-model="form.repository"
           field="repository"
           :label="t('deploy.recipe.repository')"

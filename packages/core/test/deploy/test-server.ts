@@ -72,6 +72,8 @@ export interface TestDeployServer extends DeployBackend {
   knownHosts(serverId: string): Set<string>;
   /** Drops every connection following the run's stages: their events end with a retryable CONNECTION_LOST. */
   drop(deployId: string): void;
+  /** The archive an upload sent into the run folder on that Server (deploy Phase 2 plan PR 18). */
+  uploaded(serverId: string, deployId: string): Buffer | undefined;
 }
 
 export interface TestDeployServerOptions {
@@ -146,6 +148,8 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   const sessions = new WeakMap<SshSession, string>();
   /** Each stage played, by `<serverId>:<runDir>/<stage>`: its events so far, for attach. */
   const playedStages = new Map<string, Played>();
+  /** Each upload's archive, by `<serverId>:<deployId>`. */
+  const archives = new Map<string, Buffer>();
   let pids = 1000;
 
   const folder = (serverId: string, path: string): FakeDeployFolder => {
@@ -294,31 +298,48 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       });
     };
 
+    /** The new release of `sha`, as stage.sh's deploy_new_release and deploy_record_release make it. */
+    const prepareRelease = (): void => {
+      releaseId = releaseIdFor(f, sha ?? '');
+      newRelease = releaseId;
+      if (f.lock) f.lock.releaseId = releaseId;
+      f.releases.unshift({
+        releaseId,
+        sha,
+        branch: input.branch,
+        deployId,
+        by: input.by,
+        preparedAt: now(),
+        activatedAt: null,
+        migrationsRan: 0,
+      });
+      push({ type: 'release', releaseId, sha: sha ?? '', previousReleaseId: f.current });
+    };
+
     const stages: Record<StageInput['stage'], () => Promise<void>> = {
       async prepare() {
         await lock('preparing');
-        await step('fetch', () => {
-          sha = createHash('sha1').update(`${input.ref}:${f.deploys++}:${deployId}`).digest('hex');
-          const commit = { sha, subject: `Deploy ${input.ref}`, author: input.by, at: now() };
-          output('fetch', `${input.ref} → ${sha.slice(0, 7)}\n`);
-          push({ type: 'commits', commit, commits: [commit], more: 0 });
-        });
-        await step('checkout', () => {
-          releaseId = releaseIdFor(f, sha ?? '');
-          newRelease = releaseId;
-          if (f.lock) f.lock.releaseId = releaseId;
-          f.releases.unshift({
-            releaseId,
-            sha,
-            branch: input.branch,
-            deployId,
-            by: input.by,
-            preparedAt: now(),
-            activatedAt: null,
-            migrationsRan: 0,
+        const { upload } = input;
+        if (upload) {
+          // As stage.sh's deploy_unpack (deploy Phase 2 plan PR 18): exactly the archive the core sent, in place of
+          // fetch and checkout.
+          await step('upload', () => {
+            if (archives.get(`${serverId}:${deployId}`)?.length !== upload.bytes)
+              throw new Stopped('failed', 1);
+            sha = input.sha;
+            push({ type: 'commits', ...upload.commits });
+            push({ type: 'upload', bytes: upload.bytes });
+            prepareRelease();
           });
-          push({ type: 'release', releaseId, sha: sha ?? '', previousReleaseId: f.current });
-        });
+        } else {
+          await step('fetch', () => {
+            sha = createHash('sha1').update(`${input.ref}:${f.deploys++}:${deployId}`).digest('hex');
+            const commit = { sha, subject: `Deploy ${input.ref}`, author: input.by, at: now() };
+            output('fetch', `${input.ref} → ${sha.slice(0, 7)}\n`);
+            push({ type: 'commits', commit, commits: [commit], more: 0 });
+          });
+          await step('checkout', prepareRelease);
+        }
         await step('shared', () =>
           output('shared', recipe.shared.map((p) => `Linked shared/${p}\n`).join('')),
         );
@@ -737,7 +758,17 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
       };
     },
 
+    uploaded: (serverId, deployId) => archives.get(`${serverId}:${deployId}`),
+
     runner: {
+      async uploadArchive({ session, runDir, archive }) {
+        const chunks: Buffer[] = [];
+        for await (const chunk of archive) chunks.push(chunk as Buffer);
+        archives.set(
+          `${serverOf(session)}:${runDir.slice(runDir.lastIndexOf('/') + 1)}`,
+          Buffer.concat(chunks),
+        );
+      },
       upload: ({ session, script }) =>
         options.failUpload?.(JSON.parse(script.text) as StageInput, serverOf(session))
           ? Promise.reject(suiteError('TOOL_FAILED', 'Could not write the script on the server.'))
