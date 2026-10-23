@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { chmod, mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
 import { withBrand } from '@suite/brand';
@@ -8,9 +8,12 @@ import {
   isSecretKeyName,
   isSuiteError,
   MAX_SITE_SERVICES,
+  SERVICE_KINDS,
   SitesProjectSectionSchema,
   suiteError,
   type ContainerTool,
+  type RiskClass,
+  type ServiceKind,
   type Settings,
   type SiteServices,
   type SitesProjectSection,
@@ -19,6 +22,7 @@ import type { OriginPort } from '@suite/rpc';
 
 import {
   composeBase,
+  MAX_COMPOSE_BYTES,
   parseConfig,
   parsePs,
   resolvesInside,
@@ -41,11 +45,21 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { redact } from '#core/server/logger';
 import type { CoreServices, Logger } from '#core/services';
 import type { SiteRecord } from '#core/store/types';
+import { writeAtomically } from '#core/util/atomic-write';
 import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
+import { LOOPBACK_PURPOSE, loopbackProbe, type PortProbe } from '../ports';
 import { approvalContext } from '../records';
 import { sitesError } from '../view';
-import { composeFileOf, sailApps, type ComposeSource } from './detect';
+import { composeFileOf, GENERATED_COMPOSE, sailApps, type ComposeSource } from './detect';
+import {
+  databaseName,
+  describeGenerated,
+  envLines,
+  everyGenerated,
+  generatedCompose,
+  newServices,
+} from './generate';
 import { LOOPBACK_OVERRIDE, loopbackPlan } from './override';
 import { logLines, servicesView, type ServicesLook } from './view';
 
@@ -56,7 +70,8 @@ import { logLines, servicesView, type ServicesLook } from './view';
 // logged, and the few values that reach the panel are port numbers, addresses and redacted image names; a failure
 // shows the window its last 20 lines, redacted, and nothing else keeps them. Logs are one-shot reads. `config` reads
 // no env file before its path is checked, and `up` runs only the bytes the check and the box saw (review of #265).
-// Quitting stops only what {brand} started this session, and only with sites.stopOnQuit.
+// Quitting stops only what {brand} started this session, and only with sites.stopOnQuit. A folder without a compose
+// file can add services to {brand}'s own (WP 13.10b, generate.ts), after a box that names the database.
 
 export interface ServicesDeps {
   dataDir: string;
@@ -64,13 +79,24 @@ export interface ServicesDeps {
   sites(siteId: string): { site: SiteRecord; main: SiteRecord };
   /** The main site's recipe: its Project file's `sites` section, or null. */
   section(main: SiteRecord): Promise<SitesProjectSection | null>;
-  settings(): Pick<Settings, 'sites.containerRuntime' | 'sites.stopOnQuit'>;
+  settings(): Pick<
+    Settings,
+    'sites.containerRuntime' | 'sites.stopOnQuit' | 'sites.basePort' | 'sites.routerPort'
+  >;
   locate(tool: ContainerTool): string | null;
   run: RunCommand;
   /** Starts a command that outlives the core, without waiting for it. */
   detached(file: string, args: readonly string[], options: { cwd: string; env: NodeJS.ProcessEnv }): void;
-  /** The ladder's `execute` rung for the site. */
-  approve(site: SiteRecord, summary: string, origin: OriginPort, signal: AbortSignal): Promise<void>;
+  /** The ladder's rung of `riskClass` for the site. */
+  approve(
+    site: SiteRecord,
+    riskClass: RiskClass,
+    summary: string,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<void>;
+  /** True when a loopback port is free. */
+  probe: PortProbe;
   logger: Pick<Logger, 'warn'>;
   now(): number;
   platform: NodeJS.Platform;
@@ -88,6 +114,13 @@ export interface SitesServices {
   stop(siteId: string, names: readonly string[] | undefined): Promise<SiteServices>;
   /** One-shot `compose logs --tail`: the lines stay in the window that asked. */
   logs(siteId: string, service: string, tail: number): Promise<{ lines: string[]; truncated: boolean }>;
+  /** Adds `kinds` to {brand}'s own compose file: the services after, and the new services' .env lines to copy. */
+  add(
+    siteId: string,
+    kinds: readonly ServiceKind[],
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<{ services: SiteServices; env: { key: string; value: string }[] }>;
   /** The core is closing: with sites.stopOnQuit, stops what was started here. */
   close(): void;
 }
@@ -319,15 +352,19 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
     return binary;
   }
 
-  async function writeOverride(main: SiteRecord, text: string): Promise<string> {
+  /** Writes one of {brand}'s own files in the site's compose folder (0700), as 0600: the override or the generated file. */
+  async function writeOwn(main: SiteRecord, name: string, text: string): Promise<string> {
     const folder = composeDir(main);
     await mkdir(folder, { recursive: true, mode: 0o700 });
     await chmod(folder, 0o700);
-    const file = path.join(folder, LOOPBACK_OVERRIDE);
-    await writeFile(file, text, { mode: 0o600 });
+    const file = path.join(folder, name);
+    await writeAtomically(file, text, { what: 'The services file', mode: 0o600 });
     await chmod(file, 0o600);
     return file;
   }
+
+  /** One add at a time, for every site: each reads the generated files the one before it wrote. */
+  let adding: Promise<unknown> = Promise.resolve();
 
   return {
     async list(siteId) {
@@ -374,13 +411,13 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
         ...(extra.length > 0 ? [`also starts ${extra.join(', ')}`] : []),
       ];
       const summary = `Start ${chosen.join(', ')} for ${site.name}${what.length > 0 ? ` (${what.join('; ')})` : ''}`;
-      await deps.approve(site, summary.slice(0, 1000), origin, signal);
+      await deps.approve(site, 'execute', summary.slice(0, 1000), origin, signal);
       // What runs is what was checked and shown: a file changed since (while the box was open) is refused.
       const now = await composeFileOf(main.rootPath, inspection.section, composeDir(main));
       if (now?.file !== source.file || now.hash !== source.hash)
         throw refusedFile(source, 'changed since its services were read: look at them again before starting');
       const files = [source.file];
-      if (plan.text !== null) files.push(await writeOverride(main, plan.text));
+      if (plan.text !== null) files.push(await writeOwn(main, LOOPBACK_OVERRIDE, plan.text));
       // Running before: whatever the user started (a Sail app from `sail up -d` too), which quitting leaves alone.
       const before = new Set(
         inspection.containers.filter((container) => container.state === 'running').map((c) => c.service),
@@ -438,6 +475,47 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
       return logLines(output.stdout);
     },
 
+    add(siteId, kinds, origin, signal) {
+      const run = adding.then(async () => {
+        const inspection = await inspect(siteId);
+        requireReady(inspection.runtime);
+        const { site, main, source } = inspection;
+        if (source !== null && source.kind !== 'generated')
+          throw suiteError('INVALID_INPUT', `${main.name} has its own compose file, ${source.shown}`, {
+            hint: 'Add the services to that file.',
+          });
+        const generated = await everyGenerated(deps.dataDir);
+        const ours = generated.get(main.id) ?? [];
+        const fresh = SERVICE_KINDS.filter(
+          (kind) => kinds.includes(kind) && !ours.some((service) => service.kind === kind),
+        );
+        if (fresh.length === 0) return { services: view(inspection), env: [] };
+        // The one value from .env, and only a plain identifier: never a credential.
+        const database = databaseName(
+          await readTextNoFollow(path.join(main.rootPath, '.env'), MAX_COMPOSE_BYTES),
+          main.slug,
+        );
+        const taken = new Set(
+          [...generated.values()].flatMap((services) =>
+            services.flatMap((service) => service.ports.map((port) => port.published)),
+          ),
+        );
+        const settings = deps.settings();
+        const added = await newServices(fresh, database, taken, {
+          basePort: settings['sites.basePort'],
+          routerPort: settings['sites.routerPort'],
+          probe: deps.probe,
+        });
+        const what = withBrand('in {brand}’s own compose file, outside the repository and with no passwords');
+        const summary = `Add services for ${site.name} ${what}: ${added.map(describeGenerated).join('; ')}`;
+        await deps.approve(site, 'provision', summary.slice(0, 1000), origin, signal);
+        await writeOwn(main, GENERATED_COMPOSE, generatedCompose([...ours, ...added]));
+        return { services: view(await inspect(siteId)), env: added.flatMap(envLines) };
+      });
+      adding = run.catch(() => undefined);
+      return run;
+    },
+
     close() {
       if (!deps.settings()['sites.stopOnQuit']) return;
       for (const record of started.values()) {
@@ -491,13 +569,14 @@ export function siteServicesOf(core: CoreServices): SitesServices {
       child.on('error', () => logger.warn('Stopping a site’s services on quit failed', {}));
       child.unref();
     },
-    async approve(site, summary, origin, signal) {
+    async approve(site, riskClass, summary, origin, signal) {
       await internals.protection.requireApproval(
-        { applet: 'sites', riskClass: 'execute', target: site.name, context: approvalContext(site), summary },
+        { applet: 'sites', riskClass, target: site.name, context: approvalContext(site), summary },
         origin,
         signal,
       );
     },
+    probe: loopbackProbe(internals.egress, LOOPBACK_PURPOSE),
     logger,
     now: () => Date.now(),
     platform: process.platform,

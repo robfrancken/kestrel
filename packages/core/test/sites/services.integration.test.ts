@@ -2,6 +2,7 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
+import type { PromptRequest } from '@suite/contracts';
 import { createCoreClient, createMemoryPair } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
@@ -12,7 +13,8 @@ import { fakeMain } from '../runtime/fakes';
 
 // Local sites design §8 and plan §3.4 (WP 13.10a, SITES-12), on a real core and the machine's own Docker: a compose
 // file that publishes a port on every interface starts with it on 127.0.0.1 only, its log reads once, and stop stops
-// it. Needs a running Docker with Compose and the test environment's alpine image (`pnpm test:env:up` pulls it).
+// it; and Compose reads the file {brand} generates (WP 13.10b). Needs a running Docker with Compose and the test
+// environment's alpine image (`pnpm test:env:up` pulls it).
 
 const runtime = await containerTool('auto', (tool) => containerBinary(tool), runCommand);
 const ready = runtime.state === 'ready' && runtime.binary !== null;
@@ -44,7 +46,18 @@ function boot() {
   cores.push(core);
   const [transport, port] = createMemoryPair();
   core.connect(port);
-  return { core, client: createCoreClient(transport, { windowId: 'w1', validateResults: true }) };
+  const client = createCoreClient(transport, { windowId: 'w1', validateResults: true });
+  // Confirms what the ladder asks, as a person would, keeping what each box said.
+  const boxes: string[] = [];
+  client.on('prompt.request', (request: PromptRequest) => {
+    if (request.kind !== 'confirm') return;
+    boxes.push(request.summary ?? '');
+    void client.prompts.respond({
+      promptId: request.promptId,
+      response: { kind: 'confirm', confirmed: true },
+    });
+  });
+  return { core, client, boxes };
 }
 
 describe.skipIf(!ready)('services on a real Docker', () => {
@@ -100,4 +113,24 @@ describe.skipIf(!ready)('services on a real Docker', () => {
       expect(stopped.services[0]!.state).not.toBe('running');
     },
   );
+
+  it('adds generated services that Compose itself reads, on 127.0.0.1 only, after a box naming the database', async () => {
+    const root = temp();
+    writeFileSync(path.join(root, '.env'), 'DB_DATABASE=shop\n');
+    const { core, client, boxes } = boot();
+    await savedGrantsOf(core.services).grant('project', [root]);
+    const site = await client.sites.create({ rootPath: root });
+
+    // `config` only: nothing is pulled or started.
+    const added = await client.sites.services.add({ siteId: site.id, kinds: ['mysql', 'redis'] });
+    expect(boxes).toEqual([expect.stringContaining('with database shop')]);
+    expect(added.services.source).toEqual({ kind: 'generated', file: 'compose.yaml', sail: false });
+    expect(added.services.services.map((service) => service.name)).toEqual(['mysql', 'redis']);
+    for (const service of added.services.services) {
+      expect(service.ports).toHaveLength(1);
+      expect(service.ports[0]).toMatchObject({ hostIp: '127.0.0.1', loopback: true });
+    }
+    expect(added.services.loopbackOnly).toBe('notNeeded');
+    expect(added.env).toContainEqual({ key: 'DB_DATABASE', value: 'shop' });
+  });
 });
