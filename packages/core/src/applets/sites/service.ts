@@ -1,6 +1,7 @@
 import path from 'node:path';
 
 import {
+  APP_LOG,
   isSuiteError,
   suiteError,
   type CORE_METHODS,
@@ -9,6 +10,7 @@ import {
   type PhpRuntime,
   type Site,
   type SiteCheck,
+  type SiteCheckAction,
   type SiteDetection,
   type SiteLogPage,
   type SiteProcessRuntime,
@@ -28,8 +30,12 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { discoverRuntimes, findPhp, phpVersion, registerSiteTargets } from '#core/runtimes';
 import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
+import { laravelLog } from './app-log';
 import { RUN_LOG } from './branches/steps';
-import { siteChecks } from './checks';
+import { siteChecks, type RouterStatus } from './checks';
+import { localhostNamesCheck } from './health/localhost';
+import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
+import { runsUnderWsl, wslPath } from './health/wsl';
 import { processIdentity } from './identity';
 import { ensureRecipeApproved, recipeApproval } from './recipe/approval';
 import { readSitesSection, saveSitesSection } from './recipe/section';
@@ -46,11 +52,14 @@ import {
   uniqueSlug,
   withPatches,
 } from './records';
+import { commandFor } from './argv';
 import { isAlive, spawnSiteProcess } from './spawn';
-import { createSupervisor } from './supervisor';
+import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
+import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan } from './tasks';
 import {
   approvedLaunchPlan,
+  commandPlan,
   launchPlan,
   processesOf,
   siteContext,
@@ -90,7 +99,15 @@ export interface SitesService {
     signal: AbortSignal,
   ): Promise<SiteRuntime>;
   stop(siteId: string, process: string | undefined): Promise<void>;
-  checks(siteId: string): Promise<SiteCheck[]>;
+  /** The health ladder (§10.4); `migrations` runs Check migrations first, after the ladder's `execute` approval. */
+  checks(siteId: string, migrations: boolean, origin: OriginPort, signal: AbortSignal): Promise<SiteCheck[]>;
+  /** A rung's one action (§10.4): a fix task's key to follow, or null for the `.env` copy. */
+  fixCheck(
+    siteId: string,
+    action: SiteCheckAction,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<{ process: string | null }>;
   /** sites.recipe.get: the project file's `sites` section and what the next start must ask (§4.3, §10.1). */
   recipe(siteId: string): Promise<SitesRecipeState>;
   /** sites.recipe.save: writes the section into the main site's Project file; never stages or commits. */
@@ -198,6 +215,8 @@ export function sitesService(core: CoreServices): SitesService {
     (siteId: string) =>
     (key: string): SiteProcessRuntime =>
       supervisor.runtime(siteId, key) ?? stoppedRuntime(logs.pathOf(siteId, key));
+  /** The fix tasks that ran under this core: shown beside the site's processes (§10.4). */
+  const tasksOf = (siteId: string): string[] => supervisor.keys(siteId).filter(isTaskKey);
 
   // sites.state goes out in order per site, each with the runtime as it is when it is built.
   const stateQueues = new Map<string, Promise<void>>();
@@ -206,7 +225,7 @@ export function sitesService(core: CoreServices): SitesService {
       .then(async () => {
         const record = store.sites.get(siteId);
         if (!record) return;
-        const runtime = siteRuntime(processesOf(await contextOf(record)), runtimeOf(siteId));
+        const runtime = siteRuntime(processesOf(await contextOf(record)), runtimeOf(siteId), tasksOf(siteId));
         events.broadcast('sites.state', { siteId, runtime });
       })
       .catch((error: unknown) => logger.warn('Telling a site’s state failed', { code: errorCode(error) }));
@@ -235,7 +254,10 @@ export function sitesService(core: CoreServices): SitesService {
   const supervisor = createSupervisor({
     store,
     logs,
-    plan: async (siteId, key) => approvedLaunchPlan(await contextOf(recordOf(siteId)), key, platform),
+    plan: async (siteId, key) => {
+      const context = await contextOf(recordOf(siteId));
+      return isTaskKey(key) ? taskPlan(context, key, platform) : approvedLaunchPlan(context, key, platform);
+    },
     spawn: spawnSiteProcess,
     stopTree: killPidTree,
     isAlive,
@@ -267,7 +289,13 @@ export function sitesService(core: CoreServices): SitesService {
   });
 
   const viewOf = async (record: SiteRecord): Promise<Site> =>
-    siteView(await contextOf(record), runtimeOf(record.id));
+    siteView(await contextOf(record), runtimeOf(record.id), tasksOf(record.id));
+
+  // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
+  const localhostNames = localhostNamesCheck();
+  const migrationResults = new Map<string, MigrationsOutcome>();
+  // The router's wiring arrives with WP 13.9b: until then it never listens, and its rungs are skipped.
+  const routerStatus = (): RouterStatus => ({ state: 'off' });
 
   /**
    * ROB-121: a folder the caller names is used only when it is a Project's root (trusted as stored) or the user chose
@@ -348,14 +376,15 @@ export function sitesService(core: CoreServices): SitesService {
       );
   }
 
-  async function approveStart(record: SiteRecord, verb: string, origin: OriginPort, signal: AbortSignal) {
+  /** The ladder's `execute` rung for something the site runs: a start, a fix task, Check migrations. */
+  async function approveRun(record: SiteRecord, summary: string, origin: OriginPort, signal: AbortSignal) {
     await internals.protection.requireApproval(
       {
         applet: 'sites',
         riskClass: 'execute',
         target: record.name,
         context: approvalContext(record),
-        summary: `${verb} ${record.name}`,
+        summary,
       },
       origin,
       signal,
@@ -363,7 +392,34 @@ export function sitesService(core: CoreServices): SitesService {
   }
 
   async function runtimeNow(siteId: string): Promise<SiteRuntime> {
-    return siteRuntime(processesOf(await contextOf(recordOf(siteId))), runtimeOf(siteId));
+    return siteRuntime(processesOf(await contextOf(recordOf(siteId))), runtimeOf(siteId), tasksOf(siteId));
+  }
+
+  /**
+   * Check migrations (§10.4, Q6): `artisan migrate:status` boots the app, so it runs only when the user asks, after
+   * the `execute` approval, and only its count is kept. Without a PHP that can run it, nothing runs.
+   */
+  async function checkMigrations(context: SiteContext, origin: OriginPort, signal: AbortSignal) {
+    const { record } = context;
+    let plan;
+    try {
+      plan = commandPlan(context, MIGRATE_STATUS, platform, true);
+    } catch {
+      return;
+    }
+    await approveRun(record, `Check the migrations of ${record.name}`, origin, signal);
+    const [program = '', ...args] = plan.argv;
+    migrationResults.set(
+      record.id,
+      await migrationStatus(commandFor(program, args, platform), { cwd: record.rootPath, env: plan.baseEnv }),
+    );
+  }
+
+  /** A Laravel site's app log, as a read-only source of its logs (§10.4). */
+  async function laravelOf(record: SiteRecord): Promise<boolean> {
+    if ((await contextOf(record)).facts.kind !== 'laravel') return false;
+    logs.external(record.id, APP_LOG, laravelLog(record.rootPath));
+    return true;
   }
 
   /**
@@ -374,6 +430,7 @@ export function sitesService(core: CoreServices): SitesService {
     const record = recordOf(siteId);
     if (supervisor.runtime(siteId, key) !== null) return;
     if (log && key === RUN_LOG && record.branch !== null) return;
+    if (log && key === APP_LOG && (await laravelOf(record))) return;
     if (!(await contextOf(record)).templates.some((template) => template.key === key))
       throw suiteError('NOT_FOUND', `${record.name} has no process ${key}`);
   }
@@ -500,7 +557,7 @@ export function sitesService(core: CoreServices): SitesService {
 
     async start(siteId, process, origin, signal) {
       const { record, keys, context } = await startable(siteId, process);
-      await approveStart(record, 'Start', origin, signal);
+      await approveRun(record, `Start ${record.name}`, origin, signal);
       await approveRecipe(context, keys, origin, signal);
       await supervisor.start(siteId, keys);
       return runtimeNow(siteId);
@@ -508,7 +565,7 @@ export function sitesService(core: CoreServices): SitesService {
 
     async restart(siteId, process, origin, signal) {
       const { record, keys, context } = await startable(siteId, process);
-      await approveStart(record, 'Restart', origin, signal);
+      await approveRun(record, `Restart ${record.name}`, origin, signal);
       await approveRecipe(context, keys, origin, signal);
       await supervisor.stop(siteId, process === undefined ? undefined : [process]);
       await supervisor.start(siteId, keys);
@@ -522,13 +579,50 @@ export function sitesService(core: CoreServices): SitesService {
       await supervisor.stop(siteId, process === undefined ? undefined : [process]);
     },
 
-    async checks(siteId) {
+    async checks(siteId, migrations, origin, signal) {
       await ready;
-      const context = await contextOf(recordOf(siteId));
-      return siteChecks(siteView(context, runtimeOf(siteId)), context.facts, {
-        answers: (host, port) => answers(gate, LOOPBACK, host, port),
-        free: probe,
-      });
+      const record = recordOf(siteId);
+      let context = await contextOf(record);
+      if (migrations && context.facts.kind === 'laravel') {
+        await checkMigrations(context, origin, signal);
+        context = await contextOf(recordOf(siteId));
+      }
+      const router = routerStatus();
+      return siteChecks(
+        {
+          site: siteView(context, runtimeOf(siteId), tasksOf(siteId)),
+          facts: context.facts,
+          wslPath: wslPath(record.rootPath, platform, await runsUnderWsl(platform)),
+          router,
+          migrations: migrationResults.get(siteId) ?? null,
+        },
+        {
+          answers: (host, port) => answers(gate, LOOPBACK, host, port),
+          free: probe,
+          // The ladder's refresh with Check migrations asks the resolver again.
+          localhostNames: () => localhostNames(migrations),
+        },
+      );
+    },
+
+    async fixCheck(siteId, action, origin, signal) {
+      await ready;
+      const record = recordOf(siteId);
+      if (!isTaskAction(action)) {
+        await copyEnvExample(record.rootPath);
+        events.broadcast('sites.changed', { siteId, reason: 'updated' });
+        return { process: null };
+      }
+      const key = taskKeyOf(action);
+      // Refused before anything is asked when there is nothing to install, or no composer or package manager.
+      taskPlan(await contextOf(record), key, platform);
+      const summary =
+        action === 'composerInstall'
+          ? `Run composer install in ${record.name}`
+          : `Install the packages of ${record.name}`;
+      await approveRun(record, summary, origin, signal);
+      await supervisor.start(siteId, [key]);
+      return { process: key };
     },
 
     async recipe(siteId) {
@@ -581,6 +675,12 @@ export function sitesService(core: CoreServices): SitesService {
     },
 
     async clearLog(siteId, process) {
+      if (process === APP_LOG && (await laravelOf(recordOf(siteId))))
+        throw sitesError(
+          'INVALID_INPUT',
+          `The Laravel log of ${recordOf(siteId).name} is the app’s own, so it is only read here`,
+          'readOnlyLog',
+        );
       await checkProcess(siteId, process);
       await logs.clear(siteId, process);
     },
@@ -601,6 +701,7 @@ export function sitesService(core: CoreServices): SitesService {
       internals.projects.targetRemoved('sites', 'site', siteId);
       await logs.removeSite(siteId);
       stateQueues.delete(siteId);
+      migrationResults.delete(siteId);
       events.broadcast('sites.changed', { siteId, reason: 'removed' });
     },
 

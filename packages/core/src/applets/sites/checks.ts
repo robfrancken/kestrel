@@ -1,17 +1,36 @@
-import type { Site, SiteCheck, SiteProblem } from '@suite/contracts';
+import type { Site, SiteCheck, SiteCheckAction, SiteProblem } from '@suite/contracts';
 
 import { nodeSatisfies } from '#core/runtimes';
 import type { SiteFacts } from './detect';
+import { MIGRATIONS_TIMEOUT_MS, type MigrationsOutcome } from './health/migrations';
 
-// Local sites design SITES-6 (plan §2 item 2): the site's checks, one row per check in SITE_CHECK_IDS order, `port`
-// once per port-taking process. They read files and the runtimes, and probe loopback ports only: a database on another
-// host is never reached from here.
+// Local sites design §10.4 (SITES-6, SITES-13): the health ladder, one row per rung in SITE_CHECK_IDS order, `port`
+// once per port-taking process. The UI marks the first row that isn't ok or skipped, with its one action. The rows
+// read what detection found and probe loopback only: a database on another host is never reached from here, and
+// Check migrations' count is whatever the caller found when the user asked for it.
 
 export interface CheckProbes {
   /** Whether something accepts connections on this loopback host and port. */
   answers(host: string, port: number): Promise<boolean>;
   /** Whether nothing holds the loopback port. */
   free(port: number): Promise<boolean>;
+  /** Whether this system's resolver sends `*.localhost` to loopback (cached per core). */
+  localhostNames(): Promise<boolean>;
+}
+
+/** The router as the ladder sees it (§7.2): off while no site runs. */
+export type RouterStatus =
+  { state: 'off' } | { state: 'listening'; port: number } | { state: 'failed'; port: number; inUse: boolean };
+
+/** What the ladder reads besides the probes. */
+export interface LadderInputs {
+  site: Site;
+  facts: SiteFacts;
+  /** Whether the folder is across WSL's file system boundary; null where there is none. */
+  wslPath: boolean | null;
+  router: RouterStatus;
+  /** The last Check migrations; null until the user asks. */
+  migrations: MigrationsOutcome | null;
 }
 
 const row = (
@@ -20,7 +39,8 @@ const row = (
   problem: SiteProblem | null = null,
   values: SiteCheck['values'] = {},
   process: string | null = null,
-): SiteCheck => ({ id, process, state, problem, values, action: null });
+  action: SiteCheckAction | null = null,
+): SiteCheck => ({ id, process, state, problem, values, action });
 
 function phpCheck(site: Site, facts: SiteFacts): SiteCheck {
   if (site.kind !== 'laravel' && site.kind !== 'php') return row('php', 'skipped');
@@ -41,48 +61,49 @@ function nodeCheck(site: Site, facts: SiteFacts): SiteCheck {
   return row('node', nodeSatisfies(runtime.version, facts.nodeConstraint) ? 'ok' : 'warning', null, values);
 }
 
-async function databaseCheck(facts: SiteFacts, probes: CheckProbes): Promise<SiteCheck> {
-  const database = facts.database;
-  if (database?.host == null || database.port === null) return row('database', 'skipped');
-  const values = { driver: database.driver, host: database.host, port: database.port };
-  if (!database.loopback) return row('database', 'skipped', null, values);
+function vendorCheck(site: Site, facts: SiteFacts): SiteCheck {
+  if (site.kind !== 'laravel') return row('vendor', facts.vendor ? 'ok' : 'skipped');
+  if (facts.vendor) return row('vendor', 'ok');
+  return row('vendor', 'problem', 'vendorMissing', {}, null, 'composerInstall');
+}
+
+function nodeModulesCheck(site: Site, facts: SiteFacts): SiteCheck {
+  if (site.node === null) return row('nodeModules', 'skipped');
+  if (facts.nodeModules) return row('nodeModules', 'ok');
+  // The fix is the lockfile's frozen install: without a lockfile there is nothing to install from.
+  const action = facts.packageManager === null ? null : 'packagesInstall';
+  return row('nodeModules', 'problem', 'nodeModulesMissing', {}, null, action);
+}
+
+function envCheck(site: Site, facts: SiteFacts): SiteCheck {
+  if (facts.env === 'present') return row('env', 'ok');
+  if (site.kind !== 'laravel') return row('env', 'skipped');
+  const example = facts.env === 'exampleOnly';
   return row(
-    'database',
-    (await probes.answers(database.host, database.port)) ? 'ok' : 'warning',
+    'env',
+    'problem',
+    'envMissing',
+    { example: example ? 1 : 0 },
     null,
-    values,
+    example ? 'copyEnvExample' : null,
   );
 }
 
-export async function siteChecks(site: Site, facts: SiteFacts, probes: CheckProbes): Promise<SiteCheck[]> {
-  const usesNode = site.node !== null;
-  const checks = [
-    site.missing
-      ? row('folder', 'problem', 'folderMissing')
-      : row('folder', 'ok', null, { path: site.rootPath }),
-    phpCheck(site, facts),
-    nodeCheck(site, facts),
-    site.kind === 'laravel'
-      ? row('vendor', facts.vendor ? 'ok' : 'problem', facts.vendor ? null : 'vendorMissing')
-      : row('vendor', facts.vendor ? 'ok' : 'skipped'),
-    !usesNode
-      ? row('nodeModules', 'skipped')
-      : row(
-          'nodeModules',
-          facts.nodeModules ? 'ok' : 'problem',
-          facts.nodeModules ? null : 'nodeModulesMissing',
-        ),
-    facts.env === 'present'
-      ? row('env', 'ok')
-      : site.kind === 'laravel'
-        ? row('env', 'problem', 'envMissing', { example: facts.env === 'exampleOnly' ? 1 : 0 })
-        : row('env', 'skipped'),
-    facts.appUrl === null
-      ? row('appUrl', 'skipped')
-      : site.url !== null && facts.appUrl !== site.url
-        ? row('appUrl', 'warning', null, { appUrl: facts.appUrl, url: site.url })
-        : row('appUrl', 'ok', null, { appUrl: facts.appUrl }),
-  ];
+/** {brand} never runs `key:generate`: it would write the user's .env. The text names the command instead. */
+function appKeyCheck(site: Site, facts: SiteFacts): SiteCheck {
+  if (site.kind !== 'laravel' || facts.env !== 'present') return row('appKey', 'skipped');
+  return facts.appKey ? row('appKey', 'ok') : row('appKey', 'problem', 'appKeyMissing');
+}
+
+function appUrlCheck(site: Site, facts: SiteFacts): SiteCheck {
+  if (facts.appUrl === null) return row('appUrl', 'skipped');
+  if (site.url !== null && facts.appUrl !== site.url)
+    return row('appUrl', 'warning', null, { appUrl: facts.appUrl, url: site.url });
+  return row('appUrl', 'ok', null, { appUrl: facts.appUrl });
+}
+
+async function portChecks(site: Site, probes: CheckProbes): Promise<SiteCheck[]> {
+  const checks: SiteCheck[] = [];
   for (const process of site.processes) {
     if (process.preferredPort === null) continue;
     const runtime = site.runtime.processes[process.key];
@@ -102,7 +123,85 @@ export async function siteChecks(site: Site, facts: SiteFacts, probes: CheckProb
       ),
     );
   }
-  // The health ladder's order (§10.4, 2.28.0): the ports, then the database.
-  checks.push(await databaseCheck(facts, probes));
   return checks;
+}
+
+function routerCheck(router: RouterStatus): SiteCheck {
+  switch (router.state) {
+    case 'off':
+      return row('router', 'skipped');
+    case 'listening':
+      return row('router', 'ok', null, { port: router.port });
+    case 'failed':
+      return router.inUse
+        ? row('router', 'problem', 'routerPortInUse', { port: router.port })
+        : row('router', 'warning', null, { port: router.port });
+  }
+}
+
+async function localhostNamesCheck(router: RouterStatus, probes: CheckProbes): Promise<SiteCheck> {
+  if (router.state !== 'listening') return row('localhostNames', 'skipped');
+  return (await probes.localhostNames())
+    ? row('localhostNames', 'ok')
+    : row('localhostNames', 'warning', 'localhostNotResolved');
+}
+
+async function databaseCheck(facts: SiteFacts, probes: CheckProbes): Promise<SiteCheck> {
+  const database = facts.database;
+  if (database?.host == null || database.port === null) return row('database', 'skipped');
+  const values = { driver: database.driver, host: database.host, port: database.port };
+  if (!database.loopback) return row('database', 'skipped', null, values);
+  return row(
+    'database',
+    (await probes.answers(database.host, database.port)) ? 'ok' : 'warning',
+    null,
+    values,
+  );
+}
+
+function migrationsCheck(site: Site, outcome: MigrationsOutcome | null): SiteCheck {
+  if (site.kind !== 'laravel' || outcome === null) return row('migrations', 'skipped');
+  if ('timedOut' in outcome)
+    return row('migrations', 'warning', null, { timeout: MIGRATIONS_TIMEOUT_MS / 1000 });
+  if ('exitCode' in outcome) return row('migrations', 'warning', null, { exitCode: outcome.exitCode });
+  return outcome.pending > 0
+    ? row('migrations', 'warning', 'migrationsPending', { pending: outcome.pending })
+    : row('migrations', 'ok', null, { pending: 0 });
+}
+
+function processesCheck(site: Site): SiteCheck {
+  if (site.runtime.state === 'stopped') return row('processes', 'skipped');
+  const notRunning = site.processes
+    .filter((process) => process.enabled && site.runtime.processes[process.key]?.state !== 'running')
+    .map((process) => process.key);
+  return notRunning.length > 0
+    ? row('processes', 'warning', 'notRunning', { keys: notRunning.join(', ') })
+    : row('processes', 'ok');
+}
+
+export async function siteChecks(inputs: LadderInputs, probes: CheckProbes): Promise<SiteCheck[]> {
+  const { site, facts, router } = inputs;
+  return [
+    site.missing
+      ? row('folder', 'problem', 'folderMissing')
+      : row('folder', 'ok', null, { path: site.rootPath }),
+    inputs.wslPath === null
+      ? row('windowsPath', 'skipped')
+      : inputs.wslPath
+        ? row('windowsPath', 'warning', 'wslPath')
+        : row('windowsPath', 'ok'),
+    phpCheck(site, facts),
+    nodeCheck(site, facts),
+    vendorCheck(site, facts),
+    nodeModulesCheck(site, facts),
+    envCheck(site, facts),
+    appKeyCheck(site, facts),
+    appUrlCheck(site, facts),
+    ...(await portChecks(site, probes)),
+    routerCheck(router),
+    await localhostNamesCheck(router, probes),
+    await databaseCheck(facts, probes),
+    migrationsCheck(site, inputs.migrations),
+    processesCheck(site),
+  ];
 }

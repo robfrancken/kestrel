@@ -21,7 +21,9 @@ import type { EventBus } from '#core/services';
 // the file to `<process>.log.1` and truncates it; the child carries on at the new end. Offsets are byte positions in
 // the stream `.log.1` then `.log`, so a rotation or a clear renumbers them and the windows that follow are told to
 // start over (`reset`). Lines render as text: colour codes and other control characters are stripped, and a line is
-// cut at 8 KB.
+// cut at 8 KB. A log {brand} doesn't write (the Laravel log, §10.4) is an external source: read and followed the same
+// way, through the source's own checked open, and never rotated or written here; when it becomes another file (a new
+// name, a new inode) or shrinks, its followers start over.
 
 export const LOG_ROTATE_BYTES = 5 * 1024 * 1024;
 const POLL_MS = 500;
@@ -38,8 +40,25 @@ export interface SiteLogsDeps {
   rotateBytes?: number;
 }
 
+/** A log the core only reads (§10.4): the source picks and opens the file each time it is read. */
+export interface ExternalLog {
+  /** The file as it is now, opened to read; null when there is none that may be read. */
+  open(): Promise<OpenLog | null>;
+}
+
+export interface OpenLog {
+  /** Changes when the log is another file now (a rotation). */
+  identity: string;
+  size: number;
+  /** Bytes [from, to) of the file, fewer when it is shorter now. */
+  read(from: number, to: number): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
 export interface SiteLogs {
   pathOf(siteId: string, key: string): string;
+  /** Makes the process key's log `source`, read only: read and follow it as any other. */
+  external(siteId: string, key: string, source: ExternalLog): void;
   /** The process's log for a child to write, in append mode; the caller closes it once the child is spawned. */
   open(siteId: string, key: string): Promise<FileHandle>;
   /** Appends a line the core writes itself (the start marker) and sends it to the followers. */
@@ -64,6 +83,10 @@ interface Tail {
   key: string;
   file: string;
   rotated: string;
+  /** Set for a log {brand} doesn't write. */
+  source: ExternalLog | null;
+  /** The external file being followed: another one means the followers start over. */
+  identity: string | null;
   /** Bytes of `.log` already sent to the followers. */
   position: number;
   followers: Map<string, OriginPort>;
@@ -83,6 +106,26 @@ interface RawLine extends SiteLogLine {
   /** The offset after the line and its newline. */
   next: number;
 }
+
+/**
+ * One look at a log's stream: `base` bytes of the rotated copy, then `size` bytes of the live file. `read` takes stream
+ * offsets. An external log has no rotated copy.
+ */
+interface StreamView {
+  base: number;
+  size: number;
+  identity: string | null;
+  read(from: number, to: number): Promise<Buffer>;
+  close(): Promise<void>;
+}
+
+const EMPTY_VIEW: StreamView = {
+  base: 0,
+  size: 0,
+  identity: null,
+  read: () => Promise.resolve(Buffer.alloc(0)),
+  close: () => Promise.resolve(),
+};
 
 async function sizeOf(file: string): Promise<number> {
   try {
@@ -172,6 +215,8 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
         key,
         file,
         rotated: `${file}.1`,
+        source: null,
+        identity: null,
         position: 0,
         followers: new Map(),
         resets: new Set(),
@@ -189,6 +234,39 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
 
   const live = (tail: Tail) => tail.running || tail.followers.size > 0;
 
+  async function viewOf(tail: Tail): Promise<StreamView> {
+    if (tail.source !== null) {
+      const log = await tail.source.open();
+      if (log === null) return EMPTY_VIEW;
+      return {
+        base: 0,
+        size: log.size,
+        identity: log.identity,
+        read: (from, to) => log.read(from, to),
+        close: () => log.close(),
+      };
+    }
+    const [base, size] = await Promise.all([sizeOf(tail.rotated), sizeOf(tail.file)]);
+    const parts = [
+      { file: tail.rotated, start: 0, end: base },
+      { file: tail.file, start: base, end: base + size },
+    ];
+    return {
+      base,
+      size,
+      identity: null,
+      read: async (from, to) =>
+        Buffer.concat(
+          await Promise.all(
+            parts.map(({ file, start, end }) =>
+              readRange(file, Math.max(from, start) - start, Math.min(to, end) - start),
+            ),
+          ),
+        ),
+      close: () => Promise.resolve(),
+    };
+  }
+
   /** The poll runs while some log is live; fs.watch makes following quicker where it works. */
   function syncTimer(): void {
     const any = [...tails.values()].some(live);
@@ -204,7 +282,8 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
   }
 
   function syncWatcher(tail: Tail): void {
-    if (tail.followers.size === 0) {
+    // An external log's file changes its name: the poll follows it.
+    if (tail.followers.size === 0 || tail.source !== null) {
       tail.watcher?.close();
       tail.watcher = null;
       return;
@@ -249,7 +328,7 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
   };
 
   async function rotateIfDue(tail: Tail): Promise<void> {
-    if ((await sizeOf(tail.file)) <= rotateBytes) return;
+    if (tail.source !== null || (await sizeOf(tail.file)) <= rotateBytes) return;
     await copyFile(tail.file, tail.rotated);
     await truncate(tail.file, 0);
     tail.position = 0;
@@ -264,18 +343,29 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
       // Checked before every event: a process that writes faster than its followers read still rotates.
       await rotateIfDue(tail);
       if (tail.followers.size === 0) return;
-      const [base, size] = await Promise.all([sizeOf(tail.rotated), sizeOf(tail.file)]);
-      if (size < tail.position) {
-        // Truncated by someone else: start over from the top.
-        tail.position = 0;
-        markResets(tail);
+      const view = await viewOf(tail);
+      let chunk: Buffer;
+      try {
+        const { base, size } = view;
+        if (view.identity !== tail.identity) {
+          // Another file now: its followers start over, at its top unless it is bigger than a page.
+          tail.identity = view.identity;
+          tail.position = size > SITE_LOG_PAGE_BYTES ? await nextLineAt(view) : 0;
+          markResets(tail);
+        } else if (size < tail.position) {
+          // Truncated by someone else: start over from the top.
+          tail.position = 0;
+          markResets(tail);
+        }
+        if (size === tail.position) return;
+        chunk = await view.read(
+          base + tail.position,
+          base + Math.min(size, tail.position + SITE_LOG_EVENT_BYTES),
+        );
+      } finally {
+        await view.close();
       }
-      if (size === tail.position) return;
-      const chunk = await readRange(
-        tail.file,
-        tail.position,
-        Math.min(size, tail.position + SITE_LOG_EVENT_BYTES),
-      );
+      const base = view.base;
       const newline = chunk.lastIndexOf(NEWLINE);
       // A line still being written waits for its newline, unless it can't fit one event or its process is gone.
       const whole =
@@ -307,16 +397,20 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
     return run;
   }
 
-  /** Where the next whole line starts in `file`: its end, or just after its last newline. */
-  async function nextLineAt(file: string): Promise<number> {
-    const size = await sizeOf(file);
+  /** Where the next whole line starts in the live file: its end, or just after its last newline. */
+  async function nextLineAt(view: StreamView): Promise<number> {
+    const { base, size } = view;
     const from = Math.max(0, size - SITE_LOG_EVENT_BYTES);
-    const newline = (await readRange(file, from, size)).lastIndexOf(NEWLINE);
+    const newline = (await view.read(base + from, base + size)).lastIndexOf(NEWLINE);
     return newline < 0 ? (from > 0 ? size : 0) : from + newline + 1;
   }
 
   return {
     pathOf,
+
+    external(siteId, key, source) {
+      tailOf(siteId, key).source = source;
+    },
 
     async open(siteId, key) {
       await ensureDir(siteId);
@@ -337,23 +431,18 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
     poke,
 
     async read(siteId, key, before, limit) {
-      const tail = tailOf(siteId, key);
-      const [base, size] = await Promise.all([sizeOf(tail.rotated), sizeOf(tail.file)]);
+      const view = await viewOf(tailOf(siteId, key));
+      const { base, size } = view;
       const until = Math.min(before ?? base + size, base + size);
       const from = Math.max(0, until - SITE_LOG_PAGE_BYTES);
       // One byte more than the page, to tell whether `from` starts a line.
       const lead = from > 0 ? 1 : 0;
-      const parts = [
-        { file: tail.rotated, start: 0, end: base },
-        { file: tail.file, start: base, end: base + size },
-      ];
-      const window = Buffer.concat(
-        await Promise.all(
-          parts.map(({ file, start, end }) =>
-            readRange(file, Math.max(from - lead, start) - start, Math.min(until, end) - start),
-          ),
-        ),
-      );
+      let window: Buffer;
+      try {
+        window = await view.read(from - lead, until);
+      } finally {
+        await view.close();
+      }
       let bytes = window.subarray(lead);
       let start = from;
       if (lead === 1 && window[0] !== NEWLINE) {
@@ -383,11 +472,21 @@ export function createSiteLogs(deps: SiteLogsDeps): SiteLogs {
       const tail = tailOf(siteId, key);
       // What the windows already following haven't had yet goes to them, not to this one.
       await poke(siteId, key);
-      if (tail.followers.size === 0) tail.position = await nextLineAt(tail.file);
+      let base: number;
+      if (tail.followers.size === 0) {
+        const view = await viewOf(tail);
+        try {
+          tail.position = await nextLineAt(view);
+          tail.identity = view.identity;
+          base = view.base;
+        } finally {
+          await view.close();
+        }
+      } else base = tail.source === null ? await sizeOf(tail.rotated) : 0;
       tail.followers.set(origin.id, origin);
       syncWatcher(tail);
       syncTimer();
-      return { end: (await sizeOf(tail.rotated)) + tail.position };
+      return { end: base + tail.position };
     },
 
     unfollow(siteId, key, origin) {

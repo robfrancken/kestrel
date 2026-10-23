@@ -1,3 +1,7 @@
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import { suiteError, type SiteBranch } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -80,6 +84,7 @@ function setup(sql: { create?: () => Promise<void>; drop?: () => Promise<void> }
     exclusive: (_repository, run) => run(),
     readText: unused,
     exists: unused,
+    grantDatabase: () => Promise.resolve(),
     now: () => '2026-10-21T10:00:00.000Z',
     platform: 'darwin',
   };
@@ -120,5 +125,56 @@ describe('the database step', () => {
     const ok = setup({});
     await jobSteps(job(true), 'site-1', ok.deps)[0]!.run(new AbortController().signal);
     expect(ok.saved).toEqual([null, recorded]);
+  });
+});
+
+describe('the SQLite database step (§6.3)', () => {
+  const SQLITE: JobDatabase = {
+    engine: 'sqlite',
+    label: 'sqlite',
+    name: 'database.sqlite',
+    connectionId: null,
+    file: null,
+    copyFrom: null,
+    mode: 'migrate',
+  };
+
+  it('grants the database path to the file it created in the worktree, and to nothing else', async () => {
+    const worktree = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-branch-sqlite-')));
+    try {
+      const file = path.join(worktree, 'database', 'database.sqlite');
+      const sqlite = { ...job(false), worktree, siteRoot: worktree, database: { ...SQLITE, file } };
+      const { deps, saved, calls } = setup({});
+      const granted: string[] = [];
+      deps.grantDatabase = (granting) => {
+        granted.push(granting);
+        return Promise.resolve();
+      };
+      await jobSteps(sqlite, 'site-1', deps)[0]!.run(new AbortController().signal);
+      expect(existsSync(file)).toBe(true);
+      expect(granted).toEqual([file]);
+      expect(calls).toEqual([]);
+      expect(saved).toEqual([expect.objectContaining({ engine: 'sqlite', file })]);
+    } finally {
+      rmSync(worktree, { recursive: true, force: true });
+    }
+  });
+
+  it('grants nothing when the file can’t be written inside the worktree', async () => {
+    const worktree = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-branch-sqlite-')));
+    try {
+      const file = path.join(worktree, '..', 'elsewhere.sqlite');
+      const sqlite = { ...job(false), worktree, siteRoot: worktree, database: { ...SQLITE, file } };
+      const { deps } = setup({});
+      const granted: string[] = [];
+      deps.grantDatabase = (granting) => {
+        granted.push(granting);
+        return Promise.resolve();
+      };
+      await expect(jobSteps(sqlite, 'site-1', deps)[0]!.run(new AbortController().signal)).rejects.toThrow();
+      expect(granted).toEqual([]);
+    } finally {
+      rmSync(worktree, { recursive: true, force: true });
+    }
   });
 });

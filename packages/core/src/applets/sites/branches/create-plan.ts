@@ -25,6 +25,7 @@ import {
   type PlanDeps,
 } from './plan-common';
 import { recipeProcessLines } from '../recipe/approval';
+import { COMPOSER_INSTALL, FROZEN_INSTALL } from '../tasks';
 import { readSitesSection } from '../recipe/section';
 import { branchRecipe, commandLine } from './recipe';
 import { remoteEndpoint, type RemoteEndpoint } from './remote';
@@ -34,15 +35,6 @@ import { remoteEndpoint, type RemoteEndpoint } from './remote';
 // dependencies, migrate and seed (D6), the recipe's setup and build commands, and the start. A pull request's run is
 // pinned to the head the user reviewed, and a run of someone else's code (isUntrustedBranchRun) gets the main
 // checkout's secrets empty: that code still runs with the user's own access to this computer.
-
-const INSTALL: Readonly<Record<PackageManager, { lockfile: string; argv: string[] }>> = {
-  npm: { lockfile: 'package-lock.json', argv: ['ci'] },
-  pnpm: { lockfile: 'pnpm-lock.yaml', argv: ['install', '--frozen-lockfile'] },
-  yarn: { lockfile: 'yarn.lock', argv: ['install', '--immutable'] },
-  bun: { lockfile: 'bun.lock', argv: ['install', '--frozen-lockfile'] },
-};
-
-const COMPOSER_INSTALL = ['composer', 'install', '--no-interaction'];
 
 /** The main checkout's .env, else its .env.example: the file a branch's .env starts from. */
 async function envSource(root: string, deps: PlanDeps): Promise<{ file: string; text: string } | null> {
@@ -117,7 +109,7 @@ async function dependencySteps(
 ): Promise<JobStep[]> {
   const [composer, jsLock] = await Promise.all([
     deps.exists(path.join(mainRoot, 'composer.json')),
-    pm === null ? false : deps.exists(path.join(mainRoot, INSTALL[pm].lockfile)),
+    pm === null ? false : deps.exists(path.join(mainRoot, FROZEN_INSTALL[pm].lockfile)),
   ]);
   return [
     ...(composer
@@ -137,8 +129,8 @@ async function dependencySteps(
             id: 'nodeModules' as const,
             do: 'dependencies' as const,
             folder: 'node_modules',
-            lockfile: INSTALL[pm].lockfile,
-            install: ['{pm}', ...INSTALL[pm].argv],
+            lockfile: FROZEN_INSTALL[pm].lockfile,
+            install: ['{pm}', ...FROZEN_INSTALL[pm].argv],
           },
         ]
       : []),
