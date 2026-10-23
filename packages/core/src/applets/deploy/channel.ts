@@ -1,10 +1,4 @@
-import {
-  DEPLOY_OUTPUT_EVENT_MAX_BYTES,
-  type DeployRunSummary,
-  type DeployStep,
-  type EventPayload,
-  type RoutedEvent,
-} from '@suite/contracts';
+import { DEPLOY_OUTPUT_EVENT_MAX_BYTES, type DeployRunSummary, type DeployStep } from '@suite/contracts';
 
 import type { EventBus, OriginPort } from '#core/services';
 import { chunksUtf8 } from './text';
@@ -12,22 +6,25 @@ import { chunksUtf8 } from './text';
 // What a run tells the windows (deploy applet design §3.8): `deploy.run.changed` to every window, at most 4 a second
 // per run with the latest state always sent last; output and step events to the window that started the run and the
 // windows that watch it, output batched at most 10 a second and flushed before each step event, so a step's lines
-// always arrive before its end.
+// always arrive before its end. A server job (deploy Phase 2 plan §5.6) tells its windows the same way.
 
-export interface RunChannel {
+/** What a run or a server job tells the windows. `S` is its step. */
+export interface EventChannel<S extends { id: string }> {
   watch(origin: OriginPort): void;
   unwatch(originId: string): void;
   /** A window went away: nothing more is sent to it. */
   release(originId: string): void;
   changed(): void;
-  step(step: DeployStep): void;
-  output(stepId: string | null, text: string): void;
+  step(step: S): void;
+  output(stepId: S['id'] | null, text: string): void;
   /** Sends what is waiting now: the batched output and the latest state. */
   flush(): void;
 }
 
+export type RunChannel = EventChannel<DeployStep>;
+
 export interface ChannelTiming {
-  /** The least time between two deploy.run.changed of one run. */
+  /** The least time between two `changed` events of one run. */
   changedMs: number;
   /** How long output waits to be batched. */
   outputMs: number;
@@ -35,31 +32,34 @@ export interface ChannelTiming {
 
 export const CHANNEL_TIMING: ChannelTiming = { changedMs: 250, outputMs: 100 };
 
-export function createRunChannel(input: {
-  events: EventBus;
-  deployId: string;
+/**
+ * The throttling and batching both channels share: `send.changed` to every window, `send.step` and `send.output` to
+ * the window that started it (while open) and the ones that watch it, output in pieces of at most `outputMaxBytes`.
+ */
+export function createEventChannel<S extends { id: string }>(input: {
   origin: OriginPort | null;
-  summary: () => DeployRunSummary;
+  outputMaxBytes: number;
+  send: {
+    changed(): void;
+    step(origin: OriginPort, step: S): void;
+    output(origin: OriginPort, stepId: S['id'] | null, text: string): void;
+  };
   timing?: ChannelTiming;
-}): RunChannel {
-  const { events, deployId } = input;
+}): EventChannel<S> {
+  const { send } = input;
   const timing = input.timing ?? CHANNEL_TIMING;
   const windows = new Map<string, OriginPort>();
   if (input.origin) windows.set(input.origin.id, input.origin);
   let lastChanged = 0;
   let changedTimer: NodeJS.Timeout | null = null;
-  let pending: { stepId: string | null; text: string } | null = null;
+  let pending: { stepId: S['id'] | null; text: string } | null = null;
   let outputTimer: NodeJS.Timeout | null = null;
-
-  const toWindows = <E extends RoutedEvent>(event: E, payload: EventPayload<E>): void => {
-    for (const origin of windows.values()) events.toOrigin(origin, event, payload);
-  };
 
   const sendChanged = (): void => {
     if (changedTimer) clearTimeout(changedTimer);
     changedTimer = null;
     lastChanged = Date.now();
-    events.broadcast('deploy.run.changed', { run: input.summary() });
+    send.changed();
   };
 
   const flushOutput = (): void => {
@@ -68,8 +68,8 @@ export function createRunChannel(input: {
     if (pending === null) return;
     const { stepId, text } = pending;
     pending = null;
-    for (const chunk of chunksUtf8(text, DEPLOY_OUTPUT_EVENT_MAX_BYTES))
-      toWindows('deploy.run.output', { deployId, stepId, text: chunk });
+    for (const chunk of chunksUtf8(text, input.outputMaxBytes))
+      for (const origin of windows.values()) send.output(origin, stepId, chunk);
   };
 
   return {
@@ -89,13 +89,13 @@ export function createRunChannel(input: {
     },
     step(step) {
       flushOutput();
-      toWindows('deploy.run.step', { deployId, step: { ...step } });
+      for (const origin of windows.values()) send.step(origin, step);
     },
     output(stepId, text) {
       if (text === '') return;
       if (pending !== null && pending.stepId !== stepId) flushOutput();
       pending = pending === null ? { stepId, text } : { stepId, text: pending.text + text };
-      if (Buffer.byteLength(pending.text, 'utf8') >= DEPLOY_OUTPUT_EVENT_MAX_BYTES) flushOutput();
+      if (Buffer.byteLength(pending.text, 'utf8') >= input.outputMaxBytes) flushOutput();
       else outputTimer ??= setTimeout(flushOutput, timing.outputMs);
     },
     flush() {
@@ -103,4 +103,25 @@ export function createRunChannel(input: {
       if (changedTimer !== null) sendChanged();
     },
   };
+}
+
+export function createRunChannel(input: {
+  events: EventBus;
+  deployId: string;
+  origin: OriginPort | null;
+  summary: () => DeployRunSummary;
+  timing?: ChannelTiming;
+}): RunChannel {
+  const { events, deployId } = input;
+  return createEventChannel<DeployStep>({
+    origin: input.origin,
+    outputMaxBytes: DEPLOY_OUTPUT_EVENT_MAX_BYTES,
+    send: {
+      changed: () => events.broadcast('deploy.run.changed', { run: input.summary() }),
+      step: (origin, step) => events.toOrigin(origin, 'deploy.run.step', { deployId, step: { ...step } }),
+      output: (origin, stepId, text) =>
+        events.toOrigin(origin, 'deploy.run.output', { deployId, stepId, text }),
+    },
+    ...(input.timing ? { timing: input.timing } : {}),
+  });
 }

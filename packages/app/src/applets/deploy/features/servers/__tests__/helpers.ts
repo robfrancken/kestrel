@@ -78,3 +78,43 @@ export function watchParams(app: TestApp, method: string): unknown[] {
   };
   return sent;
 }
+
+/** Types into an input as the user does. */
+export async function type(testId: string, value: string): Promise<void> {
+  const input = (await waitFor(testId)) as HTMLInputElement;
+  input.value = value;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await flushPromises();
+}
+
+/** Picks an option of a native select. */
+export async function choose(testId: string, value: string): Promise<void> {
+  const select = (await waitFor(testId)) as HTMLSelectElement;
+  select.value = value;
+  select.dispatchEvent(new Event('change', { bubbles: true }));
+  await flushPromises();
+}
+
+/** The toasts the app showed, by kind, title and description. */
+export function watchToasts(app: TestApp): { kind: string; title: string; description?: string }[] {
+  const shown: { kind: string; title: string; description?: string }[] = [];
+  const show = app.shell.toasts.show.bind(app.shell.toasts);
+  vi.spyOn(app.shell.toasts, 'show').mockImplementation((options) => {
+    shown.push({
+      kind: options.kind,
+      title: options.title,
+      ...(options.description === undefined ? {} : { description: options.description }),
+    });
+    show(options);
+  });
+  return shown;
+}
+
+/** The test id of the drift row whose text names `path`; '' when none does. */
+export function driftRow(path: string): string {
+  const row = [...document.querySelectorAll<HTMLElement>('[data-testid^="deploy.server.drift."]')].find(
+    (el) => /^deploy\.server\.drift\.\d+$/.test(el.dataset['testid'] ?? '') && el.textContent?.includes(path),
+  );
+  return row?.dataset['testid'] ?? '';
+}

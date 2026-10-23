@@ -34,6 +34,12 @@ export const useChangesStore = defineStore('deploy.server.changes', () => {
     return true;
   }
 
+  /** Reviews the request on the Server on screen. */
+  async function reviewHere(request: ServerChangeRequest): Promise<boolean> {
+    const serverId = useServerPageStore().serverId;
+    return serverId === null ? false : review(serverId, request);
+  }
+
   async function again(): Promise<void> {
     if (asked !== null) await review(asked.serverId, asked.request);
   }
@@ -74,5 +80,5 @@ export const useChangesStore = defineStore('deploy.server.changes', () => {
     stale.value = false;
   }
 
-  return { changeSet, stale, busy, review, again, apply, discard };
+  return { changeSet, stale, busy, review, reviewHere, again, apply, discard };
 });

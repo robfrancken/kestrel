@@ -15,6 +15,7 @@ import type {
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
 import { LOG_HEADER } from '#core/applets/deploy/server';
+import { PROBE_HEADER } from '#core/servers/probe';
 
 // What the contract suite needs to put the fake in place, from test code the app can't import (review of #154).
 export { useTestDeployBackend } from '#core/applets/deploy/backend';
@@ -26,7 +27,8 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // `prepared` after a prepare (its process gone, as the runner's prepare PID exits at once) and as `activating` after a
 // preswitch (several Servers, deploy Phase 2 plan §3.7), the unfinished release removed and the history line written
 // when a run ends, and a cancel that ends the running step. Its "scripts" are the stage inputs as JSON, which only it
-// reads. It answers the service's own commands (checks and log reads) by their header line.
+// reads. It answers the service's own commands (checks and log reads) and the Server probe by their header line: every
+// Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo.
 
 /** A Server path as the fake keeps it. */
 export interface FakeDeployFolder {
@@ -449,6 +451,30 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     );
   }
 
+  /** The Server probe (servers/probe.ts): Ubuntu 24.04, the SSH user `deploy` with passwordless sudo. */
+  function probe(script: string): SshExecResult {
+    const marker = quoted(script, 'K');
+    const say = (...fields: string[]): string => `\x1e${marker}\x1f${fields.join('\x1f')}\n`;
+    return answer(
+      [
+        say('os.id', 'ubuntu'),
+        say('os.version', '"24.04"'),
+        say('os.pretty', '"Ubuntu 24.04.1 LTS"'),
+        say('uptime', '86400.00'),
+        say('load', '0.10 0.20 0.30'),
+        say('memory', '4026532 3021000'),
+        say('disk', '41152736 30123456'),
+        say('uid', '1000'),
+        say('home', '/home/deploy'),
+        say('sudo.exit', '0'),
+        say('sudo.message', ''),
+        say('php', '8.3', 'active'),
+        say('php.cli', '/usr/bin/php8.3'),
+        say('tool', 'nginx', 'nginx version: nginx/1.24.0 (Ubuntu)'),
+      ].join(''),
+    );
+  }
+
   /** The service's log read: `<size>\n<base64 of the chunk>`. */
   function log(serverId: string, script: string): SshExecResult {
     const file = /F='(\/.+)\/\.[^/]+\/runs\/([^/]+)\/log'/.exec(script);
@@ -476,6 +502,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           const script = unwrap(command);
           if (script.startsWith(CHECKS_HEADER)) return Promise.resolve(checks(serverId, script));
           if (script.startsWith(LOG_HEADER)) return Promise.resolve(log(serverId, script));
+          if (script.startsWith(PROBE_HEADER)) return Promise.resolve(probe(script));
           return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
         },
         spawn: () => Promise.reject(new Error('The fake deploy server runs no processes')),

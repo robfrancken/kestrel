@@ -1,0 +1,242 @@
+import { brand } from '@suite/brand';
+import {
+  formatDeepLink,
+  isSuiteError,
+  SECRET_NAME_PATTERN,
+  type ServerChangeSet,
+  type ServerChangeTimelineData,
+  type ServerJob,
+  type ServerJobState,
+  type ServerJobStepId,
+  type SuiteError,
+  type TimelineOutcome,
+} from '@suite/contracts';
+
+import type { NotificationsService } from '#core/notifications/service';
+import { redact } from '#core/server/logger';
+import type { Logger } from '#core/services';
+import type { TimelineService } from '#core/timeline/service';
+import { summaryLine } from '#core/timeline/text';
+import type { JobOutcome } from './protocol';
+
+// What a Server change job is as a record (deploy Phase 2 plan §2 choice 8, §5.6): its steps, the change set it
+// applied and how it ended, and what it leaves behind: a `serverChange` timeline entry when it was for a Project
+// environment, and a notification that opens the Server page at it. Entries and notifications carry names, paths and
+// ids, never a file's contents. A record keeps its change set without the Let's Encrypt email ({brand} never stores
+// it: Q6, review of #263) and with every secret-named setting in its file text masked (review of #273): a hand-edited
+// pool or program file can hold `env[DB_PASSWORD]` or `environment=…`.
+
+/** What a job record shows where the change set had the Let's Encrypt email. */
+export const EMAIL_NOT_STORED = '[not stored]';
+
+/** The Let's Encrypt email a change set carries (a TLS issue may), which no record keeps. */
+export const emailOf = (changeSet: ServerChangeSet): string | null =>
+  changeSet.request.area === 'tls' ? (changeSet.request.email ?? null) : null;
+
+/** `text` without `email`. */
+export const withoutEmail = (text: string, email: string | null): string =>
+  email === null ? text : text.replaceAll(email, EMAIL_NOT_STORED);
+
+/**
+ * A setting whose name looks like a secret's (SECRET_NAME_PATTERN), and its value: `env[DB_PASSWORD] = x`,
+ * `php_admin_value[mail.smtp_password] = 'x'`, `DB_PASSWORD="x"` inside Supervisor's `environment=` list, `KEY: x`.
+ */
+const SECRET_SETTING = new RegExp(
+  `(?<key>[\\w.-]*(?:${SECRET_NAME_PATTERN.source})[\\w.-]*\\]?[ \\t]*[=:][ \\t]*)(?:"[^"\\n]*"|'[^'\\n]*'|[^\\s,;#]+)`,
+  'gi',
+);
+
+/** Server text as a record may keep it: URL credentials (redact) and secret-named settings' values masked. */
+export function maskSecrets(text: string): string {
+  return (redact(text) as string).replace(SECRET_SETTING, (...args: unknown[]) => {
+    const { key } = args.at(-1) as { key: string };
+    return `${key}[redacted]`;
+  });
+}
+
+/** The change set as a job record keeps it: no Let's Encrypt email, and the files' text masked (maskSecrets). */
+export function storedChangeSet(changeSet: ServerChangeSet): ServerChangeSet {
+  const email = emailOf(changeSet);
+  const clean = (text: string): string => maskSecrets(withoutEmail(text, email));
+  const request = structuredClone(changeSet.request);
+  if (request.area === 'tls') delete request.email;
+  return {
+    ...structuredClone(changeSet),
+    request,
+    operations: changeSet.operations.map((op) => {
+      if (op.kind === 'command') return { ...op, argv: op.argv.map((arg) => withoutEmail(arg, email)) };
+      if (op.kind === 'file')
+        return {
+          ...op,
+          before: op.before === null ? null : clean(op.before),
+          after: op.after === null ? null : clean(op.after),
+          diff: clean(op.diff),
+        };
+      return structuredClone(op);
+    }),
+  };
+}
+
+/** A new, running job for the change set, with the steps its script runs. */
+export function newJob(
+  changeSet: ServerChangeSet,
+  jobId: string,
+  steps: readonly ServerJobStepId[],
+  startedAt: string,
+): ServerJob {
+  const { request } = changeSet;
+  return {
+    jobId,
+    serverId: changeSet.serverId,
+    serverName: changeSet.serverName,
+    area: request.area,
+    action: 'action' in request ? request.action : 'apply',
+    projectId: 'projectId' in request ? request.projectId : null,
+    environmentKey: 'environmentKey' in request ? request.environmentKey : null,
+    state: 'running',
+    startedAt,
+    finishedAt: null,
+    failedStep: null,
+    reverted: false,
+    steps: steps.map((id) => ({ id, state: 'pending', startedAt: null, durationMs: null, exitCode: null })),
+    changeSet: storedChangeSet(changeSet),
+    error: null,
+    failedTail: null,
+    guardDeadline: null,
+  };
+}
+
+/** The state a job ends in. */
+export const endState = (outcome: JobOutcome): ServerJobState =>
+  outcome.result === 'ok'
+    ? 'succeeded'
+    : outcome.result === 'cancelled'
+      ? 'cancelled'
+      : outcome.reverted
+        ? 'reverted'
+        : 'failed';
+
+/** Why a job ended other than in success: a refusal with its reason, a timeout or a failed step. */
+export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome): SuiteError | null {
+  const refused = (reason: string, message: string, hint: string): SuiteError => ({
+    code: 'INVALID_INPUT',
+    message,
+    hint,
+    retryable: false,
+    data: { reason },
+  });
+  switch (outcome.reason) {
+    case 'serverLocked':
+      return refused(
+        'serverLocked',
+        `Another change holds the lock on ${job.serverName}: nothing was changed`,
+        'Wait for it to finish, then apply again.',
+      );
+    case 'changedSincePlan':
+      return refused(
+        'changedSincePlan',
+        `A file changed on ${job.serverName} since these changes were made: nothing was written`,
+        'Review the changes again to see the file as it is now.',
+      );
+    case 'killed':
+      return {
+        code: 'TOOL_FAILED',
+        message: `The job didn’t stop in time and was killed: files it changed on ${job.serverName} may not be restored`,
+        hint: 'Check the Server page for files that differ from the project file.',
+        retryable: false,
+      };
+    case null:
+      break;
+  }
+  const restored = outcome.reverted ? ', and the files were restored' : '';
+  if (outcome.result === 'timeout')
+    return { code: 'TIMEOUT', message: `The job ran past its time limit${restored}`, retryable: false };
+  if (outcome.result === 'failed')
+    return {
+      code: 'TOOL_FAILED',
+      message: `${outcome.failedStep ?? 'The job'} exited with code ${outcome.exitCode ?? 'unknown'}${restored}`,
+      retryable: false,
+    };
+  return null;
+}
+
+/** deploy.openServer at the job. */
+export const jobLink = (job: Pick<ServerJob, 'serverId' | 'jobId'>): string =>
+  formatDeepLink(
+    { commandId: 'deploy.openServer', payload: { serverId: job.serverId, jobId: job.jobId } },
+    brand.executableName,
+  );
+
+const OUTCOMES: Partial<Record<ServerJobState, TimelineOutcome>> = {
+  succeeded: 'ok',
+  failed: 'failed',
+  reverted: 'failed',
+  cancelled: 'cancelled',
+};
+
+export function timelineData(job: ServerJob): ServerChangeTimelineData {
+  return {
+    jobId: job.jobId,
+    server: job.serverName,
+    area: job.area,
+    action: job.action,
+    files: job.changeSet.operations.flatMap((op) => (op.kind === 'file' ? [op.path] : [])),
+    outcome:
+      job.state === 'succeeded' || job.state === 'cancelled' || job.state === 'reverted'
+        ? job.state
+        : 'failed',
+  };
+}
+
+/** Records a finished job: its timeline entry (for a Project environment) and its notification. Never throws. */
+export function createJobRecorder(deps: {
+  timeline: Pick<TimelineService, 'append'>;
+  notifications: Pick<NotificationsService, 'post'>;
+  logger: Logger;
+}): (job: ServerJob) => void {
+  const warn = (what: string, job: ServerJob, error: unknown): void =>
+    deps.logger.warn(what, { jobId: job.jobId, code: isSuiteError(error) ? error.code : undefined });
+  return (job) => {
+    const subject = `Changes to ${job.serverName}`;
+    const what = `${job.area} ${job.action} · ${job.serverName}`;
+    try {
+      deps.notifications.post({
+        applet: 'deploy',
+        level: job.state === 'succeeded' ? 'success' : job.state === 'cancelled' ? 'info' : 'error',
+        title:
+          job.state === 'succeeded'
+            ? `${subject} applied`
+            : job.state === 'cancelled'
+              ? `${subject} cancelled`
+              : job.state === 'reverted'
+                ? `${subject} were reverted`
+                : `${subject} failed`,
+        body: what,
+        link: jobLink(job),
+        projectId: job.projectId,
+        environmentKey: job.environmentKey,
+      });
+    } catch (error) {
+      warn('A server job notification failed', job, error);
+    }
+    if (job.projectId === null || job.environmentKey === null) return;
+    try {
+      deps.timeline.append({
+        projectId: job.projectId,
+        environmentKey: job.environmentKey,
+        applet: 'deploy',
+        kind: 'serverChange',
+        outcome: OUTCOMES[job.state] ?? null,
+        summary: summaryLine(what),
+        targetRef: job.jobId,
+        rung: job.changeSet.rung.rung,
+        rungSource: job.changeSet.rung.source,
+        link: jobLink(job),
+        data: { ...timelineData(job) },
+      });
+    } catch (error) {
+      // The Project may be gone, or not this machine's: recording never fails a job.
+      warn('Recording a server job on the timeline failed', job, error);
+    }
+  };
+}

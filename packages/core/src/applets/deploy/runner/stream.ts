@@ -84,7 +84,7 @@ function parseMigrations(value: Json): StageMigrations | null {
   return { driver, pending: migrations, tableMissing, error };
 }
 
-function toEvent(value: unknown): StageEvent | null {
+function toEvent(value: unknown): Exclude<StageEvent, OutputEvent> | null {
   if (!isObject(value)) return null;
   switch (value['type']) {
     case 'step': {
@@ -121,7 +121,7 @@ function toEvent(value: unknown): StageEvent | null {
   }
 }
 
-function parseEvent(json: string): StageEvent | null {
+function parseEvent<E>(json: string, toEvent: (value: unknown) => E | null): E | null {
   try {
     return toEvent(JSON.parse(json));
   } catch {
@@ -129,15 +129,29 @@ function parseEvent(json: string): StageEvent | null {
   }
 }
 
-/** Turns a stage's log bytes into events. One parser per followed stream; `fromOffset` is where the stream started. */
-export class StageStreamParser {
+/** A line that isn't an event: output of the step that is running. */
+export type OutputEvent = { type: 'output'; stepId: string | null; text: string };
+
+const isStepEvent = (event: { type: string }): event is { type: 'step'; id: string; state: string } =>
+  event.type === 'step';
+
+/**
+ * Turns a detached script's log bytes into events: the framing every detached script shares (a deploy stage, a server
+ * job), with `toEvent` deciding which JSON shapes are its events. A `step` event (`id`, `state`) says which step the
+ * next output lines belong to. One parser per followed stream; `fromOffset` is where the stream started.
+ */
+export class MarkedStreamParser<E extends { type: string }> {
   private readonly prefix: Buffer;
   private readonly decoder = new TextDecoder('utf-8');
   private pending: Buffer = Buffer.alloc(0);
   private consumed: number;
   private step: string | null = null;
 
-  constructor(marker: string, fromOffset = 0) {
+  constructor(
+    marker: string,
+    fromOffset: number,
+    private readonly toEvent: (value: unknown) => E | null,
+  ) {
     this.prefix = Buffer.concat([Buffer.from([RS]), Buffer.from(marker, 'ascii'), Buffer.from([US])]);
     this.consumed = fromOffset;
   }
@@ -152,9 +166,9 @@ export class StageStreamParser {
     return this.step;
   }
 
-  push(chunk: Uint8Array): StageEvent[] {
+  push(chunk: Uint8Array): (E | OutputEvent)[] {
     this.pending = this.pending.length === 0 ? Buffer.from(chunk) : Buffer.concat([this.pending, chunk]);
-    const events: StageEvent[] = [];
+    const events: (E | OutputEvent)[] = [];
     let start = 0;
     for (;;) {
       const end = this.pending.indexOf(LF, start);
@@ -171,9 +185,9 @@ export class StageStreamParser {
   }
 
   /** The stream ended: a last line without a newline is output. */
-  end(): StageEvent[] {
+  end(): (E | OutputEvent)[] {
     if (this.pending.length === 0) return [];
-    const events: StageEvent[] = [];
+    const events: (E | OutputEvent)[] = [];
     this.line(this.pending, this.pending.length, events, false);
     this.pending = Buffer.alloc(0);
     return events;
@@ -185,16 +199,16 @@ export class StageStreamParser {
     return this.prefix.subarray(0, head.length).equals(head) ? DEPLOY_EVENT_LINE_MAX_BYTES : MAX_LINE_BYTES;
   }
 
-  private line(bytes: Buffer, size: number, events: StageEvent[], newline = true): void {
+  private line(bytes: Buffer, size: number, events: (E | OutputEvent)[], newline = true): void {
     this.consumed += size;
     // An event line past the cap is output, whole or in pieces, however it arrived.
     if (
       bytes.length <= DEPLOY_EVENT_LINE_MAX_BYTES &&
       bytes.subarray(0, this.prefix.length).equals(this.prefix)
     ) {
-      const event = parseEvent(bytes.subarray(this.prefix.length).toString('utf8'));
+      const event = parseEvent(bytes.subarray(this.prefix.length).toString('utf8'), this.toEvent);
       if (event !== null) {
-        if (event.type === 'step') this.step = event.state === 'running' ? event.id : null;
+        if (isStepEvent(event)) this.step = event.state === 'running' ? event.id : null;
         events.push(event);
         return;
       }
@@ -204,14 +218,21 @@ export class StageStreamParser {
   }
 }
 
+/** Turns a stage's log bytes into events. One parser per followed stream; `fromOffset` is where the stream started. */
+export class StageStreamParser extends MarkedStreamParser<Exclude<StageEvent, OutputEvent>> {
+  constructor(marker: string, fromOffset = 0) {
+    super(marker, fromOffset, toEvent);
+  }
+}
+
 /** Neighbouring output of the same step becomes one event. */
-function merged(events: StageEvent[]): StageEvent[] {
-  const out: StageEvent[] = [];
+function merged<E extends { type: string }>(events: (E | OutputEvent)[]): (E | OutputEvent)[] {
+  const out: (E | OutputEvent)[] = [];
+  const isOutput = (event: E | OutputEvent | undefined): event is OutputEvent => event?.type === 'output';
   for (const event of events) {
     const last = out.at(-1);
-    if (event.type === 'output' && last?.type === 'output' && last.stepId === event.stepId)
-      last.text += event.text;
-    else out.push(event.type === 'output' ? { ...event } : event);
+    if (isOutput(event) && isOutput(last) && last.stepId === event.stepId) last.text += event.text;
+    else out.push(isOutput(event) ? { ...event } : event);
   }
   return out;
 }

@@ -262,6 +262,10 @@ describe.skipIf(!hasGit)('run branch on a real repository', () => {
       expect(existsSync(worktree)).toBe(false);
       expect(await client.sites.branches.get({ projectId, branch: 'feature-x' })).toBeNull();
       expect(git(repo.root, 'branch', '--list', 'feature-x')).toContain('feature-x');
+      // The review of #270: the file's grant goes with the branch site, not an hour later.
+      expect(core.services.store.savedPathGrants.all().filter((grant) => grant.chosen === sqlite)).toEqual(
+        [],
+      );
     },
   );
 
