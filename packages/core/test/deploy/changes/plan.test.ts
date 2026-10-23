@@ -359,7 +359,9 @@ describe('Keep live', () => {
     ]);
     const { changeSetId, hash, serverId, request, operations, riskClass, createdAt } = changeSet;
     expect(changeSetId).toMatch(/^cs_/);
-    expect(hash).toBe(changeSetHash({ serverId, request, operations, riskClass, createdAt }));
+    // Salted with a random value of its own (review of #293): never the bare hash of what it covers.
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(hash).not.toBe(changeSetHash({ serverId, request, operations, riskClass, createdAt }, ''));
     expect(t.previews).toEqual([
       {
         applet: 'deploy',

@@ -117,6 +117,7 @@ describe('the site area', () => {
       paths: [AVAILABLE],
       appUser: false,
       managed: true,
+      certificates: true,
     });
   });
 

@@ -117,7 +117,8 @@ export const tls: AreaModule<TlsRequest> = {
       ...domains.flatMap((domain) => ['-d', domain]),
       '--non-interactive',
       '--agree-tos',
-      ...(email === null ? ['--register-unsafely-without-email'] : ['--email', email]),
+      // The email is in certbot's argv while it runs (Q6 accepts that); EFF's newsletter is never asked for.
+      ...(email === null ? ['--register-unsafely-without-email'] : ['--email', email, '--no-eff-email']),
     );
     const operations = siteApply(input, { tls: true, before: [certbot], files: [hookFile] });
     // certbot proves each domain through the site as it is now: it must be this environment's, serving them all.

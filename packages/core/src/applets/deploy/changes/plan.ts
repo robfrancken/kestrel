@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 
 import { brand, withBrand } from '@suite/brand';
 import {
@@ -341,7 +341,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           ...facts,
           rung: await rungFor(context, planned.riskClass),
           context,
-          hash: changeSetHash(facts),
+          hash: changeSetHash(facts, randomBytes(32).toString('hex')),
           serverReaches: [...new Set(planned.serverReaches ?? [])],
           warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
           expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),

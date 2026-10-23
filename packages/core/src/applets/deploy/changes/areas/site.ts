@@ -212,18 +212,26 @@ const secured = (file: LiveFile | undefined, name: string): boolean =>
   (parseManaged(file.text)?.body.includes(`ssl_certificate /etc/letsencrypt/live/${name}/fullchain.pem;`) ??
     false);
 
+/** certbot's certificate for the site, when the Server listed it. */
+const certificateOf = (
+  names: ReturnType<typeof siteNames>,
+  certificates: readonly ServerCertificate[] | null | undefined,
+): ServerCertificate | undefined => certificates?.find((certificate) => certificate.name === names.name);
+
 /**
- * Whether the site has its certificate (PR 11): in certbot's list when the Server gave it, else as its live file
- * says. A certificate deleted by hand drops the block, which nginx -t would refuse.
+ * Whether the site has its certificate (PR 11): in certbot's list, covering every one of its domains (review of
+ * #293: a domain added since isn't sent to HTTPS before the certificate covers it), when the Server gave the list;
+ * else as its live file says. A certificate deleted by hand drops the block, which nginx -t would refuse.
  */
 function certified(
   names: ReturnType<typeof siteNames>,
   certificates: readonly ServerCertificate[] | null | undefined,
   live: ReadonlyMap<string, LiveFile>,
+  domains: readonly string[],
 ): boolean {
-  return certificates
-    ? certificates.some((certificate) => certificate.name === names.name)
-    : secured(live.get(names.available), names.name);
+  if (!certificates) return secured(live.get(names.available), names.name);
+  const certificate = certificateOf(names, certificates);
+  return certificate !== undefined && domains.every((domain) => certificate.domains.includes(domain));
 }
 
 /** The domains the live site file serves when its header names this environment; null when it isn't its site. */
@@ -356,7 +364,8 @@ export const site: AreaModule<SiteRequest> = {
       paths: [siteNames(environment.settings.path).available],
       appUser: request.action === 'apply',
       managed: true,
-      ...(request.action === 'apply' ? { certificates: true } : {}),
+      // Apply renders the TLS block while certbot lists the site's certificate; remove deletes that certificate.
+      certificates: true,
     };
   },
 
@@ -382,6 +391,11 @@ export const site: AreaModule<SiteRequest> = {
             null,
             pools.filter((v) => running(probe, v)),
           ),
+          // Review of #293: the site's certificate goes with it, once nginx no longer names it, so certbot's timer
+          // doesn't keep failing to renew it through a site that's gone.
+          ...(certificateOf(names, input.certificates)
+            ? [command('remove', 'certbot', 'delete', '--cert-name', names.name, '--non-interactive')]
+            : []),
         ],
       };
     }
@@ -389,7 +403,7 @@ export const site: AreaModule<SiteRequest> = {
     return {
       riskClass: 'write',
       operations: siteApply(input, {
-        tls: settings.tls === 'letsencrypt' && certified(names, input.certificates, live),
+        tls: settings.tls === 'letsencrypt' && certified(names, input.certificates, live, settings.domains),
       }),
     };
   },
@@ -402,7 +416,9 @@ export const site: AreaModule<SiteRequest> = {
       site: settings,
       php: phpOf(environment, probe, server),
       appUser,
-      tls: settings.tls === 'letsencrypt' && certified(siteNames(path), certificates, live ?? new Map()),
+      tls:
+        settings.tls === 'letsencrypt' &&
+        certified(siteNames(path), certificates, live ?? new Map(), settings.domains),
     });
   },
 };

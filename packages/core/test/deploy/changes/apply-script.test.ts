@@ -410,6 +410,28 @@ describe.runIf(unix)('the job script', () => {
     );
   });
 
+  it('prints certbot’s command line without the email, and runs it with the email (review of #293)', async () => {
+    const ran = await run([
+      command(
+        'issue',
+        'certbot',
+        'certonly',
+        '--email',
+        'ops@example.com',
+        '--email=ops@example.com',
+        '-d',
+        'x',
+      ),
+      ...SITE_APPLY,
+    ]);
+    expect(ran.outcome?.result).toBe('ok');
+    expect(ran.output).toContain('$ certbot certonly --email [not stored] --email=[not stored] -d x');
+    expect(ran.output).not.toContain('ops@example.com');
+    expect(calls('certbot')).toEqual([
+      'certbot certonly --email ops@example.com --email=ops@example.com -d x',
+    ]);
+  });
+
   it('changes no file when certbot fails to issue the certificate the new site file names (PR 11)', async () => {
     const hook = `/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload-nginx`;
     mkdirSync(path.dirname(at(hook)), { recursive: true });

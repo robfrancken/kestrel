@@ -178,7 +178,7 @@ describe('the TLS area', () => {
     expect(withEmail.riskClass).toBe('write');
     expect(commands(withEmail.operations)).toEqual([
       `other install -d -m 0755 /var/lib/${exe} ${ACME}`,
-      `${CERTBOT} --email ops@example.com`,
+      `${CERTBOT} --email ops@example.com --no-eff-email`,
       `link ln -sfn -- ${AVAILABLE} /etc/nginx/sites-enabled/${name}.conf`,
       'validate nginx -t',
       'validate php-fpm8.3 -t',
@@ -401,5 +401,35 @@ describe('certificates on the Server', () => {
     // A certificate deleted by hand: applying the site drops the block nginx -t would refuse.
     expect(bodyOf(sitePlan([]).operations, AVAILABLE)).not.toContain('ssl_certificate');
     expect(bodyOf(sitePlan([CERTIFICATE]).operations, AVAILABLE)).toContain('ssl_certificate');
+    // Review of #293: a domain the certificate doesn't cover yet isn't sent to HTTPS until it does.
+    const older = { ...CERTIFICATE, domains: ['shop.example.com'] };
+    expect(bodyOf(sitePlan([older]).operations, AVAILABLE)).not.toContain('ssl_certificate');
+    expect(expected([older])).not.toContain('ssl_certificate');
+  });
+
+  it('deletes the site’s certificate when the site is removed, so certbot’s timer doesn’t renew it (review of #293)', () => {
+    const removal = (certificates: ServerCertificate[]) =>
+      site.plan({
+        request: { area: 'site', projectId: 'p1', environmentKey: 'staging', action: 'remove' },
+        server,
+        probe,
+        privilege: 'sudo',
+        environment: environment(),
+        appUser: null,
+        live: applied(true),
+        certificates,
+      });
+    const removed = removal([CERTIFICATE]);
+    expect(commands(removed.operations).at(-1)).toBe(
+      `remove certbot delete --cert-name ${name} --non-interactive`,
+    );
+    expect(() => checkOperations(asRun(removed.operations, applied(true)))).not.toThrow();
+    expect(commands(removal([]).operations).join('\n')).not.toContain('certbot');
+    expect(
+      site.reads(
+        { area: 'site', projectId: 'p1', environmentKey: 'staging', action: 'remove' },
+        environment(),
+      ),
+    ).toMatchObject({ certificates: true });
   });
 });
