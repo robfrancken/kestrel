@@ -275,6 +275,7 @@ describe('review.submit.post', () => {
       os: 'macOS 26',
       now: () => h.clock.now,
       newId: () => 'other',
+      evidenceDir: h.evidenceDir,
     });
     const before = h.github.posts.length;
     const retried = await restarted.submit.post({ sessionId: session.id, retry: partial.id }, h.signal);

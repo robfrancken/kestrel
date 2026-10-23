@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process';
+import { writeFileSync } from 'node:fs';
+import path from 'node:path';
+
 import type { DeployRun, DeployRunServer } from '@suite/contracts';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -157,6 +161,39 @@ describe('a deploy to several Servers', () => {
     const { events } = await t.client.timeline.list({ projectId, filter: { applet: 'deploy' } });
     expect(events.map((e) => e.outcome)).toEqual(['ok', null]);
     expect(events[0]?.summary).toContain('web-1, web-2:/var/www/app-dev');
+  });
+
+  it('uploads this machine’s commit to every Server for an upload recipe (deploy Phase 2 plan PR 18)', async () => {
+    const t = core();
+    const { projectId, serverId, secondId, env } = await fleet(t);
+    const read = await t.client.deploy.recipe.get({ projectId });
+    const section = read.section ?? SECTION;
+    await t.client.deploy.recipe.save({
+      projectId,
+      section: { ...section, recipe: { ...section.recipe, source: 'upload' } },
+    });
+    await t.client.deploy.recipe.approve(env);
+    const root = (await t.client.projects.get({ projectId })).rootPath;
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=Ada', '-c', 'user.email=ada@example.com', ...args], {
+        cwd: root,
+        encoding: 'utf8',
+      }).trim();
+    git('init', '-q', '-b', 'main');
+    writeFileSync(path.join(root, 'index.php'), '<?php echo "shop";\n');
+    git('add', '-A');
+    git('commit', '-q', '--no-gpg-sign', '-m', 'Ship');
+    const sha = git('rev-parse', 'HEAD');
+    const { deployId } = await t.client.deploy.start(env);
+    const run = await t.reach(deployId, 'succeeded');
+    expect(run.servers.map((leg) => [leg.serverId, leg.sha, leg.live])).toEqual([
+      [serverId, sha, true],
+      [secondId, sha, true],
+    ]);
+    const [first, second] = [t.server.uploaded(serverId, deployId), t.server.uploaded(secondId, deployId)];
+    expect(first?.length).toBeGreaterThan(0);
+    expect(second?.equals(first ?? Buffer.alloc(0))).toBe(true);
+    expect(run.plan?.upload).toEqual({ bytes: first?.length });
   });
 
   it('fails before approval when the Servers prepared different commits, and cleans up every Server', async () => {

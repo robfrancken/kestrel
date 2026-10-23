@@ -813,6 +813,118 @@
     "text": "`.env` values never leave the server, and secret-looking values are masked in output on the server."
   },
   {
+    "id": "DEPLOY-15",
+    "area": "Deploy",
+    "title": "Several Servers per environment",
+    "text": "Several Servers per environment: prepared together, one plan, no switch before every Server finished `beforeSwitch`, and **Roll back all**.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-16",
+    "area": "Deploy",
+    "title": "Migration SQL opens in {applet.database} as a read-only review",
+    "text": "Migration SQL opens in {applet.database} as a read-only review (workflow 8).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-17",
+    "area": "Deploy",
+    "title": "A failed deploy offers its investigate actions, and names the `.env` keys changed since the last good deploy, never their values",
+    "text": "A failed deploy offers its investigate actions, and names the `.env` keys changed since the last good deploy, never their values (workflow 9).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-18",
+    "area": "Deploy",
+    "title": "A write-only `.env` key editor",
+    "text": "A write-only `.env` key editor: key names listed, values never read back.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-19",
+    "area": "Deploy",
+    "title": "A deploy key created on the server",
+    "text": "A deploy key created on the server. Only its public half leaves the server, and the git host is trusted explicitly.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-20",
+    "area": "Deploy",
+    "title": "Home lists recent deploys across Projects",
+    "text": "Home lists recent deploys across Projects.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-21",
+    "area": "Deploy",
+    "title": "The Server page shows a read-only probe",
+    "text": "The Server page shows a read-only probe: OS, uptime, load, memory, disk, PHP versions, services and privilege.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-22",
+    "area": "Deploy",
+    "title": "Every server change is a change set shown exactly",
+    "text": "Every server change is a change set shown exactly (file diffs, argv commands, packages). Approval covers its hash. Validation runs before any reload, and a failure restores the files.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-23",
+    "area": "Deploy",
+    "title": "Every managed file carries a header with its body's hash",
+    "text": "Every managed file carries a header with its body's hash. Drift (hand-edited, out of date, missing, foreign) is shown, and never overwritten unseen.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-24",
+    "area": "Deploy",
+    "title": "Sites",
+    "text": "Sites (nginx) with per-site PHP-FPM pools, and PHP versions side by side.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-25",
+    "area": "Deploy",
+    "title": "TLS through certbot on the server",
+    "text": "TLS through certbot on the server. The private key never leaves it.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-26",
+    "area": "Deploy",
+    "title": "Services",
+    "text": "Services (MySQL or MariaDB, PostgreSQL, Redis): install, start, stop, restart, remove.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-27",
+    "area": "Deploy",
+    "title": "Workers",
+    "text": "Workers (Supervisor) and cron (the scheduler and custom jobs).",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-28",
+    "area": "Deploy",
+    "title": "The firewall",
+    "text": "The firewall (ufw), with the lockout guard and the timed revert.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-29",
+    "area": "Deploy",
+    "title": "The optional `upload` source",
+    "text": "The optional `upload` source.",
+    "phase": 2
+  },
+  {
+    "id": "DEPLOY-30",
+    "area": "Deploy",
+    "title": "The review gate",
+    "text": "The review gate (15.8, after `review`'s 14.12).",
+    "phase": 2
+  },
+  {
     "id": "ACT-1",
     "area": "Server activity",
     "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",

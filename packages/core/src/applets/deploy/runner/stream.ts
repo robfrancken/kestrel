@@ -108,6 +108,10 @@ function toEvent(value: unknown): Exclude<StageEvent, OutputEvent> | null {
       if (!commits.every(isCommit) || !isInteger(more) || more < 0) return null;
       return { type: 'commits', commit, commits, more };
     }
+    case 'upload': {
+      const { bytes } = value;
+      return isInteger(bytes) && bytes > 0 ? { type: 'upload', bytes } : null;
+    }
     case 'migrations': {
       const migrations = parseMigrations(value);
       return migrations === null ? null : { type: 'migrations', ...migrations };

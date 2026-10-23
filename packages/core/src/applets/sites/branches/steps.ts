@@ -6,6 +6,7 @@ import type { EgressGate } from '@suite/egress';
 import { readTextNoFollow } from '#core/files/read';
 import { killPidTree } from '#core/jobs/process-tree';
 import type { SiteRecord } from '#core/store/types';
+import { gitEnv } from '#core/util/local-git';
 import { commandFor } from '../argv';
 import type { SiteLogs } from '../logs';
 import { spawnSiteProcess } from '../spawn';
@@ -13,14 +14,7 @@ import { programFor, siteTools, type SiteContext } from '../view';
 import type { DatabaseSql } from './database';
 import { rewriteEnv, untrustedEnv } from './env';
 import { cloneInside, copyInside, regularFileInside, writeInside } from './files';
-import {
-  fetchArgs,
-  gitEnv,
-  refDeleteArgs,
-  worktreeAddArgs,
-  worktreeRemoveArgs,
-  type GitQueries,
-} from './git';
+import { fetchArgs, refDeleteArgs, worktreeAddArgs, worktreeRemoveArgs, type GitQueries } from './git';
 import { databaseRecord, type BranchJob, type JobStep } from './job';
 import { commandLine } from './recipe';
 import type { RunStep } from './runner';

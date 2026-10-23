@@ -38,6 +38,11 @@ export type RecipeRead =
 export interface ResolvedDeployRecipe extends Omit<ResolvedRecipe, 'repository'> {
   strategy: DeployStrategy;
   repository: string | null;
+  /**
+   * The upload source (deploy Phase 2 plan PR 18, Q7): the Project folder whose commit goes up as git's archive, in
+   * place of a fetch on the Server. Only a recipe with `source: 'upload'` has it; absent, the Server fetches.
+   */
+  uploadFrom?: string;
 }
 
 /**
@@ -132,11 +137,15 @@ export async function saveRecipe(project: Project, section: DeployProjectSection
   await writeProjectFileSection(project.rootPath, SECTION, section);
 }
 
-/** What one environment runs: its overrides applied, and `repository` and `migrate` from the facts when absent. */
+/**
+ * What one environment runs: its overrides applied, `repository` and `migrate` from the facts when absent, and for an
+ * `upload` recipe the Project folder `root` it uploads from.
+ */
 export function resolveRecipe(
   recipe: DeployRecipe,
   settings: DeployEnvironmentSettings,
   facts: ProjectFacts,
+  root: string,
 ): ResolvedDeployRecipe {
   const overrides = settings.overrides ?? {};
   return {
@@ -152,6 +161,7 @@ export function resolveRecipe(
     healthCheck: overrides.healthCheck !== undefined ? overrides.healthCheck : recipe.healthCheck,
     timeoutMinutes: recipe.timeoutMinutes,
     steps: [...recipe.steps],
+    ...(recipe.source === 'upload' ? { uploadFrom: root } : {}),
   };
 }
 

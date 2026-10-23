@@ -1,6 +1,6 @@
 # Deploying
 
-A deploy happens in three steps: {brand} **prepares** a release on the server while the live site carries on, shows you its **plan**, and makes it **live** only once you approve the plan. A [script](./recipe.md#script) deploy has nothing to prepare: its plan comes straight away.
+A deploy happens in three steps: {brand} **prepares** a release on the server while the live site carries on, shows you its **plan**, and makes it **live** only once you approve the plan. A [script](./recipe.md#script) deploy has nothing to prepare: its plan comes straight away. An environment with [several Servers](./several-servers.md) does each step on all of them, and switches them together.
 
 ## Deploy
 
@@ -42,7 +42,7 @@ Once the release is prepared, the deploy is **Waiting for approval**, and shows 
 
 ### Migrations
 
-With Laravel's preview on (see [The recipe](./recipe.md#zero-downtime)), the plan lists **Migrations** with how many are pending, and each one's SQL, as Laravel's pretend mode records it: the migration runs against your database with every statement held back, so nothing changes. Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.**
+With Laravel's preview on (see [The recipe](./recipe.md#zero-downtime)), the plan lists **Migrations** with how many are pending, and each one's SQL, as Laravel's pretend mode records it: the migration runs against your database with every statement held back, so nothing changes. Statements that lose data come first, marked **drop**, **drops a column**, **truncate**, **deletes every row** or **no WHERE**, and the plan warns **Some migrations drop or delete data.** When the environment has a linked database connection, **Open in {applet.database}** shows the SQL there, read-only. Nothing runs there: the migrations run on deploy.
 
 The plan may say instead:
 
@@ -75,6 +75,8 @@ Going live runs, on the server:
 7. **Unlock**.
 
 A deploy ends as **Succeeded**, **Failed** (with **Failed at** the step and its exit code), **Cancelled** or **Discarded**. {brand} notifies you when a deploy finishes, fails, or waits for your approval.
+
+A deploy that failed shows **Investigate**, to find out why: **Open database** and **New scratchpad** for the environment, each file and line of a stack trace in the step's last lines as a link that opens it in your editor, and **Changed .env keys**: the `.env` keys added, removed or changed since the release that was live before this deploy, by name (see [Keys changed since the last good deploy](./environment.md#keys-changed-since-the-last-good-deploy)).
 
 The deploy runs on the server, not in {brand}: closing {brand}, or losing the connection, doesn't stop it. If the connection drops, {brand} reconnects for about a minute; after that, the deploy says **Lost contact with** the server, with **Retry**.
 

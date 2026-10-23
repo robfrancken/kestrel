@@ -11,6 +11,7 @@ import {
 } from '@suite/contracts';
 
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { sessionsExpireBefore } from './evidence/retention';
 import type { RawPull } from './github/api';
 import type { Sessions } from './sessions';
 import { cut } from './text';
@@ -18,10 +19,8 @@ import { cut } from './text';
 // Review design §2.1 item 4: the 100 most recently updated open pull requests (the GitHub client answers a refresh
 // that finds nothing new from its ETag cache), filtered here: GitHub's search names the ones whose review is requested
 // from the user or one of their teams, and "mine" is the author's login. A refresh also notes which tested pull
-// requests have closed, and prunes their sessions 90 days later (§3.3).
-
-/** Sessions of a pull request that closed this long ago are removed. */
-const PRUNE_AFTER_MS = 90 * 24 * 60 * 60 * 1000;
+// requests have closed, and prunes their sessions 90 days later, or after review.evidence.retentionDays when that is
+// longer (§3.3, Phase 2 plan §1.2 item 11).
 
 export interface Pulls {
   list(repository: RepoRef, filter: PullFilter, signal: AbortSignal): Promise<PullSummary[]>;
@@ -65,7 +64,7 @@ export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSess
       else if (!isOpen && complete && row.closedAt === null)
         store.reviewSessions.update(row.id, { closedAt: now.toISOString(), updatedAt: row.updatedAt });
     }
-    const pruned = store.reviewSessions.pruneClosed(new Date(now.getTime() - PRUNE_AFTER_MS).toISOString());
+    const pruned = store.reviewSessions.pruneClosed(sessionsExpireBefore(store, now));
     if (pruned > 0) deps.logger.debug('Pruned the review sessions of closed pull requests', { pruned });
   }
 

@@ -151,6 +151,28 @@ services:
       timeout: 3s
       retries: 30
 
+  # The Server page's change sets (deploy Phase 2 plan PR 17): Ubuntu 24.04 with nginx, PHP 8.3-FPM, Supervisor and
+  # cron under supervisord, passwordless sudo for the SSH user, and git, curl and Composer, so it is a deploy target
+  # beside php-app. It shares php-app's sshd config. Port 80 stays inside: tests ask nginx from the container itself.
+  server-lab:
+    build: ./server-lab
+    image: suite-test-server-lab:1
+    hostname: server-lab
+    environment:
+      SUITE_SSH_USER: ${SUITE_SSH_USER}
+      SUITE_SSH_PASSWORD: ${SUITE_SSH_PASSWORD}
+    ports: ['127.0.0.1:22024:22']
+    volumes:
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/hostkeys/server-lab:/run/hostkeys-src:ro
+      - ${SUITE_GENERATED_DIR:?use the pnpm test:env commands}/ssh/authorized_keys:/run/authorized-keys-src:ro
+      - ./php-app/sshd_config:/run/sshd-src/sshd_config:ro
+    networks: [public]
+    healthcheck:
+      test: ['CMD-SHELL', 'pgrep -x sshd && pgrep -x nginx && pgrep -f "php-fpm: master" >/dev/null']
+      interval: 2s
+      timeout: 3s
+      retries: 60
+
   # libSQL (WP 5.7): Hrana over plain HTTP, namespaces made through the admin API, and tokens signed with the key pair
   # `pnpm test:env:up` makes (libsql/ in the generated folder). The image's entrypoint adds the listen addresses.
   libsql:

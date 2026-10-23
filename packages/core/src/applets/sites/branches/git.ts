@@ -1,9 +1,6 @@
-import { execFile } from 'node:child_process';
-import { homedir } from 'node:os';
 import path from 'node:path';
 
-import { childEnv } from '#core/runtimes';
-import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
+import { findGit, runGit, type GitOutput } from '#core/util/local-git';
 import { sitesError } from '../view';
 
 // Local sites design §9.1: the user's own git, with argv only. Refs and paths come after `--` wherever git reads
@@ -14,24 +11,9 @@ import { sitesError } from '../view';
 
 const QUERY_TIMEOUT_MS = 15_000;
 
-/**
- * The environment every git command gets: the core's, minus its secrets, and never a prompt. Git LFS doesn't download
- * on checkout (`worktree add`): a pull request's .lfsconfig could send it to a host the Network ledger doesn't list.
- */
-export const gitEnv = (): NodeJS.ProcessEnv => ({
-  ...childEnv(),
-  GIT_TERMINAL_PROMPT: '0',
-  GIT_LFS_SKIP_SMUDGE: '1',
-});
-
 /** The git binary on PATH or the usual install folders; TOOL_NOT_FOUND (gitNotFound) without one. */
 export function gitBinary(platform: NodeJS.Platform = process.platform): string {
-  const found = which('git', {
-    pathEnv: process.env['PATH'],
-    platform,
-    fs: realFileSystem,
-    ...(platform === 'win32' ? { extensions: ['.exe'] } : { extraDirs: GUI_EXTRA_DIRS(homedir()) }),
-  });
+  const found = findGit(platform);
   if (found === null) throw sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.');
   return found;
 }
@@ -62,25 +44,12 @@ export interface GitQueries {
   branches(cwd: string): Promise<string[]>;
 }
 
-interface Output {
-  code: number | null;
-  stdout: string;
-}
-
-function run(binary: string, args: readonly string[], cwd: string): Promise<Output> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      binary,
-      args,
-      { cwd, env: gitEnv(), timeout: QUERY_TIMEOUT_MS, windowsHide: true, maxBuffer: 4 * 1024 * 1024 },
-      (error, stdout) => {
-        if (error && (error as NodeJS.ErrnoException).code === 'ENOENT')
-          reject(sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.'));
-        else resolve({ code: error ? (typeof error.code === 'number' ? error.code : null) : 0, stdout });
-      },
-    ).stdin?.end();
+const run = (binary: string, args: readonly string[], cwd: string): Promise<GitOutput> =>
+  runGit(binary, args, cwd, {
+    timeoutMs: QUERY_TIMEOUT_MS,
+    maxBuffer: 4 * 1024 * 1024,
+    missing: () => sitesError('TOOL_NOT_FOUND', 'git was not found', 'gitNotFound', 'Install git.'),
   });
-}
 
 const SHA = /^[0-9a-f]{40,64}$/;
 

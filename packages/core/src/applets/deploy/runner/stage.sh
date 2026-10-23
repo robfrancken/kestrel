@@ -299,10 +299,9 @@ deploy_release_meta() { # <prepared at> <activated at or ''> <migrations ran>
     "$DEPLOY_RELEASE_ID" "$DEPLOY_COMMIT" "$DEPLOY_META_HEAD" "$1" "$(deploy_json_or_null "$2")" "$3"
 }
 
-# A release folder named by UTC time and short SHA, with the commit's files and no .git (export-ignore doesn't apply).
-deploy_checkout() {
+# A new release folder named by UTC time and short SHA, which the exit trap removes unless the stage succeeds.
+deploy_new_release() {
   local tries=0
-  deploy_begin checkout
   mkdir -p -- "$DEPLOY_PATH/releases" "$DEPLOY_SHARED" "$DEPLOY_META/releases"
   while :; do
     DEPLOY_RELEASE_ID="$(date -u +%Y%m%d-%H%M%S)-${DEPLOY_COMMIT:0:7}"
@@ -315,12 +314,55 @@ deploy_checkout() {
   DEPLOY_RELEASE="$DEPLOY_PATH/releases/$DEPLOY_RELEASE_ID"
   DEPLOY_WORKDIR=$DEPLOY_RELEASE
   export DEPLOY_RELEASE DEPLOY_WORKDIR
-  GIT_INDEX_FILE="$DEPLOY_RUN/index" deploy_git --work-tree="$DEPLOY_RELEASE" checkout --force "$DEPLOY_COMMIT" -- .
-  rm -f -- "$DEPLOY_RUN/index"
+}
+
+# The new release's metadata and the lock's, and its `release` event.
+deploy_record_release() {
   deploy_release_meta "$(deploy_now)" '' 0 > "$DEPLOY_META/releases/$DEPLOY_RELEASE_ID.json"
   deploy_write_owner preparing
   deploy_event "{\"type\":\"release\",\"releaseId\":\"$DEPLOY_RELEASE_ID\",\"sha\":\"$DEPLOY_COMMIT\",\"previousReleaseId\":$(deploy_json_or_null "$DEPLOY_PREVIOUS_ID")}"
+}
+
+# The commit's files and no .git (export-ignore doesn't apply).
+deploy_checkout() {
+  deploy_begin checkout
+  deploy_new_release
+  GIT_INDEX_FILE="$DEPLOY_RUN/index" deploy_git --work-tree="$DEPLOY_RELEASE" checkout --force "$DEPLOY_COMMIT" -- .
+  rm -f -- "$DEPLOY_RUN/index"
+  deploy_record_release
   deploy_end checkout
+}
+
+# The upload source (deploy Phase 2 plan PR 18): instead of fetch and checkout, the archive of the commit that the core
+# streamed into the run folder (release.tar). It must be exactly the bytes the core counted and checked, by size and
+# SHA-256, and no member may be absolute or climb out with `..`: the core checked every header, and this is the
+# server's own check of what arrived. tar unpacks it into the new release only, as this user and with this user's
+# umask; it writes through no link (GNU tar and bsdtar refuse to by default) and, with GNU tar, changes no folder that
+# exists. The archive goes once unpacked, and the exit trap removes it whatever happens. The commits the core listed
+# and the archive's size are reported, as a fetch reports its commits.
+deploy_unpack() {
+  local archive="$DEPLOY_RUN/release.tar" names name flags=(--no-same-owner --no-same-permissions)
+  deploy_begin upload
+  { [ -f "$archive" ] && [ ! -L "$archive" ]; } || deploy_fail "The uploaded release is missing from the run folder."
+  if [ "$(wc -c < "$archive" | tr -d ' ')" != "$DEPLOY_UPLOAD_BYTES" ] ||
+    [ "$(sha256sum -- "$archive" | cut -d ' ' -f 1)" != "$DEPLOY_UPLOAD_SHA256" ]; then
+    deploy_fail "The uploaded release is not the one this machine sent."
+  fi
+  names=$(tar -tPf "$archive") || deploy_fail "The uploaded release is not a tar archive."
+  while IFS= read -r name; do
+    case "/$name/" in
+      //* | */../* | */./*) deploy_fail "The uploaded release has a member outside the release: $name" ;;
+    esac
+  done <<< "$names"
+  deploy_set_previous
+  deploy_new_release
+  case "$(tar --version 2>/dev/null || true)" in *'GNU tar'*) flags+=(--no-overwrite-dir) ;; esac
+  tar -x "${flags[@]}" -f "$archive" -C "$DEPLOY_RELEASE"
+  rm -f -- "$archive"
+  deploy_event "$DEPLOY_UPLOAD_COMMITS"
+  deploy_event "{\"type\":\"upload\",\"bytes\":$DEPLOY_UPLOAD_BYTES}"
+  deploy_record_release
+  deploy_end upload
 }
 
 # Links each shared path into the release, seeding shared/ from the release the first time. With recipe.php, a `php`
@@ -519,6 +561,8 @@ deploy_finish() {
   fi
   # Prepare changes nothing live: whatever stopped it, its release folder goes.
   if [ "$DEPLOY_RESULT" != ok ] && [ -n "$DEPLOY_NEW_RELEASE" ]; then deploy_remove_release "$DEPLOY_NEW_RELEASE"; fi
+  # An uploaded release's archive never stays in the run folder (deploy Phase 2 plan PR 18).
+  rm -f -- "$DEPLOY_RUN/release.tar"
   # A prepare or preswitch that succeeded hands its lock to the next stage: the run goes on.
   if [ "$DEPLOY_RESULT" = ok ] && $DEPLOY_KEEP_LOCK; then continues=true; fi
   if $DEPLOY_LOCK_HELD; then

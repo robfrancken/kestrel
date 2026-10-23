@@ -23,6 +23,7 @@ import type { z } from 'zod';
 import type { AppStore, ReviewSessionRow, ReviewStepRow } from '#core/store/types';
 import { baseChecklists } from './checklists';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { removeRowFiles } from './evidence/files';
 import { cut } from './text';
 
 // Review design §3.3 and the plan's §2 items 7 and 8: a session pins the pull request's head as the tested commit and
@@ -97,6 +98,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
   const view = (row: ReviewSessionRow): ReviewSession => {
     const results = new Map(store.reviewResults.list(row.id).map((result) => [result.stepId, result]));
+    const evidence = new Map<string, number>();
+    for (const { stepId } of store.reviewEvidence.list(row.id))
+      evidence.set(stepId, (evidence.get(stepId) ?? 0) + 1);
     return {
       id: row.id,
       repository: row.repository,
@@ -116,11 +120,11 @@ export function createSessions(deps: ReviewDeps): Sessions {
         detail: step.detail,
         paths: step.paths,
         addedByTester: step.addedByTester,
-        // Review Phase 2 plan §6.1: PR 3 (checkboxes, Update) and PR 5 (evidence) fill these in.
+        // Review Phase 2 plan §6.1: PR 3 (checkboxes, Update) fills these in.
         fromPullRequest: false,
         retest: false,
         previous: null,
-        evidence: 0,
+        evidence: evidence.get(step.id) ?? 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
       })),
@@ -248,7 +252,10 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
     remove(sessionId) {
       find(sessionId);
+      // Review Phase 2 plan §3.4: the rows go with the session, then their files (the sweep at start takes any left).
+      const evidence = store.reviewEvidence.list(sessionId);
       store.reviewSessions.remove(sessionId);
+      void removeRowFiles(deps, evidence);
       events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
     },
 

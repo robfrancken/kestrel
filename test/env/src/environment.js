@@ -89,6 +89,12 @@ export const PHP_APP = { service: 'php-app', host: '127.0.0.1', port: 22023, app
 export const PHP_APP_FROM_BASTION = { host: 'php-app', port: 22 };
 
 /**
+ * The Server page's lab server (deploy Phase 2 plan PR 17): Ubuntu 24.04 with nginx, PHP 8.3-FPM, Supervisor and cron,
+ * passwordless sudo for the test user, and a deploy target beside php-app. Published on the host; no 2FA.
+ */
+export const SERVER_LAB = { service: 'server-lab', host: '127.0.0.1', port: 22024 };
+
+/**
  * A libSQL server (sqld, WP 5.7) with namespaces and JWT auth, published on the host: Hrana over plain HTTP on `port`,
  * and the admin API, which makes and drops namespaces, on `adminPort`.
  */

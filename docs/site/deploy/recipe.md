@@ -83,6 +83,8 @@ You can also edit the project file yourself: {brand} notices the change.
 
 The keys under `environments` are the Project's [environment keys](../guide/projects.md#editing-environments). Each command line runs on its own, with bash, in the release's folder, and stops the deploy if it fails. It sees where it is in `DEPLOY_PATH`, `DEPLOY_RELEASE`, `DEPLOY_SHARED`, `DEPLOY_CURRENT`, `DEPLOY_PREVIOUS`, `DEPLOY_COMMIT`, `DEPLOY_BRANCH`, `DEPLOY_ENVIRONMENT` and `DEPLOY_ID`.
 
+An environment can also list its [Servers](./several-servers.md) (`servers`), and say what the [Server page](./servers.md) sets up for it: its [site](./sites.md#a-site) (`site`), and its [workers and cron](./workers-and-cron.md) (`workers`, `schedule` and `cron`). The form has them under **Servers, site, workers and cron**.
+
 An environment can replace the recipe's `build`, `beforeSwitch`, `afterSwitch` or `healthCheck` with its own, under `environments.<key>.overrides`, such as `"overrides": { "healthCheck": null }` for one with no health check. The form doesn't show them, and keeps them as the file has them.
 
 ### Health check

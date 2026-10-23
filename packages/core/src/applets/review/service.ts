@@ -1,4 +1,5 @@
 import os from 'node:os';
+import path from 'node:path';
 
 import type { BaseChecklists, RepoRef } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
@@ -9,6 +10,7 @@ import type { CoreServices } from '#core/services';
 import { createApprovals, type Approvals } from './approvals';
 import { baseChecklists } from './checklists';
 import { requireAccount, type ReviewDeps } from './deps';
+import { createEvidence, type Evidence } from './evidence/store';
 import { createGitHubApi } from './github/client';
 import { createPulls, type Pulls } from './pulls';
 import { createRepositories, type Repositories } from './repository';
@@ -25,6 +27,8 @@ export interface ReviewService {
   checklists(repository: RepoRef, baseRef: string, signal: AbortSignal): Promise<BaseChecklists>;
   sessions: Omit<Sessions, 'live' | 'refreshHead' | 'view' | 'changed' | 'lastSession'>;
   submit: Submit;
+  /** Review Phase 2 plan §3.4: screenshots per step. */
+  evidence: Evidence;
   /** Whether a commit was signed off: review.approvals.forCommit and the release gate (Phase 2 plan §3.7). */
   approvals: Approvals;
 }
@@ -40,6 +44,7 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     },
     sessions,
     submit: createSubmit(deps, sessions),
+    evidence: createEvidence(deps, sessions),
     approvals: createApprovals(deps),
   };
 }
@@ -73,7 +78,10 @@ export function reviewService(core: CoreServices): ReviewService {
     os: osLabel(process.platform, os.release()),
     now: () => new Date(),
     newId: () => uuidv7(),
+    evidenceDir: path.join(core.paths.dataDir, 'review', 'evidence'),
   });
   services.set(core, created);
+  // Review Phase 2 plan §3.4: retention and the sweep, once per core, before the first screenshot is added.
+  void created.evidence.sweep();
   return created;
 }

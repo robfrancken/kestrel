@@ -55,11 +55,19 @@ import { createRunRecords } from './records';
 import { lockedError, refusal } from './refusals';
 import { newMarker } from './remote';
 import { deployRunDir } from './runner/layout';
-import type { ServerDeployState, StageHandle, StageName, StageOutcome, StageScript } from './runner/types';
+import type {
+  ServerDeployState,
+  StageHandle,
+  StageName,
+  StageOutcome,
+  StageScript,
+  StageUpload,
+} from './runner/types';
 import { readLog } from './server';
 import { tailUtf8 } from './text';
 import { deployLink, type DeployRecorder } from './timeline';
 import { rungInfo, usableTarget, type TargetDeps, type UsableTarget } from './targets';
+import { localSource } from './upload';
 
 // Deploys, rollbacks and their runs (deploy applet design §3.4–§3.8; DEPLOY-4 to DEPLOY-13). A run is one stage
 // sequence on one Server, driven by WP 15.2's runner: deploy.start uploads and starts the prepare stage (changing
@@ -198,11 +206,14 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       next: null,
       migrations: null,
       commits: null,
+      upload: null,
+      local: null,
       liveRelease: null,
       leavingMigrations: 0,
       auto: true,
       approving: false,
       stopping: false,
+      abort: new AbortController(),
       recorded: false,
       tails: new Map(),
       timer: null,
@@ -282,11 +293,19 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
 
   /**
    * What a stage script inserts (15.2's StageInput). The script strategy fetches nothing: its path stands in. On several
-   * Servers, `leg` gives its release and commit, and whether that Server migrates.
+   * Servers, `leg` gives its release and commit, and whether that Server migrates. An upload's prepare is told of the
+   * archive in its run folder (deploy Phase 2 plan PR 18).
    */
-  function stageScript(a: ActiveRun, stage: StageName, migrationCount = 0, leg?: ActiveLeg): StageScript {
+  function stageScript(
+    a: ActiveRun,
+    stage: StageName,
+    migrationCount = 0,
+    leg?: ActiveLeg,
+    upload?: StageUpload,
+  ): StageScript {
     const { run, recipe } = a;
-    const { strategy, repository, ...rest } = recipe;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the stage needs no local folder
+    const { strategy, repository, uploadFrom, ...rest } = recipe;
     const { releaseId, sha } = leg?.record ?? run;
     const switching = stage === 'activate' || stage === 'preswitch' || stage === 'switch';
     return backend.script({
@@ -300,12 +319,31 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       branch: run.branch ?? a.environmentBranch,
       ref: stage === 'rollback' ? (releaseId ?? '') : (run.ref ?? a.environmentBranch),
       releaseId: switching || stage === 'rollback' ? releaseId : null,
-      sha: switching ? sha : null,
+      sha: switching ? sha : (upload?.commits.commit.sha ?? null),
       by: deps.by,
       startedAt: run.startedAt,
       migrationCount,
       ...(leg ? { migrate: leg.record.migrate } : {}),
+      ...(upload ? { upload } : {}),
     });
+  }
+
+  /**
+   * A prepare stage's script, on the Server `s` is a session to. For the upload source (deploy Phase 2 plan PR 18), only
+   * once git's archive of the run's commit reached the run folder there, checked as it streamed: the script carries its
+   * size, its SHA-256 and the commits since the live release, which every Server gets the same.
+   */
+  async function prepareScript(a: ActiveRun, s: SshSession, leg?: ActiveLeg): Promise<StageScript> {
+    const { local } = a;
+    if (local === null) return stageScript(a, 'prepare', 0, leg);
+    local.commits ??= await local.source.commits(local.sha, a.liveRelease?.sha ?? null);
+    const { commits } = local;
+    const runDir = deployRunDir(a.run.path, 'releases', a.run.deployId);
+    const sent = await local.source.send(local.sha, (archive) =>
+      backend.runner.uploadArchive({ session: s, runDir, archive, signal: a.abort.signal }),
+    );
+    local.sent.set(leg?.record.serverId ?? a.serverId, sent);
+    return stageScript(a, 'prepare', 0, leg, { ...sent, commits });
   }
 
   /** The run's Servers, the migrate one first. */
@@ -528,6 +566,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     session: (leg, origin) => session(leg, origin),
     follow: (a, handle, leg) => void follow(a, handle, leg),
     stageScript: (a, stage, leg, migrationCount) => stageScript(a, stage, migrationCount, leg),
+    prepareScript: async (a, leg, origin) => prepareScript(a, await session(leg, origin), leg),
     deliverPlan: (a, origin) => deliverPlan(a, origin),
     finish: (a, state, ending) => finish(a, state, ending),
     lockedNow,
@@ -592,11 +631,11 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         // A failed preview is approved at the typed rung at least; where the rung came from stays as it was.
         rung: migrations.status === 'failed' ? { ...rung, rung: stricterRung(rung.rung, 'typed') } : rung,
         recipeChanged: changes,
-        // Deploy Phase 2 plan §5.3: each Server's release on several, no release gate before WP 15.8, and no upload
-        // before the upload source.
+        // Deploy Phase 2 plan §5.3: each Server's release on several, no release gate before WP 15.8, and the archive
+        // an upload sent (PR 18).
         servers: legs?.servers ?? [],
         gates: [],
-        upload: null,
+        upload: deploy ? a.upload : null,
       },
       {
         serverId: a.serverId,
@@ -604,6 +643,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         recipe,
         script: script?.text ?? '',
         servers: legs?.binding ?? [],
+        uploads: serverIdsOf(a).flatMap((serverId) => {
+          const sent = a.local?.sent.get(serverId);
+          return sent ? [{ serverId, ...sent }] : [];
+        }),
       },
       now().getTime(),
     );
@@ -992,6 +1035,8 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   const abandon = (a: ActiveRun): void => {
     active.delete(a.run.deployId);
     stopFollowing(a);
+    // A cancel that stopped the start (its upload) waits for the run to end: it has.
+    a.settle();
   };
 
   /** The script strategy runs its steps in place on one Server: several would run them with no barrier at all. */
@@ -1008,15 +1053,17 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
   async function startFleet(
     target: UsableTarget,
     run: DeployRun,
+    local: ActiveRun['local'],
     origin: OriginPort,
     signal: AbortSignal | undefined,
   ): Promise<{ deployId: string }> {
     const a = await beginFleet(target, run, (migrate) => deploySteps(target.recipe, migrate), origin, signal);
+    a.local = local;
     try {
       for (const leg of a.legs)
         leg.liveRelease = liveReleaseOf(await refuseLocked(target, await session(leg, origin), leg.label));
       a.liveRelease = a.legs[0]?.liveRelease ?? null;
-      if (target.recipe.repository === null) {
+      if (target.recipe.repository === null && a.local === null) {
         // Nothing the Servers could fetch from: the run fails at `fetch` without touching them.
         persist(a);
         finish(a, 'failed', {
@@ -1147,6 +1194,12 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       const { recipe } = target;
       const ref = params.ref ?? target.branch;
       const script = recipe.strategy === 'script';
+      // The upload source resolves its commit on this machine before any Server is touched (deploy Phase 2 plan PR 18).
+      let local: ActiveRun['local'] = null;
+      if (!script && recipe.uploadFrom !== undefined) {
+        const source = localSource(recipe.uploadFrom);
+        local = { source, sha: await source.resolve(ref), commits: null, sent: new Map() };
+      }
       const run = newRun(target, {
         kind: 'deploy',
         ref,
@@ -1157,11 +1210,12 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         previousReleaseId: null,
         steps: script ? scriptSteps(recipe).map(pendingStep) : deploySteps(recipe, true),
       });
-      if (target.servers.length > 1) return startFleet(target, run, origin, signal);
+      if (target.servers.length > 1) return startFleet(target, run, local, origin, signal);
       const { a, s } = await begin(target, run, origin, signal);
+      a.local = local;
       try {
         a.liveRelease = liveReleaseOf(await refuseLocked(target, s));
-        if (!script && recipe.repository === null) {
+        if (!script && recipe.repository === null && a.local === null) {
           // Nothing the server could fetch from: the run fails at `fetch` without touching the server.
           persist(a);
           finish(a, 'failed', {
@@ -1171,7 +1225,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
           return { deployId: run.deployId };
         }
         if (!script) {
-          const handle = await backend.runner.start({ session: s, script: stageScript(a, 'prepare') });
+          const handle = await backend.runner.start({ session: s, script: await prepareScript(a, s) });
           a.handle = handle;
           a.stage = 'prepare';
         }
@@ -1286,6 +1340,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
         refusal('INVALID_INPUT', 'alreadyFinished', `Deploy ${deployId} has already finished`);
       const a = await activeRun(deployId, origin, alreadyFinished);
       if (a.run.state === 'awaitingApproval') return discard(a, origin);
+      a.abort.abort();
       if (a.legs.length > 0) return fleet.cancel(a);
       a.stopping = true;
       if (a.handle) await a.handle.cancel();

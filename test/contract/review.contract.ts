@@ -443,36 +443,35 @@ contract('review', ({ test }) => {
     { mockOnly: '14.9' },
   );
 
-  test(
-    'keeps screenshots per step by their bytes, exports them to a chosen folder, and refuses an SVG',
-    async ({ core, chooseFiles }) => {
-      await signIn(core, 'token');
-      const session = await passedSession(core);
-      const png =
-        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
-      const added = await core.review.evidence.add({ sessionId: session.id, stepId: 'refunds', data: png });
-      expect(added).toMatchObject({ mime: 'image/png', width: 1, height: 1, sha: session.testedSha });
-      expect(await core.review.evidence.list({ sessionId: session.id })).toEqual([added]);
-      expect(
-        (await core.review.sessions.get({ sessionId: session.id })).steps.find((s) => s.id === 'refunds'),
-      ).toMatchObject({
-        evidence: 1,
-      });
-      expect((await core.review.evidence.get({ evidenceId: added.id })).evidence).toEqual(added);
-      await expect(
-        core.review.evidence.add({ sessionId: session.id, stepId: 'refunds', data: btoa('<svg></svg>') }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedImage' } });
-      const folder = mkdtempSync(path.join(tmpdir(), 'suite-contract-evidence-'));
-      dirs.push(folder);
-      await chooseFiles([folder], 'folder');
-      const exported = await core.review.evidence.export({ sessionId: session.id, path: folder });
-      expect(exported.files).toBe(2);
-      expect(exported.folder.startsWith(folder)).toBe(true);
-      await core.review.evidence.remove({ evidenceId: added.id });
-      expect(await core.review.evidence.list({ sessionId: session.id })).toEqual([]);
-    },
-    { mockOnly: '14.10' },
-  );
+  test('keeps screenshots per step by their bytes, exports them to a chosen folder, and refuses an SVG', async ({
+    core,
+    chooseFiles,
+  }) => {
+    await signIn(core, 'token');
+    const session = await passedSession(core);
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+    const added = await core.review.evidence.add({ sessionId: session.id, stepId: 'refunds', data: png });
+    expect(added).toMatchObject({ mime: 'image/png', width: 1, height: 1, sha: session.testedSha });
+    expect(await core.review.evidence.list({ sessionId: session.id })).toEqual([added]);
+    expect(
+      (await core.review.sessions.get({ sessionId: session.id })).steps.find((s) => s.id === 'refunds'),
+    ).toMatchObject({
+      evidence: 1,
+    });
+    expect((await core.review.evidence.get({ evidenceId: added.id })).evidence).toEqual(added);
+    await expect(
+      core.review.evidence.add({ sessionId: session.id, stepId: 'refunds', data: btoa('<svg></svg>') }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedImage' } });
+    const folder = mkdtempSync(path.join(tmpdir(), 'suite-contract-evidence-'));
+    dirs.push(folder);
+    await chooseFiles([folder], 'folder');
+    const exported = await core.review.evidence.export({ sessionId: session.id, path: folder });
+    expect(exported.files).toBe(2);
+    expect(exported.folder.startsWith(folder)).toBe(true);
+    await core.review.evidence.remove({ evidenceId: added.id });
+    expect(await core.review.evidence.list({ sessionId: session.id })).toEqual([]);
+  });
 
   test(
     'warns before testing your own pull request, naming the check and the base',

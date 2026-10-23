@@ -5,6 +5,7 @@ import type { DeployRecipe, ProjectFacts } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { recipeCommands, resolveRecipe } from '#core/applets/deploy/recipe';
+import { recipeApprovalHash, type RecipeUse } from '#core/applets/deploy/recipe-approval';
 import { projectFilePath } from '#core/projects/file';
 import { SECTION, serverDraft, useDeployCore } from './core';
 
@@ -12,6 +13,8 @@ import { SECTION, serverDraft, useDeployCore } from './core';
 // approval of the commands it runs (D3 as changed by the review of #147).
 
 const start = useDeployCore();
+/** The Project folder, which an upload recipe archives. */
+const ROOT = '/home/ada/shop';
 
 const facts = (extra: Partial<ProjectFacts> = {}): ProjectFacts => ({
   laravel: false,
@@ -31,6 +34,7 @@ describe('resolveRecipe', () => {
       recipe,
       { path: '/var/www/app', overrides: { build: ['make'], healthCheck: null } },
       facts(),
+      ROOT,
     );
     expect(resolved).toMatchObject({
       strategy: 'releases',
@@ -46,13 +50,44 @@ describe('resolveRecipe', () => {
     delete bare.repository;
     delete bare.migrate;
     const laravel = facts({ laravel: true, gitRemote: 'git@github.com:acme/shop.git' });
-    expect(resolveRecipe(bare, { path: '/var/www/app' }, laravel)).toMatchObject({
+    expect(resolveRecipe(bare, { path: '/var/www/app' }, laravel, ROOT)).toMatchObject({
       repository: 'git@github.com:acme/shop.git',
       migrate: { run: 'php artisan migrate --force', preview: 'laravel' },
     });
-    expect(resolveRecipe({ ...bare, migrate: null }, { path: '/x/y' }, laravel).migrate).toBeNull();
+    expect(resolveRecipe({ ...bare, migrate: null }, { path: '/x/y' }, laravel, ROOT).migrate).toBeNull();
     // A remote the server couldn't fetch (a local path with a space) is no default.
-    expect(resolveRecipe(bare, { path: '/x/y' }, facts({ gitRemote: '/tmp/my repo' })).repository).toBeNull();
+    expect(
+      resolveRecipe(bare, { path: '/x/y' }, facts({ gitRemote: '/tmp/my repo' }), ROOT).repository,
+    ).toBeNull();
+  });
+
+  it('uploads from the Project folder only when the recipe says `upload` (off by default, Q7)', () => {
+    expect(resolveRecipe({ ...recipe, source: 'upload' }, { path: '/x/y' }, facts(), ROOT)).toMatchObject({
+      uploadFrom: ROOT,
+    });
+    expect(resolveRecipe(recipe, { path: '/x/y' }, facts(), ROOT)).not.toHaveProperty('uploadFrom');
+    expect(resolveRecipe({ ...recipe, source: 'fetch' }, { path: '/x/y' }, facts(), ROOT)).not.toHaveProperty(
+      'uploadFrom',
+    );
+  });
+});
+
+describe('recipeApprovalHash', () => {
+  const use: RecipeUse = {
+    projectId: 'p1',
+    environmentKey: 'production',
+    serverIds: ['srv1'],
+    path: '/var/www/app',
+    recipe: resolveRecipe({ ...SECTION.recipe }, { path: '/var/www/app' }, facts(), ROOT),
+    processes: [],
+  };
+
+  it('changes with the source, and with the folder an upload comes from (deploy Phase 2 plan PR 18)', () => {
+    const uploading = { ...use, recipe: { ...use.recipe, uploadFrom: ROOT } };
+    expect(recipeApprovalHash(uploading)).not.toBe(recipeApprovalHash(use));
+    expect(recipeApprovalHash({ ...use, recipe: { ...use.recipe, uploadFrom: '/home/eve/shop' } })).not.toBe(
+      recipeApprovalHash(uploading),
+    );
   });
 });
 
@@ -227,6 +262,33 @@ describe('deploy.recipe.approve', () => {
     ]);
   });
 
+  it('asks again once the recipe uploads instead of fetching, showing the folder it uploads from', async () => {
+    const t = start();
+    const { projectId, root } = await t.project();
+    const dev = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(dev);
+    const recipe = { ...SECTION.recipe, source: 'upload' as const };
+    await t.client.deploy.recipe.save({ projectId, section: { ...SECTION, recipe } });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve(dev);
+    // The Server fetches nothing then: the box shows where the code comes from instead.
+    expect(t.programs.map((call) => [call.recipe?.repository, call.recipe?.uploadFrom ?? null])).toEqual([
+      ['git@github.com:example/app.git', null],
+      [null, root],
+    ]);
+  });
+
+  it('refuses an upload recipe with the script strategy: upload needs releases', async () => {
+    const t = start();
+    const { projectId } = await t.project({
+      deploy: {
+        ...SECTION,
+        recipe: { ...SECTION.recipe, strategy: 'script', steps: ['git pull'], source: 'upload' },
+      },
+    });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('invalidRecipe');
+  });
+
   it('asks again once a line moves to another phase, though the lines run in the same order', async () => {
     const t = start();
     const before: DeployRecipe = {
@@ -243,7 +305,7 @@ describe('deploy.recipe.approve', () => {
       beforeSwitch: ['php artisan optimize'],
     };
     const lines = (recipe: DeployRecipe) =>
-      recipeCommands(resolveRecipe(recipe, { path: '/var/www/app' }, facts()));
+      recipeCommands(resolveRecipe(recipe, { path: '/var/www/app' }, facts(), ROOT));
     expect(lines(moved)).toEqual(lines(before));
     const { projectId } = await t.project({ deploy: { ...SECTION, recipe: before } });
     const dev = { projectId, environmentKey: 'dev' };

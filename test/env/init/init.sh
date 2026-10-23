@@ -61,6 +61,7 @@ cat "$OUT/ssh/id_ed25519.pub" "$OUT/ssh/id_rsa.pub" "$OUT/ssh/id_ed25519_encrypt
 make_host_keys bastion-a
 make_host_keys bastion-b
 make_host_keys php-app
+make_host_keys server-lab
 
 # The database servers read these as non-root users. They are throwaway test keys.
 chmod 644 "$OUT/tls/server.key" "$OUT/tls/client.key"

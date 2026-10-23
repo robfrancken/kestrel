@@ -1,3 +1,6 @@
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import {
   suiteError,
   type Account,
@@ -287,9 +290,16 @@ export interface Harness {
   events: { event: BroadcastEvent; payload: unknown }[];
   clock: { now: Date };
   signal: AbortSignal;
+  evidenceDir: string;
 }
 
-export function harness(accounts: Account[] = [ana]): Harness {
+let harnesses = 0;
+
+/** `evidenceDir` defaults to a folder nobody creates: only the evidence tests keep screenshots. */
+export function harness(
+  accounts: Account[] = [ana],
+  evidenceDir = path.join(tmpdir(), `suite-review-harness-${process.pid}-${++harnesses}`),
+): Harness {
   const clock = { now: new Date('2026-10-21T10:00:00.000Z') };
   let ids = 0;
   const store = createMemoryStore({ now: () => clock.now.toISOString() });
@@ -313,8 +323,18 @@ export function harness(accounts: Account[] = [ana]): Harness {
     os: 'macOS 26',
     now: () => clock.now,
     newId: () => `id-${++ids}`,
+    evidenceDir,
   });
-  return { service, store, github, accounts: fakes, events, clock, signal: new AbortController().signal };
+  return {
+    service,
+    store,
+    github,
+    accounts: fakes,
+    events,
+    clock,
+    signal: new AbortController().signal,
+    evidenceDir,
+  };
 }
 
 /** The `review.sessions.changed` reasons broadcast so far. */

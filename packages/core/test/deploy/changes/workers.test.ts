@@ -409,7 +409,7 @@ describe('workers through the engine', () => {
         environmentKey: 'staging',
         serverIds: [saved.id],
         path: settings.path,
-        recipe: resolveRecipe(read.section.recipe, settings, detected),
+        recipe: resolveRecipe(read.section.recipe, settings, detected, root),
         processes: recipeProcesses(settings),
       };
     };

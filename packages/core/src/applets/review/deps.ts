@@ -30,6 +30,8 @@ export interface ReviewDeps {
   os: string;
   now: () => Date;
   newId: () => string;
+  /** Where screenshots are kept: `<dataDir>/review/evidence` (review Phase 2 plan §3.4). */
+  evidenceDir: string;
 }
 
 /** The account for the repository's host; ACCOUNT_REQUIRED (data.host) when there is none. */
