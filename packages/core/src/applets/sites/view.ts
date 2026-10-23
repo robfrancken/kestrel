@@ -156,16 +156,18 @@ export function servedPort(processOf: (key: string) => SiteProcessRuntime | unde
 
 /**
  * The site as the renderer sees it. `routed` is the router's URL for it while the router listens (sites Phase 2 plan,
- * builder's choice 6): its `url` while it serves, and `directUrl` stays the loopback one.
+ * builder's choice 6): its `url` while it serves, and `directUrl` stays the loopback one. `tasks` are the fix tasks
+ * that ran under this core (§10.4).
  */
 export function siteView(
   context: SiteContext,
   runtimeOf: (key: string) => SiteProcessRuntime,
   routed: string | null = null,
+  tasks: readonly string[] = [],
 ): Site {
   const { record } = context;
   const processes = processesOf(context);
-  const runtime = siteRuntime(processes, runtimeOf);
+  const runtime = siteRuntime(processes, runtimeOf, tasks);
   const port = servedPort((key) => runtime.processes[key]);
   const direct = port === null ? null : `http://127.0.0.1:${port}`;
   return {
@@ -189,17 +191,21 @@ export function siteView(
   };
 }
 
+/**
+ * The site's runtime: its processes', and beside them the fix tasks that ran under this core (§10.4), which never
+ * count in its state.
+ */
 export function siteRuntime(
   processes: readonly SiteProcess[],
   runtimeOf: (key: string) => SiteProcessRuntime,
+  tasks: readonly string[] = [],
 ): SiteRuntime {
   const runtimes = Object.fromEntries(processes.map((process) => [process.key, runtimeOf(process.key)]));
-  return {
-    state: siteState(
-      processes.map((process) => ({ enabled: process.enabled, state: runtimes[process.key]!.state })),
-    ),
-    processes: runtimes,
-  };
+  const state = siteState(
+    processes.map((process) => ({ enabled: process.enabled, state: runtimes[process.key]!.state })),
+  );
+  for (const task of tasks) runtimes[task] = runtimeOf(task);
+  return { state, processes: runtimes };
 }
 
 /** The PATH entry of an environment, whatever its case on Windows. */
@@ -324,26 +330,39 @@ export function programFor(
   return found;
 }
 
+/**
+ * How a command of the site's runs (§5.1): its runtimes resolved, `{php}` and `{pm}` filled (`{port}` left) and its
+ * program found; refused with a reason otherwise. `everyRuntime` puts the site's PHP and Node first on PATH whatever
+ * program it names.
+ */
+export function commandPlan(
+  context: SiteContext,
+  argv: readonly string[],
+  platform: NodeJS.Platform,
+  everyRuntime: boolean,
+): Pick<LaunchPlan, 'argv' | 'baseEnv' | 'runtime'> {
+  const tools = siteTools(context, argv, platform, { everyRuntime });
+  const [program = '', ...rest] = fillArgv(argv, { php: tools.php, pm: tools.pm });
+  return {
+    argv: [programFor(argv[0] ?? '', program, context.record.rootPath, tools.env, platform), ...rest],
+    baseEnv: tools.env,
+    runtime: tools.label,
+  };
+}
+
 /** How `key` launches now (§5.1): its runtime resolved, `{php}` and `{pm}` filled; refused with a reason otherwise. */
 export function launchPlan(context: SiteContext, key: string, platform: NodeJS.Platform): LaunchPlan {
   const template = context.templates.find((candidate) => candidate.key === key);
   if (!template) throw suiteError('NOT_FOUND', `${context.record.name} has no process ${key}`);
-  // A recipe's or the user's command gets the site's PHP and Node first on PATH, whatever program it names.
-  const tools = siteTools(context, template.argv, platform, { everyRuntime: template.origin !== 'detected' });
   const preferredPort = template.takesPort ? (context.record.processes[key]?.preferredPort ?? null) : null;
-  const [program = '', ...rest] = fillArgv(template.argv, { php: tools.php, pm: tools.pm });
   return {
-    argv: [
-      programFor(template.argv[0] ?? '', program, context.record.rootPath, tools.env, platform),
-      ...rest,
-    ],
-    baseEnv: tools.env,
+    // A recipe's or the user's command gets the site's PHP and Node first on PATH, whatever program it names.
+    ...commandPlan(context, template.argv, platform, template.origin !== 'detected'),
     env: template.env,
     cwd: context.record.rootPath,
     preferredPort,
     readiness: preferredPort === null ? 'spawned' : template.readiness,
     readyWithinMs: template.readyWithinMs,
-    runtime: tools.label,
   };
 }
 
