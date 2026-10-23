@@ -2,7 +2,15 @@ import type { ChildProcess } from 'node:child_process';
 
 import { killProcessTree, spawnInGroup } from '#core/jobs/process-tree';
 import { childEnv } from '#core/runtimes';
-import { KILL_WAIT_MS, once, RunnerStartError, within, type Runner, type RunnerProcess } from './types';
+import {
+  KILL_WAIT_MS,
+  once,
+  RunnerStartError,
+  within,
+  type ResolvedTarget,
+  type Runner,
+  type RunnerProcess,
+} from './types';
 
 // The local target (run-code design §3.3): the interpreter as the leader of its own process group in the run's
 // folder, so cancel reaches anything the code started too.
@@ -56,12 +64,12 @@ export function childProcess(child: ChildProcess, stop?: () => Promise<void>): R
   };
 }
 
-export const localRunner: Runner<{ kind: 'local'; binary: string; cwd: string }> = {
+export const localRunner: Runner<Extract<ResolvedTarget, { kind: 'local' }>> = {
   kind: 'local',
   async start(target, ctx) {
     const child = spawnInGroup(target.binary, ctx.interpreterArgs, {
       cwd: target.cwd,
-      env: childEnv(),
+      env: target.env ?? childEnv(),
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     try {

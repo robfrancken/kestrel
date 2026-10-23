@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { CodeEnvironmentInfo, Project, ProjectEnvironment } from '@suite/contracts';
-import { ChevronDown, Folder, TriangleAlert } from '@lucide/vue';
+import { ChevronDown, Folder, Globe, TriangleAlert } from '@lucide/vue';
 import {
   CommonButton,
   CommonDropdownMenu,
@@ -20,8 +20,9 @@ import { useWorkbenchTabsStore, type WorkbenchTab } from '../stores/tabs';
 import type { TargetChoice } from '../stores/targets';
 
 // The target chip (run-code design §6 "Toolbar"): the environment's pill and its target kind (local, server <name>,
-// docker <service>), with a warning when the environment can't run; its menu picks another environment of the
-// Project, a local folder or none, and configures the environment's target.
+// docker <service>), with a warning when the environment can't run, or a local site with the scratchpad's name (local
+// sites design §6.3); its menu picks another environment of the Project, a local folder or none, and configures the
+// environment's target.
 const props = defineProps<{
   tab: WorkbenchTab;
   target: TargetChoice;
@@ -57,6 +58,7 @@ const description = computed(() => {
       environment: props.environment?.name ?? target.environmentKey,
       kind: kind.value,
     });
+  if (target.kind === 'site') return t('code.target.describeSite', { name: props.tab.title });
   return target.kind === 'folder' ? target.path : t('code.target.none');
 });
 
@@ -94,6 +96,13 @@ const infoOf = (key: string): CodeEnvironmentInfo | undefined =>
         <template v-else-if="target.kind === 'folder'">
           <Folder class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
           <span class="min-w-0 truncate">{{ folderName(target.path) }}</span>
+        </template>
+        <template v-else-if="target.kind === 'site'">
+          <Globe class="text-text-3 size-3.5 shrink-0" aria-hidden="true" />
+          <span class="shrink-0">{{ t('code.target.site') }}</span>
+          <span class="text-text-2 min-w-0 truncate text-xs" data-testid="code.target.site">{{
+            tab.title
+          }}</span>
         </template>
         <span v-else class="text-text-2 truncate">{{ t('code.target.none') }}</span>
         <span

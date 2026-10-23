@@ -62,6 +62,19 @@ describe.skipIf(php === null)('local runner', () => {
     expect(exited).toEqual({ code: 3, signal: null });
   });
 
+  // Local sites design §6.3: a site's run gets the environment the site's resolver built (its PHP first on PATH).
+  it("runs with the target's environment when it has one", async () => {
+    const process = await localRunner.start(
+      { kind: 'local', binary: php ?? 'php', cwd: folder(), env: { SUITE_SITE_TEST: 'feature-x' } },
+      ctx,
+    );
+    process.stdin.end(
+      '<?php echo getenv("SUITE_SITE_TEST"), "|", getenv("HOME") === false ? "none" : "set";',
+    );
+    const [out] = await Promise.all([collect(process.stdout), process.exited]);
+    expect(out).toBe('feature-x|none');
+  });
+
   it('reports phpNotFound for a binary that does not exist', async () => {
     await expect(
       localRunner.start({ kind: 'local', binary: '/no/such/php', cwd: folder() }, ctx),
