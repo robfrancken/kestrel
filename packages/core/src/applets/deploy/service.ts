@@ -1,19 +1,25 @@
 import { createHash } from 'node:crypto';
 
-import type {
-  DeployCheck,
-  DeployHistoryEntry,
-  DeployLock,
-  DeployProjectSection,
-  DeployRelease,
-  DeployTarget,
+import {
+  suiteError,
+  type DeployCheck,
+  type DeployHistoryEntry,
+  type DeployLock,
+  type DeployProjectSection,
+  type DeployRelease,
+  type DeployTarget,
+  type ServerProbe,
 } from '@suite/contracts';
 
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
+import { probeServer } from '#core/servers/probe';
 import type { CoreServices, OriginPort } from '#core/services';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { inspectTarget, lockView } from './inspect';
+import { createServerJobs, type ServerJobs } from './jobs/jobs';
+import { createJobRunner } from './jobs/protocol';
+import { createJobRecorder } from './jobs/records';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
 import { approveRecipe } from './recipe-approval';
 import { refusal } from './refusals';
@@ -25,7 +31,8 @@ import { refuseOtherServer, rungInfo, targetInfos, usableTarget, type TargetDeps
 
 // The deploy applet's core service (deploy applet design §3), created on first use per core like the code applet's:
 // the recipe in the project file, the targets and their checks, what each Server's deploy folder holds, its lock, and
-// the runs. Windows that go away stop getting a run's events; the runs themselves go on, on the Server (D2).
+// the runs; and the Server page's probe and change jobs (deploy Phase 2 plan §3.1, §3.3). Windows that go away stop
+// getting a run's or a job's events; the runs and jobs themselves go on, on the Server (D2).
 
 type Environment = { projectId: string; environmentKey: string; serverId?: string };
 type Bounded<T> = { items: T[]; truncated: boolean };
@@ -58,6 +65,11 @@ export interface DeployService {
     signal: AbortSignal,
   ): Promise<void>;
   runs: DeployRuns;
+  servers: {
+    /** NOT_FOUND for a Server that isn't saved. */
+    probe(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerProbe>;
+  };
+  jobs: ServerJobs;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -107,7 +119,28 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     backend,
     by: deployer(),
   });
-  onLifecycle(core, { releaseOrigin: (origin) => runs.releaseOrigin(origin), close: () => runs.closeAll() });
+  const jobs = createServerJobs({
+    store: core.store,
+    events: core.events,
+    logger: core.logger,
+    record: createJobRecorder({
+      timeline: internals.timeline,
+      notifications: internals.notifications,
+      logger: core.logger,
+    }),
+    open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
+    runner: createJobRunner(),
+  });
+  onLifecycle(core, {
+    releaseOrigin: (origin) => {
+      runs.releaseOrigin(origin);
+      jobs.releaseOrigin(origin);
+    },
+    close: () => {
+      runs.closeAll();
+      jobs.closeAll();
+    },
+  });
 
   /** The server's metadata folder, over one session closed after. */
   async function readServer(params: Environment, origin: OriginPort, signal: AbortSignal) {
@@ -254,5 +287,19 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     runs,
+
+    servers: {
+      async probe(serverId, origin, signal) {
+        if (!core.store.servers.get(serverId)) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
+        const session = await backend.open(serverId, origin, signal);
+        try {
+          return await probeServer(session);
+        } finally {
+          await session.close();
+        }
+      },
+    },
+
+    jobs,
   };
 }

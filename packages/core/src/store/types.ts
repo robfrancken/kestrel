@@ -29,6 +29,9 @@ import type {
   SecretKey,
   Server,
   ServerDraft,
+  ServerJob,
+  ServerJobState,
+  ServerJobSummary,
   ServerSecretKey,
   SessionChecklist,
   SettingKey,
@@ -253,6 +256,35 @@ export interface StoredDeployRun {
   recipe: string;
 }
 
+/** Deploy Phase 2 plan §2 choice 8: a Server change job as this machine keeps it, with its run folder on the Server. */
+export interface StoredServerJob {
+  job: ServerJob;
+  runDir: string;
+}
+
+/** The states of a job that hasn't ended: prune keeps them, and a restarted core re-attaches them. */
+export const UNFINISHED_SERVER_JOB_STATES: readonly ServerJobState[] = [
+  'running',
+  'waitingGuard',
+  'detached',
+];
+
+/** A job's line in the Server page's Activity. */
+export const serverJobSummary = (job: ServerJob): ServerJobSummary => ({
+  jobId: job.jobId,
+  serverId: job.serverId,
+  serverName: job.serverName,
+  area: job.area,
+  action: job.action,
+  projectId: job.projectId,
+  environmentKey: job.environmentKey,
+  state: job.state,
+  startedAt: job.startedAt,
+  finishedAt: job.finishedAt,
+  failedStep: job.failedStep,
+  reverted: job.reverted,
+});
+
 /**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
@@ -399,6 +431,27 @@ export interface AppStore {
     lastSucceeded(projectId: string, environmentKey: string): StoredDeployRun | null;
     /** Keeps the Project's newest `keep` runs, and every unfinished one; returns how many went. */
     prune(projectId: string, keep: number): number;
+  };
+  /**
+   * Deploy Phase 2 plan §2 choice 8: this machine's Server change jobs, newest first by start time (then by when they
+   * were put). Removing a Server removes its jobs; a job keeps its Project's id once the Project is gone.
+   */
+  serverJobs: {
+    /** Inserts the job, or replaces the one with its jobId. The Server must exist. */
+    put(row: StoredServerJob): void;
+    get(jobId: string): StoredServerJob | null;
+    /**
+     * Up to `limit` of the Server's jobs after the job `after`, as summaries; `more` when others follow. Null when
+     * `after` isn't one of the Server's jobs (pruned, or another Server's).
+     */
+    list(
+      serverId: string,
+      page: { after?: string; limit: number },
+    ): { jobs: ServerJobSummary[]; more: boolean } | null;
+    /** Every job that isn't finished (running, waitingGuard or detached), oldest first. */
+    unfinished(): StoredServerJob[];
+    /** Keeps the Server's newest `keep` jobs, and every unfinished one; returns how many went. */
+    prune(serverId: string, keep: number): number;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {
