@@ -13,6 +13,16 @@ import {
   DeployRepoKeyStateSchema,
   DeploySshFingerprintSchema,
 } from './env';
+import {
+  PROVISION_RUNS_PAGE_MAX,
+  ProvisionCheckSchema,
+  ProvisionContextSchema,
+  ProvisionIdSchema,
+  ProvisionPlanSchema,
+  ProvisionRunSchema,
+  ProvisionRunSummarySchema,
+} from './provision';
+import { ProvisionProfileSchema } from './provision-profile';
 import { DeployProjectSectionSchema, DeployRefSchema, DeployReleaseIdSchema } from './recipe';
 import {
   DEPLOY_LOG_CHUNK_MAX_BYTES,
@@ -50,6 +60,9 @@ import {
 // and the Server page's probe, state, change sets and jobs. The core implements them in WPs 15.9 to 15.14; until then
 // they reject UNSUPPORTED. `serverId` picks one of an environment's Servers, and defaults to the migrate Server (the
 // only one, in a one-Server environment). No method takes a sudo password.
+//
+// Deploy Phase 3 plan §3.1–§3.3 and §5.2 (2.31.0): provisioning. The core implements it in WP 15.18 (Phase 3 PR 4);
+// until then it rejects UNSUPPORTED. No method takes a password or a private key: only public keys.
 
 const project = { projectId: z.string() };
 const environment = { projectId: z.string(), environmentKey: EnvironmentKeySchema };
@@ -58,6 +71,7 @@ const onServer = { ...environment, serverId: serverId.optional() };
 const byDeploy = z.object({ deployId: DeployIdSchema });
 const started = z.object({ deployId: DeployIdSchema });
 const byJob = z.object({ jobId: ServerJobIdSchema });
+const byProvision = z.object({ provisionId: ProvisionIdSchema });
 const logChunk = (maxBytes: number) =>
   z.object({
     text: utf8Text(maxBytes, 'A log chunk'),
@@ -261,4 +275,44 @@ export const DEPLOY_METHODS = {
     logChunk(SERVER_JOB_LOG_CHUNK_MAX_BYTES),
     '15.11',
   ),
+
+  // ── Provisioning (deploy Phase 3 plan §3.1–§3.3) ──────────────────────────────────────────────────────────────
+  // Read-only: the preconditions, the provisioning login's public keys, the profile the Server records, and facts.
+  'deploy.provision.check': method(z.object({ serverId }), ProvisionCheckSchema, '15.18'),
+  // Checks every module and plans its change sets over one session, then registers the plan as the approval's
+  // preview. INVALID_INPUT for a failed precondition (`unsupportedOs`, `noSystemd`, `noApt`, `sudoRequired`,
+  // `keyLoginRequired`) or a profile value the Server can't take (`rootLoginInUse`, `noAuthorizedKeys`,
+  // `deployUserSystem`, `swapUnsupported`, `timezoneUnknown`, `phpUnavailable`). `context` must be a Project
+  // environment linked to this Server or to another record of the same machine.
+  'deploy.provision.plan': method(
+    z.object({ serverId, profile: ProvisionProfileSchema, context: ProvisionContextSchema.optional() }),
+    ProvisionPlanSchema,
+    '15.18',
+  ),
+  // Walks the `provision` rung for the plan the user saw (`hash`; PREVIEW_REQUIRED `mismatch` or `expired`), then
+  // starts the run. INVALID_INPUT `provisionRunning` while this machine already provisions that Server.
+  'deploy.provision.apply': method(
+    z.object({ planId: DeployRecordIdSchema, hash: Sha256HexSchema }),
+    z.object({ provisionId: ProvisionIdSchema }),
+    '15.18',
+  ),
+  'deploy.provision.discard': method(z.object({ planId: DeployRecordIdSchema }), VoidResult, '15.18'),
+  // Re-attaches a detached run, and continues it with its next module, planned again first. It never approves.
+  'deploy.provision.get': method(byProvision, ProvisionRunSchema, '15.18'),
+  // The Server's provisioning runs from this machine, newest first.
+  'deploy.provision.list': method(
+    z.object({
+      serverId,
+      cursor: DeployRecordIdSchema.optional(),
+      limit: z.number().int().min(1).max(PROVISION_RUNS_PAGE_MAX).default(20),
+    }),
+    z.object({
+      runs: z.array(ProvisionRunSummarySchema).max(PROVISION_RUNS_PAGE_MAX),
+      nextCursor: DeployRecordIdSchema.nullable(),
+    }),
+    '15.18',
+  ),
+  // Cancels the current module's job (deploy.jobs.cancel's rules) and ends the run `cancelled`; the modules before it
+  // stay applied. INVALID_INPUT `alreadyFinished` for a finished run.
+  'deploy.provision.cancel': method(byProvision, VoidResult, '15.18'),
 } as const;

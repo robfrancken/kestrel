@@ -22,6 +22,7 @@ import {
   fakeSha,
   TEAMMATE,
 } from './canned';
+import { freshHost, PROVISION_PATHS } from './areas-provision';
 import { seedEnv } from './env';
 import { newJob, addJob } from './jobs';
 import { fullText, machineOf, seedMachines } from './machine';
@@ -29,7 +30,7 @@ import { activateSteps, pendingStep, prepareSteps, releaseIdFor } from './plan';
 import { timelineEntry } from './records';
 import { addRun } from './queries';
 import { newRecord, newRun } from './runs';
-import { currentRelease, deployFolder, type FakeDeployFolder } from './store';
+import { currentRelease, deployFolder, deployStore, type FakeDeployFolder } from './store';
 import { rememberApproval, usableTarget, type UsableTarget } from './target';
 import { managedName } from './templates';
 
@@ -59,6 +60,52 @@ const fleetServer = (id: string, name: string): Server => ({
   color: null,
   secretPolicy: 'store',
 });
+
+/** A Server to provision (deploy Phase 3 plan §5.4), linked to no Project. */
+const provisionServer = (id: string, name: string, user: string, tag: Server['environment']): Server => ({
+  ...fleetServer(id, name),
+  host: `${name}.example.com`,
+  user,
+  environment: tag,
+});
+
+/**
+ * fresh-1: a fresh Ubuntu 24.04 with nothing installed and ufw off; half-1: set up by hand (nginx, PHP 8.3, swap, a
+ * `deploy` user with sudo, and someone else's unattended-upgrades file at {applet.deploy}'s path); old-1: Ubuntu
+ * 22.04; lockout-1: an `ubuntu` sudo login whose `user` guard never sees a fresh session.
+ */
+function seedProvisionServers(mock: MockState): void {
+  const servers = [
+    provisionServer(SAVED_SERVER_IDS.fresh1, 'fresh-1', 'root', 'staging'),
+    provisionServer(SAVED_SERVER_IDS.half1, 'half-1', 'root', 'production'),
+    provisionServer(SAVED_SERVER_IDS.old1, 'old-1', 'root', 'development'),
+    provisionServer(SAVED_SERVER_IDS.lockout1, 'lockout-1', 'ubuntu', 'development'),
+  ];
+  const { hosts } = deployStore(mock);
+  for (const server of servers) {
+    if (mock.savedServers.has(server.id)) continue;
+    mock.savedServers.set(server.id, server);
+    const machine = machineOf(mock, server.id);
+    const host = freshHost(server);
+    hosts.set(server.id, host);
+    if (server.name === 'half-1') {
+      for (const name of ['nginx', 'unzip', 'acl', 'php8.3-fpm']) host.packages.add(name);
+      host.users.set('deploy', { uid: 1000, sudo: true });
+      host.swapKb = 2 * 1024 * 1024;
+      machine.files.set(PROVISION_PATHS.autoUpgrades, {
+        body: 'APT::Periodic::Unattended-Upgrade "0";\n',
+        recorded: null,
+        area: 'provision',
+        owner: null,
+      });
+      continue;
+    }
+    machine.php = [];
+    machine.firewall = { active: false, defaultIncoming: 'deny', rules: [] };
+    if (server.name === 'old-1') host.os = { id: 'ubuntu', version: '22.04', pretty: 'Ubuntu 22.04.4 LTS' };
+    if (server.name === 'lockout-1') host.lockout = true;
+  }
+}
 
 /** What Phase 2 adds to staging's entry: a site, a queue worker and the scheduler. */
 export const STAGING_PHASE2: Partial<DeployEnvironmentSettings> = {
@@ -379,6 +426,7 @@ function seedJobs(mock: MockState, target: UsableTarget, now: number): void {
 }
 
 export function seedDeploy(mock: MockState): void {
+  seedProvisionServers(mock);
   if (!mock.projectRecords.has(PROJECT_IDS.shop)) return;
   seedProjectFile(mock);
   seedFleetServers(mock);

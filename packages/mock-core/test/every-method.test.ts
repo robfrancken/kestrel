@@ -812,6 +812,24 @@ describe('every RPC method', () => {
         await call('deploy.jobs.get', () => seeded.core.deploy.jobs.get({ jobId }));
         await call('deploy.jobs.log', () => seeded.core.deploy.jobs.log({ jobId, offset: 0 }));
         await call('deploy.jobs.list', () => seeded.core.deploy.jobs.list({ serverId }));
+        // Deploy Phase 3 (deploy Phase 3 plan §5): provisioning, on the deploy scenario's fresh-1.
+        const fresh = SAVED_SERVER_IDS.fresh1;
+        const check = await call('deploy.provision.check', () =>
+          seeded.core.deploy.provision.check({ serverId: fresh }),
+        );
+        const dropped = await call('deploy.provision.plan', () =>
+          seeded.core.deploy.provision.plan({ serverId: fresh, profile: check.suggested }),
+        );
+        await call('deploy.provision.discard', () =>
+          seeded.core.deploy.provision.discard({ planId: dropped.planId }),
+        );
+        const plan = await seeded.core.deploy.provision.plan({ serverId: fresh, profile: check.suggested });
+        const { provisionId } = await call('deploy.provision.apply', () =>
+          seeded.core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash }),
+        );
+        await call('deploy.provision.get', () => seeded.core.deploy.provision.get({ provisionId }));
+        await call('deploy.provision.list', () => seeded.core.deploy.provision.list({ serverId: fresh }));
+        await call('deploy.provision.cancel', () => seeded.core.deploy.provision.cancel({ provisionId }));
       } finally {
         seeded.close();
       }

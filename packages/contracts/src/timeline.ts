@@ -18,6 +18,7 @@ export const TIMELINE_KINDS = [
   'branchRun',
   'snapshotRestore',
   'serverChange', // deploy Phase 2 plan §5.7: a change set applied to a Server, for a Project environment
+  'provision', // deploy Phase 3 plan §5.4: a provisioning run started from a Project environment
 ] as const;
 export type TimelineKind = (typeof TIMELINE_KINDS)[number];
 

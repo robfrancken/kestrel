@@ -20,6 +20,7 @@ import {
   type DeployRungInfo,
   type DeployStepState,
 } from './runs';
+import { ProvisionStepRequestSchema, type ProvisionStepRequest } from './provision-profile';
 import {
   FIREWALL_RULES_MAX,
   FirewallRuleSchema,
@@ -34,8 +35,13 @@ import {
 // Deploy Phase 2 plan §3.1 and §5.6: server changes. Every change is shown exactly (file diffs, argv commands,
 // packages), approved by its hash, and applied by a detached job on the Server that validates before any reload and
 // restores the files on failure. No field carries a sudo password: privileged commands run as `sudo -n` or not at all.
+// Deploy Phase 3 plan §3.4 and §5.3 (2.31.0): the `provision` area's steps, and a firewall `apply` that also turns ufw
+// on, so a fresh server's rules and its switch are one guarded change set.
 
-/** The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body. */
+/**
+ * The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body;
+ * `provision` is a provisioning run's own steps (provision-profile.ts).
+ */
 export const SERVER_AREAS = [
   'site',
   'tls',
@@ -45,6 +51,7 @@ export const SERVER_AREAS = [
   'cron',
   'firewall',
   'keepLive',
+  'provision',
 ] as const;
 export type ServerArea = (typeof SERVER_AREAS)[number];
 
@@ -61,11 +68,12 @@ export type ServerChangeRequest =
   | { area: 'service'; service: ServerServiceId; action: 'install' | 'remove' | 'start' | 'stop' | 'restart' }
   | { area: 'workers'; projectId: string; environmentKey: string; action: 'apply' | 'remove' | 'restart' }
   | { area: 'cron'; projectId: string; environmentKey: string; action: 'apply' | 'remove' }
-  | { area: 'firewall'; action: 'apply'; rules: FirewallRule[] }
+  | { area: 'firewall'; action: 'apply'; rules: FirewallRule[]; enable?: boolean }
   | { area: 'firewall'; action: 'enable' | 'disable' }
-  | { area: 'keepLive'; path: string };
+  | { area: 'keepLive'; path: string }
+  | ProvisionStepRequest;
 
-/** Every action a request names; a keepLive job's is `apply`. */
+/** Every action a request names; a keepLive or provision job's is `apply`. */
 export const SERVER_CHANGE_ACTIONS = [
   'apply',
   'remove',
@@ -289,10 +297,12 @@ export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
       area: z.literal('firewall'),
       action: z.literal('apply'),
       rules: z.array(FirewallRuleSchema).max(FIREWALL_RULES_MAX),
+      enable: z.boolean().optional(), // turn ufw on once the rules are in, under the same guard
     }),
     z.strictObject({ area: z.literal('firewall'), action: z.enum(['enable', 'disable']) }),
   ]),
   z.strictObject({ area: z.literal('keepLive'), path: ManagedPathSchema }),
+  ProvisionStepRequestSchema,
 ]);
 
 const fileText = utf8Text(SERVER_FILE_MAX_BYTES, 'A managed file');

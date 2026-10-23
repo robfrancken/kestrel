@@ -55,8 +55,10 @@ export const jobSummary = (job: ServerJob): ServerJobSummary => ({
   reverted: job.reverted,
 });
 
-const changed = (mock: MockState, record: JobRecord): void =>
+function changed(mock: MockState, record: JobRecord): void {
   mock.events.broadcast('deploy.job.changed', { job: jobSummary(record.job) });
+  record.onChanged?.(record.job);
+}
 
 function print(mock: MockState, record: JobRecord, stepId: ServerJobStepId | null, text: string): void {
   record.log += text;
@@ -84,9 +86,15 @@ export const jobLink = (job: Pick<ServerJob, 'serverId' | 'jobId'>): string =>
     brand.executableName,
   );
 
-/** deploy.openServer: the Server page. */
-export const serverLink = (serverId: string): string =>
-  formatDeepLink({ commandId: 'deploy.openServer', payload: { serverId } }, brand.executableName);
+/** deploy.openServer: the Server page, or a provisioning run on it (deploy Phase 3 plan §3.3). */
+export const serverLink = (serverId: string, provisionId?: string): string =>
+  formatDeepLink(
+    {
+      commandId: 'deploy.openServer',
+      payload: provisionId === undefined ? { serverId } : { serverId, provisionId },
+    },
+    brand.executableName,
+  );
 
 const COMMAND_STEPS: Partial<Record<string, ServerJobStepId>> = { validate: 'validate', reload: 'reload' };
 
@@ -130,6 +138,9 @@ function plannedSteps(changeSet: ServerChangeSet): [ServerJobStepId, string][] {
   }
   if (changeSet.request.area === 'firewall' && changeSet.request.action !== 'disable')
     steps.push(['guard', 'Reverting in 120 s unless a fresh connection reaches the Server\n']);
+  // Deploy Phase 3 plan §3.5: every sshd change waits for fresh sessions for each login the user keeps.
+  if (changeSet.request.area === 'provision' && ['user', 'ssh'].includes(changeSet.request.step))
+    steps.push(['guard', 'Restoring sshd in 120 s unless fresh sessions log in as every kept user\n']);
   steps.push(['unlock', `Unlocked ${changeSet.serverName}\n`]);
   return steps;
 }
@@ -250,6 +261,7 @@ function finish(mock: MockState, record: JobRecord, state: ServerJobState, rever
   Object.assign(job, { state, reverted, finishedAt: mock.iso(), guardDeadline: null });
   recordJob(mock, record);
   changed(mock, record);
+  record.onFinished?.(structuredClone(job));
 }
 
 /** Starts the job on the fake Server; it changes the Server once every step succeeded. */
@@ -262,6 +274,8 @@ export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPo
     timers: new Set(),
     log: '',
     effect: change.effect,
+    ...(change.onFinished === undefined ? {} : { onFinished: change.onFinished }),
+    ...(change.onChanged === undefined ? {} : { onChanged: change.onChanged }),
   };
   addJob(mock, record);
   changed(mock, record);
@@ -286,6 +300,21 @@ export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPo
       },
       ...retry,
       () => {
+        if (step.id === 'guard' && change.revertAtGuard === true) {
+          // No fresh session got through: the timed revert put the files back, and nothing else ran.
+          print(mock, record, step.id, 'No fresh session reached the Server: sshd was restored\n');
+          setStep(mock, record, step, { state: 'failed', durationMs: GUARD_MS, exitCode: 1 });
+          record.job.steps.splice(-1, 0, {
+            id: 'revert',
+            state: 'ok',
+            startedAt: mock.iso(),
+            durationMs: 0,
+            exitCode: 0,
+          });
+          record.job.failedStep = 'guard';
+          finish(mock, record, 'reverted', true);
+          return false;
+        }
         if (step.id === 'guard') {
           print(mock, record, step.id, 'Reached from a fresh connection: the revert is cancelled\n');
           Object.assign(record.job, { state: 'running', guardDeadline: null });

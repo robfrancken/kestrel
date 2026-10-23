@@ -244,11 +244,15 @@ const ENTRIES: readonly HandoffSpec[] = [
     payload: z.strictObject({ deployId: DeployIdSchema }),
   }),
   // Deploy Phase 2 plan §3.8: opens the Server page, at a job when given (job notifications link here). It reads the
-  // job, it never acts on it.
+  // job, it never acts on it. Deploy Phase 3 plan §3.3: or at a provisioning run, which it never continues by itself.
   handoff('deploy.openServer', {
     workflows: [],
     link: true,
-    payload: z.strictObject({ serverId: id, jobId: DeployIdSchema.optional() }),
+    payload: z.strictObject({
+      serverId: id,
+      jobId: DeployIdSchema.optional(),
+      provisionId: DeployIdSchema.optional(),
+    }),
   }),
   handoff('deploy.runSmokeChecks', {
     workflows: [10],

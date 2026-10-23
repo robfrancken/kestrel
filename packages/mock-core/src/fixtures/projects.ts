@@ -148,6 +148,14 @@ export const SAVED_SERVER_IDS = {
   /** Only in the `deploy` scenario: the fleet environment's Servers (deploy Phase 2 plan §5.7). */
   web1: '0191f0a0-0000-7000-8000-00000000c101',
   web2: '0191f0a0-0000-7000-8000-00000000c102',
+  /**
+   * Only in the `deploy` scenario, for provisioning (deploy Phase 3 plan §5.4): a fresh Ubuntu 24.04, one set up by
+   * hand, an Ubuntu 22.04, and one whose `user` guard never sees a fresh session.
+   */
+  fresh1: '0191f0a0-0000-7000-8000-00000000c201',
+  half1: '0191f0a0-0000-7000-8000-00000000c202',
+  old1: '0191f0a0-0000-7000-8000-00000000c203',
+  lockout1: '0191f0a0-0000-7000-8000-00000000c204',
 };
 
 const LOCAL_ONLY: ProjectEnvironment[] = [{ key: 'local', name: 'Local', tag: 'local' }];

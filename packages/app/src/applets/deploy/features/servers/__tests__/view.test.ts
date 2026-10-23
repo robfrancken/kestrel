@@ -136,6 +136,8 @@ describe('the sections’ rules', () => {
     const env = { projectId: 'p1', environmentKey: 'staging' };
     expect(fileRequest({ area: 'workers' }, env)).toEqual({ area: 'workers', ...env, action: 'apply' });
     expect(fileRequest({ area: 'tls' }, env)).toBeNull();
+    // Deploy Phase 3 plan §3.2: provisioning's files (sshd, keys, swap, apt, the profile) come from a provisioning run.
+    expect(fileRequest({ area: 'provision' }, env)).toBeNull();
     expect(fileRequest({ area: 'site' }, null)).toBeNull();
   });
 
