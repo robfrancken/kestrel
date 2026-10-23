@@ -651,8 +651,25 @@
         "autoRestart": {
           "label": "Restart a process that crashes",
           "description": "Restarts after 1, 2, 4 … up to 30 seconds. Five crashes within 2 minutes stop the restarts."
+        },
+        "routerPort": {
+          "label": "Router port",
+          "description": "Running sites answer at http://<name>.localhost on this port, on this computer only. A change restarts the router."
+        },
+        "worktreesFolder": {
+          "label": "Folder for branch checkouts",
+          "description": "Where Run branch puts each branch’s checkout, in a <project>.worktrees folder. Empty: next to the Project’s folder. It must be an existing folder outside the Project."
+        },
+        "containerRuntime": {
+          "label": "Container runtime",
+          "description": "What runs a site’s services. Find one: Docker, else Podman, whichever is installed first."
         }
       }
+    },
+    "option": {
+      "auto": "Find one",
+      "docker": "Docker",
+      "podman": "Podman"
     }
   }
 }
