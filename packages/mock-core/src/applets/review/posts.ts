@@ -70,8 +70,13 @@ function table(s: ReviewSession): string {
 }
 
 /** The hidden marker the gate reads the recorded base from (Phase 2 plan §3.2). */
+/** As the core writes it (markdown.ts checkMarker): the base JSON-quoted with `<` and `>` escaped, the head bare. */
 const marker = (s: ReviewSession): string =>
-  `<!-- suite:review-check v1 base=${JSON.stringify(s.baseRef)} head="${s.testedSha}" -->`;
+  `<!-- suite:review-check v1 base=${JSON.stringify(s.baseRef).replace(/</g, '\\u003c').replace(/>/g, '\\u003e')} head=${s.testedSha} -->`;
+
+/** A status's description ends `· base <ref>` when it fits GitHub's 140 characters, as the core's does. */
+const statusDescription = (s: ReviewSession): string =>
+  `${tally(s)} · base ${s.baseRef}`.length <= 140 ? `${tally(s)} · base ${s.baseRef}` : tally(s);
 
 /** Where the checklist came from (§3.3): the team's file at its base ref, the built-in one, or the tester's own. */
 function source(s: ReviewSession): string {
@@ -102,7 +107,12 @@ function contents(
     account.auth === 'token'
       ? posts.status === null
         ? { kind: 'none' }
-        : { kind: 'status', context: s.checklist.check, state: posts.status, description: tally(s) }
+        : {
+            kind: 'status',
+            context: s.checklist.check,
+            state: posts.status,
+            description: statusDescription(s),
+          }
       : {
           kind: 'checkRun',
           name: s.checklist.check,

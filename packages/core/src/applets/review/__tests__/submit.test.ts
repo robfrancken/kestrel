@@ -157,7 +157,7 @@ describe('review.submit.post', () => {
       kind: 'status',
       context: 'QA',
       state: 'success',
-      description: '2 of 2 passed',
+      description: '2 of 2 passed · base main',
     });
     const approved = await h.service.submit.post(
       { sessionId: session.id, previewHash: approve.previewHash },

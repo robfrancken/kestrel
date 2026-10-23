@@ -187,7 +187,7 @@ describe('signOffText', () => {
       kind: 'status',
       context: 'QA',
       state: 'success',
-      description: '6 of 7 passed · 1 N/A',
+      description: '6 of 7 passed · 1 N/A · base main',
     });
     expect(text(session(), { account: token, verdict: 'requestChanges' }).record).toMatchObject({
       state: 'failure',
@@ -230,5 +230,93 @@ describe('tally', () => {
   it('counts what was answered', () => {
     expect(tally({ total: 7, pass: 6, fail: 0, blocked: 0, na: 1 })).toBe('6 of 7 passed · 1 N/A');
     expect(tally({ total: 3, pass: 0, fail: 0, blocked: 0, na: 0 })).toBe('0 of 3 passed · 3 not tested');
+  });
+});
+
+// Review Phase 2 plan §3.1, §3.2, §3.4 and §3.6 (PR 3): the base, carried results, the pull request's checkboxes and
+// the evidence counts in what is posted.
+describe('signOffText, Phase 2', () => {
+  const tested = `3f2a1c0${sha('a').slice(7)}`;
+  const recordOf = (posted: ReturnType<typeof text>) =>
+    posted.record.kind === 'checkRun' ? posted.record.summary : '';
+
+  it('names the base in every part', () => {
+    const posted = text(session());
+    for (const body of [posted.review.body, recordOf(posted), posted.comment.body])
+      expect(body).toContain('Base: main');
+  });
+
+  it("ends the check run's summary with the base marker: the head unquoted, the base JSON with < and > escaped", () => {
+    expect(recordOf(text(session())).split('\n').at(-1)).toBe(
+      `<!-- suite:review-check v1 base="main" head=${tested} -->`,
+    );
+    const odd = recordOf(text(session({ baseRef: 'rel"ease\\x-->y<z' })))
+      .split('\n')
+      .at(-1)!;
+    expect(odd).toBe(
+      `<!-- suite:review-check v1 base="rel\\"ease\\\\x--\\u003ey\\u003cz" head=${tested} -->`,
+    );
+    // One HTML comment: nothing in the base can close it early.
+    expect(odd.indexOf('-->')).toBe(odd.length - 3);
+  });
+
+  it("adds the base to a commit status's description when it fits GitHub's 140 characters, else leaves it out", () => {
+    const token = { login: 'ana', auth: 'token' as const };
+    expect(text(session(), { account: token }).record).toMatchObject({
+      kind: 'status',
+      description: '6 of 7 passed · 1 N/A · base main',
+    });
+    const long = text(session({ baseRef: `release/${'x'.repeat(130)}` }), { account: token }).record;
+    expect(long).toMatchObject({ kind: 'status', description: '6 of 7 passed · 1 N/A' });
+  });
+
+  it('marks carried results and steps to re-test, and says where the session was updated from', () => {
+    const previous = { sha: sha('b'), result: 'pass' as const, note: '' };
+    const s = session({
+      updatedFrom: { sessionId: 's0', sha: sha('b'), comparison: 'ahead' },
+      steps: [
+        step('a', 'Sign in', 'pass', { previous }),
+        step('b', 'Refund', null, { retest: true, previous }),
+        step('c', 'Totals', 'fail', { note: 'Off by one' }),
+      ],
+    });
+    const posted = text(s, { verdict: 'requestChanges' });
+    for (const body of [recordOf(posted), posted.comment.body]) {
+      expect(body).toContain('| Sign in | Passed (carried from bbbbbbb) |');
+      expect(body).toContain('| Refund | To re-test |');
+      expect(body).toContain('| Totals | Failed | Off by one |');
+    }
+    for (const body of [posted.review.body, recordOf(posted), posted.comment.body])
+      expect(body).toContain('Updated from bbbbbbb: 2 of 3 steps tested again');
+  });
+
+  it("labels the pull request's checkboxes, and quiets their mentions and HTML (review focus 4)", () => {
+    const s = session({
+      steps: [
+        step('pr-check', '@acme/qa check <img src=x onerror=alert(1)>', 'fail', {
+          fromPullRequest: true,
+          note: 'Broken',
+        }),
+      ],
+    });
+    const posted = text(s, { verdict: 'requestChanges' });
+    for (const body of [posted.review.body, recordOf(posted), posted.comment.body]) {
+      expect(body).toContain(
+        `@${ZWNJ}acme/qa check &lt;img src=x onerror=alert(1)> · *From the pull request*`,
+      );
+      expect(body).not.toContain('<img');
+      expect(body).not.toMatch(/(^|[^‌])@acme/);
+    }
+  });
+
+  it("counts each step's screenshots, kept by the tester and never uploaded", () => {
+    const s = session({
+      steps: [step('a', 'Sign in', 'pass', { evidence: 2 }), step('b', 'Refund', 'pass', { evidence: 1 })],
+    });
+    const posted = text(s);
+    for (const body of [recordOf(posted), posted.comment.body]) {
+      expect(body).toContain('| Sign in | Passed | 2 screenshots kept by @ana |');
+      expect(body).toContain('| Refund | Passed | 1 screenshot kept by @ana |');
+    }
   });
 });

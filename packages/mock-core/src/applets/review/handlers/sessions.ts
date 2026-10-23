@@ -93,6 +93,9 @@ export default defineMockHandlers({
     if (!step) throw suiteError('NOT_FOUND', `Step ${stepId} not found`);
     step.result = result;
     if (note !== undefined) step.note = note;
+    // Review Phase 2 plan §3.1: set again, a carried or re-test step is tested at this commit now, as in the core.
+    step.retest = false;
+    step.previous = null;
     touch(mock, s, 'updated');
   },
 });

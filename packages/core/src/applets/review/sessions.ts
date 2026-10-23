@@ -10,7 +10,6 @@ import {
   type ChecklistChoice,
   type PullSummary,
   type RepoRef,
-  type ReviewChecklist,
   type ReviewSession,
   type ReviewSessionState,
   type ReviewSessionSummary,
@@ -20,15 +19,18 @@ import {
 } from '@suite/contracts';
 import type { z } from 'zod';
 
-import type { AppStore, ReviewSessionRow, ReviewStepRow } from '#core/store/types';
+import type { AppStore, ReviewSessionRow } from '#core/store/types';
 import { baseChecklists } from './checklists';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { checkboxSteps, toSteps, withExtraSteps } from './steps';
 import { cut } from './text';
 
 // Review design §3.3 and the plan's §2 items 7 and 8: a session pins the pull request's head as the tested commit and
 // snapshots its checklist, so later edits to the file don't change it. A pull request's current session is the latest
 // one that isn't superseded (open, or submitted and so signed off at least once); Start over supersedes it. Results are
 // the tester's working copy; once posted, GitHub is authoritative. Every change is broadcast, so two windows agree.
+// Review Phase 2 plan §3.2 and §3.6: a session also follows the pull request's base (`currentBaseRef`), and starts
+// with the pull request's own checkboxes as steps unless `pullSteps` is false. Re-testing is retest.ts's.
 
 type SessionChangeReason = 'created' | 'updated' | 'removed' | 'submitted' | 'superseded';
 /** What a change to a session may set; updatedAt follows the clock. */
@@ -41,6 +43,8 @@ export interface StartParams {
   projectId?: string;
   environmentKey?: string;
   restart?: boolean;
+  /** Phase 2 plan §3.6: the pull request's checkboxes become steps unless false. */
+  pullSteps?: boolean;
 }
 
 export interface Sessions {
@@ -60,30 +64,18 @@ export interface Sessions {
   view(row: ReviewSessionRow): ReviewSession;
   /** Stores the change, bumps updatedAt and broadcasts review.sessions.changed. */
   changed(row: ReviewSessionRow, patch: SessionChange, reason: SessionChangeReason): ReviewSessionRow;
+  /** The checklist a new session snapshots at `baseRef` (RV4), and its steps; NOT_FOUND for a file checklist gone. */
+  checklistAt(
+    account: Account,
+    repository: RepoRef,
+    baseRef: string,
+    choice: ChecklistChoice,
+    signal: AbortSignal,
+  ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps'>>;
 }
 
 const latestVerdict = (deps: ReviewDeps, sessionId: string): Verdict | null =>
   deps.store.reviewSubmissions.list(sessionId).at(-1)?.submission.verdict ?? null;
-
-const toSteps = (checklist: ReviewChecklist): ReviewStepRow[] =>
-  checklist.steps.map((step) => ({ ...step, addedByTester: false, extra: false }));
-
-/** The tester's extra steps, after the checklist's: ids `added-<slug>`, so a step's result follows its title. */
-function withExtraSteps(steps: readonly ReviewStepRow[], titles: readonly string[]): ReviewStepRow[] {
-  const own = steps.filter((step) => !step.extra);
-  const taken = new Set(own.map((step) => step.id));
-  return [
-    ...own,
-    ...titles.map((title) => ({
-      id: uniqueStepId(`added ${title}`, taken),
-      title,
-      detail: null,
-      paths: [],
-      addedByTester: true,
-      extra: true,
-    })),
-  ];
-}
 
 export function createSessions(deps: ReviewDeps): Sessions {
   const { store, events, github } = deps;
@@ -97,6 +89,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
   const view = (row: ReviewSessionRow): ReviewSession => {
     const results = new Map(store.reviewResults.list(row.id).map((result) => [result.stepId, result]));
+    const evidence = new Map<string, number>();
+    for (const shot of store.reviewEvidence.list(row.id))
+      evidence.set(shot.stepId, (evidence.get(shot.stepId) ?? 0) + 1);
     return {
       id: row.id,
       repository: row.repository,
@@ -105,8 +100,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
       author: row.author,
       mine: row.mine,
       baseRef: row.baseRef,
-      // Review Phase 2 plan §3.2: the base as last seen, which PR 3 tracks; until then the tested one.
-      currentBaseRef: row.baseRef,
+      currentBaseRef: row.currentBaseRef ?? row.baseRef,
       testedSha: row.testedSha,
       headSha: row.headSha,
       checklist: row.checklist,
@@ -116,11 +110,10 @@ export function createSessions(deps: ReviewDeps): Sessions {
         detail: step.detail,
         paths: step.paths,
         addedByTester: step.addedByTester,
-        // Review Phase 2 plan §6.1: PR 3 (checkboxes, Update) and PR 5 (evidence) fill these in.
-        fromPullRequest: false,
-        retest: false,
-        previous: null,
-        evidence: 0,
+        fromPullRequest: step.fromPullRequest ?? false,
+        retest: step.retest ?? false,
+        previous: step.previous ?? null,
+        evidence: evidence.get(step.id) ?? 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
       })),
@@ -133,7 +126,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         .list(row.id)
         .map((stored) => stored.submission)
         .slice(-SUBMISSIONS_MAX),
-      updatedFrom: null,
+      updatedFrom: row.updatedFrom,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -159,13 +152,17 @@ export function createSessions(deps: ReviewDeps): Sessions {
     const title = cut(pull.title, PULL_TITLE_MAX);
     // Read again: the session may have changed while GitHub answered.
     const current = find(row.id);
-    if (current.state === 'superseded' || (pull.headSha === current.headSha && title === current.title))
+    const base = current.currentBaseRef ?? current.baseRef;
+    if (
+      current.state === 'superseded' ||
+      (pull.headSha === current.headSha && title === current.title && pull.baseRef === base)
+    )
       return current;
-    return changed(current, { headSha: pull.headSha, title }, 'updated');
+    return changed(current, { headSha: pull.headSha, title, currentBaseRef: pull.baseRef }, 'updated');
   };
 
   /** The checklist a new session snapshots, and where it came from. */
-  async function chosen(
+  async function checklistAt(
     account: Account,
     repository: RepoRef,
     baseRef: string,
@@ -261,7 +258,10 @@ export function createSessions(deps: ReviewDeps): Sessions {
       if (existing && !params.restart) return get(existing.id, signal);
 
       const pull = await github.pull(account.id, repository, number, signal);
-      const { checklist, steps } = await chosen(account, repository, pull.baseRef, params.checklist, signal);
+      const listed = await checklistAt(account, repository, pull.baseRef, params.checklist, signal);
+      const { checklist } = listed;
+      const taken = new Set(listed.steps.map((step) => step.id));
+      const steps = [...listed.steps, ...(params.pullSteps === false ? [] : checkboxSteps(pull.body, taken))];
       // Read again after GitHub answered: another start may have made the current session meanwhile.
       const current = store.reviewSessions.current(repository, number);
       if (current && !params.restart) return get(current.id, signal);
@@ -321,7 +321,12 @@ export function createSessions(deps: ReviewDeps): Sessions {
       if (!row.steps.some((step) => step.id === stepId))
         throw suiteError('NOT_FOUND', `Step ${stepId} not found`);
       store.reviewResults.set(row.id, stepId, result, note, iso());
-      changed(row, {}, 'updated');
+      // Phase 2 plan §3.1: set again, a carried or re-test step is tested at this commit now.
+      const marked = row.steps.some((step) => step.id === stepId && (step.retest || step.previous));
+      const steps = marked
+        ? row.steps.map((step) => (step.id === stepId ? { ...step, retest: false, previous: null } : step))
+        : undefined;
+      changed(row, steps ? { steps } : {}, 'updated');
     },
 
     lastSession(repository, number) {
@@ -339,5 +344,6 @@ export function createSessions(deps: ReviewDeps): Sessions {
     refreshHead,
     view,
     changed,
+    checklistAt,
   };
 }

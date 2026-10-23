@@ -194,6 +194,12 @@ export interface CodeRunRow {
 export interface ReviewStepRow extends ReviewChecklistStep {
   addedByTester: boolean;
   extra: boolean;
+  // Review Phase 2 plan §3.1 and §3.6; absent in a Phase 1 session's steps.
+  fromPullRequest?: boolean;
+  /** Update marked it: its result at the older commit is `previous`, and it waits to be tested again. */
+  retest?: boolean;
+  /** Its result at the commit Update started from; cleared once the tester sets the step again. */
+  previous?: { sha: string; result: StepResult; note: string } | null;
 }
 
 /**
