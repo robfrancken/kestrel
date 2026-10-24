@@ -9,6 +9,7 @@ import type {
   DeployStrategy,
   ServerChangeSet,
   ServerJob,
+  ProvisionModuleId,
   ProvisionPlan,
   ProvisionProfile,
   ProvisionRun,
@@ -104,8 +105,10 @@ export interface ProvisionRecord {
   run: ProvisionRun;
   seq: number;
   plan: ProvisionPlanRecord;
-  /** The window that applied the plan: its jobs' output goes there. */
-  origin: OriginPort;
+  /** The change sets still to run, in order, the running one first; resume plans them again. */
+  queue: { module: ProvisionModuleId; changeSet: ServerChangeSet }[];
+  /** The window that applied the plan (null for a seeded run): its jobs' output goes there. */
+  origin: OriginPort | null;
   /** The job running now, for cancel. */
   jobId: string | null;
 }

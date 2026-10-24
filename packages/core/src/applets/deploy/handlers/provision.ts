@@ -12,5 +12,6 @@ export default defineHandlers({
     'deploy.provision.get',
     'deploy.provision.list',
     'deploy.provision.cancel',
+    'deploy.provision.resume',
   ]),
 });

@@ -23,6 +23,7 @@ import {
   TEAMMATE,
 } from './canned';
 import { freshHost, PROVISION_PATHS } from './areas-provision';
+import { seedDetachedRun } from './provision-run';
 import { seedEnv } from './env';
 import { newJob, addJob } from './jobs';
 import { fullText, machineOf, seedMachines } from './machine';
@@ -97,6 +98,21 @@ function seedProvisionServers(mock: MockState): void {
         recorded: null,
         area: 'provision',
         owner: null,
+      });
+      seedDetachedRun(mock, server, {
+        version: 1,
+        php: ['8.3'],
+        cliDefault: '8.3',
+        database: 'none',
+        redis: false,
+        node: null,
+        deployUser: 'deploy',
+        authorizedKeys: host.loginKeys.slice(0, 1),
+        rootLogin: 'keys',
+        swapMiB: 2048,
+        timezone: 'UTC',
+        unattendedUpgrades: false,
+        fail2ban: false,
       });
       continue;
     }

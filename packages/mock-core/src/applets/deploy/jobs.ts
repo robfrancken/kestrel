@@ -265,7 +265,7 @@ function finish(mock: MockState, record: JobRecord, state: ServerJobState, rever
 }
 
 /** Starts the job on the fake Server; it changes the Server once every step succeeded. */
-export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPort): string {
+export function startJob(mock: MockState, change: ChangeRecord, origin: OriginPort | null): string {
   const record: JobRecord = {
     job: newJob(mock, change.changeSet, `job_${mock.id()}`, mock.iso()),
     seq: 0,

@@ -415,6 +415,13 @@ describe('planning a change set', () => {
     });
   });
 
+  it('refuses a provisioning step: only deploy.provision.plan plans those (review of #315)', async () => {
+    const t = setup();
+    const refused = await rejection(t.plan({ area: 'provision', step: 'base' }));
+    expect(refused).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'provisionOnly' } });
+    expect(t.fake.scripts).toEqual([]);
+  });
+
   it('refuses an environment the Server isn’t linked to', async () => {
     const t = setup({ areas: { ...AREAS, site: siteArea } });
     t.store.projectLinks.remove({

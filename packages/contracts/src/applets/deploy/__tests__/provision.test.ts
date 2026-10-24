@@ -7,7 +7,9 @@ import {
   MANAGED_FILE_AREAS,
   ManagedPathSchema,
   parseSshPublicKey,
+  PROVISION_KEY_MAX_BYTES,
   PROVISION_KEYS_MAX,
+  PROVISION_KEYS_MAX_BYTES,
   PROVISION_MODULE_CHANGE_SETS_MAX,
   PROVISION_MODULES,
   ProvisionCheckSchema,
@@ -18,6 +20,7 @@ import {
   ProvisionTimelineDataSchema,
   secretKeyPaths,
   SERVER_AREAS,
+  SERVER_FILE_MAX_BYTES,
   ServerChangeRequestSchema,
   sshPublicKeyIssue,
   sshPublicKeyParts,
@@ -42,7 +45,8 @@ const concat = (...parts: Uint8Array[]): Uint8Array => {
   }
   return out;
 };
-const u32 = (n: number): Uint8Array => new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
+const u32 = (n: number): Uint8Array =>
+  new Uint8Array([(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]);
 const filled = (size: number, value: number): Uint8Array => new Uint8Array(size).fill(value);
 const sshString = (value: string | Uint8Array): Uint8Array => {
   const bytes = typeof value === 'string' ? new TextEncoder().encode(value) : value;
@@ -119,7 +123,11 @@ describe('SSH public keys', () => {
       expect(sshPublicKeyIssue(key)).toBe('options');
       expect(sshPublicKeyParts(key)).toEqual({ ...sshPublicKeyParts(KEY), options: true });
     }
-    expect(sshPublicKeyParts(KEY)).toMatchObject({ type: 'ssh-ed25519', comment: 'rob@laptop', options: false });
+    expect(sshPublicKeyParts(KEY)).toMatchObject({
+      type: 'ssh-ed25519',
+      comment: 'rob@laptop',
+      options: false,
+    });
     expect(sshPublicKeyParts('restrict nothing-here')).toBeNull();
   });
 
@@ -137,7 +145,7 @@ describe('SSH public keys', () => {
       ecdsa('nistp256', 'ecdsa-sha2-nistp384'), // the curve isn't the type's
       '',
       ' ',
-      ed25519('x'.repeat(16 * 1024)),
+      ed25519('x'.repeat(8 * 1024)), // past PROVISION_KEY_MAX_BYTES
     ]) {
       expect(parseSshPublicKey(key), JSON.stringify(key.slice(0, 80))).toBeNull();
       expect(sshPublicKeyIssue(key)).toBe('format');
@@ -183,6 +191,10 @@ describe('the provisioning profile', () => {
       { deployUser: 'www-data' },
       { deployUser: 'nobody' },
       { deployUser: 'mysql' },
+      { deployUser: 'admin' },
+      { deployUser: 'sudo' },
+      { deployUser: 'wheel' },
+      { deployUser: 'adm' },
       { deployUser: 'Deploy' },
       { deployUser: '1deploy' },
       { deployUser: 'd'.repeat(33) },
@@ -196,10 +208,57 @@ describe('the provisioning profile', () => {
       { authorizedKeys: [`restrict ${KEY}`] },
       { authorizedKeys: [rsa(1024)] },
       { authorizedKeys: [KEY, KEY] },
+      { authorizedKeys: [KEY, ed25519('another comment')] }, // one key twice, whatever its comment
       { authorizedKeys: Array.from({ length: PROVISION_KEYS_MAX + 1 }, (_, n) => ed25519(`k${n}`, n)) },
       { unattendedUpgrades: 'yes' },
     ])
       expect(ok(ProvisionProfileSchema, { ...profile, ...patch }), JSON.stringify(patch)).toBe(false);
+  });
+});
+
+// Review of #315: every rendered file stays within SERVER_FILE_MAX_BYTES, the profile file included.
+describe('the size of the keys', () => {
+  const sized = (bytes: number, n: number): string => {
+    const key = ed25519('', n);
+    return `${key}${'x'.repeat(bytes - new TextEncoder().encode(key).length)}`; // a comment of the rest
+  };
+  const total = (keys: readonly string[]) =>
+    keys.reduce((sum, key) => sum + new TextEncoder().encode(key).length + 1, 0);
+
+  it('takes keys up to 8 KiB each and 64 KiB together, and no more', () => {
+    expect(PROVISION_KEY_MAX_BYTES).toBe(8 * 1024);
+    expect(PROVISION_KEYS_MAX_BYTES).toBe(64 * 1024);
+    expect(
+      ok(ProvisionProfileSchema, { ...profile, authorizedKeys: [sized(PROVISION_KEY_MAX_BYTES, 1)] }),
+    ).toBe(true);
+    expect(
+      ok(ProvisionProfileSchema, { ...profile, authorizedKeys: [sized(PROVISION_KEY_MAX_BYTES + 1, 1)] }),
+    ).toBe(false);
+    // Eight keys of 8 KiB less a byte each, with their newlines, are exactly 64 KiB; a ninth key is over.
+    const eight = Array.from({ length: 8 }, (_, n) => sized(PROVISION_KEY_MAX_BYTES - 1, n + 1));
+    expect(total(eight)).toBe(PROVISION_KEYS_MAX_BYTES);
+    expect(ok(ProvisionProfileSchema, { ...profile, authorizedKeys: eight })).toBe(true);
+    expect(ok(ProvisionProfileSchema, { ...profile, authorizedKeys: [...eight, ed25519('', 99)] })).toBe(
+      false,
+    );
+  });
+
+  it('renders the largest valid profile, as JSON under its header, within a managed file', () => {
+    const keys = Array.from({ length: 8 }, (_, n) => sized(PROVISION_KEY_MAX_BYTES - 1, n + 1));
+    const largest: ProvisionProfile = {
+      ...profile,
+      php: ['10.10', '10.11', '10.12', '10.13'],
+      cliDefault: '10.13',
+      deployUser: `d${'e'.repeat(31)}`,
+      authorizedKeys: keys,
+      timezone: `America/${'A'.repeat(27)}/${'B'.repeat(27)}`,
+    };
+    expect(ProvisionProfileSchema.parse(largest)).toEqual(largest);
+    const header = `# exe-managed v1 sha256:${'0'.repeat(64)} · ${'x'.repeat(400)}`;
+    const text = `${header}\n${JSON.stringify(largest, null, 2)}\n`;
+    expect(new TextEncoder().encode(text).length).toBeLessThanOrEqual(SERVER_FILE_MAX_BYTES);
+    // The keys file, one line each, is at most PROVISION_KEYS_MAX_BYTES with its header.
+    expect(total(keys) + header.length + 1).toBeLessThanOrEqual(SERVER_FILE_MAX_BYTES);
   });
 });
 
@@ -365,7 +424,12 @@ describe('the check, the plan and the run', () => {
       serverId: 's1',
       preconditions: [
         { id: 'os', status: 'ok', detail: 'Ubuntu 24.04.1 LTS', hint: null },
-        { id: 'login', status: 'fail', detail: 'root logs in with a password', hint: 'Log in with a key first.' },
+        {
+          id: 'login',
+          status: 'fail',
+          detail: 'root logs in with a password',
+          hint: 'Log in with a key first.',
+        },
       ],
       loginKeys: [
         { type: 'ssh-ed25519', fingerprint, comment: 'rob@laptop', offered: true, line: KEY },
@@ -377,12 +441,16 @@ describe('the check, the plan and the run', () => {
       warnings: [],
     };
     expect(ProvisionCheckSchema.parse(check)).toEqual(check);
-    expect(ok(ProvisionCheckSchema, { ...check, preconditions: [{ ...check.preconditions[0], id: 'kernel' }] })).toBe(
+    expect(
+      ok(ProvisionCheckSchema, { ...check, preconditions: [{ ...check.preconditions[0], id: 'kernel' }] }),
+    ).toBe(false);
+    const offered = check.loginKeys[0];
+    expect(ok(ProvisionCheckSchema, { ...check, loginKeys: [{ ...offered, line: `restrict ${KEY}` }] })).toBe(
       false,
     );
-    const offered = check.loginKeys[0];
-    expect(ok(ProvisionCheckSchema, { ...check, loginKeys: [{ ...offered, line: `restrict ${KEY}` }] })).toBe(false);
-    expect(ok(ProvisionCheckSchema, { ...check, loginKeys: [{ ...offered, fingerprint: 'MD5:aa' }] })).toBe(false);
+    expect(ok(ProvisionCheckSchema, { ...check, loginKeys: [{ ...offered, fingerprint: 'MD5:aa' }] })).toBe(
+      false,
+    );
   });
 
   it('lists every module with what it found and its exact change sets', () => {
@@ -408,7 +476,9 @@ describe('the check, the plan and the run', () => {
     ]);
     const tooMany = Array.from({ length: PROVISION_MODULE_CHANGE_SETS_MAX + 1 }, () => changeSet);
     expect(ok(ProvisionPlanSchema, { ...plan, riskClass: 'write' })).toBe(false);
-    expect(ok(ProvisionPlanSchema, { ...plan, modules: [{ ...plan.modules[0], changeSets: tooMany }] })).toBe(false);
+    expect(ok(ProvisionPlanSchema, { ...plan, modules: [{ ...plan.modules[0], changeSets: tooMany }] })).toBe(
+      false,
+    );
     expect(ok(ProvisionPlanSchema, { ...plan, modules: [{ ...plan.modules[0], id: 'kernel' }] })).toBe(false);
     expect(ok(ProvisionPlanSchema, { ...plan, warnings: ['everythingFine'] })).toBe(false);
   });
@@ -427,16 +497,24 @@ describe('the check, the plan and the run', () => {
       error: null,
     };
     expect(ProvisionRunSchema.parse(run)).toEqual(run);
-    expect(ok(ProvisionRunSchema, { ...run, modules: [{ id: 'base', state: 'started', jobIds: [] }] })).toBe(false);
-    expect(ok(ProvisionRunSchema, { ...run, modules: [{ id: 'base', state: 'pending', jobIds: ['../x'] }] })).toBe(
+    expect(ok(ProvisionRunSchema, { ...run, modules: [{ id: 'base', state: 'started', jobIds: [] }] })).toBe(
       false,
     );
+    expect(
+      ok(ProvisionRunSchema, { ...run, modules: [{ id: 'base', state: 'pending', jobIds: ['../x'] }] }),
+    ).toBe(false);
     expect(ok(ProvisionRunSummarySchema, { ...summary, provisionId: '../x' })).toBe(false);
     expect(ok(ProvisionRunSummarySchema, { ...summary, state: 'awaitingApproval' })).toBe(false);
   });
 
   it('records a run in the timeline by names only', () => {
-    const data = { provisionId: 'prov_1', server: 'fresh-1', modules: ['base', 'user'], outcome: 'succeeded', durationMs: 1 };
+    const data = {
+      provisionId: 'prov_1',
+      server: 'fresh-1',
+      modules: ['base', 'user'],
+      outcome: 'succeeded',
+      durationMs: 1,
+    };
     expect(ProvisionTimelineDataSchema.parse(data)).toEqual(data);
     expect(secretKeyPaths(data)).toEqual([]);
     expect(ok(ProvisionTimelineDataSchema, { ...data, outcome: 'reverted' })).toBe(false);
@@ -453,6 +531,7 @@ describe('the check, the plan and the run', () => {
       'deploy.provision.get',
       'deploy.provision.list',
       'deploy.provision.plan',
+      'deploy.provision.resume',
     ]);
     const secret = provision.flatMap(([name, spec]) =>
       schemaKeys(spec.params)

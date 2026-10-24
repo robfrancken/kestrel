@@ -44,7 +44,8 @@ async function reach(core: CoreClient, provisionId: string, state: ProvisionRunS
   for (;;) {
     const run = await core.deploy.provision.get({ provisionId });
     if (run.state === state) return run;
-    if (Date.now() - started > 5000) throw new Error(`Provisioning ${provisionId} is ${run.state}, not ${state}`);
+    if (Date.now() - started > 5000)
+      throw new Error(`Provisioning ${provisionId} is ${run.state}, not ${state}`);
     await new Promise((resolve) => setTimeout(resolve, 10));
   }
 }
@@ -59,9 +60,11 @@ contract('deploy-provision', ({ test }) => {
       expect(check.profile).toBeNull();
       expect(check.loginKeys.filter((k) => k.offered).every((k) => k.line !== null)).toBe(true);
       expect(check.loginKeys.filter((k) => !k.offered).every((k) => k.line === null)).toBe(true);
-      expect(check.suggested.authorizedKeys).toEqual(
-        check.loginKeys.flatMap((k) => (k.line === null ? [] : [k.line])),
-      );
+      // Suggested once per key, whatever its comment, its first line kept (review of #315).
+      const firsts = new Map<string, string>();
+      for (const key of check.loginKeys)
+        if (key.line !== null && !firsts.has(key.fingerprint)) firsts.set(key.fingerprint, key.line);
+      expect(check.suggested.authorizedKeys).toEqual([...firsts.values()]);
       await expect(core.deploy.provision.check({ serverId: 'no-such-server' })).rejects.toMatchObject({
         code: 'NOT_FOUND',
       });
@@ -109,10 +112,19 @@ contract('deploy-provision', ({ test }) => {
       expect((await core.deploy.provision.list({ serverId })).runs.map((r) => r.provisionId)).toEqual([
         provisionId,
       ]);
+      // Only a detached run resumes: a running one is `notWaiting`, a finished one `alreadyFinished`.
+      await expect(core.deploy.provision.resume({ provisionId })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notWaiting' },
+      });
       await core.deploy.provision.cancel({ provisionId });
       const run = await reach(core, provisionId, 'cancelled');
       expect(run.modules.some((m) => m.state === 'cancelled')).toBe(true);
       await expect(core.deploy.provision.cancel({ provisionId })).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'alreadyFinished' },
+      });
+      await expect(core.deploy.provision.resume({ provisionId })).rejects.toMatchObject({
         code: 'INVALID_INPUT',
         data: { reason: 'alreadyFinished' },
       });
@@ -125,7 +137,9 @@ contract('deploy-provision', ({ test }) => {
     async ({ core }) => {
       const password = await saved(core, { name: 'password-web', auth: 'password' });
       const { suggested } = await core.deploy.provision.check({ serverId: password });
-      await expect(core.deploy.provision.plan({ serverId: password, profile: suggested })).rejects.toMatchObject({
+      await expect(
+        core.deploy.provision.plan({ serverId: password, profile: suggested }),
+      ).rejects.toMatchObject({
         code: 'INVALID_INPUT',
         data: { reason: 'keyLoginRequired' },
       });
@@ -136,13 +150,22 @@ contract('deploy-provision', ({ test }) => {
       ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'noAuthorizedKeys' } });
       const plan = await core.deploy.provision.plan({ serverId, profile });
       await core.deploy.provision.discard({ planId: plan.planId });
-      await expect(core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash })).rejects.toMatchObject({
+      await expect(
+        core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash }),
+      ).rejects.toMatchObject({
         code: 'PREVIEW_REQUIRED',
         data: { reason: 'missing' },
       });
     },
     { mockOnly: '15.18c' },
   );
+
+  test('refuses a provisioning step outside a provisioning plan', async ({ core }) => {
+    const serverId = await saved(core);
+    await expect(
+      core.deploy.changes.plan({ serverId, request: { area: 'provision', step: 'base' } }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'provisionOnly' } });
+  });
 
   test(
     'turns the firewall on in the same change set as its rules',
@@ -152,7 +175,12 @@ contract('deploy-provision', ({ test }) => {
         ({ action: 'allow', port, toPort: null, proto: 'tcp', from: 'any', comment }) as const;
       const changes = await core.deploy.changes.plan({
         serverId,
-        request: { area: 'firewall', action: 'apply', rules: [rule(22, 'ssh'), rule(80, 'http')], enable: true },
+        request: {
+          area: 'firewall',
+          action: 'apply',
+          rules: [rule(22, 'ssh'), rule(80, 'http')],
+          enable: true,
+        },
       });
       expect(changes.riskClass).toBe('provision');
       const last = changes.operations.at(-1);

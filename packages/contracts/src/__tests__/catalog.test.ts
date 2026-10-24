@@ -300,6 +300,7 @@ const SPEC_METHODS = [
   'deploy.provision.get',
   'deploy.provision.list',
   'deploy.provision.cancel',
+  'deploy.provision.resume',
 ];
 
 const BROADCAST = [
@@ -346,7 +347,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(266);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(267);
   });
 
   it('has exactly the events in the spec, with their routing', () => {

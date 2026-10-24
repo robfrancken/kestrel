@@ -830,6 +830,10 @@ describe('every RPC method', () => {
         await call('deploy.provision.get', () => seeded.core.deploy.provision.get({ provisionId }));
         await call('deploy.provision.list', () => seeded.core.deploy.provision.list({ serverId: fresh }));
         await call('deploy.provision.cancel', () => seeded.core.deploy.provision.cancel({ provisionId }));
+        // half-1's run was lost by this machine's core: only an explicit Continue goes on with it.
+        await call('deploy.provision.resume', () =>
+          seeded.core.deploy.provision.resume({ provisionId: 'prov_seed_half_1' }),
+        );
       } finally {
         seeded.close();
       }

@@ -80,7 +80,11 @@ export async function provisionPlan(
   const failed = preconditions(server, host, machine.privilege).find((p) => p.status === 'fail');
   if (failed) throw refusal('INVALID_INPUT', REASONS[failed.id], failed.detail, failed.hint ?? undefined);
   if (profile.authorizedKeys.length === 0)
-    throw refusal('INVALID_INPUT', 'noAuthorizedKeys', 'Choose at least one key that may log in as the deploy user');
+    throw refusal(
+      'INVALID_INPUT',
+      'noAuthorizedKeys',
+      'Choose at least one key that may log in as the deploy user',
+    );
   if (profile.rootLogin === 'no' && server.user === 'root')
     throw refusal(
       'INVALID_INPUT',
@@ -89,9 +93,17 @@ export async function provisionPlan(
       'Keep root login by key, or provision as a sudo user.',
     );
   if ((host.users.get(profile.deployUser)?.uid ?? 1000) < 1000)
-    throw refusal('INVALID_INPUT', 'deployUserSystem', `${profile.deployUser} is a system account on ${server.name}`);
+    throw refusal(
+      'INVALID_INPUT',
+      'deployUserSystem',
+      `${profile.deployUser} is a system account on ${server.name}`,
+    );
   if (!ZONES.has(profile.timezone))
-    throw refusal('INVALID_INPUT', 'timezoneUnknown', `${server.name} doesn’t know the time zone ${profile.timezone}`);
+    throw refusal(
+      'INVALID_INPUT',
+      'timezoneUnknown',
+      `${server.name} doesn’t know the time zone ${profile.timezone}`,
+    );
   const context = contextOf(mock, server, params.context);
 
   const modules: ProvisionModulePlan[] = [];
@@ -123,7 +135,11 @@ export async function provisionPlan(
     modules: modules.map((m) => ({
       id: m.id,
       state: m.state,
-      changeSets: m.changeSets.map((c) => ({ request: c.request, riskClass: c.riskClass, operations: c.operations })),
+      changeSets: m.changeSets.map((c) => ({
+        request: c.request,
+        riskClass: c.riskClass,
+        operations: c.operations,
+      })),
     })),
     createdAt,
   };

@@ -207,7 +207,9 @@ export function probe(mock: MockState, serverId: string): ServerProbe {
   };
   return {
     os: structuredClone(os),
-    supported: (os.id === 'ubuntu' && ['24.04', '26.04'].includes(os.version)) || (os.id === 'debian' && os.version === '12'),
+    supported:
+      (os.id === 'ubuntu' && ['24.04', '26.04'].includes(os.version)) ||
+      (os.id === 'debian' && os.version === '12'),
     uptimeSeconds: 1_209_600,
     load: [0.08, 0.12, 0.1],
     memory: { totalKb: 4_015_000, availableKb: 2_480_000 },

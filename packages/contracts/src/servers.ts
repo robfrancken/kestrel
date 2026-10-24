@@ -50,7 +50,10 @@ export interface ServerUse {
 export type ServerRoute = Pick<ServerDraft, 'host' | 'port' | 'jumpHosts'>;
 
 const sameHop = (a: SshHop, b: SshHop): boolean =>
-  a.alias === b.alias && a.host?.toLowerCase() === b.host?.toLowerCase() && a.port === b.port && a.user === b.user;
+  a.alias === b.alias &&
+  a.host?.toLowerCase() === b.host?.toLowerCase() &&
+  a.port === b.port &&
+  a.user === b.user;
 
 /**
  * Deploy Phase 3 plan §3.6: true when two Server records reach the same machine (the host, case-insensitively, the

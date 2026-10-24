@@ -1,7 +1,21 @@
-import type { FirewallRule, ProvisionModuleId, ProvisionModulePlan, ProvisionProfile, Server, ServerChangeRequest } from '@suite/contracts';
+import type {
+  FirewallRule,
+  ProvisionModuleId,
+  ProvisionModulePlan,
+  ProvisionProfile,
+  Server,
+  ServerChangeRequest,
+} from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
-import { BASE_PACKAGES, hardeningFile, PROVISION_PATHS, profileFile, upgradesFile, userFiles } from './areas-provision';
+import {
+  BASE_PACKAGES,
+  hardeningFile,
+  PROVISION_PATHS,
+  profileFile,
+  upgradesFile,
+  userFiles,
+} from './areas-provision';
 import { machineOf } from './machine';
 import type { FakeHost } from './store';
 
@@ -43,7 +57,12 @@ export function modulesFor(
 ): ModuleDraft[] {
   const machine = machineOf(mock, server.id);
   const step = (values: object) => ({ area: 'provision', ...values }) as ServerChangeRequest;
-  const draft = (id: ProvisionModuleId, done: boolean, found: string, requests: ServerChangeRequest[]): ModuleDraft => ({
+  const draft = (
+    id: ProvisionModuleId,
+    done: boolean,
+    found: string,
+    requests: ServerChangeRequest[],
+  ): ModuleDraft => ({
     id,
     state: done ? 'done' : 'apply',
     found,
@@ -62,7 +81,8 @@ export function modulesFor(
   const missingRules = rules.filter(
     (rule) =>
       !machine.firewall.rules.some(
-        (live) => live.action !== 'deny' && live.port === rule.port && live.proto !== 'udp' && live.from === 'any',
+        (live) =>
+          live.action !== 'deny' && live.port === rule.port && live.proto !== 'udp' && live.from === 'any',
       ),
   );
   const missingPhp = profile.php.filter((version) => !machine.php.some((p) => p.version === version));
@@ -72,13 +92,18 @@ export function modulesFor(
     machine.services.find((s) => s.id === id)?.installed === true;
   const pkg = (id: ProvisionModuleId, name: string, wanted = true): ModuleDraft =>
     wanted
-      ? draft(id, installed(name), installed(name) ? `${name} installed` : `${name} isn’t installed`, [step({ step: id })])
+      ? draft(id, installed(name), installed(name) ? `${name} installed` : `${name} isn’t installed`, [
+          step({ step: id }),
+        ])
       : off(id);
 
   return [
-    draft('base', missingBase.length === 0, `${BASE_PACKAGES.length - missingBase.length} of ${plural(BASE_PACKAGES.length, 'package')} installed`, [
-      step({ step: 'base' }),
-    ]),
+    draft(
+      'base',
+      missingBase.length === 0,
+      `${BASE_PACKAGES.length - missingBase.length} of ${plural(BASE_PACKAGES.length, 'package')} installed`,
+      [step({ step: 'base' })],
+    ),
     draft(
       'user',
       known !== undefined &&
@@ -90,7 +115,9 @@ export function modulesFor(
     ),
     draft(
       'ssh',
-      !host.sshd.passwordLogin && host.sshd.rootLogin === rootLogin && body(PROVISION_PATHS.hardening) === hardeningFile(profile.rootLogin).body,
+      !host.sshd.passwordLogin &&
+        host.sshd.rootLogin === rootLogin &&
+        body(PROVISION_PATHS.hardening) === hardeningFile(profile.rootLogin).body,
       `Password login ${host.sshd.passwordLogin ? 'on' : 'off'}, root login ${host.sshd.rootLogin}`,
       [step({ step: 'ssh', user, rootLogin: profile.rootLogin })],
     ),
@@ -112,7 +139,14 @@ export function modulesFor(
       'firewall',
       machine.firewall.active && missingRules.length === 0,
       `ufw ${machine.firewall.active ? 'active' : 'inactive'}, ${plural(machine.firewall.rules.length, 'rule')}`,
-      [{ area: 'firewall', action: 'apply', rules: [...machine.firewall.rules, ...missingRules], enable: true }],
+      [
+        {
+          area: 'firewall',
+          action: 'apply',
+          rules: [...machine.firewall.rules, ...missingRules],
+          enable: true,
+        },
+      ],
     ),
     pkg('nginx', 'nginx'),
     draft(
@@ -126,12 +160,16 @@ export function modulesFor(
           : [{ area: 'php', version: profile.cliDefault, action: 'cliDefault' } as const]),
       ],
     ),
-    draft('composer', host.composer, host.composer ? 'Composer installed' : 'No Composer', [step({ step: 'composer' })]),
+    draft('composer', host.composer, host.composer ? 'Composer installed' : 'No Composer', [
+      step({ step: 'composer' }),
+    ]),
     profile.node === null
       ? off('node')
       : draft(
           'node',
-          profile.node.source === 'nodesource' ? host.nodeMajor === profile.node.major : host.nodeMajor !== null,
+          profile.node.source === 'nodesource'
+            ? host.nodeMajor === profile.node.major
+            : host.nodeMajor !== null,
           host.nodeMajor === null ? 'No Node' : `Node ${host.nodeMajor}`,
           profile.node.source === 'nodesource'
             ? [
@@ -142,9 +180,12 @@ export function modulesFor(
         ),
     profile.database === 'none'
       ? off('database')
-      : draft('database', service(profile.database), service(profile.database) ? `${profile.database} installed` : `No ${profile.database}`, [
-          { area: 'service', service: profile.database, action: 'install' },
-        ]),
+      : draft(
+          'database',
+          service(profile.database),
+          service(profile.database) ? `${profile.database} installed` : `No ${profile.database}`,
+          [{ area: 'service', service: profile.database, action: 'install' }],
+        ),
     profile.redis
       ? draft('redis', service('redis'), service('redis') ? 'Redis installed' : 'No Redis', [
           { area: 'service', service: 'redis', action: 'install' },
@@ -155,8 +196,11 @@ export function modulesFor(
     profile.unattendedUpgrades
       ? draft(
           'unattendedUpgrades',
-          installed('unattended-upgrades') && body(PROVISION_PATHS.autoUpgrades) === upgradesFile(origins).body,
-          installed('unattended-upgrades') ? 'unattended-upgrades installed' : 'unattended-upgrades isn’t installed',
+          installed('unattended-upgrades') &&
+            body(PROVISION_PATHS.autoUpgrades) === upgradesFile(origins).body,
+          installed('unattended-upgrades')
+            ? 'unattended-upgrades installed'
+            : 'unattended-upgrades isn’t installed',
           [step({ step: 'unattendedUpgrades', origins })],
         )
       : off('unattendedUpgrades'),

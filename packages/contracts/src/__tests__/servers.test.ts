@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSameMachine, ServerDraftSchema, ServerSchema, ServerSecretKeySchema, type ServerDraft } from '../index';
+import {
+  isSameMachine,
+  ServerDraftSchema,
+  ServerSchema,
+  ServerSecretKeySchema,
+  type ServerDraft,
+} from '../index';
 
 // Suite integration design §3.5: shared Servers.
 const hop = { alias: null, host: 'bastion.example.com', port: 22, user: 'ops', auth: 'agent', keyFile: null };
@@ -56,9 +62,9 @@ describe('isSameMachine', () => {
     const root: ServerDraft = { ...draft, user: 'root', name: 'shop-prod (root)', auth: 'agent' };
     expect(isSameMachine(draft, root)).toBe(true);
     expect(isSameMachine(draft, { ...draft, host: 'WEB1.example.com' })).toBe(true);
-    expect(isSameMachine(draft, { ...draft, jumpHosts: [{ ...hop, auth: 'key', keyFile: '~/.ssh/ops' }] })).toBe(
-      true,
-    );
+    expect(
+      isSameMachine(draft, { ...draft, jumpHosts: [{ ...hop, auth: 'key', keyFile: '~/.ssh/ops' }] }),
+    ).toBe(true);
   });
 
   it('tells apart another port, host or route', () => {

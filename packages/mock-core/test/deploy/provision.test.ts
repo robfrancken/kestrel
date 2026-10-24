@@ -10,6 +10,7 @@ import type { CoreClient } from '@suite/rpc';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
+import { revertedError } from '#mock-core/applets/deploy/provision-run';
 import { setup } from '../helpers';
 import { confirmAll } from './helpers';
 
@@ -35,7 +36,8 @@ async function reach(core: CoreClient, provisionId: string, state: ProvisionRunS
   for (;;) {
     const run = await core.deploy.provision.get({ provisionId });
     if (run.state === state) return run;
-    if (Date.now() - started > 8000) throw new Error(`Provisioning ${provisionId} is ${run.state}, not ${state}`);
+    if (Date.now() - started > 8000)
+      throw new Error(`Provisioning ${provisionId} is ${run.state}, not ${state}`);
     await new Promise((resolve) => setTimeout(resolve, 5));
   }
 }
@@ -58,13 +60,22 @@ describe('the check', () => {
     ]);
     expect(check.profile).toBeNull();
     // A key with options isn't offered: copying it without them would widen it.
+    // The third line is the first key again, with another comment: listed, but suggested once (review of #315).
     expect(check.loginKeys.map((k) => [k.offered, k.line === null])).toEqual([
       [true, false],
       [false, true],
+      [true, false],
     ]);
+    expect(check.loginKeys[2]!.fingerprint).toBe(check.loginKeys[0]!.fingerprint);
     expect(check.loginKeys.every((k) => /^SHA256:[A-Za-z0-9+/]{43}$/.test(k.fingerprint))).toBe(true);
     expect(check.suggested).toMatchObject({ deployUser: 'deploy', rootLogin: 'keys', timezone: 'UTC' });
     expect(check.suggested.authorizedKeys).toEqual([check.loginKeys[0]!.line]);
+  });
+
+  it('suggests turning root login off when the provisioning login isn’t root (Q2)', async () => {
+    const { core } = open();
+    expect((await suggested(core, LOCKOUT)).rootLogin).toBe('no'); // lockout-1 logs in as ubuntu
+    expect((await suggested(core, FRESH)).rootLogin).toBe('keys');
   });
 
   it('names what an old release fails, and refuses to plan on it', async () => {
@@ -105,7 +116,12 @@ describe('the plan', () => {
     expect(plan.rung.rung).toBe('confirm');
     expect(plan.warnings).toEqual(expect.arrayContaining(['passwordLoginOff', 'rootKeyLoginStays']));
     const user = plan.modules.find((m) => m.id === 'user')!.changeSets[0]!;
-    expect(user.request).toEqual({ area: 'provision', step: 'user', user: 'deploy', keys: profile.authorizedKeys });
+    expect(user.request).toEqual({
+      area: 'provision',
+      step: 'user',
+      user: 'deploy',
+      keys: profile.authorizedKeys,
+    });
     const files = user.operations.flatMap((op) => (op.kind === 'file' ? [op.path] : []));
     expect(files).toEqual([
       `/etc/ssh/${brand.executableName}-keys/deploy`,
@@ -145,14 +161,23 @@ describe('the plan', () => {
     expect(upgrades.warnings).toContain('foreignFile');
   });
 
+  it('refuses a provisioning step through deploy.changes.plan: only deploy.provision.plan plans those', async () => {
+    const { core } = open();
+    await expect(
+      core.deploy.changes.plan({ serverId: FRESH, request: { area: 'provision', step: 'base' } }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'provisionOnly' } });
+  });
+
   it('discards a plan, which then can’t be applied', async () => {
     const { core } = open();
     const plan = await core.deploy.provision.plan({ serverId: FRESH, profile: await suggested(core, FRESH) });
     await core.deploy.provision.discard({ planId: plan.planId });
-    await expect(core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash })).rejects.toMatchObject({
-      code: 'PREVIEW_REQUIRED',
-      data: { reason: 'missing' },
-    });
+    await expect(core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash })).rejects.toMatchObject(
+      {
+        code: 'PREVIEW_REQUIRED',
+        data: { reason: 'missing' },
+      },
+    );
   });
 });
 
@@ -161,7 +186,9 @@ describe('the run', () => {
     const { core } = open();
     const profile = await suggested(core, FRESH);
     const plan = await core.deploy.provision.plan({ serverId: FRESH, profile });
-    await expect(core.deploy.provision.apply({ planId: plan.planId, hash: 'e'.repeat(64) })).rejects.toMatchObject({
+    await expect(
+      core.deploy.provision.apply({ planId: plan.planId, hash: 'e'.repeat(64) }),
+    ).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',
       data: { reason: 'mismatch' },
     });
@@ -170,9 +197,11 @@ describe('the run', () => {
     const { off, seen } = confirmAll(core);
     const { provisionId } = await core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash });
     expect(seen.filter((p) => p.kind === 'confirm')).toHaveLength(1);
-    await expect(core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash })).rejects.toMatchObject({
-      code: 'PREVIEW_REQUIRED',
-    });
+    await expect(core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash })).rejects.toMatchObject(
+      {
+        code: 'PREVIEW_REQUIRED',
+      },
+    );
     const run = await reach(core, provisionId, 'succeeded');
     off();
     offChanged();
@@ -194,7 +223,10 @@ describe('the run', () => {
 
   it('stops when no fresh session gets through after an sshd change: reverted, and nothing after it runs', async () => {
     const { core } = open();
-    const plan = await core.deploy.provision.plan({ serverId: LOCKOUT, profile: await suggested(core, LOCKOUT) });
+    const plan = await core.deploy.provision.plan({
+      serverId: LOCKOUT,
+      profile: await suggested(core, LOCKOUT),
+    });
     const { off } = confirmAll(core);
     const { provisionId } = await core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash });
     const run = await reach(core, provisionId, 'failed');
@@ -209,6 +241,44 @@ describe('the run', () => {
     ]);
   });
 
+  it('reads a detached run without continuing it; only resume does, planning what is left again', async () => {
+    const { core } = open();
+    // The scenario's half-1 has a run this core lost after its first module.
+    const [seeded] = (await core.deploy.provision.list({ serverId: HALF })).runs;
+    expect(seeded).toMatchObject({ state: 'detached', currentModule: null });
+    const { provisionId } = seeded!;
+    const jobs = (await core.deploy.jobs.list({ serverId: HALF })).jobs.length;
+    for (let n = 0; n < 2; n += 1)
+      expect((await core.deploy.provision.get({ provisionId })).state).toBe('detached');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await core.deploy.jobs.list({ serverId: HALF })).jobs).toHaveLength(jobs); // a read starts no job
+    const resumed = await core.deploy.provision.resume({ provisionId });
+    expect(resumed.state).toBe('running');
+    await expect(core.deploy.provision.resume({ provisionId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notWaiting' },
+    });
+    const run = await reach(core, provisionId, 'succeeded');
+    const state = (id: string) => run.modules.find((m) => m.id === id)?.state;
+    expect([state('base'), state('swap'), state('nginx'), state('user')]).toEqual([
+      'succeeded',
+      'done',
+      'skipped', // installed by hand since the run was planned
+      'succeeded',
+    ]);
+    await expect(core.deploy.provision.resume({ provisionId })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'alreadyFinished' },
+    });
+  });
+
+  it('says which guard reverted: sshd’s or the firewall’s', () => {
+    const job = (area: 'provision' | 'firewall') =>
+      ({ changeSet: { request: area === 'firewall' ? { area } : { area, step: 'ssh' } } }) as never;
+    expect(revertedError('ssh', job('provision')).data).toEqual({ reason: 'sshReverted' });
+    expect(revertedError('firewall', job('firewall')).data).toEqual({ reason: 'firewallReverted' });
+  });
+
   it('cancels a run, and refuses a second one for the same Server while it runs', async () => {
     const { core } = open();
     const profile = await suggested(core, FRESH);
@@ -216,7 +286,9 @@ describe('the run', () => {
     const second = await core.deploy.provision.plan({ serverId: FRESH, profile });
     const { off } = confirmAll(core);
     const { provisionId } = await core.deploy.provision.apply({ planId: first.planId, hash: first.hash });
-    await expect(core.deploy.provision.apply({ planId: second.planId, hash: second.hash })).rejects.toMatchObject({
+    await expect(
+      core.deploy.provision.apply({ planId: second.planId, hash: second.hash }),
+    ).rejects.toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'provisionRunning' },
     });
@@ -234,20 +306,34 @@ describe('the run', () => {
     const { core } = open();
     const staging = { projectId: PROJECT_IDS.shop, environmentKey: 'staging' };
     await expect(
-      core.deploy.provision.plan({ serverId: FRESH, profile: await suggested(core, FRESH), context: staging }),
+      core.deploy.provision.plan({
+        serverId: FRESH,
+        profile: await suggested(core, FRESH),
+        context: staging,
+      }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND', data: { reason: 'notLinked' } });
     const serverId = SAVED_SERVER_IDS.shopStaging;
-    const plan = await core.deploy.provision.plan({ serverId, profile: await suggested(core, serverId), context: staging });
+    const plan = await core.deploy.provision.plan({
+      serverId,
+      profile: await suggested(core, serverId),
+      context: staging,
+    });
     expect(plan.context).toEqual(staging);
     const { off } = confirmAll(core);
     const { provisionId } = await core.deploy.provision.apply({ planId: plan.planId, hash: plan.hash });
     await reach(core, provisionId, 'succeeded');
     off();
-    const { events } = await core.timeline.list({ projectId: PROJECT_IDS.shop, filter: { applet: 'deploy', kind: 'provision' } });
+    const { events } = await core.timeline.list({
+      projectId: PROJECT_IDS.shop,
+      filter: { applet: 'deploy', kind: 'provision' },
+    });
     expect(events.map((e) => [e.targetRef, e.outcome])).toEqual([
       [provisionId, 'ok'],
       [provisionId, null],
     ]);
-    expect(ProvisionTimelineDataSchema.parse(events[0]!.data)).toMatchObject({ provisionId, outcome: 'succeeded' });
+    expect(ProvisionTimelineDataSchema.parse(events[0]!.data)).toMatchObject({
+      provisionId,
+      outcome: 'succeeded',
+    });
   });
 });

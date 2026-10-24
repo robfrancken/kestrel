@@ -70,7 +70,11 @@ export type ProvisionWarning = (typeof PROVISION_WARNINGS)[number];
 /** `off`: the profile turns it off; `done`: its check found everything in place; `apply`: it has change sets. */
 export const PROVISION_PLAN_MODULE_STATES = ['done', 'off', 'apply'] as const;
 
-/** A run's state: `waitingGuard` while an sshd or firewall change waits for fresh sessions to prove it. */
+/**
+ * A run's state: `waitingGuard` while an sshd or firewall change waits for fresh sessions to prove it; `detached` once
+ * this core lost the run (a restart), or followed its job again from a read and saw it end: the run then waits there
+ * for deploy.provision.resume, since nothing but an explicit Continue starts its next job (review of #315).
+ */
 export const PROVISION_RUN_STATES = [
   'running',
   'waitingGuard',
@@ -102,6 +106,8 @@ export type ProvisionRunModuleState = (typeof PROVISION_RUN_MODULE_STATES)[numbe
 
 export const PROVISION_LOGIN_KEYS_MAX = 50;
 export const PROVISION_MODULE_CHANGE_SETS_MAX = 6;
+/** A module's jobs in one run: each change set once, and again after each resume, the newest kept. */
+export const PROVISION_RUN_JOB_IDS_MAX = 2 * PROVISION_MODULE_CHANGE_SETS_MAX;
 export const PROVISION_RUNS_PAGE_MAX = 50;
 export const PROVISION_FOUND_MAX_LENGTH = 256;
 
@@ -207,7 +213,7 @@ export interface ProvisionRunSummary {
   failedModule: ProvisionModuleId | null;
 }
 
-/** A module in a run: each of its change sets is an ordinary server job (deploy.jobs.get). */
+/** A module in a run: each of its change sets is an ordinary server job (deploy.jobs.get), the newest last. */
 export interface ProvisionRunModule {
   id: ProvisionModuleId;
   state: ProvisionRunModuleState;
@@ -324,7 +330,7 @@ export const ProvisionRunSummarySchema = z.object({
 export const ProvisionRunModuleSchema = z.object({
   id: ProvisionModuleIdSchema,
   state: ProvisionRunModuleStateSchema,
-  jobIds: z.array(ServerJobIdSchema).max(PROVISION_MODULE_CHANGE_SETS_MAX),
+  jobIds: z.array(ServerJobIdSchema).max(PROVISION_RUN_JOB_IDS_MAX),
 });
 
 export const ProvisionRunSchema = z.object({

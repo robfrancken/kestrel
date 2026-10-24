@@ -1,4 +1,5 @@
 import {
+  PROVISION_KEYS_MAX,
   sshPublicKeyIssue,
   sshPublicKeyParts,
   type ProvisionCheck,
@@ -52,8 +53,18 @@ export function preconditions(server: Server, host: FakeHost, privilege: string)
   const keyLogin = server.auth !== 'password' && server.auth !== 'keyboardInteractive';
   return [
     item('os', SUPPORTED(host), host.os.pretty, 'Provisioning needs Ubuntu 24.04 or 26.04 LTS.'),
-    item('systemd', host.systemd, host.systemd ? 'systemd is running' : 'systemd isn’t running', 'Provisioning needs systemd.'),
-    item('apt', host.apt, host.apt ? 'apt-get is installed' : 'apt-get isn’t installed', 'Provisioning needs apt.'),
+    item(
+      'systemd',
+      host.systemd,
+      host.systemd ? 'systemd is running' : 'systemd isn’t running',
+      'Provisioning needs systemd.',
+    ),
+    item(
+      'apt',
+      host.apt,
+      host.apt ? 'apt-get is installed' : 'apt-get isn’t installed',
+      'Provisioning needs apt.',
+    ),
     item(
       'privilege',
       privilege === 'root' || privilege === 'sudo',
@@ -81,6 +92,14 @@ function suggestedPhp(mock: MockState, serverId: string): { php: string[]; cliDe
   return { php, cliDefault: current !== undefined && php.includes(current) ? current : php.at(-1)! };
 }
 
+/** The offered keys, each once whatever its comment, its first line kept, at most the profile's 20 (review of #315). */
+function suggestedKeys(keys: readonly ProvisionLoginKey[]): string[] {
+  const first = new Map<string, string>();
+  for (const key of keys)
+    if (key.line !== null && !first.has(key.fingerprint)) first.set(key.fingerprint, key.line);
+  return [...first.values()].slice(0, PROVISION_KEYS_MAX);
+}
+
 /** deploy.provision.check. */
 export async function provisionCheck(mock: MockState, serverId: string): Promise<ProvisionCheck> {
   const server = serverRecord(mock, serverId);
@@ -101,8 +120,9 @@ export async function provisionCheck(mock: MockState, serverId: string): Promise
       redis: false,
       node: { source: 'nodesource', major: 24 },
       deployUser: 'deploy',
-      authorizedKeys: keys.flatMap((key) => (key.line === null ? [] : [key.line])),
-      rootLogin: 'keys',
+      authorizedKeys: suggestedKeys(keys),
+      // Q2: root by key only when the provisioning login is root, else root login off.
+      rootLogin: server.user === 'root' ? 'keys' : 'no',
       swapMiB: 2048,
       timezone: 'UTC',
       unattendedUpgrades: true,

@@ -45,7 +45,14 @@ export function freshHost(server: Server): FakeHost {
     os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04.1 LTS' },
     systemd: true,
     apt: true,
-    packages: new Set(['openssh-server', 'ca-certificates', 'curl', 'git', 'ufw', 'software-properties-common']),
+    packages: new Set([
+      'openssh-server',
+      'ca-certificates',
+      'curl',
+      'git',
+      'ufw',
+      'software-properties-common',
+    ]),
     users: new Map([
       ['root', { uid: 0, sudo: true }],
       ...(server.user === 'root' ? [] : [[server.user, { uid: 1000, sudo: true }] as const]),
@@ -63,6 +70,8 @@ export function freshHost(server: Server): FakeHost {
     loginKeys: [
       'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILbSUuynPOmzFlTpLTR43DeKPIc8F00BIzTjYIjvpcRk you@this-laptop',
       'from="10.0.0.0/8" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIGEDq2YwdpoRK1h056y8Ht/n9Ws4/heeS0NPElT0W3Rw ci',
+      // The first key again, with another comment: offered, but suggested once.
+      'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILbSUuynPOmzFlTpLTR43DeKPIc8F00BIzTjYIjvpcRk you@old-name',
     ],
     profile: null,
     lockout: false,
@@ -83,7 +92,12 @@ export function hostOf(mock: MockState, server: Server): FakeHost {
 const file = (path: string, body: string): Rendered => ({ path, body, area: 'provision', mode: '0644' });
 
 /** Packages, then commands, as a step installs them; already-installed packages are listed too (§2 choice 4). */
-function packageStep(machine: FakeMachine, host: FakeHost, install: string[], enable: string | null): Planned {
+function packageStep(
+  machine: FakeMachine,
+  host: FakeHost,
+  install: string[],
+  enable: string | null,
+): Planned {
   return {
     operations: [
       { kind: 'packages', install, remove: [], sources: [] },
@@ -115,7 +129,9 @@ async function withFiles(
 ): Promise<Planned> {
   const files = await Promise.all(input.files.map((rendered) => fileOp(machine, rendered, null)));
   const operations: ServerOperation[] = [
-    ...(input.packages === undefined ? [] : [{ kind: 'packages' as const, install: input.packages, remove: [], sources: [] }]),
+    ...(input.packages === undefined
+      ? []
+      : [{ kind: 'packages' as const, install: input.packages, remove: [], sources: [] }]),
     ...(input.before ?? []),
     ...files,
     ...(input.after ?? []),
@@ -157,8 +173,12 @@ export const upgradesFile = (origins: readonly string[]): Rendered =>
     [
       'APT::Periodic::Update-Package-Lists "1";',
       'APT::Periodic::Unattended-Upgrade "1";',
-      ...(origins.includes('ondrejPhp') ? ['Unattended-Upgrade::Origins-Pattern:: "origin=LP-PPA-ondrej-php";'] : []),
-      ...(origins.includes('nodesource') ? ['Unattended-Upgrade::Origins-Pattern:: "site=deb.nodesource.com";'] : []),
+      ...(origins.includes('ondrejPhp')
+        ? ['Unattended-Upgrade::Origins-Pattern:: "origin=LP-PPA-ondrej-php";']
+        : []),
+      ...(origins.includes('nodesource')
+        ? ['Unattended-Upgrade::Origins-Pattern:: "site=deb.nodesource.com";']
+        : []),
       '',
     ].join('\n'),
   );
@@ -194,7 +214,20 @@ export async function planProvisionStep(
       const setup = `${PROVISION_PATHS.staging}/composer-setup.php`;
       const sig = `${PROVISION_PATHS.staging}/installer.sig`;
       const curl = (to: string, url: string) =>
-        command(machine, 'install', 'curl', '-fsSL', '--proto', '=https', '--tlsv1.2', '--max-time', '120', '-o', to, url);
+        command(
+          machine,
+          'install',
+          'curl',
+          '-fsSL',
+          '--proto',
+          '=https',
+          '--tlsv1.2',
+          '--max-time',
+          '120',
+          '-o',
+          to,
+          url,
+        );
       return {
         operations: [
           command(machine, 'install', 'install', '-d', '-m', '0700', '--', PROVISION_PATHS.staging),
@@ -210,7 +243,15 @@ export async function planProvisionStep(
             setup,
             sig,
           ),
-          command(machine, 'install', 'php', setup, '--quiet', '--install-dir=/usr/local/bin', '--filename=composer'),
+          command(
+            machine,
+            'install',
+            'php',
+            setup,
+            '--quiet',
+            '--install-dir=/usr/local/bin',
+            '--filename=composer',
+          ),
           command(machine, 'other', 'rm', '-f', '--', setup, sig),
         ],
         riskClass: 'provision',
@@ -225,20 +266,49 @@ export async function planProvisionStep(
       const { user, keys } = request;
       const known = host.users.get(user);
       return withFiles(machine, server, host, {
-          before: [
-            ...(known ? [] : [command(machine, 'other', 'useradd', '--create-home', '--user-group', '--shell', '/bin/bash', '--', user)]),
-            ...(host.wwwOwner === user
-              ? []
-              : [command(machine, 'install', 'install', '-d', '-o', user, '-g', user, '-m', '0755', '--', '/var/www')]),
-            command(machine, 'install', 'install', '-d', '-m', '0755', '--', PROVISION_PATHS.keysDir),
-          ],
-          files: userFiles(user, keys),
-          after: sshd(machine),
-          effect: () => {
-            if (!host.users.has(user)) host.users.set(user, { uid: 1001, sudo: false });
-            host.wwwOwner = user;
-            host.keys.set(user, [...keys]);
-          },
+        before: [
+          ...(known
+            ? []
+            : [
+                command(
+                  machine,
+                  'other',
+                  'useradd',
+                  '--create-home',
+                  '--user-group',
+                  '--shell',
+                  '/bin/bash',
+                  '--',
+                  user,
+                ),
+              ]),
+          ...(host.wwwOwner === user
+            ? []
+            : [
+                command(
+                  machine,
+                  'install',
+                  'install',
+                  '-d',
+                  '-o',
+                  user,
+                  '-g',
+                  user,
+                  '-m',
+                  '0755',
+                  '--',
+                  '/var/www',
+                ),
+              ]),
+          command(machine, 'install', 'install', '-d', '-m', '0755', '--', PROVISION_PATHS.keysDir),
+        ],
+        files: userFiles(user, keys),
+        after: sshd(machine),
+        effect: () => {
+          if (!host.users.has(user)) host.users.set(user, { uid: 1001, sudo: false });
+          host.wwwOwner = user;
+          host.keys.set(user, [...keys]);
+        },
       });
     }
     case 'ssh':

@@ -85,6 +85,13 @@ export async function planChange(
   mock: MockState,
   params: { serverId: string; request: ServerChangeRequest },
 ): Promise<ServerChangeSet> {
+  // A provisioning step is planned only with the rest of its provisioning run (review of #315).
+  if (params.request.area === 'provision')
+    throw refusal(
+      'INVALID_INPUT',
+      'provisionOnly',
+      'Provisioning steps are planned with the rest of a provisioning run',
+    );
   const server = serverRecord(mock, params.serverId);
   const { changeSet, planned } = await changeSetFor(mock, server, params.request);
   register(mock, changeSet);

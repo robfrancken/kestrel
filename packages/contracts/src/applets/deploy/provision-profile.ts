@@ -39,7 +39,12 @@ export type SshPublicKeyType = (typeof SSH_PUBLIC_KEY_TYPES)[number];
 export const SSH_RSA_MIN_BITS = 2048;
 export const PROVISION_KEYS_MAX = 20;
 /** One public key line: the longest RSA key OpenSSH makes (16,384 bits) is under 3 KiB, with room for a comment. */
-export const PROVISION_KEY_MAX_BYTES = 16 * 1024;
+export const PROVISION_KEY_MAX_BYTES = 8 * 1024;
+/**
+ * Every key line together, a newline each (review of #315): the keys file and the profile file stay well inside
+ * SERVER_FILE_MAX_BYTES, so a valid profile never renders a change set the contract refuses.
+ */
+export const PROVISION_KEYS_MAX_BYTES = 64 * 1024;
 export const PROVISION_PHP_MAX = 4;
 export const PROVISION_SWAP_MIB_MIN = 256;
 export const PROVISION_SWAP_MIB_MAX = 65_536;
@@ -84,6 +89,11 @@ export const PROVISION_RESERVED_USERS = [
   'postgres',
   'redis',
   'nginx',
+  // Names that read as an administrator's (review of #315): the deploy user never has sudo.
+  'admin',
+  'sudo',
+  'wheel',
+  'adm',
 ] as const;
 
 export interface ProvisionProfile {
@@ -135,7 +145,7 @@ function decodeBase64(text: string): Uint8Array | null {
 /** The wire format's length-prefixed strings, in order; null when one runs past the end. */
 function sshStrings(blob: Uint8Array): Uint8Array[] | null {
   const parts: Uint8Array[] = [];
-  for (let at = 0; at < blob.length; ) {
+  for (let at = 0; at < blob.length;) {
     if (at + 4 > blob.length) return null;
     const length = ((blob[at]! << 24) | (blob[at + 1]! << 16) | (blob[at + 2]! << 8) | blob[at + 3]!) >>> 0;
     at += 4;
@@ -252,19 +262,31 @@ export const SshPublicKeyLineSchema = utf8Text(PROVISION_KEY_MAX_BYTES, 'A publi
   'Must be one public key line, without options, of an allowed type',
 );
 
+/** What makes two key lines one key: its type and key, whatever its comment (review of #315). */
+const keyOf = (line: string): string => line.split(' ').slice(0, 2).join(' ');
+const bytesOf = (text: string): number => new TextEncoder().encode(text).length;
+
 const keyList = (min: number) =>
   z
     .array(SshPublicKeyLineSchema)
     .min(min)
     .max(PROVISION_KEYS_MAX)
-    .refine(unique, 'Each key once');
+    .refine((keys) => unique(keys.map(keyOf)), 'Each key once')
+    .refine(
+      (keys) => keys.reduce((total, key) => total + bytesOf(key) + 1, 0) <= PROVISION_KEYS_MAX_BYTES,
+      `The keys may be at most ${PROVISION_KEYS_MAX_BYTES} bytes together`,
+    );
 
 export const ProvisionTimezoneSchema = z
   .string()
   .max(PROVISION_TIMEZONE_MAX_LENGTH)
   .regex(TIMEZONE, "Must be a time zone such as 'UTC' or 'Europe/Berlin'");
 
-export const ProvisionSwapMiBSchema = z.number().int().min(PROVISION_SWAP_MIB_MIN).max(PROVISION_SWAP_MIB_MAX);
+export const ProvisionSwapMiBSchema = z
+  .number()
+  .int()
+  .min(PROVISION_SWAP_MIB_MIN)
+  .max(PROVISION_SWAP_MIB_MAX);
 
 export const ProvisionProfileSchema = z
   .strictObject({
@@ -312,7 +334,14 @@ export const PROVISION_STEPS = [
 export type ProvisionStepId = (typeof PROVISION_STEPS)[number];
 
 /** The steps whose change sets need nothing but the step's name. */
-export const PROVISION_PLAIN_STEPS = ['base', 'nginx', 'composer', 'supervisor', 'certbot', 'fail2ban'] as const;
+export const PROVISION_PLAIN_STEPS = [
+  'base',
+  'nginx',
+  'composer',
+  'supervisor',
+  'certbot',
+  'fail2ban',
+] as const;
 
 /** One provisioning step, with only its own values: the user, its keys, the swap size, the zone… */
 export type ProvisionStepRequest =

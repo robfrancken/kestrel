@@ -7,7 +7,8 @@ import { DEPLOY_TARGET_PROBLEMS, DeployLockSchema, type DeployLock } from './tar
 //
 // - DEPLOY_TARGET_INVALID: a DEPLOY_TARGET_PROBLEMS reason (the environment can't be deployed yet).
 // - DEPLOY_LOCKED: 'locked', with the lock's owner (DeployLockedData).
-// - INVALID_INPUT: 'notWaiting' (approve or refreshPlan on a run that isn't awaitingApproval), 'alreadyFinished'
+// - INVALID_INPUT: 'notWaiting' (approve or refreshPlan on a run that isn't awaitingApproval; deploy.provision.resume
+//   on a provisioning run that isn't detached), 'alreadyFinished'
 //   (cancel a finished run), 'alreadyLive' (roll back to the live release), 'noReleases' (releases and rollbacks of
 //   the script strategy), 'notLocked', 'lockOwnerMismatch' and 'lockNotBreakable' (deploy.lock.break), 'noProjectFile'
 //   (deploy.recipe.save before projects.writeFile), 'cursorExpired' (deploy.runs.list).
@@ -57,6 +58,7 @@ export const DEPLOY_SERVER_REASONS = [
   'sshdOverridden', // sshd's effective settings aren't the ones written (a Match block, an earlier file): restored
   'sshReverted', // no fresh session reached the Server after an sshd change, so the timed revert restored it
   'revertFailed', // a revert couldn't restore every file: the Server needs a look
+  'provisionOnly', // deploy.changes.plan with a `provision` step: only deploy.provision.plan plans those (review of #315)
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

@@ -235,7 +235,8 @@ export const DEPLOY_METHODS = {
   'deploy.servers.state': method(z.object({ serverId }), ServerManagedStateSchema, '15.11'),
   // Reads the Server, renders and diffs, and registers the change set as the approval's preview. INVALID_INPUT
   // `sudoRequired` before anything else without root or passwordless sudo; `firewallLockout` (with the address and
-  // port) for a rule set that wouldn't keep this machine's SSH session reachable.
+  // port) for a rule set that wouldn't keep this machine's SSH session reachable; `provisionOnly` for a `provision`
+  // step, which only deploy.provision.plan plans (deploy Phase 3, review of #315).
   'deploy.changes.plan': method(
     z.object({ serverId, request: ServerChangeRequestSchema }),
     ServerChangeSetSchema,
@@ -297,8 +298,14 @@ export const DEPLOY_METHODS = {
     '15.18',
   ),
   'deploy.provision.discard': method(z.object({ planId: DeployRecordIdSchema }), VoidResult, '15.18'),
-  // Re-attaches a detached run, and continues it with its next module, planned again first. It never approves.
+  // Read-only, as deploy.openServer's link calls it (review of #315): it follows the run's current job again, as
+  // deploy.jobs.get does, and never starts the next one. A run this core lost reads `detached`.
   'deploy.provision.get': method(byProvision, ProvisionRunSchema, '15.18'),
+  // An explicit Continue for a `detached` run: plans each module still to run again (one now in place is skipped),
+  // then applies what the approval covered. It never approves anything. INVALID_INPUT `alreadyFinished` for a
+  // finished run, `notWaiting` for one that isn't detached; a change set that differs from the approved one stops the
+  // run (`changedSincePlan`).
+  'deploy.provision.resume': method(byProvision, ProvisionRunSchema, '15.18'),
   // The Server's provisioning runs from this machine, newest first.
   'deploy.provision.list': method(
     z.object({

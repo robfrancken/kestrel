@@ -80,7 +80,9 @@ describe('deploy contracts', () => {
   it('names every method and event deploy.*, and the core implements them in Phase 1 (15.3), 2 or 3 (15.18)', () => {
     for (const [name, spec] of Object.entries(DEPLOY_METHODS)) {
       expect(name.startsWith('deploy.'), name).toBe(true);
-      expect(['15.3', '15.9', '15.10', '15.11', '15.12', '15.13', '15.14', '15.18'], name).toContain(spec.impl);
+      expect(['15.3', '15.9', '15.10', '15.11', '15.12', '15.13', '15.14', '15.18'], name).toContain(
+        spec.impl,
+      );
       expect(CORE_METHODS).toHaveProperty([name]);
     }
     for (const name of Object.keys(DEPLOY_EVENTS)) expect(CORE_EVENTS).toHaveProperty([name]);
