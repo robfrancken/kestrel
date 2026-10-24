@@ -17,6 +17,7 @@ import { sha256Hex } from '#mock-core/runtime/hash';
 import { effective, registerPreview, requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { planFirewall } from './areas-firewall';
+import { planProvisionStep } from './areas-provision';
 import { planPhp, planService } from './areas-packages';
 import { planCron, planWorkers } from './areas-processes';
 import { planSite, planTls } from './areas-sites';
@@ -54,6 +55,8 @@ function planArea(
       return planFirewall(machine, request);
     case 'keepLive':
       return planKeepLive(machine, request);
+    case 'provision':
+      return planProvisionStep(mock, server, machine, request);
   }
 }
 
@@ -62,7 +65,7 @@ const contextOf = (server: Server, request: ServerChangeRequest): ApprovalContex
     ? { projectId: request.projectId, environmentKey: request.environmentKey }
     : { tag: server.environment, name: server.name };
 
-function rungFor(mock: MockState, context: ApprovalContext, riskClass: RiskClass): DeployRungInfo {
+export function rungFor(mock: MockState, context: ApprovalContext, riskClass: RiskClass): DeployRungInfo {
   const { policy } = effective(mock, context);
   const source = policy.sources[riskClass];
   return { rung: policy.rungs[riskClass], source, team: source === 'team' ? policy.team : null };
@@ -82,7 +85,33 @@ export async function planChange(
   mock: MockState,
   params: { serverId: string; request: ServerChangeRequest },
 ): Promise<ServerChangeSet> {
+  // A provisioning step is planned only with the rest of its provisioning run (review of #315).
+  if (params.request.area === 'provision')
+    throw refusal(
+      'INVALID_INPUT',
+      'provisionOnly',
+      'Provisioning steps are planned with the rest of a provisioning run',
+    );
   const server = serverRecord(mock, params.serverId);
+  const { changeSet, planned } = await changeSetFor(mock, server, params.request);
+  register(mock, changeSet);
+  deployStore(mock).changeSets.set(changeSet.changeSetId, {
+    changeSet,
+    effect: planned.effect,
+    needsApproval: planned.needsApproval ?? null,
+  });
+  return structuredClone(changeSet);
+}
+
+/**
+ * A change set for the request on the Server, neither registered nor kept: deploy.changes.plan's, and each of a
+ * provisioning plan's (deploy Phase 3 plan §3.3), which one approval covers together.
+ */
+export async function changeSetFor(
+  mock: MockState,
+  server: Server,
+  request: ServerChangeRequest,
+): Promise<{ changeSet: ServerChangeSet; planned: Planned }> {
   const machine = machineOf(mock, server.id);
   if (machine.privilege !== 'root' && machine.privilege !== 'sudo')
     throw refusal(
@@ -91,18 +120,18 @@ export async function planChange(
       `${server.name} needs root or passwordless sudo for changes`,
       `Add "${server.user} ALL=(ALL) NOPASSWD: ALL" to its sudoers. ${brand.name} never asks for a sudo password.`,
     );
-  if (machine.appUser === 'root' && ['site', 'workers', 'cron'].includes(params.request.area))
+  if (machine.appUser === 'root' && ['site', 'workers', 'cron'].includes(request.area))
     throw refusal(
       'INVALID_INPUT',
       'appUserRoot',
       'The deploy path belongs to root: the app never runs as root',
     );
-  const planned = await planArea(mock, server, machine, params.request);
-  const context = contextOf(server, params.request);
+  const planned = await planArea(mock, server, machine, request);
+  const context = contextOf(server, request);
   const createdAt = mock.iso();
   const facts = {
     serverId: server.id,
-    request: structuredClone(params.request),
+    request: structuredClone(request),
     operations: planned.operations,
     riskClass: planned.riskClass,
     createdAt,
@@ -119,13 +148,7 @@ export async function planChange(
     warnings: planned.warnings,
     expiresAt: new Date(Date.parse(createdAt) + PREVIEW_TTL_MS).toISOString(),
   };
-  register(mock, changeSet);
-  deployStore(mock).changeSets.set(changeSet.changeSetId, {
-    changeSet,
-    effect: planned.effect,
-    needsApproval: planned.needsApproval ?? null,
-  });
-  return structuredClone(changeSet);
+  return { changeSet, planned };
 }
 
 const register = (mock: MockState, changeSet: ServerChangeSet): void => {
@@ -138,7 +161,7 @@ const register = (mock: MockState, changeSet: ServerChangeSet): void => {
   });
 };
 
-const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
+export const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
   suiteError(
     'PREVIEW_REQUIRED',
     reason === 'missing'

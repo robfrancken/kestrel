@@ -7,7 +7,8 @@ import { DEPLOY_TARGET_PROBLEMS, DeployLockSchema, type DeployLock } from './tar
 //
 // - DEPLOY_TARGET_INVALID: a DEPLOY_TARGET_PROBLEMS reason (the environment can't be deployed yet).
 // - DEPLOY_LOCKED: 'locked', with the lock's owner (DeployLockedData).
-// - INVALID_INPUT: 'notWaiting' (approve or refreshPlan on a run that isn't awaitingApproval), 'alreadyFinished'
+// - INVALID_INPUT: 'notWaiting' (approve or refreshPlan on a run that isn't awaitingApproval; deploy.provision.resume
+//   on a provisioning run that isn't detached), 'alreadyFinished'
 //   (cancel a finished run), 'alreadyLive' (roll back to the live release), 'noReleases' (releases and rollbacks of
 //   the script strategy), 'notLocked', 'lockOwnerMismatch' and 'lockNotBreakable' (deploy.lock.break), 'noProjectFile'
 //   (deploy.recipe.save before projects.writeFile), 'cursorExpired' (deploy.runs.list).
@@ -21,6 +22,8 @@ import { DEPLOY_TARGET_PROBLEMS, DeployLockSchema, type DeployLock } from './tar
 //   'noRepositoryHost' (a repository on the Server itself needs no key).
 // - NOT_FOUND: 'envMissing' (no .env file to compare or edit), 'notLinked' (a Server that isn't linked to the
 //   environment the request names).
+// - Deploy Phase 3 plan §3.1–§3.5: provisioning's refusals join DEPLOY_SERVER_REASONS (its check's failed
+//   preconditions, the profile's values the Server can't take, and a job's `sshdOverridden` or `sshReverted`).
 // - The Server page's refusals (DEPLOY_SERVER_REASONS), as INVALID_INPUT: 'firewallLockout' carries the address and
 //   port it would lock out (DeployFirewallLockoutData), 'unsafeValue' the field (DeployUnsafeValueData), never the
 //   value. A change set's stale or expired hash is PREVIEW_REQUIRED, as a plan's.
@@ -40,6 +43,22 @@ export const DEPLOY_SERVER_REASONS = [
   'changedSincePlan', // a file changed on the Server since the change set was made: nothing was written
   'unsafeValue',
   'toolMissing', // nginx, PHP-FPM, Supervisor, certbot or ufw isn't installed
+  // Deploy Phase 3 plan §3.1–§3.5 (2.31.0): provisioning.
+  'noSystemd',
+  'noApt',
+  'keyLoginRequired', // the Server record logs in with a password, which hardening turns off
+  'rootLoginInUse', // `rootLogin: 'no'` while the provisioning login is root
+  'noAuthorizedKeys',
+  'deployUserReserved',
+  'deployUserSystem', // an existing user below uid 1000
+  'swapUnsupported', // a filesystem that can't hold a swap file (btrfs)
+  'timezoneUnknown',
+  'phpUnavailable', // the PPA has no build of that PHP for this release
+  'provisionRunning', // this machine already provisions that Server
+  'sshdOverridden', // sshd's effective settings aren't the ones written (a Match block, an earlier file): restored
+  'sshReverted', // no fresh session reached the Server after an sshd change, so the timed revert restored it
+  'revertFailed', // a revert couldn't restore every file: the Server needs a look
+  'provisionOnly', // deploy.changes.plan with a `provision` step: only deploy.provision.plan plans those (review of #315)
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];

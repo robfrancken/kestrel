@@ -14,15 +14,19 @@ export const shellQuote = (value: string): string => `'${value.replaceAll("'", `
 
 /** The header's first line (§3.2): the hash is the body's, and the rest is for people. */
 export const headerLine = (
-  comment: '#' | ';',
+  comment: '#' | ';' | '//',
   hash: string,
   project: string,
   environmentKey: string,
 ): string =>
   `${comment} ${exe}-managed v1 sha256:${hash} · ${brand.name} ${appletName('deploy')} · ${project} · ${environmentKey} · do not edit: edits show as drift`;
 
-export const commentOf = (path: string): '#' | ';' =>
-  path.startsWith('/etc/php/') || path.startsWith('/etc/supervisor/') ? ';' : '#';
+export const commentOf = (path: string): '#' | ';' | '//' =>
+  path.startsWith('/etc/php/') || path.startsWith('/etc/supervisor/')
+    ? ';'
+    : path.startsWith('/etc/apt/apt.conf.d/')
+      ? '//' // apt's own syntax (deploy Phase 3 plan §1.2 item 13)
+      : '#';
 
 export interface Rendered {
   path: string;

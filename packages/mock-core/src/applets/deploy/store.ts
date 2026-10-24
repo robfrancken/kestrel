@@ -9,6 +9,10 @@ import type {
   DeployStrategy,
   ServerChangeSet,
   ServerJob,
+  ProvisionModuleId,
+  ProvisionPlan,
+  ProvisionProfile,
+  ProvisionRun,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
@@ -52,6 +56,61 @@ export interface ChangeRecord {
   effect: () => void;
   /** Workers and cron run the recipe's lines: applying needs main's approval of them (§5.2). */
   needsApproval: { projectId: string; environmentKey: string } | null;
+  /** Deploy Phase 3 plan §3.5: no fresh session gets through, so the timed revert restores sshd. */
+  revertAtGuard?: boolean;
+  /** Called once the job ended, whichever way: a provisioning run starts its next change set (§3.3). */
+  onFinished?: (job: ServerJob) => void;
+  /** Called when the job's state changes, so a provisioning run follows its guard. */
+  onChanged?: (job: ServerJob) => void;
+}
+
+/**
+ * What a fake Server holds for provisioning (deploy Phase 3 plan §3.1, §3.4): its release, packages, users, sshd,
+ * swap and clock, the provisioning login's `authorized_keys` lines, and the profile its last complete run applied.
+ */
+export interface FakeHost {
+  os: { id: string; version: string; pretty: string };
+  systemd: boolean;
+  apt: boolean;
+  packages: Set<string>;
+  /** Users with their uid, and whether they can run anything as root. */
+  users: Map<string, { uid: number; sudo: boolean }>;
+  /** The owner of /var/www. */
+  wwwOwner: string;
+  /** /etc/ssh/<exe>-keys/<user>, as sshd reads it once the keys drop-in is in. */
+  keys: Map<string, string[]>;
+  sshd: { passwordLogin: boolean; rootLogin: 'yes' | 'prohibit-password' | 'no'; matchBlocks: boolean };
+  swapKb: number;
+  memoryKb: number;
+  rootFs: string;
+  timezone: string;
+  ntp: boolean;
+  composer: boolean;
+  nodeMajor: number | null;
+  loginKeys: string[];
+  profile: ProvisionProfile | null;
+  /** The `user` step's guard never sees a fresh session (the scenario's lockout-1). */
+  lockout: boolean;
+}
+
+/** A provisioning plan, kept until it is applied or discarded. */
+export interface ProvisionPlanRecord {
+  plan: ProvisionPlan;
+  /** Each change set's effect on the fake Server, by change set id. */
+  effects: Map<string, () => void>;
+}
+
+/** A provisioning run (§3.3): its modules' change sets, applied one job at a time. */
+export interface ProvisionRecord {
+  run: ProvisionRun;
+  seq: number;
+  plan: ProvisionPlanRecord;
+  /** The change sets still to run, in order, the running one first; resume plans them again. */
+  queue: { module: ProvisionModuleId; changeSet: ServerChangeSet }[];
+  /** The window that applied the plan (null for a seeded run): its jobs' output goes there. */
+  origin: OriginPort | null;
+  /** The job running now, for cancel. */
+  jobId: string | null;
 }
 
 /** A server change job (§3.1), played on timers like a run. */
@@ -63,6 +122,8 @@ export interface JobRecord {
   readonly timers: Set<ReturnType<typeof setTimeout>>;
   log: string;
   effect: () => void;
+  onFinished?: (job: ServerJob) => void;
+  onChanged?: (job: ServerJob) => void;
 }
 
 /** The recipe one environment runs: overrides applied, and `repository` and `migrate` defaulted from the facts. */
@@ -144,6 +205,10 @@ export interface DeployStore {
   readonly machines: Map<string, FakeMachine>;
   readonly changeSets: Map<string, ChangeRecord>;
   readonly jobs: Map<string, JobRecord>;
+  /** Provisioning (deploy Phase 3 plan §3): each fake Server's host facts, the plans and the runs. */
+  readonly hosts: Map<string, FakeHost>;
+  readonly provisionPlans: Map<string, ProvisionPlanRecord>;
+  readonly provisions: Map<string, ProvisionRecord>;
 }
 
 const stores = new WeakMap<MockState, DeployStore>();
@@ -166,6 +231,9 @@ export function deployStore(mock: MockState): DeployStore {
       machines: new Map(),
       changeSets: new Map(),
       jobs: new Map(),
+      hosts: new Map(),
+      provisionPlans: new Map(),
+      provisions: new Map(),
     };
     store = created;
     stores.set(mock, created);

@@ -46,6 +46,29 @@ export interface ServerUse {
   environmentKey: string;
 }
 
+/** What locates a Server: its address and its route. Two records with the same are the same machine. */
+export type ServerRoute = Pick<ServerDraft, 'host' | 'port' | 'jumpHosts'>;
+
+const sameHop = (a: SshHop, b: SshHop): boolean =>
+  a.alias === b.alias &&
+  a.host?.toLowerCase() === b.host?.toLowerCase() &&
+  a.port === b.port &&
+  a.user === b.user;
+
+/**
+ * Deploy Phase 3 plan §3.6: true when two Server records reach the same machine (the host, case-insensitively, the
+ * port, and each jump host's alias, host, port and user, in order), whatever user each logs in as. A deploy user's
+ * record and the provisioning login's then share the environments linked to either.
+ */
+export function isSameMachine(a: ServerRoute, b: ServerRoute): boolean {
+  return (
+    a.host.toLowerCase() === b.host.toLowerCase() &&
+    a.port === b.port &&
+    a.jumpHosts.length === b.jumpHosts.length &&
+    a.jumpHosts.every((hop, index) => sameHop(hop, b.jumpHosts[index]!))
+  );
+}
+
 export const ServerDraftSchema = z.object({
   name: z.string().min(1),
   host: z.string().min(1),

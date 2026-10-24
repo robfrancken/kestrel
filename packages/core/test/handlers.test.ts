@@ -65,6 +65,7 @@ function deployFile(method: string): string {
   if (method.startsWith('deploy.jobs.')) return 'jobs.ts';
   if (method.startsWith('deploy.env.')) return 'env.ts';
   if (method.startsWith('deploy.repoKey.')) return 'repo-key.ts';
+  if (method.startsWith('deploy.provision.')) return 'provision.ts';
   if (['deploy.targets.list', 'deploy.inspect', 'deploy.releases.list', 'deploy.lock.break'].includes(method))
     return 'targets.ts';
   return 'runs.ts';
@@ -79,8 +80,8 @@ describe('handler discovery', () => {
     for (const method of methods) expect(handlers.get(method)?.file, method).toBe(specFile(method));
   });
 
-  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 11, accounts.ts, the review applet's 8, the deploy applet's 8, WP 5.13's snippets.ts, WP 5.8's diagram.ts and WP 5.15's chart.ts", () => {
-    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(72);
+  it("finds the 23 handler files of spec 02 §6.4, the 2 of suite integration design §4, themes.ts, the code applet's 7, the 3 of suite principles §3–§7, sqlFiles.ts (database 1.x §6.2), WP 4.1's 4 stubs, the sites applet's 11, accounts.ts, the review applet's 8, the deploy applet's 9, WP 5.13's snippets.ts, WP 5.8's diagram.ts and WP 5.15's chart.ts", () => {
+    expect(new Set([...handlers.values()].map((h) => h.file)).size).toBe(73);
   });
 
   it('throws when two files register the same method, naming both', () => {
@@ -102,7 +103,7 @@ describe('handler discovery', () => {
     expect(
       applets.every((path) => /^\.\.\/applets\/(?:code|sites|review|deploy)\/handlers\//.test(path)),
     ).toBe(true);
-    expect(applets).toHaveLength(34);
+    expect(applets).toHaveLength(35);
   });
 
   it('accepts an applet folder registering its own namespace, and names the file with its applet', () => {

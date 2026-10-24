@@ -314,6 +314,15 @@ const SPEC_METHODS = [
   'deploy.jobs.unwatch',
   'deploy.jobs.cancel',
   'deploy.jobs.log',
+  // Deploy Phase 3 (deploy Phase 3 plan §5, 2.31.0): provisioning.
+  'deploy.provision.check',
+  'deploy.provision.plan',
+  'deploy.provision.apply',
+  'deploy.provision.discard',
+  'deploy.provision.get',
+  'deploy.provision.list',
+  'deploy.provision.cancel',
+  'deploy.provision.resume',
 ];
 
 const BROADCAST = [
@@ -336,6 +345,7 @@ const BROADCAST = [
   'review.sessions.changed',
   'deploy.run.changed',
   'deploy.job.changed',
+  'deploy.provision.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -362,7 +372,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(280);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(288);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -676,6 +686,7 @@ describe('derived catalog types', () => {
       | 'review.sessions.changed'
       | 'deploy.run.changed'
       | 'deploy.job.changed'
+      | 'deploy.provision.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

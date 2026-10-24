@@ -179,7 +179,12 @@ function guardOf(
 }
 
 export const firewall: AreaModule<FirewallRequest, FirewallRead> = {
-  reads: () => ({ paths: [], appUser: false }),
+  reads(request) {
+    // `enable` with `apply` (2.31.0) is built in deploy Phase 3's PR 2: until then refuse it, never apply the rules alone.
+    if (request.action === 'apply' && request.enable === true)
+      throw suiteError('UNSUPPORTED', 'Turning ufw on with its rules is not implemented yet (WP 15.18a)');
+    return { paths: [], appUser: false };
+  },
 
   inspect({ session, server, probe, privilege, signal }) {
     if (probe.tools.ufw === null)

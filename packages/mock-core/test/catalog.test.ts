@@ -61,6 +61,7 @@ function deployFile(method: string): string {
   if (method.startsWith('deploy.jobs.')) return 'jobs.ts';
   if (method.startsWith('deploy.env.')) return 'env.ts';
   if (method.startsWith('deploy.repoKey.')) return 'repo-key.ts';
+  if (method.startsWith('deploy.provision.')) return 'provision.ts';
   const targets = ['deploy.targets.list', 'deploy.inspect', 'deploy.releases.list', 'deploy.lock.break'];
   return targets.includes(method) ? 'targets.ts' : 'runs.ts';
 }

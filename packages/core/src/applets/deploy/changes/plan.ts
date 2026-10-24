@@ -238,10 +238,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
   function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R, unknown> {
     const found = areas[request.area] as AreaModule<R, unknown> | undefined;
     if (!found)
-      throw suiteError(
-        'UNSUPPORTED',
-        `Changes to ${request.area} are not implemented yet (deploy Phase 2 plan, PRs 10 to 13)`,
-      );
+      throw suiteError('UNSUPPORTED', `Changes to ${request.area} are not implemented yet (WP 15.18c)`);
     return found;
   }
 
@@ -285,6 +282,15 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
 
   return {
     async plan(serverId, request, origin, signal) {
+      // A provisioning step is one change set of a provisioning plan, which one `provision` approval covers with the
+      // rest (deploy Phase 3 plan §3.3): deploy.changes.plan never plans one alone (review of #315).
+      if (request.area === 'provision')
+        throw refusal(
+          'INVALID_INPUT',
+          'provisionOnly',
+          'Provisioning steps are planned with the rest of a provisioning run',
+          'Plan them from the Server’s Provision tab.',
+        );
       const server = serverOf(serverId);
       const module = moduleOf(request);
       const environment =

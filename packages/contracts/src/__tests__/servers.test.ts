@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { ServerDraftSchema, ServerSchema, ServerSecretKeySchema, type ServerDraft } from '../index';
+import {
+  isSameMachine,
+  ServerDraftSchema,
+  ServerSchema,
+  ServerSecretKeySchema,
+  type ServerDraft,
+} from '../index';
 
 // Suite integration design §3.5: shared Servers.
 const hop = { alias: null, host: 'bastion.example.com', port: 22, user: 'ops', auth: 'agent', keyFile: null };
@@ -47,5 +53,30 @@ describe('ServerSecretKeySchema', () => {
       expect(ServerSecretKeySchema.safeParse(key).success, key).toBe(true);
     for (const key of ['hopPassword:x', 'hopPassword:', 'dbPassword'])
       expect(ServerSecretKeySchema.safeParse(key).success, key).toBe(false);
+  });
+});
+
+// Deploy Phase 3 plan §3.6: a deploy user's Server record and the provisioning login's reach the same machine.
+describe('isSameMachine', () => {
+  it('matches the same host, port and jump hosts, whatever the user', () => {
+    const root: ServerDraft = { ...draft, user: 'root', name: 'shop-prod (root)', auth: 'agent' };
+    expect(isSameMachine(draft, root)).toBe(true);
+    expect(isSameMachine(draft, { ...draft, host: 'WEB1.example.com' })).toBe(true);
+    expect(
+      isSameMachine(draft, { ...draft, jumpHosts: [{ ...hop, auth: 'key', keyFile: '~/.ssh/ops' }] }),
+    ).toBe(true);
+  });
+
+  it('tells apart another port, host or route', () => {
+    for (const other of [
+      { ...draft, port: 2222 },
+      { ...draft, host: 'web2.example.com' },
+      { ...draft, jumpHosts: [] },
+      { ...draft, jumpHosts: [{ ...hop, host: 'bastion-2.example.com' }] },
+      { ...draft, jumpHosts: [{ ...hop, user: 'admin' }] },
+      { ...draft, jumpHosts: [{ ...hop, port: 2200 }] },
+      { ...draft, jumpHosts: [hop, hop] },
+    ] as ServerDraft[])
+      expect(isSameMachine(draft, other), JSON.stringify(other.jumpHosts)).toBe(false);
   });
 });
