@@ -1,9 +1,11 @@
-import type { ServerChangeRequest } from '@suite/contracts';
+import { suiteError, type ServerChangeRequest } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import type { ServerLogin } from '#core/servers/service';
 import { shellQuote } from '#core/util/shell-quote';
 import { sleep } from '../active';
 import { bashCommand, framedLines, newMarker } from '../remote';
+import { UNIX_NAME } from '../changes/templates';
 import { checkRunDir } from './protocol';
 
 // The firewall guard's other half (deploy Phase 2 plan §3.5, DEPLOY-28): once a firewall job has run its ufw argv and
@@ -17,12 +19,6 @@ import { checkRunDir } from './protocol';
 // Tries are spaced 6 s and more apart (review of #294): ufw's `limit` drops a sixth connection from one address within
 // 30 s, so tries every 5 s would keep a `limit` SSH rule closed.
 
-/** Another user the guard proves logs in, by key only (servers.open's `login`). */
-export interface GuardLogin {
-  user: string;
-  keysOnly: true;
-}
-
 /**
  * The users a guard proves besides the Server record's own (deploy Phase 3 plan §3.5): the deploy user, for the
  * provisioning steps that change sshd. Read from the job's change set, never from the Server's output.
@@ -34,11 +30,33 @@ export function extraLogins(request: ServerChangeRequest): string[] {
 }
 
 /**
+ * The logins an sshd guard proves must be exactly the Server's own, as `id -un` says over `session`, then the users
+ * extraLogins names (review of #320): a guard that left one out could confirm a change that locks it out.
+ */
+export async function checkSshdLogins(
+  session: SshSession,
+  logins: readonly string[],
+  request: ServerChangeRequest,
+  signal?: AbortSignal,
+): Promise<void> {
+  const result = await session.exec(bashCommand('id -un'), signal === undefined ? {} : { signal });
+  const own = result.stdout.trim();
+  const expected = [own, ...extraLogins(request)];
+  if (
+    result.code !== 0 ||
+    !UNIX_NAME.test(own) ||
+    logins.length !== expected.length ||
+    logins.some((login, index) => login !== expected[index])
+  )
+    throw suiteError('INTERNAL', 'An sshd change proves exactly the Server’s own login and the deploy user');
+}
+
+/**
  * A new connection for every login that stays: each extra user's, opened and closed, then the record's own, which
  * the confirm runs over (only it may stop the root revert). One that fails fails the try.
  */
 export async function openEveryLogin(
-  open: (login?: GuardLogin) => Promise<SshSession>,
+  open: (login?: ServerLogin) => Promise<SshSession>,
   users: readonly string[],
 ): Promise<SshSession> {
   for (const user of users) await (await open({ user, keysOnly: true })).close();

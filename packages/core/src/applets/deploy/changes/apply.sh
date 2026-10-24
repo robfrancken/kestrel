@@ -420,6 +420,10 @@ job_guard_arm() { # <kind> <what is unchanged if it doesn't start> <revert.sh ar
   local kind=$1 untouched=$2 pid=''
   shift 2
   JOB_GUARD_SINCE=$(date +%s)
+  # Armed before the revert starts (review of #320): a TERM from here on, or a revert that never writes its pid, puts
+  # things back through job_guard_restore_now, which settles the guard first, so a revert that starts late does nothing.
+  JOB_GUARD_ARMED=true
+  JOB_GUARD_KIND=$kind
   job_root setsid -f nohup bash "$JOB_RUN/revert.sh" "$JOB_RUN" "$JOB_GUARD_SECONDS" "$@" \
     </dev/null >>"$JOB_RUN/log" 2>&1
   for _ in $(seq 50); do [ -s "$JOB_RUN/revert.pid" ] && break; sleep 0.1; done
@@ -428,8 +432,6 @@ job_guard_arm() { # <kind> <what is unchanged if it doesn't start> <revert.sh ar
     job_say "The timed revert didn't start, so $untouched."
     exit 1
   fi
-  JOB_GUARD_ARMED=true
-  JOB_GUARD_KIND=$kind
   job_event "{\"type\":\"guard\",\"deadline\":$((JOB_GUARD_SINCE + JOB_GUARD_SECONDS)),\"seconds\":$JOB_GUARD_SECONDS,\"pid\":$pid}"
 }
 
@@ -475,7 +477,7 @@ job_guard_restore_now() {
     sleep 0.5
   done
   case "$state" in
-    restored | reloadFailed | restoreFailed) JOB_REVERT=$state ;;
+    restored | checkFailed | reloadFailed | restoreFailed) JOB_REVERT=$state ;;
     *) JOB_REVERT=restoreFailed ;;
   esac
   if [ "$JOB_REVERT" = restoreFailed ]; then JOB_REVERTED=false; else JOB_REVERTED=true; fi
@@ -514,20 +516,28 @@ done
 if sshd -t; then
   systemctl reload ssh || { [ "$state" != restored ] || state=reloadFailed; }
 elif [ "$state" = restored ]; then
-  state=reloadFailed
+  state=checkFailed
 fi
 echo "sshd's files went back as they were before the change ($state)."
 printf '%s\n' "$state" > "$run/guard.settled/reverted"
 REVERT
 
-# The settings sshd would give each kept login, from where this session comes: every expected line must be there.
+# Whether sshd -T's answer has the line; older sshd prints `without-password` for `prohibit-password`. A here-string,
+# not a pipe: under pipefail, grep stopping early would fail the pipe on a long answer (review of #320).
+job_sshd_has() { # <sshd -T output> <keyword value>
+  grep -qixF -- "$2" <<<"$1" && return 0
+  [ "$2" = 'permitrootlogin prohibit-password' ] && grep -qixF -- 'permitrootlogin without-password' <<<"$1"
+}
+
+# The settings sshd would give each kept login, from where this session comes and the address and port it reached:
+# every expected line must be there, Match blocks on any of them applied.
 job_sshd_check() {
   local login out want
   for login in "${JOB_SSHD_LOGINS[@]}"; do
-    out=$(job_root sshd -T -C "user=$login,host=$JOB_SSHD_CLIENT,addr=$JOB_SSHD_CLIENT" 2>/dev/null) ||
+    out=$(job_root sshd -T -C "user=$login,host=$JOB_SSHD_CLIENT,addr=$JOB_SSHD_CLIENT,laddr=$JOB_SSHD_LADDR,lport=$JOB_SSHD_LPORT" 2>/dev/null) ||
       job_refuse sshdOverridden "sshd couldn't say which settings $login would get, so nothing was reloaded."
     for want in "${JOB_SSHD_EXPECT[@]}"; do
-      printf '%s\n' "$out" | grep -qixF -- "$want" ||
+      job_sshd_has "$out" "$want" ||
         job_refuse sshdOverridden "sshd wouldn't use \"$want\" for $login (a Match block, or a file it reads first), so nothing was reloaded."
     done
   done

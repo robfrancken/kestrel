@@ -24,8 +24,16 @@ const WIRE: Record<Step['kind'], AuthenticationType> = {
   password: 'password',
 };
 
-/** What each auth setting tries, in order. `auto` is OpenSSH's order: agent → key files → keyboard-interactive → password. */
+/**
+ * What each auth setting tries, in order. `auto` is OpenSSH's order: agent → key files → keyboard-interactive →
+ * password. A keys-only hop keeps the agent and key files of that order and nothing else.
+ */
 function plan(hop: ResolvedSshHop): Step[] {
+  const steps = planned(hop);
+  return hop.keysOnly === true ? steps.filter((step) => step.kind === 'agent' || step.kind === 'key') : steps;
+}
+
+function planned(hop: ResolvedSshHop): Step[] {
   const agent: Step[] = hop.agent === null ? [] : [{ kind: 'agent' }];
   const keys: Step[] = hop.keyFiles.map((file) => ({ kind: 'key', file }));
   switch (hop.auth) {

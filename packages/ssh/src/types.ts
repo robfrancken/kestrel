@@ -13,6 +13,11 @@ export interface ResolvedSshHop {
   keyFiles: string[];
   /** SSH_AUTH_SOCK path, 'pageant', or the Windows OpenSSH agent pipe. */
   agent: string | null;
+  /**
+   * Agent and key files only, whatever `auth` says: no keyboard-interactive and no password are ever tried. A login
+   * proving that a user gets in by key (deploy Phase 3's sshd guard) sets it.
+   */
+  keysOnly?: boolean;
 }
 
 export type SshEvent =

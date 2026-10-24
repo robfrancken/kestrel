@@ -5,6 +5,7 @@ import {
   DeployPathSchema,
   MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
+  ProvisionDeployUserSchema,
   suiteError,
   type DeployUnsafeValueData,
   type ManagedFileArea,
@@ -80,7 +81,8 @@ export const SSHD_DROP_INS = [`00-${PREFIX}keys.conf`, `00-${PREFIX}hardening.co
  */
 const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
   ['/etc/ssh/sshd_config.d/', (name: string) => (SSHD_DROP_INS as readonly string[]).includes(name)],
-  [`/etc/ssh/${PREFIX}keys/`, (name: string) => UNIX_NAME.test(name)],
+  // Named for a deploy user, never root or a system account: sshd reads the file as that user's keys (review of #320).
+  [`/etc/ssh/${PREFIX}keys/`, (name: string) => ProvisionDeployUserSchema.safeParse(name).success],
   [`/etc/${brand.executableName}/`, (name: string) => name === 'provision.conf'],
 ]);
 

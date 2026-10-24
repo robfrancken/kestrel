@@ -332,6 +332,8 @@ describe('servers.test', () => {
     await session.close();
     const options = ssh.sessions[0]!.options;
     expect(options.hops.map((h) => h.user)).toEqual(['jump', 'deploy']);
+    // Only the last hop is keys-only: agent and keys, never an empty keyboard-interactive try (review of #320).
+    expect(options.hops.map((h) => h.keysOnly === true)).toEqual([false, true]);
     expect(await options.getSecret(1, 'password')).toBeNull(); // the target hop's password is never offered
     expect(await options.keyboardInteractive(1, { name: '', instructions: '', prompts: [] })).toBeNull();
     expect(requests.filter((r) => r.kind === 'secret' || r.kind === 'keyboardInteractive')).toEqual([]);

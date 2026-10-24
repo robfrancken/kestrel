@@ -9,7 +9,8 @@ import type { ServerOperation } from '@suite/contracts';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { buildJobScript, type JobGuard, type SshdGuard } from '#core/applets/deploy/changes/script';
-import { confirmScript } from '#core/applets/deploy/jobs/guard';
+import { checkSshdLogins, confirmScript } from '#core/applets/deploy/jobs/guard';
+import type { SshSession } from '@suite/ssh';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
 
 // sshd's lockout guard (deploy Phase 3 plan §3.5): the job script's checks, and the job run with this machine's bash.
@@ -73,6 +74,7 @@ const GUARD: SshdGuard = {
   seconds: 2,
   logins: ['root', 'deploy'],
   client: '192.168.4.7',
+  local: { address: '10.0.0.5', port: 22 },
   expect: EXPECT,
 };
 
@@ -119,6 +121,29 @@ describe('an sshd change set’s job script', () => {
       expect(build([command('other', ...argv)]), argv.join(' ')).toThrow('timed revert');
   });
 
+  // Review of #320 (B1): nothing but the one reload, after the arm, may make sshd read its new files.
+  it('refuses any other command that names sshd’s units, in any step', () => {
+    const files = HARDEN.slice(0, 2);
+    const check = command('validate', 'sshd', '-t');
+    const reload = command('reload', 'systemctl', 'reload', 'ssh');
+    for (const operations of [
+      [...files, check, command('validate', 'systemctl', 'restart', 'ssh'), reload],
+      [command('other', 'systemctl', 'restart', 'sshd'), ...files, check, reload],
+      [...files, check, command('validate', 'systemctl', 'reload', 'ssh.socket'), reload],
+      [...files, check, command('validate', 'systemctl', 'kill', 'ssh.service'), reload],
+    ])
+      expect(
+        build(operations, GUARD),
+        JSON.stringify(operations.map((op) => op.kind === 'command' && op.argv)),
+      ).toThrow('sshd');
+  });
+
+  it('arms the revert flag before it starts the revert, so a cancel in between still puts things back', () => {
+    const { text } = build(HARDEN, GUARD)();
+    const arm = text.slice(text.indexOf('job_guard_arm() {'));
+    expect(arm.indexOf('JOB_GUARD_ARMED=true')).toBeLessThan(arm.indexOf('setsid -f nohup bash'));
+  });
+
   it('refuses an sshd change set that does anything else, or a guard it can’t keep', () => {
     const site = `/etc/nginx/sites-available/${exe}-var-www-shop.conf`;
     const rest = HARDEN.slice(1);
@@ -147,6 +172,8 @@ describe('an sshd change set’s job script', () => {
       { ...GUARD, logins: ['Root'] },
       { ...GUARD, client: '192.168.4.0/24' },
       { ...GUARD, client: 'web-1.example.com' },
+      { ...GUARD, local: { address: '10.0.0.5/8', port: 22 } },
+      { ...GUARD, local: { address: '10.0.0.5', port: 0 } },
       { ...GUARD, expect: [] },
       { ...GUARD, expect: ['PasswordAuthentication no'] },
       { ...GUARD, expect: ['passwordauthentication no\nx'] },
@@ -350,8 +377,8 @@ describe.runIf(unix)('an sshd change set’s job, run', { timeout: 20_000 }, () 
     // sshd -T for each kept login from this machine's address, and sshd reloaded once, with the revert armed.
     expect(log('calls.log')).toEqual([
       'sshd -t',
-      'sshd -T -C user=root,host=192.168.4.7,addr=192.168.4.7',
-      'sshd -T -C user=deploy,host=192.168.4.7,addr=192.168.4.7',
+      'sshd -T -C user=root,host=192.168.4.7,addr=192.168.4.7,laddr=10.0.0.5,lport=22',
+      'sshd -T -C user=deploy,host=192.168.4.7,addr=192.168.4.7,laddr=10.0.0.5,lport=22',
       'systemctl reload ssh',
     ]);
     expect(log('armed.log')).toEqual(['armed']);
@@ -394,6 +421,38 @@ describe.runIf(unix)('an sshd change set’s job, run', { timeout: 20_000 }, () 
     expect(log('calls.log').filter((line) => line === 'sshd -t')).toHaveLength(2);
   });
 
+  it('takes `without-password`, older sshd’s spelling, for `prohibit-password`, and reads a long answer whole', async () => {
+    const filler = Array.from(
+      { length: 20_000 },
+      (_, n) => `subsystem${n} /usr/lib/openssh/sftp-server`,
+    ).join('\n');
+    writeFileSync(
+      at('sshd-T.txt'),
+      `${HARDENED.replace('prohibit-password', 'without-password')}${filler}\n`,
+    );
+    let answer = '';
+    const ran = await run(HARDEN, {
+      guard: { ...GUARD, seconds: 30 },
+      onEvent: (event, current) => {
+        if (guardWaiting(event)) answer = confirm(current);
+      },
+    });
+    expect(answer).toBe('confirmed');
+    expect(ran.outcome).toMatchObject({ result: 'ok', reason: null });
+  });
+
+  it('says `checkFailed` when the files went back but sshd -t refuses them, and reloads nothing then', async () => {
+    const ran = await run(HARDEN, {
+      guard: { ...GUARD, seconds: 1 },
+      onEvent: (event) => {
+        if (guardWaiting(event)) writeFileSync(at('exit.sshd'), '1');
+      },
+    });
+    expect(ran.outcome).toMatchObject({ reason: 'sshReverted', reverted: true, revert: 'checkFailed' });
+    expect(read(HARDENING)).toBe(OLD_HARDENING);
+    expect(log('calls.log').filter((line) => line === 'systemctl reload ssh')).toHaveLength(1);
+  });
+
   it('says so loudly when the revert couldn’t put a file back', async () => {
     const ran = await run(HARDEN, {
       guard: { ...GUARD, seconds: 1 },
@@ -426,5 +485,45 @@ describe.runIf(unix)('an sshd change set’s job, run', { timeout: 20_000 }, () 
     expect(read(KEYS_DROP_IN)).toBeNull();
     // The timed revert, woken later, finds the change settled and changes nothing.
     expect(existsSync(path.join(ran.runDir, 'guard.settled', 'reverted'))).toBe(true);
+  });
+
+  it('puts the files back and settles the guard when the timed revert never says it started', async () => {
+    script('setsid', 'exit 0');
+    const ran = await run(HARDEN);
+    expect(ran.outcome).toMatchObject({
+      result: 'failed',
+      failedStep: 'reload',
+      reverted: true,
+      revert: 'restored',
+    });
+    expect(ran.guard).toBeNull();
+    expect(read(HARDENING)).toBe(OLD_HARDENING);
+    expect(read(KEYS_DROP_IN)).toBeNull();
+    // The change never went live: the one reload is the revert's, of the files as they were. A revert that started
+    // late anyway finds guard.settled taken and changes nothing.
+    expect(log('calls.log').filter((line) => line === 'systemctl reload ssh')).toHaveLength(1);
+    expect(existsSync(path.join(ran.runDir, 'guard.settled', 'reverted'))).toBe(true);
+  });
+});
+
+// Review of #320: the guard proves exactly the Server's own login, as `id -un` says over a new session, then the
+// deploy user the change set names.
+describe('the logins an sshd guard proves', () => {
+  const session = (user: string, code = 0): SshSession => ({
+    exec: () => Promise.resolve({ stdout: `${user}\n`, stderr: '', code }),
+    spawn: () => Promise.reject(new Error('not used')),
+    close: () => Promise.resolve(),
+  });
+  const ssh = { area: 'provision', step: 'ssh', user: 'deploy', rootLogin: 'keys' } as const;
+
+  it('takes the Server’s login, then the deploy user', async () => {
+    await expect(checkSshdLogins(session('root'), ['root', 'deploy'], ssh)).resolves.toBeUndefined();
+  });
+
+  it('refuses any other list, or a login it can’t read', async () => {
+    for (const logins of [['deploy'], ['deploy', 'root'], ['root', 'deploy', 'ops'], ['ubuntu', 'deploy']])
+      await expect(checkSshdLogins(session('root'), logins, ssh), logins.join(' ')).rejects.toThrow();
+    await expect(checkSshdLogins(session('root', 1), ['root', 'deploy'], ssh)).rejects.toThrow();
+    await expect(checkSshdLogins(session('Root;id'), ['Root;id', 'deploy'], ssh)).rejects.toThrow();
   });
 });

@@ -22,7 +22,8 @@ import type { DetachedFiles } from '../runner/detached';
 import type { OutputEvent } from '../runner/stream';
 import { readLog } from '../server';
 import { tailUtf8 } from '../text';
-import { extraLogins, GUARD_RETRY_MS, openEveryLogin, proveReachable, type GuardLogin } from './guard';
+import type { ServerLogin } from '#core/servers/service';
+import { extraLogins, GUARD_RETRY_MS, openEveryLogin, proveReachable } from './guard';
 import { createJobRecorder, emailOf, endState, jobError, maskSecrets, newJob, withoutEmail } from './records';
 import {
   checkRunDir,
@@ -83,7 +84,7 @@ export interface ServerJobsDeps {
   logger: Logger;
   record: ReturnType<typeof createJobRecorder>;
   /** A connected session to the Server, or as another of its users by key (an sshd guard's proof); the caller closes it. */
-  open(serverId: string, origin: OriginPort, signal?: AbortSignal, login?: GuardLogin): Promise<SshSession>;
+  open(serverId: string, origin: OriginPort, signal?: AbortSignal, login?: ServerLogin): Promise<SshSession>;
   runner: JobRunner;
   now?: () => Date;
   timing?: ChannelTiming;

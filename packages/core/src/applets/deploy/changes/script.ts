@@ -15,7 +15,7 @@ import { shellQuote } from '#core/util/shell-quote';
 import type { RootPrivilege } from '../jobs/privilege';
 import { checkRunDir } from '../jobs/protocol';
 import type { DetachedFiles } from '../runner/detached';
-import { isManagedPath } from './templates';
+import { isManagedPath, UNIX_NAME } from './templates';
 
 // The change-set job's script builder (deploy Phase 2 plan §3.1, §2 choice 4): one pure function from an approved
 // change set to the bash text that runs on the Server, the named builder `suite/no-shell-string` asks for. Every value
@@ -158,8 +158,10 @@ export interface SshdGuard {
   seconds: number;
   /** The logins that stay: the Server record's own user, then the deploy user. */
   logins: string[];
-  /** This machine's address as the Server sees it (`$SSH_CONNECTION`), for `sshd -T -C`. */
+  /** This machine's address as the Server sees it (`$SSH_CONNECTION`'s first field), for `sshd -T -C`. */
   client: string;
+  /** The address and port sshd answered on (its third and fourth fields), so Match LocalAddress and LocalPort apply. */
+  local: { address: string; port: number };
   /** `keyword value` lines, the keyword lowercase as `sshd -T` prints it. */
   expect: string[];
 }
@@ -172,7 +174,6 @@ const SSH_UNITS: ReadonlySet<string> = new Set(['ssh', 'ssh.service', 'ssh.socke
 const SSHD_RELOAD = ['systemctl', 'reload', 'ssh'];
 /** A line as `sshd -T` prints it: a lowercase keyword, a space, and printable ASCII. */
 const SSHD_LINE = /^[a-z]{1,64} [ -~]{1,512}$/;
-const LOGIN = /^[a-z_][a-z0-9_-]{0,31}$/;
 const MAX_LOGINS = 8;
 
 export interface JobScriptInput {
@@ -341,11 +342,19 @@ function checkSshd(
     guard.logins.length === 0 ||
     guard.logins.length > MAX_LOGINS ||
     new Set(guard.logins).size !== guard.logins.length ||
-    !guard.logins.every((login) => LOGIN.test(login))
+    !guard.logins.every((login) => UNIX_NAME.test(login))
   )
     throw new Error('An sshd guard names each login that stays once, by its user name');
   if (!isCidr(guard.client) || guard.client.includes('/'))
     throw new Error('An sshd guard names the address this machine connects from');
+  if (
+    !isCidr(guard.local.address) ||
+    guard.local.address.includes('/') ||
+    !Number.isInteger(guard.local.port) ||
+    guard.local.port < 1 ||
+    guard.local.port > 65_535
+  )
+    throw new Error('An sshd guard names the address and port sshd answered on');
   if (
     guard.expect.length === 0 ||
     guard.expect.length > MAX_LOGINS * 2 ||
@@ -366,6 +375,12 @@ function checkSshd(
   const reloads = commands.filter(({ phase }) => phase === 'reload');
   if (reloads.length !== 1 || reloads[0]!.op.argv.join(' ') !== SSHD_RELOAD.join(' '))
     throw new Error('An sshd change set reloads sshd once, with systemctl reload ssh');
+  // Nothing else may make sshd read the new files before the check and the arm (review of #320).
+  const units = commands.filter(
+    ({ op }) => op.argv[0] === 'systemctl' && op.argv.slice(1).some((arg) => SSH_UNITS.has(arg)),
+  );
+  if (units.length !== 1 || units[0] !== reloads[0])
+    throw new Error('An sshd change set names sshd’s units only in its one reload');
 }
 
 const assign = (name: string, value: string): string => `${name}=${shellQuote(value)}`;
@@ -465,6 +480,8 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
             `JOB_GUARD_SECONDS=${input.guard.seconds}`,
             list('JOB_SSHD_LOGINS', input.guard.logins),
             assign('JOB_SSHD_CLIENT', input.guard.client),
+            assign('JOB_SSHD_LADDR', input.guard.local.address),
+            `JOB_SSHD_LPORT=${input.guard.local.port}`,
             list('JOB_SSHD_EXPECT', input.guard.expect),
           ]
         : [

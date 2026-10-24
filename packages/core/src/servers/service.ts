@@ -66,17 +66,18 @@ function secretKeyFor(hop: number, last: number, kind: 'password' | 'passphrase'
   return kind === 'password' ? `hopPassword:${hop}` : `hopPassphrase:${hop}`;
 }
 
-/** The Server's hops: its jump hosts, then the Server itself. */
 /**
  * Another user on the Server's last hop, by key only (deploy Phase 3 plan §2 choice 7): the sshd guard's proof that the
- * deploy user logs in. The record's jump hosts, host keys and key passphrases stay as they are; the last hop's stored
- * password is never offered and keyboard-interactive is never asked, since they belong to the record's own user.
+ * deploy user logs in. The record's jump hosts, host keys and key passphrases stay as they are; the last hop tries the
+ * agent and key files only (ResolvedSshHop.keysOnly, review of #320): the record's stored password is never offered
+ * and keyboard-interactive is never tried, since they belong to the record's own user.
  */
 export interface ServerLogin {
   user: string;
   keysOnly: true;
 }
 
+/** The Server's hops: its jump hosts, then the Server itself. */
 export const hopsOf = (server: Server): SshHop[] => [
   ...server.jumpHosts,
   {
@@ -122,10 +123,12 @@ export function createServersService(deps: ServersDeps): ServersService {
     const grant = standingGrant(egress, serverOwner(serverId), applet);
     const last = hops.length - 1;
     const verifier = verifiers({ connectionId: null, origin, ...(signal ? { signal } : {}) });
+    if (login !== undefined) hops[last] = { ...hops[last]!, keysOnly: true };
     const basics = sshChainBasics(
       { store, prompts },
       { connectionId: null, origin, verifier, ...(signal ? { signal } : {}) },
     );
+    // Belt and braces: keysOnly already keeps both methods off the last hop, and the record's secrets stay its own user's.
     const keysOnly = (hop: number) => login !== undefined && hop === last;
     try {
       return await ssh.openSshSession({
