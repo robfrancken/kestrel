@@ -34,7 +34,10 @@ function fakeStarter(refuse?: (port: number) => Error | null) {
     started.push(entry);
     const router: LoopbackRouter = {
       port,
+      httpsPort: null,
+      httpsError: null,
       setRoutes: (routes) => void entry.routes.push([...routes]),
+      setCerts: () => undefined,
       onExit: (listener) => void listeners.push(listener),
       close: () => {
         entry.closed = true;
