@@ -198,12 +198,28 @@ export const undoChange = (
   signal: AbortSignal,
 ) => change(mock, kind, true, previewHash, origin, signal);
 
-/** Check after the manual script: the mock's low ports turn on (or off again) as if the user ran it. */
-export function checkChange(mock: MockState, kind: SystemChangeKind): SystemChange {
+/**
+ * Check after the manual script: the change named by the preview the user ran is recorded as on (the apply script) or
+ * off (the undo script). Pressing it again changes nothing; a preview that no longer matches is PREVIEW_REQUIRED.
+ */
+export async function checkChange(
+  mock: MockState,
+  kind: SystemChangeKind,
+  previewHash: string,
+): Promise<SystemChange> {
   const store = phase3Of(mock);
-  if (kind === 'lowPorts') {
-    if (store.system.has(kind)) store.system.delete(kind);
-    else store.system.set(kind, { appliedAt: mock.now().toISOString() });
+  const [apply, undo] = await Promise.all([
+    previewChange(mock, kind, false),
+    previewChange(mock, kind, true),
+  ]);
+  if (previewHash !== apply.previewHash && previewHash !== undo.previewHash)
+    throw suiteError('PREVIEW_REQUIRED', 'The script differs from the preview. Review it again.', {
+      data: { reason: 'mismatch' },
+    });
+  const on = previewHash === apply.previewHash;
+  if (on !== store.system.has(kind)) {
+    if (on) store.system.set(kind, { appliedAt: mock.now().toISOString() });
+    else store.system.delete(kind);
     announce(mock, kind);
   }
   return changeOf(mock, kind);

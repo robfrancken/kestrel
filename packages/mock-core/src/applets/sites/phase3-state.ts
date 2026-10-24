@@ -1,4 +1,4 @@
-import type { NativeServiceState, SiteShare, SystemChangeKind } from '@suite/contracts';
+import type { NativeServiceState, ShareProblem, SiteShare, SystemChangeKind } from '@suite/contracts';
 
 import type { MockState } from '#mock-core/runtime/state';
 import { SITE_IDS } from './fixtures';
@@ -34,8 +34,10 @@ export interface Phase3Store {
   readonly system: Map<SystemChangeKind, { appliedAt: string }>;
   /** Native services that were started at least once, by id. */
   readonly native: Map<string, NativeRecord>;
-  /** Each site's share, while it lasts. */
+  /** Each site's share: live, failed, or ended with its reason until the next one starts. */
   readonly shares: Map<string, SiteShare>;
+  /** The live shares' keys, by site. They never ride in a site's URL. */
+  readonly shareSecrets: Map<string, string>;
   readonly shareTimers: Map<string, ReturnType<typeof setTimeout>>;
   readonly tokens: Set<'ngrok' | 'expose'>;
   /** Adopted worktrees' paths, mapped to their site ids. */
@@ -87,6 +89,7 @@ export function phase3Of(mock: MockState): Phase3Store {
     system: new Map(),
     native: new Map(),
     shares: new Map(),
+    shareSecrets: new Map(),
     shareTimers: new Map(),
     tokens: new Set(),
     adopted: new Map(),
@@ -113,15 +116,38 @@ export function phase3Of(mock: MockState): Phase3Store {
     created.shares.set(SITE_IDS.shop, {
       kind: 'cloudflare',
       state: 'on',
-      url: 'https://quiet-river-4821.trycloudflare.com/?share-key=5f0c2a9d41e7b3c86a1d9e2f4b7c0a35',
+      url: 'https://quiet-river-4821.trycloudflare.com/',
       address: null,
       startedAt: at,
       expiresAt: new Date(now + 52 * 60_000).toISOString(),
       requireKey: true,
       problem: null,
     });
+    created.shareSecrets.set(SITE_IDS.shop, '5f0c2a9d41e7b3c86a1d9e2f4b7c0a35');
+    created.shareTimers.set(
+      SITE_IDS.shop,
+      setTimeout(() => endShare(mock, SITE_IDS.shop, 'expired'), 52 * 60_000),
+    );
   }
   return created;
+}
+
+/**
+ * Ends a site's share. Stop (no reason) forgets it; expiry, the site stopping or the LAN address going leave it
+ * `ended` with that reason until the next share starts. Either way the key is gone and every window hears of it.
+ */
+export function endShare(mock: MockState, siteId: string, reason?: ShareProblem): void {
+  const store = phase3Of(mock);
+  clearTimeout(store.shareTimers.get(siteId));
+  store.shareTimers.delete(siteId);
+  store.shareSecrets.delete(siteId);
+  const share = store.shares.get(siteId);
+  if (!share) return;
+  if (reason === undefined) store.shares.delete(siteId);
+  else if (share.state === 'starting' || share.state === 'on')
+    store.shares.set(siteId, { ...share, state: 'ended', url: null, problem: reason });
+  else return;
+  mock.events.broadcast('sites.changed', { siteId, reason: 'updated' });
 }
 
 /** Runs `run` after `ms`, unless the mock closes first. */

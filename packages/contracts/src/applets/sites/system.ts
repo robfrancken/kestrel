@@ -51,7 +51,9 @@ export type SystemStep =
 
 export interface SystemChange {
   kind: SystemChangeKind;
-  available: boolean; // false where the change doesn't apply (lowPorts off Linux)
+  // lowPorts is a system change on Linux only. Elsewhere it is `available: false`: macOS and Windows let {brand} bind
+  // ports 80 and 443 without admin, so turning them on just sets sites.routerPort and sites.httpsPort (plan §3.2.4).
+  available: boolean;
   state: (typeof SYSTEM_STATES)[number];
   mechanism: SystemMechanism | null;
   appliedAt: string | null;
@@ -107,7 +109,7 @@ export const SystemChangeSchema = z.object({
   detail: z.object({
     names: z.array(z.string().regex(TEST_NAME_PATTERN).max(253)).max(1000).optional(),
     fingerprint: Sha256HexSchema.optional(),
-    nss: z.number().int().nonnegative().optional(),
+    nss: z.number().int().nonnegative().max(64).optional(),
     manual: z.boolean().optional(),
   }),
 });

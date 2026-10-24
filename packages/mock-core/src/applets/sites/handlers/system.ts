@@ -10,5 +10,5 @@ export default defineMockHandlers({
     applyChange(mock, kind, previewHash, origin, signal),
   'sites.system.undo': ({ kind, previewHash }, { mock, origin, signal }) =>
     undoChange(mock, kind, previewHash, origin, signal),
-  'sites.system.check': ({ kind }, { mock }) => checkChange(mock, kind),
+  'sites.system.check': ({ kind, previewHash }, { mock }) => checkChange(mock, kind, previewHash),
 });

@@ -241,6 +241,7 @@ const SPEC_METHODS = [
   'sites.shares.start',
   'sites.shares.stop',
   'sites.shares.setToken',
+  'sites.shares.link',
   'sites.parity',
   'sites.branches.worktrees',
   'sites.branches.adopt',
@@ -372,7 +373,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(288);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(289);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -682,6 +683,9 @@ describe('derived catalog types', () => {
       | 'notification.posted'
       | 'sites.changed'
       | 'sites.state'
+      | 'sites.managed.progress'
+      | 'sites.system.changed'
+      | 'sites.native.changed'
       | 'accounts.changed'
       | 'review.sessions.changed'
       | 'deploy.run.changed'

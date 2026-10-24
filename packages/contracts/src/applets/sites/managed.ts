@@ -66,6 +66,11 @@ export const ManagedRuntimeKindSchema = z.enum(MANAGED_RUNTIME_KINDS);
 /** A dotted version or line: '8.4', '8.4.23', '24', '1.32.0'. */
 export const ManagedVersionSchema = z.string().regex(/^\d{1,4}(?:\.\d{1,4}){0,3}$/);
 export const InstallIdSchema = z.string().min(1).max(64);
+/** A download host as the manifest names it: lowercase DNS labels, at least two. */
+export const DownloadHostSchema = z
+  .string()
+  .max(253)
+  .regex(/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/);
 export const RuntimeInstallProblemSchema = z.enum(RUNTIME_INSTALL_PROBLEMS);
 
 const bytes = z.number().int().nonnegative();
@@ -79,7 +84,7 @@ export const ManagedRuntimeSchema = z.object({
   state: z.enum(MANAGED_RUNTIME_STATES),
   update: ManagedVersionSchema.nullable(),
   inUse: z.boolean(),
-  host: z.string().min(1).max(253),
+  host: DownloadHostSchema,
   licence: z.string().min(1).max(64),
 });
 

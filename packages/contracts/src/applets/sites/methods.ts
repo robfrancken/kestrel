@@ -33,10 +33,10 @@ import {
   SiteServicesSchema,
 } from './services';
 import {
-  ShareKindSchema,
-  ShareMinutesSchema,
+  ShareLinkSchema,
+  ShareStartParamsSchema,
+  ShareStartResultSchema,
   ShareToolsSchema,
-  SiteShareSchema,
   TunnelTokenKindSchema,
   TunnelTokenSchema,
 } from './shares';
@@ -285,7 +285,8 @@ export const SITES_METHODS = {
 
   // Phase 3 plan §3.2 (2.32.0): .test names, the local CA's trust, and ports 80/443. preview shows the exact steps
   // and their hash; apply and undo re-plan, reject PREVIEW_REQUIRED when the hash differs, ask requireApproval
-  // (provision), then exactly one OS prompt. check re-reads after the user ran a manual script.
+  // (provision), then exactly one OS prompt. check re-reads after the user ran a manual script, and records the Undo
+  // of the preview it names, so the record matches the script the user ran.
   'sites.system.list': method(
     z.object({}),
     z.array(SystemChangeSchema).max(SYSTEM_CHANGE_KINDS.length),
@@ -306,7 +307,11 @@ export const SITES_METHODS = {
     SystemChangeSchema,
     '13.16',
   ),
-  'sites.system.check': method(z.object({ kind: SystemChangeKindSchema }), SystemChangeSchema, '13.16'),
+  'sites.system.check': method(
+    z.object({ kind: SystemChangeKindSchema, previewHash: Sha256HexSchema }),
+    SystemChangeSchema,
+    '13.16',
+  ),
 
   // Phase 3 plan §3.3 (2.32.0): native services, shared by every site. start asks requireApproval (execute); remove
   // with data is destructive and needs the id typed.
@@ -324,21 +329,14 @@ export const SITES_METHODS = {
     '13.17',
   ),
 
-  // Phase 3 plan §3.4 (2.32.0): sharing one running site. start asks requireApproval (deploy) and needs an expiry;
-  // a LAN share listens on the private address given. The share rides on Site.share and sites.changed. setToken is
-  // write-only: no result carries a token.
+  // Phase 3 plan §3.4 (2.32.0): sharing one running site. start checks the tool and its token, then asks
+  // requireApproval (deploy) with `atLeast: 'confirm'`, so a share asks even where local's deploy rung is allow (Q14).
+  // It needs an expiry; a LAN share listens on the private address given. The share rides on Site.share and
+  // sites.changed, with a keyless URL; start and link return the key as `shareSecret`. setToken is write-only: no
+  // result carries a token.
   'sites.shares.tools': method(z.object({}), ShareToolsSchema, '13.18'),
-  'sites.shares.start': method(
-    z.object({
-      siteId,
-      kind: ShareKindSchema,
-      minutes: ShareMinutesSchema,
-      requireKey: z.boolean(),
-      address: z.ipv4().optional(),
-    }),
-    SiteShareSchema,
-    '13.18',
-  ),
+  'sites.shares.start': method(ShareStartParamsSchema, ShareStartResultSchema, '13.18'),
+  'sites.shares.link': method(byBoundedSite, ShareLinkSchema, '13.18'),
   'sites.shares.stop': method(byBoundedSite, VoidResult, '13.18'),
   'sites.shares.setToken': method(
     z.object({ kind: TunnelTokenKindSchema, token: TunnelTokenSchema.nullable() }),

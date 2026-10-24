@@ -5,7 +5,7 @@ import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { CRASH_LINES, REQUEST_PATHS } from './fixtures';
 import { appendLog } from './logs';
-import { endShare } from './shares';
+import { endShare } from './phase3-state';
 import {
   approvalContextOf,
   broadcastState,
@@ -217,7 +217,8 @@ export function stop(mock: MockState, siteId: string, key?: string): void {
       : targets(mock, record, key);
   if (processes.length === 0) return;
   // A share never outlives its site's web process (Phase 3 plan §3.4).
-  if (processes.some((process) => process.key === 'web' || process.key === 'dev')) endShare(mock, siteId);
+  if (processes.some((process) => process.key === 'web' || process.key === 'dev'))
+    endShare(mock, siteId, 'siteStopped');
   for (const process of processes) {
     clearTimers(mock, siteId, process.key);
     processRuntime(mock, siteId, process.key).state = 'stopping';

@@ -6,6 +6,7 @@ import { pendingHandlers } from '#core/server/handlers';
 export default pendingHandlers('13.18', [
   'sites.shares.tools',
   'sites.shares.start',
+  'sites.shares.link',
   'sites.shares.stop',
   'sites.shares.setToken',
 ]);

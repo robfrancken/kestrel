@@ -113,12 +113,18 @@ describe('system integration', () => {
     });
   });
 
-  it('offers low ports as a manual script that Check turns on', async () => {
+  it('offers low ports as a manual script, and Check records exactly the script the user ran', async () => {
     const { core } = sites();
     const preview = await core.sites.system.preview({ kind: 'lowPorts' });
     expect(preview).toMatchObject({ manual: true, mechanism: 'sysctl' });
     expect(preview.script).toContain('sysctl -w net.ipv4.ip_unprivileged_port_start=80');
-    expect((await core.sites.system.check({ kind: 'lowPorts' })).state).toBe('on');
+    const check = (previewHash: string) => core.sites.system.check({ kind: 'lowPorts', previewHash });
+    expect((await check(preview.previewHash)).state).toBe('on');
+    // A second press doesn't flip it back.
+    expect((await check(preview.previewHash)).state).toBe('on');
+    expect(await failure(check('d'.repeat(64)))).toMatchObject({ code: 'PREVIEW_REQUIRED' });
+    const undo = await core.sites.system.preview({ kind: 'lowPorts', undo: true });
+    expect((await check(undo.previewHash)).state).toBe('off');
   });
 
   it('serves shop over HTTPS on its .test name once both are on', async () => {
@@ -151,46 +157,62 @@ describe('native services', () => {
 });
 
 describe('shares', () => {
-  it('fails an ngrok share without a token, and puts a LAN share on with its key', async () => {
+  it('fails an ngrok share without a token before asking anything, and asks before a LAN share', async () => {
     const { core } = sites();
-    confirmAll(core);
-    await eventually(async () => (await core.sites.get({ siteId: SITE_IDS.shop })).directUrl !== null);
-    const failed = await core.sites.shares.start({
-      siteId: SITE_IDS.shop,
-      kind: 'ngrok',
-      minutes: 60,
-      requireKey: true,
+    const prompts: string[] = [];
+    core.on('prompt.request', (prompt) => {
+      prompts.push(prompt.kind);
+      if (prompt.kind === 'confirm')
+        void core.prompts.respond({
+          promptId: prompt.promptId,
+          response: { kind: 'confirm', confirmed: true },
+        });
     });
-    expect(failed).toMatchObject({ state: 'failed', problem: 'tokenMissing' });
+    await eventually(async () => (await core.sites.get({ siteId: SITE_IDS.shop })).directUrl !== null);
+    const failed = await core.sites.shares.start({ siteId: SITE_IDS.shop, kind: 'ngrok', minutes: 60 });
+    expect(failed).toMatchObject({ share: { state: 'failed', problem: 'tokenMissing' }, shareSecret: null });
+    expect(prompts).toEqual([]);
     await core.sites.shares.stop({ siteId: SITE_IDS.shop });
 
-    await core.sites.shares.start({
+    const started = await core.sites.shares.start({
       siteId: SITE_IDS.shop,
       kind: 'lan',
       minutes: 15,
-      requireKey: true,
       address: '192.168.1.20',
     });
+    // local's deploy rung is allow; a share asks at least confirm (Q14).
+    expect(prompts).toEqual(['confirm']);
+    expect(started.shareSecret).toMatch(/^[0-9a-f]{32}$/);
     await eventually(async () => (await core.sites.get({ siteId: SITE_IDS.shop })).share?.state === 'on');
     const share = (await core.sites.get({ siteId: SITE_IDS.shop })).share;
-    expect(share?.url).toMatch(/^http:\/\/192\.168\.1\.20:\d+\/\?share-key=[0-9a-f]{32}$/);
+    expect(share?.url).toMatch(/^http:\/\/192\.168\.1\.20:\d+\/$/);
+    expect(JSON.stringify(await core.sites.list({}))).not.toContain(started.shareSecret);
+    expect(await core.sites.shares.link({ siteId: SITE_IDS.shop })).toEqual({
+      url: share?.url,
+      shareSecret: started.shareSecret,
+    });
     expect(
       (await core.sites.checks({ siteId: SITE_IDS.shop })).find((c) => c.id === 'trustProxies'),
     ).toMatchObject({ state: 'warning', problem: 'proxiesNotTrusted' });
   });
 
-  it('ends a share when its site stops, and refuses a site with nothing running', async () => {
+  it('leaves an ended share with its reason when its site stops, until the next one', async () => {
     const { core } = sites('sites-shared');
     expect((await core.sites.get({ siteId: SITE_IDS.shop })).share).toMatchObject({
       kind: 'cloudflare',
       state: 'on',
+      url: 'https://quiet-river-4821.trycloudflare.com/',
     });
+    expect((await core.sites.shares.link({ siteId: SITE_IDS.shop })).shareSecret).toMatch(/^[0-9a-f]{32}$/);
     await core.sites.stop({ siteId: SITE_IDS.shop });
-    expect((await core.sites.get({ siteId: SITE_IDS.shop })).share).toBeNull();
+    expect((await core.sites.get({ siteId: SITE_IDS.shop })).share).toMatchObject({
+      state: 'ended',
+      problem: 'siteStopped',
+      url: null,
+    });
+    expect(await core.sites.shares.link({ siteId: SITE_IDS.shop })).toEqual({ url: null, shareSecret: null });
     expect(
-      await failure(
-        core.sites.shares.start({ siteId: SITE_IDS.blog, kind: 'cloudflare', minutes: 60, requireKey: true }),
-      ),
+      await failure(core.sites.shares.start({ siteId: SITE_IDS.blog, kind: 'cloudflare', minutes: 60 })),
     ).toMatchObject({ data: { reason: 'notSharable' } });
   });
 });

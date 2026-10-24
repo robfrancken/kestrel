@@ -639,7 +639,10 @@ describe('every RPC method', () => {
     await call('sites.system.undo', () =>
       core.sites.system.undo({ kind: 'testNames', previewHash: undoPreview.previewHash }),
     );
-    await call('sites.system.check', () => core.sites.system.check({ kind: 'caTrust' }));
+    const ports = await core.sites.system.preview({ kind: 'lowPorts' });
+    await call('sites.system.check', () =>
+      core.sites.system.check({ kind: 'lowPorts', previewHash: ports.previewHash }),
+    );
     await call('sites.shares.tools', () => core.sites.shares.tools({}));
     await call('sites.shares.setToken', () =>
       core.sites.shares.setToken({ kind: 'ngrok', token: 'tok_mock' }),
@@ -653,6 +656,7 @@ describe('every RPC method', () => {
         address: '192.168.1.20',
       }),
     );
+    await call('sites.shares.link', () => core.sites.shares.link({ siteId: site.id }));
     await call('sites.shares.stop', () => core.sites.shares.stop({ siteId: site.id }));
     await call('sites.parity', () =>
       core.sites.parity({ projectId: codeProject.id, environmentKey: 'local' }),

@@ -1,14 +1,20 @@
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
-import { CORE_EVENTS, CORE_METHODS, parseSettingValue, SettingsSchema } from '#contracts/index';
+import {
+  CORE_EVENTS,
+  CORE_METHODS,
+  parseSettingValue,
+  SECRET_NAME_PATTERN,
+  SettingsSchema,
+} from '#contracts/index';
 import { ManagedRuntimeSchema } from '../managed';
 import { SITES_METHODS } from '../methods';
 import { NativeServiceSchema } from '../native';
 import { SiteParitySchema } from '../parity';
 import { SHARE_MINUTES, SiteShareSchema } from '../shares';
 import { SITE_CHECK_ACTIONS, SITE_CHECK_IDS, SITE_PROBLEMS, SITES_REASONS, SiteSchema } from '../sites';
-import { SystemPreviewSchema, SystemStepSchema } from '../system';
+import { SystemChangeSchema, SystemPreviewSchema, SystemStepSchema } from '../system';
 
 // Local sites Phase 3 (plan §5, 2.32.0): managed runtimes, system integration, native services, shares, parity and
 // adopting worktrees. Several of these change the user's system or expose a site, so the bounds hold before the core
@@ -36,6 +42,7 @@ const NEW_METHODS = [
   'sites.shares.start',
   'sites.shares.stop',
   'sites.shares.setToken',
+  'sites.shares.link',
   'sites.parity',
   'sites.branches.worktrees',
   'sites.branches.adopt',
@@ -76,6 +83,9 @@ describe('the Phase 3 methods and events', () => {
     expect(ok('sites.system.undo', { kind: 'caTrust' })).toBe(false);
     expect(ok('sites.system.preview', { kind: 'lowPorts', undo: true })).toBe(true);
     expect(ok('sites.system.preview', { kind: 'lowPorts', undo: false })).toBe(false);
+    // Check records the manual script's Undo, so it names the preview the user ran (review of #317).
+    expect(ok('sites.system.check', { kind: 'lowPorts', previewHash: hash })).toBe(true);
+    expect(ok('sites.system.check', { kind: 'lowPorts' })).toBe(false);
   });
 
   it('show a system step’s file as bounded text, and its commands as argv', () => {
@@ -121,6 +131,20 @@ describe('the Phase 3 methods and events', () => {
   it('share with an expiry from the fixed list, on a private address only', () => {
     const start = { siteId: 'site-1', kind: 'lan', minutes: 60, requireKey: true, address: '192.168.1.20' };
     expect(ok('sites.shares.start', start)).toBe(true);
+    // A LAN share names its address; a tunnel needs none; the key is on unless turned off (Q12).
+    expect(ok('sites.shares.start', { ...start, address: undefined })).toBe(false);
+    for (const address of ['8.8.8.8', '0.0.0.0', '127.0.0.1', '172.32.0.1', '169.254.1.1'])
+      expect(ok('sites.shares.start', { ...start, address }), address).toBe(false);
+    for (const address of ['10.0.0.2', '172.16.5.4', '172.31.255.1', '192.168.0.9'])
+      expect(ok('sites.shares.start', { ...start, address }), address).toBe(true);
+    expect(params('sites.shares.start').parse({ siteId: 'site-1', kind: 'cloudflare', minutes: 15 })).toEqual(
+      {
+        siteId: 'site-1',
+        kind: 'cloudflare',
+        minutes: 15,
+        requireKey: true,
+      },
+    );
     expect([...SHARE_MINUTES]).toEqual([15, 60, 240, 480]);
     expect(ok('sites.shares.start', { ...start, minutes: 30 })).toBe(false);
     expect(ok('sites.shares.start', { ...start, minutes: undefined })).toBe(false);
@@ -137,11 +161,42 @@ describe('the Phase 3 methods and events', () => {
     expect(ok('sites.shares.setToken', { kind: 'cloudflare', token: 'abc' })).toBe(false);
   });
 
+  it('hand the share key out only from start and link, in a field redact() scrubs', () => {
+    const secret = '0123456789abcdef0123456789abcdef';
+    const share = {
+      kind: 'lan',
+      state: 'starting',
+      url: null,
+      address: '192.168.1.20',
+      startedAt: '2026-10-24T10:00:00.000Z',
+      expiresAt: '2026-10-24T11:00:00.000Z',
+      requireKey: true,
+      problem: null,
+    };
+    expect(SECRET_NAME_PATTERN.test('shareSecret')).toBe(true);
+    expect(SITES_METHODS['sites.shares.start'].result.safeParse({ share, shareSecret: secret }).success).toBe(
+      true,
+    );
+    expect(
+      SITES_METHODS['sites.shares.start'].result.safeParse({ share, shareSecret: 'short' }).success,
+    ).toBe(false);
+    expect(
+      SITES_METHODS['sites.shares.link'].result.safeParse({
+        url: 'http://192.168.1.20:52341/',
+        shareSecret: secret,
+      }).success,
+    ).toBe(true);
+    expect(
+      SITES_METHODS['sites.shares.link'].result.safeParse({ url: null, shareSecret: null }).success,
+    ).toBe(true);
+    expect(ok('sites.shares.link', { siteId: 'site-1' })).toBe(true);
+  });
+
   it('never carry a token in any Phase 3 result', () => {
     const keys = (schema: z.ZodType, seen = new Set<z.ZodType>()): string[] => {
       if (seen.has(schema)) return [];
       seen.add(schema);
-      const def = (schema as { def?: Record<string, unknown> }).def ?? {};
+      const def = (schema as unknown as { def?: Record<string, unknown> }).def ?? {};
       const children: z.ZodType[] = [];
       const shape = (def['shape'] ?? {}) as Record<string, z.ZodType>;
       const own = Object.keys(shape);
@@ -205,6 +260,23 @@ describe('the Phase 3 types', () => {
     };
     expect(SiteShareSchema.safeParse(share).success).toBe(true);
     expect(SiteSchema.shape.share.safeParse(null).success).toBe(true);
+    // The URL a site carries never holds the share key, nor anything but http(s) (review of #317).
+    for (const url of [
+      'https://quiet-river.trycloudflare.com/?share-key=0123456789abcdef0123456789abcdef',
+      'https://quiet-river.trycloudflare.com/#k',
+      'javascript:alert(1)',
+      'ftp://example.com/',
+    ])
+      expect(SiteShareSchema.safeParse({ ...share, url }).success, url).toBe(false);
+    expect(SiteShareSchema.safeParse({ ...share, kind: 'lan', address: '8.8.8.8' }).success).toBe(false);
+    // An ended share lingers with its reason until the next one starts.
+    const ended = { ...share, state: 'ended', url: null };
+    for (const problem of ['expired', 'siteStopped', 'addressGone'])
+      expect(SiteShareSchema.safeParse({ ...ended, problem }).success, problem).toBe(true);
+    expect(SiteShareSchema.safeParse({ ...ended, problem: null }).success).toBe(false);
+    expect(SiteShareSchema.safeParse({ ...ended, problem: 'tokenMissing' }).success).toBe(false);
+    for (const key of Object.keys(SiteShareSchema.shape))
+      expect(SECRET_NAME_PATTERN.test(key), key).toBe(false);
     const parity = {
       site: { id: 's1', name: 'shop' },
       server: null,
@@ -243,6 +315,19 @@ describe('the Phase 3 types', () => {
     };
     expect(ManagedRuntimeSchema.safeParse(runtime).success).toBe(true);
     expect(ManagedRuntimeSchema.safeParse({ ...runtime, size: -1 }).success).toBe(false);
+    for (const host of ['https://dl.static-php.dev', 'a b', 'x/y', '-x.example', 'host:443'])
+      expect(ManagedRuntimeSchema.safeParse({ ...runtime, host }).success, host).toBe(false);
+    const change = {
+      kind: 'caTrust',
+      available: true,
+      state: 'on',
+      mechanism: 'systemStore',
+      appliedAt: null,
+    };
+    expect(SystemChangeSchema.safeParse({ ...change, problem: null, detail: { nss: 4 } }).success).toBe(true);
+    expect(SystemChangeSchema.safeParse({ ...change, problem: null, detail: { nss: 65 } }).success).toBe(
+      false,
+    );
     const service = {
       id: 'mysql-8.4',
       kind: 'mysql',
