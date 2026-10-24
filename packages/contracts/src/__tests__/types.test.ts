@@ -488,6 +488,19 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<(typeof c.DEPLOY_SERVER_REASONS)[number]>().toEqualTypeOf<c.DeployServerReason>();
   });
 
+  it('deploy Phase 3 (deploy Phase 3 plan §5, 2.31.0)', () => {
+    expectTypeOf<Out<typeof c.ProvisionProfileSchema>>().toEqualTypeOf<c.ProvisionProfile>();
+    expectTypeOf<Out<typeof c.ProvisionStepRequestSchema>>().toEqualTypeOf<c.ProvisionStepRequest>();
+    expectTypeOf<Out<typeof c.ProvisionCheckSchema>>().toEqualTypeOf<c.ProvisionCheck>();
+    expectTypeOf<Out<typeof c.ProvisionPlanSchema>>().toEqualTypeOf<c.ProvisionPlan>();
+    expectTypeOf<Out<typeof c.ProvisionRunSummarySchema>>().toEqualTypeOf<c.ProvisionRunSummary>();
+    expectTypeOf<Out<typeof c.ProvisionRunSchema>>().toEqualTypeOf<c.ProvisionRun>();
+    expectTypeOf<Out<typeof c.ProvisionTimelineDataSchema>>().toEqualTypeOf<c.ProvisionTimelineData>();
+    expectTypeOf<(typeof c.PROVISION_MODULES)[number]>().toEqualTypeOf<c.ProvisionModuleId>();
+    expectTypeOf<(typeof c.PROVISION_STEPS)[number]>().toEqualTypeOf<c.ProvisionStepId>();
+    expectTypeOf<(typeof c.PROVISION_WARNINGS)[number]>().toEqualTypeOf<c.ProvisionWarning>();
+  });
+
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
     expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
     expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();

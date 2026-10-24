@@ -61,6 +61,9 @@ describe('the hand-off catalogue (§5.3)', () => {
     const server = handoffSpec('deploy.openServer')!.payload;
     expect(server.safeParse({ serverId: 's1', jobId: 'job-1' }).success).toBe(true);
     expect(server.safeParse({ serverId: 's1', jobId: '../x' }).success).toBe(false);
+    // Deploy Phase 3 plan §3.3: provisioning notifications open the Server page at the run.
+    expect(server.safeParse({ serverId: 's1', provisionId: 'prov_1' }).success).toBe(true);
+    expect(server.safeParse({ serverId: 's1', provisionId: '../x' }).success).toBe(false);
     expect(server.safeParse({}).success).toBe(false);
   });
 

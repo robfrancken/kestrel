@@ -94,17 +94,20 @@ export function planFirewall(
           ...rules.map((rule) => command(machine, 'firewall', ...ufwArgv(rule))),
         ]
       : [command(machine, 'firewall', 'ufw', '--force', 'enable')];
+  // Deploy Phase 3 plan §1.2 item 11: the rules and the switch in one guarded change set.
+  const enable = request.action === 'apply' && request.enable === true;
+  if (enable) operations.push(command(machine, 'firewall', 'ufw', '--force', 'enable'));
   return {
     operations,
     riskClass: 'provision',
     warnings: [
       ...(restricted ? (['sshRestricted'] as const) : []),
-      ...(!firewall.active && request.action === 'apply' ? (['firewallInactive'] as const) : []),
+      ...(!firewall.active && request.action === 'apply' && !enable ? (['firewallInactive'] as const) : []),
     ],
     serverReaches: [],
     effect: () => {
       if (request.action === 'apply') firewall.rules = structuredClone(rules);
-      else firewall.active = true;
+      if (request.action === 'enable' || enable) firewall.active = true;
     },
   };
 }

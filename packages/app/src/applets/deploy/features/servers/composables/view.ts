@@ -200,13 +200,14 @@ export const belongsTo = (
 
 /**
  * The change set that rewrites a drifted file from the project file: its area's apply, for its environment. A TLS
- * renewal hook belongs to no environment: a site's certificate rewrites it.
+ * renewal hook belongs to no environment: a site's certificate rewrites it. Provisioning's files come from the
+ * Server's profile, so a provisioning run rewrites them (deploy Phase 3 plan §3.2).
  */
 export function fileRequest(
   file: Pick<ManagedFile, 'area'>,
   env: ManagedEnvironment | null,
 ): ServerChangeRequest | null {
-  if (env === null || file.area === 'tls') return null;
+  if (env === null || file.area === 'tls' || file.area === 'provision') return null;
   return { area: file.area, projectId: env.projectId, environmentKey: env.environmentKey, action: 'apply' };
 }
 

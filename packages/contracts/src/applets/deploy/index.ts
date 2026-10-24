@@ -5,6 +5,8 @@ export * from './env';
 export * from './errors';
 export * from './events';
 export * from './methods';
+export * from './provision';
+export * from './provision-profile';
 export * from './recipe';
 export * from './runs';
 export * from './server';

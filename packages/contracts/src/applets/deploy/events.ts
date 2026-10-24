@@ -16,12 +16,14 @@ import {
   ServerJobStepSchema,
   ServerJobSummarySchema,
 } from './changes';
+import { ProvisionRunSummarySchema } from './provision';
 
 // Deploy applet design §3.8: what a run tells the windows. `deploy.run.changed` goes to every window, so each
 // sidebar and Activity list stays current (at most 4 a second per run). Output and step changes go to the window
 // that started the run and the windows that called deploy.runs.watch (output batched, at most 10 a second). Deploy
 // Phase 2 plan §5.3: a run on several Servers names the Server of each output and step event (`serverId`; absent for
-// the migrate Server). §5.6: server change jobs follow the same routing.
+// the migrate Server). §5.6: server change jobs follow the same routing. Deploy Phase 3 plan §5.4: a provisioning
+// run's state goes to every window; its modules' output is their jobs'.
 
 /** At most this much output text in one deploy.run.output event. */
 export const DEPLOY_OUTPUT_EVENT_MAX_BYTES = 64 * 1024;
@@ -55,4 +57,5 @@ export const DEPLOY_EVENTS = {
     }),
     'origin',
   ),
+  'deploy.provision.changed': event(z.object({ run: ProvisionRunSummarySchema }), 'broadcast'),
 } as const;

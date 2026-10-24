@@ -199,9 +199,17 @@ export async function fullText(
 export function probe(mock: MockState, serverId: string): ServerProbe {
   const machine = machineOf(mock, serverId);
   const sudo = machine.privilege === 'root' || machine.privilege === 'sudo';
+  // A Server the scenario seeds for provisioning says its own release (deploy Phase 3 plan §5.4).
+  const os = deployStore(mock).hosts.get(serverId)?.os ?? {
+    id: 'ubuntu',
+    version: '24.04',
+    pretty: 'Ubuntu 24.04.1 LTS',
+  };
   return {
-    os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04.1 LTS' },
-    supported: true,
+    os: structuredClone(os),
+    supported:
+      (os.id === 'ubuntu' && ['24.04', '26.04'].includes(os.version)) ||
+      (os.id === 'debian' && os.version === '12'),
     uptimeSeconds: 1_209_600,
     load: [0.08, 0.12, 0.1],
     memory: { totalKb: 4_015_000, availableKb: 2_480_000 },

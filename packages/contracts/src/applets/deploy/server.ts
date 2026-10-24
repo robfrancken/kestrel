@@ -56,8 +56,11 @@ export interface ServerProbe {
 export const MANAGED_DRIFTS = ['none', 'handEdited', 'outOfDate', 'missing', 'foreign'] as const;
 export type ManagedDrift = (typeof MANAGED_DRIFTS)[number];
 
-/** The area whose change set rewrites a managed file: a site's nginx file and PHP-FPM pool are both `site`. */
-export const MANAGED_FILE_AREAS = ['site', 'tls', 'workers', 'cron'] as const;
+/**
+ * The area whose change set rewrites a managed file: a site's nginx file and PHP-FPM pool are both `site`; sshd's
+ * drop-ins, the deploy user's keys, the swap unit, apt's files and the profile are `provision`'s.
+ */
+export const MANAGED_FILE_AREAS = ['site', 'tls', 'workers', 'cron', 'provision'] as const;
 export type ManagedFileArea = (typeof MANAGED_FILE_AREAS)[number];
 
 /**
@@ -148,13 +151,23 @@ export const FIREWALL_RULES_MAX = 100;
 /** The longest `from` ufw takes: an IPv6 address with an embedded IPv4 one and a prefix is 49 characters. */
 export const FIREWALL_FROM_MAX_LENGTH = 64;
 
-/** The folders {applet.deploy} writes managed files into (§3.4); the core also checks the `<exe>-` name. */
+/**
+ * The folders {applet.deploy} writes managed files into (§3.4; deploy Phase 3 plan §3.2 for the last six), in an order
+ * the core maps to areas; the core also checks the `<exe>-` name. sshd keeps the first value it reads, and cloud
+ * images ship `50-cloud-init.conf`, so provisioning's drop-ins start `00-`.
+ */
 export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
   /^\/etc\/nginx\/sites-available\/[A-Za-z0-9_-]{1,120}\.conf$/,
   /^\/etc\/php\/\d+\.\d+\/fpm\/pool\.d\/[A-Za-z0-9_-]{1,120}\.conf$/,
   /^\/etc\/supervisor\/conf\.d\/[A-Za-z0-9_-]{1,120}\.conf$/,
   /^\/etc\/cron\.d\/[A-Za-z0-9_-]{1,120}$/, // Debian's cron ignores names with a `.`
   /^\/etc\/letsencrypt\/renewal-hooks\/deploy\/[A-Za-z0-9_-]{1,120}$/,
+  /^\/etc\/ssh\/sshd_config\.d\/00-[A-Za-z0-9_-]{1,120}\.conf$/,
+  /^\/etc\/ssh\/[A-Za-z0-9_-]{1,60}-keys\/[a-z_][a-z0-9_-]{0,31}$/, // the deploy user's keys, named by the user
+  /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,120}\.service$/,
+  /^\/etc\/apt\/apt\.conf\.d\/[A-Za-z0-9_-]{1,120}$/,
+  /^\/etc\/apt\/sources\.list\.d\/[A-Za-z0-9_-]{1,120}\.sources$/,
+  /^\/etc\/[A-Za-z0-9_-]{1,60}\/provision\.conf$/,
 ];
 
 const isIPv4 = (value: string): boolean =>
