@@ -251,6 +251,7 @@ describe('the Phase 2 methods', () => {
       'env',
       'appKey',
       'appUrl',
+      'trustProxies', // Phase 3 (2.32.0)
       'port',
       'router',
       'localhostNames',

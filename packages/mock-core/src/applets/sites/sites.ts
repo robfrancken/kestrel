@@ -14,6 +14,7 @@ import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { phpRuntimes, pickPhp, satisfies } from './detect';
 import { TASK_LINES } from './fixtures';
+import { installableFor, installManaged } from './managed';
 import { playTask, stopAll } from './supervise';
 import {
   approvalContextOf,
@@ -264,6 +265,13 @@ export function checks(mock: MockState, siteId: string, migrations = false): Sit
   if (migrations && laravel) store.migrations.set(siteId, folder?.pendingMigrations ?? 0);
   const pending = store.migrations.get(siteId);
   const routerOn = [...store.records.values()].some((other) => siteView(mock, other).url !== null);
+  // Phase 3 (plan §3.1): a PHP the manifest has, when none here serves the site, is the rung's one action.
+  const install =
+    usesPhp && (php.runtime === null || !satisfies(php.runtime.version, folder?.phpConstraint ?? null))
+      ? installableFor(mock, 'php', (version) => satisfies(version, folder?.phpConstraint ?? null))
+      : null;
+  const installValues: Record<string, string> = install ? { kind: 'php', install: install.version } : {};
+  const installAction = install ? 'installPhp' : null;
   const rows: SiteCheck[] = [
     site.missing
       ? row('folder', 'problem', 'folderMissing')
@@ -272,14 +280,23 @@ export function checks(mock: MockState, siteId: string, migrations = false): Sit
     !usesPhp
       ? row('php', 'skipped')
       : php.runtime === null
-        ? row('php', 'problem', php.problem ?? 'phpNotFound')
+        ? row(
+            'php',
+            'problem',
+            php.problem ?? 'phpNotFound',
+            { constraint, ...installValues },
+            null,
+            installAction,
+          )
         : row(
             'php',
             php.problem === null && satisfies(php.runtime.version, folder?.phpConstraint ?? null)
               ? 'ok'
               : 'warning',
             php.problem,
-            { version: php.runtime.version, constraint },
+            { version: php.runtime.version, constraint, ...installValues },
+            null,
+            installAction,
           ),
     site.node === null
       ? row('node', 'skipped')
@@ -319,6 +336,10 @@ export function checks(mock: MockState, siteId: string, migrations = false): Sit
     folder?.appUrl && site.url && folder.appUrl !== site.url
       ? row('appUrl', 'warning', null, { appUrl: folder.appUrl, url: site.url })
       : row('appUrl', folder?.appUrl ? 'ok' : 'skipped'),
+    // Phase 3 (plan §3.4): behind HTTPS or a share, the mock's Laravel sites don't trust the proxy yet.
+    laravel && (site.share !== null || site.url?.startsWith('https:') === true)
+      ? row('trustProxies', 'warning', 'proxiesNotTrusted', { file: 'bootstrap/app.php' })
+      : row('trustProxies', 'skipped'),
   ];
   for (const process of site.processes)
     if (process.preferredPort !== null) {
@@ -357,19 +378,57 @@ export function checks(mock: MockState, siteId: string, migrations = false): Sit
   return rows;
 }
 
-/** sites.fixCheck (§10.4): composer install or the package manager as a task, or `.env` from `.env.example`. */
+/**
+ * sites.fixCheck (§10.4): composer install or the package manager as a task, or `.env` from `.env.example`. Phase 3:
+ * a managed PHP or Node install for the rung (its installId comes back), and prepareEnv, which copies `.env.example`
+ * and generates the key only on the `.env` it just created.
+ */
 export async function fixCheck(
   mock: MockState,
   siteId: string,
   action: SiteCheckAction,
   origin: OriginPort,
   signal: AbortSignal,
-): Promise<{ process: string | null }> {
+): Promise<{ process: string | null; installId?: string }> {
   const record = siteRecord(mock, siteId);
   const site = siteView(mock, record);
   const folder = folderOf(mock, record);
   const fixed = sitesOf(mock).fixed.get(siteId) ?? new Set<string>();
   sitesOf(mock).fixed.set(siteId, fixed);
+  if (action === 'installPhp' || action === 'installNode') {
+    const kind = action === 'installPhp' ? 'php' : 'node';
+    const constraint = (kind === 'php' ? folder?.phpConstraint : folder?.nodeConstraint) ?? null;
+    const entry = installableFor(mock, kind, (version) => satisfies(version, constraint));
+    if (!entry)
+      throw sitesError(
+        'INVALID_INPUT',
+        `No ${kind} build here satisfies ${constraint ?? 'this site'}`,
+        'notAvailableHere',
+      );
+    return { process: null, ...installManaged(mock, kind, entry.version) };
+  }
+  if (action === 'prepareEnv') {
+    const env = fixed.has('env') ? 'present' : (folder?.env ?? 'missing');
+    if (site.kind !== 'laravel' || env !== 'exampleOnly')
+      throw suiteError('INVALID_INPUT', `${site.name} needs a .env.example and no .env to prepare one`);
+    await requireApproval(
+      mock,
+      {
+        applet: 'sites',
+        riskClass: 'execute',
+        target: site.name,
+        context: approvalContextOf(record),
+        summary: `Copy .env.example to .env in ${site.name} and generate its key`,
+      },
+      origin,
+      signal,
+    );
+    fixed.add('env');
+    playTask(mock, record, 'task-env', TASK_LINES['task-env'] ?? [], () =>
+      broadcastChanged(mock, siteId, 'updated'),
+    );
+    return { process: 'task-env' };
+  }
   if (action === 'copyEnvExample') {
     const env = fixed.has('env') ? 'present' : (folder?.env ?? 'missing');
     if (env === 'present')

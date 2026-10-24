@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { event } from '#contracts/catalog';
 import { BranchRunOutcomeSchema, BranchStepStateSchema } from './branches';
 import { SITE_LOG_EVENT_BYTES, SITE_LOG_EVENT_LINES, siteLogLines, SiteLogOffsetSchema } from './logs';
+import { ManagedProgressSchema } from './managed';
+import { NativeServiceIdSchema } from './services';
 import { BranchStepIdSchema, ProcessKeySchema, SiteRuntimeSchema } from './sites';
+import { SystemChangeKindSchema } from './system';
 
 // Local sites design §4.2. sites.changed and sites.state are broadcast because a site outlives the window that
 // started it (and `review` reads branch sites through them); the rest go to the window that asked.
@@ -49,4 +52,9 @@ export const SITES_EVENTS = {
     }),
     'origin',
   ),
+  // Phase 3 (2.32.0), broadcast because installs, system changes and native services belong to no window. Progress
+  // at most 4 per second per install; native changes at most 4 per second per instance.
+  'sites.managed.progress': event(ManagedProgressSchema, 'broadcast'),
+  'sites.system.changed': event(z.object({ kind: SystemChangeKindSchema }), 'broadcast'),
+  'sites.native.changed': event(z.object({ id: NativeServiceIdSchema }), 'broadcast'),
 } as const;

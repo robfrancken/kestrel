@@ -91,6 +91,7 @@ export function servicesView(look: ServicesLook, startedHere: ReadonlySet<string
       };
     }),
     loopbackOnly: plan.loopbackOnly,
+    native: [], // the native instances the site uses arrive with WP 13.17
   };
 }
 

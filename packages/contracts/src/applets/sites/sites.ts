@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { EnvironmentKeySchema } from '#contracts/projects';
+import { SiteShareSchema, type SiteShare } from './shares';
 
 // Local sites design §4.2: a site, its processes, the runtimes that serve it, and what detection found. Phase 1 fills
 // `origin: 'detected'` processes only; `branch` (§9.3) and `managers` (§10.3) arrive with Phase 2, and so do processes
@@ -48,6 +49,9 @@ export const SITE_PROBLEMS = [
   'localhostNotResolved',
   'migrationsPending',
   'notRunning',
+  // Phase 3 (2.32.0)
+  'proxiesNotTrusted', // the trustProxies rung: Laravel doesn't trust the router or a share's proxy
+  'serviceNotInstalled', // a native service's runtime isn't installed yet
 ] as const;
 export type SiteProblem = (typeof SITE_PROBLEMS)[number];
 
@@ -126,6 +130,8 @@ export interface SiteProcessRuntime {
 export interface SiteRuntime {
   state: SiteState;
   processes: Record<ProcessKey, SiteProcessRuntime>;
+  // Phase 3 (2.32.0): stopped by idle-suspend; the next request through the router starts it. Absent means false.
+  suspended?: boolean;
 }
 
 // beyond spec §9.3: the last run on a branch site, so after a reload `review` can tell "failed at migrate" from
@@ -155,6 +161,9 @@ export interface SiteBranch {
     createdBy: 'sites';
   } | null;
   run: SiteBranchRun | null;
+  // Phase 3 (2.32.0): 'user' for a worktree made elsewhere and adopted, which {brand} never deletes. Absent means
+  // 'sites'.
+  worktreeOwner?: 'sites' | 'user';
 }
 
 export interface Site {
@@ -176,6 +185,7 @@ export interface Site {
   missing: boolean;
   runtime: SiteRuntime;
   recipe: SiteRecipeSummary;
+  share: SiteShare | null; // Phase 3 (2.32.0): the site's share while it lasts
 }
 
 /** The recipe at a glance (§10.1): whether the file's section parses, and whether the next start must ask first. */
@@ -217,6 +227,7 @@ export const SITE_CHECK_IDS = [
   'env',
   'appKey',
   'appUrl',
+  'trustProxies', // Phase 3 (2.32.0): Laravel only, while the URL is https or a share is on
   'port',
   'router',
   'localhostNames',
@@ -226,8 +237,19 @@ export const SITE_CHECK_IDS = [
 ] as const;
 export type SiteCheckId = (typeof SITE_CHECK_IDS)[number];
 
-/** What sites.fixCheck can do for a rung: {brand}-built commands, or a new `.env` from `.env.example`. */
-export const SITE_CHECK_ACTIONS = ['composerInstall', 'packagesInstall', 'copyEnvExample'] as const;
+/**
+ * What sites.fixCheck can do for a rung: {brand}-built commands, or a new `.env` from `.env.example`. Phase 3 (2.32.0):
+ * installPhp and installNode start a managed install (the rung's values name it, and fixCheck answers its installId);
+ * prepareEnv copies `.env.example` and runs `key:generate` only on the `.env` it just created.
+ */
+export const SITE_CHECK_ACTIONS = [
+  'composerInstall',
+  'packagesInstall',
+  'copyEnvExample',
+  'installPhp',
+  'installNode',
+  'prepareEnv',
+] as const;
 export type SiteCheckAction = (typeof SITE_CHECK_ACTIONS)[number];
 
 export interface SiteCheck {
@@ -275,6 +297,12 @@ export const SITES_REASONS = [
   'unknownService', // INVALID_INPUT: a service the compose file doesn't have
   'lanPorts', // INVALID_INPUT: ports would be reachable from other computers, and allowLan wasn't set
   'containerRuntimeDown', // IO_ERROR: docker or podman is installed, but its engine doesn't answer
+  // 2.32.0
+  'notAvailableHere', // INVALID_INPUT: the manifest has no build of that runtime for this OS and CPU
+  'runtimeInUse', // INVALID_INPUT: a running site process or native service uses that runtime
+  'notSharable', // INVALID_INPUT: the site has no running web process to share
+  'notCreatedHere', // INVALID_INPUT: an adopted worktree's database {brand} didn't create
+  'serviceNotInstalled', // INVALID_INPUT: a native service whose runtime isn't installed yet
 ] as const;
 export type SitesReason = (typeof SITES_REASONS)[number];
 
@@ -360,6 +388,7 @@ export const perProcess = <S extends z.ZodType>(value: S) =>
 export const SiteRuntimeSchema = z.object({
   state: SiteStateSchema,
   processes: perProcess(SiteProcessRuntimeSchema),
+  suspended: z.boolean().optional(),
 });
 
 /** `fetch`, `migrate`, … or `setup.<n>` / `build.<n>` (local sites design §9.1). */
@@ -392,6 +421,7 @@ export const SiteBranchSchema = z.object({
     })
     .nullable(),
   run: SiteBranchRunSchema.nullable(),
+  worktreeOwner: z.enum(['sites', 'user']).optional(),
 });
 
 export const SiteSchema = z.object({
@@ -419,6 +449,7 @@ export const SiteSchema = z.object({
     state: z.enum(['ok', 'absent', 'invalid', 'noProject']),
     approval: z.enum(['notNeeded', 'needed', 'approved']),
   }),
+  share: SiteShareSchema.nullable().default(null),
 });
 
 export const SiteDetectionSchema = z.object({

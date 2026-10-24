@@ -11,6 +11,7 @@ import type { OriginPort } from '@suite/rpc';
 import { requireApproval } from '#mock-core/runtime/protection';
 import type { MockState } from '#mock-core/runtime/state';
 import { FAKE_COMPOSE, GENERATED_SERVICES, SERVICE_LOG_LINES, type FakeComposeService } from './fixtures';
+import { nativeOf } from './native';
 import {
   approvalContextOf,
   mainOf,
@@ -101,6 +102,7 @@ export function listServices(mock: MockState, siteId: string): SiteServices {
     services,
     // A project's compose file publishes on every interface; {brand}'s override moves it to 127.0.0.1.
     loopbackOnly: compose.kind === 'recipe' || compose.kind === 'project' ? 'enforced' : 'notNeeded',
+    native: nativeOf(mock, main.id),
   };
 }
 

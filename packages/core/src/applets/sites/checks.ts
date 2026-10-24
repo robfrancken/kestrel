@@ -195,6 +195,7 @@ export async function siteChecks(inputs: LadderInputs, probes: CheckProbes): Pro
     envCheck(site, facts),
     appKeyCheck(site, facts),
     appUrlCheck(site, facts),
+    row('trustProxies', 'skipped'), // WP 13.18 checks it while the URL is https or a share is on
     ...(await portChecks(site, probes)),
     routerCheck(router),
     await localhostNamesCheck(router, probes),

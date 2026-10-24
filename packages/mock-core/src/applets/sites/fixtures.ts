@@ -314,4 +314,5 @@ export const TASK_LINES: Readonly<Record<string, readonly string[]>> = {
     'Generating optimized autoload files',
   ],
   'task-packages': ['added 214 packages, and audited 215 packages in 4s', 'found 0 vulnerabilities'],
+  'task-env': ['Copied .env.example to .env', 'INFO  Application key set successfully.'],
 };

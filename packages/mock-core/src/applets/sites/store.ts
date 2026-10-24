@@ -23,6 +23,7 @@ import { fakeFolder, projectFileAt } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import { detectedProcesses, phpRuntimes, pickPhp, siteFolder, nodeRuntimes } from './detect';
 import type { FakeSiteFolder } from './fixtures';
+import { phase3Of } from './phase3-state';
 
 // The sites applet's state in the mock (local sites design §4.4): the site records (persisted as the `sites` slice),
 // what runs now, each process's log, the windows that follow a log, and the timers that play processes and runs.
@@ -156,6 +157,15 @@ export function portPicker(mock: MockState): () => number {
     taken.add(port);
     return port;
   };
+}
+
+/** The main site of a Project: its first site that isn't a branch. */
+export function mainSiteOf(mock: MockState, projectId: string): SiteRecord | null {
+  return (
+    [...sitesOf(mock).records.values()]
+      .filter((record) => record.projectId === projectId && record.branch === null)
+      .sort((a, b) => a.name.localeCompare(b.name))[0] ?? null
+  );
 }
 
 /** A branch site's main site, else the site itself: whose Project file holds the recipe (§10.1). */
@@ -319,6 +329,19 @@ function routerHost(mock: MockState, record: SiteRecord): string {
 
 const URL_PROCESSES = ['web', 'dev'];
 
+/**
+ * The URL a running site opens at: the router's `*.localhost` name (§7.2), its `.test` name once that system change is
+ * on, over HTTPS once the local CA is trusted (Phase 3 plan §3.2). The mock's router always listens.
+ */
+function routedUrl(mock: MockState, record: SiteRecord): string {
+  const system = phase3Of(mock).system;
+  const host = `${routerHost(mock, record)}.${system.has('testNames') ? 'test' : 'localhost'}`;
+  const https = system.has('caTrust');
+  const port = https ? mock.settings['sites.httpsPort'] : mock.settings['sites.routerPort'];
+  const shown = port === (https ? 443 : 80) ? '' : `:${port}`;
+  return `${https ? 'https' : 'http'}://${host}${shown}`;
+}
+
 /** A site as sites.get returns it. */
 export function siteView(mock: MockState, record: SiteRecord): Site {
   const folder = folderOf(mock, record);
@@ -342,12 +365,12 @@ export function siteView(mock: MockState, record: SiteRecord): Site {
     node: usesNode ? { runtime: node, problem: node ? null : 'nodeNotFound' } : null,
     processes: processesOf(mock, record),
     branch: record.branch ? structuredClone(record.branch) : null,
-    // The mock's router always listens (§7.2).
-    url: served ? `http://${routerHost(mock, record)}.localhost:${mock.settings['sites.routerPort']}` : null,
+    url: served ? routedUrl(mock, record) : null,
     directUrl: served ? `http://127.0.0.1:${served.port}` : null,
     missing: record.branch === null && !folderExists(record.rootPath),
     runtime,
     recipe: recipeSummary(mock, record),
+    share: phase3Of(mock).shares.get(record.id) ?? null,
   };
 }
 
