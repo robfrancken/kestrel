@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest';
+
+import { entryFor, loadManifest, MANIFEST } from '#core/runtimes/managed/manifest';
+
+// The pinned manifest (sites Phase 3 plan §3.1.1): the only place a download URL, its hosts, its size and its SHA-256
+// come from. It ships inside the signed app, so it is the trust root; these rules hold before anything uses it.
+
+const entry = (patch: Record<string, unknown> = {}) => ({
+  kind: 'php',
+  version: '8.4.23',
+  line: '8.4',
+  os: 'darwin',
+  arch: 'arm64',
+  url: 'https://dl.static-php.dev/static-php-cli/common/php-8.4.23-cli-macos-aarch64.tar.gz',
+  hosts: ['dl.static-php.dev'],
+  size: 21_000_000,
+  sha256: 'a'.repeat(64),
+  archive: 'tar.gz',
+  strip: 0,
+  bin: 'php',
+  unpackedMax: 100_000_000,
+  licence: 'PHP-3.01',
+  upstream: { checksums: null, signature: null },
+  ...patch,
+});
+
+const refuses = (patch: Record<string, unknown>, options?: { allowLoopback?: boolean }) =>
+  expect(() => loadManifest([entry(patch)], options), JSON.stringify(patch)).toThrow();
+
+describe('the manifest', () => {
+  it('parses a pinned entry', () => {
+    expect(loadManifest([entry()])).toEqual([entry()]);
+  });
+
+  it('downloads over https only, from a host the entry names', () => {
+    refuses({ url: 'http://dl.static-php.dev/php.tar.gz' });
+    refuses({ url: 'https://evil.example/php.tar.gz' });
+    refuses({ url: 'https://user:pw@dl.static-php.dev/php.tar.gz' });
+    refuses({ hosts: ['dl.static-php.dev', 'Bad Host'] });
+    refuses({ hosts: [] });
+  });
+
+  it('takes a loopback http URL only when a test asks for it', () => {
+    const local = { url: 'http://127.0.0.1:8123/php.tar.gz', hosts: ['127.0.0.1'] };
+    refuses(local);
+    expect(loadManifest([entry(local)], { allowLoopback: true })).toHaveLength(1);
+  });
+
+  it('pins an exact size and a SHA-256, and caps what unpacks', () => {
+    refuses({ sha256: 'A'.repeat(64) });
+    refuses({ sha256: 'a'.repeat(63) });
+    refuses({ size: 0 });
+    refuses({ unpackedMax: 1000 });
+    refuses({ strip: 4 });
+    refuses({ archive: 'tar.bz2' });
+  });
+
+  it('names its executable inside the runtime folder', () => {
+    for (const bin of ['../php', '/usr/bin/php', 'C:\\php\\php.exe', 'bin/../../php', '', 'bin\\php'])
+      refuses({ bin });
+    expect(loadManifest([entry({ bin: 'bin/php' })])).toHaveLength(1);
+  });
+
+  it('holds one entry per kind, version, OS and CPU, and a signer only for Windows', () => {
+    expect(() => loadManifest([entry(), entry()])).toThrow();
+    refuses({ signer: 'OpenJS Foundation' });
+    expect(loadManifest([entry({ os: 'win32', arch: 'x64', signer: 'OpenJS Foundation' })])).toHaveLength(1);
+  });
+
+  it('finds the entry for this computer', () => {
+    const manifest = loadManifest([entry(), entry({ arch: 'x64', sha256: 'b'.repeat(64) })]);
+    expect(entryFor(manifest, 'php', '8.4.23', 'darwin', 'x64')?.sha256).toBe('b'.repeat(64));
+    expect(entryFor(manifest, 'php', '8.4.23', 'linux', 'x64')).toBeNull();
+    expect(entryFor(manifest, 'node', '8.4.23', 'darwin', 'x64')).toBeNull();
+  });
+
+  it('ships a manifest that parses (PR 3 pins its entries)', () => {
+    expect(Array.isArray(MANIFEST)).toBe(true);
+  });
+});
