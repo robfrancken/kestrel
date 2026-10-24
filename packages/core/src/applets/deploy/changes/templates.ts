@@ -60,12 +60,34 @@ export function environmentOf(environment: LinkedEnvironment | null): LinkedEnvi
 /** `<exe>-<slug>`: the name of a Project environment's managed files, before each area's suffix. */
 export const managedName = (path: string): string => `${PREFIX}${slug(path)}`;
 
-/** The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order. */
-const AREAS: readonly ManagedFileArea[] = ['site', 'site', 'workers', 'cron', 'tls'];
+/** The area whose change set writes each of MANAGED_PATH_PATTERNS, in its order: provisioning's six last. */
+const AREAS: readonly ManagedFileArea[] = [
+  'site',
+  'site',
+  'workers',
+  'cron',
+  'tls',
+  ...Array<ManagedFileArea>(6).fill('provision'),
+];
 
-/** A path in one of the managed folders whose name starts `<exe>-`: the only files a change set writes. */
-export const isManagedPath = (path: string): boolean =>
-  ManagedPathSchema.safeParse(path).success && path.slice(path.lastIndexOf('/') + 1).startsWith(PREFIX);
+/**
+ * The managed folders whose files aren't named `<exe>-…` (deploy Phase 3 plan §3.2), each with the only names it
+ * takes: sshd's drop-ins sort before cloud-init's `50-cloud-init.conf`, the deploy user's keys file is named for the
+ * user (the pattern checks the name), and the profile sits in {brand}'s own folder.
+ */
+const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
+  ['/etc/ssh/sshd_config.d/', (name: string) => name.startsWith(`00-${PREFIX}`)],
+  [`/etc/ssh/${PREFIX}keys/`, () => true],
+  [`/etc/${brand.executableName}/`, (name: string) => name === 'provision.conf'],
+]);
+
+/** A path in one of the managed folders, named as that folder's managed files are: the only files a change set writes. */
+export function isManagedPath(path: string): boolean {
+  if (!ManagedPathSchema.safeParse(path).success) return false;
+  const at = path.lastIndexOf('/') + 1;
+  const name = path.slice(at);
+  return (FOLDER_NAMES.get(path.slice(0, at)) ?? ((other: string) => other.startsWith(PREFIX)))(name);
+}
 
 export function managedArea(path: string): ManagedFileArea | null {
   if (!isManagedPath(path)) return null;

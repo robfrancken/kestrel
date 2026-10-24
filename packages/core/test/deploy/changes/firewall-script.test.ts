@@ -8,7 +8,13 @@ import type { ServerChangeRequest, ServerOperation, ServerProbe } from '@suite/c
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { AreaPlan } from '#core/applets/deploy/changes/area';
-import { COMMAND_SECONDS, firewall, GUARD_SECONDS } from '#core/applets/deploy/changes/areas/firewall';
+import {
+  COMMAND_SECONDS,
+  emptyFirewallRead,
+  firewall,
+  GUARD_SECONDS,
+} from '#core/applets/deploy/changes/areas/firewall';
+import { parseSshConnection } from '#core/applets/deploy/changes/guard';
 import { buildJobScript, type JobGuard } from '#core/applets/deploy/changes/script';
 import { confirmScript } from '#core/applets/deploy/jobs/guard';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
@@ -356,6 +362,56 @@ describe('a firewall change set', () => {
       fakeUfw({ enabled: false }),
     );
     expect(plan.warnings).toEqual(['sshRestricted', 'firewallInactive']);
+  });
+
+  // Deploy Phase 3 plan §1.2 item 11: on a fresh server, the rules and ufw's switch are one guarded change set.
+  it('turns ufw on after the rules when asked, under the same guard', async () => {
+    const http = rule({ port: 80, comment: 'http' });
+    const off = () => fakeUfw({ enabled: false, v4: rulesFile(), v6: rulesFile() });
+    const plan = await planFor(
+      { area: 'firewall', action: 'apply', rules: [rule(), http], enable: true },
+      off(),
+    );
+    expect(argvOf(plan).at(-1)).toEqual(['ufw', '--force', 'enable']);
+    expect(
+      argvOf(plan)
+        .slice(0, -1)
+        .every((argv) => Array.isArray(argv) && argv.includes('allow')),
+    ).toBe(true);
+    expect(plan.warnings).toEqual([]);
+    expect(plan.guard?.job.seconds).toBe(GUARD_SECONDS + COMMAND_SECONDS * plan.operations.length);
+    // The guard checks the rules ufw turns on with: without SSH, refused before any change set exists.
+    expect(
+      await rejection(planFor({ area: 'firewall', action: 'apply', rules: [http], enable: true }, off())),
+    ).toMatchObject({ data: { reason: 'firewallLockout', port: 22 } });
+    // Already on: the switch is harmless, and still last.
+    const on = await planFor({ area: 'firewall', action: 'apply', rules: [rule(), http], enable: true });
+    expect(argvOf(on).at(-1)).toEqual(['ufw', '--force', 'enable']);
+    expect(
+      argvOf(await planFor({ area: 'firewall', action: 'apply', rules: [rule(), http] }, off())),
+    ).not.toContainEqual(['ufw', '--force', 'enable']);
+  });
+
+  it('plans from an empty, inactive ufw exactly as from a fresh install of it', async () => {
+    const request: FirewallRequest = {
+      area: 'firewall',
+      action: 'apply',
+      rules: [rule(), rule({ port: 80, comment: 'http' }), rule({ port: 443, comment: 'https' })],
+      enable: true,
+    };
+    const fresh = await planFor(request, fakeUfw({ enabled: false, v4: rulesFile(), v6: rulesFile() }));
+    const client = parseSshConnection(fakeUfw().ssh)!;
+    const context = { server, probe: probe(false), privilege: 'sudo' } as const;
+    const empty = firewall.plan({
+      ...context,
+      request,
+      environment: null,
+      appUser: null,
+      live: new Map(),
+      inspected: emptyFirewallRead(client),
+    });
+    expect(empty.operations).toEqual(fresh.operations);
+    expect(empty.warnings).toEqual(fresh.warnings);
   });
 
   it('refuses values ufw can’t take, naming the field', async () => {

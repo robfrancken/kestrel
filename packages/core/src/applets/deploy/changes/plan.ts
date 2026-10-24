@@ -17,6 +17,7 @@ import {
   type ServerChangeWarning,
   type ServerManagedState,
   type ServerOperation,
+  type ServerProbe,
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
@@ -30,7 +31,7 @@ import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
 import { refusal } from '../refusals';
-import type { AreaGuard, AreaModule, AreaModules, PlannedFile } from './area';
+import type { AreaGuard, AreaModule, AreaModules, LinkedEnvironment, PlannedFile } from './area';
 import { AREAS } from './areas';
 import { driftOf } from './drift';
 import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps } from './environments';
@@ -91,6 +92,30 @@ export interface ServerChanges {
   ): Promise<{ jobId: string }>;
   discard(changeSetId: string): void;
   state(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<ServerManagedState>;
+  /**
+   * A change set over a session the caller opened and probed, for a provisioning plan (deploy Phase 3 plan §2 choice
+   * 5): exactly as plan() builds it, `provision` steps included, but neither registered as a preview nor kept, and
+   * not masked. The caller checks the probe's release and privilege itself.
+   */
+  planWith(
+    server: Server,
+    request: ServerChangeRequest,
+    on: PlanSession,
+    options?: PlanOptions,
+  ): Promise<PlannedChangeSet>;
+}
+
+/** The session a change set is planned over, with the Server's probe and the privilege it allows (requireRoot). */
+export interface PlanSession {
+  session: SshSession;
+  probe: ServerProbe;
+  privilege: RootPrivilege;
+}
+
+export interface PlanOptions {
+  /** What the area's inspect would read, read by the caller instead (an empty ufw, before ufw is installed). */
+  inspected?: unknown;
+  signal?: AbortSignal;
 }
 
 /** What a change set is bound to on its Server besides its id: a change to any of them refuses apply. */
@@ -103,7 +128,7 @@ const bindingOf = (server: Server): ServerBinding => ({
   environment: server.environment,
 });
 
-interface StoredChangeSet {
+export interface PlannedChangeSet {
   changeSet: ServerChangeSet;
   /** The Server as planned (review of #284): apply refuses `mismatch` once its address, user or tag changed. */
   binding: ServerBinding;
@@ -227,7 +252,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
   const { store, protection } = deps;
   const now = deps.now ?? (() => new Date());
   const areas = deps.areas ?? AREAS;
-  const changeSets = new Map<string, StoredChangeSet>();
+  const changeSets = new Map<string, PlannedChangeSet>();
 
   function serverOf(serverId: string): Server {
     const server = store.servers.get(serverId);
@@ -258,7 +283,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     });
   };
 
-  function keep(stored: StoredChangeSet): void {
+  function keep(stored: PlannedChangeSet): void {
     const at = now().getTime();
     for (const [id, { changeSet }] of changeSets)
       if (Date.parse(changeSet.expiresAt) < at) changeSets.delete(id);
@@ -278,6 +303,124 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     } finally {
       await session.close();
     }
+  }
+
+  /**
+   * The change set for `request` on `server`, over a session and a probe the caller has: what the area reads, renders
+   * and diffs, the warnings, the rung and the hash, and what applying it needs. Nothing is registered or kept: plan()
+   * does that for the Server page, and a provisioning plan registers one preview for all of its change sets (deploy
+   * Phase 3 plan §2 choice 5). The change set is exactly as planned, never masked for a window.
+   */
+  async function render(
+    server: Server,
+    request: ServerChangeRequest,
+    module: AreaModule<ServerChangeRequest, unknown>,
+    environment: LinkedEnvironment | null,
+    { session, probe, privilege }: PlanSession,
+    options: PlanOptions,
+  ): Promise<PlannedChangeSet> {
+    const { signal } = options;
+    const wants = module.reads(request, environment);
+    const deployPath = wants.appUser && environment ? environment.settings.path : null;
+    const read = await readServer(
+      session,
+      {
+        root: privilege,
+        paths: wants.paths,
+        managed: wants.managed === true,
+        owners: deployPath === null ? [] : [deployPath],
+        certificates: wants.certificates === true,
+        resolve: wants.resolve ?? [],
+      },
+      signal,
+    );
+    const app =
+      deployPath !== null && environment
+        ? appUserOf(
+            read.owners.get(deployPath) ?? null,
+            read.passwordless.has(deployPath),
+            server,
+            environment,
+            privilege,
+          )
+        : null;
+    // A caller that read the area's state itself (a provisioning plan, for a ufw not installed yet) passes it.
+    const inspected =
+      options.inspected !== undefined
+        ? options.inspected
+        : await module.inspect?.({
+            session,
+            server,
+            probe,
+            privilege,
+            ...(signal === undefined ? {} : { signal }),
+          });
+    const planned = module.plan({
+      request,
+      server,
+      probe,
+      privilege,
+      environment,
+      appUser: app?.user ?? null,
+      appHome: deployPath === null ? null : (read.homes.get(deployPath) ?? null),
+      appGroup: deployPath === null ? null : (read.groups.get(deployPath) ?? null),
+      live: read.files,
+      inspected,
+      ...(wants.certificates === true ? { certificates: read.certificates } : {}),
+      dns: read.dns,
+    });
+    const label = environment && {
+      project: environment.project.name,
+      environmentKey: environment.environment.key,
+    };
+    const operations = planned.operations.flatMap((op): ServerOperation[] => {
+      if (op.kind === 'file') {
+        const file = fileOperation(op, read.files.get(op.path), label);
+        return file === null ? [] : [file];
+      }
+      if (op.kind === 'command') return [{ ...op, argv: [...op.argv], sudo: privilege === 'sudo' }];
+      return [structuredClone(op)];
+    });
+    checkOperations(operations);
+    const context: ApprovalContext = environment
+      ? { projectId: environment.project.id, environmentKey: environment.environment.key }
+      : { tag: server.environment, name: server.name };
+    const at = now();
+    const facts = {
+      serverId: server.id,
+      request: structuredClone(request),
+      operations,
+      riskClass: planned.riskClass,
+      createdAt: at.toISOString(),
+    };
+    const changeSet: ServerChangeSet = {
+      changeSetId: `cs_${randomUUID()}`,
+      serverName: server.name,
+      ...facts,
+      rung: await rungFor(context, planned.riskClass),
+      context,
+      hash: changeSetHash(facts, randomBytes(32).toString('hex')),
+      serverReaches: [...new Set(planned.serverReaches ?? [])],
+      warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
+      expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
+    };
+    return {
+      changeSet,
+      binding: bindingOf(server),
+      home: probe.home,
+      privilege,
+      guard: planned.guard ?? null,
+      needsApproval:
+        planned.needsApprovedRecipe === true && environment
+          ? {
+              projectId: environment.project.id,
+              environmentKey: environment.environment.key,
+              name: environment.environment.name,
+              // The settings the area rendered from: these are the lines the change set installs.
+              processes: recipeProcesses(environment.settings),
+            }
+          : null,
+    };
   }
 
   return {
@@ -304,109 +447,23 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
           throw refusal(
             'INVALID_INPUT',
             'unsupportedOs',
-            `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or Debian 12`,
+            `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
           );
-        const wants = module.reads(request, environment);
-        const deployPath = wants.appUser && environment ? environment.settings.path : null;
-        const read = await readServer(
-          session,
-          {
-            root: privilege,
-            paths: wants.paths,
-            managed: wants.managed === true,
-            owners: deployPath === null ? [] : [deployPath],
-            certificates: wants.certificates === true,
-            resolve: wants.resolve ?? [],
-          },
-          signal,
-        );
-        const app =
-          deployPath !== null && environment
-            ? appUserOf(
-                read.owners.get(deployPath) ?? null,
-                read.passwordless.has(deployPath),
-                server,
-                environment,
-                privilege,
-              )
-            : null;
-        const inspected = await module.inspect?.({
-          session,
+        const planned = await render(
           server,
-          probe,
-          privilege,
-          ...(signal === undefined ? {} : { signal }),
-        });
-        const planned = module.plan({
           request,
-          server,
-          probe,
-          privilege,
+          module,
           environment,
-          appUser: app?.user ?? null,
-          appHome: deployPath === null ? null : (read.homes.get(deployPath) ?? null),
-          appGroup: deployPath === null ? null : (read.groups.get(deployPath) ?? null),
-          live: read.files,
-          inspected,
-          ...(wants.certificates === true ? { certificates: read.certificates } : {}),
-          dns: read.dns,
-        });
-        const label = environment && {
-          project: environment.project.name,
-          environmentKey: environment.environment.key,
-        };
-        const operations = planned.operations.flatMap((op): ServerOperation[] => {
-          if (op.kind === 'file') {
-            const file = fileOperation(op, read.files.get(op.path), label);
-            return file === null ? [] : [file];
-          }
-          if (op.kind === 'command') return [{ ...op, argv: [...op.argv], sudo: privilege === 'sudo' }];
-          return [structuredClone(op)];
-        });
-        checkOperations(operations);
-        const context: ApprovalContext = environment
-          ? { projectId: environment.project.id, environmentKey: environment.environment.key }
-          : { tag: server.environment, name: server.name };
-        const at = now();
-        const facts = {
-          serverId: server.id,
-          request: structuredClone(request),
-          operations,
-          riskClass: planned.riskClass,
-          createdAt: at.toISOString(),
-        };
-        const changeSet: ServerChangeSet = {
-          changeSetId: `cs_${randomUUID()}`,
-          serverName: server.name,
-          ...facts,
-          rung: await rungFor(context, planned.riskClass),
-          context,
-          hash: changeSetHash(facts, randomBytes(32).toString('hex')),
-          serverReaches: [...new Set(planned.serverReaches ?? [])],
-          warnings: warningsOf(operations, [...(planned.warnings ?? []), app?.warning ?? null]),
-          expiresAt: new Date(at.getTime() + PREVIEW_TTL_MS).toISOString(),
-        };
-        register(changeSet);
-        keep({
-          changeSet,
-          binding: bindingOf(server),
-          home: probe.home,
-          privilege,
-          guard: planned.guard ?? null,
-          needsApproval:
-            planned.needsApprovedRecipe === true && environment
-              ? {
-                  projectId: environment.project.id,
-                  environmentKey: environment.environment.key,
-                  name: environment.environment.name,
-                  // The settings the area rendered from: these are the lines the change set installs.
-                  processes: recipeProcesses(environment.settings),
-                }
-              : null,
-        });
+          { session, probe, privilege },
+          {
+            ...(signal === undefined ? {} : { signal }),
+          },
+        );
+        register(planned.changeSet);
+        keep(planned);
         // The core applies the files exactly as hashed; what the window shows has secret-named settings (a hand-edited
         // pool's env[DB_PASSWORD]) and the Let's Encrypt email masked, as a job record does.
-        return storedChangeSet(changeSet);
+        return storedChangeSet(planned.changeSet);
       });
     },
 
@@ -496,6 +553,15 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
 
     discard(changeSetId) {
       changeSets.delete(changeSetId);
+    },
+
+    async planWith(server, request, on, options = {}) {
+      const module = moduleOf(request);
+      const environment =
+        'projectId' in request
+          ? await linkedEnvironment(deps, server, request.projectId, request.environmentKey)
+          : null;
+      return render(server, request, module, environment, on, options);
     },
 
     async state(serverId, origin, signal) {

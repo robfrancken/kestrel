@@ -124,6 +124,16 @@ export function parseFirewallRead(output: string, marker: string): FirewallRead 
   return read;
 }
 
+/**
+ * ufw as a fresh install of it is (deploy Phase 3 plan §1.2 item 11): off, IPv6 on, incoming denied, and no rule, for a
+ * provisioning plan made before `base` installs ufw. The run plans the firewall again over the real files once ufw is
+ * there, and applies it only when that plan's operations are these; the job checks those files' own hashes.
+ */
+export function emptyFirewallRead(client: GuardClient): FirewallRead {
+  const empty = { text: '', hash: createHash('sha256').update('').digest('hex') };
+  return { client, active: false, ipv6: true, defaultIncoming: 'deny', v4: empty, v6: { ...empty } };
+}
+
 /** Reads ufw over `session`: TOOL_FAILED (never the server's stderr) when the script fails. */
 async function readFirewall(
   session: SshSession,
@@ -179,12 +189,7 @@ function guardOf(
 }
 
 export const firewall: AreaModule<FirewallRequest, FirewallRead> = {
-  reads(request) {
-    // `enable` with `apply` (2.31.0) is built in deploy Phase 3's PR 2: until then refuse it, never apply the rules alone.
-    if (request.action === 'apply' && request.enable === true)
-      throw suiteError('UNSUPPORTED', 'Turning ufw on with its rules is not implemented yet (WP 15.18a)');
-    return { paths: [], appUser: false };
-  },
+  reads: () => ({ paths: [], appUser: false }),
 
   inspect({ session, server, probe, privilege, signal }) {
     if (probe.tools.ufw === null)
@@ -215,9 +220,13 @@ export const firewall: AreaModule<FirewallRequest, FirewallRead> = {
     const after =
       request.action === 'disable' ? null : request.action === 'apply' ? request.rules : live.rules;
     const { sshRestricted } = checkGuard(after, read.client, { ipv6: read.ipv6 });
+    // `apply` with `enable` turns ufw on last, under the same guard: a fresh server's rules and its switch are one
+    // change set, so the guard checks the rules ufw starts with (deploy Phase 3 plan §1.2 item 11). On a ufw that is
+    // on already, `ufw --force enable` changes nothing.
+    const enable = request.action === 'apply' && request.enable === true;
     const argv =
       request.action === 'apply'
-        ? ruleCommands(live, request.rules, read.ipv6)
+        ? [...ruleCommands(live, request.rules, read.ipv6), ...(enable ? [['ufw', '--force', 'enable']] : [])]
         : request.action === 'enable'
           ? read.active
             ? []
@@ -232,7 +241,7 @@ export const firewall: AreaModule<FirewallRequest, FirewallRead> = {
       );
     const warnings: ServerChangeWarning[] = [
       ...(sshRestricted ? (['sshRestricted'] as const) : []),
-      ...(request.action === 'apply' && !read.active ? (['firewallInactive'] as const) : []),
+      ...(request.action === 'apply' && !read.active && !enable ? (['firewallInactive'] as const) : []),
     ];
     return {
       riskClass: 'provision',

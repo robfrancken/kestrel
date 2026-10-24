@@ -189,9 +189,11 @@ export function parseProbe(output: string, marker: string, at: Date): ServerProb
 
   return {
     os,
+    // Ubuntu's LTS releases {applet.deploy} manages (26.04 since deploy Phase 3, plan §1.2 item 14), and Debian 12.
     supported:
       os !== null &&
-      ((os.id === 'ubuntu' && os.version === '24.04') || (os.id === 'debian' && os.version === '12')),
+      ((os.id === 'ubuntu' && (os.version === '24.04' || os.version === '26.04')) ||
+        (os.id === 'debian' && os.version === '12')),
     uptimeSeconds: number(field('uptime')),
     load: [number(load1, false), number(load5, false), number(load15, false)],
     memory: { totalKb: number(memTotal), availableKb: number(memAvailable) },

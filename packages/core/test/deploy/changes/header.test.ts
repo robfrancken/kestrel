@@ -43,6 +43,18 @@ describe('the managed header', () => {
     expect(stampHeader(POOL, BODY, label).startsWith(`; ${exe}-managed v1 sha256:`)).toBe(true);
   });
 
+  it('uses // in apt’s files, and reads it back (deploy Phase 3 plan §1.2 item 13)', () => {
+    const apt = `/etc/apt/apt.conf.d/${exe}-auto-upgrades`;
+    const body = 'APT::Periodic::Unattended-Upgrade "1";\n';
+    expect(commentOf(apt)).toBe('//');
+    expect(commentOf(`/etc/apt/sources.list.d/${exe}-nodesource.sources`)).toBe('#');
+    const text = stampHeader(apt, body, null);
+    expect(text.startsWith(`// ${exe}-managed v1 sha256:${sha(body)} · `)).toBe(true);
+    expect(parseManaged(text)).toEqual({ hash: sha(body), body, label: null });
+    expect(parseManaged(`/ ${exe}-managed v1 sha256:${sha(body)}\n${body}`)).toBeNull();
+    expect(parseManaged(`/// ${exe}-managed v1 sha256:${sha(body)}\n${body}`)).toBeNull();
+  });
+
   it('hashes the body only, so a rename of the product or the Project changes no hash', () => {
     const renamed = `# ${exe}-managed v1 sha256:${sha(BODY)} · Other Name Tool · Old Shop · staging · do not edit\n${BODY}`;
     expect(parseManaged(renamed)?.hash).toBe(bodyHash(BODY));
@@ -104,5 +116,36 @@ describe('managed names', () => {
     expect(managedArea(`/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload-nginx`)).toBe('tls');
     expect(managedMode(NGINX)).toBe('0644');
     expect(managedMode(`/etc/letsencrypt/renewal-hooks/deploy/${exe}-reload-nginx`)).toBe('0755');
+  });
+
+  it('knows provisioning’s files, with each naming exception in its own folder only (deploy Phase 3 plan §3.2)', () => {
+    for (const path of [
+      `/etc/ssh/sshd_config.d/00-${exe}-keys.conf`,
+      `/etc/ssh/sshd_config.d/00-${exe}-hardening.conf`,
+      `/etc/ssh/${exe}-keys/deploy`,
+      `/etc/systemd/system/${exe}-swap.service`,
+      `/etc/apt/apt.conf.d/${exe}-auto-upgrades`,
+      `/etc/apt/sources.list.d/${exe}-nodesource.sources`,
+      `/etc/${exe}/provision.conf`,
+    ]) {
+      expect(isManagedPath(path), path).toBe(true);
+      expect(managedArea(path), path).toBe('provision');
+      expect(managedMode(path), path).toBe('0644');
+    }
+    for (const path of [
+      '/etc/ssh/sshd_config.d/00-other.conf',
+      '/etc/ssh/sshd_config.d/50-cloud-init.conf',
+      `/etc/ssh/sshd_config.d/${exe}-hardening.conf`, // sorts after 50-cloud-init.conf
+      `/etc/nginx/sites-available/00-${exe}-shop.conf`, // `00-` only in sshd_config.d
+      '/etc/ssh/other-keys/deploy',
+      `/etc/ssh/${exe}-keys/Deploy`,
+      '/etc/cron.d/deploy', // a bare user name only in the keys folder
+      '/etc/other/provision.conf',
+      `/etc/${exe}/other.conf`,
+      '/etc/systemd/system/ssh.service',
+      '/etc/apt/apt.conf.d/20auto-upgrades',
+      '/etc/apt/sources.list.d/nodesource.sources',
+    ])
+      expect(isManagedPath(path), path).toBe(false);
   });
 });
