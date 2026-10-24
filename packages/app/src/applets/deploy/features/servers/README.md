@@ -2,8 +2,9 @@
 
 Deploy Phase 2 plan §3.1–§3.5, PRs 14 and 15 (WP 15.15a, 15.15b): a saved Server's page. Its Overview reads the
 read-only probe, each section shows what {applet.deploy} manages there with its drift, Activity lists the Server's
-jobs, and every change goes through Review changes. It talks only to `deploy.servers.*`, `deploy.changes.*`,
-`deploy.jobs.*`, `deploy.recipe.get` (read-only) and `servers.get`. It never
+jobs, and every change goes through Review changes. Deploy Phase 3 plan §3.8, PR 7 (WP 15.19a) adds the Provision tab.
+It talks only to `deploy.servers.*`, `deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`, `deploy.recipe.get`
+(read-only) and `servers.get`. It never
 sees a secret, never takes a sudo password, and starts nothing on arrival: Apply is the only button that changes a
 Server, and the change set's rung asks first.
 
@@ -29,7 +30,15 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   the change set on screen, and the job opens in Activity; a `PREVIEW_REQUIRED` answer, or a change set past its
   15 minutes, swaps Apply for Review again. Closing the sheet discards the change set on the core, so a request's values
   (a TLS email) aren't kept.
-- `composables/view.ts`: pure rules (job tones, `sudo -n -- <argv>` as shown, diff lines, sizes, uptime).
+- `stores/provision.ts`: the Provision tab. `deploy.provision.check` when the tab first shows (read-only), the form,
+  and the plan (`deploy.provision.plan`). Plan reads the form with the contract's schema first, so a pasted key with
+  options never reaches the core. Provision sends the hash of the plan on screen, the `provision` rung asks, and the
+  module jobs show in Activity. A `PREVIEW_REQUIRED` answer, or a plan past its 15 minutes, swaps Provision for Plan
+  again. Discard, or leaving the Server, discards the plan on the core.
+- `composables/view.ts`: pure rules (job tones, `sudo -n -- <argv>` as shown, diff lines, sizes, uptime, a change
+  request in words, the rung line). `composables/provision.ts`: the Provision tab's (the form from the recorded profile
+  or the suggestion, the keys checklist with each key once by fingerprint, a pasted key checked with the contract's
+  rules, and the profile Plan sends or the first field it gets wrong).
   `composables/context.ts`: the feature context for the stores, and refusals worded from the locale by `data.reason`
   (a firewall lockout's address and port, an unsafe value's field, never the value).
 - `components/`: `ServerView` (header, Refresh, the eight tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
@@ -51,9 +60,20 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   - `FirewallTab` turns ufw on or off; `RuleEditor` edits the rules in ufw's order, checks each with the contract's
     schema, and reviews the whole list. The core's lockout guard refuses a list that drops this machine's SSH session
     (the refusal names the address and port), and the job reverts unless a fresh connection reaches the Server.
+- `ProvisionTab`: the preconditions, each with what the Server said and, when one fails, its fix from the locale (no
+  form then, only Check again); the check's warnings; then `ProfileForm` (with `AuthorizedKeys`: the login's keys as a
+  checklist, a line with options listed but never offered, and Add a public key), or `ProvisionPlan` once Plan made one.
+  The plan lists every module with its state and what its check found, its change sets on demand through
+  `OperationList` (each file's diff through `UnifiedDiff`), the warnings, the hosts the Server will reach and the rung,
+  then Provision and Discard. Keys, comments, what a module found and diffs render as text.
 
 ## Not yet
 
 - **Edit in recipe** runs `deploy.openTarget`, which opens the environment at its Activity: the Recipe tab is one
   click further. Opening it at Recipe needs `deploy.openTarget` to take a sub-tab (the deploys feature's).
 - `UnifiedDiff.vue` is this feature's own. If another feature needs one, it moves to `packages/app/src/shared/`.
+- **Provisioning's run** (deploy Phase 3 plan PR 8): after Provision, the module jobs show in Activity one by one. The
+  run view (the modules with their states, the guard's waiting line, Cancel, Continue for a detached run through
+  `deploy.provision.resume`), provisioning runs in Activity, Overview's **Provision this server** and the deploy
+  user's Server come next. A plan is made only for the Server's own tag: a Project environment as its context waits
+  for a way to pick one.

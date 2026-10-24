@@ -23,6 +23,7 @@ import { isFinalJob } from '../composables/view';
 
 export const SERVER_TABS = [
   'overview',
+  'provision',
   'sites',
   'php',
   'services',

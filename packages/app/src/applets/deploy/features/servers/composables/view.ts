@@ -1,6 +1,7 @@
 import { brand } from '@suite/brand';
 import {
   FirewallRuleSchema,
+  type DeployRungInfo,
   type FirewallRule,
   type ManagedEnvironment,
   type ManagedFile,
@@ -52,6 +53,47 @@ export const areaAction = (
   area: ServerArea,
   action: ServerChangeAction,
 ): string => facts(t(`deploy.changes.area.${area}`), t(`deploy.changes.action.${action}`));
+
+type Translate = (key: string, values?: Record<string, unknown>) => string;
+
+/**
+ * A change request in words, with what it names: "Site · apply · shop · staging", "PHP · install · 8.4",
+ * "Provisioning · Base packages". The heading of a change set wherever one shows; `linked` names a Project.
+ */
+export function requestLabel(
+  t: Translate,
+  request: ServerChangeRequest,
+  linked: readonly { projectId: string; environmentKey: string; projectName: string }[] = [],
+): string {
+  if (request.area === 'provision')
+    return facts(t('deploy.changes.area.provision'), t(`deploy.provision.step.${request.step}`));
+  const parts = [areaAction(t, request.area, 'action' in request ? request.action : 'apply')];
+  if ('environmentKey' in request) {
+    const env = linked.find(
+      (e) => e.projectId === request.projectId && e.environmentKey === request.environmentKey,
+    );
+    if (env) parts.push(env.projectName);
+    parts.push(request.environmentKey);
+  }
+  if (request.area === 'php') parts.push(request.version);
+  if (request.area === 'service') parts.push(request.service);
+  if (request.area === 'keepLive') parts.push(request.path);
+  return facts(...parts);
+}
+
+/** The rung a change set or a provisioning plan walks, and where it comes from: "Changes here: confirm (default)". */
+export function rungLine(t: Translate, info: DeployRungInfo): string {
+  const source =
+    info.source === 'team' && info.team
+      ? t('deploy.changes.rungSource.teamOf', {
+          project: info.team.projectName,
+          environment: info.team.environmentKey,
+        })
+      : t(`deploy.changes.rungSource.${info.source}`);
+  return info.rung === 'block'
+    ? t('deploy.changes.blocked', { source })
+    : t('deploy.changes.rung', { rung: t(`deploy.changes.rungName.${info.rung}`), source });
+}
 
 /** Plain words a reader can't split or misread: everything else is single-quoted, as a shell would read it back. */
 const PLAIN = /^[A-Za-z0-9_@%+=:,./-]+$/;

@@ -39,6 +39,18 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
   'recipeNotApproved',
   'noSettings',
   'alreadyFinished',
+  // Provisioning's plan and Provision (deploy Phase 3 plan §3.3).
+  'noSystemd',
+  'noApt',
+  'keyLoginRequired',
+  'rootLoginInUse',
+  'noAuthorizedKeys',
+  'deployUserReserved',
+  'deployUserSystem',
+  'swapUnsupported',
+  'timezoneUnknown',
+  'phpUnavailable',
+  'provisionRunning',
 ]);
 
 export function refusalText(error: SuiteError, i18n: FeatureContext['i18n']): string {

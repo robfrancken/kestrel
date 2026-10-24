@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import { ChevronRight } from '@lucide/vue';
+import type { ProvisionModulePlan } from '@suite/contracts';
+import { CommonButton } from '@suite/ui-kit';
+import { computed, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import StatusPill from '#app/shared/components/StatusPill.vue';
+import { useNow } from '#app/shell/components/home/age';
+import { requestLabel, rungLine, type Tone } from '../composables/view';
+import { useProvisionStore } from '../stores/provision';
+import OperationList from './OperationList.vue';
+import WarningList from './WarningList.vue';
+
+// The provisioning plan (deploy Phase 3 plan §3.3, §3.8; DEPLOY-33): one row per module with its state and what its
+// check found (the Server's words, as text), each module's change sets on demand, exactly as they will run (the Phase 2
+// operation list, with each file's diff as text), the warnings, the hosts the Server will reach and the rung. Provision
+// approves this plan (its hash) once; each change set then runs only if planning it again gives the same operations.
+// A plan past its 15 minutes, or one the core no longer holds, swaps Provision for Plan again.
+const { t } = useI18n();
+const provision = useProvisionStore();
+const now = useNow();
+
+const plan = computed(() => provision.plan!);
+const expired = computed(() => now.value.getTime() >= Date.parse(plan.value.expiresAt));
+const blocked = computed(() => plan.value.rung.rung === 'block');
+const rung = computed(() => rungLine(t, plan.value.rung));
+
+const expanded = shallowRef<ReadonlySet<ProvisionModulePlan['id']>>(new Set());
+function toggle(id: ProvisionModulePlan['id']): void {
+  const next = new Set(expanded.value);
+  if (!next.delete(id)) next.add(id);
+  expanded.value = next;
+}
+
+const TONES: Readonly<Record<ProvisionModulePlan['state'], Tone>> = {
+  apply: 'warning',
+  done: 'success',
+  off: 'neutral',
+};
+</script>
+
+<template>
+  <section
+    class="grid max-w-4xl gap-3"
+    aria-labelledby="deploy-provision-plan"
+    data-testid="deploy.provision.planView"
+  >
+    <h3 id="deploy-provision-plan" class="text-text text-sm font-medium">
+      {{ t('deploy.provision.planTitle', { server: plan.serverName }) }}
+    </h3>
+    <WarningList
+      :warnings="plan.warnings"
+      prefix="deploy.provision.warning"
+      text="deploy.provision.warning"
+    />
+    <ol class="grid gap-1.5" :aria-label="t('deploy.provision.modules')">
+      <li
+        v-for="module in plan.modules"
+        :key="module.id"
+        class="border-line grid gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2 text-sm"
+        :data-state="module.state"
+        :data-testid="`deploy.provision.module.${module.id}`"
+      >
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="text-text font-medium">{{ t(`deploy.provision.module.${module.id}`) }}</span>
+          <StatusPill
+            :tone="TONES[module.state]"
+            :label="t(`deploy.provision.moduleState.${module.state}`)"
+          />
+          <span v-if="module.found !== ''" class="text-text-2 min-w-0 text-xs break-words">{{
+            module.found
+          }}</span>
+          <CommonButton
+            v-if="module.changeSets.length > 0"
+            size="sm"
+            variant="ghost"
+            class="ml-auto"
+            :aria-expanded="expanded.has(module.id)"
+            :aria-controls="`deploy-provision-module-${module.id}`"
+            :data-testid="`deploy.provision.module.${module.id}.toggle`"
+            @click="toggle(module.id)"
+          >
+            <ChevronRight
+              class="size-3.5 transition-transform motion-reduce:transition-none"
+              :class="expanded.has(module.id) ? 'rotate-90' : ''"
+              aria-hidden="true"
+            />
+            {{ t('deploy.provision.changeSets', { n: module.changeSets.length }, module.changeSets.length) }}
+          </CommonButton>
+        </div>
+        <div v-if="expanded.has(module.id)" :id="`deploy-provision-module-${module.id}`" class="grid gap-3">
+          <section
+            v-for="(changeSet, k) in module.changeSets"
+            :key="changeSet.changeSetId"
+            class="grid gap-1.5"
+            :data-testid="`deploy.provision.module.${module.id}.${k}`"
+          >
+            <h4 class="text-text-2 text-xs font-medium">{{ requestLabel(t, changeSet.request) }}</h4>
+            <WarningList
+              :warnings="changeSet.warnings"
+              prefix="deploy.changes.warning"
+              text="deploy.changes.warning"
+              :boxed="false"
+            />
+            <p v-if="changeSet.operations.length === 0" class="text-text-2 text-xs">
+              {{ t('deploy.changes.nothing') }}
+            </p>
+            <OperationList
+              :operations="changeSet.operations"
+              :prefix="`deploy.provision.module.${module.id}.${k}`"
+            />
+          </section>
+        </div>
+      </li>
+    </ol>
+    <p
+      v-if="plan.serverReaches.length > 0"
+      class="text-text-2 text-xs"
+      data-testid="deploy.provision.reaches"
+    >
+      {{ t('deploy.changes.reaches', { hosts: plan.serverReaches.join(' · ') }) }}
+    </p>
+    <p
+      v-if="provision.stale || expired"
+      class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-xs font-medium"
+      role="alert"
+      data-testid="deploy.provision.stale"
+    >
+      {{ t(expired ? 'deploy.provision.expired' : 'deploy.provision.changed') }}
+    </p>
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="text-text-2 mr-auto text-xs" data-testid="deploy.provision.rung">{{ rung }}</span>
+      <CommonButton variant="outline" data-testid="deploy.provision.discard" @click="provision.discard()">{{
+        t('deploy.provision.discard')
+      }}</CommonButton>
+      <CommonButton
+        v-if="provision.stale || expired"
+        :disabled="provision.busy"
+        data-testid="deploy.provision.again"
+        @click="provision.again()"
+        >{{ t('deploy.provision.again') }}</CommonButton
+      >
+      <CommonButton
+        v-else
+        :disabled="blocked || provision.busy"
+        data-testid="deploy.provision.apply"
+        @click="provision.apply()"
+        >{{ t('deploy.provision.apply') }}</CommonButton
+      >
+    </div>
+  </section>
+</template>
