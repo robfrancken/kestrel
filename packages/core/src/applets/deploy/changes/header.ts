@@ -6,10 +6,10 @@ import { appletName, brand } from '@suite/brand';
 //
 //   # <exe>-managed v1 sha256:<64 hex> · {brand} {applet.deploy} · <Project name> · <environment key> · do not edit: …
 //
-// with `;` for the PHP-FPM pool and Supervisor's ini files. The body is everything after that line, and the hash is
-// SHA-256 of its UTF-8 bytes, so drift is a hand edit of the body. Only `<exe>-managed v1 sha256:<hash>` is read as
-// the header: the rest of the line is for people, with the display names read at render time, so a rename of the
-// product or the Project changes no hash. The header comes before any shebang: the renewal hook (PR 11) works without
+// with `;` for the PHP-FPM pool and Supervisor's ini files, and `//` for apt's (deploy Phase 3 plan §1.2 item 13).
+// The body is everything after that line, and the hash is SHA-256 of its UTF-8 bytes, so drift is a hand edit of the
+// body. Only `<exe>-managed v1 sha256:<hash>` is read as the header: the rest of the line is for people, with the
+// display names read at render time, so a rename of the product or the Project changes no hash. The header comes before any shebang: the renewal hook (PR 11) works without
 // one, as certbot runs its hooks through the shell, which reads a file with no `#!` as a shell script.
 
 export interface HeaderLabel {
@@ -30,7 +30,7 @@ const DO_NOT_EDIT = 'do not edit: edits show as drift';
 const LABEL_MAX = 200;
 const ENVIRONMENT_MAX = 100;
 const escaped = brand.executableName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const HEADER = new RegExp(`^[#;] ${escaped}-managed ${VERSION} sha256:([0-9a-f]{64})(.*)$`);
+const HEADER = new RegExp(`^(?:[#;]|//) ${escaped}-managed ${VERSION} sha256:([0-9a-f]{64})(.*)$`);
 
 /** Control characters (a newline would end the header) become spaces, and the text is cut to `max`. */
 // eslint-disable-next-line no-control-regex
@@ -39,9 +39,14 @@ const oneLine = (text: string, max: number): string => text.replace(CONTROL, ' '
 
 export const bodyHash = (body: string): string => createHash('sha256').update(body, 'utf8').digest('hex');
 
-/** `;` in the ini files (PHP-FPM pools and Supervisor programs), `#` in nginx, cron and shell files. */
-export const commentOf = (path: string): '#' | ';' =>
-  path.startsWith('/etc/php/') || path.startsWith('/etc/supervisor/') ? ';' : '#';
+/**
+ * `;` in the ini files (PHP-FPM pools and Supervisor programs), `//` in apt's configuration, and `#` in nginx, cron,
+ * shell, sshd, systemd and apt source files.
+ */
+export function commentOf(path: string): '#' | ';' | '//' {
+  if (path.startsWith('/etc/php/') || path.startsWith('/etc/supervisor/')) return ';';
+  return path.startsWith('/etc/apt/apt.conf.d/') ? '//' : '#';
+}
 
 /** The file text {applet.deploy} writes at `path`: the header for `body`, then `body`. */
 export function stampHeader(path: string, body: string, label: HeaderLabel | null): string {

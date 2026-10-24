@@ -1,4 +1,10 @@
-import { suiteError, type Project, type Server, type ServerChangeWarning } from '@suite/contracts';
+import {
+  isSameMachine,
+  suiteError,
+  type Project,
+  type Server,
+  type ServerChangeWarning,
+} from '@suite/contracts';
 
 import type { ProjectsService } from '#core/projects/service';
 import type { AppStore } from '#core/store/types';
@@ -8,11 +14,12 @@ import { refusal } from '../refusals';
 import type { LinkedEnvironment } from './area';
 import { UNIX_NAME, unsafeValue } from './templates';
 
-// The Project environments a Server serves (deploy Phase 2 plan §2 choice 11, §3.3): those linked to it with a recipe
-// entry, and the user their app runs as, the owner of the deploy path on the Server.
+// The Project environments a Server serves (deploy Phase 2 plan §2 choice 11, §3.3): those linked to it, or to another
+// saved record of the same machine (deploy Phase 3 plan §3.6: the deploy user's record and the provisioning login's),
+// with a recipe entry, and the user their app runs as, the owner of the deploy path on the Server.
 
 export interface EnvironmentDeps {
-  store: Pick<AppStore, 'projects' | 'projectLinks'>;
+  store: Pick<AppStore, 'projects' | 'projectLinks' | 'servers'>;
   projects: Pick<ProjectsService, 'get'>;
 }
 
@@ -24,16 +31,34 @@ export interface ListedEnvironment {
   linked: LinkedEnvironment | null;
 }
 
-/** The Project environment, linked to this Server, with its recipe entry; refused otherwise. */
+/** The links to the Server and to every other saved record of the same machine (isSameMachine), each once. */
+function machineLinks(
+  deps: EnvironmentDeps,
+  server: Server,
+): { projectId: string; environmentKey: string }[] {
+  const records = [
+    server,
+    ...deps.store.servers.list().filter((o) => o.id !== server.id && isSameMachine(server, o)),
+  ];
+  const seen = new Set<string>();
+  return records
+    .flatMap((record) => deps.store.projectLinks.forTarget('shared', 'server', record.id))
+    .filter((link) => {
+      const key = `${link.projectId}\u0000${link.environmentKey}`;
+      return !seen.has(key) && seen.add(key);
+    });
+}
+
+/** The Project environment, linked to this Server or to a record of the same machine, with its recipe entry. */
 export async function linkedEnvironment(
   deps: EnvironmentDeps,
   server: Server,
   projectId: string,
   environmentKey: string,
 ): Promise<LinkedEnvironment> {
-  const linked = deps.store.projectLinks
-    .forTarget('shared', 'server', server.id)
-    .some((link) => link.projectId === projectId && link.environmentKey === environmentKey);
+  const linked = machineLinks(deps, server).some(
+    (link) => link.projectId === projectId && link.environmentKey === environmentKey,
+  );
   if (!linked) throw refusal('NOT_FOUND', 'notLinked', `${server.name} isn’t linked to that environment`);
   const project = await deps.projects.get(projectId);
   const environment = project.environments.find((e) => e.key === environmentKey);
@@ -58,7 +83,7 @@ export async function linkedEnvironments(
   server: Server,
 ): Promise<ListedEnvironment[]> {
   const found: ListedEnvironment[] = [];
-  for (const link of deps.store.projectLinks.forTarget('shared', 'server', server.id)) {
+  for (const link of machineLinks(deps, server)) {
     let project: Project;
     try {
       project = await deps.projects.get(link.projectId);

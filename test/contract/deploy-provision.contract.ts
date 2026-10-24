@@ -187,6 +187,8 @@ contract('deploy-provision', ({ test }) => {
       expect(last?.kind === 'command' ? last.argv : null).toEqual(['ufw', '--force', 'enable']);
       expect(changes.warnings).not.toContain('firewallInactive');
     },
-    { mockOnly: '15.18a' },
+    // The core plans this since WP 15.18a (firewall-script.test.ts), but its fake deploy Server answers no ufw read,
+    // as for deploy-server's firewall case.
+    { mockOnly: '15.14' },
   );
 });

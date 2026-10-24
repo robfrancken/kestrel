@@ -21,7 +21,7 @@ import { brand } from '@suite/brand';
 import type { ServerOperation } from '@suite/contracts';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { buildJobScript } from '#core/applets/deploy/changes/script';
+import { buildJobScript, COMPOSER_VERIFY } from '#core/applets/deploy/changes/script';
 import { jobFiles, jobRunDir, parseJobOutcome, type JobOutcome } from '#core/applets/deploy/jobs/protocol';
 
 // The job script (deploy Phase 2 plan §3.1, review focus 3) run here with this machine's bash. A fake `sudo` runs its
@@ -646,6 +646,72 @@ describe('buildJobScript', () => {
       expect(build([command('other', program, '--version')]), program).not.toThrow();
     // ufw runs only in a firewall change set, behind its timed revert (firewall-script.test.ts).
     expect(build([command('other', 'ufw', '--version')])).toThrow('firewall');
+  });
+
+  // Deploy Phase 3 plan §3.2: provisioning's programs, each only in the exact argv it needs.
+  it('runs provisioning’s programs only in their exact shapes', () => {
+    const swap = `/var/lib/${exe}/swapfile`;
+    const setup = `/var/lib/${exe}/provision/composer-setup.php`;
+    const sig = `/var/lib/${exe}/provision/installer.sig`;
+    const curl = (to: string, url: string) => [
+      'curl',
+      '-fsSL',
+      '--proto',
+      '=https',
+      '--tlsv1.2',
+      '--max-time',
+      '120',
+      '-o',
+      to,
+      url,
+    ];
+    const useradd = ['useradd', '--create-home', '--user-group', '--shell', '/bin/bash', '--'];
+    const install = ['php', setup, '--quiet', '--install-dir=/usr/local/bin', '--filename=composer'];
+    for (const argv of [
+      [...useradd, 'deploy'],
+      ['fallocate', '-l', '2048MiB', '--', swap],
+      ['fallocate', '-l', '256MiB', '--', swap],
+      ['mkswap', '--', swap],
+      ['timedatectl', 'set-timezone', 'Europe/Berlin'],
+      ['timedatectl', 'set-timezone', 'UTC'],
+      ['timedatectl', 'set-ntp', 'true'],
+      ['sshd', '-t'],
+      curl(setup, 'https://getcomposer.org/installer'),
+      curl(sig, 'https://composer.github.io/installer.sig'),
+      ['php', '-r', COMPOSER_VERIFY, '--', setup, sig],
+      install,
+    ])
+      expect(build([command('other', ...argv)]), argv.join(' ')).not.toThrow();
+    for (const argv of [
+      [...useradd.slice(0, -1), 'deploy'], // no `--`
+      [...useradd, 'root'],
+      [...useradd, '-p'],
+      ['useradd', '--create-home', '--user-group', '--shell', '/bin/bash', '-o', '-u', '0', '--', 'deploy'],
+      ['fallocate', '-l', '100MiB', '--', swap],
+      ['fallocate', '-l', '70000MiB', '--', swap],
+      ['fallocate', '-l', '2048M', '--', swap],
+      ['fallocate', '-l', '2048MiB', '--', '/etc/passwd'],
+      ['mkswap', '--', '/dev/sda1'],
+      ['mkswap', swap],
+      ['timedatectl', 'set-timezone', '../../etc/shadow'],
+      ['timedatectl', 'set-ntp', 'false'],
+      ['timedatectl', 'set-time', '2020-01-01'],
+      ['sshd', '-t', '-f', '/tmp/sshd_config'],
+      ['sshd', '-T'],
+      ['sshd'],
+      curl(setup, 'https://evil.example/installer'),
+      curl('/etc/passwd', 'https://getcomposer.org/installer'),
+      curl(sig, 'https://getcomposer.org/installer'), // the file and its URL don't go together
+      ['curl', '-fsSL', '-o', setup, 'https://getcomposer.org/installer'],
+      [...curl(setup, 'https://getcomposer.org/installer'), '--insecure'],
+      ['php', '-r', 'system("id");', '--', setup, sig],
+      ['php', '-r', COMPOSER_VERIFY, setup, sig],
+      ['php', '-r', COMPOSER_VERIFY, '--', sig, setup],
+      ['php', setup, '--quiet', '--install-dir=/tmp', '--filename=composer'],
+      ['php', '/tmp/x.php', ...install.slice(2)],
+      [...install, '--version=1.0.0'],
+    ])
+      expect(build([command('other', ...argv)]), argv.join(' ')).toThrow('allowed');
   });
 
   it('refuses to reload written files that nothing validated', () => {

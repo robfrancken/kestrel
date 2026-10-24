@@ -1,6 +1,9 @@
 import { brand } from '@suite/brand';
 import {
   DEPLOY_ID_PATTERN,
+  ProvisionDeployUserSchema,
+  ProvisionSwapMiBSchema,
+  ProvisionTimezoneSchema,
   SERVER_OPERATIONS_MAX,
   ServerOperationSchema,
   type ServerJobStepId,
@@ -62,6 +65,73 @@ const PROGRAMS: ReadonlySet<string> = new Set([
   'update-alternatives',
 ]);
 const PHP_FPM = /^php-fpm(?:\d{1,2}\.\d{1,2})?$/;
+
+const exe = brand.executableName;
+const SWAP_FILE = `/var/lib/${exe}/swapfile`;
+/** Where provisioning downloads Composer's installer: a folder of root's, 0700, never a home or a job's run folder. */
+export const COMPOSER_STAGING = `/var/lib/${exe}/provision`;
+export const COMPOSER_SETUP = `${COMPOSER_STAGING}/composer-setup.php`;
+export const COMPOSER_SIG = `${COMPOSER_STAGING}/installer.sig`;
+/**
+ * Composer's own check of its installer (deploy Phase 3 plan §1.2 item 9): the installer's SHA-384 must equal the
+ * signature composer.github.io publishes, or `php -r` exits 1 and nothing runs it. `$argv[0]` is `-` under `-r`.
+ */
+export const COMPOSER_VERIFY =
+  'exit(hash_file("sha384", $argv[1]) === trim((string) file_get_contents($argv[2])) ? 0 : 1);';
+/** Each download and the only URL it comes from. */
+const DOWNLOADS: ReadonlyMap<string, string> = new Map([
+  [COMPOSER_SETUP, 'https://getcomposer.org/installer'],
+  [COMPOSER_SIG, 'https://composer.github.io/installer.sig'],
+]);
+const CURL = ['-fsSL', '--proto', '=https', '--tlsv1.2', '--max-time', '120', '-o'];
+
+const same = (args: readonly string[], expected: readonly string[]): boolean =>
+  args.length === expected.length && args.every((arg, index) => arg === expected[index]);
+const swapSize = (arg: string | undefined): boolean => {
+  const mib = /^([1-9]\d{2,4})MiB$/.exec(arg ?? '')?.[1];
+  return mib !== undefined && ProvisionSwapMiBSchema.safeParse(Number(mib)).success;
+};
+
+/**
+ * The programs provisioning adds (deploy Phase 3 plan §3.2), each allowed only in the exact argv it needs, as a link
+ * is: a user without sudo or a password, the swap file, the clock, sshd's own check, and Composer's verified
+ * installer from its two fixed URLs. Each value in them is the contract's own check (a deploy user's name, a time
+ * zone, a swap size).
+ */
+const SHAPES: ReadonlyMap<string, (args: readonly string[]) => boolean> = new Map([
+  [
+    'useradd',
+    (args) =>
+      same(args.slice(0, -1), ['--create-home', '--user-group', '--shell', '/bin/bash', '--']) &&
+      ProvisionDeployUserSchema.safeParse(args.at(-1)).success,
+  ],
+  [
+    'fallocate',
+    (args) =>
+      args.length === 4 && args[0] === '-l' && swapSize(args[1]) && same(args.slice(2), ['--', SWAP_FILE]),
+  ],
+  ['mkswap', (args) => same(args, ['--', SWAP_FILE])],
+  [
+    'timedatectl',
+    (args) =>
+      same(args, ['set-ntp', 'true']) ||
+      (args.length === 2 && args[0] === 'set-timezone' && ProvisionTimezoneSchema.safeParse(args[1]).success),
+  ],
+  ['sshd', (args) => same(args, ['-t'])],
+  [
+    'curl',
+    (args) =>
+      args.length === CURL.length + 2 &&
+      same(args.slice(0, CURL.length), CURL) &&
+      DOWNLOADS.get(args[CURL.length] ?? '') === args[CURL.length + 1],
+  ],
+  [
+    'php',
+    (args) =>
+      same(args, ['-r', COMPOSER_VERIFY, '--', COMPOSER_SETUP, COMPOSER_SIG]) ||
+      same(args, [COMPOSER_SETUP, '--quiet', '--install-dir=/usr/local/bin', '--filename=composer']),
+  ],
+]);
 /** Managed files are root's, readable by all; the renewal hook is a script, 0755 (§3.4). */
 const MODES: ReadonlySet<string> = new Set(['0644', '0755']);
 const SITE_AVAILABLE = /^\/etc\/nginx\/sites-available\/[A-Za-z0-9_-]{1,120}\.conf$/;
@@ -172,7 +242,13 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
       if (op.after?.includes('\u0000')) throw new Error('A managed file can’t hold NUL');
     } else if (op.kind === 'command') {
       const program = op.argv[0] ?? '';
-      if (!PROGRAMS.has(program) && !PHP_FPM.test(program))
+      const shape = SHAPES.get(program);
+      if (shape !== undefined) {
+        if (!shape(op.argv.slice(1)))
+          throw new Error(
+            `A change set runs ${program} only as provisioning needs it: this argv isn’t allowed`,
+          );
+      } else if (!PROGRAMS.has(program) && !PHP_FPM.test(program))
         throw new Error(`A change set may not run ${program}: only the programs its areas drive are allowed`);
       if ((program === 'ufw') !== (op.why === 'firewall'))
         throw new Error('ufw runs only as a firewall command, and a firewall command only runs ufw');

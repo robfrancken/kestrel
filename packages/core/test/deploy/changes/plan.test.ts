@@ -11,6 +11,7 @@ import {
   suiteError,
   type ApprovalRequest,
   type EnvironmentTag,
+  type FirewallRule,
   type PreviewRegistration,
   type Project,
   type ServerDraft,
@@ -30,7 +31,9 @@ import { managedName } from '#core/applets/deploy/changes/templates';
 import type { JobStart } from '#core/applets/deploy/jobs/jobs';
 import { jobFiles, jobRunDir } from '#core/applets/deploy/jobs/protocol';
 import { projectFilePath } from '#core/projects/file';
-import { PROBE_HEADER } from '#core/servers/probe';
+import { emptyFirewallRead } from '#core/applets/deploy/changes/areas/firewall';
+import { parseSshConnection } from '#core/applets/deploy/changes/guard';
+import { PROBE_HEADER, probeServer } from '#core/servers/probe';
 import { createMemoryStore } from '#core/store/memory';
 import { windowA } from '../../runtime/fakes';
 
@@ -420,6 +423,132 @@ describe('planning a change set', () => {
     const refused = await rejection(t.plan({ area: 'provision', step: 'base' }));
     expect(refused).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'provisionOnly' } });
     expect(t.fake.scripts).toEqual([]);
+  });
+
+  // Deploy Phase 3 plan §3.6: the deploy user's record and the provisioning login's reach one machine.
+  it('plans for an environment linked to another record of the same machine, never of another machine', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    const signal = new AbortController().signal;
+    const site = {
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    } as const;
+    // The environments are linked to the deploy user's record; changes go through root's, of the same machine.
+    const admin = t.store.servers.insert({
+      ...t.draft,
+      name: 'web-1 (root)',
+      user: 'root',
+      host: 'WEB-1.example.com',
+    });
+    const planned = await t.changes.plan(admin.id, site, windowA, signal);
+    expect(planned).toMatchObject({
+      serverId: admin.id,
+      context: { projectId: t.projectId, environmentKey: 'staging' },
+    });
+    expect(planned.warnings).not.toContain('appUserSudo'); // deploy owns the path; root changes the server
+    const state = await t.changes.state(admin.id, windowA, signal);
+    expect(state.environments.map((e) => e.environmentKey)).toEqual(['staging', 'production']);
+    const hop = {
+      alias: null,
+      host: 'bastion-b.example.com',
+      port: 22,
+      user: 'ops',
+      auth: 'agent' as const,
+      keyFile: null,
+    };
+    for (const other of [
+      { ...t.draft, name: 'web-1 via b', user: 'root', jumpHosts: [hop] },
+      { ...t.draft, name: 'web-1 on 2222', user: 'root', port: 2222 },
+    ]) {
+      const elsewhere = t.store.servers.insert(other);
+      expect(await rejection(t.changes.plan(elsewhere.id, site, windowA, signal)), other.name).toMatchObject({
+        code: 'NOT_FOUND',
+        data: { reason: 'notLinked' },
+      });
+    }
+  });
+
+  // Deploy Phase 3 plan §2 choice 5: the provisioner plans each change set over one session and one probe.
+  it('plans over a session it is given as plan() does, and registers and keeps nothing', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    const site = {
+      area: 'site',
+      projectId: t.projectId,
+      environmentKey: 'staging',
+      action: 'apply',
+    } as const;
+    const planned = await t.plan(site);
+    const previews = t.previews.length;
+    const session = fakeSession(t.fake);
+    const probe = await probeServer(session);
+    const scripts = t.fake.scripts.length;
+    const server = t.store.servers.get(t.serverId)!;
+    const { changeSet, home, privilege } = await t.changes.planWith(server, site, {
+      session,
+      probe,
+      privilege: 'sudo',
+    });
+    const facts = (changes: typeof planned) => {
+      const { hash, changeSetId, createdAt, expiresAt, ...rest } = changes;
+      expect([hash, changeSetId, createdAt, expiresAt].every((value) => typeof value === 'string')).toBe(
+        true,
+      );
+      return rest;
+    };
+    expect(facts(changeSet)).toEqual(facts(planned));
+    expect([home, privilege]).toEqual([probe.home, 'sudo']);
+    expect(t.previews).toHaveLength(previews);
+    expect(t.fake.scripts.slice(scripts).some((s) => s.startsWith(PROBE_HEADER))).toBe(false); // no probe of its own
+    expect(await rejection(t.apply(changeSet.changeSetId, changeSet.hash))).toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'missing' },
+    });
+    // A provisioning step plans only this way: plan() refuses it, planWith reaches the area (none until WP 15.18c).
+    expect(
+      await rejection(
+        t.changes.planWith(
+          server,
+          { area: 'provision', step: 'base' },
+          { session, probe, privilege: 'sudo' },
+        ),
+      ),
+    ).toMatchObject({ code: 'UNSUPPORTED' });
+  });
+
+  it('plans from what the caller read instead of the area’s own read, for a firewall not installed yet', async () => {
+    const t = setup();
+    const session = fakeSession(t.fake);
+    const probe = {
+      ...(await probeServer(session)),
+      tools: { nginx: null, supervisor: null, certbot: null, ufw: null },
+    };
+    const scripts = t.fake.scripts.length;
+    const rule = (port: number, comment: string): FirewallRule => ({
+      action: 'allow',
+      port,
+      toPort: null,
+      proto: 'tcp',
+      from: 'any',
+      comment,
+    });
+    const request: ServerChangeRequest = {
+      area: 'firewall',
+      action: 'apply',
+      rules: [rule(22, 'ssh'), rule(80, 'http'), rule(443, 'https')],
+      enable: true,
+    };
+    const { changeSet } = await t.changes.planWith(
+      t.store.servers.get(t.serverId)!,
+      request,
+      { session, probe, privilege: 'sudo' },
+      { inspected: emptyFirewallRead(parseSshConnection('192.168.4.7 51234 10.0.0.5 22')!) },
+    );
+    expect(t.fake.scripts.slice(scripts).some((s) => s.includes('ufw'))).toBe(false);
+    const argv = changeSet.operations.map((op) => (op.kind === 'command' ? op.argv.join(' ') : op.kind));
+    expect(argv.at(-1)).toBe('ufw --force enable');
+    expect(argv.filter((line) => line.includes(' delete '))).toEqual([]);
   });
 
   it('refuses an environment the Server isn’t linked to', async () => {

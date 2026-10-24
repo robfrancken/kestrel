@@ -153,6 +153,16 @@ describe('the server probe', () => {
     expect(parseProbe(refused, MARKER, AT).privilege).toBe('none');
   });
 
+  it('supports Ubuntu 24.04 and 26.04 and Debian 12, but not Ubuntu 22.04 (deploy Phase 3 plan §1.2 item 14)', () => {
+    const release = (version: string) =>
+      UBUNTU.replace(say('os.version', '"24.04"'), say('os.version', `"${version}"`));
+    expect(parseProbe(release('26.04'), MARKER, AT).supported).toBe(true);
+    expect(parseProbe(release('24.04'), MARKER, AT).supported).toBe(true);
+    expect(parseProbe(release('22.04'), MARKER, AT).supported).toBe(false);
+    expect(parseProbe(release('25.10'), MARKER, AT).supported).toBe(false); // an interim release
+    expect(parseProbe(DEBIAN, MARKER, AT).supported).toBe(true);
+  });
+
   it('marks Alpine unsupported and root as root', () => {
     const probe = parseProbe(ALPINE, MARKER, AT);
     expect(ServerProbeSchema.parse(probe)).toMatchObject({
