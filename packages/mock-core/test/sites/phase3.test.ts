@@ -1,0 +1,225 @@
+import type { CoreClient } from '@suite/rpc';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { PROJECT_IDS } from '#mock-core/fixtures/projects';
+import { SITE_IDS } from '#mock-core/applets/sites/fixtures';
+import { memoryStorage, setup } from '../helpers';
+
+// The sites applet's Phase 3 in the mock (plan §5 PR 1, 2.32.0): managed runtimes, system changes, native services,
+// shares, parity and worktrees made elsewhere. The UI builds against these until the core's WPs 13.15–13.22 land.
+
+let teardown: (() => void) | null = null;
+afterEach(() => {
+  teardown?.();
+  teardown = null;
+});
+
+function sites(scenario: 'sites' | 'sites-shared' = 'sites') {
+  const env = setup({ scenario, storage: memoryStorage() });
+  teardown = env.close;
+  return env;
+}
+
+/** Confirms every approval box, as a user pressing OK. */
+function confirmAll(core: CoreClient): void {
+  core.on('prompt.request', (prompt) => {
+    if (prompt.kind === 'confirm')
+      void core.prompts.respond({
+        promptId: prompt.promptId,
+        response: { kind: 'confirm', confirmed: true },
+      });
+  });
+}
+
+async function eventually(predicate: () => Promise<boolean>): Promise<void> {
+  const started = Date.now();
+  while (!(await predicate())) {
+    if (Date.now() - started > 5000) throw new Error('Timed out waiting for a condition');
+    await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+}
+
+const failure = (promise: Promise<unknown>): Promise<unknown> =>
+  promise.then(
+    () => null,
+    (error: unknown) => error,
+  );
+
+describe('managed runtimes', () => {
+  it('lists the manifest with what is installed: PHP 8.4 in, 8.5 to get, Node 22 with an update', async () => {
+    const { core } = sites();
+    const rows = await core.sites.managed.list({});
+    const row = (kind: string, version: string) => rows.find((r) => r.kind === kind && r.version === version);
+    expect(row('php', '8.4.23')).toMatchObject({
+      state: 'installed',
+      update: null,
+      host: 'dl.static-php.dev',
+    });
+    expect(row('php', '8.5.8')).toMatchObject({ state: 'available', diskBytes: null });
+    expect(row('node', '22.21.1')).toMatchObject({ state: 'installed', update: '22.22.0' });
+    expect(row('node', '24.11.0')).toMatchObject({ state: 'available' });
+    expect(row('postgres', '18.6.1')).toMatchObject({ state: 'installed', inUse: true });
+  });
+
+  it('plays an install to the end, and a cancelled one leaves nothing', async () => {
+    const { core } = sites();
+    const steps: string[] = [];
+    core.on('sites.managed.progress', (p) => steps.push(`${p.step}:${p.state}`));
+    const { installId } = await core.sites.managed.install({ kind: 'php', version: '8.5.8' });
+    expect(installId).toMatch(/^install-/);
+    await eventually(async () =>
+      (await core.sites.managed.list({})).some((r) => r.version === '8.5.8' && r.state === 'installed'),
+    );
+    expect(steps).toContain('verify:running');
+    expect(steps.at(-1)).toBe('probe:done');
+
+    const second = await core.sites.managed.install({ kind: 'node', version: '24.11.0' });
+    await core.sites.managed.cancel({ installId: second.installId });
+    expect((await core.sites.managed.list({})).find((r) => r.version === '24.11.0')?.state).toBe('available');
+  });
+
+  it('refuses a build the manifest doesn’t have, and removing one in use', async () => {
+    const { core } = sites();
+    expect(await failure(core.sites.managed.install({ kind: 'php', version: '7.4.33' }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notAvailableHere' },
+    });
+    expect(await failure(core.sites.managed.remove({ kind: 'postgres', version: '18.6.1' }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'runtimeInUse' },
+    });
+  });
+});
+
+describe('system integration', () => {
+  it('starts with every change off, and binds apply to the preview', async () => {
+    const { core } = sites();
+    confirmAll(core);
+    expect((await core.sites.system.list({})).map((c) => [c.kind, c.state])).toEqual([
+      ['testNames', 'off'],
+      ['caTrust', 'off'],
+      ['lowPorts', 'off'],
+    ]);
+    const preview = await core.sites.system.preview({ kind: 'testNames' });
+    expect(preview.steps[0]).toMatchObject({ action: 'writeFile', path: '/etc/resolver/test', admin: true });
+    expect(
+      await failure(core.sites.system.apply({ kind: 'testNames', previewHash: 'b'.repeat(64) })),
+    ).toMatchObject({ code: 'PREVIEW_REQUIRED' });
+    expect(
+      await core.sites.system.apply({ kind: 'testNames', previewHash: preview.previewHash }),
+    ).toMatchObject({
+      state: 'on',
+      mechanism: 'resolverFile',
+    });
+  });
+
+  it('offers low ports as a manual script that Check turns on', async () => {
+    const { core } = sites();
+    const preview = await core.sites.system.preview({ kind: 'lowPorts' });
+    expect(preview).toMatchObject({ manual: true, mechanism: 'sysctl' });
+    expect(preview.script).toContain('sysctl -w net.ipv4.ip_unprivileged_port_start=80');
+    expect((await core.sites.system.check({ kind: 'lowPorts' })).state).toBe('on');
+  });
+
+  it('serves shop over HTTPS on its .test name once both are on', async () => {
+    const { core } = sites('sites-shared');
+    await eventually(async () => (await core.sites.get({ siteId: SITE_IDS.shop })).url !== null);
+    expect((await core.sites.get({ siteId: SITE_IDS.shop })).url).toBe('https://shop.test:8443');
+  });
+});
+
+describe('native services', () => {
+  it('lists Postgres running, MySQL not installed, and Redis unavailable on this computer', async () => {
+    const { core } = sites();
+    const byId = Object.fromEntries((await core.sites.native.list({})).map((s) => [s.id, s]));
+    expect(byId['postgres-18']).toMatchObject({ state: 'running', port: 5432, available: true });
+    expect(byId['mysql-8.4']).toMatchObject({ state: 'notInstalled', problem: 'serviceNotInstalled' });
+    expect(byId['redis-9']).toMatchObject({ available: false, port: null });
+    expect(byId['mysql-8.4']?.usedBy).toContain(SITE_IDS.shop);
+    expect(byId['mysql-8.4']?.env).toContainEqual({ key: 'DB_PASSWORD', value: '' });
+  });
+
+  it('refuses to start one whose runtime isn’t installed, and lists the ones a site uses', async () => {
+    const { core } = sites();
+    expect(await failure(core.sites.native.start({ id: 'mysql-8.4' }))).toMatchObject({
+      data: { reason: 'serviceNotInstalled' },
+    });
+    expect((await core.sites.services.list({ siteId: SITE_IDS.shop })).native).toEqual([
+      { id: 'mysql-8.4', kind: 'mysql', state: 'notInstalled', port: 3306 },
+    ]);
+  });
+});
+
+describe('shares', () => {
+  it('fails an ngrok share without a token, and puts a LAN share on with its key', async () => {
+    const { core } = sites();
+    confirmAll(core);
+    await eventually(async () => (await core.sites.get({ siteId: SITE_IDS.shop })).directUrl !== null);
+    const failed = await core.sites.shares.start({
+      siteId: SITE_IDS.shop,
+      kind: 'ngrok',
+      minutes: 60,
+      requireKey: true,
+    });
+    expect(failed).toMatchObject({ state: 'failed', problem: 'tokenMissing' });
+    await core.sites.shares.stop({ siteId: SITE_IDS.shop });
+
+    await core.sites.shares.start({
+      siteId: SITE_IDS.shop,
+      kind: 'lan',
+      minutes: 15,
+      requireKey: true,
+      address: '192.168.1.20',
+    });
+    await eventually(async () => (await core.sites.get({ siteId: SITE_IDS.shop })).share?.state === 'on');
+    const share = (await core.sites.get({ siteId: SITE_IDS.shop })).share;
+    expect(share?.url).toMatch(/^http:\/\/192\.168\.1\.20:\d+\/\?share-key=[0-9a-f]{32}$/);
+    expect(
+      (await core.sites.checks({ siteId: SITE_IDS.shop })).find((c) => c.id === 'trustProxies'),
+    ).toMatchObject({ state: 'warning', problem: 'proxiesNotTrusted' });
+  });
+
+  it('ends a share when its site stops, and refuses a site with nothing running', async () => {
+    const { core } = sites('sites-shared');
+    expect((await core.sites.get({ siteId: SITE_IDS.shop })).share).toMatchObject({
+      kind: 'cloudflare',
+      state: 'on',
+    });
+    await core.sites.stop({ siteId: SITE_IDS.shop });
+    expect((await core.sites.get({ siteId: SITE_IDS.shop })).share).toBeNull();
+    expect(
+      await failure(
+        core.sites.shares.start({ siteId: SITE_IDS.blog, kind: 'cloudflare', minutes: 60, requireKey: true }),
+      ),
+    ).toMatchObject({ data: { reason: 'notSharable' } });
+  });
+});
+
+describe('parity and worktrees', () => {
+  it('compares shop with production by name, and says when an environment has no server', async () => {
+    const { core } = sites();
+    const production = await core.sites.parity({ projectId: PROJECT_IDS.shop, environmentKey: 'production' });
+    expect(production.server).not.toBeNull();
+    expect(production.env.filter((row) => row.server === 'missing').map((row) => row.key)).toEqual([
+      'STRIPE_KEY',
+      'STRIPE_SECRET',
+    ]);
+    expect(production.php.match).toBe('minor');
+    const local = await core.sites.parity({ projectId: PROJECT_IDS.shop, environmentKey: 'local' });
+    expect(local).toMatchObject({ server: null, serverEnv: 'unknown', problems: ['noServer'] });
+  });
+
+  it('adopts the hotfix worktree as the user’s, and refuses a path git doesn’t list', async () => {
+    const { core } = sites();
+    const worktrees = await core.sites.branches.worktrees({ projectId: PROJECT_IDS.shop });
+    const hotfix = worktrees.find((w) => w.branch === 'hotfix/login');
+    expect(hotfix?.siteId).toBeNull();
+    expect(
+      await failure(
+        core.sites.branches.adopt({ projectId: PROJECT_IDS.shop, path: '/Users/dev/Code/elsewhere' }),
+      ),
+    ).toMatchObject({ code: 'INVALID_INPUT' });
+    const site = await core.sites.branches.adopt({ projectId: PROJECT_IDS.shop, path: hotfix!.path });
+    expect(site.branch).toMatchObject({ worktreeOwner: 'user', database: null, mainSiteId: SITE_IDS.shop });
+  });
+});

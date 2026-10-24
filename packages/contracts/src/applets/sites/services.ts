@@ -11,6 +11,32 @@ import { ComposeServiceSchema } from './recipe';
 export const SERVICE_KINDS = ['mysql', 'postgres', 'redis', 'mailpit'] as const;
 export type ServiceKind = (typeof SERVICE_KINDS)[number];
 
+// Phase 3 (2.32.0): native services, one instance per kind and line for the whole user (native.ts). Their kinds, states
+// and ids live here because a site's Services tab lists the instances it uses.
+export const NATIVE_SERVICE_KINDS = ['mysql', 'mariadb', 'postgres', 'redis', 'mailpit'] as const;
+export type NativeServiceKind = (typeof NATIVE_SERVICE_KINDS)[number];
+
+export const NATIVE_SERVICE_STATES = [
+  'notInstalled',
+  'stopped',
+  'starting',
+  'running',
+  'stopping',
+  'crashed',
+] as const;
+export type NativeServiceState = (typeof NATIVE_SERVICE_STATES)[number];
+
+/** `<kind>-<line>`: mysql-8.4, postgres-18. */
+export const NATIVE_SERVICE_ID_PATTERN = /^(?:mysql|mariadb|postgres|redis|mailpit)-\d{1,2}(?:\.\d{1,2})?$/;
+
+/** A native instance a site uses (its .env points at it), as the site's Services tab lists it. */
+export interface SiteServiceNative {
+  id: string;
+  kind: NativeServiceKind;
+  state: NativeServiceState;
+  port: number | null;
+}
+
 export const CONTAINER_TOOLS = ['docker', 'podman'] as const;
 export type ContainerTool = (typeof CONTAINER_TOOLS)[number];
 
@@ -50,6 +76,7 @@ export interface SiteServices {
   // enforced: published ports are moved to 127.0.0.1; notNeeded: none publishes beyond loopback; unsupported: this
   // Compose can't take the override (older than 2.24.4), so start needs allowLan.
   loopbackOnly: 'enforced' | 'notNeeded' | 'unsupported';
+  native: SiteServiceNative[]; // Phase 3 (2.32.0): the native instances the site uses
 }
 
 export const MAX_SITE_SERVICES = 64;
@@ -60,6 +87,16 @@ const port = z.number().int().min(1).max(65_535);
 const encoder = new TextEncoder();
 
 export const ServiceKindSchema = z.enum(SERVICE_KINDS);
+export const NativeServiceIdSchema = z.string().regex(NATIVE_SERVICE_ID_PATTERN);
+export const NativeServiceKindSchema = z.enum(NATIVE_SERVICE_KINDS);
+export const NativeServiceStateSchema = z.enum(NATIVE_SERVICE_STATES);
+
+export const SiteServiceNativeSchema = z.object({
+  id: NativeServiceIdSchema,
+  kind: NativeServiceKindSchema,
+  state: NativeServiceStateSchema,
+  port: port.nullable(),
+});
 
 export const ContainerRuntimeStateSchema = z.object({
   tool: z.enum(CONTAINER_TOOLS).nullable(),
@@ -93,6 +130,7 @@ export const SiteServicesSchema = z.object({
   }),
   services: z.array(SiteServiceSchema).max(MAX_SITE_SERVICES),
   loopbackOnly: z.enum(['enforced', 'notNeeded', 'unsupported']),
+  native: z.array(SiteServiceNativeSchema).max(16).default([]),
 });
 
 /** The `.env` lines a generated service needs: shown with Copy, never written by {brand}. Never a secret. */

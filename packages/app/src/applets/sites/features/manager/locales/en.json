@@ -135,7 +135,9 @@
       "routerPortInUse": "The port for names under .localhost is taken. Choose another in Settings.",
       "localhostNotResolved": "This computer can’t open names under .localhost. The direct address always works.",
       "migrationsPending": "Some migrations are pending.",
-      "notRunning": "Some processes that should run aren’t running."
+      "notRunning": "Some processes that should run aren’t running.",
+      "proxiesNotTrusted": "Laravel doesn’t trust the proxy in front of it, so the links it builds may use http://.",
+      "serviceNotInstalled": "This service isn’t installed yet."
     },
     "check": {
       "folder": {
@@ -176,6 +178,11 @@
         "ok": "APP_URL matches the site",
         "warning": "Links the app builds from APP_URL point at {appUrl}",
         "problem": "Links the app builds from APP_URL point at {appUrl}"
+      },
+      "trustProxies": {
+        "ok": "Laravel trusts the proxy in front of it",
+        "warning": "Laravel doesn’t trust the proxy in front of it, so links may use http://. Trust 127.0.0.1 in {file}.",
+        "problem": "Laravel doesn’t trust the proxy in front of it, so links may use http://. Trust 127.0.0.1 in {file}."
       },
       "database": {
         "ok": "{driver} on {host}:{port}",
@@ -567,7 +574,10 @@
         "packagesInstall": "Install packages",
         "copyEnvExample": "Copy .env.example to .env",
         "copyCommand": "Copy the command",
-        "checkMigrations": "Check migrations"
+        "checkMigrations": "Check migrations",
+        "installPhp": "Get PHP {install}",
+        "installNode": "Get Node {install}",
+        "prepareEnv": "Create .env and its key"
       }
     },
     "services": {

@@ -188,6 +188,7 @@ export function siteView(
     missing: context.missing,
     runtime,
     recipe: { state: context.recipe.read.state, approval: context.recipe.approval },
+    share: null, // shares arrive with WP 13.18
   };
 }
 

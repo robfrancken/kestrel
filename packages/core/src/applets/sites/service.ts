@@ -643,6 +643,12 @@ export function sitesService(core: CoreServices): SitesService {
     async fixCheck(siteId, action, origin, signal) {
       await ready;
       const record = recordOf(siteId);
+      // Phase 3's actions (2.32.0): managed installs are WP 13.15's, prepareEnv WP 13.22's.
+      if (action === 'installPhp' || action === 'installNode' || action === 'prepareEnv')
+        throw suiteError(
+          'UNSUPPORTED',
+          `sites.fixCheck ${action} is not implemented yet (WP ${action === 'prepareEnv' ? '13.22' : '13.15'})`,
+        );
       if (!isTaskAction(action)) {
         await copyEnvExample(record.rootPath);
         announce(siteId, 'updated');

@@ -33,6 +33,11 @@ function sitesFile(method: string): string {
   if (method.startsWith('sites.branches.')) return 'branches.ts';
   if (method.startsWith('sites.recipe.')) return 'recipe.ts';
   if (method.startsWith('sites.services.')) return 'services.ts';
+  if (method.startsWith('sites.managed.')) return 'managed.ts';
+  if (method.startsWith('sites.system.')) return 'system.ts';
+  if (method.startsWith('sites.native.')) return 'native.ts';
+  if (method.startsWith('sites.shares.')) return 'shares.ts';
+  if (method === 'sites.parity') return 'parity.ts';
   return 'sites.ts';
 }
 

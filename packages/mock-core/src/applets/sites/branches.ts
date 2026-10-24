@@ -28,6 +28,7 @@ import {
   approvalContextOf,
   broadcastChanged,
   folderOf,
+  mainSiteOf,
   siteRecord,
   sitesOf,
   siteView,
@@ -85,15 +86,6 @@ function canonical(value: unknown): string {
 
 const databaseName = (main: string, slug: string): string =>
   `${main}_${slug.replace(/-/g, '_')}`.slice(0, 63);
-
-/** The main site of a Project: its first site that isn't a branch. */
-function mainSiteOf(mock: MockState, projectId: string): SiteRecord | null {
-  return (
-    [...sitesOf(mock).records.values()]
-      .filter((record) => record.projectId === projectId && record.branch === null)
-      .sort((a, b) => a.name.localeCompare(b.name))[0] ?? null
-  );
-}
 
 function linkedConnection(mock: MockState, projectId: string, environmentKey: string): string | null {
   return (

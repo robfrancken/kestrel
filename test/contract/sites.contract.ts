@@ -367,4 +367,104 @@ contract('sites', ({ test }) => {
       code: 'NOT_FOUND',
     });
   });
+
+  // Phase 3 (plan §5 PR 1, 2.32.0): each case is mock only until its core WP lands.
+  test(
+    'lists the managed runtimes of the manifest',
+    async ({ core }) => {
+      const rows = await core.sites.managed.list({});
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) expect(['available', 'installing', 'installed']).toContain(row.state);
+    },
+    { mockOnly: '13.15' },
+  );
+
+  // A core install reaches a real download host, so this case stays mock only even after WP 13.15 (plan §2 item 1):
+  // the installer's own tests cover the core with a loopback server.
+  test(
+    'installs a runtime, telling every window its progress, and cancels it',
+    async ({ core, openWindow }) => {
+      const other = openWindow('other');
+      const progress = nextEvent(other, 'sites.managed.progress');
+      const { installId } = await core.sites.managed.install({ kind: 'php', version: '8.5.8' });
+      expect(await progress).toMatchObject({ installId, kind: 'php', version: '8.5.8' });
+      await core.sites.managed.cancel({ installId });
+      await expect(core.sites.managed.cancel({ installId })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    },
+    { mockOnly: '13.15' },
+  );
+
+  test(
+    'lists the three system changes, and previews one with its hash',
+    async ({ core }) => {
+      expect((await core.sites.system.list({})).map((change) => change.kind)).toEqual([
+        'testNames',
+        'caTrust',
+        'lowPorts',
+      ]);
+      const preview = await core.sites.system.preview({ kind: 'testNames' });
+      expect(preview).toMatchObject({ kind: 'testNames', undo: false });
+      expect(preview.previewHash).toMatch(/^[0-9a-f]{64}$/);
+      await expect(
+        core.sites.system.apply({ kind: 'testNames', previewHash: 'c'.repeat(64) }),
+      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+    },
+    { mockOnly: '13.16' },
+  );
+
+  test(
+    'lists one native service per kind',
+    async ({ core }) => {
+      const services = await core.sites.native.list({});
+      expect(services.map((service) => service.kind).sort()).toEqual([
+        'mailpit',
+        'mariadb',
+        'mysql',
+        'postgres',
+        'redis',
+      ]);
+    },
+    { mockOnly: '13.17' },
+  );
+
+  test(
+    'lists the tunnel tools, and refuses to share a site that isn’t running',
+    async ({ core, target }) => {
+      expect((await core.sites.shares.tools({})).tools.map((tool) => tool.kind)).toEqual([
+        'cloudflare',
+        'ngrok',
+        'expose',
+      ]);
+      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+      await expect(
+        core.sites.shares.start({ siteId: site.id, kind: 'cloudflare', minutes: 60, requireKey: true }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notSharable' } });
+      await core.sites.remove({ siteId: site.id });
+    },
+    { mockOnly: '13.18' },
+  );
+
+  test(
+    'compares an environment with no site and no server as problems, not errors',
+    async ({ core }) => {
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, folder()) });
+      const parity = await core.sites.parity({ projectId: project.id, environmentKey: 'local' });
+      expect(parity).toMatchObject({ site: null, server: null, serverEnv: 'unknown' });
+      expect(parity.problems).toEqual(expect.arrayContaining(['noLocalSite', 'noServer']));
+    },
+    { mockOnly: '13.21' },
+  );
+
+  test(
+    'lists no worktrees made elsewhere for a repository that has none',
+    async ({ core, target }) => {
+      const root = target === 'core' ? pullRequestRepository() : folder();
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+      expect(await core.sites.branches.worktrees({ projectId: project.id })).toEqual([]);
+      await expect(
+        core.sites.branches.adopt({ projectId: project.id, path: path.join(root, 'elsewhere') }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    },
+    { mockOnly: '13.22' },
+  );
 });
