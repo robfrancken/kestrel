@@ -7,6 +7,8 @@ import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import AddSiteDialog from './AddSiteDialog.vue';
+import RuntimeInstallConfirm from './RuntimeInstallConfirm.vue';
+import RuntimesPanel from './RuntimesPanel.vue';
 import BranchDialog from './BranchDialog.vue';
 import SitesEmpty from './SitesEmpty.vue';
 import SitesSidebar from './SitesSidebar.vue';
@@ -55,5 +57,7 @@ function onResize(size: number): void {
     </CommonResizablePanelGroup>
     <AddSiteDialog />
     <BranchDialog />
+    <RuntimesPanel />
+    <RuntimeInstallConfirm />
   </div>
 </template>

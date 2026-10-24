@@ -14,7 +14,7 @@ afterEach(() => {
   teardown = null;
 });
 
-function sites(scenario: 'sites' | 'sites-shared' = 'sites') {
+function sites(scenario: 'sites' | 'sites-shared' | 'sites-nophp' = 'sites') {
   const env = setup({ scenario, storage: memoryStorage() });
   teardown = env.close;
   return env;
@@ -243,5 +243,28 @@ describe('parity and worktrees', () => {
     ).toMatchObject({ code: 'INVALID_INPUT' });
     const site = await core.sites.branches.adopt({ projectId: PROJECT_IDS.shop, path: hotfix!.path });
     expect(site.branch).toMatchObject({ worktreeOwner: 'user', database: null, mainSiteId: SITE_IDS.shop });
+  });
+});
+
+// Local sites Phase 3 plan §3.1 (PR 4's browser spec): a machine with no PHP, so the php rung's one action is a managed
+// install of the manifest's PHP that the site's constraint accepts.
+describe('the sites-nophp scenario', () => {
+  it('offers the manifest’s PHP on the php rung, and fixing it installs that PHP', async () => {
+    const { core } = sites('sites-nophp');
+    const php = (await core.sites.checks({ siteId: SITE_IDS.shop })).find((c) => c.id === 'php');
+    expect(php).toMatchObject({
+      state: 'problem',
+      action: 'installPhp',
+      values: { kind: 'php', install: '8.5.8' },
+    });
+    expect((await core.sites.managed.list({})).filter((r) => r.kind === 'php').map((r) => r.state)).toEqual([
+      'available',
+      'available',
+    ]);
+    const { installId } = await core.sites.fixCheck({ siteId: SITE_IDS.shop, action: 'installPhp' });
+    expect(installId).toBeTruthy();
+    await eventually(async () =>
+      (await core.sites.managed.list({})).some((r) => r.version === '8.5.8' && r.state === 'installed'),
+    );
   });
 });

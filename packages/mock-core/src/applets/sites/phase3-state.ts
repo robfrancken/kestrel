@@ -105,7 +105,9 @@ export function phase3Of(mock: MockState): Phase3Store {
     created.shareTimers.clear();
   });
   if (mock.scenario.sites) {
-    for (const runtime of SEEDED) created.installed.set(runtimeKey(runtime.kind, runtime.version), runtime);
+    for (const runtime of SEEDED)
+      if (runtime.kind !== 'php' || mock.scenario.sitesPhp !== 'none')
+        created.installed.set(runtimeKey(runtime.kind, runtime.version), runtime);
     created.native.set('postgres-18', { state: 'running', port: 5432, uiPort: null });
   }
   if (mock.scenario.sitesShared) {

@@ -8,21 +8,29 @@ import { useI18n } from 'vue-i18n';
 import { useShell } from '#app/shell/use-shell';
 import { checkTestId, checkText, firstIssue, rungAction, shownChecks } from '../composables/health';
 import { useHealthStore } from '../stores/health';
+import { useManagedStore } from '../stores/managed';
 import { servingOf } from '../stores/sites';
 
 // The health ladder (local sites design §10.4, SITES-13), in the Overview in place of Phase 1's checks: the rungs
 // that apply, in the core's order, with the first one that isn't ok marked and given its one action (the core's fix,
-// or for an empty APP_KEY the command to copy). A Laravel site's migrations rung waits for Check migrations.
+// or for an empty APP_KEY the command to copy). A Laravel site's migrations rung waits for Check migrations. A PHP or
+// Node install (local sites Phase 3 plan §3.1) asks first, naming its size and host, and the ladder reads itself again
+// once the install ends.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const ctx = useShell();
 const health = useHealthStore();
+const managed = useManagedStore();
 
 // Again as any process moves: a fix's task ending, a port moving or a process stopping changes what the ladder says.
 watch(
   () => [props.site.id, servingOf(props.site.runtime), props.site.url] as const,
   ([siteId]) => void health.load(siteId),
   { immediate: true },
+);
+watch(
+  () => managed.finished,
+  () => void health.load(props.site.id),
 );
 
 const checks = computed(() => (health.siteId === props.site.id ? health.checks : []));
@@ -36,7 +44,17 @@ function text(check: SiteCheck): string {
 
 async function act(check: SiteCheck): Promise<void> {
   const action = rungAction(check);
-  if (action?.kind === 'fix') await health.fix(props.site.id, action.action);
+  const install = check.values['install'];
+  if (
+    action?.kind === 'fix' &&
+    (action.action === 'installPhp' || action.action === 'installNode') &&
+    typeof install === 'string'
+  )
+    await managed.ask(action.action === 'installPhp' ? 'php' : 'node', install, {
+      siteId: props.site.id,
+      action: action.action,
+    });
+  else if (action?.kind === 'fix') await health.fix(props.site.id, action.action);
   else if (action?.kind === 'copy') {
     await ctx.platform.clipboard.writeText(action.text);
     ctx.toasts.show({ kind: 'success', title: t('sites.health.copied') });
@@ -88,7 +106,12 @@ const FIRST_CLASS = { ok: '', warning: 'bg-warning-soft', problem: 'bg-danger-so
           :data-testid="`${checkTestId(check)}.action`"
           @click="act(check)"
         >
-          {{ t(`sites.health.action.${rungAction(check)?.kind === 'copy' ? 'copyCommand' : check.action}`) }}
+          {{
+            t(
+              `sites.health.action.${rungAction(check)?.kind === 'copy' ? 'copyCommand' : check.action}`,
+              check.values,
+            )
+          }}
         </CommonButton>
         <CommonButton
           v-else-if="check.id === 'migrations'"

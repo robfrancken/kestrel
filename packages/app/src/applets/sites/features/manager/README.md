@@ -33,6 +33,11 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   migrations (`migrations: true`, only when asked: it boots the app; the count stays shown until the next check), and
   a rung's fix (`sites.fixCheck`), whose task the Logs tab then follows. Whether this computer resolves `*.localhost`
   is one lookup per core lifetime, so the last ladder that said tells Open in browser to use the direct URL.
+- `stores/managed.ts`: managed runtimes (local sites Phase 3 plan §3.1): the runtimes panel's list
+  (`sites.managed.list`), each install in flight from `sites.managed.progress`, the last failure of each, Cancel and
+  Remove, and the confirmation every download waits for (size, host and licence; nothing downloads before Download).
+  A health rung's install (`installPhp`, `installNode`) goes through the same confirmation, then `sites.fixCheck`; the
+  ladder reads itself again once the install ends.
 - `stores/services.ts`: the shown site's services (`sites.services.list`), read when the tab opens, after each action
   and every 5 s while it shows; start (Start all or one), stop, one-shot logs, and Add services (`sites.services.add`,
   whose `.env` lines are shown with Copy, never written). Where Compose can't keep published ports on loopback
@@ -70,6 +75,8 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 - `composables/health.ts`, `composables/services.ts`: the ladder's and the Services tab's rules as plain functions: the
   rungs shown, the first failing one and its one action (the core's fix, or for an empty APP_KEY the command to copy),
   the URL Open in browser takes, what Start all starts, the ports other computers could reach, and the `.env` text.
+- `composables/runtimes.ts`: the runtimes panel's rows by kind (newest first), sizes in megabytes, and an install's
+  progress in words.
 - `composables/pick.ts`: the folder (granted for purpose `project`, ROB-121) and the PHP binary, from main's dialogs,
   or typed in a browser.
 - `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `BranchLine` for a
@@ -78,7 +85,9 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   `SiteSettings`,
   `SiteRecipe` with `RecipeProcessRow` and `RecipeInput`; `AddProcessForm` is shared by Recipe and Settings),
   `home/HomeSites` (Home's Sites section, order 35: a row card per serving site, with Open in browser and Stop),
-  `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled), `SitesEmpty`, and
+  `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled; Settings' Get PHP
+  beside it opens the runtimes panel), `RuntimesPanel` (from the sidebar's Runtimes button) with
+  `RuntimeInstallConfirm`, `SitesEmpty`, and
   `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
 ## Commands
