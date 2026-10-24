@@ -222,6 +222,29 @@ const SPEC_METHODS = [
   'sites.services.add',
   'sites.services.logs',
   'sites.fixCheck',
+  // Local sites Phase 3 (plan §5, 2.32.0)
+  'sites.managed.list',
+  'sites.managed.install',
+  'sites.managed.cancel',
+  'sites.managed.remove',
+  'sites.system.list',
+  'sites.system.preview',
+  'sites.system.apply',
+  'sites.system.undo',
+  'sites.system.check',
+  'sites.native.list',
+  'sites.native.start',
+  'sites.native.stop',
+  'sites.native.logs',
+  'sites.native.remove',
+  'sites.shares.tools',
+  'sites.shares.start',
+  'sites.shares.stop',
+  'sites.shares.setToken',
+  'sites.shares.link',
+  'sites.parity',
+  'sites.branches.worktrees',
+  'sites.branches.adopt',
   // Review design §3.6 (WP 14.1): the shared accounts.* namespace and the review applet's
   'accounts.list',
   'accounts.signIn.start',
@@ -316,6 +339,9 @@ const BROADCAST = [
   'notification.posted',
   'sites.changed',
   'sites.state',
+  'sites.managed.progress',
+  'sites.system.changed',
+  'sites.native.changed',
   'accounts.changed',
   'review.sessions.changed',
   'deploy.run.changed',
@@ -347,7 +373,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(267);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(289);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -657,6 +683,9 @@ describe('derived catalog types', () => {
       | 'notification.posted'
       | 'sites.changed'
       | 'sites.state'
+      | 'sites.managed.progress'
+      | 'sites.system.changed'
+      | 'sites.native.changed'
       | 'accounts.changed'
       | 'review.sessions.changed'
       | 'deploy.run.changed'

@@ -107,6 +107,13 @@ export const SettingsSchema = z.object({
   'sites.routerPort': int(80, 65_535).default(8180),
   'sites.worktreesFolder': z.string().max(1024).default(''),
   'sites.containerRuntime': z.enum(['auto', 'docker', 'podman']).default('auto'),
+  // Local sites Phase 3 plan §3.2 and §3.6 (2.32.0): the .test DNS responder's loopback port; the router's HTTPS port
+  // (443 once the user turns ports 80/443 on); simple mode for non-developers; minutes without a request before a
+  // site is suspended (0 = never).
+  'sites.dnsPort': int(1024, 65_535).default(15_353),
+  'sites.httpsPort': int(80, 65_535).default(8443),
+  'sites.simpleMode': z.boolean().default(false),
+  'sites.idleMinutes': int(0, 1440).default(0),
   // WP 4.1 for WP 5.22: the interface language, 'system' or a BCP 47 tag ('pt-BR').
   'general.language': z
     .string()

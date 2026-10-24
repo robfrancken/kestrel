@@ -49,6 +49,7 @@ describe('fixture connections and drivers', () => {
       'files',
       'sites',
       'sites-nodocker',
+      'sites-shared',
       'review',
       'review-empty',
       'deploy',

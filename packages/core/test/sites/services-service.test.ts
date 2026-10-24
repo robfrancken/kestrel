@@ -173,6 +173,7 @@ describe('sites.services.list', () => {
         },
       ],
       loopbackOnly: 'enforced',
+      native: [],
     });
     expect(
       docker.calls.map(({ file, args, options }) => [file, args, options.cwd, options.timeoutMs]),
@@ -210,6 +211,7 @@ describe('sites.services.list', () => {
       source: { kind: 'project', file: 'docker-compose.yml', sail: true },
       services: [],
       loopbackOnly: 'notNeeded',
+      native: [],
     });
     await services.list('site-1');
     expect(docker.commands()).toEqual([
@@ -238,6 +240,7 @@ describe('sites.services.list', () => {
       source: { kind: 'none', file: null, sail: false },
       services: [],
       loopbackOnly: 'notNeeded',
+      native: [],
     });
     expect(docker.commands()).toEqual(['compose version --short', 'info --format {{.ServerVersion}}']);
   });

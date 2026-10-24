@@ -81,6 +81,7 @@ function laravelSite(states: Record<string, SiteProcessRuntime['state']> = {}): 
       processes: runtimes,
     },
     recipe: { state: 'absent', approval: 'notNeeded' },
+    share: null,
   };
 }
 
@@ -144,6 +145,7 @@ describe('the health ladder', () => {
       'env',
       'appKey',
       'appUrl',
+      'trustProxies', // skipped until WP 13.18
       'port:web',
       'port:vite',
       'router',

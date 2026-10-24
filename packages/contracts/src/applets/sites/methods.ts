@@ -6,6 +6,15 @@ import { Sha256HexSchema } from '#contracts/protection';
 import { BranchNameSchema, BranchPlanRequestSchema, BranchPlanSchema, BranchRefsSchema } from './branches';
 import { SITE_LOG_PAGE_LINES, SiteLogOffsetSchema, SiteLogPageSchema } from './logs';
 import {
+  InstallIdSchema,
+  MAX_MANAGED_RUNTIMES,
+  ManagedRuntimeKindSchema,
+  ManagedRuntimeSchema,
+  ManagedVersionSchema,
+} from './managed';
+import { NativeServiceSchema } from './native';
+import { SiteParitySchema } from './parity';
+import {
   ComposeServiceSchema,
   MAX_RECIPE_SERVICES,
   RecipeProcessKeySchema,
@@ -15,6 +24,7 @@ import {
   SitesRecipeSuggestionSchema,
 } from './recipe';
 import {
+  NativeServiceIdSchema,
   SERVICE_KINDS,
   SERVICE_LOG_LINES,
   ServiceEnvLineSchema,
@@ -22,6 +32,14 @@ import {
   SiteServiceLogsSchema,
   SiteServicesSchema,
 } from './services';
+import {
+  ShareLinkSchema,
+  ShareStartParamsSchema,
+  ShareStartResultSchema,
+  ShareToolsSchema,
+  TunnelTokenKindSchema,
+  TunnelTokenSchema,
+} from './shares';
 import {
   MAX_RUNTIMES,
   MAX_SITES,
@@ -36,6 +54,12 @@ import {
   SiteRuntimeSchema,
   SiteSchema,
 } from './sites';
+import {
+  SystemChangeKindSchema,
+  SystemChangeSchema,
+  SystemPreviewSchema,
+  SYSTEM_CHANGE_KINDS,
+} from './system';
 
 // Local sites design §4.2. The sites work packages are numbered 13.x: the core implements Phase 1 in WP 13.3, run branch
 // in WP 13.7, and the rest of Phase 2 in WPs 13.8–13.10 (2.28.0); until then the core answers UNSUPPORTED and the mock
@@ -48,6 +72,10 @@ const byBoundedSite = z.object({ siteId });
 const byProcess = z.object({ siteId: z.string(), process: ProcessKeySchema });
 const bySiteProcess = z.object({ siteId: z.string(), process: ProcessKeySchema.optional() });
 const rootPath = z.string().min(1).max(4096);
+// Phase 3 (2.32.0) bounds its new ids too.
+const projectId = z.string().min(1).max(64);
+const byNative = z.object({ id: NativeServiceIdSchema });
+const byManaged = z.object({ kind: ManagedRuntimeKindSchema, version: ManagedVersionSchema });
 const name = z.string().trim().min(1).max(200);
 // '' = automatic; else a detected runtime's path, or a binary picked in the file dialog (approved once, §6.2).
 const phpSetting = z.string().max(4096);
@@ -147,9 +175,10 @@ export const SITES_METHODS = {
   ),
   // §10.4: a rung's one action. composerInstall and packagesInstall run as a task process (its key is returned, to
   // follow in the logs); copyEnvExample writes `.env` from `.env.example` only when `.env` doesn't exist.
+  // Phase 3 (2.32.0): installPhp and installNode start the rung's managed install and answer its installId.
   'sites.fixCheck': method(
     z.object({ siteId, action: z.enum(SITE_CHECK_ACTIONS) }),
-    z.object({ process: ProcessKeySchema.nullable() }),
+    z.object({ process: ProcessKeySchema.nullable(), installId: InstallIdSchema.optional() }),
     '13.9',
   ),
 
@@ -219,4 +248,107 @@ export const SITES_METHODS = {
   // beyond spec §9.1: the branches the Run branch dialog suggests (BranchRefs). Reads the Project's repository only, with
   // no fetch. A folder that isn't a git repository has none; TOOL_NOT_FOUND (gitNotFound) without git.
   'sites.branches.refs': method(z.object({ projectId: z.string() }), BranchRefsSchema, '13.12'),
+
+  // Phase 3 plan §3.6 (2.32.0): the Project's git worktrees made elsewhere, and adopting one as a branch site. adopt
+  // takes only a path git lists for that repository at that moment; {brand} never deletes an adopted worktree or drops
+  // a database it didn't create.
+  'sites.branches.worktrees': method(
+    z.object({ projectId }),
+    z
+      .array(
+        z.object({
+          path: rootPath,
+          branch: z.string().max(256).nullable(),
+          head: z.string().regex(/^[0-9a-f]{40,64}$/),
+          siteId: z.string().max(64).nullable(),
+        }),
+      )
+      .max(100),
+    '13.22',
+  ),
+  'sites.branches.adopt': method(
+    z.object({ projectId, path: rootPath.refine((p) => !p.includes('\0'), 'No NUL bytes') }),
+    SiteSchema,
+    '13.22',
+  ),
+
+  // Phase 3 plan §3.1 (2.32.0): managed runtimes from the pinned manifest. install takes a kind and a version only;
+  // progress arrives as sites.managed.progress. remove refuses a version in use (INVALID_INPUT `runtimeInUse`).
+  'sites.managed.list': method(
+    z.object({}),
+    z.array(ManagedRuntimeSchema).max(MAX_MANAGED_RUNTIMES),
+    '13.15',
+  ),
+  'sites.managed.install': method(byManaged, z.object({ installId: InstallIdSchema }), '13.15'),
+  'sites.managed.cancel': method(z.object({ installId: InstallIdSchema }), VoidResult, '13.15'),
+  'sites.managed.remove': method(byManaged, VoidResult, '13.15'),
+
+  // Phase 3 plan §3.2 (2.32.0): .test names, the local CA's trust, and ports 80/443. preview shows the exact steps
+  // and their hash; apply and undo re-plan, reject PREVIEW_REQUIRED when the hash differs, ask requireApproval
+  // (provision), then exactly one OS prompt. check re-reads after the user ran a manual script, and records the Undo
+  // of the preview it names, so the record matches the script the user ran.
+  'sites.system.list': method(
+    z.object({}),
+    z.array(SystemChangeSchema).max(SYSTEM_CHANGE_KINDS.length),
+    '13.16',
+  ),
+  'sites.system.preview': method(
+    z.object({ kind: SystemChangeKindSchema, undo: z.literal(true).optional() }),
+    SystemPreviewSchema,
+    '13.16',
+  ),
+  'sites.system.apply': method(
+    z.object({ kind: SystemChangeKindSchema, previewHash: Sha256HexSchema }),
+    SystemChangeSchema,
+    '13.16',
+  ),
+  'sites.system.undo': method(
+    z.object({ kind: SystemChangeKindSchema, previewHash: Sha256HexSchema }),
+    SystemChangeSchema,
+    '13.16',
+  ),
+  'sites.system.check': method(
+    z.object({ kind: SystemChangeKindSchema, previewHash: Sha256HexSchema }),
+    SystemChangeSchema,
+    '13.16',
+  ),
+
+  // Phase 3 plan §3.3 (2.32.0): native services, shared by every site. start asks requireApproval (execute); remove
+  // with data is destructive and needs the id typed.
+  'sites.native.list': method(z.object({}), z.array(NativeServiceSchema).max(16), '13.17'),
+  'sites.native.start': method(byNative, NativeServiceSchema, '13.17'),
+  'sites.native.stop': method(byNative, NativeServiceSchema, '13.17'),
+  'sites.native.logs': method(
+    z.object({ id: NativeServiceIdSchema, tail: z.number().int().min(1).max(SERVICE_LOG_LINES).optional() }),
+    SiteServiceLogsSchema,
+    '13.17',
+  ),
+  'sites.native.remove': method(
+    z.object({ id: NativeServiceIdSchema, data: z.boolean(), typed: z.string().max(256).optional() }),
+    VoidResult,
+    '13.17',
+  ),
+
+  // Phase 3 plan §3.4 (2.32.0): sharing one running site. start checks the tool and its token, then asks
+  // requireApproval (deploy) with `atLeast: 'confirm'`, so a share asks even where local's deploy rung is allow (Q14).
+  // It needs an expiry; a LAN share listens on the private address given. The share rides on Site.share and
+  // sites.changed, with a keyless URL; start and link return the key as `shareSecret`. setToken is write-only: no
+  // result carries a token.
+  'sites.shares.tools': method(z.object({}), ShareToolsSchema, '13.18'),
+  'sites.shares.start': method(ShareStartParamsSchema, ShareStartResultSchema, '13.18'),
+  'sites.shares.link': method(byBoundedSite, ShareLinkSchema, '13.18'),
+  'sites.shares.stop': method(byBoundedSite, VoidResult, '13.18'),
+  'sites.shares.setToken': method(
+    z.object({ kind: TunnelTokenKindSchema, token: TunnelTokenSchema.nullable() }),
+    VoidResult,
+    '13.18',
+  ),
+
+  // Phase 3 plan §3.5 (2.32.0): the Project's main site (or siteId) against the environment's server: key names and
+  // PHP only, never a value. Trouble is a problem in the answer.
+  'sites.parity': method(
+    z.object({ projectId, environmentKey: EnvironmentKeySchema, siteId: siteId.optional() }),
+    SiteParitySchema,
+    '13.21',
+  ),
 } as const;

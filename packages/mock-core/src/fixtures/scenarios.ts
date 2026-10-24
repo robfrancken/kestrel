@@ -17,6 +17,7 @@ export const SCENARIO_NAMES = [
   'files',
   'sites',
   'sites-nodocker',
+  'sites-shared',
   'review',
   'review-empty',
   'deploy',
@@ -48,6 +49,8 @@ export interface Scenario {
   sites: boolean;
   /** The container runtime sites' services find (local sites design §8); absent means a ready Docker. */
   sitesDocker?: 'ready' | 'notInstalled' | 'daemonDown';
+  /** sites Phase 3 (plan §3.2, §3.4): .test names and HTTPS on, and shop shared through a Cloudflare quick tunnel. */
+  sitesShared?: boolean;
   /** Start signed in to github.com as ana (review design §5.2). */
   accounts: boolean;
   /** Every EXPLAIN plan has 5,000 nodes, for the Plan sub-tab's virtualised tree (WP 5.9 plan §3.2). */
@@ -284,6 +287,26 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: true,
     sitesDocker: 'notInstalled',
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  // Local sites Phase 3 plan §3.2 and §3.4: the sites scenario with .test names and HTTPS on, and shop shared.
+  'sites-shared': {
+    name: 'sites-shared',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: true,
+    sitesShared: true,
     accounts: false,
     bigPlan: false,
     erDiagram: false,

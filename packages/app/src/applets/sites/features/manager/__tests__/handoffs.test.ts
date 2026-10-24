@@ -59,6 +59,7 @@ function site(overrides: Partial<Site> = {}): Site {
     missing: false,
     runtime: { state: 'stopped', processes: {} },
     recipe: { state: 'absent', approval: 'notNeeded' },
+    share: null,
     ...overrides,
   };
 }

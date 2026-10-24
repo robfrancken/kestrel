@@ -600,6 +600,74 @@ describe('every RPC method', () => {
     const cancelled = await core.sites.branches.apply({ planId: second.planId });
     await call('sites.branches.cancel', () => core.sites.branches.cancel({ runId: cancelled.runId }));
     offBranch();
+    // Local sites Phase 3 (2.32.0): runtimes, system changes, native services, a share, parity and worktrees.
+    const offProvision = core.on('prompt.request', (prompt) => {
+      if (prompt.kind === 'confirm')
+        void core.prompts.respond({
+          promptId: prompt.promptId,
+          response: { kind: 'confirm', confirmed: true },
+        });
+    });
+    await call('sites.managed.list', () => core.sites.managed.list({}));
+    const installs = new Set<string>();
+    const offInstall = core.on('sites.managed.progress', (p) => {
+      if (p.state === 'done') installs.add(p.installId);
+    });
+    const cancelled2 = await call('sites.managed.install', () =>
+      core.sites.managed.install({ kind: 'php', version: '8.5.8' }),
+    );
+    await call('sites.managed.cancel', () => core.sites.managed.cancel({ installId: cancelled2.installId }));
+    const mailpit = await core.sites.managed.install({ kind: 'mailpit', version: '1.32.0' });
+    await until(() => installs.has(mailpit.installId));
+    offInstall();
+    await call('sites.native.list', () => core.sites.native.list({}));
+    await call('sites.native.start', () => core.sites.native.start({ id: 'mailpit-1' }));
+    await call('sites.native.logs', () => core.sites.native.logs({ id: 'mailpit-1' }));
+    await call('sites.native.stop', () => core.sites.native.stop({ id: 'mailpit-1' }));
+    await call('sites.native.remove', () => core.sites.native.remove({ id: 'mailpit-1', data: false }));
+    await call('sites.managed.remove', () =>
+      core.sites.managed.remove({ kind: 'mailpit', version: '1.32.0' }),
+    );
+    await call('sites.system.list', () => core.sites.system.list({}));
+    const testNames = await call('sites.system.preview', () =>
+      core.sites.system.preview({ kind: 'testNames' }),
+    );
+    await call('sites.system.apply', () =>
+      core.sites.system.apply({ kind: 'testNames', previewHash: testNames.previewHash }),
+    );
+    const undoPreview = await core.sites.system.preview({ kind: 'testNames', undo: true });
+    await call('sites.system.undo', () =>
+      core.sites.system.undo({ kind: 'testNames', previewHash: undoPreview.previewHash }),
+    );
+    const ports = await core.sites.system.preview({ kind: 'lowPorts' });
+    await call('sites.system.check', () =>
+      core.sites.system.check({ kind: 'lowPorts', previewHash: ports.previewHash }),
+    );
+    await call('sites.shares.tools', () => core.sites.shares.tools({}));
+    await call('sites.shares.setToken', () =>
+      core.sites.shares.setToken({ kind: 'ngrok', token: 'tok_mock' }),
+    );
+    await call('sites.shares.start', () =>
+      core.sites.shares.start({
+        siteId: site.id,
+        kind: 'lan',
+        minutes: 15,
+        requireKey: true,
+        address: '192.168.1.20',
+      }),
+    );
+    await call('sites.shares.link', () => core.sites.shares.link({ siteId: site.id }));
+    await call('sites.shares.stop', () => core.sites.shares.stop({ siteId: site.id }));
+    await call('sites.parity', () =>
+      core.sites.parity({ projectId: codeProject.id, environmentKey: 'local' }),
+    );
+    const [hotfix] = await call('sites.branches.worktrees', () =>
+      core.sites.branches.worktrees({ projectId: codeProject.id }),
+    );
+    await call('sites.branches.adopt', () =>
+      core.sites.branches.adopt({ projectId: codeProject.id, path: hotfix!.path }),
+    );
+    offProvision();
     await call('sites.stop', () => core.sites.stop({ siteId: site.id }));
     await call('sites.remove', () => core.sites.remove({ siteId: site.id }));
     // accounts and review (WP 14.1): sign in with a token, then sign off on acme/shop#128 tested at a URL.
