@@ -143,7 +143,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
       notifications: internals.notifications,
       logger: core.logger,
     }),
-    open: (serverId, origin, signal) => backend.open(serverId, origin, signal),
+    open: (serverId, origin, signal, login) => backend.open(serverId, origin, signal, login),
     runner: createJobRunner(),
   });
   const changes = createServerChanges({

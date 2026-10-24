@@ -1,6 +1,7 @@
 import { brand } from '@suite/brand';
 import {
   DEPLOY_ID_PATTERN,
+  isCidr,
   ProvisionDeployUserSchema,
   ProvisionSwapMiBSchema,
   ProvisionTimezoneSchema,
@@ -139,12 +140,40 @@ const SITE_ENABLED = /^\/etc\/nginx\/sites-enabled\/[A-Za-z0-9_-]{1,120}\.conf$/
 const SHA256 = /^[0-9a-f]{64}$/;
 
 /** A firewall change set's guard, as its job arms it (§3.5; areas/firewall.ts plans it). */
-export interface JobGuard {
+export interface FirewallGuard {
+  kind?: 'firewall';
   /** SHA-256 of /etc/ufw/user.rules and user6.rules as planned: the job refuses `changedSincePlan` otherwise. */
   hashes: { v4: string; v6: string };
   /** How long after arming the timed revert puts the rules back, unless a new connection confirmed the change. */
   seconds: number;
 }
+
+/**
+ * An sshd change set's guard (deploy Phase 3 plan §3.5): every login that stays, where this machine connects from,
+ * and the settings `sshd -T` must give each of them before anything is reloaded.
+ */
+export interface SshdGuard {
+  kind: 'sshd';
+  /** How long after arming the timed revert puts sshd's files back, unless new sessions confirmed the change. */
+  seconds: number;
+  /** The logins that stay: the Server record's own user, then the deploy user. */
+  logins: string[];
+  /** This machine's address as the Server sees it (`$SSH_CONNECTION`), for `sshd -T -C`. */
+  client: string;
+  /** `keyword value` lines, the keyword lowercase as `sshd -T` prints it. */
+  expect: string[];
+}
+
+export type JobGuard = FirewallGuard | SshdGuard;
+
+const SSHD_FOLDER = '/etc/ssh/';
+/** The units sshd runs as: none is reloaded or restarted but by an sshd change set, behind its timed revert. */
+const SSH_UNITS: ReadonlySet<string> = new Set(['ssh', 'ssh.service', 'ssh.socket', 'sshd', 'sshd.service']);
+const SSHD_RELOAD = ['systemctl', 'reload', 'ssh'];
+/** A line as `sshd -T` prints it: a lowercase keyword, a space, and printable ASCII. */
+const SSHD_LINE = /^[a-z]{1,64} [ -~]{1,512}$/;
+const LOGIN = /^[a-z_][a-z0-9_-]{0,31}$/;
+const MAX_LOGINS = 8;
 
 export interface JobScriptInput {
   jobId: string;
@@ -267,6 +296,8 @@ function check(input: JobScriptInput): Phase[] {
   const phaseList = checkOperations(input.operations);
   const ufw = input.operations.filter((op) => op.kind === 'command' && op.why === 'firewall').length;
   const { guard } = input;
+  checkSshd(input.operations, phaseList, guard?.kind === 'sshd' ? guard : undefined);
+  if (guard?.kind === 'sshd') return phaseList;
   if (guard === undefined) {
     if (ufw > 0) throw new Error('A firewall change set arms its timed revert before any ufw command');
   } else {
@@ -278,6 +309,63 @@ function check(input: JobScriptInput): Phase[] {
       throw new Error('A firewall guard’s revert fires within an hour');
   }
   return phaseList;
+}
+
+/**
+ * sshd's files change only behind its guard (deploy Phase 3 plan §3.5, review of #318): a file under /etc/ssh/, or a
+ * reload of sshd, is refused without one. With one, the change set is sshd's alone: files under /etc/ssh/, the
+ * commands before them, `sshd -t` among its validators, and `systemctl reload ssh` as its one reload.
+ */
+function checkSshd(
+  operations: readonly ServerOperation[],
+  phaseList: readonly Phase[],
+  guard: SshdGuard | undefined,
+) {
+  const files = operations.flatMap((op) => (op.kind === 'file' ? [op] : []));
+  const commands = operations.flatMap((op, index) =>
+    op.kind === 'command' ? [{ op, phase: phaseList[index] }] : [],
+  );
+  const touchesSsh = files.some((op) => op.path.startsWith(SSHD_FOLDER));
+  const sshUnit = commands.some(
+    ({ op }) => op.argv[0] === 'systemctl' && op.argv.slice(1).some((arg) => SSH_UNITS.has(arg)),
+  );
+  if (guard === undefined) {
+    if (touchesSsh)
+      throw new Error('A change set that writes under /etc/ssh/ arms sshd’s timed revert first');
+    if (sshUnit) throw new Error('sshd is reloaded or restarted only behind its timed revert');
+    return;
+  }
+  if (!Number.isInteger(guard.seconds) || guard.seconds < 1 || guard.seconds > 3600)
+    throw new Error('An sshd guard’s revert fires within an hour');
+  if (
+    guard.logins.length === 0 ||
+    guard.logins.length > MAX_LOGINS ||
+    new Set(guard.logins).size !== guard.logins.length ||
+    !guard.logins.every((login) => LOGIN.test(login))
+  )
+    throw new Error('An sshd guard names each login that stays once, by its user name');
+  if (!isCidr(guard.client) || guard.client.includes('/'))
+    throw new Error('An sshd guard names the address this machine connects from');
+  if (
+    guard.expect.length === 0 ||
+    guard.expect.length > MAX_LOGINS * 2 ||
+    !guard.expect.every((line) => SSHD_LINE.test(line))
+  )
+    throw new Error('An sshd guard expects `keyword value` lines as sshd -T prints them');
+  if (files.length === 0 || !files.every((op) => op.path.startsWith(SSHD_FOLDER)))
+    throw new Error('An sshd change set writes sshd’s files, and only those');
+  if (
+    operations.some((op) => op.kind === 'packages') ||
+    commands.some(({ op }) => op.why === 'firewall' || op.why === 'link')
+  )
+    throw new Error('An sshd change set installs nothing and changes no firewall or link');
+  if (commands.some(({ phase }) => phase === 'after'))
+    throw new Error('An sshd change set runs no command after its reload');
+  if (!commands.some(({ op, phase }) => phase === 'validate' && op.argv.join(' ') === 'sshd -t'))
+    throw new Error('An sshd change set checks its files with sshd -t');
+  const reloads = commands.filter(({ phase }) => phase === 'reload');
+  if (reloads.length !== 1 || reloads[0]!.op.argv.join(' ') !== SSHD_RELOAD.join(' '))
+    throw new Error('An sshd change set reloads sshd once, with systemctl reload ssh');
 }
 
 const assign = (name: string, value: string): string => `${name}=${shellQuote(value)}`;
@@ -372,15 +460,22 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
     list('JOB_SOURCES', packages?.sources ?? []),
     ...(input.guard === undefined
       ? []
-      : [
-          list('JOB_UFW_HASH', [input.guard.hashes.v4, input.guard.hashes.v6]),
-          `JOB_GUARD_SECONDS=${input.guard.seconds}`,
-        ]),
+      : input.guard.kind === 'sshd'
+        ? [
+            `JOB_GUARD_SECONDS=${input.guard.seconds}`,
+            list('JOB_SSHD_LOGINS', input.guard.logins),
+            assign('JOB_SSHD_CLIENT', input.guard.client),
+            list('JOB_SSHD_EXPECT', input.guard.expect),
+          ]
+        : [
+            list('JOB_UFW_HASH', [input.guard.hashes.v4, input.guard.hashes.v6]),
+            `JOB_GUARD_SECONDS=${input.guard.seconds}`,
+          ]),
   ];
 
   const steps: ServerJobStepId[] = ['lock'];
   const body: string[] = ['job_lock'];
-  if (input.guard !== undefined) {
+  if (input.guard !== undefined && input.guard.kind !== 'sshd') {
     steps.push('verify', 'commands', 'guard', 'unlock');
     body.push(
       'job_fw_verify',
@@ -422,6 +517,14 @@ export function buildJobScript(input: JobScriptInput): { text: string; steps: Se
   run('validate', 'validate');
   run('reload', 'reload', 'job_reload_begin');
   run('commands', 'after');
+  if (input.guard?.kind === 'sshd') {
+    // sshd's settings are checked last in `validate`, and the revert armed first in `reload` (checkSshd made sure
+    // both steps are there): nothing reloads sshd before its revert can put the files back.
+    body.splice(body.indexOf('job_end validate'), 0, 'job_sshd_check');
+    body.splice(body.indexOf('job_reload_begin') + 1, 0, 'job_sshd_arm');
+    steps.push('guard');
+    body.push('job_sshd_guard');
+  }
   steps.push('unlock');
   return { text: jobText(input.jobId, assignments, body), steps };
 }

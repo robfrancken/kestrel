@@ -53,19 +53,27 @@ export type RevertState = (typeof REVERT_STATES)[number];
  * How a job ended. `reverted`: the job put back every file it had written (a failed validate, command or reload, or a
  * cancel past `files`), or ufw's rule files. `revert`: how its revert went, null when none ran (nothing had been
  * written). `reason`: a refusal (`serverLocked`; `changedSincePlan`, before anything was written unless a revert ran),
- * `firewallReverted` when no new connection confirmed a firewall change before its timed revert, or `killed` when the
- * core had to KILL a job whose trap didn't end it in time.
+ * `firewallReverted` or `sshReverted` when no new connection confirmed a firewall or sshd change before its timed
+ * revert, `sshdOverridden` when sshd wouldn't use the settings an sshd change wrote (nothing was reloaded), or `killed`
+ * when the core had to KILL a job whose trap didn't end it in time.
  */
 export interface JobOutcome {
   result: 'ok' | 'failed' | 'cancelled' | 'timeout';
   failedStep: ServerJobStepId | null;
   exitCode: number | null;
   reverted: boolean;
-  reason: 'serverLocked' | 'changedSincePlan' | 'firewallReverted' | 'killed' | null;
+  reason:
+    | 'serverLocked'
+    | 'changedSincePlan'
+    | 'firewallReverted'
+    | 'sshReverted'
+    | 'sshdOverridden'
+    | 'killed'
+    | null;
   revert: RevertState | null;
 }
 
-/** A firewall change's timed revert, armed: its pid, and when it fires on the Server's clock and from arming. */
+/** A firewall or sshd change's timed revert, armed: its pid, and when it fires on the Server's clock and from arming. */
 export interface JobGuardEvent {
   type: 'guard';
   deadline: number;
@@ -83,6 +91,8 @@ const REASONS: readonly NonNullable<JobOutcome['reason']>[] = [
   'serverLocked',
   'changedSincePlan',
   'firewallReverted',
+  'sshReverted',
+  'sshdOverridden',
   'killed',
 ];
 const STEP_STATES: readonly StageStepState[] = ['running', 'ok', 'failed', 'skipped', 'cancelled'];

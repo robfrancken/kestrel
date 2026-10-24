@@ -134,6 +134,8 @@ describe('managed names', () => {
     }
     for (const path of [
       '/etc/ssh/sshd_config.d/00-other.conf',
+      `/etc/ssh/sshd_config.d/00-${exe}-other.conf`, // the two drop-ins by their whole names (review of #318)
+      `/etc/ssh/sshd_config.d/00-${exe}-keys2.conf`,
       '/etc/ssh/sshd_config.d/50-cloud-init.conf',
       `/etc/ssh/sshd_config.d/${exe}-hardening.conf`, // sorts after 50-cloud-init.conf
       `/etc/nginx/sites-available/00-${exe}-shop.conf`, // `00-` only in sshd_config.d

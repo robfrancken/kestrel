@@ -1,3 +1,4 @@
+import type { ServerChangeRequest } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
@@ -15,6 +16,34 @@ import { checkRunDir } from './protocol';
 // revert fires: the safe default, as when the core dies. Nothing here runs over a session opened before the change.
 // Tries are spaced 6 s and more apart (review of #294): ufw's `limit` drops a sixth connection from one address within
 // 30 s, so tries every 5 s would keep a `limit` SSH rule closed.
+
+/** Another user the guard proves logs in, by key only (servers.open's `login`). */
+export interface GuardLogin {
+  user: string;
+  keysOnly: true;
+}
+
+/**
+ * The users a guard proves besides the Server record's own (deploy Phase 3 plan §3.5): the deploy user, for the
+ * provisioning steps that change sshd. Read from the job's change set, never from the Server's output.
+ */
+export function extraLogins(request: ServerChangeRequest): string[] {
+  return request.area === 'provision' && (request.step === 'user' || request.step === 'ssh')
+    ? [request.user]
+    : [];
+}
+
+/**
+ * A new connection for every login that stays: each extra user's, opened and closed, then the record's own, which
+ * the confirm runs over (only it may stop the root revert). One that fails fails the try.
+ */
+export async function openEveryLogin(
+  open: (login?: GuardLogin) => Promise<SshSession>,
+  users: readonly string[],
+): Promise<SshSession> {
+  for (const user of users) await (await open({ user, keysOnly: true })).close();
+  return open();
+}
 
 /** The first wait between tries. */
 export const GUARD_RETRY_MS = 6000;
