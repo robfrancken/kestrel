@@ -3,6 +3,7 @@
     "server": {
       "tabs": {
         "overview": "Overview",
+        "provision": "Provision",
         "sites": "Sites",
         "php": "PHP",
         "services": "Services",
@@ -48,7 +49,7 @@
         "notInstalled": "{tool}: not installed",
         "reading": "Reading the server…",
         "failed": "Couldn’t read the server",
-        "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or Debian 12."
+        "unsupported": "This system isn’t supported: changes need Ubuntu 24.04 or 26.04, or Debian 12."
       },
       "sites": {
         "tls": "TLS",
@@ -161,7 +162,7 @@
       },
       "reason": {
         "sudoRequired": "Changes to this server need root or passwordless sudo. {brand} never asks for a sudo password.",
-        "unsupportedOs": "This system isn’t supported: changes need Ubuntu 24.04 or Debian 12.",
+        "unsupportedOs": "This system isn’t supported: changes need Ubuntu 24.04 or 26.04, or Debian 12.",
         "notLinked": "This server isn’t linked to that environment.",
         "noSite": "The project file has no site for this environment.",
         "notManaged": "That file has no {applet.deploy} header to keep.",
@@ -175,7 +176,18 @@
         "toolMissing": "A tool these changes need isn’t installed on the server.",
         "recipeNotApproved": "This machine hasn’t allowed the recipe’s worker and cron lines for this environment.",
         "noSettings": "The recipe doesn’t say where this environment deploys to.",
-        "alreadyFinished": "This job has already finished."
+        "alreadyFinished": "This job has already finished.",
+        "noSystemd": "Provisioning needs systemd running on the server.",
+        "noApt": "Provisioning needs apt-get and dpkg-query on the server.",
+        "keyLoginRequired": "Provisioning turns password login off. Log in to this server with a key first.",
+        "rootLoginInUse": "This server is provisioned as root: turning root login off would lock this login out. Keep root login with a key only.",
+        "noAuthorizedKeys": "Choose at least one key that may log in as the deploy user.",
+        "deployUserReserved": "That name belongs to the system or a service. Choose another deploy user.",
+        "deployUserSystem": "That user is a system account on the server. Choose another deploy user.",
+        "swapUnsupported": "The server’s filesystem can’t hold a swap file. Set swap to 0.",
+        "timezoneUnknown": "The server doesn’t know that time zone.",
+        "phpUnavailable": "One of the PHP versions has no build for this server’s release.",
+        "provisionRunning": "This server is already being provisioned from this machine."
       },
       "files": "Managed files",
       "environment": "{projectName} · {environmentKey}",
@@ -285,7 +297,8 @@
         "workers": "Workers",
         "cron": "Cron",
         "firewall": "Firewall",
-        "keepLive": "Keep live"
+        "keepLive": "Keep live",
+        "provision": "Provisioning"
       },
       "action": {
         "apply": "apply",
@@ -353,6 +366,160 @@
         "list": "Couldn’t load the server’s activity",
         "load": "Couldn’t load the job",
         "cancel": "Couldn’t cancel the job"
+      }
+    },
+    "provision": {
+      "checking": "Checking the server…",
+      "preconditions": "Before provisioning",
+      "status": {
+        "ok": "Met: ",
+        "fail": "Not met: "
+      },
+      "precondition": {
+        "os": {
+          "label": "System",
+          "hint": "Provisioning needs Ubuntu 24.04 or 26.04 LTS."
+        },
+        "systemd": {
+          "label": "systemd",
+          "hint": "Provisioning needs systemd running on the server."
+        },
+        "apt": {
+          "label": "apt",
+          "hint": "Provisioning needs apt-get and dpkg-query."
+        },
+        "privilege": {
+          "label": "Access",
+          "hint": "Add “{user} ALL=(ALL) NOPASSWD: ALL” with visudo, or log in as root. {brand} never asks for a sudo password."
+        },
+        "login": {
+          "label": "Login",
+          "hint": "Provisioning turns password login off. Log in with a key first, then check again."
+        }
+      },
+      "fixFirst": "Fix what isn’t met, then check again.",
+      "recheck": "Check again",
+      "warning": {
+        "deployUserSudo": "The deploy user already has sudo: anything that runs as it can run commands as root.",
+        "sshdMatchBlocks": "sshd has Match blocks, which can turn password login back on for some connections.",
+        "passwordLoginOff": "Password login turns off for every user on the server, not only the deploy user.",
+        "rootKeyLoginStays": "Root can still log in with a key.",
+        "profileUnreadable": "The profile recorded on the server isn’t one this version reads, so the form starts from a suggestion."
+      },
+      "profile": {
+        "title": "Profile",
+        "php": "PHP versions",
+        "phpVersion": "PHP {version}",
+        "cliDefault": "CLI default",
+        "database": "Database",
+        "node": "Node",
+        "deployUser": "Deploy user",
+        "rootLogin": "Root login",
+        "swapMiB": "Swap (MiB)",
+        "timezone": "Time zone",
+        "redis": "Redis",
+        "unattendedUpgrades": "Unattended security upgrades",
+        "fail2ban": "fail2ban"
+      },
+      "database": {
+        "none": "None",
+        "mysql": "MySQL",
+        "mariadb": "MariaDB",
+        "postgresql": "PostgreSQL"
+      },
+      "node": {
+        "none": "None",
+        "archive": "Ubuntu’s archive",
+        "nodesource": "NodeSource, Node {major}"
+      },
+      "rootLogin": {
+        "keys": "With a key only",
+        "no": "Off"
+      },
+      "hint": {
+        "rootLogin": "This server is provisioned as root, so root login stays on, with a key only.",
+        "swapNone": "The server has no swap. 0 adds none.",
+        "swapActive": "The server already has {size} of swap, so none is added.",
+        "timezone": "The server’s time zone is {timezone}."
+      },
+      "keys": {
+        "title": "Keys that may log in as {user}",
+        "noComment": "No comment",
+        "notOffered": "Not offered: the line has options, or its key type or size isn’t allowed.",
+        "none": "This login has no keys to offer. Add a public key below.",
+        "add": "Add a public key",
+        "addAction": "Add",
+        "placeholder": "ssh-ed25519 AAAA… you{'@'}laptop",
+        "note": "One public key line, without options. Never a private key."
+      },
+      "keyIssue": {
+        "options": "This line has options (from=, command=…). Paste the key without them: a key copied without its options can do more.",
+        "weak": "RSA keys need at least 2,048 bits.",
+        "type": "That key type isn’t allowed. Use ed25519, ECDSA, a security key, or RSA of at least 2,048 bits.",
+        "format": "That isn’t one public key line.",
+        "tooMany": "At most 20 keys may log in as the deploy user."
+      },
+      "invalid": {
+        "php": "Choose one to four PHP versions.",
+        "cliDefault": "The CLI default is one of the chosen PHP versions.",
+        "deployUser": "The deploy user’s name takes lowercase letters, digits, _ and -, starts with a letter or _, and isn’t a system or service account.",
+        "authorizedKeys": "Choose one to 20 keys that may log in as the deploy user, each once.",
+        "swapMiB": "Swap is 0 for none, or 256 to 65,536 MiB.",
+        "timezone": "Use a time zone such as UTC or Europe/Berlin."
+      },
+      "planAction": "Plan",
+      "planTitle": "Provisioning plan for {server}",
+      "modules": "Modules",
+      "module": {
+        "base": "Base packages",
+        "user": "Deploy user",
+        "ssh": "SSH hardening",
+        "swap": "Swap",
+        "time": "Time zone and NTP",
+        "firewall": "Firewall",
+        "nginx": "nginx",
+        "php": "PHP",
+        "composer": "Composer",
+        "node": "Node",
+        "database": "Database",
+        "redis": "Redis",
+        "supervisor": "Supervisor",
+        "certbot": "certbot",
+        "unattendedUpgrades": "Unattended upgrades",
+        "fail2ban": "fail2ban",
+        "profile": "Profile record"
+      },
+      "moduleState": {
+        "apply": "Changes",
+        "done": "In place",
+        "off": "Off"
+      },
+      "changeSets": "{n} change set | {n} change sets",
+      "step": {
+        "base": "Base packages",
+        "user": "Deploy user and keys",
+        "ssh": "SSH hardening",
+        "swap": "Swap file",
+        "time": "Time zone and NTP",
+        "nginx": "nginx",
+        "composer": "Composer",
+        "nodeSource": "NodeSource repository",
+        "node": "Node",
+        "supervisor": "Supervisor",
+        "certbot": "certbot",
+        "unattendedUpgrades": "Unattended upgrades",
+        "fail2ban": "fail2ban",
+        "profile": "Profile record"
+      },
+      "expired": "This plan is older than 15 minutes. Plan again before provisioning.",
+      "changed": "This plan is out of date. Plan again before provisioning.",
+      "discard": "Discard",
+      "again": "Plan again",
+      "apply": "Provision",
+      "error": {
+        "check": "Couldn’t check the server",
+        "plan": "Couldn’t plan provisioning",
+        "apply": "Couldn’t start provisioning"
       }
     }
   }

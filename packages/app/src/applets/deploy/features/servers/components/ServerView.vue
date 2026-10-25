@@ -17,6 +17,7 @@ import type { TabOf } from '#app/shell/types';
 import type { ServerPagePayload } from '../feature';
 import { useChangesStore } from '../stores/changes';
 import { useJobsStore } from '../stores/jobs';
+import { useProvisionStore } from '../stores/provision';
 import { SERVER_TABS, useServerPageStore, type ServerTab } from '../stores/page';
 import ActivityTab from './ActivityTab.vue';
 import ChangeSetSheet from './ChangeSetSheet.vue';
@@ -24,21 +25,25 @@ import CronTab from './CronTab.vue';
 import FirewallTab from './FirewallTab.vue';
 import OverviewTab from './OverviewTab.vue';
 import PhpTab from './PhpTab.vue';
+import ProvisionTab from './ProvisionTab.vue';
 import ServicesTab from './ServicesTab.vue';
 import SitesTab from './SitesTab.vue';
 import WorkersTab from './WorkersTab.vue';
 
 // The Server page (tab type `deploy.server`; design §4.1, plan PR 14): the Server's name, environment pill and address,
-// Refresh (the probe and the managed state again), then Overview, Sites, PHP, Services, Workers, Cron, Firewall and
-// Activity. The deploys workbench mounts it once per Server; a payload with a job opens Activity at that job.
+// Refresh (the probe and the managed state again), then Overview, Provision (deploy Phase 3), Sites, PHP, Services,
+// Workers, Cron, Firewall and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
+// Activity at that job.
 const props = defineProps<{ tab: TabOf<ServerPagePayload> }>();
 const { t } = useI18n();
 const page = useServerPageStore();
 const jobs = useJobsStore();
 const changes = useChangesStore();
+const provision = useProvisionStore();
 
 const SECTIONS = {
   overview: OverviewTab,
+  provision: ProvisionTab,
   sites: SitesTab,
   php: PhpTab,
   services: ServicesTab,
@@ -63,6 +68,7 @@ watch(
 );
 onBeforeUnmount(() => {
   changes.discard();
+  provision.hide();
   jobs.reset();
   page.hide();
 });
