@@ -8,8 +8,8 @@ import { suiteError } from '@suite/contracts';
 import type { RouterCert, RouterPages, RouterRoute } from './proxy';
 
 // The core's end of the router's worker thread (sites Phase 2 plan §3.2): starts it, hands it the routes, and says
-// when it ended without being asked, so the core can restart it. Phase 3 (plan §3.2.3): an optional HTTPS port, and
-// the leaves the core issues for it.
+// when it ended without being asked, so the core can restart it. Phase 3: an optional HTTPS port and the leaves the
+// core issues for it (plan §3.2.3), and share listeners (plan §3.4), each forwarding to one site's port.
 
 export interface RouterWorkerData {
   port: number;
@@ -18,16 +18,43 @@ export interface RouterWorkerData {
   pages: RouterPages;
 }
 
+/** One share's listener (plan §3.4): it forwards to one site's port on 127.0.0.1, and nowhere else. */
+export interface ShareRoute {
+  id: string;
+  /** 127.0.0.1 for a tunnel's end, or the private IPv4 address a LAN share picked; anything else is refused. */
+  bind: string;
+  /** The site's port on 127.0.0.1. */
+  target: number;
+  /** The share key (32 lowercase hex), or null when the user turned it off. */
+  shareSecret: string | null;
+  /** What the visitor's browser speaks: https behind a tunnel, http on the LAN. */
+  proto: 'http' | 'https';
+  /** Epoch ms. The listener closes then by the wall clock, whatever the core does. */
+  expiresAt: number;
+}
+
+/**
+ * A share's listener opened (its port), couldn't (`error`: `notPrivate`, `invalid`, `expired` or Node's code, such as
+ * EADDRNOTAVAIL when the address is gone), or closed at its expiry (`expired`).
+ */
+export type ShareEvent = { id: string; port: number } | { id: string; error: string };
+
 /** Core → worker. */
 export type ToRouterWorker =
-  { type: 'routes'; routes: RouterRoute[] } | { type: 'certs'; certs: RouterCert[] } | { type: 'close' };
+  | { type: 'routes'; routes: RouterRoute[] }
+  | { type: 'certs'; certs: RouterCert[] }
+  | { type: 'shares'; shares: ShareRoute[] }
+  | { type: 'close' };
 /**
  * Worker → core. `code` is Node's error code (EADDRINUSE, EACCES…) when listening failed. `https` is null without an
- * HTTPS port, else its port or why it couldn't listen (HTTP serves either way).
+ * HTTPS port, else its port or why it couldn't listen (HTTP serves either way). `share` and `shareError` are a share
+ * listener's ShareEvent.
  */
 export type FromRouterWorker =
   | { type: 'listening'; port: number; https: { port: number } | { error: string } | null }
-  | { type: 'error'; code: string };
+  | { type: 'error'; code: string }
+  | { type: 'share'; id: string; port: number }
+  | { type: 'shareError'; id: string; code: string };
 
 export interface LoopbackRouter {
   readonly port: number;
@@ -38,6 +65,13 @@ export interface LoopbackRouter {
   setRoutes(routes: readonly RouterRoute[]): void;
   /** Replaces every leaf HTTPS serves. A leaf that doesn't parse is left out. */
   setCerts(certs: readonly RouterCert[]): void;
+  /**
+   * Replaces every share listener: a new id opens one, and an id that is gone or changed closes its listener, ending
+   * its connections (a changed one then opens again, on a new port). Each outcome comes to onShare.
+   */
+  setShares(shares: readonly ShareRoute[]): void;
+  /** Called as each share's listener opens, fails to open, or closes at its expiry. */
+  onShare(listener: (event: ShareEvent) => void): void;
   /** Called once when the worker ends without close(): with the error that ended it, if any. */
   onExit(listener: (error: Error | null) => void): void;
   /** Frees the port, ends every connection and the thread. Safe to call again. */
@@ -91,8 +125,15 @@ export function startLoopbackRouter(options: {
   let failure: Error | null = null;
   let closing = false;
   const listeners: ((error: Error | null) => void)[] = [];
+  const shareListeners: ((event: ShareEvent) => void)[] = [];
   worker.on('error', (error: Error) => {
     failure = error;
+  });
+  worker.on('message', (message: FromRouterWorker) => {
+    let event: ShareEvent | null = null;
+    if (message.type === 'share') event = { id: message.id, port: message.port };
+    else if (message.type === 'shareError') event = { id: message.id, error: message.code };
+    if (event !== null) for (const listener of shareListeners) listener(event);
   });
   const exited = new Promise<void>((resolve) =>
     worker.once('exit', () => {
@@ -108,6 +149,19 @@ export function startLoopbackRouter(options: {
     setRoutes: (routes) => send({ type: 'routes', routes: [...routes] }),
     setCerts: (certs) =>
       send({ type: 'certs', certs: certs.map(({ names, cert, key }) => ({ names: [...names], cert, key })) }),
+    setShares: (shares) =>
+      send({
+        type: 'shares',
+        shares: shares.map(({ id, bind, target, shareSecret, proto, expiresAt }) => ({
+          id,
+          bind,
+          target,
+          shareSecret,
+          proto,
+          expiresAt,
+        })),
+      }),
+    onShare: (listener) => void shareListeners.push(listener),
     onExit: (listener) => void listeners.push(listener),
     async close() {
       closing = true;
@@ -132,7 +186,7 @@ export function startLoopbackRouter(options: {
       if (message.type === 'listening') return resolve(router(message.port, message.https ?? null));
       closing = true;
       void worker.terminate();
-      reject(failedToListen(options.port, message.code));
+      reject(failedToListen(options.port, message.type === 'error' ? message.code : 'UNKNOWN'));
     });
   });
 }

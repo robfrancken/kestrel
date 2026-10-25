@@ -16,6 +16,9 @@ import type { LoopbackListener } from '../loopback';
 // leaf (exactly, or one label under a wildcard), and a name with none fails the handshake: there is no default
 // certificate. Host must then name the same site as SNI (421 otherwise), so one site's leaf never fronts another.
 // `.test` names route as `.localhost` ones do: the core decides which names exist.
+//
+// A share's listener (plan §3.4, share/listener.ts) reuses this proxy core through listenProxy: the same limits,
+// header filter, upgrade relay and pages, with its own decision for each request and one site behind it.
 
 /** One page's text, already localised by the core. */
 export interface PageText {
@@ -31,6 +34,8 @@ export interface RouterPages {
   stopped: PageText;
   /** A site that refused the connection (502) or didn't accept it within 5 s (504): starting or crashed. */
   unreachable: PageText;
+  /** A share's visitor without its key: 403. Without it, the 403 has no body. */
+  denied?: PageText;
 }
 
 export interface RouterRoute {
@@ -77,10 +82,40 @@ const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'te', 'trailer', 'transf
 /** Never dropped, even when `Connection` names them: a client could otherwise strip the Host or the body's framing. */
 const END_TO_END = new Set(['host', 'content-length']);
 
-type Decision =
-  | { kind: 'refuse'; status: 400 | 414 | 421 }
-  | { kind: 'page'; status: 404 | 503; page: PageText; link: string | null }
-  | { kind: 'forward'; port: number; link: string | null };
+/** Forwards a request to a site on 127.0.0.1. */
+export interface Forward {
+  kind: 'forward';
+  /** The site's port on 127.0.0.1. */
+  port: number;
+  /** The link the unreachable page offers, if any. */
+  link: string | null;
+  /** `X-Forwarded-Proto`: what the visitor's browser speaks. */
+  proto: 'http' | 'https';
+  /** `X-Forwarded-Port`, or null for none: the port is then Host's own, or the scheme's default. */
+  forwardedPort: number | null;
+  /** Rewrites the client's raw headers before they are filtered and forwarded (a share drops its key cookie). */
+  rewrite?: (rawHeaders: string[]) => string[];
+}
+
+/** What a listener does with a request, decided before any byte reaches a site. */
+export type Decision =
+  | { kind: 'refuse'; status: 400 | 403 | 414 | 421 }
+  | { kind: 'page'; status: 403 | 404 | 503; page: PageText; link: string | null }
+  | { kind: 'redirect'; location: string; cookie: string }
+  | Forward;
+
+export interface ProxyOptions {
+  /** Bound at one port: the first must bind; a later one is left out when the system lacks it (no IPv6 loopback). */
+  addresses: readonly string[];
+  /** 0 picks a free port. */
+  port: number;
+  /** TLS with each SNI name's leaf, or null for plain HTTP. */
+  secure: SecureLookup | null;
+  /** The page a site that doesn't answer gets (502, 504). */
+  unreachable: PageText;
+  /** What to do with a request, given the listener's own port; `upgrade` for a WebSocket's (never a redirect). */
+  decide(req: http.IncomingMessage, port: number, upgrade: boolean): Decision;
+}
 
 const ENTITIES: Record<string, string> = { '&': 'amp', '<': 'lt', '>': 'gt', '"': 'quot', "'": '#39' };
 const escapeHtml = (text: string): string => text.replace(/[&<>"']/g, (char) => `&${ENTITIES[char] ?? ''};`);
@@ -158,16 +193,12 @@ function endToEnd(
 
 /**
  * The headers sent to the site: the client's end-to-end headers, Host as sent (Laravel builds URLs from it), then the
- * router's own `X-Forwarded-*`. Every `Forwarded` and `X-Forwarded-*` header the client sent (in any spelling) is
+ * listener's own `X-Forwarded-*`. Every `Forwarded` and `X-Forwarded-*` header the client sent (in any spelling) is
  * dropped first, so a page can't spoof them.
  */
-function siteHeaders(
-  req: http.IncomingMessage,
-  routerPort: number,
-  upgrade: boolean,
-  secure: boolean,
-): string[] {
-  const headers = endToEnd(req.rawHeaders, connectionTokens(req.headers.connection), upgrade, true);
+function siteHeaders(req: http.IncomingMessage, upgrade: boolean, target: Forward): string[] {
+  const raw = target.rewrite ? target.rewrite(req.rawHeaders) : req.rawHeaders;
+  const headers = endToEnd(raw, connectionTokens(req.headers.connection), upgrade, true);
   if (upgrade) headers.push('Connection', 'Upgrade');
   // Node has removed the chunked framing; it frames the body again when this header is set.
   else if (req.headers['transfer-encoding'] !== undefined) headers.push('Transfer-Encoding', 'chunked');
@@ -175,13 +206,23 @@ function siteHeaders(
     'X-Forwarded-For',
     req.socket.remoteAddress ?? '127.0.0.1',
     'X-Forwarded-Proto',
-    secure ? 'https' : 'http',
+    target.proto,
     'X-Forwarded-Host',
     req.headers.host ?? '',
-    'X-Forwarded-Port',
-    String(routerPort),
   );
+  if (target.forwardedPort !== null) headers.push('X-Forwarded-Port', String(target.forwardedPort));
   return headers;
+}
+
+/**
+ * Why no listener proxies a request at all, or null: a target that isn't origin-form (`GET http://…` or `OPTIONS *` is
+ * a proxy request), too long a URL, or not exactly one Host.
+ */
+export function malformed(req: http.IncomingMessage): 400 | 414 | null {
+  const url = req.url ?? '';
+  if (!url.startsWith('/')) return 400;
+  if (url.length > MAX_URL_LENGTH) return 414;
+  return (req.headersDistinct.host ?? []).length === 1 ? null : 400;
 }
 
 function decide(
@@ -191,20 +232,22 @@ function decide(
   pages: RouterPages,
   secure: boolean,
 ): Decision {
-  const url = req.url ?? '';
-  // Origin-form only: an absolute-form (`GET http://…`) or asterisk-form (`OPTIONS *`) target is a proxy request.
-  if (!url.startsWith('/')) return { kind: 'refuse', status: 400 };
-  if (url.length > MAX_URL_LENGTH) return { kind: 'refuse', status: 414 };
-  const hosts = req.headersDistinct.host ?? [];
-  if (hosts.length !== 1) return { kind: 'refuse', status: 400 };
+  const status = malformed(req);
+  if (status !== null) return { kind: 'refuse', status };
+  const host = req.headers.host ?? '';
   // Over TLS, Host must name the site the handshake's leaf is for.
-  if (secure && hostParts(hosts[0] ?? '')?.name !== serverName(req.socket))
-    return { kind: 'refuse', status: 421 };
-  const name = siteName(hosts[0] ?? '', routerPort, secure);
+  if (secure && hostParts(host)?.name !== serverName(req.socket)) return { kind: 'refuse', status: 421 };
+  const name = siteName(host, routerPort, secure);
   const found = name === null ? undefined : route(name);
   if (found === undefined) return { kind: 'page', status: 404, page: pages.unknown, link: null };
   if (found.port === null) return { kind: 'page', status: 503, page: pages.stopped, link: found.link };
-  return { kind: 'forward', port: found.port, link: found.link };
+  return {
+    kind: 'forward',
+    port: found.port,
+    link: found.link,
+    proto: secure ? 'https' : 'http',
+    forwardedPort: routerPort,
+  };
 }
 
 /** Connects to the site's port on 127.0.0.1: the socket, or the status to answer with (refused, or 5 s passed). */
@@ -237,6 +280,22 @@ function sendPage(res: http.ServerResponse, status: number, page: PageText, link
   res.writeHead(status, { ...PAGE_HEADERS, 'Content-Length': Buffer.byteLength(body) }).end(body);
 }
 
+/** A 302 that sets a cookie: a share trading the key in its URL for one. */
+function redirect(res: http.ServerResponse, location: string, cookie: string): void {
+  try {
+    res.writeHead(302, {
+      Location: location,
+      'Set-Cookie': cookie,
+      'Cache-Control': 'no-store',
+      'Content-Length': 0,
+    });
+  } catch {
+    // A target Node's parser let through but its header check refuses.
+    return refuse(res, 400);
+  }
+  res.end();
+}
+
 /** A bare status with no body that ends the connection: for refusals, and on a raw (upgrade or CONNECT) socket. */
 function refuse(target: http.ServerResponse | net.Socket, status: number): void {
   if (target instanceof http.ServerResponse) {
@@ -253,13 +312,11 @@ function refuse(target: http.ServerResponse | net.Socket, status: number): void 
 function forward(
   req: http.IncomingMessage,
   res: http.ServerResponse,
-  decision: Extract<Decision, { kind: 'forward' }>,
-  routerPort: number,
-  pages: RouterPages,
-  secure: boolean,
+  decision: Forward,
+  unreachable: PageText,
 ): void {
   connectSite(decision.port, (upstream) => {
-    if (typeof upstream === 'number') return sendPage(res, upstream, pages.unreachable, decision.link);
+    if (typeof upstream === 'number') return sendPage(res, upstream, unreachable, decision.link);
     if (req.socket.destroyed) return void upstream.destroy();
     let outgoing: http.ClientRequest;
     try {
@@ -267,7 +324,7 @@ function forward(
         createConnection: () => upstream,
         method: req.method,
         path: req.url,
-        headers: siteHeaders(req, routerPort, false, secure),
+        headers: siteHeaders(req, false, decision),
       });
     } catch {
       // Something Node's parser let through but its client refuses: never a reason for the router to stop.
@@ -291,11 +348,11 @@ function forward(
     });
     outgoing.on('error', () => {
       if (res.headersSent) res.destroy();
-      else sendPage(res, 502, pages.unreachable, decision.link);
+      else sendPage(res, 502, unreachable, decision.link);
     });
     // Ended with no answer (a 101 to a request that asked for no upgrade, say): the client isn't left waiting.
     outgoing.on('close', () => {
-      if (!res.headersSent && !res.destroyed) sendPage(res, 502, pages.unreachable, decision.link);
+      if (!res.headersSent && !res.destroyed) sendPage(res, 502, unreachable, decision.link);
     });
     // The client went away first: the site's side goes too.
     res.on('close', () => {
@@ -352,19 +409,13 @@ function relayUpgrade(client: net.Socket, upstream: net.Socket, head: Buffer): v
   upstream.on('data', onData);
 }
 
-function upgrade(
-  req: http.IncomingMessage,
-  socket: net.Socket,
-  head: Buffer,
-  decision: Decision,
-  routerPort: number,
-  secure: boolean,
-): void {
+function upgrade(req: http.IncomingMessage, socket: net.Socket, head: Buffer, decision: Decision): void {
+  if (decision.kind === 'redirect') return refuse(socket, 400);
   if (decision.kind !== 'forward') return refuse(socket, decision.status);
   connectSite(decision.port, (upstream) => {
     if (typeof upstream === 'number') return refuse(socket, upstream);
     if (socket.destroyed) return void upstream.destroy();
-    const headers = siteHeaders(req, routerPort, true, secure);
+    const headers = siteHeaders(req, true, decision);
     const lines = [];
     for (let index = 0; index + 1 < headers.length; index += 2)
       lines.push(`${headers[index]}: ${headers[index + 1]}\r\n`);
@@ -419,19 +470,34 @@ export function listenLoopbackHttps(
   return listenRouter(port, route, pages, secure);
 }
 
-async function listenRouter(
+function listenRouter(
   port: number,
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
-  secureLookup: SecureLookup | null,
+  secure: SecureLookup | null,
 ): Promise<LoopbackListener> {
+  return listenProxy({
+    addresses: ADDRESSES,
+    port,
+    secure,
+    unreachable: pages.unreachable,
+    decide: (req, routerPort) => decide(req, routerPort, route, pages, secure !== null),
+  });
+}
+
+/**
+ * The proxy core every listener shares: a server per address at one port, with the limits, the header filter, the
+ * upgrade relay and the pages, and `decide` choosing what each request gets. Rejects with Node's error (EADDRINUSE,
+ * EACCES, EADDRNOTAVAIL) when the first address can't be bound. `close()` also ends every open connection.
+ */
+export async function listenProxy(options: ProxyOptions): Promise<LoopbackListener> {
+  const { secure: secureLookup, unreachable } = options;
   const sockets = new Set<net.Socket>();
   const servers: (http.Server | https.Server)[] = [];
-  let routerPort = port;
-  const secure = secureLookup !== null;
+  let boundPort = options.port;
 
   const createServer = () => {
-    const options: http.ServerOptions = {
+    const limits: http.ServerOptions = {
       maxHeaderSize: MAX_HEADER_BYTES,
       headersTimeout: HEADERS_TIMEOUT_MS,
       // Off, so long polling and slow uploads work; an idle socket still closes (setTimeout below).
@@ -439,9 +505,9 @@ async function listenRouter(
     };
     const server =
       secureLookup === null
-        ? http.createServer(options)
+        ? http.createServer(limits)
         : https.createServer({
-            ...options,
+            ...limits,
             minVersion: 'TLSv1.2',
             ALPNProtocols: ['http/1.1'],
             SNICallback: (servername, done) => {
@@ -460,10 +526,11 @@ async function listenRouter(
       socket.once('close', () => sockets.delete(socket));
     });
     server.on('request', (req: http.IncomingMessage, res: http.ServerResponse) => {
-      const decision = decide(req, routerPort, route, pages, secure);
+      const decision = options.decide(req, boundPort, false);
       if (decision.kind === 'refuse') refuse(res, decision.status);
       else if (decision.kind === 'page') sendPage(res, decision.status, decision.page, decision.link);
-      else forward(req, res, decision, routerPort, pages, secure);
+      else if (decision.kind === 'redirect') redirect(res, decision.location, decision.cookie);
+      else forward(req, res, decision, unreachable);
     });
     server.on('upgrade', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
       // Node has handed the socket over: from here it has no error handler or idle timeout but these.
@@ -471,7 +538,7 @@ async function listenRouter(
       socket.setTimeout(0);
       const websocket = (req.headers.upgrade ?? '').toLowerCase() === 'websocket';
       if (!websocket) return refuse(socket, 400);
-      upgrade(req, socket, head, decide(req, routerPort, route, pages, secure), routerPort, secure);
+      upgrade(req, socket, head, options.decide(req, boundPort, true));
     });
     server.on('connect', (_req: http.IncomingMessage, socket: net.Socket) => {
       socket.on('error', () => socket.destroy());
@@ -484,7 +551,7 @@ async function listenRouter(
   const listen = (server: http.Server | https.Server, address: string) =>
     new Promise<void>((resolve, reject) => {
       server.once('error', reject);
-      server.listen({ port: routerPort, host: address }, () => {
+      server.listen({ port: boundPort, host: address }, () => {
         server.off('error', reject);
         // An accept that fails later (EMFILE) is the server's to retry, never a reason for the worker to crash.
         server.on('error', () => undefined);
@@ -509,23 +576,25 @@ async function listenRouter(
     await closing;
   };
 
-  const [ipv4, ipv6] = ADDRESSES;
+  const [address = '127.0.0.1', ...more] = options.addresses;
   const first = createServer();
-  await listen(first, ipv4);
-  routerPort = (first.address() as net.AddressInfo).port;
-  try {
-    await listen(createServer(), ipv6);
-  } catch (error) {
-    // No IPv6 loopback on this system (or IPv6 off, as Linux can have it): 127.0.0.1 alone serves.
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== 'EADDRNOTAVAIL' && code !== 'EAFNOSUPPORT') {
-      await closeAll();
-      throw error;
+  await listen(first, address);
+  boundPort = (first.address() as net.AddressInfo).port;
+  for (const next of more) {
+    try {
+      await listen(createServer(), next);
+    } catch (error) {
+      // No IPv6 loopback on this system (or IPv6 off, as Linux can have it): 127.0.0.1 alone serves.
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code !== 'EADDRNOTAVAIL' && code !== 'EAFNOSUPPORT') {
+        await closeAll();
+        throw error;
+      }
     }
   }
 
   return {
-    port: routerPort,
+    port: boundPort,
     address() {
       const bound = first.address() as net.AddressInfo | null;
       return bound === null ? null : { address: bound.address, port: bound.port };
