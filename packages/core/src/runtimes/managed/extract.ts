@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { createWriteStream } from 'node:fs';
-import { chmod, lstat, mkdir, readdir, readlink, realpath, rm } from 'node:fs/promises';
+import { chmod, lstat, mkdir, readdir, realpath, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -8,14 +8,18 @@ import { pipeline } from 'node:stream/promises';
 import * as tar from 'tar';
 import yauzl from 'yauzl';
 
+import { resolveInside } from '#core/util/inside-root';
+
+import { childEnv } from '../env';
 import { InstallError } from './errors';
 import { isInsidePath, type ArchiveKind } from './manifest';
 
 // Unpacking a verified download (sites Phase 3 plan §3.1.3 step 5). Nothing may land outside the runtime folder: an
 // archive with an absolute name, a `..` segment, a backslash, a hard link, a device, a FIFO, a link that leaves the
 // folder, too many entries or too many bytes is refused whole (`unsafeArchive`). A tar is listed and checked before
-// one byte of it is written; then every file is left user-only, keeping only an execute bit, with setuid, setgid and
-// sticky cleared.
+// one byte of it is written; then every link is resolved on disk (a chain of links can leave the folder though each
+// stays inside as text), and every file is left user-only, keeping only an execute bit, with setuid, setgid and sticky
+// cleared. Errors say why in fixed words: a library's message can hold a path on this computer.
 
 export interface ExtractOptions {
   archive: ArchiveKind;
@@ -83,8 +87,8 @@ async function checkTar(file: string, options: ExtractOptions): Promise<void> {
         else if (bytes > options.unpackedMax) problem = `more than ${options.unpackedMax} bytes unpacked`;
       },
     });
-  } catch (error) {
-    throw unsafe(error instanceof Error ? error.message : 'not a tar archive');
+  } catch {
+    throw unsafe('it isn’t a tar archive');
   }
   if (problem !== null) throw unsafe(problem);
   if (entries === 0) throw unsafe('an empty archive');
@@ -101,8 +105,8 @@ async function extractTar(file: string, dest: string, options: ExtractOptions): 
       preservePaths: false,
       preserveOwner: false,
     });
-  } catch (error) {
-    throw unsafe(error instanceof Error ? error.message : 'it didn’t unpack');
+  } catch {
+    throw unsafe('it didn’t unpack');
   }
 }
 
@@ -110,6 +114,7 @@ async function extractTar(file: string, dest: string, options: ExtractOptions): 
 function systemUnxz(binary: string) {
   return async (archive: string, out: string, maxBytes: number, signal?: AbortSignal): Promise<void> => {
     const child = spawn(binary, ['-dc', '--', archive], {
+      env: childEnv(),
       stdio: ['ignore', 'pipe', 'ignore'],
       windowsHide: true,
       signal,
@@ -120,7 +125,7 @@ function systemUnxz(binary: string) {
         reject(
           error.code === 'ENOENT'
             ? new InstallError('extractorMissing', 'xz is needed to unpack this download')
-            : unsafe(error.message),
+            : unsafe('xz didn’t start'),
         ),
       );
     });
@@ -157,15 +162,15 @@ async function extractZip(file: string, dest: string, options: ExtractOptions): 
       validateEntrySizes: true,
       strictFileNames: true,
     });
-  } catch (error) {
-    throw unsafe(error instanceof Error ? error.message : 'not a zip archive');
+  } catch {
+    throw unsafe('it isn’t a zip archive');
   }
   try {
     if (zip.entryCount > maxEntries) throw unsafe(`more than ${maxEntries} entries`);
     let bytes = 0;
     await new Promise<void>((resolve, reject) => {
       const fail = (error: unknown) =>
-        reject(error instanceof InstallError ? error : unsafe(String((error as Error)?.message ?? error)));
+        reject(error instanceof InstallError ? error : unsafe('it didn’t unpack'));
       zip.on('error', fail);
       zip.on('end', resolve);
       zip.on('entry', (entry: yauzl.Entry) => {
@@ -198,16 +203,17 @@ async function extractZip(file: string, dest: string, options: ExtractOptions): 
   }
 }
 
-/** Every file user-only with only its execute bit kept, folders 0700, and each link checked once more. */
+/**
+ * Every file user-only with only its execute bit kept, folders 0700, and each link resolved on disk, through every
+ * link it passes: one that doesn't resolve (missing, a loop), or lands outside `dest`, is refused.
+ */
 async function normalise(dest: string, dir = dest): Promise<void> {
   for (const name of await readdir(dir)) {
     const file = path.join(dir, name);
     const info = await lstat(file);
     if (info.isSymbolicLink()) {
-      const target = path.resolve(path.dirname(file), await readlink(file));
-      const relative = path.relative(dest, target);
-      if (relative.startsWith('..') || path.isAbsolute(relative))
-        throw unsafe(`${name} links outside the folder`);
+      const resolved = await resolveInside(dest, file).catch(() => null);
+      if (resolved?.state !== 'inside') throw unsafe(`${name} links outside the folder`);
     } else if (info.isDirectory()) {
       await chmod(file, 0o700);
       await normalise(dest, file);

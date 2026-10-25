@@ -55,6 +55,11 @@ describe('the manifest', () => {
     refuses({ archive: 'tar.bz2' });
   });
 
+  it('takes no tar.xz for macOS, which has no xz to unpack it', () => {
+    refuses({ archive: 'tar.xz', os: 'darwin' });
+    expect(() => loadManifest([entry({ archive: 'tar.xz', os: 'linux' })])).not.toThrow();
+  });
+
   it('names its executable inside the runtime folder', () => {
     for (const bin of ['../php', '/usr/bin/php', 'C:\\php\\php.exe', 'bin/../../php', '', 'bin\\php'])
       refuses({ bin });

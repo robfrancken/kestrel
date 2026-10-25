@@ -2,6 +2,8 @@ import { execFile } from 'node:child_process';
 
 import type { ManagedRuntimeKind } from '@suite/contracts';
 
+import { windowsSystemProgram } from '#core/util/which';
+
 import { childEnv } from '../env';
 import { InstallError } from './errors';
 import type { ManifestEntry } from './manifest';
@@ -93,7 +95,9 @@ function organisationOf(subject: string): string | null {
 
 /** Windows: `file` must carry a valid Authenticode signature from `signer`. */
 export async function checkSigner(file: string, signer: string, run: ProbeRunner): Promise<void> {
-  const result = await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', SIGNER_SCRIPT], {
+  // Windows' own PowerShell by its full path: a powershell.exe earlier on PATH never runs instead.
+  const powershell = windowsSystemProgram('WindowsPowerShell\\v1.0\\powershell.exe');
+  const result = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', SIGNER_SCRIPT], {
     env: { ...childEnv(), SIG_PATH: file },
     timeoutMs: SIGNER_TIMEOUT_MS,
   });

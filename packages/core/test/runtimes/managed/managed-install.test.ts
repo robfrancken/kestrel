@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { createEgressGate, memoryLedgerSink, type AllowRule, type EgressGate } from '@suite/egress';
@@ -147,6 +147,41 @@ describe.skipIf(!POSIX)('installing a managed runtime', () => {
     });
     expect([...new Set(steps)]).toEqual(['download', 'verify', 'extract', 'probe']);
     expect(readdirSync(path.join(dataDir, 'runtimes', '.partial'))).toEqual([]);
+    // Bytes as stored, so the size and hash are of what the manifest pinned.
+    expect(server.requests[0]?.['accept-encoding']).toBe('identity');
+  });
+
+  it('lets two installs of one runtime run at once: one lands it, and both give it', async () => {
+    const bytes = tarGzOf(phpArchive());
+    server.serve('php.tar.gz', bytes);
+    const { deps, dataDir } = setup();
+    const entry = entryFor('php.tar.gz', bytes);
+
+    const [first, second] = await Promise.all([installManaged(entry, deps), installManaged(entry, deps)]);
+
+    expect(second).toEqual(first);
+    expect(readdirSync(path.join(dataDir, 'runtimes', '.partial'))).toEqual([]);
+  });
+
+  it('revokes the rules it made when a later one can’t be made', async () => {
+    const bytes = tarGzOf(phpArchive());
+    server.serve('php.tar.gz', bytes);
+    const state = setup();
+    let calls = 0;
+    const gate: EgressGate = {
+      ...state.deps.gate,
+      allow(rule) {
+        calls += 1;
+        if (calls === 2) throw new Error('No more rules');
+        return state.deps.gate.allow(rule);
+      },
+    };
+    const entry = entryFor('php.tar.gz', bytes, { hosts: ['127.0.0.1', 'localhost'] });
+
+    await expect(installManaged(entry, { ...state.deps, gate })).rejects.toBeInstanceOf(InstallError);
+    expect(state.allowed).toHaveLength(1);
+    expect(state.revoked).toBe(1);
+    expect(server.hits).toBe(0);
   });
 
   it('allows each manifest host for this install only, and ends the rules with it', async () => {
@@ -218,6 +253,42 @@ describe.skipIf(!POSIX)('installing a managed runtime', () => {
     expect(server.hits).toBe(0);
   });
 
+  it('asks for room for the download and the most it may unpack to, twice that for a tar.xz', async () => {
+    const bytes = tarGzOf(phpArchive());
+    server.serve('php.tar.gz', bytes);
+    const entry = entryFor('php.tar.gz', bytes, { unpackedMax: 1_000_000 });
+    const xz = entryFor('php.tar.gz', bytes, { archive: 'tar.xz', os: 'linux', unpackedMax: 1_000_000 });
+    const room = (free: number) => setup({ freeBytes: () => Promise.resolve(free) }).deps;
+
+    expect(await problemOf(installManaged(entry, room(bytes.length + 999_999)))).toBe('diskFull');
+    expect(await problemOf(installManaged(xz, room(bytes.length + 1_999_999)))).toBe('diskFull');
+    expect(server.hits).toBe(0);
+    await installManaged(entry, room(bytes.length + 1_000_000));
+  });
+
+  it('never runs a binary that a chain of links leads outside the runtime folder to', async () => {
+    const { deps, dataDir } = setup();
+    // Where the chain leads: <dataDir>/evilbin/php, which would pass the probe, and leaves a mark if it runs.
+    const mark = path.join(dataDir, 'ran');
+    mkdirSync(path.join(dataDir, 'evilbin'));
+    writeFileSync(path.join(dataDir, 'evilbin', 'php'), `#!/bin/sh\ntouch '${mark}'\necho 8.4.23\n`, {
+      mode: 0o755,
+    });
+    // d1/d2/l1 → ../.. is the unpacked folder; bin's three `..` through it climb to <dataDir>. As text, both stay inside.
+    const bytes = tarGzOf([
+      { name: 'php/', type: '5' },
+      { name: 'php/d1/', type: '5' },
+      { name: 'php/d1/d2/', type: '5' },
+      { name: 'php/d1/d2/l1', type: '2', linkname: '../..' },
+      { name: 'php/bin', type: '2', linkname: 'd1/d2/l1/../../../evilbin' },
+    ]);
+    server.serve('php.tar.gz', bytes);
+
+    expect(await problemOf(installManaged(entryFor('php.tar.gz', bytes), deps))).toBe('unsafeArchive');
+    expect(existsSync(mark)).toBe(false);
+    leftNothing(dataDir);
+  });
+
   it('runs nothing from an archive that would escape its folder', async () => {
     const bytes = tarGzOf([...phpArchive(), { name: 'php/../../evil', body: 'x' }]);
     server.serve('php.tar.gz', bytes);
@@ -256,7 +327,7 @@ describe.skipIf(!POSIX)('installing a managed runtime', () => {
       (status: string): ProbeRunner =>
       (file, args, options) => {
         asked.push({ file, env: options.env });
-        if (file === 'powershell.exe')
+        if (file.endsWith('powershell.exe'))
           return Promise.resolve({
             code: 0,
             signal: null,
@@ -268,9 +339,12 @@ describe.skipIf(!POSIX)('installing a managed runtime', () => {
     const entry = entryFor('php.tar.gz', bytes, { os: 'win32', arch: 'x64', signer: 'OpenJS Foundation' });
     const good = setup({ platform: 'win32', run: signed('Valid') });
     await installManaged(entry, good.deps);
-    const powershell = asked.find((call) => call.file === 'powershell.exe');
-    expect(powershell?.env?.['SIG_PATH']).toBe(
-      path.join(good.dataDir, 'runtimes', '.partial', 'install-1', 'bin/php'),
+    const powershell = asked.find((call) => call.file.endsWith('powershell.exe'));
+    // Windows' own PowerShell by its full path, never one found on PATH; checking the file the probe then runs.
+    expect(powershell?.file).toMatch(/^[A-Z]:\\.*\\System32\\WindowsPowerShell\\v1\.0\\powershell\.exe$/);
+    expect(powershell?.env?.['SIG_PATH']).toMatch(/[\\/]\.partial[\\/]install-1-[^\\/]+[\\/]bin[\\/]php$/);
+    expect(asked.find((call) => !call.file.endsWith('powershell.exe'))?.file).toBe(
+      powershell?.env?.['SIG_PATH'],
     );
     const bad = setup({ platform: 'win32', run: signed('NotSigned') });
     expect(await problemOf(installManaged(entry, bad.deps))).toBe('signatureInvalid');

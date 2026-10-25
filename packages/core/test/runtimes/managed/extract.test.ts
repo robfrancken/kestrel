@@ -76,6 +76,39 @@ describe('tar.gz', () => {
     for (const entries of hostile) await unsafe(extractTar(entries));
   });
 
+  it('refuses a chain of links that leaves the folder on disk, though each stays inside as text', async () => {
+    // d1/d2/l1 → ../.. is the folder itself, so through it l2's `..` climbs above the folder.
+    const chain = (target: string): TarEntry[] => [
+      { name: 'd1/', type: '5' },
+      { name: 'd1/d2/', type: '5' },
+      { name: 'd1/d2/l1', type: '2', linkname: '../..' },
+      { name: 'l2', type: '2', linkname: target },
+    ];
+    const dir = folders.make();
+    writeFileSync(path.join(dir, 'OUTSIDE'), 'not the runtime’s');
+    const file = path.join(dir, 'runtime.tar.gz');
+    writeFileSync(file, tarGzOf(chain('d1/d2/l1/../OUTSIDE')));
+
+    await unsafe(
+      extractArchive(file, path.join(dir, 'out'), { archive: 'tar.gz', strip: 0, unpackedMax: 1_000_000 }),
+    );
+    // And one that leads nowhere: a link that doesn't resolve is refused too.
+    await unsafe(extractTar(chain('d1/d2/l1/../../NOWHERE')));
+  });
+
+  it('says why in fixed words, never with a path on this computer', async () => {
+    const dir = folders.make();
+    const error = await extractArchive(path.join(dir, 'missing.tar.gz'), path.join(dir, 'out'), {
+      archive: 'tar.gz',
+      strip: 0,
+      unpackedMax: 1000,
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(InstallError);
+    expect((error as InstallError).message).not.toContain(dir);
+    expect((error as InstallError).message).not.toContain(path.basename(dir));
+  });
+
   it('keeps a relative link that stays inside, as Node’s bin/npm is', async () => {
     const { dest } = await extractTar([
       { name: 'lib/node_modules/npm/bin/npm-cli.js', body: 'cli' },

@@ -99,6 +99,8 @@ export interface FixtureServer {
   serve(file: string, bytes: Buffer): void;
   /** How many requests reached the server. */
   readonly hits: number;
+  /** Each request's headers, in order. */
+  readonly requests: import('node:http').IncomingHttpHeaders[];
   /** Answers /<file> with a 302 to `location`. */
   redirect(file: string, location: string): void;
   /** Sends the first `bytes` of /<file> and then stalls without ending. */
@@ -109,8 +111,10 @@ export interface FixtureServer {
 export async function fixtureServer(): Promise<FixtureServer> {
   const files = new Map<string, (res: import('node:http').ServerResponse) => void>();
   let hits = 0;
+  const requests: import('node:http').IncomingHttpHeaders[] = [];
   const server: Server = createServer((req, res) => {
     hits += 1;
+    requests.push(req.headers);
     const handler = files.get((req.url ?? '/').slice(1));
     if (handler) handler(res);
     else res.writeHead(404).end();
@@ -122,6 +126,7 @@ export async function fixtureServer(): Promise<FixtureServer> {
     get hits() {
       return hits;
     },
+    requests,
     url: (file) => `http://127.0.0.1:${port}/${file}`,
     serve(file, bytes) {
       files.set(file, (res) => res.writeHead(200, { 'content-length': bytes.length }).end(bytes));

@@ -41,9 +41,7 @@ export async function downloadVerified(
     source: { kind: 'download', jobId: deps.installId },
   };
   const expiresAt = new Date((deps.now?.() ?? new Date()).getTime() + RULE_LIFETIME_MS).toISOString();
-  const rules = entry.hosts.map((host) =>
-    deps.gate.allow({ host, port: 443, protocol: 'https', purpose, expiresAt }),
-  );
+  const rules: { revoke(): void }[] = [];
   const idle = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const touch = () => {
@@ -52,10 +50,18 @@ export async function downloadVerified(
   };
   const signal = AbortSignal.any([deps.signal, idle.signal]);
   try {
+    // Inside the try, so a rule that can't be made still revokes those before it.
+    for (const host of entry.hosts)
+      rules.push(deps.gate.allow({ host, port: 443, protocol: 'https', purpose, expiresAt }));
     touch();
     let response: Response;
     try {
-      response = await deps.gate.fetch(entry.url, { signal }, purpose);
+      // The bytes as stored: the size and SHA-256 are of those, never of a re-encoding.
+      response = await deps.gate.fetch(
+        entry.url,
+        { signal, headers: { 'accept-encoding': 'identity' } },
+        purpose,
+      );
     } catch {
       throw new InstallError('network', `${entry.kind} ${entry.version} couldn’t be downloaded`);
     }
