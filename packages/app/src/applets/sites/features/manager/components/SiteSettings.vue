@@ -18,12 +18,13 @@ import { argvText, parseArgv, personalRun } from '../composables/recipe-form';
 import { hostsSites, validName, validPort } from '../composables/view';
 import { useRecipeStore } from '../stores/recipe';
 import { useSitesStore } from '../stores/sites';
+import { useManagedStore } from '../stores/managed';
 import { useManagerUiStore } from '../stores/ui';
 import AddProcessForm from './AddProcessForm.vue';
 import PhpPicker from './PhpPicker.vue';
 
 // The Settings tab (local sites design §11.1): name, environment (only local, development or testing ones, §4.5), the
-// PHP runtime, each process's switch and preferred port, the user's own processes (§10.1: added, edited and removed
+// PHP runtime (with Get PHP…, the runtimes panel: local sites Phase 3 plan §3.1), each process's switch and preferred port, the user's own processes (§10.1: added, edited and removed
 // here, on this computer only, and run only after main's box approved their commands; a branch site runs its main
 // site's recipe and has none), and Remove site, which forgets the record and touches no file. Each field saves on its
 // own when it changes.
@@ -33,6 +34,7 @@ const ctx = useShell();
 const store = useSitesStore();
 const ui = useManagerUiStore();
 const recipe = useRecipeStore();
+const managed = useManagedStore();
 
 const name = shallowRef(props.site.name);
 watch(
@@ -192,6 +194,15 @@ async function remove(): Promise<void> {
           data-testid="sites.settings.choosePhp"
           @click="choosePhp"
           >{{ t('sites.siteSettings.choosePhp') }}</CommonButton
+        >
+        <CommonButton
+          type="button"
+          size="sm"
+          variant="ghost"
+          class="shrink-0"
+          data-testid="sites.settings.getPhp"
+          @click="managed.show()"
+          >{{ t('sites.siteSettings.getPhp') }}</CommonButton
         >
       </div>
     </div>

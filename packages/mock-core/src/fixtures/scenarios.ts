@@ -17,6 +17,7 @@ export const SCENARIO_NAMES = [
   'files',
   'sites',
   'sites-nodocker',
+  'sites-nophp',
   'sites-shared',
   'review',
   'review-empty',
@@ -49,6 +50,8 @@ export interface Scenario {
   sites: boolean;
   /** The container runtime sites' services find (local sites design §8); absent means a ready Docker. */
   sitesDocker?: 'ready' | 'notInstalled' | 'daemonDown';
+  /** sites Phase 3 (plan §3.1): `none` finds no PHP at all, host or managed. */
+  sitesPhp?: 'none';
   /** sites Phase 3 (plan §3.2, §3.4): .test names and HTTPS on, and shop shared through a Cloudflare quick tunnel. */
   sitesShared?: boolean;
   /** Start signed in to github.com as ana (review design §5.2). */
@@ -287,6 +290,27 @@ export const SCENARIOS: Record<ScenarioName, Scenario> = {
     files: false,
     sites: true,
     sitesDocker: 'notInstalled',
+    accounts: false,
+    bigPlan: false,
+    erDiagram: false,
+    latency: none,
+    stepMs: 20,
+    connectFailures: {},
+    queryFailure: null,
+  },
+  // Local sites Phase 3 plan §3.1: the sites scenario on a machine with no PHP, managed or not, so the php rung offers
+  // the manifest's PHP.
+  'sites-nophp': {
+    name: 'sites-nophp',
+    fixtures: true,
+    huge: false,
+    projects: true,
+    code: false,
+    deploy: false,
+    customThemes: false,
+    files: false,
+    sites: true,
+    sitesPhp: 'none',
     accounts: false,
     bigPlan: false,
     erDiagram: false,

@@ -4,6 +4,7 @@ import { attachManager } from './composables/context';
 import { homeSites } from './composables/view';
 import { useBranchStore } from './stores/branch';
 import { useSiteLogsStore } from './stores/logs';
+import { useManagedStore } from './stores/managed';
 import { useRecipeStore } from './stores/recipe';
 import { useSitesStore } from './stores/sites';
 import { useManagerUiStore } from './stores/ui';
@@ -43,6 +44,7 @@ export default defineFeature({
       useSiteLogsStore().listen(ctx),
       useBranchStore().listen(ctx),
       useRecipeStore().listen(ctx),
+      useManagedStore().listen(ctx),
       // Home's Sites section (§10.5): the sites that serve, after Servers; hidden while none does.
       ctx.home.section({
         id: 'sites',

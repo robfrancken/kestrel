@@ -267,7 +267,8 @@
       "removeConfirm": "Remove site",
       "run": "Command of {key}",
       "removeProcess": "Remove {key}",
-      "personalHint": "Your own processes run on this computer only. {brand} asks before it runs their commands, and again when one changes."
+      "personalHint": "Your own processes run on this computer only. {brand} asks before it runs their commands, and again when one changes.",
+      "getPhp": "Get PHP…"
     },
     "add": {
       "title": "Add site",
@@ -578,6 +579,60 @@
         "installPhp": "Get PHP {install}",
         "installNode": "Get Node {install}",
         "prepareEnv": "Create .env and its key"
+      }
+    },
+    "runtimes": {
+      "title": "Runtimes",
+      "description": "PHP, Node and the native services {brand} can download for this computer. Each comes from the host shown, and {brand} checks it against the size and SHA-256 it ships with before anything is unpacked.",
+      "loading": "Reading the runtimes…",
+      "name": "{kind} {version}",
+      "kind": {
+        "php": "PHP",
+        "node": "Node.js",
+        "mysql": "MySQL",
+        "mariadb": "MariaDB",
+        "postgres": "PostgreSQL",
+        "redis": "Valkey (Redis)",
+        "mailpit": "Mailpit",
+        "cloudflared": "cloudflared"
+      },
+      "installed": "Installed",
+      "installedSize": "Installed · {size} on disk",
+      "download": "{size} from {host} · {licence}",
+      "inUse": "{details} · In use",
+      "inUseHint": "A running site or service uses it: stop that first",
+      "install": "Install",
+      "update": "Update to {version}",
+      "remove": "Remove",
+      "cancel": "Cancel",
+      "step": {
+        "download": "Downloading {percent}%",
+        "verify": "Checking the download",
+        "extract": "Unpacking",
+        "probe": "Trying it out"
+      },
+      "problem": {
+        "network": "The download stopped. Check the connection, then try again.",
+        "sizeMismatch": "The download wasn’t the size {brand} expected, so nothing was installed.",
+        "checksumMismatch": "The download didn’t match its SHA-256, so nothing was installed.",
+        "signatureInvalid": "The program wasn’t signed by its publisher, so nothing was installed.",
+        "unsafeArchive": "The archive held a path outside its folder, so nothing was installed.",
+        "diskFull": "There isn’t enough free disk space for this download.",
+        "probeFailed": "It downloaded but didn’t run on this computer, so it was removed.",
+        "cpuUnsupported": "This build needs a newer processor than this computer’s.",
+        "missingLibrary": "It needs a library this computer doesn’t have: {detail}",
+        "extractorMissing": "Unpacking it needs tar and xz, which aren’t installed."
+      },
+      "confirm": {
+        "title": "Download {name}?",
+        "body": "{size} from {host}, licensed {licence}. {brand} checks its size and SHA-256 before unpacking it, and keeps it in its own folder.",
+        "download": "Download"
+      },
+      "error": {
+        "list": "The runtimes couldn’t be listed",
+        "install": "The install couldn’t start",
+        "cancel": "The install couldn’t be cancelled",
+        "remove": "The runtime couldn’t be removed"
       }
     },
     "services": {
