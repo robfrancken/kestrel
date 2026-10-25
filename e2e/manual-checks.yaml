@@ -196,3 +196,14 @@
   verified: 2026-10-23
   version: 0.0.0 (3348339e)
   os: [macOS]
+- id: SITES-16
+  title: The .test responder answers only .test names with loopback, and the router serves HTTPS with the leaves it is given
+  steps:
+    - "Until Outpost starts it (WP 13.16c), start the responder from packages/egress/src/dns/responder.ts under Node 24: listenLoopbackDns(15353, { suffix: 'test' })."
+    - 'Ask it directly: dig @127.0.0.1 -p 15353 shop.test A gives 127.0.0.1; dig ... shop.test AAAA gives NOERROR with no answer; dig ... example.com A gives REFUSED, with no recursion available (no "ra" flag). lsof -nP -iUDP:15353 (macOS, Linux) or netstat -ano -p udp (Windows) shows it bound to 127.0.0.1 only.'
+    - 'macOS: with /etc/resolver/test holding nameserver 127.0.0.1 and port 15353 (made by hand until WP 13.16c writes it), dscacheutil -q host -a name shop.test answers 127.0.0.1, and so does Safari for http://shop.test:<router port>/. Remove the file afterwards.'
+    - "Linux with systemd-resolved: with a drop-in holding DNS=127.0.0.1:15353 and Domains=~test (by hand until WP 13.16c), resolvectl query shop.test answers 127.0.0.1, and resolvectl query example.com still answers through the link's own DNS. Record whether it does; if not, Linux uses the hosts method (plan §3.2.2). Remove the drop-in afterwards."
+    - 'HTTPS: start the router with an HTTPS port, a route for shop.test and a leaf for shop.test from a throwaway CA (packages/egress/test/tls-certs.ts makes both). curl --cacert ca.pem https://shop.test:<https port>/ --resolve shop.test:<https port>:127.0.0.1 reaches the site with X-Forwarded-Proto https; other.test fails the handshake; -H "Host: blog.test:<https port>" gets 421.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
