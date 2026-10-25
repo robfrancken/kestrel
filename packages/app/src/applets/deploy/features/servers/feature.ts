@@ -4,6 +4,7 @@ import { defineFeature, type TabOf } from '#app/shell/types';
 import { attachServers } from './composables/context';
 import { useJobsStore } from './stores/jobs';
 import { useServerPageStore } from './stores/page';
+import { useProvisionRunsStore } from './stores/runs';
 
 // The Server page (deploy Phase 2 plan §3.1–§3.5, PR 14; design §4.1): a saved Server's probe, what {applet.deploy}
 // manages on it, its jobs, and Review changes. The shell shows a later applet only through its welcome view, so the
@@ -27,7 +28,12 @@ export default defineFeature({
     },
   ],
   setup(ctx) {
-    const stops = [attachServers(ctx), useServerPageStore().listen(ctx), useJobsStore().listen(ctx)];
+    const stops = [
+      attachServers(ctx),
+      useServerPageStore().listen(ctx),
+      useJobsStore().listen(ctx),
+      useProvisionRunsStore().listen(ctx),
+    ];
     return () => {
       for (const stop of stops.reverse()) stop();
     };

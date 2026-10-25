@@ -19,6 +19,7 @@ import { useChangesStore } from '../stores/changes';
 import { useJobsStore } from '../stores/jobs';
 import { useProvisionStore } from '../stores/provision';
 import { SERVER_TABS, useServerPageStore, type ServerTab } from '../stores/page';
+import { useProvisionRunsStore } from '../stores/runs';
 import ActivityTab from './ActivityTab.vue';
 import ChangeSetSheet from './ChangeSetSheet.vue';
 import CronTab from './CronTab.vue';
@@ -40,6 +41,7 @@ const page = useServerPageStore();
 const jobs = useJobsStore();
 const changes = useChangesStore();
 const provision = useProvisionStore();
+const runs = useProvisionRunsStore();
 
 const SECTIONS = {
   overview: OverviewTab,
@@ -56,6 +58,7 @@ const SECTIONS = {
 const serverId = computed(() => props.tab.payload.serverId);
 void page.show(serverId.value);
 void jobs.load(serverId.value);
+void runs.load(serverId.value);
 // Each hand-off is a new payload, so the same job's link opens it again after Back.
 watch(
   () => props.tab.payload,
@@ -69,6 +72,7 @@ watch(
 onBeforeUnmount(() => {
   changes.discard();
   provision.hide();
+  runs.reset();
   jobs.reset();
   page.hide();
 });
