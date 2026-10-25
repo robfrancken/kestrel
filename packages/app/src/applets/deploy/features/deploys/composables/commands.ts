@@ -31,10 +31,19 @@ function openRun(args: Envelope<{ deployId: string }>): void {
   if (deployId !== undefined) useDeployUiStore().openRun(deployId);
 }
 
-/** Opens a Server's page (the sidebar, a job's notification): the servers feature draws it. */
-function openServer(args: Envelope<{ serverId: string; jobId?: string }>): void {
+type ServerHandoff = { serverId: string; jobId?: string; provisionId?: string };
+
+/**
+ * Opens a Server's page (the sidebar, a job's or a provisioning run's notification): the servers feature draws it, at
+ * the job or the run, which it only reads.
+ */
+function openServer(args: Envelope<ServerHandoff>): void {
   const payload = args?.payload;
-  if (payload?.serverId !== undefined) useDeployUiStore().openServer(payload.serverId, payload.jobId ?? null);
+  if (payload?.serverId !== undefined)
+    useDeployUiStore().openServer(payload.serverId, {
+      jobId: payload.jobId ?? null,
+      provisionId: payload.provisionId ?? null,
+    });
 }
 
 const shownRun = () => useRunStore().run;
@@ -149,7 +158,7 @@ export function deploysCommands(): CommandDefinition<unknown>[] {
       icon: Server,
       palette: false,
       handoff: { kinds: [], describe: (_payload, t) => t('deploy.handoff.openServer') },
-      run: (args) => openServer(args as Envelope<{ serverId: string; jobId?: string }>),
+      run: (args) => openServer(args as Envelope<ServerHandoff>),
     },
   ];
 }

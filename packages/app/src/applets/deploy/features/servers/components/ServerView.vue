@@ -34,7 +34,7 @@ import WorkersTab from './WorkersTab.vue';
 // The Server page (tab type `deploy.server`; design §4.1, plan PR 14): the Server's name, environment pill and address,
 // Refresh (the probe and the managed state again), then Overview, Provision (deploy Phase 3), Sites, PHP, Services,
 // Workers, Cron, Firewall and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
-// Activity at that job.
+// Activity at that job, and one with a provisioning run opens the Provision tab at that run, which it only reads.
 const props = defineProps<{ tab: TabOf<ServerPagePayload> }>();
 const { t } = useI18n();
 const page = useServerPageStore();
@@ -59,13 +59,17 @@ const serverId = computed(() => props.tab.payload.serverId);
 void page.show(serverId.value);
 void jobs.load(serverId.value);
 void runs.load(serverId.value);
-// Each hand-off is a new payload, so the same job's link opens it again after Back.
+// Each hand-off is a new payload, so the same job's or run's link opens it again after Back.
 watch(
   () => props.tab.payload,
   (payload) => {
-    if (!payload.jobId) return;
-    page.tab = 'activity';
-    void jobs.open(payload.jobId);
+    if (payload.provisionId) {
+      page.tab = 'provision';
+      void runs.open(payload.provisionId);
+    } else if (payload.jobId) {
+      page.tab = 'activity';
+      void jobs.open(payload.jobId);
+    }
   },
   { immediate: true },
 );

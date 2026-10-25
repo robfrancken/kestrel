@@ -173,6 +173,29 @@ describe('the run', () => {
     expect(resumed).toHaveLength(1);
   });
 
+  it('a run’s notification link opens it read only, and never continues or starts one', async () => {
+    app = await mountServers();
+    const read = watchParams(app, 'deploy.provision.get');
+    const moved = [
+      ...['resume', 'apply', 'plan', 'cancel'].map((m) => watchParams(app!, `deploy.provision.${m}`)),
+      watchParams(app, 'deploy.jobs.cancel'),
+    ];
+    const link = { payload: { serverId: HALF, provisionId: SEEDED } };
+    await app.shell.commands.execute('deploy.openServer', link);
+    await waitFor(`deploy.provision.run.${SEEDED}`);
+    expect(byTestId('deploy.server.tabs.provision')?.getAttribute('data-state')).toBe('active');
+    expect(runState()).toBe('detached');
+    expect(read).toEqual([{ provisionId: SEEDED }]);
+    // Each hand-off is a new payload: the same link opens the run again after Back.
+    await click('deploy.provision.back');
+    await waitFor('deploy.provision.unfinished');
+    await app.shell.commands.execute('deploy.openServer', link);
+    await waitFor(`deploy.provision.run.${SEEDED}`);
+    await settle(300);
+    expect(runState()).toBe('detached');
+    expect(moved.flat()).toEqual([]);
+  });
+
   it('Activity lists the Server’s runs, and one opens in the Provision tab', async () => {
     app = await mountServers();
     await openServer(app, HALF);
