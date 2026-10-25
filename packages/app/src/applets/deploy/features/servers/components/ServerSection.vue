@@ -4,14 +4,14 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
-import { canChange, type SectionRow } from '../composables/view';
+import { accessHint, canChange, type SectionRow } from '../composables/view';
 import { useChangesStore } from '../stores/changes';
 import { useServerPageStore } from '../stores/page';
 
 // One section of the Server page (plan §3.3, §3.4): its own content in the slot, then one row per item with the
 // changes it offers, each ending in Review changes. Every section changes the Server through change sets, which need
 // root or passwordless sudo, so without either it says what to add instead, and that {brand} never asks for a sudo
-// password.
+// password; or, for a deploy user's record, which record of the same machine to use (deploy Phase 3 plan §3.6).
 withDefaults(defineProps<{ section: string; rows?: readonly SectionRow[]; empty?: string }>(), {
   rows: () => [],
   empty: '',
@@ -27,7 +27,7 @@ const locked = computed(() => page.probe !== null && !canChange(page.probe.privi
     <EmptyState
       v-if="locked"
       :title="t('deploy.server.sudoRequired', { server: page.server?.name ?? '' })"
-      :description="t('deploy.server.sudoHint', { user: page.server?.user ?? '' })"
+      :description="accessHint(t, page.server?.user ?? '', page.peers[0] ?? null)"
       :data-testid="`deploy.server.${section}.sudoRequired`"
     />
     <div v-else class="grid content-start gap-3 p-4">

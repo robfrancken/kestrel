@@ -22,6 +22,8 @@ import { diffLines as lineOps } from '#app/shared/line-diff';
 
 export type Tone = 'success' | 'warning' | 'neutral' | 'danger';
 
+type Translate = (key: string, values?: Record<string, unknown>) => string;
+
 const JOB_TONES: Readonly<Record<ServerJobState, Tone>> = {
   running: 'warning',
   waitingGuard: 'warning',
@@ -43,6 +45,13 @@ export const isFinalJob = (state: ServerJobState): boolean =>
 export const canChange = (privilege: ServerPrivilege): boolean =>
   privilege === 'root' || privilege === 'sudo';
 
+/**
+ * What to do when this login can't change the Server: use another saved record of the same machine (`via`, a deploy
+ * user's provisioning login; deploy Phase 3 plan §3.6), or else give the login passwordless sudo.
+ */
+export const accessHint = (t: Translate, user: string, via: { name: string } | null): string =>
+  via ? t('deploy.server.sameMachine', { server: via.name }) : t('deploy.server.sudoHint', { user });
+
 /** One line of facts, the missing ones left out: "PHP 8.3 · TLS · Enabled". */
 export const facts = (...parts: (string | null | undefined)[]): string =>
   parts.filter((part): part is string => typeof part === 'string' && part !== '').join(' · ');
@@ -53,8 +62,6 @@ export const areaAction = (
   area: ServerArea,
   action: ServerChangeAction,
 ): string => facts(t(`deploy.changes.area.${area}`), t(`deploy.changes.action.${action}`));
-
-type Translate = (key: string, values?: Record<string, unknown>) => string;
 
 /**
  * A change request in words, with what it names: "Site · apply · shop · staging", "PHP · install · 8.4",

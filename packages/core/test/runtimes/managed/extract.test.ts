@@ -1,0 +1,215 @@
+import { existsSync, lstatSync, readFileSync, readlinkSync, statSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { extractArchive } from '#core/runtimes/managed/extract';
+import { InstallError } from '#core/runtimes/managed/install';
+import { tarGzOf, tarOf, tempFolders, zipOf, type TarEntry } from './fixtures';
+
+// Unpacking a verified download (sites Phase 3 plan §3.1.3 step 5): nothing lands outside the runtime folder, and an
+// archive with anything that could escape it, or that is too big, unpacks nothing useful and says `unsafeArchive`.
+
+const folders = tempFolders();
+afterEach(() => folders.cleanup());
+
+const POSIX = process.platform !== 'win32';
+
+async function extractTar(
+  entries: readonly TarEntry[],
+  options: { strip?: number; unpackedMax?: number; maxEntries?: number } = {},
+) {
+  const dir = folders.make();
+  const file = path.join(dir, 'runtime.tar.gz');
+  writeFileSync(file, tarGzOf(entries));
+  const dest = path.join(dir, 'out');
+  await extractArchive(file, dest, {
+    archive: 'tar.gz',
+    strip: options.strip ?? 0,
+    unpackedMax: options.unpackedMax ?? 10_000_000,
+    ...(options.maxEntries === undefined ? {} : { maxEntries: options.maxEntries }),
+  });
+  return { dir, dest };
+}
+
+async function unsafe(run: Promise<unknown>): Promise<void> {
+  const error = await run.then(
+    () => null,
+    (caught: unknown) => caught,
+  );
+  expect(error).toBeInstanceOf(InstallError);
+  expect((error as InstallError).problem).toBe('unsafeArchive');
+}
+
+describe('tar.gz', () => {
+  it('unpacks files and folders, dropping the leading folder it is asked to strip', async () => {
+    const { dest } = await extractTar(
+      [
+        { name: 'php-8.4/', type: '5' },
+        { name: 'php-8.4/bin/', type: '5' },
+        { name: 'php-8.4/bin/php', body: '#!/bin/sh\necho 8.4.23\n', mode: 0o755 },
+        { name: 'php-8.4/README', body: 'hello' },
+      ],
+      { strip: 1 },
+    );
+    expect(readFileSync(path.join(dest, 'README'), 'utf8')).toBe('hello');
+    expect(existsSync(path.join(dest, 'php-8.4'))).toBe(false);
+    if (POSIX) {
+      expect(statSync(path.join(dest, 'bin/php')).mode & 0o777).toBe(0o700);
+      expect(statSync(path.join(dest, 'README')).mode & 0o777).toBe(0o600);
+    }
+  });
+
+  it('refuses every entry that could land outside the folder', async () => {
+    const hostile: TarEntry[][] = [
+      [{ name: '../evil', body: 'x' }],
+      [{ name: 'a/../../evil', body: 'x' }],
+      [{ name: '/etc/evil', body: 'x' }],
+      [{ name: 'C:\\evil', body: 'x' }],
+      [{ name: 'bin\\php', body: 'x' }],
+      [{ name: 'link', type: '2', linkname: '/etc/passwd' }],
+      [{ name: 'bin/link', type: '2', linkname: '../../outside' }],
+      [{ name: 'hard', type: '1', linkname: 'bin/php' }],
+      [{ name: 'fifo', type: '6' }],
+      [{ name: 'tty', type: '3' }],
+    ];
+    for (const entries of hostile) await unsafe(extractTar(entries));
+  });
+
+  it('refuses a chain of links that leaves the folder on disk, though each stays inside as text', async () => {
+    // d1/d2/l1 → ../.. is the folder itself, so through it l2's `..` climbs above the folder.
+    const chain = (target: string): TarEntry[] => [
+      { name: 'd1/', type: '5' },
+      { name: 'd1/d2/', type: '5' },
+      { name: 'd1/d2/l1', type: '2', linkname: '../..' },
+      { name: 'l2', type: '2', linkname: target },
+    ];
+    const dir = folders.make();
+    writeFileSync(path.join(dir, 'OUTSIDE'), 'not the runtime’s');
+    const file = path.join(dir, 'runtime.tar.gz');
+    writeFileSync(file, tarGzOf(chain('d1/d2/l1/../OUTSIDE')));
+
+    await unsafe(
+      extractArchive(file, path.join(dir, 'out'), { archive: 'tar.gz', strip: 0, unpackedMax: 1_000_000 }),
+    );
+    // And one that leads nowhere: a link that doesn't resolve is refused too.
+    await unsafe(extractTar(chain('d1/d2/l1/../../NOWHERE')));
+  });
+
+  it('says why in fixed words, never with a path on this computer', async () => {
+    const dir = folders.make();
+    const error = await extractArchive(path.join(dir, 'missing.tar.gz'), path.join(dir, 'out'), {
+      archive: 'tar.gz',
+      strip: 0,
+      unpackedMax: 1000,
+    }).catch((caught: unknown) => caught);
+
+    expect(error).toBeInstanceOf(InstallError);
+    expect((error as InstallError).message).not.toContain(dir);
+    expect((error as InstallError).message).not.toContain(path.basename(dir));
+  });
+
+  it('keeps a relative link that stays inside, as Node’s bin/npm is', async () => {
+    const { dest } = await extractTar([
+      { name: 'lib/node_modules/npm/bin/npm-cli.js', body: 'cli' },
+      { name: 'bin/npm', type: '2', linkname: '../lib/node_modules/npm/bin/npm-cli.js' },
+    ]);
+    if (POSIX) {
+      expect(lstatSync(path.join(dest, 'bin/npm')).isSymbolicLink()).toBe(true);
+      expect(readlinkSync(path.join(dest, 'bin/npm'))).toBe('../lib/node_modules/npm/bin/npm-cli.js');
+    }
+  });
+
+  it('clears setuid, setgid and sticky bits', async () => {
+    const { dest } = await extractTar([{ name: 'tool', body: 'x', mode: 0o6755 }]);
+    if (POSIX) expect(statSync(path.join(dest, 'tool')).mode & 0o7777).toBe(0o700);
+  });
+
+  it('refuses too many entries, and more bytes than the manifest allows', async () => {
+    const many = Array.from({ length: 6 }, (_, n) => ({ name: `f${n}`, body: 'x' }));
+    await unsafe(extractTar(many, { maxEntries: 5 }));
+    await unsafe(extractTar([{ name: 'big', body: Buffer.alloc(2048) }], { unpackedMax: 1024 }));
+  });
+
+  it('refuses a file that isn’t a gzip tar at all', async () => {
+    const dir = folders.make();
+    const file = path.join(dir, 'runtime.tar.gz');
+    writeFileSync(file, 'not an archive');
+    await unsafe(
+      extractArchive(file, path.join(dir, 'out'), { archive: 'tar.gz', strip: 0, unpackedMax: 1000 }),
+    );
+  });
+});
+
+describe('tar.xz', () => {
+  it('decompresses with the system’s xz, then unpacks with the same rules', async () => {
+    const dir = folders.make();
+    const file = path.join(dir, 'runtime.tar.xz');
+    writeFileSync(file, 'xz bytes');
+    const dest = path.join(dir, 'out');
+    // A stand-in for `xz -dc`: writes the plain tar the real one would.
+    const unxz = (_archive: string, out: string) => {
+      writeFileSync(out, tarOf([{ name: 'mysql/bin/mysqld', body: 'x', mode: 0o755 }]));
+      return Promise.resolve();
+    };
+    await extractArchive(file, dest, { archive: 'tar.xz', strip: 1, unpackedMax: 1_000_000 }, { unxz });
+    expect(readFileSync(path.join(dest, 'bin/mysqld'), 'utf8')).toBe('x');
+    const evil = (_archive: string, out: string) => {
+      writeFileSync(out, tarOf([{ name: '../evil', body: 'x' }]));
+      return Promise.resolve();
+    };
+    await unsafe(
+      extractArchive(
+        file,
+        path.join(dir, 'out2'),
+        { archive: 'tar.xz', strip: 0, unpackedMax: 1000 },
+        { unxz: evil },
+      ),
+    );
+  });
+
+  it('says extractorMissing without xz', async () => {
+    const dir = folders.make();
+    const file = path.join(dir, 'runtime.tar.xz');
+    writeFileSync(file, 'xz bytes');
+    const error = await extractArchive(
+      file,
+      path.join(dir, 'out'),
+      { archive: 'tar.xz', strip: 0, unpackedMax: 1000 },
+      { xzBinary: path.join(dir, 'no-such-xz') },
+    ).catch((caught: unknown) => caught);
+    expect((error as InstallError).problem).toBe('extractorMissing');
+  });
+});
+
+describe('zip', () => {
+  async function extractZip(bytes: Buffer, unpackedMax = 1_000_000) {
+    const dir = folders.make();
+    const file = path.join(dir, 'runtime.zip');
+    writeFileSync(file, bytes);
+    const dest = path.join(dir, 'out');
+    await extractArchive(file, dest, { archive: 'zip', strip: 1, unpackedMax });
+    return dest;
+  }
+
+  it('unpacks files, keeping the execute bit', async () => {
+    const dest = await extractZip(
+      await zipOf([
+        { name: 'node-v24/node.exe', body: 'MZ', mode: 0o100755 },
+        { name: 'node-v24/README.md', body: 'readme' },
+      ]),
+    );
+    expect(readFileSync(path.join(dest, 'README.md'), 'utf8')).toBe('readme');
+    if (POSIX) expect(statSync(path.join(dest, 'node.exe')).mode & 0o777).toBe(0o700);
+  });
+
+  it('refuses a name that climbs out, a link, and more bytes than allowed', async () => {
+    await unsafe(
+      extractZip(
+        await zipOf([{ name: 'top/aa/evil', body: 'x' }], { from: 'top/aa/evil', to: 'top/../evil' }),
+      ),
+    );
+    await unsafe(extractZip(await zipOf([{ name: 'top/link', body: '/etc/passwd', mode: 0o120777 }])));
+    await unsafe(extractZip(await zipOf([{ name: 'top/big', body: 'x'.repeat(4096) }]), 1024));
+  });
+});

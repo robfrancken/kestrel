@@ -17,6 +17,7 @@
       "missing": "This server is no longer saved.",
       "sudoRequired": "Changes to {server} need root or passwordless sudo.",
       "sudoHint": "Add “{user} ALL=(ALL) NOPASSWD: ALL” to its sudoers file. {brand} never asks for a sudo password.",
+      "sameMachine": "Use {server} for server changes: it’s the same machine.",
       "privilege": {
         "root": "Root",
         "sudo": "Passwordless sudo",
@@ -32,6 +33,8 @@
       "stopped": "stopped",
       "overview": {
         "osLabel": "System",
+        "provision": "Provision this server",
+        "provisionText": "{applet.deploy} can set this server up: a deploy user, SSH hardening, the firewall, nginx and PHP.",
         "uptimeLabel": "Uptime",
         "loadLabel": "Load",
         "memoryLabel": "Memory",
@@ -158,7 +161,8 @@
       "activity": {
         "empty": "No changes made to this server through {applet.deploy} yet.",
         "serverLevel": "Server",
-        "more": "Show more"
+        "more": "Show more",
+        "jobs": "Changes"
       },
       "reason": {
         "sudoRequired": "Changes to this server need root or passwordless sudo. {brand} never asks for a sudo password.",
@@ -187,7 +191,11 @@
         "swapUnsupported": "The server’s filesystem can’t hold a swap file. Set swap to 0.",
         "timezoneUnknown": "The server doesn’t know that time zone.",
         "phpUnavailable": "One of the PHP versions has no build for this server’s release.",
-        "provisionRunning": "This server is already being provisioned from this machine."
+        "provisionRunning": "This server is already being provisioned from this machine.",
+        "sshdOverridden": "sshd isn’t using the settings that were written: another file or a Match block overrides them, so they were restored.",
+        "sshReverted": "No fresh session reached the server after the SSH change, so it was restored.",
+        "revertFailed": "The revert couldn’t restore every file. Look at the server before you change it again.",
+        "notWaiting": "This run isn’t waiting to continue."
       },
       "files": "Managed files",
       "environment": "{projectName} · {environmentKey}",
@@ -516,10 +524,61 @@
       "discard": "Discard",
       "again": "Plan again",
       "apply": "Provision",
+      "run": {
+        "title": "Provisioning {server}",
+        "back": "Back to provisioning",
+        "cancel": "Cancel",
+        "guard": "Checking that you can still log in as {login} and {deployUser}…",
+        "detached": "This machine lost track of this run before it finished. Continue plans each module still to run again, then applies what you approved.",
+        "resume": "Continue",
+        "failedAt": "Stopped at ‘{module}’.",
+        "kept": "The modules before it stay applied.",
+        "cancelled": "Cancelled. The modules before it stay applied.",
+        "succeeded": "Provisioning finished.",
+        "followUps": "Deploys run as {user}, without sudo. Save a server for it, then link it to your environments; server changes keep using {server}.",
+        "save": "Save a server for {user}{'@'}{server}",
+        "openSaved": "Open {name}",
+        "link": "Link environments"
+      },
+      "runState": {
+        "running": "Running",
+        "waitingGuard": "Checking logins",
+        "succeeded": "Finished",
+        "failed": "Failed",
+        "cancelled": "Cancelled",
+        "detached": "Waiting to continue"
+      },
+      "runModuleState": {
+        "done": "In place",
+        "off": "Off",
+        "pending": "Waiting",
+        "running": "Running",
+        "waitingGuard": "Checking logins",
+        "succeeded": "Applied",
+        "skipped": "Already in place",
+        "failed": "Failed",
+        "reverted": "Reverted",
+        "cancelled": "Cancelled",
+        "stopped": "Not run"
+      },
+      "announce": "{module}: {state}",
+      "unfinished": {
+        "text": "Provisioning this server hasn’t finished.",
+        "open": "Open"
+      },
+      "history": {
+        "title": "Provisioning",
+        "stoppedAt": "stopped at {module}"
+      },
       "error": {
         "check": "Couldn’t check the server",
         "plan": "Couldn’t plan provisioning",
-        "apply": "Couldn’t start provisioning"
+        "apply": "Couldn’t start provisioning",
+        "list": "Couldn’t list provisioning runs",
+        "load": "Couldn’t read the provisioning run",
+        "resume": "Couldn’t continue provisioning",
+        "cancel": "Couldn’t cancel provisioning",
+        "save": "Couldn’t save the server"
       }
     }
   }

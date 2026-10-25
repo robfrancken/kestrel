@@ -1,3 +1,4 @@
+import { brand } from '@suite/brand';
 import {
   PROVISION_KEYS_MAX,
   ProvisionProfileSchema,
@@ -8,6 +9,7 @@ import {
   type ProvisionNode,
   type ProvisionProfile,
   type ProvisionRootLogin,
+  type ServerManagedState,
   type SshPublicKeyIssue,
 } from '@suite/contracts';
 
@@ -57,6 +59,13 @@ export const PROFILE_FIELDS = [
   'timezone',
 ] as const;
 export type ProfileField = (typeof PROFILE_FIELDS)[number];
+
+/** Where the Server records its profile (plan Q12): a managed file, so the managed state lists it once written. */
+const PROFILE_PATH = `/etc/${brand.executableName}/provision.conf`;
+
+/** The Server records a profile: provisioning finished its last module there. */
+export const hasProfile = (state: ServerManagedState): boolean =>
+  state.files.some((file) => file.path === PROFILE_PATH);
 
 /** OpenSSH's SHA256 fingerprint of a key: base64 of its SHA-256, without padding. */
 export async function fingerprintOf(blob: Uint8Array): Promise<string> {

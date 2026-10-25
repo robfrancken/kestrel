@@ -1,18 +1,30 @@
 <script setup lang="ts">
-import { CommonSpinner } from '@suite/ui-kit';
+import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
-import { canChange, facts, sizeOf, uptimeOf } from '../composables/view';
+import { hasProfile } from '../composables/provision';
+import { accessHint, canChange, facts, sizeOf, uptimeOf } from '../composables/view';
 import { useServerPageStore } from '../stores/page';
 
 // The Server's Overview (DEPLOY-21, plan §3.3, design §3.13 "The probe"): what the read-only probe found, in words. The
 // access row says whether {applet.deploy} can change the Server, and what to add when it can't. The probe's text is
-// the Server's own: shown as text.
+// the Server's own: shown as text. Without root or passwordless sudo, it names another saved record of the same
+// machine to use instead, when there is one (deploy Phase 3 plan §3.6). A supported Server that records no profile is
+// offered provisioning (§3.8), which opens the Provision tab: nothing is checked or planned until it shows.
 const { t } = useI18n();
 const page = useServerPageStore();
 const probe = computed(() => page.probe);
+const via = computed(() => page.peers[0] ?? null);
+const offerProvision = computed(
+  () =>
+    probe.value !== null &&
+    probe.value.supported &&
+    canChange(probe.value.privilege) &&
+    page.state !== null &&
+    !hasProfile(page.state),
+);
 
 const unit = (value: number, name: string, display: 'short' | 'long'): string =>
   new Intl.NumberFormat(undefined, {
@@ -93,6 +105,18 @@ const tools = computed(() => {
     </p>
     <ErrorBlock v-if="page.probeError" :error="page.probeError" :title="t('deploy.server.overview.failed')" />
     <template v-if="probe">
+      <div
+        v-if="offerProvision"
+        class="border-line flex flex-wrap items-center gap-2 rounded-[var(--suite-radius-card)] border px-3 py-2 text-sm"
+      >
+        <span class="text-text-2 min-w-0 flex-1">{{ t('deploy.server.overview.provisionText') }}</span>
+        <CommonButton
+          size="sm"
+          data-testid="deploy.server.overview.provision"
+          @click="page.tab = 'provision'"
+          >{{ t('deploy.server.overview.provision') }}</CommonButton
+        >
+      </div>
       <p
         v-if="!probe.supported"
         class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-sm"
@@ -130,9 +154,9 @@ const tools = computed(() => {
       <p
         v-if="!canChange(probe.privilege)"
         class="text-text-2 text-sm"
-        data-testid="deploy.server.overview.sudoHint"
+        :data-testid="via ? 'deploy.server.overview.sameMachine' : 'deploy.server.overview.sudoHint'"
       >
-        {{ t('deploy.server.sudoHint', { user: page.server?.user ?? '' }) }}
+        {{ accessHint(t, page.server?.user ?? '', via) }}
       </p>
     </template>
   </section>
