@@ -824,6 +824,42 @@ describe.runIf(unix)('the firewall job, run', () => {
     expect(read('etc/ufw/ufw.conf')).toBe('ENABLED=no\n');
   });
 
+  it('turns ufw off again even when it couldn’t put the rule files back (review of #318)', async () => {
+    writeFileSync(at('etc/ufw/ufw.conf'), 'ENABLED=no\n');
+    const ran = await run([command('ufw', '--force', 'enable')], {
+      guard: { ...GUARD, seconds: 1 },
+      onEvent: (event, current) => {
+        // The saved user.rules goes missing before the revert fires: it can't be put back.
+        if (event['type'] === 'guard')
+          rmSync(path.join(current.runDir, 'ufw', 'user.rules'), { force: true });
+      },
+    });
+    expect(ran.outcome).toMatchObject({
+      reason: 'firewallReverted',
+      revert: 'restoreFailed',
+      reverted: false,
+    });
+    // Off before, off again: whatever the files hold, the change keeps no one out.
+    expect(log('calls.log')).toEqual(['ufw --force enable', 'ufw disable']);
+    expect(read('etc/ufw/ufw.conf')).toBe('ENABLED=no\n');
+  });
+
+  it('never reloads half-restored rules when ufw was on', async () => {
+    const ran = await run(DELETE_AND_ADD, {
+      guard: { ...GUARD, seconds: 1 },
+      onEvent: (event, current) => {
+        if (event['type'] === 'guard')
+          rmSync(path.join(current.runDir, 'ufw', 'user6.rules'), { force: true });
+      },
+    });
+    expect(ran.outcome).toMatchObject({
+      reason: 'firewallReverted',
+      revert: 'restoreFailed',
+      reverted: false,
+    });
+    expect(log('calls.log').filter((line) => line === 'ufw reload')).toEqual([]);
+  });
+
   it('puts the rules back at once when a ufw command fails, and runs none after it', async () => {
     writeFileSync(at('exit.ufw'), '1\n');
     const ran = await run(DELETE_AND_ADD, { guard: { ...GUARD, seconds: 30 } });

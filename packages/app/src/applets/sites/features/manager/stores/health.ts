@@ -46,16 +46,23 @@ export const useHealthStore = defineStore('sites.manager.health', () => {
     busy.value = null;
   }
 
-  /** A rung's fix: a task the Logs tab follows, or (`.env` from `.env.example`) the ladder read again. */
-  async function fix(id: string, action: SiteCheckAction): Promise<void> {
+  /**
+   * A rung's fix: a task the Logs tab follows, or (`.env` from `.env.example`) the ladder read again. A managed install
+   * (installPhp, installNode) answers its install's id, which the runtimes panel follows.
+   */
+  async function fix(
+    id: string,
+    action: SiteCheckAction,
+  ): Promise<{ process: string | null; installId?: string } | undefined> {
     busy.value = action;
     const result = await tryCore('sites.error.fix', () =>
       manager().core.sites.fixCheck({ siteId: id, action }),
     );
     busy.value = null;
-    if (result === undefined) return;
+    if (result === undefined) return undefined;
     if (result.process !== null) useManagerUiStore().showLog(id, result.process);
     else await load(id);
+    return result;
   }
 
   return { siteId, checks, localhostBroken, busy, load, checkMigrations, fix };

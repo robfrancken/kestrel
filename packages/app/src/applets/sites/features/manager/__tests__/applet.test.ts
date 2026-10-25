@@ -93,7 +93,9 @@ describe('the sites applet’s text', () => {
         (key) =>
           !text.includes(`'${key}'`) &&
           !dynamic.some((prefix) => key.startsWith(prefix)) &&
-          !settingKeys.some((setting) => key.startsWith(`settings.setting.${setting}.`)),
+          !settingKeys.some((setting) => key.startsWith(`settings.setting.${setting}.`)) &&
+          // The labels of their choices, which the section's select looks up (settings.option.<value>).
+          !key.startsWith('settings.option.'),
       );
     expect(unused).toEqual([]);
   });

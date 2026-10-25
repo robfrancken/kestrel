@@ -20,7 +20,7 @@ export function siteFolder(rootPath: string): FakeSiteFolder | null {
 }
 
 export function phpRuntimes(mock: MockState): PhpRuntime[] {
-  if (mock.scenario.name === 'errors') return [];
+  if (mock.scenario.name === 'errors' || mock.scenario.sitesPhp === 'none') return [];
   return structuredClone([...(mock.scenario.sites ? SITES_PHP : DEFAULT_PHP)]);
 }
 

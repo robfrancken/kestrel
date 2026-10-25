@@ -27,6 +27,7 @@ import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { lineDiff } from '#core/util/line-diff';
 import type { ServerJobs } from '../jobs/jobs';
+import { checkSshdLogins } from '../jobs/guard';
 import { requireRoot, type RootPrivilege } from '../jobs/privilege';
 import { storedChangeSet } from '../jobs/records';
 import { recipeProcesses, type RecipeProcess } from '../recipe-approval';
@@ -531,7 +532,11 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       // The rules must still let this machine through from where it is now, over a connection made after the approval.
       const { guard } = stored;
       if (guard !== null)
-        await withSession(changeSet.serverId, origin, signal, (session) => guard.recheck(session, signal));
+        await withSession(changeSet.serverId, origin, signal, async (session) => {
+          if (guard.job.kind === 'sshd')
+            await checkSshdLogins(session, guard.job.logins, changeSet.request, signal);
+          await guard.recheck(session, signal);
+        });
       return deps.jobs.start(
         {
           changeSet,

@@ -5,6 +5,7 @@ import {
   DeployPathSchema,
   MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
+  ProvisionDeployUserSchema,
   suiteError,
   type DeployUnsafeValueData,
   type ManagedFileArea,
@@ -70,14 +71,18 @@ const AREAS: readonly ManagedFileArea[] = [
   ...Array<ManagedFileArea>(6).fill('provision'),
 ];
 
+/** The two sshd drop-ins provisioning writes, by their whole names (review of #318). */
+export const SSHD_DROP_INS = [`00-${PREFIX}keys.conf`, `00-${PREFIX}hardening.conf`] as const;
+
 /**
  * The managed folders whose files aren't named `<exe>-…` (deploy Phase 3 plan §3.2), each with the only names it
- * takes: sshd's drop-ins sort before cloud-init's `50-cloud-init.conf`, the deploy user's keys file is named for the
- * user (the pattern checks the name), and the profile sits in {brand}'s own folder.
+ * takes: sshd's two drop-ins, which sort before cloud-init's `50-cloud-init.conf`; the deploy user's keys file, named
+ * for the user; and the profile in {brand}'s own folder.
  */
 const FOLDER_NAMES: ReadonlyMap<string, (name: string) => boolean> = new Map([
-  ['/etc/ssh/sshd_config.d/', (name: string) => name.startsWith(`00-${PREFIX}`)],
-  [`/etc/ssh/${PREFIX}keys/`, () => true],
+  ['/etc/ssh/sshd_config.d/', (name: string) => (SSHD_DROP_INS as readonly string[]).includes(name)],
+  // Named for a deploy user, never root or a system account: sshd reads the file as that user's keys (review of #320).
+  [`/etc/ssh/${PREFIX}keys/`, (name: string) => ProvisionDeployUserSchema.safeParse(name).success],
   [`/etc/${brand.executableName}/`, (name: string) => name === 'provision.conf'],
 ]);
 
