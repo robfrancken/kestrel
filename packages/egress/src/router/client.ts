@@ -5,25 +5,39 @@ import { Worker } from 'node:worker_threads';
 
 import { suiteError } from '@suite/contracts';
 
-import type { RouterPages, RouterRoute } from './proxy';
+import type { RouterCert, RouterPages, RouterRoute } from './proxy';
 
 // The core's end of the router's worker thread (sites Phase 2 plan §3.2): starts it, hands it the routes, and says
-// when it ended without being asked, so the core can restart it.
+// when it ended without being asked, so the core can restart it. Phase 3 (plan §3.2.3): an optional HTTPS port, and
+// the leaves the core issues for it.
 
 export interface RouterWorkerData {
   port: number;
+  /** null: no HTTPS. */
+  httpsPort: number | null;
   pages: RouterPages;
 }
 
 /** Core → worker. */
-export type ToRouterWorker = { type: 'routes'; routes: RouterRoute[] } | { type: 'close' };
-/** Worker → core. `code` is Node's error code (EADDRINUSE, EACCES…) when listening failed. */
-export type FromRouterWorker = { type: 'listening'; port: number } | { type: 'error'; code: string };
+export type ToRouterWorker =
+  { type: 'routes'; routes: RouterRoute[] } | { type: 'certs'; certs: RouterCert[] } | { type: 'close' };
+/**
+ * Worker → core. `code` is Node's error code (EADDRINUSE, EACCES…) when listening failed. `https` is null without an
+ * HTTPS port, else its port or why it couldn't listen (HTTP serves either way).
+ */
+export type FromRouterWorker =
+  | { type: 'listening'; port: number; https: { port: number } | { error: string } | null }
+  | { type: 'error'; code: string };
 
 export interface LoopbackRouter {
   readonly port: number;
+  /** The HTTPS port, or null without HTTPS or when it couldn't listen (`httpsError` says why). */
+  readonly httpsPort: number | null;
+  readonly httpsError: string | null;
   /** Replaces every route. It takes effect in the worker shortly after. */
   setRoutes(routes: readonly RouterRoute[]): void;
+  /** Replaces every leaf HTTPS serves. A leaf that doesn't parse is left out. */
+  setCerts(certs: readonly RouterCert[]): void;
   /** Called once when the worker ends without close(): with the error that ended it, if any. */
   onExit(listener: (error: Error | null) => void): void;
   /** Frees the port, ends every connection and the thread. Safe to call again. */
@@ -61,10 +75,16 @@ function failedToListen(port: number, code: string) {
  */
 export function startLoopbackRouter(options: {
   port: number;
+  /** Also serve HTTPS here (0 picks a free port). */
+  httpsPort?: number;
   pages: RouterPages;
   workerFile?: string;
 }): Promise<LoopbackRouter> {
-  const data: RouterWorkerData = { port: options.port, pages: options.pages };
+  const data: RouterWorkerData = {
+    port: options.port,
+    httpsPort: options.httpsPort ?? null,
+    pages: options.pages,
+  };
   const worker = new Worker(options.workerFile ?? workerFile(), { workerData: data });
   const send = (message: ToRouterWorker): void => worker.postMessage(message);
 
@@ -81,9 +101,13 @@ export function startLoopbackRouter(options: {
     }),
   );
 
-  const router = (port: number): LoopbackRouter => ({
+  const router = (port: number, https: { port: number } | { error: string } | null): LoopbackRouter => ({
     port,
+    httpsPort: https !== null && 'port' in https ? https.port : null,
+    httpsError: https !== null && 'error' in https ? https.error : null,
     setRoutes: (routes) => send({ type: 'routes', routes: [...routes] }),
+    setCerts: (certs) =>
+      send({ type: 'certs', certs: certs.map(({ names, cert, key }) => ({ names: [...names], cert, key })) }),
     onExit: (listener) => void listeners.push(listener),
     async close() {
       closing = true;
@@ -105,7 +129,7 @@ export function startLoopbackRouter(options: {
       ),
     );
     worker.once('message', (message: FromRouterWorker) => {
-      if (message.type === 'listening') return resolve(router(message.port));
+      if (message.type === 'listening') return resolve(router(message.port, message.https ?? null));
       closing = true;
       void worker.terminate();
       reject(failedToListen(options.port, message.code));

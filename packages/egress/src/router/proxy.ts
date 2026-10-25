@@ -1,6 +1,8 @@
 import http from 'node:http';
+import https from 'node:https';
 import net from 'node:net';
 import { pipeline } from 'node:stream';
+import tls from 'node:tls';
 
 import type { LoopbackListener } from '../loopback';
 
@@ -9,6 +11,11 @@ import type { LoopbackListener } from '../loopback';
 // It runs in the router's worker thread (worker.ts), which Node runs straight from this file in tests, so it imports
 // only Node built-ins (and a type). It stays one file: a local import would need its `.ts` name, which every package
 // that imports @suite/egress would then have to allow (TS5097). It logs nothing about requests.
+//
+// Phase 3 (plan §3.2.3, Q1) adds HTTPS: the same proxy behind TLS, with a leaf per name from the core. SNI picks the
+// leaf (exactly, or one label under a wildcard), and a name with none fails the handshake: there is no default
+// certificate. Host must then name the same site as SNI (421 otherwise), so one site's leaf never fronts another.
+// `.test` names route as `.localhost` ones do: the core decides which names exist.
 
 /** One page's text, already localised by the core. */
 export interface PageText {
@@ -27,13 +34,23 @@ export interface RouterPages {
 }
 
 export interface RouterRoute {
-  /** Lowercased `<slug>.localhost` or `<branch>.<slug>.localhost`. */
+  /** Lowercased `<slug>.localhost` or `<branch>.<slug>.localhost`, or the same under `.test` (Phase 3). */
   host: string;
   /** The site's port on 127.0.0.1, or null while it is stopped. */
   port: number | null;
   /** The link a stopped or unreachable site's page offers (the core's `sites.openSite` deep link), if any. */
   link: string | null;
 }
+
+/** A leaf the core issued, for every name it covers (`shop.test`, `*.shop.test`, …): PEM. */
+export interface RouterCert {
+  names: string[];
+  cert: string;
+  key: string;
+}
+
+/** The secure context for exactly this lowercased name (or `*.<rest>`), if the core gave one. */
+export type SecureLookup = (name: string) => tls.SecureContext | undefined;
 
 const ADDRESSES = ['127.0.0.1', '::1'] as const;
 /** The header block (431 above it); URLs (414 above it). */
@@ -61,7 +78,7 @@ const HOP_BY_HOP = new Set(['connection', 'keep-alive', 'te', 'trailer', 'transf
 const END_TO_END = new Set(['host', 'content-length']);
 
 type Decision =
-  | { kind: 'refuse'; status: 400 | 414 }
+  | { kind: 'refuse'; status: 400 | 414 | 421 }
   | { kind: 'page'; status: 404 | 503; page: PageText; link: string | null }
   | { kind: 'forward'; port: number; link: string | null };
 
@@ -81,13 +98,31 @@ function renderPage(page: PageText, link: string | null): string {
   );
 }
 
-/** The site name a Host header asks for, or null when it isn't a `*.localhost` name on the router's own port. */
-function siteName(host: string, routerPort: number): string | null {
+/** A Host header's name and port: lowercased, trailing dot removed; null when it isn't a plain name. */
+function hostParts(host: string): { name: string; port: number | null } | null {
   const match = /^([a-z0-9.-]+?)\.?(?::(\d{1,5}))?$/.exec(host.toLowerCase());
   if (match === null) return null;
   const [, name = '', port] = match;
-  const portMatches = port === undefined ? routerPort === 80 : Number(port) === routerPort;
-  return portMatches && name.endsWith('.localhost') ? name : null;
+  return { name, port: port === undefined ? null : Number(port) };
+}
+
+/**
+ * The site name a Host header asks for, or null when it isn't a `*.localhost` or `*.test` name on the router's own
+ * port (absent only on the scheme's default port: 80, or 443 over TLS).
+ */
+function siteName(host: string, routerPort: number, secure: boolean): string | null {
+  const parts = hostParts(host);
+  if (parts === null) return null;
+  const portMatches = parts.port === null ? routerPort === (secure ? 443 : 80) : parts.port === routerPort;
+  return portMatches && (parts.name.endsWith('.localhost') || parts.name.endsWith('.test'))
+    ? parts.name
+    : null;
+}
+
+/** The SNI name a TLS connection asked for, lowercased; null on plain HTTP or when none was sent. */
+function serverName(socket: net.Socket): string | null {
+  const name = socket instanceof tls.TLSSocket ? socket.servername : undefined;
+  return typeof name === 'string' && name !== '' ? name.toLowerCase() : null;
 }
 
 /** The lowercased header names a `Connection` header lists. */
@@ -126,7 +161,12 @@ function endToEnd(
  * router's own `X-Forwarded-*`. Every `Forwarded` and `X-Forwarded-*` header the client sent (in any spelling) is
  * dropped first, so a page can't spoof them.
  */
-function siteHeaders(req: http.IncomingMessage, routerPort: number, upgrade: boolean): string[] {
+function siteHeaders(
+  req: http.IncomingMessage,
+  routerPort: number,
+  upgrade: boolean,
+  secure: boolean,
+): string[] {
   const headers = endToEnd(req.rawHeaders, connectionTokens(req.headers.connection), upgrade, true);
   if (upgrade) headers.push('Connection', 'Upgrade');
   // Node has removed the chunked framing; it frames the body again when this header is set.
@@ -135,7 +175,7 @@ function siteHeaders(req: http.IncomingMessage, routerPort: number, upgrade: boo
     'X-Forwarded-For',
     req.socket.remoteAddress ?? '127.0.0.1',
     'X-Forwarded-Proto',
-    'http',
+    secure ? 'https' : 'http',
     'X-Forwarded-Host',
     req.headers.host ?? '',
     'X-Forwarded-Port',
@@ -149,6 +189,7 @@ function decide(
   routerPort: number,
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
+  secure: boolean,
 ): Decision {
   const url = req.url ?? '';
   // Origin-form only: an absolute-form (`GET http://…`) or asterisk-form (`OPTIONS *`) target is a proxy request.
@@ -156,7 +197,10 @@ function decide(
   if (url.length > MAX_URL_LENGTH) return { kind: 'refuse', status: 414 };
   const hosts = req.headersDistinct.host ?? [];
   if (hosts.length !== 1) return { kind: 'refuse', status: 400 };
-  const name = siteName(hosts[0] ?? '', routerPort);
+  // Over TLS, Host must name the site the handshake's leaf is for.
+  if (secure && hostParts(hosts[0] ?? '')?.name !== serverName(req.socket))
+    return { kind: 'refuse', status: 421 };
+  const name = siteName(hosts[0] ?? '', routerPort, secure);
   const found = name === null ? undefined : route(name);
   if (found === undefined) return { kind: 'page', status: 404, page: pages.unknown, link: null };
   if (found.port === null) return { kind: 'page', status: 503, page: pages.stopped, link: found.link };
@@ -212,6 +256,7 @@ function forward(
   decision: Extract<Decision, { kind: 'forward' }>,
   routerPort: number,
   pages: RouterPages,
+  secure: boolean,
 ): void {
   connectSite(decision.port, (upstream) => {
     if (typeof upstream === 'number') return sendPage(res, upstream, pages.unreachable, decision.link);
@@ -222,7 +267,7 @@ function forward(
         createConnection: () => upstream,
         method: req.method,
         path: req.url,
-        headers: siteHeaders(req, routerPort, false),
+        headers: siteHeaders(req, routerPort, false, secure),
       });
     } catch {
       // Something Node's parser let through but its client refuses: never a reason for the router to stop.
@@ -313,12 +358,13 @@ function upgrade(
   head: Buffer,
   decision: Decision,
   routerPort: number,
+  secure: boolean,
 ): void {
   if (decision.kind !== 'forward') return refuse(socket, decision.status);
   connectSite(decision.port, (upstream) => {
     if (typeof upstream === 'number') return refuse(socket, upstream);
     if (socket.destroyed) return void upstream.destroy();
-    const headers = siteHeaders(req, routerPort, true);
+    const headers = siteHeaders(req, routerPort, true, secure);
     const lines = [];
     for (let index = 0; index + 1 < headers.length; index += 2)
       lines.push(`${headers[index]}: ${headers[index + 1]}\r\n`);
@@ -328,27 +374,84 @@ function upgrade(
   });
 }
 
+/** Secure contexts by lowercased name from the core's leaves; a leaf that doesn't parse is left out, never fatal. */
+export function secureContexts(certs: readonly RouterCert[]): Map<string, tls.SecureContext> {
+  const contexts = new Map<string, tls.SecureContext>();
+  for (const { names, cert, key } of certs) {
+    let context: tls.SecureContext;
+    try {
+      context = tls.createSecureContext({ cert, key, minVersion: 'TLSv1.2' });
+    } catch {
+      continue;
+    }
+    for (const name of names) contexts.set(name.toLowerCase(), context);
+  }
+  return contexts;
+}
+
+/** The leaf for an SNI name: its own, else a wildcard one label up. A name with neither fails the handshake. */
+function contextFor(secure: SecureLookup, servername: string): tls.SecureContext | undefined {
+  const name = servername.toLowerCase();
+  const dot = name.indexOf('.');
+  return secure(name) ?? (dot > 0 ? secure(`*${name.slice(dot)}`) : undefined);
+}
+
 /**
  * The router on 127.0.0.1 (`port` 0 picks a free one) and on [::1] at the same port when the system has IPv6 loopback
  * (Chrome tries ::1 first for `*.localhost`). `route` maps a lowercased `*.localhost` name to its site. Rejects with
  * Node's error (EADDRINUSE, EACCES) when either address can't be bound. `close()` also ends every open connection.
  */
-export async function listenLoopbackHttp(
+export function listenLoopbackHttp(
   port: number,
   route: (host: string) => RouterRoute | undefined,
   pages: RouterPages,
 ): Promise<LoopbackListener> {
+  return listenRouter(port, route, pages, null);
+}
+
+/** The same router behind TLS (Phase 3 plan §3.2.3): `secure` gives each SNI name's leaf. */
+export function listenLoopbackHttps(
+  port: number,
+  route: (host: string) => RouterRoute | undefined,
+  pages: RouterPages,
+  secure: SecureLookup,
+): Promise<LoopbackListener> {
+  return listenRouter(port, route, pages, secure);
+}
+
+async function listenRouter(
+  port: number,
+  route: (host: string) => RouterRoute | undefined,
+  pages: RouterPages,
+  secureLookup: SecureLookup | null,
+): Promise<LoopbackListener> {
   const sockets = new Set<net.Socket>();
-  const servers: http.Server[] = [];
+  const servers: (http.Server | https.Server)[] = [];
   let routerPort = port;
+  const secure = secureLookup !== null;
 
   const createServer = () => {
-    const server = http.createServer({
+    const options: http.ServerOptions = {
       maxHeaderSize: MAX_HEADER_BYTES,
       headersTimeout: HEADERS_TIMEOUT_MS,
       // Off, so long polling and slow uploads work; an idle socket still closes (setTimeout below).
       requestTimeout: 0,
-    });
+    };
+    const server =
+      secureLookup === null
+        ? http.createServer(options)
+        : https.createServer({
+            ...options,
+            minVersion: 'TLSv1.2',
+            ALPNProtocols: ['http/1.1'],
+            SNICallback: (servername, done) => {
+              const context = contextFor(secureLookup, servername);
+              if (context) done(null, context);
+              else done(new Error('No certificate for this name'));
+            },
+          });
+    // A failed handshake (no leaf for the name, an old TLS version): the socket goes, the server stays.
+    server.on('tlsClientError', (_error: Error, socket: net.Socket) => socket.destroy());
     server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
     server.maxConnections = MAX_CONNECTIONS;
     server.setTimeout(IDLE_TIMEOUT_MS);
@@ -357,10 +460,10 @@ export async function listenLoopbackHttp(
       socket.once('close', () => sockets.delete(socket));
     });
     server.on('request', (req: http.IncomingMessage, res: http.ServerResponse) => {
-      const decision = decide(req, routerPort, route, pages);
+      const decision = decide(req, routerPort, route, pages, secure);
       if (decision.kind === 'refuse') refuse(res, decision.status);
       else if (decision.kind === 'page') sendPage(res, decision.status, decision.page, decision.link);
-      else forward(req, res, decision, routerPort, pages);
+      else forward(req, res, decision, routerPort, pages, secure);
     });
     server.on('upgrade', (req: http.IncomingMessage, socket: net.Socket, head: Buffer) => {
       // Node has handed the socket over: from here it has no error handler or idle timeout but these.
@@ -368,7 +471,7 @@ export async function listenLoopbackHttp(
       socket.setTimeout(0);
       const websocket = (req.headers.upgrade ?? '').toLowerCase() === 'websocket';
       if (!websocket) return refuse(socket, 400);
-      upgrade(req, socket, head, decide(req, routerPort, route, pages), routerPort);
+      upgrade(req, socket, head, decide(req, routerPort, route, pages, secure), routerPort, secure);
     });
     server.on('connect', (_req: http.IncomingMessage, socket: net.Socket) => {
       socket.on('error', () => socket.destroy());
@@ -378,7 +481,7 @@ export async function listenLoopbackHttp(
     return server;
   };
 
-  const listen = (server: http.Server, address: string) =>
+  const listen = (server: http.Server | https.Server, address: string) =>
     new Promise<void>((resolve, reject) => {
       server.once('error', reject);
       server.listen({ port: routerPort, host: address }, () => {
