@@ -2,11 +2,12 @@
 
 Deploy Phase 2 plan §3.1–§3.5, PRs 14 and 15 (WP 15.15a, 15.15b): a saved Server's page. Its Overview reads the
 read-only probe, each section shows what {applet.deploy} manages there with its drift, Activity lists the Server's
-jobs, and every change goes through Review changes. Deploy Phase 3 plan §3.8, PR 7 (WP 15.19a) adds the Provision tab.
-It talks only to `deploy.servers.*`, `deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`, `deploy.recipe.get`
-(read-only) and `servers.get`. It never
-sees a secret, never takes a sudo password, and starts nothing on arrival: Apply is the only button that changes a
-Server, and the change set's rung asks first.
+jobs, and every change goes through Review changes. Deploy Phase 3 plan §3.8, PR 7 (WP 15.19a) adds the Provision tab,
+and PR 8 (WP 15.19b) its runs, their history and the deploy user's Server. It talks only to `deploy.servers.*`,
+`deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`, `deploy.recipe.get` (read-only), `servers.get`,
+`servers.list` and `servers.create` (the deploy user's record, with nothing secret). It never sees a secret, never
+takes a sudo password, and starts nothing on arrival: Apply and Provision change a Server only after their rung asks,
+and only Continue resumes a provisioning run this machine lost.
 
 ## Where it shows
 
@@ -33,17 +34,27 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 - `stores/provision.ts`: the Provision tab. `deploy.provision.check` when the tab first shows (read-only), the form,
   and the plan (`deploy.provision.plan`). Plan reads the form with the contract's schema first, so a pasted key with
   options never reaches the core. Provision sends the hash of the plan on screen, the `provision` rung asks, and the
-  module jobs show in Activity. A `PREVIEW_REQUIRED` answer, or a plan past its 15 minutes, swaps Provision for Plan
-  again. Discard, or leaving the Server, discards the plan on the core.
+  run opens in the tab. A `PREVIEW_REQUIRED` answer, or a plan past its 15 minutes, swaps Provision for Plan again.
+  Discard, or leaving the Server, discards the plan on the core.
+- `stores/runs.ts`: the Server's provisioning runs from this machine (`deploy.provision.list`, kept current by
+  `deploy.provision.changed`) and the run on screen. Opening one only reads it (`deploy.provision.get`, which follows
+  the current job and never starts the next); each change reads it again, and only the newest read counts. Continue is
+  `deploy.provision.resume`, for a `detached` run only; Cancel is `deploy.provision.cancel`. After a run that finished,
+  **Save a server** creates the deploy user's record from the provisioning login's (`servers.create`).
+- `stores/page.ts` also keeps the other saved Servers on the same machine (`servers.list`, `isSameMachine`, another
+  user, root's first), so a deploy user's page names the record to use for server changes instead of the sudo hint.
 - `composables/view.ts`: pure rules (job tones, `sudo -n -- <argv>` as shown, diff lines, sizes, uptime, a change
   request in words, the rung line). `composables/provision.ts`: the Provision tab's (the form from the recorded profile
   or the suggestion, the keys checklist with each key once by fingerprint, a pasted key checked with the contract's
-  rules, and the profile Plan sends or the first field it gets wrong).
+  rules, the profile Plan sends or the first field it gets wrong, and whether the Server records a profile).
+  `composables/run.ts`: the run's (the job the run view follows, each state's tone, the same machine's other records,
+  and the deploy user's record).
   `composables/context.ts`: the feature context for the stores, and refusals worded from the locale by `data.reason`
   (a firewall lockout's address and port, an unsafe value's field, never the value).
-- `components/`: `ServerView` (header, Refresh, the eight tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
-  and `JobView`, `ChangeSetSheet` with `OperationList` and `UnifiedDiff`. Diffs, job output and the failed tail are the
-  Server's own text: they render as text nodes, never HTML, and are never logged.
+- `components/`: `ServerView` (header, Refresh, the nine tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
+  (its runs and jobs, each an `ActivityRow`) and `JobView`, `ChangeSetSheet` with `OperationList` and `UnifiedDiff`.
+  Diffs, job output and the failed tail are the Server's own text: they render as text nodes, never HTML, and are
+  never logged.
 - The sections, each through `ServerSection` (rows with their actions; the `sudoRequired` empty state instead without
   root or passwordless sudo):
   - `SitesTab`, `WorkersTab`, `CronTab`: an `EnvironmentCard` per linked environment, with its project file's
@@ -65,15 +76,21 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   checklist, a line with options listed but never offered, and Add a public key), or `ProvisionPlan` once Plan made one.
   The plan lists every module with its state and what its check found, its change sets on demand through
   `OperationList` (each file's diff through `UnifiedDiff`), the warnings, the hosts the Server will reach and the rung,
-  then Provision and Discard. Keys, comments, what a module found and diffs render as text.
+  then Provision and Discard. Keys, comments, what a module found and diffs render as text. A run of the Server that
+  hasn't finished is named above the form, with Open.
+- `ProvisionRun`: a run in the Provision tab. The modules with their states, the current module's job through
+  `JobView` (`embedded`: the run's Cancel replaces the job's, and there is no Back), whose logins a waiting guard
+  checks, Continue for a run this machine lost, why it stopped and Plan again with its profile, and once it finished,
+  **Save a server for deploy@…** (or Open, once saved) and **Link environments** (`projects.showOverview`). Activity
+  lists the runs above the jobs, and one opens here. The Overview offers **Provision this server** while a supported
+  Server it can change records no profile (`/etc/<exe>/provision.conf` in the managed state).
 
 ## Not yet
 
 - **Edit in recipe** runs `deploy.openTarget`, which opens the environment at its Activity: the Recipe tab is one
   click further. Opening it at Recipe needs `deploy.openTarget` to take a sub-tab (the deploys feature's).
 - `UnifiedDiff.vue` is this feature's own. If another feature needs one, it moves to `packages/app/src/shared/`.
-- **Provisioning's run** (deploy Phase 3 plan PR 8): after Provision, the module jobs show in Activity one by one. The
-  run view (the modules with their states, the guard's waiting line, Cancel, Continue for a detached run through
-  `deploy.provision.resume`), provisioning runs in Activity, Overview's **Provision this server** and the deploy
-  user's Server come next. A plan is made only for the Server's own tag: a Project environment as its context waits
-  for a way to pick one.
+- **A run's link:** `deploy.openServer { serverId, provisionId }` (a run's notification) opens the Server page, not the
+  run: the deploys feature's `openServer` passes only `serverId` and `jobId`. The page names a run that hasn't finished
+  in the Provision tab, and Activity lists every run.
+- A plan is made only for the Server's own tag: a Project environment as its context waits for a way to pick one.

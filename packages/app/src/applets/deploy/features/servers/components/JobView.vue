@@ -24,6 +24,8 @@ import OperationList from './OperationList.vue';
 // One job on the Server (deploy Phase 2 plan §3.1, §3.5): what it changes, its state in words and colour, Cancel while
 // it runs (the job restores the files past `files`), the firewall guard's deadline, and why it failed or was reverted.
 // Its steps stream beside its log, which is the Server's own output: text, never HTML. Only step changes are announced.
+// `embedded`: a provisioning run's module job, under the run's own Cancel, with no Back to Activity.
+const props = withDefaults(defineProps<{ embedded?: boolean }>(), { embedded: false });
 const { t } = useI18n();
 const jobs = useJobsStore();
 const job = computed(() => jobs.job);
@@ -76,6 +78,7 @@ watch(
     <p class="sr-only" aria-live="polite" data-testid="deploy.job.announce">{{ jobs.announcement }}</p>
     <header class="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1.5 px-4 pt-3 pb-2">
       <CommonButton
+        v-if="!props.embedded"
         size="icon-xs"
         variant="ghost"
         class="text-text-2"
@@ -98,7 +101,7 @@ watch(
         />
         <span class="text-text-3 text-xs">{{ formatDateTime(job.startedAt) }}</span>
         <CommonButton
-          v-if="!final"
+          v-if="!final && !props.embedded"
           size="sm"
           variant="outline"
           class="ml-auto"

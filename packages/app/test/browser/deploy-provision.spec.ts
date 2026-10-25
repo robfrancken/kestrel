@@ -9,6 +9,10 @@ import { openApp, test, type MockApp } from './_harness';
 // key with options never reaches Plan; half-1 (set up by hand) plans with modules already in place and warnings; a
 // module's change set expands with its diff as text; the rung line; a keyboard-only walk; and axe in Graphite and
 // Graphite Light × crisp and soft, with screenshots to test-results/ for the pull request.
+//
+// WP 15.19b (PR 8; DEPLOY-34, DEPLOY-36): the run. fresh-1's streams module by module, says whose logins a guard
+// checks, and ends with the follow-ups; lockout-1's stops at its reverted `user` module and offers Plan again;
+// half-1's, which this machine lost, waits for Continue; the Overview offers Provision this server; and axe on the run.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -21,10 +25,13 @@ const FRESH = '0191f0a0-0000-7000-8000-00000000c201';
 const HALF = '0191f0a0-0000-7000-8000-00000000c202';
 const OLD = '0191f0a0-0000-7000-8000-00000000c203';
 const CI_KEY = 'AAAAC3NzaC1lZDI1NTE5AAAAIGEDq2YwdpoRK1h056y8Ht/n9Ws4/heeS0NPElT0W3Rw';
+const LOCKOUT = '0191f0a0-0000-7000-8000-00000000c204';
 const SHOP = '0191f0a0-0000-7000-8000-00000000b001';
+const SEEDED = 'prov_seed_half_1';
+const RUN_MS = 60_000;
 
-/** Opens the app on the `deploy` scenario with shop's staging active, and a Server's Provision tab. */
-async function openProvision(page: Page, serverId: string, settings: Partial<Settings> = {}): Promise<void> {
+/** Opens the app on the `deploy` scenario with shop's staging active, and a Server's page. */
+async function openServer(page: Page, serverId: string, settings: Partial<Settings> = {}): Promise<void> {
   await openApp(page, app, { scenario: 'deploy', settings });
   await page.getByTestId('projects.picker.trigger').click();
   await page.getByTestId(`projects.picker.project.${SHOP}`).click();
@@ -33,9 +40,25 @@ async function openProvision(page: Page, serverId: string, settings: Partial<Set
   await page.getByTestId('shell.switcher.deploy').click();
   await page.getByTestId(`deploy.sidebar.server.${serverId}`).click();
   await expect(page.getByTestId('deploy.server')).toBeVisible();
+}
+
+/** The same, at the Server's Provision tab. */
+async function openProvision(page: Page, serverId: string, settings: Partial<Settings> = {}): Promise<void> {
+  await openServer(page, serverId, settings);
   await page.getByTestId('deploy.server.tabs.provision').click();
   await expect(page.getByTestId('deploy.provision.precondition.os')).toBeVisible();
 }
+
+/** Plans the suggested profile and approves it: the run then shows in the tab. */
+async function provision(page: Page): Promise<void> {
+  await page.getByTestId('deploy.provision.plan').click();
+  await expect(page.getByTestId('deploy.provision.planView')).toBeVisible();
+  await page.getByTestId('deploy.provision.apply').click();
+  await page.getByTestId('projects.confirm.run').click();
+  await expect(page.locator('[data-testid^="deploy.provision.run."]')).toBeVisible();
+}
+
+const run = (page: Page) => page.locator('[data-testid^="deploy.provision.run."]');
 
 // The title bar's environment picker belongs to the projects feature, which its own specs check.
 const serious = async (page: Page): Promise<string[]> => {
@@ -140,6 +163,79 @@ test('works from the keyboard alone', async ({ page }) => {
   await expect(page.getByTestId('deploy.provision.key.0')).toHaveAttribute('data-state', 'checked');
 });
 
+test('a run streams module by module, says whose logins a guard checks, and ends with the follow-ups', async ({
+  page,
+}) => {
+  await openProvision(page, FRESH);
+  // A guard waits only a moment on the mock: note its line whenever it shows.
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { guardSeen: string[] }).guardSeen = seen;
+    new MutationObserver(() => {
+      const text = document.querySelector('[data-testid="deploy.provision.guard"]')?.textContent?.trim();
+      if (text && seen.at(-1) !== text) seen.push(text);
+    }).observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true });
+  });
+  await provision(page);
+  await expect(page.getByTestId('deploy.provision.runModule.base')).toHaveAttribute(
+    'data-state',
+    'succeeded',
+    {
+      timeout: RUN_MS,
+    },
+  );
+  await expect(run(page)).toHaveAttribute('data-state', 'succeeded', { timeout: RUN_MS });
+  expect(await page.evaluate(() => (window as unknown as { guardSeen: string[] }).guardSeen[0])).toBe(
+    'Checking that you can still log in as root and deploy…',
+  );
+  await expect(page.getByTestId('deploy.provision.runModule.ssh')).toHaveAttribute('data-state', 'succeeded');
+  await expect(page.getByTestId('deploy.provision.runModule.fail2ban')).toHaveAttribute('data-state', 'off');
+  await expect(page.getByTestId('deploy.provision.cancel')).toHaveCount(0);
+  await expect(page.getByTestId('deploy.provision.linkEnvironments')).toBeVisible();
+  await page.getByTestId('deploy.provision.saveDeployServer').click();
+  await expect(page.getByTestId('deploy.provision.openDeployServer')).toHaveText('Open deploy@fresh-1');
+  await expect(page.getByTestId('deploy.sidebar')).toContainText('deploy@fresh-1');
+});
+
+test('a run whose guard reverted stops there, says why, and Plan again plans it again', async ({ page }) => {
+  await openProvision(page, LOCKOUT);
+  await provision(page);
+  await expect(run(page)).toHaveAttribute('data-state', 'failed', { timeout: RUN_MS });
+  await expect(page.getByTestId('deploy.provision.runModule.user')).toHaveAttribute('data-state', 'reverted');
+  await expect(page.getByTestId('deploy.provision.runModule.ssh')).toHaveAttribute('data-state', 'stopped');
+  await expect(page.getByTestId('deploy.provision.failure')).toContainText('Stopped at ‘Deploy user’.');
+  await expect(page.getByTestId('deploy.provision.failure')).toContainText(
+    'No fresh session reached the server after the SSH change, so it was restored.',
+  );
+  await page.getByTestId('deploy.provision.planAgain').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('deploy.provision.planView')).toBeVisible();
+  await expect(page.getByTestId('deploy.provision.module.user')).toHaveAttribute('data-state', 'apply');
+});
+
+test('a run this machine lost waits for Continue', async ({ page }) => {
+  await openProvision(page, HALF);
+  await expect(page.getByTestId('deploy.provision.unfinished')).toContainText('Waiting to continue');
+  await page.getByTestId('deploy.provision.unfinished.open').click();
+  await expect(page.getByTestId(`deploy.provision.run.${SEEDED}`)).toHaveAttribute('data-state', 'detached');
+  await expect(page.getByTestId('deploy.provision.runModule.nginx')).toHaveAttribute('data-state', 'pending');
+  await page.getByTestId('deploy.provision.resume').click();
+  await expect(run(page)).toHaveAttribute('data-state', 'succeeded', { timeout: RUN_MS });
+  await expect(page.getByTestId('deploy.provision.runModule.nginx')).toHaveAttribute('data-state', 'skipped');
+  // Activity lists it, and opens it again in the Provision tab.
+  await page.getByTestId('deploy.server.tabs.activity').click();
+  await expect(page.getByTestId(`deploy.provision.row.${SEEDED}`)).toContainText('Finished');
+  await page.getByTestId(`deploy.provision.row.${SEEDED}`).click();
+  await expect(page.getByTestId(`deploy.provision.run.${SEEDED}`)).toBeVisible();
+});
+
+test('the Overview offers Provision this server', async ({ page }) => {
+  await openServer(page, FRESH);
+  await page.getByTestId('deploy.server.overview.provision').click();
+  await expect(page.getByTestId('deploy.server.tabs.provision')).toHaveAttribute('data-state', 'active');
+  await expect(page.getByTestId('deploy.provision.precondition.os')).toBeVisible();
+});
+
 for (const [theme, kind] of [
   ['graphite', 'dark'],
   ['graphite-light', 'light'],
@@ -168,6 +264,15 @@ for (const [theme, kind] of [
       await expect(page.getByTestId('deploy.changes.diff')).toBeVisible();
       expect(await serious(page)).toEqual([]);
       await page.screenshot({ path: testInfo.outputPath(`deploy-provision-plan-${theme}-${shape}.png`) });
+      await page.getByTestId('deploy.provision.discard').click();
+      await page.getByTestId('deploy.provision.unfinished.open').click();
+      await expect(page.getByTestId('deploy.provision.resume')).toBeVisible();
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`deploy-provision-detached-${theme}-${shape}.png`) });
+      await page.getByTestId('deploy.provision.resume').click();
+      await expect(run(page)).toHaveAttribute('data-state', 'succeeded', { timeout: RUN_MS });
+      expect(await serious(page)).toEqual([]);
+      await page.screenshot({ path: testInfo.outputPath(`deploy-provision-finished-${theme}-${shape}.png`) });
     });
   }
 }

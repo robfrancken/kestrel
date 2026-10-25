@@ -18,15 +18,15 @@ import {
   type ProfileDraft,
   type ProfileField,
 } from '../composables/provision';
-import { useServerPageStore } from './page';
+import { useProvisionRunsStore } from './runs';
 
 // The Provision tab (deploy Phase 3 plan §3.1, §3.3, §3.8): deploy.provision.check when the tab first shows (read-only:
 // the preconditions, the login's public keys, the profile the Server records and a suggestion), the form, and the plan.
 // Plan checks the form with the contract's schema first, so a pasted key with options never reaches the core. The plan
 // lives while the tab shows it: Discard, or leaving the Server, drops it on the core, and the form stays as it was.
-// Provision sends the hash of the plan on screen, the `provision` rung asks, and the module jobs show in Activity; a
-// PREVIEW_REQUIRED answer, or a plan past its 15 minutes, swaps Provision for Plan again. Nothing here starts a job
-// by itself.
+// Provision sends the hash of the plan on screen, the `provision` rung asks, and the run then shows in the tab; a
+// PREVIEW_REQUIRED answer, or a plan past its 15 minutes, swaps Provision for Plan again. A run that stopped plans its
+// profile again from the run view. Nothing here starts a job by itself.
 
 export const useProvisionStore = defineStore('deploy.server.provision', () => {
   const serverId = shallowRef<string | null>(null);
@@ -123,6 +123,11 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     if (serverId.value !== null && planned !== null) await planProfile(serverId.value, planned);
   }
 
+  /** Plans a profile as it is (a run's, after it stopped): the plan shows instead of the form. */
+  async function planFrom(profile: ProvisionProfile): Promise<void> {
+    if (serverId.value !== null && !busy.value) await planProfile(serverId.value, profile);
+  }
+
   async function apply(): Promise<void> {
     const shown = plan.value;
     if (!shown || busy.value || stale.value) return;
@@ -140,7 +145,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     if (!started || plan.value !== shown) return;
     // The core used the plan up: nothing to discard.
     [plan.value, planned] = [null, null];
-    useServerPageStore().tab = 'activity';
+    await useProvisionRunsStore().open(started.provisionId);
   }
 
   const drop = (old: ProvisionPlan | null): void => {
@@ -182,6 +187,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     addKey,
     submit,
     again,
+    planFrom,
     apply,
     discard,
     hide,

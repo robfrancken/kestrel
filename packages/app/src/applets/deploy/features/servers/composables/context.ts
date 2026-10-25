@@ -51,6 +51,11 @@ const WORDED: ReadonlySet<DeployReason> = new Set<DeployReason>([
   'timezoneUnknown',
   'phpUnavailable',
   'provisionRunning',
+  // A provisioning run's module job, and Continue (deploy Phase 3 plan §3.3, §3.5).
+  'sshdOverridden',
+  'sshReverted',
+  'revertFailed',
+  'notWaiting',
 ]);
 
 export function refusalText(error: SuiteError, i18n: FeatureContext['i18n']): string {

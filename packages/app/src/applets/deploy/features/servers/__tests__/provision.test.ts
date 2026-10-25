@@ -179,7 +179,7 @@ describe('the plan', () => {
     expect(byTestId('deploy.changes.diff')?.querySelector('script, b, a')).toBeNull();
   });
 
-  it('Provision sends the hash the user saw, then Activity shows the module jobs', async () => {
+  it('Provision sends the hash the user saw, then the run shows in its place', async () => {
     app = await mountServers();
     await showProvision(app, FRESH);
     await click('deploy.provision.plan');
@@ -188,10 +188,10 @@ describe('the plan', () => {
     const applied = watchParams(app, 'deploy.provision.apply');
     await click('deploy.provision.apply');
     await click('projects.confirm.run');
-    await until(() => byTestId('deploy.server.tabs.activity')?.getAttribute('data-state') === 'active');
+    await until(() => document.querySelector('[data-testid^="deploy.provision.run."]') !== null);
     expect(applied).toEqual([{ planId: shown?.planId, hash: shown?.hash }]);
     expect(useProvisionStore().plan).toBeNull();
-    await until(() => document.querySelector('[data-testid^="deploy.job.row."]') !== null, 20_000);
+    expect(byTestId('deploy.server.tabs.provision')?.getAttribute('data-state')).toBe('active');
   });
 
   it('a refusal is worded from the locale', async () => {
