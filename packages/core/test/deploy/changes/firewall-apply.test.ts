@@ -236,9 +236,19 @@ const ok: JobOutcome = {
 
 interface Opened {
   commands: string[];
+  /** The user it logged in as when not the record's own (an sshd guard's proof), by key only. */
+  as: string | null;
 }
 
-function jobsSetup(options: { store?: AppStore; refuse?: () => boolean } = {}) {
+function jobsSetup(
+  options: {
+    store?: AppStore;
+    refuse?: () => boolean;
+    /** Refuses a login as this other user (a key the new settings don't accept). */
+    refuseUser?: (user: string) => boolean;
+    request?: ServerChangeSet['request'];
+  } = {},
+) {
   const store = options.store ?? createMemoryStore();
   const server = store.servers.list()[0] ?? store.servers.insert({ ...draft, jumpHosts: [] });
   const events = recordingEvents();
@@ -260,11 +270,14 @@ function jobsSetup(options: { store?: AppStore; refuse?: () => boolean } = {}) {
       notifications: { post: (input) => input as never },
       logger,
     }),
-    open: () => {
+    open: (_serverId, _origin, _signal, login) => {
       attempts += 1;
       if (opened.length > 0 && options.refuse?.())
         return Promise.reject(suiteError('CONNECTION_LOST', 'Connection timed out', { retryable: true }));
-      const record: Opened = { commands: [] };
+      if (login !== undefined && options.refuseUser?.(login.user))
+        return Promise.reject(suiteError('SSH_AUTH_FAILED', `Authentication failed for ${login.user}`));
+      expect(login === undefined || login.keysOnly).toBe(true);
+      const record: Opened = { commands: [], as: login?.user ?? null };
       opened.push(record);
       const session: SshSession = {
         exec: (command) => {
@@ -288,7 +301,7 @@ function jobsSetup(options: { store?: AppStore; refuse?: () => boolean } = {}) {
     changeSetId: 'cs_1',
     serverId: server.id,
     serverName: 'web-1',
-    request: { area: 'firewall', action: 'apply', rules: [rule()] },
+    request: options.request ?? { area: 'firewall', action: 'apply', rules: [rule()] },
     operations: [{ kind: 'command', argv: ['ufw', '--force', 'delete', '2'], sudo: true, why: 'firewall' }],
     riskClass: 'provision',
     rung: { rung: 'typed', source: 'default', team: null },
@@ -425,6 +438,85 @@ describe('a firewall job waiting for its guard', () => {
     again.played[0]?.step('guard', 'ok', 0);
     again.played[0]?.end(ok);
     await vi.waitFor(async () => expect((await again.jobs.get(jobId, windowA)).state).toBe('succeeded'));
+  });
+});
+
+// Deploy Phase 3 plan §3.5: an sshd change stays only once new sessions log in as every user that stays.
+describe('an sshd job waiting for its guard', () => {
+  const ssh = { area: 'provision', step: 'ssh', user: 'deploy', rootLogin: 'keys' } as const;
+
+  it('proves every kept login from new connections, the deploy user by key, then confirms over the record’s own', async () => {
+    const t = jobsSetup({ request: ssh });
+    const { jobId } = await t.start();
+    t.played[0]?.toGuard();
+    await vi.waitFor(() => expect(t.opened.some((o) => confirms(o).length > 0)).toBe(true));
+    // The job's own session, then a new one as deploy (keys only), then a new one as the record's own user.
+    expect(t.opened.map((o) => o.as)).toEqual([null, 'deploy', null]);
+    expect(t.opened[1]?.commands).toEqual([]);
+    expect(confirms(t.opened[2])).toHaveLength(1);
+    expect(confirms(t.opened[0])).toEqual([]);
+    t.played[0]?.step('guard', 'ok', 0);
+    t.played[0]?.end(ok);
+    await vi.waitFor(async () => expect((await t.jobs.get(jobId, windowA)).state).toBe('succeeded'));
+  });
+
+  it('never confirms while one kept login fails, and ends `reverted` with `sshReverted` when the revert fires', async () => {
+    const t = jobsSetup({
+      request: { area: 'provision', step: 'user', user: 'deploy', keys: [] },
+      refuseUser: () => true,
+    });
+    const { jobId } = await t.start();
+    t.played[0]?.toGuard();
+    await vi.waitFor(() => expect(t.attempts()).toBeGreaterThan(3));
+    expect(t.opened.every((o) => confirms(o).length === 0)).toBe(true);
+    t.played[0]?.step('guard', 'failed', 75);
+    t.played[0]?.step('revert', 'running');
+    t.played[0]?.step('revert', 'ok', 0);
+    t.played[0]?.end({
+      result: 'failed',
+      failedStep: 'guard',
+      exitCode: 75,
+      reverted: true,
+      reason: 'sshReverted',
+      revert: 'restored',
+    });
+    await vi.waitFor(async () => expect((await t.jobs.get(jobId, windowA)).state).toBe('reverted'));
+    const job = await t.jobs.get(jobId, windowA);
+    expect(job.error).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'sshReverted' } });
+    expect(job.error?.message).toContain('went back as they were');
+  });
+
+  it('re-attaches after a core restart while it waits, and proves every login again', async () => {
+    let refusing = true;
+    const t = jobsSetup({ request: ssh, refuse: () => refusing });
+    const { jobId } = await t.start();
+    t.played[0]?.toGuard();
+    await vi.waitFor(async () => expect((await t.jobs.get(jobId, windowA)).state).toBe('waitingGuard'));
+    t.jobs.closeAll();
+    refusing = false;
+    const again = jobsSetup({ store: t.store, request: ssh });
+    expect((await again.jobs.get(jobId, windowA)).state).toBe('running');
+    again.played[0]?.toGuard();
+    await vi.waitFor(() => expect(again.opened.some((o) => confirms(o).length > 0)).toBe(true));
+    expect(again.opened.map((o) => o.as)).toEqual([null, 'deploy', null]);
+  });
+
+  it('says what sshd would have used instead, and that nothing was reloaded', async () => {
+    const t = jobsSetup({ request: ssh });
+    const { jobId } = await t.start();
+    t.played[0]?.step('validate', 'failed', 1);
+    t.played[0]?.end({
+      result: 'failed',
+      failedStep: 'validate',
+      exitCode: 1,
+      reverted: true,
+      reason: 'sshdOverridden',
+      revert: 'restored',
+    });
+    await vi.waitFor(async () => expect((await t.jobs.get(jobId, windowA)).state).toBe('reverted'));
+    const { error } = await t.jobs.get(jobId, windowA);
+    expect(error).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } });
+    expect(error?.message).toContain('nothing was reloaded');
   });
 });
 

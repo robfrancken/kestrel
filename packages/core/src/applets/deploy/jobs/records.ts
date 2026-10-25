@@ -198,6 +198,28 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
         retryable: false,
         data: { reason: 'firewallReverted' },
       };
+    case 'sshReverted':
+      // As the firewall's: sshd's files are back as they were, unless the revert itself failed.
+      return {
+        code: 'INVALID_INPUT',
+        message:
+          revert === null || revert === 'restored'
+            ? `No new SSH session logged in as every kept user on ${job.serverName} after the sshd change, so its files went back as they were`
+            : `No new SSH session logged in as every kept user on ${job.serverName} after the sshd change${revertText(revert)}`,
+        hint: unfinished
+          ? `Check sshd on ${job.serverName} from its provider’s console: sshd -T, and the files in /etc/ssh/sshd_config.d.`
+          : 'Check that this machine logs in as each user with a key the new settings accept, then provision again.',
+        retryable: false,
+        data: { reason: 'sshReverted' },
+      };
+    case 'sshdOverridden':
+      return {
+        code: 'INVALID_INPUT',
+        message: `sshd on ${job.serverName} wouldn’t use the settings written, so nothing was reloaded${revertText(revert)}`,
+        hint: 'A Match block, or a file sshd reads before these, sets them otherwise: look at sshd -T -C user=<user> on the server.',
+        retryable: false,
+        data: { reason: 'sshdOverridden' },
+      };
     case 'killed':
       return {
         code: 'TOOL_FAILED',

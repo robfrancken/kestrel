@@ -134,11 +134,15 @@ describe('managed names', () => {
     }
     for (const path of [
       '/etc/ssh/sshd_config.d/00-other.conf',
+      `/etc/ssh/sshd_config.d/00-${exe}-other.conf`, // the two drop-ins by their whole names (review of #318)
+      `/etc/ssh/sshd_config.d/00-${exe}-keys2.conf`,
       '/etc/ssh/sshd_config.d/50-cloud-init.conf',
       `/etc/ssh/sshd_config.d/${exe}-hardening.conf`, // sorts after 50-cloud-init.conf
       `/etc/nginx/sites-available/00-${exe}-shop.conf`, // `00-` only in sshd_config.d
       '/etc/ssh/other-keys/deploy',
       `/etc/ssh/${exe}-keys/Deploy`,
+      `/etc/ssh/${exe}-keys/root`, // keys for root through %u: never (review of #320)
+      `/etc/ssh/${exe}-keys/www-data`,
       '/etc/cron.d/deploy', // a bare user name only in the keys folder
       '/etc/other/provision.conf',
       `/etc/${exe}/other.conf`,

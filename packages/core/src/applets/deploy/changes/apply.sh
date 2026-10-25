@@ -18,8 +18,9 @@ JOB_STEP_NOW=''           # the step that is running, for the traps
 JOB_DONE=false            # the body reached its end
 JOB_INTERRUPTED=false     # TERM, INT or HUP arrived (a cancel or the watchdog)
 JOB_RESULT=failed
-JOB_REASON=''             # serverLocked or changedSincePlan (before anything was written, unless a revert ran), or
-                          # firewallReverted (no new connection confirmed a firewall change in time)
+JOB_REASON=''             # serverLocked or changedSincePlan (before anything was written, unless a revert ran),
+                          # firewallReverted or sshReverted (no new connection confirmed the change in time), or
+                          # sshdOverridden (sshd wouldn't use what was written)
 JOB_FAILED_STEP=''
 JOB_EXIT_CODE=''
 JOB_REVERTED=false
@@ -32,9 +33,11 @@ JOB_LINK_HAD=()           # per link operation: 1 when a link was there before, 
 JOB_LINK_WAS=()           # and where it pointed
 JOB_WATCHDOG=''
 JOB_UFW=/etc/ufw          # ufw's folder: its rule files and its switch
-JOB_FW_ARMED=false        # the firewall's timed revert is armed and nothing has settled it yet
 JOB_FW_ACTIVE=false       # whether ufw was on before the change
-JOB_FW_SINCE=0            # when the revert was armed (seconds since the epoch)
+JOB_GUARD_ARMED=false     # a timed revert (the firewall's or sshd's) is armed and nothing has settled it yet
+JOB_GUARD_SINCE=0         # when the revert was armed (seconds since the epoch)
+JOB_GUARD_KIND=''         # firewall or sshd: whose revert.sh is armed
+JOB_SSHD_REVERT_ARGS=()   # sshd's revert: each written file's operation index, path, and whether it had a backup
 
 job_now() { date -u +%Y-%m-%dT%H:%M:%S.%3NZ; }
 
@@ -355,12 +358,12 @@ for f in user.rules user6.rules; do
     state=restoreFailed
   fi
 done
-if [ "$state" = restored ]; then
-  if [ "$3" = true ]; then
-    { ufw --force enable && ufw reload; } || state=reloadFailed
-  else
-    ufw disable || state=reloadFailed
-  fi
+if [ "$3" = true ]; then
+  # On before: reloaded only once both files are back, so ufw never loads half of the new rules.
+  [ "$state" != restored ] || { ufw --force enable && ufw reload; } || state=reloadFailed
+else
+  # Off before: off again, whatever the files hold, so the change can't keep anyone out (review of #318).
+  ufw disable || { [ "$state" != restored ] || state=reloadFailed; }
 fi
 echo "The firewall's rules went back as they were before the change ($state)."
 printf '%s\n' "$state" > "$run/guard.settled/reverted"
@@ -376,7 +379,6 @@ job_fw_verify() {
 }
 
 job_fw_arm() {
-  local pid=''
   case "$(job_root cat -- "$JOB_UFW/ufw.conf" 2>/dev/null | sed -n 's/^ENABLED=//p' | head -n 1)" in
     yes | '"yes"') JOB_FW_ACTIVE=true ;;
   esac
@@ -387,23 +389,13 @@ job_fw_arm() {
     [ "$(job_hash "$JOB_RUN/ufw/user6.rules")" = "${JOB_UFW_HASH[1]}" ] ||
     job_refuse changedSincePlan "ufw's rules changed on the server as these changes started: nothing was changed."
   printf '%s\n' "$JOB_FW_REVERT" > "$JOB_RUN/revert.sh"
-  JOB_FW_SINCE=$(date +%s)
-  job_root setsid -f nohup bash "$JOB_RUN/revert.sh" "$JOB_RUN" "$JOB_GUARD_SECONDS" "$JOB_FW_ACTIVE" "$JOB_UFW" \
-    </dev/null >>"$JOB_RUN/log" 2>&1
-  for _ in $(seq 50); do [ -s "$JOB_RUN/revert.pid" ] && break; sleep 0.1; done
-  pid=$(head -n 1 -- "$JOB_RUN/revert.pid" 2>/dev/null || true)
-  if ! [[ "$pid" =~ ^[0-9]+$ ]]; then
-    job_say "The firewall's timed revert didn't start, so no rule was changed."
-    exit 1
-  fi
-  JOB_FW_ARMED=true
-  job_event "{\"type\":\"guard\",\"deadline\":$((JOB_FW_SINCE + JOB_GUARD_SECONDS)),\"seconds\":$JOB_GUARD_SECONDS,\"pid\":$pid}"
+  job_guard_arm firewall "no rule was changed" "$JOB_FW_ACTIVE" "$JOB_UFW"
   job_say "Armed the timed revert: unless a new SSH connection reaches this server within $JOB_GUARD_SECONDS seconds, the firewall's rules go back."
 }
 
 # Operation <i>: a ufw argv, run only while the revert is armed and hasn't settled.
 job_fw_command() { # <operation index>
-  if ! $JOB_FW_ARMED; then
+  if ! $JOB_GUARD_ARMED; then
     job_say "No ufw command runs before the firewall's timed revert is armed."
     exit 1
   fi
@@ -413,31 +405,67 @@ job_fw_command() { # <operation index>
 }
 
 job_fw_guard() {
-  local until=$((JOB_FW_SINCE + JOB_GUARD_SECONDS + 120))
+  job_guard_wait firewallReverted "Waiting for a new SSH connection to reach this server." \
+    "A new SSH connection reached this server: the firewall change stays." \
+    "No new SSH connection reached this server in time, so the firewall's rules went back." \
+    "The firewall's timed revert never ended, so the rules go back now."
+}
+
+# ── Timed reverts: what the firewall's and sshd's guards share ──────────────────────────────────────────────────
+# revert.sh is written into the run folder and started as root in a session of its own, with JOB_GUARD_SECONDS and
+# its kind's arguments. It writes its pid to revert.pid, sleeps, then makes the folder guard.settled before it
+# changes anything, or finds that a confirm made the file of that name first and changes nothing.
+
+job_guard_arm() { # <kind> <what is unchanged if it doesn't start> <revert.sh arguments…>
+  local kind=$1 untouched=$2 pid=''
+  shift 2
+  JOB_GUARD_SINCE=$(date +%s)
+  # Armed before the revert starts (review of #320): a TERM from here on, or a revert that never writes its pid, puts
+  # things back through job_guard_restore_now, which settles the guard first, so a revert that starts late does nothing.
+  JOB_GUARD_ARMED=true
+  JOB_GUARD_KIND=$kind
+  job_root setsid -f nohup bash "$JOB_RUN/revert.sh" "$JOB_RUN" "$JOB_GUARD_SECONDS" "$@" \
+    </dev/null >>"$JOB_RUN/log" 2>&1
+  for _ in $(seq 50); do [ -s "$JOB_RUN/revert.pid" ] && break; sleep 0.1; done
+  pid=$(head -n 1 -- "$JOB_RUN/revert.pid" 2>/dev/null || true)
+  if ! [[ "$pid" =~ ^[0-9]+$ ]]; then
+    job_say "The timed revert didn't start, so $untouched."
+    exit 1
+  fi
+  job_event "{\"type\":\"guard\",\"deadline\":$((JOB_GUARD_SINCE + JOB_GUARD_SECONDS)),\"seconds\":$JOB_GUARD_SECONDS,\"pid\":$pid}"
+}
+
+# The `guard` step: waits until a new connection from the core settles the change (guard.settled is a file), the
+# revert fires (a folder of that name), or it never ends.
+job_guard_wait() { # <reason> <waiting> <kept> <reverted> <never ended>
+  local until=$((JOB_GUARD_SINCE + JOB_GUARD_SECONDS + 120))
   job_begin guard
-  job_say "Waiting for a new SSH connection to reach this server."
+  job_say "$2"
   while [ ! -f "$JOB_RUN/guard.settled" ]; do
-    [ ! -e "$JOB_RUN/guard.settled/reverted" ] ||
-      job_refuse firewallReverted "No new SSH connection reached this server in time, so the firewall's rules went back."
-    [ "$(date +%s)" -lt "$until" ] ||
-      job_refuse firewallReverted "The firewall's timed revert never ended, so the rules go back now."
+    [ ! -e "$JOB_RUN/guard.settled/reverted" ] || job_refuse "$1" "$4"
+    [ "$(date +%s)" -lt "$until" ] || job_refuse "$1" "$5"
     sleep 1
   done
-  JOB_FW_ARMED=false
-  job_say "A new SSH connection reached this server: the firewall change stays."
+  JOB_GUARD_ARMED=false
+  job_say "$3"
   job_end guard
 }
 
-# Puts the rules back now, as the timed revert would, unless a new connection already confirmed them; then reads how
-# the revert went, this one's or the timed one's, which may be putting them back already.
-job_fw_restore_now() {
-  local state=''
-  JOB_FW_ARMED=false
+# Puts the change back now, as the timed revert would, unless a new connection already confirmed it; then reads how
+# the revert went, this one's or the timed one's, which may be putting it back already.
+job_guard_restore_now() {
+  local state='' args=()
+  JOB_GUARD_ARMED=false
+  if [ "$JOB_GUARD_KIND" = firewall ]; then
+    args=("$JOB_FW_ACTIVE" "$JOB_UFW")
+  else
+    args=(${JOB_SSHD_REVERT_ARGS[@]+"${JOB_SSHD_REVERT_ARGS[@]}"})
+  fi
   job_begin revert
-  job_root bash "$JOB_RUN/revert.sh" "$JOB_RUN" 0 "$JOB_FW_ACTIVE" "$JOB_UFW" </dev/null || true
+  job_root bash "$JOB_RUN/revert.sh" "$JOB_RUN" 0 ${args[@]+"${args[@]}"} </dev/null || true
   for _ in $(seq 120); do
     if [ -f "$JOB_RUN/guard.settled" ]; then
-      job_say "A new SSH connection had already reached this server: the firewall change stays."
+      job_say "A new SSH connection had already reached this server: the $JOB_GUARD_KIND change stays."
       JOB_STEP_NOW=''
       job_step revert skipped
       return 0
@@ -449,12 +477,95 @@ job_fw_restore_now() {
     sleep 0.5
   done
   case "$state" in
-    restored | reloadFailed | restoreFailed) JOB_REVERT=$state ;;
+    restored | checkFailed | reloadFailed | restoreFailed) JOB_REVERT=$state ;;
     *) JOB_REVERT=restoreFailed ;;
   esac
   if [ "$JOB_REVERT" = restoreFailed ]; then JOB_REVERTED=false; else JOB_REVERTED=true; fi
   JOB_STEP_NOW=''
   if [ "$JOB_REVERT" = restored ]; then job_step revert ok 0; else job_step revert failed 1; fi
+}
+
+# ── sshd's lockout guard (deploy Phase 3 plan §3.5) ─────────────────────────────────────────────────────────────
+# An sshd change set writes its files and checks them (`sshd -t`) as any change set does, then reads the settings
+# sshd would give each login that stays (sshd -T -C), which must be the ones written: a Match block, or a file sshd
+# reads first, would otherwise keep password login on, say. Before its reload it arms a revert: JOB_GUARD_SECONDS
+# later the revert puts back every file the job backed up, removes the ones it added, checks sshd and reloads it.
+# Only the core settles it the other way, once new SSH connections log in as every kept user (jobs/guard.ts). A
+# failure or a cancel after arming puts the files back at once, the same way.
+
+# revert.sh <run folder> <seconds> [<operation index> <path> <1: had a backup | 0: new>]…, as root.
+IFS= read -r -d '' JOB_SSHD_REVERT <<'REVERT' || true
+# sshd's timed revert, written by a change-set job.
+set -u
+run=$1
+PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"
+[ "$2" -eq 0 ] || printf '%s\n' "$$" > "$run/revert.pid"
+sleep "$2"
+mkdir -- "$run/guard.settled" 2>/dev/null || exit 0
+shift 2
+state=restored
+while [ "$#" -ge 3 ]; do
+  if [ "$3" = 1 ]; then
+    cp -p --remove-destination -- "$run/backup/$1" "$2" || state=restoreFailed
+  else
+    rm -f -- "$2" || state=restoreFailed
+  fi
+  shift 3
+done
+# After a partial restore too: sshd then runs as near to its old settings as its files allow.
+if sshd -t; then
+  systemctl reload ssh || { [ "$state" != restored ] || state=reloadFailed; }
+elif [ "$state" = restored ]; then
+  state=checkFailed
+fi
+echo "sshd's files went back as they were before the change ($state)."
+printf '%s\n' "$state" > "$run/guard.settled/reverted"
+REVERT
+
+# Whether sshd -T's answer has the line; older sshd prints `without-password` for `prohibit-password`. A here-string,
+# not a pipe: under pipefail, grep stopping early would fail the pipe on a long answer (review of #320).
+job_sshd_has() { # <sshd -T output> <keyword value>
+  grep -qixF -- "$2" <<<"$1" && return 0
+  [ "$2" = 'permitrootlogin prohibit-password' ] && grep -qixF -- 'permitrootlogin without-password' <<<"$1"
+}
+
+# The settings sshd would give each kept login, from where this session comes and the address and port it reached:
+# every expected line must be there, Match blocks on any of them applied.
+job_sshd_check() {
+  local login out want
+  for login in "${JOB_SSHD_LOGINS[@]}"; do
+    out=$(job_root sshd -T -C "user=$login,host=$JOB_SSHD_CLIENT,addr=$JOB_SSHD_CLIENT,laddr=$JOB_SSHD_LADDR,lport=$JOB_SSHD_LPORT" 2>/dev/null) ||
+      job_refuse sshdOverridden "sshd couldn't say which settings $login would get, so nothing was reloaded."
+    for want in "${JOB_SSHD_EXPECT[@]}"; do
+      job_sshd_has "$out" "$want" ||
+        job_refuse sshdOverridden "sshd wouldn't use \"$want\" for $login (a Match block, or a file it reads first), so nothing was reloaded."
+    done
+  done
+  job_say "sshd would use the new settings for ${JOB_SSHD_LOGINS[*]}."
+}
+
+# Arms sshd's revert with every file this job wrote, before the reload that makes them live.
+job_sshd_arm() {
+  local k i
+  JOB_SSHD_REVERT_ARGS=()
+  for ((k = 0; k < JOB_TOUCHED_COUNT; k++)); do
+    i=${JOB_TOUCHED[$k]}
+    if [ -n "${JOB_BEFORE_HASH[$i]}" ]; then
+      JOB_SSHD_REVERT_ARGS+=("$i" "${JOB_PATH[$i]}" 1)
+    else
+      JOB_SSHD_REVERT_ARGS+=("$i" "${JOB_PATH[$i]}" 0)
+    fi
+  done
+  printf '%s\n' "$JOB_SSHD_REVERT" > "$JOB_RUN/revert.sh"
+  job_guard_arm sshd "sshd wasn't reloaded" "${JOB_SSHD_REVERT_ARGS[@]}"
+  job_say "Armed the timed revert: unless new SSH sessions log in as ${JOB_SSHD_LOGINS[*]} within $JOB_GUARD_SECONDS seconds, sshd's files go back."
+}
+
+job_sshd_guard() {
+  job_guard_wait sshReverted "Waiting for new SSH sessions to log in as ${JOB_SSHD_LOGINS[*]}." \
+    "New SSH sessions logged in as ${JOB_SSHD_LOGINS[*]}: the sshd change stays." \
+    "No new SSH session logged in as every kept user in time, so sshd's files went back." \
+    "sshd's timed revert never ended, so its files go back now."
 }
 
 # ── Ending ───────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -496,8 +607,12 @@ job_finish() {
     fi
     JOB_STEP_NOW=''
   fi
-  if [ "$JOB_RESULT" != ok ] && [ "$JOB_TOUCHED_COUNT" -gt 0 ]; then job_revert; fi
-  if [ "$JOB_RESULT" != ok ] && $JOB_FW_ARMED; then job_fw_restore_now; fi
+  # An armed revert puts the files back itself, as it would have when it fired; otherwise the job restores them.
+  if [ "$JOB_RESULT" != ok ] && $JOB_GUARD_ARMED; then
+    job_guard_restore_now
+  elif [ "$JOB_RESULT" != ok ] && [ "$JOB_TOUCHED_COUNT" -gt 0 ]; then
+    job_revert
+  fi
   job_unlock
   outcome="{\"result\":\"$JOB_RESULT\",\"failedStep\":$(job_json_or_null "$JOB_FAILED_STEP"),\"exitCode\":${JOB_EXIT_CODE:-null},\"reverted\":$JOB_REVERTED,\"reason\":$(job_json_or_null "$JOB_REASON"),\"revert\":$(job_json_or_null "$JOB_REVERT")}"
   printf '%s\n' "$outcome" > "$JOB_STATUS.tmp" && mv -f -- "$JOB_STATUS.tmp" "$JOB_STATUS"

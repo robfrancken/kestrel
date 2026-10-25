@@ -22,7 +22,8 @@ import type { DetachedFiles } from '../runner/detached';
 import type { OutputEvent } from '../runner/stream';
 import { readLog } from '../server';
 import { tailUtf8 } from '../text';
-import { GUARD_RETRY_MS, proveReachable } from './guard';
+import type { ServerLogin } from '#core/servers/service';
+import { extraLogins, GUARD_RETRY_MS, openEveryLogin, proveReachable } from './guard';
 import { createJobRecorder, emailOf, endState, jobError, maskSecrets, newJob, withoutEmail } from './records';
 import {
   checkRunDir,
@@ -82,8 +83,8 @@ export interface ServerJobsDeps {
   events: EventBus;
   logger: Logger;
   record: ReturnType<typeof createJobRecorder>;
-  /** A connected session to the Server; the caller closes it. */
-  open(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
+  /** A connected session to the Server, or as another of its users by key (an sshd guard's proof); the caller closes it. */
+  open(serverId: string, origin: OriginPort, signal?: AbortSignal, login?: ServerLogin): Promise<SshSession>;
   runner: JobRunner;
   now?: () => Date;
   timing?: ChannelTiming;
@@ -91,7 +92,7 @@ export interface ServerJobsDeps {
   reconnectMs?: readonly number[];
   /** How long the core follows a job before it cancels it: the script's own 30-minute watchdog, and some grace. */
   timeoutMs?: number;
-  /** How often a firewall job's guard tries a new connection. */
+  /** How often a guarded job (the firewall's, sshd's) tries a new connection. */
   guardRetryMs?: number;
 }
 
@@ -321,9 +322,9 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
   }
 
   /**
-   * A firewall job ran its ufw argv and waits for its guard: the core tries new connections from the window that
-   * applied it until one confirms the change, the job ends, or its revert has fired. Without that window, the revert
-   * puts the rules back.
+   * A guarded job (ufw argv run, or sshd reloaded) waits for its guard: the core tries new connections from the window
+   * that applied it until one confirms the change, the job ends, or its revert has fired. An sshd change is confirmed
+   * only once every login that stays got through (openEveryLogin). Without that window, the revert puts it back.
    */
   function waitForGuard(a: ActiveJob): void {
     const { job, guard } = a;
@@ -332,7 +333,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
     if (guard === null || a.proving) return;
     const origin = a.origin;
     if (origin === null) {
-      logger.warn('No window is open to prove a firewall change from: its timed revert puts the rules back', {
+      logger.warn('No window is open to prove a guarded change from: its timed revert puts it back', {
         jobId: job.jobId,
       });
       return;
@@ -340,7 +341,11 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
     a.proving = true;
     a.guardUntil = now().getTime() + guard.seconds * 1000;
     void proveReachable({
-      open: () => deps.open(job.serverId, origin),
+      open: () =>
+        openEveryLogin(
+          (login) => deps.open(job.serverId, origin, undefined, login),
+          extraLogins(job.changeSet.request),
+        ),
       runDir: a.runDir,
       pid: guard.pid,
       stopped: () => a.closed || a.job.state !== 'waitingGuard',
@@ -349,7 +354,7 @@ export function createServerJobs(deps: ServerJobsDeps): ServerJobs {
       ...(deps.guardRetryMs === undefined ? {} : { retryMs: deps.guardRetryMs }),
     }).then((proof) => {
       a.proving = false;
-      logger.info('Firewall guard', { jobId: job.jobId, proof });
+      logger.info('Guard', { jobId: job.jobId, proof });
     });
   }
 

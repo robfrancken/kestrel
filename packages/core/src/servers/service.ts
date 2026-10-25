@@ -39,7 +39,13 @@ export interface ServersService {
    * A connected exec session for applet core code (`servers.open`, not an RPC method). The caller closes it.
    * `applet` is whose connection the Network ledger lists it as (default 'shell').
    */
-  open(serverId: string, origin: OriginPort, signal?: AbortSignal, applet?: string): Promise<SshSession>;
+  open(
+    serverId: string,
+    origin: OriginPort,
+    signal?: AbortSignal,
+    applet?: string,
+    login?: ServerLogin,
+  ): Promise<SshSession>;
 }
 
 export interface ServersDeps {
@@ -58,6 +64,17 @@ export interface ServersDeps {
 function secretKeyFor(hop: number, last: number, kind: 'password' | 'passphrase'): ServerSecretKey {
   if (hop === last) return kind;
   return kind === 'password' ? `hopPassword:${hop}` : `hopPassphrase:${hop}`;
+}
+
+/**
+ * Another user on the Server's last hop, by key only (deploy Phase 3 plan §2 choice 7): the sshd guard's proof that the
+ * deploy user logs in. The record's jump hosts, host keys and key passphrases stay as they are; the last hop tries the
+ * agent and key files only (ResolvedSshHop.keysOnly, review of #320): the record's stored password is never offered
+ * and keyboard-interactive is never tried, since they belong to the record's own user.
+ */
+export interface ServerLogin {
+  user: string;
+  keysOnly: true;
 }
 
 /** The Server's hops: its jump hosts, then the Server itself. */
@@ -91,24 +108,39 @@ export function createServersService(deps: ServersDeps): ServersService {
     origin: OriginPort,
     signal?: AbortSignal,
     applet = 'shell',
+    login?: ServerLogin,
   ): Promise<SshSession> => {
-    const server = get(serverId);
+    const record = get(serverId);
+    if (login !== undefined && (record.auth === 'password' || record.auth === 'keyboardInteractive'))
+      throw suiteError(
+        'INVALID_INPUT',
+        `${record.name} logs in with a password, so it can't log in as ${login.user} with a key`,
+      );
+    const server = login === undefined ? record : { ...record, user: login.user };
     // ROB-121: a key the user never chose is refused here, before @suite/ssh could read it.
     const hops = await ssh.resolveHops(await requireHopKeys(hopsOf(server), savedGrants));
     // The Server's rule (its resolved first hop), replaced on each connect and revoked when it changes or goes.
     const grant = standingGrant(egress, serverOwner(serverId), applet);
     const last = hops.length - 1;
     const verifier = verifiers({ connectionId: null, origin, ...(signal ? { signal } : {}) });
+    if (login !== undefined) hops[last] = { ...hops[last]!, keysOnly: true };
+    const basics = sshChainBasics(
+      { store, prompts },
+      { connectionId: null, origin, verifier, ...(signal ? { signal } : {}) },
+    );
+    // Belt and braces: keysOnly already keeps both methods off the last hop, and the record's secrets stay its own user's.
+    const keysOnly = (hop: number) => login !== undefined && hop === last;
     try {
       return await ssh.openSshSession({
-        ...sshChainBasics(
-          { store, prompts },
-          { connectionId: null, origin, verifier, ...(signal ? { signal } : {}) },
-        ),
+        ...basics,
+        keyboardInteractive: (hop, request) =>
+          keysOnly(hop) ? Promise.resolve(null) : basics.keyboardInteractive(hop, request),
         hops,
         ...firstHopSockets(egress, grant, hops, EGRESS_REASONS.server),
         getSecret: (hop, kind) =>
-          secrets.getForServer(serverId, secretKeyFor(hop, last, kind), origin, signal),
+          keysOnly(hop) && kind === 'password'
+            ? Promise.resolve(null)
+            : secrets.getForServer(serverId, secretKeyFor(hop, last, kind), origin, signal),
       });
     } catch (error) {
       throw sshFailure(verifier, error, 'The SSH connection failed');

@@ -123,6 +123,23 @@ describe('auth method order', () => {
     expect(h.getSecret).toHaveBeenCalledWith(2, 'password');
   });
 
+  // Review of #320: an sshd guard's proof logs in as the deploy user with keys alone, and never tries another method.
+  it('keysOnly tries the agent and the key files only: no keyboard-interactive, no password', async () => {
+    const h = harness(
+      { ...resolved({ agent: '/tmp/agent.sock', keyFiles: [file('ed25519')] }), keysOnly: true },
+      { password: ['pw'] },
+    );
+    const auth = createAuthHandler(h.options);
+    const seen: string[] = [];
+    for (;;) {
+      const method = await nextMethod(auth.handler);
+      if (method === false) break;
+      seen.push(describeMethod(method));
+    }
+    expect(seen).toEqual(['agent', 'publickey:ssh-ed25519']);
+    expect(h.getSecret).not.toHaveBeenCalledWith(2, 'password');
+  });
+
   it('passes the agent path to ssh2 and never asks for secrets when the agent is enough', async () => {
     const h = harness(resolved({ agent: '/tmp/agent.sock', keyFiles: [file('ed25519_enc')] }));
     const auth = createAuthHandler(h.options);

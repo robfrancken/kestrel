@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import type { SshSession } from '@suite/ssh';
 
-import type { ServersService } from '#core/servers/service';
+import type { ServerLogin, ServersService } from '#core/servers/service';
 import type { OriginPort } from '#core/services';
 import { createDeployRunner } from './runner/runner';
 import { buildStageScript } from './runner/script';
@@ -16,8 +16,8 @@ import type { DeployRunner, StageInput, StageScript } from './runner/types';
 // the accounts service's tests swap github.com for the fake GitHub.
 
 export interface DeployBackend {
-  /** A connected session to the Server; the caller closes it. */
-  open(serverId: string, origin: OriginPort, signal?: AbortSignal): Promise<SshSession>;
+  /** A connected session to the Server, or as another of its users by key (servers.open's `login`); the caller closes it. */
+  open(serverId: string, origin: OriginPort, signal?: AbortSignal, login?: ServerLogin): Promise<SshSession>;
   runner: DeployRunner;
   script(input: StageInput): StageScript;
 }
@@ -35,7 +35,7 @@ export function useTestDeployBackend(backend: DeployBackend | null): void {
 export function deployBackend(servers: Pick<ServersService, 'open'>): DeployBackend {
   return (
     testBackend ?? {
-      open: (serverId, origin, signal) => servers.open(serverId, origin, signal, 'deploy'),
+      open: (serverId, origin, signal, login) => servers.open(serverId, origin, signal, 'deploy', login),
       runner: createDeployRunner(),
       script: buildStageScript,
     }
