@@ -15,6 +15,8 @@ export interface ServerPagePayload {
   serverId: string;
   /** Opens Activity at this job (a job's notification). */
   jobId?: string | null;
+  /** Opens the Provision tab at this run (a provisioning run's notification): read only, never continued. */
+  provisionId?: string | null;
 }
 
 export default defineFeature({
