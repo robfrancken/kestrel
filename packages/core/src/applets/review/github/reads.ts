@@ -337,7 +337,7 @@ function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   const url = hostPage(item?.['html_url'], host);
   const updatedAt = isoDate(item?.['updated_at']);
   const repositoryUrl = str(item?.['repository_url']);
-  const prefix = `${hostEndpoints(host).api}/repos/`;
+  const prefix = `${hostEndpoints(host, 'github').api}/repos/`;
   if (number === null || number < 1 || title === null || url === null || updatedAt === null) return null;
   if (repositoryUrl === null || !repositoryUrl.startsWith(prefix)) return null;
   const [owner, name, ...rest] = repositoryUrl.slice(prefix.length).split('/');

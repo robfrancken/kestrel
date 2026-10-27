@@ -190,6 +190,16 @@ export function hostError(
       retryable: true,
     });
   }
+  // GitLab's answer to a token without the scope the call needs (a read_api token posting).
+  if (status === 403 && (result.body as { error?: unknown } | null)?.error === 'insufficient_scope')
+    return suiteError(
+      'REMOTE_FORBIDDEN',
+      `${host} refused this request: the sign-in lacks the api scope it needs`,
+      {
+        ...extras,
+        data: { reason: 'permission' },
+      },
+    );
   if (status === 403) {
     const reason = /SAML|SSO/i.test(detail ?? '') ? 'ssoRequired' : 'permission';
     return suiteError('REMOTE_FORBIDDEN', `${host} refused this request`, { ...extras, data: { reason } });

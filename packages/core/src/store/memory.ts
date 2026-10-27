@@ -1367,8 +1367,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         const found = reviewSubmissions.find((row) => row.submission.id === submission.id);
         if (!found) throw suiteError('NOT_FOUND', `No review submission with id ${submission.id}`);
         // Only the parts and the state change, as the SQLite store's UPDATE writes them.
-        const { review, record, comment, state, error } = copy(submission);
-        Object.assign(found.submission, { review, record, comment, state, error });
+        const { review, record, comment, external, unapproved, state, error } = copy(submission);
+        Object.assign(found.submission, { review, record, comment, external, unapproved, state, error });
       },
     },
     reviewEvidence: {

@@ -191,3 +191,22 @@ describe('scopes', () => {
     expect(h.service.list()).toEqual([]);
   });
 });
+
+describe('a 401 from a write', () => {
+  it('signs nobody out while the token still reads who it is (#358 B2)', async () => {
+    h = await harness();
+    const account = await h.service.addToken({ kind: 'gitlab', token: 'glpat-ana' });
+    h.gitlab.respondNext(
+      { method: 'POST', path: '/projects/7/merge_requests/12/approve' },
+      { status: 401, body: {} },
+    );
+    await expect(
+      h.service.request(
+        account.id,
+        { method: 'POST', path: '/projects/7/merge_requests/12/approve', body: {}, reason: 'api' },
+        signal(),
+      ),
+    ).rejects.toMatchObject({ code: 'REMOTE_FORBIDDEN' });
+    expect(h.service.list()[0]?.state).toBe('ok');
+  });
+});
