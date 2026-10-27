@@ -61,7 +61,10 @@ async function start(options: Partial<BrowseProxyOptions> = {}): Promise<void> {
     lookup: async (host) => lookups[host] ?? [],
     dial: (address, port) => {
       dialled.push(`${address}:${port}`);
-      return net.connect({ host: '127.0.0.1', port: net.isIP(address) && address.startsWith('127.') ? port : echoPort });
+      return net.connect({
+        host: '127.0.0.1',
+        port: net.isIP(address) && address.startsWith('127.') ? port : echoPort,
+      });
     },
     onBlocked: (windowId, target) => blocked.push({ windowId, ...target }),
     ...options,
@@ -107,15 +110,26 @@ afterEach(async () => {
 const connect = (authority: string, credentials: string | null = auth()) =>
   openUpgrade(
     proxy.port,
-    [`CONNECT ${authority} HTTP/1.1`, `Host: ${authority}`, ...(credentials === null ? [] : [credentials]), '', ''].join(
-      '\r\n',
-    ),
+    [
+      `CONNECT ${authority} HTTP/1.1`,
+      `Host: ${authority}`,
+      ...(credentials === null ? [] : [credentials]),
+      '',
+      '',
+    ].join('\r\n'),
   );
 
 describe('credentials', () => {
   it('challenges a request without them, or with a wrong user name or password, and reaches nothing', async () => {
-    for (const credentials of [null, auth('u1', 'B'.repeat(43)), auth('u2', PASSWORD), 'Proxy-Authorization: Bearer x']) {
-      const answer = parseResponse(await send(proxy.port, proxied(`http://127.0.0.1:${site.port}/`, [], credentials)));
+    for (const credentials of [
+      null,
+      auth('u1', 'B'.repeat(43)),
+      auth('u2', PASSWORD),
+      'Proxy-Authorization: Bearer x',
+    ]) {
+      const answer = parseResponse(
+        await send(proxy.port, proxied(`http://127.0.0.1:${site.port}/`, [], credentials)),
+      );
       expect(answer.status, String(credentials)).toBe(407);
       expect(answer.headers.get('proxy-authenticate')?.[0]).toMatch(/^Basic realm=/);
     }
@@ -174,7 +188,14 @@ describe('the request target', () => {
       const answer = parseResponse(await send(proxy.port, proxied(target)));
       expect(answer.status, target).toBe(400);
     }
-    for (const authority of ['public.test', 'public.test:0', 'public.test:99999', 'a b:443', '[::1:443', 'x:443/y']) {
+    for (const authority of [
+      'public.test',
+      'public.test:0',
+      'public.test:99999',
+      'a b:443',
+      '[::1:443',
+      'x:443/y',
+    ]) {
       const { response, socket } = await connect(authority);
       expect(response.status, authority).toBe(400);
       socket.destroy();
@@ -254,10 +275,14 @@ describe('other hosts', () => {
   });
 
   it('refuses a host only another owner’s rule allows: an account’s host stays closed to the page', async () => {
-    gate.allowFor({ kind: 'account', id: 'acc-1' }, [{ host: 'api.github.com', port: 443, protocol: 'https' }], {
-      applet: 'review',
-      reason: 'codeHost',
-    });
+    gate.allowFor(
+      { kind: 'account', id: 'acc-1' },
+      [{ host: 'api.github.com', port: 443, protocol: 'https' }],
+      {
+        applet: 'review',
+        reason: 'codeHost',
+      },
+    );
     lookups['api.github.com'] = ['203.0.113.20'];
     const { response, socket } = await connect('api.github.com:443');
     expect(response.status).toBe(403);

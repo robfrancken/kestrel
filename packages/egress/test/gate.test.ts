@@ -347,6 +347,35 @@ describe('revocation and expiry', () => {
   });
 });
 
+describe('checkOwn', () => {
+  const window: EgressSource = { kind: 'reviewWindow', id: 'b1' };
+  const browse: EgressPurpose = { applet: 'review', reason: 'browse', source: window };
+  const page = { host: 'api.github.com', port: 443, protocol: 'https' as const };
+
+  it('passes only by the asking owner’s own rules, and records a refusal like check()', () => {
+    const { gate, sink, onDenied } = newGate();
+    gate.allowFor({ kind: 'account', id: 'a1' }, [{ host: 'api.github.com', protocol: 'https' }], {
+      applet: 'review',
+      reason: 'codeHost',
+    });
+    expect(() => gate.check(page, browse)).not.toThrow();
+    expect(() => gate.checkOwn(page, browse)).toThrow(expect.objectContaining({ code: 'EGRESS_DENIED' }));
+    expect(onDenied).toHaveBeenCalledWith(expect.objectContaining({ host: 'api.github.com', port: 443 }));
+    expect(sink.rows()).toContainEqual(
+      expect.objectContaining({ host: 'api.github.com', blocked: 1, source: window }),
+    );
+    gate.allowFor(window, [{ host: 'api.github.com', port: 443, protocol: 'https' }], browse);
+    expect(() => gate.checkOwn(page, browse)).not.toThrow();
+  });
+
+  it('doesn’t exempt loopback', () => {
+    const { gate } = newGate();
+    expect(() => gate.checkOwn({ host: '127.0.0.1', port: 3306, protocol: 'https' }, browse)).toThrow(
+      expect.objectContaining({ code: 'EGRESS_DENIED' }),
+    );
+  });
+});
+
 describe('loopback', () => {
   const echo = async () => listenLoopback((socket) => socket.end());
 
