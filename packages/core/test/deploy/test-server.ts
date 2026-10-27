@@ -27,6 +27,7 @@ import type {
   StageOutcome,
 } from '#core/applets/deploy/runner/types';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
+import { LOGS_HEADER } from '#core/applets/deploy/logs/scripts';
 import { LOG_HEADER } from '#core/applets/deploy/server';
 import { PROBE_HEADER } from '#core/servers/probe';
 
@@ -44,7 +45,8 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // read by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo, and none of
 // {applet.deploy}'s managed files yet. The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
 // each path's `.env` values, their snapshots as releases go live, and its key, kept in memory; the git host offers one
-// ed25519 key (GitHub's published one for github.com).
+// ed25519 key (GitHub's published one for github.com). Its logs (deploy Phase 4 plan §3.2) are each path's app log, kept
+// in memory, and a line of root's for every other source, all in folders only root can write.
 
 /** A Server path as the fake keeps it. */
 export interface FakeDeployFolder {
@@ -64,6 +66,8 @@ export interface FakeDeployFolder {
   envSnapshots: Map<string, Map<string, string>>;
   /** The deploy key's public half, once made. */
   repoKey: DeployRepoKey | null;
+  /** The app's laravel.log (deploy Phase 4 plan §3.2). */
+  appLog: string;
 }
 
 export interface TestDeployServer extends DeployBackend {
@@ -74,6 +78,8 @@ export interface TestDeployServer extends DeployBackend {
   drop(deployId: string): void;
   /** The archive an upload sent into the run folder on that Server (deploy Phase 2 plan PR 18). */
   uploaded(serverId: string, deployId: string): Buffer | undefined;
+  /** The log follows running on that Server (deploy Phase 4 plan §3.2). */
+  following(serverId: string): number;
 }
 
 export interface TestDeployServerOptions {
@@ -170,6 +176,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
         env: null,
         envSnapshots: new Map(),
         repoKey: null,
+        appLog: '[2026-10-28 09:00:00] production.INFO: Order 1042 paid\n',
       };
       folders.set(key, found);
     }
@@ -710,6 +717,98 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     return answer('');
   }
 
+  /** The words of a `NAME=('…' '…')` list the log scripts set. */
+  const words = (script: string, name: string): string[] =>
+    [
+      ...(new RegExp(`(?:^|\\n)${name}=\\(([^\\n]*)\\)`).exec(script)?.[1] ?? '').matchAll(
+        /'((?:[^']|'\\'')*)'/g,
+      ),
+    ].map((match) => (match[1] ?? '').replace(/'\\''/g, "'"));
+  const number = (script: string, name: string): number =>
+    Number(new RegExp(`(?:^|\\n)${name}=(\\d+)`).exec(script)?.[1] ?? '0');
+  /** A log's text: the app's from its path's folder, else one line of root's. */
+  const logText = (serverId: string, file: string): string => {
+    const app = /^(.+?)(?:\/current)?\/storage\/logs\/laravel(?:-[\d-]+)?\.log$/.exec(file);
+    if (app) return folder(serverId, app[1] ?? '').appLog;
+    return file.includes('access')
+      ? '203.0.113.7 - - [28/Oct/2026:09:00:00 +0000] "GET /up HTTP/1.1" 200 2\n'
+      : `[28-Oct-2026 09:00:00] NOTICE: ${file.slice(file.lastIndexOf('/') + 1)}\n`;
+  };
+  const follows = new Map<string, number>();
+
+  /** The log check and reads (logs.sh): the app's log, root's sources stat'ed, and a window as logs_read cuts it. */
+  function logs(serverId: string, script: string): SshExecResult {
+    const marker = value(script, 'LOGS_MARKER');
+    if (script.trimEnd().endsWith('logs_check')) {
+      const dir = value(script, 'LOGS_APP_DIR');
+      const app = Buffer.byteLength(logText(serverId, `${dir}/laravel.log`));
+      const stat = words(script, 'LOGS_STAT').slice(4);
+      const lines = [['app', 'laravel.log', String(app)]];
+      if (stat.length > 0) lines.push(['root', '1']);
+      for (let n = 0; n + 1 < stat.length; n += 2)
+        lines.push(
+          ['stat', `${stat[n]} root 755 4096 directory`],
+          [
+            'stat',
+            `${stat[n + 1]} root 640 ${Buffer.byteLength(logText(serverId, stat[n + 1] ?? ''))} regular file`,
+          ],
+        );
+      return answer(framed(marker, lines));
+    }
+    const [, , from = '+1', , file = ''] = words(script, 'LOGS_READ');
+    const start = Number(from.slice(1)) - 1;
+    const window = Buffer.from(logText(serverId, file), 'utf8').subarray(
+      start,
+      start + number(script, 'LOGS_BYTES'),
+    );
+    const records = window.toString('utf8').split('\n');
+    if (records.at(-1) === '') records.pop();
+    let first = number(script, 'LOGS_SKIP') === 1 && records.length > 1 ? 1 : 0;
+    first = Math.max(first, records.length - number(script, 'LOGS_LINES'));
+    const dropped = records.slice(0, first).reduce((sum, record) => sum + Buffer.byteLength(record) + 1, 0);
+    const cut = number(script, 'LOGS_CUT');
+    return {
+      stdout: records
+        .slice(first)
+        .map((record) => `${Buffer.from(record).subarray(0, cut).toString('utf8')}\n`)
+        .join(''),
+      stderr: framed(marker, [
+        ['from', String(dropped)],
+        ['status', '0'],
+      ]),
+      code: 0,
+    };
+  }
+
+  /** A follow (logs_follow): one new line, then nothing until the core ends stdin or kills it. */
+  function followLog(serverId: string): SshProcess {
+    const stdin = new PassThrough();
+    const stdout = new PassThrough();
+    follows.set(serverId, (follows.get(serverId) ?? 0) + 1);
+    let done!: (exit: { code: number | null; signal: string | null }) => void;
+    const exited = new Promise<{ code: number | null; signal: string | null }>((resolve) => (done = resolve));
+    let ended = false;
+    const end = (exit: { code: number | null; signal: string | null }) => {
+      if (ended) return;
+      ended = true;
+      follows.set(serverId, (follows.get(serverId) ?? 1) - 1);
+      stdout.end();
+      done(exit);
+    };
+    setTimeout(() => {
+      if (!ended) stdout.write('production.INFO: followed\n');
+    }, 5);
+    stdin.on('finish', () => end({ code: 0, signal: null }));
+    stdin.resume();
+    return {
+      stdin,
+      stdout,
+      stderr: Readable.from([]),
+      exited,
+      kill: () => end({ code: null, signal: 'KILL' }),
+    };
+  }
+
   return {
     folder,
     knownHosts,
@@ -735,11 +834,13 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(REPO_KEY_HEADER)) return Promise.resolve(repoKey(serverId, script));
           if (script.startsWith(REPO_KEY_CREATE_HEADER)) return Promise.resolve(createKey(serverId, script));
           if (script.startsWith(REPO_HOST_TRUST_HEADER)) return Promise.resolve(trustHost(serverId, script));
+          if (script.startsWith(LOGS_HEADER)) return Promise.resolve(logs(serverId, script));
           return Promise.resolve({ stdout: '', stderr: 'unknown command', code: 127 });
         },
         spawn: (command) => {
           const script = unwrap(command);
           if (script.startsWith(ENV_WRITE_HEADER)) return Promise.resolve(envWrite(serverId, script));
+          if (script.startsWith(LOGS_HEADER)) return Promise.resolve(followLog(serverId));
           return Promise.reject(new Error('The fake deploy server runs no other processes'));
         },
         close: () => Promise.resolve(),
@@ -761,6 +862,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
     },
 
     uploaded: (serverId, deployId) => archives.get(`${serverId}:${deployId}`),
+    following: (serverId) => follows.get(serverId) ?? 0,
 
     runner: {
       async uploadArchive({ session, runDir, archive, signal }) {
