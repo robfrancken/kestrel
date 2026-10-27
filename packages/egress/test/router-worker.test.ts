@@ -74,6 +74,61 @@ describe('startLoopbackRouter', () => {
     ).rejects.toMatchObject({ code: 'INTERNAL' });
   });
 
+  // Capture (capture and snapshot design §4.2): the records of a site whose capture is on reach the core in batches,
+  // their bodies transferred; each batch is acknowledged so the next one can go.
+  it('sends the records of a site whose capture is on, batch after batch', async () => {
+    router = await startLoopbackRouter({ port: 0, pages: PAGES });
+    site = await startSite();
+    const host = `shop.localhost:${router.port}`;
+    const port = router.port;
+    const records: { path: string; status: number | undefined; kept: string | null }[] = [];
+    router.onCaptured(({ records: batch }) => {
+      for (const record of batch)
+        records.push({
+          path: record.path,
+          status: record.response?.status,
+          kept: record.response?.body?.kept ? Buffer.from(record.response.body.kept).toString() : null,
+        });
+    });
+    router.setRoutes([{ host: 'shop.localhost', port: site.port, link: null }]);
+    router.setCapture([{ siteId: 'site-shop', hosts: ['shop.localhost'], mode: 'http' }], 64 * 1024);
+
+    await vi.waitFor(async () =>
+      expect(parseResponse(await send(port, request('/one', host))).body).toBe('ok /one'),
+    );
+    await send(port, request('/two', host));
+
+    await vi.waitFor(() =>
+      expect(records.slice(-2)).toEqual([
+        { path: '/one', status: 200, kept: 'ok /one' },
+        { path: '/two', status: 200, kept: 'ok /two' },
+      ]),
+    );
+  });
+
+  // Review of #362: a listener that throws still lets the batch count as taken, or the worker would shed forever.
+  it('takes each batch even when a listener throws, so the next one comes', async () => {
+    router = await startLoopbackRouter({ port: 0, pages: PAGES });
+    site = await startSite();
+    const host = `shop.localhost:${router.port}`;
+    const port = router.port;
+    const paths: string[] = [];
+    router.onCaptured(() => {
+      throw new Error('a listener that fails');
+    });
+    router.onCaptured(({ records }) => void paths.push(...records.map((record) => record.path)));
+    router.setRoutes([{ host: 'shop.localhost', port: site.port, link: null }]);
+    router.setCapture([{ siteId: 'site-shop', hosts: ['shop.localhost'], mode: 'http' }], 64 * 1024);
+
+    await vi.waitFor(async () =>
+      expect(parseResponse(await send(port, request('/one', host))).body).toBe('ok /one'),
+    );
+    await vi.waitFor(() => expect(paths).toContain('/one'));
+    await send(port, request('/two', host));
+
+    await vi.waitFor(() => expect(paths).toContain('/two'));
+  });
+
   it('tells onExit listeners when the worker crashes', async () => {
     router = await startLoopbackRouter({ port: 0, pages: PAGES, workerFile: crashing });
     const exited = new Promise<Error | null>((resolve) => router?.onExit(resolve));

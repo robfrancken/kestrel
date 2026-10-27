@@ -2,7 +2,14 @@ import type http from 'node:http';
 
 import type { LoopbackListener } from '../loopback';
 import type { ShareRoute } from '../router/client';
-import { listenProxy, malformed, type Decision, type Forward, type RouterPages } from '../router/proxy.ts';
+import {
+  listenProxy,
+  malformed,
+  type CaptureSink,
+  type Decision,
+  type Forward,
+  type RouterPages,
+} from '../router/proxy.ts';
 import { isPrivateAddress } from './address.ts';
 import { checkKey, keyCookie, keyCookieName, withoutKeyCookies } from './key.ts';
 
@@ -12,6 +19,11 @@ import { checkKey, keyCookie, keyCookieName, withoutKeyCookies } from './key.ts'
 // and the client's forwarding headers are replaced. It closes at the share's expiry by the wall clock, so a laptop
 // that slept past it serves nothing more. The router's worker runs this file: Node built-ins and local `.ts` files
 // only. It logs nothing.
+//
+// Capture (capture and snapshot design §5.4): a share records nothing unless it was started with Record visitors
+// (`route.capture`). It tells the site's app which it is with `X-Suite-Via` (`share`, or `share-recorded`), replacing
+// any value a visitor sent, so the app's recorder skips an unrecorded share's requests. The key never reaches a
+// record: a request with it in the URL is redirected, and the key cookie is gone before the headers are recorded.
 
 /** How often the wall clock is checked against the expiry: timers stop while the computer sleeps, the clock doesn't. */
 const EXPIRY_CHECK_MS = 10_000;
@@ -60,6 +72,16 @@ function decideShare(
     forwardedPort: null,
     // Every share's key cookie, this one's or another's, never reaches a site, the key off or on.
     rewrite: withoutKeyCookies,
+    own: [['X-Suite-Via', route.capture ? 'share-recorded' : 'share']],
+    ...(route.capture
+      ? {
+          capture: {
+            siteId: route.capture.siteId,
+            via: 'share' as const,
+            visitor: route.bind === '127.0.0.1' ? 'tunnel' : (req.socket.remoteAddress ?? null),
+          },
+        }
+      : {}),
   };
   if (route.shareSecret === null) return forward;
   const name = keyCookieName(port);
@@ -79,12 +101,14 @@ function decideShare(
 /**
  * Listens for one share at an OS-assigned port. Rejects with an error whose `code` is `notPrivate` (a bind address
  * other than 127.0.0.1 or a private IPv4 one), `invalid`, `expired`, or Node's (EADDRNOTAVAIL: the address is gone).
- * `onExpired` is called once if the expiry closes it; `close()` ends every open connection.
+ * `onExpired` is called once if the expiry closes it; `close()` ends every open connection. `capture` records its
+ * visitors when the route says so.
  */
 export async function listenShare(
   route: ShareRoute,
   pages: RouterPages,
   onExpired: () => void,
+  capture: CaptureSink | null = null,
 ): Promise<LoopbackListener> {
   const problem = routeProblem(route);
   if (problem !== null)
@@ -106,6 +130,7 @@ export async function listenShare(
     port: 0,
     secure: null,
     unreachable: pages.unreachable,
+    capture: route.capture ? capture : null,
     decide(req, port, upgrade) {
       if (Date.now() < route.expiresAt) return decideShare(req, route, port, upgrade, pages);
       expire();

@@ -1,6 +1,8 @@
 import { brand } from '@suite/brand';
 import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN } from '@suite/contracts';
 import type {
+  CaptureBatch,
+  CaptureSite,
   LoopbackRouter,
   RouterCert,
   RouterPages,
@@ -25,6 +27,9 @@ import { routerUrl, siteHost } from './branches/names';
 // local CA on the router also serves HTTPS, with a leaf per site the core issues. The leaves go to the worker at every
 // start (a restarted one included), on every route change and once a day. A site's URL is then https: on its `.test`
 // name with names and the CA on, on its `.localhost` name with only the CA.
+//
+// Capture (capture and snapshot design §4.2): each site's capture mode goes to every worker it starts, a restarted one
+// included, so capture never stops silently after a crash; each worker's batches go to onCaptured's listeners.
 
 export type SiteRouterState = 'stopped' | 'listening' | 'portInUse' | 'failed';
 
@@ -61,6 +66,10 @@ export interface SiteRouter {
   setShares(routes: readonly ShareRoute[]): void;
   /** A share's listener opened, couldn't, or closed at its expiry. */
   onShare(listener: (event: ShareEvent) => void): void;
+  /** Replaces every site's capture mode, and how much of a body is kept; every worker started later gets it too. */
+  setCapture(sites: readonly CaptureSite[], bodyBytes: number): void;
+  /** Each batch of records the router's worker took, raw: the listener redacts before anything is stored. */
+  onCaptured(listener: (batch: Omit<CaptureBatch, 'seq'>) => void): void;
   /**
    * The router's worker is gone (a crash, a replacement on a new port), whether or not another starts: every share
    * listener went with it.
@@ -146,6 +155,9 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   const wakeListeners: ((host: string) => void)[] = [];
   let shares: ShareRoute[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
+  /** The capture modes, sent to every worker started; null until the core sets them. */
+  let capture: { sites: CaptureSite[]; bodyBytes: number } | null = null;
+  const capturedListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
   const lostListeners: (() => void)[] = [];
   /** Tells the shares that their listeners are gone, at once: a tunnel must never point at a freed port. */
   const workerLost = () => {
@@ -207,6 +219,10 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       started.onShare((event) => {
         for (const listener of shareListeners) listener(event);
       });
+      started.onCaptured((batch) => {
+        for (const listener of capturedListeners) listener(batch);
+      });
+      if (capture !== null) started.setCapture(capture.sites, capture.bodyBytes);
       // Shares set while no worker ran (a lost one ended its own).
       if (shares.length > 0) started.setShares(shares);
       started.setRoutes(deps.routes());
@@ -302,6 +318,11 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       router?.setShares(shares);
     },
     onShare: (listener) => void shareListeners.push(listener),
+    setCapture(sites, bodyBytes) {
+      capture = { sites: [...sites], bodyBytes };
+      router?.setCapture(capture.sites, bodyBytes);
+    },
+    onCaptured: (listener) => void capturedListeners.push(listener),
     onWorkerLost: (listener) => void lostListeners.push(listener),
 
     urlFor(host, test = null) {
