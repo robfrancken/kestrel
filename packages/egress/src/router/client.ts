@@ -5,6 +5,7 @@ import { Worker } from 'node:worker_threads';
 
 import { suiteError } from '@suite/contracts';
 
+import type { CaptureBatch, CaptureSite } from './capture';
 import type { RouterCert, RouterPages, RouterRoute } from './proxy';
 
 // The core's end of the router's worker thread (sites Phase 2 plan §3.2): starts it, hands it the routes, and says
@@ -33,6 +34,8 @@ export interface ShareRoute {
   proto: 'http' | 'https';
   /** Epoch ms. The listener closes then by the wall clock, whatever the core does. */
   expiresAt: number;
+  /** Record visitors (capture and snapshot design §5.4): the site its visitors' requests are recorded for. */
+  capture?: { siteId: string } | null;
 }
 
 /**
@@ -46,6 +49,10 @@ export type ToRouterWorker =
   | { type: 'routes'; routes: RouterRoute[] }
   | { type: 'certs'; certs: RouterCert[] }
   | { type: 'shares'; shares: ShareRoute[] }
+  /** Capture (capture and snapshot design §4.2): each site's mode, and how much of a body is kept. */
+  | { type: 'capture'; sites: CaptureSite[]; bodyBytes: number }
+  /** The core took batch `seq`: the next may go. */
+  | { type: 'capturedAck'; seq: number }
   | { type: 'close' };
 /**
  * Worker → core. `code` is Node's error code (EADDRINUSE, EACCES…) when listening failed. `https` is null without an
@@ -59,7 +66,9 @@ export type FromRouterWorker =
   | { type: 'shareError'; id: string; code: string }
   /** Phase 3 (plan §3.6): the hosts served since the last report, and a request waiting for a suspended site. */
   | { type: 'activity'; hosts: string[] }
-  | { type: 'wake'; host: string };
+  | { type: 'wake'; host: string }
+  /** The records finished since the last batch, and the whole records shed, by site. */
+  | ({ type: 'captured' } & CaptureBatch);
 
 export interface LoopbackRouter {
   readonly port: number;
@@ -81,6 +90,13 @@ export interface LoopbackRouter {
   onActivity(listener: (hosts: string[]) => void): void;
   /** A request is waiting for the suspended site at `host`: start it, and give its route a port. */
   onWake(listener: (host: string) => void): void;
+  /** Replaces every site's capture mode; `bodyBytes` is how much of each body is kept (`capture.bodyKiB`). */
+  setCapture(sites: readonly CaptureSite[], bodyBytes: number): void;
+  /**
+   * Each batch of records, raw: the core redacts them before anything is stored. The batch counts as taken once the
+   * listeners return; until then the worker sends no other, and sheds past its budget.
+   */
+  onCaptured(listener: (batch: Omit<CaptureBatch, 'seq'>) => void): void;
   /** Called once when the worker ends without close(): with the error that ended it, if any. */
   onExit(listener: (error: Error | null) => void): void;
   /** Frees the port, ends every connection and the thread. Safe to call again. */
@@ -140,6 +156,7 @@ export function startLoopbackRouter(options: {
   const shareListeners: ((event: ShareEvent) => void)[] = [];
   const activityListeners: ((hosts: string[]) => void)[] = [];
   const wakeListeners: ((host: string) => void)[] = [];
+  const captureListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
   worker.on('error', (error: Error) => {
     failure = error;
   });
@@ -150,6 +167,20 @@ export function startLoopbackRouter(options: {
     if (event !== null) for (const listener of shareListeners) listener(event);
     if (message.type === 'activity') for (const listener of activityListeners) listener([...message.hosts]);
     if (message.type === 'wake') for (const listener of wakeListeners) listener(message.host);
+    if (message.type === 'captured') {
+      const { records, dropped } = message;
+      try {
+        for (const listener of captureListeners)
+          try {
+            listener({ records, dropped });
+          } catch {
+            // One listener's failure stops neither the others nor the batch being taken.
+          }
+      } finally {
+        // Without it the worker sends no other batch, and sheds every record until a restart.
+        send({ type: 'capturedAck', seq: message.seq });
+      }
+    }
   });
   const exited = new Promise<void>((resolve) =>
     worker.once('exit', () => {
@@ -168,15 +199,23 @@ export function startLoopbackRouter(options: {
     setShares: (shares) =>
       send({
         type: 'shares',
-        shares: shares.map(({ id, bind, target, shareSecret, proto, expiresAt }) => ({
+        shares: shares.map(({ id, bind, target, shareSecret, proto, expiresAt, capture }) => ({
           id,
           bind,
           target,
           shareSecret,
           proto,
           expiresAt,
+          capture: capture ? { siteId: capture.siteId } : null,
         })),
       }),
+    setCapture: (sites, bodyBytes) =>
+      send({
+        type: 'capture',
+        sites: sites.map(({ siteId, hosts, mode }) => ({ siteId, hosts: [...hosts], mode })),
+        bodyBytes,
+      }),
+    onCaptured: (listener) => void captureListeners.push(listener),
     onShare: (listener) => void shareListeners.push(listener),
     onActivity: (listener) => void activityListeners.push(listener),
     onWake: (listener) => void wakeListeners.push(listener),
