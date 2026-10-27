@@ -126,6 +126,8 @@ function setup(
       onShare: () => undefined,
       onActivity: () => undefined,
       onWake: () => undefined,
+      setCapture: () => undefined,
+      onCaptured: () => undefined,
       onExit: (listener) => void listeners.push(listener),
       close: () => {
         entry.closed = true;
