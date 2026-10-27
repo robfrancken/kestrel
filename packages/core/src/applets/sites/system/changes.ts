@@ -28,6 +28,7 @@ import {
   NSS_CERTUTIL,
   nssListing,
   trustDrifted,
+  userStoreLists,
   trustMechanism,
   trustPaths,
   trustPlan,
@@ -55,6 +56,8 @@ export interface ChangePlan {
   details: SystemChangeDetails;
   /** Reads the result back without admin: the files, and for trust the store's own listing. */
   verify(files: Files): boolean | Promise<boolean>;
+  /** The details as they read back after a run stopped part way (trust: the NSS databases that list the CA). */
+  readBack?(): Promise<SystemChangeDetails>;
 }
 
 /** Every system file a change may write on `platform`: what the elevated script accepts, and nothing else. */
@@ -133,8 +136,16 @@ export interface SystemService {
     signal?: AbortSignal,
   ): Promise<SystemChange>;
   undo(kind: SystemChangeKind, hash: string, origin: OriginPort, signal?: AbortSignal): Promise<SystemChange>;
-  /** After the user ran a preview's script themselves: records it if it reads back right. */
-  check(kind: SystemChangeKind, hash: string): Promise<SystemChange>;
+  /**
+   * After the user ran a preview's script themselves (a change with admin steps and no way to ask for admin): records
+   * it if it reads back right. The user's own steps run after the provision approval, as apply's do.
+   */
+  check(
+    kind: SystemChangeKind,
+    hash: string,
+    origin: OriginPort,
+    signal?: AbortSignal,
+  ): Promise<SystemChange>;
   /** At start: the responder runs again when a resolver points at it. */
   start(): Promise<void>;
   close(): Promise<void>;
@@ -207,8 +218,11 @@ export function systemService(deps: SystemServiceDeps): SystemService {
   async function nssNow(undo: boolean): Promise<{ certutil: boolean; nss: string[] }> {
     if (platform !== 'linux' || !(await deps.probe.exists(NSS_CERTUTIL))) return { certutil: false, nss: [] };
     if (!undo) return { certutil: true, nss: await deps.probe.nssDatabases() };
-    const recorded = store.siteSystemChanges.get('caTrust')?.details.nss ?? [];
-    return { certutil: true, nss: await nssListing(recorded, deps.command) };
+    const { nss = [], fingerprint } = store.siteSystemChanges.get('caTrust')?.details ?? {};
+    return {
+      certutil: true,
+      nss: fingerprint === undefined ? [] : await nssListing(nss, deps.command, fingerprint),
+    };
   }
 
   async function planTrust(undo: boolean): Promise<ChangePlan> {
@@ -216,7 +230,9 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     // A preview of Turn on makes the CA, so it can show the root's fingerprint; Undo never makes one.
     const ca = undo ? deps.ca.stored() : await deps.ca.ensure();
     const linux = platform === 'linux' ? await linuxStore(deps.probe.exists) : null;
+    const sha1 = recorded?.details.sha1;
     return trustPlan(undo, {
+      listed: undo && sha1 !== undefined && (await userStoreLists(platform, deps.home, sha1, deps.command)),
       platform,
       home: deps.home,
       dataDir: deps.dataDir,
@@ -447,6 +463,49 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     return outcome;
   }
 
+  /** The provision rung (confirm on local, Q14), bound to the preview's hash. */
+  function approve(
+    planned: ChangePlan,
+    hash: string,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<unknown> {
+    const prompt = planned.steps.some((step) => step.admin) ? ', one administrator prompt' : '';
+    return deps.approve(
+      {
+        applet: 'sites',
+        riskClass: 'provision',
+        target: planned.kind,
+        context: { tag: 'local', name: brand.name },
+        previewHash: hash,
+        summary: `${planned.undo ? 'Undo' : 'Turn on'} ${LABELS[planned.kind]}: ${planned.steps.length} step(s)${prompt}`,
+        atLeast: 'confirm',
+      },
+      origin,
+      signal,
+    );
+  }
+
+  /**
+   * After a Turn on that stopped part way (a later step failed, or the read-back did): what reads back as written is
+   * recorded, so the row shows it with the problem and Undo removes it, rather than a system change no one can see
+   * (security review of #348, B3). Nothing is recorded when nothing was written.
+   */
+  async function recordPart(planned: ChangePlan): Promise<void> {
+    if (planned.undo) return;
+    const after = await snapshot(planned.targets).catch(() => null);
+    if (after === null) return;
+    const wrote = planned.steps.filter(
+      (step) =>
+        step.admin &&
+        (step.action === 'writeFile' || step.action === 'replaceFile') &&
+        after.get(step.path) === step.content,
+    );
+    if (wrote.length === 0) return;
+    const details = (await planned.readBack?.()) ?? planned.details;
+    await record({ ...planned, steps: wrote, details }, after);
+  }
+
   async function change(
     kind: SystemChangeKind,
     undo: boolean,
@@ -466,27 +525,17 @@ export function systemService(deps: SystemServiceDeps): SystemService {
       const current = await changeOf(kind, 'noElevation');
       return { ...current, detail: { ...current.detail, manual: true } };
     }
-    await deps.approve(
-      {
-        applet: 'sites',
-        riskClass: 'provision',
-        target: kind,
-        context: { tag: 'local', name: brand.name },
-        previewHash: hash,
-        summary: `${undo ? 'Undo' : 'Turn on'} ${LABELS[kind]}: ${planned.steps.length} step(s), one administrator prompt`,
-        atLeast: 'confirm',
-      },
-      origin,
-      signal,
-    );
+    await approve(planned, hash, origin, signal);
     const outcome = await run(
       planned,
       `${brand.name} needs administrator rights to ${undo ? 'undo' : 'turn on'} ${LABELS[kind]}.`,
     );
-    if (outcome !== 'done') return changeOf(kind, PROBLEMS[outcome]);
-    const after = await snapshot(planned.targets);
-    if (!(await planned.verify(after))) return changeOf(kind, 'elevationFailed');
-    return changeOf(kind, await record(planned, after));
+    if (outcome === 'done') {
+      const after = await snapshot(planned.targets);
+      if (await planned.verify(after)) return changeOf(kind, await record(planned, after));
+    }
+    await recordPart(planned);
+    return changeOf(kind, outcome === 'done' ? 'elevationFailed' : PROBLEMS[outcome]);
   }
 
   function remember(hash: string, planned: ChangePlan): void {
@@ -519,16 +568,30 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     apply: (kind, hash, origin, signal) => change(kind, false, hash, origin, signal),
     undo: (kind, hash, origin, signal) => change(kind, true, hash, origin, signal),
 
-    async check(kind, hash) {
+    async check(kind, hash, origin, signal) {
       const shown = previews.get(hash)?.plan;
       if (shown === undefined || shown.kind !== kind || shown.mechanism === null) throw previewRequired(kind);
+      // Only a change the user runs by hand is checked; any other goes through apply or undo and their approval
+      // (security review of #348, B1).
+      if (!(await manual(shown)))
+        throw suiteError(
+          'INVALID_INPUT',
+          'Only a change you run yourself is checked: turn it on or undo it instead',
+          {
+            data: { reason: 'notManual' },
+          },
+        );
       const after = await snapshot(shown.targets);
       if (!adminDone(shown, after)) return changeOf(kind);
-      // The user ran the admin part; the user's own steps (NSS databases) are {brand}'s to run.
+      // The user ran the admin part; the user's own steps (NSS databases) are {brand}'s to run, once approved.
       const user = shown.steps.filter((step) => !step.admin);
       if (user.length > 0) {
+        await approve(shown, hash, origin, signal);
         const outcome = await deps.runUser(user);
-        if (outcome !== 'done') return changeOf(kind, PROBLEMS[outcome]);
+        if (outcome !== 'done') {
+          await recordPart(shown);
+          return changeOf(kind, PROBLEMS[outcome]);
+        }
       }
       if (!(await shown.verify(after))) return changeOf(kind);
       const problem = await record(shown, after);

@@ -13,6 +13,6 @@ export default defineHandlers({
     sitesService(services).system.apply(kind, previewHash, origin, signal),
   'sites.system.undo': ({ kind, previewHash }, { services, origin, signal }) =>
     sitesService(services).system.undo(kind, previewHash, origin, signal),
-  'sites.system.check': ({ kind, previewHash }, { services }) =>
-    sitesService(services).system.check(kind, previewHash),
+  'sites.system.check': ({ kind, previewHash }, { services, origin, signal }) =>
+    sitesService(services).system.check(kind, previewHash, origin, signal),
 });

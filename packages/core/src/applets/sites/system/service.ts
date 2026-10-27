@@ -59,8 +59,11 @@ const query = (argv: readonly string[]): Promise<{ code: number | null; stdout: 
     );
   });
 
-/** The user's NSS databases: ~/.pki/nssdb and each Firefox profile (the snap's too) holding cert9.db; 64 at most. */
-async function nssDatabases(home: string): Promise<string[]> {
+/**
+ * The user's NSS databases holding cert9.db, 64 at most: Chromium's ~/.pki/nssdb (the snap's too) and each Firefox
+ * profile (the snap's and the Flatpak's too).
+ */
+export async function nssDatabases(home: string): Promise<string[]> {
   const hasDb = (dir: string) =>
     lstat(path.join(dir, 'cert9.db')).then(
       (stat) => stat.isFile(),
@@ -72,8 +75,10 @@ async function nssDatabases(home: string): Promise<string[]> {
       .map((entry) => path.join(root, entry.name));
   const candidates = [
     path.join(home, '.pki', 'nssdb'),
+    path.join(home, 'snap', 'chromium', 'current', '.pki', 'nssdb'),
     ...(await profiles(path.join(home, '.mozilla', 'firefox'))),
     ...(await profiles(path.join(home, 'snap', 'firefox', 'common', '.mozilla', 'firefox'))),
+    ...(await profiles(path.join(home, '.var', 'app', 'org.mozilla.firefox', '.mozilla', 'firefox'))),
   ];
   const found: string[] = [];
   for (const dir of candidates) if (found.length < 64 && (await hasDb(dir))) found.push(dir);

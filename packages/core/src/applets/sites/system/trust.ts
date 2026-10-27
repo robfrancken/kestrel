@@ -18,8 +18,11 @@ import { sha256 } from './elevate';
 
 export type TrustMechanism = Extract<SystemMechanism, 'userKeychain' | 'userRootStore' | 'systemStore'>;
 
-/** The nickname the CA has in each NSS database. */
-export const NSS_NAME = `${brand.name} sites CA`;
+/**
+ * The CA's nickname in each NSS database, with its fingerprint's start: `-D -n` deletes by nickname, so two CAs under
+ * one name would block Undo (security review of #348).
+ */
+export const nssName = (fingerprint: string): string => `${brand.name} sites CA ${fingerprint.slice(0, 16)}`;
 /** NSS's tool (libnss3-tools, nss-tools): with none, NSS databases are left alone, and the change says so. */
 export const NSS_CERTUTIL = '/usr/bin/certutil';
 const SECURITY = '/usr/bin/security';
@@ -111,6 +114,8 @@ export interface TrustEnv {
   nss: readonly string[];
   /** Whether NSS's certutil exists (Linux). */
   certutil: boolean;
+  /** macOS and Windows, for Undo: whether the user's store lists the recorded root now (userStoreLists). */
+  listed: boolean;
   /** The files the plan reads (the anchors), as they are now. */
   files: Files;
   recorded: SystemChangeRow | null;
@@ -138,19 +143,38 @@ const unsupportedDistro = () =>
 
 const noCa = () => suiteError('INTERNAL', 'The local CA isn’t there to trust');
 
-/** Whether an NSS database lists the CA under {brand}'s nickname. */
-const nssLists = async (command: TrustEnv['command'], db: string): Promise<boolean> =>
-  (await command([NSS_CERTUTIL, '-d', `sql:${db}`, '-L', '-n', NSS_NAME])).code === 0;
+/** Whether an NSS database lists the CA with this fingerprint under {brand}'s nickname. */
+const nssLists = async (command: TrustEnv['command'], db: string, fingerprint: string): Promise<boolean> =>
+  (await command([NSS_CERTUTIL, '-d', `sql:${db}`, '-L', '-n', nssName(fingerprint)])).code === 0;
 
 /** The NSS databases among `dbs` that list the CA now: Undo leaves out one the user cleaned or deleted. */
-export async function nssListing(dbs: readonly string[], command: TrustEnv['command']): Promise<string[]> {
-  const listed = await Promise.all(dbs.map((db) => nssLists(command, db)));
+export async function nssListing(
+  dbs: readonly string[],
+  command: TrustEnv['command'],
+  fingerprint: string,
+): Promise<string[]> {
+  const listed = await Promise.all(dbs.map((db) => nssLists(command, db, fingerprint)));
   return dbs.filter((_db, index) => listed[index]);
 }
 
-/** Whether the keychain listing names the certificate with this SHA-1. */
-const listsSha1 = (stdout: string, sha1: string): boolean =>
-  new RegExp(`^SHA-1 hash: ${sha1}$`, 'im').test(stdout);
+/**
+ * macOS and Windows: whether the user's own store lists the root with this SHA-1. Undo removes only what is there, so
+ * a certificate the user removed by hand never makes Undo fail, and the CA's key is still destroyed (#348).
+ */
+export async function userStoreLists(
+  platform: NodeJS.Platform,
+  home: string,
+  sha1: string,
+  command: TrustEnv['command'],
+): Promise<boolean> {
+  if (platform === 'darwin') {
+    const { stdout } = await command([SECURITY, 'find-certificate', '-a', '-Z', keychain(home)]);
+    return new RegExp(`^SHA-1 hash: ${sha1}$`, 'im').test(stdout);
+  }
+  if (platform === 'win32')
+    return (await command([certutilWindows(), '-user', '-store', 'Root', sha1])).code === 0;
+  return false;
+}
 
 function planApply(env: TrustEnv): ChangePlan {
   if (env.ca === null) throw noCa();
@@ -166,24 +190,23 @@ function planApply(env: TrustEnv): ChangePlan {
       steps: withPem(pem, rootPem, [
         {
           action: 'run',
-          argv: [SECURITY, 'add-trusted-cert', '-r', 'trustRoot', '-k', chain, pem],
+          // For TLS only: without -p, trustRoot covers code signing and S/MIME too (#348).
+          argv: [SECURITY, 'add-trusted-cert', '-r', 'trustRoot', '-p', 'ssl', '-k', chain, pem],
           admin: false,
         },
       ]),
       targets: [],
-      verify: async () =>
-        listsSha1((await env.command([SECURITY, 'find-certificate', '-a', '-Z', chain])).stdout, sha1),
+      verify: () => userStoreLists(env.platform, env.home, sha1, env.command),
     };
   }
   if (env.platform === 'win32') {
-    const certutil = certutilWindows();
     return {
       ...base,
       steps: withPem(pem, rootPem, [
-        { action: 'run', argv: [certutil, '-user', '-addstore', 'Root', pem], admin: false },
+        { action: 'run', argv: [certutilWindows(), '-user', '-addstore', 'Root', pem], admin: false },
       ]),
       targets: [],
-      verify: async () => (await env.command([certutil, '-user', '-store', 'Root', serial])).code === 0,
+      verify: () => userStoreLists(env.platform, env.home, sha1, env.command),
     };
   }
   if (env.store === null) throw unsupportedDistro();
@@ -218,7 +241,7 @@ function planApply(env: TrustEnv): ChangePlan {
           rootPem,
           nss.map((db) => ({
             action: 'run' as const,
-            argv: [NSS_CERTUTIL, '-d', `sql:${db}`, '-A', '-t', 'C,,', '-n', NSS_NAME, '-i', pem],
+            argv: [NSS_CERTUTIL, '-d', `sql:${db}`, '-A', '-t', 'C,,', '-n', nssName(fingerprint), '-i', pem],
             admin: false,
           })),
         );
@@ -229,8 +252,10 @@ function planApply(env: TrustEnv): ChangePlan {
     targets: [anchor],
     verify: async (files) => {
       if (files.get(anchor) !== rootPem) return false;
-      return (await nssListing(nss, env.command)).length === nss.length;
+      return (await nssListing(nss, env.command, fingerprint)).length === nss.length;
     },
+    // A later step failed: the NSS databases that list the CA all the same are recorded, so Undo finds them.
+    readBack: async () => ({ ...base.details, nss: await nssListing(nss, env.command, fingerprint) }),
   };
 }
 
@@ -242,39 +267,22 @@ function planUndo(env: TrustEnv): ChangePlan {
   const { fingerprint, serial, sha1 } = recorded.details;
   if (fingerprint === undefined || serial === undefined || sha1 === undefined)
     throw suiteError('INTERNAL', 'The record of the CA’s trust is incomplete');
-  // The trusted root is the recorded one: the current CA is used only while it is that one.
-  const same = env.ca?.fingerprint === fingerprint ? env.ca : null;
-  const pem = caPemPath(env.platform, env.dataDir, fingerprint);
-  if (env.platform === 'darwin') {
-    const chain = keychain(env.home);
-    const remove: SystemStep = {
-      action: 'run',
-      argv: [SECURITY, 'delete-certificate', '-Z', sha1, chain],
-      admin: false,
-    };
+  // macOS and Windows: the recorded root, by its SHA-1, while the user's store still lists it. On macOS `-t` removes
+  // its trust settings with it, behind one prompt.
+  if (env.platform === 'darwin' || env.platform === 'win32') {
+    const remove: SystemStep =
+      env.platform === 'darwin'
+        ? {
+            action: 'run',
+            argv: [SECURITY, 'delete-certificate', '-t', '-Z', sha1, keychain(env.home)],
+            admin: false,
+          }
+        : { action: 'run', argv: [certutilWindows(), '-user', '-delstore', 'Root', sha1], admin: false };
     return {
       ...base,
-      steps:
-        same === null
-          ? [remove]
-          : [
-              ...withPem(pem, same.rootPem, [
-                { action: 'run', argv: [SECURITY, 'remove-trusted-cert', pem], admin: false },
-              ]),
-              remove,
-            ],
+      steps: env.listed ? [remove] : [],
       targets: [],
-      verify: async () =>
-        !listsSha1((await env.command([SECURITY, 'find-certificate', '-a', '-Z', chain])).stdout, sha1),
-    };
-  }
-  if (env.platform === 'win32') {
-    const certutil = certutilWindows();
-    return {
-      ...base,
-      steps: [{ action: 'run', argv: [certutil, '-user', '-delstore', 'Root', serial], admin: false }],
-      targets: [],
-      verify: async () => (await env.command([certutil, '-user', '-store', 'Root', serial])).code !== 0,
+      verify: async () => !(await userStoreLists(env.platform, env.home, sha1, env.command)),
     };
   }
   // The anchor, while it is still the one written; each recorded NSS database, while certutil is there.
@@ -298,7 +306,7 @@ function planUndo(env: TrustEnv): ChangePlan {
   const nss = env.certutil ? env.nss.filter((db) => recorded.details.nss?.includes(db) === true) : [];
   const user: SystemStep[] = nss.map((db) => ({
     action: 'run',
-    argv: [NSS_CERTUTIL, '-d', `sql:${db}`, '-D', '-n', NSS_NAME],
+    argv: [NSS_CERTUTIL, '-d', `sql:${db}`, '-D', '-n', nssName(fingerprint)],
     admin: false,
   }));
   return {
@@ -307,7 +315,7 @@ function planUndo(env: TrustEnv): ChangePlan {
     targets: ours ? [anchor] : [],
     verify: async (files) => {
       if (ours && (files.get(anchor) ?? null) !== null) return false;
-      return (await nssListing(nss, env.command)).length === 0;
+      return (await nssListing(nss, env.command, fingerprint)).length === 0;
     },
   };
 }

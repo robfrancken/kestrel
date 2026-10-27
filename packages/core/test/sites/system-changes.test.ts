@@ -193,15 +193,15 @@ describe('the manual path (Linux without pkexec)', () => {
   it('records the change when Check finds the script ran, bound to the preview the user saw', async () => {
     const { system, files, store } = linux();
     const preview = await system.preview('testNames', false);
-    await expect(system.check('testNames', 'd'.repeat(64))).rejects.toMatchObject({
+    await expect(system.check('testNames', 'd'.repeat(64), ORIGIN)).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',
     });
-    expect((await system.check('testNames', preview.previewHash)).state).toBe('off');
+    expect((await system.check('testNames', preview.previewHash, ORIGIN)).state).toBe('off');
 
     // The user ran the script with sudo.
     for (const step of preview.steps) if (step.action === 'writeFile') files.set(step.path, step.content);
 
-    expect(await system.check('testNames', preview.previewHash)).toMatchObject({
+    expect(await system.check('testNames', preview.previewHash, ORIGIN)).toMatchObject({
       state: 'on',
       mechanism: 'resolvedDropIn',
     });

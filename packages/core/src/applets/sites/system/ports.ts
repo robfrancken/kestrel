@@ -24,7 +24,15 @@ export const sysctlDropIn = (): string => `/etc/sysctl.d/60-${brand.executableNa
 export const portsPaths = (): string[] => [sysctlDropIn()];
 
 const COMMENT = `# Added by ${brand.name} so its local sites can use ports 80 and 443. This lets every program on this computer bind ports 80 and up. Undo it in ${brand.name}: System integration.`;
-const DROP_IN_TEXT = `${COMMENT}\n${KEY} = ${LOW}\n`;
+/** The drop-in, naming the value Undo restores: a run by hand that was never recorded can still be undone (#348). */
+const dropInText = (previous: number): string => `${COMMENT}\n# Undo restores ${previous}\n${KEY} = ${LOW}\n`;
+
+/** The value Undo restores, from a drop-in {brand} wrote; null for any other file. */
+export function dropInPrevious(text: string): number | null {
+  const named = /^# Undo restores (\d{1,5})$/m.exec(text)?.[1];
+  const previous = named === undefined ? NaN : Number(named);
+  return previous <= 65_535 && text === dropInText(previous) ? previous : null;
+}
 
 const setValue = (value: number): SystemStep => ({
   action: 'run',
@@ -46,28 +54,42 @@ export interface PortsEnv {
 }
 
 function planApply(env: PortsEnv): ChangePlan {
-  const previous = portStart(env.files);
-  if (previous === null)
+  const now = portStart(env.files);
+  if (now === null)
     throw suiteError('IO_ERROR', `${brand.name} can’t read ${PORT_START}, so it changes nothing.`);
-  const base = {
-    kind: 'lowPorts' as const,
-    undo: false,
-    mechanism: 'sysctl' as const,
-    details: { previous },
-  };
+  const base = { kind: 'lowPorts' as const, undo: false, mechanism: 'sysctl' as const };
   const file = sysctlDropIn();
   const holds = (files: Files) => (portStart(files) ?? Infinity) <= LOW;
+  const current = env.files.get(file) ?? null;
+  if (current !== null) {
+    // {brand}'s drop-in from a run never recorded (the script run by hand, then a restart before Check): adopted, with
+    // the value it names, so Undo restores that one and removes it (security review of #348, B2).
+    const previous = dropInPrevious(current);
+    if (previous === null)
+      throw suiteError('INVALID_INPUT', `Another tool owns ${file}, so ${brand.name} leaves it alone.`, {
+        data: { reason: 'ownedByAnotherTool', path: file },
+      });
+    return {
+      ...base,
+      details: { previous },
+      steps: [
+        { action: 'replaceFile', path: file, content: current, expectSha256: sha256(current), admin: true },
+        ...(now > LOW ? [setValue(LOW)] : []),
+      ],
+      targets: [file, PORT_START],
+      verify: (files) => files.get(file) === current && holds(files),
+    };
+  }
   // Ports 80 and up are open already (some distributions, containers): nothing to change, nothing to restore.
-  if (previous <= LOW) return { ...base, steps: [], targets: [PORT_START], verify: holds };
-  if ((env.files.get(file) ?? null) !== null)
-    throw suiteError('INVALID_INPUT', `Another tool owns ${file}, so ${brand.name} leaves it alone.`, {
-      data: { reason: 'ownedByAnotherTool', path: file },
-    });
+  if (now <= LOW)
+    return { ...base, details: { previous: now }, steps: [], targets: [PORT_START], verify: holds };
+  const text = dropInText(now);
   return {
     ...base,
-    steps: [{ action: 'writeFile', path: file, content: DROP_IN_TEXT, admin: true }, setValue(LOW)],
+    details: { previous: now },
+    steps: [{ action: 'writeFile', path: file, content: text, admin: true }, setValue(LOW)],
     targets: [file, PORT_START],
-    verify: (files) => files.get(file) === DROP_IN_TEXT && holds(files),
+    verify: (files) => files.get(file) === text && holds(files),
   };
 }
 
@@ -77,7 +99,9 @@ function planUndo(env: PortsEnv): ChangePlan {
   if (recorded === null) return { ...base, steps: [], targets: [], verify: () => true };
   const previous = recorded.details.previous;
   const file = sysctlDropIn();
-  const written = recorded.steps.find((step) => step.action === 'writeFile' && step.path === file)?.sha256;
+  const written = recorded.steps.find(
+    (step) => (step.action === 'writeFile' || step.action === 'replaceFile') && step.path === file,
+  )?.sha256;
   if (written === undefined || previous === undefined || previous <= LOW)
     return { ...base, steps: [], targets: [], verify: () => true };
   const current = env.files.get(file) ?? null;
@@ -104,7 +128,7 @@ export function portsPlan(undo: boolean, platform: NodeJS.Platform, env: PortsEn
 /** Whether the drop-in {brand} wrote is no longer there as written. */
 export function portsDrifted(recorded: SystemChangeRow, files: Files): boolean {
   return recorded.steps.some((step) => {
-    if (step.action !== 'writeFile') return false;
+    if (step.action !== 'writeFile' && step.action !== 'replaceFile') return false;
     const current = files.get(step.path) ?? null;
     return current === null || sha256(current) !== step.sha256;
   });

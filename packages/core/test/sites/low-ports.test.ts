@@ -5,6 +5,7 @@ import { brand } from '@suite/brand';
 import { describe, expect, it } from 'vitest';
 
 import { renderScript } from '#core/applets/sites/system/elevate';
+import { systemService } from '#core/applets/sites/system/changes';
 import { portsPaths } from '#core/applets/sites/system/ports';
 import { ORIGIN, systemWorld } from './system-world';
 
@@ -34,7 +35,9 @@ describe('Linux: the sysctl drop-in', () => {
       {
         action: 'writeFile',
         path: DROP_IN,
-        content: expect.stringContaining('net.ipv4.ip_unprivileged_port_start = 80\n') as string,
+        content: expect.stringContaining(
+          '# Undo restores 1024\nnet.ipv4.ip_unprivileged_port_start = 80\n',
+        ) as string,
         admin: true,
       },
       { action: 'run', argv: ['sysctl', '-w', 'net.ipv4.ip_unprivileged_port_start=80'], admin: true },
@@ -74,6 +77,39 @@ describe('Linux: the sysctl drop-in', () => {
     expect(calls.elevate).toEqual([]);
     expect(ports(store)).toEqual([80, 443]);
     expect((await system.preview('lowPorts', true)).steps).toEqual([]);
+  });
+
+  it('adopts its own drop-in from a run by hand that was never recorded, so Undo still restores the value (#348)', async () => {
+    const world = systemWorld({ platform: 'linux', files: { [PROC]: '1024\n' }, pkexec: false });
+    const shown = await world.system.preview('lowPorts', false);
+    // The user ran the script with sudo; then the app restarted before Check, so the preview is gone.
+    for (const step of shown.steps) if (step.action === 'writeFile') world.files.set(step.path, step.content);
+    world.files.set(PROC, '80\n');
+    const restarted = systemService(world.deps);
+
+    const again = await restarted.preview('lowPorts', false);
+    const written = world.files.get(DROP_IN)!;
+    expect(again.steps).toEqual([
+      { action: 'replaceFile', path: DROP_IN, content: written, expectSha256: sha256(written), admin: true },
+    ]);
+    expect(await restarted.check('lowPorts', again.previewHash, ORIGIN)).toMatchObject({ state: 'on' });
+    expect(world.store.siteSystemChanges.get('lowPorts')?.details.previous).toBe(1024);
+
+    expect((await restarted.preview('lowPorts', true)).steps).toEqual([
+      { action: 'removeFile', path: DROP_IN, expectSha256: sha256(written), admin: true },
+      { action: 'run', argv: ['sysctl', '-w', 'net.ipv4.ip_unprivileged_port_start=1024'], admin: true },
+    ]);
+  });
+
+  it('leaves a drop-in another tool wrote alone', async () => {
+    const { system } = systemWorld({
+      platform: 'linux',
+      files: { [PROC]: '80\n', [DROP_IN]: 'net.ipv4.ip_unprivileged_port_start = 0\n' },
+    });
+    await expect(system.preview('lowPorts', false)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'ownedByAnotherTool' },
+    });
   });
 
   it('renders the elevated script so it parses', async () => {

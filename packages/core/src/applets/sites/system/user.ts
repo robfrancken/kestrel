@@ -21,8 +21,12 @@ export interface UserStepDeps {
   remove(file: string): Promise<void>;
 }
 
-/** What the OS says when the user cancels its own dialog: macOS's authorization, Windows' ERROR_CANCELLED. */
-const CANCELLED = /cancel(?:l)?ed by the user|ERROR_CANCELLED|0x800704c7/i;
+/** What macOS's security says when the user cancels its authorization dialog. */
+const CANCELLED = /cancel(?:l)?ed by the user/i;
+/** certutil's exit code when the user cancels Windows' warning: HRESULT 0x800704C7 (ERROR_CANCELLED), either sign. */
+const WINDOWS_CANCELLED = new Set([0x800704c7, 0x800704c7 | 0]);
+const cancelled = (result: { code: number | null; stderr: string }): boolean =>
+  (result.code !== null && WINDOWS_CANCELLED.has(result.code)) || CANCELLED.test(result.stderr);
 
 /** The user's copy of the root, and nothing else, may be written or removed by a user step. */
 export function isUserCaFile(platform: NodeJS.Platform, dataDir: string, file: string): boolean {
@@ -56,7 +60,7 @@ export async function runUserSteps(
         const result = await deps.run(step.argv);
         if (result.code !== 0) {
           await cleanUp(index + 1);
-          return CANCELLED.test(result.stderr) ? 'cancelled' : 'failed';
+          return cancelled(result) ? 'cancelled' : 'failed';
         }
       } else return 'failed';
     } catch {

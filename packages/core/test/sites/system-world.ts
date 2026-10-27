@@ -175,13 +175,15 @@ export function realCa(label = 'first') {
 /** What a trust command does to the fake stores: add or remove the certificate it names. */
 function trustCommand(trusted: Set<string>, argv: readonly string[]): void {
   const [tool, ...args] = argv;
+  const after = (flag: string) => args[args.indexOf(flag) + 1]!;
   if (tool?.endsWith('security') && args[0] === 'add-trusted-cert')
     trusted.add(`keychain:${pemSha1(args.at(-1)!)}`);
-  if (tool?.endsWith('security') && args[0] === 'delete-certificate') trusted.delete(`keychain:${args[2]!}`);
-  if (tool?.endsWith('certutil.exe') && args[1] === '-addstore') trusted.add(`root:${pemSerial(args[3]!)}`);
+  if (tool?.endsWith('security') && args[0] === 'delete-certificate')
+    trusted.delete(`keychain:${after('-Z')}`);
+  if (tool?.endsWith('certutil.exe') && args[1] === '-addstore') trusted.add(`root:${pemSha1(args[3]!)}`);
   if (tool?.endsWith('certutil.exe') && args[1] === '-delstore') trusted.delete(`root:${args[3]!}`);
-  if (tool === '/usr/bin/certutil' && args.includes('-A')) trusted.add(`nss:${args[1]!}`);
-  if (tool === '/usr/bin/certutil' && args.includes('-D')) trusted.delete(`nss:${args[1]!}`);
+  if (tool === '/usr/bin/certutil' && args.includes('-A')) trusted.add(`nss:${args[1]!}:${after('-n')}`);
+  if (tool === '/usr/bin/certutil' && args.includes('-D')) trusted.delete(`nss:${args[1]!}:${after('-n')}`);
 }
 
 /** The read-back commands: which certificates the fake stores list. */
@@ -196,7 +198,8 @@ function readBack(trusted: Set<string>, argv: readonly string[]): { code: number
         .join(''),
     };
   if (tool?.endsWith('certutil.exe')) return { code: trusted.has(`root:${args[3]!}`) ? 0 : 1, stdout: '' };
-  if (tool === '/usr/bin/certutil') return { code: trusted.has(`nss:${args[1]!}`) ? 0 : 255, stdout: '' };
+  if (tool === '/usr/bin/certutil')
+    return { code: trusted.has(`nss:${args[1]!}:${args[args.indexOf('-n') + 1]!}`) ? 0 : 255, stdout: '' };
   return { code: 1, stdout: '' };
 }
 
@@ -205,7 +208,6 @@ const pems = new Map<string, string>();
 export const notePem = (file: string, pem: string) => void pems.set(file, pem);
 const pemOf = (file: string): X509Certificate => new X509Certificate(pems.get(file) ?? realCa().rootPem);
 const pemSha1 = (file: string) => pemOf(file).fingerprint.replaceAll(':', '').toUpperCase();
-const pemSerial = (file: string) => pemOf(file).serialNumber.toUpperCase();
 
 /** What a successful elevated script does to the files. */
 export function applySteps(files: Map<string, string>, steps: readonly SystemStep[]): void {
