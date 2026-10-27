@@ -112,6 +112,17 @@ describe('the system-change engine', () => {
     expect(store.siteSystemChanges.get('testNames')).toBeNull();
   });
 
+  it('refuses to plan a file larger than a preview can show, instead of writing part of it', async () => {
+    const hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
+    const { system, store } = systemWorld({ platform: 'win32', files: { [hosts]: '# x\n'.repeat(20_000) } });
+    store.sites.insert(siteDraft('shop'));
+
+    await expect(system.preview('testNames', false)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'tooLarge' },
+    });
+  });
+
   it('lists the three kinds; the CA’s trust and low ports arrive with WP 13.16d', async () => {
     const { system } = darwin();
 

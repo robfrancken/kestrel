@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { brand } from '@suite/brand';
 import {
+  MAX_SYSTEM_FILE_BYTES,
   PREVIEW_TTL_MS,
   SYSTEM_CHANGE_KINDS,
   suiteError,
@@ -153,8 +154,9 @@ export function systemService(deps: SystemServiceDeps): SystemService {
       ...namesPaths(platform),
       ...(recorded?.steps.flatMap((step) => ('path' in step ? [step.path] : [])) ?? []),
     ];
+    let planned: ChangePlan;
     try {
-      return planTestNames(undo, {
+      planned = planTestNames(undo, {
         platform,
         dnsPort: store.settings.get()['sites.dnsPort'],
         mechanism: await mechanismNow(),
@@ -173,6 +175,15 @@ export function systemService(deps: SystemServiceDeps): SystemService {
         );
       throw error;
     }
+    // A preview shows every byte it writes: a file too large for one is never written in part.
+    const tooLarge = planned.steps.some(
+      (step) => 'content' in step && Buffer.byteLength(step.content) > MAX_SYSTEM_FILE_BYTES,
+    );
+    if (tooLarge)
+      throw suiteError('INVALID_INPUT', 'The hosts file is too large to edit here (over 64 KiB).', {
+        data: { reason: 'tooLarge' },
+      });
+    return planned;
   }
 
   /** Whether the admin steps must be run by the user: Linux without pkexec. */
