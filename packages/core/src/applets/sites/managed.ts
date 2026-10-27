@@ -5,12 +5,12 @@ import {
   type ManagedProgress,
   type ManagedRuntime,
   type ManagedRuntimeKind,
+  type Site,
 } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
-import { compareVersions } from '#core/runtimes/constraints';
+import { compareVersions, nodeSatisfies, phpSatisfies } from '#core/runtimes/constraints';
 import {
-  cleanPartial,
   entryFor,
   folderBytes,
   InstallError,
@@ -23,6 +23,8 @@ import {
   type ManifestEntry,
 } from '#core/runtimes/managed';
 import type { EventBus, Logger } from '#core/services';
+import { nodeCheck, phpCheck } from './checks';
+import type { SiteFacts } from './detect';
 import { sitesError } from './view';
 
 // sites.managed.* (local sites Phase 3 plan §3.1.3, SITES-15): the pinned manifest's builds for this OS and CPU, joined
@@ -31,7 +33,7 @@ import { sitesError } from './view';
 // Installing changes nothing outside the data folder, so it asks no approval here; the UI shows the size, host and
 // licence first. At most two installs run at once, each reported as sites.managed.progress at most four times a
 // second (and at every new step). An install that lands, or a runtime removed, makes detection read the runtimes
-// again. Half-finished installs from an earlier run are removed before the first call is answered.
+// again. Half-finished installs from an earlier run are removed at core start (start.ts).
 
 const MAX_RUNNING = 2;
 const PROGRESS_MS = 250;
@@ -83,11 +85,6 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
   const running = new Map<string, Running>();
   /** Each installed runtime's disk use, walked once until the next install or removal. */
   const disk = new Map<string, Promise<number>>();
-  const cleaned = cleanPartial(dataDir).catch((error: unknown) =>
-    logger.warn('Removing half-finished runtime installs failed', {
-      code: (error as NodeJS.ErrnoException).code,
-    }),
-  );
 
   const here = (): ManifestEntry[] =>
     manifest.filter((entry) => entry.os === platform && entry.arch === arch);
@@ -185,7 +182,6 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
 
   return {
     async list() {
-      await cleaned;
       const installed = await installedRuntimes(dataDir);
       const listed = here();
       const rows: ManagedRuntime[] = [];
@@ -203,7 +199,6 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
     },
 
     async install(kind, version) {
-      await cleaned;
       const entry = entryFor(manifest, kind, version, platform, arch);
       if (entry === null)
         throw sitesError(
@@ -236,7 +231,6 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
     },
 
     async remove(kind, version) {
-      await cleaned;
       const runtime = (await installedRuntimes(dataDir)).find((have) => same(have, { kind, version }));
       if (!runtime) throw suiteError('NOT_FOUND', `${kind} ${version} isn’t installed`);
       if (await deps.inUse(runtime.path))
@@ -261,6 +255,8 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
 
     async installable(kind, accepts) {
       const installed = await installedRuntimes(dataDir);
+      // An installed build that serves the site is the answer already (review of #331).
+      if (installed.some((have) => have.kind === kind && accepts(have.version))) return null;
       const picks = here()
         .filter(
           (entry) =>
@@ -270,4 +266,31 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
       return picks[0]?.version ?? null;
     },
   };
+}
+
+/**
+ * sites.fixCheck's installPhp and installNode (review of #331): only while the site's own rung offers that very action,
+ * and only the version that rung names. A rung that offers nothing is refused before anything downloads.
+ */
+export async function installFromRung(
+  action: 'installPhp' | 'installNode',
+  site: Site,
+  facts: SiteFacts,
+  managed: Pick<ManagedService, 'installable' | 'install'>,
+): Promise<{ process: null; installId: string }> {
+  const php = action === 'installPhp';
+  const version = php
+    ? await managed.installable('php', (v) => phpSatisfies(v, facts.phpConstraint))
+    : await managed.installable('node', (v) => nodeSatisfies(v, facts.nodeConstraint));
+  const rung = php ? phpCheck(site, facts, version) : nodeCheck(site, facts, version);
+  const offered = rung.values['install'];
+  if (rung.action !== action || typeof offered !== 'string') {
+    if (version === null)
+      throw sitesError('INVALID_INPUT', `No build for this computer serves ${site.name}`, 'notAvailableHere');
+    throw suiteError(
+      'INVALID_INPUT',
+      `${site.name}’s health check offers no ${php ? 'PHP' : 'Node.js'} to install`,
+    );
+  }
+  return { process: null, ...(await managed.install(php ? 'php' : 'node', offered)) };
 }

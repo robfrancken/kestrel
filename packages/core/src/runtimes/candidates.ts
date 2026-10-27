@@ -85,8 +85,9 @@ function finder(search: Pick<RuntimeSearch, 'platform' | 'fs'> & { env?: NodeJS.
 const MANAGED_VERSION = /^\d{1,4}(?:\.\d{1,4}){0,3}$/;
 
 /**
- * The managed runtimes of `kind`, newest first: each version folder whose `.installed` marker (written last by the
- * installer) names a binary inside it that exists. A folder without one is an install that didn't finish.
+ * The managed runtimes of `kind`, newest first: each version folder (a real folder, never a link) whose `.installed`
+ * marker (written last by the installer) names a binary inside it that exists. A folder without one is an install that
+ * didn't finish.
  */
 export function managedBinaries(
   search: Pick<RuntimeSearch, 'platform' | 'fs' | 'managedRoot'>,
@@ -94,7 +95,11 @@ export function managedBinaries(
 ): string[] {
   if (!search.managedRoot) return [];
   const { join, each } = finder(search);
-  return each(join(search.managedRoot, 'runtimes', kind), MANAGED_VERSION).flatMap((dir) => {
+  const kindDir = join(search.managedRoot, 'runtimes', kind);
+  if (!search.fs.isRealFolder(kindDir)) return [];
+  return each(kindDir, MANAGED_VERSION).flatMap((dir) => {
+    // A link to a folder elsewhere isn't a managed runtime, whatever it holds (review of #331).
+    if (!search.fs.isRealFolder(dir)) return [];
     const text = search.fs.head(join(dir, MARKER), 4096)?.toString('utf8');
     const marker = text === undefined ? null : parseMarker(text);
     const binary = marker === null ? null : join(dir, ...marker.bin.split('/'));
