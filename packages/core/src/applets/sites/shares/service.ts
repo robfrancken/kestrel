@@ -39,6 +39,8 @@ export interface TunnelLaunch {
   file: string;
   args: string[];
   env: NodeJS.ProcessEnv;
+  /** Variables of the user's own left out of the clean environment. */
+  dropEnv: RegExp | null;
 }
 
 export interface LaunchedTunnel {
@@ -57,8 +59,8 @@ export type TunnelLauncher = (
 export interface SharesRouter {
   setShares(routes: readonly ShareRoute[]): void;
   onShare(listener: (event: ShareEvent) => void): void;
-  /** A new router worker took over: every share listener went with the old one. */
-  onRestart(listener: () => void): void;
+  /** The router's worker is gone (a crash, a replacement): every share listener went with it. */
+  onWorkerLost(listener: () => void): void;
 }
 
 export interface SharesDeps {
@@ -80,8 +82,8 @@ export interface SharesDeps {
   changed(siteId: string): void;
   /** An OS notification. */
   notify(record: SiteRecord, title: string, body: string): void;
-  /** Writes a tool's config file (ngrok's, user-only) and gives its path. */
-  writeConfig(siteId: string, shareId: string, content: string): Promise<string>;
+  /** Writes a tool's config file (user-only) under `name` and gives its path. */
+  writeConfig(siteId: string, name: string, content: string): Promise<string>;
   removeConfig(file: string): Promise<void>;
   newId(): string;
 }
@@ -167,7 +169,7 @@ export function sharesService(deps: SharesDeps): SharesService {
     if (entry && 'error' in event)
       void end(entry.record.id, event.error === 'expired' ? 'expired' : 'toolFailed');
   });
-  deps.router.onRestart(() => {
+  deps.router.onWorkerLost(() => {
     for (const siteId of [...live.keys()]) void end(siteId, 'toolFailed');
   });
 
@@ -208,7 +210,8 @@ export function sharesService(deps: SharesDeps): SharesService {
     listening.get(entry.id)?.({ id: entry.id, error: 'ended' });
     listening.delete(entry.id);
     deps.router.setShares(routes());
-    if (entry.pid !== null) deps.kill(entry.pid);
+    // Never pid 0: that would be the core's own process group.
+    if (entry.pid !== null && entry.pid > 0) deps.kill(entry.pid);
     for (const rule of entry.rules) rule.revoke();
     store.siteShares.remove(entry.id);
     watchAddresses();
@@ -278,8 +281,16 @@ export function sharesService(deps: SharesDeps): SharesService {
       entry.rules.push(deps.gate.allow({ ...host, purpose, expiresAt: iso(entry.route.expiresAt) }));
       deps.gate.noteUse(host, purpose);
     }
-    entry.config =
-      spec.config === null ? null : await deps.writeConfig(entry.record.id, entry.id, spec.config);
+    const config =
+      spec.config === null
+        ? null
+        : await deps.writeConfig(entry.record.id, `${kind}-${entry.id}`, spec.config);
+    // Stopped, or expired, while the config was written: nothing launches, and the file goes.
+    if (live.get(entry.record.id) !== entry) {
+      if (config !== null) await deps.removeConfig(config).catch(() => undefined);
+      return;
+    }
+    entry.config = config;
     let found: (url: string) => void = () => undefined;
     const url = new Promise<string>((resolve) => (found = resolve));
     let launched: LaunchedTunnel;
@@ -290,6 +301,7 @@ export function sharesService(deps: SharesDeps): SharesService {
           file: binary,
           args: spec.argv(port, entry.config),
           env: tunnelEnv({}, spec, token),
+          dropEnv: spec.dropEnv,
         },
         (line) => {
           const named = spec.urlIn(line);
@@ -473,7 +485,7 @@ export function sharesService(deps: SharesDeps): SharesService {
 
     async cleanOrphans() {
       for (const row of store.siteShares.list()) {
-        if (row.pid !== null && row.startedAt !== null && row.program !== null) {
+        if (row.pid !== null && row.pid > 0 && row.startedAt !== null && row.program !== null) {
           const running = await deps.identity(row.pid);
           if (sameProcess({ program: row.program, startedAt: row.startedAt }, running)) deps.kill(row.pid);
         }

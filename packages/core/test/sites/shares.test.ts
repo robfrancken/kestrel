@@ -38,6 +38,7 @@ interface Launched {
   file: string;
   args: string[];
   env: NodeJS.ProcessEnv;
+  dropEnv: RegExp | null;
   pid: number;
   exit(code: number | null): void;
 }
@@ -64,6 +65,8 @@ function world(
   const configs: { path: string; content: string }[] = [];
   const removedConfigs: string[] = [];
   const addresses = { list: [LAN] };
+  /** Holds writeConfig until released, to stop a share while it runs. */
+  const configGate: { wait: Promise<void> } = { wait: Promise.resolve() };
   let ids = 0;
   let pids = 5000;
   const tools: Record<string, string | null> = {
@@ -91,7 +94,7 @@ function world(
             });
       },
       onShare: (listener) => void shareListeners.push(listener),
-      onRestart: (listener) => void restartListeners.push(listener),
+      onWorkerLost: (listener) => void restartListeners.push(listener),
     },
     findTool: (kind) =>
       Promise.resolve(tools[kind] ? { binary: tools[kind], version: '1.0.0', managed: false } : null),
@@ -134,10 +137,11 @@ function world(
     addresses: () => addresses.list,
     changed: (siteId) => void changed.push(siteId),
     notify: (_record, title) => void notified.push(title),
-    writeConfig(siteId, shareId, content) {
-      const file = `/data/sites/${siteId}/ngrok-${shareId}.yml`;
+    async writeConfig(siteId, name, content) {
+      const file = `/data/sites/${siteId}/${name}.yml`;
       configs.push({ path: file, content });
-      return Promise.resolve(file);
+      await configGate.wait;
+      return file;
     },
     removeConfig: (file) => {
       removedConfigs.push(file);
@@ -162,6 +166,7 @@ function world(
     removedConfigs,
     addresses,
     shareRefusals,
+    configGate,
     deps,
     shares,
     get revoked() {
@@ -320,6 +325,34 @@ describe('starting a share', () => {
     expect(killed).toEqual([launched[0]?.pid]);
     expect(routes.at(-1)).toEqual([]);
     expect(store.siteShares.list()).toEqual([]);
+  });
+
+  it('cloudflare: gives cloudflared an empty config of its own and none of the user’s TUNNEL_* variables', async () => {
+    const { shares, site, launched, configs } = world({ lines: [CLOUDFLARE_URL] });
+
+    await started(shares.start(tunnel(site.id), ORIGIN));
+
+    expect(configs).toEqual([{ path: `/data/sites/${site.id}/cloudflare-share-1.yml`, content: '' }]);
+    expect(launched[0]?.args.slice(0, 3)).toEqual(['tunnel', '--config', configs[0]?.path]);
+    expect(launched[0]?.dropEnv?.test('TUNNEL_ORIGIN_CERT')).toBe(true);
+  });
+
+  it('never launches a tool when the share was stopped while its config was written', async () => {
+    const line = JSON.stringify({ msg: 'started tunnel', url: 'https://5d3a.ngrok-free.app' });
+    const made = world({ lines: [line], token: 'tok-2Xy9' });
+    let release: () => void = () => undefined;
+    made.configGate.wait = new Promise((resolve) => (release = resolve));
+
+    const run = made.shares.start(tunnel(made.site.id, 'ngrok'), ORIGIN);
+    await vi.advanceTimersByTimeAsync(10);
+    await made.shares.stop(made.site.id);
+    release();
+    await vi.advanceTimersByTimeAsync(50);
+    await run.catch(() => undefined);
+
+    expect(made.launched).toEqual([]);
+    expect(made.removedConfigs).toEqual([made.configs[0]?.path]);
+    expect(made.store.siteShares.list()).toEqual([]);
   });
 
   it('ngrok: the token goes only in NGROK_AUTHTOKEN, with a config that turns the local inspector off', async () => {

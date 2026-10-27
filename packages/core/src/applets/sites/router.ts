@@ -57,8 +57,11 @@ export interface SiteRouter {
   setShares(routes: readonly ShareRoute[]): void;
   /** A share's listener opened, couldn't, or closed at its expiry. */
   onShare(listener: (event: ShareEvent) => void): void;
-  /** Another router worker took over (a crash, a new port): every share listener went with the old one. */
-  onRestart(listener: () => void): void;
+  /**
+   * The router's worker is gone (a crash, a replacement on a new port), whether or not another starts: every share
+   * listener went with it.
+   */
+  onWorkerLost(listener: () => void): void;
   close(): Promise<void>;
 }
 
@@ -134,9 +137,11 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   let renewTimer: ReturnType<typeof setInterval> | null = null;
   let shares: ShareRoute[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
-  const restartListeners: (() => void)[] = [];
-  /** Whether a router ran before: the next one is a restart. */
-  let ranBefore = false;
+  const lostListeners: (() => void)[] = [];
+  /** Tells the shares that their listeners are gone, at once: a tunnel must never point at a freed port. */
+  const workerLost = () => {
+    for (const listener of lostListeners) listener();
+  };
   /** Each certs() call's number, and the newest whose leaves were sent: an older result that lands later is dropped. */
   let certsAsked = 0;
   let certsSent = 0;
@@ -187,9 +192,8 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       started.onShare((event) => {
         for (const listener of shareListeners) listener(event);
       });
-      if (ranBefore) for (const listener of restartListeners) listener();
-      else if (shares.length > 0) started.setShares(shares);
-      ranBefore = true;
+      // Shares set while no worker ran (a lost one ended its own).
+      if (shares.length > 0) started.setShares(shares);
       started.setRoutes(deps.routes());
       sendCerts(started);
       stopRenewing();
@@ -223,6 +227,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     router = null;
     state = 'stopped';
     stopRenewing();
+    workerLost();
     const now = Date.now();
     crashes = [...crashes.filter((at) => now - at < CRASH_WINDOW_MS), now];
     deps.logger.warn('The site router stopped', { crashes: crashes.length });
@@ -250,6 +255,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       router = null;
       state = 'stopped';
       stopRenewing();
+      workerLost();
       return launch(() => current.close());
     }
     if (failedPort === port && (state === 'portInUse' || state === 'failed')) return;
@@ -279,7 +285,7 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       router?.setShares(shares);
     },
     onShare: (listener) => void shareListeners.push(listener),
-    onRestart: (listener) => void restartListeners.push(listener),
+    onWorkerLost: (listener) => void lostListeners.push(listener),
 
     urlFor(host, test = null) {
       // A changed sites.routerPort, or the CA turned on or off, shows here first when no site event came since.

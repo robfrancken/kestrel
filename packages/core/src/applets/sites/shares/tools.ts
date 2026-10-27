@@ -21,6 +21,8 @@ export interface TunnelSpec {
   hosts: readonly Target[];
   /** A config file the tool is given (its text), or null. */
   config: string | null;
+  /** Variables of the user's own the tool would read, left out of its environment. */
+  dropEnv: RegExp | null;
   argv: (port: number, configFile: string | null) => string[];
   /** The public URL one line of output names, with a trailing slash, or null. */
   urlIn: (line: string) => string | null;
@@ -55,9 +57,13 @@ export const TUNNELS: Readonly<Record<TunnelKind, TunnelSpec>> = {
       { host: 'region1.v2.argotunnel.com', port: 7844, protocol: 'tcp' },
       { host: 'region2.v2.argotunnel.com', port: 7844, protocol: 'tcp' },
     ],
-    config: null,
-    argv: (port) => [
+    // An empty config of {brand}'s, so cloudflared never reads ~/.cloudflared or /etc/cloudflared, nor TUNNEL_*.
+    config: '',
+    dropEnv: /^TUNNEL_/,
+    argv: (port, configFile) => [
       'tunnel',
+      '--config',
+      configFile ?? '',
       '--no-autoupdate',
       '--protocol',
       'http2',
@@ -75,6 +81,7 @@ export const TUNNELS: Readonly<Record<TunnelKind, TunnelSpec>> = {
     // The agent's documented endpoint (TLS on 443).
     hosts: [{ host: 'connect.ngrok-agent.com', port: 443, protocol: 'tcp' }],
     config: 'version: "3"\nagent:\n  web_addr: false\n  update_check: false\n',
+    dropEnv: null,
     argv: (port, configFile) => [
       'http',
       `127.0.0.1:${port}`,
@@ -94,10 +101,24 @@ export const TUNNELS: Readonly<Record<TunnelKind, TunnelSpec>> = {
     tokenEnv: null,
     hosts: [{ host: 'sharedwithexpose.com', port: 443, protocol: 'tcp' }],
     config: null,
+    dropEnv: null,
     argv: (port) => ['share', `http://127.0.0.1:${port}`],
-    urlIn: (line) => origin(/^\s*Public HTTPS:\s+(\S+)\s*$/.exec(line)?.[1]),
+    // `Public HTTPS: https://…`, or its table row `│ Public URL │ https://… │`, colours stripped first.
+    urlIn: (line) =>
+      origin(/\bPublic (?:HTTPS|URL)\b[\s:│|]{0,64}(https:\/\/[^\s│|]{1,256})/.exec(stripAnsi(line))?.[1]),
   },
 };
+
+/** A terminal's colour and cursor codes: ESC, `[`, parameters, a letter. */
+const ANSI_CODE = new RegExp(`${String.fromCharCode(0x1b)}\\[[0-9;?]{0,32}[A-Za-z]`, 'g');
+/** A terminal line without its colour and cursor codes. */
+const stripAnsi = (line: string): string => line.replace(ANSI_CODE, '');
+
+/** Replaces each token in a line of the tool's output: some tools print their token in an error. */
+export function scrubTokens(tokens: readonly string[]): (line: string) => string {
+  const secret = tokens.filter((token) => token.length > 0);
+  return (line) => secret.reduce((text, token) => text.replaceAll(token, '[token]'), line);
+}
 
 /** The tool's environment: the clean one, plus its token in the tool's own variable. */
 export function tunnelEnv(

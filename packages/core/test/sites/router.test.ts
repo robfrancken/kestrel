@@ -108,6 +108,23 @@ describe('the site router', () => {
     expect(router.urlFor('shop.localhost')).toBeNull();
   });
 
+  it('says the worker is lost at once when it crashes, or is replaced on a new port, before any restart', async () => {
+    const { router, started, state } = setup();
+    let lost = 0;
+    router.onWorkerLost(() => void (lost += 1));
+    router.refresh();
+    await settle();
+
+    started[0]!.exit(new Error('boom'));
+    expect(lost).toBe(1);
+    await vi.advanceTimersByTimeAsync(1_000);
+    state.port = 8280;
+    router.refresh();
+    await settle();
+
+    expect(lost).toBe(2);
+  });
+
   it('restarts on a new sites.routerPort', async () => {
     const { router, started, state } = setup();
     router.refresh();

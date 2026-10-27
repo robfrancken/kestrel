@@ -364,7 +364,7 @@ export function sitesService(core: CoreServices): SitesService {
       encrypt: (plaintext) => core.secrets.encrypt(plaintext),
       decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
     }),
-    launch: launchTunnel(logs),
+    launch: launchTunnel(logs, platform),
     gate,
     approve: (request, origin, signal) => internals.protection.requireApproval(request, origin, signal),
     identity: (pid) => processIdentity(pid, platform),
@@ -918,6 +918,8 @@ export function sitesService(core: CoreServices): SitesService {
 
     async forget(siteId) {
       await ready;
+      // A share never outlives its site.
+      await shares.stop(siteId);
       await supervisor.forget(siteId);
       const file = store.sites.get(siteId)?.branch?.database?.file ?? null;
       store.sites.remove(siteId);

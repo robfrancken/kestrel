@@ -7,9 +7,10 @@ import { spawnInGroup } from '#core/jobs/process-tree';
 import { childEnv } from '#core/runtimes';
 import { installedRuntimes } from '#core/runtimes/managed';
 import type { SiteLogs } from '../logs';
+import { processIdentity } from '../identity';
 import { findProgram } from '../view';
 import type { SharesDeps, TunnelLauncher } from './service';
-import { TUNNELS } from './tools';
+import { scrubTokens, TUNNELS } from './tools';
 
 // The tunnel tools on this computer (sites Phase 3 plan §3.4): found in {brand}'s managed folder (cloudflared) or on
 // PATH, run in their own process group as argv with a clean environment plus their token, and their output written
@@ -19,11 +20,19 @@ import { TUNNELS } from './tools';
 const MAX_LINE = 8 * 1024;
 const VERSION_TIMEOUT_MS = 5_000;
 
-export function launchTunnel(logs: Pick<SiteLogs, 'open'>): TunnelLauncher {
+/**
+ * Runs a tool: its environment is the clean one without the variables `dropEnv` names, plus the tool's own; each line
+ * of its output has its tokens scrubbed before it goes to share.log or to the share. Its identity is read once it
+ * runs (Expose is a PHP script: the OS names it `php`), so the next start's clean-up knows it.
+ */
+export function launchTunnel(logs: Pick<SiteLogs, 'open'>, platform: NodeJS.Platform): TunnelLauncher {
   return async (launch, onLine) => {
     const log = await logs.open(launch.siteId, 'share');
+    const base = Object.fromEntries(
+      Object.entries(childEnv()).filter(([name]) => launch.dropEnv === null || !launch.dropEnv.test(name)),
+    );
     const child = spawnInGroup(launch.file, launch.args, {
-      env: { ...childEnv(), ...launch.env },
+      env: { ...base, ...launch.env },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     try {
@@ -31,19 +40,34 @@ export function launchTunnel(logs: Pick<SiteLogs, 'open'>): TunnelLauncher {
         child.once('spawn', () => resolve());
         child.once('error', reject);
       });
+      // Never a pid of 0: killing that would signal the core's own process group.
+      if (child.pid === undefined || child.pid <= 0) throw new Error('The tool started without a process id');
     } catch (error) {
+      child.kill();
       await log.close();
       throw error;
     }
+    const pid = child.pid;
     child.on('error', () => undefined);
+    const scrub = scrubTokens(
+      Object.values(launch.env).filter((value): value is string => value !== undefined),
+    );
+    const emit = (line: string) => {
+      const clean = scrub(line.slice(0, MAX_LINE));
+      void log.write(`${clean}\n`).catch(() => undefined);
+      onLine(clean);
+    };
     const read = (stream: Readable | null) => {
       let pending = '';
       stream?.on('data', (chunk: Buffer) => {
-        void log.write(chunk).catch(() => undefined);
         pending += chunk.toString('utf8');
         const lines = pending.split(/\r?\n/);
         pending = (lines.pop() ?? '').slice(-MAX_LINE);
-        for (const line of lines) onLine(line.slice(0, MAX_LINE));
+        for (const line of lines) emit(line);
+      });
+      stream?.on('end', () => {
+        if (pending !== '') emit(pending);
+        pending = '';
       });
     };
     read(child.stdout);
@@ -54,7 +78,13 @@ export function launchTunnel(logs: Pick<SiteLogs, 'open'>): TunnelLauncher {
         resolve(code);
       }),
     );
-    return { pid: child.pid ?? 0, startedAt: new Date().toISOString(), program: launch.file, exited };
+    const identity = await processIdentity(pid, platform).catch(() => null);
+    return {
+      pid,
+      startedAt: (identity?.startedAt ?? new Date()).toISOString(),
+      program: identity?.program ?? launch.file,
+      exited,
+    };
   };
 }
 
@@ -90,13 +120,13 @@ export function toolFinder(dataDir: string, platform: NodeJS.Platform): SharesDe
   };
 }
 
-/** ngrok's config, user-only, beside the site's logs; it holds no token. */
+/** A tool's config (ngrok's, cloudflared's empty one), user-only, beside the site's logs; it holds no token. */
 export function toolConfigs(dataDir: string): Pick<SharesDeps, 'writeConfig' | 'removeConfig'> {
   return {
-    async writeConfig(siteId, shareId, content) {
+    async writeConfig(siteId, name, content) {
       const folder = path.join(dataDir, 'sites', siteId);
       await mkdir(folder, { recursive: true, mode: 0o700 });
-      const file = path.join(folder, `ngrok-${shareId}.yml`);
+      const file = path.join(folder, `${name}.yml`);
       await writeFile(file, content, { mode: 0o600, flag: 'wx' });
       return file;
     },

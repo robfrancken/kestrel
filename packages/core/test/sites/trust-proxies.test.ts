@@ -86,6 +86,19 @@ describe('trustProxiesCheck', () => {
   });
 });
 
+describe('trustProxiesCheck on hostile input', () => {
+  it('reads a large file without stalling the core', async () => {
+    const root = app({
+      'bootstrap/app.php': `<?php Application::configure()\n${'->trustProxies('.repeat(20_000)}`,
+      'app/Http/Middleware/TrustProxies.php': `<?php protected $proxies${' ='.repeat(100_000)}`,
+    });
+    const started = Date.now();
+
+    expect(await trustProxiesCheck(root)).not.toBe('ok');
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+});
+
 describe('the trustProxies rung', () => {
   const laravel = (url: string | null, shared: boolean) => ({
     kind: 'laravel' as const,

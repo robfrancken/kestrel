@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { lanAddresses, TUNNELS, tunnelEnv } from '#core/applets/sites/shares/tools';
+import { lanAddresses, scrubTokens, TUNNELS, tunnelEnv } from '#core/applets/sites/shares/tools';
 
 // The tunnel tools (sites Phase 3 plan §3.4): each one's argv (no token in it, ever), the environment its token goes
 // in, the hosts it connects to for the egress ledger, and the public URL read from its output, pattern-checked before
@@ -8,8 +8,10 @@ import { lanAddresses, TUNNELS, tunnelEnv } from '#core/applets/sites/shares/too
 
 describe('the tunnel tools', () => {
   it('cloudflared: a quick tunnel over HTTP/2, never updating itself, to the share listener on loopback', () => {
-    expect(TUNNELS.cloudflare.argv(41234, null)).toEqual([
+    expect(TUNNELS.cloudflare.argv(41234, '/data/sites/s1/cloudflare-x.yml')).toEqual([
       'tunnel',
+      '--config',
+      '/data/sites/s1/cloudflare-x.yml',
       '--no-autoupdate',
       '--protocol',
       'http2',
@@ -19,6 +21,10 @@ describe('the tunnel tools', () => {
       'http://127.0.0.1:41234',
     ]);
     expect(TUNNELS.cloudflare.tokenEnv).toBeNull();
+    // An empty config of {brand}'s, and no TUNNEL_* variables: never the user's own tunnel settings.
+    expect(TUNNELS.cloudflare.config).toBe('');
+    expect(TUNNELS.cloudflare.dropEnv?.test('TUNNEL_TOKEN')).toBe(true);
+    expect(TUNNELS.cloudflare.dropEnv?.test('PATH')).toBe(false);
   });
 
   it('cloudflared: reads the trycloudflare URL from its banner, and nothing else', () => {
@@ -71,6 +77,21 @@ describe('the tunnel tools', () => {
       'https://shop-x1.sharedwithexpose.com/',
     );
     expect(TUNNELS.expose.urlIn('Public HTTP:  http://shop-x1.sharedwithexpose.com')).toBeNull();
+    // Its table row, with colours.
+    expect(
+      TUNNELS.expose.urlIn(
+        '\u001b[32m│ Public URL      │ https://shop-x1.sharedwithexpose.com          │\u001b[0m',
+      ),
+    ).toBe('https://shop-x1.sharedwithexpose.com/');
+    expect(TUNNELS.expose.urlIn('│ Public URL │ https://evil.example/path │')).toBeNull();
+  });
+
+  it('scrubs a token from every line before it is written anywhere', () => {
+    const scrub = scrubTokens(['tok-2Xy9AbCdEf']);
+    expect(scrub('ERROR: authentication failed for token tok-2Xy9AbCdEf (tok-2Xy9AbCdEf)')).toBe(
+      'ERROR: authentication failed for token [token] ([token])',
+    );
+    expect(scrubTokens([])('nothing to hide')).toBe('nothing to hide');
   });
 
   it('lists the hosts each tool connects to, for the egress ledger', () => {

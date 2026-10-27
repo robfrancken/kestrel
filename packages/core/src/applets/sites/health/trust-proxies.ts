@@ -12,21 +12,48 @@ export type TrustProxies = 'ok' | 'notTrusted' | 'unknown';
 /** Whether a trusted-proxies value covers 127.0.0.1: `'*'`, or a list or string naming it. */
 const coversLoopback = (value: string): boolean => /['"]\*\*?['"]/.test(value) || value.includes('127.0.0.1');
 
+/** How far after a match its arguments are read: a call or a property is far shorter. */
+const WINDOW = 4096;
+
+/** The text of a call's or an assignment's arguments, up to the first `;`, read in a bounded window after `at`. */
+function upToSemicolon(text: string, at: number): string | null {
+  const window = text.slice(at, at + WINDOW);
+  const end = window.indexOf(';');
+  return end === -1 ? null : window.slice(0, end);
+}
+
+/** Laravel 11's `->trustProxies(at: …)`: whether its `at` covers 127.0.0.1; null without the call. */
+function trustProxiesCall(text: string): boolean | null {
+  // Linear: one fixed pattern found, then its arguments read in a bounded window (a 1 MB file stays fast).
+  const call = /->\s{0,64}trustProxies\s{0,64}\(/.exec(text);
+  if (call === null) return null;
+  const args = upToSemicolon(text, call.index + call[0].length);
+  if (args === null) return false;
+  const at = /\bat\s{0,64}:\s{0,64}(\[[^\]]{0,2048}\]|'[^']{0,2048}'|"[^"]{0,2048}")/.exec(args)?.[1];
+  return at !== undefined && coversLoopback(at);
+}
+
+/** The TrustProxies middleware's `$proxies`: whether it covers 127.0.0.1; null without the property. */
+function proxiesProperty(text: string): boolean | null {
+  const property = /protected\s{1,64}\$proxies\b/.exec(text);
+  if (property === null) return null;
+  const rest = upToSemicolon(text, property.index + property[0].length) ?? '';
+  const value = /^\s{0,64}=([^;]{0,4096})$/.exec(rest)?.[1];
+  return value !== undefined && coversLoopback(value);
+}
+
 export async function trustProxiesCheck(root: string): Promise<TrustProxies> {
   const bootstrap = await readSource(path.join(root, 'bootstrap', 'app.php'));
   if (bootstrap.state === 'skipped') return 'unknown';
   if (bootstrap.state === 'ok') {
-    const call = /->\s*trustProxies\s*\(([^;]*)\)\s*;/.exec(bootstrap.value);
-    if (call) {
-      const at = /\bat\s*:\s*(\[[^\]]*\]|'[^']*'|"[^"]*")/.exec(call[1] ?? '')?.[1];
-      return at !== undefined && coversLoopback(at) ? 'ok' : 'notTrusted';
-    }
+    const called = trustProxiesCall(bootstrap.value);
+    if (called !== null) return called ? 'ok' : 'notTrusted';
   }
   const middleware = await readSource(path.join(root, 'app', 'Http', 'Middleware', 'TrustProxies.php'));
   if (middleware.state === 'skipped') return 'unknown';
   if (middleware.state === 'ok') {
-    const proxies = /protected\s+\$proxies\s*(?:=\s*([^;]+))?;/.exec(middleware.value);
-    if (proxies) return coversLoopback(proxies[1] ?? '') ? 'ok' : 'notTrusted';
+    const covered = proxiesProperty(middleware.value);
+    if (covered !== null) return covered ? 'ok' : 'notTrusted';
   }
   // Laravel 11 trusts no proxy unless bootstrap/app.php says so.
   return bootstrap.state === 'ok' && bootstrap.value.includes('Application::configure(')
