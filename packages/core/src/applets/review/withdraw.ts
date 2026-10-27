@@ -8,7 +8,8 @@ import {
 } from '@suite/contracts';
 
 import { sha256 } from '#core/files/hash-cache';
-import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { requireAccount, requireHost, sameLogin, type ReviewDeps } from './deps';
+import { signsWithCheckRuns } from './hosting/api';
 import { inline, quiet, shortSha } from './markdown';
 import { pullSubmissions, type Sessions } from './sessions';
 
@@ -29,7 +30,7 @@ const hashOf = (found: Omit<WithdrawPreview, 'previewHash'>): string =>
   sha256(Buffer.from(JSON.stringify(found), 'utf8'));
 
 export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
-  const { store, github } = deps;
+  const { store } = deps;
   const previews = new Map<string, { hash: string; at: number }>();
 
   /** What withdrawing posts now, as GitHub has the pull request; INVALID_INPUT `nothingToWithdraw` otherwise. */
@@ -59,7 +60,7 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
         data: { reason: 'nothingToWithdraw' },
       });
     const check = session.checklist.check;
-    if (account.auth === 'token')
+    if (!signsWithCheckRuns(deps.hosting(account.kind).capabilities, account))
       return {
         sha: approved.sha,
         record: { kind: 'status', context: check, state: 'failure', description: TITLE },
@@ -96,7 +97,7 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
 
     async post({ sessionId, previewHash }, signal) {
       const row = sessions.live(sessionId);
-      const account = requireAccount(deps.accounts, row.repository.host);
+      const { account, api } = requireHost(deps, row.repository.host);
       const previewed = previews.get(sessionId);
       if (!previewed || previewed.hash !== previewHash)
         throw suiteError('PREVIEW_REQUIRED', 'Preview the withdrawal first', { data: { reason: 'missing' } });
@@ -116,7 +117,7 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
       const { record } = found;
       const item =
         record.kind === 'checkRun'
-          ? await github.createCheckRun(
+          ? await api.createCheckRun(
               account.id,
               row.repository,
               {
@@ -129,7 +130,7 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
               },
               signal,
             )
-          : await github.createStatus(
+          : await api.createStatus(
               account.id,
               row.repository,
               found.sha,

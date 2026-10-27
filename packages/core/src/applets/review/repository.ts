@@ -1,7 +1,7 @@
-import { parseRepoText, suiteError, type BoundedList, type RepoRef } from '@suite/contracts';
+import { defaultKindOf, parseRepoText, suiteError, type BoundedList, type RepoRef } from '@suite/contracts';
 
 import { readProjectFile } from '#core/projects/file';
-import type { ReviewDeps } from './deps';
+import { accountFor, type ReviewDeps } from './deps';
 
 // Review design §2.1 item 3 and §3.3: a Project's repository is its project file's `review.repository`, else its git
 // remote (`gitRemote`, any form parseRepoText reads: scp-style and ssh:// remotes, https URLs, Enterprise and ghe.com
@@ -35,19 +35,25 @@ export function createRepositories(deps: ReviewDeps): Repositories {
     async resolve({ projectId, text }, signal) {
       const named = projectId === undefined ? (text ?? null) : await projectRepositoryText(deps, projectId);
       if (named === null) throw suiteError('NOT_FOUND', 'This Project has no repository on a code host');
-      const repository = parseRepoText(named);
+      // A host's kind is its account's (a self-managed GitLab reads `group/sub/name`), else gitlab.com's or GitHub's.
+      const repository = parseRepoText(
+        named,
+        undefined,
+        (host) => accountFor(deps.accounts, host)?.kind ?? defaultKindOf(host),
+      );
       if (repository === null)
         throw suiteError('INVALID_INPUT', 'That names no repository', { data: { reason: 'notARepository' } });
-      const account = deps.accounts.forHost('github', repository.host);
+      const account = accountFor(deps.accounts, repository.host);
       if (!account) return { repository, accountId: null, defaultBranch: null, canPush: null };
-      const { defaultBranch, canPush } = await deps.github.repository(account.id, repository, signal);
+      const api = deps.hosting(account.kind);
+      const { defaultBranch, canPush } = await api.repository(account.id, repository, signal);
       return { repository, accountId: account.id, defaultBranch, canPush };
     },
 
     async list(accountId, signal) {
       const account = deps.accounts.list().find((candidate) => candidate.id === accountId);
       if (!account) throw suiteError('NOT_FOUND', `Account ${accountId} not found`);
-      return deps.github.installedRepositories(account.id, account.host, signal);
+      return deps.hosting(account.kind).installedRepositories(account.id, account.host, signal);
     },
   };
 }

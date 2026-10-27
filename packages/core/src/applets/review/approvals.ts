@@ -23,7 +23,7 @@ import {
 import type { z } from 'zod';
 
 import type { AppStore, ProjectRecord } from '#core/store/types';
-import type { ReviewDeps } from './deps';
+import { accountFor, type ReviewDeps } from './deps';
 import { shortSha } from './markdown';
 import { projectRepositoryText } from './repository';
 import { checkRunSignOff, decisions, newest, producer, statusSignOff } from './sign-offs';
@@ -154,8 +154,6 @@ const UNKNOWN_TEXT: Partial<Record<ApprovalReason, (repository: RepoRef | null) 
 };
 
 export function createApprovals(deps: ReviewDeps): Approvals {
-  const { github } = deps;
-
   async function lookup(query: ApprovalQuery, signal: AbortSignal): Promise<ApprovalStatus> {
     const record = query.projectId === undefined ? null : projectRecord(deps.store, query.projectId);
     const mode =
@@ -209,17 +207,18 @@ export function createApprovals(deps: ReviewDeps): Approvals {
           `the sign-offs are read from ${repoSlug(repository!)}, but ${environmentKey} deploys from another repository`,
         );
     }
-    const account = deps.accounts.forHost('github', repository!.host);
+    const account = accountFor(deps.accounts, repository!.host);
     if (!account) return unknownBecause('notSignedIn');
-    const limit = github.rateLimit(account.id);
+    const api = deps.hosting(account.kind);
+    const limit = api.rateLimit(account.id);
     if (limit !== null && limit.remaining === 0 && Date.parse(limit.resetAt) > deps.now().getTime())
       return unknownBecause('rateLimited');
 
     try {
       // The App reaches the repository (else notInstalled), then: D, P, H, its record, its approver.
-      await github.repository(account.id, repository!, signal);
-      d ??= (await github.branch(account.id, repository!, query.branch!, signal)).sha;
-      const p = producer(await github.commitPulls(account.id, repository!, d, signal), d);
+      await api.repository(account.id, repository!, signal);
+      d ??= (await api.branch(account.id, repository!, query.branch!, signal)).sha;
+      const p = producer(await api.commitPulls(account.id, repository!, d, signal), d);
       if (p === undefined) return answer('none', null, `no pull request contains ${shortSha(d)}`);
       const h = p.headSha;
       const mergeSha = p.merged ? p.mergeSha : null;
@@ -244,17 +243,18 @@ export function createApprovals(deps: ReviewDeps): Approvals {
           },
         );
 
-      const token = account.auth === 'token';
+      // The App's own check runs where the host names their App (Phase 3 plan §3.3.4); else any status of the name.
+      const token = !(account.auth === 'app' && api.capabilities.appIdentity);
       const found = token
-        ? statusSignOff(await github.statuses(account.id, repository!, h, signal), h, check)
+        ? statusSignOff(await api.statuses(account.id, repository!, h, signal), h, check)
         : checkRunSignOff(
-            await github.checkRuns(account.id, repository!, h, check, signal),
+            await api.checkRuns(account.id, repository!, h, check, signal),
             h,
             check,
             deps.accounts.appClientId(account.id),
           );
       if (found === 'noAppIdentity') return unknownBecause('noAppIdentity');
-      const reviews = await github.reviews(account.id, repository!, p.number, signal);
+      const reviews = await api.reviews(account.id, repository!, p.number, signal);
       // More reviews than the client reads: a later one might withdraw an approval, so nothing is concluded.
       if (reviews.truncated)
         return answer('unknown', 'unreachable', `#${p.number} has more reviews than can be read`, {

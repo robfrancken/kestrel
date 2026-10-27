@@ -11,7 +11,7 @@ import {
 } from '@suite/contracts';
 
 import type { AccountRequest, AccountResponse, AccountsApi } from '#core/accounts/api';
-import type { GitHubApi, PostedItem, RawPullDetail } from './api';
+import type { GitHubApi, HostingCapabilities, PostedItem, RawPullDetail } from './api';
 import {
   hostPage,
   idOf,
@@ -49,6 +49,16 @@ interface Cached {
 
 const enc = encodeURIComponent;
 
+/** Review Phase 3 plan §3.3.4: everything but GitLab's external status checks and approvals pinned to a head. */
+export const GITHUB_CAPABILITIES: HostingCapabilities = {
+  checkRuns: true,
+  appIdentity: true,
+  installations: true,
+  approvalPinnedToHead: false,
+  externalChecks: false,
+  requestChanges: true,
+};
+
 export function createGitHubApi(accounts: AccountsApi): GitHubApi {
   const cache = new Map<string, Cached>();
   /** Review Phase 2 plan §3.3: what each account's last answer said of its rate limit, for the watcher. */
@@ -80,8 +90,14 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     if (cache.size > ETAG_CACHE_MAX && oldest !== undefined) cache.delete(oldest);
   }
 
-  /** The account must sign in to the repository's host: a token never goes to another host. */
-  function check(accountId: string, host: string) {
+  /**
+   * The account must sign in to the repository's host: a token never goes to another host. A GitHub repository is an
+   * owner and a name, never in a subgroup (review Phase 3 plan §3.3.4), so a nested owner is refused before any request.
+   */
+  function check(accountId: string, where: string | RepoRef) {
+    if (typeof where !== 'string' && where.owner.includes('/'))
+      throw suiteError('INVALID_INPUT', `${where.owner}/${where.name} isn't a GitHub repository`);
+    const host = typeof where === 'string' ? where : where.host;
     const account = accounts.forHost('github', host);
     if (account?.id !== accountId)
       throw suiteError('INVALID_INPUT', `This account doesn't sign in to ${host}`, {
@@ -182,7 +198,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     } catch (error) {
       const refused =
         isSuiteError(error) && (error.code === 'NOT_FOUND' || error.code === 'REMOTE_FORBIDDEN');
-      if (!refused || check(accountId, repo.host).auth !== 'app') throw error;
+      if (!refused || check(accountId, repo).auth !== 'app') throw error;
       const { items, truncated } = await installedRepositories(accountId, repo.host, signal);
       const reached = items.some(
         (r) =>
@@ -197,11 +213,17 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
   }
 
   return {
+    kind: 'github',
+    capabilities: GITHUB_CAPABILITIES,
     ...phase2Reads({ check, call, cachedGet }),
     rateLimit: (accountId) => rateLimits.get(accountId) ?? null,
+    // GitHub has no external status checks: a sign-off's record is the check run or the status.
+    externalCheck: () => Promise.resolve(null),
+    respondExternalCheck: () =>
+      Promise.reject(suiteError('UNSUPPORTED', 'GitHub has no external status checks')),
 
     async repository(accountId, repo, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       const answer = obj(
         await orNotInstalled(accountId, repo, signal, () =>
           cachedGet(accountId, repoPath(repo), undefined, signal),
@@ -217,7 +239,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     installedRepositories,
 
     async pulls(accountId, repo, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       const query = { state: 'open', sort: 'updated', direction: 'desc', per_page: '100' };
       const answer = await orNotInstalled(accountId, repo, signal, () =>
         cachedGet(accountId, `${repoPath(repo)}/pulls`, query, signal),
@@ -226,14 +248,14 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async reviewRequested(accountId, repo, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       const q = `repo:${repo.owner}/${repo.name} is:pr is:open review-requested:@me`;
       const answer = obj(await cachedGet(accountId, '/search/issues', { q, per_page: '100' }, signal));
       return list(answer?.['items']).flatMap((item) => int(obj(item)?.['number']) ?? []);
     },
 
     async pull(accountId, repo, number, signal): Promise<RawPullDetail> {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requirePullNumber(number);
       const answer = await orNotInstalled(accountId, repo, signal, () =>
         cachedGet(accountId, `${repoPath(repo)}/pulls/${number}`, undefined, signal),
@@ -251,7 +273,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async file(accountId, repo, path, ref, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       if (!isRefName(ref)) throw suiteError('INVALID_INPUT', 'Not a branch name');
       const segments = path.split('/');
       if (segments.some((segment) => segment === '' || segment === '.' || segment === '..'))
@@ -286,7 +308,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async createReview(accountId, repo, number, review, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       const answer = await call(
         accountId,
         {
@@ -300,7 +322,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async createCheckRun(accountId, repo, run, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       const answer = await call(
         accountId,
         {
@@ -321,7 +343,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async createStatus(accountId, repo, sha, status, signal): Promise<PostedItem> {
-      check(accountId, repo.host);
+      check(accountId, repo);
       if (!GitShaSchema.safeParse(sha).success) throw suiteError('INVALID_INPUT', 'Not a commit id');
       const answer = await call(
         accountId,
@@ -343,7 +365,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async findMarkedComment(accountId, repo, number, marker, login, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       for (let page = 1; page <= MAX_PAGES; page++) {
         const comments = list(
           await call(
@@ -376,7 +398,7 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
     },
 
     async upsertComment(accountId, repo, number, comment, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       const answer =
         comment.id === null
           ? await call(
