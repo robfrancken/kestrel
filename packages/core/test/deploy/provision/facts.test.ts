@@ -234,13 +234,16 @@ describe('the provisioning facts', () => {
     expect(script).toContain(
       'cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version',
     );
-    expect(script).toContain('cd / && t /usr/bin/node --version');
+    expect(script).toContain('cd / && t "$n" --version');
     expect(script).not.toMatch(/\bt node --version/);
     // Review of #343: only a file of root's, not a link, runs, whoever the login is.
     expect(script).toContain(
       '[ ! -L /usr/local/bin/composer ] && [ "$(stat -c %u -- /usr/local/bin/composer)" = 0 ]',
     );
-    expect(script).toContain('[ ! -L /usr/bin/node ] && [ "$(stat -c %u -- /usr/bin/node)" = 0 ]');
+    // #343 merged: /usr/bin/node may be a link (node → nodejs): its target runs when it is root's and under /usr.
+    expect(script).toContain('n=$(readlink -f -- /usr/bin/node 2>/dev/null)');
+    expect(script).toContain('case "$n" in /usr/*)');
+    expect(script).toContain('[ "$(stat -c %u -- "$n")" = 0 ]');
   });
 
   it('inserts only checked, quoted values, and reads as root only through sudo -n', () => {

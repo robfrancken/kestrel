@@ -80,6 +80,31 @@ async function expectProvisioned(vm: Vm, profile: ReturnType<typeof vmProfile>):
   expect(apt).toContain('origin=LP-PPA-ondrej-php');
 }
 
+/**
+ * `/usr/bin/node` as each package ships it (#343 merged): the facts read runs it only as a root-owned file under /usr,
+ * following a link. The installed one (NodeSource's) resolves there; the archive's, downloaded only, is a file or a
+ * link that stays within /usr.
+ */
+async function expectNodeBinaries(vm: Vm): Promise<void> {
+  expect(
+    await asRoot(vm, 'n=$(readlink -f -- /usr/bin/node); printf "%s %s" "$n" "$(stat -c %U -- "$n")"'),
+  ).toMatch(/^\/usr\/\S+ root$/);
+  const archive = await asRoot(
+    vm,
+    [
+      'set -e',
+      'd=$(mktemp -d)',
+      'cd "$d"',
+      `v=$(apt-cache madison nodejs | awk -F'|' '/(archive|ports)\\.ubuntu\\.com/ { gsub(/ /, "", $2); print $2; exit }')`,
+      '[ -n "$v" ]',
+      'apt-get download -q "nodejs=$v" >/dev/null 2>&1',
+      `dpkg-deb -c ./nodejs_*.deb | awk '$6 == "./usr/bin/node" { print $1, $6, $7, $8 }'`,
+      'cd / && rm -rf "$d"',
+    ].join('\n'),
+  );
+  expect(archive).toMatch(/^[-l]\S* \.\/usr\/bin\/node(?: -> (?:nodejs|\/usr\/\S+))?\s*$/);
+}
+
 describe.skipIf(STATE === '')('provisioning on the VMs', () => {
   const byRelease = (release: Vm['release']) => vms().find((vm) => vm.release === release)!;
 
@@ -158,6 +183,7 @@ describe.skipIf(STATE === '')('provisioning on the VMs', () => {
       // 24.04 runs sshd socket-activated (ssh.socket): password login refused shows `systemctl reload ssh` made the
       // hardening live there too.
       await expectProvisioned(vm, profile);
+      await expectNodeBinaries(vm);
     });
 
     it('plans nothing on a second run', async () => {
@@ -279,6 +305,7 @@ describe.skipIf(STATE === '')('provisioning on the VMs', () => {
       // NodeSource's key on 26.04 (PR 6's note): apt may refuse its SHA-1 binding signatures; a failure here says so.
       expect(run).toMatchObject({ state: 'succeeded', error: null });
       await expectProvisioned(vm, profile);
+      await expectNodeBinaries(vm);
       // The admin's own key file still lets ubuntu in, ahead of root's file for each user (#338, B1).
       expect(await asRoot(vm, 'sshd -T -C user=ubuntu,host=127.0.0.1,addr=127.0.0.1')).toMatch(
         /^authorizedkeysfile \/etc\/ssh\/authorized_keys\/%u .*-keys\/%u$/m,

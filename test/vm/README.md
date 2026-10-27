@@ -91,6 +91,7 @@ Since the review of #343, the tests also check:
 - NodeSource's `nodejs` wins over the archive's, since there is no apt pin;
 - every service the profile names is enabled and active, on both releases (26.04 provisions MariaDB and Redis);
 - on 24.04, the ondrej PPA has a build of each PHP version PR 6's table names, 8.6 included.
+- since #343 merged: `/usr/bin/node` on both releases. The installed one (NodeSource's) resolves to a root-owned file under `/usr`. The archive's package, downloaded and listed only, ships it as a file or a link that stays within `/usr`. The facts read follows such a link (`readlink -f`).
 
 Two things from that review stay open, for the maintainer:
 
