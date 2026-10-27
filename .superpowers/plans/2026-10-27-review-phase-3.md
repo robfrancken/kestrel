@@ -145,7 +145,7 @@ The inputs most likely to bite a user that no task's happy path exercises. Each 
 
 Section numbers are the review design's unless named otherwise.
 
-1. **§2.3:** append "The Phase 3 plan (`.superpowers/plans/2026-10-27-review-phase-3.md`) builds 14.15, 14.17, 14.18 and the range; the image hand-off and 14.16 follow `sites`' additions (its §3.5, §3.6); 14.14 waits for the capture and snapshot specs (its §3.8)." Add the requirement table of this plan's §9 (REVIEW-18 to REVIEW-25).
+1. **§2.3:** append "The Phase 3 plan (`.superpowers/plans/2026-10-27-review-phase-3.md`) builds 14.15, 14.17, 14.18 and the range; the image hand-off and 14.16 follow `sites`' additions (its §3.5, §3.6); 14.14 waits for the capture and snapshot specs (its §3.8)." Add the requirement table of this plan's §9 (REVIEW-18 to REVIEW-26).
 2. **§3.2:** add a "GitLab" subsection: this plan's §3.3.1 host table, §3.3.2 (sign-in, scopes, token lifecycle) and §3.3.6's endpoint table.
 3. **§3.3:**
    - `accounts.kind` is `'github' | 'gitlab'`;
@@ -462,9 +462,9 @@ The compare answer holds diffs, so the 10 MB cap applies, as on GitHub: too larg
 **Deploy fills it** (PR 6, deploy's lane, Q18): `gateRequest` takes the newest `succeeded` history entry with a SHA for the environment, when every Server of the environment agrees; else `null`. Rollbacks keep today's rule.
 
 **The provider** (`approvals.ts`, PR 5), for a deployed commit D:
-1. `since` absent, equal to D, or D older than it (a redeploy, a step back): Phase 2's answer.
+1. `since` absent, or equal to D (a redeploy): Phase 2's answer.
 2. `since` null: Phase 2's answer for D's pull request, but with mode `required` the state is `unknown`, reason `rangeUnknown` ("QA: can't tell what is live on production, so the pull requests since the last deploy weren't checked"), so deploy asks a reason. Advisory: D's state, and the summary says the range wasn't checked (Q17).
-3. **The walk:** `commits(D)` in pages of 100, at most 500 commits, following first parents from D until `since`. Not reaching it is `unknown`, `rangeTooLarge` (whether the range is long or `since` isn't an ancestor: fail-safe either way).
+3. **The walk:** `commits(D)` in pages of 100, at most 500 commits, following first parents from D until `since`. Not reaching it is `unknown`, `rangeTooLarge` ("the last deploy's commit isn't within 500 commits of this one"): a long range, a step back to an older commit, and a rewritten history all end here, fail-safe. A rollback deploy keeps deploy's own exemption (§1.1).
 4. **Each first-parent commit** c in (since, D]: `commitPulls(c)` gives the pull request merged into the environment's branch whose merge or squash commit is c, or that contains c (a rebase merge maps several commits to one pull request). A commit with none is an unreviewed commit (a direct push).
 5. More than `RANGE_PULLS_MAX` (30) pull requests: `unknown`, `rangeTooLarge`.
 6. **Each pull request** goes through `pullVerdict` (choice 9): its record on its final head, its recorded base against the environment's branch, a writer's approval on that head, with D = its merge commit.
@@ -562,3 +562,397 @@ The compare answer holds diffs, so the 10 MB cap applies, as on GitHub: too larg
 - **Roles and exploratory (PR 11):** `review.checklist.explore`, `review.explore.charter`, `review.explore.minutes`, `review.explore.timer`, `review.explore.note.add`, `review.explore.note.<noteId>`, `review.explore.note.<noteId>.remove`, `review.explore.wrapUp`, `review.explore.preview`, `review.explore.post`, `review.session.mode.<qa|design|product>`, `review.overlay.pick`, `review.overlay.opacity`, `review.overlay.difference`, `review.overlay.toggle`, `review.overlay.remove`, `review.finish.warning.partialChecklist`.
 - **GitLab (PR 12):** `accounts.signIn.kind.<github|gitlab>`, and Phase 1's sign-in ids for the rest.
 - **Range (PR 12):** `review.approval.range`, `review.approval.range.<n>`.
+
+## 4. Security
+
+### 4.1 The checklist, per PR
+
+Rows are `reviewing-for-security`'s. "—" means the row's trigger isn't in the PR.
+
+| PR | 1 IPC | 2 Window | 3 URL | 4 HTML | 5 SQL | 6 Shell | 7 Paths | 8 Untrusted input | 9 Secrets | 10 Deps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 Contract | `main.reviewWindow.*` only on the core's parent port; no renderer route to main | — | browser URLs `http:`/`https:`, ≤ 2,048, no user name; capture URLs bounded | — | — | — | — | every new schema caps strings, lists and base64; GitLab namespaces by pattern; `parseRepoText`/`parsePullText` tested with GitLab forms and hostile ones | no new renderer method takes or returns a token; the no-secret-key test covers the new params; the proxy password only in a `main.*` method | — |
+| 2 Accounts per kind, fake GitLab | — | — | `isHostPage` per kind; GitLab's verification URI on the account's host | — | — | — | `checkPath` per kind: `%2F` decoded then dot-checked, `%2E` and `%5C` refused (review focus 4) | GitLab's token and error answers read defensively; `message` string or object, one line ≤ 500 | refresh rotation in one vault write (review focus 5); revoke at sign-out for OAuth tokens only; bot tokens refused; tokens never in logs, errors or events | — |
+| 3 Provider seam | — | — | — | — | — | — | — | the GitHub client refuses nested owners | no token crosses the seam: providers take account ids | — |
+| 4 GitLab provider | — | — | `web_url`s on the account's host only (`isHostPage`) | posted notes escaped as Phase 2 | the store's SQL static, values bound | — | file paths encoded per segment | every answer read defensively: iids, SHAs, refs (`isRefName`), usernames, access levels; approvals counted only from Developers and up, never bots, never the author | the token only through `AccountsApi.request` | — |
+| 5 Range | — | — | the gate's `link` a deep link | — | — | — | — | the walk capped (500 commits, 30 pull requests), each page read defensively; any gap is `unknown` | logs codes only | — |
+| 6 Deploy's `since` | — | — | — | — | — | — | — | the history's SHA checked as a SHA; Servers that disagree give `null` | — | — |
+| 7 Proxy and window | the review window isn't a `WindowManager` window, so `ipc.ts` refuses its sender (test) | sandbox, context isolation, no preload, no node, no webview; its own in-memory partition; every permission denied; `hardenWebContents`' exception in one tested function | navigation, popups and redirects only to covered `http(s)`; `file:`, `devtools:`, `chrome:` and the dev server refused; `https:` popups to `openExternal` | the overlay page is {brand}'s, with its own CSP; the site's CSP untouched | — | — | — | the proxy parses strictly; loopback only for the window's origins; resolved addresses checked against loopback, private and link-local (review focus 2); CDP buffers capped (review focus 1); WebRTC UDP off | proxy credentials per window, constant-time compared, never logged; no account token in the window | none: Electron and `node:net` |
+| 8 Browser core, captures | — | — | typed URLs checked; events carry URLs with query values elided | — | the store's SQL static, values bound | — | export file names from validated parts (as Phase 2) | main's capture data re-validated; redaction (review focus 3); caps; the overlay image sniffed and walked | captures may hold customer data: local only, never posted, exported only to a chosen folder | — |
+| 9 Explore, notes, roles, posted text | — | — | — | notes and the charter escaped as Phase 2 (review focus 7) | the store's SQL static, values bound | — | — | `roles` by schema; the suggester's output capped and schema-checked | the suggester sees no secret, code or evidence; it gets no write call (test) | — |
+| 10 UI review window | — | — | **Open in browser** through `openExternal` (`https:` only) | console and network text as text nodes | — | — | — | the address field's text checked by the core | no proxy credential or login URL in Pinia | — |
+| 11 UI roles, overlay | — | — | — | notes as text | — | — | — | the overlay file input accepts three types; the core re-checks | the overlay image never stored | — |
+| 12 UI GitLab, range | — | — | links to merge requests through `openExternal`, the account's host only | text nodes | — | — | — | — | the token field write-only, cleared after use | — |
+| 13 e2e, docs | — | — | — | — | — | — | — | — | — | — |
+
+### 4.2 The Phase 2 rules, applied here
+
+- **The approval hash is bound to what was rendered:** GitLab sign-offs preview every call they make (approve, note, status, external check, unapprove) and hash them; the exploratory wrap-up has its own preview and hash; the review window posts nothing.
+- **Only writers' approvals count:** GitHub as in Phase 2 (#303); GitLab Developers and up, never bots, never the author; the range uses the same per-pull-request function, so it can't count anyone else.
+- **Nothing is posted without the user's click:** the review window, captures, the overlay, notes, the range and AI suggestions post nothing. The wrap-up, the sign-off and Withdraw post after their preview, on the press.
+- **Links never write:** `review.approvalFor { since }` reads; a `review.testPullRequest` link to a GitLab merge request opens its panel; neither opens a review window or starts a run.
+- **Tokens stay in the core:** GitLab tokens live in the accounts service like GitHub's; the review window never sees one; a persona's login URL and the proxy's credentials never reach a renderer.
+
+### 4.3 The high-risk part: the review window
+
+It is the first place {brand} shows content it didn't write, from code it didn't review (a fork's pull request). So:
+- **Isolation:** a sandboxed process, its own in-memory partition, no preload, no route to the core, main or the app's pages.
+- **Egress:** every connection through a proxy that asks the egress gate; deny by default, loopback included; no UDP; names resolved and checked by the proxy, so an allowed name can't reach this machine or the LAN.
+- **Capture without contact:** the DevTools Protocol from main, never a script in the page; bounded buffers.
+- **Nothing kept that could hold a secret:** no headers, bodies or cookies; query values and secret-looking text redacted; local only.
+- **Tests that prove it** (review focus 1 and 2): one per hostile page behaviour, against a fixture page served on loopback.
+
+## 5. What other lanes must add, in one place
+
+**`sites`** (items for later `sites` PRs; the names are `sites`' to choose):
+1. **GitLab merge requests:** accept `refs/merge-requests/<n>/head` as a remote ref, untrusted like `refs/pull/` (the contract change rides in this plan's PR 1 as a lane amendment, Q18; `sites`' core fetches any accepted ref already). A `sites` test checks the fetch of such a ref.
+2. **Personas** (§3.6): the `personas` section, a core-internal `personaLogin` registry entry, running the login command through the recipe approval, and the URL kept from logs, the store and renderers.
+3. **Image sites** (§3.5, if Q15): `sites.runImage`, the plan, the container contract, untrusted runs, the record, the project-file `image` section, ledger notes for the pull.
+4. **Capture and snapshot** (§3.8): the two shared specs, with `review`'s needs listed there.
+
+**`deploy`** (PR 6, Q18): `gateRequest` fills `since` from the Server history.
+
+**The maintainer** (Q11, Q16, Q20): register the GitLab.com OAuth application and add `gitlab.appClientId` to `brand.json`; verify the GitLab facts of Q20.
+
+## 6. Contract items (PR 1, 2.33.0)
+
+All additive. Defaults keep stored rows, old sessions' JSON and old project files parsing. Files are `packages/contracts/src/applets/review/*` unless named.
+
+### 6.1 Accounts (`accounts.ts`)
+
+- `ACCOUNT_KINDS = ['github', 'gitlab']`; `DEFAULT_GITLAB_HOST = 'gitlab.com'`.
+- `Account.tokenExpiresAt: string | null` (default null): a GitLab token's own expiry.
+- `INVALID_INPUT` reasons from `accounts.*`: `hostKindTaken`, `botToken`.
+
+### 6.2 Repositories, sessions and sign-offs
+
+- **`repos.ts`:**
+  - `RepoRef.owner` may be a namespace: one to 20 segments of `REPO_OWNER_PATTERN` joined by `/`, at most 255 characters (`REPO_NAMESPACE_PATTERN`);
+  - `parseRepoText` reads GitLab URLs (the path before `/-/`), `git@host:group/sub/project.git` and `host/group/sub/project`;
+  - `parsePullText` reads `…/-/merge_requests/<n>` and `<namespace>/<name>!<n>`.
+- **`checklists.ts`:** `ReviewSectionSchema.repository` is `host/namespace/name`; a checklist and a step take `roles?: ('qa' | 'design' | 'product')[]` (1–3, unique).
+- **`sessions.ts`:**
+  - `ChecklistChoice` += `{ kind: 'explore'; charter: string (1–2,000); minutes: 15 | 30 | 45 | 60 | 90 | 120 }`;
+  - `ReviewSession` += `mode: 'qa' | 'design' | 'product'` (default `qa`), `explore: ExploreState | null` (default null), where `ExploreState = { charter, minutes, runningSince: string | null, elapsedMs }`;
+  - `ReviewStep` += `roles: ReviewRole[]` (default `[]`), `captures: number` (default 0);
+  - `review.sessions.start` += `mode?`;
+  - `VerdictBlock` += `headMoved` (Approve, for a provider that binds approvals to the head).
+- **`submit.ts`:**
+  - `SUBMIT_WARNINGS` += `partialChecklist`, `approvalWithdrawn`;
+  - the preview gains `externalCheck: { name, status: 'passed' | 'failed' } | null` and `unapprove: boolean` (defaults null and false), so a GitLab preview shows every call;
+  - `ReviewSubmission` += `external: { id, url | null } | null` (default null).
+- **`preflight.ts`:** `PREFLIGHT_WARNINGS` += `approvalsKept`.
+
+### 6.3 Exploratory sessions and notes (new `explore.ts`)
+
+| Method | Params → result |
+|---|---|
+| `review.explore.timer` | `{ sessionId, action: 'start' \| 'pause' \| 'resume' }` → `ExploreState` |
+| `review.explore.preview` | `{ sessionId, summary (≤ 4,000) }` → `{ previewHash, comment }` |
+| `review.explore.post` | `{ sessionId, previewHash }` → `{ comment: { id, url } }`; PREVIEW_REQUIRED as sign-offs |
+| `review.notes.list` | `{ sessionId }` → `ReviewNote[]` (≤ 200) |
+| `review.notes.add` | `{ sessionId, kind, text (1–4,000), evidenceId? }` → `ReviewNote` |
+| `review.notes.update` | `{ noteId, kind?, text? }` → `ReviewNote` |
+| `review.notes.remove` | `{ noteId }` → void |
+
+`NOTE_KINDS = ['bug', 'question', 'idea', 'note']`, `NOTES_PER_SESSION_MAX = 200`, `EXPLORE_MINUTES`; `ReviewNote { id, sessionId, kind, text, evidenceId | null, at, elapsedMs }`. Setting `review.mode` (`qa`).
+
+### 6.4 The review window and captures (new `browser.ts`, `captures.ts`)
+
+| Method | Params → result |
+|---|---|
+| `review.browser.open` | `{ sessionId }` → `ReviewBrowser` |
+| `review.browser.navigate` | `{ browserId, to: { url } \| 'back' \| 'forward' \| 'reload' }` → void |
+| `review.browser.allow` | `{ browserId, host, port, remember }` → `ReviewBrowser` |
+| `review.browser.hosts` / `.forget` | `{ repository }` → `{ host, port }[]` (≤ 100); `{ repository, host, port }` → void |
+| `review.browser.capture` | `{ browserId, stepId }` → `{ evidence: ReviewEvidence, capture: ReviewCaptureSummary }` |
+| `review.browser.overlay` | `{ browserId, image: base64 (as evidence's cap), opacity, offset, follow }` or `{ browserId, off: true }` → void |
+| `review.browser.close` / `.list` | `{ browserId }` → void; `{}` → `ReviewBrowser[]` |
+| `review.captures.list` / `.get` / `.remove` | `{ sessionId }` → `ReviewCaptureSummary[]` (≤ 50); `{ captureId }` → `ReviewCapture`; `{ captureId }` → void |
+
+- `ReviewBrowser { id, sessionId, url (query values elided), loopback: string[], hosts: { host, port }[], blocked: { host, port, count }[] (≤ 50), overlay: boolean }`.
+- `ReviewCapture { id, sessionId, stepId, evidenceId | null, sha, url, console: CaptureConsoleEntry[] (≤ 500), network: CaptureRequest[] (≤ 500), dropped: { console, network }, createdAt }`; `ReviewCaptureSummary` is the same with counts instead of the lists.
+- `CaptureConsoleEntry { level: 'debug' | 'log' | 'info' | 'warn' | 'error', text (≤ 2,000), source: { url (≤ 2,048), line } | null, at }`; `CaptureRequest { method, url (≤ 2,048), type, status | null, mime | null, bytes | null, ms | null, failed (≤ 200) | null, blocked }`.
+- `CAPTURE_LIMITS` (§3.1.6). INVALID_INPUT reasons: the evidence ones, plus `notCovered` (a URL the window may not reach, `data.host`).
+- Event `review.browser.changed { browserId, reason: 'navigated' | 'blocked' | 'captureRequested' | 'closed' | 'crashed', url?, host?, port? }`, to the opening window.
+
+### 6.5 The range (`approvals.ts`, `gates.ts`)
+
+- `gates.ts`: `ReleaseGateRequest.since?: { sha } | null`.
+- `APPROVAL_REASONS` += `rangeUnknown`, `rangeTooLarge`, `unreviewedCommits`; `RANGE_PULLS_MAX = 30`, `RANGE_COMMITS_MAX = 500`.
+- `ApprovalStatus.range: { since, pulls: { number, title, url, state, reason }[] (≤ 30), unreviewed: number, truncated } | null` (default null).
+- `review.approvals.forCommit` += `since?: GitSha`.
+
+### 6.6 Elsewhere
+
+- **`egress.ts`:** `EgressSource` += `{ kind: 'reviewWindow'; id: string }`.
+- **`main.ts`:**
+  - `main.reviewWindow.open { browserId, ownerWindowId, title, url, proxy: { port, username, password }, loopback, hosts }`;
+  - `main.reviewWindow.navigate { browserId, to }`, `.capture { browserId }` → `{ png, url, title, console, network, dropped }` (bounded as §6.4, before the core's redaction), `.overlay { browserId, image, mime, opacity, offset, follow } | { browserId, off }`, `.close { browserId }`;
+  - `MAIN_EVENTS` += `main.reviewWindow.changed`.
+- **`applets/sites/branches.ts`** (lane amendment, Q18): `REMOTE_REF_PATTERN` accepts `refs/merge-requests/<n>/head`; `isUntrustedBranchRun` treats it as `refs/pull/`. The names are `sites`' to change in review.
+- **`handoffs.ts`:** `review.approvalFor` += `since?` (`GitShaSchema`). `review.openFinding` stays provisional.
+- **`version.ts`:** 2.33.0, or the next free minor when PR 1 opens.
+
+### 6.7 The mock and the contract cases
+
+The mock implements every new method. The `review` scenario gains:
+- an account `ana` on gitlab.com, the project `acme/web/storefront` with three merge requests (one with an external status check);
+- a review window whose page tries three blocked hosts, with canned captures (console errors, a failed request);
+- an exploratory session with four notes;
+- range answers for three deployed commits (approved, one pending pull request, an unreviewed commit).
+
+The mock's browser fake keeps state in memory and refuses `file:` and non-covered hosts, so the UI can show the refusals. Contract cases in `test/contract/review.contract.ts` and `accounts.contract.ts`, one per method, `mockOnly: '<PR>'` for the core. The no-secret-key test covers every new `review.*` params schema.
+
+## 7. PRs in order
+
+```
+PR 1 contract ─┬─► PR 2 accounts per kind, fake GitLab ──┐
+               ├─► PR 3 provider seam ─┬────────────────┴─► PR 4 GitLab provider ─► PR 9 explore, notes, roles, posted text
+               │                       ├─► PR 5 range ─► (PR 6 deploy's since: any time after PR 1)
+               │                       └─► PR 8 browser core, captures (with PR 7)
+               ├─► PR 7 proxy and review window (egress, main)
+               ├─► PR 10 UI review window ─► PR 11 UI roles, exploratory, overlay
+               └─► PR 12 UI GitLab, range
+PR 13 e2e specs, manual checks, docs: after PRs 2–12
+Later: PR 14 image hand-off (Q15 and sites' items); PR 15 personas and side by side (PRs 7, 8, 10 and sites' items)
+```
+
+**Waves** (at most three workers while disk is tight, four otherwise):
+- Wave 1: PR 1 alone.
+- Wave 2: PR 2, PR 3, PR 7.
+- Wave 3: PR 4, PR 8, PR 10.
+- Wave 4: PR 5, PR 9, PR 12 (and PR 6 with a fourth worker).
+- Wave 5: PR 6, PR 11, PR 13.
+
+**Shared files:**
+- `applets/review/deps.ts` and `service.ts`: PR 3 rewires them; PRs 8 and 9 each add one block after it.
+- `submit.ts`, `withdraw.ts`: PR 4 (capabilities: the record kind, the note body, `headMoved`, unapprove); PR 9 adds `partialChecklist` after PR 4 merges.
+- `markdown.ts`: PR 9's alone (choice 3 of Phase 2): capture counts, mode, the wrap-up.
+- `approvals.ts`: PR 5's alone; PR 4 adds GitLab's derived reviews behind the provider interface.
+- `evidence/export.ts`: PR 8.
+- The `pulls` feature: PR 10, then PR 11. PR 12 touches `features/accounts` and `features/integration`, and `pulls`' locale only for the GitLab nouns (after PR 10 merges, or in its own keys).
+- `test/contract/*.contract.ts`: each core PR drops its own `mockOnly` tags.
+
+**Sizes:** S ≈ half a day, M ≈ a day, L ≈ two days.
+
+### PR 1 — Contract 2.33.0, with the mock and the contract cases — L
+
+Title: `feat(contracts): review Phase 3 (2.33.0, REVIEW-18 to REVIEW-23)`.
+
+**Lane:**
+- `packages/contracts/src/applets/review/**`, `packages/contracts/src/{accounts,egress,gates,main,handoffs,settings,methods,events,index,version}.ts` and their tests;
+- `packages/contracts/src/applets/sites/branches.ts` and its test (Q18);
+- `packages/mock-core/src/applets/review/**`, `packages/mock-core/src/handlers/accounts.ts`, the scenario fixtures;
+- core stubs: `packages/core/src/applets/review/handlers/{browser,captures,explore,notes}.ts` (UNSUPPORTED, naming their PRs); the new fields' defaults in `sessions.ts`'s view; `main.reviewWindow.*` answered UNSUPPORTED in `apps/desktop/src/main/main-rpc.ts` until PR 7;
+- `test/contract/{review,accounts}.contract.ts`.
+
+- [ ] **Task 1: tests first.**
+  - `repos.test.ts`: GitLab URLs, subgroups, `!12`, scp remotes, and hostile forms (`a/../b`, `%2F`, 21 segments, 256 characters);
+  - `checklists.test.ts`: `roles`, `host/namespace/name`;
+  - `explore.test.ts`, `browser.test.ts`, `captures.test.ts`: shapes and caps;
+  - `approvals.test.ts`: `range`, the new reasons; `gates.test.ts`: `since`;
+  - `methods.test.ts`, `events.test.ts`, `catalog.test.ts`: the new methods and events; old session JSON parsing with the defaults;
+  - `branches.test.ts` (sites): `refs/merge-requests/<n>/head` accepted and untrusted;
+  - the no-secret-key test over every `review.*` params schema.
+- [ ] **Task 2: the schemas and types** of §6.
+- [ ] **Task 3: the mock and its scenario** (§6.7), with `mock-core/test/review/{gitlab,browser,explore,range}.test.ts`.
+- [ ] **Task 4: the contract cases,** `mockOnly` per PR.
+
+### PR 2 — Core: accounts per kind and the fake GitLab — M
+
+Title: `feat(core): GitLab accounts through the device grant or a token (REVIEW-22)`.
+
+**Lane:** `packages/core/src/accounts/**`, `test/fake-gitlab/**`, `test/fake-github/src/index.ts` (exports its recorder and JSON helpers), `pnpm-workspace.yaml` (the fake's package), `apps/desktop/src/core-entry.ts` (the `SUITE_TEST_GITLAB_URL` hook).
+
+- [ ] **Tests first** (`packages/core/src/accounts/__tests__/`):
+  - `hosts.test.ts`: the exact rules per kind and host; the test hook refuses a non-loopback URL;
+  - `host-calls.test.ts`: GitLab's headers; `checkPath` per kind (review focus 4);
+  - `device-flow.test.ts`: GitLab's grant against the fake: every outcome, `slow_down`;
+  - `refresh.test.ts`: rotation, single-flight, a refused refresh expires the account, the new pair written before use (review focus 5);
+  - `secrets.test.ts`, `redaction.test.ts`: no GitLab token in a log line or error;
+  - `sign-out.test.ts`: revoke for OAuth tokens only, then rules gone; bot tokens refused; `hostKindTaken`;
+  - the fake's `test/server.test.ts`.
+- [ ] §3.3.2 and §3.3.3.
+
+### PR 3 — Core: the provider seam — M
+
+Title: `refactor(review): one provider interface for GitHub and GitLab (REVIEW-22)`.
+
+**Lane:** `packages/core/src/applets/review/hosting/**`, `github/api.ts` (the alias), `deps.ts`, `service.ts`, and the call sites in `packages/core/src/applets/review/*.ts` (mechanical); an in-memory GitLab-shaped fake for tests.
+
+- [ ] **Tests first:** the existing review core tests pass unchanged against the GitHub client; new `hosting.test.ts`: the provider chosen by the account's kind; capabilities drive the record kind (check run, status), `headMoved` for a pinned provider, and preflight's GitHub-only warnings; the GitHub client refuses a nested owner.
+- [ ] §3.3.4.
+
+### PR 4 — Core: the GitLab provider — L
+
+Title: `feat(review): sign off GitLab merge requests (REVIEW-22)`.
+
+**Lane:** `packages/core/src/applets/review/gitlab/**`, `submit.ts` and `withdraw.ts` (capabilities), the migration adding `external_id` and `external_url` to `review_submissions`, `store/sqlite/review-*.ts`, and tests against `@suite/fake-gitlab`.
+
+- [ ] **Tests first:**
+  - `gitlab/client.test.ts`: each endpoint of §3.3.6; the project id cached; encoded paths; 304s where GitLab sends ETags; `RateLimit-*`; 403, 404, 409, 429; nothing but the account's host;
+  - `gitlab/signoff.test.ts`: each verdict's calls in order; 409 on approve → `REVIEW_STALE`; Retry the rest; the external check only when one is named like the check; unapprove only when the tester's approval stands; the preview hash covers every call;
+  - `gitlab/gate.test.ts`: approvers derived (a Reporter's approval, a bot's, the author's, an approval whose note names an older head: none count); squash, merge and fast-forward merges;
+  - `gitlab/preflight.test.ts`: `approvalsKept`, `noWriteAccess`, `ownPullRequest`.
+- [ ] §3.3.5 and §3.3.6.
+
+### PR 5 — Core: the gate across a range — M
+
+Title: `feat(review): the release gate checks every pull request since the last deploy (REVIEW-23)`.
+
+**Lane:** `packages/core/src/applets/review/{approvals,range,release-gate}.ts`, `github/` and `gitlab/` `commits` (the walk), `handlers/approvals.ts`, and tests.
+
+- [ ] **Tests first** (`range.test.ts`, `approvals.test.ts`, against both fakes):
+  - every branch of §3.4: absent, equal, null with each mode, a clean range, a squash, a merge commit, a rebase merge (several commits, one pull request), a direct push, a pull request merged without a sign-off, 31 pull requests, 501 commits, a page that doesn't parse, `since` not an ancestor (review focus 6);
+  - the 10-minute verdict cache; the summary ≤ 500; `data` ≤ 4 KiB with no secret-looking key;
+  - Phase 2's single-commit answers unchanged (the existing `release-gate.test.ts` passes).
+- [ ] `pullVerdict` split out of `lookup`, then §3.4.
+
+### PR 6 — Deploy: tell the gate what is live — S
+
+Title: `feat(deploy): pass the live commit to the release gates (REVIEW-23)`. Built by a `deploy` worker (Q18).
+
+**Lane:** `packages/core/src/applets/deploy/gates.ts`, `runs.ts` (the call), and their tests.
+
+- [ ] **Tests first:** `since` from the newest succeeded entry with a SHA; `null` with no history, an unreadable one, or Servers that disagree; rollbacks unchanged.
+- [ ] `gateRequest` gains `since`.
+
+### PR 7 — Egress and main: the window's proxy and the review window — L
+
+Title: `feat(desktop): the review window, isolated, with every connection through the egress gate (REVIEW-18, REVIEW-20)`.
+
+**Lane:** `packages/egress/src/browse/**`; `apps/desktop/src/main/{review-window,review-capture,review-overlay}.ts`, `security.ts` (the one exception), `main-rpc.ts` (the handlers), `index.ts` (wiring), `apps/desktop/src/overlay/**` (the overlay page and its preload), `apps/desktop/electron.vite.config.ts` (the overlay entry), `apps/desktop/src/main/locales` (the window title).
+
+- [ ] **Tests first:**
+  - `browse-proxy.test.ts` (egress, a loopback fixture): credentials required; CONNECT and absolute-form; loopback only for the window's origins; plain `http` off-machine refused; a name resolving to 127.0.0.1, 10.0.0.5 or 169.254.169.254 refused (review focus 2); socket caps and idle timeout; uses recorded in the ledger with source `reviewWindow`; nothing logged about requests;
+  - `review-window.test.ts` (main, with Electron's objects faked as `egress.test.ts` fakes sessions): preferences; every handler of §3.1.3; the filter; `isReviewSite` and `hardenWebContents`' exception; `ipc.ts` refuses the site's sender; the partition cleared on close;
+  - `review-capture.test.ts`: the CDP events mapped; buffers capped and `dropped` counted (review focus 1); headers, bodies and cookies never read;
+  - `review-overlay.test.ts`: click-through, bounds follow the view, the isolated world for scroll.
+- [ ] §3.1.2–§3.1.6 (main and egress parts), §3.2.2 (main part).
+- [ ] A fixture page (`apps/desktop/test/fixtures/hostile-site/`) with each behaviour of review focus 1, used by the tests and by PR 13's e2e.
+
+### PR 8 — Core: the review window's service and captures — M
+
+Title: `feat(review): drive the review window and keep captures per step (REVIEW-18, REVIEW-20)`.
+
+**Lane:** `packages/core/src/applets/review/{browser,capture}/**`, `handlers/{browser,captures}.ts`, `evidence/export.ts` (captures in the export), `evidence/store.ts` (captures counted in the total; moved on supersede), `service.ts` (one block), the migration of §3.1.7, `store/sqlite/review-{captures,browse-hosts}.ts`, and tests.
+
+- [ ] **Tests first:**
+  - `browser.test.ts` (with a fake `main.reviewWindow.*`): open builds the lists and registers the gate rules; close revokes them; only the opening window drives it; typed URLs checked (`notCovered`); remembered hosts per repository; `releaseOrigin` closes the windows;
+  - `capture-redact.test.ts` (review focus 3);
+  - `captures.test.ts`: caps, 50 per session, the 2 GiB total, moved on Update and Start over, deleted with the session, retention, the sweep;
+  - `export.test.ts`: console and network files, escaped;
+  - `overlay.test.ts`: the image sniffed and walked; SVG refused; nothing stored.
+- [ ] §3.1.4 (rules), §3.1.6 (core part), §3.1.7, §3.1.8, §3.2.2 (core part).
+
+### PR 9 — Core: exploratory sessions, notes, roles and the posted text — M
+
+Title: `feat(review): exploratory sessions, notes and role modes (REVIEW-19, REVIEW-21)`.
+
+**Lane:** `packages/core/src/applets/review/{explore,notes,suggest,markdown,checklists,sessions}.ts`, `submit.ts` (`partialChecklist`, after PR 4), `handlers/{explore,notes,sessions}.ts`, `service.ts` (one block), the migration of §3.2.1, `store/sqlite/review-notes.ts`, and tests.
+
+- [ ] **Tests first:**
+  - `explore.test.ts`: the timer across pause and resume; notes' caps; the wrap-up's preview and hash; its text escaped (review focus 7); a second wrap-up updates the same comment; no review, check, status or timeline entry;
+  - `roles.test.ts`: the snapshot by mode; `partialChecklist` skips the record; a checklist whose own check matches posts it;
+  - `markdown.test.ts`: capture counts, "Tested in product mode";
+  - `suggest.test.ts`: the service gives the suggester no write call.
+- [ ] §3.2.1, §3.2.3, §3.2.4.
+
+### PR 10 — UI: the review window strip, captures and allowed hosts — M
+
+Title: `feat(review): open the site in a review window and capture each step (REVIEW-18)`.
+
+**Lane:** `packages/app/src/applets/review/features/pulls/**` (the strip, the capture viewer), the Settings → `review` hosts list, `packages/app/src/features/network/locales/en.json` (the `reviewWindow` source's wording), `packages/app/test/browser/review-window.spec.ts`, `keyboard-review.spec.ts` (new controls).
+
+- [ ] **Tests first:**
+  - component tests: the strip's states (open, blocked hosts, crashed), Capture on the focused step, the viewer's tabs and Copy, text only;
+  - `review-window.spec.ts` against the mock: open, block, allow for the window and for the repository, capture, view, remove; light and dark screenshots.
+- [ ] §3.1.1, §3.9's window ids.
+
+### PR 11 — UI: exploratory sessions, modes and the overlay — M
+
+Title: `feat(review): exploratory sessions, product and design modes, and the mock-up overlay (REVIEW-19, REVIEW-20, REVIEW-21)`.
+
+**Lane:** `packages/app/src/applets/review/features/pulls/**`, `packages/app/test/browser/review-roles.spec.ts`.
+
+- [ ] **Tests first:**
+  - component tests: the explore panel, the timer's display past the time box, notes' keys, the wrap-up dialog's preview; product mode's words and hidden details; the overlay's controls and keys; `partialChecklist` in the finish dialog;
+  - `review-roles.spec.ts`.
+- [ ] §3.2, §3.9's ids.
+
+### PR 12 — UI: GitLab and the range — M
+
+Title: `feat(review): GitLab sign-in, merge request wording and the range in the approval view (REVIEW-22, REVIEW-23)`.
+
+**Lane:** `packages/app/src/features/accounts/**`, `packages/app/src/applets/review/features/integration/**` (the approval view's range), the GitLab noun keys in `features/pulls/locales/en.json` and `composables/site.ts` (`refs/merge-requests/<iid>/head` for GitLab), `packages/app/test/browser/review-gitlab.spec.ts`.
+
+- [ ] **Tests first:**
+  - component tests: the sign-in dialog's kind picker, the `api` scope note, `hostKindTaken` and `botToken` messages; "merge request" and `!12` for GitLab; Run locally's ref per kind; the range list in the approval view;
+  - `review-gitlab.spec.ts`: sign in to the mock's GitLab, open !12, sign off; a `review.approvalFor { since }` link leaves the mock's post log empty.
+- [ ] §3.3 (UI), §3.4 (the view).
+
+### PR 13 — e2e specs, manual checks and docs — S
+
+Title: `test(review): Phase 3 e2e specs and manual checks (REVIEW-18 to REVIEW-23)`.
+
+**Lane:** `e2e/specs/review-phase3.spec.ts`, `e2e/pages/review.ts`, `e2e/manual-checks.yaml` (REVIEW-18 to REVIEW-23), the review README files.
+
+- [ ] **Specs written, not run:**
+  - the review window against the fixture site: blocked hosts listed in Settings → Network, a capture with a console error, nothing from `file:` (REVIEW-18);
+  - an exploratory wrap-up: the fake GitHub received one comment and nothing else (REVIEW-19);
+  - the overlay shown and removed (REVIEW-20); a product-mode Approve posts no check (REVIEW-21);
+  - GitLab: sign in through the fake's device grant, Approve !12: the fake received approve with `sha`, one note, one status (REVIEW-22);
+  - the range through `review.approvals.forCommit { since }` (REVIEW-23).
+- [ ] **Manual checks** (the maintainer's machine):
+  - real GitLab.com: the device grant, Approve, a protected branch's approval rule satisfied, Request changes withdrawing an approval;
+  - a real Laravel branch site in the review window: assets, Vite, a blocked analytics host;
+  - the overlay on a Retina and a non-Retina display.
+
+### Later: PR 14 (image hand-off) and PR 15 (personas, side by side)
+
+- **PR 14** waits for Q15 and `sites`' items 3 (§5). It brings its own small contract PR (`ReviewTarget` `image`, `review.images.forSession`, `review.testPullRequest`'s `target`), the core reading of `preview-image` statuses (§3.5), and the UI's **Run image**, Update and **Copy workflow**.
+- **PR 15** waits for PRs 7, 8 and 10 and `sites`' item 2. It brings **Open as…**, a window per persona, **Compare with base**, two views with **Sync**, and Capture of both.
+- **14.14** waits for the capture and snapshot specs (§3.8).
+
+## 8. Questions for the maintainer (the build uses the default unless you say otherwise)
+
+| # | Question | Default |
+|---|---|---|
+| Q1 | **RV9:** build the review window: a sandboxed view with its own in-memory session, no preload, capture through the DevTools Protocol from main, and every connection through a proxy that asks the egress gate (§3.1)? | Yes. The system browser stays for anything the window refuses |
+| Q2 | The window reaches only the target's origin until the tester allows more, per window or remembered per repository; loopback ports other than the target's too? | Yes |
+| Q3 | A review window's cookies and storage live in memory and go when it closes (signed out of the site every time)? | Yes |
+| Q4 | The site's own DevTools, for the site view only, in packaged builds too? | Yes: they can't reach the app |
+| Q5 | Downloads and a site's own password prompts are refused in the window, with "open it in your browser"? | Yes |
+| Q6 | Captures keep no headers, bodies or cookies, elide query values, redact secret-looking text, stay local, and post counts only? | Yes |
+| Q7 | The design overlay is a click-through window of {brand}'s own over the site, and the mock-up is held in memory only? | Yes |
+| Q8 | An exploratory wrap-up posts one comment only: no review, check, status, approval or timeline entry? | Yes |
+| Q9 | Product and design modes keep only their steps, and a session that left steps out never posts the check as passed (`partialChecklist`)? | Yes |
+| Q10 | AI-suggested steps: no contract until WP 5.16; added one at a time by the user, labelled "(suggested)", never a result, verdict or post? | Yes |
+| Q11 | GitLab sign-in: the project registers a non-confidential GitLab.com OAuth application with scope `api` (`brand.json` `gitlab.appClientId`); personal tokens with `api` as the fallback; bot tokens (project and group access tokens) refused? | Yes, when you register the application. Until then: a custom client ID or a token |
+| Q12 | A GitLab sign-off posts a commit status named after the check, plus a response to an external status check of that name when the project has one (Ultimate)? | Yes |
+| Q13 | GitLab's Request changes: a note, a `failed` status and the external check's `failed`, and the tester's standing approval withdrawn (previewed)? | Yes, unless Q20 finds a REST call for GitLab's own "request changes" |
+| Q14 | The GitLab gate's approver: a Developer or higher, not the author, not a bot, in the approvals list, whose own marked note names the head? | Yes |
+| Q15 | **The image hand-off** (§3.5): CI builds an image per head and records it as a `preview-image` commit status; {brand} runs it through `sites`; `review`'s side is PR 14, after `sites` adds its items? | Yes: confirm the direction. Nothing is built before you do |
+| Q16 | Personas through a committed login command `sites` runs, opening only in the review window, one session per persona (§3.6)? | Yes |
+| Q17 | The range: deploy says what is live; an unknown live commit under a `required` gate is `unknown`; more than 500 commits or 30 pull requests is `unknown`; a direct push counts as not approved? | Yes |
+| Q18 | **Lane amendments:** PR 1 into `egress.ts`, `main.ts`, `gates.ts` and `sites/branches.ts`; PR 2 into `core-entry.ts`, `pnpm-workspace.yaml` and `fake-github`'s exports; PR 6 in deploy's lane; PR 7 into `apps/desktop` and `packages/egress`; PR 10 into the Network locale; PR 13 into `e2e/manual-checks.yaml`? | Approved |
+| Q19 | Requirement ids REVIEW-18 to REVIEW-26 (§9)? | Yes |
+| Q20 | **GitLab facts to verify** before the PRs that rely on them: (1) the device authorization grant on gitlab.com and the first self-managed version that has it on (PR 2); (2) a public client refreshes with `client_id` alone, and the refresh token rotates (PR 2); (3) `approve` with `sha` answers 409 on a moved head (PR 4); (4) whether a REST call sets GitLab's own "request changes" state (PR 4); (5) which role may respond to an external status check (PR 4); (6) the commit status description's length limit (PR 4); (7) `protected_branches` and `approvals` readable by a Developer (PR 4). | The build follows GitLab's documentation; PR 13's manual checks confirm them |
+| Q21 | 14.14 waits for the capture and snapshot specs; §3.8's list goes to whoever writes them, beside `sites`' Phase 3 plan §3.7? | Yes |
+
+## 9. Requirement coverage
+
+| Id | Requirement | PRs |
+|---|---|---|
+| REVIEW-18 | The review window: the site isolated, every connection through the egress gate, screenshots, console and network captured per step. | 1, 7, 8, 10, 13 |
+| REVIEW-19 | Exploratory sessions: a charter, a timer, notes, and a wrap-up posted to the pull request after its preview. | 1, 9, 11, 13 |
+| REVIEW-20 | The design overlay of a local image on the running site. | 1, 7, 8, 11, 13 |
+| REVIEW-21 | Product and design modes, and roles on checklists and steps. | 1, 9, 11, 13 |
+| REVIEW-22 | GitLab: sign-in, merge requests, approvals, notes, statuses, external status checks, and the gate. | 1, 2, 3, 4, 12, 13 |
+| REVIEW-23 | The gate across a range: every pull request since the last deploy, fail-safe. | 1, 3, 5, 6, 12, 13 |
+| REVIEW-24 | The image hand-off: a CI-built image per head, run through `sites`. | 14 (after Q15) |
+| REVIEW-25 | Personas and base vs branch side by side. | 15 (after `sites`' items) |
+| REVIEW-26 | Findings with server-side evidence, `review.openFinding`, MCP export. | 14.14 (after the capture and snapshot specs) |
+
+Every row of REVIEW-18 to REVIEW-23 has an e2e case in PR 13, written and left for the dev run.
