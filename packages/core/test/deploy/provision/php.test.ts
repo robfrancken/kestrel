@@ -59,6 +59,16 @@ describe('the php module', () => {
       expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'phpUnavailable' } }),
     );
     expect(() => check({ probe: resolute })).toThrow(/Ubuntu 26\.04/);
+    // Review of #343 (B1): partly there (the CLI alone, or an FPM not running) still needs the PPA: refused.
+    for (const fpm of ['missing', 'inactive'] as const) {
+      const partly = { ...resolute, php: php(['8.4', fpm, true]) };
+      expect(() => check({ probe: partly }), fpm).toThrow(
+        expect.objectContaining({ data: { reason: 'phpUnavailable' } }),
+      );
+      expect(() => check({ probe: partly }), fpm).toThrow(
+        expect.objectContaining({ hint: expect.stringContaining('php8.4-fpm') as unknown }),
+      );
+    }
     // Installed already, by hand or from packages.sury.org: nothing to install, nothing refused.
     const installed = { ...resolute, php: php(['8.4', 'active', true]) };
     expect(check({ probe: installed })?.done).toBe(true);

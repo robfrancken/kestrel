@@ -95,10 +95,29 @@ describe('the firewall module', () => {
       done: true,
       found: 'ufw active, 2 rules',
     });
-    // Off, or a rule only from one network, isn't enough.
+    // Off isn't enough.
     expect(check({ firewall: ufw(rulesFile(...all), rulesFile(...all6), false) })?.done).toBe(false);
-    const office = [tuple('allow tcp 22 203.0.113.0/24 any 0.0.0.0/0 in', 'office')];
-    expect(check({ firewall: ufw(rulesFile(...office), rulesFile(), true) })?.done).toBe(false);
+  });
+
+  // Review of #343 (B2): SSH allowed only from an office network stays so; the guard proves this session gets in.
+  it('keeps SSH as narrow as the admin made it, and opens only HTTP and HTTPS to everyone', () => {
+    const office = [tuple('allow tcp 22 0.0.0.0/0 any 203.0.113.0/24 in', 'office')];
+    const found = check({ firewall: ufw(rulesFile(...office), rulesFile(), true) });
+    expect(found?.done).toBe(false);
+    const rules = (found?.requests[0] as { rules: FirewallRule[] }).rules;
+    expect(rules).toEqual([
+      rule(22, 'office', { from: '203.0.113.0/24' }),
+      rule(80, 'http'),
+      rule(443, 'https'),
+    ]);
+    // HTTP from one network only isn't HTTP for the site's visitors: 80 is added from anywhere.
+    const web = [...office, tuple('allow tcp 80 0.0.0.0/0 any 203.0.113.0/24 in', 'office web')];
+    const rulesWeb = (
+      check({ firewall: ufw(rulesFile(...web), rulesFile(), true) })?.requests[0] as {
+        rules: FirewallRule[];
+      }
+    ).rules;
+    expect(rulesWeb.filter((r) => r.port === 80).map((r) => r.from)).toEqual(['203.0.113.0/24', 'any']);
   });
 
   it('plans from an empty ufw the same operations as from the one base installs', () => {

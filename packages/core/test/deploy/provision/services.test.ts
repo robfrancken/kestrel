@@ -37,6 +37,19 @@ describe('the database and redis modules', () => {
     }
   });
 
+  // Review of #343: apt can remove one MySQL-family server to install the other; PostgreSQL beside either is fine.
+  it('refuses MySQL beside MariaDB, and MariaDB beside MySQL', () => {
+    expect(() =>
+      check('database', { profile: { ...profile, database: 'mysql' }, probe: installed('mariadb') }),
+    ).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'notManaged' } }));
+    expect(() =>
+      check('database', { profile: { ...profile, database: 'mariadb' }, probe: installed('mysql') }),
+    ).toThrow(/MySQL/);
+    expect(
+      check('database', { profile: { ...profile, database: 'postgresql' }, probe: installed('mysql') })?.done,
+    ).toBe(false);
+  });
+
   it('install Redis only when the profile asks for it', () => {
     expect(check('redis')).toBeNull();
     const wanted = { ...profile, redis: true };

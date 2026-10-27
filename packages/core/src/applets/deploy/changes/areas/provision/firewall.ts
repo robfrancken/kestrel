@@ -20,11 +20,15 @@ const needed = (sshPort: number): FirewallRule[] =>
     ] as const
   ).map(([port, comment]) => ({ action: 'allow', port, toPort: null, proto: 'tcp', from: 'any', comment }));
 
-/** Whether a rule ufw has lets `port` in over tcp from anywhere (`limit` does, with its rate). */
-const covers = (rule: FirewallRule, port: number): boolean =>
+/**
+ * Whether a rule ufw has lets `port` in over tcp (`limit` does, with its rate): from anywhere for HTTP and HTTPS, which
+ * the site's visitors need; from anywhere it allows for SSH, which an admin may keep to some networks (review of #343).
+ * The firewall guard proves this machine still gets in either way.
+ */
+const covers = (rule: FirewallRule, port: number, ssh: boolean): boolean =>
   rule.action !== 'deny' &&
   rule.proto !== 'udp' &&
-  rule.from === 'any' &&
+  (ssh || rule.from === 'any') &&
   (rule.toPort === null ? rule.port === port : rule.port <= port && port <= rule.toPort);
 
 export const firewall: ProvisionModule = {
@@ -38,7 +42,9 @@ export const firewall: ProvisionModule = {
     const wanted = needed(client.port);
     // ufw not installed yet, or its rules unread: the area plans from an empty ufw, or refuses rules it can't show.
     const live = read === undefined || read === null ? [] : (liveOf(read)?.rules ?? []);
-    const missing = wanted.filter((rule) => !live.some((have) => covers(have, rule.port)));
+    const missing = wanted.filter(
+      (rule) => !live.some((have) => covers(have, rule.port, rule.port === client.port)),
+    );
     return {
       found:
         read === undefined || read === null
