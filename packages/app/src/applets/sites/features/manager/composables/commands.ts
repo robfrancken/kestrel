@@ -19,6 +19,7 @@ import {
 import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
 import { useHealthStore } from '../stores/health';
+import { useRequestsStore } from '../stores/requests';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
 import { parseRef, prefill, type CreateForm, type RunBranchPayload } from './branch';
@@ -216,6 +217,20 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       run: (args) => {
         const { targetId } = args as HandoffArgs;
         if (targetId !== undefined) useManagerUiStore().select(targetId);
+      },
+    },
+    {
+      // Workflow 6 (capture and snapshot design §3.3): a request's id, from the review window or a link, opens its
+      // site's Requests tab at it; an id that is malformed, expired or from another machine says "not found".
+      id: 'sites.openRequest',
+      title: 'sites.command.openRequest',
+      category: 'sites.category',
+      icon: Globe,
+      palette: false,
+      handoff: { kinds: [], describe: (_payload, t) => t('sites.handoff.openRequest') },
+      run: (args) => {
+        const requestId = (args as HandoffArgs<{ requestId?: unknown }> | undefined)?.payload.requestId;
+        return useRequestsStore().open(typeof requestId === 'string' ? requestId : '');
       },
     },
     {

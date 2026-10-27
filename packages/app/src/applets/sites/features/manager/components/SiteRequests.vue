@@ -1,0 +1,153 @@
+<script setup lang="ts">
+import type { Site } from '@suite/contracts';
+import { Trash2 } from '@lucide/vue';
+import {
+  CommonButton,
+  CommonCheckbox,
+  CommonInput,
+  CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
+} from '@suite/ui-kit';
+import { computed, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+
+import { useRequestsStore, type RequestFilter } from '../stores/requests';
+import RecordAppPress from './RecordAppPress.vue';
+import RequestDetail from './RequestDetail.vue';
+
+// A site's Requests tab (capture and snapshot design §8.4, WP 13.20e): its recorded requests, newest first, assets
+// hidden by default, with the method, path, status, time, query count and error and mail badges; the request picked,
+// whole. The mode: requests recorded (the default) or off, and the press that records the app side too. Clear deletes
+// the site's records. The records the router dropped while busy are said, never hidden.
+const props = defineProps<{ site: Site }>();
+const { t } = useI18n();
+const store = useRequestsStore();
+watch(
+  () => props.site.id,
+  (siteId) => void store.load(siteId),
+  { immediate: true },
+);
+
+const mode = computed(() => store.mode);
+const filter = computed(() => store.filter);
+const set = (patch: Partial<RequestFilter>) => store.setFilter(patch);
+const tone = (status: number | null) =>
+  status === null ? 'text-text-3' : status >= 500 ? 'text-danger' : status >= 400 ? 'text-warning' : 'text-text-2';
+</script>
+
+<template>
+  <div class="flex min-h-0 flex-1 flex-col" data-testid="sites.requests">
+    <div class="border-line flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
+      <template v-if="mode">
+        <div class="flex items-center gap-2">
+          <CommonCheckbox
+            id="sites-requests-enabled"
+            :model-value="mode.mode !== 'off'"
+            data-testid="sites.requests.enabled"
+            @update:model-value="(on: boolean | 'indeterminate') => store.setMode(site.id, on === true ? 'http' : 'off')"
+          />
+          <CommonLabel for="sites-requests-enabled">{{ t('sites.requests.enabled') }}</CommonLabel>
+        </div>
+        <span class="text-text-2" data-testid="sites.requests.mode">{{ t(`sites.requests.modeName.${mode.mode}`) }}</span>
+        <template v-if="mode.mode === 'full'">
+          <span class="bg-success-soft text-success rounded-sm px-1.5" data-testid="sites.requests.modeFull">{{
+            t('sites.requests.appRecorded')
+          }}</span>
+          <CommonButton size="sm" variant="ghost" data-testid="sites.requests.stopApp" @click="store.setMode(site.id, 'http')">{{
+            t('sites.requests.stopApp')
+          }}</CommonButton>
+        </template>
+        <RecordAppPress v-else-if="mode.appSupported && mode.mode !== 'off'" :site-id="site.id" :site-name="site.name" />
+        <span v-else-if="!mode.appSupported" class="text-text-3" data-testid="sites.requests.unsupported">{{
+          t(`sites.requests.unsupported.${mode.reason ?? 'notRunHere'}`)
+        }}</span>
+      </template>
+      <CommonButton size="sm" variant="ghost" class="ml-auto" data-testid="sites.requests.clear" @click="store.clear()">
+        <Trash2 class="size-3.5" aria-hidden="true" />
+        {{ t('sites.requests.clear') }}
+      </CommonButton>
+    </div>
+    <div class="border-line flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
+      <CommonInput
+        :model-value="filter.text"
+        class="h-7 w-56"
+        :placeholder="t('sites.requests.filter.text')"
+        :aria-label="t('sites.requests.filter.text')"
+        maxlength="256"
+        data-testid="sites.requests.filter.text"
+        @update:model-value="(value: string | number) => set({ text: String(value) })"
+      />
+      <CommonNativeSelect
+        :model-value="filter.status"
+        class="h-7 w-32"
+        :aria-label="t('sites.requests.filter.status')"
+        data-testid="sites.requests.filter.status"
+        @change="set({ status: ($event.target as HTMLSelectElement).value as RequestFilter['status'] })"
+      >
+        <CommonNativeSelectOption v-for="each in ['all', 'ok', 'error']" :key="each" :value="each">{{
+          t(`sites.requests.filter.statusOption.${each}`)
+        }}</CommonNativeSelectOption>
+      </CommonNativeSelect>
+      <div class="flex items-center gap-2">
+        <CommonCheckbox
+          id="sites-requests-errors"
+          :model-value="filter.hasErrors"
+          data-testid="sites.requests.filter.errors"
+          @update:model-value="(on: boolean | 'indeterminate') => set({ hasErrors: on === true })"
+        />
+        <CommonLabel for="sites-requests-errors">{{ t('sites.requests.filter.errors') }}</CommonLabel>
+      </div>
+      <div class="flex items-center gap-2">
+        <CommonCheckbox
+          id="sites-requests-assets"
+          :model-value="!filter.hideAssets"
+          data-testid="sites.requests.filter.assets"
+          @update:model-value="(on: boolean | 'indeterminate') => set({ hideAssets: on !== true })"
+        />
+        <CommonLabel for="sites-requests-assets">{{ t('sites.requests.filter.assets') }}</CommonLabel>
+      </div>
+    </div>
+    <p v-if="store.dropped > 0" class="text-warning px-4 pt-2 text-xs" role="status" data-testid="sites.requests.dropped">
+      {{ t('sites.requests.dropped', { n: store.dropped }, store.dropped) }}
+    </p>
+    <div class="flex min-h-0 flex-1">
+      <ul class="border-line min-h-0 w-[26rem] shrink-0 overflow-auto border-r" data-testid="sites.requests.list">
+        <li v-if="store.loaded && store.items.length === 0" class="text-text-3 p-4 text-xs">
+          {{ t('sites.requests.empty') }}
+        </li>
+        <li v-for="item in store.items" :key="item.requestId">
+          <button
+            type="button"
+            class="focus-visible:ring-ring hover:bg-surface-3 grid w-full grid-cols-[3.5rem_1fr_auto] items-center gap-x-2 px-3 py-1.5 text-left text-xs outline-none focus-visible:ring-2"
+            :class="store.detail?.requestId === item.requestId ? 'bg-accent-soft' : ''"
+            :aria-current="store.detail?.requestId === item.requestId ? 'true' : undefined"
+            :data-testid="`sites.requests.row.${item.requestId}`"
+            :data-path="item.path"
+            @click="store.select(item.requestId)"
+          >
+            <span class="font-mono font-semibold">{{ item.method }}</span>
+            <span class="min-w-0 truncate font-mono" :title="item.path">{{ item.path }}</span>
+            <span :class="tone(item.status)">{{ item.status ?? t('sites.requests.noStatus') }}</span>
+            <span class="text-text-3 col-span-3 flex flex-wrap gap-2">
+              <span v-if="item.ms !== null">{{ t('sites.requests.ms', { ms: Math.round(item.ms) }) }}</span>
+              <span v-if="item.app">{{ t('sites.requests.queryCount', { n: item.counts.queries }, item.counts.queries) }}</span>
+              <span v-if="item.counts.errors > 0" class="text-danger">{{
+                t('sites.requests.errorCount', { n: item.counts.errors }, item.counts.errors)
+              }}</span>
+              <span v-if="item.counts.mail > 0">{{ t('sites.requests.mailCount', { n: item.counts.mail }, item.counts.mail) }}</span>
+              <span v-if="item.via === 'share'">{{ t('sites.requests.viaShare') }}</span>
+            </span>
+          </button>
+        </li>
+        <li v-if="store.next !== null" class="p-2">
+          <CommonButton size="sm" variant="ghost" class="w-full" data-testid="sites.requests.more" @click="store.more()">{{
+            t('sites.requests.more')
+          }}</CommonButton>
+        </li>
+      </ul>
+      <RequestDetail v-if="store.detail" :key="store.detail.requestId" :request="store.detail" :site="site" />
+      <p v-else class="text-text-3 p-4 text-xs">{{ t('sites.requests.pick') }}</p>
+    </div>
+  </div>
+</template>

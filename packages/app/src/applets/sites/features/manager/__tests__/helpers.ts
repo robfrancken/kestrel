@@ -11,6 +11,7 @@ import {
   type TestApp,
 } from '#app/shell/__tests__/harness';
 import { discoverApplets, discoverFeatureLocales, discoverFeatures } from '#app/shell/registry';
+import type { SiteTab } from '../stores/ui';
 
 vi.setConfig({ testTimeout: 30_000 });
 
@@ -84,7 +85,7 @@ export function sidebarIds(section: 'project' | 'other'): string[] {
 }
 
 /** Shows a tab: Reka's tab triggers activate on mousedown, not click. */
-export async function showTab(tab: 'overview' | 'logs' | 'services' | 'settings'): Promise<void> {
+export async function showTab(tab: SiteTab): Promise<void> {
   const trigger = await waitFor(`sites.tabs.${tab}`);
   trigger.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }));
   await flushPromises();
