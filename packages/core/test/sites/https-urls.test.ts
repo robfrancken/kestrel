@@ -124,6 +124,8 @@ function setup(
       setCerts: (certs) => void entry.certs.push([...certs]),
       setShares: () => undefined,
       onShare: () => undefined,
+      onActivity: () => undefined,
+      onWake: () => undefined,
       onExit: (listener) => void listeners.push(listener),
       close: () => {
         entry.closed = true;

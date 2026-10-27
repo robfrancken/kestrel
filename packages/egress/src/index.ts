@@ -15,6 +15,8 @@ export {
   secureContexts,
   type PageText,
   type RouterCert,
+  type RouterHooks,
+  type RouterListener,
   type RouterPages,
   type RouterRoute,
   type SecureLookup,

@@ -53,6 +53,10 @@ export interface SiteRouter {
    * (its `.test` name, when names are on) or else `host` while HTTPS serves, else http on `host`.
    */
   urlFor(host: string, test?: string | null): string | null;
+  /** The hosts the router served lately (plan §3.6), for the idle watch. */
+  onActivity(listener: (hosts: string[]) => void): void;
+  /** A request waits for a suspended site at `host`. */
+  onWake(listener: (host: string) => void): void;
   /** Replaces every share's listener in the router's worker (plan §3.4). */
   setShares(routes: readonly ShareRoute[]): void;
   /** A share's listener opened, couldn't, or closed at its expiry. */
@@ -121,11 +125,14 @@ export function siteRoutes(
   store: Pick<AppStore, 'sites' | 'projects'>,
   servedPort: (siteId: string) => number | null,
   testNames: SystemChangeRow | null = null,
+  wakes: (siteId: string) => boolean = () => false,
 ): RouterRoute[] {
   return store.sites.list().flatMap((record) => {
     const port = servedPort(record.id);
     const link = openSiteLink(record, store);
-    return siteNames(record, store, testNames).router.map((host) => ({ host, port, link }));
+    // Phase 3 (plan §3.6): a suspended site's route asks to wake it.
+    const wake = port === null && wakes(record.id) ? { wake: true } : {};
+    return siteNames(record, store, testNames).router.map((host) => ({ host, port, link, ...wake }));
   });
 }
 
@@ -135,6 +142,8 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   /** The HTTPS port the running router was asked for (it may not have listened: its httpsPort says). */
   let askedHttps: number | null = null;
   let renewTimer: ReturnType<typeof setInterval> | null = null;
+  const activityListeners: ((hosts: string[]) => void)[] = [];
+  const wakeListeners: ((host: string) => void)[] = [];
   let shares: ShareRoute[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
   const lostListeners: (() => void)[] = [];
@@ -189,6 +198,12 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       state = 'listening';
       failedPort = null;
       started.onExit(() => crashed(started));
+      started.onActivity((hosts) => {
+        for (const listener of activityListeners) listener(hosts);
+      });
+      started.onWake((host) => {
+        for (const listener of wakeListeners) listener(host);
+      });
       started.onShare((event) => {
         for (const listener of shareListeners) listener(event);
       });
@@ -280,6 +295,8 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
 
     state: () => ({ state, port: router?.port ?? deps.port() }),
 
+    onActivity: (listener) => void activityListeners.push(listener),
+    onWake: (listener) => void wakeListeners.push(listener),
     setShares(routes) {
       shares = [...routes];
       router?.setShares(shares);

@@ -16,6 +16,8 @@ export interface RouterWorkerData {
   /** null: no HTTPS. */
   httpsPort: number | null;
   pages: RouterPages;
+  /** How often the hosts served are reported (default 30 s; tests make it short). */
+  activityMs?: number;
 }
 
 /** One share's listener (plan §3.4): it forwards to one site's port on 127.0.0.1, and nowhere else. */
@@ -54,7 +56,10 @@ export type FromRouterWorker =
   | { type: 'listening'; port: number; https: { port: number } | { error: string } | null }
   | { type: 'error'; code: string }
   | { type: 'share'; id: string; port: number }
-  | { type: 'shareError'; id: string; code: string };
+  | { type: 'shareError'; id: string; code: string }
+  /** Phase 3 (plan §3.6): the hosts served since the last report, and a request waiting for a suspended site. */
+  | { type: 'activity'; hosts: string[] }
+  | { type: 'wake'; host: string };
 
 export interface LoopbackRouter {
   readonly port: number;
@@ -72,6 +77,10 @@ export interface LoopbackRouter {
   setShares(shares: readonly ShareRoute[]): void;
   /** Called as each share's listener opens, fails to open, or closes at its expiry. */
   onShare(listener: (event: ShareEvent) => void): void;
+  /** Every 30 s, the hosts the router forwarded requests to since the last time (none: not called). */
+  onActivity(listener: (hosts: string[]) => void): void;
+  /** A request is waiting for the suspended site at `host`: start it, and give its route a port. */
+  onWake(listener: (host: string) => void): void;
   /** Called once when the worker ends without close(): with the error that ended it, if any. */
   onExit(listener: (error: Error | null) => void): void;
   /** Frees the port, ends every connection and the thread. Safe to call again. */
@@ -113,11 +122,14 @@ export function startLoopbackRouter(options: {
   httpsPort?: number;
   pages: RouterPages;
   workerFile?: string;
+  /** How often the hosts served are reported (default 30 s). */
+  activityMs?: number;
 }): Promise<LoopbackRouter> {
   const data: RouterWorkerData = {
     port: options.port,
     httpsPort: options.httpsPort ?? null,
     pages: options.pages,
+    ...(options.activityMs === undefined ? {} : { activityMs: options.activityMs }),
   };
   const worker = new Worker(options.workerFile ?? workerFile(), { workerData: data });
   const send = (message: ToRouterWorker): void => worker.postMessage(message);
@@ -126,6 +138,8 @@ export function startLoopbackRouter(options: {
   let closing = false;
   const listeners: ((error: Error | null) => void)[] = [];
   const shareListeners: ((event: ShareEvent) => void)[] = [];
+  const activityListeners: ((hosts: string[]) => void)[] = [];
+  const wakeListeners: ((host: string) => void)[] = [];
   worker.on('error', (error: Error) => {
     failure = error;
   });
@@ -134,6 +148,8 @@ export function startLoopbackRouter(options: {
     if (message.type === 'share') event = { id: message.id, port: message.port };
     else if (message.type === 'shareError') event = { id: message.id, error: message.code };
     if (event !== null) for (const listener of shareListeners) listener(event);
+    if (message.type === 'activity') for (const listener of activityListeners) listener([...message.hosts]);
+    if (message.type === 'wake') for (const listener of wakeListeners) listener(message.host);
   });
   const exited = new Promise<void>((resolve) =>
     worker.once('exit', () => {
@@ -162,6 +178,8 @@ export function startLoopbackRouter(options: {
         })),
       }),
     onShare: (listener) => void shareListeners.push(listener),
+    onActivity: (listener) => void activityListeners.push(listener),
+    onWake: (listener) => void wakeListeners.push(listener),
     onExit: (listener) => void listeners.push(listener),
     async close() {
       closing = true;
