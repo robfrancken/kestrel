@@ -63,6 +63,9 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
       return {
         sha: approved.sha,
         record: { kind: 'status', context: check, state: 'failure', description: TITLE },
+        // Review Phase 3 plan §3.3.5: GitLab's external check and unapprove arrive with WP 14.18.
+        externalCheck: null,
+        unapprove: false,
       };
     const was = quiet(inline(latest.session.baseRef));
     const now = quiet(inline(session.currentBaseRef));
@@ -75,6 +78,8 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
         title: TITLE,
         summary: `This was signed off for ${was} at ${shortSha(approved.sha)}. The pull request now targets ${now}, so test it again in ${brand.name}.`,
       },
+      externalCheck: null,
+      unapprove: false,
     };
   }
 
@@ -132,7 +137,7 @@ export function createWithdraw(deps: ReviewDeps, sessions: Sessions): Withdraw {
               signal,
             );
       deps.logger.info('Withdrew a QA check after a retarget', { sessionId, kind: record.kind });
-      return { record: { kind: record.kind, id: item.id, url: item.url } };
+      return { record: { kind: record.kind, id: item.id, url: item.url }, external: null, unapproved: null };
     },
   };
 }

@@ -26,22 +26,38 @@ export const DEFAULT_CHECK_NAME = 'QA';
 export const GATE_MODES = ['off', 'advisory', 'required'] as const;
 export type GateMode = (typeof GATE_MODES)[number];
 
+/**
+ * Review Phase 3 plan §3.2.3: who a checklist or a step is for. A session runs in one of these modes and keeps the
+ * steps for it (stepsForMode); a step with no roles is for everyone.
+ */
+export const REVIEW_ROLES = ['qa', 'design', 'product'] as const;
+export type ReviewRole = (typeof REVIEW_ROLES)[number];
+
 /** A step as the file writes it: a title, or an object. */
 export type ReviewStepInput =
-  string | { id?: string; title: string; detail?: string; paths?: string[]; [key: string]: unknown };
+  | string
+  | {
+      id?: string;
+      title: string;
+      detail?: string;
+      paths?: string[];
+      roles?: ReviewRole[];
+      [key: string]: unknown;
+    };
 
 export interface ReviewChecklistInput {
   id: string;
   name: string;
   default?: boolean;
   check?: string;
+  roles?: ReviewRole[]; // Phase 3: the steps without their own roles take these
   steps: ReviewStepInput[];
   [key: string]: unknown;
 }
 
 /** The `review` section of the project file, as written. Keys this version doesn't know are kept. */
 export interface ReviewSection {
-  repository?: string; // host/owner/name
+  repository?: string; // host/owner/name; Phase 3: host/group/sub/name on GitLab
   check?: string;
   checklists?: ReviewChecklistInput[];
   gates?: Record<string, GateMode>; // Phase 2: environment key → mode; unknown keys are ignored
@@ -54,6 +70,7 @@ export interface ReviewChecklistStep {
   title: string;
   detail: string | null;
   paths: string[]; // globs, used from Phase 2 to mark steps for re-testing
+  roles: ReviewRole[]; // Phase 3: its own roles, else its checklist's; empty is everyone
 }
 
 /** A checklist, normalised: `check` is resolved from the checklist, else the section, else DEFAULT_CHECK_NAME. */
@@ -76,6 +93,13 @@ const oneLine = (max: number) =>
 export const CheckNameSchema = oneLine(REVIEW_LIMITS.checkName);
 export const StepTitleSchema = oneLine(REVIEW_LIMITS.stepTitle);
 export const GateModeSchema = z.enum(GATE_MODES);
+export const ReviewRoleSchema = z.enum(REVIEW_ROLES);
+/** One to three roles, each once. */
+const RolesSchema = z
+  .array(ReviewRoleSchema)
+  .min(1)
+  .max(REVIEW_ROLES.length)
+  .refine((roles) => new Set(roles).size === roles.length, 'Each role once');
 
 const glob = z.string().min(1).max(512);
 
@@ -86,6 +110,7 @@ const StepInputSchema = z.union([
     title: StepTitleSchema,
     detail: z.string().max(REVIEW_LIMITS.stepDetail).optional(),
     paths: z.array(glob).max(REVIEW_LIMITS.paths).optional(),
+    roles: RolesSchema.optional(),
   }),
 ]);
 
@@ -94,6 +119,7 @@ const ChecklistInputSchema = z.looseObject({
   name: oneLine(REVIEW_LIMITS.checklistName),
   default: z.boolean().optional(),
   check: CheckNameSchema.optional(),
+  roles: RolesSchema.optional(),
   steps: z.array(StepInputSchema).min(1).max(REVIEW_LIMITS.steps),
 });
 
@@ -101,7 +127,7 @@ export const ReviewSectionSchema = z
   .looseObject({
     repository: z
       .string()
-      .refine((text) => /^[^/\s]+\/[^/\s]+\/[^/\s]+$/.test(text) && parseRepoText(text) !== null, {
+      .refine((text) => /^[^/\s]+(?:\/[^/\s]+){2,}$/.test(text) && parseRepoText(text) !== null, {
         message: 'Expected host/owner/name',
       })
       .optional(),
@@ -147,6 +173,7 @@ export const ReviewChecklistStepSchema = z.object({
   title: StepTitleSchema,
   detail: z.string().max(REVIEW_LIMITS.stepDetail).nullable(),
   paths: z.array(glob).max(REVIEW_LIMITS.paths),
+  roles: z.array(ReviewRoleSchema).max(REVIEW_ROLES.length).default([]),
 });
 
 export const ReviewChecklistSchema = z.object({
@@ -191,12 +218,19 @@ export function reviewChecklists(section: ReviewSection): ReviewChecklist[] {
       check: checklist.check ?? section.check ?? DEFAULT_CHECK_NAME,
       steps: checklist.steps.map((step) =>
         typeof step === 'string'
-          ? { id: uniqueStepId(step, taken), title: step, detail: null, paths: [] }
+          ? {
+              id: uniqueStepId(step, taken),
+              title: step,
+              detail: null,
+              paths: [],
+              roles: checklist.roles ?? [],
+            }
           : {
               id: step.id ?? uniqueStepId(step.title, taken),
               title: step.title,
               detail: step.detail ?? null,
               paths: step.paths ?? [],
+              roles: step.roles ?? checklist.roles ?? [],
             },
       ),
     };
@@ -215,5 +249,13 @@ export const BUILT_IN_CHECKLIST: ReviewChecklist = Object.freeze({
     'The change works as the pull request describes',
     'Nothing nearby that the change touches is broken',
     'No errors appear in the browser console',
-  ].map((title) => ({ id: slugifyStepTitle(title), title, detail: null, paths: [] })),
+  ].map((title) => ({ id: slugifyStepTitle(title), title, detail: null, paths: [], roles: [] })),
 });
+
+/** Review Phase 3 plan §3.2.3: the steps a session in `mode` keeps, the ones for everyone included, in order. */
+export function stepsForMode<T extends Pick<ReviewChecklistStep, 'roles'>>(
+  steps: readonly T[],
+  mode: ReviewRole,
+): T[] {
+  return steps.filter((step) => step.roles.length === 0 || step.roles.includes(mode));
+}

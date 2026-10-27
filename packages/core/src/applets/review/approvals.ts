@@ -182,6 +182,8 @@ export function createApprovals(deps: ReviewDeps): Approvals {
       mode,
       summary: oneLine(`${check}: ${summary}`),
       ...found,
+      // Review Phase 3 plan §3.4: the range arrives with its own PR.
+      range: null,
     });
     const unknownBecause = (reason: ApprovalReason) =>
       answer(

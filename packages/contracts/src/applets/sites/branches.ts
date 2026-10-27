@@ -146,14 +146,16 @@ export const BranchRefsSchema = z.object({
 });
 
 /** What run branch may fetch: a pull request's head, or a branch. Never a refspec, a tag or another namespace. */
-export const REMOTE_REF_PATTERN = /^refs\/(?:pull\/[1-9][0-9]{0,9}\/head|heads\/.+)$/;
+// Review Phase 3 plan §6.6: a GitLab merge request's head, refs/merge-requests/<iid>/head, as a pull request's.
+export const REMOTE_REF_PATTERN =
+  /^refs\/(?:pull\/[1-9][0-9]{0,9}\/head|merge-requests\/[1-9][0-9]{0,9}\/head|heads\/.+)$/;
 
 export const RemoteRefSchema = z
   .string()
   .min(1)
   .max(256)
   .refine((ref) => REMOTE_REF_PATTERN.test(ref) && isRefName(ref), {
-    message: 'Not refs/pull/<n>/head or refs/heads/<branch>',
+    message: 'Not refs/pull/<n>/head, refs/merge-requests/<n>/head or refs/heads/<branch>',
   });
 
 export const BranchPullRequestSchema = z.strictObject({
@@ -174,7 +176,10 @@ export const BranchPullRequestSchema = z.strictObject({
 export function isUntrustedBranchRun(
   request: Pick<Extract<BranchPlanRequest, { kind: 'create' }>, 'remoteRef' | 'pullRequest'>,
 ): boolean {
-  return request.pullRequest?.fork ?? request.remoteRef?.startsWith('refs/pull/') ?? false;
+  const ref = request.remoteRef;
+  return (
+    request.pullRequest?.fork ?? (ref === undefined ? false : /^refs\/(?:pull|merge-requests)\//.test(ref))
+  );
 }
 
 export const BranchDatabaseModeSchema = z.enum(BRANCH_DATABASE_MODES);

@@ -1,10 +1,17 @@
-import { DEFAULT_ACCOUNT_HOST, suiteError, type Account, type AccountKind } from '@suite/contracts';
+import {
+  DEFAULT_ACCOUNT_HOST,
+  DEFAULT_GITLAB_HOST,
+  suiteError,
+  type Account,
+  type AccountKind,
+} from '@suite/contracts';
 
 import { MOCK_LOGIN } from '../fixtures/review';
 import type { MockState } from './state';
 
 // Code-host sign-ins in the mock (review design §3.2, §5.2): the twin of the core's accounts service, without a
-// network. The `review` scenario starts signed in as ana on github.com; every other scenario starts signed out.
+// network. The `review` scenario starts signed in as ana on github.com, and (review Phase 3 plan §6.7) on gitlab.com
+// with a token; every other scenario starts signed out.
 // Accounts live in memory only, as memory-only accounts do in the core.
 
 /** How long the mock's device flow waits before the user "approves" it on the verification page. */
@@ -31,6 +38,14 @@ export function mockAccounts(mock: MockState): Map<string, Account> {
         memoryOnly: false,
       });
       accounts.set(account.id, account);
+      const gitlab = newAccount(mock, {
+        kind: 'gitlab',
+        host: DEFAULT_GITLAB_HOST,
+        auth: 'token',
+        memoryOnly: false,
+      });
+      gitlab.tokenExpiresAt = new Date(mock.now().getTime() + SIX_MONTHS_MS).toISOString();
+      accounts.set(gitlab.id, gitlab);
     }
   }
   return accounts;
@@ -47,6 +62,7 @@ export function newAccount(
     state: 'ok',
     refreshExpiresAt:
       options.auth === 'app' ? new Date(mock.now().getTime() + SIX_MONTHS_MS).toISOString() : null,
+    tokenExpiresAt: null,
   };
 }
 
@@ -60,6 +76,10 @@ export function saveAccount(mock: MockState, account: Account): void {
   mock.events.broadcast('accounts.changed', { accountId: account.id, reason: 'created' });
 }
 
+/** The account that signs in to `host`, whatever its kind (one kind per host), or null. */
+export const accountForHost = (mock: MockState, host: string): Account | null =>
+  [...mockAccounts(mock).values()].find((a) => a.host === host) ?? null;
+
 export function accountFor(mock: MockState, kind: AccountKind, host: string): Account | null {
   return [...mockAccounts(mock).values()].find((a) => a.kind === kind && a.host === host) ?? null;
 }
@@ -70,9 +90,12 @@ export function accountById(mock: MockState, accountId: string): Account {
   return account;
 }
 
-/** The account a request to `host` signs with: ACCOUNT_REQUIRED without one, AUTH_FAILED when it expired. */
+/**
+ * The account a request to `host` signs with, whatever its kind (one kind per host): ACCOUNT_REQUIRED without one,
+ * AUTH_FAILED when it expired.
+ */
 export function requireAccount(mock: MockState, host: string): Account {
-  const account = accountFor(mock, 'github', host);
+  const account = accountForHost(mock, host);
   if (!account) throw suiteError('ACCOUNT_REQUIRED', `Sign in to ${host} first`, { data: { host } });
   if (account.state === 'expired')
     throw suiteError('AUTH_FAILED', `The sign-in to ${host} has expired`, { data: { reason: 'expired' } });

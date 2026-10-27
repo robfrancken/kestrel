@@ -62,6 +62,15 @@ describe('release gates', () => {
     expect(ok(ReleaseGateRequestSchema, { ...request, ref: { sha: 'HEAD' } })).toBe(false);
   });
 
+  it('may name the commit live on the environment, or say it is unknown (review Phase 3 plan §3.4)', () => {
+    const request = { projectId: 'p1', environmentKey: 'production', ref: { sha: 'b'.repeat(40) } };
+    expect(ok(ReleaseGateRequestSchema, { ...request, since: { sha: 'a'.repeat(40) } })).toBe(true);
+    expect(ok(ReleaseGateRequestSchema, { ...request, since: null })).toBe(true);
+    expect(ok(ReleaseGateRequestSchema, request)).toBe(true);
+    expect(ok(ReleaseGateRequestSchema, { ...request, since: { sha: 'main' } })).toBe(false);
+    expect(ok(ReleaseGateRequestSchema, { ...request, since: { branch: 'main' } })).toBe(false);
+  });
+
   it('adds the gate rung source, and an approval floor that names the gate as what raised it', () => {
     expect(RUNG_SOURCES).toContain('gate');
     const approval = {

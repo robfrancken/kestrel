@@ -52,7 +52,8 @@
       "update": "The update check",
       "tunnel": "A tunnel",
       "site": "Site {name}",
-      "siteGone": "A site that no longer exists"
+      "siteGone": "A site that no longer exists",
+      "reviewWindow": "A review window"
     }
   }
 }

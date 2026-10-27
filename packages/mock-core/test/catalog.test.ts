@@ -50,6 +50,9 @@ function reviewFile(method: string): string {
   if (method.startsWith('review.evidence.')) return 'evidence.ts';
   if (method === 'review.preflight') return 'preflight.ts';
   if (method.startsWith('review.approvals.')) return 'approvals.ts';
+  // Review Phase 3 plan §6.3 and §6.4.
+  if (method.startsWith('review.explore.') || method.startsWith('review.notes.')) return 'explore.ts';
+  if (method.startsWith('review.browser.') || method.startsWith('review.captures.')) return 'browser.ts';
   return 'submit.ts';
 }
 

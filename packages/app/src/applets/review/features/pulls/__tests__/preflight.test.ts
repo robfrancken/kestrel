@@ -107,6 +107,7 @@ describe('preflight', () => {
       'main doesn’t require an approving review.',
       'main requires Design from a GitHub App: a token posts a commit status, which won’t count.',
       'main requires QA, but this checklist posts Design.',
+      'acme/shop keeps approvals after new commits, so an approval alone doesn’t say which commit was tested.',
     ]);
     const open = vi.spyOn(app.shell.platform, 'openExternal').mockResolvedValue();
     await click('review.preflight.install');

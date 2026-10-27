@@ -6,6 +6,8 @@ import type { ReviewSection } from '@suite/contracts';
 // the fake GitHub, and can't load the runtime (Vite's import.meta.glob).
 
 export const MOCK_HOST = 'github.com';
+/** Review Phase 3 plan §6.7: the mock's GitLab, signed in with a token in the `review` scenario. */
+export const MOCK_GITLAB_HOST = 'gitlab.com';
 
 /** A GitHub user the mock signs in as, whatever the code or token. */
 export const MOCK_LOGIN = { login: 'ana', name: 'Ana Lima' } as const;
@@ -80,6 +82,12 @@ export interface MockMergedPull extends MockPull {
 }
 
 export interface MockRepo {
+  /** Review Phase 3 plan §6.7: a GitLab project's host and namespace; github.com and acme otherwise. */
+  host?: string;
+  owner?: string;
+  /** GitLab: the project's external status checks, by name, and whether approvals survive new commits. */
+  externalChecks?: string[];
+  keepsApprovals?: boolean;
   name: string;
   defaultBranch: string;
   canPush: boolean;
@@ -119,7 +127,8 @@ const SHOP_SECTION: ReviewSection = {
         'Totals update without a reload',
         "A refunded order shows in the customer's history",
         'The refund email is queued',
-        'Partial refunds keep the order open',
+        // Review Phase 3 plan §3.2.3: a QA-only step, which a product-mode session leaves out.
+        { title: 'Partial refunds keep the order open', roles: ['qa'] },
         "Nothing changes for orders that weren't paid",
       ],
     },
@@ -357,6 +366,54 @@ export function fixtureRepos(): MockRepo[] {
         },
       ],
       reviews: [{ number: 12, sha: sha('12ab34c'), login: 'ana', state: 'APPROVED', ageMinutes: 120 }],
+    },
+  ];
+}
+
+/**
+ * Review Phase 3 plan §6.7: acme/web/storefront on gitlab.com, a project in a subgroup. !12 asks for the user's review
+ * and the project has an external status check named QA; !14 is the user's own; !15 comes from a fork. Approvals
+ * survive new commits here, so preflight warns approvalsKept.
+ */
+export function gitlabFixtureRepos(): MockRepo[] {
+  const mr = (number: number, patch: Partial<MockPull>): MockPull => ({
+    number,
+    title: `Merge request ${number}`,
+    author: { login: 'bob', association: 'NONE' },
+    headRef: `feature/${number}`,
+    headSha: sha(`${number}aa`),
+    baseRef: 'main',
+    fork: false,
+    draft: false,
+    ageMinutes: 90,
+    reviewRequested: false,
+    body: '',
+    commits: 2,
+    changedFiles: 3,
+    ...patch,
+  });
+  return [
+    {
+      host: MOCK_GITLAB_HOST,
+      owner: 'acme/web',
+      name: 'storefront',
+      defaultBranch: 'main',
+      canPush: true,
+      installed: true,
+      rateLimited: false,
+      externalChecks: ['QA'],
+      keepsApprovals: true,
+      sections: { main: { check: 'QA' } },
+      pulls: [
+        mr(12, {
+          title: 'Show stock levels on product pages',
+          headRef: 'feature/stock',
+          reviewRequested: true,
+          body: '- [ ] Out-of-stock products say Back soon',
+        }),
+        mr(14, { title: 'Tidy the basket', author: { login: 'ana', association: 'NONE' } }),
+        mr(15, { title: 'Translate the footer', fork: true, author: { login: 'cy', association: 'NONE' } }),
+      ],
     },
   ];
 }

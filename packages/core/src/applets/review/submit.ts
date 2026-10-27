@@ -272,6 +272,9 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
         record: posted.record,
         comment: { mode, body: posted.comment.body },
         warnings,
+        // Review Phase 3 plan §3.3.5: GitLab's external status check and unapprove, from WP 14.18.
+        externalCheck: null,
+        unapprove: false,
       };
     },
 
@@ -337,6 +340,8 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
             comment: null,
             error: null,
             at: deps.now().toISOString(),
+            external: null,
+            unapproved: null,
           },
           posted,
           summary: preview.summary,

@@ -52,7 +52,9 @@ export type OwnerKey =
   | 'update'
   | 'tunnel'
   | 'site'
-  | 'siteGone';
+  | 'siteGone'
+  // Review Phase 3 plan §3.1.4: a review window's hosts, while it is open.
+  | 'reviewWindow';
 
 /** The locale key (network.owner.<key>) and name for what configured a row. */
 export function ownerOf(row: LedgerEntry): { key: OwnerKey; name: string | null } {

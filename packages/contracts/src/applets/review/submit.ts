@@ -22,6 +22,9 @@ export const SUBMIT_WARNINGS = [
   // Phase 2 plan §3.1 and §3.2:
   'baseChanged', // the pull request now targets another base: Approve waits for Update
   'carriedSteps', // some results were carried from an older commit by Update, and the text says so
+  // Phase 3 plan §3.2.3 and §3.3.4:
+  'partialChecklist', // the session's mode left steps out, so no check run or status is posted
+  'approvalWithdrawn', // GitLab: Request changes withdraws the tester's standing approval
 ] as const;
 export type SubmitWarning = (typeof SUBMIT_WARNINGS)[number];
 
@@ -39,7 +42,12 @@ export type SubmitRecord =
   | { kind: 'status'; context: string; state: 'success' | 'failure'; description: string }
   | { kind: 'none' };
 
-/** Exactly what review.submit.post posts. Bodies are Markdown, shown to the user as text. */
+/**
+ * Exactly what review.submit.post posts. Bodies are Markdown, shown to the user as text. Review Phase 3 plan §3.3.5:
+ * on GitLab the review body joins the summary note, the record is a commit status, `externalCheck` is the answer to an
+ * external status check of the check's name when the project has one, and `unapprove` withdraws the tester's standing
+ * approval (Request changes, Withdraw).
+ */
 export interface SubmitPreview {
   previewHash: string;
   testedSha: string;
@@ -48,6 +56,8 @@ export interface SubmitPreview {
   record: SubmitRecord;
   comment: { mode: 'create' | 'update'; body: string };
   warnings: SubmitWarning[];
+  externalCheck: { name: string; status: 'passed' | 'failed' } | null;
+  unapprove: boolean;
 }
 
 /**
@@ -95,10 +105,20 @@ export interface WithdrawPreview {
   record:
     | { kind: 'checkRun'; name: string; conclusion: 'failure'; title: string; summary: string }
     | { kind: 'status'; context: string; state: 'failure'; description: string };
+  /**
+   * Review Phase 3 plan §3.3.5: on GitLab, the external status check's `failed` and the tester's approval withdrawn,
+   * so the preview (and its hash) holds every call the withdrawal makes.
+   */
+  externalCheck: { name: string; status: 'failed' } | null;
+  unapprove: boolean;
 }
 
 export interface WithdrawRecord {
   record: { kind: 'checkRun' | 'status'; id: string; url: string | null };
+  /** GitLab's external status check it answered; null when there was none. */
+  external: { id: string; url: string | null } | null;
+  /** Whether the approval was withdrawn: null when the preview asked for none, false when that call failed. */
+  unapproved: boolean | null;
 }
 
 /** §3.5's table: what each verdict posts. Comment only posts no commit status. */
@@ -150,6 +170,11 @@ export const SubmitPreviewSchema = z.object({
   record: SubmitRecordSchema,
   comment: z.object({ mode: z.enum(['create', 'update']), body }),
   warnings: z.array(SubmitWarningSchema),
+  externalCheck: z
+    .object({ name: CheckNameSchema, status: z.enum(['passed', 'failed']) })
+    .nullable()
+    .default(null),
+  unapprove: z.boolean().default(false),
 });
 
 export const SignOffPreviewRequiredDataSchema = z.object({
@@ -191,6 +216,11 @@ export const WithdrawPreviewSchema = z.object({
       description: z.string().max(140),
     }),
   ]),
+  externalCheck: z
+    .object({ name: CheckNameSchema, status: z.literal('failed') })
+    .nullable()
+    .default(null),
+  unapprove: z.boolean().default(false),
 });
 
 export const WithdrawRecordSchema = z.object({
@@ -199,4 +229,9 @@ export const WithdrawRecordSchema = z.object({
     id: z.string().max(256),
     url: z.string().max(2048).nullable(),
   }),
+  external: z
+    .object({ id: z.string().max(256), url: z.string().max(2048).nullable() })
+    .nullable()
+    .default(null),
+  unapproved: z.boolean().nullable().default(null),
 });

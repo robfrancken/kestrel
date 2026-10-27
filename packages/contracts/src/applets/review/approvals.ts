@@ -31,8 +31,30 @@ export const APPROVAL_REASONS = [
   'baseChanged',
   'intermediateCommit',
   'noApproval',
+  // Review Phase 3 plan §3.4: the gate across a range.
+  'rangeUnknown', // deploy can't say what is live, and the gate is required
+  'rangeTooLarge', // the live commit isn't within RANGE_COMMITS_MAX commits, or more than RANGE_PULLS_MAX pull requests
+  'unreviewedCommits', // a commit on the branch came from no pull request (a direct push)
 ] as const;
 export type ApprovalReason = (typeof APPROVAL_REASONS)[number];
+
+/** Review Phase 3 plan §3.4: how far the range walk goes, and how many pull requests it checks. */
+export const RANGE_COMMITS_MAX = 500;
+export const RANGE_PULLS_MAX = 30;
+
+/** Each pull request merged since the live commit, with its own state (the range's answer is the most severe). */
+export interface ApprovalRange {
+  since: string; // the commit live on the environment
+  pulls: {
+    number: number;
+    title: string;
+    url: string;
+    state: ReleaseGateState;
+    reason: ApprovalReason | null;
+  }[];
+  unreviewed: number; // first-parent commits that came from no pull request
+  truncated: boolean;
+}
 
 export interface ApprovalStatus {
   repository: RepoRef | null;
@@ -61,6 +83,8 @@ export interface ApprovalStatus {
     at: string;
   } | null;
   approvedBy: { login: string; at: string; url: string | null } | null;
+  /** Review Phase 3 plan §3.4: with `since`, every pull request of the range; null otherwise. */
+  range: ApprovalRange | null;
 }
 
 export const ApprovalReasonSchema = z.enum(APPROVAL_REASONS);
@@ -103,13 +127,33 @@ export const ApprovalStatusSchema = z.object({
   approvedBy: z
     .object({ login: z.string().min(1).max(LOGIN_MAX), at: z.string(), url: url.nullable() })
     .nullable(),
+  range: z
+    .object({
+      since: GitShaSchema,
+      pulls: z
+        .array(
+          z.object({
+            number: PullNumberSchema,
+            title: z.string().max(PULL_TITLE_MAX),
+            url,
+            state: ReleaseGateStateSchema,
+            reason: ApprovalReasonSchema.nullable(),
+          }),
+        )
+        .max(RANGE_PULLS_MAX),
+      unreviewed: z.number().int().nonnegative(),
+      truncated: z.boolean(),
+    })
+    .nullable()
+    .default(null),
 });
 
 const id = z.string().min(1).max(256);
 
 /**
  * review.approvals.forCommit's params: a Project (its repository, and its gate mode with an environment key) or a
- * repository; a commit or a branch. Exactly one of each.
+ * repository; a commit or a branch. Exactly one of each. Review Phase 3 plan §3.4: `since`, the commit live on the
+ * environment, asks about every pull request merged after it.
  */
 export const ApprovalQuerySchema = z
   .strictObject({
@@ -118,6 +162,8 @@ export const ApprovalQuerySchema = z
     environmentKey: EnvironmentKeySchema.optional(),
     sha: GitShaSchema.optional(),
     branch: GitRefNameSchema.optional(),
+    // null: what is live isn't known (a first deploy), which answers rangeUnknown where the gate is required.
+    since: GitShaSchema.nullable().optional(),
   })
   .refine((query) => (query.projectId === undefined) !== (query.repository === undefined), {
     message: 'Give projectId or repository',

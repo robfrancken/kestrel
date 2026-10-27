@@ -29,6 +29,7 @@ const account = (overrides: Partial<Account> = {}): Account => ({
   auth: 'app',
   state: 'ok',
   refreshExpiresAt: '2027-04-21T10:00:00.000Z',
+  tokenExpiresAt: null,
   memoryOnly: false,
   ...overrides,
 });

@@ -71,6 +71,8 @@ describe('steps and sessions in Phase 2 (plan §6.1)', () => {
       retest: false,
       previous: null,
       evidence: 0,
+      roles: [],
+      captures: 0,
       result: 'pass',
       note: '',
     });
@@ -89,7 +91,7 @@ describe('steps and sessions in Phase 2 (plan §6.1)', () => {
   });
 
   it('records the base as it is now and the session it was updated from', () => {
-    expect(ReviewSessionSchema.parse(session)).toEqual(session);
+    expect(ReviewSessionSchema.parse(session)).toEqual({ ...session, mode: 'qa', explore: null });
     expect(ReviewSessionSchema.safeParse({ ...session, currentBaseRef: '..' }).success).toBe(false);
     expect(
       ReviewSessionSchema.safeParse({

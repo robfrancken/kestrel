@@ -2,19 +2,17 @@ import type { ChecklistChoice, RepoRef } from '@suite/contracts';
 
 import { MOCK_LOGIN } from '#mock-core/runtime/accounts';
 import type { MockAppletSetup, MockState } from '#mock-core/runtime/state';
-import { MOCK_HOST, sha, type MockPull } from '#mock-core/fixtures/review';
+import { MOCK_GITLAB_HOST, MOCK_HOST, sha, type MockPull } from '#mock-core/fixtures/review';
+import { TINY_PNG } from './evidence';
 import { mockGitHub, nextPostedId, pullKey, pullUrl, repo } from './github';
 import { mockReview, newSession } from './sessions';
 
 // The `review` scenario's history (review design §5.2): #131 was approved two commits before its head, so its row says
 // "Tested 2 commits ago" and its panel offers Start over (Phase 2: Update, with the refunds step to re-test, and two
 // screenshots on it). acme/docs' #12 was approved against release and then retargeted to main (Phase 2: Approve
-// waits for Update, and Withdraw is offered). Nothing is persisted: like the GitHub it tests against, the mock's
-// review state starts again on every load.
-
-/** A 1 × 1 PNG, as a pasted screenshot would arrive. */
-const TINY_PNG =
-  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+// waits for Update, and Withdraw is offered). Review Phase 3 (plan §6.7): on gitlab.com, acme/web/storefront's !14 has
+// an exploratory session, paused at 12 minutes, with four notes. Nothing is persisted: like the GitHub it tests
+// against, the mock's review state starts again on every load.
 
 /** A session with every step passed and signed off with Approve, on the pull request as it was at `at`. */
 function approvedSession(
@@ -60,6 +58,8 @@ function approvedSession(
     comment: { id: comment, url: `${url}#issuecomment-${comment}` },
     error: null,
     at: tested.createdAt,
+    external: null,
+    unapproved: null,
   });
   mockReview(mock).sessions.set(tested.id, tested);
   return tested;
@@ -95,6 +95,41 @@ const setupReview: MockAppletSetup = (mock) => {
   const docs = { host: MOCK_HOST, owner: 'acme', name: 'docs' };
   const guide = repo(mock, docs).pulls.find((p) => p.number === 12)!;
   approvedSession(mock, docs, { ...guide, baseRef: 'release' }, { kind: 'builtIn' }, 'Firefox');
+
+  const storefront = { host: MOCK_GITLAB_HOST, owner: 'acme/web', name: 'storefront' };
+  const explore = newSession(mock, {
+    repository: storefront,
+    number: 14,
+    checklist: {
+      kind: 'explore',
+      charter: 'Explore the basket with discount codes and stock limits',
+      minutes: 45,
+    },
+    login: MOCK_LOGIN.login,
+    projectId: null,
+    environmentKey: null,
+  });
+  explore.explore = { ...explore.explore!, elapsedMs: 12 * 60_000 };
+  explore.target = { kind: 'url', url: 'http://storefront.localhost:8180/basket' };
+  mockReview(mock).sessions.set(explore.id, explore);
+  const notes = [
+    ['bug', 'A second discount code replaces the first without saying so', 180_000],
+    ['bug', 'The basket total ignores stock limits until checkout', 420_000],
+    ['question', 'Should an expired code show a message, or just fail?', 540_000],
+    ['idea', 'Show how much a code saved next to the total', 660_000],
+  ] as const;
+  for (const [kind, text, elapsedMs] of notes) {
+    const id = mock.id();
+    mockReview(mock).notes.set(id, {
+      id,
+      sessionId: explore.id,
+      kind,
+      text,
+      evidenceId: null,
+      at: explore.createdAt,
+      elapsedMs,
+    });
+  }
 };
 
 export default setupReview;

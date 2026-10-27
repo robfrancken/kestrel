@@ -511,6 +511,169 @@ contract('review', ({ test }) => {
     SLOW,
   );
 
+  // Review Phase 3 plan §6 (2.33.0): mock only until each core PR builds its part.
+  test(
+    "starts a session in a mode, keeping that mode's steps",
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await core.review.sessions.start({
+        repository: shop,
+        number: 128,
+        checklist: { kind: 'file', id: 'smoke' },
+        mode: 'product',
+        pullSteps: false,
+      });
+      expect(session.mode).toBe('product');
+      for (const step of session.steps)
+        expect(step.roles.includes('qa') && !step.roles.includes('product')).toBe(false);
+    },
+    { ...SLOW, mockOnly: '14.17' },
+  );
+
+  test(
+    'runs an exploratory session: the timer, notes, and a wrap-up posted exactly as previewed',
+    async ({ core }) => {
+      await signIn(core, 'token');
+      const session = await core.review.sessions.start({
+        repository: shop,
+        number: 128,
+        checklist: { kind: 'explore', charter: 'Explore refunds with partial payments', minutes: 30 },
+      });
+      expect(session).toMatchObject({
+        explore: { minutes: 30, runningSince: null },
+        steps: [{ id: 'charter' }],
+      });
+      expect(
+        (await core.review.explore.timer({ sessionId: session.id, action: 'start' })).runningSince,
+      ).not.toBeNull();
+      const note = await core.review.notes.add({
+        sessionId: session.id,
+        kind: 'bug',
+        text: 'Totals off by a cent',
+      });
+      expect(await core.review.notes.update({ noteId: note.id, kind: 'question' })).toMatchObject({
+        kind: 'question',
+      });
+      expect(await core.review.notes.list({ sessionId: session.id })).toHaveLength(1);
+      await expect(
+        core.review.submit.preview({ sessionId: session.id, verdict: 'comment', summary: '' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'exploratory' } });
+      const preview = await core.review.explore.preview({ sessionId: session.id, summary: 'One question.' });
+      await expect(
+        core.review.explore.post({ sessionId: session.id, previewHash: 'f'.repeat(64) }),
+      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+      expect(
+        (await core.review.explore.post({ sessionId: session.id, previewHash: preview.previewHash })).comment
+          .id,
+      ).toBeTruthy();
+      await core.review.notes.remove({ noteId: note.id });
+      expect(await core.review.notes.list({ sessionId: session.id })).toEqual([]);
+    },
+    { ...SLOW, mockOnly: '14.17' },
+  );
+
+  test(
+    'opens a review window on the target, allows a host, captures a step and closes',
+    async ({ core, openWindow }) => {
+      await signIn(core, 'token');
+      const session = await passedSession(core);
+      await core.review.sessions.update({
+        sessionId: session.id,
+        patch: { target: { kind: 'url', url: 'http://pr-128.shop.localhost:8180/' } },
+      });
+      const window = await core.review.browser.open({ sessionId: session.id });
+      expect(window).toMatchObject({ sessionId: session.id, loopback: ['pr-128.shop.localhost:8180'] });
+      await expect(
+        core.review.browser.navigate({ browserId: window.id, to: { url: 'https://cdn.example.dev/app.js' } }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notCovered' } });
+      const allowed = await core.review.browser.allow({
+        browserId: window.id,
+        host: 'cdn.example.dev',
+        port: 443,
+        remember: true,
+      });
+      expect(allowed.hosts).toContainEqual({ host: 'cdn.example.dev', port: 443 });
+      expect(await core.review.browser.hosts({ repository: shop })).toContainEqual({
+        host: 'cdn.example.dev',
+        port: 443,
+      });
+      await core.review.browser.forget({ repository: shop, host: 'cdn.example.dev', port: 443 });
+      await core.review.browser.navigate({ browserId: window.id, to: 'reload' });
+      const { evidence, capture } = await core.review.browser.capture({
+        browserId: window.id,
+        stepId: 'refunds',
+      });
+      expect(capture).toMatchObject({ evidenceId: evidence.id, stepId: 'refunds' });
+      expect((await core.review.captures.get({ captureId: capture.id })).id).toBe(capture.id);
+      expect(await core.review.captures.list({ sessionId: session.id })).toHaveLength(1);
+      await core.review.captures.remove({ captureId: capture.id });
+      await core.review.browser.overlay({ browserId: window.id, off: true });
+      // Only the window that opened it drives it.
+      await expect(openWindow('other').review.browser.close({ browserId: window.id })).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect((await core.review.browser.list()).map((b) => b.id)).toEqual([window.id]);
+      await core.review.browser.close({ browserId: window.id });
+      expect(await core.review.browser.list()).toEqual([]);
+    },
+    { ...SLOW, mockOnly: '14.15' },
+  );
+
+  test(
+    'asks about every pull request merged since the live commit',
+    async ({ core }) => {
+      await signIn(core);
+      const since = 'c0c0c0c'.padEnd(40, '0');
+      const range = await core.review.approvals.forCommit({
+        repository: shop,
+        sha: 'e1e2e3f'.padEnd(40, '0'),
+        since,
+      });
+      expect(range).toMatchObject({
+        state: 'approved',
+        range: { since, pulls: [{ number: 120, state: 'approved' }] },
+      });
+      expect(
+        await core.review.approvals.forCommit({ repository: shop, sha: 'd0d1d2d'.padEnd(40, '0'), since }),
+      ).toMatchObject({ state: 'pending', reason: 'unreviewedCommits' });
+    },
+    { ...SLOW, mockOnly: '14.12 range (review Phase 3 PR 5)' },
+  );
+
+  test(
+    'signs off a GitLab merge request with a status and its external check',
+    async ({ core }) => {
+      await core.accounts.addToken({ kind: 'gitlab', token: 'glpat-contract' });
+      const storefront = { host: 'gitlab.com', owner: 'acme/web', name: 'storefront' };
+      const session = await core.review.sessions.start({
+        repository: storefront,
+        number: 12,
+        checklist: { kind: 'builtIn' },
+      });
+      for (const step of session.steps)
+        await core.review.sessions.setStep({ sessionId: session.id, stepId: step.id, result: 'pass' });
+      const preview = await core.review.submit.preview({
+        sessionId: session.id,
+        verdict: 'approve',
+        summary: '',
+      });
+      expect(preview).toMatchObject({
+        record: { kind: 'status', context: 'QA', state: 'success' },
+        externalCheck: { name: 'QA', status: 'passed' },
+        unapprove: false,
+      });
+      const posted = await core.review.submit.post({
+        sessionId: session.id,
+        previewHash: preview.previewHash,
+      });
+      expect(posted).toMatchObject({
+        state: 'posted',
+        external: expect.objectContaining({ id: expect.any(String) as string }) as object,
+      });
+    },
+    { ...SLOW, mockOnly: '14.18' },
+  );
+
   test('refuses a repository part that could leave its API path, and unknown patch keys', async ({
     core,
   }) => {
