@@ -1,6 +1,7 @@
 import type {
   BrowserWindow,
   BrowserWindowConstructorOptions,
+  Certificate,
   Session,
   WebContents,
   WebContentsView,
@@ -103,6 +104,8 @@ function sitePreferences(partition: string): WebPreferences {
 
 const BLOCKED_NOTICE_MS = 1_000;
 const BLOCKED_KEYS_MAX = 500;
+/** Chromium asks again when the proxy refuses the credentials: past this, the window stops answering. */
+const PROXY_ANSWERS_MAX = 10;
 
 export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   const now = deps.now ?? (() => Date.now());
@@ -164,6 +167,7 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   /** Permissions, devices, downloads, the spell checker, the proxy and the filter: the partition's own rules. */
   async function guardSession(site: Site, proxy: Params<'main.reviewWindow.open'>['proxy']): Promise<void> {
     const ses = site.session;
+    const siteId = site.view.webContents.id;
     ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
     ses.setPermissionCheckHandler(() => false);
     ses.setDevicePermissionHandler(() => false);
@@ -187,8 +191,7 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     ses.setSpellCheckerEnabled(false);
     ses.webRequest.onBeforeRequest((details, callback) => {
       // The site's DevTools front end, its own webContents, loads its own pages; nothing else passes here.
-      const frontEnd =
-        details.webContentsId !== undefined && details.webContentsId !== site.view.webContents.id;
+      const frontEnd = details.webContentsId !== undefined && details.webContentsId !== siteId;
       if (frontEnd && details.url.startsWith('devtools://')) return callback({});
       const verdict = judgeRequest(details.url, site.lists, refuses);
       if (!verdict.allowed) blocked(site, verdict);
@@ -221,10 +224,14 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       else blocked(site, verdict, url);
       return { action: 'deny' };
     });
+    let proxyAnswers = 0;
     contents.on('login', (event, _details, authInfo, callback) => {
       event.preventDefault();
-      if (authInfo.isProxy && authInfo.host === '127.0.0.1' && authInfo.port === proxy.port)
+      const ours = authInfo.isProxy && authInfo.host === '127.0.0.1' && authInfo.port === proxy.port;
+      if (ours && proxyAnswers < PROXY_ANSWERS_MAX) {
+        proxyAnswers++;
         return callback(proxy.username, proxy.password);
+      }
       callback();
       // A site's own password prompt: the strip says to open it in the browser.
       if (!authInfo.isProxy) blocked(site, { allowed: false, host: authInfo.host, port: authInfo.port });
@@ -233,6 +240,13 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       event.preventDefault();
       callback('');
     });
+    // Electron would otherwise offer the first certificate in the user's store.
+    contents.on('select-client-certificate', (event, _url, _certificates, callback) => {
+      event.preventDefault();
+      (callback as (certificate?: Certificate) => void)();
+    });
+    // A page's `beforeunload` never keeps the window on it.
+    contents.on('will-prevent-unload', (event) => event.preventDefault());
     contents.on('did-navigate', (_event, url) => navigated(site, url));
     contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (isMainFrame) navigated(site, url);

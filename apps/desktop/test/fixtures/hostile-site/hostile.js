@@ -29,6 +29,14 @@ const tries = {
       report(name, `refused ${failed(error)}`);
     }
   },
+  trap(name) {
+    // Asks to stay on every unload: main's navigation still leaves (will-prevent-unload).
+    window.addEventListener('beforeunload', (event) => {
+      event.preventDefault();
+      event.returnValue = 'Stay?';
+    });
+    report(name, 'armed');
+  },
   download(name) {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob(['not a virus'], { type: 'application/octet-stream' }));

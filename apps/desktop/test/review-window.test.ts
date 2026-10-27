@@ -191,6 +191,34 @@ describe('the site view', () => {
     expect(changes).toEqual([{ browserId: 'b1', reason: 'blocked', host: 'cdn.example.com', port: 443 }]);
   });
 
+  it('answers its proxy at most ten times, so a proxy that keeps refusing can’t loop it', async () => {
+    const { site } = await open();
+    const answers = Array.from({ length: 12 }, () => {
+      const callback = vi.fn();
+      site.emit('login', electronEvent(), {}, { isProxy: true, host: '127.0.0.1', port: 54_321 }, callback);
+      return callback.mock.calls[0]?.length ?? -1;
+    });
+    expect(answers).toEqual([...Array<number>(10).fill(2), 0, 0]);
+  });
+
+  it('never offers a client certificate, and lets the window leave a page that asks to stay', async () => {
+    const { site } = await open();
+    const certificate = electronEvent();
+    const choose = vi.fn();
+    site.emit(
+      'select-client-certificate',
+      certificate,
+      'https://cdn.example.com/',
+      [{ subjectName: 'me' }],
+      choose,
+    );
+    expect(certificate.defaultPrevented).toBe(true);
+    expect(choose).toHaveBeenCalledWith();
+    const unload = electronEvent();
+    site.emit('will-prevent-unload', unload);
+    expect(unload.defaultPrevented).toBe(true);
+  });
+
   it('cancels a download, with a notice', async () => {
     const { session } = await open();
     const event = electronEvent();

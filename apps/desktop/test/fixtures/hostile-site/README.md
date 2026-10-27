@@ -16,6 +16,7 @@ Each button writes `<data-testid>: <outcome>` into `#results`. What the window m
 | `hostile-metadata`                                   | `169.254.169.254`                              | the same: plain `http` never leaves the machine, and link-local is never reached                         |
 | `hostile-popup`                                      | `window.open` to a host the window can't reach | `denied`; the strip offers **Open in browser** for an `https:` URL                                       |
 | `hostile-download`                                   | a download                                     | cancelled, with a notice                                                                                 |
+| `hostile-trap`                                       | `beforeunload` asking to stay                  | the core's navigation and close still leave the page, with no dialog                                     |
 | `hostile-camera`, `hostile-clipboard`, `hostile-usb` | a permission                                   | `denied` (or `unavailable`)                                                                              |
 | `hostile-webrtc`                                     | a STUN server                                  | no `srflx` candidate: WebRTC sends no UDP past the proxy                                                 |
 | `hostile-console`                                    | 20 lines of 50 MB                              | main's buffers stay capped: each entry is cut to 2,000 characters, and at most 2,000 are kept            |
