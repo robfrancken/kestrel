@@ -344,6 +344,17 @@ const SPEC_METHODS = [
   'deploy.provision.list',
   'deploy.provision.cancel',
   'deploy.provision.resume',
+  // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
+  'capture.requests.list',
+  'capture.requests.get',
+  'capture.requests.clear',
+  'capture.mode.get',
+  'capture.mode.set',
+  'capture.export',
+  'snapshots.list',
+  'snapshots.plan',
+  'snapshots.apply',
+  'snapshots.diff.get',
 ];
 
 const BROADCAST = [
@@ -367,6 +378,8 @@ const BROADCAST = [
   'deploy.run.changed',
   'deploy.job.changed',
   'deploy.provision.changed',
+  'capture.requests.added',
+  'snapshots.changed',
 ];
 const ORIGIN_ROUTED = [
   'prompt.request',
@@ -394,7 +407,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(308);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(318);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -728,6 +741,8 @@ describe('derived catalog types', () => {
       | 'deploy.run.changed'
       | 'deploy.job.changed'
       | 'deploy.provision.changed'
+      | 'capture.requests.added'
+      | 'snapshots.changed'
     >();
     expectTypeOf<SettingKey>().toEqualTypeOf<keyof Settings>();
   });

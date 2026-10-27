@@ -247,6 +247,16 @@ export function secretKeyPaths(value: unknown): (string | number)[][] {
 /** Suite principles §4.3: environment key → team floor. */
 export const ProjectSafetySchema = z.record(EnvironmentKeySchema, SafetyFloorSchema);
 
+/** The project file's rule, for the whole file or an applet's section of it: no FORBIDDEN_FILE_KEYS, at any depth. */
+export function refuseForbiddenFileKeys(value: unknown, ctx: z.RefinementCtx): void {
+  for (const path of keyPathsNamed(value, FORBIDDEN_FILE_KEYS))
+    ctx.addIssue({
+      code: 'custom',
+      message: `The project file may not contain "${path.join('.')}": keep personal and secret data out of it`,
+      path,
+    });
+}
+
 export const ProjectFileSchema = z
   .looseObject({
     version: z.literal(1),
@@ -254,14 +264,7 @@ export const ProjectFileSchema = z
     environments: environmentsSchema,
     safety: ProjectSafetySchema.optional(),
   })
-  .superRefine((file, ctx) => {
-    for (const path of keyPathsNamed(file, FORBIDDEN_FILE_KEYS))
-      ctx.addIssue({
-        code: 'custom',
-        message: `The project file may not contain "${path.join('.')}": keep personal and secret data out of it`,
-        path,
-      });
-  });
+  .superRefine(refuseForbiddenFileKeys);
 
 export const ProjectLinkRefSchema = z.object({
   projectId: z.string(),
