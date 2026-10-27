@@ -218,3 +218,14 @@
   verified: not yet walked
   version: none
   os: [macOS, Linux, Windows]
+- id: SITES-18
+  title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
+  steps:
+    - 'LAN: share a running site on your Wi-Fi address for 15 minutes. Open the QR code on a phone on the same network: the site loads, and the address bar loses ?share-key= after the first load. Open the plain URL (no key) in a private window: a "This link needs its share key" page, with nothing of the request in it.'
+    - 'Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.'
+    - 'ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok''s local inspector (127.0.0.1:4040) is not listening.'
+    - 'Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.'
+    - 'Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]

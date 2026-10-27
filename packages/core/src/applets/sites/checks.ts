@@ -3,6 +3,7 @@ import type { Site, SiteCheck, SiteCheckAction, SiteProblem } from '@suite/contr
 import { nodeSatisfies, phpSatisfies } from '#core/runtimes';
 import type { SiteFacts } from './detect';
 import { MIGRATIONS_TIMEOUT_MS, type MigrationsOutcome } from './health/migrations';
+import type { TrustProxies } from './health/trust-proxies';
 import type { SiteRouter } from './router';
 
 // Local sites design §10.4 (SITES-6, SITES-13): the health ladder, one row per rung in SITE_CHECK_IDS order, `port`
@@ -33,6 +34,8 @@ export interface LadderInputs {
   migrations: MigrationsOutcome | null;
   /** The manifest's newest build that would serve the site and isn't installed (managed.installable), or null. */
   installable: { php: string | null; node: string | null };
+  /** Whether Laravel trusts the proxy on 127.0.0.1 (health/trust-proxies.ts); null when it wasn't read. */
+  trustProxies?: TrustProxies | null;
 }
 
 const row = (
@@ -207,6 +210,25 @@ function migrationsCheck(site: Site, outcome: MigrationsOutcome | null): SiteChe
     : row('migrations', 'ok', null, { pending: 0 });
 }
 
+/** The line a Laravel 11 app adds to its withMiddleware block to trust the router and a share's tunnel. */
+const TRUST_PROXIES_SNIPPET = "->trustProxies(at: '127.0.0.1')";
+
+/**
+ * Laravel only, and only while the site is reached through a proxy: its URL is https (the router's TLS) or a share is
+ * on. A configuration that doesn't cover 127.0.0.1 is a warning with the line to add; one {brand} can't read is skipped.
+ */
+export function trustProxiesRow(
+  site: { kind: Site['kind']; url: string | null; share: { state: string } | null },
+  outcome: TrustProxies | null,
+): SiteCheck {
+  const proxied = site.url?.startsWith('https:') === true || site.share?.state === 'on';
+  if (site.kind !== 'laravel' || !proxied || outcome === null || outcome === 'unknown')
+    return row('trustProxies', 'skipped');
+  return outcome === 'ok'
+    ? row('trustProxies', 'ok')
+    : row('trustProxies', 'warning', 'proxiesNotTrusted', { snippet: TRUST_PROXIES_SNIPPET });
+}
+
 function processesCheck(site: Site): SiteCheck {
   if (site.runtime.state === 'stopped') return row('processes', 'skipped');
   const notRunning = site.processes
@@ -235,7 +257,7 @@ export async function siteChecks(inputs: LadderInputs, probes: CheckProbes): Pro
     envCheck(site, facts),
     appKeyCheck(site, facts),
     appUrlCheck(site, facts),
-    row('trustProxies', 'skipped'), // WP 13.18 checks it while the URL is https or a share is on
+    trustProxiesRow(site, inputs.trustProxies ?? null),
     ...(await portChecks(site, probes)),
     routerCheck(router),
     await localhostNamesCheck(router, probes),
