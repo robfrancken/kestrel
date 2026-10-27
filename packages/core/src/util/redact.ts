@@ -1,6 +1,9 @@
+import { isSecretKeyName } from '@suite/contracts';
+
 // Secrets out of text the user sees (WP 5.13, shared with WP 5.11): each value of four characters or more becomes
 // [redacted]. Shorter ones are left, as replacing them would garble the message more than it hides. The longest go
-// first, so a value inside another is never left half replaced.
+// first, so a value inside another is never left half replaced. Review Phase 3 PR 8 adds redactSecretShapes, for text
+// whose secrets aren't known by value.
 
 export const REDACTED = '[redacted]';
 const MIN_LENGTH = 4;
@@ -12,4 +15,70 @@ export function redactTexts(text: string, values: readonly string[]): string {
     .sort((a, b) => b.length - a.length);
   for (const value of longestFirst) redacted = redacted.replaceAll(value, REDACTED);
   return redacted;
+}
+
+/** A scheme and a credential after it, as sent (`Bearer <token>`, `Basic <base64>`): never a plain lowercase word. */
+const AUTH_SCHEME = /\b(Bearer|Basic|Token)\s+(?![a-z]+(?![A-Za-z0-9._~+/=-]))[A-Za-z0-9._~+/=-]{8,}/g;
+/**
+ * A JSON Web Token: three base64url parts, the first a JSON object's (`eyJ`). Anchored where a run starts, so a run of
+ * `eyJ-eyJ-…` is tried once, not at every `eyJ` in it (security review of #365: linear on a megabyte).
+ */
+const JWT = /(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}/g;
+/** A key and its separator: `key=`, `key:`, `"key": ` or `'key': ` (a query string, a cookie, a log line, JSON). */
+const KEY = /(?<![A-Za-z0-9_.-])(["']?)([A-Za-z][A-Za-z0-9_.-]{0,63})\1\s{0,8}[:=]\s{0,8}/g;
+/** The value after a key: quoted to its closing quote (or the line's end), else to a space or a delimiter. */
+const VALUE = /"(?:[^"\\\n]|\\.)*("?)|'(?:[^'\\\n]|\\.)*('?)|[^\s"'&,;}<>]+/y;
+/** A long run of base64 or hex with a digit in it: a token, a key, a hash. */
+const OPAQUE = /[A-Za-z0-9+/_-]{32,}={0,2}/g;
+/** Session cookies, which isSecretKeyName doesn't name: PHPSESSID, JSESSIONID, laravel_session, connect.sid … */
+const SESSION_KEY = /^(?:php|j|asp\.net_)?sess(?:ion)?(?:_?id)?$|^connect\.sid$|^sid$|_session$/i;
+
+const secretKey = (key: string): boolean => isSecretKeyName(key) || SESSION_KEY.test(key);
+
+/**
+ * Each secret key's value as [redacted], quotes kept. A key that isn't secret costs only its own length: its value is
+ * scanned for keys of its own (`Cookie: PHPSESSID=…`), and a secret key's value is read once, so the whole is linear.
+ */
+function redactKeyed(text: string): string {
+  let out = '';
+  let last = 0;
+  KEY.lastIndex = 0;
+  for (let found = KEY.exec(text); found !== null; found = KEY.exec(text)) {
+    if (!secretKey(found[2]!)) continue;
+    VALUE.lastIndex = KEY.lastIndex;
+    const value = VALUE.exec(text);
+    // Nothing after the separator, or a scheme whose credential AUTH_SCHEME judges.
+    if (value === null || /^(?:Bearer|Basic|Token)$/.test(value[0])) continue;
+    const quote = value[0][0] === '"' || value[0][0] === "'" ? value[0][0] : '';
+    const closed = (value[1] ?? value[2] ?? '') === '' ? '' : quote;
+    out += `${text.slice(last, KEY.lastIndex)}${quote}${REDACTED}${closed}`;
+    last = VALUE.lastIndex;
+    KEY.lastIndex = VALUE.lastIndex;
+  }
+  return out + text.slice(last);
+}
+
+/**
+ * A run OPAQUE found, unless it is a path: one with a slash is opaque only when a part of it is (16 or more
+ * characters mixing upper and lower case and digits), so `/api/v2/orders/128` and `node_modules/react-dom/cjs` stay.
+ */
+function opaque(run: string): boolean {
+  if (run === REDACTED || !/\d/.test(run)) return false;
+  if (!run.includes('/')) return true;
+  return run
+    .split('/')
+    .some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/.test(part) && /[A-Z]/.test(part));
+}
+
+/**
+ * Review Phase 3 plan §3.1.6: text a page or a server wrote (a console line, an error), with anything shaped like a
+ * secret replaced by [redacted]: a bearer or basic credential, a JWT, the value of a secret-looking key (`password=`,
+ * `password: `, `"api_key":`, a session cookie), and a run of 32 or more base64 or hex characters holding a digit
+ * that isn't a path. Linear in the text's length, whatever it holds (security review of #365). For text whose secrets
+ * aren't known by value (redactTexts is for those); `sites`' request inspector uses it too.
+ */
+export function redactSecretShapes(text: string): string {
+  return redactKeyed(
+    text.replace(AUTH_SCHEME, (_match, scheme: string) => `${scheme} ${REDACTED}`).replace(JWT, REDACTED),
+  ).replace(OPAQUE, (run) => (opaque(run) ? REDACTED : run));
 }

@@ -1,6 +1,5 @@
 import { brand } from '@suite/brand';
 
-import { sitesError } from '../view';
 import {
   configValue,
   inside,
@@ -10,14 +9,18 @@ import {
   type Argv,
   type ConfigFile,
   type NativeContext,
+  unsafeValue,
 } from './config';
 
 // What MySQL and MariaDB share (local sites Phase 3 plan §3.3): the option file {brand} writes before every start, read
 // with --defaults-file so no my.cnf of the user's or the system's is, the shutdown over TCP that stops them, and the
 // variables they and their clients read that never reach them.
 
-/** MYSQL_PWD, MYSQL_TCP_PORT, MYSQL_HOME, MARIADB_HOME, LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN, and UMASK, UMASK_DIR. */
-const ENV_PREFIXES = ['MYSQL_', 'MARIADB_', 'LIBMYSQL_', 'UMASK'] as const;
+/**
+ * MYSQL_PWD, MYSQL_TCP_PORT, MYSQL_HOME, MARIADB_HOME, LIBMYSQL_ENABLE_CLEARTEXT_PLUGIN, UMASK, UMASK_DIR, and
+ * MYSQLD_BOOTSTRAP, by which mariadb-install-db picks the program that sets up the data folder (review of #355).
+ */
+const ENV_PREFIXES = ['MYSQL_', 'MYSQLD_', 'MARIADB_', 'LIBMYSQL_', 'UMASK'] as const;
 
 export const mysqlFamilyEnv = (base: NodeJS.ProcessEnv): NodeJS.ProcessEnv => withoutEnv(base, ENV_PREFIXES);
 
@@ -31,12 +34,7 @@ export const filesFolder = (ctx: NativeContext): string => inside(ctx, ctx.dir, 
  * option file can't hold a double quote in a quoted value, so a folder with one is refused.
  */
 function optionPath(ctx: NativeContext, file: string): string {
-  if (configValue(ctx, file).includes('"'))
-    throw sitesError(
-      'INVALID_INPUT',
-      `${ctx.id}’s folder has a character its config can’t hold`,
-      'unsafeArgument',
-    );
+  if (configValue(ctx, file).includes('"')) throw unsafeValue(ctx);
   return `"${ctx.platform === 'win32' ? file.replaceAll('\\', '/') : file.replaceAll('\\', '\\\\')}"`;
 }
 

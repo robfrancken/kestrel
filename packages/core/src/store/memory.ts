@@ -33,16 +33,19 @@ import { definedOnly } from './patch';
 import {
   TIMELINE_EXPORT_MAX,
   type AppStore,
+  captureSummary,
   scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
   type ReviewResultRow,
   type ReviewSessionRow,
+  type ReviewCaptureRow,
   type ReviewEvidenceRow,
   type ReviewSubmissionRow,
   type SavedPathGrant,
   type SavedPathKind,
   type NativeServiceRow,
+  type SnapshotRow,
   type SiteCaRow,
   type SiteProcessRow,
   type SiteRecord,
@@ -125,6 +128,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let siteCa: SiteCaRow | null = null;
   const systemChanges = new Map<string, SystemChangeRow>();
   const nativeServices = new Map<string, NativeServiceRow>();
+  const snapshots = new Map<string, SnapshotRow>();
   const siteShares = new Map<string, SiteShareRow>();
   const tunnelSecrets = new Map<TunnelProvider, StoredSecret>();
   /** Rows in the order of their key, as SQLite's ORDER BY gives them. */
@@ -185,6 +189,10 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let reviewSubmissions: ReviewSubmissionRow[] = [];
   // Review Phase 2 plan §3.4: by id; they go with their session and move when it is superseded.
   const reviewEvidence = new Map<string, ReviewEvidenceRow>();
+  // Review Phase 3 plan §3.1.7: captures, and hosts remembered per repository (`host owner name` lowercase).
+  const reviewCaptures = new Map<string, ReviewCaptureRow>();
+  const browseHosts = new Map<string, { host: string; port: number; at: string }[]>();
+  const repoKey = (r: RepoRef) => `${r.host} ${r.owner} ${r.name}`.toLowerCase();
   /** As the SQLite store reports it: no environment once the Project is gone. */
   const readSession = (row: ReviewSessionRow): ReviewSessionRow => ({
     ...copy(row),
@@ -201,6 +209,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     reviewSubmissions = reviewSubmissions.filter((row) => row.submission.sessionId !== id);
     for (const [evidenceId, row] of reviewEvidence)
       if (row.sessionId === id) reviewEvidence.delete(evidenceId);
+    for (const [captureId, row] of reviewCaptures) if (row.sessionId === id) reviewCaptures.delete(captureId);
   };
   // Newest first.
   let notifications: SuiteNotification[] = [];
@@ -986,6 +995,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         systemChanges.delete(kind);
       },
     },
+    snapshots: {
+      list() {
+        open();
+        return byKey(snapshots);
+      },
+      get(id) {
+        open();
+        const found = snapshots.get(id);
+        return found === undefined ? null : copy(found);
+      },
+      put(row) {
+        open();
+        snapshots.set(row.id, copy(row));
+      },
+      remove(id) {
+        open();
+        snapshots.delete(id);
+      },
+    },
     nativeServices: {
       list() {
         open();
@@ -1275,9 +1303,12 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         reviewSessions.set(row.id, copy(row));
         if (results.length > 0)
           reviewResults.set(row.id, new Map(results.map((result) => [result.stepId, { ...result }])));
-        if (old)
+        if (old) {
           for (const evidence of reviewEvidence.values())
             if (evidence.sessionId === old.id) evidence.sessionId = row.id;
+          for (const capture of reviewCaptures.values())
+            if (capture.sessionId === old.id) capture.sessionId = row.id;
+        }
       },
       get(id) {
         open();
@@ -1393,6 +1424,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(id) {
         open();
         reviewEvidence.delete(id);
+        // As the SQLite store's ON DELETE SET NULL.
+        for (const capture of reviewCaptures.values())
+          if (capture.evidenceId === id) capture.evidenceId = null;
       },
       totalBytes() {
         open();
@@ -1411,6 +1445,73 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       orphans(ids) {
         open();
         return ids.filter((id) => !reviewEvidence.has(id));
+      },
+    },
+    reviewCaptures: {
+      insert(row) {
+        open();
+        requireSession(row.sessionId);
+        if (reviewCaptures.has(row.id)) throw suiteError('INTERNAL', `A capture ${row.id} is stored already`);
+        reviewCaptures.set(row.id, copy(row));
+      },
+      list(sessionId) {
+        open();
+        return [...reviewCaptures.values()]
+          .filter((row) => row.sessionId === sessionId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          .map(copy);
+      },
+      summaries(sessionId) {
+        open();
+        return [...reviewCaptures.values()]
+          .filter((row) => row.sessionId === sessionId)
+          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
+          .map(captureSummary);
+      },
+      get(id) {
+        open();
+        const found = reviewCaptures.get(id);
+        return found ? copy(found) : null;
+      },
+      remove(id) {
+        open();
+        reviewCaptures.delete(id);
+      },
+      totalBytes() {
+        open();
+        return [...reviewCaptures.values()].reduce((sum, row) => sum + row.bytes, 0);
+      },
+      removeClosedBefore(before) {
+        open();
+        let removed = 0;
+        for (const row of [...reviewCaptures.values()]) {
+          const closedAt = reviewSessions.get(row.sessionId)?.closedAt ?? null;
+          if (closedAt !== null && closedAt < before && reviewCaptures.delete(row.id)) removed++;
+        }
+        return removed;
+      },
+    },
+    reviewBrowseHosts: {
+      list(repository) {
+        open();
+        return (browseHosts.get(repoKey(repository)) ?? [])
+          .toSorted((a, b) => a.at.localeCompare(b.at) || a.host.localeCompare(b.host) || a.port - b.port)
+          .map(({ host, port }) => ({ host, port }));
+      },
+      add(repository, target, at) {
+        open();
+        const hosts = browseHosts.get(repoKey(repository)) ?? [];
+        if (!hosts.some((h) => h.host === target.host && h.port === target.port))
+          hosts.push({ host: target.host, port: target.port, at });
+        browseHosts.set(repoKey(repository), hosts);
+      },
+      remove(repository, target) {
+        open();
+        const hosts = browseHosts.get(repoKey(repository)) ?? [];
+        browseHosts.set(
+          repoKey(repository),
+          hosts.filter((h) => h.host !== target.host || h.port !== target.port),
+        );
       },
     },
     close() {

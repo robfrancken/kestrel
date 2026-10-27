@@ -11,7 +11,7 @@ import { afterExit } from '../machine';
 import type { SpawnedProcess } from '../supervisor';
 import { sitesError } from '../view';
 import type { Argv, NativeContext, NativeKind } from './config';
-import { privateFolder } from './folders';
+import { ownerUid, privateFolder } from './folders';
 
 // The native instances' supervisor (local sites Phase 3 plan §3.3), built from the sites supervisor's helpers: an
 // instance runs in its own process group with its output in its log, readiness is a TCP connect to its port (90 s, an
@@ -240,7 +240,7 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
     for (const dir of [ctx.dir, ctx.data, ...(kind.folders?.(ctx) ?? [])]) await ownFolder(dir);
     // A run folder moved out to /tmp for a short socket path (folders.ts) must be the user's own at both levels.
     if (path.dirname(ctx.run) === ctx.dir) await ownFolder(ctx.run);
-    else await privateFolder(ctx.run, process.getuid?.() ?? -1);
+    else await privateFolder(ctx.run, ownerUid());
     const init = kind.init(ctx);
     if (init !== null && (await isEmpty(ctx.data))) {
       await log.note(`— setting up ${ctx.id}’s data folder —`);

@@ -12,7 +12,7 @@ import {
 } from '@suite/contracts';
 
 import { sha256 } from '#core/files/hash-cache';
-import type { ReviewEvidenceRow } from '#core/store/types';
+import type { AppStore, ReviewEvidenceRow } from '#core/store/types';
 import { accountFor, type ReviewDeps } from '../deps';
 import type { Sessions } from '../sessions';
 import { exportEvidence } from './export';
@@ -27,7 +27,7 @@ import {
   writeEvidenceFile,
 } from './files';
 import { jpegOrientation, turnsQuarter } from './orientation';
-import { expiredEvidence } from './retention';
+import { expiredEvidence, pruneCaptures } from './retention';
 import { evidenceRefusal, sniff } from './sniff';
 import { strip } from './strip';
 
@@ -53,6 +53,21 @@ export interface Evidence {
   sweep(): Promise<void>;
 }
 
+/** storageFull when `adding` bytes would pass the 2 GiB that screenshots and captures (Phase 3 plan §3.1.6) share. */
+export function checkStorage(
+  store: Pick<AppStore, 'reviewEvidence' | 'reviewCaptures'>,
+  adding: number,
+): void {
+  if (
+    store.reviewEvidence.totalBytes() + store.reviewCaptures.totalBytes() + adding >
+    EVIDENCE_TOTAL_MAX_BYTES
+  )
+    throw evidenceRefusal(
+      'storageFull',
+      'The screenshots of all sessions fill their 2 GB. Delete some first.',
+    );
+}
+
 const toEvidence = (row: ReviewEvidenceRow): ReviewEvidence => ({
   id: row.id,
   sessionId: row.sessionId,
@@ -66,7 +81,7 @@ const toEvidence = (row: ReviewEvidenceRow): ReviewEvidence => ({
 });
 
 /** The decoded bytes of base64 as FileReader and btoa write it (the contract checked the alphabet and padding). */
-function decode(data: string): Uint8Array {
+export function decodeImage(data: string): Uint8Array {
   const bytes = Buffer.from(data, 'base64');
   if (bytes.toString('base64') !== data)
     throw evidenceRefusal('unsupportedImage', 'The image data is not valid base64');
@@ -125,12 +140,14 @@ export function createEvidence(
 
   const prune = (): Promise<void> =>
     quietly('Deleting the screenshots past their retention failed', async () => {
+      const captures = pruneCaptures(store, deps.now());
       const rows = expiredEvidence(store, deps.now());
-      if (rows.length === 0) return;
-      await drop(rows);
-      logger.debug('Deleted the screenshots of closed pull requests past their retention', {
-        deleted: rows.length,
-      });
+      if (rows.length > 0) await drop(rows);
+      if (rows.length + captures > 0)
+        logger.debug('Deleted the screenshots of closed pull requests past their retention', {
+          deleted: rows.length,
+          captures,
+        });
     });
 
   async function tidy(): Promise<void> {
@@ -168,16 +185,12 @@ export function createEvidence(
           throw suiteError('NOT_FOUND', `Step ${stepId} not found`);
         if (store.reviewEvidence.list(session.id).length >= EVIDENCE_PER_SESSION_MAX)
           throw evidenceRefusal('tooMany', `A session keeps at most ${EVIDENCE_PER_SESSION_MAX} screenshots`);
-        const raw = decode(data);
+        const raw = decodeImage(data);
         const image = sniff(raw);
         const bytes = strip(raw, image);
         // The size it shows: a photo its EXIF turns a quarter is as wide as it is stored tall.
         const turned = turnsQuarter(jpegOrientation(raw, image));
-        if (store.reviewEvidence.totalBytes() + bytes.length > EVIDENCE_TOTAL_MAX_BYTES)
-          throw evidenceRefusal(
-            'storageFull',
-            'The screenshots of all sessions fill their 2 GB. Delete some first.',
-          );
+        checkStorage(store, bytes.length);
         const row: ReviewEvidenceRow = {
           id: randomUUID(),
           sessionId: session.id,
@@ -232,6 +245,7 @@ export function createEvidence(
       return exportEvidence({
         session: sessions.view(row),
         evidence: store.reviewEvidence.list(row.id),
+        captures: store.reviewCaptures.list(row.id),
         tester: accountFor(deps.accounts, row.repository.host)?.login ?? null,
         read,
         folder,

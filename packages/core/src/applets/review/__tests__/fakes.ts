@@ -13,7 +13,7 @@ import type { NotificationInput } from '#core/notifications/service';
 import { silentLogger } from '#core/server/logger';
 import type { EventBus } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
-import type { AppStore, ProjectRecordData } from '#core/store/types';
+import type { AppStore, ProjectRecordData, ReviewCaptureRow } from '#core/store/types';
 import { createTimelineService } from '#core/timeline/service';
 import type { ReviewAccounts, ReviewDeps } from '../deps';
 import { GITHUB_CAPABILITIES } from '../github/client';
@@ -416,3 +416,25 @@ export function harness(
 /** The `review.sessions.changed` reasons broadcast so far. */
 export const sessionEvents = (h: Harness) =>
   h.events.filter((e) => e.event === 'review.sessions.changed').map((e) => e.payload);
+
+/** A stored capture from the review window (review Phase 3 plan §3.1.6), empty unless `fields` fill it. */
+export const captureRow = (
+  session: { id: string; testedSha: string },
+  stepId: string,
+  fields: Partial<ReviewCaptureRow> = {},
+): ReviewCaptureRow => ({
+  id: `capture-${++captures}`,
+  sessionId: session.id,
+  stepId,
+  evidenceId: null,
+  sha: session.testedSha,
+  url: '',
+  console: [],
+  network: [],
+  dropped: { console: 0, network: 0 },
+  counts: { console: 0, errors: 0, requests: 0, failed: 0 },
+  bytes: 0,
+  createdAt: '2026-10-28T10:00:00.000Z',
+  ...fields,
+});
+let captures = 0;
