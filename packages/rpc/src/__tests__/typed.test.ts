@@ -118,6 +118,7 @@ describe('typed helpers', () => {
         | 'notification.posted'
         | 'accounts.changed'
         | 'review.sessions.changed'
+        | 'review.findings.changed'
         | 'review.browser.changed'
         | 'prompt.request'
         | 'prompt.cancelled'

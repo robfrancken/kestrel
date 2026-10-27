@@ -52,6 +52,8 @@ describe('the hand-off catalogue (§5.3)', () => {
       'deploy.runSmokeChecks',
       'database.cloneTables',
       'database.openSnapshotDiff',
+      // WP 14.14a: it opens what a finding holds, so never from a link.
+      'review.openFinding',
       'sites.resetBranchDatabase',
       // It carries SQL, and a link must never put SQL on screen under "This SQL runs on deploy" (deploy Phase 2 plan
       // §1.2 edit 6): the link form is deploy.previewMigrations.
@@ -93,8 +95,9 @@ describe('the hand-off catalogue (§5.3)', () => {
       'review.approvalFor',
     ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    // Capture and snapshot design §16.4 (2.34.0): masking has its design, so the clone is final.
-    for (const id of ['database.cloneTables', 'database.openSnapshotDiff'])
+    // Capture and snapshot design §16.4 (2.34.0): masking has its design, so the clone is final; and 14.14a's contract
+    // (2.35.0) finalises the finding's.
+    for (const id of ['database.cloneTables', 'database.openSnapshotDiff', 'review.openFinding'])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
     expect(handoffSpec('deploy.runSmokeChecks')?.provisional).toBe(true);
   });

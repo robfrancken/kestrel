@@ -24,7 +24,7 @@ export const HANDOFF_SAMPLES: Record<string, unknown> = {
   },
   'sites.openSite': {},
   'sites.resetBranchDatabase': { siteId: 's1' },
-  'review.openFinding': { findingId: 'f1' },
+  'review.openFinding': { findingId: '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f' },
   'deploy.previewMigrations': { deployId: 'd1' },
   'database.openSqlReview': { sql: 'drop table orders', flags: [{ statement: 0, reason: 'drop' }] },
   'database.compareSchemas': { environments: ['staging', 'production'] },

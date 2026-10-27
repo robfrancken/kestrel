@@ -297,6 +297,15 @@ const SPEC_METHODS = [
   'review.captures.list',
   'review.captures.get',
   'review.captures.remove',
+  'review.findings.create',
+  'review.findings.list',
+  'review.findings.get',
+  'review.findings.remove',
+  'review.findings.preview',
+  'review.findings.post',
+  'review.findings.tracking',
+  'review.findings.track',
+  'review.findings.stepStarted',
   // Deploy applet design §3.8
   'deploy.recipe.get',
   'deploy.recipe.suggest',
@@ -375,6 +384,7 @@ const BROADCAST = [
   'sites.native.changed',
   'accounts.changed',
   'review.sessions.changed',
+  'review.findings.changed',
   'deploy.run.changed',
   'deploy.job.changed',
   'deploy.provision.changed',
@@ -407,7 +417,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(318);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(327);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -738,6 +748,7 @@ describe('derived catalog types', () => {
       | 'sites.native.changed'
       | 'accounts.changed'
       | 'review.sessions.changed'
+      | 'review.findings.changed'
       | 'deploy.run.changed'
       | 'deploy.job.changed'
       | 'deploy.provision.changed'

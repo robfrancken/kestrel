@@ -14,7 +14,11 @@ const sha = 'c'.repeat(40);
 
 describe('review events and records (review design §3.6)', () => {
   it('broadcasts session changes so two windows stay in step', () => {
-    expect(Object.keys(REVIEW_EVENTS)).toEqual(['review.sessions.changed', 'review.browser.changed']);
+    expect(Object.keys(REVIEW_EVENTS)).toEqual([
+      'review.sessions.changed',
+      'review.browser.changed',
+      'review.findings.changed',
+    ]);
     const changed = CORE_EVENTS['review.sessions.changed'];
     expect(changed.routing).toBe('broadcast');
     for (const reason of ['created', 'updated', 'removed', 'submitted', 'superseded'])

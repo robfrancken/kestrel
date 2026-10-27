@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { FINDING_ID_PATTERN } from './applets/review/findings';
 import { GitRefNameSchema, GitShaSchema } from './applets/review/repos';
 import { BranchNameSchema, BranchPullRequestSchema } from './applets/sites/branches';
 import { DeployRefSchema } from './applets/deploy/recipe';
@@ -179,11 +180,12 @@ const ENTRIES: readonly HandoffSpec[] = [
     link: false,
     payload: z.strictObject({ siteId: id }),
   }),
+  // WP 14.14a (2.35.0): final. It opens a finding's pieces in their applets (the request in sites, the step diff in
+  // database), so it stays off the link allowlist: a link from outside never opens what a finding holds.
   handoff('review.openFinding', {
     workflows: [7],
-    link: true,
-    provisional: true,
-    payload: z.strictObject({ findingId: id }),
+    link: false,
+    payload: z.strictObject({ findingId: z.string().regex(FINDING_ID_PATTERN) }),
   }),
   // Deploy applet design §3.10: opens the run's plan at its migrations.
   handoff('deploy.previewMigrations', {
