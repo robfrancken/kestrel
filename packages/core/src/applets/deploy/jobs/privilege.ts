@@ -11,6 +11,12 @@ import { refusal } from '../refusals';
 /** The privileges a change set can run with. */
 export type RootPrivilege = Extract<ServerPrivilege, 'root' | 'sudo'>;
 
+/** What to do about a user without root or passwordless sudo: the sudoers line to add. */
+export const sudoRequiredHint = (user: string): string =>
+  withBrand(
+    `Add the line "${user} ALL=(ALL) NOPASSWD: ALL" with visudo, or use the root account. {brand} never asks for a sudo password.`,
+  );
+
 /** INVALID_INPUT `sudoRequired` unless `user` is root or has passwordless sudo; the hint names the sudoers line. */
 export function requireRoot(privilege: ServerPrivilege, user: string): RootPrivilege {
   if (privilege === 'root' || privilege === 'sudo') return privilege;
@@ -18,9 +24,7 @@ export function requireRoot(privilege: ServerPrivilege, user: string): RootPrivi
     'INVALID_INPUT',
     'sudoRequired',
     `${user} can’t run commands as root without a password on this Server`,
-    withBrand(
-      `Add the line "${user} ALL=(ALL) NOPASSWD: ALL" with visudo, or use the root account. {brand} never asks for a sudo password.`,
-    ),
+    sudoRequiredHint(user),
   );
 }
 

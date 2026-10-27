@@ -25,6 +25,7 @@ import { createReviewEvidenceRepo } from './review-evidence';
 import { createReviewSubmissionsRepo } from './review-submissions';
 import { createSavedQueriesRepo } from './saved-queries';
 import { createSecretsRepo } from './secrets';
+import { createProvisionRunsRepo } from './provision-runs';
 import { createServerJobsRepo } from './server-jobs';
 import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
@@ -73,6 +74,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     accountSecrets: createAccountSecretsRepo(ctx),
     deployRuns: createDeployRunsRepo(ctx),
     serverJobs: createServerJobsRepo(ctx),
+    provisionRuns: createProvisionRunsRepo(ctx),
     codeScratchpads: createCodeScratchpadsRepo(ctx),
     codeRuns: createCodeRunsRepo(ctx),
     sites: createSitesRepo(ctx),
