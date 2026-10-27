@@ -1,6 +1,6 @@
 // @suite/egress (suite principles §3.2): the one gate every outbound connection passes, its allow rules and its
 // ledger, plus the loopback `*.localhost` router (sites design §7.2), its HTTPS listener and the `.test` DNS responder
-// (sites Phase 3 plan §3.2). It imports only Node built-ins, @suite/contracts and @suite/brand: the core and the main
+// (sites Phase 3 plan §3.2), and the router's share listeners (plan §3.4). It imports only Node built-ins, @suite/contracts and @suite/brand: the core and the main
 // process load it at start-up.
 
 export { listenLoopbackDns, type DnsListener } from './dns/responder';
@@ -8,7 +8,7 @@ export { createEgressGate, type EgressGate, type EgressGateOptions } from './gat
 export { memoryLedgerSink, type LedgerRow, type LedgerSink, type LedgerUse } from './ledger';
 export { isLoopback, listenLoopback, type LoopbackListener } from './loopback';
 export { normalizeHost, ruleCovers, sourceKey, type AllowRule, type Target } from './rules';
-export { startLoopbackRouter, type LoopbackRouter } from './router/client';
+export { startLoopbackRouter, type LoopbackRouter, type ShareEvent, type ShareRoute } from './router/client';
 export {
   listenLoopbackHttp,
   listenLoopbackHttps,
@@ -20,3 +20,4 @@ export {
   type SecureLookup,
 } from './router/proxy';
 export { resolvesToLoopback } from './router/resolve';
+export { isPrivateAddress } from './share/address';

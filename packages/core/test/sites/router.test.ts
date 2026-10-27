@@ -38,6 +38,8 @@ function fakeStarter(refuse?: (port: number) => Error | null) {
       httpsError: null,
       setRoutes: (routes) => void entry.routes.push([...routes]),
       setCerts: () => undefined,
+      setShares: () => undefined,
+      onShare: () => undefined,
       onExit: (listener) => void listeners.push(listener),
       close: () => {
         entry.closed = true;
