@@ -47,8 +47,8 @@ export const useHealthStore = defineStore('sites.manager.health', () => {
   }
 
   /**
-   * A rung's fix: a task the Logs tab follows, or (`.env` from `.env.example`) the ladder read again. A managed install
-   * (installPhp, installNode) answers its install's id, which the runtimes panel follows.
+   * A rung's fix: a task the Logs tab follows, or (`.env` from `.env.example`) the ladder read again. A rung's managed
+   * install doesn't come here: the runtimes panel installs the build its confirmation named.
    */
   async function fix(
     id: string,

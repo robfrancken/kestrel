@@ -181,6 +181,8 @@ export type TemplateName =
   | 'tls-renewal-hook.sh'
   | 'swap.service'
   | 'auto-upgrades.conf'
+  | 'sshd-keys.conf'
+  | 'sshd-hardening.conf'
   | 'nodesource.sources'
   | 'nodesource.asc';
 

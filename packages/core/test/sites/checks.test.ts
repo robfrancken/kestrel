@@ -439,6 +439,23 @@ describe('the install actions', () => {
     });
   });
 
+  it('offers no install for a PHP the user picked: an install wouldn’t change their pick', async () => {
+    const picked: Site = {
+      ...laravelSite(),
+      php: { setting: '/opt/php/bin/php', runtime: PHP, problem: 'phpMismatch' },
+    };
+    const rows = await siteChecks(
+      inputs({
+        site: picked,
+        facts: facts({ phpConstraint: '^8.5' }),
+        installable: { php: '8.5.8', node: null },
+      }),
+      probes(),
+    );
+    expect(rowOf(rows, 'php')).toMatchObject({ state: 'warning', action: null });
+    expect(rowOf(rows, 'php')?.values).not.toHaveProperty('install');
+  });
+
   it('offers nothing when the manifest has no build that serves the site, or one here already does', async () => {
     const none = await siteChecks(inputs({ site: noPhp() }), probes());
     expect(rowOf(none, 'php')).toMatchObject({ problem: 'phpNotFound', action: null });

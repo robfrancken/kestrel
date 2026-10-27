@@ -207,3 +207,14 @@
   verified: not yet walked
   version: none
   os: [macOS, Linux]
+- id: SITES-16-names
+  title: Turning .test names on and off asks once, writes only what the preview showed, and Undo removes only Outpost's own
+  steps:
+    - 'In Outpost, System integration, press Preview on .test names. The steps list the exact file, its content and any command, and the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
+    - 'macOS: Turn on gives one macOS password prompt (Kestrel never asks for the password). /etc/resolver/test then holds the comment, nameserver 127.0.0.1 and port 15353; dscacheutil -q host -a name shop.test answers 127.0.0.1, and the site opens at http://shop.test:<router port>/. Cancel the prompt once: nothing changes and the row stays off.'
+    - 'Linux with systemd-resolved: Turn on gives one polkit prompt. /etc/systemd/resolved.conf.d/60-kestrel-test.conf exists, systemd-resolved restarted, resolvectl query shop.test answers 127.0.0.1 and resolvectl query example.com still resolves. Without pkexec or a polkit agent, the preview shows the script: run it with sudo, then press Check, and the row turns on.'
+    - 'Windows, and Linux without systemd-resolved: Turn on gives one UAC (or polkit) prompt, and the hosts file gains a block between "# BEGIN Kestrel sites" and "# END Kestrel sites" with one 127.0.0.1 line per main site; every other line and the line endings (CRLF on Windows) are unchanged. Add a site: it shows it is not in the hosts file yet, and nothing prompts until you press Update hosts file.'
+    - 'Undo on each OS: one prompt, then the file (or the block) is gone and nothing else changed. Edit the resolver file (or the block) by hand first: the row shows drifted, and Undo leaves your edit in place.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]

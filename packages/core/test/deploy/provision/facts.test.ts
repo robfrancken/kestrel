@@ -40,7 +40,8 @@ const FRESH = out(
   ['pkg', 'unattended-upgrades', 'deinstall ok config-files'],
   ['unit', 'nginx', '', 'inactive'],
   ['unit', 'fail2ban', 'enabled', 'active'],
-  ['user', 'ubuntu', '1000', 'ubuntu adm sudo', 'yes', 'yes'],
+  ['user', 'ubuntu', '1000', 'ubuntu adm sudo', 'yes', 'yes', 'ubuntu', '/bin/bash'],
+  ['group', 'ubuntu'],
   ['www', 'root'],
   ['match', 'no'],
   ['sshd', 'ubuntu', 'passwordauthentication', 'yes'],
@@ -68,9 +69,21 @@ describe('the provisioning facts', () => {
         ['fail2ban', { enabled: true, active: true }],
       ]),
       users: new Map([
-        ['ubuntu', { uid: 1000, groups: ['ubuntu', 'adm', 'sudo'], nopasswd: true, admin: true }],
+        [
+          'ubuntu',
+          {
+            uid: 1000,
+            groups: ['ubuntu', 'adm', 'sudo'],
+            nopasswd: true,
+            admin: true,
+            primaryGroup: 'ubuntu',
+            shell: '/bin/bash',
+          },
+        ],
       ]),
+      existingGroups: new Set(['ubuntu']),
       wwwOwner: 'root',
+      wwwLink: false,
       sshdMatch: false,
       sshd: new Map([
         [
@@ -117,6 +130,51 @@ describe('the provisioning facts', () => {
     expect(facts.users.get('deploy')).toMatchObject({ admin: true, nopasswd: false });
     expect(facts.users.get('deploy')!.groups).not.toContain('sudo');
     expect(factsScript(MARKER, request)).toContain("grep -qxE 'sudo|admin|wheel'");
+  });
+
+  // Review of #330: sshd's answer is the Server's own text; only printable ASCII reaches `found` or a comparison.
+  it('keeps only printable sshd values, and reads who sshd lets in', () => {
+    const facts = parseFacts(
+      out(
+        ['sshd', 'deploy', 'permitrootlogin', 'no\u00e9'],
+        ['sshd', 'deploy', 'passwordauthentication', 'no'],
+        ['sshd', 'deploy', 'allowusers', 'root ops'],
+      ),
+      MARKER,
+      request,
+    );
+    expect(facts.sshd.get('deploy')).toEqual(
+      new Map([
+        ['passwordauthentication', 'no'],
+        ['allowusers', 'root ops'],
+      ]),
+    );
+  });
+
+  // Review of #338: what adopting a user needs: its primary group and shell, and whether its own group is taken.
+  it('reads each user’s primary group and shell, and which of the names are groups already', () => {
+    const facts = parseFacts(
+      out(
+        ['user', 'deploy', '1001', 'staff', '', '', 'staff', '/usr/sbin/nologin'],
+        ['user', 'ubuntu', '1000', 'ubuntu', '', '', 'Bad Group', 'bin/bash'],
+        ['group', 'deploy'],
+        ['group', 'mallory'],
+      ),
+      MARKER,
+      request,
+    );
+    expect(facts.users.get('deploy')).toMatchObject({ primaryGroup: 'staff', shell: '/usr/sbin/nologin' });
+    expect(facts.users.get('ubuntu')).toMatchObject({ primaryGroup: null, shell: null });
+    expect(facts.existingGroups).toEqual(new Set(['deploy']));
+    expect(factsScript(MARKER, request)).toContain("grp 'deploy'");
+  });
+
+  it('says when /var/www is a link, which no root step follows', () => {
+    expect(parseFacts(out(['www', 'root', 'link']), MARKER, request)).toMatchObject({
+      wwwLink: true,
+      wwwOwner: 'root',
+    });
+    expect(parseFacts(out(['www', 'root', '']), MARKER, request).wwwLink).toBe(false);
   });
 
   it('never reads a line with another marker, the first of each kind wins', () => {

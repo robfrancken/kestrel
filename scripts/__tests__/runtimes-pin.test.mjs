@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import { entryProblem, mergeEntries, parseShasums, parseSpec, targetsFor } from '../runtimes-pin.mjs';
+import {
+  entryProblem,
+  mergeEntries,
+  parseShasums,
+  parseSpec,
+  targetsFor,
+  upstreamHash,
+} from '../runtimes-pin.mjs';
 
 // sites Phase 3 plan §3.1.1 (WP 13.15b): the pin script's own rules. Each build's URL is upstream's, https; Node's
 // hashes come from its SHASUMS256.txt; an entry whose URL's host isn't among its hosts never reaches the manifest; and
@@ -82,6 +89,20 @@ describe('parseShasums', () => {
     expect(sums.get('node-v24.22.1-darwin-arm64.tar.gz')).toBe('a'.repeat(64));
     expect(sums.get('node-v24.22.1-win-x64.zip')).toBe('b'.repeat(64));
     expect(sums.size).toBe(2);
+  });
+});
+
+// Review of #331: a checksums file that doesn't list the build is an error, never a quiet fall back to hashing a download.
+describe('upstreamHash', () => {
+  const url = 'https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-arm64.tar.gz';
+
+  it('is the listed hash, or null where upstream publishes no checksums', () => {
+    expect(upstreamHash(new Map([['node-v24.22.1-darwin-arm64.tar.gz', HASH]]), url)).toBe(HASH);
+    expect(upstreamHash(null, url)).toBeNull();
+  });
+
+  it('throws when the checksums file doesn’t list the build', () => {
+    expect(() => upstreamHash(new Map([['other.tar.gz', HASH]]), url)).toThrow(/isn’t listed/);
   });
 });
 

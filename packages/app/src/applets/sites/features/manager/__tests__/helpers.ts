@@ -32,7 +32,7 @@ export async function mountSites(
   options: {
     settings?: Partial<Settings>;
     project?: string | null;
-    scenario?: 'sites' | 'sites-nodocker' | 'projects';
+    scenario?: 'sites' | 'sites-nodocker' | 'sites-nophp' | 'projects';
   } = {},
 ): Promise<TestApp> {
   const app = await mountTestApp({

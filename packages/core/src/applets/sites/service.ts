@@ -54,7 +54,7 @@ import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
-import { createManagedService, type ManagedService } from './managed';
+import { createManagedService, installFromRung, type ManagedService } from './managed';
 import { detectManagers } from './managers';
 import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
@@ -72,6 +72,8 @@ import { createSiteRouter, leafSlugs, siteNames, siteRoutes, type SiteRouter } f
 import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
 import { siteCa, siteLeaves, type SiteCa } from './system/ca';
+import type { SystemService } from './system/changes';
+import { createSystemService } from './system/service';
 import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
 import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan, taskSummary } from './tasks';
@@ -155,6 +157,8 @@ export interface SitesService {
   managed: ManagedService;
   /** The local CA (Phase 3 plan §3.2.3): made when HTTPS is first previewed, destroyed by Undo of the trust. */
   ca: SiteCa;
+  /** System integration (Phase 3 plan §3.2): `.test` names, the CA's trust, ports 80 and 443. */
+  system: SystemService;
 }
 
 /** The root's common name (plan §3.2.3), naming the account and computer it was made on. */
@@ -344,6 +348,16 @@ export function sitesService(core: CoreServices): SitesService {
     events.broadcast('sites.changed', { siteId, reason });
     router.refresh();
   }
+  // System integration (Phase 3 plan §3.2): a change re-routes every site (its `.test` name) and changes its URL.
+  const system = createSystemService(core, platform, (kind) => {
+    events.broadcast('sites.system.changed', { kind });
+    for (const record of store.sites.list()) announce(record.id, 'updated');
+  });
+  void system
+    .start()
+    .catch((error: unknown) =>
+      logger.warn('Starting the .test responder failed', { code: errorCode(error) }),
+    );
   // A branch run the last core didn't finish ended with it (§9.1).
   for (const record of store.sites.list())
     if (record.branch?.run?.state === 'running')
@@ -394,6 +408,7 @@ export function sitesService(core: CoreServices): SitesService {
       logs.close();
       unregister();
       void router.close();
+      void system.close();
     },
   });
 
@@ -733,23 +748,12 @@ export function sitesService(core: CoreServices): SitesService {
     async fixCheck(siteId, action, origin, signal) {
       await ready;
       const record = recordOf(siteId);
-      // Phase 3 (§3.1.3): the ladder's own pick, from the folder as it reads now; the renderer names no version.
+      // Phase 3 (§3.1.3): only what the site's rung offers, from the folder as it reads now; the renderer names no
+      // version.
       if (action === 'installPhp' || action === 'installNode') {
-        const { facts } = await contextOf(record);
-        const version =
-          action === 'installPhp'
-            ? await managed.installable('php', (v) => phpSatisfies(v, facts.phpConstraint))
-            : await managed.installable('node', (v) => nodeSatisfies(v, facts.nodeConstraint));
-        if (version === null)
-          throw sitesError(
-            'INVALID_INPUT',
-            `No build for this computer serves ${record.name}`,
-            'notAvailableHere',
-          );
-        return {
-          process: null,
-          ...(await managed.install(action === 'installPhp' ? 'php' : 'node', version)),
-        };
+        const context = await contextOf(record);
+        const site = siteView(context, runtimeOf(siteId), routedUrl(context.record), tasksOf(siteId));
+        return installFromRung(action, site, context.facts, managed);
       }
       if (action === 'prepareEnv')
         throw suiteError('UNSUPPORTED', 'sites.fixCheck prepareEnv is not implemented yet (WP 13.22)');
@@ -870,6 +874,7 @@ export function sitesService(core: CoreServices): SitesService {
     router,
     managed,
     ca,
+    system,
   };
   services.set(core, service);
   return service;

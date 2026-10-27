@@ -1,4 +1,5 @@
 import type { ProvisionProfile, Server, ServerOperation, ServerProbe } from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
 
 import type { PlannedOperation } from '#core/applets/deploy/changes/area';
 import type { ProvisionRead } from '#core/applets/deploy/changes/areas/provision/module';
@@ -56,8 +57,15 @@ export function facts(patch: Partial<ProvisionRead> = {}): ProvisionRead {
     connection: '192.168.4.7 51234 10.0.0.5 22',
     packages: new Set(['curl', 'git', 'ca-certificates', 'ufw', 'software-properties-common']),
     units: new Map(),
-    users: new Map([['root', { uid: 0, groups: ['root'], nopasswd: false, admin: false }]]),
+    users: new Map([
+      [
+        'root',
+        { uid: 0, groups: ['root'], nopasswd: false, admin: false, primaryGroup: 'root', shell: '/bin/bash' },
+      ],
+    ]),
+    existingGroups: new Set(['root']),
     wwwOwner: 'root',
+    wwwLink: false,
     sshdMatch: false,
     sshd: new Map(),
     composer: null,
@@ -107,3 +115,18 @@ export const described = (operations: readonly PlannedOperation[]): string[] =>
   operations.map((op) =>
     op.kind === 'command' ? op.argv.join(' ') : op.kind === 'file' ? `file ${op.path}` : op.kind,
   );
+
+/** A session whose every script answers `$SSH_CONNECTION` as `connection`, framed with the script's marker. */
+export function connectionSession(connection: string | null, scripts: string[] = []): SshSession {
+  return {
+    exec: (command) => {
+      scripts.push(command);
+      const marker =
+        /K='\\''([0-9a-f]{32})'\\''/.exec(command)?.[1] ?? /K='([0-9a-f]{32})'/.exec(command)?.[1] ?? '';
+      const stdout = connection === null ? '' : `\u001e${marker}\u001fconn\u001f${connection}\n`;
+      return Promise.resolve({ stdout, stderr: '', code: 0 });
+    },
+    spawn: () => Promise.reject(new Error('not used')),
+    close: () => Promise.resolve(),
+  };
+}

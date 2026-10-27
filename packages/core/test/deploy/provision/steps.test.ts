@@ -78,15 +78,6 @@ describe('the provision area', () => {
     expect(AREAS.provision).toBe(provision);
   });
 
-  it('refuses the steps later work packages build, naming them', () => {
-    const later: [ProvisionStepRequest, string][] = [
-      [{ area: 'provision', step: 'user', user: 'deploy', keys: [profile.authorizedKeys[0]!] }, '15.18d'],
-      [{ area: 'provision', step: 'ssh', user: 'deploy', rootLogin: 'keys' }, '15.18d'],
-    ];
-    for (const [request, wp] of later)
-      expect(() => provision.reads(request, null), request.step).toThrow(`WP ${wp}`);
-  });
-
   it.each([
     ['base', 'packages curl git unzip acl ca-certificates ufw software-properties-common', null],
     ['nginx', 'packages nginx', 'nginx'],

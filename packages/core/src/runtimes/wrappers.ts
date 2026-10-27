@@ -1,4 +1,4 @@
-import { closeSync, openSync, readSync } from 'node:fs';
+import { closeSync, lstatSync, openSync, readSync } from 'node:fs';
 import path from 'node:path';
 
 import type { RuntimeWrapper } from '@suite/contracts';
@@ -12,6 +12,8 @@ import { realFileSystem, type ToolFileSystem } from '#core/util/which';
 export interface RuntimeFileSystem extends ToolFileSystem {
   /** The file's first `bytes` bytes (fewer when it is shorter); null when it can't be read. */
   head: (file: string, bytes: number) => Buffer | null;
+  /** Whether `dir` is a folder itself, by lstat: false for a link to one, or nothing there. */
+  isRealFolder: (dir: string) => boolean;
 }
 
 export const realRuntimeFileSystem: RuntimeFileSystem = {
@@ -26,6 +28,13 @@ export const realRuntimeFileSystem: RuntimeFileSystem = {
       return null;
     } finally {
       if (fd !== undefined) closeSync(fd);
+    }
+  },
+  isRealFolder: (dir) => {
+    try {
+      return lstatSync(dir).isDirectory();
+    } catch {
+      return false;
     }
   },
 };

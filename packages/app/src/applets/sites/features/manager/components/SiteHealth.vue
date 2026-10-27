@@ -50,10 +50,7 @@ async function act(check: SiteCheck): Promise<void> {
     (action.action === 'installPhp' || action.action === 'installNode') &&
     typeof install === 'string'
   )
-    await managed.ask(action.action === 'installPhp' ? 'php' : 'node', install, {
-      siteId: props.site.id,
-      action: action.action,
-    });
+    await managed.ask(action.action === 'installPhp' ? 'php' : 'node', install);
   else if (action?.kind === 'fix') await health.fix(props.site.id, action.action);
   else if (action?.kind === 'copy') {
     await ctx.platform.clipboard.writeText(action.text);

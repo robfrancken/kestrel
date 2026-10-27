@@ -176,6 +176,8 @@ export interface SystemChangeDetails {
   nss?: string[];
   /** The sysctl value before the change. */
   previous?: number;
+  /** The hosts block went after a line ending {brand} added (the file had none at its end): Undo removes it too. */
+  addedNewline?: boolean;
 }
 
 /** §3.2.5: an applied system change, so Undo removes exactly what {brand} wrote. */
@@ -404,7 +406,8 @@ export interface ProvisionRunPlan {
   approvalId: string;
   context: ApprovalContext;
   rung: DeployRungInfo;
-  binding: Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
+  /** The Server as planned; `auth` since deploy Phase 3 PR 5 (a run stored before it is bound without). */
+  binding: Pick<Server, 'host' | 'port' | 'user' | 'environment'> & Partial<Pick<Server, 'auth'>>;
   items: ProvisionRunItem[];
 }
 
