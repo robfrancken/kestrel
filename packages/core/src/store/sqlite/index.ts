@@ -40,6 +40,7 @@ import {
   createSiteSystemChangesRepo,
   createTunnelSecretsRepo,
 } from './sites';
+import { createSnapshotsRepo } from './snapshots';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -89,6 +90,7 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     siteProcesses: createSiteProcessesRepo(ctx),
     siteCa: createSiteCaRepo(ctx),
     siteSystemChanges: createSiteSystemChangesRepo(ctx),
+    snapshots: createSnapshotsRepo(ctx),
     nativeServices: createNativeServicesRepo(ctx),
     siteShares: createSiteSharesRepo(ctx),
     tunnelSecrets: createTunnelSecretsRepo(ctx),
