@@ -19,13 +19,15 @@ import {
 import { sha256Hex } from '#mock-core/runtime/hash';
 import type { MockState } from '#mock-core/runtime/state';
 import { appendTimeline } from '#mock-core/runtime/timeline';
-import { mockGitHub, nextPostedId, pullKey, pullUrl, recordPosted, repo, shortSha } from './github';
-import { mockReview, touch } from './sessions';
+import { isGitLab, mockGitHub, nextPostedId, pullKey, pullUrl, recordPosted, repo, shortSha } from './github';
+import { leftOut, mockReview, touch } from './sessions';
 
 // Signing off in the mock (review design §3.5): canned but realistic Markdown, the preview hash, then the review, the
 // summary comment and the check run (or status) in that order, each recorded as it succeeds. The core writes the real
 // Markdown (WP 14.3). Phase 2 (plan §3.1–§3.2): the text names the base and marks carried, re-tested and pull-request
-// steps; what is posted lands in the repository's records and reviews, as GitHub keeps them for the gate.
+// steps; what is posted lands in the repository's records and reviews, as GitHub keeps them for the gate. Phase 3 (plan
+// §3.2.3, §3.3.5): a session whose mode left steps out posts no record; on GitLab the record is a commit status, plus
+// the answer to an external status check named like the check, and Request changes withdraws the tester's approval.
 
 const RESULT_TEXT: Record<NonNullable<ReviewStep['result']>, string> = {
   pass: 'Passed',
@@ -104,7 +106,9 @@ function contents(
   const review = { event: posts.event, body: [head, summaryText, ...problems].filter(Boolean).join('\n\n') };
   const where = `${s.environment.os}${s.environment.browser ? ` · ${s.environment.browser}` : ''}`;
   const record: SubmitRecord =
-    account.auth === 'token'
+    (leftOut.get(s) ?? 0) > 0
+      ? { kind: 'none' }
+      : account.auth === 'token' || account.kind === 'gitlab'
       ? posts.status === null
         ? { kind: 'none' }
         : {
@@ -125,7 +129,14 @@ function contents(
     mode: existing ? ('update' as const) : ('create' as const),
     body: `${SUMMARY_COMMENT_MARKER}\n${head}\n\n${source(s)}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.`,
   };
-  return { review, record, comment };
+  const external = repo(mock, s.repository).externalChecks?.includes(s.checklist.check) ?? false;
+  const externalCheck =
+    account.kind === 'gitlab' && external && posts.status !== null && record.kind !== 'none'
+      ? { name: s.checklist.check, status: posts.status === 'success' ? ('passed' as const) : ('failed' as const) }
+      : null;
+  const unapprove =
+    account.kind === 'gitlab' && verdict === 'requestChanges' && s.submissions.at(-1)?.verdict === 'approve';
+  return { review, record, comment, externalCheck, unapprove };
 }
 
 function warnings(mock: MockState, s: ReviewSession, account: Account): SubmitWarning[] {
@@ -139,6 +150,7 @@ function warnings(mock: MockState, s: ReviewSession, account: Account): SubmitWa
   if (s.currentBaseRef !== s.baseRef) found.push('baseChanged');
   if (s.steps.some((step) => !step.retest && step.previous !== null && step.result !== null))
     found.push('carriedSteps');
+  if ((leftOut.get(s) ?? 0) > 0) found.push('partialChecklist');
   return found;
 }
 
@@ -153,8 +165,9 @@ export async function previewSignOff(
   verdict: Verdict,
   summaryText: string,
 ): Promise<SubmitPreview> {
-  const { review, record, comment } = contents(mock, s, account, verdict, summaryText);
-  const previewHash = await hashOf(s, { review, record, comment });
+  const posted = contents(mock, s, account, verdict, summaryText);
+  const { review, record, comment, externalCheck, unapprove } = posted;
+  const previewHash = await hashOf(s, posted);
   mockReview(mock).previews.set(s.id, {
     hash: previewHash,
     verdict,
@@ -168,7 +181,9 @@ export async function previewSignOff(
     review,
     record,
     comment,
-    warnings: warnings(mock, s, account),
+    warnings: [...warnings(mock, s, account), ...(unapprove ? (['approvalWithdrawn'] as const) : [])],
+    externalCheck,
+    unapprove,
   };
 }
 
@@ -192,7 +207,8 @@ function postParts(
   try {
     if (submission.review === null) {
       const id = nextPostedId(mock);
-      submission.review = { id, url: `${url}#pullrequestreview-${id}` };
+      // GitLab has no review object: the approval (or the note) stands for it.
+      submission.review = { id, url: isGitLab(s.repository) ? `${url}#note_${id}` : `${url}#pullrequestreview-${id}` };
       const state = REVIEW_STATE[submission.verdict];
       recordPosted(mock, s.repository, { review: { number: s.number, sha: submission.sha, login, state } });
     }
@@ -215,6 +231,7 @@ function postParts(
         posted.record.kind === 'checkRun'
           ? { kind: 'checkRun', id, url: `https://${s.repository.host}/${repoSlug(s.repository)}/runs/${id}` }
           : { kind: 'status', id, url: null };
+      if (posted.externalCheck !== null) submission.external = { id: nextPostedId(mock), url: null };
       const conclusion = posted.record.kind === 'checkRun' ? posted.record.conclusion : posted.record.state;
       recordPosted(mock, s.repository, {
         record: {
@@ -280,6 +297,7 @@ export async function postSignOff(
       comment: null,
       error: null,
       at: mock.iso(),
+      external: null,
     };
     postedContents.set(submission, posted);
     s.submissions.push(submission);

@@ -1,14 +1,19 @@
 import {
   BUILT_IN_CHECKLIST,
+  EXPLORE_STEP_ID,
   pullCheckboxes,
   stepCounts,
+  stepsForMode,
   suiteError,
   uniqueStepId,
   type ChecklistChoice,
   type PullSummary,
   type RepoRef,
+  type ReviewCapture,
   type ReviewChecklist,
   type ReviewEvidence,
+  type ReviewNote,
+  type ReviewRole,
   type ReviewSession,
   type ReviewSessionSummary,
   type ReviewStep,
@@ -33,6 +38,11 @@ export interface MockReview {
   withdrawals: Map<string, string>;
   /** Review Phase 2 plan §3.4: screenshots with their base64 bytes, by id. */
   evidence: Map<string, { evidence: ReviewEvidence; data: string }>;
+  /** Review Phase 3 plan §3.1.6: the review window's captures, by id. */
+  captures: Map<string, ReviewCapture>;
+  /** Review Phase 3 plan §3.2.1: exploratory notes, by id; and each session's last wrap-up preview hash. */
+  notes: Map<string, ReviewNote>;
+  wrapUps: Map<string, { hash: string; summary: string }>;
 }
 
 const stores = new WeakMap<MockState, MockReview>();
@@ -40,7 +50,15 @@ const stores = new WeakMap<MockState, MockReview>();
 export function mockReview(mock: MockState): MockReview {
   let review = stores.get(mock);
   if (!review) {
-    review = { sessions: new Map(), previews: new Map(), withdrawals: new Map(), evidence: new Map() };
+    review = {
+      sessions: new Map(),
+      previews: new Map(),
+      withdrawals: new Map(),
+      evidence: new Map(),
+      captures: new Map(),
+      notes: new Map(),
+      wrapUps: new Map(),
+    };
     stores.set(mock, review);
   }
   return review;
@@ -62,6 +80,10 @@ export function session(mock: MockState, sessionId: string): ReviewSession {
   for (const { evidence } of mockReview(mock).evidence.values())
     if (evidence.sessionId === found.id) counts.set(evidence.stepId, (counts.get(evidence.stepId) ?? 0) + 1);
   for (const step of found.steps) step.evidence = counts.get(step.id) ?? 0;
+  const captures = new Map<string, number>();
+  for (const capture of mockReview(mock).captures.values())
+    if (capture.sessionId === found.id) captures.set(capture.stepId, (captures.get(capture.stepId) ?? 0) + 1);
+  for (const step of found.steps) step.captures = captures.get(step.id) ?? 0;
   return found;
 }
 
@@ -122,6 +144,7 @@ export const FRESH_STEP = {
   retest: false,
   previous: null,
   evidence: 0,
+  captures: 0,
   result: null,
   note: '',
 } as const satisfies Partial<ReviewStep>;
@@ -137,6 +160,7 @@ export function checkboxSteps(body: string, taken: Set<string>): ReviewStep[] {
     title,
     detail: null,
     paths: [],
+    roles: [],
     addedByTester: false,
     fromPullRequest: true,
   }));
@@ -150,6 +174,22 @@ function chosenChecklist(
   choice: ChecklistChoice,
 ): { checklist: ReviewSession['checklist']; steps: ReviewStep[] } {
   const base = baseChecklists(mock, repository, baseRef);
+  // Review Phase 3 plan §3.2.1: one step, the charter, which holds the session's screenshots and captures.
+  if (choice.kind === 'explore')
+    return {
+      checklist: { kind: 'explore', id: null, name: 'Exploratory session', check: base.check, source: null },
+      steps: [
+        {
+          ...FRESH_STEP,
+          id: EXPLORE_STEP_ID,
+          title: choice.charter.split('\n')[0]!.slice(0, 200),
+          detail: choice.charter,
+          paths: [],
+          roles: [],
+          addedByTester: false,
+        },
+      ],
+    };
   if (choice.kind === 'file') {
     const found = base.checklists.find((c) => c.id === choice.id);
     if (!found) throw suiteError('NOT_FOUND', `Checklist ${choice.id} not found on ${baseRef}`);
@@ -178,10 +218,14 @@ function chosenChecklist(
       title,
       detail: null,
       paths: [],
+      roles: [],
       addedByTester: true,
     })),
   };
 }
+
+/** Review Phase 3 plan §3.2.3: how many checklist steps a session's mode left out, for the partialChecklist warning. */
+export const leftOut = new WeakMap<ReviewSession, number>();
 
 /**
  * How many of a session's steps are its checklist's and the pull request's (they come first); the tester's extra steps
@@ -202,6 +246,8 @@ export interface StartOptions {
   environmentKey: string | null;
   /** Phase 2 plan §3.6: the pull request's checkboxes as steps (default true). */
   pullSteps?: boolean;
+  /** Phase 3 plan §3.2.3: whose steps the session keeps (default qa). */
+  mode?: ReviewRole;
 }
 
 export function newSession(
@@ -211,8 +257,14 @@ export function newSession(
 ): ReviewSession {
   const chosen = chosenChecklist(mock, options.repository, at.baseRef, options.checklist);
   const { checklist } = chosen;
-  const taken = new Set(chosen.steps.map((step) => step.id));
-  const steps = [...chosen.steps, ...(options.pullSteps === false ? [] : checkboxSteps(at.body, taken))];
+  const mode = options.mode ?? 'qa';
+  const kept = stepsForMode(chosen.steps, mode);
+  const taken = new Set(kept.map((step) => step.id));
+  const explore = options.checklist.kind === 'explore' ? options.checklist : null;
+  const steps = [
+    ...kept,
+    ...(options.pullSteps === false || explore !== null ? [] : checkboxSteps(at.body, taken)),
+  ];
   const now = mock.iso();
   const session: ReviewSession = {
     id: mock.id(),
@@ -234,10 +286,16 @@ export function newSession(
     state: 'open',
     submissions: [],
     updatedFrom: null,
+    mode,
+    explore:
+      explore === null
+        ? null
+        : { charter: explore.charter, minutes: explore.minutes, runningSince: null, elapsedMs: 0 },
     createdAt: now,
     updatedAt: now,
   };
   checklistSizes.set(session, steps.length);
+  leftOut.set(session, chosen.steps.length - kept.length);
   return session;
 }
 
@@ -257,6 +315,7 @@ export function withExtraSteps(s: ReviewSession, titles: readonly string[]): Rev
       title,
       detail: null,
       paths: [],
+      roles: [],
       addedByTester: true,
     };
   });

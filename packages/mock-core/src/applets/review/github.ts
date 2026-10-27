@@ -14,6 +14,8 @@ import { projectFileAt, projectRecord } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
 import {
   fixtureRepos,
+  gitlabFixtureRepos,
+  MOCK_GITLAB_HOST,
   MOCK_HOST,
   sha,
   type MockPull,
@@ -49,7 +51,12 @@ const stores = new WeakMap<MockState, MockGitHub>();
 export function mockGitHub(mock: MockState): MockGitHub {
   let github = stores.get(mock);
   if (!github) {
-    github = { repos: fixtureRepos(), posted: 0, comments: new Map(), failedCheckRuns: new Set() };
+    github = {
+      repos: [...fixtureRepos(), ...gitlabFixtureRepos()],
+      posted: 0,
+      comments: new Map(),
+      failedCheckRuns: new Set(),
+    };
     stores.set(mock, github);
   }
   return github;
@@ -57,15 +64,22 @@ export function mockGitHub(mock: MockState): MockGitHub {
 
 export const pullKey = (repository: RepoRef, number: number): string => `${repoSlug(repository)}#${number}`;
 
+/** Review Phase 3 plan §6.7: a GitLab merge request's page is `…/-/merge_requests/<n>`. */
+export const isGitLab = (repository: Pick<RepoRef, 'host'>): boolean => repository.host === MOCK_GITLAB_HOST;
+
 export const pullUrl = (repository: RepoRef, number: number): string =>
-  `https://${repository.host}/${repoSlug(repository)}/pull/${number}`;
+  isGitLab(repository)
+    ? `https://${repository.host}/${repoSlug(repository)}/-/merge_requests/${number}`
+    : `https://${repository.host}/${repoSlug(repository)}/pull/${number}`;
+
+const refOf = (r: MockRepo): RepoRef => ({ host: r.host ?? MOCK_HOST, owner: r.owner ?? 'acme', name: r.name });
 
 /** The repository, refusing as GitHub would: NOT_FOUND, REMOTE_FORBIDDEN (App not installed), RATE_LIMITED. */
 export function repo(mock: MockState, repository: RepoRef): MockRepo {
-  const found =
-    repository.host === MOCK_HOST && repository.owner === 'acme'
-      ? mockGitHub(mock).repos.find((r) => r.name === repository.name)
-      : undefined;
+  const found = mockGitHub(mock).repos.find((r) => {
+    const ref = refOf(r);
+    return ref.host === repository.host && ref.owner === repository.owner && ref.name === repository.name;
+  });
   if (!found) throw suiteError('NOT_FOUND', `${repoSlug(repository)} not found`, { detail: 'Not Found' });
   if (!found.installed)
     throw suiteError('REMOTE_FORBIDDEN', `The GitHub App isn't installed on ${repoSlug(repository)}`, {
@@ -87,11 +101,12 @@ export function pull(mock: MockState, repository: RepoRef, number: number): Mock
   return found;
 }
 
-/** The repositories the App's installation reaches. */
-export function installedRepos(mock: MockState): RepoRef[] {
+/** The repositories the App's installation reaches on `host` (GitLab: the projects the user is a member of). */
+export function installedRepos(mock: MockState, host: string = MOCK_HOST): RepoRef[] {
   return mockGitHub(mock)
     .repos.filter((r) => r.installed)
-    .map((r) => ({ host: MOCK_HOST, owner: 'acme', name: r.name }));
+    .map(refOf)
+    .filter((r) => r.host === host);
 }
 
 /** The base ref's checklists, read and normalised as the core does (RV4). */

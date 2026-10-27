@@ -1,4 +1,4 @@
-import { DEFAULT_ACCOUNT_HOST, suiteError, type SignInState } from '@suite/contracts';
+import { defaultAccountHost, suiteError, type AccountKind, type SignInState } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
 import {
@@ -14,7 +14,8 @@ import type { MockState } from '../runtime/state';
 
 // accounts.* (review design §3.2, §3.6) in the mock. The device flow is approved SIGN_IN_MS after it starts, as if
 // the user had typed the code; client ID `Iv1.denied` is denied and `Iv1.expired` runs out instead. A token that
-// starts with `bad` is refused like a revoked one.
+// starts with `bad` is refused like a revoked one. Review Phase 3 plan §3.3: a GitLab token that starts with `glbot`
+// belongs to a bot and is refused, and a host another kind signs in to is refused (one kind per host).
 
 interface Flow {
   origin: OriginPort;
@@ -56,12 +57,21 @@ function endFlow(mock: MockState, flowId: string): void {
   flows(mock).delete(flowId);
 }
 
+/** INVALID_INPUT when another kind already signs in to `host` (one kind per host). */
+function refuseOtherKind(mock: MockState, kind: AccountKind, host: string): void {
+  if ([...mockAccounts(mock).values()].some((a) => a.host === host && a.kind !== kind))
+    throw suiteError('INVALID_INPUT', `${host} is already signed in to as another kind of code host`, {
+      data: { reason: 'hostKindTaken' },
+    });
+}
+
 export default defineMockHandlers({
   'accounts.list': (_params, { mock }) =>
     [...mockAccounts(mock).values()].map((account) => structuredClone(account)),
 
-  'accounts.signIn.start': ({ kind, host = DEFAULT_ACCOUNT_HOST, clientId, memoryOnly = false }, ctx) => {
+  'accounts.signIn.start': ({ kind, host = defaultAccountHost(kind), clientId, memoryOnly = false }, ctx) => {
     const { mock } = ctx;
+    refuseOtherKind(mock, kind, host);
     const flowId = mock.runtimeId('flow');
     const result = outcome(clientId);
     const flow: Flow = { origin: ctx.origin, timers: [] };
@@ -79,7 +89,7 @@ export default defineMockHandlers({
     return {
       flowId,
       userCode: 'WDJB-MJHT',
-      verificationUri: `https://${host}/login/device`,
+      verificationUri: kind === 'gitlab' ? `https://${host}/oauth/device` : `https://${host}/login/device`,
       expiresAt: new Date(mock.now().getTime() + 15 * 60_000).toISOString(),
       intervalSeconds: 5,
     };
@@ -91,7 +101,12 @@ export default defineMockHandlers({
     endFlow(mock, flowId);
   },
 
-  'accounts.addToken': ({ kind, host = DEFAULT_ACCOUNT_HOST, token, memoryOnly = false }, { mock }) => {
+  'accounts.addToken': ({ kind, host = defaultAccountHost(kind), token, memoryOnly = false }, { mock }) => {
+    refuseOtherKind(mock, kind, host);
+    if (kind === 'gitlab' && token.startsWith('glbot'))
+      throw suiteError('INVALID_INPUT', "This token signs in as a bot, whose approval never counts", {
+        data: { reason: 'botToken' },
+      });
     if (token.startsWith('bad'))
       throw suiteError('AUTH_FAILED', 'Bad credentials', {
         data: { reason: 'revoked' },

@@ -73,6 +73,8 @@ export function createVault({ store, secrets }: VaultDeps): Vault {
       auth: a.auth,
       state: a.state,
       refreshExpiresAt: a.refreshExpiresAt,
+      // Review Phase 3 plan §3.3.2: a GitLab token's own expiry, read by WP 14.18.
+      tokenExpiresAt: null,
       memoryOnly: memory.has(a.id),
     }),
 

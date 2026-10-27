@@ -60,6 +60,7 @@ function approvedSession(
     comment: { id: comment, url: `${url}#issuecomment-${comment}` },
     error: null,
     at: tested.createdAt,
+    external: null,
   });
   mockReview(mock).sessions.set(tested.id, tested);
   return tested;

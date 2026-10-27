@@ -1,7 +1,9 @@
 import {
   DEFAULT_CHECK_NAME,
   isSuiteError,
+  RANGE_COMMITS_MAX,
   suiteError,
+  type ApprovalRange,
   type ApprovalReason,
   type ApprovalStatus,
   type GateMode,
@@ -9,16 +11,31 @@ import {
   type RepoRef,
 } from '@suite/contracts';
 
-import { accountFor } from '#mock-core/runtime/accounts';
+import { accountForHost } from '#mock-core/runtime/accounts';
 import { projectRecord, projectView } from '#mock-core/runtime/projects';
 import type { MockState } from '#mock-core/runtime/state';
-import type { MockPull } from '#mock-core/fixtures/review';
+import { sha as fixtureSha, type MockPull } from '#mock-core/fixtures/review';
 import { madeAt, projectRepository, projectReviewSection, pullUrl, repo, shortSha } from './github';
 
 // Whether a commit was signed off, in the mock (review Phase 2 plan §3.7): the fixtures' merged and open pull
 // requests, and the records and reviews GitHub keeps (seeded, plus every sign-off the mock posts). In acme/shop:
 // e1e2e3f merges #120, approved; #131's head has new commits since ana's approval (stale); #128's head has only
 // another App's QA check (pending); 7e7e7e0 is inside #120 (stale); d0d1d2d was pushed directly (none).
+// Review Phase 3 plan §3.4 and §6.7: asked `since` c0c0c0c (the commit live on the environment), e1e2e3f's range is
+// #120 alone (approved), d0d1d2d's adds a direct push (pending, unreviewedCommits), and f0f1f2f's adds #128 (pending).
+// Any other range reads as too large to walk.
+
+type Single = Omit<ApprovalStatus, 'range'>;
+
+/** The canned ranges: `<since>...<deployed>` → the pull requests merged in between, and the direct pushes. */
+const RANGES: Record<string, { pulls: number[]; unreviewed: number }> = {
+  [`${fixtureSha('c0c0c0c')}...${fixtureSha('e1e2e3f')}`]: { pulls: [120], unreviewed: 0 },
+  [`${fixtureSha('c0c0c0c')}...${fixtureSha('d0d1d2d')}`]: { pulls: [120], unreviewed: 1 },
+  [`${fixtureSha('c0c0c0c')}...${fixtureSha('f0f1f2f')}`]: { pulls: [120, 128], unreviewed: 0 },
+};
+
+/** The most severe state first: the range's answer is the worst of its pull requests'. */
+const SEVERITY: readonly ReleaseGateState[] = ['unknown', 'changesRequested', 'stale', 'pending', 'none', 'approved'];
 
 export interface ApprovalQuery {
   projectId?: string;
@@ -26,6 +43,7 @@ export interface ApprovalQuery {
   environmentKey?: string;
   sha?: string;
   branch?: string;
+  since?: string;
 }
 
 /** The gate's mode for a Project environment: its file's `review.gates`, else advisory for production, else off. */
@@ -44,7 +62,7 @@ function unknown(
   mode: GateMode | null,
   reason: ApprovalReason,
   check: string,
-): ApprovalStatus {
+): Single {
   const why: Record<string, string> = {
     notSignedIn: `not signed in to ${repository?.host ?? 'the code host'}`,
     notInstalled: 'the GitHub App is not installed',
@@ -64,7 +82,47 @@ function unknown(
   };
 }
 
+/** The answer for the deployed commit and, with `since`, every pull request merged after it (Phase 3 plan §3.4). */
 export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStatus {
+  const single = singleApproval(mock, query);
+  if (query.since === undefined || single.sha === null || query.since === single.sha || single.repository === null)
+    return { ...single, range: null };
+  const check = single.summary.slice(0, single.summary.indexOf(':'));
+  const canned = RANGES[`${query.since}...${single.sha}`];
+  if (canned === undefined)
+    return {
+      ...single,
+      state: 'unknown',
+      reason: 'rangeTooLarge',
+      summary: `${check}: the last deploy's commit isn't within ${RANGE_COMMITS_MAX} commits of this one`,
+      range: null,
+    };
+  const found = repo(mock, single.repository);
+  const pulls: ApprovalRange['pulls'] = canned.pulls.map((number) => {
+    const merged = found.merged?.find((m) => m.number === number);
+    const p = merged ?? found.pulls.find((o) => o.number === number)!;
+    const each = singleApproval(mock, { repository: single.repository!, sha: merged?.mergeSha ?? p.headSha });
+    return { number, title: p.title, url: pullUrl(single.repository!, number), state: each.state, reason: each.reason };
+  });
+  const states = [...pulls.map((p) => p.state), ...(canned.unreviewed > 0 ? (['pending'] as const) : [])];
+  const state = SEVERITY.find((severity) => states.includes(severity)) ?? 'approved';
+  const worst = pulls.find((p) => p.state === state);
+  const reason = state === 'approved' ? null : (worst?.reason ?? 'unreviewedCommits');
+  const approved = pulls.filter((p) => p.state === 'approved').length;
+  const rest = [
+    ...pulls.filter((p) => p.state !== 'approved').map((p) => `#${p.number} ${p.state}`),
+    ...(canned.unreviewed > 0 ? [`${canned.unreviewed} commit without a pull request`] : []),
+  ];
+  return {
+    ...single,
+    state,
+    reason,
+    summary: `${check}: ${pulls.length} pull requests since ${shortSha(query.since)}: ${approved} approved${rest.length > 0 ? `, ${rest.join(', ')}` : ''}`,
+    range: { since: query.since, pulls, unreviewed: canned.unreviewed, truncated: false },
+  };
+}
+
+function singleApproval(mock: MockState, query: ApprovalQuery): Single {
   const mode =
     query.projectId !== undefined && query.environmentKey !== undefined
       ? modeFor(mock, query.projectId, query.environmentKey)
@@ -78,7 +136,7 @@ export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStat
   } catch {
     return unknown(null, query.sha ?? null, mode, 'noRepository', check);
   }
-  const account = accountFor(mock, 'github', repository.host);
+  const account = accountForHost(mock, repository.host);
   if (account === null) return unknown(repository, query.sha ?? null, mode, 'notSignedIn', check);
   let found: ReturnType<typeof repo>;
   try {
@@ -159,7 +217,7 @@ export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStat
     state: ReleaseGateState,
     reason: ApprovalReason | null,
     summary: string,
-  ): ApprovalStatus => ({
+  ): Single => ({
     ...base,
     state,
     reason,

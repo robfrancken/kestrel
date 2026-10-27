@@ -258,7 +258,9 @@ export interface CodeRunRow {
 }
 
 /** A step a review session snapshotted: its checklist's, or one the tester added (`extra`, after the checklist's). */
-export interface ReviewStepRow extends ReviewChecklistStep {
+export interface ReviewStepRow extends Omit<ReviewChecklistStep, 'roles'> {
+  /** Review Phase 3 plan §3.2.3; absent in an earlier session's steps, which are for everyone. */
+  roles?: ReviewChecklistStep['roles'];
   addedByTester: boolean;
   extra: boolean;
   // Review Phase 2 plan §3.1 and §3.6; absent in a Phase 1 session's steps.

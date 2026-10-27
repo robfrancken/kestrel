@@ -47,6 +47,7 @@ export const ana: Account = {
   auth: 'app',
   state: 'ok',
   refreshExpiresAt: null,
+  tokenExpiresAt: null,
   memoryOnly: false,
 };
 

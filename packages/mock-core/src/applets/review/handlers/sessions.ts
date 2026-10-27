@@ -40,6 +40,10 @@ export default defineMockHandlers({
     // Review Phase 2 plan §3.4: a session's screenshots go with it.
     for (const [id, kept] of review.evidence)
       if (kept.evidence.sessionId === sessionId) review.evidence.delete(id);
+    // Review Phase 3 plan §3.1.6 and §3.2.1: and its captures, notes and wrap-up.
+    for (const [id, capture] of review.captures) if (capture.sessionId === sessionId) review.captures.delete(id);
+    for (const [id, note] of review.notes) if (note.sessionId === sessionId) review.notes.delete(id);
+    review.wrapUps.delete(sessionId);
     mock.events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
   },
 
@@ -57,6 +61,7 @@ export default defineMockHandlers({
       projectId: params.projectId ?? null,
       environmentKey: params.environmentKey ?? null,
       ...(params.pullSteps === undefined ? {} : { pullSteps: params.pullSteps }),
+      mode: params.mode ?? mock.settings['review.mode'],
     });
     if (current) {
       current.state = 'superseded';
