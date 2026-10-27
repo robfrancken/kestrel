@@ -85,6 +85,7 @@ function answer(host: FakeHost, script: string): string {
     say('os.version', version);
     say('os.pretty', host.pretty);
     say('memory', '2014000 1500000');
+    say('disk', '40000000 30000000');
     say('uid', host.privilege === 'root' ? '0' : '1000');
     say('home', host.privilege === 'root' ? '/root' : '/home/ubuntu');
     say('groups', host.privilege === 'root' ? 'root' : 'ubuntu sudo');
@@ -119,7 +120,15 @@ function answer(host: FakeHost, script: string): string {
     }
     for (const name of calls(script, 'user')) {
       const user = host.users.get(name);
-      if (user) say('user', name, user.uid, user.groups, root && user.nopasswd ? 'yes' : '');
+      if (user)
+        say(
+          'user',
+          name,
+          user.uid,
+          user.groups.slice(0, 512),
+          root && user.nopasswd ? 'yes' : '',
+          user.groups.split(' ').some((group) => ['sudo', 'admin', 'wheel'].includes(group)) ? 'yes' : '',
+        );
     }
     say('www', host.wwwOwner);
     if (root && host.match) say('match', 'yes');

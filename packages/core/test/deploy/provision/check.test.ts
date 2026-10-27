@@ -125,6 +125,17 @@ describe('deploy.provision.check', () => {
     expect(host.scripts.find((s) => s.startsWith(PROVISION_FACTS_HEADER))).toContain("user 'app'");
   });
 
+  it('warns deployUserSudo for a sudo group far down a long list (review of #330)', async () => {
+    const groups = [...Array.from({ length: 80 }, (_, i) => `group${i}`), 'sudo'].join(' ');
+    const host = freshHost({ users: new Map([['deploy', { uid: 1001, groups, nopasswd: false }]]) });
+    expect((await setup(host).run()).warnings).toEqual(['deployUserSudo']);
+  });
+
+  it('reads a Server whose login isn’t a plain user name, without refusing', async () => {
+    const check = await setup(freshHost({ privilege: 'sudo' }), { user: 'john.doe' }).run();
+    expect(check.preconditions.every((p) => p.status === 'ok')).toBe(true);
+  });
+
   it('warns deployUserSudo for a NOPASSWD rule too', async () => {
     const host = freshHost({
       users: new Map([['deploy', { uid: 1001, groups: 'deploy', nopasswd: true }]]),

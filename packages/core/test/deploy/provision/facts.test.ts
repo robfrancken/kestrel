@@ -40,7 +40,7 @@ const FRESH = out(
   ['pkg', 'unattended-upgrades', 'deinstall ok config-files'],
   ['unit', 'nginx', '', 'inactive'],
   ['unit', 'fail2ban', 'enabled', 'active'],
-  ['user', 'ubuntu', '1000', 'ubuntu adm sudo', 'yes'],
+  ['user', 'ubuntu', '1000', 'ubuntu adm sudo', 'yes', 'yes'],
   ['www', 'root'],
   ['match', 'no'],
   ['sshd', 'ubuntu', 'passwordauthentication', 'yes'],
@@ -67,7 +67,9 @@ describe('the provisioning facts', () => {
         ['nginx', { enabled: false, active: false }],
         ['fail2ban', { enabled: true, active: true }],
       ]),
-      users: new Map([['ubuntu', { uid: 1000, groups: ['ubuntu', 'adm', 'sudo'], nopasswd: true }]]),
+      users: new Map([
+        ['ubuntu', { uid: 1000, groups: ['ubuntu', 'adm', 'sudo'], nopasswd: true, admin: true }],
+      ]),
       wwwOwner: 'root',
       sshdMatch: false,
       sshd: new Map([
@@ -106,6 +108,15 @@ describe('the provisioning facts', () => {
       sshdMatch: false,
     });
     expect(parseFacts(out(['match', 'yes']), MARKER, request).sshdMatch).toBe(true);
+  });
+
+  // Review of #330: `sudo` late in a long group list is past the field's cut, so membership is its own field.
+  it('reads admin group membership as its own fact, whatever the length of the group list', () => {
+    const groups = Array.from({ length: 80 }, (_, i) => `group${i}`).join(' ');
+    const facts = parseFacts(out(['user', 'deploy', '1001', groups, '', 'yes']), MARKER, request);
+    expect(facts.users.get('deploy')).toMatchObject({ admin: true, nopasswd: false });
+    expect(facts.users.get('deploy')!.groups).not.toContain('sudo');
+    expect(factsScript(MARKER, request)).toContain("grep -qxE 'sudo|admin|wheel'");
   });
 
   it('never reads a line with another marker, the first of each kind wins', () => {

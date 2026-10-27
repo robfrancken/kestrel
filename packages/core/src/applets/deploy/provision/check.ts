@@ -10,7 +10,7 @@ import {
 } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
-import { ADMIN_GROUPS, probeServer } from '#core/servers/probe';
+import { probeServer } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import type { ProvisionRead } from '../changes/areas/provision/module';
 import { PROVISION_PATHS } from '../changes/areas/provision/module';
@@ -104,7 +104,7 @@ export function preconditionsOf(
 /** The deploy user can become root: it is in an admin group, or sudo lets it run anything without a password. */
 export function deployUserSudo(read: Pick<ProvisionRead, 'users'>, user: string): boolean {
   const found = read.users.get(user);
-  return found !== undefined && (found.nopasswd || found.groups.some((group) => ADMIN_GROUPS.has(group)));
+  return found !== undefined && (found.nopasswd || found.admin);
 }
 
 /** `found`'s warnings in the contract's order. */

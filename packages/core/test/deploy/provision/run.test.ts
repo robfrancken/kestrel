@@ -66,6 +66,8 @@ function setup(options: { project?: boolean; decline?: boolean } = {}) {
   const behaviour = new Map<ProvisionModuleId, Recheck>();
   let now = Date.parse('2026-10-27T09:00:00.000Z');
   let jobs = 0;
+  /** While set, each start waits for it: a start in flight (review of #330, S1). */
+  let held: Promise<void> | null = null;
   const target: ProvisionTarget = {
     serverId: server.id,
     profile,
@@ -172,7 +174,7 @@ function setup(options: { project?: boolean; decline?: boolean } = {}) {
           },
           runDir: `/root/.app/jobs/${jobId}`,
         });
-        return Promise.resolve({ jobId });
+        return (held ?? Promise.resolve()).then(() => ({ jobId }));
       },
     },
     jobs: {
@@ -238,6 +240,9 @@ function setup(options: { project?: boolean; decline?: boolean } = {}) {
     advance: (ms: number) => (now += ms),
     get runs() {
       return runs;
+    },
+    hold: (until: Promise<void> | null): void => {
+      held = until;
     },
     /** A new core over the same store: it lost every run it followed. */
     restart: () => {
@@ -385,6 +390,24 @@ describe('applying a provisioning plan', () => {
     expect(t.notifications[0]!.title).toBe('Provisioning web-1 cancelled');
   });
 
+  it('cancels a job that was starting when the cancel came (review of #330, S1)', async () => {
+    const t = setup();
+    let release = (): void => undefined;
+    t.hold(new Promise<void>((resolve) => (release = resolve)));
+    const { provisionId } = await t.apply();
+    await t.settle();
+    expect(t.starts).toEqual(['base']); // asked for, not yet answered
+    await t.runs.cancel(provisionId, windowA);
+    expect(t.cancels).toEqual([]);
+    release();
+    await t.settle();
+    expect(t.cancels).toEqual(['job_1']);
+    const run = t.run(provisionId);
+    expect(run).toMatchObject({ state: 'cancelled', failedModule: null });
+    expect(moduleStates(run)).toMatchObject({ base: 'cancelled', swap: 'stopped' });
+    expect(t.starts).toEqual(['base']);
+  });
+
   it('refuses a stale hash, an expired plan, and a second run on the machine', async () => {
     const t = setup();
     expect(await rejection(t.apply('e'.repeat(64)))).toMatchObject({
@@ -487,6 +510,40 @@ describe('a run this core lost', () => {
       code: 'INVALID_INPUT',
       data: { reason: 'notWaiting' },
     });
+  });
+
+  // Review of #330: with nothing left to start, the run has succeeded; it needn't wait for Continue.
+  it('ends succeeded when get follows its last job to the end', async () => {
+    const t = setup();
+    const { provisionId } = await t.apply();
+    for (const jobId of ['job_1', 'job_2', 'job_3']) {
+      await t.settle();
+      t.end(jobId, 'succeeded');
+    }
+    await t.settle();
+    expect(t.starts).toEqual(['base', 'swap', 'php', 'profile']);
+    t.restart();
+    await t.runs.get(provisionId, windowA);
+    t.end('job_4', 'succeeded');
+    await t.settle();
+    expect(t.run(provisionId)).toMatchObject({ state: 'succeeded', currentModule: null });
+    expect(moduleStates(t.run(provisionId)).profile).toBe('succeeded');
+    expect(t.notifications.map((n) => n.title)).toEqual(['Provisioning web-1 finished']);
+    // Read straight from the store too: a job that ended before get looked.
+    const u = setup();
+    const second = await u.apply();
+    for (const jobId of ['job_1', 'job_2', 'job_3']) {
+      await u.settle();
+      u.end(jobId, 'succeeded');
+    }
+    await u.settle();
+    u.restart();
+    const row = u.store.serverJobs.get('job_4')!;
+    u.store.serverJobs.put({
+      ...row,
+      job: { ...row.job, state: 'succeeded', finishedAt: row.job.startedAt },
+    });
+    expect(await u.runs.get(second.provisionId, windowA)).toMatchObject({ state: 'succeeded' });
   });
 
   it('shows a module reverted while the laptop slept, and the run failed (review focus 3)', async () => {
