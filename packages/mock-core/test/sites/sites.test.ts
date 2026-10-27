@@ -291,6 +291,24 @@ describe('run branch', () => {
     ).resolves.toMatchObject({ kind: 'create' });
   });
 
+  it('refuses to copy the main database onto a branch database that exists already (targetExists, 2.37.0)', async () => {
+    const { core } = sites();
+    // staging-shop (MySQL) serves shop_archive: the branch `archive` would copy onto it.
+    const copy = (branch: string) =>
+      core.sites.branches.plan({
+        kind: 'create',
+        projectId: SHOP_PROJECT,
+        environmentKey: 'staging',
+        branch,
+        database: 'copy',
+      });
+    await expect(copy('archive')).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'targetExists' },
+    });
+    await expect(copy('refunds')).resolves.toMatchObject({ kind: 'create' });
+  });
+
   it("suggests the shop repository's branches and origin's, and none for a folder that isn't one", async () => {
     const { core } = sites();
     const refs = await core.sites.branches.refs({ projectId: SHOP_PROJECT });

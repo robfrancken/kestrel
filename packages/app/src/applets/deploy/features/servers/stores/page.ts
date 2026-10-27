@@ -32,6 +32,7 @@ export const SERVER_TABS = [
   'workers',
   'cron',
   'firewall',
+  'audit',
   'activity',
 ] as const;
 export type ServerTab = (typeof SERVER_TABS)[number];

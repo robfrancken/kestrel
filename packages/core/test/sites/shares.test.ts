@@ -346,12 +346,13 @@ describe('starting a share', () => {
     let release: () => void = () => undefined;
     made.configGate.wait = new Promise((resolve) => (release = resolve));
 
-    const run = made.shares.start(tunnel(made.site.id, 'ngrok'), ORIGIN);
+    // Handled at once: the start rejects while the timers advance (the share is gone), before an await could catch it.
+    const run = made.shares.start(tunnel(made.site.id, 'ngrok'), ORIGIN).catch(() => undefined);
     await vi.advanceTimersByTimeAsync(10);
     await made.shares.stop(made.site.id);
     release();
     await vi.advanceTimersByTimeAsync(50);
-    await run.catch(() => undefined);
+    await run;
 
     expect(made.launched).toEqual([]);
     expect(made.removedConfigs).toEqual([made.configs[0]?.path]);

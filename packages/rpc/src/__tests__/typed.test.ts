@@ -147,6 +147,8 @@ describe('typed helpers', () => {
         | 'deploy.job.step'
         | 'deploy.job.output'
         | 'deploy.provision.changed'
+        | 'deploy.smoke.changed'
+        | 'deploy.logs.lines'
         | 'capture.requests.added'
         | 'snapshots.changed'
       >();

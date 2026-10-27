@@ -33,6 +33,23 @@
       "dropped": "A column dropped during the step shows its new value as NULL.",
       "keyless": "A table compared by its row count only shows nothing when rows were added and removed in equal numbers.",
       "secrets": "Secret columns show as [redacted]. One that is part of a table's key is kept on disk as it is, in a private folder, for a day at most."
+    },
+    "settings": {
+      "title": "Snapshots"
+    }
+  },
+  "settings": {
+    "setting": {
+      "snapshots": {
+        "maxGiB": {
+          "label": "Space for snapshots (GiB)",
+          "description": "All snapshots together. A snapshot that would pass it is refused, naming the largest ones to remove."
+        },
+        "autoKeep": {
+          "label": "Automatic snapshots kept per database",
+          "description": "The newest snapshots taken after a branch site’s seed or before a migration. A new one removes the oldest past this, in its own plan."
+        }
+      }
     }
   }
 }

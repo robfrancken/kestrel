@@ -29,7 +29,8 @@
       "compareEnvironment": "Compare the site with this environment’s server"
     },
     "settings": {
-      "title": "{applet.sites}"
+      "title": "{applet.sites}",
+      "requestsTitle": "Recorded requests"
     },
     "sidebar": {
       "label": "Sites",
@@ -1219,6 +1220,28 @@
         "idleMinutes": {
           "label": "Suspend idle sites after (minutes)",
           "description": "Stops a site no one has visited through its {brand} address for this long, with its queue workers and scheduler, and starts it again on the next visit. Visits to its direct 127.0.0.1 address don’t count and don’t wake it. While it starts, up to 64 requests wait (32 on its http address and 32 on https). 0 never suspends."
+        },
+        "httpsPort": {
+          "label": "HTTPS port",
+          "description": "Running sites answer at https://<name>.test on this port, on this computer only, with certificates from {brand}’s own local authority."
+        },
+        "dnsPort": {
+          "label": ".test DNS port",
+          "description": "The loopback port {brand}’s resolver answers .test names on, so they reach the router."
+        }
+      },
+      "capture": {
+        "retentionHours": {
+          "label": "Keep requests for (hours)",
+          "description": "The request inspector deletes a site’s requests this long after they were made."
+        },
+        "siteMiB": {
+          "label": "Space for each site’s requests (MiB)",
+          "description": "Past it, a site’s oldest requests go first. All sites together take at most 1 GiB."
+        },
+        "bodyKiB": {
+          "label": "Body kept of each request and response (KiB)",
+          "description": "The start of each body the inspector keeps. 0 keeps none."
         }
       }
     },

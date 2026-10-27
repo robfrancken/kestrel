@@ -169,7 +169,9 @@ describe('query parameters', () => {
     (await waitFor('query.params.cancel')).click();
   });
 
-  it('a hand-off whose SQL has only ? and matching bindings seeds the values', async () => {
+  // Since 13.20f the core fills a hand-off's values into its SQL (handoff.test.ts), so they reach the run without the
+  // values dialog. Its bindings seed the dialog only when they couldn't be filled in (params/__tests__/seed.test.ts).
+  it('a hand-off whose SQL has only ? and matching bindings opens with them filled in, so Run asks nothing', async () => {
     app = await mountQuery();
     const id = (await app.shell.commands.execute('database.openSqlWithPlan', {
       targetId: CONNECTION_IDS.localSqlite,
@@ -177,12 +179,13 @@ describe('query parameters', () => {
     })) as string;
     const { controller } = await import('./helpers');
     const tab = await controller(id);
-    expect(tab.handoff.value).toMatchObject({ unfilled: 0, seeded: 2 });
-    void tab.flow.runAll();
-    await waitFor('query.params.dialog');
-    expect(value('query.params.value.1')).toBe('42');
-    expect(value('query.params.value.2')).toBe('Ada');
-    (await waitFor('query.params.cancel')).click();
+    expect(tab.handoff.value).toMatchObject({ unfilled: 0, filled: 2 });
+    expect(tab.handoff.value?.seeded ?? 0).toBe(0);
+    // A values dialog would hold the run open: none comes, and the run ends.
+    const ran = tab.flow.runAll();
+    await settle(200);
+    expect(byTestId('query.params.dialog')).toBeNull();
+    await ran;
   });
 
   it('a hand-off whose bindings do not match keeps them unfilled', async () => {

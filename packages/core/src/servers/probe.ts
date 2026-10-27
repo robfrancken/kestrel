@@ -13,6 +13,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import { shellQuote } from '#core/util/shell-quote';
+import { runRead } from './read';
 
 // The read-only probe of a Server (deploy Phase 2 plan §2 choice 10, §3.3; shared core, so later workflows reuse it).
 // One bash script reports the OS, uptime, load, memory and disk, the SSH user's uid and home, whether `sudo -n` works
@@ -232,25 +233,11 @@ export function parseProbe(output: string, marker: string, at: Date): ServerProb
  */
 export async function probeServer(session: SshSession, signal?: AbortSignal): Promise<ServerProbe> {
   const marker = randomBytes(16).toString('hex');
-  const deadline = new AbortController();
-  const timer = setTimeout(() => deadline.abort(), PROBE_TIMEOUT_MS);
-  const stop = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
-  try {
-    const result = await session.exec(`bash -c ${shellQuote(probeScript(marker))}`, {
-      maxOutputBytes: 256 * 1024,
-      signal: stop,
-    });
-    if (result.code !== 0)
-      throw suiteError('TOOL_FAILED', `Could not probe the server (exit ${result.code ?? 'signal'}).`);
-    return parseProbe(result.stdout, marker, new Date());
-  } catch (error) {
-    if (signal?.aborted) throw suiteError('CANCELLED', 'The probe was cancelled.');
-    if (deadline.signal.aborted)
-      throw suiteError('TIMEOUT', `The server didn’t answer the probe within ${PROBE_TIMEOUT_MS / 1000} s.`, {
-        retryable: true,
-      });
-    throw error;
-  } finally {
-    clearTimeout(timer);
-  }
+  const output = await runRead(
+    session,
+    probeScript(marker),
+    { name: 'probe', timeoutMs: PROBE_TIMEOUT_MS, maxOutputBytes: 256 * 1024 },
+    signal,
+  );
+  return parseProbe(output, marker, new Date());
 }
