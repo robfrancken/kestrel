@@ -6,6 +6,7 @@ import { SEED_SITES, SHOP_RECIPE, SITE_IDS } from './fixtures';
 import { assignPorts } from './sites';
 import { startProcesses } from './supervise';
 import { siteView, sitesOf, SITES_SLICE, type SiteRecord } from './store';
+import { seedSiteSnapshots } from './snapshots';
 
 // The sites applet's persisted slice: the site records, restored from storage on a reload (stopped, as after a quit
 // with sites.stopOnQuit on), else the `sites` scenario's sites, which start running, with a recipe in shop's project
@@ -100,6 +101,7 @@ const setupSites: MockAppletSetup = (mock) => {
     const record = store.records.get(seed.id);
     if (seed.running && record) startProcesses(mock, record);
   }
+  seedSiteSnapshots(mock);
 };
 
 export default setupSites;

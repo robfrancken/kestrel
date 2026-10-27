@@ -23,6 +23,7 @@ import {
   TEAMMATE,
 } from './canned';
 import { freshHost, PROVISION_PATHS } from './areas-provision';
+import { seedTimers } from './areas-timers';
 import { seedDetachedRun } from './provision-run';
 import { seedEnv } from './env';
 import { newJob, addJob } from './jobs';
@@ -488,6 +489,7 @@ export function seedDeploy(mock: MockState): void {
   seedRuns(mock, staging, stagingFolder, now);
   seedEnv(stagingFolder, currentRelease(stagingFolder)?.releaseId ?? null);
   seedMachines(mock);
+  seedTimers(mock, staging.server.id, machineOf(mock, staging.server.id));
   seedJobs(mock, staging, now);
 
   const productionFolder = deployFolder(mock, production.server.id, production.settings.path);

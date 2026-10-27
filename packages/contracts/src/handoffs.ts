@@ -257,11 +257,12 @@ const ENTRIES: readonly HandoffSpec[] = [
       provisionId: DeployIdSchema.optional(),
     }),
   }),
+  // Deploy Phase 4 plan §3.1.2 (2.36.0): opens the deploy's smoke checks with their Run button, and runs nothing on
+  // arrival, so a link may open it, as deploy.openDeploy.
   handoff('deploy.runSmokeChecks', {
     workflows: [10],
-    link: false,
-    provisional: true,
-    payload: z.strictObject({ deployId: id }),
+    link: true,
+    payload: z.strictObject({ deployId: DeployIdSchema }),
   }),
   // Review Phase 2 plan §3.8 and §6.6: the approval view for a commit or a branch (deploy's plan row, a merge
   // notification). It reads only. `sha` wins when both are given.

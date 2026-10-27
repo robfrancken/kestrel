@@ -141,10 +141,11 @@ describe('the health ladder on a real core', () => {
     ]);
     expect(before.find((row) => row.id === 'env')).toMatchObject({
       problem: 'envMissing',
-      action: 'copyEnvExample',
+      action: 'prepareEnv',
     });
     expect(before.find((row) => row.id === 'migrations')?.state).toBe('skipped');
 
+    // The rung offers prepareEnv, whose key:generate needs a real PHP; copyEnvExample, still answered, copies alone.
     expect(await client.sites.fixCheck({ siteId: site.id, action: 'copyEnvExample' })).toEqual({
       process: null,
     });

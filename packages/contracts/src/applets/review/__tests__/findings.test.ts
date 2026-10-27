@@ -5,7 +5,6 @@ import { handoffSpec } from '#contracts/handoffs';
 import { CORE_METHODS } from '#contracts/methods';
 import { CAPTURE_REDACTED, type CapturedRequest } from '#contracts/capture';
 import type { RowsDiff } from '#contracts/snapshots';
-import { CONTRACT_VERSION } from '#contracts/version';
 import {
   FINDING_DESCRIPTION_MAX,
   FINDING_ID_PATTERN,
@@ -99,8 +98,7 @@ const finding: ReviewFinding = {
 };
 
 describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
-  it('takes 2.35.0, and every findings method is the review applet’s, implemented in 14.14', () => {
-    expect(CONTRACT_VERSION).toBe('2.35.0');
+  it('every findings method is the review applet’s, implemented in 14.14', () => {
     const names = Object.keys(REVIEW_METHODS).filter((name) => name.startsWith('review.findings.'));
     expect(names.sort()).toEqual([
       'review.findings.create',

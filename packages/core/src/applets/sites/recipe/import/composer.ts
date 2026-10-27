@@ -1,7 +1,7 @@
 import type { SitesProjectSection, SitesRecipeProcess } from '@suite/contracts';
 
 import type { ProcessTemplate } from '#core/applets/sites/detect';
-import { importFile, isMapping, readJson, type Imported } from './source';
+import { importFile, isMapping, readJson, skippedEntry, type Imported, type SkipReason } from './source';
 import { shellWords } from './words';
 
 // Plan §3.1.3 (WP 13.8): composer.json's `dev` and `setup` scripts. Laravel's `dev` runs its processes through
@@ -59,7 +59,7 @@ const entriesOf = (script: unknown): string[] =>
       : [];
 
 /** A command as recipe argv with the program it was written with (`npm`, `@php`), or why it is skipped. */
-type Command = { label: string } & ({ argv: string[]; program: string } | { skip: string });
+type Command = { label: string } & ({ argv: string[]; program: string } | { skip: SkipReason });
 
 /**
  * One command line as recipe argv, or why it is skipped. Its label, for a skipped entry, is the artisan command, else
@@ -123,7 +123,7 @@ function devProcess(
   { argv, program }: { argv: string[]; program: string },
   name: string | null,
   detected: readonly ProcessTemplate[],
-): { key: string; entry: SitesRecipeProcess } | { skip: string } {
+): { key: string; entry: SitesRecipeProcess } | { skip: SkipReason } {
   const fromDetection = (key: string) => {
     const template = findTemplate(detected, key);
     return template
@@ -174,12 +174,13 @@ export const importComposer = (
       for (const { line, name } of lines) {
         const command = commandOf(line, name);
         if ('skip' in command) {
-          skipped.push(`scripts.dev.${command.label}: ${command.skip}`);
+          skipped.push(skippedEntry(`scripts.dev.${command.label}`, command.skip));
           continue;
         }
         const process = devProcess(command, name, detected);
-        if ('skip' in process) skipped.push(`scripts.dev.${command.label}: ${process.skip}`);
-        else if (Object.hasOwn(processes, process.key)) skipped.push(`scripts.dev.${command.label}: invalid`);
+        if ('skip' in process) skipped.push(skippedEntry(`scripts.dev.${command.label}`, process.skip));
+        else if (Object.hasOwn(processes, process.key))
+          skipped.push(skippedEntry(`scripts.dev.${command.label}`, 'invalid'));
         else processes[process.key] = process.entry;
       }
     }
@@ -187,8 +188,8 @@ export const importComposer = (
     const build: string[][] = [];
     for (const line of entriesOf(scripts['setup'])) {
       const command = commandOf(line, null);
-      if ('skip' in command) skipped.push(`scripts.setup.${command.label}: ${command.skip}`);
-      else if (runStep(command.argv)) skipped.push(`scripts.setup.${command.label}: runStep`);
+      if ('skip' in command) skipped.push(skippedEntry(`scripts.setup.${command.label}`, command.skip));
+      else if (runStep(command.argv)) skipped.push(skippedEntry(`scripts.setup.${command.label}`, 'runStep'));
       else (runsBuild(command.argv) ? build : setup).push(command.argv);
     }
     const section: SitesProjectSection = {};

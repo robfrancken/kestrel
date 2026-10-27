@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
 import { keyedUrl, minutesLeft, shareActive, usesVite } from '../composables/shares';
+import catalog from '../locales/en.json';
 import { useSharesStore } from '../stores/shares';
 import { byTestId, mountSites, showSites, SITE_IDS, waitFor, type TestApp } from './helpers';
 
@@ -23,6 +24,15 @@ const share = (patch: Partial<SiteShare> = {}): SiteShare => ({
   problem: null,
   recordingVisitors: false,
   ...patch,
+});
+
+describe('a missing tunnel tool', () => {
+  it('says how to get cloudflared onto PATH: Runtimes has no build of it', () => {
+    const text = catalog.sites.share.toolMissing.cloudflare;
+    expect(text).toContain('cloudflared');
+    expect(text).toContain('PATH');
+    expect(text).not.toContain('Runtimes');
+  });
 });
 
 describe('share helpers', () => {

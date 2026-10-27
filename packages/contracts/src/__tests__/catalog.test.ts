@@ -353,6 +353,24 @@ const SPEC_METHODS = [
   'deploy.provision.list',
   'deploy.provision.cancel',
   'deploy.provision.resume',
+  // Deploy Phase 4 (deploy Phase 4 plan §5, 2.36.0): smoke checks, logs, the audit, timers and push-to-deploy.
+  'deploy.smoke.run',
+  'deploy.smoke.get',
+  'deploy.smoke.list',
+  'deploy.logs.sources',
+  'deploy.logs.read',
+  'deploy.logs.follow',
+  'deploy.logs.unfollow',
+  'deploy.audit.run',
+  'deploy.audit.last',
+  'deploy.backups.list',
+  'deploy.heartbeats.list',
+  'deploy.heartbeats.setUrl',
+  'deploy.ci.status',
+  'deploy.ci.plan',
+  'deploy.ci.apply',
+  'deploy.ci.discard',
+  'deploy.ci.writeWorkflow',
   // Capture and snapshot design §8.2 and §16.2 (2.34.0): the shared capture.* and snapshots.* namespaces.
   'capture.requests.list',
   'capture.requests.get',
@@ -388,6 +406,7 @@ const BROADCAST = [
   'deploy.run.changed',
   'deploy.job.changed',
   'deploy.provision.changed',
+  'deploy.smoke.changed',
   'capture.requests.added',
   'snapshots.changed',
 ];
@@ -412,12 +431,13 @@ const ORIGIN_ROUTED = [
   'deploy.run.step',
   'deploy.job.step',
   'deploy.job.output',
+  'deploy.logs.lines',
 ];
 
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(327);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(344);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -434,6 +454,7 @@ describe('RPC catalog (spec 02 §5)', () => {
     expect(Object.keys(MAIN_METHODS).sort()).toEqual([
       'main.confirmCommand',
       'main.confirmProgram',
+      'main.copySecret',
       'main.egress.ledger',
       'main.reviewWindow.allow',
       'main.reviewWindow.capture',
@@ -752,6 +773,7 @@ describe('derived catalog types', () => {
       | 'deploy.run.changed'
       | 'deploy.job.changed'
       | 'deploy.provision.changed'
+      | 'deploy.smoke.changed'
       | 'capture.requests.added'
       | 'snapshots.changed'
     >();

@@ -6,7 +6,8 @@ import { branchesService } from '../branches/service';
 // listing and adopting worktrees made elsewhere.
 
 export default defineHandlers({
-  'sites.branches.plan': (request, { services }) => branchesService(services).plan(request),
+  'sites.branches.plan': (request, { services, origin, signal }) =>
+    branchesService(services).plan(request, origin, signal),
   'sites.branches.apply': ({ planId, typed }, { services, origin, signal }) =>
     branchesService(services).apply(planId, typed, origin, signal),
   'sites.branches.cancel': ({ runId }, { services, origin }) => {

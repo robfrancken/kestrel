@@ -31,6 +31,11 @@ export interface Planned {
   serverReaches: string[];
   effect: () => void;
   needsApproval?: { projectId: string; environmentKey: string };
+  /**
+   * A digest of what the change set writes but never shows (a heartbeat's URL), as it is now: the hash binds it at
+   * plan time, and apply refuses PREVIEW_REQUIRED `mismatch` once it changed.
+   */
+  bound?: () => Promise<string>;
 }
 
 export const command = (

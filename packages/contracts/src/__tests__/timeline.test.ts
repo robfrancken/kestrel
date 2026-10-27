@@ -54,6 +54,7 @@ describe('timeline events (§6)', () => {
     expect(TIMELINE_KINDS).toContain('snapshotRestore');
     expect(TIMELINE_KINDS).toContain('serverChange'); // deploy Phase 2 plan §5.7
     expect(TIMELINE_KINDS).toContain('provision'); // deploy Phase 3 plan §5.4
+    expect(TIMELINE_KINDS).toContain('smoke'); // deploy Phase 4 plan §3.1.2
   });
 
   it('rejects an agent without a name and an unknown kind, outcome or rung', () => {

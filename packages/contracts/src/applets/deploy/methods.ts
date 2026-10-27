@@ -5,6 +5,22 @@ import { method, VoidResult } from '#contracts/catalog';
 import { EnvironmentKeySchema } from '#contracts/projects';
 import { Sha256HexSchema } from '#contracts/protection';
 import { hasControl, utf8Text } from '#contracts/text';
+import { ServerAuditSchema } from './audit';
+import {
+  BACKUPS_MAX,
+  BackupSlugSchema,
+  HEARTBEATS_MAX,
+  ServerBackupSchema,
+  ServerHeartbeatSchema,
+  withHeartbeatUrl,
+} from './backups';
+import {
+  DeployCiActionSchema,
+  DeployCiApplyResultSchema,
+  DeployCiPlanSchema,
+  DeployCiStatusSchema,
+  DeployCiWorkflowPathSchema,
+} from './ci';
 import {
   DeployEnvChangedSinceSchema,
   DeployEnvChangesSchema,
@@ -41,7 +57,15 @@ import {
   ServerJobSchema,
   ServerJobSummarySchema,
 } from './changes';
+import {
+  DeployLogFollowIdSchema,
+  DeployLogReadSchema,
+  DeployLogSourceIdSchema,
+  DeployLogSourceSchema,
+  DEPLOY_LOG_SOURCES_MAX,
+} from './logs';
 import { ServerManagedStateSchema, ServerProbeSchema } from './server';
+import { SMOKE_RUNS_KEPT, SmokeRunIdSchema, SmokeRunSchema, SmokeRunSummarySchema } from './smoke';
 import {
   DEPLOY_HISTORY_MAX,
   DEPLOY_RELEASES_MAX,
@@ -63,6 +87,11 @@ import {
 //
 // Deploy Phase 3 plan §3.1–§3.3 and §5.2 (2.31.0): provisioning. The core implements it in WP 15.18 (Phase 3 PR 4);
 // until then it rejects UNSUPPORTED. No method takes a password or a private key: only public keys.
+//
+// Deploy Phase 4 plan §3 and §5.2 (2.36.0): smoke checks, logs, the audit, backup and heartbeat timers (whose change
+// sets are deploy.changes.*), and push-to-deploy. The core implements them in WPs 15.22 to 15.26; until then they
+// reject UNSUPPORTED. No result carries a private key or a heartbeat URL: setUrl takes the URL write-only, and the CI
+// key goes only to main's clipboard.
 
 const project = { projectId: z.string() };
 const environment = { projectId: z.string(), environmentKey: EnvironmentKeySchema };
@@ -72,6 +101,9 @@ const byDeploy = z.object({ deployId: DeployIdSchema });
 const started = z.object({ deployId: DeployIdSchema });
 const byJob = z.object({ jobId: ServerJobIdSchema });
 const byProvision = z.object({ provisionId: ProvisionIdSchema });
+const bySmokeRun = z.object({ smokeRunId: SmokeRunIdSchema });
+const byFollow = z.object({ followId: DeployLogFollowIdSchema });
+const byCiPlan = z.object({ planId: DeployRecordIdSchema });
 const logChunk = (maxBytes: number) =>
   z.object({
     text: utf8Text(maxBytes, 'A log chunk'),
@@ -322,4 +354,101 @@ export const DEPLOY_METHODS = {
   // Cancels the current module's job (deploy.jobs.cancel's rules) and ends the run `cancelled`; the modules before it
   // stay applied. INVALID_INPUT `alreadyFinished` for a finished run.
   'deploy.provision.cancel': method(byProvision, VoidResult, '15.18'),
+
+  // ── Smoke checks (deploy Phase 4 plan §3.1) ──────────────────────────────────────────────────────────────────────
+  // Runs the recipe's checks against the deploy's environment, one at a time (30 s each, 3 minutes in all), and never
+  // rolls back. INVALID_INPUT `notCurrent` unless the deploy's release is live, `noSmokeChecks` for a recipe without
+  // any; DEPLOY_TARGET_INVALID `recipeNotApproved` until main approved the checks with the recipe.
+  'deploy.smoke.run': method(
+    z.object({ deployId: DeployIdSchema }),
+    z.object({ smokeRunId: SmokeRunIdSchema }),
+    '15.22',
+  ),
+  'deploy.smoke.get': method(bySmokeRun, SmokeRunSchema, '15.22'),
+  // The environment's runs, newest first: the last SMOKE_RUNS_KEPT.
+  'deploy.smoke.list': method(
+    z.object(environment),
+    z.object({ runs: z.array(SmokeRunSummarySchema).max(SMOKE_RUNS_KEPT) }),
+    '15.22',
+  ),
+
+  // ── Logs (deploy Phase 4 plan §3.2) ──────────────────────────────────────────────────────────────────────────────
+  // The environment's sources and whether each can be read; nothing is read yet.
+  'deploy.logs.sources': method(
+    z.object(onServer),
+    z.object({ sources: z.array(DeployLogSourceSchema).max(DEPLOY_LOG_SOURCES_MAX) }),
+    '15.23',
+  ),
+  // The lines before byte `before` (absent: the end), at most DEPLOY_LOG_READ_MAX_BYTES. INVALID_INPUT
+  // `sourceUnavailable` for a source that can't be read. Masked on the Server and redacted by the core, but the
+  // Server's own text: show it, never log it.
+  'deploy.logs.read': method(
+    z.object({
+      ...onServer,
+      source: DeployLogSourceIdSchema,
+      before: z.number().int().nonnegative().optional(),
+    }),
+    DeployLogReadSchema,
+    '15.23',
+  ),
+  // New lines go to the calling window as deploy.logs.lines until unfollow, the window closes, or the follow's time
+  // runs out. INVALID_INPUT `followLimit` past DEPLOY_LOG_FOLLOWS_MAX.
+  'deploy.logs.follow': method(
+    z.object({ ...onServer, source: DeployLogSourceIdSchema }),
+    z.object({ followId: DeployLogFollowIdSchema }),
+    '15.23',
+  ),
+  'deploy.logs.unfollow': method(byFollow, VoidResult, '15.23'),
+
+  // ── The audit (deploy Phase 4 plan §3.3) ─────────────────────────────────────────────────────────────────────────
+  // Read-only; it changes nothing on the Server, and keeps the result as the Server's last audit.
+  'deploy.audit.run': method(z.object({ serverId }), ServerAuditSchema, '15.24'),
+  'deploy.audit.last': method(z.object({ serverId }), ServerAuditSchema.nullable(), '15.24'),
+
+  // ── Backup and heartbeat timers (deploy Phase 4 plan §3.4, §3.5): their change sets are deploy.changes.* ─────────
+  'deploy.backups.list': method(
+    z.object({ serverId }),
+    z.object({ backups: z.array(ServerBackupSchema).max(BACKUPS_MAX) }),
+    '15.25',
+  ),
+  'deploy.heartbeats.list': method(
+    z.object({ serverId }),
+    z.object({ heartbeats: z.array(ServerHeartbeatSchema).max(HEARTBEATS_MAX) }),
+    '15.25',
+  ),
+  // Write-only: the core encrypts the URL and answers nothing; a heartbeat change set then writes it on the Server.
+  // The change set's hash binds a salted digest of the URL at plan time, so the URL the user approved is the one
+  // written: a setUrl after the plan makes its apply PREVIEW_REQUIRED `mismatch`.
+  'deploy.heartbeats.setUrl': method(
+    withHeartbeatUrl({ serverId, slug: BackupSlugSchema }),
+    VoidResult,
+    '15.25',
+  ),
+
+  // ── Push-to-deploy (deploy Phase 4 plan §3.6) ────────────────────────────────────────────────────────────────────
+  'deploy.ci.status': method(z.object(onServer), DeployCiStatusSchema, '15.26'),
+  // Renders the script, the key line (a new pair for install and rotate, held in core memory only) and the workflow,
+  // and registers them as the approval's preview. INVALID_INPUT `ciNeedsDirectSsh` behind a jump host.
+  'deploy.ci.plan': method(
+    z.object({ ...onServer, action: DeployCiActionSchema }),
+    DeployCiPlanSchema,
+    '15.26',
+  ),
+  // Walks the `deploy` rung for the plan the user saw (`hash`; PREVIEW_REQUIRED `mismatch` or `expired`), writes the
+  // script and the key line, hands the private key to main.copySecret and drops it.
+  'deploy.ci.apply': method(
+    z.object({ planId: DeployRecordIdSchema, hash: Sha256HexSchema }),
+    DeployCiApplyResultSchema,
+    '15.26',
+  ),
+  'deploy.ci.discard': method(byCiPlan, VoidResult, '15.26'),
+  // Writes the workflow file into the Project folder, on the user's press only: INVALID_INPUT `ciNotInstalled` before
+  // the key is on the Server, `workflowForeign` over a file {brand} didn't write. The user commits it. `hash` is the
+  // text the user saw (DeployCiStatus.workflow.hash, or the plan's workflow): PREVIEW_REQUIRED `mismatch` when the
+  // render differs now.
+  'deploy.ci.writeWorkflow': method(
+    z.object({ ...onServer, hash: Sha256HexSchema }),
+    z.object({ path: DeployCiWorkflowPathSchema }),
+    '15.26',
+  ),
 } as const;

@@ -1,4 +1,7 @@
 import type {
+  BackupEngine,
+  DeployCiKeyPlace,
+  DeployCiPlan,
   DeployHealthCheck,
   DeployHistoryEntry,
   DeployLockState,
@@ -6,13 +9,17 @@ import type {
   DeployRelease,
   DeployRun,
   DeployRunServerState,
+  DeploySmokeCheck,
   DeployStrategy,
+  ServerAudit,
+  ServerBackupDump,
   ServerChangeSet,
   ServerJob,
   ProvisionModuleId,
   ProvisionPlan,
   ProvisionProfile,
   ProvisionRun,
+  SmokeRun,
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
@@ -56,6 +63,8 @@ export interface ChangeRecord {
   effect: () => void;
   /** Workers and cron run the recipe's lines: applying needs main's approval of them (§5.2). */
   needsApproval: { projectId: string; environmentKey: string } | null;
+  /** What the hash bound without showing it (deploy Phase 4 plan §3.5, a heartbeat's URL), and how to take it again. */
+  bound?: { digest: string; now: () => Promise<string> };
   /** Deploy Phase 3 plan §3.5: no fresh session gets through, so the timed revert restores sshd. */
   revertAtGuard?: boolean;
   /** Called once the job ended, whichever way: a provisioning run starts its next change set (§3.3). */
@@ -140,6 +149,8 @@ export interface ResolvedRecipe {
   healthCheck: DeployHealthCheck | null;
   timeoutMinutes: number;
   steps: string[];
+  /** Deploy Phase 4 plan §3.1.1: the smoke checks, which main approves with the rest. */
+  smoke: DeploySmokeCheck[];
 }
 
 /**
@@ -209,6 +220,57 @@ export interface DeployStore {
   readonly hosts: Map<string, FakeHost>;
   readonly provisionPlans: Map<string, ProvisionPlanRecord>;
   readonly provisions: Map<string, ProvisionRecord>;
+  /** Deploy Phase 4 plan §3: smoke runs, each Server's last audit, the log follows, and the timers on each Server. */
+  readonly smokeRuns: Map<string, SmokeRun>;
+  readonly audits: Map<string, ServerAudit>;
+  readonly follows: Map<string, FollowRecord>;
+  readonly timers: Map<string, ServerTimers>;
+  /** The heartbeat URLs set per Server and slug: the mock's only copy, never sent back. */
+  readonly heartbeatUrls: Map<string, string>;
+  /** Push-to-deploy's plans (with the key pair they made), and the keys installed per Project environment and Server. */
+  readonly ciPlans: Map<string, CiPlanRecord>;
+  readonly ciKeys: Map<string, CiKeyRecord>;
+}
+
+/** A followed log: the window it goes to, and the timer that sends its lines. */
+export interface FollowRecord {
+  origin: OriginPort;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+export interface FakeBackup {
+  engine: BackupEngine;
+  database: string;
+  schedule: string;
+  keep: number;
+  lastRun: { at: string; ok: boolean } | null;
+  dumps: ServerBackupDump[];
+}
+
+export interface FakeHeartbeat {
+  every: number | null;
+  after: string | null;
+}
+
+/** The backup and heartbeat timers a Server has (deploy Phase 4 plan §3.4, §3.5). */
+export interface ServerTimers {
+  backups: Map<string, FakeBackup>;
+  heartbeats: Map<string, FakeHeartbeat>;
+}
+
+/** A CI plan and the key pair it made: the private half lives only here, until apply hands it over or the plan goes. */
+export interface CiPlanRecord {
+  plan: DeployCiPlan;
+  privateKey: string | null;
+  recipeHash: string;
+}
+
+export interface CiKeyRecord {
+  fingerprint: string;
+  keyPlace: DeployCiKeyPlace;
+  recipeHash: string;
+  /** Where the workflow file was written, once it was. */
+  workflowWritten: boolean;
 }
 
 const stores = new WeakMap<MockState, DeployStore>();
@@ -234,6 +296,13 @@ export function deployStore(mock: MockState): DeployStore {
       hosts: new Map(),
       provisionPlans: new Map(),
       provisions: new Map(),
+      smokeRuns: new Map(),
+      audits: new Map(),
+      follows: new Map(),
+      timers: new Map(),
+      heartbeatUrls: new Map(),
+      ciPlans: new Map(),
+      ciKeys: new Map(),
     };
     store = created;
     stores.set(mock, created);
@@ -241,9 +310,17 @@ export function deployStore(mock: MockState): DeployStore {
     mock.lifecycle.released.push((origin) => {
       for (const record of [...created.runs.values(), ...created.jobs.values()])
         record.watchers.delete(origin.id);
+      // A follow ends with its window.
+      for (const [followId, follow] of created.follows)
+        if (follow.origin.id === origin.id) {
+          if (follow.timer) clearTimeout(follow.timer);
+          created.follows.delete(followId);
+        }
     });
     mock.lifecycle.closed.push(() => {
       for (const record of [...created.runs.values(), ...created.jobs.values()]) stopTimers(record);
+      for (const follow of created.follows.values()) if (follow.timer) clearTimeout(follow.timer);
+      created.follows.clear();
     });
   }
   return store;

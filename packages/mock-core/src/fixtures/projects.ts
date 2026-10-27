@@ -86,6 +86,32 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
             afterSwitch: ['php artisan queue:restart'],
             healthCheck: { url: 'https://shop.example.com/up', expectStatus: 200, timeoutSeconds: 30 },
             timeoutMinutes: 30,
+            // Deploy Phase 4 plan §3.1.1: two pass on staging's live release, and nothing came in today.
+            smoke: {
+              checks: [
+                {
+                  id: 'users',
+                  name: 'Users table answers',
+                  kind: 'sql',
+                  sql: 'select count(*) from users',
+                  expect: { op: 'gt', value: 0 },
+                },
+                {
+                  id: 'queue',
+                  name: 'Queue connection is set',
+                  kind: 'code',
+                  code: "return config('queue.default');",
+                  expect: 'truthy',
+                },
+                {
+                  id: 'orders-today',
+                  name: 'Orders came in today',
+                  kind: 'sql',
+                  sql: 'select count(*) from orders where created_at >= current_date',
+                  expect: { op: 'gt', value: 0 },
+                },
+              ],
+            },
           },
           environments: {
             staging: {
@@ -99,7 +125,7 @@ export const FAKE_FOLDERS: readonly FakeFolder[] = [
                 },
               },
             },
-            production: { path: '/var/www/shop', branch: 'main' },
+            production: { path: '/var/www/shop', branch: 'main', smokeAfterDeploy: true },
           },
         },
         // A team floor (suite principles §4.3) on classes no applet uses yet, so it shows in Settings without

@@ -108,8 +108,20 @@ describe('findings in the mock', () => {
     const tracking = await core.review.findings.tracking({ sessionId: session.id });
     expect(tracking).toMatchObject({ available: true, on: true });
     expect(tracking.estimateBytes).toBeGreaterThan(0);
+    // WP 14.14b: the step's snapshot runs as a job the window follows, then it is ready; once more, nothing new.
+    const finished = new Promise<{ jobId: string; status: string }>((resolve) => {
+      const off = core.on('job.finished', (payload) => {
+        off();
+        resolve(payload);
+      });
+    });
     const started = await core.review.findings.stepStarted({ sessionId: session.id, stepId: 'refunds' });
-    expect(started.step).toMatchObject({ stepId: 'refunds', state: 'ready', jobId: null });
+    expect(started.step).toMatchObject({ stepId: 'refunds', state: 'snapshotting' });
+    expect(started.step?.jobId).toMatch(/\S/);
+    expect(await finished).toMatchObject({ jobId: started.step?.jobId, status: 'ok' });
+    expect(
+      (await core.review.findings.stepStarted({ sessionId: session.id, stepId: 'refunds' })).step,
+    ).toMatchObject({ stepId: 'refunds', state: 'ready', jobId: null });
     const finding = await core.review.findings.create({
       sessionId: session.id,
       stepId: 'refunds',
@@ -117,6 +129,42 @@ describe('findings in the mock', () => {
     });
     expect(finding.diffState).toBe('ready');
     expect(finding.diff?.tables.length).toBeGreaterThan(0);
+  });
+
+  it('files a step whose snapshot was cancelled without its diff', async () => {
+    const { core, session } = await captured();
+    await core.review.sessions.update({
+      sessionId: session.id,
+      patch: { target: { kind: 'site', branch: 'pr-131', siteId: null } },
+    });
+    const started = await core.review.findings.stepStarted({ sessionId: session.id, stepId: 'refunds' });
+    await core.jobs.cancel({ jobId: started.step!.jobId! });
+    expect((await core.review.findings.tracking({ sessionId: session.id })).step).toMatchObject({
+      state: 'failed',
+      jobId: null,
+    });
+    const finding = await core.review.findings.create({
+      sessionId: session.id,
+      stepId: 'refunds',
+      title: 'The refund row stays pending',
+    });
+    expect(finding).toMatchObject({ diffState: 'failed', diff: null });
+  });
+
+  it('uses up the preview of a post that failed after its request went out', async () => {
+    const { core, session } = await captured();
+    const finding = await core.review.findings.create({
+      sessionId: session.id,
+      stepId: 'refunds',
+      title: 'fail-post: the totals',
+    });
+    const { previewHash } = await core.review.findings.preview({ findingId: finding.id, as: 'comment' });
+    await expect(core.review.findings.post({ findingId: finding.id, previewHash })).rejects.toMatchObject({
+      code: 'TIMEOUT',
+    });
+    await expect(core.review.findings.post({ findingId: finding.id, previewHash })).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+    });
   });
 
   it('refuses past the session’s cap, and forgets a removed finding', async () => {

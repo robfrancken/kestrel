@@ -9,6 +9,7 @@ import { useNativeStore } from './stores/native';
 import { useRequestsStore } from './stores/requests';
 import { useRecipeStore } from './stores/recipe';
 import { useSitesStore } from './stores/sites';
+import { useSiteSnapshotsStore } from './stores/snapshots';
 import { useSystemStore } from './stores/system';
 import { useManagerUiStore } from './stores/ui';
 
@@ -62,6 +63,7 @@ export default defineFeature({
       useNativeStore().listen(ctx),
       useRequestsStore().listen(ctx),
       useSystemStore().listen(ctx),
+      useSiteSnapshotsStore().listen(ctx),
       // Home's Sites section (§10.5): the sites that serve, after Servers; hidden while none does.
       ctx.home.section({
         id: 'sites',

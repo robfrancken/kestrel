@@ -236,7 +236,8 @@
         "rollback": "Rollback",
         "reviewSignOff": "Review sign-off",
         "branchRun": "Branch run",
-        "snapshotRestore": "Snapshot restore"
+        "snapshotRestore": "Snapshot restore",
+        "smoke": "Smoke checks"
       }
     },
     "home": {

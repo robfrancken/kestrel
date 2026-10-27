@@ -501,6 +501,26 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<(typeof c.PROVISION_WARNINGS)[number]>().toEqualTypeOf<c.ProvisionWarning>();
   });
 
+  it('deploy Phase 4 (deploy Phase 4 plan §5, 2.36.0)', () => {
+    expectTypeOf<Out<typeof c.DeploySmokeCheckSchema>>().toEqualTypeOf<c.DeploySmokeCheck>();
+    expectTypeOf<Out<typeof c.DeploySmokeSchema>>().toEqualTypeOf<c.DeploySmoke>();
+    expectTypeOf<Out<typeof c.SmokeCheckResultSchema>>().toEqualTypeOf<c.SmokeCheckResult>();
+    expectTypeOf<Out<typeof c.SmokeRunSummarySchema>>().toEqualTypeOf<c.SmokeRunSummary>();
+    expectTypeOf<Out<typeof c.SmokeRunSchema>>().toEqualTypeOf<c.SmokeRun>();
+    expectTypeOf<Out<typeof c.SmokeTimelineDataSchema>>().toEqualTypeOf<c.SmokeTimelineData>();
+    expectTypeOf<Out<typeof c.DeployLogSourceSchema>>().toEqualTypeOf<c.DeployLogSource>();
+    expectTypeOf<Out<typeof c.DeployLogLineSchema>>().toEqualTypeOf<c.DeployLogLine>();
+    expectTypeOf<Out<typeof c.DeployLogReadSchema>>().toEqualTypeOf<c.DeployLogRead>();
+    expectTypeOf<Out<typeof c.ServerAuditSchema>>().toEqualTypeOf<c.ServerAudit>();
+    expectTypeOf<Out<typeof c.BackupChangeRequestSchema>>().toEqualTypeOf<c.BackupChangeRequest>();
+    expectTypeOf<Out<typeof c.HeartbeatChangeRequestSchema>>().toEqualTypeOf<c.HeartbeatChangeRequest>();
+    expectTypeOf<Out<typeof c.ServerBackupSchema>>().toEqualTypeOf<c.ServerBackup>();
+    expectTypeOf<Out<typeof c.ServerHeartbeatSchema>>().toEqualTypeOf<c.ServerHeartbeat>();
+    expectTypeOf<Out<typeof c.DeployCiStatusSchema>>().toEqualTypeOf<c.DeployCiStatus>();
+    expectTypeOf<Out<typeof c.DeployCiPlanSchema>>().toEqualTypeOf<c.DeployCiPlan>();
+    expectTypeOf<(typeof c.AUDIT_FINDING_IDS)[number]>().toEqualTypeOf<c.AuditFindingId>();
+  });
+
   it('EXPLAIN, server activity, users and schema diff (WP 4.1 for WPs 5.9–5.12)', () => {
     expectTypeOf<Out<typeof c.DriverFeatureSchema>>().toEqualTypeOf<c.DriverFeature>();
     expectTypeOf<(typeof c.DRIVER_FEATURES)[number]>().toEqualTypeOf<c.DriverFeature>();

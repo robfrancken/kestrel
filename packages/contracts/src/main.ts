@@ -8,6 +8,11 @@ import {
   DEPLOY_RECIPE_COMMANDS_MAX,
   DEPLOY_WORKERS_MAX,
 } from './applets/deploy/recipe';
+import {
+  SMOKE_CHECKS_MAX,
+  SMOKE_NAME_MAX_LENGTH,
+  SMOKE_TEXT_MAX_LENGTH,
+} from './applets/deploy/smoke-checks';
 import { LedgerEntrySchema } from './egress';
 import {
   BROWSER_HOSTS_MAX,
@@ -72,7 +77,8 @@ export const MAIN_METHODS = {
   // nothing. A recipe that fetches code is approved even with no command line, since the code it fetches runs too.
   // Deploy Phase 2 plan §5.2: `processes` are the worker, scheduler and cron lines the Server page installs, which run
   // on the Server too ("Keeps running", "On a schedule"); `uploadFrom` is the local Project folder an `upload` recipe
-  // archives ("Uploads from").
+  // archives ("Uploads from"). Deploy Phase 4 plan §3.1.1: `smoke` lists the recipe's smoke checks, each verbatim
+  // ("Checks after a deploy"), since a code check runs on the Server too.
   // siteCommand (local sites design D8, WP 13.6): a Project's branch recipe (the project file's sites.branch setup and
   // build commands); `name` is the Project's, `program` its folder, and `args` the command lines, one per command.
   'main.confirmProgram': method(
@@ -104,13 +110,24 @@ export const MAIN_METHODS = {
               .max(DEPLOY_WORKERS_MAX + DEPLOY_CRON_MAX + 1) // and the scheduler
               .optional(),
             uploadFrom: z.string().max(4096).nullable().optional(),
+            smoke: z
+              .array(
+                z.object({
+                  kind: z.enum(['sql', 'code']),
+                  name: z.string().max(SMOKE_NAME_MAX_LENGTH),
+                  text: z.string().max(SMOKE_TEXT_MAX_LENGTH),
+                }),
+              )
+              .max(SMOKE_CHECKS_MAX)
+              .optional(),
           })
           .refine(
             (recipe) =>
               recipe.commands.length > 0 ||
               recipe.repository !== null ||
               (recipe.processes?.length ?? 0) > 0 ||
-              (recipe.uploadFrom ?? null) !== null,
+              (recipe.uploadFrom ?? null) !== null ||
+              (recipe.smoke?.length ?? 0) > 0,
             {
               message: 'A recipe that fetches nothing and runs no command line has nothing to approve',
               path: ['commands'],
@@ -124,6 +141,16 @@ export const MAIN_METHODS = {
       }),
     ConfirmedSchema,
     '10.5',
+  ),
+
+  // Deploy Phase 4 plan §3.6 (approval note, PR 10): the CI deploy key's private half, put on the clipboard once
+  // and never shown in a window, which has no route here. Main clears the clipboard after 60 s if it still holds the
+  // key, and logs nothing of it. The field is `secret` so both redactors scrub it from any log by mistake. `copied`
+  // is false when the clipboard couldn't take it.
+  'main.copySecret': method(
+    z.strictObject({ secret: z.string().min(1).max(4096) }),
+    z.object({ copied: z.boolean() }),
+    '15.26',
   ),
 
   // Review Phase 3 plan §3.1 (WP 14.15): the review window. Main shows the site in a sandboxed view with its own

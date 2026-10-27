@@ -1,6 +1,6 @@
 import type { SitesProjectSection, SitesRecipeProcess } from '@suite/contracts';
 
-import { importFile, phpConstraint, readYaml, versionText, type Imported } from './source';
+import { importFile, phpConstraint, readYaml, skippedEntry, versionText, type Imported } from './source';
 
 // Plan §3.1.3 (WP 13.8): Lerd's committed .lerd.yaml (lerd.sh/configuration): `php_version`, `node_version`, and
 // `workers`, the Laravel workers it starts. Each worker it knows becomes the process that runs the same artisan command
@@ -30,7 +30,7 @@ export const importLerd = (root: string): Promise<Imported | null> =>
       const known =
         typeof worker === 'string' && Object.hasOwn(WORKERS, worker) ? WORKERS[worker] : undefined;
       if (typeof worker === 'string' && known) processes[worker] = structuredClone(known);
-      else skipped.push(`workers.${String(worker)}: unknown`);
+      else skipped.push(skippedEntry(`workers.${String(worker)}`, 'unknown'));
     }
     if (Object.keys(processes).length > 0) section.processes = processes;
     return { section, skipped };
