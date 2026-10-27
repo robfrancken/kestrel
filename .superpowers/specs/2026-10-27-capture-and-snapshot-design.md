@@ -304,3 +304,225 @@ interface CaptureApi {
 ### 8.4 The inspector (13.20e, in `sites`)
 
 A **Requests** tab on a site: the list (method, path, status, time, query count, error and mail badges; assets hidden by default); the detail with tabs **Request**, **Response**, **Queries** (with the lens's badges and summary), **Logs**, **Exceptions**, **Mail**, **Jobs**. Every body and mail is shown as text, never rendered: HTML appears as source. **Copy as cURL** leaves out every redacted header. Each query offers **Explain in {applet.database}**, each origin and exception frame **Open in editor**. All text comes from the feature's locale file, and every control has a `data-testid`.
+
+## Part B — Snapshots and clones
+
+## 9. Two kinds of snapshot
+
+| Kind | What it is | Restorable | Used by |
+|---|---|---|---|
+| **Restorable** | A whole database at a moment, in a format its engine restores: a SQLite file, a Postgres custom-format dump or template database, a MySQL or MariaDB SQL dump | yes | 13.19 (seed snapshots, *before migrate*, clone from main); workflow 11 (the source of a clone is streamed, not kept) |
+| **Rows** | Each table's rows in primary-key order, as NDJSON, read through the core's own sessions | no | 14.14 (the database diff of a step) |
+
+Both are records of the shared snapshot service (`packages/core/src/snapshots/`), with one store, one cap and one sweep.
+
+## 10. The method per engine
+
+### 10.1 Restorable snapshots and restores
+
+| Engine | Snapshot | Restore (into a new or replaced database) |
+|---|---|---|
+| SQLite | WP 2.5's online backup (`backupSqlite`) to `<dataDir>/snapshots/<id>.sqlite`, while the site runs | a copy of the file next to the target, then a rename over it when no session uses the target; else "open as a new connection", as WP 2.5's restore offers |
+| Postgres, same server, no other session on the source | `CREATE DATABASE "<db>__snap_<id>" TEMPLATE "<db>"`: a file-level copy on the server, seconds for a local database | `CREATE DATABASE "<target>" TEMPLATE "<db>__snap_<id>"` (after `DROP DATABASE` of the target when it is replaced) |
+| Postgres, otherwise | WP 2.5's `pg_dump -Fc` (no owner, no privileges) to `<dataDir>/snapshots/<id>.dump` | WP 2.5's `pg_restore` into the new database |
+| MySQL, MariaDB | WP 2.5's `mysqldump`/`mariadb-dump --single-transaction --routines --triggers --events` to `<dataDir>/snapshots/<id>.sql` | WP 2.5's `mysql`/`mariadb` client into the new database |
+
+- **The template path** needs no other session on the source database; Postgres refuses it otherwise. {brand} never terminates sessions itself. The plan checks `pg_stat_activity` first and, when the site's own processes hold sessions, offers **Stop shop's processes for the snapshot** (through `sites`, which restarts them after), else falls back to `pg_dump` (Q14).
+- **Native services** (`sites` Phase 3 §3.3) make the template path the usual one for Postgres: {brand} knows every client of the instance. MySQL and MariaDB have no cheap same-server copy (the clone plugin copies a whole instance), so they dump and load; on a local instance that takes seconds for development-sized data.
+- **Clone from main** (13.19): a branch database made from the main site's database instead of migrate and seed. It is a restorable snapshot of the main database restored into the branch's name, in one plan, through the same paths. The main database is the developer's own local one, so it isn't masked.
+- **Seed snapshots** (13.19): after a branch's migrate and seed, `sites` takes a restorable snapshot labelled *seeded*. **Reset to clean state** restores it instead of migrating and seeding again, when the branch's migrations haven't changed since (the plan compares the `migrations` table).
+
+### 10.2 Clones from another environment (workflow 11)
+
+`database.cloneTables { fromEnv, toEnv, tables, masking }` (§16) copies tables from an environment's connection (staging, through its SSH tunnel when it has one) into a local one:
+1. **Stream, never store:** WP 2.5's dump tool, limited to the chosen tables and data with their structure, writes to its standard output, which is piped straight into the local restore tool's standard input. No dump file of unmasked data is ever written (CS8). The pipe is a new helper beside `runTool` in `transfer/tools/run.ts`: both processes start together, a failure of either kills both, and cancel kills both.
+2. **Into a staging database** on the local server, named `<target>__masking_<id>`, never the target's name (§13).
+3. **Mask** (§13), then give it its final name.
+
+A source tagged `production` is refused in v1 (Q12). A target that isn't tagged `local` is refused (§12).
+
+### 10.3 Rows snapshots
+
+- For each table with a primary key (at most 200 tables), the core streams `SELECT * FROM t ORDER BY <pk>` through WP 2.5's streaming select (the export engine's `Dialect.select` path, never the result store) into `<dataDir>/snapshots/<id>/<n>.ndjson`, one value encoding with the export's `CellValue` rules.
+- A table without a primary key gets its row count only, and the diff reports "rows added or removed: n" for it.
+- **Caps:** 256 MB per rows snapshot; past it, the snapshot stops and the diff says which tables it didn't read.
+- **Cost:** a full read of the database, as a job with progress and cancel. §14 decides when it runs.
+
+## 11. Where snapshots live
+
+- **Files** under `<dataDir>/snapshots/` (folder `0700`, files `0600`), named by the snapshot's uuid; written to a `.part` file and renamed.
+- **Template snapshots** live on the database server, as databases named `<db>__snap_<id>` (cut to 63 characters with a hash, as `sites`' branch names are). Their size is read from the server (`pg_database_size`).
+- **Records** in the app store: `snapshots(id, kind 'restorable' | 'rows', engine, connection_id, database, method 'file' | 'dump' | 'template', file, server_name, label, origin 'user' | 'seeded' | 'beforeMigrate' | 'step', site_id, bytes, created_at)`.
+- **The cap:** 10 GiB in all (setting `snapshots.maxGiB`, 1–200). A new snapshot that would pass it is refused (`storageFull`), naming the largest ones.
+- **Retention:**
+  - snapshots the user made stay until removed;
+  - automatic ones (`seeded`, `beforeMigrate`) keep the newest 3 per database (setting `snapshots.autoKeep`);
+  - rows snapshots go as soon as their diff is made, and at most 24 hours after they were taken;
+  - a branch site's snapshots go with the site (its remove plan lists them).
+- **The sweep** at core start and every hour: files with no record, `.part` files, records whose file is gone, template databases and staging databases left by a crash (§13), each through the safety gate.
+- **Not encrypted** (Q6): local development data under the user's folder, `0700`. A clone from staging is masked before any byte of it is written to a file or a database {brand} names as the target.
+
+## 12. The safety gate
+
+Every statement goes through the core's safety gate, and every write is previewed and approved.
+
+- **Reads** (rows snapshots, sizes, `pg_stat_activity`, the schema for masking) run on the connection manager's sessions and pass `checkAppReads`, as {brand}'s other own reads do.
+- **Writes** (`CREATE DATABASE … TEMPLATE`, `DROP DATABASE` of a replaced target or a removed template snapshot, the masking `UPDATE`s, a restore tool run) use origin **`restore`**, so they show in the console log with restores, under the target connection's safe-mode level. No new origin (Q8).
+- **One plan per action.** `snapshots.plan` returns every statement and tool run as text (the tool runs as their argv, without a password), the target database, its environment, what is replaced, the masking table (§13) and the gate's `ConfirmationRequired`. `snapshots.apply { planId, confirmationToken? }` rebuilds the plan and refuses `PREVIEW_REQUIRED` when its hash changed, as `sites`' branch plans do. Then `requireApproval`:
+  - a snapshot (it reads, and writes only {brand}'s own files or `__snap_` databases): no prompt beyond the plan for a local source; the source's rung for a non-local one;
+  - a restore or clone into an existing database: `destructive`, with the database's name typed (the gate's `requireTypedName` rule, which today applies on production only, is required here on every environment, because the target is replaced whole);
+  - a clone into a new database: `structure`.
+- **Targets are local only.** A restore, a clone or a masked copy may write only to a connection whose environment is tagged `local`, or a connection with no Project link whose own tag is `local` or `development`. Anything else is `INVALID_INPUT` (`targetNotLocal`), before a plan is made (Q10).
+- **Names** go through `quoteIdentifier`, values through `dialect.literal()`; nothing is built with `${}`. Snapshot and staging names are {brand}'s own pattern, checked again before every `DROP DATABASE`: the sweep drops only names matching `__snap_<id>` or `__masking_<id>` whose id is in its records or whose marker table says so (§13).
+
+## 13. Masking (workflow 11)
+
+### 13.1 Which columns
+
+A column is masked when any of these says so, and the plan lists each with the reason:
+1. **The team's rules** in the project file's `database.masking` section (committed, team-shared; `database` owns its schema, Q11):
+   ```json
+   "database": { "masking": {
+     "tables": { "users": { "email": "email", "name": "name", "notes": "null" } },
+     "columns": { "phone": "phone", "vat_number": "hash" },
+     "keep": ["users.locale"]
+   } }
+   ```
+   `tables` names exact columns; `columns` applies to a column of that name in any table; `keep` turns off a detected column.
+2. **Names:** a fixed list, matched case-insensitively as whole words of the column name: `email`, `phone`, `mobile`, `first_name`, `last_name`, `full_name`, `name` (on tables named like `users`, `customers`, `people`, `contacts`, `members`), `address`, `street`, `postcode`, `zip`, `city`, `birth`, `dob`, `ip`, `ip_address`, `iban`, `card`, `ssn`, `tax_id`, `passport`; and the secret ones, always masked: `password`, `remember_token`, `api_token`, `token`, `secret`, and `two_factor_*`.
+3. **Types:** Postgres `inet`, `cidr` and `macaddr`.
+
+Text and JSON columns of a table that has masked columns, but aren't masked themselves, are listed under **Check by hand** (`notes`, `meta`, `payload`): free text can hold personal data no rule finds.
+
+### 13.2 The functions
+
+A fixed list, each a per-dialect SQL expression the core builds (never SQL from the project file):
+
+| Function | Result | Keeps |
+|---|---|---|
+| `email` | `user-<h>@example.test`, `<h>` a hash of the row's key | unique, valid email |
+| `name` | `Person <h>` | — |
+| `phone` | `+1 555 01<last two digits of h>` | a valid-looking number |
+| `text` | `[masked]` | — |
+| `hash` | the first 16 hex of SHA-256 of the value with a salt made for this clone | equal inputs give equal outputs, so joins on masked values still match |
+| `date` | the value shifted by a number of days from −365 to 365, chosen once per clone | order within a column |
+| `ip` | `192.0.2.<h mod 256>` (the documentation range) | — |
+| `null` | NULL (nullable columns only; else `text`) | — |
+| `keep` | the value | — |
+
+The salt and the shift live in core memory for the clone and are dropped after it. Secret columns (`password`, tokens) always get `text`, or NULL when nullable, whatever the rules say: a clone never carries a usable hash.
+
+### 13.3 How a masked clone is made, and why nothing unmasked is left
+
+1. **Plan** (`snapshots.plan { action: 'clone' }`): the source schema (tables, columns, types, keys), the rules, the masking table, the statements; approval as §12.
+2. **Staging database:** `CREATE DATABASE "<target>__masking_<id>"`; on MySQL and MariaDB, its first table is `__suite_masking` (a marker naming the clone). SQLite: a file `<target>.masking-<id>` beside the target.
+3. **Stream** the chosen tables into it (§10.2). No file.
+4. **Mask** each table in its own transaction (`UPDATE … SET col = <expr>` for every masked column), then **check** each column (a count of rows whose value doesn't match the function's output pattern must be 0), else stop with `maskingIncomplete`.
+5. **Name it:** Postgres `ALTER DATABASE … RENAME TO "<target>"`; SQLite a rename of the file; MySQL and MariaDB have no database rename, so the tables are moved with `RENAME TABLE … TO "<target>".…` and the staging database (and its marker) dropped.
+6. **On any failure or cancel,** a `finally` drops the staging database or file. **At core start,** the sweep drops every `__masking_` database or file still there (§11), before any connection can open it.
+
+The staging database never gets a connection in {brand}'s list, the inspector or a hand-off. Deleted files aren't shredded: masking keeps unmasked data out of what {brand} keeps, not out of the disk's free blocks.
+
+**What masking doesn't promise** (said in the dialog): data in JSON or free-text columns no rule names, binary columns, and tables left out of the clone. It is a development convenience, not anonymisation for compliance.
+
+## 14. The step diff (`review` 14.14)
+
+**What `review` asks for** (its Phase 3 plan §3.8): a snapshot when a step begins and a diff when the tester files a finding, on the branch database only, bounded.
+
+- **When:** the session's **Track database changes** (per session) takes a rows snapshot (§10.3) when a step is focused for the first time, and another at **File a finding**. It is on by default when the branch database is 64 MB or smaller by the engine's own estimate (`pg_database_size`, `information_schema.tables`, the file's size), and offered with that estimate otherwise (Q13).
+- **Where:** only the branch database of a site in a `local`-tagged environment, through the environment's linked connection. Never a Server's database, a shared one or a non-local one.
+- **The diff** is a merge of the two snapshots' sorted files, table by table:
+  - per table: inserted, updated (each changed column's old and new value) and deleted rows, by primary key;
+  - **caps:** 50 tables, 100 rows a table, values cut at 1 KiB, 1 MB of JSON; what was left out is counted;
+  - secret columns (§13.1's secret names) show `[redacted]`; other values are kept, as screenshots keep what they show.
+- **Beside it,** the finding lists the step's write queries from capture (§3.2), so "what changed" sits next to "the statements that changed it".
+- **Kept:** `review` copies the diff into the finding (`snapshots.diffForFinding`, §16.3); both rows snapshots are deleted once the diff is made.
+- **Cost:** two full reads of the branch database, each a cancellable job. One step's tracking runs at a time per session; a new step's snapshot waits for the previous diff.
+
+## 15. What is reused
+
+| Need | Reused | Added |
+|---|---|---|
+| Tool detection, versions, compatibility (`pg_dump` ≥ the server's major) | `transfer/tools/{detect,status}.ts` | — |
+| The endpoint, SSH tunnels, TLS options | `ConnectionManager.toolEndpoint` | — |
+| Passwords to tools | `PGPASSWORD`; the MySQL option file (`transfer/tools/secrets.ts`) | — |
+| Running tools, progress, cancel, temp folders | `runToolInJob`, `toolTempDir`, the job manager | the dump-to-restore pipe helper (§10.2) |
+| SQLite backup | `backupSqlite` | — |
+| Dump and restore arguments | `pgDumpArgs`, `mysqlDumpArgs`, the restore modules | a split of `startBackup` and `startRestore` into a job-free function and the job wrapper, so snapshots run them inside their own jobs (13.19a) |
+| Restore's gate and summary | origin `restore`, `ConfirmationRequired` | the plan of §12 |
+| Streaming reads | the export engine's `Dialect.select` | rows snapshots and the diff (§10.3, §14) |
+| Query facts, origins, values as the database got them | the code loader's `Frames` and `Bindings` | moved into a PHP file the loader and the capture hook both include (13.20c, a `code` lane amendment) |
+| Text redaction | `redactSecretShapes`, `redactTexts`, `isSecretKeyName` | the worker and the PHP hook's ports of those patterns, tested against one fixture corpus |
+| The router's proxy core, header filter, share listener | `packages/egress/src/router/proxy.ts` | the capture tee (§4.2) |
+
+## 16. Contract items and edits to other specs
+
+All additive, in one contract PR first (13.20a), taking the next free minor when it opens (review Phase 3's PR 1 takes 2.33.0). Its 02 §5 note is the next free label after §5.aj. Both namespaces are shared (`NAMESPACE_OWNERS.capture = 'shared'`, `snapshots` likewise).
+
+### 16.1 Capture
+
+§8.1 and §8.2: the types, `capture.requests.list`, `.get`, `.clear`, `capture.mode.get`, `.set`, `capture.export`, the event `capture.requests.added`, three settings. `QueryFactsSchema` moves out of `applets/code/events.ts` into a shared file, which the code `query` event and `CapturedQuery` both use (the code event's shape is unchanged).
+
+### 16.2 Snapshots
+
+```ts
+type SnapshotKind = 'restorable' | 'rows';
+interface Snapshot { id: string; kind: SnapshotKind; engine: EngineId; connectionId: string; database: string;
+  method: 'file' | 'dump' | 'template'; label: string | null; origin: 'user' | 'seeded' | 'beforeMigrate' | 'step';
+  siteId: string | null; bytes: number | null; createdAt: string }
+type SnapshotAction =
+  | { action: 'create'; connectionId: string; database: string; label?: string }
+  | { action: 'restore'; snapshotId: string; into: { connectionId: string; database: string } }
+  | { action: 'clone'; from: { connectionId: string; database: string; tables?: string[] };
+      into: { connectionId: string; database: string }; masking: 'project' | 'none' }
+  | { action: 'remove'; snapshotId: string };
+interface SnapshotPlan { planId: string; action: SnapshotAction['action']; target: { connectionName: string;
+  database: string; environment: EnvironmentTag; replaced: boolean } | null;
+  steps: { title: string; sql: string | null; argv: string[] | null }[];
+  masking: { table: string; column: string; fn: MaskingFunction; reason: 'rule' | 'name' | 'type' | 'secret' }[];
+  checkByHand: { table: string; column: string }[]; estimateBytes: number | null;
+  confirmation: ConfirmationRequired | null; warnings: ('otherSessions' | 'largeDatabase' | 'productionSource')[] }
+interface RowsDiff { id: string; tables: { name: string; inserted: Row[]; updated: { key: Row; changes: Record<string,
+  { from: CellValue; to: CellValue }> }[]; deleted: Row[]; omitted: number; keyless: boolean }[]; omittedTables: number }
+```
+
+| Method | Params → result |
+|---|---|
+| `snapshots.list` | `{ connectionId?, siteId? }` → `Snapshot[]` (≤ 500) |
+| `snapshots.plan` | `SnapshotAction` → `SnapshotPlan` |
+| `snapshots.apply` | `{ planId, confirmationToken? }` → `{ jobId }`; `PREVIEW_REQUIRED` when the plan changed |
+| `snapshots.diff.get` | `{ diffId }` → `RowsDiff` |
+
+- **Event** `snapshots.changed { snapshotId, reason: 'created' | 'removed' | 'restored' }`, broadcast.
+- **Settings:** `snapshots.maxGiB` (10), `snapshots.autoKeep` (3).
+- **INVALID_INPUT reasons:** `targetNotLocal`, `productionSource`, `storageFull`, `otherSessions`, `maskingIncomplete`.
+- **Masking:** `MASKING_FUNCTIONS`; the `database.masking` project-file schema (in `database`'s project section, with the file's forbidden keys).
+
+### 16.3 Core-internal APIs
+
+```ts
+// packages/core/src/snapshots/api.ts — for review 14.14 and sites 13.19
+interface SnapshotsApi {
+  rows(target: { connectionId: string; database: string }, signal: AbortSignal): Promise<{ snapshotId: string }>;
+  diff(before: string, after: string, signal: AbortSignal): Promise<RowsDiff>;   // deletes both snapshots
+  restorable(target: { connectionId: string; database: string }, origin: Snapshot['origin'], signal: AbortSignal):
+    Promise<Snapshot>;
+}
+```
+With `CaptureApi` (§8.3). Both refuse targets that aren't local (§12), whoever calls them.
+
+### 16.4 The catalogue
+
+- `database.cloneTables` becomes final: `{ fromEnv, toEnv, tables, masking: 'project' }` (the envelope's Project), `link: false`. It opens `database`'s clone dialog with the plan; it never runs on arrival.
+- `database.openSqlWithPlan` becomes final (§7), built by 13.20f.
+- New `database.openSnapshotDiff { diffId }`, `link: false`: `database`'s diff view, which `review`'s finding and `sites`' snapshot list open.
+- `sites.openRequest { requestId }` and `review.openFinding { findingId }` keep their shapes. `review.openFinding` becomes final in 14.14's own contract PR.
+
+### 16.5 Edits the coordinator applies to other documents
+
+1. **`review` Phase 3 plan §3.1.6:** the review window's network capture keeps the response header `X-Request-Id` (≤ 64 characters, the `r_` pattern only) besides `content-type`; `CaptureRequest` gains `requestId: string | null`. Its §3.8 item 1 is answered by this spec's §3.3: no header from the proxy.
+2. **The `sites` design §9.1 step 5:** `branch.database` gains `clone` for MySQL, MariaDB and Postgres (SQLite already has `copy`): the main site's database cloned through 13.19 (§10.1). §13's 13.19 and 13.20 rows point at this spec.
+3. **The `sites` design §11:** the site view gains the **Requests** tab (§8.4) and a **Snapshots** list.
+4. **The `review` design §2.3:** "Needs the capture and snapshot specs first" points at this spec.
+5. **The suite principles §5.3:** workflow 11's command takes `masking`; workflow 6 and 7 name this spec.
+6. **02-contracts §5:** the next free label, once 13.20a is open.
