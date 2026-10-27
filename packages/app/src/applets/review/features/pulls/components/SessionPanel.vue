@@ -27,6 +27,7 @@ import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
 import EmptyView from './EmptyView.vue';
 import ExplorePanel from './ExplorePanel.vue';
+import FindingsSection from './FindingsSection.vue';
 import ModePicker from './ModePicker.vue';
 import PreflightBanners from './PreflightBanners.vue';
 import SessionHeader from './SessionHeader.vue';
@@ -40,7 +41,7 @@ import WindowStrip from './WindowStrip.vue';
 // says what changed and offers Update; after a retarget, a banner says so, with Update and, when the tester's Approve is
 // on the head, Withdraw the check….
 // Phase 2 plan §3.5–§3.6: preflight's warnings come first, and the start card offers the pull request's checkboxes as
-// steps.
+// steps. WP 14.14b: the session's findings come after its checklist.
 const { t } = useI18n();
 const shell = useShell();
 const ht = useHostText();
@@ -212,6 +213,7 @@ const finish = (): void => store.runCommand('review.finish');
           <WindowStrip />
           <ExplorePanel v-if="session.explore" :session="session" />
           <ChecklistSection v-else :session="session" />
+          <FindingsSection :session="session" />
         </template>
         <div
           v-else

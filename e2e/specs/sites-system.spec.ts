@@ -25,35 +25,31 @@ async function openPanel(page: Page): Promise<void> {
   await expect(page.getByTestId('sites.system.testNames.state')).toBeVisible();
 }
 
-test(
-  'each row’s Preview shows its steps and changes nothing',
-  { tag: ['@SITES-16'] },
-  async ({ page, core }) => {
-    await needSystemCore(core);
-    const before = await core.sites.system.list({});
-    const { sites } = pagesFor(page);
-    await sites.show();
-    await openPanel(page);
-    for (const change of before) {
-      const preview = page.getByTestId(`sites.system.${change.kind}.preview`);
-      // Where ports need no system change, the row is a toggle: it has no Preview.
-      if ((await preview.count()) === 0) continue;
-      await preview.click();
-      const dialog = page.getByTestId('sites.system.dialog');
-      await expect(dialog).toBeVisible();
-      await expect(page.getByTestId(`sites.system.dialog.${change.kind}`)).toBeVisible();
-      // HTTPS's Turn on names the root by SHA-256 and SHA-1, the thumbprint Windows' own prompt shows.
-      if (change.kind === 'caTrust' && change.state === 'off')
-        await expect(page.getByTestId('sites.system.dialog.certificate')).toContainText('SHA-1');
-      await expect(page.getByTestId('sites.system.dialog.confirm')).toHaveCount(0);
-      await page.getByTestId('sites.system.dialog.cancel').click();
-      await expect(dialog).toBeHidden();
-    }
-    expect(await core.sites.system.list({})).toEqual(before);
-  },
-);
+test('each row’s Preview shows its steps and changes nothing', async ({ page, core }) => {
+  await needSystemCore(core);
+  const before = await core.sites.system.list({});
+  const { sites } = pagesFor(page);
+  await sites.show();
+  await openPanel(page);
+  for (const change of before) {
+    const preview = page.getByTestId(`sites.system.${change.kind}.preview`);
+    // Where ports need no system change, the row is a toggle: it has no Preview.
+    if ((await preview.count()) === 0) continue;
+    await preview.click();
+    const dialog = page.getByTestId('sites.system.dialog');
+    await expect(dialog).toBeVisible();
+    await expect(page.getByTestId(`sites.system.dialog.${change.kind}`)).toBeVisible();
+    // HTTPS's Turn on names the root by SHA-256 and SHA-1, the thumbprint Windows' own prompt shows.
+    if (change.kind === 'caTrust' && change.state === 'off')
+      await expect(page.getByTestId('sites.system.dialog.certificate')).toContainText('SHA-1');
+    await expect(page.getByTestId('sites.system.dialog.confirm')).toHaveCount(0);
+    await page.getByTestId('sites.system.dialog.cancel').click();
+    await expect(dialog).toBeHidden();
+  }
+  expect(await core.sites.system.list({})).toEqual(before);
+});
 
-test('Turn on asks first, and its Cancel changes nothing', { tag: ['@SITES-16'] }, async ({ page, core }) => {
+test('Turn on asks first, and its Cancel changes nothing', async ({ page, core }) => {
   await needSystemCore(core);
   const before = await core.sites.system.list({});
   const names = before.find((change) => change.kind === 'testNames');

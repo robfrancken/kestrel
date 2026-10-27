@@ -1,5 +1,6 @@
 import { defineFeature } from '#app/shell/types';
 import { pullsCommands } from './composables/commands';
+import { useFindingsStore } from './stores/findings';
 import { useReviewStore } from './stores/review';
 import { useBranchSiteStore } from './stores/site';
 import { useReviewWindowStore } from './stores/window';
@@ -34,6 +35,7 @@ export default defineFeature({
       useReviewStore().listen(ctx),
       useBranchSiteStore().listen(ctx),
       useReviewWindowStore().listen(ctx),
+      useFindingsStore().listen(ctx),
     ];
     return () => {
       for (const off of offs) off();

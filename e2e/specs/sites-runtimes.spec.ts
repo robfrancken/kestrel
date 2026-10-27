@@ -37,62 +37,61 @@ async function openRuntimes(page: Page): Promise<void> {
   await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
 }
 
-test(
-  'the panel lists the manifest’s runtimes, and Install asks first: its Cancel downloads nothing',
-  { tag: ['@SITES-15'] },
-  async ({ page, core }) => {
-    await needManagedCore(core);
-    const { sites } = pagesFor(page);
-    await sites.show();
-    await openRuntimes(page);
-    const available = (await core.sites.managed.list({})).find(
-      (runtime) => runtime.kind === 'php' && runtime.state === 'available',
-    );
-    test.skip(available === undefined, 'Every PHP the manifest lists is installed already.');
-    const row = page.getByTestId(`sites.runtimes.row.php-${available!.version}`);
-    await expect(row).toContainText(available!.host);
-    await expect(row).toContainText(available!.licence);
-    await page.getByTestId(`sites.runtimes.row.php-${available!.version}.install`).click();
-    const dialog = page.getByTestId('sites.runtimes.confirm.dialog');
-    await expect(dialog).toContainText(available!.host);
-    await expect(page.getByTestId('sites.runtimes.confirm')).toBeFocused();
-    await page.getByTestId('sites.runtimes.confirm.cancel').click();
-    await expect(dialog).toBeHidden();
-    await expect(page.getByTestId(`sites.runtimes.row.php-${available!.version}.install`)).toBeVisible();
-    await expect(page.getByTestId(`sites.runtimes.row.php-${available!.version}.progress`)).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(page.getByTestId('sites.runtimes.panel')).toBeHidden();
-  },
-);
+test('the panel lists the manifest’s runtimes, and Install asks first: its Cancel downloads nothing', async ({
+  page,
+  core,
+}) => {
+  await needManagedCore(core);
+  const { sites } = pagesFor(page);
+  await sites.show();
+  await openRuntimes(page);
+  const available = (await core.sites.managed.list({})).find(
+    (runtime) => runtime.kind === 'php' && runtime.state === 'available',
+  );
+  test.skip(available === undefined, 'Every PHP the manifest lists is installed already.');
+  const row = page.getByTestId(`sites.runtimes.row.php-${available!.version}`);
+  await expect(row).toContainText(available!.host);
+  await expect(row).toContainText(available!.licence);
+  await page.getByTestId(`sites.runtimes.row.php-${available!.version}.install`).click();
+  const dialog = page.getByTestId('sites.runtimes.confirm.dialog');
+  await expect(dialog).toContainText(available!.host);
+  await expect(page.getByTestId('sites.runtimes.confirm')).toBeFocused();
+  await page.getByTestId('sites.runtimes.confirm.cancel').click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByTestId(`sites.runtimes.row.php-${available!.version}.install`)).toBeVisible();
+  await expect(page.getByTestId(`sites.runtimes.row.php-${available!.version}.progress`)).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('sites.runtimes.panel')).toBeHidden();
+});
 
-test(
-  'Settings’ Get PHP opens the panel, and with no PHP the php rung asks before it installs',
-  { tag: ['@SITES-15'] },
-  async ({ page, core, pick }) => {
-    await needManagedCore(core);
-    const root = plainSite('shop');
-    await pick('project', [root]);
-    const projectId = (await core.projects.create({ rootPath: root })).id;
-    await reloadApp(page);
-    await page.getByTestId('projects.picker.trigger').click();
-    await page.getByTestId(`projects.picker.project.${projectId}`).click();
-    await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
-    const { sites } = pagesFor(page);
-    await sites.show();
-    await sites.addActiveProject('PHP');
-    await sites.tab('settings').click();
-    await page.getByTestId('sites.settings.getPhp').click();
-    await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
-    await page.keyboard.press('Escape');
+test('Settings’ Get PHP opens the panel, and with no PHP the php rung asks before it installs', async ({
+  page,
+  core,
+  pick,
+}) => {
+  await needManagedCore(core);
+  const root = plainSite('shop');
+  await pick('project', [root]);
+  const projectId = (await core.projects.create({ rootPath: root })).id;
+  await reloadApp(page);
+  await page.getByTestId('projects.picker.trigger').click();
+  await page.getByTestId(`projects.picker.project.${projectId}`).click();
+  await expect(page.getByTestId('projects.environment.trigger')).toContainText('Local');
+  const { sites } = pagesFor(page);
+  await sites.show();
+  await sites.addActiveProject('PHP');
+  await sites.tab('settings').click();
+  await page.getByTestId('sites.settings.getPhp').click();
+  await expect(page.getByTestId('sites.runtimes.panel')).toBeVisible();
+  await page.keyboard.press('Escape');
 
-    const { php } = await core.sites.runtimes({});
-    test.skip(php.length > 0, 'This machine has a PHP, so the php rung is ok and has no install action.');
-    await sites.tab('overview').click();
-    const action = page.getByTestId('sites.health.php.action');
-    await expect(action).toHaveText(/^Get PHP /);
-    await action.click();
-    await expect(page.getByTestId('sites.runtimes.confirm.dialog')).toBeVisible();
-    await page.getByTestId('sites.runtimes.confirm.cancel').click();
-    await expect(page.getByTestId('sites.runtimes.confirm.dialog')).toBeHidden();
-  },
-);
+  const { php } = await core.sites.runtimes({});
+  test.skip(php.length > 0, 'This machine has a PHP, so the php rung is ok and has no install action.');
+  await sites.tab('overview').click();
+  const action = page.getByTestId('sites.health.php.action');
+  await expect(action).toHaveText(/^Get PHP /);
+  await action.click();
+  await expect(page.getByTestId('sites.runtimes.confirm.dialog')).toBeVisible();
+  await page.getByTestId('sites.runtimes.confirm.cancel').click();
+  await expect(page.getByTestId('sites.runtimes.confirm.dialog')).toBeHidden();
+});

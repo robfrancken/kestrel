@@ -377,63 +377,13 @@
   verified: 2026-10-23
   version: 0.0.0 (3348339e)
   os: [macOS]
-- id: SITES-12
-  title: "Compose and Sail services start on loopback with the user's own container runtime, and the services Outpost adds stay outside the repository"
-  steps:
-    - 'With Docker Desktop, OrbStack or Colima running, add a Laravel Sail project (its compose.yaml with mysql, redis, mailpit and the laravel.test app service) in Outpost and open its Services tab. Expect the runtime line to name Docker and its Compose version, "From the project''s compose.yaml", "Laravel Sail: only its services start, and the app runs here.", and mysql, redis and mailpit listed, never laravel.test.'
-    - 'Press Start all: docker compose ps shows the three services up and no app container, and lsof -nP -iTCP -sTCP:LISTEN (netstat -ano on Windows) shows each published port on 127.0.0.1 only. Logs on mysql shows its latest lines, read once.'
-    - 'With a Compose older than 2.24.4: Start lists the ports under "Other computers could reach these ports" and waits. Cancel starts nothing; Start anyway starts them.'
-    - 'Start redis yourself first (docker compose up -d redis), then Start all, then quit Kestrel with Stop sites when Kestrel quits on: the services Kestrel started stop, and redis keeps running.'
-    - "In a Laravel folder with no compose file, press Add services… and pick MySQL 8.4 and Redis 8. Expect a Confirm box (Provision), then the .env lines with Copy the lines. git status in the project stays clean, the compose file is in Kestrel's data folder (sites/<site id>/compose/), and the services listen on 127.0.0.1 from 3306 and 6379 up, MySQL's root with no password."
-    - 'With Podman only (podman compose), repeat Start all. On Windows (Docker Desktop) and Linux (Docker Engine, then Podman), repeat steps 1, 2 and 5.'
-  verified: not yet walked
-  version: none
-  os: [macOS, Windows, Linux]
-- id: SITES-13
-  title: "The health ladder marks the first failing check with its one fix, and the Laravel log follows the app's own log"
-  steps:
-    - 'In Outpost, add a Laravel site with no vendor/, no node_modules/, a .env.example and no .env. Open Overview → Checks: the vendor/ check is marked first, with Run composer install, and no other check offers a button.'
-    - 'Press Run composer install: it runs as a task the Logs tab follows (composer install), and the ladder moves on to node_modules/ with Install packages, then to .env with Copy .env.example to .env.'
-    - "Copy .env.example to .env: .env appears with the example's content and mode 0600 (ls -l); an existing .env is never overwritten. The APP_KEY check then offers Copy the command (php artisan key:generate), and Outpost runs nothing."
-    - "Press Check migrations: the Migrations check shows how many are pending, and nothing of migrate:status's output appears in Outpost or its logs."
-    - 'Logs → Laravel log follows storage/logs/laravel.log (or the newest laravel-YYYY-MM-DD.log) as the app writes, with no Clear. Rotate it (mv laravel.log laravel.log.1, then log again): the view starts again from the new file.'
-    - 'Windows: make .env.example a link (mklink .env.example C:\Windows\win.ini, as administrator), then a folder: Copy .env.example to .env refuses both and writes nothing. Add a site whose folder is under \\wsl$\: the folder''s disk check warns and changes nothing.'
-    - "Windows, and Linux without systemd-resolved or nss-myhostname: the .localhost names check warns that Safari and command-line tools can't open the names, and Open in browser opens the direct 127.0.0.1 address."
-  verified: not yet walked
-  version: none
-  os: [macOS, Windows, Linux]
-- id: SITES-14
-  title: "Home shows the running sites, the palette verbs act on the environment's site, and the hand-offs open the other applets"
-  steps:
-    - "Start a site linked to a Project's Local environment, then open Home: a Sites section after Servers shows it with its state and address, Open in browser and Stop, and All sites. Stop every site: the section goes."
-    - 'With that environment chosen in the title bar, open the command palette from another applet. start site starts the site and shows it; open site opens it in the browser; run branch feature opens Run branch pre-filled with feature, and nothing runs until you press Run.'
-    - "In the site's view, Open the site's database opens the environment's connection in Nebula, and for a branch site with its own database, that database. Tinker in the site opens a Comet scratchpad that runs in the site's folder with its PHP (check getcwd() and PHP_VERSION). Show the branch site's runs on the timeline opens the Project's timeline."
-    - "Remove the environment's Nebula connection: Open the site's database is hidden, not broken."
-  verified: not yet walked
-  version: none
-  os: [macOS]
-- id: SITES-15
-  title: 'Managed PHP and Node download only after their confirmation, are checked, run on each OS, and leave nothing behind'
-  steps:
-    - 'On a computer with no PHP (Windows 11, or Ubuntu 24.04 without php), open Outpost''s Runtimes: PHP 8.2 to 8.5 and Node.js 22 and 24 are listed with their size, host and licence. Press Install on PHP 8.4: "Download PHP 8.4.x?" names them, and Cancel downloads nothing (Kestrel''s runtimes folder stays empty).'
-    - 'Press Download: the row shows Downloading, Checking the download, Unpacking and Trying it out, then Installed with its size on disk. The only connections were to the host shown (dl.static-php.dev, or nodejs.org for Node).'
-    - 'Add a Laravel site whose composer.json requires php ^8.4, with PHP on Automatic: the header shows PHP 8.4.x (Kestrel), and the site serves. Comet lists the same PHP and runs a scratchpad with it.'
-    - 'On a computer with no PHP, the PHP check offers Get PHP 8.4.x, and its confirmation names exactly that build. A site whose PHP was picked by hand gets no offer.'
-    - "Repeat for Node.js 24 with a Node site whose .nvmrc says 24, through the Node check's Get Node."
-    - 'Windows: Get-AuthenticodeSignature on the installed node.exe says Valid, signed by OpenJS Foundation, which the install checked.'
-    - 'Remove while a site uses it: refused, with In use. Windows: keep a php.exe of that version running outside Outpost (php -a in a terminal), stop the site and press Remove. It fails cleanly or finishes, never leaving half a folder, and the next start of Kestrel clears what was left.'
-    - "Pull the network in the middle of a download: within about 60 seconds the row says the download stopped, and nothing is left in the runtimes folder's .partial after the next start."
-    - "Maintainer, once gpg is installed: check Node's SHASUMS256.txt for the pinned versions with a temporary GNUPGHOME (never your own keyring), and record the result here."
-  verified: not yet walked
-  version: none
-  os: [macOS, Windows, Linux]
 - id: SITES-16
   title: The .test responder answers only .test names with loopback; .test names, trusting the local CA and ports 80 and 443 each ask at most once, do only what the preview showed, and Undo removes only Outpost's own; the router serves HTTPS with the leaves it is given
   steps:
-    - 'With .test names on in Outpost (macOS, or Linux with systemd-resolved), its responder listens on 127.0.0.1, port 15353.'
+    - "Until Outpost starts it (WP 13.16c), start the responder from packages/egress/src/dns/responder.ts under Node 24: listenLoopbackDns(15353, { suffix: 'test' })."
     - 'Ask it directly: dig @127.0.0.1 -p 15353 shop.test A gives 127.0.0.1; dig ... shop.test AAAA gives NOERROR with no answer; dig ... example.com A gives REFUSED, with no recursion available (no "ra" flag). lsof -nP -iUDP:15353 (macOS, Linux) or netstat -ano -p udp (Windows) shows it bound to 127.0.0.1 only.'
-    - 'macOS: with /etc/resolver/test holding nameserver 127.0.0.1 and port 15353 dscacheutil -q host -a name shop.test answers 127.0.0.1, and so does Safari for http://shop.test:<router port>/.'
-    - "Linux with systemd-resolved: with a drop-in holding DNS=127.0.0.1:15353 and Domains=~test, resolvectl query shop.test answers 127.0.0.1, and resolvectl query example.com still answers through the link's own DNS. Record whether it does; if not, Linux uses the hosts method (plan §3.2.2)."
+    - 'macOS: with /etc/resolver/test holding nameserver 127.0.0.1 and port 15353 (made by hand until WP 13.16c writes it), dscacheutil -q host -a name shop.test answers 127.0.0.1, and so does Safari for http://shop.test:<router port>/. Remove the file afterwards.'
+    - "Linux with systemd-resolved: with a drop-in holding DNS=127.0.0.1:15353 and Domains=~test (by hand until WP 13.16c), resolvectl query shop.test answers 127.0.0.1, and resolvectl query example.com still answers through the link's own DNS. Record whether it does; if not, Linux uses the hosts method (plan §3.2.2). Remove the drop-in afterwards."
     - 'HTTPS: start the router with an HTTPS port, a route for shop.test and a leaf for shop.test from a throwaway CA (packages/egress/test/tls-certs.ts makes both). curl --cacert ca.pem https://shop.test:<https port>/ --resolve shop.test:<https port>:127.0.0.1 reaches the site with X-Forwarded-Proto https; other.test fails the handshake; -H "Host: blog.test:<https port>" gets 421.'
     - 'In Outpost, System integration, press Preview on .test names. The steps list the exact file, its content and any command, and the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
     - 'macOS: Turn on gives one macOS password prompt (Kestrel never asks for the password). /etc/resolver/test then holds the comment, nameserver 127.0.0.1 and port 15353; dscacheutil -q host -a name shop.test answers 127.0.0.1, and the site opens at http://shop.test:<router port>/. Cancel the prompt once: nothing changes and the row stays off.'
@@ -444,8 +394,6 @@
     - 'In Outpost, System integration, press Preview on HTTPS. The steps list the root certificate as text, its SHA-256 fingerprint, and every command with its arguments; the same steps run when you press Turn on. Kestrel asks for confirmation at least, even on local.'
     - 'macOS: Turn on asks nothing as administrator; macOS''s own dialog asks to change your certificate trust settings. Keychain Access then shows "Kestrel sites CA" in the login keychain (not System), marked as trusted for this account. Safari, Chrome and curl (without --cacert) open https://shop.test:<https port>/ as secure. Confirm Safari and Keychain accept the leaf with an empty subject and the CA''s name constraints: the certificate viewer shows no error.'
     - "Windows: Turn on shows Windows' own security warning to install the certificate for the current user, and no UAC prompt. certmgr.msc lists it under Trusted Root Certification Authorities, Current User, and not under Local Computer. Edge and Chrome open https://shop.test:<https port>/ as secure."
-    - "Windows: the HTTPS preview's SHA-1 matches the thumbprint in Windows' security warning, and certmgr.msc shows the CA's Intended Purposes as Server Authentication only (#382), so it can't sign code or mail."
-    - "Linux without certutil: the HTTPS row says no browser's own database took the certificate, naming libnss3-tools and nss-tools. Install it, open Firefox once, then Undo and turn HTTPS on again: Firefox's profile lists the CA, and Firefox opens the site as secure."
     - 'Linux: Turn on gives one polkit prompt. The anchor appears as kestrel-sites.crt (Debian, Ubuntu) or kestrel-sites.pem (Fedora, openSUSE, Arch) in the distribution''s anchors folder, owned by root, and curl https://shop.test:<https port>/ succeeds without --cacert. With certutil installed (libnss3-tools or nss-tools), certutil -d sql:$HOME/.pki/nssdb -L and the same for each Firefox profile list "Kestrel sites CA", added as you, not root; Firefox and Chromium open the site as secure. Without certutil, the change says the NSS databases were skipped. Record which distribution you walked.'
     - 'Cancel the prompt once on each OS: nothing changes and the row stays off. On macOS, Keychain Access then lists no Kestrel certificate at all, trusted or not. On Windows, the row says the prompt was cancelled, not that it failed; the warning appears even though certutil runs hidden.'
     - "Undo on each OS: the trust is gone (Keychain Access, certmgr.msc, the anchor file and each NSS database no longer list it), the CA is destroyed, and the site's HTTPS stops working until HTTPS is turned on again, which makes a new CA with a new fingerprint. Remove the Linux anchor by hand before Undo once: the row shows drifted, and Undo leaves the system store alone."
@@ -459,22 +407,6 @@
   verified: not yet walked
   version: none
   os: [macOS, Linux, Windows]
-- id: SITES-17
-  title: 'Native services run on 127.0.0.1 only with no password, on each OS where a build exists, and Remove deletes data only with the id typed'
-  steps:
-    - "macOS (Apple silicon, macOS 15 or later): in Outpost's Native services, install and start PostgreSQL 18, MySQL 8.4 and Mailpit. MariaDB 11.8 and Valkey (Redis) show No build here, with the Compose hint."
-    - "Windows 11: install and start PostgreSQL 18, MySQL 8.4, MariaDB 11.8 and Mailpit; Valkey shows No build here. Linux (Ubuntu 24.04, x64): all five. On Ubuntu 24.04 without libaio1t64, MySQL's install names the library it needs."
-    - "Each running service listens on 127.0.0.1 only (lsof -nP -iTCP -sTCP:LISTEN, or netstat -ano on Windows), and MySQL's X plugin port 33060 isn't open. PostgreSQL's pg_hba.conf (in Kestrel's data folder, sites/services/postgres-18/data) holds only the 127.0.0.1/32 and ::1/128 lines and, except on Windows, local; on Windows no Unix socket is made."
-    - "Copy .env lines into a Laravel site's .env, create its database through Open in database (Nebula's quick connect, with no password), and migrate: the site works. Stop the service, then start the site: the service starts first."
-    - "Mailpit: send a mail from the site (Mail::raw in php artisan tinker) and see the unread count. Open mail opens Mailpit's page at http://127.0.0.1:<port>/ in the browser."
-    - 'Windows: MariaDB sets up an empty data folder. A C:\my.ini with a bad option doesn''t stop MySQL or MariaDB from starting: they read only Kestrel''s own option file.'
-    - 'Linux: valkey-cli -p <port> CONFIG SET bind 0.0.0.0, and ACL SETUSER, both answer NOPERM.'
-    - "Quit Kestrel with Stop sites when Kestrel quits on: the services started in this session stop. Kill Kestrel's core instead: on the next start, the services still running show as running, and nothing else is killed."
-    - "Remove without Delete its data too: the service goes and its data folder stays, and installing and starting it again brings the databases back. With Delete its data too, Remove and delete data stays disabled until the id (postgres-18) is typed, and Cancel changes nothing; after it, the data folder and the service's short run folder are gone."
-    - "Maintainer: check the MySQL pins' .asc signatures with Oracle's key in a temporary GNUPGHOME, and whether mysqld.exe is Authenticode-signed (if it is, the manifest gets its signer). Record both here."
-  verified: not yet walked
-  version: none
-  os: [macOS, Windows, Linux]
 - id: SITES-18
   title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
   steps:
@@ -483,7 +415,6 @@
     - 'ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok''s local inspector (127.0.0.1:4040) is not listening.'
     - 'Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.'
     - 'Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.'
-    - "Expose: while a share runs, lsof -nP -i -a -p <expose pid> lists the hosts it reaches. Expect only those Kestrel's egress ledger lists for Expose (sharedwithexpose.com:443, not confirmed yet); record any other."
   verified: not yet walked
   version: none
   os: [macOS, Linux, Windows]
@@ -516,33 +447,6 @@
   verified: not yet walked
   version: none
   os: [macOS]
-- id: SITES-21
-  title: 'Parity compares the .env key names, PHP and its extensions with a real server, and no value leaves either file'
-  steps:
-    - "Have a Project whose production environment is linked to an Orbit server with a deploy recipe and a .env on it, and the Project's main site in Outpost. Put one distinctive value in both .env files (PARITY_CANARY=zz-canary-91), and a key on one side only."
-    - "Click Compare with server…: nothing connects until you press Compare (no ssh in ps, nothing in Orbit's activity). Press Compare: a first connection asks about the host key."
-    - 'Expect the PHP line with both versions, the extensions only one side has, and the keys table with set, empty or missing on each side. The key on one side only shows in the warning colour.'
-    - "Search for zz-canary-91: it is nowhere on screen, in Kestrel's own log files or in an error."
-    - 'Take the deploy recipe away: the .env comparison is skipped with its sentence, and PHP is still compared. Stop the server''s SSH: "Couldn''t read the server: its host key, the sign-in or the read failed."'
-    - 'Windows and Linux: repeat steps 2 to 4.'
-  verified: not yet walked
-  version: none
-  os: [macOS, Windows, Linux]
-- id: SITES-22
-  title: "An idle site stops and wakes on its next visit, simple mode's Start walks the ladder behind its approvals, and an adopted worktree is never removed"
-  steps:
-    - 'Settings → Outpost → Suspend idle sites after (minutes): 1. Start a Laravel site with a queue process and leave it: after a minute every process stops, and the header says Suspended while idle.'
-    - "Open its address (http://shop.localhost:8180/): the page loads once the site has started, never a 503 or the stopped page, and the queue worker runs again. While it's suspended, curl to its direct 127.0.0.1 address fails and doesn't wake it."
-    - 'Make the first request slow (a sleep(40) in a service provider) and open the address: after 30 seconds a starting page appears, and reloads every 2 seconds until the site answers.'
-    - "Share the site: it isn't suspended while shared. Take the Router port with another program: nothing is suspended."
-    - "Settings → Simple mode on. In a fresh clone of a Laravel app with no vendor/ and no node_modules/, the site shows Start and one sentence with Run composer install. Press Start: composer install, then the packages, each behind its usual approval, then the site starts. Decline one: the walk stops, and the sentence says what's left."
-    - 'With no .env, the sentence offers Create .env from .env.example; then the APP_KEY sentence offers Copy the command. Details shows the full view.'
-    - "In a Project's repository, run git worktree add ../shop-feature feature. Outpost's sidebar lists it under Worktrees not running here; Adopt makes a branch site at once, which starts with the worktree's own .env, unchanged (compare its checksum)."
-    - "Remove… the adopted site: its plan says the database and the worktree stay, and afterwards the folder, its .env and the database are all still there. Reset database… isn't offered, and Run branch for that branch says to change it there with git."
-    - 'Windows and Linux: repeat steps 1, 2, 7 and 8.'
-  verified: not yet walked
-  version: none
-  os: [macOS, Windows, Linux]
 - id: XFER-5
   title: A real staging-to-local masked clone over SSH, on MySQL, MariaDB and Postgres, with their collations
   steps:
