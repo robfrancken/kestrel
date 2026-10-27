@@ -119,7 +119,8 @@ export function factsScript(marker: string, request: FactsRequest): string {
     // only Ubuntu's node: a user's own on the PATH can't make the module look done (review of #330). Each runs only as a
     // file of root's, not a link, since the login may be root (review of #343).
     'if [ -x /usr/local/bin/composer ] && [ ! -L /usr/local/bin/composer ] && [ "$(stat -c %u -- /usr/local/bin/composer)" = 0 ]; then say composer "$(cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version 2>/dev/null | first)"; fi',
-    'if [ -x /usr/bin/node ] && [ ! -L /usr/bin/node ] && [ "$(stat -c %u -- /usr/bin/node)" = 0 ]; then say node "$(cd / && t /usr/bin/node --version 2>/dev/null | first)"; fi',
+    // /usr/bin/node may be a link (Debian's node → nodejs): its target runs, when it is root's and under /usr.
+    'n=$(readlink -f -- /usr/bin/node 2>/dev/null); case "$n" in /usr/*) if [ -x "$n" ] && [ "$(stat -c %u -- "$n")" = 0 ]; then say node "$(cd / && t "$n" --version 2>/dev/null | first)"; fi ;; esac',
     'true',
   ].join('\n');
 }

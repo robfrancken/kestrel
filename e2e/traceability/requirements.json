@@ -1037,6 +1037,55 @@
     "phase": 2
   },
   {
+    "id": "DEPLOY-31",
+    "area": "Deploy",
+    "title": "Provisioning checks its preconditions first",
+    "text": "Provisioning checks its preconditions first: Ubuntu 24.04 or 26.04 LTS, systemd, apt, root or passwordless sudo, and a key login. Each failure says how to fix it.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-32",
+    "area": "Deploy",
+    "title": "A profile",
+    "text": "A profile (PHP versions, database, Redis, Node, the deploy user and its keys, root login, swap, timezone, unattended upgrades, fail2ban) is stored on the server without secrets and fills the form on the next run.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-33",
+    "area": "Deploy",
+    "title": "The plan lists every module with what it found, and its exact change sets",
+    "text": "The plan lists every module with what it found, and its exact change sets. One `provision` approval covers the plan's hash. Each change set runs only if planning it again just before gives the same operations.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-34",
+    "area": "Deploy",
+    "title": "SSH hardening",
+    "text": "SSH hardening: a deploy user with keys, password and keyboard-interactive login off, and root by key only (or off). Every sshd change arms a timed revert, cancelled only by fresh sessions for every login the user keeps.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-35",
+    "area": "Deploy",
+    "title": "Base packages, swap, time sync, the firewall",
+    "text": "Base packages, swap, time sync, the firewall (with Phase 2's guard), nginx, PHP, Composer (a verified installer), Node, the database, Redis, Supervisor, certbot, unattended upgrades and fail2ban: each checked before it applies. A re-run on a provisioned server changes nothing.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-36",
+    "area": "Deploy",
+    "title": "A run is detached per module and re-attachable, can be cancelled, and is recorded",
+    "text": "A run is detached per module and re-attachable, can be cancelled, and is recorded: history on the Server page, notifications, and the timeline when started from a Project.",
+    "phase": 3
+  },
+  {
+    "id": "DEPLOY-37",
+    "area": "Deploy",
+    "title": "Provisioning never stores or sends a password, never reads a private key, never removes anything, and never changes what the profile doesn't name",
+    "text": "Provisioning never stores or sends a password, never reads a private key, never removes anything, and never changes what the profile doesn't name.",
+    "phase": 3
+  },
+  {
     "id": "ACT-1",
     "area": "Server activity",
     "title": "The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction",

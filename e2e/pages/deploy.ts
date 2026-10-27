@@ -8,7 +8,7 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 export type DeployTab = 'activity' | 'releases' | 'recipe' | 'checks' | 'environment';
 export type ServerTab =
-  'overview' | 'sites' | 'php' | 'services' | 'workers' | 'cron' | 'firewall' | 'activity';
+  'overview' | 'sites' | 'php' | 'services' | 'workers' | 'cron' | 'firewall' | 'activity' | 'provision';
 
 export class DeployApplet {
   readonly workbench: Locator;
@@ -231,6 +231,11 @@ export class DeployApplet {
   /** An Overview row: `os`, `uptime`, `load`, `memory`, `disk`, `privilege`; or `php`, `services`, `tools`. */
   overview(row: string): Locator {
     return this.page.getByTestId(`deploy.server.overview.${row}`);
+  }
+
+  /** One of the Provision tab's preconditions: `os`, `systemd`, `apt`, `privilege`, `login` (data-status ok or fail). */
+  precondition(id: string): Locator {
+    return this.page.getByTestId(`deploy.provision.precondition.${id}`);
   }
 
   /** A section's action for an environment: `site.staging.apply`, `workers.staging.apply`, `cron.staging.apply`… */

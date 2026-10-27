@@ -40,34 +40,62 @@ Everything a run generates is in `test/vm/.state/`: a folder only you can read (
 
 Nothing reads or writes `~/.ssh`. The key is made at its own path. `ssh -F` skips `~/.ssh/config`, and the hosts' keys go to the state folder's own `known_hosts`. No real key is offered (`IdentitiesOnly yes`).
 
-`pnpm test:vm` checks that both VMs are running, sets `SUITE_VM_STATE` to the state folder, and runs the Vitest files under `packages/core/test/vm/` on their own. Those tests arrive with PR 9b. Until then it finds none and passes.
+`pnpm test:vm` checks that both VMs are running, sets `SUITE_VM_STATE` to the state folder, and runs the Vitest files under `packages/core/test/vm/` on their own (`provision.vm.test.ts`). `pnpm test` leaves `test/vm/` out unless `SUITE_VM_STATE` is set (vitest.config.ts), and the tests skip themselves without it.
 
 `down` deletes and purges the two VMs by name (`multipass delete --purge <name>`), and no other VM. It never runs `multipass purge`, which would purge every deleted VM on the machine.
 
-## For PR 9b
+## The tests
 
-**The VM tests** (plan §6, PR 9):
+`packages/core/test/vm/provision.vm.test.ts` runs each VM through its scenarios in order, each building on what the one before left. A whole run takes about an hour.
 
-1. a fresh provision on each release, then over SSH:
+**24.04:**
+
+1. A guard that can't be proved reverts and changes nothing:
+   - UsePAM off, so the locked deploy user can't log in by key;
+   - keys this machine doesn't hold.
+2. The core dies during the ssh guard: password login works again within 130 s.
+3. A whole provision, then over SSH:
    - password login is refused;
    - root and the deploy user log in by key;
    - `sshd -T` shows the hardened values;
    - ufw is active with SSH, 80 and 443;
-   - swap is on, and the timezone and NTP are set;
+   - swap is on, and the time zone and NTP are set;
    - PHP-FPM, `composer --version` and `node --version` work;
    - MySQL answers by socket;
-   - `apt-config dump` shows the periodic settings and the origins;
-2. a second run plans nothing;
-3. keys this machine doesn't hold: the `user` guard reverts, sshd is unchanged, and root still logs in;
-4. the core killed during the `ssh` guard: password login works again within 130 s;
-5. a hand-built VM (a `deploy` user in `sudo`, nginx installed by hand) is adopted with `deployUserSudo`, and only the missing modules apply.
+   - `apt-config dump` shows the periodic settings and the origins.
+4. A second plan with nothing to apply.
+5. A drop-in that sorts first and turns password login back on: the plan refuses it.
 
-**Check on 26.04 first** (the #318 and #320 review notes). Ubuntu 25.10 and later ship sudo-rs and uutils coreutils, so check each of these against the core's commands:
+**26.04:**
 
-- `sudo -n -l -U <user>`, which the `appUserSudo` warning reads;
-- `install` over a symbolic link;
-- `cp -p --remove-destination`;
-- `date +%3N`;
-- `permitrootlogin`'s spelling in `sshd -T` on both 24.04 and 26.04 (`prohibit-password` or `without-password`; the guard accepts both).
+1. sudo-rs and uutils against the commands the core runs:
+   - `sudo -n -l -U`;
+   - `date +%3N`;
+   - `install` and `cp -p --remove-destination` over a link;
+   - `permitrootlogin`'s spelling.
+2. A group without its user, which the plan refuses.
+3. A server set up by hand, adopted with `deployUserSudo` and only what is missing applied:
+   - a `deploy` user in `sudo`;
+   - nginx and the archive's PHP;
+   - a custom `AuthorizedKeysFile`, which stays in effect.
 
-Until these pass, the probe marks 26.04 as preview.
+**Not run in this harness**, so the manual checks in `e2e/manual-checks.yaml` cover them:
+
+- an IPv6 client (Multipass gives the VMs IPv4 only);
+- a real VPS;
+- the Windows run.
+
+Since the review of #343, the tests also check:
+
+- Composer's binary is `root:root 755`;
+- NodeSource's `nodejs` wins over the archive's, since there is no apt pin;
+- every service the profile names is enabled and active, on both releases (26.04 provisions MariaDB and Redis);
+- on 24.04, the ondrej PPA has a build of each PHP version PR 6's table names, 8.6 included.
+- since #343 merged: `/usr/bin/node` on both releases. The installed one (NodeSource's) resolves to a root-owned file under `/usr`. The archive's package, downloaded and listed only, ships it as a file or a link that stays within `/usr`. The facts read follows such a link (`readlink -f`).
+
+Two things from that review stay open, for the maintainer:
+
+- **A NodeSource source made by hand** (`/etc/apt/sources.list.d/nodesource.sources`) with another `Signed-By`: apt refuses two sources for one repository with different keys, so the Node module fails. Walk it as a manual check (DEPLOY-35) and decide whether provisioning should refuse first.
+- **Phase 2's PHP install** fetches the ondrej PPA's key from Launchpad over https (`add-apt-repository`) instead of pinning it, as NodeSource's is. Decide whether to pin it.
+
+Until the tests have passed on 26.04, the docs call it a preview.
