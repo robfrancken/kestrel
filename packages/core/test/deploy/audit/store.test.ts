@@ -45,7 +45,11 @@ describe.each(STORES)('%s store: server audits', (_name, make) => {
     expect(f.store.serverAudits.get(server.id)).toBeNull();
     f.store.serverAudits.put(auditOf(server.id));
     f.store.serverAudits.put(auditOf(other.id));
-    const newer = { ...auditOf(server.id, '2026-10-28T11:00:00.000Z'), partial: true, needsSudo: ['sshd' as const] };
+    const newer = {
+      ...auditOf(server.id, '2026-10-28T11:00:00.000Z'),
+      partial: true,
+      needsSudo: ['sshd' as const],
+    };
     f.store.serverAudits.put(newer);
     expect(f.store.serverAudits.get(server.id)).toEqual(newer);
     expect(f.store.serverAudits.get(other.id)).toEqual(auditOf(other.id));
@@ -71,7 +75,9 @@ describe('the server_audits table', () => {
     const columns = db.prepare<[], { name: string; pk: number }>('PRAGMA table_info(server_audits)').all();
     expect(columns.map((column) => column.name)).toEqual(['server_id', 'audited_at', 'audit_json']);
     expect(columns.find((column) => column.pk === 1)?.name).toBe('server_id');
-    const keys = db.prepare<[], { table: string; on_delete: string }>('PRAGMA foreign_key_list(server_audits)').all();
+    const keys = db
+      .prepare<[], { table: string; on_delete: string }>('PRAGMA foreign_key_list(server_audits)')
+      .all();
     expect(keys).toEqual([expect.objectContaining({ table: 'servers', on_delete: 'CASCADE' })]);
     db.close();
   });

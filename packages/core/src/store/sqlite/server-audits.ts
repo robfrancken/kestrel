@@ -8,7 +8,9 @@ import { fromJson, toJson, type RepoContext } from './context';
 // audit, and the next audit replaces it.
 
 export function createServerAuditsRepo({ db, open }: RepoContext): AppStore['serverAudits'] {
-  const get = db.prepare<[string], { audit_json: string }>('SELECT audit_json FROM server_audits WHERE server_id = ?');
+  const get = db.prepare<[string], { audit_json: string }>(
+    'SELECT audit_json FROM server_audits WHERE server_id = ?',
+  );
   const put = db.prepare<[string, string, string]>(
     `INSERT INTO server_audits (server_id, audited_at, audit_json) VALUES (?, ?, ?)
      ON CONFLICT (server_id) DO UPDATE SET audited_at = excluded.audited_at, audit_json = excluded.audit_json`,

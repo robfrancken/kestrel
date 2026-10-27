@@ -143,19 +143,16 @@ contract('deploy-phase4', ({ test }) => {
     { mockOnly: '15.23' },
   );
 
-  test(
-    'audits a Server read-only and keeps the last audit',
-    async ({ core }) => {
-      const { serverId } = await linked(core);
-      expect(await core.deploy.audit.last({ serverId })).toBeNull();
-      const audit = await core.deploy.audit.run({ serverId });
-      expect(audit.serverId).toBe(serverId);
-      expect(await core.deploy.audit.last({ serverId })).toEqual(audit);
-      await expect(core.deploy.audit.run({ serverId: 'no-such-server' })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-  );
+  test('audits a Server read-only and keeps the last audit', async ({ core }) => {
+    const { serverId } = await linked(core);
+    expect(await core.deploy.audit.last({ serverId })).toBeNull();
+    const audit = await core.deploy.audit.run({ serverId });
+    expect(audit.serverId).toBe(serverId);
+    expect(await core.deploy.audit.last({ serverId })).toEqual(audit);
+    await expect(core.deploy.audit.run({ serverId: 'no-such-server' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 
   test(
     'takes a heartbeat’s URL write-only, and plans its timer with the host it reaches but never the URL',

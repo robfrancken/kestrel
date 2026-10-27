@@ -73,7 +73,13 @@ const SSHD_KEYWORDS = [
   'permitrootlogin',
   'port',
 ] as const;
-const PERMIT_ROOT_LOGIN = ['yes', 'no', 'prohibit-password', 'without-password', 'forced-commands-only'] as const;
+const PERMIT_ROOT_LOGIN = [
+  'yes',
+  'no',
+  'prohibit-password',
+  'without-password',
+  'forced-commands-only',
+] as const;
 const PERIODIC = ['APT::Periodic::Update-Package-Lists', 'APT::Periodic::Unattended-Upgrade'] as const;
 
 /** iptables-save's rules that neither ufw nor fail2ban made: their chains and jumps carry their names. */
@@ -219,11 +225,8 @@ export function parseAudit(output: string, marker: string): AuditRead {
 
   return {
     sshd: field('sshd.read') === 'yes' ? sshdOf(sshd, sshPorts) : null,
-    unattendedUpgrades:
-      field('uu') === 'install ok installed' && PERIODIC.every((name) => switchedOn(name)),
-    sudoUsers: [...sudo]
-      .slice(0, AUDIT_SUDO_USERS_MAX)
-      .map(([name, unprompted]) => ({ name, unprompted })),
+    unattendedUpgrades: field('uu') === 'install ok installed' && PERIODIC.every((name) => switchedOn(name)),
+    sudoUsers: [...sudo].slice(0, AUDIT_SUDO_USERS_MAX).map(([name, unprompted]) => ({ name, unprompted })),
     ports: [...ports.values()]
       .sort((a, b) => a.port - b.port || a.protocol.localeCompare(b.protocol))
       .slice(0, AUDIT_PORTS_MAX),
@@ -238,7 +241,11 @@ export function parseAudit(output: string, marker: string): AuditRead {
  * Audits the Server over `session`, reading as root with `root`: TOOL_FAILED (never the server's stderr) when the
  * script fails, TIMEOUT past AUDIT_TIMEOUT_MS, CANCELLED when `signal` aborts.
  */
-export async function readAudit(session: SshSession, root: AuditRoot, signal?: AbortSignal): Promise<AuditRead> {
+export async function readAudit(
+  session: SshSession,
+  root: AuditRoot,
+  signal?: AbortSignal,
+): Promise<AuditRead> {
   const marker = randomBytes(16).toString('hex');
   const output = await runRead(
     session,

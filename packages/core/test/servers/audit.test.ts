@@ -43,11 +43,26 @@ const HARDENED = [
   say('updates', '0'),
   say('foreign', '0'),
   say('ports.root', 'yes'),
-  say('port', 'tcp   LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=812,fd=3))'),
-  say('port', 'tcp   LISTEN 0      511          0.0.0.0:443        0.0.0.0:*    users:(("nginx",pid=901,fd=7))'),
-  say('port', 'tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=500,fd=15))'),
-  say('port', 'tcp   LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=812,fd=4))'),
-  say('port', 'udp   UNCONN 0      0          127.0.0.1:323        0.0.0.0:*    users:(("chronyd",pid=650,fd=5))'),
+  say(
+    'port',
+    'tcp   LISTEN 0      4096         0.0.0.0:22         0.0.0.0:*    users:(("sshd",pid=812,fd=3))',
+  ),
+  say(
+    'port',
+    'tcp   LISTEN 0      511          0.0.0.0:443        0.0.0.0:*    users:(("nginx",pid=901,fd=7))',
+  ),
+  say(
+    'port',
+    'tcp   LISTEN 0      4096   127.0.0.53%lo:53         0.0.0.0:*    users:(("systemd-resolve",pid=500,fd=15))',
+  ),
+  say(
+    'port',
+    'tcp   LISTEN 0      4096            [::]:22            [::]:*    users:(("sshd",pid=812,fd=4))',
+  ),
+  say(
+    'port',
+    'udp   UNCONN 0      0          127.0.0.1:323        0.0.0.0:*    users:(("chronyd",pid=650,fd=5))',
+  ),
 ].join('');
 
 /** A Server set up by hand, read as root: passwords on, root login on, MySQL open, Docker's chains, waiting updates. */
@@ -309,7 +324,9 @@ describe('reading the audit', () => {
     const stop = new AbortController();
     const hanging: SshSession = {
       exec: (_command, opts) =>
-        new Promise((_resolve, reject) => opts?.signal?.addEventListener('abort', () => reject(new Error('aborted')))),
+        new Promise((_resolve, reject) =>
+          opts?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+        ),
       spawn: () => Promise.reject(new Error('no')),
       close: () => Promise.resolve(),
     };
@@ -337,13 +354,19 @@ describe.skipIf(process.platform === 'win32')('the audit script on a shell', { t
       '[ "$1" = -- ] || exit 1; shift; exec "$@"',
     ].join('\n'),
   );
-  stub('sshd', 'printf "port 22\\npermitrootlogin without-password\\npasswordauthentication yes\\nusepam yes\\nciphers x\\n"');
+  stub(
+    'sshd',
+    'printf "port 22\\npermitrootlogin without-password\\npasswordauthentication yes\\nusepam yes\\nciphers x\\n"',
+  );
   stub(
     'ss',
     'case "$1" in *p*) echo "tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:((\\"sshd\\",pid=1,fd=3))" ;; ' +
       '*) echo "tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:*" ;; esac',
   );
-  stub('getent', '[ "$1" = group ] || exit 2; case "$3" in sudo) echo "sudo:x:27:ubuntu,deploy,bad;name" ;; *) exit 2 ;; esac');
+  stub(
+    'getent',
+    '[ "$1" = group ] || exit 2; case "$3" in sudo) echo "sudo:x:27:ubuntu,deploy,bad;name" ;; *) exit 2 ;; esac',
+  );
   stub('dpkg-query', 'printf "install ok installed"');
   stub(
     'apt-config',
@@ -403,7 +426,9 @@ describe.skipIf(process.platform === 'win32')('the audit script on a shell', { t
       { name: 'deploy', unprompted: false },
       { name: 'ubuntu', unprompted: true },
     ]);
-    expect(read.ports).toEqual([{ protocol: 'tcp', address: '0.0.0.0', port: 22, process: 'sshd', public: true }]);
+    expect(read.ports).toEqual([
+      { protocol: 'tcp', address: '0.0.0.0', port: 22, process: 'sshd', public: true },
+    ]);
     expect(read.unattendedUpgrades).toBe(true);
     expect(read.fail2ban).toBe(false);
   });
@@ -417,7 +442,9 @@ describe.skipIf(process.platform === 'win32')('the audit script on a shell', { t
       { name: 'deploy', unprompted: null },
       { name: 'ubuntu', unprompted: null },
     ]);
-    expect(read.ports).toEqual([{ protocol: 'tcp', address: '0.0.0.0', port: 22, process: null, public: true }]);
+    expect(read.ports).toEqual([
+      { protocol: 'tcp', address: '0.0.0.0', port: 22, process: null, public: true },
+    ]);
     expect(read.securityUpdates).toBe(2);
   });
 });

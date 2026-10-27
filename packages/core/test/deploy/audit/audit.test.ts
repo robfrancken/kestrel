@@ -187,10 +187,14 @@ describe('the audit’s findings', () => {
       { id: 'openPort', severity: 'medium', subject: '0.0.0.0:3306/tcp', fix: 'firewall' },
     ]);
     // A rule from one network only: closed to everyone else.
-    const office = fakeUfw({ v4: rulesFile(SSH4, tuple('allow tcp 3306 0.0.0.0/0 any 203.0.113.0/24 in', 'db')) });
+    const office = fakeUfw({
+      v4: rulesFile(SSH4, tuple('allow tcp 3306 0.0.0.0/0 any 203.0.113.0/24 in', 'db')),
+    });
     expect(await found({ lines: withLines(mysql), ufw: office })).toEqual([]);
     // Incoming allowed by default: open.
-    expect(ids(await found({ lines: withLines(mysql), ufw: fakeUfw({ input: '"ACCEPT"' }) }))).toEqual(['openPort']);
+    expect(ids(await found({ lines: withLines(mysql), ufw: fakeUfw({ input: '"ACCEPT"' }) }))).toEqual([
+      'openPort',
+    ]);
     // sshd's own port, whatever it is, is never one.
     expect(
       ids(await found({ lines: withLines(ssh, sshdPort), ufw: fakeUfw({ enabled: false }) })).filter(

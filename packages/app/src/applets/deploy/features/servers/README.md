@@ -3,8 +3,9 @@
 Deploy Phase 2 plan §3.1–§3.5, PRs 14 and 15 (WP 15.15a, 15.15b): a saved Server's page. Its Overview reads the
 read-only probe, each section shows what {applet.deploy} manages there with its drift, Activity lists the Server's
 jobs, and every change goes through Review changes. Deploy Phase 3 plan §3.8, PR 7 (WP 15.19a) adds the Provision tab,
-and PR 8 (WP 15.19b) its runs, their history and the deploy user's Server. It talks only to `deploy.servers.*`,
-`deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`, `deploy.recipe.get` (read-only), `servers.get`,
+and PR 8 (WP 15.19b) its runs, their history and the deploy user's Server. Deploy Phase 4 plan §3.3, PR 6 (WP 15.24)
+adds the Audit tab. It talks only to `deploy.servers.*`, `deploy.changes.*`, `deploy.jobs.*`, `deploy.provision.*`,
+`deploy.audit.*`, `deploy.recipe.get` (read-only), `servers.get`,
 `servers.list` and `servers.create` (the deploy user's record, with nothing secret). It never sees a secret, never
 takes a sudo password, and starts nothing on arrival: Apply and Provision change a Server only after their rung asks,
 and only Continue resumes a provisioning run this machine lost.
@@ -37,6 +38,10 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   options never reaches the core. Provision sends the hash of the plan on screen, the `provision` rung asks, and the
   run opens in the tab. A `PREVIEW_REQUIRED` answer, or a plan past its 15 minutes, swaps Provision for Plan again.
   Discard, or leaving the Server, discards the plan on the core.
+- `stores/audit.ts`: the Audit tab. `deploy.audit.last` when the tab first shows; `deploy.audit.run` only on Run audit
+  (read-only, on the Server and here). Fix closes a provisioning run on screen, sets the finding's fields in the
+  Provision form (`stores/provision.ts`'s `fix`, which names the finding above the form) and shows the Provision tab.
+  Nothing is planned or applied: the user does that there.
 - `stores/runs.ts`: the Server's provisioning runs from this machine (`deploy.provision.list`, kept current by
   `deploy.provision.changed`) and the run on screen. Opening one only reads it (`deploy.provision.get`, which follows
   the current job and never starts the next); each change reads it again, and only the newest read counts. Continue is
@@ -44,6 +49,8 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   **Save a server** creates the deploy user's record from the provisioning login's (`servers.create`).
 - `stores/page.ts` also keeps the other saved Servers on the same machine (`servers.list`, `isSameMachine`, another
   user, root's first), so a deploy user's page names the record to use for server changes instead of the sudo hint.
+- `composables/audit.ts`: the fields each finding's Fix sets (root login off, or keys only when root is the login;
+  unattended upgrades; fail2ban; none for the ssh and firewall modules, which every plan runs) and each severity's tone.
 - `composables/view.ts`: pure rules (job tones, `sudo -n -- <argv>` as shown, diff lines, sizes, uptime, a change
   request in words, the rung line). `composables/provision.ts`: the Provision tab's (the form from the recorded profile
   or the suggestion, the keys checklist with each key once by fingerprint, a pasted key checked with the contract's
@@ -52,7 +59,7 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   and the deploy user's record).
   `composables/context.ts`: the feature context for the stores, and refusals worded from the locale by `data.reason`
   (a firewall lockout's address and port, an unsafe value's field, never the value).
-- `components/`: `ServerView` (header, Refresh, the nine tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
+- `components/`: `ServerView` (header, Refresh, the ten tabs, the sheet), `OverviewTab`, the sections, `ActivityTab`
   (its runs and jobs, each an `ActivityRow`) and `JobView`, `ChangeSetSheet` with `OperationList` and `UnifiedDiff`.
   Diffs, job output and the failed tail are the Server's own text: they render as text nodes, never HTML, and are
   never logged.
@@ -85,6 +92,10 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
   **Save a server for deploy@…** (or Open, once saved) and **Link environments** (`projects.showOverview`). Activity
   lists the runs above the jobs, and one opens here. The Overview offers **Provision this server** while a supported
   Server it can change records no profile (`/etc/<exe>/provision.conf` in the managed state).
+- `AuditTab`: Run audit, the last audit's time, what a partial audit left out (with the sudoers hint), each finding with
+  its severity, what it means and **Fix in <module>** when a provisioning module fixes it, then the listening ports,
+  the admin groups' members and whether sudo asks them for a password, and the security updates waiting. Subjects,
+  addresses, process and user names are the Server's own text: they render as text nodes.
 
 ## Not yet
 

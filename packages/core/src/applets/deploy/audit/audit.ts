@@ -59,7 +59,10 @@ export interface AuditInputs {
  * or closed; null when its rules can't be read. ufw takes the first rule that matches; a rule from one network only
  * doesn't match everyone.
  */
-function throughFirewall(firewall: FirewallRead, port: ServerAuditPort): 'default' | 'rule' | 'closed' | null {
+function throughFirewall(
+  firewall: FirewallRead,
+  port: ServerAuditPort,
+): 'default' | 'rule' | 'closed' | null {
   if (!firewall.active) return 'default';
   const rules = liveOf(firewall)?.rules;
   if (rules === undefined) return null;
@@ -100,7 +103,12 @@ export function auditFindings(inputs: AuditInputs): ServerAuditFinding[] {
   if (sshd && (sshd.passwordAuthentication || (sshd.kbdInteractiveAuthentication && sshd.usePam)))
     find({ id: 'passwordLogin', severity: 'high', subject: null, fix: 'ssh' });
   if (sshd && sshd.permitRootLogin !== null && sshd.permitRootLogin !== 'no')
-    find({ id: 'rootLogin', severity: sshd.permitRootLogin === 'yes' ? 'high' : 'low', subject: null, fix: 'ssh' });
+    find({
+      id: 'rootLogin',
+      severity: sshd.permitRootLogin === 'yes' ? 'high' : 'low',
+      subject: null,
+      fix: 'ssh',
+    });
   if (!ufwInstalled || firewall?.active === false)
     find({ id: 'firewallOff', severity: 'high', subject: null, fix: 'firewall' });
   findings.push(...openPorts(inputs));
@@ -122,7 +130,8 @@ export function auditFindings(inputs: AuditInputs): ServerAuditFinding[] {
   if (read.foreignRules !== null && read.foreignRules > 0)
     find({ id: 'foreignFirewall', severity: 'medium', subject: String(read.foreignRules), fix: null });
   const rank = (finding: ServerAuditFinding) =>
-    AUDIT_SEVERITIES.indexOf(finding.severity) * AUDIT_FINDING_IDS.length + AUDIT_FINDING_IDS.indexOf(finding.id);
+    AUDIT_SEVERITIES.indexOf(finding.severity) * AUDIT_FINDING_IDS.length +
+    AUDIT_FINDING_IDS.indexOf(finding.id);
   return findings
     .map((finding, at) => ({ finding, at }))
     .sort((a, b) => rank(a.finding) - rank(b.finding) || a.at - b.at)
@@ -130,7 +139,8 @@ export function auditFindings(inputs: AuditInputs): ServerAuditFinding[] {
     .map(({ finding }) => finding);
 }
 
-export function createServerAudits({ store, open, now = () => new Date() }: ServerAuditsDeps): ServerAudits {
+export function createServerAudits(deps: ServerAuditsDeps): ServerAudits {
+  const { store, now = () => new Date() } = deps;
   const saved = (serverId: string) => {
     if (!store.servers.get(serverId)) throw suiteError('NOT_FOUND', `Server ${serverId} not found`);
   };
@@ -138,7 +148,7 @@ export function createServerAudits({ store, open, now = () => new Date() }: Serv
     async run(serverId, origin, signal) {
       saved(serverId);
       const audit = await withSession(
-        () => open(serverId, origin, signal),
+        () => deps.open(serverId, origin, signal),
         async (session): Promise<ServerAudit> => {
           const probe = await probeServer(session, signal);
           const root = rootOf(probe);
