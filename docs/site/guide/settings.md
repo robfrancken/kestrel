@@ -189,6 +189,13 @@ Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and 
 
 [Import, export and backup](../database/import-export-backup.md) explains when you need them.
 
+## Snapshots
+
+| Setting                                   | What it does                                                                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Space for snapshots (GiB)**             | What all [snapshots](../database/snapshots.md) may take together: 10 GiB by default, from 1 to 200. A snapshot that would pass it is refused, naming the largest ones to remove. |
+| **Automatic snapshots kept per database** | How many of the snapshots taken after a branch site's seed or before a migration each database keeps: 3 by default, up to 20. A new one's plan removes the oldest past it.       |
+
 ## Keyboard shortcuts
 
 Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
@@ -227,10 +234,20 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 | **Stop sites when {brand} quits**      | On by default. Off, sites keep running after {brand} quits, and {brand} finds them again when it starts. See [When {brand} quits](../sites/running.md#quit).                                                                                                                                       |
 | **Restart a process that crashes**     | On by default: after 1, 2, 4 and 8 seconds, until it has exited five times in two minutes. See [Crash restarts](../sites/running.md#crash-restarts).                                                                                                                                               |
 | **Router port**                        | The port of {brand}'s router, where running sites answer at their [names](../sites/running.md#addresses), such as `http://shop.localhost:8180`: 8180 by default, from 80 to 65,535. A change restarts the router. [Ports 80 and 443](../sites/test-and-https.md#ports-80-and-443) sets it for you. |
+| **HTTPS port**                         | The port running sites answer on at `https://<name>.test`, on this computer only: 8443 by default.                                                                                                                                                                                                 |
+| **.test DNS port**                     | The loopback port {brand}'s resolver answers `.test` names on: 15353 by default.                                                                                                                                                                                                                   |
 | **Folder for branch checkouts**        | Where Run branch puts each branch's checkout, in a `<project>.worktrees` folder. Empty, the default, puts it next to the Project's folder. It must be an existing folder outside the Project.                                                                                                      |
 | **Container runtime**                  | What runs a site's [Compose services](../sites/services.md#compose-services): **Find one** (the default: Docker, else Podman), **Docker** or **Podman**.                                                                                                                                           |
 | **Simple mode**                        | Off by default. On, each site shows one Start button, its address and the one thing to fix first. See [Simple mode](../sites/simple-mode.md#simple-mode).                                                                                                                                          |
 | **Suspend idle sites after (minutes)** | 0 by default: never. Up to 1,440. See [Idle sites](../sites/simple-mode.md#idle-sites).                                                                                                                                                                                                            |
+
+### Recorded requests
+
+| Setting                                          | What it does                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| **Keep requests for (hours)**                    | How long the [request inspector](../sites/requests.md) keeps a site's requests: 24 hours by default, from 1 to 168.      |
+| **Space for each site's requests (MiB)**         | 256 MiB by default, from 16 to 4,096. Past it, a site's oldest requests go first; all sites together take at most 1 GiB. |
+| **Body kept of each request and response (KiB)** | How much of each body the inspector keeps: 64 KiB by default, up to 1,024. 0 keeps none.                                 |
 
 ## {applet.review} {#review}
 

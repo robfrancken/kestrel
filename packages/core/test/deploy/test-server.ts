@@ -29,6 +29,7 @@ import type {
 import { BACKUP_CHECKS_HEADER, BACKUP_LIST_HEADER } from '#core/applets/deploy/changes/areas/backup-read';
 import { READ_HEADER } from '#core/applets/deploy/changes/read';
 import { LOG_HEADER } from '#core/applets/deploy/server';
+import { AUDIT_HEADER } from '#core/servers/audit';
 import { PROBE_HEADER } from '#core/servers/probe';
 
 // What the contract suite needs to put the fake in place, from test code the app can't import (review of #154).
@@ -42,8 +43,9 @@ export { useTestDeployBackend } from '#core/applets/deploy/backend';
 // preswitch (several Servers, deploy Phase 2 plan §3.7), the unfinished release removed and the history line written
 // when a run ends, and a cancel that ends the running step. Its "scripts" are the stage inputs as JSON, which only it
 // reads. It answers the service's own commands (checks and log reads), the Server probe, the change-set engine's read
-// and the backup area's checks and listing by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and passwordless sudo, and none of
-// {applet.deploy}'s managed files yet. The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
+// and the backup area's checks and listing by their header line: every Server is Ubuntu 24.04 with PHP 8.3, nginx and
+// passwordless sudo, and none of {applet.deploy}'s managed files yet. It answers the audit's script too (deploy Phase 4
+// plan §3.3). The `.env` key editor and the deploy key (deploy Phase 2 plan §3.6) work on
 // each path's `.env` values, their snapshots as releases go live, and its key, kept in memory; the git host offers one
 // ed25519 key (GitHub's published one for github.com).
 
@@ -563,6 +565,33 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
   }
 
   /**
+   * The audit's script (servers/audit.ts): sshd with keys only, unattended upgrades on, the login's own sudo, sshd and
+   * nginx listening, fail2ban off. ufw isn't installed (the probe names no ufw), so the firewall is off.
+   */
+  function audit(script: string): SshExecResult {
+    const marker = quoted(script, 'K');
+    const say = (...fields: string[]): string => `\x1e${marker}\x1f${fields.join('\x1f')}\n`;
+    return answer(
+      [
+        say('sshd.read', 'yes'),
+        say('sshd', 'port', '22'),
+        say('sshd', 'permitrootlogin', 'no'),
+        say('sshd', 'passwordauthentication', 'no'),
+        say('uu', 'install ok installed'),
+        say('periodic', 'APT::Periodic::Update-Package-Lists', '"1";'),
+        say('periodic', 'APT::Periodic::Unattended-Upgrade', '"1";'),
+        say('sudo', 'deploy', 'yes'),
+        say('fail2ban', 'inactive'),
+        say('updates', '0'),
+        say('foreign', '0'),
+        say('ports.root', 'yes'),
+        say('port', 'tcp LISTEN 0 4096 0.0.0.0:22 0.0.0.0:* users:(("sshd",pid=1,fd=3))'),
+        say('port', 'tcp LISTEN 0 511 0.0.0.0:80 0.0.0.0:* users:(("nginx",pid=2,fd=6))'),
+      ].join(''),
+    );
+  }
+
+  /**
    * The change-set engine's read (changes/read.ts): a Server with none of {applet.deploy}'s files yet, whose deploy
    * paths belong to `deploy` (home /home/deploy, group deploy).
    */
@@ -730,6 +759,7 @@ export function createTestDeployServer(options: TestDeployServerOptions = {}): T
           if (script.startsWith(CHECKS_HEADER)) return Promise.resolve(checks(serverId, script));
           if (script.startsWith(LOG_HEADER)) return Promise.resolve(log(serverId, script));
           if (script.startsWith(PROBE_HEADER)) return Promise.resolve(probe(script));
+          if (script.startsWith(AUDIT_HEADER)) return Promise.resolve(audit(script));
           if (script.startsWith(READ_HEADER)) return Promise.resolve(read(script));
           // No database engine and no backup timer yet (deploy Phase 4 plan §3.4): nothing to report.
           if (script.startsWith(BACKUP_CHECKS_HEADER) || script.startsWith(BACKUP_LIST_HEADER))

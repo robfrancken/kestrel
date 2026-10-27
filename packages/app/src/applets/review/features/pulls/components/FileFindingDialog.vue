@@ -1,5 +1,10 @@
 <script setup lang="ts">
-import { FINDING_DESCRIPTION_MAX, FindingTitleSchema, type ReviewSession } from '@suite/contracts';
+import {
+  FINDING_DESCRIPTION_MAX,
+  FINDING_TITLE_MAX,
+  FindingTitleSchema,
+  type ReviewSession,
+} from '@suite/contracts';
 import {
   CommonButton,
   CommonDialog,
@@ -96,7 +101,7 @@ async function file(): Promise<void> {
             id="review-finding-title"
             v-model="title"
             autocomplete="off"
-            :maxlength="200"
+            :maxlength="FINDING_TITLE_MAX"
             data-testid="review.finding.file.titleInput"
           />
         </div>

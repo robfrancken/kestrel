@@ -21,6 +21,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import { registerEnvironmentTargets } from '#core/servers/environment-targets';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices, EventBus, OriginPort } from '#core/services';
+import { createServerAudits, type ServerAudits } from './audit/audit';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { listBackups } from './changes/areas/backup-read';
 import { createServerChanges, type ServerChanges } from './changes/plan';
@@ -105,6 +106,8 @@ export interface DeployService {
     discard(planId: string): void;
     runs: ProvisionRuns;
   };
+  /** The read-only security audit (deploy Phase 4 plan §3.3) and each Server's last one. */
+  audit: ServerAudits;
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -417,5 +420,6 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     env: createDeployEnv({ target: oneServer, protection, open: openServer, store: core.store }),
     repoKey: createDeployRepoKeys({ target: oneServer, protection, open: openServer }),
     provision,
+    audit: createServerAudits({ store: core.store, open }),
   };
 }

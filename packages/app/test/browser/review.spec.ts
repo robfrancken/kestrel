@@ -8,7 +8,8 @@ import { openApp, test, type MockApp } from './_harness';
 // head moves once a session starts, #134 ana's own on release/1.x with an invalid checklist) and `review-empty`
 // (signed out). Filters, opening a pull request, testing at a URL, the keyboard walk through the checklist, each
 // verdict with its previews, Comment only on your own pull request, the head-moved banner, a partial sign-off and
-// Retry the rest, every empty state, axe, and screenshots in Graphite and Graphite Light for the pull request.
+// Retry the rest, every empty state, axe (the pull list in Graphite too, a row selected), and screenshots in Graphite
+// and Graphite Light for the pull request.
 
 test.describe.configure({ timeout: 120_000 });
 
@@ -273,6 +274,14 @@ test('passes axe on the list, a session and the finish dialog', async ({ page })
   await finish(page);
   await expect(page.getByTestId('review.finish.text.review')).toBeVisible();
   expect(await serious(page, '[data-testid="review.finish.dialog"]')).toEqual([]);
+});
+
+test('passes axe on the pull list in Graphite, with a pull request selected', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await openReview(page, { settings: { 'appearance.theme': 'dark', 'appearance.darkTheme': 'graphite' } });
+  await openPull(page, 128);
+  await expect(page.getByTestId('review.pulls.item.128')).toHaveAttribute('aria-selected', 'true');
+  expect(await serious(page, '[data-testid="review.pulls.list"]')).toEqual([]);
 });
 
 for (const [theme, kind] of [

@@ -133,6 +133,19 @@ describe('in words and text', () => {
       mail: [],
       jobs: [],
     } as unknown as CapturedRequest;
+    const queued = {
+      ...request,
+      queries: [],
+      exceptions: [],
+      logs: [],
+      jobs: [
+        { job: 'App\\Jobs\\Refund', queue: null, connection: null, delay: null, payloadBytes: null, at: '' },
+      ],
+    } as unknown as CapturedRequest;
+    // #396, 5: the queue a job names, else the locale's word for the default one.
+    expect(requestText(queued, t)).toBe(
+      'review.finding.request.job{"job":"App\\\\Jobs\\\\Refund","queue":"review.finding.request.defaultQueue"}',
+    );
     expect(requestText(request, t)).toBe(
       'review.finding.request.query{"ms":1.5} select 1 [7]\nreview.finding.request.exception Error: <script>x</script> (a.php:3)\nerror: Boom',
     );
@@ -244,10 +257,42 @@ describe('posting a finding', () => {
     await waitFor('review.finding.post.unsure');
     expect(byTestId('review.finding.preview')).toBeNull();
     expect(posted).toHaveLength(1);
+    // It stays, beside Post, through a new preview and a reopen: one more press could file a duplicate (#396, 1).
     await click('review.finding.preview.comment');
     await waitFor('review.finding.preview.body');
-    expect(byTestId('review.finding.post.unsure')).toBeNull();
+    expect(byTestId('review.finding.post.unsure')).not.toBeNull();
+    const findingId = useFindingsStore().viewing!.id;
+    await click('review.finding.close');
+    await click(`review.findings.${findingId}.open`);
+    await waitFor('review.finding.post.unsure');
     expect(posted).toHaveLength(1);
+  });
+
+  it('offers no Post in a finding of another session, and closes the view when the session changes (#396, 2)', async () => {
+    app = await mountReview();
+    await startSession(128);
+    await file(firstStep(), 'The totals don’t add up');
+    const findingId = useFindingsStore().viewing!.id;
+    await click('review.finding.preview.comment');
+    await waitFor('review.finding.preview.body');
+
+    await openPull(131);
+    await until(() => byTestId('review.finding.view') === null);
+    await app.shell.commands.execute('review.openFinding', { payload: { findingId } });
+    await waitFor('review.finding.view.title');
+    expect(byTestId('review.finding.preview.comment')).toBeNull();
+    expect(byTestId('review.finding.postConfirm')).toBeNull();
+  });
+
+  it('never shows a preview under a view that closed before it came (#396, 3)', async () => {
+    app = await mountReview();
+    await startSession(128);
+    await file(firstStep(), 'The totals don’t add up');
+    const store = useFindingsStore();
+    const asked = store.previewAs('comment');
+    store.close();
+    await asked;
+    expect(store.preview).toBeNull();
   });
 });
 
