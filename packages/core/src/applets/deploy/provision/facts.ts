@@ -1,6 +1,7 @@
 import { ProvisionTimezoneSchema } from '@suite/contracts';
 import type { SshSession } from '@suite/ssh';
 
+import { ADMIN_GROUPS } from '#core/servers/probe';
 import { shellQuote } from '#core/util/shell-quote';
 import type { ProvisionRead } from '../changes/areas/provision/module';
 import { parseSshConnection } from '../changes/guard';
@@ -87,9 +88,11 @@ export function factsScript(marker: string, request: FactsRequest): string {
     // pkg <name>: dpkg's status; unit <name>: whether systemd has it enabled, and active.
     `pkg() { say pkg "$1" "$(dpkg-query -W -f='\${Status}' -- "$1" 2>/dev/null | first)"; }`,
     'unit() { say unit "$1" "$(t systemctl is-enabled -- "$1" 2>/dev/null | first)" "$(t systemctl is-active -- "$1" 2>/dev/null | first)"; }',
-    // user <name>: its uid and groups when it exists, and NOPASSWD in what sudo lets it run (as root only).
+    // user <name>: its uid and groups when it exists, NOPASSWD in what sudo lets it run (as root only), and whether it
+    // is in an admin group, which a long group list cut to one field could hide (review of #330).
     'nopasswd() { if r sudo -n -l -U "$1" 2>/dev/null | grep -q NOPASSWD; then printf yes; fi; }',
-    `user() { local p; p=$(getent passwd -- "$1" 2>/dev/null) || return 0; say user "$1" "$(printf '%s' "$p" | cut -d: -f3 | first)" "$(id -nG -- "$1" 2>/dev/null | first)" "$(nopasswd "$1")"; }`,
+    `admin() { if id -nG -- "$1" 2>/dev/null | tr ' ' '\\n' | grep -qxE ${shellQuote([...ADMIN_GROUPS].join('|'))}; then printf yes; fi; }`,
+    `user() { local p; p=$(getent passwd -- "$1" 2>/dev/null) || return 0; say user "$1" "$(printf '%s' "$p" | cut -d: -f3 | first)" "$(id -nG -- "$1" 2>/dev/null | first)" "$(nopasswd "$1")" "$(admin "$1")"; }`,
     // login <name>: sshd's effective settings for a new session of that user from where this one comes from.
     'c=($SSH_CONNECTION)',
     `login() { case "\${c[0]}\${c[2]}\${c[3]}" in ''|*[!0-9A-Fa-f.:]*) return ;; esac; ` +
@@ -115,14 +118,14 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
   const single = new Map<string, string[]>();
   const packages = new Set<string>();
   const units = new Map<string, { enabled: boolean; active: boolean }>();
-  const users = new Map<string, { uid: number; groups: string[]; nopasswd: boolean }>();
+  const users = new Map<string, { uid: number; groups: string[]; nopasswd: boolean; admin: boolean }>();
   const sshd = new Map<string, Map<string, string>>();
   const wantedPackages = new Set(request.packages);
   const wantedUnits = new Set(request.units);
   const wantedUsers = new Set(request.users);
   const wantedLogins = new Set(request.sshdLogins);
   for (const [key = '', ...fields] of framedLines(output, marker)) {
-    const [name = '', a, b, c] = fields;
+    const [name = '', a, b, c, d] = fields;
     switch (key) {
       case 'pkg':
         if (wantedPackages.has(name) && a === 'install ok installed') packages.add(name);
@@ -139,6 +142,7 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
               .split(' ')
               .filter((group) => UNIX_NAME.test(group)),
             nopasswd: c === 'yes',
+            admin: d === 'yes',
           });
         break;
       case 'sshd': {

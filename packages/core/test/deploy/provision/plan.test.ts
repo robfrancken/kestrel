@@ -349,6 +349,13 @@ describe('planning a provisioning run', () => {
       });
       expect(t.host.scripts).toEqual([]);
     }
+    // Review of #330: a login that isn't a plain user name can't be a guard's login, nor go into sshd -T.
+    const dotted = setup({ draft: { user: 'john.doe' }, host: freshHost({ privilege: 'sudo' }) });
+    expect(await rejection(dotted.plan({ ...profile, rootLogin: 'no' }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'unsafeValue', field: 'user' },
+    });
+    expect(dotted.host.scripts).toEqual([]);
     // Root login off is fine for a sudo login.
     const sudo = setup({ draft: { user: 'ubuntu' }, host: freshHost({ privilege: 'sudo' }) });
     expect((await sudo.plan({ ...profile, rootLogin: 'no' })).warnings).toEqual(['passwordLoginOff']);

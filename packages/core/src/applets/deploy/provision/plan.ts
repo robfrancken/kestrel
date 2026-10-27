@@ -11,6 +11,7 @@ import {
   suiteError,
   type ApprovalContext,
   type DeployRungInfo,
+  type DeployUnsafeValueData,
   type ProvisionContext,
   type ProvisionModuleId,
   type ProvisionModulePlan,
@@ -44,6 +45,7 @@ import {
   type ServerChanges,
 } from '../changes/plan';
 import { readServer, type LiveFile } from '../changes/read';
+import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
 import { storedChangeSet } from '../jobs/records';
 import { refusal } from '../refusals';
@@ -170,6 +172,12 @@ export function summaryOf(plan: Pick<ProvisionPlan, 'serverName' | 'modules'>): 
 
 /** What needs nothing from the Server: a login hardening would lock out, a deploy user no key logs in as. */
 function refuseProfile(server: Server, profile: ProvisionProfile): void {
+  // The login is a guard's login and goes into sshd -T: a plain user name only (review of #330).
+  if (!UNIX_NAME.test(server.user))
+    throw suiteError('INVALID_INPUT', `${server.name} logs in as a user whose name provisioning can’t use`, {
+      hint: 'Provision through a login named with lowercase letters, digits, _ and -, such as root or ubuntu.',
+      data: { reason: 'unsafeValue', field: 'user' } satisfies DeployUnsafeValueData,
+    });
   if (server.auth === 'password' || server.auth === 'keyboardInteractive')
     throw refusal(
       'INVALID_INPUT',

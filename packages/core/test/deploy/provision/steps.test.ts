@@ -238,6 +238,27 @@ describe('the modules’ checks', () => {
     expect(check('swap', { facts: facts({ rootFs: 'btrfs', swapKb: 1024 }) })?.done).toBe(true);
   });
 
+  // Review of #330 (S2): a swap file never takes the room the Server needs: a quarter of what is free, or 2 GiB.
+  it('refuses a swap file larger than the free disk can spare', () => {
+    const disk = (freeKb: number) => ({ ...probe, disk: { totalKb: 40_000_000, freeKb } });
+    const gib = 1024 * 1024;
+    const swap = (swapMiB: number, freeKb: number) => () =>
+      check('swap', { profile: { ...profile, swapMiB }, probe: disk(freeKb) });
+    expect(swap(2048, 4 * gib)()?.done).toBe(false); // 4 GiB free: 2 GiB kept, 2 GiB for swap
+    expect(swap(2049, 4 * gib)).toThrow(expect.objectContaining({ data: { reason: 'swapUnsupported' } }));
+    expect(swap(65_536, gib)).toThrow(expect.objectContaining({ data: { reason: 'swapUnsupported' } }));
+    expect(swap(9216, 12 * gib)()?.done).toBe(false); // 12 GiB free: a quarter, 3 GiB, kept
+    expect(swap(9217, 12 * gib)).toThrow(expect.objectContaining({ data: { reason: 'swapUnsupported' } }));
+    // Swap already there plans nothing, so nothing is refused.
+    expect(
+      check('swap', {
+        profile: { ...profile, swapMiB: 65_536 },
+        probe: disk(gib),
+        facts: facts({ swapKb: 1 }),
+      })?.done,
+    ).toBe(true);
+  });
+
   it('reads UTC and Etc/UTC as one zone, and refuses a zone the Server doesn’t know', () => {
     expect(check('time')).toMatchObject({ done: true, found: 'Time zone Etc/UTC, NTP on' });
     expect(check('time', { facts: facts({ ntp: false }) })?.done).toBe(false);

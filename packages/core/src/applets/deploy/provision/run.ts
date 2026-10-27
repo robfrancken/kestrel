@@ -191,6 +191,15 @@ export function createProvisionRuns(deps: ProvisionRunsDeps): ProvisionRuns {
     save(a);
   }
 
+  /**
+   * A run no loop drives, once its current job ended well: `succeeded` when nothing is left to start (review of #330),
+   * else detached, waiting for Continue.
+   */
+  function settled(a: Active): void {
+    if (currentItem(a) === undefined) end(a, 'succeeded', null);
+    else detach(a, null);
+  }
+
   /** Stops the run at `item`'s module: its change set never started, or differs from the one approved. */
   function stopAt(a: Active, item: ProvisionRunItem, error: unknown): void {
     const module = moduleOf(a, item);
@@ -273,6 +282,14 @@ export function createProvisionRuns(deps: ProvisionRunsDeps): ProvisionRuns {
           module.jobIds = [...module.jobIds, started].slice(-PROVISION_RUN_JOB_IDS_MAX);
           jobRuns.set(started, run.provisionId);
           save(a);
+          // A cancel that came while the job was starting found no job to cancel: cancel it now (review of #330).
+          if (a.cancelling)
+            await deps.jobs.cancel(started, origin).catch((error: unknown) => {
+              logger.warn('Cancelling a provisioning job failed', {
+                provisionId: run.provisionId,
+                code: isSuiteError(error) ? error.code : undefined,
+              });
+            });
         }
         const job = await waitFor(a, item.jobId!);
         a.waiter = null;
@@ -306,7 +323,7 @@ export function createProvisionRuns(deps: ProvisionRunsDeps): ProvisionRuns {
     if (item?.jobId == null) return;
     const job = await deps.jobs.get(item.jobId, origin);
     if (FINAL_JOB(job.state)) {
-      if (jobEnded(a, item, job) && !a.driving) detach(a, null);
+      if (jobEnded(a, item, job) && !a.driving) settled(a);
     } else if (job.state !== 'detached') {
       moduleOf(a, item).state = job.state === 'waitingGuard' ? 'waitingGuard' : 'running';
       save(a);
@@ -472,7 +489,8 @@ export function createProvisionRuns(deps: ProvisionRunsDeps): ProvisionRuns {
         const job = store.serverJobs.get(summary.jobId)?.job;
         if (!job) return;
         if (waiting) waiting.settle(job);
-        else if (jobEnded(a, item, job) && !a.driving) detach(a, null);
+        // A driving loop reads the job's end from the store when it waits for it.
+        else if (!a.driving && jobEnded(a, item, job)) settled(a);
         return;
       }
       if (summary.state === 'detached') {

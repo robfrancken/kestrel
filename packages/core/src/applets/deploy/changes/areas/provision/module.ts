@@ -46,8 +46,11 @@ export interface ProvisionRead {
   packages: ReadonlySet<string>;
   /** systemd's word on the units provisioning names. */
   units: ReadonlyMap<string, { enabled: boolean; active: boolean }>;
-  /** The users asked for that exist: uid, groups, and NOPASSWD in `sudo -l -U` (read as root only). */
-  users: ReadonlyMap<string, { uid: number; groups: string[]; nopasswd: boolean }>;
+  /**
+   * The users asked for that exist: uid, groups (cut), NOPASSWD in `sudo -l -U` (read as root only), and whether one
+   * of its groups is an admin group (sudo, admin, wheel), however long its list.
+   */
+  users: ReadonlyMap<string, { uid: number; groups: string[]; nopasswd: boolean; admin: boolean }>;
   /** `/var/www`'s owner. */
   wwwOwner: string | null;
   /** sshd_config or a drop-in holds a Match block (read as root only). */
