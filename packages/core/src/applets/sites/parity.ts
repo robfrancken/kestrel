@@ -47,6 +47,8 @@ export interface ParityDeps {
 
 /** A PHP line a server command may name. */
 const PHP_LINE = /^\d{1,2}\.\d{1,2}$/;
+/** The line, only when it is one: anything else is never named in a command or the result (review of #360). */
+const phpLine = (php: string | null): string | null => (php !== null && PHP_LINE.test(php) ? php : null);
 /** An extension as `php -m` lists it ("Zend OPcache" has a space). */
 const MODULE = /^[A-Za-z0-9_ ]{1,64}$/;
 const MAX_EXTENSIONS = 200;
@@ -115,7 +117,8 @@ export function siteParity(deps: ParityDeps): ParityService {
   async function localSide(site: { id: string; rootPath: string } | null) {
     if (site === null) return { env: null, php: null, modules: null };
     const [text, php] = await Promise.all([deps.readEnv(site.rootPath), deps.localPhp(site)]);
-    const env = text === null ? null : sideOf(envKeys(text).map(({ key, empty }) => ({ name: key, empty })));
+    const keys = text === null ? null : envKeys(text);
+    const env = keys === null ? null : sideOf(keys.map(({ key, empty }) => ({ name: key, empty })));
     return {
       env,
       php: php?.version ?? null,
@@ -132,10 +135,17 @@ export function siteParity(deps: ParityDeps): ParityService {
   ): Promise<ServerSide> {
     const session = await deps.open(serverId, origin, signal);
     try {
-      const keys = target === null ? null : await target.envKeys(session, signal);
-      const php = target?.php ?? (await deps.cliPhp(session, signal));
+      // A failed key read leaves the keys unknown; PHP and the extensions are still compared (review of #360).
+      const keys =
+        target === null
+          ? null
+          : await target.envKeys(session, signal).catch((error: unknown) => {
+              if (signal.aborted) throw error;
+              return null;
+            });
+      const php = phpLine(target?.php ?? (await deps.cliPhp(session, signal)));
       // Fixed text: a PHP line only when it is one.
-      const command = php !== null && PHP_LINE.test(php) ? `/usr/bin/php${php} -m` : 'php -m';
+      const command = php !== null ? `/usr/bin/php${php} -m` : 'php -m';
       const result = await session.exec(command, { signal });
       return { keys, php, modules: result.code === 0 ? moduleNames(result.stdout) : null };
     } finally {
@@ -152,12 +162,14 @@ export function siteParity(deps: ParityDeps): ParityService {
       const local = await localSide(site);
 
       const servers = await deps.servers(query);
-      const target = servers.length === 0 ? null : await deps.target(query).catch(() => null);
+      const resolved = servers.length === 0 ? null : await deps.target(query).catch(() => null);
+      // A target whose server the environment doesn't link is none: nothing is read over another server's session.
+      const target = servers.some((each) => each.id === resolved?.serverId) ? resolved : null;
       const server = servers.find((each) => each.id === target?.serverId) ?? servers[0] ?? null;
       if (server === null) problems.add('noServer');
       else if (target === null) problems.add('noDeployRecipe');
 
-      let remote: ServerSide = { keys: null, php: target?.php ?? null, modules: null };
+      let remote: ServerSide = { keys: null, php: phpLine(target?.php ?? null), modules: null };
       if (server !== null)
         try {
           remote = await serverSide(server.id, target, origin, signal);

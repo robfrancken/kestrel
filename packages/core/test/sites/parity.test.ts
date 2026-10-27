@@ -1,6 +1,7 @@
 import type { SshSession } from '@suite/ssh';
 import { describe, expect, it } from 'vitest';
 
+import { envKeys } from '#core/applets/sites/branches/env';
 import { phpMatch, siteParity, type ParityDeps } from '#core/applets/sites/parity';
 import type { EnvironmentTarget } from '#core/servers/environment-targets';
 import type { Logger, OriginPort } from '#core/services';
@@ -19,7 +20,6 @@ const LOCAL_ENV = [
   'PRIVATE_KEY="-----BEGIN',
   'multi-line-DISTINCT',
   'NOT_A_KEY=still-the-value"',
-  'broken line hunter2-DISTINCT',
   '# COMMENTED=sk_live_DISTINCT',
   '',
 ].join('\n');
@@ -209,5 +209,79 @@ describe('phpMatch', () => {
     ['8.3.1', null, 'unknown'],
   ] as const)('%s against %s is %s', (local, server, match) => {
     expect(phpMatch(local, server)).toBe(match);
+  });
+});
+
+describe('the review of #360', () => {
+  it('reads `KEY= # note` and `KEY=#x` as empty, as phpdotenv does, and gives up on a stray line', () => {
+    expect(
+      envKeys(['A= # note', 'B=#x', 'C=value # note', 'D="quoted # kept"', '# E=commented', ''].join('\n')),
+    ).toEqual([
+      { key: 'A', empty: true },
+      { key: 'B', empty: true },
+      { key: 'C', empty: false },
+      { key: 'D', empty: false },
+    ]);
+    const pem = [
+      'APP_NAME=shop',
+      'PRIVATE_KEY=-----BEGIN RSA PRIVATE KEY-----',
+      'MIIEowIBAAKCAQEA=',
+      '-----END RSA PRIVATE KEY-----',
+    ];
+    expect(envKeys(pem.join('\n'))).toBeNull();
+  });
+
+  it('trusts no local key of a file with a stray line, and says it has no readable .env', async () => {
+    const { compare } = setup({
+      readEnv: () => Promise.resolve(`${LOCAL_ENV}\nbroken line hunter2-DISTINCT\n`),
+    });
+
+    const parity = await compare();
+
+    expect(parity.localEnv).toBe('missing');
+    expect(parity.env.every((row) => row.local === 'missing')).toBe(true);
+    expect(JSON.stringify(parity)).not.toContain('DISTINCT');
+  });
+
+  it('still compares PHP and extensions when only the key read fails', async () => {
+    const { compare } = setup(
+      {},
+      { envKeys: () => Promise.reject(Object.assign(new Error('read'), { code: 'TOOL_FAILED' })) },
+    );
+
+    const parity = await compare();
+
+    expect(parity).toMatchObject({
+      serverEnv: 'unknown',
+      php: { server: '8.3', match: 'minor' },
+      problems: [],
+    });
+    expect(parity.extensions.length).toBeGreaterThan(0);
+  });
+
+  it('keeps the server’s PHP only when it is a version line', async () => {
+    const { compare } = setup({}, { php: '8.3; touch /tmp/x' });
+
+    expect((await compare()).php).toEqual({ local: '8.4.3', server: null, match: 'unknown' });
+  });
+
+  it('never reads over a server the environment doesn’t link: such a target counts as none', async () => {
+    let read = false;
+    const { compare, commands } = setup(
+      {},
+      {
+        serverId: 'web-9',
+        envKeys: () => {
+          read = true;
+          return Promise.reject(new Error('never'));
+        },
+      },
+    );
+
+    const parity = await compare();
+
+    expect(read).toBe(false);
+    expect(parity).toMatchObject({ server: { id: 'web-1' }, problems: ['noDeployRecipe'] });
+    expect(commands).toEqual(['/usr/bin/php8.2 -m']);
   });
 });
