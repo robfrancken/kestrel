@@ -2,6 +2,7 @@ import { flushPromises } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useSessionStore } from '../stores/session';
+import { useReviewWindowStore } from '../stores/window';
 import { byTestId, click, mountReview, settle, startSession, until, waitFor, type TestApp } from './helpers';
 
 // Review Phase 3 plan §3.1.1 (PR 10, REVIEW-18) on the mock's `review` scenario: Open in review window from the target
@@ -42,9 +43,15 @@ function changed(change: { reason: string; url?: string; host?: string; port?: n
   app!.mock.state.events.toOrigin(app!.origin(), 'review.browser.changed', { browserId, ...change } as never);
 }
 
+/** A step's screenshot thumbnails: its evidence buttons, not Add screenshot's. */
+const thumbs = (stepId: string): HTMLElement[] =>
+  [...document.querySelectorAll<HTMLElement>(`[data-testid^="review.step.${stepId}.evidence."]`)].filter(
+    (el) => !/\.(add|file)$/.test(el.dataset['testid'] ?? ''),
+  );
+
 const stepIds = (): string[] =>
-  [...document.querySelectorAll<HTMLElement>('li[data-testid^="review.step."][data-result]')].map(
-    (row) => row.dataset['testid']!.slice('review.step.'.length),
+  [...document.querySelectorAll<HTMLElement>('li[data-testid^="review.step."][data-result]')].map((row) =>
+    row.dataset['testid']!.slice('review.step.'.length),
   );
 
 describe('the review window strip', () => {
@@ -74,7 +81,9 @@ describe('the review window strip', () => {
     type(address, 'https://staging.acme.test/refunds?id=7');
     await settle();
     await click('review.window.go');
-    await until(() => (byTestId('review.window.address') as HTMLInputElement).value.endsWith('/refunds?id=…'));
+    await until(() =>
+      (byTestId('review.window.address') as HTMLInputElement).value.endsWith('/refunds?id=…'),
+    );
     type(address, 'https://elsewhere.example/');
     await settle();
     await click('review.window.go');
@@ -102,7 +111,12 @@ describe('the review window strip', () => {
     await openWindow();
     const open = vi.spyOn(app!.shell.platform, 'openExternal').mockResolvedValue();
     changed({ reason: 'blocked', host: 'localhost', port: 3306 });
-    changed({ reason: 'blocked', host: 'docs.example.org', port: 443, url: 'https://docs.example.org/guide' });
+    changed({
+      reason: 'blocked',
+      host: 'docs.example.org',
+      port: 443,
+      url: 'https://docs.example.org/guide',
+    });
     await until(() => byTestId('review.window.blocked')?.textContent?.includes('5') === true);
     await click('review.window.blocked');
     expect((await waitFor('review.window.blocked.localhost:3306.service')).textContent).toContain('database');
@@ -138,7 +152,8 @@ describe('captures', () => {
     const badge = await waitFor(`review.step.${second}.capture`);
     expect(badge.textContent).toContain('console 2');
     expect(badge.textContent).toContain('network 3');
-    await until(() => document.querySelectorAll(`[data-testid^="review.step.${second}.evidence."]`).length === 1);
+    // The capture's screenshot is the step's evidence, a thumbnail beside the step's own.
+    await until(() => thumbs(second!).length === 1);
   });
 
   it('captures the first unanswered step when no step has the focus, also when the window asks', async () => {
@@ -161,9 +176,29 @@ describe('captures', () => {
     await until(() => viewer.textContent?.includes('Cannot read properties of null') === true);
     expect(viewer.querySelectorAll('a')).toHaveLength(0);
 
+    // What the page logged is text, whatever it looks like.
+    const windows = useReviewWindowStore();
+    const shown = windows.viewing!;
+    const hostile = '<img src=x onerror="window.pwned=1"><a href="https://evil.example">x</a>';
+    windows.viewing = {
+      ...shown,
+      console: [{ ...shown.console[0]!, text: hostile }],
+      network: [{ ...shown.network[0]!, url: `https://shop.test/${hostile}` }],
+    };
+    await settle();
+    expect(viewer.textContent).toContain(hostile);
+    expect(viewer.querySelectorAll('img, a')).toHaveLength(0);
+    await click('review.capture.tab.network');
+    expect(viewer.querySelectorAll('img, a')).toHaveLength(0);
+    await click('review.capture.tab.console');
+    windows.viewing = shown;
+    await settle();
+
     const write = vi.spyOn(app!.shell.platform.clipboard, 'writeText').mockResolvedValue();
     await click('review.capture.copy');
-    expect(write.mock.calls[0]?.[0]).toContain("Uncaught TypeError: Cannot read properties of null (reading 'total')");
+    expect(write.mock.calls[0]?.[0]).toContain(
+      "Uncaught TypeError: Cannot read properties of null (reading 'total')",
+    );
 
     await click('review.capture.tab.network');
     await until(() => viewer.textContent?.includes('/refunds') === true);

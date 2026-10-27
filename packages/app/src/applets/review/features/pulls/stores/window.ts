@@ -115,7 +115,12 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     const shown = browser.value;
     if (!shown) return;
     try {
-      browser.value = await ctx().core.review.browser.allow({ browserId: shown.id, ...host, remember });
+      browser.value = await ctx().core.review.browser.allow({
+        browserId: shown.id,
+        host: host.host,
+        port: host.port,
+        remember,
+      });
     } catch (error) {
       review.fail('review.window.error.allow', error);
     }
