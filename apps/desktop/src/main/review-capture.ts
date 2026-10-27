@@ -75,9 +75,15 @@ interface CallFrames {
   callFrames?: { url?: string; lineNumber?: number }[];
 }
 
-const cut = (text: unknown, max: number): string => (typeof text === 'string' ? text : '').slice(0, max);
+/**
+ * A string of its own: V8's `slice` (and `split`, and a short `toLowerCase`) keep the string they came from alive, so
+ * a 2,000-character cut of a 4 MB console line would pin all 4 MB (security review of #371). Every stored string goes
+ * through this, whatever its length.
+ */
+const own = (text: string): string => Buffer.from(text, 'utf16le').toString('utf16le');
+const cut = (text: unknown, max: number): string => own((typeof text === 'string' ? text : '').slice(0, max));
 const cutOrNull = (text: unknown, max: number): string | null =>
-  typeof text === 'string' && text !== '' ? text.slice(0, max) : null;
+  typeof text === 'string' && text !== '' ? cut(text, max) : null;
 const count = (value: unknown): number | null =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
 
@@ -148,7 +154,7 @@ function routerRequestId(headers: unknown): string | null {
       typeof value === 'string' &&
       CAPTURE_REQUEST_ID_PATTERN.test(value)
     )
-      return value;
+      return own(value);
   return null;
 }
 
@@ -181,9 +187,9 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
       typeof request.method === 'string' && METHOD.test(request.method) ? request.method : 'OTHER';
     const type = typeof params['type'] === 'string' && TYPE.test(params['type']) ? params['type'] : 'Other';
     const entry: CaptureRequest = {
-      method,
+      method: own(method),
       url: cut(request.url, CAPTURE_LIMITS.url),
-      type: type.toLowerCase(),
+      type: own(type.toLowerCase()),
       status: null,
       mime: null,
       bytes: null,
@@ -234,8 +240,10 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
       case 'Runtime.exceptionThrown': {
         const details = (params['exceptionDetails'] ?? {}) as Record<string, unknown>;
         const exception = details['exception'] as Remote | undefined;
-        const message =
-          cut(exception?.description ?? details['text'], CAPTURE_LIMITS.text).split('\n')[0] ?? '';
+        const message = cut(
+          cut(exception?.description ?? details['text'], CAPTURE_LIMITS.text).split('\n')[0],
+          CAPTURE_LIMITS.text,
+        );
         const source =
           topFrame(details['stackTrace'] as CallFrames | undefined) ??
           sourceOf(details['url'], details['lineNumber']);
@@ -308,7 +316,12 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
       if (!debuggee.isAttached()) debuggee.attach('1.3');
       await debuggee.sendCommand('Runtime.enable');
       await debuggee.sendCommand('Log.enable');
-      await debuggee.sendCommand('Network.enable', { maxPostDataSize: 0 });
+      // No post data, and no response bodies buffered for anyone to ask for.
+      await debuggee.sendCommand('Network.enable', {
+        maxPostDataSize: 0,
+        maxTotalBufferSize: 0,
+        maxResourceBufferSize: 0,
+      });
       enabled = true;
     },
     take() {

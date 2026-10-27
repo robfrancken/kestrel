@@ -1,3 +1,6 @@
+import v8 from 'node:v8';
+import vm from 'node:vm';
+
 import type { Debugger, NativeImage } from 'electron';
 import { describe, expect, it } from 'vitest';
 
@@ -33,7 +36,10 @@ describe('attaching', () => {
     expect(debuggee.commands).toEqual([
       { method: 'Runtime.enable', params: undefined },
       { method: 'Log.enable', params: undefined },
-      { method: 'Network.enable', params: { maxPostDataSize: 0 } },
+      {
+        method: 'Network.enable',
+        params: { maxPostDataSize: 0, maxTotalBufferSize: 0, maxResourceBufferSize: 0 },
+      },
     ]);
   });
 
@@ -189,6 +195,45 @@ describe('the console', () => {
     expect(console.at(-1)?.text).toHaveLength(2_000);
     expect(console.at(-1)?.source?.url).toHaveLength(2_048);
     expect(console.at(-1)?.source?.line).toBe(0);
+  });
+});
+
+describe('main’s memory', () => {
+  it('keeps no cut field’s original alive: 30 events of 4 MB fields keep well under 4 MB (security review of #371)', async () => {
+    v8.setFlagsFromString('--expose-gc');
+    const gc = vm.runInNewContext('gc') as () => void;
+    const { debuggee, capture } = await attached();
+    const huge = (i: number): string => `${i}:`.padEnd(4 * 1024 * 1024, 'x');
+    /** In a frame of its own, so the test's own temporaries are gone before the heap is measured. */
+    const feed = (): void => {
+      for (let i = 0; i < 10; i++) {
+        debuggee.event('Runtime.consoleAPICalled', {
+          type: 'log',
+          args: [stringArg(huge(i))],
+          timestamp: at,
+          stackTrace: { callFrames: [{ url: `https://shop.test/${huge(i)}`, lineNumber: 1 }] },
+        });
+        debuggee.event('Runtime.exceptionThrown', {
+          timestamp: at,
+          exceptionDetails: { text: 'Uncaught', exception: { type: 'object', description: huge(i) } },
+        });
+        debuggee.event('Network.requestWillBeSent', {
+          requestId: String(i),
+          type: 'XHR',
+          timestamp: i,
+          request: { url: `https://shop.test/${huge(i)}`, method: 'GET' },
+        });
+      }
+    };
+    gc();
+    const before = process.memoryUsage().heapUsed;
+    feed();
+    gc();
+    const kept = process.memoryUsage().heapUsed - before;
+    expect(kept).toBeLessThan(4 * 1024 * 1024);
+    const taken = capture.take();
+    expect(taken.console).toHaveLength(20);
+    expect(taken.network).toHaveLength(10);
   });
 });
 

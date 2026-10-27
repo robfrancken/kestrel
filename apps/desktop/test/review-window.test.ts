@@ -201,6 +201,22 @@ describe('the site view', () => {
     expect(answers).toEqual([...Array<number>(10).fill(2), 0, 0]);
   });
 
+  it('refuses a certificate the system doesn’t trust, explicitly', async () => {
+    const { site } = await open();
+    const event = electronEvent();
+    const trust = vi.fn();
+    site.emit(
+      'certificate-error',
+      event,
+      'https://cdn.example.com/',
+      'net::ERR_CERT_AUTHORITY_INVALID',
+      {},
+      trust,
+    );
+    expect(event.defaultPrevented).toBe(true);
+    expect(trust).toHaveBeenCalledWith(false);
+  });
+
   it('never offers a client certificate, and lets the window leave a page that asks to stay', async () => {
     const { site } = await open();
     const certificate = electronEvent();
@@ -279,6 +295,15 @@ describe('the request filter', () => {
     windows.allow({ browserId: 'b1', loopback: [...OPEN.loopback, 'mail.localhost:8025'], hosts: [] });
     expect(session.request('http://mail.localhost:8025/')).toBe(true);
     expect(session.request('https://cdn.example.com/lib.js')).toBe(false);
+  });
+
+  it('reports at most ten refused hosts a second per window, so random subdomains can’t flood the core', async () => {
+    const { session } = await open();
+    for (let n = 0; n < 30; n++) session.request(`https://x${n}.evil.example/`);
+    expect(changes).toHaveLength(10);
+    clock += 1_001;
+    session.request('https://later.evil.example/');
+    expect(changes).toHaveLength(11);
   });
 
   it('reports a refused host and port at most once a second', async () => {
@@ -493,11 +518,19 @@ describe('closing', () => {
   it('closes every window when the core goes, reporting nothing to the next core', async () => {
     await open();
     await open({ browserId: 'b2' });
+    // Electron emits `closed` later: by then the next core listens.
+    for (const window of fake.windows) {
+      const close = window.close.bind(window);
+      window.close = () => void setTimeout(close);
+    }
     const stop = windows.listen((change) => changes.push(change));
     stop();
     windows.closeAll();
-    expect(fake.windows.every((window) => window.destroyed)).toBe(true);
-    expect(changes).toEqual([]);
+    const next: unknown[] = [];
+    windows.listen((change) => next.push(change));
+    await vi.waitFor(() => expect(fake.windows.every((window) => window.destroyed)).toBe(true));
+    expect([...changes, ...next]).toEqual([]);
+    expect(fake.views.every((view) => view.webContents.closed)).toBe(true);
   });
 });
 

@@ -190,6 +190,11 @@ export function guardContents(
   });
   // A page's `beforeunload` never keeps the window on it.
   contents.on('will-prevent-unload', (event) => event.preventDefault());
+  // Only certificates the system trusts (a `.test` site's when the user trusted sites' CA): said explicitly.
+  contents.on('certificate-error', (event, _url, _error, _certificate, callback) => {
+    event.preventDefault();
+    callback(false);
+  });
   contents.on('did-navigate', (_event, url) => hooks.navigated(url));
   contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
     if (isMainFrame) hooks.navigated(url);

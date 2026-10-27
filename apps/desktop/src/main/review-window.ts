@@ -105,6 +105,8 @@ function sitePreferences(partition: string): WebPreferences {
 
 const BLOCKED_NOTICE_MS = 1_000;
 const BLOCKED_KEYS_MAX = 500;
+/** Notices per window per second, whatever the hosts: random subdomains can't flood the core (review of #371). */
+const BLOCKED_NOTICES_PER_SECOND = 10;
 
 export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   const now = deps.now ?? (() => Date.now());
@@ -130,6 +132,8 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   let emit: ((change: Change) => void) | null = null;
   /** When each window last reported a refused host and port: at most once a second each. */
   const noticed = new Map<string, number>();
+  /** Each window's notices in the current second. */
+  const budgets = new Map<string, { second: number; count: number }>();
 
   const report = (change: Change): void => emit?.(change);
 
@@ -138,6 +142,10 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     const key = `${site.id}|${verdict.host}|${verdict.port}`;
     const last = noticed.get(key);
     if (last !== undefined && now() - last < BLOCKED_NOTICE_MS) return;
+    const second = Math.floor(now() / BLOCKED_NOTICE_MS);
+    const budget = budgets.get(site.id);
+    if (budget?.second === second && budget.count >= BLOCKED_NOTICES_PER_SECOND) return;
+    budgets.set(site.id, { second, count: budget?.second === second ? budget.count + 1 : 1 });
     if (noticed.size >= BLOCKED_KEYS_MAX) noticed.clear();
     noticed.set(key, now());
     const reported = url === undefined ? undefined : reportedUrl(url);
@@ -190,6 +198,7 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   function finished(site: Site, quiet = false): void {
     if (sites.get(site.id) !== site) return;
     sites.delete(site.id);
+    budgets.delete(site.id);
     site.overlay.close();
     const contents = site.view.webContents;
     siteContents.delete(contents);
@@ -320,7 +329,11 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     },
 
     closeAll() {
-      for (const site of [...sites.values()]) site.host.close();
+      // Electron emits `closed` later, when the next core may listen: each window ends here, unreported.
+      for (const site of [...sites.values()]) {
+        finished(site, true);
+        site.host.close();
+      }
     },
 
     isReviewSite: (contents) => siteContents.has(contents),
