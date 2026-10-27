@@ -124,8 +124,8 @@ export const databaseRecord = (db: JobDatabase): NonNullable<SiteBranch['databas
   createdBy: 'sites',
 });
 
-/** JSON with sorted keys: the canonical form a plan's id hashes. */
-function canonical(value: unknown): string {
+/** JSON with sorted keys: the canonical form a plan's id hashes (and a system change's preview, system/changes.ts). */
+export function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
   if (value !== null && typeof value === 'object')
     return `{${Object.keys(value)

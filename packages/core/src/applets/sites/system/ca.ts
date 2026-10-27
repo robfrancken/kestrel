@@ -27,8 +27,9 @@ const RENEW_AFTER_MS = 60 * DAY;
 const CA_YEARS = 10;
 
 export const INTERMEDIATE_NAME = `${brand.name} local sites`;
-/** A DNS label: letters, digits and hyphens, starting and ending with a letter or digit. */
-const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+/** A DNS label: letters, digits and hyphens, starting and ending with a letter or digit (a RegExp source). */
+export const DNS_LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+const LABEL = DNS_LABEL;
 /** A name a leaf may carry: under `test` or `localhost`, with at most one wildcard label in front. */
 const LEAF_NAME = new RegExp(`^(?:\\*\\.)?${LABEL}(?:\\.${LABEL})*\\.(?:test|localhost)$`);
 const MAX_NAME_LENGTH = 253;
