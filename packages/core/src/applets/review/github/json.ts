@@ -56,7 +56,7 @@ export function requirePullNumber(number: number): void {
 /** A page on `host` (an html_url) of at most URL_MAX characters; anything else is no page. */
 export function hostPage(value: unknown, host: string): string | null {
   const url = str(value);
-  return url !== null && url.length <= URL_MAX && isHostPage(host, url) ? url : null;
+  return url !== null && url.length <= URL_MAX && isHostPage(host, url, 'github') ? url : null;
 }
 
 export function malformed(what: string): never {

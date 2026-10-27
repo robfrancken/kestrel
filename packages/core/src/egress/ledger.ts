@@ -1,4 +1,4 @@
-import type { EgressSource, LedgerEntry } from '@suite/contracts';
+import { defaultAccountHost, type EgressSource, type LedgerEntry } from '@suite/contracts';
 import { ruleCovers, sourceKey } from '@suite/egress';
 
 import { hostEndpoints } from '../accounts/hosts';
@@ -56,8 +56,13 @@ async function ownerOf(
       // Review design §3.12: a saved sign-in keeps its host's rules; one in progress (a flow id) has no record.
       const account = store.accounts.get(source.id);
       if (!account) return { name: null, needs: [] };
-      const where = account.host === 'github.com' ? '' : ` ${account.host}`;
-      return { name: `GitHub${where} (${account.login})`, needs: hostEndpoints(account.host).rules };
+      // Review Phase 3 plan §3.3.1: a GitLab account's rows are named GitLab, with GitLab's rules.
+      const named = account.kind === 'gitlab' ? 'GitLab' : 'GitHub';
+      const where = account.host === defaultAccountHost(account.kind) ? '' : ` ${account.host}`;
+      return {
+        name: `${named}${where} (${account.login})`,
+        needs: hostEndpoints(account.host, account.kind).rules,
+      };
     }
     case 'site':
       // Local sites design §4.8: a branch run's git fetch, whose one-off rule ended with it.

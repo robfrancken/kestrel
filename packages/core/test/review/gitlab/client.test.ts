@@ -1,0 +1,306 @@
+import { brand } from '@suite/brand';
+import { SUMMARY_COMMENT_MARKER } from '@suite/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { createGitLabApi } from '#core/applets/review/gitlab/client';
+import { checkMarker } from '#core/applets/review/markdown';
+import { harness, type Harness } from '../../accounts/helpers';
+
+// Review Phase 3 plan §3.3.4–§3.3.6 (PR 4): the GitLab client behind the provider interface, against the fake
+// GitLab (test/fake-gitlab). A project is named by its encoded path once, then by its id; merge requests are pull
+// requests numbered by iid; approvals are bound to a head; reviews are derived from approvals, each approver's access
+// level and their newest marked note.
+
+let h: Harness;
+afterEach(async () => h.close());
+
+const storefront = { host: 'gitlab.com', owner: 'acme/web', name: 'storefront' };
+const shop = { host: 'gitlab.com', owner: 'acme', name: 'shop' };
+const sha = (c: string) => c.repeat(40);
+const signal = () => AbortSignal.timeout(5_000);
+const PROJECT_FILE = `.${brand.executableName}/project.json`;
+
+async function gitlab() {
+  h = await harness();
+  const account = await h.service.addToken({ kind: 'gitlab', token: 'glpat-ana' });
+  return { id: account.id, api: createGitLabApi(h.service) };
+}
+
+/** Another user's own call to the fake GitLab: their approval or note. */
+const as = (user: string, method: string, path: string, body?: unknown) =>
+  fetch(`${h.gitlab.url}/api/v4${path}`, {
+    method,
+    headers: { authorization: `Bearer glpat-${user}`, 'content-type': 'application/json' },
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  });
+const paths = () => h.gitlab.requests.map((r) => r.path);
+
+describe('the GitLab client', () => {
+  it('is GitLab, with its capabilities', async () => {
+    const { api } = await gitlab();
+    expect(api.kind).toBe('gitlab');
+    expect(api.capabilities).toEqual({
+      checkRuns: false,
+      appIdentity: false,
+      installations: false,
+      approvalPinnedToHead: true,
+      externalChecks: true,
+      requestChanges: false,
+    });
+  });
+
+  it('names a project in a subgroup by its encoded path once, then by its id', async () => {
+    const { id, api } = await gitlab();
+    expect(await api.repository(id, storefront, signal())).toEqual({
+      defaultBranch: 'main',
+      canPush: true,
+      admin: false,
+    });
+    await api.pulls(id, storefront, signal());
+    await api.pull(id, storefront, 12, signal());
+    expect(paths().filter((p) => p.startsWith('/projects/'))).toEqual([
+      '/projects/acme%2Fweb%2Fstorefront',
+      '/projects/7/merge_requests',
+      '/projects/7/merge_requests/12',
+    ]);
+  });
+
+  it('lists open merge requests as pull requests, those asking the user for a review, and one in detail', async () => {
+    const { id, api } = await gitlab();
+    const pulls = await api.pulls(id, storefront, signal());
+    expect(pulls.map((p) => [p.number, p.fork, p.draft]).sort()).toEqual([
+      [12, false, false],
+      [13, true, false],
+      [14, false, true],
+      [15, false, false],
+    ]);
+    expect(pulls.find((p) => p.number === 12)).toMatchObject({
+      title: 'Merge request 12',
+      url: 'https://gitlab.com/acme/web/storefront/-/merge_requests/12',
+      author: { login: 'bob' },
+      headRef: 'feature/12',
+      headSha: sha('a'),
+      baseRef: 'main',
+    });
+    expect(await api.reviewRequested(id, storefront, signal())).toEqual([12]);
+    expect(await api.pull(id, storefront, 12, signal())).toMatchObject({
+      state: 'open',
+      merged: false,
+      mergeSha: null,
+      body: 'Adds things.',
+    });
+    expect(await api.pull(id, storefront, 16, signal())).toMatchObject({
+      state: 'closed',
+      merged: true,
+      mergeSha: sha('c'),
+    });
+  });
+
+  it('reads the project file at a ref, and none where there is none', async () => {
+    const { id, api } = await gitlab();
+    const file = await api.file(id, storefront, PROJECT_FILE, 'main', signal());
+    expect(JSON.parse(file!.text)).toMatchObject({ version: 1 });
+    expect(paths().at(-1)).toBe(`/projects/7/repository/files/${encodeURIComponent(PROJECT_FILE)}`);
+    expect(await api.file(id, storefront, PROJECT_FILE, 'feature/none', signal())).toBeNull();
+  });
+
+  it('writes the tester’s summary note once, then edits it, and finds only theirs', async () => {
+    const { id, api } = await gitlab();
+    await as('bob', 'POST', '/projects/7/merge_requests/12/notes', {
+      body: `${SUMMARY_COMMENT_MARKER}\nbob's`,
+    });
+    expect(
+      await api.findMarkedComment(id, storefront, 12, SUMMARY_COMMENT_MARKER, 'ana', signal()),
+    ).toBeNull();
+    const made = await api.upsertComment(
+      id,
+      storefront,
+      12,
+      { id: null, body: `${SUMMARY_COMMENT_MARKER}\nok` },
+      signal(),
+    );
+    expect(made.url).toMatch(/\/-\/merge_requests\/12#note_\d+$/);
+    expect(
+      await api.findMarkedComment(id, storefront, 12, SUMMARY_COMMENT_MARKER, 'ana', signal()),
+    ).toMatchObject({
+      id: made.id,
+    });
+    await api.upsertComment(
+      id,
+      storefront,
+      12,
+      { id: made.id, body: `${SUMMARY_COMMENT_MARKER}\nagain` },
+      signal(),
+    );
+    expect(
+      (await api.findMarkedComment(id, storefront, 12, SUMMARY_COMMENT_MARKER, 'ana', signal()))?.body,
+    ).toContain('again');
+  });
+
+  it('approves the tested head, answers REVIEW_STALE for one that moved, and unapproves', async () => {
+    const { id, api } = await gitlab();
+    const approve = (commitId: string) =>
+      api.createReview(id, storefront, 12, { commitId, event: 'APPROVE', body: '' }, signal());
+    await expect(approve(sha('b'))).rejects.toMatchObject({
+      code: 'REVIEW_STALE',
+      data: { testedSha: sha('b'), headSha: sha('a') },
+    });
+    expect((await approve(sha('a'))).url).toBe('https://gitlab.com/acme/web/storefront/-/merge_requests/12');
+    await api.unapprove(id, storefront, 12, signal());
+    // Not approved (any more): nothing to withdraw, and no error.
+    await api.unapprove(id, storefront, 12, signal());
+  });
+
+  it('sets commit statuses and reads them back newest first, failure as GitLab’s failed', async () => {
+    const { id, api } = await gitlab();
+    await api.createStatus(
+      id,
+      shop,
+      sha('d'),
+      { context: 'QA', state: 'success', description: 'ok', targetUrl: null },
+      signal(),
+    );
+    await api.createStatus(
+      id,
+      shop,
+      sha('d'),
+      {
+        context: 'QA',
+        state: 'failure',
+        description: 'no',
+        targetUrl: 'https://gitlab.com/acme/shop/-/merge_requests/21',
+      },
+      signal(),
+    );
+    expect(h.gitlab.requests.at(-1)?.body).toMatchObject({ state: 'failed', name: 'QA' });
+    expect(
+      (await api.statuses(id, shop, sha('d'), signal())).map((s) => [s.context, s.state, s.creator]),
+    ).toEqual([
+      ['QA', 'failure', 'ana'],
+      ['QA', 'success', 'ana'],
+    ]);
+  });
+
+  it('answers the external status check named like the check, and finds none where there is none', async () => {
+    const { id, api } = await gitlab();
+    const check = await api.externalCheck(id, shop, 21, 'QA', signal());
+    expect(check).toEqual({ id: '51', name: 'QA' });
+    expect(await api.externalCheck(id, shop, 21, 'Design', signal())).toBeNull();
+    await api.respondExternalCheck(
+      id,
+      shop,
+      21,
+      { checkId: '51', sha: sha('d'), status: 'passed' },
+      signal(),
+    );
+    expect(h.gitlab.requests.at(-1)?.body).toEqual({
+      sha: sha('d'),
+      external_status_check_id: 51,
+      status: 'passed',
+    });
+  });
+
+  it('derives reviews from the approvals, each approver’s access level, and their newest marked note', async () => {
+    const { id, api } = await gitlab();
+    const note = (user: string, head: string) =>
+      as(user, 'POST', '/projects/7/merge_requests/12/notes', { body: `ok\n${checkMarker('main', head)}` });
+    for (const user of ['ana', 'rita', 'bob'] as const)
+      await as(user, 'POST', '/projects/7/merge_requests/12/approve', { sha: sha('a') });
+    await fetch(`${h.gitlab.url}/api/v4/projects/7/merge_requests/12/approve`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer glbot-deploy', 'content-type': 'application/json' },
+      body: '{}',
+    });
+    await note('ana', sha('a'));
+    await note('rita', sha('a'));
+    await note('bob', sha('f'));
+
+    const { items, truncated } = await api.reviews(id, storefront, 12, signal());
+
+    expect(truncated).toBe(false);
+    expect(items.map((r) => [r.login, r.association, r.bot, r.state, r.commitId])).toEqual([
+      ['ana', 'MEMBER', false, 'APPROVED', sha('a')],
+      ['rita', 'NONE', false, 'APPROVED', sha('a')],
+      ['bob', 'MEMBER', false, 'APPROVED', sha('f')],
+      ['project_7_bot_deploy', 'MEMBER', true, 'APPROVED', null],
+    ]);
+  });
+
+  it('reads the gate’s merge requests of a commit, the commit walk, a branch, its rules and a comparison', async () => {
+    const { id, api } = await gitlab();
+    expect(await api.commitPulls(id, storefront, sha('c'), signal())).toMatchObject([
+      { number: 16, merged: true, mergeSha: sha('c'), headSha: sha('e') },
+    ]);
+    expect(await api.commits(id, storefront, sha('c'), 500, signal())).toEqual({
+      commits: [
+        { sha: sha('c'), parents: [sha('b')] },
+        { sha: sha('b'), parents: [] },
+      ],
+      truncated: false,
+    });
+    expect(await api.branch(id, storefront, 'main', signal())).toMatchObject({
+      sha: sha('c'),
+      protected: true,
+    });
+    expect(await api.branchRules(id, storefront, 'main', signal())).toMatchObject({ dismissStale: true });
+    expect(await api.branchRules(id, shop, 'main', signal())).toMatchObject({
+      dismissStale: false,
+      checks: [{ context: 'QA', app: false }],
+    });
+    expect(await api.compare(id, storefront, sha('b'), sha('c'), signal())).toMatchObject({
+      status: 'ahead',
+      files: ['app/Refunds.php'],
+    });
+  });
+
+  it('lists the projects the user can test, and the merge requests asking them for a review everywhere', async () => {
+    const { id, api } = await gitlab();
+    expect((await api.installedRepositories(id, 'gitlab.com', signal())).items).toEqual([storefront, shop]);
+    expect(
+      (await api.searchRequested(id, 'gitlab.com', signal())).map((p) => [p.repository, p.number]),
+    ).toEqual([
+      [storefront, 12],
+      [shop, 21],
+    ]);
+  });
+
+  it('refuses a branch that isn’t one and another host before any request', async () => {
+    const { id, api } = await gitlab();
+    const sent = h.gitlab.requests.length;
+    await expect(api.branch(id, storefront, 'feature/a%2F..%2Fb', signal())).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    await expect(api.pulls(id, { ...storefront, host: 'gitlab.acme.dev' }, signal())).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect(h.gitlab.requests).toHaveLength(sent);
+  });
+
+  it('answers a 304 from its ETag, keeps GitLab’s rate limit, and maps GitLab’s errors', async () => {
+    const { id, api } = await gitlab();
+    await api.pulls(id, storefront, signal());
+    const after = api.rateLimit(id)!.remaining;
+    await api.pulls(id, storefront, signal());
+    expect(api.rateLimit(id)!.remaining).toBe(after);
+
+    for (const [status, code] of [
+      [403, 'REMOTE_FORBIDDEN'],
+      [404, 'NOT_FOUND'],
+      [429, 'RATE_LIMITED'],
+    ] as const) {
+      h.gitlab.respondNext({ path: '/projects/7/merge_requests/12' }, { status, body: { message: 'no' } });
+      await expect(api.pull(id, storefront, 12, signal()), String(status)).rejects.toMatchObject({ code });
+    }
+    h.gitlab.respondNext(
+      { path: '/projects/7/merge_requests/12' },
+      {
+        status: 403,
+        body: { error: 'insufficient_scope', error_description: 'The request requires higher privileges' },
+      },
+    );
+    await expect(api.pull(id, storefront, 12, signal())).rejects.toMatchObject({
+      code: 'REMOTE_FORBIDDEN',
+      message: expect.stringContaining('api scope') as string,
+    });
+  });
+});

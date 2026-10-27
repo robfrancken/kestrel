@@ -108,7 +108,7 @@ export const projectData = (gitRemote: string | null = null): ProjectRecordData 
 });
 
 export interface Posted {
-  kind: 'review' | 'checkRun' | 'status' | 'comment';
+  kind: 'review' | 'checkRun' | 'status' | 'comment' | 'unapprove' | 'external';
   number?: number;
   sha?: string;
   data: Record<string, unknown>;
@@ -170,6 +170,7 @@ export function fakeGitHub(
   };
   const fake: FakeGitHub = {
     ...host,
+    rulesPage: (repo) => `https://${repo.host}/${repo.owner}/${repo.name}/settings/rules`,
     pullRequests: [
       pullOf(128),
       pullOf(131, { fork: true, author: { login: 'cy', association: 'NONE' } }),
@@ -296,6 +297,10 @@ export function fakeGitHub(
     rateLimit: (accountId) => fake.rateLimits.get(accountId) ?? null,
     externalCheck: () => answer('externalCheck', () => null),
     respondExternalCheck: () => answer('respondExternalCheck', () => posted(null)),
+    unapprove: (_account, _repo, number) =>
+      answer('unapprove', () => {
+        fake.posts.push({ kind: 'unapprove', number, data: {} });
+      }),
   };
   return fake;
 }

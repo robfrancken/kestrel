@@ -10,13 +10,14 @@ import { createRecorder, etagOf, json, readBody, text, type CannedResponse } fro
 // credential it carried but never the credential; it reuses the fake GitHub's recorder and JSON helpers.
 //
 // Credentials: device-grant access tokens (`glo-fake-<n>`, two hours) with rotating refresh tokens (`glr-fake-<n>`,
-// single use), and personal access tokens (`glpat-…`), and a project bot's (`glbot-…`, as the mock names them). Anything starting `bad` is
-// refused. Client IDs steer the grant: `gl.denied`, `gl.expired`, `gl.slow` (one slow_down first), `gl.pending` (never
-// approved until approvePending()); any other is approved on its first poll.
+// single use), personal access tokens (`glpat-…`, ana's; `glpat-bob` and `glpat-rita` are those users'), and a project
+// bot's (`glbot-…`, as the mock names them). Anything starting `bad` is refused. Client IDs steer the grant:
+// `gl.denied`, `gl.expired`, `gl.slow` (one slow_down first), `gl.pending` (never approved until approvePending()); any
+// other is approved on its first poll.
 //
 // Seeded: acme/web/storefront (id 7, a subgroup; resets approvals on push) with !12 (review asked of ana), !13 from a
-// fork, !14 a draft, !15 by ana, and !16 merged into main; acme/shop (id 8; keeps approvals on push; an external status
-// check named QA) with !21 (review asked of ana). Users: ana (1, the one signed in, Developer), bob (2, Maintainer), rita
+// fork, !14 a draft, !15 by ana, and !16 merged into main; acme/shop (id 8; keeps approvals on push) with !21 (review
+// asked of ana). Both have an external status check named QA (Ultimate). Users: ana (1, the one signed in, Developer), bob (2, Maintainer), rita
 // (3, Reporter) and a project bot (4).
 
 export const FAKE_GITLAB_CLIENT_ID = 'gl.test';
@@ -128,6 +129,7 @@ const USER_CODE = 'GLAB-CODE';
 const PROJECT_FILE = `.${brand.executableName}/project.json`;
 const PROJECT_TEXT = JSON.stringify({
   version: 1,
+  environments: [],
   review: {
     checklists: [{ id: 'smoke', name: 'Smoke test', default: true, steps: ['Refund two orders at once'] }],
   },
@@ -175,6 +177,8 @@ function seed(): Project[] {
   });
   return [
     project(7, 'acme/web/storefront', {
+      // As the mock's fixture has it (@suite/mock-core/review-fixtures), so the contract cases run on both.
+      external_checks: [{ id: 52, name: 'QA', external_url: 'https://qa.acme.test/storefront' }],
       mrs: [
         mr(12, { reviewers: [1], source_project_id: 7 }),
         mr(13, { source_project_id: 99, title: 'From a fork' }),
@@ -264,8 +268,11 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     if (oauth) return oauth.expiresAt > Date.now() ? 'oauth' : 'refused';
     return token.startsWith('glpat-') || token.startsWith('glbot-') ? 'pat' : 'refused';
   };
+  /** A bot's token, a seeded user's own (`glpat-bob`, `glpat-rita`), or else ana's. */
   const userOf = (req: IncomingMessage): User => {
-    const id = bearer(req).startsWith('glbot-') ? 4 : (access.get(bearer(req))?.user ?? 1);
+    const token = bearer(req);
+    const named = USERS.find((u) => token === `glpat-${u.username}`);
+    const id = token.startsWith('glbot-') ? 4 : (named?.id ?? access.get(token)?.user ?? 1);
     return USERS.find((u) => u.id === id)!;
   };
 
@@ -344,12 +351,12 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     references: { full: `${project.path}!${m.iid}` },
     updated_at: m.updated_at,
   });
-  const projectJson = (p: Project) => ({
+  const projectJson = (p: Project, user: User) => ({
     id: p.id,
     path_with_namespace: p.path,
     default_branch: p.default_branch,
     web_url: `https://gitlab.com/${p.path}`,
-    permissions: { project_access: { access_level: p.members[1] ?? 0 }, group_access: null },
+    permissions: { project_access: { access_level: p.members[user.id] ?? 0 }, group_access: null },
   });
   const created = (body: unknown) => ({ status: 201, body });
   const noteJson = (n: Note) => ({
@@ -380,9 +387,9 @@ export async function startFakeGitLab(options: FakeGitLabOptions = {}): Promise<
     [
       'GET',
       /^\/projects$/,
-      () => projects.filter((p) => (p.members[1] ?? 0) >= 20).map((p) => projectJson(p)),
+      ({ user }) => projects.filter((p) => (p.members[user.id] ?? 0) >= 20).map((p) => projectJson(p, user)),
     ],
-    ['GET', /^\/projects\/([^/]+)$/, ({ params }) => projectJson(projectOf(params[0]!))],
+    ['GET', /^\/projects\/([^/]+)$/, ({ params, user }) => projectJson(projectOf(params[0]!), user)],
     [
       'GET',
       /^\/merge_requests$/,

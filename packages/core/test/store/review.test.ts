@@ -208,6 +208,30 @@ describe.each(STORES)('review sessions (%s store)', (_name, make) => {
     );
   });
 
+  it('keeps a GitLab sign-off’s external status check and its withdrawn approval (review Phase 3 PR 4)', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1'));
+    const gitlab: ReviewSubmissionRow = {
+      ...submission('sub1', 's1'),
+      submission: { ...submission('sub1', 's1').submission, verdict: 'requestChanges', unapproved: false },
+      posted: {
+        ...submission('sub1', 's1').posted,
+        externalCheck: { name: 'QA', status: 'failed' },
+        unapprove: true,
+      },
+    };
+    store.reviewSubmissions.insert(gitlab);
+    expect(store.reviewSubmissions.get('sub1')).toEqual(gitlab);
+    const posted: ReviewSubmission = {
+      ...gitlab.submission,
+      state: 'posted',
+      external: { id: '61', url: 'https://gitlab.com/acme/shop/-/merge_requests/21' },
+      unapproved: true,
+    };
+    store.reviewSubmissions.update(posted);
+    expect(store.reviewSubmissions.get('sub1')?.submission).toEqual(posted);
+  });
+
   it('removes a session with its results and submissions, and prunes sessions of long-closed pull requests', () => {
     const { store } = fixture;
     store.reviewSessions.insert(session('s1', { closedAt: '2026-06-01T00:00:00.000Z' }));

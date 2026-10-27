@@ -116,7 +116,10 @@ export function createHostCalls(gate: EgressGate, now: () => Date): HostCalls {
   const send: HostCalls['send'] = (sourceId, where, accessToken, req, signal) => {
     checkPath(where.kind, req.path);
     const { web, api } = hostEndpoints(where.host, where.kind);
-    const query = req.query === undefined ? '' : `?${new URLSearchParams(req.query).toString()}`;
+    const pairs = Object.entries(req.query ?? {}).flatMap(([key, value]) =>
+      typeof value === 'string' ? [[key, value]] : value.map((one) => [key, one]),
+    );
+    const query = pairs.length === 0 ? '' : `?${new URLSearchParams(pairs).toString()}`;
     const headers = headersOf(where.kind, accessToken);
     if (req.etag) headers['If-None-Match'] = req.etag;
     if (req.body !== undefined) headers['Content-Type'] = 'application/json';
