@@ -431,8 +431,11 @@ describe('the service', () => {
     const f = serviceHarness();
     const list = await createNativeService(f.deps).list();
     expect(list.map((s) => [s.id, s.state, s.problem])).toEqual([
+      ['mysql-8.4', 'notInstalled', 'serviceNotInstalled'],
+      ['mariadb-11.8', 'notInstalled', null],
       ['postgres-17', 'notInstalled', 'serviceNotInstalled'],
       ['postgres-18', 'stopped', null],
+      ['redis-9', 'notInstalled', null],
       ['mailpit-1', 'notInstalled', 'serviceNotInstalled'],
     ]);
     const pg = list.find((s) => s.id === 'postgres-18');
@@ -444,6 +447,30 @@ describe('the service', () => {
       { key: 'DB_USERNAME', value: 'postgres' },
       { key: 'DB_PASSWORD', value: '' },
     ]);
+  });
+
+  it('has no MariaDB or Redis on a Mac, and no Redis on Windows: a site uses Compose for them there', async () => {
+    const availability = async (platform: NodeJS.Platform, arch: NodeJS.Architecture) => {
+      const f = serviceHarness();
+      f.deps = { ...f.deps, platform, arch };
+      const list = await createNativeService(f.deps).list();
+      return Object.fromEntries(list.map((s) => [s.id, s.available]));
+    };
+    expect(await availability('darwin', 'arm64')).toMatchObject({
+      'mysql-8.4': true,
+      'mariadb-11.8': false,
+      'redis-9': false,
+    });
+    expect(await availability('win32', 'x64')).toMatchObject({
+      'mysql-8.4': true,
+      'mariadb-11.8': true,
+      'redis-9': false,
+    });
+    expect(await availability('linux', 'x64')).toMatchObject({
+      'mysql-8.4': true,
+      'mariadb-11.8': true,
+      'redis-9': true,
+    });
   });
 
   it('gives two lines started at once ports of their own', async () => {

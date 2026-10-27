@@ -88,9 +88,9 @@ function entrySchema(allowLoopback: boolean) {
         ctx.addIssue({ code: 'custom', path: ['hosts'], message: 'The URL’s host must be one of the hosts' });
       if (entry.unpackedMax < entry.size)
         ctx.addIssue({ code: 'custom', path: ['unpackedMax'], message: 'Smaller than the download' });
-      // macOS ships no `xz`; its builds come as tar.gz or zip.
-      if (entry.archive === 'tar.xz' && entry.os === 'darwin')
-        ctx.addIssue({ code: 'custom', path: ['archive'], message: 'macOS has no xz to unpack a tar.xz' });
+      // Only Linux ships `xz` (the #331 note): macOS and Windows builds come as tar.gz or zip.
+      if (entry.archive === 'tar.xz' && entry.os !== 'linux')
+        ctx.addIssue({ code: 'custom', path: ['archive'], message: 'Only Linux has xz to unpack a tar.xz' });
       if (entry.signer !== undefined && entry.os !== 'win32')
         ctx.addIssue({
           code: 'custom',

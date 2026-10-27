@@ -104,10 +104,72 @@ describe('targetsFor', () => {
     expect(targets[5]).toMatchObject({ archive: 'zip', bin: 'mailpit.exe' });
   });
 
+  it('names MySQL’s builds on its CDN: macOS 15 on arm64, the minimal Linux x64 tar.xz, the Windows zip', () => {
+    const targets = targetsFor('mysql', '8.4.13');
+    expect(targets.map((t) => `${t.os}-${t.arch}:${t.archive}`)).toEqual([
+      'darwin-arm64:tar.gz',
+      'linux-x64:tar.xz',
+      'win32-x64:zip',
+    ]);
+    expect(targets[0]).toMatchObject({
+      version: '8.4.13',
+      line: '8.4',
+      url: 'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-macos15-arm64.tar.gz',
+      strip: 1,
+      bin: 'bin/mysqld',
+      licence: 'GPL-2.0-only',
+      // Upstream signs each file (.asc) but lists no SHA-256: the script hashes the download.
+      upstream: { checksums: null, signature: 'gpg' },
+    });
+    expect(targets[1]?.url).toBe(
+      'https://cdn.mysql.com/Downloads/MySQL-8.4/mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz',
+    );
+    expect(targets[2]).toMatchObject({ bin: 'bin/mysqld.exe' });
+  });
+
+  it('names MariaDB’s Linux and Windows builds, each checked against its folder’s sha256sums.txt', () => {
+    const targets = targetsFor('mariadb', '11.8.9');
+    expect(targets.map((t) => `${t.os}-${t.arch}`)).toEqual(['linux-x64', 'win32-x64']);
+    expect(targets[0]).toMatchObject({
+      line: '11.8',
+      url: 'https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/mariadb-11.8.9-linux-systemd-x86_64.tar.gz',
+      archive: 'tar.gz',
+      strip: 1,
+      bin: 'bin/mariadbd',
+      licence: 'GPL-2.0-only',
+      upstream: {
+        checksums: 'https://archive.mariadb.org/mariadb-11.8.9/bintar-linux-systemd-x86_64/sha256sums.txt',
+        signature: null,
+      },
+    });
+    expect(targets[1]).toMatchObject({
+      url: 'https://archive.mariadb.org/mariadb-11.8.9/winx64-packages/mariadb-11.8.9-winx64.zip',
+      archive: 'zip',
+      bin: 'bin/mariadbd.exe',
+    });
+  });
+
+  it('names Valkey’s Ubuntu 22.04 builds for Redis, each with its .sha256', () => {
+    const targets = targetsFor('redis', '9.0.6');
+    expect(targets.map((t) => `${t.os}-${t.arch}`)).toEqual(['linux-arm64', 'linux-x64']);
+    expect(targets[1]).toMatchObject({
+      version: '9.0.6',
+      line: '9',
+      url: 'https://download.valkey.io/releases/valkey-9.0.6-jammy-x86_64.tar.gz',
+      strip: 1,
+      bin: 'bin/valkey-server',
+      licence: 'BSD-3-Clause',
+      upstream: {
+        checksums: 'https://download.valkey.io/releases/valkey-9.0.6-jammy-x86_64.tar.gz.sha256',
+        signature: null,
+      },
+    });
+  });
+
   it('refuses anything but a full version, and kinds it doesn’t know', () => {
     expect(() => targetsFor('php', '8.4')).toThrow(/Not a version/);
     expect(() => targetsFor('php', '8.4.23/../x')).toThrow(/Not a version/);
-    expect(() => targetsFor('mysql', '8.4.7')).toThrow(/knows php, node, postgres and mailpit/);
+    expect(() => targetsFor('cloudflared', '2026.10.3')).toThrow(/doesn’t know cloudflared/);
   });
 });
 
@@ -136,6 +198,12 @@ describe('parseShasums', () => {
     expect(sums.get('node-v24.22.1-darwin-arm64.tar.gz')).toBe('a'.repeat(64));
     expect(sums.get('node-v24.22.1-win-x64.zip')).toBe('b'.repeat(64));
     expect(sums.size).toBe(2);
+  });
+
+  it('reads a name written from the current folder (MariaDB’s Windows list) as the file’s own', () => {
+    expect(
+      parseShasums(`${'c'.repeat(64)}  ./mariadb-11.8.9-winx64.zip\n`).get('mariadb-11.8.9-winx64.zip'),
+    ).toBe('c'.repeat(64));
   });
 });
 
@@ -171,6 +239,12 @@ describe('entryProblem', () => {
     expect(entryProblem({ ...entry, hosts: ['cdn.example.com'] })).toMatch(/isn’t among/);
     expect(entryProblem({ ...entry, sha256: 'x' })).toMatch(/no SHA-256/);
     expect(entryProblem({ ...entry, size: 0 })).toMatch(/no size/);
+  });
+
+  it('keeps tar.xz to Linux', () => {
+    expect(entryProblem({ ...entry, archive: 'tar.xz', os: 'linux' })).toBeNull();
+    expect(entryProblem({ ...entry, archive: 'tar.xz', os: 'win32' })).toMatch(/Linux only/);
+    expect(entryProblem({ ...entry, archive: 'tar.xz', os: 'darwin' })).toMatch(/Linux only/);
   });
 });
 
