@@ -70,7 +70,7 @@ export async function writeLines(
 }
 
 /** The branch site whose record says `sites` created this database, or `targetNotLocal`. */
-function requireBranchDatabase(
+export function requireBranchDatabase(
   services: Pick<CoreServices, 'store'>,
   config: ConnectionConfig,
   database: string,
@@ -135,12 +135,26 @@ async function writeTable(
   }
 }
 
+/** A rows snapshot's progress (WP 14.14a): after each table, how many it went through of how many, and rows read. */
+export interface RowsProgress {
+  tables: number;
+  of: number;
+  rows: number;
+}
+
+export interface RowsOptions {
+  maxBytes?: number;
+  /** The job it runs as (WP 14.14a), whose session it reads on; else one of its own. */
+  job?: JobHandle;
+  onProgress?: (progress: RowsProgress) => void;
+}
+
 export async function takeRows(
   services: CoreServices,
   target: { connectionId: string; database: string },
   requester: OriginPort,
   signal: AbortSignal,
-  options: { maxBytes?: number } = {},
+  options: RowsOptions = {},
 ): Promise<{ snapshotId: string }> {
   const { config } = requireLocal(services, target.connectionId);
   const engine = rowsEngine(config.engine);
@@ -168,7 +182,7 @@ export async function takeRows(
   };
   // The record first: the sweep leaves a folder its record names alone until the day is out.
   services.store.snapshots.put(record);
-  const job: JobHandle = { jobId: `snapshot-rows-${id}`, signal, progress: () => undefined };
+  const job: JobHandle = options.job ?? { jobId: `snapshot-rows-${id}`, signal, progress: () => undefined };
   const sessionKey = jobSessionKey(job.jobId);
   const database = engine === 'sqlite' ? null : target.database;
   try {
@@ -197,7 +211,8 @@ export async function takeRows(
     const tables = tablesOf(engine, await read(catalogSql(engine, dialect, target.database)));
     const entries: RowsManifestTable[] = [];
     const taken = { keyed: 0, keyless: 0, bytes: 0, stopped: false };
-    for (const [n, table] of tables.slice(0, SNAPSHOT_TABLES_MAX).entries()) {
+    /** One table into the snapshot; the rows it read. */
+    const take = async (n: number, table: RowsTable): Promise<number> => {
       const entry: RowsManifestTable = {
         schema: table.schema,
         name: table.name,
@@ -210,12 +225,12 @@ export async function takeRows(
       entries.push(entry);
       const capped =
         table.key === null ? taken.keyless++ >= ROWS_TABLES_MAX : taken.keyed++ >= ROWS_TABLES_MAX;
-      if (taken.stopped || capped) continue;
+      if (taken.stopped || capped) return 0;
       throwIfCancelled(signal);
       if (table.key === null || (await isSessions(table))) {
         const [[count] = []] = await read(countSql(engine, dialect, target.database, table));
         Object.assign(entry, { key: null, keyTypes: null, rows: countOf(count), read: true });
-        continue;
+        return entry.rows;
       }
       const written = await writeTable(
         services,
@@ -231,10 +246,17 @@ export async function takeRows(
       );
       if (written === null) {
         taken.stopped = true;
-        continue;
+        return 0;
       }
       taken.bytes += written.bytes;
       Object.assign(entry, { file: n, rows: written.rows, read: true });
+      return written.rows;
+    };
+    const listed = tables.slice(0, SNAPSHOT_TABLES_MAX);
+    let rows = 0;
+    for (const [n, table] of listed.entries()) {
+      rows += await take(n, table);
+      options.onProgress?.({ tables: n + 1, of: listed.length, rows });
     }
     const more = Math.max(0, tables.length - SNAPSHOT_TABLES_MAX);
     taken.bytes += await writeManifest(dir, { version: 2, tables: entries, more });

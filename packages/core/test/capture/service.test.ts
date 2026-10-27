@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import { CAPTURE_REDACTED, type CaptureAppUnsupportedReason } from '@suite/contracts';
+import Database from 'better-sqlite3';
 import type { CaptureBatch, CaptureSite, RouterRecord } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -302,6 +303,28 @@ describe('the capture service', () => {
     expect(all).toMatchObject({ truncated: false });
     expect(all.requests).toHaveLength(3);
     expect(all.requests.every((request) => request.request.headers[0]?.[1] === CAPTURE_REDACTED)).toBe(true);
+    expect(all.invalid).toBe(0);
+  });
+
+  it('counts the records it leaves out because they failed their schema (WP 14.14a)', async () => {
+    captured!({ records: Array.from({ length: 3 }, (_, n) => record(shop.id, n + 1)), dropped: {} });
+    await service.drain();
+    // A record stored with a cookie unredacted (an older core, a damaged file) never reaches a finding.
+    const file = new Database(path.join(dataDir, 'capture', 'sites', shop.id, 'capture.db'));
+    file
+      .prepare(`UPDATE requests SET http = json_set(http, '$.request.headers', json(?)) WHERE request_id = ?`)
+      .run(JSON.stringify([['cookie', 'session=abc']]), id(2));
+    file.close();
+
+    const byIds = await service.forFinding(
+      { siteId: shop.id, requestIds: [id(1), id(2), id(3)] },
+      new AbortController().signal,
+    );
+    expect(byIds.requests.map((request) => request.requestId)).toEqual([id(1), id(3)]);
+    expect(byIds).toMatchObject({ truncated: false, invalid: 1 });
+    expect(await service.forFinding({ siteId: shop.id }, new AbortController().signal)).toMatchObject({
+      invalid: 1,
+    });
   });
 
   it('dates a record from the future at now, so it expires like the rest', async () => {

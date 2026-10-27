@@ -66,25 +66,36 @@ export const inline = (text: string): string =>
     .trim();
 
 /**
+ * The zero-width non-joiners `quiet` uses: no mention after `@`, no reference before a digit after `#`, `!` or `&` or in
+ * `GH-4`, and a commit SHA broken every six. An issue title takes only these, since GitHub shows a title's backslashes
+ * as they are (security review of #393).
+ */
+export const unreferenced = (text: string): string =>
+  text
+    .replace(/@/g, '@\u200c')
+    .replace(/([#&!])(?=\d)/g, '$1\u200c')
+    .replace(/\b(GH)-(?=\d)/gi, '$1\u200c-')
+    .replace(/[0-9a-f]{7,}/gi, (run) => run.replace(/(.{6})(?=.)/g, '$1\u200c'));
+
+/**
  * Text from the repository (after `inline`), posted under the tester's name: it mentions no one (a zero-width
  * non-joiner after `@`), references no issue (`#12`, `acme/shop#3`, `GH-4`), and makes no link, image or autolink
  * (`[`, `]` and `!` escaped, `://` and `www.` broken), so a checklist or a checkbox can't post any (security review of
  * #301). Nor any of GitLab's own references (security review of #369): a label, milestone, snippet or `^`
  * (`~bug`, `%v1`, `$12`) escaped before a word or a quote, an epic (`&3`) and a merge request (`!12`, for older
  * self-managed hosts that ignore the escape) broken by a zero-width non-joiner, and a commit SHA (a run of seven or
- * more hex characters) broken every six.
+ * more hex characters) broken every six. A GitLab quick action (`/close`) at the start of any line is escaped too
+ * (the review of #390), so text kept on several lines runs none.
  */
 export const quiet = (text: string): string =>
-  text
-    .replace(/[[\]!]/g, (c) => `\\${c}`)
-    .replace(/@/g, '@\u200c')
-    .replace(/#(?=\d)/g, '#\u200c')
-    .replace(/\b(GH)-(?=\d)/gi, '$1\u200c-')
-    .replace(/:\/\//g, ':\u200c//')
-    .replace(/\b(www)\./gi, '$1\u200c.')
-    .replace(/[~%$^](?=[\w"'])/g, (c) => `\\${c}`)
-    .replace(/([&!])(?=\d)/g, '$1\u200c')
-    .replace(/[0-9a-f]{7,}/gi, (run) => run.replace(/(.{6})(?=.)/g, '$1\u200c'));
+  unreferenced(
+    text
+      .replace(/^([ \t]*)\//gm, '$1\\/')
+      .replace(/[[\]!]/g, (c) => `\\${c}`)
+      .replace(/:\/\//g, ':\u200c//')
+      .replace(/\b(www)\./gi, '$1\u200c.')
+      .replace(/[~%$^](?=[\w"'])/g, (c) => `\\${c}`),
+  );
 
 /** The tester's summary: its lines and mentions kept, no HTML. */
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();

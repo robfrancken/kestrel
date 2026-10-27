@@ -4,7 +4,14 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { captureRow, harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
+import {
+  captureRow,
+  findingRow,
+  harness,
+  sessionEvents,
+  shop,
+  type Harness,
+} from '#core/applets/review/__tests__/fakes';
 import { base64, fixture } from './images';
 
 // Review Phase 2 plan §3.4, "Retention" (Q7): a closed pull request's screenshots go review.evidence.retentionDays
@@ -77,6 +84,17 @@ describe('evidence retention', () => {
     later(2);
     await h.service.evidence.prune();
     expect(h.service.captures.list(session.id)).toEqual([]);
+  });
+
+  it("deletes a closed pull request's findings with its screenshots (WP 14.14a)", async () => {
+    const { session, shot } = await closedWithEvidence();
+    h.store.reviewFindings.insert(findingRow(session, shot.stepId, { evidenceId: shot.id }));
+    later(89);
+    await h.service.evidence.prune();
+    expect(h.store.reviewFindings.count(session.id)).toBe(1);
+    later(2);
+    await h.service.evidence.prune();
+    expect(h.store.reviewFindings.count(session.id)).toBe(0);
   });
 
   it('follows review.evidence.retentionDays', async () => {

@@ -103,6 +103,10 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
   const moveCaptures = db.prepare<[string, string]>(
     'UPDATE review_captures SET session_id = ? WHERE session_id = ?',
   );
+  // WP 14.14a: findings move with the evidence they copy.
+  const moveFindings = db.prepare<[string, string]>(
+    'UPDATE review_findings SET session_id = ? WHERE session_id = ?',
+  );
   const supersede = db.prepare<[string, string]>(
     "UPDATE review_sessions SET state = 'superseded', updated_at = ? WHERE id = ?",
   );
@@ -170,6 +174,7 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
         moveEvidence.run(row.id, supersedes);
         moveNotes.run(row.id, supersedes);
         moveCaptures.run(row.id, supersedes);
+        moveFindings.run(row.id, supersedes);
       }
       for (const result of results)
         insertResult.run(row.id, result.stepId, result.result, result.note, result.updatedAt);

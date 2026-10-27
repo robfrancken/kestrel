@@ -665,8 +665,55 @@ contract('review', ({ test }) => {
       });
       await core.review.browser.close({ browserId: window.id });
     },
-    { ...SLOW, mockOnly: '14.14' },
+    // It needs the review window's capture, which the core's contract run doesn't have (review.browser.*).
+    { ...SLOW, mockOnly: '14.15' },
   );
+
+  test('files a finding without a capture, posts what was previewed, and tracks no URL target', async ({
+    core,
+  }) => {
+    await signIn(core, 'token');
+    const session = await passedSession(core);
+    await core.review.sessions.update({
+      sessionId: session.id,
+      patch: { target: { kind: 'url', url: 'http://pr-128.shop.localhost:8180/' } },
+    });
+    const finding = await core.review.findings.create({
+      sessionId: session.id,
+      stepId: 'refunds',
+      title: 'Refunding two orders fails',
+    });
+    expect(finding).toMatchObject({
+      evidenceId: null,
+      captureId: null,
+      requests: [],
+      diffState: 'noDatabase',
+    });
+    expect((await core.review.findings.list({ sessionId: session.id })).map((f) => f.id)).toEqual([
+      finding.id,
+    ]);
+    expect(await core.review.findings.tracking({ sessionId: session.id })).toMatchObject({
+      available: false,
+      on: false,
+      step: null,
+    });
+    await expect(core.review.findings.track({ sessionId: session.id, on: true })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notTrackable' },
+    });
+    const preview = await core.review.findings.preview({ findingId: finding.id, as: 'comment' });
+    expect(preview.body).toContain('Refunding two orders fails');
+    const posted = await core.review.findings.post({
+      findingId: finding.id,
+      previewHash: preview.previewHash,
+    });
+    expect(posted).toMatchObject({ as: 'comment', url: expect.stringMatching(/^https:\/\//) as string });
+    expect((await core.review.findings.get({ findingId: finding.id })).posted).toHaveLength(1);
+    await core.review.findings.remove({ findingId: finding.id });
+    await expect(core.review.findings.get({ findingId: finding.id })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 
   test("refuses findings' params out of bounds or with an id that isn't one", async ({ core }) => {
     const finding = '0192f3a4-7b2c-7d4e-8f90-1a2b3c4d5e6f';

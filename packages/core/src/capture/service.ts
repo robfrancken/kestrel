@@ -38,6 +38,12 @@ type ListParams = ParamsOf<typeof CORE_METHODS, 'capture.requests.list'>;
 type ModeParams = ParamsOf<typeof CORE_METHODS, 'capture.mode.set'>;
 type ExportParams = ParamsOf<typeof CORE_METHODS, 'capture.export'>;
 type FindingQuery = { siteId: string; requestIds?: string[]; since?: string; until?: string };
+/** A step's records for a finding: whether more matched than were copied, and how many failed their schema. */
+export interface FindingRecords {
+  requests: CapturedRequest[];
+  truncated: boolean;
+  invalid: number;
+}
 
 /** The router's end that capture needs (the sites applet's router wrapper). */
 export interface CaptureRouter {
@@ -68,10 +74,7 @@ export interface CaptureService {
   setMode(params: ModeParams): Promise<void>;
   exportRequests(params: ExportParams): Promise<{ file: string }>;
   /** The joined, redacted records of a step (§8.3): by ids, or a site and a time window; at most 200. */
-  forFinding(
-    query: FindingQuery,
-    signal: AbortSignal,
-  ): Promise<{ requests: CapturedRequest[]; truncated: boolean }>;
+  forFinding(query: FindingQuery, signal: AbortSignal): Promise<FindingRecords>;
   /** Stores what came in, and reads the spools (`now` for the spool's clock). The timer calls it every 250 ms. */
   drain(now?: number): Promise<void>;
   /** Retention (§5.3): too old, then past a site's caps, then past all sites' 1 GiB; and folders of sites now gone. */
@@ -520,11 +523,19 @@ function createCaptureService(core: CoreServices): CaptureService {
         signal.throwIfAborted();
         const site = siteOf(query.siteId);
         const siteStore = storeOf(site);
+        // Records that fail their schema are left out, and counted (WP 14.14a): a finding says how many.
+        let invalid = 0;
+        const copied = (requestIds: readonly string[]): CapturedRequest[] =>
+          requestIds.flatMap((requestId) => {
+            const found = siteStore.get(requestId, slowMs());
+            if (found === null) return [];
+            const valid = checked(found);
+            if (valid === null) invalid++;
+            return valid ?? [];
+          });
         if (query.requestIds !== undefined) {
-          const requests = query.requestIds
-            .slice(0, CAPTURE_PAGE_MAX)
-            .flatMap((requestId) => checked(siteStore.get(requestId, slowMs())) ?? []);
-          return { requests, truncated: query.requestIds.length > CAPTURE_PAGE_MAX };
+          const requests = copied(query.requestIds.slice(0, CAPTURE_PAGE_MAX));
+          return { requests, truncated: query.requestIds.length > CAPTURE_PAGE_MAX, invalid };
         }
         const page = siteStore.list(
           {
@@ -535,8 +546,8 @@ function createCaptureService(core: CoreServices): CaptureService {
           },
           slowMs(),
         );
-        const requests = page.items.flatMap((item) => checked(siteStore.get(item.requestId, slowMs())) ?? []);
-        return { requests, truncated: page.next !== null };
+        const requests = copied(page.items.map((item) => item.requestId));
+        return { requests, truncated: page.next !== null, invalid };
       }),
 
     close() {
