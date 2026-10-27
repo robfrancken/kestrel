@@ -14,6 +14,7 @@ import { asContents, electronEvent, FakeContents, fakeElectron, type FakeSession
 
 const ipc = vi.hoisted(() => ({
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => unknown>(),
+  external: [] as string[],
 }));
 vi.mock('electron', () => ({
   ipcMain: {
@@ -22,6 +23,7 @@ vi.mock('electron', () => ({
     on: (channel: string, handler: (event: unknown, ...args: unknown[]) => unknown) =>
       ipc.handlers.set(channel, handler),
   },
+  shell: { openExternal: (url: string) => Promise.resolve(void ipc.external.push(url)) },
 }));
 
 type OpenParams = MainMethods['main.reviewWindow.open']['params'];
@@ -426,11 +428,16 @@ describe('hardening', () => {
       attachesWebview: false,
       popup: { action: 'deny' },
     });
+    // As from any app contents, an https popup goes to the system browser, never into a window.
+    expect(ipc.external).toEqual(['https://evil.example/', 'https://evil.example/']);
   });
 
   it('leaves the site view’s navigation to the review window’s own handlers, and still refuses its webviews', async () => {
     const { site } = await open();
-    expect(hardened(site)).toMatchObject({ navigates: true, attachesWebview: false });
+    ipc.external.length = 0;
+    expect(hardened(site)).toEqual({ navigates: true, attachesWebview: false, popup: { action: 'deny' } });
+    // Nor does the site send one to the system browser: only the tester's Open in browser does.
+    expect(ipc.external).toEqual([]);
   });
 
   it('gives the site’s sender no IPC: it isn’t an app window', async () => {

@@ -250,6 +250,9 @@ export class FakeWindow extends Emitter {
   getBounds(): Bounds {
     return this.bounds;
   }
+  getContentSize(): number[] {
+    return [this.bounds.width, this.bounds.height - 28];
+  }
   getContentBounds(): Bounds {
     return { ...this.bounds, y: this.bounds.y + 28, height: this.bounds.height - 28 };
   }
