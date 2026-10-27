@@ -1,6 +1,8 @@
-import type { ProvisionProfile, Server, ServerProbe } from '@suite/contracts';
+import type { ProvisionProfile, Server, ServerOperation, ServerProbe } from '@suite/contracts';
 
+import type { PlannedOperation } from '#core/applets/deploy/changes/area';
 import type { ProvisionRead } from '#core/applets/deploy/changes/areas/provision/module';
+import { stampHeader } from '#core/applets/deploy/changes/header';
 
 // What the provisioning tests share: a Server record, a fresh Ubuntu 24.04's probe and facts, and a profile.
 
@@ -79,3 +81,29 @@ export const profile: ProvisionProfile = {
   unattendedUpgrades: true,
   fail2ban: false,
 };
+
+/** Planned operations as a new change set shows them (every file new), so checkOperations and the job take them. */
+export const asOperations = (operations: readonly PlannedOperation[]): ServerOperation[] =>
+  operations.map((op): ServerOperation => {
+    if (op.kind === 'file')
+      return {
+        kind: 'file',
+        path: op.path,
+        owner: op.owner,
+        group: op.group,
+        mode: op.mode,
+        before: null,
+        beforeHash: null,
+        after: op.body === null ? null : stampHeader(op.path, op.body, null),
+        diff: '',
+        drift: 'missing',
+      };
+    if (op.kind === 'command') return { ...op, sudo: false };
+    return op;
+  });
+
+/** Each planned operation in a word: `file <path>`, a command's argv, or `packages`. */
+export const described = (operations: readonly PlannedOperation[]): string[] =>
+  operations.map((op) =>
+    op.kind === 'command' ? op.argv.join(' ') : op.kind === 'file' ? `file ${op.path}` : op.kind,
+  );
