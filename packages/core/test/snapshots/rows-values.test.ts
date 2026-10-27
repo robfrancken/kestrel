@@ -113,7 +113,7 @@ describe('a secret value on disk', () => {
     expect(digestOf('t1')).not.toBe(digestOf('t2'));
     expect(digestOf(null)).toBeNull();
     const plain = createHash('sha256').update(JSON.stringify('t1')).digest('hex');
-    expect(String(digestOf('t1'))).not.toContain(plain);
+    expect(JSON.stringify(digestOf('t1'))).not.toContain(plain);
     expect(digestOf('t1')).toMatch(/^hmac:[0-9a-f]{64}$/);
   });
 });
