@@ -842,6 +842,34 @@ describe('every RPC method', () => {
         await call('review.browser.list', () => seeded.core.review.browser.list());
         await call('review.captures.list', () => seeded.core.review.captures.list({ sessionId: updated.id }));
         await call('review.captures.get', () => seeded.core.review.captures.get({ captureId: capture.id }));
+        // WP 14.14a (2.35.0): a finding filed from the captured step, previewed, posted and removed.
+        const finding = await call('review.findings.create', () =>
+          seeded.core.review.findings.create({
+            sessionId: updated.id,
+            stepId: 'refunds',
+            title: 'Refunding fails',
+          }),
+        );
+        await call('review.findings.list', () => seeded.core.review.findings.list({ sessionId: updated.id }));
+        await call('review.findings.get', () => seeded.core.review.findings.get({ findingId: finding.id }));
+        const preview = await call('review.findings.preview', () =>
+          seeded.core.review.findings.preview({ findingId: finding.id, as: 'comment' }),
+        );
+        await call('review.findings.post', () =>
+          seeded.core.review.findings.post({ findingId: finding.id, previewHash: preview.previewHash }),
+        );
+        await call('review.findings.tracking', () =>
+          seeded.core.review.findings.tracking({ sessionId: updated.id }),
+        );
+        await call('review.findings.stepStarted', () =>
+          seeded.core.review.findings.stepStarted({ sessionId: updated.id, stepId: 'refunds' }),
+        );
+        await call('review.findings.track', () =>
+          seeded.core.review.findings.track({ sessionId: updated.id, on: false }),
+        );
+        await call('review.findings.remove', () =>
+          seeded.core.review.findings.remove({ findingId: finding.id }),
+        );
         await call('review.captures.remove', () =>
           seeded.core.review.captures.remove({ captureId: capture.id }),
         );
