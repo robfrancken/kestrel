@@ -65,7 +65,8 @@ const ENV_KEYS = [
   'MAIL_PORT',
 ] as const;
 export type ServiceEnv = Partial<Record<(typeof ENV_KEYS)[number], string>>;
-const ENV_MAX_BYTES = 1024 * 1024;
+/** The largest site `.env` the core reads. */
+export const ENV_MAX_BYTES = 1024 * 1024;
 
 const DRIVERS: Partial<Record<NativeKind['kind'], readonly string[]>> = {
   postgres: ['pgsql'],

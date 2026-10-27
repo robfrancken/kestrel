@@ -1,13 +1,16 @@
+import { existsSync } from 'node:fs';
 import { lstat, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 
-import type { SiteDetection } from '@suite/contracts';
+import type { SiteDetection, SiteProcess } from '@suite/contracts';
 import { isLoopback } from '@suite/egress';
 
+import type { CaptureHook } from '#core/capture/php/hook';
 import { readTextNoFollow } from '#core/files/read';
 import { envDatabase, field, parseEnv, readJsonObject, stringOrNull } from '#core/projects/detect';
 import { isFolder } from '#core/projects/service';
 import { packageManagerOf } from '#core/runtimes';
+import type { LaunchPlan } from './supervisor';
 
 // Local sites design §3.1 (SITES-1): what a folder is and how to serve it. Detection reads files only: it runs no
 // project code, and of .env it keeps the database's driver, host and port, APP_URL, the queue driver and whether
@@ -241,4 +244,58 @@ export function processTemplates(facts: SiteFacts, platform: NodeJS.Platform): P
     case 'unknown':
       return [];
   }
+}
+
+/** Laravel's own router for PHP's built-in server: what `artisan serve` runs, unless the project has its own. */
+const LARAVEL_SERVER = [
+  'vendor',
+  'laravel',
+  'framework',
+  'src',
+  'Illuminate',
+  'Foundation',
+  'resources',
+  'server.php',
+];
+
+/**
+ * A launch plan with the capture hook (capture and snapshot design §4.3, Q2; WP 13.20c), only for a site whose capture
+ * is `full`. `artisan serve` never passes `-d` to the `php -S` it starts, and drops PHP_INI_SCAN_DIR and
+ * SUITE_CAPTURE_DIR from it wherever PHP fills $_ENV (no php.ini, as the managed builds run). So the detected Laravel
+ * `web` process runs that child itself: `php -d auto_prepend_file=<prepend> -S 127.0.0.1:{port} <server.php>`, from
+ * the public folder, which server.php reads from the working folder. Any other process whose program is `{php}` gets
+ * the hook's ini folder through PHP_INI_SCAN_DIR, after the one it has (a leading separator keeps PHP's default). Both
+ * get SUITE_CAPTURE_DIR. Argv only: nothing goes through a shell.
+ */
+export function withCaptureHook(
+  plan: LaunchPlan,
+  template: { key: string; origin: SiteProcess['origin']; argv: readonly string[] },
+  facts: Pick<SiteFacts, 'kind' | 'docroot'>,
+  root: string,
+  hook: CaptureHook,
+  platform: NodeJS.Platform,
+  exists: (file: string) => boolean = existsSync,
+): LaunchPlan {
+  if (facts.kind !== 'laravel' || template.argv[0] !== '{php}') return plan;
+  const spool = { SUITE_CAPTURE_DIR: hook.spoolDir };
+  if (template.key === 'web' && template.origin === 'detected') {
+    const own = path.join(root, 'server.php');
+    return {
+      ...plan,
+      argv: [
+        plan.argv[0] ?? '',
+        '-d',
+        // Quoted for PHP's ini reader: a Windows path with spaces, parentheses, `&` or `!` stays one value.
+        `auto_prepend_file="${hook.prepend}"`,
+        '-S',
+        '127.0.0.1:{port}',
+        exists(own) ? own : path.join(root, ...LARAVEL_SERVER),
+      ],
+      cwd: path.join(root, facts.docroot ?? 'public'),
+      env: { ...plan.env, ...spool },
+    };
+  }
+  const separator = platform === 'win32' ? ';' : ':';
+  const scan = plan.env['PHP_INI_SCAN_DIR'] ?? plan.baseEnv['PHP_INI_SCAN_DIR'] ?? '';
+  return { ...plan, env: { ...plan.env, PHP_INI_SCAN_DIR: `${scan}${separator}${hook.iniDir}`, ...spool } };
 }

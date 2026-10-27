@@ -15,7 +15,8 @@ export interface AccountRequest {
    * segment may be a whole path with its slashes encoded (`/projects/acme%2Fweb%2Fshop`).
    */
   path: string;
-  query?: Record<string, string>;
+  /** A list repeats its key (`refs[]=a&refs[]=b`, GitLab's merge_base). */
+  query?: Record<string, string | readonly string[]>;
   body?: unknown;
   /** Sent as If-None-Match; a 304 resolves with status 304 and a null body, and costs no rate limit. */
   etag?: string | null;

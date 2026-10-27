@@ -26,6 +26,7 @@ import { startLoopbackRouter } from '@suite/egress';
 import type { OriginPort } from '@suite/rpc';
 
 import { savedGrantsOf } from '#core/files';
+import { readTextNoFollow } from '#core/files/read';
 import { killPidTree } from '#core/jobs/process-tree';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
@@ -39,14 +40,18 @@ import {
   phpSatisfies,
   phpVersion,
   registerSiteTargets,
+  versionOutput,
 } from '#core/runtimes';
+import { captureHookFor } from '#core/capture/php/hook';
+import { resolveEnvironmentTarget } from '#core/servers/environment-targets';
+import { probeServer } from '#core/servers/probe';
 import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { laravelLog } from './app-log';
 import { siteHost } from './branches/names';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
-import { processTemplates } from './detect';
+import { processTemplates, withCaptureHook } from './detect';
 import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
@@ -57,7 +62,7 @@ import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
 import { createManagedService, installFromRung, type ManagedService } from './managed';
-import { nativeServiceOf } from './native/service';
+import { ENV_MAX_BYTES, nativeServiceOf } from './native/service';
 import { detectManagers } from './managers';
 import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
@@ -83,7 +88,8 @@ import { launchTunnel, toolConfigs, toolFinder } from './shares/tunnels';
 import { siteCa, siteLeaves, type SiteCa } from './system/ca';
 import type { SystemService } from './system/changes';
 import { createSystemService } from './system/service';
-import { createSupervisor, isTaskKey } from './supervisor';
+import { createSupervisor, isTaskKey, type LaunchPlan } from './supervisor';
+import { siteParity, type ParityService } from './parity';
 import { siteTargetResolver } from './targets';
 import {
   copyEnvExample,
@@ -180,6 +186,8 @@ export interface SitesService {
   system: SystemService;
   /** Sharing one running site (Phase 3 plan §3.4). */
   shares: SharesService;
+  /** A site against its environment's server, by key names and PHP (Phase 3 plan §3.5). */
+  parity: ParityService;
 }
 
 /** The root's common name (plan §3.2.3), naming the account and computer it was made on. */
@@ -323,6 +331,15 @@ export function sitesService(core: CoreServices): SitesService {
   const runtimeFiles = (context: SiteContext): string[] =>
     [context.php.runtime?.binary, context.node?.runtime?.binary].filter((file) => file !== undefined);
 
+  /** Capture and snapshot design §4.3 (WP 13.20c): a site whose capture is `full` starts its PHP with the hook. */
+  async function hooked(context: SiteContext, key: string, plan: LaunchPlan): Promise<LaunchPlan> {
+    const template = context.templates.find((candidate) => candidate.key === key);
+    const hook = template === undefined ? null : await captureHookFor(core, context.record.id);
+    return template === undefined || hook === null
+      ? plan
+      : withCaptureHook(plan, template, context.facts, context.record.rootPath, hook, platform);
+  }
+
   const probe = loopbackProbe(gate, LOOPBACK_PURPOSE);
   const supervisor = createSupervisor({
     store,
@@ -331,7 +348,7 @@ export function sitesService(core: CoreServices): SitesService {
       const context = await contextOf(recordOf(siteId));
       const plan = isTaskKey(key)
         ? taskPlan(context, key, platform)
-        : approvedLaunchPlan(context, key, platform);
+        : await hooked(context, key, approvedLaunchPlan(context, key, platform));
       launched.set(slotOf(siteId, key), runtimeFiles(context));
       return plan;
     },
@@ -1050,6 +1067,33 @@ export function sitesService(core: CoreServices): SitesService {
     ca,
     system,
     shares,
+    parity: siteParity({
+      site: ({ projectId, environmentKey, siteId }) => {
+        const mains = store.sites.list().filter((r) => r.projectId === projectId && r.branch === null);
+        const record =
+          siteId !== undefined
+            ? store.sites.get(siteId)
+            : (mains.find((r) => r.environmentKey === environmentKey) ?? mains[0]);
+        return record?.projectId === projectId ? record : null;
+      },
+      readEnv: (rootPath) => readTextNoFollow(path.join(rootPath, '.env'), ENV_MAX_BYTES),
+      localPhp: async ({ id }) => {
+        const runtime = (await contextOf(recordOf(id))).php.runtime;
+        // A wrapper is never run (local sites design §6.1).
+        return runtime?.usable === true && runtime.wrapper === null ? runtime : null;
+      },
+      modules: (binary) => versionOutput(binary, ['-m']),
+      servers: async ({ projectId, environmentKey }) =>
+        (await internals.projects.resolve(projectId, environmentKey)).links
+          .filter((link) => link.applet === 'shared' && link.kind === 'server')
+          .map((link) => ({ id: link.targetId, name: link.name }))
+          .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
+      target: (query) => resolveEnvironmentTarget(core, query),
+      open: (serverId, origin, signal) => internals.servers.open(serverId, origin, signal, 'sites'),
+      cliPhp: async (session, signal) =>
+        (await probeServer(session, signal)).php.find((php) => php.cliDefault)?.version ?? null,
+      logger,
+    }),
   };
   services.set(core, service);
   return service;
