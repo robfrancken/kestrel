@@ -12,7 +12,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ReviewEvidenceRow } from '#core/store/types';
-import { harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
+import { findingRow, harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
 import { sniff } from '../sniff';
 import { strip } from '../strip';
 import { base64, concat, exifApp1, fixture } from './images';
@@ -189,6 +189,18 @@ describe('review.evidence.add', () => {
       refusal('storageFull'),
     );
     expect(files()).toEqual([]);
+  });
+
+  it('counts findings toward the 2 GiB (WP 14.14a)', async () => {
+    const session = await start();
+    h.store.reviewFindings.insert(findingRow(session, 'refunds', { bytes: EVIDENCE_TOTAL_MAX_BYTES }));
+    await expect(
+      h.service.evidence.add({
+        sessionId: session.id,
+        stepId: 'refunds',
+        data: base64(fixture('screenshot.png')),
+      }),
+    ).rejects.toMatchObject(refusal('storageFull'));
   });
 
   it('removes the file when its row cannot be stored', async () => {

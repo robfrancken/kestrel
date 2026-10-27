@@ -382,6 +382,49 @@ describe('the GitLab client', () => {
     expect((await api.pulls(id, storefront, signal())).map((p) => p.number)).toEqual([1]);
   });
 
+  it('says whether a project takes issues, and files one with its quick actions inert (WP 14.14a)', async () => {
+    const { id, api } = await gitlab();
+    h.gitlab.respondNext(
+      { path: '/projects/acme%2Fweb%2Fstorefront' },
+      {
+        status: 200,
+        body: { id: 7, default_branch: 'main', issues_enabled: true, issues_access_level: 'disabled' },
+      },
+    );
+    expect(await api.issueAccess(id, storefront, signal())).toEqual({ enabled: false, permitted: null });
+    h.gitlab.respondNext(
+      { path: '/projects/acme%2Fweb%2Fstorefront' },
+      { status: 200, body: { id: 7, default_branch: 'main', issues_enabled: true } },
+    );
+    expect(await api.issueAccess(id, storefront, signal())).toEqual({ enabled: true, permitted: null });
+
+    h.gitlab.respondNext(
+      { method: 'POST', path: '/projects/7/issues' },
+      {
+        status: 201,
+        body: { id: 501, iid: 3, web_url: 'https://gitlab.com/acme/web/storefront/-/issues/3' },
+      },
+    );
+    expect(
+      await api.createIssue(id, storefront, { title: 'It fails', body: 'Steps\n/close' }, signal()),
+    ).toEqual({
+      id: '3',
+      url: 'https://gitlab.com/acme/web/storefront/-/issues/3',
+    });
+    expect(h.gitlab.requests.at(-1)).toMatchObject({
+      method: 'POST',
+      path: '/projects/7/issues',
+      body: { title: 'It fails', description: 'Steps\n\\/close' },
+    });
+    h.gitlab.respondNext(
+      { method: 'POST', path: '/projects/7/issues' },
+      { status: 201, body: { iid: 4, web_url: 'https://evil.example/-/issues/4' } },
+    );
+    await expect(api.createIssue(id, storefront, { title: 'x', body: 'y' }, signal())).rejects.toMatchObject({
+      code: 'IO_ERROR',
+    });
+  });
+
   it('neutralises GitLab quick actions in a note: a line starting with / never runs', async () => {
     const { id, api } = await gitlab();
     await api.upsertComment(

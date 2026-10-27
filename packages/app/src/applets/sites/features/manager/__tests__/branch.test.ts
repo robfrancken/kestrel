@@ -249,9 +249,9 @@ describe('the plan', () => {
     });
   });
 
-  it('offers copy only for a SQLite database, and reads SQL in the engine’s dialect', () => {
+  it('offers copy for a database it can copy (WP 13.19d), and reads SQL in the engine’s dialect', () => {
     expect(databaseModes(null)).toEqual(['seed', 'migrate', 'empty']);
-    expect(databaseModes('mysql')).toEqual(['seed', 'migrate', 'empty']);
+    expect(databaseModes('mysql')).toEqual(['seed', 'migrate', 'empty', 'copy']);
     expect(databaseModes('sqlite')).toEqual(['seed', 'migrate', 'empty', 'copy']);
     // A run of someone else's code would get the main database.
     expect(databaseModes('sqlite', true)).toEqual(['seed', 'migrate', 'empty']);

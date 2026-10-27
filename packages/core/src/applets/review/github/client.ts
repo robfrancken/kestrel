@@ -426,5 +426,37 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       const item = posted(answer, 'the comment', repo.host);
       return { id: item.id, url: item.url ?? malformed('the comment') };
     },
+
+    async issueAccess(accountId, repo, signal) {
+      const account = check(accountId, repo);
+      const answer = obj(
+        await orNotInstalled(accountId, repo, signal, () =>
+          cachedGet(accountId, repoPath(repo), undefined, signal),
+        ),
+      );
+      const enabled = typeof answer?.['has_issues'] === 'boolean' ? answer['has_issues'] : null;
+      if (account.auth !== 'app') return { enabled, permitted: null };
+      // An App is installed once per owner: that installation's permissions say whether it may file issues.
+      const installation = list(
+        obj(await cachedGet(accountId, '/user/installations', { per_page: '100' }, signal))?.[
+          'installations'
+        ],
+      )
+        .map(obj)
+        .find((each) => str(obj(each?.['account'])?.['login'])?.toLowerCase() === repo.owner.toLowerCase());
+      if (installation === undefined) return { enabled, permitted: null };
+      return { enabled, permitted: obj(installation?.['permissions'])?.['issues'] === 'write' };
+    },
+
+    async createIssue(accountId, repo, issue, signal) {
+      check(accountId, repo);
+      const answer = await call(
+        accountId,
+        { method: 'POST', path: `${repoPath(repo)}/issues`, body: { title: issue.title, body: issue.body } },
+        signal,
+      );
+      const item = posted(answer, 'the issue', repo.host);
+      return { id: item.id, url: item.url ?? malformed('the issue') };
+    },
   };
 }

@@ -27,7 +27,7 @@ import {
   writeEvidenceFile,
 } from './files';
 import { jpegOrientation, turnsQuarter } from './orientation';
-import { expiredEvidence, pruneCaptures } from './retention';
+import { expiredEvidence, pruneRecords } from './retention';
 import { evidenceRefusal, sniff } from './sniff';
 import { strip } from './strip';
 
@@ -53,13 +53,19 @@ export interface Evidence {
   sweep(): Promise<void>;
 }
 
-/** storageFull when `adding` bytes would pass the 2 GiB that screenshots and captures (Phase 3 plan §3.1.6) share. */
+/**
+ * storageFull when `adding` bytes would pass the 2 GiB that screenshots, captures (Phase 3 plan §3.1.6) and findings
+ * (WP 14.14a) share.
+ */
 export function checkStorage(
-  store: Pick<AppStore, 'reviewEvidence' | 'reviewCaptures'>,
+  store: Pick<AppStore, 'reviewEvidence' | 'reviewCaptures' | 'reviewFindings'>,
   adding: number,
 ): void {
   if (
-    store.reviewEvidence.totalBytes() + store.reviewCaptures.totalBytes() + adding >
+    store.reviewEvidence.totalBytes() +
+      store.reviewCaptures.totalBytes() +
+      store.reviewFindings.totalBytes() +
+      adding >
     EVIDENCE_TOTAL_MAX_BYTES
   )
     throw evidenceRefusal(
@@ -140,13 +146,14 @@ export function createEvidence(
 
   const prune = (): Promise<void> =>
     quietly('Deleting the screenshots past their retention failed', async () => {
-      const captures = pruneCaptures(store, deps.now());
+      const { captures, findings } = pruneRecords(store, deps.now());
       const rows = expiredEvidence(store, deps.now());
       if (rows.length > 0) await drop(rows);
-      if (rows.length + captures > 0)
+      if (rows.length + captures + findings > 0)
         logger.debug('Deleted the screenshots of closed pull requests past their retention', {
           deleted: rows.length,
           captures,
+          findings,
         });
     });
 

@@ -195,6 +195,55 @@ describe('restores', () => {
   });
 });
 
+describe('sites’ own steps (WP 13.19d)', () => {
+  const origin = { id: 'core', windowId: 'w1' };
+  const signal = () => new AbortController().signal;
+  const ID = '0192f3a4-7b2c-4d4e-8f90-0000000000a1';
+
+  it('builds an action with the id its caller chose, the same each time, and records the site it is for', async () => {
+    const { core, connectionId } = await boot();
+    const service = snapshotsOf(core.services);
+    const action = { action: 'create' as const, connectionId, database: 'main' };
+    const options = { newId: ID, made: 'seeded' as const, siteId: 'site-1' };
+
+    const prepared = await service.prepare(action, options, origin, signal());
+    expect((await service.prepare(action, options, origin, signal())).plan).toEqual(prepared.plan);
+    const made = await prepared.run(prepared.plan.confirmation?.token);
+
+    expect(made).toMatchObject({ id: ID, origin: 'seeded', siteId: 'site-1', database: 'main' });
+    expect(service.list({ siteId: 'site-1' }).map((snapshot) => snapshot.id)).toEqual([ID]);
+  });
+
+  it('refuses PREVIEW_REQUIRED when the gate asks and no token comes, and runs with the one its plan gave', async () => {
+    const { core, connectionId, file } = await boot();
+    const service = snapshotsOf(core.services);
+    const seeded = await service.prepare(
+      { action: 'create', connectionId, database: 'main' },
+      { newId: ID, made: 'seeded', siteId: 'site-1' },
+      origin,
+      signal(),
+    );
+    await seeded.run(undefined);
+    const config = core.services.store.connections.get(connectionId)!;
+    core.services.store.connections.save({ ...config, safeMode: 'confirmDestructive' });
+    const db = new Database(file);
+    db.exec('DELETE FROM items');
+    db.close();
+
+    const restore = await service.prepare(
+      { action: 'restore', snapshotId: ID, into: { connectionId, database: 'main' } },
+      { newId: '0192f3a4-7b2c-4d4e-8f90-0000000000b2', made: 'user', siteId: null },
+      origin,
+      signal(),
+    );
+    expect(restore.plan.confirmation).not.toBeNull();
+    await expect(restore.run(undefined)).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+    expect(rowsIn(file)).toBe(0);
+    await restore.run(restore.plan.confirmation?.token);
+    expect(rowsIn(file)).toBe(3);
+  });
+});
+
 describe('plans', () => {
   it('are applied once, never after they expire, and never once what they show has changed', async () => {
     const { core, client, connectionId } = await boot();

@@ -2,7 +2,7 @@
 
 A site runs as one or more processes on your computer, each a development server or worker the project already has (see [Processes](./adding.md#processes)). {applet.sites} starts them, gives them ports, keeps their logs, and restarts them when they crash.
 
-The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show it, with three tabs: **Overview**, **Logs** and **Settings**. <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
+The sidebar lists your sites, with a dot for each one's state: green for running, red for crashed, grey for stopped, amber in between. Click a site to show it, with its tabs: **Overview**, **Logs**, **Requests** (see [The request inspector](./requests.md)), **Settings**, **Recipe** (see [The recipe](./recipe.md)) and **Services** (see [Services](./services.md)). <kbd>⌘B</kbd> / <kbd>Ctrl+B</kbd> hides and shows the sidebar.
 
 <!-- screenshot: sites-running: a running Laravel site's header with its URL, PHP version and kind, Open in browser, Restart and Stop, and the Overview tab -->
 
@@ -36,24 +36,44 @@ Each process that listens gets a **preferred port** when you add the site: the l
 
 When a site starts, {brand} checks the preferred port first. If something else is using it, the process takes the next free port, up to 799 above the first preferred port, and the **Overview** shows the port it got. If no port is free, the process is **Crashed**, with **No free port was found from its preferred port up.**
 
-Every process listens on `127.0.0.1` only, so only your computer can reach it.
+Every process listens on `127.0.0.1` only, so only your computer can reach it, unless you [share](./sharing.md) the site.
+
+## Addresses {#addresses}
+
+A running site has two addresses, both in its header. Click one to copy it.
+
+- **Its name**, through {brand}'s router: `http://shop.localhost:8180`, or for a branch site `http://feature.shop.localhost:8180`. Chrome, Edge, Firefox and `curl` find `*.localhost` names on their own, with no change to your computer. The router listens on your computer only, on the **Router port** in [Settings](../guide/settings.md#sites), 8180 out of the box, and passes each request to the site's own port.
+- **Its direct address:** its `web` process's own port, or its `dev` process's for a Node site, such as `http://127.0.0.1:8200`.
+
+With [.test names and HTTPS](./test-and-https.md), its name can be `https://shop.test` instead.
 
 ## Open the site
 
-Click **Open in browser** in the site's header, or press <kbd>⌘O</kbd> / <kbd>Ctrl+O</kbd>, to open the site in your default browser. The address is that of its `web` process, or its `dev` process for a Node site, such as `http://127.0.0.1:8200`. It's shown in the header once the site is running: click it to copy it.
+Click **Open in browser** in the site's header, or press <kbd>⌘O</kbd> / <kbd>Ctrl+O</kbd>, to open the site in your default browser, at its name. When this computer can't find `*.localhost` names itself (see the `.localhost` names check below), or the **Router port** is 80 without HTTPS, it opens the direct address instead.
 
 ## Checks
 
-The **Overview** tab's **Checks** list what {brand} sees in the folder, each marked **OK**, **Warning** or **Problem**:
+The **Overview** tab's **Checks** go through what the site needs, in order, each marked **OK**, **Warning** or **Problem**. The first one that isn't OK is marked, with the one button that fixes it, where {brand} can:
 
-- **The folder**, and whether it's still there. A site whose folder has gone can't start.
-- **PHP**, for a Laravel or PHP site: its version, and whether it matches `composer.json`, such as **PHP 8.4.3 matches ^8.3**.
-- **Node**, for a site that runs Node: the same, against `.nvmrc`, `.node-version` or `engines.node`.
-- **`vendor/`** and **`node_modules/`**: whether the packages are installed. When they aren't, install them in the folder yourself, such as with `composer install`.
-- **`.env`**, for a Laravel site: whether it's there. If not, copy `.env.example` to `.env`.
-- **`APP_URL`**: whether the links your app builds point at the running site. {brand} never changes `.env` for you.
-- **The database** in `.env`, when it's on your computer: whether something answers on its port.
-- **Each port**, and whether it had to move.
+| Check                  | What it looks at                                                                                                                                                                          | Its button                                                                                                                         |
+| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| **The folder**         | Whether it's still there. A site whose folder has gone can't start.                                                                                                                       | —                                                                                                                                  |
+| **The folder's disk**  | Windows: a folder under `\\wsl$\` (or, inside WSL, under `/mnt/c/`) is slow to serve. It suggests the Linux file system or an antivirus exclusion, and changes nothing.                   | —                                                                                                                                  |
+| **PHP** and **Node**   | Their version, against `composer.json`, `.nvmrc` or the [recipe](./recipe.md), such as **PHP 8.4.3 matches ^8.3**.                                                                        | **Get PHP 8.4.23** or **Get Node …**, when none on the computer suits (see [Managed runtimes](./php-and-node.md#managed-runtimes)) |
+| **`vendor/`**          | Whether Composer's packages are installed.                                                                                                                                                | **Run composer install**                                                                                                           |
+| **`node_modules/`**    | The same, for a site that uses Node.                                                                                                                                                      | **Install packages**, with the lock file's own install                                                                             |
+| **`.env`**             | Laravel: whether it's there.                                                                                                                                                              | **Copy .env.example to .env**, when there's one. It never overwrites a `.env`                                                      |
+| **`APP_KEY`**          | Laravel: whether it's set.                                                                                                                                                                | **Copy the command**: `php artisan key:generate` writes your `.env`, so {brand} leaves it to you                                   |
+| **`APP_URL`**          | Whether the links your app builds point at the running site. {brand} never changes `.env` for you.                                                                                        | —                                                                                                                                  |
+| **Proxies**            | Laravel, over HTTPS or while shared: whether it trusts {brand}'s proxy (see [HTTPS links in Laravel](./sharing.md#https-links-in-laravel)).                                               | —                                                                                                                                  |
+| **Each port**          | Whether it had to move.                                                                                                                                                                   | —                                                                                                                                  |
+| **The router**         | Whether it listens on its port. If another program has it, choose another **Router port** in Settings.                                                                                    | —                                                                                                                                  |
+| **`.localhost` names** | Whether this computer's own resolver finds `*.localhost` names. If not, Safari and command-line tools can't open them; Chrome, Edge and Firefox can, and the direct address always works. | —                                                                                                                                  |
+| **The database**       | The one in `.env`, when it's on your computer: whether something answers on its port.                                                                                                     | —                                                                                                                                  |
+| **Migrations**         | Laravel: how many migrations haven't run.                                                                                                                                                 | **Check migrations**, which runs `php artisan migrate:status`. That boots the app, so it runs only when you press it               |
+| **Processes**          | Whether every process switched on is running.                                                                                                                                             | —                                                                                                                                  |
+
+**Run composer install** and **Install packages** follow the **Run code** rung of [the safety ladder](../guide/safety.md), which allows them on local. They run in the site's folder as tasks, which the **Logs** tab follows; they also run the scripts the project's `composer.json` or `package.json` names. **Check migrations** keeps only the count: the command's output is never shown or kept.
 
 The checks update as the site starts and stops.
 
@@ -68,6 +88,11 @@ The **Logs** tab shows what each process writes, its output and its errors toget
 - **Clear** empties the process's log, straight away.
 - **Reveal file** shows the log file in your file manager.
 
+Besides the processes, the list at the top offers:
+
+- **Laravel log**, for a Laravel site: the newest of `storage/logs/laravel.log` and its daily files, followed as the app writes it. {brand} only reads it, so it has no **Clear**.
+- The tasks the checks run, such as **composer install**, a branch site's **Run log**, and a shared site's `share` log.
+
 Each start adds a line such as `— started 14:03:11 · PHP 8.4.3 · port 8201 —`, so you can tell runs apart, and says when the preferred port was busy. Logs are kept on your computer, in {brand}'s data folder, never in the project: up to about 10 MB for each process, the oldest lines dropped first.
 
 ## Crash restarts
@@ -77,6 +102,18 @@ When a process stops without being asked to, {applet.sites} starts it again afte
 If it exits five times within two minutes, {brand} stops restarting it: it's **Crashed**, with **Keeps crashing: restarts stopped after 5 exits in 2 minutes.** and its last lines shown under it, and a notification says which process keeps crashing. Fix the cause, then **Restart** it.
 
 Turn **Restart a process that crashes** off in [Settings](../guide/settings.md#sites) to leave a crashed process stopped.
+
+## Home and the command palette
+
+While a site runs, Home has a **Sites** section, after Servers: each running site with its state and address, **Open in browser** and **Stop**, and **All sites**. A shared site is marked **Shared**.
+
+The [command palette](../guide/command-palette.md) has three verbs for the site of the environment chosen in the title bar:
+
+- **start site** starts it and shows it;
+- **open site** opens it in your browser, from any applet;
+- **run branch** _name_ opens Run branch for that branch, and runs nothing until you press **Run**.
+
+While {applet.sites} is on screen, it also has **Open the site's database** (in {applet.database}: the environment's connection, or a branch site's own database), **Tinker in the site** (a scratchpad in {applet.code} that runs in the site's folder, with its PHP) and **Show the branch site's runs on the timeline**.
 
 ## When {brand} quits {#quit}
 

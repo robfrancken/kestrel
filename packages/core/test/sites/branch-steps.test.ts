@@ -81,6 +81,7 @@ function setup(sql: { create?: () => Promise<void>; drop?: () => Promise<void> }
         return sql.drop?.() ?? Promise.resolve();
       },
     },
+    snapshots: { run: unused, seeded: unused },
     sites: {
       launch: unused,
       stop: unused,

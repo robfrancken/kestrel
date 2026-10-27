@@ -29,6 +29,7 @@ import { COMPOSER_INSTALL, FROZEN_INSTALL } from '../tasks';
 import { readSitesSection } from '../recipe/section';
 import { branchRecipe, commandLine } from './recipe';
 import { remoteEndpoint, type RemoteEndpoint } from './remote';
+import { cloneAction, planEngine, type PlanIds } from './snapshots';
 
 // Local sites design §9.1: the plan to run a branch. The worktree goes beside the repository, detached at the commit
 // the plan names (a local branch's now, else what the fetch brings), with its own .env and database; then its
@@ -85,7 +86,9 @@ function branchDatabase(
     const file = path.join(where.siteRoot, 'database', 'database.sqlite');
     return { engine, label: 'sqlite', name: path.basename(file), connectionId: null, file, copyFrom, mode };
   }
-  if (mode === 'copy') throw suiteError('INVALID_INPUT', 'Copying the main database works for SQLite only');
+  // A server's copy is the snapshot engine's clone of the main database (WP 13.19d): it needs the name to copy.
+  if (mode === 'copy' && !mainDatabase)
+    throw suiteError('INVALID_INPUT', 'The main checkout’s .env names no DB_DATABASE to copy');
   // D12: only through a `database` connection linked to the environment, whose secrets stay in the core.
   const connection = deps.store.projectLinks
     .forProject(where.projectId, where.environmentKey)
@@ -184,6 +187,7 @@ async function worktreesFolder(deps: PlanDeps, projectRoot: string, repository: 
 export async function createPlan(
   request: Extract<BranchPlanRequest, { kind: 'create' }>,
   deps: PlanDeps,
+  ids: PlanIds,
 ): Promise<BuiltPlan> {
   const { projectId, branch } = request;
   const project = deps.store.projects.get(projectId);
@@ -251,6 +255,25 @@ export async function createPlan(
     : {};
   const where = { projectId, environmentKey, slug, mainRoot, siteRoot };
   const db = branchDatabase(values.DB_CONNECTION, values.DB_DATABASE, where, mode, deps);
+  const clone =
+    db !== null && db.engine !== 'sqlite' && db.mode === 'copy' && db.connectionId !== null
+      ? await planEngine(
+          deps,
+          ids,
+          'database',
+          cloneAction(db.connectionId, values.DB_DATABASE!, db.name),
+          `Copy the main database ${values.DB_DATABASE!} into ${db.name}`,
+        )
+      : null;
+  // A copy never replaces a database that exists already, as CREATE DATABASE never did (review of #392, B2).
+  if (clone?.replaced === true)
+    throw suiteError(
+      'INVALID_INPUT',
+      `${db!.name} exists already: remove it first, or choose another database`,
+      {
+        data: { reason: 'targetExists' },
+      },
+    );
   const mainSlug = main?.slug ?? slugOf(project.data.name);
   const router = deps.router();
   const url = branchUrl(slug, mainSlug, router.port);
@@ -269,7 +292,16 @@ export async function createPlan(
       ? [{ id: 'env' as const, do: 'env' as const, source: source.file, changes, withhold: untrusted }]
       : []),
     ...(await dependencySteps(mainRoot, facts.packageManager, deps)),
-    ...(db ? [{ id: 'database' as const, do: 'database' as const, recreate: false }] : []),
+    ...(db
+      ? [
+          {
+            id: clone === null ? ('database' as const) : ('copyDatabase' as const),
+            do: 'database' as const,
+            recreate: false,
+            ...(clone === null ? {} : { engine: clone.run }),
+          },
+        ]
+      : []),
     ...afterDatabase(facts.laravel, db, seeder, { setup: recipe.setup, build }),
     { id: 'start', do: 'start' },
   ];
@@ -331,7 +363,8 @@ export async function createPlan(
       head: { ref, sha: local ?? reviewed },
       pullRequest: request.pullRequest ?? null,
       env: envRows(values, changes, withheld),
-      statements: db && db.engine !== 'sqlite' ? [createStatement(db.engine, db.name)] : [],
+      statements: db && db.engine !== 'sqlite' && clone === null ? [createStatement(db.engine, db.name)] : [],
+      ...(clone === null ? {} : { engine: { lines: clone.lines, confirmation: clone.confirmation } }),
       warnings,
       typed: null,
       php: await deps.php(main ?? { ...draftRecord(mainRoot), projectId }),

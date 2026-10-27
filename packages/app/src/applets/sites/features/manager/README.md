@@ -6,7 +6,11 @@ and their Reset database and Remove. Phase 2's Recipe slice (WP 13.12b, §4.3, �
 repository, and processes of the user's own in Settings. Phase 2's Services slice (WP 13.12c, §8, §10.4): the health
 ladder in the Overview, the Services tab with Add services, the Laravel log in the Logs tab and the header's direct URL.
 Its Home and palette slice (WP 13.12d, §10.5, §4.6): Home's Sites section, the palette verbs, and the site view's
-hand-offs to other applets. It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
+hand-offs to other applets. Phase 3 (the local sites Phase 3 plan, WP 13.15c to 13.22b): the runtimes panel with its
+installs, the System integration panel (`.test` names, HTTPS through the local CA, ports 80 and 443), the native
+services panel, the Share dialog with its QR code and indicators, the parity view, simple mode with the idle setting,
+and adopting worktrees. The capture and snapshot design's slices (WP 13.20e, 13.19d): the Requests tab and a branch
+site's Snapshots. It is the sites applet's only feature, so nothing in the applet crosses a feature boundary.
 
 ## Where it shows
 
@@ -44,6 +48,26 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   that changed since is shown again (`PREVIEW_REQUIRED`) instead of run. Where the core can't ask for admin, the
   preview is the script to run by hand (Copy), and the row's Check records it (`sites.system.check`). The ports toggle
   (macOS, Windows) runs its preview straight away only while that preview has no step.
+- `stores/native.ts`: native services (Phase 3 plan §3.3): the panel's instances (`sites.native.list`, kept current by
+  `sites.native.changed` and by each managed install that ends), Start, Stop, the one log shown, and Remove. Install
+  goes through the runtimes' confirmation; Remove with the data sends the id the user typed. Instances hold no password
+  (Q10), so neither the `.env` lines nor Open in database's URL carry one.
+- `stores/shares.ts`: sharing (Phase 3 plan §3.4): the site the Share dialog is open for, the tools and LAN addresses
+  (`sites.shares.tools`), and each live share's key, in memory only for Copy and the QR code (`sites.shares.start` and
+  `link` hand it out; it never rides in `Site.url`). Nothing is shared until the user presses Start; a start that
+  rejects because Stop was pressed meanwhile says nothing. A tunnel token goes to the core once
+  (`sites.shares.setToken`) and the store keeps only whether one is set.
+- `stores/parity.ts`: parity with the server (Phase 3 plan §3.5, workflow 12): opening the view reads nothing; Compare,
+  the user's press, runs `sites.parity`, whose SSH session may ask about a host key or for a password. Only key names
+  and whether each is set reach it.
+- `stores/worktrees.ts`: the Project's worktrees git lists with no site yet (`sites.branches.worktrees`), for the
+  sidebar's Worktrees not running here, and Adopt (`sites.branches.adopt`): a branch site of the user's own, which
+  {brand} never removes, resets or updates.
+- `stores/requests.ts`: the request inspector (capture and snapshot design §8.4): the shown site's requests, newest
+  first, a page at a time, kept current by `capture.requests.added`, the request shown whole, and the capture mode. Only
+  `RecordAppPress.vue` turns the app side on, after its explanation.
+- `stores/snapshots.ts`: a branch site's Snapshots (WP 13.19d): its database's snapshots, kept current by
+  `snapshots.changed`; Restore and Remove show the core's plan whole first, and apply it by its id.
 - `stores/services.ts`: the shown site's services (`sites.services.list`), read when the tab opens, after each action
   and every 5 s while it shows; start (Start all or one), stop, one-shot logs, and Add services (`sites.services.add`,
   whose `.env` lines are shown with Copy, never written). Where Compose can't keep published ports on loopback
@@ -81,6 +105,15 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 - `composables/health.ts`, `composables/services.ts`: the ladder's and the Services tab's rules as plain functions: the
   rungs shown, the first failing one and its one action (the core's fix, or for an empty APP_KEY the command to copy),
   the URL Open in browser takes, what Start all starts, the ports other computers could reach, and the `.env` text.
+- `composables/native.ts`, `composables/shares.ts`, `composables/parity.ts`, `composables/requests.ts`: the native
+  services panel's, the Share dialog's, the parity view's and the inspector's rules as plain functions (a row's one
+  action, the visitor URL with `?share-key=` appended, minutes left, `viteNotShared`, extensions "not compared" while a
+  PHP is unknown, Copy as cURL without redacted headers).
+- `composables/rung.ts`: a ladder rung's one action, shared by the Overview and simple mode: a managed install through
+  the runtimes' confirmation, the core's fix, or the command an empty APP_KEY needs, copied. `composables/prepare.ts`:
+  simple mode's Start, the ladder's actions in order (install PHP or Node, Composer, the packages, the `.env`), each
+  behind its usual approval, then the site's start; a declined or failed step stops the walk.
+- `composables/project.ts`: the Project a view needs (its name, folder and environments), read again when it changes.
 - `composables/runtimes.ts`: the runtimes panel's rows by kind (newest first), sizes in megabytes, and an install's
   progress in words. `composables/system.ts`: the System integration rows' rules (Turn on, Undo or the ports toggle;
   Undo everything's order, ports then CA then names; a main site's `.test` name missing from the hosts block).
@@ -95,9 +128,13 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled; Settings' Get PHP
   beside it opens the runtimes panel), `RuntimesPanel` (from the sidebar's Runtimes button) with
   `RuntimeInstallConfirm`, `SystemPanel` (from the sidebar's System integration button) with `SystemPreviewDialog` (each
-  step's path, whole content and argv as text, never HTML; the header's Update hosts file opens it too), `SitesEmpty`,
-  and
-  `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
+  step's path, whole content and argv as text, never HTML; the header's Update hosts file opens it too),
+  `NativeServicesPanel` (from the sidebar's Services button) with `NativeServiceRow` and `NativeRemoveDialog`,
+  `ShareDialog` with `ShareQr` (drawn from `<rect>` elements), `ShareTokens` (write-only fields) and the header's
+  `SharePill`, `ParityView`, `SimpleSiteView` (simple mode's one Start, the URL and one sentence, with Details for the
+  full view), `SiteRequests` with `RequestDetail`, `RequestQueries` and `RecordAppPress`, `SiteSnapshots` with
+  `SnapshotPlanDialog`, `RecipeStatus` and `RecipeBranchFields` in the Recipe tab, `SitesEmpty`, and `BranchDialog` with
+  `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
 ## Commands
 
@@ -120,10 +157,14 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
 | `sites.openDatabase`        | —    | The shown site's database in the database applet                        |
 | `sites.tinker`              | —    | A scratchpad in `code` that runs in the shown site                      |
 | `sites.showBranchRuns`      | —    | The shown branch site's runs on the Project's timeline                  |
+| `sites.openRequest`         | —    | Hand-off (workflow 6): a recorded request in the Requests tab           |
+| `sites.compareEnvironment`  | —    | Hand-off (workflow 12, linkable): the parity view; reads nothing yet    |
 
 Every key is the applet's own (spec 03 §7.1): they don't clash with the database applet's ⌘N, ⌘R or ⇧⌘L.
 
-Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRestart`, `sites.routerPort`, `sites.worktreesFolder` and `sites.containerRuntime`.
+Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRestart`, `sites.routerPort`,
+`sites.worktreesFolder`, `sites.containerRuntime`, `sites.simpleMode` and `sites.idleMinutes`. The System integration
+panel reads `sites.dnsPort` and moves `sites.routerPort` and `sites.httpsPort` for ports 80 and 443.
 
 ## Uses
 
@@ -131,13 +172,15 @@ Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRe
   `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, `branches.plan`, `branches.apply`,
   `branches.cancel`, `recipe.get`, `recipe.suggest`, `recipe.save`, `fixCheck`, `services.list`, `services.start`,
   `services.stop`, `services.add`, `services.logs`, `managed.*`, `system.list`, `system.preview`, `system.apply`,
-  `system.undo`, `system.check`, `projects.get` and `projects.writeFile`; the events `sites.changed`, `sites.state`,
-  `sites.log`, `sites.branches.progress`, `sites.branches.finished`, `sites.managed.progress`, `sites.system.changed`
-  and `projects.changed`.
+  `system.undo`, `system.check`, `native.*`, `shares.*`, `parity`, `branches.refs`, `branches.worktrees`,
+  `branches.adopt`, `capture.*` (the inspector's), `snapshots.list`, `snapshots.plan`, `snapshots.apply`,
+  `projects.get` and `projects.writeFile`; the events `sites.changed`, `sites.state`, `sites.log`,
+  `sites.branches.progress`, `sites.branches.finished`, `sites.managed.progress`, `sites.system.changed`,
+  `sites.native.changed`, `capture.requests.added`, `snapshots.changed` and `projects.changed`.
 - The shell: commands, dialogs, toasts, platform (`openDirectory`, `openFile`, `openExternal`, `showItemInFolder`,
   clipboard), the workspace store's `activeProject` and layout.
-- Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port
-  (`isAllowedExternalUrl`).
+- Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port, a `*.localhost` or
+  `*.test` name (whose port may be left out for 80), or Mailpit's loopback UI (`isAllowedExternalUrl`).
 - The shell's Home: the `sites` section (`ctx.home.section`), shown while a site serves.
 - Other applets only through command ids, each guarded by `commandExists`: `shell.openInEditor`,
   `database.openConnection` (with `payload.database`), `database.openEnvironmentConnection`,

@@ -99,13 +99,19 @@ function hostingClients(clients: Record<AccountKind, HostingApi>): ReviewDeps['h
   return (kind) => clients[kind];
 }
 
-const services = new WeakMap<CoreServices, ReviewService>();
+const services = new WeakMap<CoreServices, { service: ReviewService; deps: ReviewDeps }>();
+
+/** The review service's own dependencies, for a part wired beside it (findings/index.ts): one set per core. */
+export function reviewDeps(core: CoreServices): ReviewDeps {
+  reviewService(core);
+  return services.get(core)!.deps;
+}
 
 export function reviewService(core: CoreServices): ReviewService {
   const existing = services.get(core);
-  if (existing) return existing;
+  if (existing) return existing.service;
   const accounts = accountsService(core);
-  const created = createReviewService({
+  const deps: ReviewDeps = {
     store: core.store,
     events: core.events,
     logger: core.logger,
@@ -117,8 +123,9 @@ export function reviewService(core: CoreServices): ReviewService {
     now: () => new Date(),
     newId: () => uuidv7(),
     evidenceDir: path.join(core.paths.dataDir, 'review', 'evidence'),
-  });
-  services.set(core, created);
+  };
+  const created = createReviewService(deps);
+  services.set(core, { service: created, deps });
   // Review Phase 2 plan §3.4: retention and the sweep, once per core, before the first screenshot is added.
   void created.evidence.sweep();
   // Review Phase 2 plan §3.3: the watcher ticks from the first review call (Home's list asks when it loads) until the
