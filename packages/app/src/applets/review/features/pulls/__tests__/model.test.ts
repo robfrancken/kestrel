@@ -64,6 +64,8 @@ const step = (id: string, patch: Partial<ReviewStep> = {}): ReviewStep => ({
   retest: false,
   previous: null,
   evidence: 0,
+  roles: [],
+  captures: 0,
   result: null,
   note: '',
   ...patch,
@@ -90,6 +92,8 @@ function session(patch: Partial<ReviewSession> = {}): ReviewSession {
     state: 'open',
     submissions: [],
     updatedFrom: null,
+    mode: 'qa',
+    explore: null,
     createdAt: '2026-10-21T10:00:00.000Z',
     updatedAt: '2026-10-21T10:00:00.000Z',
     ...patch,
@@ -345,6 +349,7 @@ describe('re-test and base changes', () => {
       comment: { id: '3', url: 'https://github.com/acme/shop/pull/128#c3' },
       error: null,
       at: '2026-10-21T10:00:00.000Z',
+      external: null,
     };
     const retargeted = session({ currentBaseRef: 'release', submissions: [approved] });
     expect(canWithdraw(retargeted)).toBe(true);
