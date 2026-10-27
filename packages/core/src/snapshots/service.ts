@@ -58,9 +58,12 @@ export interface SnapshotsService {
     signal?: AbortSignal,
   ): Promise<{ jobId: string }>;
   /**
-   * `sites`' own database steps (WP 13.19d): `action` planned with the id its caller chose, so the caller's plan can
-   * show these steps and find them the same when it runs; the run happens outside the job manager, under the caller's
-   * own preview and approval, gated with the token it passes.
+   * An approval-free runner for another applet's own database steps (WP 13.19d; coordinator decision, review of #392):
+   * `action` planned with the id its caller chose, so the caller's plan can show these steps and find them the same
+   * when it runs; the run happens outside the job manager, gated with the token the caller passes. It never calls
+   * registerPreview or requireApproval: the caller must, with its own plan showing these steps, as `sites`' branch
+   * plans do (their apply registers the plan as the preview and asks the ladder, at the typed rung when a database is
+   * replaced).
    */
   prepare(
     action: SnapshotAction,

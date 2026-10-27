@@ -33,8 +33,9 @@ export interface EngineRun {
   /** The branch plan step's title. */
   title: string;
   steps: SnapshotPlan['steps'];
-  /** Whether the plan showed the gate asking to confirm these steps. */
+  /** Whether the plan showed the gate asking to confirm these steps, and to have the name typed. */
   confirm: boolean;
+  typed: boolean;
 }
 
 /** The ids a plan's engine actions are built with, by what each is for: chosen once, kept with the plan for apply. */
@@ -56,6 +57,8 @@ export interface PlannedEngine {
   run: EngineRun;
   lines: string[];
   confirmation: ConfirmationRequired | null;
+  /** It replaces a database that exists: the plan has its name typed (§12, review of #392). */
+  replaced: boolean;
 }
 
 /** `action` as the engine would run it now, built with the plan's id for `purpose`. */
@@ -69,9 +72,18 @@ export async function planEngine(
   const newId = idFor(ids, purpose);
   const plan = await deps.snapshots.plan(action, newId);
   return {
-    run: { action, newId, made: 'user', title, steps: plan.steps, confirm: plan.confirmation !== null },
+    run: {
+      action,
+      newId,
+      made: 'user',
+      title,
+      steps: plan.steps,
+      confirm: plan.confirmation !== null,
+      typed: plan.confirmation?.requireTypedName ?? false,
+    },
     lines: shownLines(plan.steps),
     confirmation: plan.confirmation,
+    replaced: plan.target?.replaced ?? false,
   };
 }
 
@@ -104,15 +116,17 @@ export async function runEngine(
   const prepared = await prepare(run.action, { newId: run.newId, made: run.made, siteId }, origin, signal);
   if (canonical(prepared.plan.steps) !== canonical(run.steps))
     throw changed('The database steps differ from the plan’s');
-  if (prepared.plan.confirmation !== null && !run.confirm)
-    throw changed('The safety gate now asks to confirm database steps the plan didn’t show it asking for');
+  const asked = prepared.plan.confirmation;
+  // A gate that now asks, or asks for the name typed (a team floor rose since), asks for what wasn't approved.
+  if ((asked !== null && !run.confirm) || (asked?.requireTypedName === true && !run.typed))
+    throw changed('The safety gate now asks more for these database steps than the plan showed');
   await prepared.run(prepared.plan.confirmation?.token);
 }
 
 export interface SeededDeps {
   prepare: Prepare;
   seeded: SeededStore;
-  migrations(siteRoot: string): Promise<string | null>;
+  digest(siteRoot: string): Promise<string | null>;
   /** The snapshots there are now: the digests of others are forgotten. */
   kept?(): ReadonlySet<string>;
 }
@@ -128,9 +142,9 @@ export async function takeSeeded(
   origin: OriginPort,
   signal: AbortSignal,
 ): Promise<string | null> {
-  const digest = await deps.migrations(input.siteRoot);
+  const digest = await deps.digest(input.siteRoot);
   if (digest === null)
-    return 'Its migrations couldn’t be read, so Reset to clean state will migrate and seed again';
+    return 'Its migrations, seeders or composer.lock couldn’t be read, so Reset to clean state will migrate and seed again';
   try {
     const prepared = await deps.prepare(
       { action: 'create', ...input.target },

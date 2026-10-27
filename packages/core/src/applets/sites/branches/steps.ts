@@ -1,6 +1,6 @@
 import path from 'node:path';
 
-import { suiteError, type EgressPurpose, type SiteBranch } from '@suite/contracts';
+import { isSuiteError, suiteError, type EgressPurpose, type SiteBranch } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
 import { readTextNoFollow } from '#core/files/read';
@@ -290,7 +290,12 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
         };
       case 'removeSnapshots':
         return async (signal) => {
-          for (const run of step.runs) await deps.snapshots.run(run, siteId, signal);
+          if (step.runs.length === 0) return { skipped: step.kept ?? 'No snapshots to remove' };
+          for (const run of step.runs)
+            await deps.snapshots.run(run, siteId, signal).catch((error: unknown) => {
+              // Removed since the plan (by the Snapshots tab, or the hourly sweep): nothing left to do.
+              if (!isSuiteError(error) || error.code !== 'NOT_FOUND') throw error;
+            });
           return undefined;
         };
       case 'reinstall':

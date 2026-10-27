@@ -14,7 +14,7 @@ import path from 'node:path';
 import { suiteError, type ConfirmationRequired, type Snapshot, type SnapshotPlan } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { migrationsDigest, seededStore } from '#core/applets/sites/branches/seeded';
+import { seededDigest, seededStore } from '#core/applets/sites/branches/seeded';
 import { runEngine, takeSeeded, type EngineRun } from '#core/applets/sites/branches/snapshots';
 import type { Prepared } from '#core/snapshots/service';
 
@@ -94,6 +94,7 @@ const run = (patch: Partial<EngineRun> = {}): EngineRun => ({
   title: 'Restore the seeded snapshot',
   steps: STEPS,
   confirm: false,
+  typed: false,
   ...patch,
 });
 
@@ -126,6 +127,20 @@ describe('an engine step', () => {
     await runEngine(shown.prepare, run({ confirm: true }), 'site-1', origin, signal());
     expect(shown.tokens).toEqual(['fresh-token']);
   });
+
+  it('refuses when the gate now asks for a name typed that the plan didn’t (a team floor rose; #392, 6)', async () => {
+    const typed = { ...asks, requireTypedName: true };
+    const risen = engine(STEPS, typed);
+    await expect(
+      runEngine(risen.prepare, run({ confirm: true }), 'site-1', origin, signal()),
+    ).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+    });
+    expect(risen.tokens).toEqual([]);
+    const shown = engine(STEPS, typed);
+    await runEngine(shown.prepare, run({ confirm: true, typed: true }), 'site-1', origin, signal());
+    expect(shown.tokens).toEqual(['fresh-token']);
+  });
 });
 
 describe('the seeded snapshot', () => {
@@ -135,7 +150,7 @@ describe('the seeded snapshot', () => {
     const fake = engine();
     const seeded = seededStore(temp());
     const skipped = await takeSeeded(
-      { prepare: fake.prepare, seeded, migrations: () => Promise.resolve('digest') },
+      { prepare: fake.prepare, seeded, digest: () => Promise.resolve('digest') },
       { siteId: 'site-1', target, siteRoot: '/w' },
       origin,
       signal(),
@@ -155,7 +170,7 @@ describe('the seeded snapshot', () => {
     const deps = (prepare: ReturnType<typeof engine>['prepare']) => ({
       prepare,
       seeded,
-      migrations: () => Promise.resolve('digest'),
+      digest: () => Promise.resolve('digest'),
     });
     const input = { siteId: 'site-1', target, siteRoot: '/w' };
     const gated = engine(STEPS, asks);
@@ -166,12 +181,12 @@ describe('the seeded snapshot', () => {
     expect(await takeSeeded(deps(full), input, origin, signal())).toMatch(/10 GiB/);
     expect(
       await takeSeeded(
-        { ...deps(engine().prepare), migrations: () => Promise.resolve(null) },
+        { ...deps(engine().prepare), digest: () => Promise.resolve(null) },
         input,
         origin,
         signal(),
       ),
-    ).toMatch(/migrations/i);
+    ).toMatch(/couldn’t be read/i);
     expect(await seeded.read(ID)).toBeNull();
 
     const cancelled = () => Promise.reject(suiteError('CANCELLED', 'Cancelled'));
@@ -181,43 +196,61 @@ describe('the seeded snapshot', () => {
   });
 });
 
-describe('the migrations digest', () => {
-  function app(files: Record<string, string>) {
+describe('the seeded digest', () => {
+  function app(
+    files: Record<string, string>,
+    more: { seeders?: Record<string, string>; lock?: string } = {},
+  ) {
     const root = temp();
     const folder = path.join(root, 'database', 'migrations');
     mkdirSync(folder, { recursive: true });
     for (const [name, text] of Object.entries(files)) writeFileSync(path.join(folder, name), text);
+    const seeders = path.join(root, 'database', 'seeders');
+    mkdirSync(seeders, { recursive: true });
+    for (const [name, text] of Object.entries(more.seeders ?? { 'DatabaseSeeder.php': 'seed' }))
+      writeFileSync(path.join(seeders, name), text);
+    if (more.lock !== undefined) writeFileSync(path.join(root, 'composer.lock'), more.lock);
     return { root, folder };
   }
+
+  it('changes with the seeders and composer.lock, whose packages bring migrations of their own (#392, 5)', async () => {
+    const files = { 'a.php': 'a' };
+    const digest = await seededDigest(app(files, { lock: '{"packages":[]}' }).root);
+    expect(await seededDigest(app(files, { lock: '{"packages":[]}' }).root)).toBe(digest);
+    expect(await seededDigest(app(files, { lock: '{"packages":[{"name":"x"}]}' }).root)).not.toBe(digest);
+    expect(
+      await seededDigest(
+        app(files, { lock: '{"packages":[]}', seeders: { 'DatabaseSeeder.php': 'more' } }).root,
+      ),
+    ).not.toBe(digest);
+  });
 
   it('is the same for the same files, and changes with a name, a content or a new file', async () => {
     const files = {
       '2026_01_01_000000_create_users.php': 'users',
       '2026_01_02_000000_create_orders.php': 'orders',
     };
-    const digest = await migrationsDigest(app(files).root);
+    const digest = await seededDigest(app(files).root);
     expect(digest).toMatch(/^[0-9a-f]{64}$/);
-    expect(await migrationsDigest(app(files).root)).toBe(digest);
+    expect(await seededDigest(app(files).root)).toBe(digest);
     expect(
-      await migrationsDigest(app({ ...files, '2026_01_02_000000_create_orders.php': 'orders!' }).root),
+      await seededDigest(app({ ...files, '2026_01_02_000000_create_orders.php': 'orders!' }).root),
     ).not.toBe(digest);
-    expect(await migrationsDigest(app({ ...files, '2026_01_03_000000_add.php': 'add' }).root)).not.toBe(
-      digest,
-    );
+    expect(await seededDigest(app({ ...files, '2026_01_03_000000_add.php': 'add' }).root)).not.toBe(digest);
   });
 
   it('can’t be read through a link, a folder that is a link, or a file too big to read', async () => {
     const linked = app({ 'a.php': 'a' });
     symlinkSync(path.join(linked.folder, 'a.php'), path.join(linked.folder, 'b.php'));
-    expect(await migrationsDigest(linked.root)).toBeNull();
+    expect(await seededDigest(linked.root)).toBeNull();
 
     const outside = app({ 'a.php': 'a' });
     const root = temp();
     mkdirSync(path.join(root, 'database'));
     symlinkSync(outside.folder, path.join(root, 'database', 'migrations'));
-    expect(await migrationsDigest(root)).toBeNull();
+    expect(await seededDigest(root)).toBeNull();
 
-    expect(await migrationsDigest(app({ 'big.php': 'x'.repeat(1024 * 1024 + 1) }).root)).toBeNull();
+    expect(await seededDigest(app({ 'big.php': 'x'.repeat(1024 * 1024 + 1) }).root)).toBeNull();
   });
 });
 

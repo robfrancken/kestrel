@@ -1175,7 +1175,8 @@
         "list": "The snapshots couldn’t be read",
         "plan": "That couldn’t be planned",
         "restore": "The snapshot couldn’t be restored",
-        "remove": "The snapshot couldn’t be removed"
+        "remove": "The snapshot couldn’t be removed",
+        "unreachable": "That snapshot can’t be reached: its connection is gone or isn’t local"
       }
     }
   },

@@ -19,7 +19,7 @@ import type { SitesService } from '../service';
 import { databaseSql } from './database';
 import { gitBinary, gitQueries } from './git';
 import type { PlanDeps } from './plan';
-import { migrationsDigest, seededStore } from './seeded';
+import { seededDigest, seededStore } from './seeded';
 import { runEngine, takeSeeded } from './snapshots';
 import type { StepDeps } from './steps';
 
@@ -103,8 +103,9 @@ export function branchDeps(core: CoreServices, sites: SitesService): BranchDeps 
         },
         list: (siteId) => snapshotsOf(core).list({ siteId }),
         seededWith: (snapshotId) => seeded.read(snapshotId),
+        autoKeep: () => store.settings.get()['snapshots.autoKeep'],
       },
-      migrations: migrationsDigest,
+      seededDigest,
     }),
 
     steps: (origin) => ({
@@ -121,7 +122,7 @@ export function branchDeps(core: CoreServices, sites: SitesService): BranchDeps 
             {
               prepare,
               seeded,
-              migrations: migrationsDigest,
+              digest: seededDigest,
               kept: () => new Set(store.snapshots.list().map((row) => row.id)),
             },
             { siteId, target, siteRoot },

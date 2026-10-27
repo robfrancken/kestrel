@@ -75,7 +75,8 @@ export type JobStep =
     }
   // After seeding: the seeded snapshot Reset to clean state restores (WP 13.19d).
   | { id: 'snapshot'; do: 'snapshot' }
-  | { id: 'removeSnapshots'; do: 'removeSnapshots'; runs: EngineRun[] }
+  // `kept`: why the snapshots the engine can't reach stay (their connection is gone), or null.
+  | { id: 'removeSnapshots'; do: 'removeSnapshots'; runs: EngineRun[]; kept: string | null }
   | { id: string; do: 'command'; argv: string[] }
   | { id: 'start'; do: 'start' }
   | { id: 'restart'; do: 'restart' }
@@ -212,10 +213,12 @@ export function describeStep(step: JobStep, job: BranchJob, php: string): Branch
       );
     case 'snapshot':
       return plain(`Take a snapshot of ${job.database!.name} after seeding, for Reset to clean state`);
-    case 'removeSnapshots':
-      return plain(
-        step.runs.length === 1 ? step.runs[0]!.title : `Remove the site’s ${step.runs.length} snapshots`,
-      );
+    case 'removeSnapshots': {
+      if (step.runs.length === 0) return plain(step.kept ?? 'No snapshots to remove');
+      const title =
+        step.runs.length === 1 ? step.runs[0]!.title : `Remove the site’s ${step.runs.length} snapshots`;
+      return plain(step.kept === null ? title : `${title}; ${step.kept}`);
+    }
     case 'command':
       return {
         id: step.id,

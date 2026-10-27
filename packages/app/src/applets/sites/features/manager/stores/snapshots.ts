@@ -69,8 +69,27 @@ export const useSiteSnapshotsStore = defineStore('sites.manager.snapshots', () =
     return into === null ? null : { action: 'restore', snapshotId: snapshot.id, into };
   }
 
+  /**
+   * The core's plan; a snapshot it can't reach any more (its connection deleted, or no longer local) says so plainly,
+   * and the list follows (review of #392, B3).
+   */
   const planOf = (action: SnapshotAction) =>
-    tryCore('sites.snapshots.error.plan', () => manager().core.snapshots.plan(action));
+    tryCore(
+      'sites.snapshots.error.plan',
+      () => manager().core.snapshots.plan(action),
+      (error) => {
+        const reason = (error.data as { reason?: unknown } | undefined)?.reason;
+        if (error.code !== 'NOT_FOUND' && reason !== 'targetNotLocal') return false;
+        const ctx = manager();
+        ctx.toasts.show({
+          kind: 'warning',
+          title: ctx.i18n.t('sites.snapshots.error.unreachable'),
+          description: error.message,
+        });
+        if (site.value !== null) void load(site.value);
+        return true;
+      },
+    );
 
   /** Restore… or Remove…: the core's plan first, shown whole; nothing changes yet. */
   async function ask(snapshot: Snapshot, choice: SnapshotChoice): Promise<void> {

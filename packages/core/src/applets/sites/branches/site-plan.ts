@@ -4,11 +4,13 @@ import { brand } from '@suite/brand';
 
 import {
   isSuiteError,
+  isUntrustedBranchRun,
   suiteError,
   type BranchDatabaseMode,
   type BranchPlanRequest,
   type BranchWarning,
   type SiteBranch,
+  type Snapshot,
 } from '@suite/contracts';
 
 import type { SiteRecord } from '#core/store/types';
@@ -17,7 +19,7 @@ import { sitesError } from '../view';
 import { createStatement, dropStatement, engineOf } from './database';
 import { envValues } from './env';
 import { privateRef } from './git';
-import type { BranchJob, JobDatabase } from './job';
+import type { BranchJob, JobDatabase, JobStep } from './job';
 import { branchUrl, mainSlugOf, repositoryOf } from './names';
 import { afterDatabase, finish, SEEDER, type BuiltPlan, type PlanDeps } from './plan-common';
 import { branchRecipe, commandLine } from './recipe';
@@ -86,7 +88,7 @@ async function seededRestore(
   if (newest === undefined) return null;
   const [then, now] = await Promise.all([
     deps.snapshots.seededWith(newest.id),
-    deps.migrations(record.rootPath),
+    deps.seededDigest(record.rootPath),
   ]);
   if (then === null || now === null || then !== now) return null;
   return planEngine(
@@ -127,6 +129,70 @@ export async function repositoryFor(record: BranchSite, deps: PlanDeps): Promise
   return topLevel ?? repositoryOf(record.branch.worktreePath);
 }
 
+const AUTOMATIC = new Set<Snapshot['origin']>(['seeded', 'beforeMigrate']);
+
+/** The automatic snapshots of the branch's database a new one would retire: all but the newest autoKeep − 1. */
+const retiring = (deps: PlanDeps, siteId: string, db: JobDatabase): Snapshot[] =>
+  deps.snapshots
+    .list(siteId)
+    .filter(
+      (snapshot) =>
+        AUTOMATIC.has(snapshot.origin) &&
+        snapshot.connectionId === db.connectionId &&
+        snapshot.database === db.name &&
+        snapshot.bytes !== null,
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .slice(Math.max(0, deps.snapshots.autoKeep() - 1));
+
+/** The engine can't reach a snapshot to remove it: its connection is gone, or no longer local. */
+const unreachable = (error: unknown): boolean =>
+  isSuiteError(error) &&
+  (error.code === 'NOT_FOUND' ||
+    (error.code === 'INVALID_INPUT' &&
+      (error.data as { reason?: unknown } | undefined)?.reason === 'targetNotLocal'));
+
+/**
+ * Each snapshot's removal as the engine plans it, as one `removeSnapshots` step; those it can't reach are kept, and the
+ * step says so (review of #392, B3), so a site whose connection was deleted can still be removed.
+ */
+async function planRemovals(
+  deps: PlanDeps,
+  ids: PlanIds,
+  snapshots: readonly Snapshot[],
+  title: (snapshot: Snapshot) => string,
+): Promise<{ planned: PlannedEngine[]; step: Extract<JobStep, { do: 'removeSnapshots' }> | null }> {
+  const results = await Promise.all(
+    snapshots.map((snapshot) =>
+      planEngine(
+        deps,
+        ids,
+        `remove:${snapshot.id}`,
+        { action: 'remove', snapshotId: snapshot.id },
+        title(snapshot),
+      ).catch((error: unknown) => {
+        if (unreachable(error)) return null;
+        throw error;
+      }),
+    ),
+  );
+  const planned = results.filter((result): result is PlannedEngine => result !== null);
+  const kept = results.length - planned.length;
+  const step =
+    results.length === 0
+      ? null
+      : {
+          id: 'removeSnapshots' as const,
+          do: 'removeSnapshots' as const,
+          runs: planned.map((each) => each.run),
+          kept:
+            kept === 0
+              ? null
+              : `${kept === 1 ? 'A snapshot is' : `${kept} snapshots are`} kept: their connection is gone or isn’t local`,
+        };
+  return { planned, step };
+}
+
 export async function sitePlan(
   request: Extract<BranchPlanRequest, { kind: 'resetDatabase' | 'remove' }>,
   deps: PlanDeps,
@@ -138,7 +204,10 @@ export async function sitePlan(
   const repository = await repositoryFor(record, deps);
   const mainRoot = path.join(repository, path.relative(worktree, record.rootPath));
   const recipe = branchRecipe(record.projectId === null ? null : await deps.projectFile(record.projectId));
-  const db = recordedDatabase(record, recipe.database ?? 'seed', mainRoot);
+  // A pull request's code never gets a copy of the main database, on reset as on create (review of #392, B1).
+  const untrusted = isUntrustedBranchRun({ remoteRef: branch.ref });
+  const mode = recipe.database ?? 'seed';
+  const db = recordedDatabase(record, untrusted && mode === 'copy' ? 'seed' : mode, mainRoot);
   const mainSlug = mainSlugOf(record, deps.store);
   const view = {
     site: {
@@ -161,7 +230,7 @@ export async function sitePlan(
     siteRoot: record.rootPath,
     database: db,
     siteId: record.id,
-    untrusted: false,
+    untrusted,
     create: null,
   };
 
@@ -207,6 +276,22 @@ export async function sitePlan(
           )
         : null);
     const commands = { setup: recipe.setup, build: [] };
+    // The restored snapshot is migrated and seeded already: only the recipe's setup runs again.
+    const after =
+      restore === null
+        ? afterDatabase(facts.laravel, db, seeder, commands)
+        : afterDatabase(false, null, false, commands);
+    // A new seeded snapshot would retire the oldest automatic ones, a DROP the gate asks to confirm: they go first,
+    // shown and approved here, so it never waits on the gate (review of #392, 4).
+    const retired = after.some((step) => step.do === 'snapshot')
+      ? await planRemovals(
+          deps,
+          ids,
+          retiring(deps, record.id, db),
+          (snapshot) => `Remove the older seeded snapshot of ${db.name} from ${snapshot.createdAt}`,
+        )
+      : null;
+    const snapshotAt = after.findIndex((step) => step.do === 'snapshot');
     const job: BranchJob = {
       ...base,
       kind: 'resetDatabase',
@@ -221,13 +306,13 @@ export async function sitePlan(
           recreate: true,
           ...(engine === null ? {} : { engine: engine.run }),
         },
-        // The restored snapshot is migrated and seeded already: only the recipe's setup runs again.
-        ...(restore === null
-          ? afterDatabase(facts.laravel, db, seeder, commands)
-          : afterDatabase(false, null, false, commands)),
+        ...(retired === null || retired.step === null
+          ? after
+          : [...after.slice(0, snapshotAt), retired.step, ...after.slice(snapshotAt)]),
         { id: 'start', do: 'start' },
       ],
     };
+    const planned = [...(engine === null ? [] : [engine]), ...(retired?.planned ?? [])];
     const warnings: BranchWarning[] =
       facts.laravel && db.mode === 'seed' && !seeder && restore === null ? ['noSeeder'] : [];
     const statements =
@@ -239,9 +324,10 @@ export async function sitePlan(
       {
         ...view,
         statements,
-        ...(engine === null ? {} : { engine: combined([engine]) }),
+        ...(planned.length === 0 ? {} : { engine: combined(planned) }),
         warnings,
-        typed: null,
+        // §12: replacing a database whole asks for its name typed (review of #392, B2).
+        typed: engine?.replaced === true ? db.name : null,
       },
       deps,
     );
@@ -255,18 +341,11 @@ export async function sitePlan(
   const hasRef = !adopted && (await deps.git.commit(repository, fetched)) !== null;
   const kept = keepsDatabase(db, mainDatabase, deps);
   // §11: a branch site's snapshots go with it, each removed as the engine plans it.
-  const removals = await Promise.all(
-    deps.snapshots
-      .list(record.id)
-      .map((snapshot) =>
-        planEngine(
-          deps,
-          ids,
-          `remove:${snapshot.id}`,
-          { action: 'remove', snapshotId: snapshot.id },
-          `Remove the snapshot of ${snapshot.database} from ${snapshot.createdAt}`,
-        ),
-      ),
+  const removals = await planRemovals(
+    deps,
+    ids,
+    deps.snapshots.list(record.id),
+    (snapshot) => `Remove the snapshot of ${snapshot.database} from ${snapshot.createdAt}`,
   );
   const job: BranchJob = {
     ...base,
@@ -281,15 +360,7 @@ export async function sitePlan(
         do: 'dropDatabase',
         skip: adopted ? `Its database wasn’t made by ${brand.name}: it stays` : kept,
       },
-      ...(removals.length === 0
-        ? []
-        : [
-            {
-              id: 'removeSnapshots' as const,
-              do: 'removeSnapshots' as const,
-              runs: removals.map((r) => r.run),
-            },
-          ]),
+      ...(removals.step === null ? [] : [removals.step]),
       {
         id: 'removeWorktree',
         do: 'removeWorktree',
@@ -315,7 +386,7 @@ export async function sitePlan(
     {
       ...view,
       statements,
-      ...(removals.length === 0 ? {} : { engine: combined(removals) }),
+      ...(removals.planned.length === 0 ? {} : { engine: combined(removals.planned) }),
       warnings: dirty ? ['dirtyWorktree'] : [],
       // git worktree remove --force throws away the changes: the branch's name is typed first.
       typed: dirty ? record.name : null,

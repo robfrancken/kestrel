@@ -57,11 +57,13 @@ export interface PlanDeps {
     plan(action: SnapshotAction, newId: string): Promise<Omit<SnapshotPlan, 'planId'>>;
     /** A site's snapshots. */
     list(siteId: string): Snapshot[];
-    /** The migrations digest a seeded snapshot was taken with, or null. */
+    /** The digest a seeded snapshot was taken with (seeded.ts), or null. */
     seededWith(snapshotId: string): Promise<string | null>;
+    /** `snapshots.autoKeep`: how many automatic snapshots of a database are kept. */
+    autoKeep(): number;
   };
-  /** The digest of a site's migrations now (seeded.ts), or null when they can't be read. */
-  migrations(siteRoot: string): Promise<string | null>;
+  /** The digest of what a site's seeded snapshot is seeded from, now (seeded.ts), or null when it can't be read. */
+  seededDigest(siteRoot: string): Promise<string | null>;
 }
 
 /**

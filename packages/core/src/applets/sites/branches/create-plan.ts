@@ -265,6 +265,15 @@ export async function createPlan(
           `Copy the main database ${values.DB_DATABASE!} into ${db.name}`,
         )
       : null;
+  // A copy never replaces a database that exists already, as CREATE DATABASE never did (review of #392, B2).
+  if (clone?.replaced === true)
+    throw suiteError(
+      'INVALID_INPUT',
+      `${db!.name} exists already: remove it first, or choose another database`,
+      {
+        data: { reason: 'targetExists' },
+      },
+    );
   const mainSlug = main?.slug ?? slugOf(project.data.name);
   const router = deps.router();
   const url = branchUrl(slug, mainSlug, router.port);
