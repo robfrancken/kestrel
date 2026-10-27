@@ -18,6 +18,7 @@ import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
+import { useHostText } from '../composables/nouns';
 import { baseChanged, canWithdraw, compareLine, emptyState, headMoved, sha7 } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
 import { useReviewStore } from '../stores/review';
@@ -42,6 +43,7 @@ import WindowStrip from './WindowStrip.vue';
 // steps.
 const { t } = useI18n();
 const shell = useShell();
+const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
@@ -139,7 +141,7 @@ const finish = (): void => store.runCommand('review.finish');
           data-testid="review.banner.baseChanged"
         >
           <span class="min-w-0 flex-1">{{
-            t('review.banner.baseChanged', { now: session.currentBaseRef, was: session.baseRef })
+            ht('review.banner.baseChanged', { now: session.currentBaseRef, was: session.baseRef })
           }}</span>
           <CommonButton size="xs" :disabled="updating" data-testid="review.banner.update" @click="update">{{
             updating ? t('review.banner.updating') : t('review.banner.update')

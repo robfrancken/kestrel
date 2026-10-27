@@ -33,7 +33,7 @@
         "sha": "Sign-off for {sha}",
         "branch": "Sign-off for {branch}"
       },
-      "loading": "Asking GitHub…",
+      "loading": "Asking the code host…",
       "noProject": "Open this from a Project: a commit alone doesn’t say which repository it belongs to.",
       "error": "The sign-off couldn’t be read",
       "state": {
@@ -64,6 +64,14 @@
         "other": "Other"
       },
       "approver": "Approved by {'@'}{login}",
+      "range": {
+        "title": "{count} pull request merged since {sha} | {count} pull requests merged since {sha}",
+        "open": "Open #{number}",
+        "unreviewed": "{count} commit came from no pull request | {count} commits came from no pull request",
+        "truncated": "More pull requests were merged than are listed here.",
+        "tooLarge": "Couldn’t trace back to the live commit {sha}, so the pull requests merged since it weren’t checked.",
+        "unknownLive": "Can’t tell what is live on this environment, so the pull requests merged since the last deploy weren’t checked."
+      },
       "open": {
         "pull": "Open pull request",
         "record": "Open check",

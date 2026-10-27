@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { DEFAULT_ACCOUNT_HOST } from '@suite/contracts';
+import { defaultAccountHost, type AccountKind } from '@suite/contracts';
 import {
   CommonButton,
   CommonCheckbox,
@@ -20,17 +20,26 @@ import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
 import { useShell } from '#app/shell/use-shell';
-import { createSignIn, memoryOnlyByDefault, normalizeHost } from '../composables/sign-in';
+import {
+  createSignIn,
+  kindOfHost,
+  memoryOnlyByDefault,
+  normalizeHost,
+  refusalKey,
+  signInText,
+} from '../composables/sign-in';
 import { useAccountsStore } from '../stores/accounts';
 import DeviceCode from './DeviceCode.vue';
 import SignInOutcome from './SignInOutcome.vue';
 
-// The sign-in dialog (review design §4.1): github.com or a GitHub Enterprise host, then the device flow (the code in
-// Geist Mono with Copy and Open GitHub, a waiting line, the outcome) or a personal access token. The device code
-// itself never reaches this window; the user code is meant to be shown.
-const props = defineProps<{ host: string | null }>();
+// The sign-in dialog (review design §4.1): github.com or a GitHub Enterprise host, and from review Phase 3 (plan §3.3)
+// gitlab.com or a self-managed GitLab host; then the device flow (the code in Geist Mono with Copy and Open, a waiting
+// line, the outcome) or a personal access token. GitLab's sign-in asks for the api scope, and the dialog says so. The
+// device code itself never reaches this window; the user code is meant to be shown.
+const props = defineProps<{ host: string | null; kind: AccountKind | null }>();
 const ctx = useShell();
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
 const store = useAccountsStore();
 const signIn = createSignIn({
   core: ctx.core,
@@ -41,16 +50,22 @@ const signIn = createSignIn({
 const { step, error, clientIdNeeded } = signIn;
 
 const CLIENT_ID = /^[A-Za-z0-9._-]{1,100}$/;
+const HOST_CHOICES = ['github', 'enterprise', 'gitlab', 'gitlabSelf'] as const;
 const TOKEN = /^[\x21-\x7e]{1,1024}$/;
 
-const startsEnterprise = props.host !== null && props.host !== DEFAULT_ACCOUNT_HOST;
-const enterprise = shallowRef(startsEnterprise);
-/** The host radio group's value. */
-const hostKind = computed({
-  get: () => (enterprise.value ? 'enterprise' : 'github'),
-  set: (v: string) => (enterprise.value = v === 'enterprise'),
-});
-const hostText = shallowRef(startsEnterprise ? (props.host ?? '') : '');
+type HostChoice = 'github' | 'enterprise' | 'gitlab' | 'gitlabSelf';
+const startKind = props.kind ?? kindOfHost(props.host, store.accounts);
+const startsCustom = props.host !== null && props.host !== defaultAccountHost(startKind);
+/** The host radio group's value: a kind's own host, or one the user types. */
+const hostKind = shallowRef<HostChoice>(
+  startKind === 'gitlab' ? (startsCustom ? 'gitlabSelf' : 'gitlab') : startsCustom ? 'enterprise' : 'github',
+);
+/** The kind of code host chosen: the prop only says which to open on. */
+const codeHost = computed<AccountKind>(() => (hostKind.value.startsWith('gitlab') ? 'gitlab' : 'github'));
+const custom = computed(() => hostKind.value === 'enterprise' || hostKind.value === 'gitlabSelf');
+/** The text in the kind's words. */
+const kt = computed(() => signInText({ t, te: (key) => i18n.te(key) }, codeHost.value));
+const hostText = shallowRef(startsCustom ? (props.host ?? '') : '');
 const clientId = shallowRef('');
 const mode = shallowRef<'code' | 'token'>('code');
 const token = shallowRef('');
@@ -59,14 +74,23 @@ const weakStorage = shallowRef(false);
 /** Problems show once the user has tried to go on. */
 const attempted = shallowRef(false);
 
-const target = computed(() => (enterprise.value ? normalizeHost(hostText.value) : DEFAULT_ACCOUNT_HOST));
-const askClientId = computed(() => mode.value === 'code' && (enterprise.value || clientIdNeeded.value));
+const target = computed(() =>
+  custom.value ? normalizeHost(hostText.value) : defaultAccountHost(codeHost.value),
+);
+const askClientId = computed(() => mode.value === 'code' && (custom.value || clientIdNeeded.value));
 const problems = computed(() => ({
   host: target.value === null,
   clientId: askClientId.value && !CLIENT_ID.test(clientId.value.trim()),
   token: mode.value === 'token' && !TOKEN.test(token.value.trim()),
 }));
 const busy = computed(() => step.value.kind === 'busy');
+/** A refusal the dialog words itself (another kind's host, a bot's token); others show as the core wrote them. */
+const refused = computed(() => {
+  const key = error.value === null ? null : refusalKey(error.value);
+  if (key === null) return null;
+  const other: AccountKind = codeHost.value === 'gitlab' ? 'github' : 'gitlab';
+  return t(key, { host: target.value ?? hostText.value, other: t(`accounts.kind.${other}`) });
+});
 
 onMounted(() => {
   void store.ensure(ctx.core).catch(() => undefined);
@@ -92,13 +116,19 @@ async function submit(): Promise<void> {
   if (host === null || problems.value.clientId || problems.value.token) return;
   if (mode.value === 'code') {
     await signIn.startDeviceFlow({
+      kind: codeHost.value,
       host,
       clientId: askClientId.value ? clientId.value.trim() : null,
       memoryOnly: memoryOnly.value,
     });
     return;
   }
-  await signIn.addToken({ host, token: token.value.trim(), memoryOnly: memoryOnly.value });
+  await signIn.addToken({
+    kind: codeHost.value,
+    host,
+    token: token.value.trim(),
+    memoryOnly: memoryOnly.value,
+  });
   if (step.value.kind === 'done') token.value = '';
 }
 
@@ -113,8 +143,8 @@ function switchMode(next: 'code' | 'token'): void {
   <CommonDialog :open="true" @update:open="(open: boolean) => !open && close()">
     <CommonDialogContent class="max-h-[85vh] overflow-auto sm:max-w-lg" data-testid="accounts.signIn.dialog">
       <CommonDialogHeader>
-        <CommonDialogTitle>{{ t('accounts.signIn.title') }}</CommonDialogTitle>
-        <CommonDialogDescription>{{ t('accounts.signIn.description') }}</CommonDialogDescription>
+        <CommonDialogTitle>{{ kt('title') }}</CommonDialogTitle>
+        <CommonDialogDescription>{{ kt('description') }}</CommonDialogDescription>
       </CommonDialogHeader>
 
       <form
@@ -125,32 +155,24 @@ function switchMode(next: 'code' | 'token'): void {
       >
         <fieldset class="grid gap-2" :disabled="busy">
           <legend class="mb-1 text-sm font-medium">{{ t('accounts.signIn.hostKind') }}</legend>
-          <CommonRadioGroup v-model="hostKind" class="flex gap-4">
-            <div class="flex items-center gap-2">
+          <CommonRadioGroup v-model="hostKind" class="grid grid-cols-2 gap-x-4 gap-y-2">
+            <div v-for="choice in HOST_CHOICES" :key="choice" class="flex items-center gap-2">
               <CommonRadioGroupItem
-                id="accounts-sign-in-github"
-                value="github"
-                data-testid="accounts.signIn.hostKind.github"
+                :id="`accounts-sign-in-${choice}`"
+                :value="choice"
+                :data-testid="`accounts.signIn.hostKind.${choice}`"
               />
-              <CommonLabel for="accounts-sign-in-github">{{ t('accounts.signIn.github') }}</CommonLabel>
-            </div>
-            <div class="flex items-center gap-2">
-              <CommonRadioGroupItem
-                id="accounts-sign-in-enterprise"
-                value="enterprise"
-                data-testid="accounts.signIn.hostKind.enterprise"
-              />
-              <CommonLabel for="accounts-sign-in-enterprise">{{
-                t('accounts.signIn.enterprise')
+              <CommonLabel :for="`accounts-sign-in-${choice}`">{{
+                t(`accounts.signIn.${choice}`)
               }}</CommonLabel>
             </div>
           </CommonRadioGroup>
-          <div v-if="enterprise" class="grid gap-1">
+          <div v-if="custom" class="grid gap-1">
             <CommonLabel for="accounts-sign-in-host">{{ t('accounts.signIn.host') }}</CommonLabel>
             <CommonInput
               id="accounts-sign-in-host"
               v-model="hostText"
-              :placeholder="t('accounts.signIn.hostPlaceholder')"
+              :placeholder="kt('hostPlaceholder')"
               autocomplete="off"
               spellcheck="false"
               :aria-invalid="(attempted && problems.host) || undefined"
@@ -163,17 +185,17 @@ function switchMode(next: 'code' | 'token'): void {
               class="text-danger text-xs"
               data-testid="accounts.signIn.hostError"
             >
-              {{ t('accounts.signIn.hostInvalid') }}
+              {{ kt('hostInvalid') }}
             </p>
           </div>
         </fieldset>
 
         <div v-if="askClientId" class="grid gap-1">
-          <CommonLabel for="accounts-sign-in-client-id">{{ t('accounts.signIn.clientId') }}</CommonLabel>
+          <CommonLabel for="accounts-sign-in-client-id">{{ kt('clientId') }}</CommonLabel>
           <CommonInput
             id="accounts-sign-in-client-id"
             v-model="clientId"
-            :placeholder="t('accounts.signIn.clientIdPlaceholder')"
+            :placeholder="kt('clientIdPlaceholder')"
             autocomplete="off"
             spellcheck="false"
             class="font-mono"
@@ -181,7 +203,7 @@ function switchMode(next: 'code' | 'token'): void {
             :aria-invalid="(attempted && problems.clientId) || undefined"
             data-testid="accounts.signIn.clientId"
           />
-          <p class="text-text-2 text-xs">{{ t('accounts.signIn.clientIdHint') }}</p>
+          <p class="text-text-2 text-xs">{{ kt('clientIdHint') }}</p>
           <p
             v-if="attempted && problems.clientId"
             class="text-danger text-xs"
@@ -190,6 +212,14 @@ function switchMode(next: 'code' | 'token'): void {
             {{ t('accounts.signIn.clientIdInvalid') }}
           </p>
         </div>
+
+        <p
+          v-if="mode === 'code' && codeHost === 'gitlab'"
+          class="text-text-2 text-xs"
+          data-testid="accounts.signIn.scopeNote"
+        >
+          {{ kt('scopeNote') }}
+        </p>
 
         <div v-if="mode === 'token'" class="grid gap-1">
           <CommonLabel for="accounts-sign-in-token">{{ t('accounts.signIn.token') }}</CommonLabel>
@@ -204,14 +234,17 @@ function switchMode(next: 'code' | 'token'): void {
             :aria-invalid="(attempted && problems.token) || undefined"
             data-testid="accounts.signIn.tokenInput"
           />
-          <p class="text-text-2 text-xs">{{ t('accounts.signIn.tokenHint') }}</p>
+          <p class="text-text-2 text-xs">{{ kt('tokenHint') }}</p>
           <div class="text-text-2 grid gap-1 text-xs" data-testid="accounts.signIn.tokenScopes">
             <p class="font-medium">{{ t('accounts.signIn.tokenScopes') }}</p>
-            <ul class="list-disc pl-5">
-              <li>{{ t('accounts.signIn.tokenClassic') }}</li>
-              <li>{{ t('accounts.signIn.tokenFineGrained') }}</li>
-            </ul>
-            <p>{{ t('accounts.signIn.tokenNoChecks') }}</p>
+            <p v-if="codeHost === 'gitlab'">{{ kt('tokenScope') }}</p>
+            <template v-else>
+              <ul class="list-disc pl-5">
+                <li>{{ t('accounts.signIn.tokenClassic') }}</li>
+                <li>{{ t('accounts.signIn.tokenFineGrained') }}</li>
+              </ul>
+              <p>{{ t('accounts.signIn.tokenNoChecks') }}</p>
+            </template>
           </div>
         </div>
 
@@ -232,7 +265,10 @@ function switchMode(next: 'code' | 'token'): void {
           </p>
         </div>
 
-        <ErrorBlock v-if="error" :error="error" :title="t('accounts.signIn.startFailed')" />
+        <p v-if="refused" class="text-danger text-sm" role="alert" data-testid="accounts.signIn.refused">
+          {{ refused }}
+        </p>
+        <ErrorBlock v-else-if="error" :error="error" :title="t('accounts.signIn.startFailed')" />
         <p
           v-if="busy"
           class="text-text-2 flex items-center gap-2 text-sm"
@@ -240,7 +276,7 @@ function switchMode(next: 'code' | 'token'): void {
           data-testid="accounts.signIn.busy"
         >
           <CommonSpinner class="size-3.5" />
-          {{ mode === 'code' ? t('accounts.signIn.starting') : t('accounts.signIn.tokenChecking') }}
+          {{ mode === 'code' ? kt('starting') : kt('tokenChecking') }}
         </p>
 
         <CommonDialogFooter class="items-center sm:justify-between">
@@ -278,10 +314,11 @@ function switchMode(next: 'code' | 'token'): void {
       <DeviceCode
         v-else-if="step.kind === 'code'"
         :flow="step.flow"
+        :kt="kt"
         :slow-down="step.slowDown"
         @cancel="close"
       />
-      <SignInOutcome v-else :step="step" @retry="signIn.retry()" @close="close" />
+      <SignInOutcome v-else :step="step" :kt="kt" @retry="signIn.retry()" @close="close" />
     </CommonDialogContent>
   </CommonDialog>
 </template>

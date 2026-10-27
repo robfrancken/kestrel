@@ -124,7 +124,8 @@ for (const [theme, kind] of [
       settings: { 'appearance.theme': kind, [pick]: theme },
     });
     await openAccounts(page);
-    await expect(page.locator('[data-testid^="accounts.list.item."]')).toHaveCount(1);
+    // The review scenario signs in to github.com, and with a token to gitlab.com (review Phase 3 plan §6.7).
+    await expect(page.locator('[data-testid^="accounts.list.item."]')).toHaveCount(2);
     await page.screenshot({ path: testInfo.outputPath(`accounts-settings-${theme}.png`) });
     await page.getByTestId('accounts.list.signIn').click();
     await page.getByTestId('accounts.signIn.hostKind.enterprise').click();

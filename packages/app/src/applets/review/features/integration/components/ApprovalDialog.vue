@@ -23,9 +23,12 @@ import { STATE_TONES, hostLink, sha7 } from '../composables/view';
 import { useApprovalStore } from '../stores/approval';
 
 // The approval view (review Phase 2 plan §3.8, REVIEW-15): whether a commit was signed off, as deploy's gate reads it.
-// The state, the summary, the pull request with its base and head, the record and the approver. Everything from GitHub
-// shows as text; its links open only on the repository's own host. Test this pull request opens the pull request's
-// panel (review.testPullRequest). Nothing here writes.
+// The state, the summary, the pull request with its base and head, the record and the approver. Review Phase 3 plan
+// §3.4: asked with the commit live on the environment, every pull request merged since, with its state and link, and
+// the commits no pull request brought. "Approved by" names the newest pull request's approver only, so beside a range
+// it shows only when the whole range is approved (security review of #356). Everything from the code host shows as
+// text; its links open only on the repository's own host. Test this pull request opens the pull request's panel
+// (review.testPullRequest). Nothing here writes.
 const ctx = useShell();
 const { t } = useI18n();
 const store = useApprovalStore();
@@ -52,12 +55,29 @@ const asked = computed(() => {
 });
 
 const status = computed(() => store.status);
+const range = computed(() => status.value?.range ?? null);
+/** The approver, unless the answer covers a range that isn't approved as a whole. */
+const approver = computed(() => {
+  const found = status.value;
+  if (!found?.approvedBy) return null;
+  const ranged = found.range !== null || store.request?.since !== undefined;
+  return ranged && found.state !== 'approved' ? null : found.approvedBy;
+});
+/** Why the range wasn't checked: what is live isn't known, or the walk didn't reach it. */
+const rangeReason = computed(() => {
+  const since = store.request?.since;
+  if (since === null) return t('review.approval.range.unknownLive');
+  if (since !== undefined && status.value?.reason === 'rangeTooLarge')
+    return t('review.approval.range.tooLarge', { sha: sha7(since) });
+  return null;
+});
+const rangeLink = (url: string): string | null => hostLink(url, status.value?.repository?.host);
 const links = computed(() => {
   const host = status.value?.repository?.host;
   return {
     pull: hostLink(status.value?.pull?.url ?? null, host),
     record: hostLink(status.value?.record?.url ?? null, host),
-    review: hostLink(status.value?.approvedBy?.url ?? null, host),
+    review: hostLink(approver.value?.url ?? null, host),
   };
 });
 
@@ -186,13 +206,74 @@ async function testPull(): Promise<void> {
               {{ t('review.approval.open.record') }}
             </CommonButton>
           </section>
+          <p v-if="rangeReason" class="text-text-2" data-testid="review.approval.range.reason">
+            {{ rangeReason }}
+          </p>
           <section
-            v-if="status.approvedBy"
+            v-if="range"
+            class="border-line grid gap-1.5 rounded-md border p-3"
+            data-testid="review.approval.range"
+          >
+            <p class="font-medium">
+              {{
+                t(
+                  'review.approval.range.title',
+                  { count: range.pulls.length, sha: sha7(range.since) },
+                  range.pulls.length,
+                )
+              }}
+            </p>
+            <ul class="grid gap-1">
+              <li
+                v-for="pull in range.pulls"
+                :key="pull.number"
+                class="flex min-w-0 items-center gap-2"
+                :data-testid="`review.approval.range.pull.${pull.number}`"
+              >
+                <span :data-state="pull.state" class="shrink-0">
+                  <StatusPill
+                    :tone="STATE_TONES[pull.state]"
+                    :label="t(`review.approval.state.${pull.state}`)"
+                  />
+                </span>
+                <span class="min-w-0 flex-1 truncate">{{
+                  t('review.approval.pull', { number: pull.number, title: pull.title })
+                }}</span>
+                <CommonButton
+                  v-if="rangeLink(pull.url)"
+                  variant="link"
+                  size="sm"
+                  class="h-auto shrink-0 p-0"
+                  :aria-label="t('review.approval.range.open', { number: pull.number })"
+                  :data-testid="`review.approval.range.open.${pull.number}`"
+                  @click="openLink(rangeLink(pull.url)!)"
+                >
+                  <ExternalLink class="size-3.5" aria-hidden="true" />
+                </CommonButton>
+              </li>
+            </ul>
+            <p
+              v-if="range.unreviewed > 0"
+              class="text-text-2 text-xs"
+              data-testid="review.approval.range.unreviewed"
+            >
+              {{ t('review.approval.range.unreviewed', { count: range.unreviewed }, range.unreviewed) }}
+            </p>
+            <p
+              v-if="range.truncated"
+              class="text-text-3 text-xs"
+              data-testid="review.approval.range.truncated"
+            >
+              {{ t('review.approval.range.truncated') }}
+            </p>
+          </section>
+          <section
+            v-if="approver"
             class="border-line grid gap-1 rounded-md border p-3"
             data-testid="review.approval.approver"
           >
-            <p>{{ t('review.approval.approver', { login: status.approvedBy.login }) }}</p>
-            <p class="text-text-3 text-xs">{{ formatDateTime(status.approvedBy.at) }}</p>
+            <p>{{ t('review.approval.approver', { login: approver.login }) }}</p>
+            <p class="text-text-3 text-xs">{{ formatDateTime(approver.at) }}</p>
             <CommonButton
               v-if="links.review"
               variant="link"

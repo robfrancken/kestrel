@@ -6,6 +6,7 @@ import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
+import { useHostText } from '../composables/nouns';
 import { provideEvidenceImages } from '../composables/images';
 import { checklistChoiceOf } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
@@ -23,6 +24,7 @@ import StepRow from './StepRow.vue';
 // captures open the capture viewer, and the row that last had the focus is the one the review window captures for.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
+const ht = useHostText();
 const shell = useShell();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
@@ -65,7 +67,7 @@ async function choose(choice: ChecklistChoice): Promise<void> {
   if (JSON.stringify(current) === JSON.stringify(choice)) return;
   const confirmed = await shell.dialogs.confirm({
     title: t('review.checklist.switchTitle'),
-    message: t('review.checklist.switchMessage'),
+    message: ht('review.checklist.switchMessage'),
     confirmLabel: t('review.checklist.switchConfirm'),
   });
   if (confirmed) await sessions.startOver(choice);
@@ -142,7 +144,7 @@ function onAddKeydown(event: KeyboardEvent): void {
           class="text-text-2 pt-3 pb-1 text-xs font-medium"
           data-testid="review.checklist.fromPull"
         >
-          <h4>{{ t('review.checklist.fromPull') }}</h4>
+          <h4>{{ ht('review.checklist.fromPull') }}</h4>
         </li>
         <StepRow
           :ref="(row) => setRow(step.id, row)"

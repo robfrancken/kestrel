@@ -107,11 +107,14 @@ describe('preflight', () => {
       'main doesn’t require an approving review.',
       'main requires Design from a GitHub App: a token posts a commit status, which won’t count.',
       'main requires QA, but this checklist posts Design.',
-      'acme/shop keeps approvals after new commits, so an approval alone doesn’t say which commit was tested.',
+      'acme/shop keeps approvals after new commits, or doesn’t say whether it does, so an approval alone doesn’t say which commit was tested, and the release gate trusts one only for the commit its tester signed off. Open the repository’s settings',
     ]);
     const open = vi.spyOn(app.shell.platform, 'openExternal').mockResolvedValue();
     await click('review.preflight.install');
     expect(open).toHaveBeenCalledWith('https://github.com/apps/qa-app/installations/new');
+    // Review Phase 3 plan §3.3.5: kept approvals link to where the host sets that (GitLab's merge request settings).
+    await click('review.preflight.openSettings');
+    expect(open).toHaveBeenLastCalledWith(all.branch.rulesUrl);
   });
 });
 

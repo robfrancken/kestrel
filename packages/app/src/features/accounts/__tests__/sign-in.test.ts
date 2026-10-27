@@ -1,10 +1,11 @@
-import { suiteError, type Account, type CoreEvents, type DeviceFlow } from '@suite/contracts';
+import { suiteError, toSuiteError, type Account, type CoreEvents, type DeviceFlow } from '@suite/contracts';
 import { flushPromises } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { CoreClient } from '#app/shell/types';
-import { expiryOf, revokeUrl } from '../composables/labels';
-import { createSignIn, memoryOnlyByDefault, normalizeHost } from '../composables/sign-in';
+import { expiryOf, isExpired, revokeUrl } from '../composables/labels';
+import { createSignIn, memoryOnlyByDefault, normalizeHost, refusalKey } from '../composables/sign-in';
+import { testLine } from '../composables/test';
 
 // The sign-in dialog's steps (review design §3.2, §4.1): each state accounts.signIn.changed reports, a cancel when
 // the dialog closes, the client ID the core asks for, the token path, and the confirmation before a host's account is
@@ -65,7 +66,7 @@ function setup(options: { saved?: Account[]; confirm?: boolean; start?: () => Pr
   return { core, confirm, signIn, emit, created, listeners };
 }
 
-const start = { host: 'github.com', clientId: null, memoryOnly: false };
+const start = { kind: 'github' as const, host: 'github.com', clientId: null, memoryOnly: false };
 
 describe('the device flow', () => {
   it('shows the code once the core starts the flow, and keeps it while the core waits', async () => {
@@ -83,7 +84,12 @@ describe('the device flow', () => {
 
   it('passes the client ID the user typed', async () => {
     const { core, signIn } = setup();
-    await signIn.startDeviceFlow({ host: 'github.acme.internal', clientId: 'Iv1.acme', memoryOnly: false });
+    await signIn.startDeviceFlow({
+      kind: 'github',
+      host: 'github.acme.internal',
+      clientId: 'Iv1.acme',
+      memoryOnly: false,
+    });
     expect(core.accounts.signIn.start).toHaveBeenCalledWith({
       kind: 'github',
       host: 'github.acme.internal',
@@ -232,7 +238,7 @@ describe('closing the dialog', () => {
 describe('a personal access token', () => {
   it('is handed to the core and ends signed in', async () => {
     const { core, signIn, created } = setup();
-    await signIn.addToken({ host: 'github.com', token: 'ghp_example', memoryOnly: true });
+    await signIn.addToken({ kind: 'github', host: 'github.com', token: 'ghp_example', memoryOnly: true });
     expect(core.accounts.addToken).toHaveBeenCalledWith({
       kind: 'github',
       host: 'github.com',
@@ -247,7 +253,7 @@ describe('a personal access token', () => {
     core.accounts.addToken.mockImplementation(() =>
       Promise.reject(suiteError('AUTH_FAILED', 'Bad credentials', { data: { reason: 'revoked' } })),
     );
-    await signIn.addToken({ host: 'github.com', token: 'bad', memoryOnly: false });
+    await signIn.addToken({ kind: 'github', host: 'github.com', token: 'bad', memoryOnly: false });
     expect(signIn.step.value).toEqual({ kind: 'form' });
     expect(signIn.error.value).toMatchObject({ code: 'AUTH_FAILED', message: 'Bad credentials' });
   });
@@ -257,7 +263,7 @@ describe('replacing a host’s account', () => {
   it('asks first, and does nothing when the user keeps the old one', async () => {
     const { core, confirm, signIn } = setup({ saved: [account()], confirm: false });
     await signIn.startDeviceFlow(start);
-    await signIn.addToken({ host: 'github.com', token: 'ghp_example', memoryOnly: false });
+    await signIn.addToken({ kind: 'github', host: 'github.com', token: 'ghp_example', memoryOnly: false });
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(confirm).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -276,10 +282,88 @@ describe('replacing a host’s account', () => {
     expect(core.accounts.signIn.start).toHaveBeenCalledOnce();
   });
 
+  it('asks nothing when the host’s account is of another kind: the core refuses that one', async () => {
+    const { confirm, core, signIn } = setup({ saved: [account()] });
+    await signIn.startDeviceFlow({ ...start, kind: 'gitlab' });
+    expect(confirm).not.toHaveBeenCalled();
+    expect(core.accounts.signIn.start).toHaveBeenCalledWith(expect.objectContaining({ kind: 'gitlab' }));
+  });
+
   it('asks nothing for a host without an account', async () => {
     const { confirm, signIn } = setup({ saved: [account()] });
     await signIn.startDeviceFlow({ ...start, host: 'github.acme.internal', clientId: 'Iv1.acme' });
     expect(confirm).not.toHaveBeenCalled();
+  });
+});
+
+describe('GitLab (review Phase 3 plan §3.3)', () => {
+  it('starts GitLab’s device grant and hands a GitLab token to the core', async () => {
+    const { core, signIn } = setup();
+    await signIn.startDeviceFlow({ kind: 'gitlab', host: 'gitlab.com', clientId: null, memoryOnly: false });
+    expect(core.accounts.signIn.start).toHaveBeenCalledWith({
+      kind: 'gitlab',
+      host: 'gitlab.com',
+      memoryOnly: false,
+    });
+    await signIn.addToken({ kind: 'gitlab', host: 'gitlab.acme.dev', token: 'glpat-x', memoryOnly: false });
+    expect(core.accounts.addToken).toHaveBeenCalledWith({
+      kind: 'gitlab',
+      host: 'gitlab.acme.dev',
+      token: 'glpat-x',
+      memoryOnly: false,
+    });
+  });
+
+  it('words the refusals of a host another kind signs in to, and of a bot’s token', async () => {
+    for (const [reason, key] of [
+      ['hostKindTaken', 'accounts.signIn.refused.hostKindTaken'],
+      ['botToken', 'accounts.signIn.refused.botToken'],
+    ] as const) {
+      const { core, signIn } = setup();
+      core.accounts.addToken.mockImplementation(() =>
+        Promise.reject(suiteError('INVALID_INPUT', 'core words', { data: { reason } })),
+      );
+      await signIn.addToken({ kind: 'gitlab', host: 'gitlab.com', token: 'glbot-x', memoryOnly: false });
+      expect(refusalKey(signIn.error.value!)).toBe(key);
+    }
+    expect(refusalKey(toSuiteError(suiteError('AUTH_FAILED', 'Bad credentials')))).toBeNull();
+  });
+
+  it('says a pasted token expired, from its own expiry, and when it will', () => {
+    const now = new Date('2026-10-28T10:00:00.000Z');
+    const pasted = account({ kind: 'gitlab', host: 'gitlab.com', auth: 'token', refreshExpiresAt: null });
+    expect(expiryOf({ ...pasted, tokenExpiresAt: '2026-12-01T00:00:00.000Z' }, now)).toEqual({
+      key: 'accounts.expiry.tokenUntil',
+      date: '2026-12-01T00:00:00.000Z',
+    });
+    const lapsed = { ...pasted, tokenExpiresAt: '2026-10-01T00:00:00.000Z' };
+    expect(expiryOf(lapsed, now)).toEqual({
+      key: 'accounts.expiry.tokenExpired',
+      date: '2026-10-01T00:00:00.000Z',
+    });
+    expect(isExpired(lapsed, now)).toBe(true);
+    expect(isExpired(pasted, now)).toBe(false);
+    expect(isExpired(account({ state: 'expired' }), now)).toBe(true);
+  });
+
+  it('links to where GitLab revokes an application or a token', () => {
+    expect(revokeUrl({ kind: 'gitlab', host: 'gitlab.com', auth: 'app' })).toBe(
+      'https://gitlab.com/-/user_settings/applications',
+    );
+    expect(revokeUrl({ kind: 'gitlab', host: 'gitlab.acme.dev', auth: 'token' })).toBe(
+      'https://gitlab.acme.dev/-/user_settings/personal_access_tokens',
+    );
+  });
+
+  it('leaves out the requests left when the host doesn’t say them (no RateLimit headers)', () => {
+    const resetAt = '2026-10-28T11:00:00.000Z';
+    expect(testLine({ ok: true, login: 'ana', remaining: 4_998, resetAt })).toMatchObject({
+      key: 'accounts.testOk',
+    });
+    expect(testLine({ ok: true, login: 'ana', remaining: 0, resetAt })).toEqual({
+      key: 'accounts.testOkNoLimit',
+      params: { login: 'ana' },
+    });
   });
 });
 
@@ -320,10 +404,10 @@ describe('helpers', () => {
   });
 
   it('links to where the host revokes the sign-in', () => {
-    expect(revokeUrl({ host: 'github.com', auth: 'app' })).toBe(
+    expect(revokeUrl({ kind: 'github', host: 'github.com', auth: 'app' })).toBe(
       'https://github.com/settings/apps/authorizations',
     );
-    expect(revokeUrl({ host: 'github.acme.internal', auth: 'token' })).toBe(
+    expect(revokeUrl({ kind: 'github', host: 'github.acme.internal', auth: 'token' })).toBe(
       'https://github.acme.internal/settings/tokens',
     );
   });

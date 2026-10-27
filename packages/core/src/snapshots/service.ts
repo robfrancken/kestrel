@@ -102,6 +102,26 @@ const hashOf = (plan: Omit<SnapshotPlan, 'planId'>): string =>
     )
     .digest('hex');
 
+/**
+ * §11: a snapshot that would pass `snapshots.maxGiB` is refused, naming the largest ones. Rows snapshots (WP 13.19b)
+ * count too, with their 256 MB cap as the estimate.
+ */
+export function requireRoom(store: CoreServices['store'], estimate: number | null): void {
+  const maxGiB = store.settings.get()['snapshots.maxGiB'];
+  const rows = store.snapshots.list();
+  const used = rows.reduce((total, row) => total + (row.bytes ?? 0), 0);
+  if (used + (estimate ?? 0) <= maxGiB * GIB) return;
+  const largest = [...rows]
+    .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
+    .slice(0, 3)
+    .map((row) => `${row.label ?? row.database} (${Math.round((row.bytes ?? 0) / 1024 ** 2)} MB)`);
+  throw refusal(
+    'storageFull',
+    `This snapshot would pass the ${maxGiB} GiB snapshots may take`,
+    largest.length > 0 ? `Remove some first: the largest are ${largest.join(', ')}.` : undefined,
+  );
+}
+
 const services = new WeakMap<CoreServices, SnapshotsService>();
 
 export function snapshotsOf(core: CoreServices): SnapshotsService {
@@ -152,26 +172,10 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
 
   function snapshotOf(snapshotId: string): SnapshotRow {
     const found = store.snapshots.get(snapshotId);
-    if (found === null || (pending(found) && !leftover(found, Date.now())))
+    // A rows snapshot (WP 13.19b) is {brand}'s own, for a diff: never restored or removed through a plan.
+    if (found === null || found.kind === 'rows' || (pending(found) && !leftover(found, Date.now())))
       throw suiteError('NOT_FOUND', 'That snapshot no longer exists');
     return found;
-  }
-
-  /** §11: a snapshot that would pass `snapshots.maxGiB` is refused, naming the largest ones. */
-  function requireRoom(estimate: number | null): void {
-    const maxGiB = store.settings.get()['snapshots.maxGiB'];
-    const rows = store.snapshots.list();
-    const used = rows.reduce((total, row) => total + (row.bytes ?? 0), 0);
-    if (used + (estimate ?? 0) <= maxGiB * GIB) return;
-    const largest = [...rows]
-      .sort((a, b) => (b.bytes ?? 0) - (a.bytes ?? 0))
-      .slice(0, 3)
-      .map((row) => `${row.label ?? row.database} (${Math.round((row.bytes ?? 0) / 1024 ** 2)} MB)`);
-    throw refusal(
-      'storageFull',
-      `This snapshot would pass the ${maxGiB} GiB snapshots may take`,
-      largest.length > 0 ? `Remove some first: the largest are ${largest.join(', ')}.` : undefined,
-    );
   }
 
   function build(ctx: BuildContext, action: SnapshotAction): Promise<Built> {
@@ -193,7 +197,7 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     action: SnapshotAction,
   ): Promise<{ built: Built; plan: Omit<SnapshotPlan, 'planId'> }> {
     const built = await build(ctx, action);
-    if (action.action === 'create') requireRoom(built.plan.estimateBytes);
+    if (action.action === 'create') requireRoom(store, built.plan.estimateBytes);
     const confirmation =
       built.gate === null ? null : safety.confirmationFor({ ...built.gate, origin: 'restore' });
     return { built, plan: { ...built.plan, confirmation } };
@@ -222,6 +226,7 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
         .list()
         .filter(
           (row) =>
+            row.kind !== 'rows' &&
             (!pending(row) || leftover(row, now)) &&
             (filter.connectionId === undefined || row.connectionId === filter.connectionId) &&
             (filter.siteId === undefined || row.siteId === filter.siteId),

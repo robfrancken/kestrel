@@ -84,7 +84,7 @@ const text = (s: ReviewSession, extra: Partial<Parameters<typeof signOffText>[0]
   signOffText({
     session: s,
     account: { login: 'ana', auth: 'app' },
-    capabilities: { checkRuns: true },
+    capabilities: { checkRuns: true, requestChanges: true },
     verdict: 'approve',
     summary: '',
     history: [],
@@ -391,4 +391,28 @@ const bodies = (posted: ReturnType<typeof signOffText>) => ({
   review: posted.review.body,
   record: posted.record.kind === 'checkRun' ? posted.record.summary : '',
   comment: posted.comment.body,
+});
+
+describe('a host without a review body (GitLab)', () => {
+  const times = (body: string, part: string): number => body.split(part).length - 1;
+
+  it('writes one note that says each thing once, with the tester’s summary (security review of #358)', () => {
+    const s = session({
+      steps: [step('a', 'Sign in', 'pass'), step('b', 'Refund', 'fail', { note: 'A 500' })],
+    });
+    const posted = text(s, {
+      capabilities: { checkRuns: false, requestChanges: false },
+      account: { login: 'ana', auth: 'token' },
+      verdict: 'requestChanges',
+      summary: 'Checked the refunds.',
+    });
+    const note = posted.comment.body;
+    expect(note.startsWith(SUMMARY_COMMENT_MARKER)).toBe(true);
+    for (const part of ['**Changes requested**', 'Checklist: Smoke test', 'Base: main', 'Tested by @ana'])
+      expect(times(note, part), part).toBe(1);
+    expect(note).toContain('Checked the refunds.');
+    expect(note).toContain('| Refund | Failed | A 500 |');
+    // GitHub's comment carries no summary: its review does.
+    expect(text(s, { summary: 'Checked the refunds.' }).comment.body).not.toContain('Checked the refunds.');
+  });
 });
