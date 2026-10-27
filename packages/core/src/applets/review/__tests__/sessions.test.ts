@@ -43,6 +43,8 @@ describe('review.sessions.start', () => {
         retest: false,
         previous: null,
         evidence: 0,
+        roles: [],
+        captures: 0,
         result: null,
         note: '',
       },

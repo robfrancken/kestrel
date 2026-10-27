@@ -36,7 +36,14 @@ export type ReviewRole = (typeof REVIEW_ROLES)[number];
 /** A step as the file writes it: a title, or an object. */
 export type ReviewStepInput =
   | string
-  | { id?: string; title: string; detail?: string; paths?: string[]; roles?: ReviewRole[]; [key: string]: unknown };
+  | {
+      id?: string;
+      title: string;
+      detail?: string;
+      paths?: string[];
+      roles?: ReviewRole[];
+      [key: string]: unknown;
+    };
 
 export interface ReviewChecklistInput {
   id: string;
@@ -211,7 +218,13 @@ export function reviewChecklists(section: ReviewSection): ReviewChecklist[] {
       check: checklist.check ?? section.check ?? DEFAULT_CHECK_NAME,
       steps: checklist.steps.map((step) =>
         typeof step === 'string'
-          ? { id: uniqueStepId(step, taken), title: step, detail: null, paths: [], roles: checklist.roles ?? [] }
+          ? {
+              id: uniqueStepId(step, taken),
+              title: step,
+              detail: null,
+              paths: [],
+              roles: checklist.roles ?? [],
+            }
           : {
               id: step.id ?? uniqueStepId(step.title, taken),
               title: step.title,
@@ -240,6 +253,9 @@ export const BUILT_IN_CHECKLIST: ReviewChecklist = Object.freeze({
 });
 
 /** Review Phase 3 plan §3.2.3: the steps a session in `mode` keeps, the ones for everyone included, in order. */
-export function stepsForMode<T extends Pick<ReviewChecklistStep, 'roles'>>(steps: readonly T[], mode: ReviewRole): T[] {
+export function stepsForMode<T extends Pick<ReviewChecklistStep, 'roles'>>(
+  steps: readonly T[],
+  mode: ReviewRole,
+): T[] {
   return steps.filter((step) => step.roles.length === 0 || step.roles.includes(mode));
 }

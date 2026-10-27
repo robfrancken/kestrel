@@ -72,13 +72,18 @@ function hostOf(url: string): BrowserHost {
 /** The window, for the window that opened it only (NOT_FOUND otherwise, as sign-ins do). */
 function owned(mock: MockState, browserId: string, origin: OriginPort): MockBrowser {
   const found = browsers(mock).open.get(browserId);
-  if (!found || found.origin !== origin) throw suiteError('NOT_FOUND', `Review window ${browserId} not found`);
+  if (!found || found.origin !== origin)
+    throw suiteError('NOT_FOUND', `Review window ${browserId} not found`);
   return found;
 }
 
 const view = (found: MockBrowser): ReviewBrowser => structuredClone(found.browser);
 
-export function openBrowser(mock: MockState, sessionId: string, ctx: Pick<MockContext, 'origin'>): ReviewBrowser {
+export function openBrowser(
+  mock: MockState,
+  sessionId: string,
+  ctx: Pick<MockContext, 'origin'>,
+): ReviewBrowser {
   const s = liveSession(mock, sessionId);
   const url =
     s.target.kind === 'url'
@@ -124,7 +129,11 @@ export function navigateBrowser(
       });
     found.browser.url = elided(params.to.url);
   }
-  ctx.emit('review.browser.changed', { browserId: found.browser.id, reason: 'navigated', url: found.browser.url });
+  ctx.emit('review.browser.changed', {
+    browserId: found.browser.id,
+    reason: 'navigated',
+    url: found.browser.url,
+  });
 }
 
 export function allowHost(
@@ -159,9 +168,15 @@ export function forgetHost(mock: MockState, repository: RepoRef, host: BrowserHo
 }
 
 function summaryOf(capture: ReviewCapture): ReviewCaptureSummary {
-  const { console: entries, network, dropped: _, ...rest } = capture;
+  const { console: entries, network } = capture;
   return {
-    ...rest,
+    id: capture.id,
+    sessionId: capture.sessionId,
+    stepId: capture.stepId,
+    evidenceId: capture.evidenceId,
+    sha: capture.sha,
+    url: capture.url,
+    createdAt: capture.createdAt,
     counts: {
       console: entries.length,
       errors: entries.filter((entry) => entry.level === 'error').length,

@@ -20,7 +20,11 @@ describe('GitLab in the mock', () => {
   it('is signed in to gitlab.com with a token, and lists the project in its subgroup', async () => {
     const core = start();
     const gitlab = (await core.accounts.list()).find((a) => a.kind === 'gitlab')!;
-    expect(gitlab).toMatchObject({ host: 'gitlab.com', auth: 'token', tokenExpiresAt: expect.any(String) });
+    expect(gitlab).toMatchObject({
+      host: 'gitlab.com',
+      auth: 'token',
+      tokenExpiresAt: expect.any(String) as string,
+    });
     expect((await core.review.repositories.list({ accountId: gitlab.id })).items).toEqual([storefront]);
     const resolved = await core.review.repositories.resolve({
       text: 'https://gitlab.com/acme/web/storefront/-/merge_requests/12',
@@ -36,7 +40,9 @@ describe('GitLab in the mock', () => {
       code: 'INVALID_INPUT',
       data: { reason: 'botToken' },
     });
-    await expect(core.accounts.addToken({ kind: 'github', host: 'gitlab.com', token: 'ghp_x' })).rejects.toMatchObject({
+    await expect(
+      core.accounts.addToken({ kind: 'github', host: 'gitlab.com', token: 'ghp_x' }),
+    ).rejects.toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'hostKindTaken' },
     });
@@ -44,15 +50,27 @@ describe('GitLab in the mock', () => {
 
   it('approves with a status and the external check, then withdraws the approval on Request changes', async () => {
     const core = start();
-    const session = await core.review.sessions.start({ repository: storefront, number: 12, checklist: { kind: 'builtIn' } });
+    const session = await core.review.sessions.start({
+      repository: storefront,
+      number: 12,
+      checklist: { kind: 'builtIn' },
+    });
     for (const step of session.steps)
       await core.review.sessions.setStep({ sessionId: session.id, stepId: step.id, result: 'pass' });
-    const approve = await core.review.submit.preview({ sessionId: session.id, verdict: 'approve', summary: '' });
+    const approve = await core.review.submit.preview({
+      sessionId: session.id,
+      verdict: 'approve',
+      summary: '',
+    });
     expect(approve.record).toMatchObject({ kind: 'status', context: 'QA', state: 'success' });
     expect(approve).toMatchObject({ externalCheck: { name: 'QA', status: 'passed' }, unapprove: false });
     const posted = await core.review.submit.post({ sessionId: session.id, previewHash: approve.previewHash });
     expect(posted.external).not.toBeNull();
-    const change = await core.review.submit.preview({ sessionId: session.id, verdict: 'requestChanges', summary: '' });
+    const change = await core.review.submit.preview({
+      sessionId: session.id,
+      verdict: 'requestChanges',
+      summary: '',
+    });
     expect(change).toMatchObject({ unapprove: true, externalCheck: { name: 'QA', status: 'failed' } });
     expect(change.warnings).toContain('approvalWithdrawn');
   });

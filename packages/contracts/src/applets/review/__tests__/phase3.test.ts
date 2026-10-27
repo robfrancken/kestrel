@@ -76,7 +76,10 @@ const phase2Session = {
   updatedAt: '2026-10-27T10:00:00.000Z',
 };
 
-const step = (patch: Partial<ReviewStep> = {}): ReviewStep => ({ ...ReviewStepSchema.parse(phase2Step), ...patch });
+const step = (patch: Partial<ReviewStep> = {}): ReviewStep => ({
+  ...ReviewStepSchema.parse(phase2Step),
+  ...patch,
+});
 
 describe('Phase 2 records under Phase 3 (plan §6.2)', () => {
   it("gives a Phase 2 step and session the new fields' defaults", () => {
@@ -204,16 +207,18 @@ describe('exploratory sessions and notes (plan §3.2.1)', () => {
   });
 
   it('previews a wrap-up and posts exactly that, by its hash', () => {
-    expect(params('review.explore.preview').safeParse({ sessionId: 's1', summary: 'x'.repeat(4_001) }).success).toBe(
-      false,
-    );
+    expect(
+      params('review.explore.preview').safeParse({ sessionId: 's1', summary: 'x'.repeat(4_001) }).success,
+    ).toBe(false);
     expect(
       results('review.explore.preview').parse({
         previewHash: 'c'.repeat(64),
         comment: { mode: 'create', body: 'Exploratory session' },
       }),
     ).toBeTruthy();
-    expect(params('review.explore.post').safeParse({ sessionId: 's1', previewHash: 'short' }).success).toBe(false);
+    expect(params('review.explore.post').safeParse({ sessionId: 's1', previewHash: 'short' }).success).toBe(
+      false,
+    );
   });
 });
 
@@ -258,14 +263,21 @@ describe('the review window (plan §3.1, §6.4)', () => {
       ['evil.dev', 65_536],
       ['', 443],
     ] as const)
-      expect(allow.safeParse({ browserId: 'b1', host, port, remember: false }).success, `${host}:${port}`).toBe(
-        false,
-      );
+      expect(
+        allow.safeParse({ browserId: 'b1', host, port, remember: false }).success,
+        `${host}:${port}`,
+      ).toBe(false);
   });
 
   it('overlays a picked image as base64, or turns the overlay off', () => {
     const overlay = params('review.browser.overlay');
-    const on = { browserId: 'b1', image: 'iVBORw0KGgo=', opacity: 0.5, offset: { x: 0, y: -12 }, follow: true };
+    const on = {
+      browserId: 'b1',
+      image: 'iVBORw0KGgo=',
+      opacity: 0.5,
+      offset: { x: 0, y: -12 },
+      follow: true,
+    };
     expect(overlay.safeParse(on).success).toBe(true);
     expect(overlay.safeParse({ browserId: 'b1', off: true }).success).toBe(true);
     for (const bad of [
@@ -280,9 +292,9 @@ describe('the review window (plan §3.1, §6.4)', () => {
   it('tells the opening window what changed in it', () => {
     const changed = CORE_EVENTS['review.browser.changed'];
     expect(changed.routing).toBe('origin');
-    expect(changed.payload.safeParse({ browserId: 'b1', reason: 'blocked', host: 'evil.dev', port: 443 }).success).toBe(
-      true,
-    );
+    expect(
+      changed.payload.safeParse({ browserId: 'b1', reason: 'blocked', host: 'evil.dev', port: 443 }).success,
+    ).toBe(true);
     expect(changed.payload.safeParse({ browserId: 'b1', reason: 'hacked' }).success).toBe(false);
   });
 });
@@ -304,7 +316,8 @@ describe('captures (plan §3.1.6, the capture spec §3.3)', () => {
   it("joins a request to the router's capture by its X-Request-Id, in the r_ pattern only", () => {
     expect(CaptureRequestSchema.parse(request).requestId).toBe(request.requestId);
     expect(CaptureRequestSchema.parse({ ...request, requestId: null }).requestId).toBeNull();
-    const { requestId: _, ...withoutId } = request;
+    const withoutId: Record<string, unknown> = { ...request };
+    delete withoutId['requestId'];
     expect(CaptureRequestSchema.parse(withoutId).requestId).toBeNull();
     for (const requestId of ['abc', `r_${'0'.repeat(31)}A`, `r_${'0'.repeat(64)}`, `x_${'0'.repeat(32)}`])
       expect(CaptureRequestSchema.safeParse({ ...request, requestId }).success, requestId).toBe(false);
@@ -318,7 +331,14 @@ describe('captures (plan §3.1.6, the capture spec §3.3)', () => {
       evidenceId: 'e1',
       sha,
       url: request.url,
-      console: [{ level: 'error', text: 'Uncaught TypeError', source: { url: 'http://x.localhost/app.js', line: 3 }, at: '2026-10-27T10:00:00.000Z' }],
+      console: [
+        {
+          level: 'error',
+          text: 'Uncaught TypeError',
+          source: { url: 'http://x.localhost/app.js', line: 3 },
+          at: '2026-10-27T10:00:00.000Z',
+        },
+      ],
       network: [request],
       dropped: { console: 0, network: 0 },
       createdAt: '2026-10-27T10:00:00.000Z',
@@ -340,7 +360,9 @@ describe('captures (plan §3.1.6, the capture spec §3.3)', () => {
 
   it('captures a step through the window, and lists, reads and removes captures by id', () => {
     expect(params('review.browser.capture').parse({ browserId: 'b1', stepId: 'refunds' })).toBeTruthy();
-    expect(params('review.browser.capture').safeParse({ browserId: 'b1', stepId: 'Refunds!' }).success).toBe(false);
+    expect(params('review.browser.capture').safeParse({ browserId: 'b1', stepId: 'Refunds!' }).success).toBe(
+      false,
+    );
     for (const name of ['review.captures.get', 'review.captures.remove'] as const)
       expect(params(name).parse({ captureId: 'c1' })).toEqual({ captureId: 'c1' });
   });
@@ -467,8 +489,10 @@ describe("main's side of the review window (plan §3.1.8, §6.6)", () => {
     expect(capture.parse(answer)).toEqual(answer);
     const entry = { level: 'log', text: 'x', source: null, at: '2026-10-27T10:00:00.000Z' };
     expect(
-      capture.safeParse({ ...answer, console: Array.from({ length: CAPTURE_LIMITS.mainEntries + 1 }, () => entry) })
-        .success,
+      capture.safeParse({
+        ...answer,
+        console: Array.from({ length: CAPTURE_LIMITS.mainEntries + 1 }, () => entry),
+      }).success,
     ).toBe(false);
   });
 
@@ -476,8 +500,8 @@ describe("main's side of the review window (plan §3.1.8, §6.6)", () => {
     const changed = MAIN_EVENTS['main.reviewWindow.changed'].payload;
     expect(changed.safeParse({ browserId: 'b1', reason: 'captureRequested' }).success).toBe(true);
     expect(changed.safeParse({ browserId: 'b1', reason: 'navigated', url: window.url }).success).toBe(true);
-    expect(changed.safeParse({ browserId: 'b1', reason: 'navigated', url: 'javascript:alert(1)' }).success).toBe(
-      false,
-    );
+    expect(
+      changed.safeParse({ browserId: 'b1', reason: 'navigated', url: 'javascript:alert(1)' }).success,
+    ).toBe(false);
   });
 });

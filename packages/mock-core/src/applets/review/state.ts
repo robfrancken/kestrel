@@ -14,7 +14,6 @@ import { mockReview, newSession } from './sessions';
 // an exploratory session, paused at 12 minutes, with four notes. Nothing is persisted: like the GitHub it tests
 // against, the mock's review state starts again on every load.
 
-
 /** A session with every step passed and signed off with Approve, on the pull request as it was at `at`. */
 function approvedSession(
   mock: MockState,
@@ -100,7 +99,11 @@ const setupReview: MockAppletSetup = (mock) => {
   const explore = newSession(mock, {
     repository: storefront,
     number: 14,
-    checklist: { kind: 'explore', charter: 'Explore the basket with discount codes and stock limits', minutes: 45 },
+    checklist: {
+      kind: 'explore',
+      charter: 'Explore the basket with discount codes and stock limits',
+      minutes: 45,
+    },
     login: MOCK_LOGIN.login,
     projectId: null,
     environmentKey: null,

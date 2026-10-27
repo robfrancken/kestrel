@@ -35,7 +35,14 @@ const RANGES: Record<string, { pulls: number[]; unreviewed: number }> = {
 };
 
 /** The most severe state first: the range's answer is the worst of its pull requests'. */
-const SEVERITY: readonly ReleaseGateState[] = ['unknown', 'changesRequested', 'stale', 'pending', 'none', 'approved'];
+const SEVERITY: readonly ReleaseGateState[] = [
+  'unknown',
+  'changesRequested',
+  'stale',
+  'pending',
+  'none',
+  'approved',
+];
 
 export interface ApprovalQuery {
   projectId?: string;
@@ -85,7 +92,12 @@ function unknown(
 /** The answer for the deployed commit and, with `since`, every pull request merged after it (Phase 3 plan §3.4). */
 export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStatus {
   const single = singleApproval(mock, query);
-  if (query.since === undefined || single.sha === null || query.since === single.sha || single.repository === null)
+  if (
+    query.since === undefined ||
+    single.sha === null ||
+    query.since === single.sha ||
+    single.repository === null
+  )
     return { ...single, range: null };
   const check = single.summary.slice(0, single.summary.indexOf(':'));
   const canned = RANGES[`${query.since}...${single.sha}`];
@@ -102,7 +114,13 @@ export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStat
     const merged = found.merged?.find((m) => m.number === number);
     const p = merged ?? found.pulls.find((o) => o.number === number)!;
     const each = singleApproval(mock, { repository: single.repository!, sha: merged?.mergeSha ?? p.headSha });
-    return { number, title: p.title, url: pullUrl(single.repository!, number), state: each.state, reason: each.reason };
+    return {
+      number,
+      title: p.title,
+      url: pullUrl(single.repository!, number),
+      state: each.state,
+      reason: each.reason,
+    };
   });
   const states = [...pulls.map((p) => p.state), ...(canned.unreviewed > 0 ? (['pending'] as const) : [])];
   const state = SEVERITY.find((severity) => states.includes(severity)) ?? 'approved';
@@ -213,11 +231,7 @@ function singleApproval(mock: MockState, query: ApprovalQuery): Single {
   const olderApproval = newestPerLogin.some((r) => r.state === 'APPROVED' && r.sha !== head);
   const approvedBy = approval ? { login: approval.login, at: madeAt(mock, approval), url: null } : null;
 
-  const answer = (
-    state: ReleaseGateState,
-    reason: ApprovalReason | null,
-    summary: string,
-  ): Single => ({
+  const answer = (state: ReleaseGateState, reason: ApprovalReason | null, summary: string): Single => ({
     ...base,
     state,
     reason,

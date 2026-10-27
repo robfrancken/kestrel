@@ -80,7 +80,12 @@ export const TINY_PNG =
  * The image's type, size and bytes, refused as the core refuses it: too large, not PNG, JPEG or WebP, or too many
  * pixels. Review Phase 3 plan §3.2.2: the overlay's mock-up is checked the same way, and never kept.
  */
-export function checkImage(data: string): { mime: EvidenceMime; width: number; height: number; bytes: number } {
+export function checkImage(data: string): {
+  mime: EvidenceMime;
+  width: number;
+  height: number;
+  bytes: number;
+} {
   const bytes = bytesOf(data);
   if (bytes.length > EVIDENCE_MAX_BYTES) throw refused('tooLarge', 'A screenshot can be at most 10 MB');
   const found = sniff(bytes);

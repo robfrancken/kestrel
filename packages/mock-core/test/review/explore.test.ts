@@ -32,10 +32,18 @@ describe('exploratory sessions in the mock', () => {
   it('runs and pauses the timer, and takes notes at the time they were taken', async () => {
     const core = start();
     const session = await sessionOf(core, 14);
-    expect((await core.review.explore.timer({ sessionId: session.id, action: 'start' })).runningSince).not.toBeNull();
-    const note = await core.review.notes.add({ sessionId: session.id, kind: 'note', text: 'Checked on Safari' });
+    expect(
+      (await core.review.explore.timer({ sessionId: session.id, action: 'start' })).runningSince,
+    ).not.toBeNull();
+    const note = await core.review.notes.add({
+      sessionId: session.id,
+      kind: 'note',
+      text: 'Checked on Safari',
+    });
     expect(note.elapsedMs).toBeGreaterThanOrEqual(12 * 60_000);
-    expect((await core.review.explore.timer({ sessionId: session.id, action: 'pause' })).runningSince).toBeNull();
+    expect(
+      (await core.review.explore.timer({ sessionId: session.id, action: 'pause' })).runningSince,
+    ).toBeNull();
   });
 
   it('wraps up with one comment, posted exactly as previewed, and never a sign-off', async () => {
@@ -44,13 +52,19 @@ describe('exploratory sessions in the mock', () => {
     await expect(
       core.review.submit.preview({ sessionId: session.id, verdict: 'comment', summary: '' }),
     ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'exploratory' } });
-    const preview = await core.review.explore.preview({ sessionId: session.id, summary: 'Two bugs in discounts.' });
+    const preview = await core.review.explore.preview({
+      sessionId: session.id,
+      summary: 'Two bugs in discounts.',
+    });
     expect(preview.comment.mode).toBe('create');
     expect(preview.comment.body).toContain('**Bugs**');
     await expect(
       core.review.explore.post({ sessionId: session.id, previewHash: 'f'.repeat(64) }),
     ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
-    const posted = await core.review.explore.post({ sessionId: session.id, previewHash: preview.previewHash });
+    const posted = await core.review.explore.post({
+      sessionId: session.id,
+      previewHash: preview.previewHash,
+    });
     expect(posted.comment.url).toContain('/-/merge_requests/14#note_');
     expect((await core.review.sessions.get({ sessionId: session.id })).submissions).toEqual([]);
     const again = await core.review.explore.preview({ sessionId: session.id, summary: 'Updated.' });
@@ -79,7 +93,11 @@ describe('modes in the mock', () => {
     expect(session.mode).toBe('product');
     for (const step of session.steps)
       await core.review.sessions.setStep({ sessionId: session.id, stepId: step.id, result: 'pass' });
-    const preview = await core.review.submit.preview({ sessionId: session.id, verdict: 'approve', summary: '' });
+    const preview = await core.review.submit.preview({
+      sessionId: session.id,
+      verdict: 'approve',
+      summary: '',
+    });
     expect(preview.warnings).not.toContain('partialChecklist');
   });
 
@@ -95,7 +113,11 @@ describe('modes in the mock', () => {
     expect(session.steps.map((s) => s.title)).not.toContain('Partial refunds keep the order open');
     for (const step of session.steps)
       await core.review.sessions.setStep({ sessionId: session.id, stepId: step.id, result: 'pass' });
-    const preview = await core.review.submit.preview({ sessionId: session.id, verdict: 'approve', summary: '' });
+    const preview = await core.review.submit.preview({
+      sessionId: session.id,
+      verdict: 'approve',
+      summary: '',
+    });
     expect(preview.warnings).toContain('partialChecklist');
     expect(preview.record).toEqual({ kind: 'none' });
   });

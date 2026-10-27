@@ -170,7 +170,11 @@ export const MAIN_METHODS = {
   // A mock-up over the site, already sniffed by the core, with its type; or the overlay off.
   'main.reviewWindow.overlay': method(
     z.union([
-      z.strictObject({ browserId: z.string().min(1).max(256), ...OverlayFields, mime: z.enum(EVIDENCE_MIMES) }),
+      z.strictObject({
+        browserId: z.string().min(1).max(256),
+        ...OverlayFields,
+        mime: z.enum(EVIDENCE_MIMES),
+      }),
       z.strictObject({ browserId: z.string().min(1).max(256), off: z.literal(true) }),
     ]),
     VoidResult,
@@ -183,7 +187,7 @@ export const MAIN_METHODS = {
   ),
 } as const;
 
-/** Review Phase 3 plan §3.1.8: what happened in a review window, which the core passes to the window that opened it. */
+/** Review Phase 3 plan §3.1.8: what happened in a review window; the core passes it to the window that opened it. */
 export const MAIN_EVENTS = {
   'main.reviewWindow.changed': event(BrowserChangeSchema, 'broadcast'),
 } as const;

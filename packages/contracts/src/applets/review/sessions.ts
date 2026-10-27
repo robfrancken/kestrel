@@ -16,7 +16,13 @@ import {
   type ReviewChecklistStep,
   type ReviewRole,
 } from './checklists';
-import { CharterSchema, ExploreMinutesSchema, ExploreStateSchema, type ExploreMinutes, type ExploreState } from './explore';
+import {
+  CharterSchema,
+  ExploreMinutesSchema,
+  ExploreStateSchema,
+  type ExploreMinutes,
+  type ExploreState,
+} from './explore';
 import { GitRefNameSchema, GitShaSchema, PullNumberSchema, RepoRefSchema, type RepoRef } from './repos';
 
 // Review design §3.3 and §3.5: a test session pins the pull request's head as the tested commit, snapshots its

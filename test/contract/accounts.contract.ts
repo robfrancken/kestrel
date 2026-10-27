@@ -112,10 +112,12 @@ contract('accounts', ({ test }) => {
     async ({ core }) => {
       const gitlab = await core.accounts.addToken({ kind: 'gitlab', token: 'glpat-contract' });
       expect(gitlab).toMatchObject({ kind: 'gitlab', host: 'gitlab.com', auth: 'token' });
-      await expect(core.accounts.addToken({ kind: 'gitlab', token: 'glbot-contract' })).rejects.toMatchObject({
-        code: 'INVALID_INPUT',
-        data: { reason: 'botToken' },
-      });
+      await expect(core.accounts.addToken({ kind: 'gitlab', token: 'glbot-contract' })).rejects.toMatchObject(
+        {
+          code: 'INVALID_INPUT',
+          data: { reason: 'botToken' },
+        },
+      );
       await expect(
         core.accounts.addToken({ kind: 'github', host: 'gitlab.com', token: 'ghp_contract' }),
       ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'hostKindTaken' } });

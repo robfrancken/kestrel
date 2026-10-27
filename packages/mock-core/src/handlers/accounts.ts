@@ -104,7 +104,7 @@ export default defineMockHandlers({
   'accounts.addToken': ({ kind, host = defaultAccountHost(kind), token, memoryOnly = false }, { mock }) => {
     refuseOtherKind(mock, kind, host);
     if (kind === 'gitlab' && token.startsWith('glbot'))
-      throw suiteError('INVALID_INPUT', "This token signs in as a bot, whose approval never counts", {
+      throw suiteError('INVALID_INPUT', 'This token signs in as a bot, whose approval never counts', {
         data: { reason: 'botToken' },
       });
     if (token.startsWith('bad'))

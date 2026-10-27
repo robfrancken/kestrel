@@ -759,11 +759,15 @@ describe('every RPC method', () => {
         await call('review.explore.timer', () =>
           seeded.core.review.explore.timer({ sessionId: explore.id, action: 'start' }),
         );
-        const notes = await call('review.notes.list', () => seeded.core.review.notes.list({ sessionId: explore.id }));
+        const notes = await call('review.notes.list', () =>
+          seeded.core.review.notes.list({ sessionId: explore.id }),
+        );
         const added = await call('review.notes.add', () =>
           seeded.core.review.notes.add({ sessionId: explore.id, kind: 'bug', text: 'Totals off by a cent' }),
         );
-        await call('review.notes.update', () => seeded.core.review.notes.update({ noteId: added.id, kind: 'idea' }));
+        await call('review.notes.update', () =>
+          seeded.core.review.notes.update({ noteId: added.id, kind: 'idea' }),
+        );
         await call('review.notes.remove', () => seeded.core.review.notes.remove({ noteId: notes[0]!.id }));
         const wrapUp = await call('review.explore.preview', () =>
           seeded.core.review.explore.preview({ sessionId: explore.id, summary: 'Two bugs in discounts.' }),
@@ -779,7 +783,12 @@ describe('every RPC method', () => {
           seeded.core.review.browser.open({ sessionId: updated.id }),
         );
         await call('review.browser.allow', () =>
-          seeded.core.review.browser.allow({ browserId: window.id, host: 'fonts.bunny.net', port: 443, remember: true }),
+          seeded.core.review.browser.allow({
+            browserId: window.id,
+            host: 'fonts.bunny.net',
+            port: 443,
+            remember: true,
+          }),
         );
         await call('review.browser.navigate', () =>
           seeded.core.review.browser.navigate({ browserId: window.id, to: 'reload' }),
@@ -803,7 +812,9 @@ describe('every RPC method', () => {
         await call('review.browser.list', () => seeded.core.review.browser.list());
         await call('review.captures.list', () => seeded.core.review.captures.list({ sessionId: updated.id }));
         await call('review.captures.get', () => seeded.core.review.captures.get({ captureId: capture.id }));
-        await call('review.captures.remove', () => seeded.core.review.captures.remove({ captureId: capture.id }));
+        await call('review.captures.remove', () =>
+          seeded.core.review.captures.remove({ captureId: capture.id }),
+        );
         await call('review.browser.close', () => seeded.core.review.browser.close({ browserId: window.id }));
       } finally {
         seeded.close();

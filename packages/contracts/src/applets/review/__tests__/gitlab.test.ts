@@ -22,19 +22,32 @@ describe('GitLab repositories (plan §6.2)', () => {
     expect(RepoRefSchema.safeParse({ ...storefront, owner: deep }).success).toBe(true);
     expect(RepoRefSchema.safeParse({ ...storefront, owner: `${deep}/g20` }).success).toBe(false);
     expect(
-      RepoRefSchema.safeParse({ ...storefront, owner: `${'a'.repeat(99)}/${'b'.repeat(99)}/${'c'.repeat(99)}` })
-        .success,
+      RepoRefSchema.safeParse({
+        ...storefront,
+        owner: `${'a'.repeat(99)}/${'b'.repeat(99)}/${'c'.repeat(99)}`,
+      }).success,
     ).toBe(false);
     expect(REPO_NAMESPACE_MAX).toBe(255);
   });
 
   it('refuses namespaces that could climb or hide a path', () => {
-    for (const owner of ['acme/..', '../acme', 'acme//web', '/acme', 'acme/', 'acme/.web', 'acme\\web', 'acme/w eb'])
+    for (const owner of [
+      'acme/..',
+      '../acme',
+      'acme//web',
+      '/acme',
+      'acme/',
+      'acme/.web',
+      'acme\\web',
+      'acme/w eb',
+    ])
       expect(RepoRefSchema.safeParse({ ...storefront, owner }).success, owner).toBe(false);
   });
 
   it('reads project URLs, clone URLs, remotes and host/namespace/name', () => {
-    expect(parseRepoText('https://gitlab.com/acme/web/storefront/-/merge_requests/12/diffs')).toEqual(storefront);
+    expect(parseRepoText('https://gitlab.com/acme/web/storefront/-/merge_requests/12/diffs')).toEqual(
+      storefront,
+    );
     expect(parseRepoText('https://gitlab.com/acme/web/storefront/-/tree/main')).toEqual(storefront);
     expect(parseRepoText('https://gitlab.com/acme/web/storefront.git')).toEqual(storefront);
     expect(parseRepoText('git@gitlab.com:acme/web/storefront.git')).toEqual(storefront);
@@ -67,7 +80,10 @@ describe('GitLab repositories (plan §6.2)', () => {
       repository: storefront,
       number: 12,
     });
-    expect(parsePullText('gitlab.com/acme/web/storefront!12')).toEqual({ repository: storefront, number: 12 });
+    expect(parsePullText('gitlab.com/acme/web/storefront!12')).toEqual({
+      repository: storefront,
+      number: 12,
+    });
     expect(parsePullText('acme/shop!12')).toEqual({
       repository: { host: 'github.com', owner: 'acme', name: 'shop' },
       number: 12,
@@ -77,7 +93,9 @@ describe('GitLab repositories (plan §6.2)', () => {
   });
 
   it('takes host/namespace/name as the project file repository', () => {
-    expect(ReviewSectionSchema.safeParse({ repository: 'gitlab.com/acme/web/storefront' }).success).toBe(true);
+    expect(ReviewSectionSchema.safeParse({ repository: 'gitlab.com/acme/web/storefront' }).success).toBe(
+      true,
+    );
     expect(ReviewSectionSchema.safeParse({ repository: 'github.com/acme/shop' }).success).toBe(true);
     for (const repository of ['acme/shop', 'gitlab.com/acme', 'gitlab.com/acme/../shop'])
       expect(ReviewSectionSchema.safeParse({ repository }).success, repository).toBe(false);

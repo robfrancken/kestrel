@@ -15,7 +15,13 @@ export const BROWSER_BLOCKED_MAX = 50;
 export const BROWSER_LOOPBACK_MAX = 50;
 
 /** Why main or the core tells the opening window about a review window. */
-export const BROWSER_CHANGE_REASONS = ['navigated', 'blocked', 'captureRequested', 'closed', 'crashed'] as const;
+export const BROWSER_CHANGE_REASONS = [
+  'navigated',
+  'blocked',
+  'captureRequested',
+  'closed',
+  'crashed',
+] as const;
 export type BrowserChangeReason = (typeof BROWSER_CHANGE_REASONS)[number];
 
 /** `data.reason` of INVALID_INPUT for a URL the window may not reach (`data.host`), until the tester allows it. */
@@ -53,7 +59,11 @@ export const LoopbackOriginSchema = z
   .max(260)
   .refine((origin) => {
     const at = origin.lastIndexOf(':');
-    return at > 0 && BROWSER_HOST_PATTERN.test(origin.slice(0, at)) && port.safeParse(Number(origin.slice(at + 1))).success;
+    return (
+      at > 0 &&
+      BROWSER_HOST_PATTERN.test(origin.slice(0, at)) &&
+      port.safeParse(Number(origin.slice(at + 1))).success
+    );
   }, 'Expected host:port');
 
 /** An http(s) URL with no user name or password: the address the tester types, or where main says a window is. */
@@ -79,7 +89,10 @@ export const BrowserNavigationSchema = z.union([
 export const OverlayFields = {
   image: EvidenceDataSchema,
   opacity: z.number().min(0.1).max(0.9),
-  offset: z.strictObject({ x: z.number().int().min(-4_096).max(4_096), y: z.number().int().min(-4_096).max(4_096) }),
+  offset: z.strictObject({
+    x: z.number().int().min(-4_096).max(4_096),
+    y: z.number().int().min(-4_096).max(4_096),
+  }),
   follow: z.boolean(),
 };
 

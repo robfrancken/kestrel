@@ -16,9 +16,9 @@ export interface RepoRef {
 export const REPO_OWNER_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$/;
 export const REPO_NAMESPACE_MAX = 255;
 /**
- * Review Phase 3 plan §6.2: an owner may be a GitLab namespace, one to 20 groups of the owner pattern joined by '/', at
- * most REPO_NAMESPACE_MAX characters. Each group starts with a letter or digit, so none is '.' or '..'. A GitHub owner
- * is the one-group case.
+ * Review Phase 3 plan §6.2: an owner may be a GitLab namespace, one to 20 groups of the owner pattern joined by
+ * '/', at most REPO_NAMESPACE_MAX characters. Each group starts with a letter or digit, so none is '.' or '..'. A
+ * GitHub owner is the one-group case.
  */
 export const REPO_NAMESPACE_PATTERN =
   /^(?=.{1,255}$)[A-Za-z0-9][A-Za-z0-9_.-]{0,99}(?:\/[A-Za-z0-9][A-Za-z0-9_.-]{0,99}){0,19}$/;
@@ -66,9 +66,10 @@ const fromPath = (host: string, path: string): RepoRef | null => {
  * A repository from what a user typed or a git remote: `owner/name`, `host/owner/name`, an `https://` URL (any page
  * of the repository), `git@host:owner/name.git` or `ssh://git@host[:port]/owner/name.git`. Null when it is none.
  *
- * Review Phase 3 plan §6.2: GitLab's projects live in nested groups. A URL with `/-/` (`…/storefront/-/merge_requests/12`)
- * names the project before it; a clone URL (`.git`, or ssh) names it whole; any other web URL names its first two
- * segments, as GitHub's pages do. `host/group/sub/name` and `git@host:group/sub/name.git` read every group.
+ * Review Phase 3 plan §6.2: GitLab's projects live in nested groups. A URL with `/-/`
+ * (`…/storefront/-/merge_requests/12`) names the project before it; a clone URL (`.git`, or ssh) names it whole; any
+ * other web URL names its first two segments, as GitHub's pages do. `host/group/sub/name` and
+ * `git@host:group/sub/name.git` read every group.
  */
 export function parseRepoText(text: string, defaultHost: string = DEFAULT_ACCOUNT_HOST): RepoRef | null {
   const value = text.trim();

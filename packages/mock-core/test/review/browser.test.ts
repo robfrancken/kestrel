@@ -6,7 +6,8 @@ import { reviewScenario, sessionOf, shop } from './helpers';
 // Review Phase 3 plan §3.1 and §6.7 in the mock: the review window's state (no window opens), its blocked hosts, and
 // captures per step.
 
-const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 let close: (() => void) | null = null;
 afterEach(() => close?.());
@@ -32,10 +33,17 @@ describe('the review window in the mock', () => {
       hosts: [],
       overlay: false,
     });
-    expect(window.blocked.map((b) => b.host)).toEqual(['fonts.bunny.net', 'www.googletagmanager.com', 'js.stripe.com']);
+    expect(window.blocked.map((b) => b.host)).toEqual([
+      'fonts.bunny.net',
+      'www.googletagmanager.com',
+      'js.stripe.com',
+    ]);
     await expect(
       core.review.browser.navigate({ browserId: window.id, to: { url: 'https://fonts.bunny.net/css' } }),
-    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notCovered', host: 'fonts.bunny.net' } });
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCovered', host: 'fonts.bunny.net' },
+    });
     const allowed = await core.review.browser.allow({
       browserId: window.id,
       host: 'fonts.bunny.net',
@@ -44,7 +52,9 @@ describe('the review window in the mock', () => {
     });
     expect(allowed.hosts).toEqual([{ host: 'fonts.bunny.net', port: 443 }]);
     expect(allowed.blocked.map((b) => b.host)).not.toContain('fonts.bunny.net');
-    expect(await core.review.browser.hosts({ repository: shop })).toEqual([{ host: 'fonts.bunny.net', port: 443 }]);
+    expect(await core.review.browser.hosts({ repository: shop })).toEqual([
+      { host: 'fonts.bunny.net', port: 443 },
+    ]);
     await core.review.browser.navigate({ browserId: window.id, to: { url: 'https://fonts.bunny.net/css' } });
   });
 
@@ -64,13 +74,18 @@ describe('the review window in the mock', () => {
 
   it('captures a step: a screenshot, and a console and network joined to the router by request id', async () => {
     const { core, vat, window } = await opened();
-    const { evidence, capture } = await core.review.browser.capture({ browserId: window.id, stepId: 'refunds' });
+    const { evidence, capture } = await core.review.browser.capture({
+      browserId: window.id,
+      stepId: 'refunds',
+    });
     expect(evidence).toMatchObject({ stepId: 'refunds', mime: 'image/png' });
     expect(capture).toMatchObject({ evidenceId: evidence.id, counts: { errors: 1, failed: 2 } });
     const full = await core.review.captures.get({ captureId: capture.id });
     expect(full.network.find((r) => r.method === 'POST')?.requestId).toMatch(/^r_[0-9a-f]{32}$/);
     expect(full.network.find((r) => r.blocked)?.requestId).toBeNull();
-    const step = (await core.review.sessions.get({ sessionId: vat.id })).steps.find((s) => s.id === 'refunds');
+    const step = (await core.review.sessions.get({ sessionId: vat.id })).steps.find(
+      (s) => s.id === 'refunds',
+    );
     expect(step?.captures).toBe(1);
     await core.review.captures.remove({ captureId: capture.id });
     expect(await core.review.captures.list({ sessionId: vat.id })).toEqual([]);

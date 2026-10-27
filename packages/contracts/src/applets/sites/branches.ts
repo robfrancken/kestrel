@@ -177,7 +177,9 @@ export function isUntrustedBranchRun(
   request: Pick<Extract<BranchPlanRequest, { kind: 'create' }>, 'remoteRef' | 'pullRequest'>,
 ): boolean {
   const ref = request.remoteRef;
-  return request.pullRequest?.fork ?? (ref === undefined ? false : /^refs\/(?:pull|merge-requests)\//.test(ref));
+  return (
+    request.pullRequest?.fork ?? (ref === undefined ? false : /^refs\/(?:pull|merge-requests)\//.test(ref))
+  );
 }
 
 export const BranchDatabaseModeSchema = z.enum(BRANCH_DATABASE_MODES);

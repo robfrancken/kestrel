@@ -66,12 +66,13 @@ describe('accounts (review design §3.6)', () => {
   });
 
   it("gives a Phase 2 account no token expiry, and keeps a GitLab token's", () => {
-    const { tokenExpiresAt: _, ...phase2 } = account;
+    const phase2: Record<string, unknown> = { ...account };
+    delete phase2['tokenExpiresAt'];
     expect(AccountSchema.parse(phase2).tokenExpiresAt).toBeNull();
     const gitlab = { ...account, kind: 'gitlab', host: 'gitlab.com', auth: 'token', refreshExpiresAt: null };
-    expect(AccountSchema.parse({ ...gitlab, tokenExpiresAt: '2026-12-01T00:00:00.000Z' }).tokenExpiresAt).toBe(
-      '2026-12-01T00:00:00.000Z',
-    );
+    expect(
+      AccountSchema.parse({ ...gitlab, tokenExpiresAt: '2026-12-01T00:00:00.000Z' }).tokenExpiresAt,
+    ).toBe('2026-12-01T00:00:00.000Z');
   });
 
   it('takes a token of printable ASCII without spaces, trimmed', () => {

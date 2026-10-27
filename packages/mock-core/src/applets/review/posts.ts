@@ -109,21 +109,21 @@ function contents(
     (leftOut.get(s) ?? 0) > 0
       ? { kind: 'none' }
       : account.auth === 'token' || account.kind === 'gitlab'
-      ? posts.status === null
-        ? { kind: 'none' }
+        ? posts.status === null
+          ? { kind: 'none' }
+          : {
+              kind: 'status',
+              context: s.checklist.check,
+              state: posts.status,
+              description: statusDescription(s),
+            }
         : {
-            kind: 'status',
-            context: s.checklist.check,
-            state: posts.status,
-            description: statusDescription(s),
-          }
-      : {
-          kind: 'checkRun',
-          name: s.checklist.check,
-          conclusion: posts.conclusion,
-          title: tally(s),
-          summary: `${source(s)} · Base: ${s.baseRef}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.\n${marker(s)}`,
-        };
+            kind: 'checkRun',
+            name: s.checklist.check,
+            conclusion: posts.conclusion,
+            title: tally(s),
+            summary: `${source(s)} · Base: ${s.baseRef}\n\n${table(s)}\n\nTested by @${account.login} on ${where}.\n${marker(s)}`,
+          };
   const existing = mockGitHub(mock).comments.has(pullKey(s.repository, s.number));
   const comment = {
     mode: existing ? ('update' as const) : ('create' as const),
@@ -132,7 +132,10 @@ function contents(
   const external = repo(mock, s.repository).externalChecks?.includes(s.checklist.check) ?? false;
   const externalCheck =
     account.kind === 'gitlab' && external && posts.status !== null && record.kind !== 'none'
-      ? { name: s.checklist.check, status: posts.status === 'success' ? ('passed' as const) : ('failed' as const) }
+      ? {
+          name: s.checklist.check,
+          status: posts.status === 'success' ? ('passed' as const) : ('failed' as const),
+        }
       : null;
   const unapprove =
     account.kind === 'gitlab' && verdict === 'requestChanges' && s.submissions.at(-1)?.verdict === 'approve';
@@ -208,7 +211,10 @@ function postParts(
     if (submission.review === null) {
       const id = nextPostedId(mock);
       // GitLab has no review object: the approval (or the note) stands for it.
-      submission.review = { id, url: isGitLab(s.repository) ? `${url}#note_${id}` : `${url}#pullrequestreview-${id}` };
+      submission.review = {
+        id,
+        url: isGitLab(s.repository) ? `${url}#note_${id}` : `${url}#pullrequestreview-${id}`,
+      };
       const state = REVIEW_STATE[submission.verdict];
       recordPosted(mock, s.repository, { review: { number: s.number, sha: submission.sha, login, state } });
     }

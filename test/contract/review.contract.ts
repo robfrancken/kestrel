@@ -524,7 +524,8 @@ contract('review', ({ test }) => {
         pullSteps: false,
       });
       expect(session.mode).toBe('product');
-      for (const step of session.steps) expect(step.roles.includes('qa') && !step.roles.includes('product')).toBe(false);
+      for (const step of session.steps)
+        expect(step.roles.includes('qa') && !step.roles.includes('product')).toBe(false);
     },
     { ...SLOW, mockOnly: '14.17' },
   );
@@ -538,9 +539,18 @@ contract('review', ({ test }) => {
         number: 128,
         checklist: { kind: 'explore', charter: 'Explore refunds with partial payments', minutes: 30 },
       });
-      expect(session).toMatchObject({ explore: { minutes: 30, runningSince: null }, steps: [{ id: 'charter' }] });
-      expect((await core.review.explore.timer({ sessionId: session.id, action: 'start' })).runningSince).not.toBeNull();
-      const note = await core.review.notes.add({ sessionId: session.id, kind: 'bug', text: 'Totals off by a cent' });
+      expect(session).toMatchObject({
+        explore: { minutes: 30, runningSince: null },
+        steps: [{ id: 'charter' }],
+      });
+      expect(
+        (await core.review.explore.timer({ sessionId: session.id, action: 'start' })).runningSince,
+      ).not.toBeNull();
+      const note = await core.review.notes.add({
+        sessionId: session.id,
+        kind: 'bug',
+        text: 'Totals off by a cent',
+      });
       expect(await core.review.notes.update({ noteId: note.id, kind: 'question' })).toMatchObject({
         kind: 'question',
       });
@@ -552,8 +562,10 @@ contract('review', ({ test }) => {
       await expect(
         core.review.explore.post({ sessionId: session.id, previewHash: 'f'.repeat(64) }),
       ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
-      expect((await core.review.explore.post({ sessionId: session.id, previewHash: preview.previewHash })).comment.id)
-        .toBeTruthy();
+      expect(
+        (await core.review.explore.post({ sessionId: session.id, previewHash: preview.previewHash })).comment
+          .id,
+      ).toBeTruthy();
       await core.review.notes.remove({ noteId: note.id });
       expect(await core.review.notes.list({ sessionId: session.id })).toEqual([]);
     },
@@ -581,10 +593,16 @@ contract('review', ({ test }) => {
         remember: true,
       });
       expect(allowed.hosts).toContainEqual({ host: 'cdn.example.dev', port: 443 });
-      expect(await core.review.browser.hosts({ repository: shop })).toContainEqual({ host: 'cdn.example.dev', port: 443 });
+      expect(await core.review.browser.hosts({ repository: shop })).toContainEqual({
+        host: 'cdn.example.dev',
+        port: 443,
+      });
       await core.review.browser.forget({ repository: shop, host: 'cdn.example.dev', port: 443 });
       await core.review.browser.navigate({ browserId: window.id, to: 'reload' });
-      const { evidence, capture } = await core.review.browser.capture({ browserId: window.id, stepId: 'refunds' });
+      const { evidence, capture } = await core.review.browser.capture({
+        browserId: window.id,
+        stepId: 'refunds',
+      });
       expect(capture).toMatchObject({ evidenceId: evidence.id, stepId: 'refunds' });
       expect((await core.review.captures.get({ captureId: capture.id })).id).toBe(capture.id);
       expect(await core.review.captures.list({ sessionId: session.id })).toHaveLength(1);
@@ -606,8 +624,15 @@ contract('review', ({ test }) => {
     async ({ core }) => {
       await signIn(core);
       const since = 'c0c0c0c'.padEnd(40, '0');
-      const range = await core.review.approvals.forCommit({ repository: shop, sha: 'e1e2e3f'.padEnd(40, '0'), since });
-      expect(range).toMatchObject({ state: 'approved', range: { since, pulls: [{ number: 120, state: 'approved' }] } });
+      const range = await core.review.approvals.forCommit({
+        repository: shop,
+        sha: 'e1e2e3f'.padEnd(40, '0'),
+        since,
+      });
+      expect(range).toMatchObject({
+        state: 'approved',
+        range: { since, pulls: [{ number: 120, state: 'approved' }] },
+      });
       expect(
         await core.review.approvals.forCommit({ repository: shop, sha: 'd0d1d2d'.padEnd(40, '0'), since }),
       ).toMatchObject({ state: 'pending', reason: 'unreviewedCommits' });
@@ -627,14 +652,24 @@ contract('review', ({ test }) => {
       });
       for (const step of session.steps)
         await core.review.sessions.setStep({ sessionId: session.id, stepId: step.id, result: 'pass' });
-      const preview = await core.review.submit.preview({ sessionId: session.id, verdict: 'approve', summary: '' });
+      const preview = await core.review.submit.preview({
+        sessionId: session.id,
+        verdict: 'approve',
+        summary: '',
+      });
       expect(preview).toMatchObject({
         record: { kind: 'status', context: 'QA', state: 'success' },
         externalCheck: { name: 'QA', status: 'passed' },
         unapprove: false,
       });
-      const posted = await core.review.submit.post({ sessionId: session.id, previewHash: preview.previewHash });
-      expect(posted).toMatchObject({ state: 'posted', external: expect.objectContaining({ id: expect.any(String) }) });
+      const posted = await core.review.submit.post({
+        sessionId: session.id,
+        previewHash: preview.previewHash,
+      });
+      expect(posted).toMatchObject({
+        state: 'posted',
+        external: expect.objectContaining({ id: expect.any(String) as string }) as object,
+      });
     },
     { ...SLOW, mockOnly: '14.18' },
   );

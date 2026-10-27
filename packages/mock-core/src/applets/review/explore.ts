@@ -26,7 +26,10 @@ const KIND_HEADINGS: Record<NoteKind, string> = {
 };
 
 /** The session, which must be exploratory: INVALID_INPUT (notExploratory) for a checklist session. */
-export function exploreSession(mock: MockState, sessionId: string): ReviewSession & { explore: ExploreState } {
+export function exploreSession(
+  mock: MockState,
+  sessionId: string,
+): ReviewSession & { explore: ExploreState } {
   const s = liveSession(mock, sessionId);
   if (s.explore === null)
     throw suiteError('INVALID_INPUT', 'This session has a checklist, not a charter', {
@@ -43,7 +46,11 @@ function elapsed(mock: MockState, state: ExploreState): number {
   );
 }
 
-export function timer(mock: MockState, sessionId: string, action: 'start' | 'pause' | 'resume'): ExploreState {
+export function timer(
+  mock: MockState,
+  sessionId: string,
+  action: 'start' | 'pause' | 'resume',
+): ExploreState {
   const s = exploreSession(mock, sessionId);
   const state = s.explore;
   if (action === 'pause') {
@@ -112,7 +119,9 @@ function wrapUpBody(mock: MockState, s: ReviewSession & { explore: ExploreState 
     .map((kind) => {
       const items = notes.filter((n) => n.kind === kind);
       if (items.length === 0) return null;
-      return [`**${KIND_HEADINGS[kind]}**`, ...items.map((n) => `- ${n.text.replace(/\s+/g, ' ')}`)].join('\n');
+      return [`**${KIND_HEADINGS[kind]}**`, ...items.map((n) => `- ${n.text.replace(/\s+/g, ' ')}`)].join(
+        '\n',
+      );
     })
     .filter((section) => section !== null);
   return [
@@ -160,7 +169,9 @@ export async function postWrapUp(
     });
   const again = await previewWrapUp(mock, sessionId, preview.summary);
   if (again.previewHash !== previewHash)
-    throw suiteError('PREVIEW_REQUIRED', 'The wrap-up changed since its preview', { data: { reason: 'mismatch' } });
+    throw suiteError('PREVIEW_REQUIRED', 'The wrap-up changed since its preview', {
+      data: { reason: 'mismatch' },
+    });
   const github = mockGitHub(mock);
   const key = commentKey(s);
   const comment = github.comments.get(key) ?? { id: nextPostedId(mock), url: '' };

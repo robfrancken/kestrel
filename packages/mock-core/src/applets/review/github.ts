@@ -72,7 +72,11 @@ export const pullUrl = (repository: RepoRef, number: number): string =>
     ? `https://${repository.host}/${repoSlug(repository)}/-/merge_requests/${number}`
     : `https://${repository.host}/${repoSlug(repository)}/pull/${number}`;
 
-const refOf = (r: MockRepo): RepoRef => ({ host: r.host ?? MOCK_HOST, owner: r.owner ?? 'acme', name: r.name });
+const refOf = (r: MockRepo): RepoRef => ({
+  host: r.host ?? MOCK_HOST,
+  owner: r.owner ?? 'acme',
+  name: r.name,
+});
 
 /** The repository, refusing as GitHub would: NOT_FOUND, REMOTE_FORBIDDEN (App not installed), RATE_LIMITED. */
 export function repo(mock: MockState, repository: RepoRef): MockRepo {
