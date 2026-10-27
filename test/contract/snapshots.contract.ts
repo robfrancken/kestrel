@@ -151,13 +151,9 @@ contract('snapshots', ({ test }) => {
     { mockOnly: '13.19c' },
   );
 
-  test(
-    'answers NOT_FOUND for a diff it doesn’t keep',
-    async ({ core }) => {
-      await expect(core.snapshots.diff.get({ diffId: SNAPSHOT_ID })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    { mockOnly: '13.19b' },
-  );
+  test('answers NOT_FOUND for a diff it doesn’t keep', async ({ core }) => {
+    await expect(core.snapshots.diff.get({ diffId: SNAPSHOT_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 });
