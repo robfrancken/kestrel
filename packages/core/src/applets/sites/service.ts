@@ -42,6 +42,7 @@ import {
   registerSiteTargets,
   versionOutput,
 } from '#core/runtimes';
+import { captureHookFor } from '#core/capture/php/hook';
 import { resolveEnvironmentTarget } from '#core/servers/environment-targets';
 import { probeServer } from '#core/servers/probe';
 import type { CoreServices } from '#core/services';
@@ -50,7 +51,7 @@ import { laravelLog } from './app-log';
 import { siteHost } from './branches/names';
 import { RUN_LOG } from './branches/steps';
 import { siteChecks } from './checks';
-import { processTemplates } from './detect';
+import { processTemplates, withCaptureHook } from './detect';
 import { localhostNamesCheck } from './health/localhost';
 import { MIGRATE_STATUS, migrationStatus, type MigrationsOutcome } from './health/migrations';
 import { runsUnderWsl, wslPath } from './health/wsl';
@@ -87,7 +88,7 @@ import { launchTunnel, toolConfigs, toolFinder } from './shares/tunnels';
 import { siteCa, siteLeaves, type SiteCa } from './system/ca';
 import type { SystemService } from './system/changes';
 import { createSystemService } from './system/service';
-import { createSupervisor, isTaskKey } from './supervisor';
+import { createSupervisor, isTaskKey, type LaunchPlan } from './supervisor';
 import { siteParity, type ParityService } from './parity';
 import { siteTargetResolver } from './targets';
 import {
@@ -330,6 +331,15 @@ export function sitesService(core: CoreServices): SitesService {
   const runtimeFiles = (context: SiteContext): string[] =>
     [context.php.runtime?.binary, context.node?.runtime?.binary].filter((file) => file !== undefined);
 
+  /** Capture and snapshot design §4.3 (WP 13.20c): a site whose capture is `full` starts its PHP with the hook. */
+  async function hooked(context: SiteContext, key: string, plan: LaunchPlan): Promise<LaunchPlan> {
+    const template = context.templates.find((candidate) => candidate.key === key);
+    const hook = template === undefined ? null : await captureHookFor(core, context.record.id);
+    return template === undefined || hook === null
+      ? plan
+      : withCaptureHook(plan, template, context.facts, context.record.rootPath, hook, platform);
+  }
+
   const probe = loopbackProbe(gate, LOOPBACK_PURPOSE);
   const supervisor = createSupervisor({
     store,
@@ -338,7 +348,7 @@ export function sitesService(core: CoreServices): SitesService {
       const context = await contextOf(recordOf(siteId));
       const plan = isTaskKey(key)
         ? taskPlan(context, key, platform)
-        : approvedLaunchPlan(context, key, platform);
+        : await hooked(context, key, approvedLaunchPlan(context, key, platform));
       launched.set(slotOf(siteId, key), runtimeFiles(context));
       return plan;
     },

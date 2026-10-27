@@ -2,12 +2,14 @@ import { randomBytes } from 'node:crypto';
 
 import type { CodeRecordedLevel, CodeWrite } from '@suite/contracts';
 
+import { QUERY_FACTS_BODY } from '#core/capture/php/sources';
 import type {} from '#core/store/sqlite/raw';
 
 // Run-code design §3.2 and §10: the script a run pipes to `php` on stdin. A PHP-5.3-safe version check comes first
 // (PHP compiles a whole file before running it, so 8.1 syntax in the same file would make an old PHP fail with a
 // parse error instead of reporting phpTooOld), then the loader, then the call. The user's code and the options travel
-// as base64, so nothing in them can break out of the script's PHP syntax.
+// as base64, so nothing in them can break out of the script's PHP syntax. The loader evaluates with the query facts it
+// shares with the capture hook (WP 13.20c) in one eval, so their frames are the loader's own and stay hidden.
 
 /** Per-run caps the loader and the run manager enforce. */
 export const CODE_RUN_LIMITS = {
@@ -47,8 +49,8 @@ const LOADER_SOURCE = Object.values(
 )[0];
 if (LOADER_SOURCE === undefined) throw new Error('The PHP loader is missing from the bundle');
 
-/** The loader's source without its opening tag, ready for eval. */
-export const LOADER_BODY = LOADER_SOURCE.replace(/^\s*<\?php\b/, '');
+/** The loader's source, after the query facts it uses, without either opening tag, ready for eval. */
+export const LOADER_BODY = `${QUERY_FACTS_BODY}\n${LOADER_SOURCE.replace(/^\s*<\?php\b/, '')}`;
 
 export function buildScript(code: string, options: LoaderOptions): string {
   if (!/^[0-9a-f]{32}$/.test(options.marker)) throw new Error('A run marker is 32 hex characters');
