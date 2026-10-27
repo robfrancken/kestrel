@@ -5,6 +5,7 @@ import {
   isSuiteError,
   stricterRung,
   suiteError,
+  type DeployHistoryEntry,
   type DeployLockedData,
   type DeployPlan,
   type DeployRun,
@@ -39,7 +40,16 @@ import {
 import type { DeployBackend } from './backend';
 import { createRunChannel, type ChannelTiming } from './channel';
 import { activeLegs, createFleet, deploySteps, legFinal, newLegs, type FleetEnding } from './fleet';
-import { gatedRung, gateLines, gateRequest, NO_COMMIT, timelineGates, unmetGates, wasLive } from './gates';
+import {
+  gatedRung,
+  gateLines,
+  gateRequest,
+  liveCommit,
+  NO_COMMIT,
+  timelineGates,
+  unmetGates,
+  wasLive,
+} from './gates';
 import {
   approvalSummary,
   commitsShown,
@@ -225,6 +235,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       recorded: false,
       gates: [],
       liveBefore: false,
+      since: null,
       tails: new Map(),
       timer: null,
       closed: false,
@@ -596,7 +607,7 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
    * an unknown one when there is no commit to ask about. The registry never throws; a cancel stops it.
    */
   async function checkGates(a: ActiveRun, signal?: AbortSignal): Promise<ReleaseGateResult[]> {
-    const request = gateRequest(a.run, a.liveBefore);
+    const request = gateRequest(a.run, a.liveBefore, a.since);
     if (request === null) return [];
     if (request === 'noCommit') return [NO_COMMIT];
     return deps.gates.check(request, signal ? AbortSignal.any([signal, a.abort.signal]) : a.abort.signal);
@@ -1140,9 +1151,14 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     const a = await beginFleet(target, run, (migrate) => deploySteps(target.recipe, migrate), origin, signal);
     a.local = local;
     try {
-      for (const leg of a.legs)
-        leg.liveRelease = liveReleaseOf(await refuseLocked(target, await session(leg, origin), leg.label));
+      const histories: DeployHistoryEntry[][] = [];
+      for (const leg of a.legs) {
+        const state = await refuseLocked(target, await session(leg, origin), leg.label);
+        leg.liveRelease = liveReleaseOf(state);
+        histories.push(state.history);
+      }
       a.liveRelease = a.legs[0]?.liveRelease ?? null;
+      a.since = liveCommit(histories);
       if (target.recipe.repository === null && a.local === null) {
         // Nothing the Servers could fetch from: the run fails at `fetch` without touching them.
         persist(a);
@@ -1297,7 +1313,9 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
       const { a, s } = await begin(target, run, origin, signal);
       a.local = local;
       try {
-        a.liveRelease = liveReleaseOf(await refuseLocked(target, s));
+        const state = await refuseLocked(target, s);
+        a.liveRelease = liveReleaseOf(state);
+        a.since = liveCommit([state.history]);
         if (!script && recipe.repository === null && a.local === null) {
           // Nothing the server could fetch from: the run fails at `fetch` without touching the server.
           persist(a);
