@@ -7,9 +7,10 @@ import { SERVICE_KINDS, type ServiceKind } from '@suite/contracts';
 import { MAX_COMPOSE_BYTES } from '#core/containers/compose';
 import { readTextNoFollow } from '#core/files/read';
 import { parseEnv } from '#core/projects/detect';
-import { PORT_RANGE, type PortProbe } from '../ports';
+import { freePortFrom, PORT_RANGE, type PortProbe } from '../ports';
 import { sitesError } from '../view';
 import { GENERATED_COMPOSE } from './detect';
+import { envLines, type EnvLine } from './env-lines';
 
 // Plan §3.4 "Generated services" (WP 13.10b, SITES-12, Q3): the compose file {brand} writes for a folder that has none,
 // in <dataDir>/sites/<siteId>/compose/, never in the repository. Official images at pinned tags, each with a named
@@ -158,24 +159,6 @@ export function databaseName(env: string | null, slug: string): string {
   return named !== undefined && PLAIN_DATABASE.test(named) ? named : slug.replace(/-/g, '_');
 }
 
-/** How many busy ports a host port moves past before giving up. */
-const PORT_TRIES = 100;
-
-/** The first port from `from` up that `avoid` leaves and `probe` finds free; null after PORT_TRIES busy ones. */
-async function hostPort(
-  from: number,
-  avoid: (port: number) => boolean,
-  probe: PortProbe,
-): Promise<number | null> {
-  let tries = 0;
-  for (let port = from; port <= 65_535 && tries < PORT_TRIES; port += 1) {
-    if (avoid(port)) continue;
-    tries += 1;
-    if (await probe(port)) return port;
-  }
-  return null;
-}
-
 /**
  * Services of `kinds`, each host port from its standard one up past `taken` (which gains it), the router port,
  * sites.basePort's range and ports `probe` finds busy; IO_ERROR `portInUse` when none near it is free.
@@ -193,7 +176,7 @@ export async function newServices(
   for (const kind of kinds) {
     const ports: GeneratedPort[] = [];
     for (const target of KINDS[kind].targets) {
-      const published = await hostPort(target, avoided, probe);
+      const published = await freePortFrom(target, avoided, probe);
       if (published === null)
         throw sitesError('IO_ERROR', `No port near ${target} is free for ${kind}`, 'portInUse');
       taken.add(published);
@@ -220,31 +203,13 @@ export async function everyGenerated(dataDir: string): Promise<Map<string, Gener
 }
 
 /** The `.env` lines a generated service needs: its host and port, and never a password (it has none). */
-export function envLines(service: GeneratedService): { key: string; value: string }[] {
-  const port = String(service.ports[0]?.published ?? KINDS[service.kind].targets[0]);
-  switch (service.kind) {
-    case 'mysql':
-    case 'postgres':
-      return [
-        { key: 'DB_CONNECTION', value: service.kind === 'mysql' ? 'mysql' : 'pgsql' },
-        { key: 'DB_HOST', value: LOOPBACK_IP },
-        { key: 'DB_PORT', value: port },
-        { key: 'DB_DATABASE', value: service.database ?? '' },
-        { key: 'DB_USERNAME', value: service.kind === 'mysql' ? 'root' : 'postgres' },
-        { key: 'DB_PASSWORD', value: '' },
-      ];
-    case 'redis':
-      return [
-        { key: 'REDIS_HOST', value: LOOPBACK_IP },
-        { key: 'REDIS_PORT', value: port },
-      ];
-    case 'mailpit':
-      return [
-        { key: 'MAIL_MAILER', value: 'smtp' },
-        { key: 'MAIL_HOST', value: LOOPBACK_IP },
-        { key: 'MAIL_PORT', value: port },
-      ];
-  }
+export function generatedEnvLines(service: GeneratedService): EnvLine[] {
+  const port = service.ports[0]?.published ?? KINDS[service.kind].targets[0]!;
+  return envLines(
+    service.kind,
+    port,
+    service.kind === 'mysql' || service.kind === 'postgres' ? (service.database ?? '') : null,
+  );
 }
 
 /** What the box says a service will be: its image, its ports, and the database it creates. */

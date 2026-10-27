@@ -1,0 +1,44 @@
+import type { NativeServiceKind } from '@suite/contracts';
+
+// The `.env` lines that point a Laravel app at a service on this computer (local sites design §8; Phase 3 plan §3.3):
+// its host and port, the database for a site, and never a password, since {brand}'s services have none (Q10). Shown
+// with Copy and never written: the user's `.env` is theirs. Phase 2's generated Compose services and Phase 3's native
+// instances both use them.
+
+export interface EnvLine {
+  key: string;
+  value: string;
+}
+
+const LOOPBACK_IP = '127.0.0.1';
+
+/** Laravel's DB_CONNECTION for each database kind. */
+const DRIVERS = { mysql: 'mysql', mariadb: 'mariadb', postgres: 'pgsql' } as const;
+
+/** The lines for `kind` on `port`; DB_DATABASE only when a site's database is known (null: an instance's own view). */
+export function envLines(kind: NativeServiceKind, port: number, database: string | null): EnvLine[] {
+  switch (kind) {
+    case 'mysql':
+    case 'mariadb':
+    case 'postgres':
+      return [
+        { key: 'DB_CONNECTION', value: DRIVERS[kind] },
+        { key: 'DB_HOST', value: LOOPBACK_IP },
+        { key: 'DB_PORT', value: String(port) },
+        ...(database === null ? [] : [{ key: 'DB_DATABASE', value: database }]),
+        { key: 'DB_USERNAME', value: kind === 'postgres' ? 'postgres' : 'root' },
+        { key: 'DB_PASSWORD', value: '' },
+      ];
+    case 'redis':
+      return [
+        { key: 'REDIS_HOST', value: LOOPBACK_IP },
+        { key: 'REDIS_PORT', value: String(port) },
+      ];
+    case 'mailpit':
+      return [
+        { key: 'MAIL_MAILER', value: 'smtp' },
+        { key: 'MAIL_HOST', value: LOOPBACK_IP },
+        { key: 'MAIL_PORT', value: String(port) },
+      ];
+  }
+}
