@@ -503,6 +503,30 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       return { id: String(id), url: noteUrl(repo, number, String(id)) };
     },
 
+    // A token's scopes say nothing of issues; a project says whether it takes them (`issues_access_level` since 12.9).
+    async issueAccess(accountId, repo, signal) {
+      const answer = await project(accountId, repo, signal);
+      const level = str(answer['issues_access_level']);
+      const enabled =
+        level === 'disabled' ? false : typeof answer['issues_enabled'] === 'boolean' ? answer['issues_enabled'] : null;
+      return { enabled, permitted: null };
+    },
+
+    async createIssue(accountId, repo, issue, signal) {
+      const path = `${await base(accountId, repo, signal)}/issues`;
+      const answer = obj(
+        await call(
+          accountId,
+          { method: 'POST', path, body: { title: issue.title, description: inert(issue.body) } },
+          signal,
+        ),
+      );
+      const iid = int(answer?.['iid']);
+      const url = page(answer?.['web_url'], repo.host);
+      if (iid === null || url === null) malformed('the issue', repo.host);
+      return { id: String(iid), url };
+    },
+
     async compare(accountId, repo, from, to, signal): Promise<RawComparison> {
       requireSha(from);
       requireSha(to);

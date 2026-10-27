@@ -174,6 +174,54 @@ describe('the GitHub client', () => {
     });
   });
 
+  it('says whether an issue can be filed, from the repository and the installation, and files one (WP 14.14a)', async () => {
+    const { id, github } = await app();
+    const installation = (issues: string | undefined) => ({
+      status: 200,
+      body: {
+        total_count: 2,
+        installations: [
+          { id: 2, account: { login: 'someone' }, permissions: { issues: 'write' } },
+          { id: 1, account: { login: 'Acme' }, permissions: { pull_requests: 'write', ...(issues ? { issues } : {}) } },
+        ],
+      },
+    });
+    h.fake.respondNext({ path: '/repos/acme/shop' }, { status: 200, body: { default_branch: 'main', has_issues: true } });
+    h.fake.respondNext({ path: '/user/installations' }, installation('read'));
+    expect(await github.issueAccess(id, shop, signal())).toEqual({ enabled: true, permitted: false });
+    h.fake.respondNext({ path: '/repos/acme/shop' }, { status: 200, body: { default_branch: 'main', has_issues: false } });
+    h.fake.respondNext({ path: '/user/installations' }, installation('write'));
+    expect(await github.issueAccess(id, shop, signal())).toEqual({ enabled: false, permitted: true });
+    h.fake.respondNext({ path: '/user/installations' }, installation(undefined));
+    expect(await github.issueAccess(id, shop, signal())).toEqual({ enabled: null, permitted: false });
+
+    h.fake.respondNext(
+      { method: 'POST', path: '/repos/acme/shop/issues' },
+      { status: 201, body: { id: 77, number: 9, html_url: 'https://github.com/acme/shop/issues/9' } },
+    );
+    expect(await github.createIssue(id, shop, { title: 'It fails', body: 'Steps' }, signal())).toEqual({
+      id: '77',
+      url: 'https://github.com/acme/shop/issues/9',
+    });
+    expect(h.fake.requests.at(-1)).toMatchObject({
+      method: 'POST',
+      path: '/repos/acme/shop/issues',
+      body: { title: 'It fails', body: 'Steps' },
+    });
+    // A page on another host is never passed on.
+    h.fake.respondNext(
+      { method: 'POST', path: '/repos/acme/shop/issues' },
+      { status: 201, body: { id: 78, html_url: 'https://evil.example/issues/1' } },
+    );
+    await expect(github.createIssue(id, shop, { title: 'x', body: 'y' }, signal())).rejects.toMatchObject({
+      code: 'IO_ERROR',
+    });
+
+    // A token (it replaces the App's sign-in)'s scopes aren't the App's permissions: GitHub doesn't say.
+    const token = await h.service.addToken({ kind: 'github', host: 'github.com', token: 'ghp_token' });
+    expect(await github.issueAccess(token.id, shop, signal())).toEqual({ enabled: null, permitted: null });
+  });
+
   it('maps rate limits, a missing App, missing items, refusals and invalid requests', async () => {
     const { id, github } = await app();
     await expect(github.pulls(id, repo('limits'), signal())).rejects.toMatchObject({

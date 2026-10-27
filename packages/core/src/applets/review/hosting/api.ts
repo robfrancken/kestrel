@@ -247,6 +247,22 @@ export interface HostingApi {
     comment: { id: string | null; body: string },
     signal: AbortSignal,
   ): Promise<{ id: string; url: string }>;
+  /**
+   * WP 14.14a: whether an issue can be filed in the repository: its issues turned on (`enabled`), and for a GitHub App
+   * sign-in, Issues: write in the installation's permissions (`permitted`); null when the host doesn't say.
+   */
+  issueAccess(
+    accountId: string,
+    repo: RepoRef,
+    signal: AbortSignal,
+  ): Promise<{ enabled: boolean | null; permitted: boolean | null }>;
+  /** WP 14.14a: files an issue; its page, on the account's host. */
+  createIssue(
+    accountId: string,
+    repo: RepoRef,
+    issue: { title: string; body: string },
+    signal: AbortSignal,
+  ): Promise<{ id: string; url: string }>;
 
   // Review Phase 2 plan §3.9.
   /** Never throws for a comparison GitHub can't make or the client can't read: that is status `unknown`. */

@@ -108,7 +108,7 @@ export const projectData = (gitRemote: string | null = null): ProjectRecordData 
 });
 
 export interface Posted {
-  kind: 'review' | 'checkRun' | 'status' | 'comment' | 'unapprove' | 'external';
+  kind: 'review' | 'checkRun' | 'status' | 'comment' | 'issue' | 'unapprove' | 'external';
   number?: number;
   sha?: string;
   data: Record<string, unknown>;
@@ -123,6 +123,8 @@ export interface FakeGitHub extends GitHubApi {
   admin: boolean | null;
   /** The repositories the App's installations reach. */
   installed: { items: RepoRef[]; truncated: boolean };
+  /** WP 14.14a: what issueAccess answers. */
+  issues: { enabled: boolean | null; permitted: boolean | null };
   defaultBranch: string;
   comments: { id: string; url: string; body: string; login: string; number: number }[];
   posts: Posted[];
@@ -181,6 +183,7 @@ export function fakeGitHub(
     canPush: true,
     admin: false,
     installed: { items: [shop], truncated: false },
+    issues: { enabled: true, permitted: true },
     defaultBranch: 'main',
     comments: [],
     posts: [],
@@ -256,6 +259,13 @@ export function fakeGitHub(
         const url = `${pullUrl(number)}#issuecomment-${id}`;
         fake.comments.push({ id, url, body: comment.body, login: 'ana', number });
         return { id, url };
+      }),
+    issueAccess: () => answer('issueAccess', () => ({ ...fake.issues })),
+    createIssue: (_account, repo, issue) =>
+      answer('createIssue', () => {
+        fake.posts.push({ kind: 'issue', data: { ...issue } });
+        const id = String(++ids);
+        return { id, url: `https://${repo.host}/${repo.owner}/${repo.name}/issues/${id}` };
       }),
     compare: (_account, _repo, from, to) =>
       answer(
