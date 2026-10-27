@@ -3,7 +3,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 // The review applet (review design §4): the pull request sidebar (repository picker, filter, list), the session panel
 // (start, target bar, checklist) and the finish dialog (verdict, previews, Post, Retry the rest). Phase 2 (review Phase 2
 // plan §3): the re-test and retarget banners with Update and Withdraw, a step's screenshots, the viewer and Export
-// evidence….
+// evidence…. Phase 3 (review Phase 3 plan §3.1–§3.2): the review window's strip and captures, modes, exploratory
+// sessions with their notes and wrap-up, and the design overlay's controls.
 
 export type StepResult = 'pass' | 'fail' | 'blocked' | 'na';
 export type Verdict = 'approve' | 'requestChanges' | 'comment';
@@ -203,5 +204,103 @@ export class ReviewApplet {
   async exportEvidence(): Promise<void> {
     await this.page.getByTestId('review.session.menu').click();
     await this.page.getByTestId('review.evidence.export').click();
+  }
+
+  // --- Phase 3 ---------------------------------------------------------------------------------------------------
+
+  get strip(): Locator {
+    return this.page.getByTestId('review.window.strip');
+  }
+
+  /** Open in review window, from the target bar; the strip shows while the window is open. */
+  async openWindow(): Promise<void> {
+    await this.page.getByTestId('review.target.openWindow').click();
+    await expect(this.strip).toBeVisible();
+  }
+
+  /** The strip's Blocked (n) list, opened. */
+  async showBlocked(): Promise<Locator> {
+    const list = this.page.getByTestId('review.window.blockedList');
+    if (!(await list.isVisible())) await this.page.getByTestId('review.window.blocked').click();
+    await expect(list).toBeVisible();
+    return list;
+  }
+
+  /** Capture, for the step whose row last had the focus: its Pass radio gets it first. */
+  async capture(stepId: string): Promise<void> {
+    await this.page.getByTestId(`review.step.${stepId}.pass`).focus();
+    await this.page.getByTestId('review.window.capture').click();
+    await expect(this.captures(stepId)).not.toHaveCount(0);
+  }
+
+  /** A step's capture badges. */
+  captures(stepId: string): Locator {
+    return this.page.getByTestId(`review.step.${stepId}.capture`).getByRole('button');
+  }
+
+  /** Opens a step's newest capture in the viewer, on `tab`. */
+  async openCapture(stepId: string, tab: 'console' | 'network' = 'console'): Promise<Locator> {
+    await this.captures(stepId).last().click();
+    const viewer = this.page.getByTestId('review.capture.viewer');
+    await expect(viewer).toBeVisible();
+    await this.page.getByTestId(`review.capture.tab.${tab}`).click();
+    return viewer;
+  }
+
+  /** The start card's (or the session's) mode. */
+  async mode(mode: 'qa' | 'design' | 'product'): Promise<void> {
+    const button = this.page.getByTestId(`review.session.mode.${mode}`);
+    await button.click();
+    const confirm = this.page.getByTestId('shell.dialog.confirm');
+    if (await confirm.isVisible()) await confirm.click();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+  }
+
+  /** Exploratory session… from the start card's checklist picker, then Start testing. */
+  async startExploring(charter: string, minutes = 30): Promise<void> {
+    await this.page.getByTestId('review.checklist.picker').click();
+    await this.page.getByTestId('review.checklist.explore').click();
+    await this.page.getByTestId('review.explore.charter').fill(charter);
+    await this.page.getByTestId('review.explore.minutes').selectOption(String(minutes));
+    await this.page.getByTestId('review.explore.use').click();
+    await this.page.getByTestId('review.session.start').click();
+    await expect(this.page.getByTestId('review.explore')).toBeVisible();
+  }
+
+  /** A note of `kind` (1–4 on its row after it is added). */
+  async addNote(text: string, kind: 'bug' | 'question' | 'idea' | 'note' = 'note'): Promise<void> {
+    await this.page.getByTestId('review.explore.note.add').click();
+    await this.page.getByTestId('review.explore.note.text').fill(text);
+    await this.page.getByTestId('review.explore.note.save').click();
+    const row = this.page.locator('[data-testid^="review.explore.note."][data-kind]').last();
+    await expect(row).toContainText(text);
+    if (kind !== 'note') {
+      await row.focus();
+      await this.page.keyboard.press(String(['bug', 'question', 'idea', 'note'].indexOf(kind) + 1));
+      await expect(row).toHaveAttribute('data-kind', kind);
+    }
+  }
+
+  /** Wrap up…: the summary, its preview (returned), and Post comment. */
+  async wrapUp(summary: string): Promise<string> {
+    await this.page.getByTestId('review.explore.wrapUp').click();
+    await this.page.getByTestId('review.explore.summary').fill(summary);
+    const preview = this.page.getByTestId('review.explore.preview');
+    await expect(preview).toContainText(summary);
+    const shown = (await preview.textContent()) ?? '';
+    await this.page.getByTestId('review.explore.post').click();
+    await expect(this.page.getByTestId('review.explore.posted')).toBeVisible();
+    return shown;
+  }
+
+  /** Overlay a mock-up… with `file` (design mode, the window open). */
+  async overlay(file: { name: string; mimeType: string; buffer: Buffer }): Promise<void> {
+    await this.page.getByTestId('review.overlay.file').setInputFiles(file);
+    await expect(this.page.getByTestId('review.overlay.opacity')).toBeVisible();
+  }
+
+  async removeOverlay(): Promise<void> {
+    await this.page.getByTestId('review.overlay.remove').click();
+    await expect(this.page.getByTestId('review.overlay.opacity')).toHaveCount(0);
   }
 }
