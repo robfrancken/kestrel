@@ -15,6 +15,7 @@ import {
   COMPOSER_SIG,
   COMPOSER_VERIFY,
 } from '#core/applets/deploy/changes/script';
+import { usablePhp } from '../../code/php';
 import { asOperations, described, facts, probe, profile, server } from './fixtures';
 
 // Composer (deploy Phase 3 plan §1.2 item 9, §3.4, Q4; review focus 6): the official installer and its signature,
@@ -114,12 +115,11 @@ describe('the composer module', () => {
   });
 });
 
-/** A `php` that runs here, or null (the check runs on the Server's PHP; here only when one is installed). */
-function localPhp(): string | null {
-  const run = spawnSync('php', ['-r', 'echo "ok";'], { encoding: 'utf8', timeout: 10_000 });
-  return run.status === 0 && run.stdout === 'ok' ? 'php' : null;
-}
-const php = localPhp();
+/**
+ * A local php that runs here, or null (the check runs on the Server's PHP; here only when one is usable). Never `php`
+ * by name: a wrapper on PATH (Lerd's) starts a container when it runs (usablePhp).
+ */
+const php = usablePhp();
 
 describe.skipIf(php === null)('COMPOSER_VERIFY, with this machine’s php', () => {
   const verify = (installer: string, signature: string): number | null => {
