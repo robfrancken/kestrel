@@ -797,7 +797,9 @@
         "description": "{brand} writes its own compose file, outside the repository: ports on 127.0.0.1 only, and no passwords.",
         "cancel": "Cancel",
         "submit": "Add services",
-        "done": "Done"
+        "done": "Done",
+        "native": "Native services",
+        "nativeHint": "Or run them natively, shared by every site, with no container."
       },
       "env": {
         "title": "Add these lines to .env",
@@ -805,6 +807,65 @@
         "key": "{key}=",
         "copy": "Copy the lines",
         "copied": ".env lines copied"
+      },
+      "native": {
+        "title": "Native services",
+        "open": "Native services"
+      }
+    },
+    "native": {
+      "title": "Native services",
+      "description": "Databases and mail, run by {brand} on this computer with no container: one of each for every site, on 127.0.0.1 only and with no password. Each comes from a downloaded runtime.",
+      "loading": "Reading the native services…",
+      "name": "{kind} {line}",
+      "state": {
+        "notInstalled": "Not installed",
+        "stopped": "Stopped",
+        "starting": "Starting",
+        "running": "Running",
+        "stopping": "Stopping",
+        "crashed": "Crashed"
+      },
+      "unavailable": "No build here",
+      "useCompose": "There’s no build of it for this computer: add it as a Compose service from a site’s Services tab instead.",
+      "address": "127.0.0.1:{port}",
+      "ui": "UI on 127.0.0.1:{port}",
+      "data": "{size} of data",
+      "separator": " · ",
+      "usedBy": "Used by {sites}",
+      "install": "Install",
+      "start": "Start",
+      "stop": "Stop",
+      "openDatabase": "Open in database",
+      "openMail": "Open mail",
+      "unread": "No unread mail | {n} unread | {n} unread",
+      "logs": "Logs",
+      "logsOf": "Logs of {name}",
+      "closeLogs": "Close the logs",
+      "noLogs": "Nothing logged yet.",
+      "truncated": "The last lines only",
+      "env": {
+        "copy": "Copy .env lines",
+        "copyOf": "Copy the .env lines for {name}",
+        "copied": ".env lines copied"
+      },
+      "remove": "Remove",
+      "removeOf": "Remove {name}",
+      "removeDialog": {
+        "title": "Remove {name}?",
+        "description": "It stops, and {brand} forgets it. Its data folder stays, so installing and starting it again brings the data back.",
+        "data": "Delete its data too",
+        "typed": "Type {id} to delete every database in it. This can’t be undone.",
+        "cancel": "Cancel",
+        "confirm": "Remove",
+        "deleteData": "Remove and delete data"
+      },
+      "error": {
+        "list": "Couldn’t read the native services",
+        "start": "Couldn’t start the service",
+        "stop": "Couldn’t stop the service",
+        "logs": "Couldn’t read the service’s logs",
+        "remove": "Couldn’t remove the service"
       }
     }
   },

@@ -17,15 +17,22 @@ import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { envText } from '../composables/services';
+import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 
 // Add services (local sites design §8, plan §3.4): MySQL, Postgres, Redis or Mailpit in {brand}'s own compose file,
 // outside the repository, with ports on 127.0.0.1 and no passwords. Then the .env lines to use, with Copy: {brand}
-// never writes the user's .env.
+// never writes the user's .env. Or the native services instead, shared by every site with no container (plan §3.3).
 const open = defineModel<boolean>('open', { required: true });
 const { t } = useI18n();
 const ctx = useShell();
 const store = useServicesStore();
+const native = useNativeStore();
+
+function useNative(): void {
+  open.value = false;
+  native.show();
+}
 
 const kinds = shallowRef<ServiceKind[]>([]);
 const env = shallowRef<{ key: string; value: string }[] | null>(null);
@@ -78,6 +85,16 @@ async function copy(): Promise<void> {
           <CommonLabel :for="`sites-services-add-${kind}`">{{
             t(`sites.services.kind.${kind}`)
           }}</CommonLabel>
+        </div>
+        <div class="border-line flex items-center gap-2 border-t pt-2">
+          <p class="text-text-3 min-w-0 flex-1 text-xs">{{ t('sites.services.add.nativeHint') }}</p>
+          <CommonButton
+            size="sm"
+            variant="outline"
+            data-testid="sites.services.add.native"
+            @click="useNative"
+            >{{ t('sites.services.add.native') }}</CommonButton
+          >
         </div>
       </form>
       <dl v-else class="bg-surface-2 grid gap-0.5 rounded-md p-3 font-mono text-xs">

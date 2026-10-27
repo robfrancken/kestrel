@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Site, SiteServicePort } from '@suite/contracts';
-import { CircleAlert, Container, Play, Plus, ScrollText, Square, X } from '@lucide/vue';
+import { CircleAlert, Container, Play, Plus, ScrollText, Server, Square, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonDialog,
@@ -14,16 +14,20 @@ import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import StatusPill from '#app/shared/components/StatusPill.vue';
+import { nativeTone, siteNativeName } from '../composables/native';
 import { canAddServices, isUp, serviceTone, startable } from '../composables/services';
+import { useNativeStore } from '../stores/native';
 import { useServicesStore } from '../stores/services';
 import AddServicesDialog from './AddServicesDialog.vue';
 
 // The Services tab (local sites design §8, §11.1, SITES-12): the container runtime and where the services come from,
 // each service with its state, ports, Start or Stop and its logs, Start all, and Add services for a site whose project
-// has no compose file. Container output is untrusted text: it renders as text, never HTML.
+// has no compose file; then the native instances its .env points at (Phase 3 plan §3.3). Container output is untrusted
+// text: it renders as text, never HTML.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
 const store = useServicesStore();
+const native = useNativeStore();
 
 watch(
   () => props.site.id,
@@ -178,6 +182,43 @@ const portText = (port: SiteServicePort): string =>
       >
         {{ t('sites.services.none') }}
       </p>
+
+      <section
+        v-if="listed.native.length > 0"
+        class="grid gap-1"
+        :aria-label="t('sites.services.native.title')"
+        data-testid="sites.services.native"
+      >
+        <div class="flex items-center gap-2">
+          <h3 class="text-text-3 text-caption font-medium tracking-wide uppercase">
+            {{ t('sites.services.native.title') }}
+          </h3>
+          <CommonButton
+            size="sm"
+            variant="ghost"
+            class="ml-auto h-6"
+            data-testid="sites.services.native.open"
+            @click="native.show()"
+          >
+            <Server class="size-3.5" aria-hidden="true" />
+            {{ t('sites.services.native.open') }}
+          </CommonButton>
+        </div>
+        <ul class="divide-line-faint grid divide-y">
+          <li
+            v-for="service in listed.native"
+            :key="service.id"
+            class="flex min-w-0 items-center gap-3 py-1.5 text-xs"
+            :data-testid="`sites.services.native.${service.id}`"
+          >
+            <span class="w-24 shrink-0 truncate font-medium">{{ siteNativeName(t, service) }}</span>
+            <StatusPill :tone="nativeTone(service.state)" :label="t(`sites.native.state.${service.state}`)" />
+            <span v-if="service.port !== null" class="text-text-2 ml-auto shrink-0 font-mono">{{
+              t('sites.native.address', { port: service.port })
+            }}</span>
+          </li>
+        </ul>
+      </section>
 
       <section
         v-if="store.log"
