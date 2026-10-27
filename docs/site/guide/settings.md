@@ -175,7 +175,7 @@ The SSH servers every applet can use: **New server**, and for each server **Test
 
 ## Accounts
 
-Your sign-ins to GitHub, which {applet.review} uses to read pull requests and post your sign-offs under your own name: **Sign in to GitHub**, and for each account **Test** and **Sign out**. [Signing in to GitHub](../review/accounts.md) explains them.
+Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and merge requests and post your sign-offs under your own name: **Sign in to GitHub** and **Sign in to GitLab**, and for each account **Test** and **Sign out**. [Signing in to GitHub](../review/accounts.md) and [GitLab](../review/gitlab.md#sign-in) explain them.
 
 <!-- screenshot: settings-accounts: Settings, Accounts section: Sign in to GitHub, and one github.com account signed in with a code, with Test and Sign out -->
 
@@ -233,6 +233,9 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Refresh pull requests every (minutes)**           | How often {applet.review} refreshes the list of pull requests while it's on screen, and checks the pull requests you tested for [notifications](../review/links.md#notifications): 5 minutes by default, up to 60. 0 refreshes only when you ask or come back to the window, and sends no notifications. |
 | **Keep screenshots of closed pull requests (days)** | How long a closed or merged pull request's [screenshots](../review/evidence.md) stay on this computer: 90 days by default, from 7 to 365.                                                                                                                                                                |
+| **Mode for new sessions**                           | Whose steps a new session keeps: **QA**, **Design** or **Product**, QA by default. You can pick another on the start card. See [Modes and roles](../review/modes.md).                                                                                                                                    |
+
+**Review window hosts**, below, lists the hosts every [review window](../review/review-window.md#allow-a-host) of the repository you have open in {applet.review} may reach, each with **Remove**.
 
 ## {applet.deploy} {#deploy}
 

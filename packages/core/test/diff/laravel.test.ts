@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -6,11 +6,13 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { laravelMigration } from '#core/diff/laravel';
+import { usablePhp } from '../code/php';
 
 // format 'laravel' (WP 5.12 §2.4, Q4): an anonymous migration whose up() runs each statement byte for byte with
 // DB::unprepared in a nowdoc, and whose down() is empty.
 
-const php = spawnSync('php', ['--version']).status === 0;
+// The local php that can run a script, never a wrapper by name (Lerd's starts a container): see usablePhp.
+const php = usablePhp();
 
 describe('laravelMigration', () => {
   const statements = ['CREATE TABLE "audit" (id int)', "SELECT data ? 'key' FROM docs"];
@@ -47,7 +49,7 @@ describe('laravelMigration', () => {
     expect(laravelMigration(statements, true)).toContain('public $withinTransaction = false;');
   });
 
-  it.skipIf(!php)('is valid PHP', () => {
+  it.skipIf(php === null)('is valid PHP', () => {
     const dir = mkdtempSync(path.join(tmpdir(), 'suite-laravel-'));
     try {
       const file = path.join(dir, 'migration.php');
@@ -55,7 +57,7 @@ describe('laravelMigration', () => {
         file,
         laravelMigration([...statements, 'SELECT 1\nSQL\nSELECT 2', ...TRICKY, 'SELECT 1\n\fSQL x'], true),
       );
-      expect(execFileSync('php', ['-l', file], { encoding: 'utf8' })).toContain('No syntax errors');
+      expect(execFileSync(php!, ['-l', file], { encoding: 'utf8' })).toContain('No syntax errors');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

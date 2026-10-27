@@ -2387,6 +2387,18 @@
       "menus": []
     },
     {
+      "id": "database.openSnapshotDiff",
+      "title": "Show what a step changed in the database",
+      "category": "Step diff",
+      "applet": "database",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "snippets.show",
       "title": "Show snippets",
       "category": "Snippets",
@@ -3205,6 +3217,30 @@
       "menus": []
     },
     {
+      "id": "sites.compareEnvironment",
+      "title": "Compare a site with its server",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
+      "id": "sites.openRequest",
+      "title": "Open a recorded request",
+      "category": "{applet.sites}",
+      "applet": "sites",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "sites.openProject",
       "title": "Add a folder as a site",
       "category": "{applet.sites}",
@@ -3326,7 +3362,7 @@
     },
     {
       "id": "accounts.signIn",
-      "title": "Sign in to GitHub…",
+      "title": "Sign in to GitHub or GitLab…",
       "category": "Accounts",
       "applet": null,
       "keys": {

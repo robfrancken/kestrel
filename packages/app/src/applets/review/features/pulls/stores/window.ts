@@ -11,7 +11,7 @@ import { defineStore } from 'pinia';
 import { shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
-import { evidenceKey } from '../composables/evidence';
+import { evidenceKey, quickRefusal, refusalOf, toBase64 } from '../composables/evidence';
 import { captureStepId, hostKey } from '../composables/window';
 import { useReviewStore } from './review';
 import { useSessionStore } from './session';
@@ -22,6 +22,17 @@ import { useSessionStore } from './session';
 // takes the step whose row last had the focus, else the first unanswered one; the capture list is refreshed from
 // capture's answer, since the session's change event comes before the capture is listed (security review of #365).
 // No proxy credential or login URL ever reaches this store: the core keeps them.
+
+/** How the mock-up is shown (OverlayFields without the image). */
+export interface OverlayState {
+  opacity: number;
+  offset: { x: number; y: number };
+  follow: boolean;
+}
+
+/** The furthest a mock-up is nudged, as OverlayFields allows, and how long a change waits before it is sent. */
+const OFFSET_MAX = 4_096;
+const OVERLAY_SEND_MS = 150;
 
 interface Change {
   browserId: string;
@@ -47,9 +58,15 @@ export const useReviewWindowStore = defineStore('review.window', () => {
   /** The capture the viewer shows. */
   const viewing = shallowRef<ReviewCapture | null>(null);
   const focusedStep = shallowRef<string | null>(null);
+  /** Phase 3 plan §3.2.2: the design mock-up over the site, how it is shown; null while there is none. */
+  const overlay = shallowRef<OverlayState | null>(null);
+  /** The mock-up's bytes, kept only in memory to send again: never stored, posted or shown to the site. */
+  let overlayImage: string | null = null;
+  let overlayTimer: ReturnType<typeof setTimeout> | null = null;
   let loads = 0;
 
   function forget(): void {
+    dropOverlay();
     browser.value = null;
     crashed.value = false;
     notCovered.value = null;
@@ -186,6 +203,76 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     }
   }
 
+  function dropOverlay(): void {
+    if (overlayTimer !== null) clearTimeout(overlayTimer);
+    overlayTimer = null;
+    overlay.value = null;
+    overlayImage = null;
+  }
+
+  /** Sends the mock-up as it is now; a refusal (the core walks the image as evidence) is a toast. */
+  async function sendOverlay(): Promise<void> {
+    const shown = browser.value;
+    const state = overlay.value;
+    if (!shown || !state || overlayImage === null) return;
+    try {
+      await ctx().core.review.browser.overlay({ browserId: shown.id, image: overlayImage, ...state });
+      browser.value = browser.value ? { ...browser.value, overlay: true } : null;
+    } catch (error) {
+      const reason = refusalOf(error);
+      dropOverlay();
+      if (reason)
+        ctx().toasts.show({ kind: 'error', title: ctx().i18n.t(`review.evidence.refused.${reason}`) });
+      else review.fail('review.overlay.error', error);
+    }
+  }
+
+  /** Overlay a mock-up…: a PNG, JPEG or WebP, checked here for quick feedback; the core decides from the bytes. */
+  async function showOverlay(file: File): Promise<void> {
+    const refused = quickRefusal(file);
+    if (refused) {
+      ctx().toasts.show({
+        kind: 'error',
+        title: ctx().i18n.t(`review.evidence.refused.${refused}`),
+        description: file.name,
+      });
+      return;
+    }
+    overlayImage = await toBase64(file);
+    overlay.value = { opacity: 0.5, offset: { x: 0, y: 0 }, follow: true };
+    await sendOverlay();
+  }
+
+  /** Opacity, nudge or Follow: shown at once here, sent once the tester pauses (the image goes with each). */
+  function adjustOverlay(change: Partial<OverlayState>): void {
+    const state = overlay.value;
+    if (!state) return;
+    const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+    const offset = change.offset ?? state.offset;
+    overlay.value = {
+      opacity: Math.round(clamp(change.opacity ?? state.opacity, 0.1, 0.9) * 100) / 100,
+      offset: { x: clamp(offset.x, -OFFSET_MAX, OFFSET_MAX), y: clamp(offset.y, -OFFSET_MAX, OFFSET_MAX) },
+      follow: change.follow ?? state.follow,
+    };
+    if (overlayTimer !== null) clearTimeout(overlayTimer);
+    overlayTimer = setTimeout(() => {
+      overlayTimer = null;
+      void sendOverlay();
+    }, OVERLAY_SEND_MS);
+  }
+
+  async function removeOverlay(): Promise<void> {
+    const shown = browser.value;
+    dropOverlay();
+    if (!shown) return;
+    try {
+      await ctx().core.review.browser.overlay({ browserId: shown.id, off: true });
+      browser.value = browser.value ? { ...browser.value, overlay: false } : null;
+    } catch (error) {
+      review.fail('review.overlay.error', error);
+    }
+  }
+
   /** What main says happened in the window: the strip follows it. */
   function changed(change: Change): void {
     const shown = browser.value;
@@ -257,7 +344,11 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     captures,
     viewing,
     focusedStep,
+    overlay,
     open,
+    showOverlay,
+    adjustOverlay,
+    removeOverlay,
     navigate,
     allow,
     capture,

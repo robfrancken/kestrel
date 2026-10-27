@@ -30,8 +30,10 @@ the scratchpad tab, and the empty state when nothing is open. Its open tabs are 
   summary and the gutter's data), memoised per events array; `composables/lens.ts` applies the slow threshold.
 - `composables/lint.ts`: `code.lint`, 300 ms after the last edit.
 - `explain/`: the connection a captured query belongs to (`choose.ts`, §4.2), where a failing statement went wrong
-  (`failing-sql.ts`), and the hand-off itself (`handoff.ts`): pick the connection, `connections.open`, the core's
-  `code.queries.inline`, then `database.openSqlWithPlan`, `query.newTab` or `database.openSqlAtError`.
+  (`failing-sql.ts`), and the hand-off itself (`handoff.ts`): pick the connection; for Explain, then
+  `database.openSqlWithPlan` with the statement as captured (the database applet opens the connection and fills the
+  values in, as for the request inspector: capture design §7, 13.20f); for Open and Open failing SQL,
+  `connections.open`, the core's `code.queries.inline`, then `query.newTab` or `database.openSqlAtError`.
 - `diff/`: comparing two runs (tree, queries, writes, Myers lines); `markdown/`: a stored run as Markdown, with every
   piece of the run's own text fenced or escaped (`escape.ts`), capped at 5 MB.
 - `composables/history.ts`: Restore code, Copy and Save as Markdown, Delete, Clear history, Open as scratchpad, Run log.

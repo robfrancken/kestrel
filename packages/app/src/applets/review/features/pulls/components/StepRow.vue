@@ -41,6 +41,8 @@ const props = defineProps<{
   evidence: readonly ReviewEvidence[];
   captures: readonly ReviewCaptureSummary[];
   testedSha: string;
+  /** Phase 3 plan §3.2.3: product mode's plain words for the results, with the detail open. */
+  plain?: boolean;
 }>();
 const emit = defineEmits<{
   result: [result: StepResult];
@@ -65,7 +67,7 @@ const ICONS: Record<StepResult | 'none', { icon: Component; class: string }> = {
 
 const root = useTemplateRef<HTMLElement>('root');
 const noteEl = useTemplateRef<InstanceType<typeof CommonTextarea>>('noteEl');
-const expanded = shallowRef(false);
+const expanded = shallowRef(props.plain === true);
 const noteOpen = shallowRef(false);
 const noteFocused = shallowRef(false);
 const note = shallowRef(props.step.note);
@@ -261,7 +263,7 @@ defineExpose({ focus });
             :data-testid="`review.step.${step.id}.${result}`"
           />
           <CommonLabel :for="`${ids}-${result}`" class="text-text-2 text-xs font-normal">{{
-            t(`review.result.${result}`)
+            t(plain ? `review.result.plain.${result}` : `review.result.${result}`)
           }}</CommonLabel>
         </div>
       </CommonRadioGroup>

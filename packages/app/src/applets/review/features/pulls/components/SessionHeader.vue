@@ -12,7 +12,8 @@ import { useSessionStore } from '../stores/session';
 
 // The session panel's header (review design §4.1): the title, author, branches, head commit, commit and file counts,
 // Open on GitHub, and Copy link (Phase 2 plan §3.8): a link that opens the pull request for testing.
-defineProps<{ pull: PullDetail }>();
+// Phase 3 plan §3.2.3: `plain` (product mode) shows no commit.
+defineProps<{ pull: PullDetail; plain?: boolean }>();
 const { t } = useI18n();
 const ht = useHostText();
 const store = useReviewStore();
@@ -59,7 +60,7 @@ const sessions = useSessionStore();
       <li class="font-mono">
         {{ t('review.session.branches', { head: pull.headRef, base: pull.baseRef }) }}
       </li>
-      <li class="font-mono" data-testid="review.session.head">{{ sha7(pull.headSha) }}</li>
+      <li v-if="!plain" class="font-mono" data-testid="review.session.head">{{ sha7(pull.headSha) }}</li>
       <li>{{ t('review.session.commits', { n: pull.commits }, pull.commits) }}</li>
       <li>{{ t('review.session.files', { n: pull.changedFiles }, pull.changedFiles) }}</li>
     </ul>

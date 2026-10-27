@@ -1,6 +1,6 @@
 # The deploy gate
 
-Before [{applet.deploy}](../deploy/index.md) deploys a commit, it can ask {applet.review} whether that exact commit was signed off on GitHub. A team decides per environment whether the answer only informs, or holds the deploy until someone says why it should go anyway. {applet.review} only reads GitHub for this; GitHub's own branch rules stay the hard gate for merging.
+Before [{applet.deploy}](../deploy/index.md) deploys a commit, it can ask {applet.review} whether that exact commit was signed off on GitHub or [GitLab](./gitlab.md). A team decides per environment whether the answer only informs, or holds the deploy until someone says why it should go anyway. {applet.review} only reads GitHub for this; GitHub's own branch rules stay the hard gate for merging.
 
 ## Approved for this commit
 
@@ -22,6 +22,16 @@ A check run of the same name from another App, such as a CI job called `QA`, doe
 | **Unknown**           | {applet.review} couldn't tell: you aren't signed in to that host, GitHub can't be reached or its limit is used up, the App isn't installed, or the Project names no repository. |
 
 Every answer comes with one line saying why, such as `QA: approved by @ana on 3f2a1c0 (#128, base main), 2 h ago` or `QA: #128 has new commits since @ana's approval`.
+
+## Every pull request since the last deploy
+
+A deploy can carry more than one pull request: everything merged since the commit that is live on the environment. When {applet.deploy} knows what's live, the gate checks each of them, not just the last:
+
+- {applet.review} walks the branch's history back from the commit being deployed to the live one, and checks every pull request merged in between, each as above.
+- The answer is the least favourable of them. A commit pushed straight to the branch, from no pull request, counts as **Not signed off**.
+- The answer's line sums them up, such as `3 pull requests since c0c0c0c: 2 approved, #121 not signed off`, and the [approval view](#the-approval-view) lists each with its own answer and **Open #121**.
+
+It fails safe. When {applet.review} can't trace back to the live commit (after 500 commits) or finds more than 30 pull requests, the answer is **Unknown** and says why. When {applet.deploy} can't tell what's live, such as before an environment's first deploy, a `required` gate answers **Unknown** too: **Can't tell what is live on this environment, so the pull requests merged since the last deploy weren't checked.**
 
 ## Turn it on
 

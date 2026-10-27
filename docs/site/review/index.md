@@ -1,8 +1,8 @@
 # {applet.review}
 
-{applet.review} ({applet.review.descriptor}) is the {brand} applet for testing a pull request and signing it off on GitHub. Pick an open pull request, test the branch wherever it runs, work through the team's checklist step by step, and post your verdict: a review, a check run or commit status, and one summary comment, all under your own name. Every feature is free.
+{applet.review} ({applet.review.descriptor}) is the {brand} applet for testing a pull request and signing it off on GitHub or GitLab. Pick an open pull request, test the branch wherever it runs, work through the team's checklist step by step, and post your verdict: a review, a check run or commit status, and one summary comment, all under your own name. Every feature is free.
 
-Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd>. It needs a GitHub account: sign in once, in **Settings → Accounts**.
+Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kbd> / <kbd>Ctrl+Alt+4</kbd>. It needs a GitHub or GitLab account: sign in once, in **Settings → Accounts**.
 
 <!-- screenshot: review-session: a pull request open in {applet.review}, with the pull-request list on the left, the target bar with its URL, and the checklist with some steps passed -->
 
@@ -12,6 +12,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [GitHub Enterprise](./accounts.md#github-enterprise): your own GitHub host, or a `ghe.com` one.
 - [Test and sign out](./accounts.md#test-and-sign-out) in **Settings → Accounts**.
 - [Where your sign-in is kept](./accounts.md#where-your-sign-in-is-kept): encrypted on your computer.
+- [GitLab](./gitlab.md): sign in with a code or a token, test merge requests, and what a sign-off posts there.
 
 ## Pull requests
 
@@ -28,6 +29,9 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [New commits](./testing.md#new-commits): **Update** keeps what still holds and marks the steps to test again.
 - [A new base](./testing.md#a-new-base): test it again, and withdraw an approval made for the old base.
 - [Screenshots](./evidence.md): paste or drop them on a step, view them, and export them with a report. They stay on your computer.
+- [The review window](./review-window.md): the site inside {brand}, reaching only what you allow, with a capture of its console and network for each step.
+- [Exploratory sessions](./exploratory.md): a charter, a timer and notes, wrapped up in one comment.
+- [Modes and roles](./modes.md): QA, Design or Product, each with its own steps; a design mock-up over the running site.
 
 ## Checklists
 
@@ -46,13 +50,9 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘4</kb
 - [Home](./links.md#home) lists the pull requests waiting for you, and [notifications](./links.md#notifications) say when one you tested moves on.
 - [The command palette](./links.md#the-command-palette): `test 128` or `test feature/refunds`.
 - [Links](./links.md#links): **Copy link** sends a pull request to whoever tests it.
-- [The deploy gate](./deploy-gate.md): {applet.deploy} checks that the commit it deploys was signed off.
-
-## Not yet
-
-{applet.review} works with GitHub only.
+- [The deploy gate](./deploy-gate.md): {applet.deploy} checks that the commit it deploys was signed off, and [every pull request since the last deploy](./deploy-gate.md#every-pull-request-since-the-last-deploy).
 
 ## Settings
 
-- **Settings → {applet.review}** sets how often pull requests refresh, and how long screenshots of closed pull requests are kept. See [Settings](../guide/settings.md#review).
-- **Settings → Accounts** holds your GitHub sign-ins. See [Signing in to GitHub](./accounts.md).
+- **Settings → {applet.review}** sets how often pull requests refresh, how long screenshots of closed pull requests are kept, and the mode new sessions start in; **Review window hosts** lists the hosts always allowed. See [Settings](../guide/settings.md#review).
+- **Settings → Accounts** holds your GitHub and GitLab sign-ins. See [Signing in to GitHub](./accounts.md) and [GitLab](./gitlab.md#sign-in).

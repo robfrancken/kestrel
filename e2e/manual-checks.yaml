@@ -237,6 +237,104 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: REVIEW-18
+  title: 'A page that logs 50 MB console lines in a loop leaves Kestrel responsive and its memory bounded'
+  steps:
+    - 'Serve the hostile fixture page on loopback: in apps/desktop/test/fixtures/hostile-site, run python3 -m http.server 8790 --bind 127.0.0.1. In Airlock, open a pull request, start a session, test it at http://127.0.0.1:8790/ and click Open in review window.'
+    - 'Open Activity Monitor (Task Manager on Windows) and note the memory of Kestrel and of its helper processes.'
+    - 'In the review window, click 50 MB console lines in a loop (it logs 20 lines of 50 MB), three times, a few seconds apart.'
+    - "Expect the app window to stay responsive throughout: the strip's buttons, the checklist and the sidebar answer at once. Expect the main process's memory to rise while the page logs and fall back within a minute or so, ending within about 100 MB of where it started (the security review of #371, fix 3: a cut field no longer keeps its original)."
+    - "Click Capture, open the capture and its Console tab: expect each line cut to 2,000 characters, at most 500 entries kept, and a count of the earlier entries that weren't kept."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-18
+  title: "DNS prefetch, WebTransport and QUIC don't get around the review window's proxy"
+  steps:
+    - "Serve the hostile fixture page on loopback: in apps/desktop/test/fixtures/hostile-site, run python3 -m http.server 8790 --bind 127.0.0.1. In Airlock, open a pull request, start a session, test it at http://127.0.0.1:8790/ and click Open in review window. Allow nothing beyond the page's own origin."
+    - "Watch the system's DNS queries with sudo tcpdump -i any -n port 53 (on Linux, or resolvectl monitor)."
+    - 'In the review window''s DevTools (F12), run document.head.insertAdjacentHTML(''beforeend'', ''<link rel="dns-prefetch" href="//prefetch-check-1.example.org">'').'
+    - 'Expect no query for prefetch-check-1.example.org. If one appears, record it and the Kestrel version: Chromium looked the name up but opened no connection, which the plan accepts (§3.1.4).'
+    - "Allow cloudflare-quic.com for the window (Blocked, Allow for this window), then in DevTools run fetch('https://cloudflare-quic.com/') and new WebTransport('https://cloudflare-quic.com/'). With sudo tcpdump -i any -n udp port 443 running, expect no UDP to port 443 from Kestrel: the fetch goes over TCP through the proxy, and WebTransport fails."
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: REVIEW-18
+  title: "Plain ws:// to an allowed host is stopped by main's request filter"
+  steps:
+    - 'Serve the hostile fixture page on loopback: in apps/desktop/test/fixtures/hostile-site, run python3 -m http.server 8790 --bind 127.0.0.1. In Airlock, open a pull request, start a session, test it at http://127.0.0.1:8790/ and click Open in review window.'
+    - "Allow example.org for the window: in DevTools run fetch('https://example.org/'), then Blocked, Allow for this window."
+    - "In DevTools, run new WebSocket('ws://example.org/'). Expect it to fail at once, example.org:80 to appear under Blocked, and nothing to reach port 80. Chromium would send it to the proxy as CONNECT example.org:80, which only main's filter stops (the security review of #371, notes for PR 13)."
+    - "With nc -l 8791 listening, run new WebSocket('ws://127.0.0.1:8791/'): expect it to fail, 127.0.0.1:8791 under Blocked, and nc to see no connection."
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-18
+  title: 'A real Laravel branch site in the review window loads its assets and Vite build, and an analytics host is blocked'
+  steps:
+    - 'With Outpost, run a Laravel pull request locally (Run locally in Airlock), on a project whose pages load a Vite build and an analytics script such as Google Tag Manager.'
+    - "Click Open in review window. Expect the page to render with its CSS, JavaScript and images, and the site's DevTools console (F12) to show no failed asset."
+    - 'Expect the analytics host, such as www.googletagmanager.com:443, under Blocked. Click Allow for this window on it, then Reload: expect it to load.'
+    - 'Capture a step: expect the badge to count the console and network entries, the Network tab to mark the analytics request blocked, and no cookie, and no header but content-type, anywhere in the capture.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-20
+  title: 'The mock-up overlay lines up on a Retina and on a non-Retina display'
+  steps:
+    - "Run a site in the review window, start a session in Design mode, and take a screenshot of the page at the window's width."
+    - 'On a Retina (2x) display, click Overlay a mock-up… and pick that screenshot. At 50% opacity, expect the overlay to sit exactly on the page, with no doubled text or edges.'
+    - 'Nudge it with the arrow keys and Shift+arrow keys: expect 1 and 10 pixels a step. Scroll the page with Follow the page on: expect the overlay to stay aligned; with it off, expect it to stay put.'
+    - "Move the review window to a non-Retina (1x) display, or change the display's scaling, and repeat: expect the same alignment. Resize the review window: expect the overlay to keep covering the site only, never the strip or another app."
+    - 'Click and scroll through the overlay: expect both to reach the site. Click Remove: expect the overlay to go.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: "Register Kestrel's GitLab.com OAuth application (the maintainer, Q11)"
+  steps:
+    - 'On gitlab.com, add an OAuth application named Kestrel: not confidential, the api scope only, with the device authorization grant allowed.'
+    - 'Put its Application ID in packages/brand/brand.json as gitlab.appClientId, and build Kestrel.'
+    - 'In Settings → Accounts, click Sign in to GitLab, then Sign in with a code: expect the dialog to ask for no client ID, GitLab''s device page to name Kestrel''s application, and "Signed in to gitlab.com as @you" once you approve.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: "Real GitLab.com: the device grant, Approve, a protected branch's approval rule satisfied, and Request changes withdrawing an approval"
+  steps:
+    - 'On a GitLab.com sandbox project (Premium or an Ultimate trial, for approval rules), protect main with an approval rule needing one approval from Developers, and add an external status check named QA. Open a merge request from a second account.'
+    - 'Sign in to GitLab in Kestrel with a code (the registered application, or a custom client ID). In Airlock, choose the project by its gitlab.com/group/project address, open the merge request, start a session, pass every step and post Approve.'
+    - 'On GitLab, expect your approval on the merge request, the approval rule satisfied, one note from you with the sign-off, a commit status named QA on the tested commit, and the external status check passed. Expect the merge request to become mergeable.'
+    - 'Post Request changes from Airlock on the same commit: expect your approval withdrawn, the QA status failed, a new note, and the merge request no longer mergeable.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: 'The GitLab facts the build relies on (Q20)'
+  steps:
+    - '(1) The device authorization grant works on gitlab.com. On a self-managed instance, note the first version where it works.'
+    - "(2) A public client refreshes with client_id alone, and the refresh token rotates: stay signed in for more than two hours while using Airlock, and expect it to stay signed in, with one authorization listed under GitLab's Settings → Applications."
+    - '(3) Approve with a sha answers 409 when the head moved: approve from Airlock, push from the second account, then post Approve again without Update, and expect the finish dialog to say the merge request moved on, with nothing approved on the new head.'
+    - '(4) Whether a REST call sets GitLab''s own "request changes" state: after Request changes from Airlock, record whether the merge request shows Changes requested.'
+    - '(5) Which role may respond to an external status check: as a Developer, expect the response accepted; as a Reporter, expect it refused, and Airlock to say so.'
+    - "(6) The commit status description's length limit: post a sign-off from a checklist with many steps, and expect the status to post with its description cut to fit."
+    - '(7) protected_branches and approvals are readable by a Developer: as a Developer, open a merge request in Airlock and expect its preflight to read the approval rules, not answer unknown.'
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: REVIEW-22
+  title: 'GitLab answers as the security review of #358 expects'
+  steps:
+    - "Approve a merge request in GitLab's own UI, then post Approve from Airlock on the same commit: expect Airlock not to sign you out (GitLab answers 401 to a second approve), and the approval to be recorded as already there."
+    - "Approve from Airlock, push a commit from the second account, then post Approve again without Update: expect a 409, the finish dialog's message that the merge request moved, and no approval on the new head."
+    - "On a project with a project access token (a bot) that comments on merge requests, check that GitLab's approvals and members/all answers carry no bot flag, and that Airlock never counts the bot's note or approval."
+    - "As a Maintainer, edit another user's note on a merge request: expect GitLab to allow it, and Airlock's preflight to say kept approvals are trusted less."
+    - "Post a passing sign-off (QA success), then a failing one on the same commit: expect the status to go from success to failed, and Orbit's gate to read it as changes requested."
+    - "Merge one merge request with squash and one with fast-forward: for each merged commit, expect GET /projects/:id/repository/commits/:sha/merge_requests to name the merge request, and Orbit's gate to find it."
+    - "On a GitLab Free project: expect Airlock's Approve to post the approval, the note and the status, and preflight to say approval rules aren't available."
+  verified: not yet walked
+  version: none
+  os: [macOS]
 - id: SITES-2
   title: Every PHP and Node is listed with its version, the best match serves, and a wrapper never does
   steps:

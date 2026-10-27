@@ -192,7 +192,9 @@
       "switchMessage": "A new session starts at the pull request’s current head. This session stays in your history, but its results don’t carry over.",
       "switchConfirm": "Start over",
       "pullSteps": "Add its checkbox as a step | Add its {n} checkboxes as steps",
-      "fromPull": "From the pull request"
+      "fromPull": "From the pull request",
+      "explore": "Exploratory session…",
+      "exploreChosen": "Exploratory session · {minutes} min"
     },
     "step": {
       "addedByTester": "Added by the tester",
@@ -214,7 +216,13 @@
       "pass": "Pass",
       "fail": "Fail",
       "blocked": "Blocked",
-      "na": "N/A"
+      "na": "N/A",
+      "plain": {
+        "pass": "Works",
+        "fail": "Doesn’t work",
+        "blocked": "Couldn’t check",
+        "na": "Not relevant"
+      }
     },
     "banner": {
       "headMoved": "New commits since you started: the head is now {head}, and your results are about {tested}.",
@@ -255,7 +263,8 @@
         "blockedSteps": "Some steps are blocked.",
         "tokenNoChecks": "Signed in with a token: a commit status is posted instead of a check run.",
         "baseChanged": "The pull request now targets another base than the one you tested. Update the session to test it against that base.",
-        "carriedSteps": "Some results were carried from an earlier commit. What is posted says which."
+        "carriedSteps": "Some results were carried from an earlier commit. What is posted says which.",
+        "partialChecklist": "Some steps of this checklist are for other roles than {mode}, so they weren’t in this session and no {check} check is posted."
       },
       "previewLabel": "What will be posted",
       "previewing": "Preparing the preview…",
@@ -445,6 +454,89 @@
         "remove": "Couldn't delete the capture"
       }
     },
+    "mode": {
+      "label": "Mode",
+      "qa": "QA",
+      "design": "Design",
+      "product": "Product",
+      "hint": {
+        "qa": "Every step, in testers’ words",
+        "design": "Design steps first, with the mock-up overlay",
+        "product": "Plain words, details open, no commits"
+      },
+      "switchTitle": "Start over in {mode} mode?",
+      "switchMessage": "A session keeps the steps for its mode, so another mode starts it over at the head. What you recorded stays with the old session.",
+      "switchConfirm": "Start over"
+    },
+    "explore": {
+      "label": "Exploratory session",
+      "charter": "Charter",
+      "timerText": "{time} of {minutes} min",
+      "over": "+{n} min",
+      "start": "Start the timer",
+      "pause": "Pause",
+      "resume": "Resume",
+      "timeUp": "Time’s up: wrap up when you’re ready.",
+      "screenshots": "Screenshots and captures",
+      "notes": "Notes ({n})",
+      "kind": {
+        "bug": "Bug",
+        "question": "Question",
+        "idea": "Idea",
+        "note": "Note"
+      },
+      "note": {
+        "add": "New note",
+        "kindLabel": "Kind",
+        "textLabel": "The note",
+        "placeholder": "What did you find? ⌘↵ adds it.",
+        "cancel": "Cancel",
+        "save": "Add note",
+        "remove": "Delete the note",
+        "rowLabel": "{kind} at {at}. 1 to 4 change its kind."
+      },
+      "wrapUpOpen": "Wrap up…",
+      "wrapUpTitle": "Wrap up the session",
+      "wrapUpIntro": "One comment is posted to the pull request, and nothing else: no review, check or approval. Wrapping up again updates it.",
+      "summary": "Summary",
+      "summaryLive": "Mentions ({'@'}name), images and links in the summary post live, as written. The preview below is exactly what is posted.",
+      "previewCreate": "The comment to post",
+      "previewUpdate": "The comment, updated in place",
+      "post": "Post comment",
+      "postUpdate": "Update comment",
+      "posted": "Posted.",
+      "openComment": "Open the comment",
+      "close": "Close",
+      "changed": "Something changed since the preview. Check it again, then post.",
+      "startTitle": "Exploratory session",
+      "startDescription": "Explore with a charter and a time box, taking notes as you go. Wrapping up posts one comment.",
+      "charterLabel": "Charter",
+      "charterPlaceholder": "Explore refunds with partial payments to find rounding errors",
+      "minutesLabel": "Time box",
+      "minutes": "{n} minutes",
+      "cancel": "Cancel",
+      "use": "Use",
+      "error": {
+        "notes": "Couldn’t load the notes",
+        "timer": "Couldn’t change the timer",
+        "add": "Couldn’t add the note",
+        "update": "Couldn’t change the note",
+        "remove": "Couldn’t delete the note",
+        "preview": "Couldn’t preview the wrap-up",
+        "post": "Couldn’t post the wrap-up"
+      }
+    },
+    "overlay": {
+      "label": "Mock-up overlay",
+      "pick": "Overlay a mock-up…",
+      "replace": "Another mock-up…",
+      "opacity": "Opacity",
+      "offsetText": "{x}, {y} px",
+      "follow": "Follow the page",
+      "remove": "Remove",
+      "keys": "The arrow keys nudge it by a pixel, Shift by 10.",
+      "error": "Couldn’t show the mock-up"
+    },
     "gitlab": {
       "sidebar": {
         "label": "Merge requests"
@@ -523,8 +615,17 @@
             "label": "Keep screenshots of closed pull requests (days)",
             "description": "Screenshots stay on this computer only. They are deleted this many days after their pull request closes."
           }
+        },
+        "mode": {
+          "label": "Mode for new sessions",
+          "description": "Whose steps a new session keeps. You can pick another when you start one."
         }
       }
+    },
+    "option": {
+      "qa": "QA",
+      "design": "Design",
+      "product": "Product"
     }
   }
 }

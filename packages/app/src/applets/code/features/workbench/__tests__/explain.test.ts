@@ -26,6 +26,8 @@ import {
 // Query-lens design §4 (amended) and hand-off #2, C8b Task 3: Explain, Open and Open failing SQL hand a run's statement
 // to the database applet on the connection of the run's own environment, with its values filled in by the core, and
 // nothing runs on arrival. Review Focus 1–3: a cancelled prompt stops silently; every row of §4.2; values, honestly.
+// Capture design §7 and query-lens §4.7 (13.20f): Explain hands the statement and its values to
+// database.openSqlWithPlan as they are, and the database applet opens the connection and fills them in.
 
 let app: TestApp | null = null;
 afterEach(() => {
@@ -92,19 +94,22 @@ describe('Explain in the database applet', () => {
     await app.shell.commands.execute('code.explainInDatabase', {
       payload: { runId: run.runId, queryIndex: 1 },
     });
-    // The new tab's own reopen of its connection may follow, in the background.
-    expect(callsOf(execute, 'connections.open')[0]).toEqual({ connectionId: CONNECTION_IDS.localSqlite });
-    expect(inlined).toEqual([{ connectionId: CONNECTION_IDS.localSqlite, sql: POSTS, bindings: [1] }]);
+    // The statement goes as the run captured it; the database applet opens the connection and fills the value in.
     expect(callsOf(execute, 'database.openSqlWithPlan')).toEqual([
       {
         projectId: PROJECT_IDS.shop,
         environmentKey: 'local',
         targetId: CONNECTION_IDS.localSqlite,
-        payload: { sql: expect.stringContaining('"user_id" = 1 ') as string, bindings: [], mode: 'plan' },
+        payload: { sql: POSTS, bindings: [1], mode: 'plan' },
       },
     ]);
+    // The new tab's own reopen of its connection may follow, in the background.
+    expect(callsOf(execute, 'connections.open')[0]).toEqual({ connectionId: CONNECTION_IDS.localSqlite });
+    expect(inlined).toEqual([{ connectionId: CONNECTION_IDS.localSqlite, sql: POSTS, bindings: [1] }]);
     expect(app.shell.workspace.activeApplet).toBe('database');
-    expect(await waitFor('query.handoff.banner')).not.toBeNull();
+    expect((await waitFor('query.handoff.filled')).textContent).toContain(
+      '1 value from the query is filled in',
+    );
     await settle(50);
     expect(runs).toEqual([]);
   });
@@ -131,8 +136,10 @@ describe('Explain in the database applet', () => {
     await app.shell.commands.execute('code.explainInDatabase', {
       payload: { runId: run.runId, queryIndex: 1 },
     });
+    // The database applet's command asked, and stopped: no values asked for, no tab, no toast.
+    expect(callsOf(execute, 'database.openSqlWithPlan')).toHaveLength(1);
     expect(inlined).toEqual([]);
-    expect(callsOf(execute, 'database.openSqlWithPlan')).toEqual([]);
+    expect(byTestId('query.handoff.banner')).toBeNull();
     expect(toasts).toEqual([]);
   });
 
@@ -173,7 +180,7 @@ describe('values, honestly', () => {
     expect(explainState(query({ sql: 'create table t (id int)' }))).toBeNull();
   });
 
-  it('opens the tab with the placeholders and names the reason when the core refuses to fill them in', async () => {
+  it('opens the tab with the placeholders, and the database applet names the reason they weren’t filled in', async () => {
     app = await mountCode();
     await showCode(app);
     const execute = watchCommands(app);
@@ -188,24 +195,18 @@ describe('values, honestly', () => {
         payload: { sql: 'select * from users where id = ? and name = ?', bindings: [1], mode: 'plan' },
       }),
     ]);
-    expect(toasts).toContainEqual({
-      kind: 'warning',
-      title: 'The values weren’t filled in',
-      description: 'The query has a different number of placeholders than values.',
-    });
-    expect(
-      byTestId('query.handoff.unfilled')?.textContent ??
-        (await waitFor('query.handoff.unfilled')).textContent,
-    ).toContain('1 value wasn’t filled in');
+    expect((await waitFor('query.handoff.unfilled')).textContent).toContain('1 value wasn’t filled in');
+    expect((await waitFor('query.handoff.reason')).textContent).toContain(
+      'a different number of placeholders than values',
+    );
+    expect(toasts.filter((toast) => toast.kind === 'warning')).toEqual([]);
   });
 
-  it('still opens the tab with the placeholders when the core refuses the call itself', async () => {
+  it('still opens the tab with the placeholders when there are more values than a hand-off carries', async () => {
     app = await mountCode();
     await showCode(app);
     const execute = watchCommands(app);
-    const toasts = watchToasts(app);
-    // More values than code.queries.inline takes (100,000): the core rejects the call.
-    const bindings = Array.from({ length: 100_001 }, () => 1);
+    const bindings = Array.from({ length: 1_001 }, () => 1);
     await handOff('explain', record(LOCAL), {
       sql: 'select * from users where id in (?)',
       bindings,
@@ -216,15 +217,9 @@ describe('values, honestly', () => {
     }[];
     expect(sent).toHaveLength(1);
     expect(sent[0]?.payload.sql).toBe('select * from users where id in (?)');
-    // The catalogue takes at most 1,000 values; the tab only counts them.
+    // The catalogue takes at most 1,000 values; the database applet says it couldn't fill them in.
     expect(sent[0]?.payload.bindings).toHaveLength(1000);
-    expect(toasts).toContainEqual(
-      expect.objectContaining({ kind: 'warning', title: 'The values weren’t filled in' }) as unknown,
-    );
-    expect(toasts.find((toast) => toast.kind === 'warning')?.description).toBe(
-      'The query is too large to fill in: more than 1 MB of SQL or 100,000 values.',
-    );
-    expect(await waitFor('query.handoff.banner')).not.toBeNull();
+    expect(await waitFor('query.handoff.reason')).not.toBeNull();
   });
 
   it('keeps the placeholders of altered values, without asking the core', async () => {

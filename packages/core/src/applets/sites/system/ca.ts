@@ -146,7 +146,11 @@ export interface CaRuntime extends CaInfo {
 }
 
 export interface SiteCa {
-  /** The stored CA, made first if there is none (when HTTPS is first previewed, so the preview shows its fingerprint). */
+  /**
+   * The stored CA, made first if there is none (when HTTPS is first previewed, so the preview shows its fingerprint).
+   * A stored CA is never made again: one made before its certificates named serverAuth keeps working, since a new root
+   * would need trusting again.
+   */
   ensure(): Promise<CaInfo>;
   /** The stored CA with its intermediate key decrypted, or null without one. */
   current(): Promise<CaRuntime | null>;
