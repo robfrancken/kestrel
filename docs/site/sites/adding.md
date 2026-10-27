@@ -53,6 +53,8 @@ Each kind of site runs these processes. `{port}` is the process's [port](./runni
 
 `php` is the site's [PHP](./php-and-node.md#which-php-runs). Every process runs in the site's folder, on your computer, and listens on `127.0.0.1` only.
 
+A project's [recipe](./recipe.md) can change these processes and add its own, for everyone who works on it, and you can add [your own](./recipe.md#your-own-processes) in the site's **Settings** tab.
+
 ## Sites and Projects
 
 A site added from the folder of the Project you're in belongs to that Project: it's listed under **This project** in the sidebar, and on the Project's environment in the [Projects overview](../guide/projects.md#links). A site from any other folder is listed under **Other sites**.
@@ -69,6 +71,6 @@ The **Settings** tab of a site changes it. Each change applies as you make it.
 
 - **Name**.
 - **Environment**, for a site in a Project: one of its local, development or testing environments.
-- **PHP**, for a Laravel or PHP site: **Automatic**, one {brand} found, or **Choose a PHP binary…**. See [Choose a PHP binary](./php-and-node.md#choose-a-php-binary).
-- **Processes**: for each, **Start** _process_ **with the site**, and its **Preferred port**, a whole number from 1024 to 65,535. Switching a running process off doesn't stop it; it just won't start next time.
+- **PHP**, for a Laravel or PHP site: **Automatic**, one {brand} found, or **Choose a PHP binary…**. See [Choose a PHP binary](./php-and-node.md#choose-a-php-binary). **Get PHP…** opens [Runtimes](./php-and-node.md#managed-runtimes).
+- **Processes**: for each, **Start** _process_ **with the site**, and its **Preferred port**, a whole number from 1024 to 65,535. Switching a running process off doesn't stop it; it just won't start next time. **Add a process** adds [one of your own](./recipe.md#your-own-processes).
 - **Remove site…** stops the site and forgets it, after asking. Its folder, its files and its database are left as they are; its [logs](./running.md#logs) go with it.
