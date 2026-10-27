@@ -1,6 +1,7 @@
-import { homedir } from 'node:os';
+import { homedir, hostname, userInfo } from 'node:os';
 import path from 'node:path';
 
+import { brand } from '@suite/brand';
 import {
   APP_LOG,
   isSuiteError,
@@ -59,9 +60,10 @@ import {
   withPatches,
 } from './records';
 import { commandFor } from './argv';
-import { createSiteRouter, siteRoutes, type SiteRouter } from './router';
+import { createSiteRouter, leafSlugs, siteNames, siteRoutes, type SiteRouter } from './router';
 import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
+import { siteCa, siteLeaves, type SiteCa } from './system/ca';
 import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
 import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan, taskSummary } from './tasks';
@@ -139,6 +141,19 @@ export interface SitesService {
   logs: Pick<SiteLogs, 'open' | 'note' | 'pathOf'>;
   /** The `*.localhost` router: whether it listens (a branch plan's `noRouter`, the health ladder), and its retry. */
   router: Pick<SiteRouter, 'state' | 'retry'>;
+  /** The local CA (Phase 3 plan §3.2.3): made when HTTPS is first previewed, destroyed by Undo of the trust. */
+  ca: SiteCa;
+}
+
+/** The root's common name (plan §3.2.3), naming the account and computer it was made on. */
+function caSubject(): string {
+  let account = 'user';
+  try {
+    account = userInfo().username;
+  } catch {
+    // No passwd entry (some containers): the generic name will do.
+  }
+  return `${brand.name} local sites CA (${account}@${hostname()})`.slice(0, 64);
 }
 
 const errorCode = (error: unknown) => (isSuiteError(error) ? error.code : undefined);
@@ -274,15 +289,34 @@ export function sitesService(core: CoreServices): SitesService {
     crashLoop,
     platform,
   });
+  // The local CA (Phase 3 plan §3.2.3): its intermediate key is sealed and opened through main's secrets.
+  const ca = siteCa({
+    store,
+    encrypt: (plaintext) => core.secrets.encrypt(plaintext),
+    decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+    now: () => new Date(),
+    subject: caSubject,
+  });
+  const leaves = siteLeaves(ca);
+  const testNames = () => store.siteSystemChanges.get('testNames');
   // The `*.localhost` router (sites Phase 2 plan §3.2): it starts with the first running site and follows every site's
-  // state; each site's route is its served port on 127.0.0.1.
+  // state; each site's routes are its served port on 127.0.0.1. Phase 3: its `.test` name too while the change covers
+  // it, and HTTPS with the CA's leaves while the CA is trusted.
   const router = createSiteRouter({
     start: startLoopbackRouter,
     port: () => store.settings.get()['sites.routerPort'],
+    httpsPort: () =>
+      store.siteSystemChanges.get('caTrust') !== null && store.siteCa.get() !== null
+        ? store.settings.get()['sites.httpsPort']
+        : null,
+    certs: () => leaves.certs(leafSlugs(store)),
     pages: routerPages,
-    routes: () => siteRoutes(store, (siteId) => servedPort(runtimeOf(siteId))),
+    routes: () => siteRoutes(store, (siteId) => servedPort(runtimeOf(siteId)), testNames()),
     logger,
   });
+  /** A site's URL on the router, or null while the router doesn't listen. */
+  const routedUrl = (record: SiteRecord): string | null =>
+    router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
   /** sites.changed, and the router's table: a site came, went, or changed its name or URL. */
   function announce(siteId: string, reason: 'created' | 'updated' | 'removed'): void {
     events.broadcast('sites.changed', { siteId, reason });
@@ -310,12 +344,7 @@ export function sitesService(core: CoreServices): SitesService {
   });
 
   const viewOf = async (record: SiteRecord): Promise<Site> =>
-    siteView(
-      await contextOf(record),
-      runtimeOf(record.id),
-      router.urlFor(siteHost(record, store)),
-      tasksOf(record.id),
-    );
+    siteView(await contextOf(record), runtimeOf(record.id), routedUrl(record), tasksOf(record.id));
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();
@@ -622,7 +651,7 @@ export function sitesService(core: CoreServices): SitesService {
         await checkMigrations(context, origin, signal);
         context = await contextOf(recordOf(siteId));
       }
-      const routed = router.urlFor(siteHost(context.record, store));
+      const routed = routedUrl(context.record);
       return siteChecks(
         {
           site: siteView(context, runtimeOf(siteId), routed, tasksOf(siteId)),
@@ -764,6 +793,7 @@ export function sitesService(core: CoreServices): SitesService {
     changed: announce,
     logs,
     router,
+    ca,
   };
   services.set(core, service);
   return service;

@@ -30,7 +30,15 @@ import { createServerSecretsRepo } from './server-secrets';
 import { createServersRepo } from './servers';
 import { createSettingsRepo } from './settings';
 import { createSavedPathGrantsRepo } from './saved-path-grants';
-import { createSiteProcessesRepo, createSitesRepo } from './sites';
+import {
+  createNativeServicesRepo,
+  createSiteCaRepo,
+  createSiteProcessesRepo,
+  createSiteSharesRepo,
+  createSitesRepo,
+  createSiteSystemChangesRepo,
+  createTunnelSecretsRepo,
+} from './sites';
 import { createSqlFileGrantsRepo } from './sql-file-grants';
 import { createTimelineRepo } from './timeline';
 import { createUiStateRepo } from './ui-state';
@@ -77,6 +85,11 @@ export function createSqliteStore(file: string, options: SqliteStoreOptions = {}
     codeRuns: createCodeRunsRepo(ctx),
     sites: createSitesRepo(ctx),
     siteProcesses: createSiteProcessesRepo(ctx),
+    siteCa: createSiteCaRepo(ctx),
+    siteSystemChanges: createSiteSystemChangesRepo(ctx),
+    nativeServices: createNativeServicesRepo(ctx),
+    siteShares: createSiteSharesRepo(ctx),
+    tunnelSecrets: createTunnelSecretsRepo(ctx),
     timeline: createTimelineRepo(ctx),
     notifications: createNotificationsRepo(ctx),
     egressLedger: createEgressLedgerRepo(ctx),
