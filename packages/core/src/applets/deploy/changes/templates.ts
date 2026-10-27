@@ -182,7 +182,9 @@ export type TemplateName =
   | 'swap.service'
   | 'auto-upgrades.conf'
   | 'sshd-keys.conf'
-  | 'sshd-hardening.conf';
+  | 'sshd-hardening.conf'
+  | 'nodesource.sources'
+  | 'nodesource.asc';
 
 /** A template's text, as fillTemplate takes it. */
 export function template(name: TemplateName): string {

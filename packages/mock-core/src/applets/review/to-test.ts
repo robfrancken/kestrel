@@ -1,6 +1,6 @@
 import { PULLS_TO_TEST_MAX, type PullsToTest, type PullToTest } from '@suite/contracts';
 
-import { accountFor } from '#mock-core/runtime/accounts';
+import { accountForHost } from '#mock-core/runtime/accounts';
 import type { MockState } from '#mock-core/runtime/state';
 import { installedRepos, madeAt, pullUrl, repo } from './github';
 import { mockReview, session } from './sessions';
@@ -25,7 +25,7 @@ export function pullsToTest(mock: MockState): PullsToTest {
   };
   for (const id of mockReview(mock).sessions.keys()) {
     const s = session(mock, id);
-    if (s.state === 'superseded' || accountFor(mock, 'github', s.repository.host) === null) continue;
+    if (s.state === 'superseded' || accountForHost(mock, s.repository.host) === null) continue;
     const reason =
       s.headSha !== s.testedSha
         ? 'newCommits'
@@ -47,7 +47,7 @@ export function pullsToTest(mock: MockState): PullsToTest {
     });
   }
   for (const repository of installedRepos(mock)) {
-    if (accountFor(mock, 'github', repository.host) === null) continue;
+    if (accountForHost(mock, repository.host) === null) continue;
     let found: ReturnType<typeof repo>;
     try {
       found = repo(mock, repository);

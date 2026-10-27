@@ -51,11 +51,14 @@ describe('approvals (review Phase 2 plan §3.7)', () => {
       'baseChanged',
       'intermediateCommit',
       'noApproval',
+      'rangeUnknown',
+      'rangeTooLarge',
+      'unreviewedCommits',
     ]);
   });
 
   it('describes the pull request, its record and its approver', () => {
-    expect(ApprovalStatusSchema.parse(approved)).toEqual(approved);
+    expect(ApprovalStatusSchema.parse(approved)).toEqual({ ...approved, range: null });
     const unknown = {
       repository: null,
       sha: null,
@@ -67,7 +70,7 @@ describe('approvals (review Phase 2 plan §3.7)', () => {
       record: null,
       approvedBy: null,
     };
-    expect(ApprovalStatusSchema.parse(unknown)).toEqual(unknown);
+    expect(ApprovalStatusSchema.parse(unknown)).toEqual({ ...unknown, range: null });
   });
 
   it('keeps the summary to one bounded line, and bounds what GitHub sends', () => {

@@ -11,7 +11,13 @@ export default defineMockHandlers({
   'review.submit.preview': async ({ sessionId, verdict, summary }, { mock }) => {
     const s = liveSession(mock, sessionId);
     const account = requireAccount(mock, s.repository.host);
-    const block = verdictBlocks(s)[verdict];
+    // Review Phase 3 plan §3.2.1: an exploratory session posts a wrap-up, never a sign-off.
+    if (s.explore !== null)
+      throw suiteError('INVALID_INPUT', 'An exploratory session is wrapped up, not signed off', {
+        data: { reason: 'exploratory' },
+      });
+    // Phase 3 plan §3.3.4: GitLab binds an approval to the head it was given on.
+    const block = verdictBlocks(s, { approvalPinnedToHead: account.kind === 'gitlab' })[verdict];
     if (block !== null)
       throw suiteError('INVALID_INPUT', `This session can't be signed off with ${verdict}`, {
         data: { reason: block },

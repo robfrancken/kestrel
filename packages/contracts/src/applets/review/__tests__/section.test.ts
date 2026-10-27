@@ -70,12 +70,19 @@ describe('the review section (review design §3.3)', () => {
       default: true,
       check: 'QA',
       steps: [
-        { id: 'sign-in-as-the-seeded-admin', title: 'Sign in as the seeded admin', detail: null, paths: [] },
+        {
+          id: 'sign-in-as-the-seeded-admin',
+          title: 'Sign in as the seeded admin',
+          detail: null,
+          paths: [],
+          roles: [],
+        },
         {
           id: 'refunds',
           title: 'Refund two orders at once',
           detail: 'Orders 1001 and 1002 are seeded as paid.',
           paths: ['app/Refunds/**', 'resources/views/refunds/**'],
+          roles: [],
         },
       ],
     });

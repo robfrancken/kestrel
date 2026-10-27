@@ -738,9 +738,16 @@ describe('buildJobScript', () => {
       curl(setup, 'https://getcomposer.org/installer'),
       curl(sig, 'https://composer.github.io/installer.sig'),
       ['php', '-r', COMPOSER_VERIFY, '--', setup, sig],
-      install,
     ])
       expect(build([command('other', ...argv)]), argv.join(' ')).not.toThrow();
+    // The installer runs only after both downloads and its check (review of #318; composer.test.ts has the orders).
+    const downloads = [
+      command('other', ...curl(setup, 'https://getcomposer.org/installer')),
+      command('other', ...curl(sig, 'https://composer.github.io/installer.sig')),
+      command('other', 'php', '-r', COMPOSER_VERIFY, '--', setup, sig),
+    ];
+    expect(build([...downloads, command('other', ...install)])).not.toThrow();
+    expect(build([command('other', ...install)])).toThrow('Composer');
     for (const argv of [
       [...useradd.slice(0, -1), 'deploy'], // no `--`
       [...useradd, 'root'],

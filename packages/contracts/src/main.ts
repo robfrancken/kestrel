@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { method, NoParams, type ParamsOf, type ResultOf } from './catalog';
+import { event, method, NoParams, VoidResult, type ParamsOf, type ResultOf } from './catalog';
 import { PRE_CONNECT_LIMITS } from './connections';
 import {
   DEPLOY_COMMAND_MAX_LENGTH,
@@ -9,6 +9,18 @@ import {
   DEPLOY_WORKERS_MAX,
 } from './applets/deploy/recipe';
 import { LedgerEntrySchema } from './egress';
+import {
+  BROWSER_HOSTS_MAX,
+  BROWSER_LOOPBACK_MAX,
+  BrowserChangeSchema,
+  BrowserHostSchema,
+  BrowserNavigationSchema,
+  BrowserUrlSchema,
+  LoopbackOriginSchema,
+  OverlayFields,
+} from './applets/review/browser';
+import { MainCaptureSchema } from './applets/review/captures';
+import { EVIDENCE_MIMES } from './applets/review/evidence';
 
 // Spec 02 §5.21: methods the core calls on the main process over its parent port. The renderer cannot reach them.
 
@@ -113,10 +125,72 @@ export const MAIN_METHODS = {
     ConfirmedSchema,
     '10.5',
   ),
+
+  // Review Phase 3 plan §3.1 (WP 14.15): the review window. Main shows the site in a sandboxed view with its own
+  // in-memory session and no preload, sends every connection through the core's proxy (whose credentials it answers
+  // the proxy's challenge with, and never logs), and captures through the DevTools Protocol. Only the core calls these.
+  'main.reviewWindow.open': method(
+    z.strictObject({
+      browserId: z.string().min(1).max(256),
+      ownerWindowId: z.string().max(256).nullable(), // parents the window; a wrong id only misplaces it
+      title: z.string().max(200),
+      url: BrowserUrlSchema,
+      proxy: z.strictObject({
+        port: z.number().int().min(1).max(65_535),
+        username: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+        password: z.string().regex(/^[A-Za-z0-9_-]{43}$/), // 32 random bytes, base64url
+      }),
+      loopback: z.array(LoopbackOriginSchema).max(BROWSER_LOOPBACK_MAX),
+      hosts: z.array(BrowserHostSchema).max(BROWSER_HOSTS_MAX),
+    }),
+    VoidResult,
+    '14.15',
+  ),
+  'main.reviewWindow.navigate': method(
+    z.strictObject({ browserId: z.string().min(1).max(256), to: BrowserNavigationSchema }),
+    VoidResult,
+    '14.15',
+  ),
+  // The window's lists change (the tester allowed a host): main's request filter follows them.
+  'main.reviewWindow.allow': method(
+    z.strictObject({
+      browserId: z.string().min(1).max(256),
+      loopback: z.array(LoopbackOriginSchema).max(BROWSER_LOOPBACK_MAX),
+      hosts: z.array(BrowserHostSchema).max(BROWSER_HOSTS_MAX),
+    }),
+    VoidResult,
+    '14.15',
+  ),
+  // The visible viewport as a PNG, and the console and network since the last capture; the buffers are cleared.
+  'main.reviewWindow.capture': method(
+    z.strictObject({ browserId: z.string().min(1).max(256) }),
+    MainCaptureSchema,
+    '14.15',
+  ),
+  // A mock-up over the site, already sniffed by the core, with its type; or the overlay off.
+  'main.reviewWindow.overlay': method(
+    z.union([
+      z.strictObject({
+        browserId: z.string().min(1).max(256),
+        ...OverlayFields,
+        mime: z.enum(EVIDENCE_MIMES),
+      }),
+      z.strictObject({ browserId: z.string().min(1).max(256), off: z.literal(true) }),
+    ]),
+    VoidResult,
+    '14.15',
+  ),
+  'main.reviewWindow.close': method(
+    z.strictObject({ browserId: z.string().min(1).max(256) }),
+    VoidResult,
+    '14.15',
+  ),
 } as const;
 
-/** The main process exposes no events to the core. */
-export const MAIN_EVENTS = {} as const;
+/** Review Phase 3 plan §3.1.8: what happened in a review window; the core passes it to the window that opened it. */
+export const MAIN_EVENTS = {
+  'main.reviewWindow.changed': event(BrowserChangeSchema, 'broadcast'),
+} as const;
 
 export type MainMethodName = keyof typeof MAIN_METHODS;
 export type MainMethods = {

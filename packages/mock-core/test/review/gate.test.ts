@@ -126,6 +126,8 @@ describe("Home's pull requests to test", () => {
       ['shop', 131, 'newCommits'],
       ['docs', 12, 'baseChanged'],
       ['shop', 128, 'requested'],
+      // Review Phase 3 plan §6.7: the exploratory session on gitlab.com's storefront !14 is still being tested.
+      ['storefront', 14, 'testing'],
     ]);
     expect([truncated, unreachable]).toEqual([false, []]);
   });

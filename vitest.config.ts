@@ -40,6 +40,8 @@ export default defineConfig({
             '**/test/integration/**',
             '**/*.integration.test.ts',
             '**/*.conformance.test.ts',
+            // The provisioning VM tests run only through `pnpm test:vm`, which sets SUITE_VM_STATE (test/vm/README.md).
+            ...(process.env.SUITE_VM_STATE ? [] : ['**/test/vm/**']),
           ],
         },
       })),

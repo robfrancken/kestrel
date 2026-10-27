@@ -153,6 +153,7 @@ export default defineConfig({
             { text: 'Services', link: '/deploy/services' },
             { text: 'Workers and cron', link: '/deploy/workers-and-cron' },
             { text: 'The firewall', link: '/deploy/firewall' },
+            { text: 'Provisioning', link: '/deploy/provisioning' },
           ],
         },
         SUITE_LINKS,

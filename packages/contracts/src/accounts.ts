@@ -7,8 +7,8 @@ import { SuiteErrorSchema } from './errors';
 // use. Tokens never leave the core: the renderer sees an account's identity and state, never a credential. The core
 // implements accounts.* in WP 14.2; until then it answers UNSUPPORTED and the mock answers.
 
-/** 'gitlab' arrives in Phase 3 (WP 14.18). */
-export const ACCOUNT_KINDS = ['github'] as const;
+/** Review Phase 3 plan §3.3 (WP 14.18): GitLab signs in through its device authorization grant, or a token. */
+export const ACCOUNT_KINDS = ['github', 'gitlab'] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 /** How the account signed in: a GitHub App's device flow, or a pasted personal access token. */
@@ -17,6 +17,18 @@ export type AccountAuth = (typeof ACCOUNT_AUTHS)[number];
 
 /** The host an account signs in to when none is given. */
 export const DEFAULT_ACCOUNT_HOST = 'github.com';
+export const DEFAULT_GITLAB_HOST = 'gitlab.com';
+
+/** The host a kind signs in to when none is given: github.com, or gitlab.com. */
+export const defaultAccountHost = (kind: AccountKind): string =>
+  kind === 'gitlab' ? DEFAULT_GITLAB_HOST : DEFAULT_ACCOUNT_HOST;
+
+/**
+ * `data.reason` of INVALID_INPUT from accounts.signIn.start and accounts.addToken: no client ID to sign in with, a host
+ * another kind already signs in to (one kind per host), or a GitLab token whose user is a bot (a project or group
+ * access token), whose approval never counts (review Phase 3 plan §3.3.2).
+ */
+export const ACCOUNT_INPUT_REASONS = ['clientIdRequired', 'hostKindTaken', 'botToken'] as const;
 
 export interface Account {
   id: string;
@@ -27,6 +39,7 @@ export interface Account {
   auth: AccountAuth;
   state: 'ok' | 'expired'; // expired: the refresh failed or was refused, so the user signs in again
   refreshExpiresAt: string | null; // ISO; null for a token, whose expiry the core doesn't know
+  tokenExpiresAt: string | null; // ISO; a pasted GitLab token's own expiry, when GitLab says it
   memoryOnly: boolean; // tokens held in core memory only: signed out when the core stops
 }
 
@@ -106,6 +119,7 @@ export const AccountSchema = z.object({
   auth: AccountAuthSchema,
   state: z.enum(['ok', 'expired']),
   refreshExpiresAt: z.string().nullable(),
+  tokenExpiresAt: z.string().max(64).nullable().default(null),
   memoryOnly: z.boolean(),
 });
 
@@ -135,10 +149,11 @@ export const RateLimitSchema = z.object({ remaining: z.number().int().nonnegativ
 
 export const ACCOUNTS_METHODS = {
   'accounts.list': method(NoParams, z.array(AccountSchema).max(ACCOUNTS_MAX), '14.2'),
-  // Starts the device flow on the host (default github.com) with the given client ID (default: brand.json's App;
-  // INVALID_INPUT data.reason 'clientIdRequired' when there is none). Progress arrives as accounts.signIn.changed to
-  // the asking window; the account is saved on 'done'. While the flow runs, its hosts are allowed under the egress
-  // source { kind: 'account', id: flowId }; a saved account's rules use { kind: 'account', id: accountId }.
+  // Starts the device flow on the host (default: defaultAccountHost(kind)) with the given client ID (default:
+  // brand.json's App; INVALID_INPUT data.reason 'clientIdRequired' when there is none). Progress arrives as
+  // accounts.signIn.changed to the asking window; the account is saved on 'done'. While the flow runs, its hosts are
+  // allowed under the egress source { kind: 'account', id: flowId }; a saved account's rules use
+  // { kind: 'account', id: accountId }. A GitLab sign-in asks for the `api` scope (review Phase 3 plan §3.3.2).
   'accounts.signIn.start': method(
     z.object({
       kind: AccountKindSchema,

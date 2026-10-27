@@ -277,6 +277,26 @@ const SPEC_METHODS = [
   'review.evidence.export',
   'review.preflight',
   'review.approvals.forCommit',
+  // Review Phase 3 plan §6.3 and §6.4 (2.33.0)
+  'review.explore.timer',
+  'review.explore.preview',
+  'review.explore.post',
+  'review.notes.list',
+  'review.notes.add',
+  'review.notes.update',
+  'review.notes.remove',
+  'review.browser.open',
+  'review.browser.navigate',
+  'review.browser.allow',
+  'review.browser.hosts',
+  'review.browser.forget',
+  'review.browser.capture',
+  'review.browser.overlay',
+  'review.browser.close',
+  'review.browser.list',
+  'review.captures.list',
+  'review.captures.get',
+  'review.captures.remove',
   // Deploy applet design §3.8
   'deploy.recipe.get',
   'deploy.recipe.suggest',
@@ -364,6 +384,7 @@ const ORIGIN_ROUTED = [
   'sites.branches.progress',
   'sites.branches.finished',
   'accounts.signIn.changed',
+  'review.browser.changed',
   'deploy.run.output',
   'deploy.run.step',
   'deploy.job.step',
@@ -373,7 +394,7 @@ const ORIGIN_ROUTED = [
 describe('RPC catalog (spec 02 §5)', () => {
   it('has exactly the methods in the spec', () => {
     expect(Object.keys(CORE_METHODS).sort()).toEqual([...SPEC_METHODS].sort());
-    expect(Object.keys(CORE_METHODS)).toHaveLength(289);
+    expect(Object.keys(CORE_METHODS)).toHaveLength(308);
   });
 
   it('has exactly the events in the spec, with their routing', () => {
@@ -391,6 +412,12 @@ describe('RPC catalog (spec 02 §5)', () => {
       'main.confirmCommand',
       'main.confirmProgram',
       'main.egress.ledger',
+      'main.reviewWindow.allow',
+      'main.reviewWindow.capture',
+      'main.reviewWindow.close',
+      'main.reviewWindow.navigate',
+      'main.reviewWindow.open',
+      'main.reviewWindow.overlay',
       'main.secrets.decrypt',
       'main.secrets.encrypt',
       'main.secrets.status',
@@ -466,6 +493,16 @@ describe('RPC catalog (spec 02 §5)', () => {
       '14.12',
       '14.13',
     ]);
+  });
+
+  it('gives review Phase 3 to WPs 14.15 and 14.17 (review Phase 3 plan §6)', () => {
+    const names = Object.keys(CORE_METHODS) as (keyof typeof CORE_METHODS)[];
+    const impl = (prefix: string) =>
+      new Set(names.filter((name) => name.startsWith(prefix)).map((name) => CORE_METHODS[name].impl));
+    expect(impl('review.browser.')).toEqual(new Set(['14.15']));
+    expect(impl('review.captures.')).toEqual(new Set(['14.15']));
+    expect(impl('review.explore.')).toEqual(new Set(['14.17']));
+    expect(impl('review.notes.')).toEqual(new Set(['14.17']));
   });
 
   it('asks main to confirm a pre-connect command, owned by WP 10.5 (database 1.x §7, amendment 2)', () => {

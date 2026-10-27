@@ -65,6 +65,8 @@ export function preflight(
   if (account.auth === 'token' && required.some((c) => c.context === name && c.app))
     warnings.push('statusNotAccepted');
   if (required.length > 0 && !required.some((c) => c.context === name)) warnings.push('checkNameDiffers');
+  // Review Phase 3 plan §3.3.5: a GitLab project that keeps approvals after new commits.
+  if (account.kind === 'gitlab' && found.keepsApprovals === true) warnings.push('approvalsKept');
   const checks = rules.classic === null && rules.rulesets === null ? null : required;
   return {
     canPush: found.canPush,

@@ -397,9 +397,19 @@ contract('sites', ({ test }) => {
       'caTrust',
       'lowPorts',
     ]);
-    const preview = await core.sites.system.preview({ kind: 'testNames' });
+    const preview = await core.sites.system.preview({ kind: 'testNames' }).catch((error: unknown) => error);
+    // The core reads the real computer: where another tool (Valet, Herd, lerd) owns /etc/resolver/test, it is
+    // refused and never taken over (security review of #337), and an apply is refused the same way.
+    const owned = (error: unknown) =>
+      (error as { code?: string; data?: { reason?: string } }).data?.reason === 'ownedByAnotherTool';
+    if (owned(preview)) {
+      await expect(
+        core.sites.system.apply({ kind: 'testNames', previewHash: 'c'.repeat(64) }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'ownedByAnotherTool' } });
+      return;
+    }
     expect(preview).toMatchObject({ kind: 'testNames', undo: false });
-    expect(preview.previewHash).toMatch(/^[0-9a-f]{64}$/);
+    expect((preview as { previewHash: string }).previewHash).toMatch(/^[0-9a-f]{64}$/);
     await expect(
       core.sites.system.apply({ kind: 'testNames', previewHash: 'c'.repeat(64) }),
     ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
@@ -420,22 +430,18 @@ contract('sites', ({ test }) => {
     { mockOnly: '13.17' },
   );
 
-  test(
-    'lists the tunnel tools, and refuses to share a site that isn’t running',
-    async ({ core, target }) => {
-      expect((await core.sites.shares.tools({})).tools.map((tool) => tool.kind)).toEqual([
-        'cloudflare',
-        'ngrok',
-        'expose',
-      ]);
-      const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
-      await expect(
-        core.sites.shares.start({ siteId: site.id, kind: 'cloudflare', minutes: 60, requireKey: true }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notSharable' } });
-      await core.sites.remove({ siteId: site.id });
-    },
-    { mockOnly: '13.18' },
-  );
+  test('lists the tunnel tools, and refuses to share a site that isn’t running', async ({ core, target }) => {
+    expect((await core.sites.shares.tools({})).tools.map((tool) => tool.kind)).toEqual([
+      'cloudflare',
+      'ngrok',
+      'expose',
+    ]);
+    const site = await core.sites.create({ rootPath: await plainFolder(core, target) });
+    await expect(
+      core.sites.shares.start({ siteId: site.id, kind: 'cloudflare', minutes: 60, requireKey: true }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notSharable' } });
+    await core.sites.remove({ siteId: site.id });
+  });
 
   test(
     'compares an environment with no site and no server as problems, not errors',

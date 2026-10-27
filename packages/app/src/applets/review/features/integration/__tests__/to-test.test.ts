@@ -19,6 +19,7 @@ const ACCOUNT: Account = {
   auth: 'app',
   state: 'ok',
   refreshExpiresAt: null,
+  tokenExpiresAt: null,
   memoryOnly: false,
 };
 

@@ -313,6 +313,36 @@ function phases(operations: readonly ServerOperation[]): Phase[] {
 }
 
 /**
+ * Composer's installer runs only as deploy Phase 3 plan §1.2 item 9 says (review of #318): each file downloaded once, both
+ * before the installer is checked against the signature, then the installer run, and nothing downloaded after the check.
+ */
+function checkComposer(operations: readonly ServerOperation[]): void {
+  const at = (test: (argv: readonly string[]) => boolean): number[] =>
+    operations.flatMap((op, index) => (op.kind === 'command' && test(op.argv) ? [index] : []));
+  const runs = at((argv) => argv[0] === 'php' && argv[1] === COMPOSER_SETUP);
+  if (runs.length === 0) return;
+  const downloads = at((argv) => argv[0] === 'curl');
+  const of = (file: string) => at((argv) => argv[0] === 'curl' && argv[CURL.length + 1] === file);
+  const [setup, sig, check] = [
+    of(COMPOSER_SETUP),
+    of(COMPOSER_SIG),
+    at((argv) => argv[0] === 'php' && argv[1] === '-r'),
+  ];
+  const verified = check.length === 1 ? check[0]! : -1;
+  if (
+    runs.length !== 1 ||
+    setup.length !== 1 ||
+    sig.length !== 1 ||
+    verified === -1 ||
+    !downloads.every((index) => index < verified) ||
+    verified > runs[0]!
+  )
+    throw new Error(
+      'A change set runs Composer’s installer only after both downloads and its check against the signature, with nothing downloaded after the check',
+    );
+}
+
+/**
  * The engine's operations, checked where they meet bash (and when a change set is planned): each valid, files only at
  * managed paths and root's with a managed mode, commands only of allowed programs, links only a managed site's, in
  * order. Answers each operation's phase.
@@ -351,6 +381,7 @@ export function checkOperations(operations: readonly ServerOperation[]): Phase[]
         throw new Error(`A change set may not run ${program}: only the programs its areas drive are allowed`);
     }
   }
+  checkComposer(operations);
   return phases(operations);
 }
 

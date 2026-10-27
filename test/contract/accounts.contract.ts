@@ -106,6 +106,25 @@ contract('accounts', ({ test }) => {
     await expect(core.accounts.remove({ accountId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 
+  // Review Phase 3 plan §3.3.2 (2.33.0): mock only until WP 14.18.
+  test(
+    'signs in to gitlab.com with a token, refusing a bot token and a host another kind uses',
+    async ({ core }) => {
+      const gitlab = await core.accounts.addToken({ kind: 'gitlab', token: 'glpat-contract' });
+      expect(gitlab).toMatchObject({ kind: 'gitlab', host: 'gitlab.com', auth: 'token' });
+      await expect(core.accounts.addToken({ kind: 'gitlab', token: 'glbot-contract' })).rejects.toMatchObject(
+        {
+          code: 'INVALID_INPUT',
+          data: { reason: 'botToken' },
+        },
+      );
+      await expect(
+        core.accounts.addToken({ kind: 'github', host: 'gitlab.com', token: 'ghp_contract' }),
+      ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'hostKindTaken' } });
+    },
+    { mockOnly: '14.18' },
+  );
+
   test('refuses a host that is not a DNS name, and a token with spaces', async ({ core }) => {
     await expect(core.accounts.signIn.start({ kind: 'github', host: 'localhost' })).rejects.toMatchObject({
       code: 'INVALID_INPUT',

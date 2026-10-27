@@ -8,6 +8,7 @@ import {
   uniqueStepId,
   type Account,
   type ChecklistChoice,
+  type ReviewRole,
   type PullSummary,
   type RepoRef,
   type ReviewSession,
@@ -41,6 +42,8 @@ export interface StartParams {
   repository: RepoRef;
   number: number;
   checklist: ChecklistChoice;
+  /** Review Phase 3 plan §3.2.3: only `qa` until WP 14.17. */
+  mode?: ReviewRole;
   projectId?: string;
   environmentKey?: string;
   restart?: boolean;
@@ -126,6 +129,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
         retest: step.retest ?? false,
         previous: step.previous ?? null,
         evidence: evidence.get(step.id) ?? 0,
+        // Review Phase 3 plan §3.2.3 and §3.1.6: roles from WP 14.17, captures from WP 14.15.
+        roles: step.roles ?? [],
+        captures: 0,
         result: results.get(step.id)?.result ?? null,
         note: results.get(step.id)?.note ?? '',
       })),
@@ -139,6 +145,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
         .map((stored) => stored.submission)
         .slice(-SUBMISSIONS_MAX),
       updatedFrom: row.updatedFrom,
+      // Review Phase 3 plan §3.2: modes and exploratory sessions arrive with WP 14.17.
+      mode: 'qa',
+      explore: null,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -181,6 +190,8 @@ export function createSessions(deps: ReviewDeps): Sessions {
     choice: ChecklistChoice,
     signal: AbortSignal,
   ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps'>> {
+    if (choice.kind === 'explore')
+      throw suiteError('UNSUPPORTED', 'Exploratory sessions arrive with WP 14.17');
     const base = await baseChecklists(github, account.id, repository, baseRef, signal);
     if (choice.kind === 'file') {
       const found = base.checklists.find((checklist) => checklist.id === choice.id);
@@ -266,6 +277,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
     async start(params, signal) {
       const { repository, number } = params;
+      // Review Phase 3 plan §3.2.3: product and design modes arrive with WP 14.17.
+      if (params.mode !== undefined && params.mode !== 'qa')
+        throw suiteError('UNSUPPORTED', 'Product and design modes arrive with WP 14.17');
       const account = requireAccount(deps.accounts, repository.host);
       if (params.projectId !== undefined && !store.projects.get(params.projectId))
         throw suiteError('NOT_FOUND', `Project ${params.projectId} not found`);

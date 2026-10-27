@@ -208,6 +208,8 @@ describe('verdict rules (review design §3.5)', () => {
     retest: false,
     previous: null,
     evidence: 0,
+    captures: 0,
+    roles: [],
     result,
     note: '',
   });

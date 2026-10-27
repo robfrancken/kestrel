@@ -8,7 +8,7 @@ import {
 
 import { sha256Hex } from '#mock-core/runtime/hash';
 import type { MockState } from '#mock-core/runtime/state';
-import { nextPostedId, recordPosted, shortSha } from './github';
+import { nextPostedId, recordPosted, repo, shortSha } from './github';
 import { liveSession, mockReview } from './sessions';
 
 // Withdrawing the QA check in the mock (review Phase 2 plan §3.2): after a retarget, one previewed failure record on
@@ -29,7 +29,12 @@ function withdrawal(
     });
   const title = 'Base changed: test again';
   const check = s.checklist.check;
+  // Review Phase 3 plan §3.3.5: on GitLab, the external check's failed and the tester's approval withdrawn too.
+  const gitlab = account.kind === 'gitlab';
+  const external = gitlab && (repo(mock, s.repository).externalChecks?.includes(check) ?? false);
   return {
+    externalCheck: external ? { name: check, status: 'failed' } : null,
+    unapprove: gitlab,
     sha: approved.sha,
     record:
       account.auth === 'token'
@@ -88,5 +93,7 @@ export async function postWithdrawal(
       record.kind === 'checkRun'
         ? { kind: 'checkRun', id, url: `https://${s.repository.host}/${repoSlug(s.repository)}/runs/${id}` }
         : { kind: 'status', id, url: null },
+    external: found.externalCheck === null ? null : { id: nextPostedId(mock), url: null },
+    unapproved: found.unapprove ? true : null,
   };
 }

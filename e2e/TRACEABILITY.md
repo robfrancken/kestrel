@@ -8,7 +8,7 @@ CI, the performance benchmark (`perf/bench/`), and the manual check (`e2e/manual
 impractical. An applet requirement of a later phase that nothing covers yet is planned. `pnpm e2e:trace:check`
 fails when any other ID has no coverage or this file is out of date.
 
-**193 requirements:** 159 with automated specs, 9 with performance benchmarks, 9 with only a manual check, 0 missing, 16 planned for a later phase.
+**200 requirements:** 160 with automated specs, 9 with performance benchmarks, 16 with only a manual check, 0 missing, 15 planned for a later phase.
 
 | ID        | Requirement                                                                                                                                                                                                                               | Specs                                                                                         | OSes                  | Manual check                                                                                                                                                |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- | --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -126,7 +126,7 @@ fails when any other ID has no coverage or this file is out of date.
 | SITES-15  | Managed runtimes                                                                                                                                                                                                                          | planned (Phase 3)                                                                             |                       |                                                                                                                                                             |
 | SITES-16  | `.test` and HTTPS                                                                                                                                                                                                                         | **missing**                                                                                   | macOS, Linux          | [SITES-16: The .test responder answers only .test names with loopback, and the router serves HTTPS with the leaves it is given](#manual-sites-16)           |
 | SITES-17  | Native services                                                                                                                                                                                                                           | planned (Phase 3)                                                                             |                       |                                                                                                                                                             |
-| SITES-18  | Sharing                                                                                                                                                                                                                                   | planned (Phase 3)                                                                             |                       |                                                                                                                                                             |
+| SITES-18  | Sharing                                                                                                                                                                                                                                   | **missing**                                                                                   | macOS, Windows, Linux | [SITES-18: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost](#manual-sites-18)              |
 | SITES-19  | Database clone and seed snapshots                                                                                                                                                                                                         | planned (Phase 3)                                                                             |                       |                                                                                                                                                             |
 | SITES-20  | Request inspector                                                                                                                                                                                                                         | planned (Phase 3)                                                                             |                       |                                                                                                                                                             |
 | SITES-21  | Parity with servers                                                                                                                                                                                                                       | planned (Phase 3)                                                                             |                       |                                                                                                                                                             |
@@ -178,6 +178,13 @@ fails when any other ID has no coverage or this file is out of date.
 | DEPLOY-28 | The firewall                                                                                                                                                                                                                              | **missing**                                                                                   | macOS                 | [DEPLOY-28: The firewall's lockout guard and its timed revert, on a Multipass VM](#manual-deploy-28)                                                        |
 | DEPLOY-29 | The optional `upload` source                                                                                                                                                                                                              | planned (Phase 2)                                                                             |                       |                                                                                                                                                             |
 | DEPLOY-30 | The review gate                                                                                                                                                                                                                           | planned (Phase 2)                                                                             |                       |                                                                                                                                                             |
+| DEPLOY-31 | Provisioning checks its preconditions first                                                                                                                                                                                               | `deploy-provision.spec.ts` (1)                                                                | macOS, Windows, Linux | [DEPLOY-31: The provisioning e2e spec and a VM provision pass on Windows](#manual-deploy-31)                                                                |
+| DEPLOY-32 | A profile                                                                                                                                                                                                                                 | **missing**                                                                                   | macOS                 | [DEPLOY-32: The profile is stored on the server without secrets and fills the form on the next run](#manual-deploy-32)                                      |
+| DEPLOY-33 | The plan lists every module with what it found, and its exact change sets                                                                                                                                                                 | **missing**                                                                                   | macOS                 | [DEPLOY-33: One approval covers the plan, and a change on the server since then stops the run before the changed module](#manual-deploy-33)                 |
+| DEPLOY-34 | SSH hardening                                                                                                                                                                                                                             | **missing**                                                                                   | macOS                 | [DEPLOY-34: Provisioning a real VPS hardens SSH without locking anyone out (DigitalOcean or Hetzner, root by key, cloud-init)](#manual-deploy-34)           |
+| DEPLOY-35 | Base packages, swap, time sync, the firewall                                                                                                                                                                                              | **missing**                                                                                   | macOS, Linux          | [DEPLOY-35: The provisioning VM tests pass on Ubuntu 24.04 and 26.04 (pnpm test:vm)](#manual-deploy-35)                                                     |
+| DEPLOY-36 | A run is detached per module and re-attachable, can be cancelled, and is recorded                                                                                                                                                         | **missing**                                                                                   | macOS                 | [DEPLOY-36: Closing the laptop mid-run, then re-attaching, never starts the next module on its own](#manual-deploy-36)                                      |
+| DEPLOY-37 | Provisioning never stores or sends a password, never reads a private key, never removes anything, and never changes what the profile doesn't name                                                                                         | **missing**                                                                                   | macOS                 | [DEPLOY-37: A run stores and sends no password, reads no private key, and removes nothing](#manual-deploy-37)                                               |
 | ACT-1     | The list, blocking chain and locks are correct on Postgres 14 and 18, MySQL 8.0, 8.4 and 9, and MariaDB 10.11 and 11.8, with one session blocked by another's open transaction                                                            | `server-activity.spec.ts` (1)                                                                 | macOS, Windows, Linux |                                                                                                                                                             |
 | ACT-2     | Cancel stops only the query; ending a session closes only that session                                                                                                                                                                    | `server-activity.spec.ts` (1)                                                                 | macOS, Windows, Linux |                                                                                                                                                             |
 | ACT-3     | Auto-refresh never has two requests in flight, and stops while the tab is hidden                                                                                                                                                          | `server-activity.spec.ts` (1)                                                                 | macOS, Windows, Linux |                                                                                                                                                             |
@@ -276,6 +283,18 @@ Last verified 2026-10-23 on 0.0.0 (3348339e) (macOS).
 5. HTTPS: start the router with an HTTPS port, a route for shop.test and a leaf for shop.test from a throwaway CA (packages/egress/test/tls-certs.ts makes both). curl --cacert ca.pem https://shop.test:<https port>/ --resolve shop.test:<https port>:127.0.0.1 reaches the site with X-Forwarded-Proto https; other.test fails the handshake; -H "Host: blog.test:<https port>" gets 421.
 
 Last verified not yet walked on none (macOS, Linux).
+
+<a id="manual-sites-18"></a>
+
+### SITES-18: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
+
+1. LAN: share a running site on your Wi-Fi address for 15 minutes. Open the QR code on a phone on the same network: the site loads, and the address bar loses ?share-key= after the first load. Open the plain URL (no key) in a private window: a "This link needs its share key" page, with nothing of the request in it.
+2. Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.
+3. ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok's local inspector (127.0.0.1:4040) is not listening.
+4. Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.
+5. Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.
+
+Last verified not yet walked on none (macOS, Linux, Windows).
 
 <a id="manual-review-7"></a>
 
@@ -423,5 +442,77 @@ Last verified not yet walked on none (macOS).
 4. Save a second Server for the VM through a jump host. Allow SSH only from the jump host's address and expect the guard to accept it; allow it only from this computer's own address and expect a refusal naming the jump host's address.
 5. Prove the timed revert: apply a harmless change (add 8080/tcp) and, while the job shows Checking access, drop new SSH connections on the VM from your existing session: sudo iptables -I INPUT -p tcp --dport 22 -m conntrack --ctstate NEW -j DROP. Expect the job to end Reverted after about two minutes, ufw's rules to be the ones from before the change, and your existing session to keep working. Then remove the iptables rule.
 6. Turn the firewall off from the Firewall tab, and expect sudo ufw status to say inactive.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-deploy-31"></a>
+
+### DEPLOY-31: The provisioning e2e spec and a VM provision pass on Windows
+
+1. On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build, then pnpm test:e2e e2e/specs/deploy-provision.spec.ts with E2E_REQUIRE=server-lab. Expect it to pass.
+2. Provision an Ubuntu 24.04 VM or VPS from the Windows build (a key from the Windows OpenSSH agent or a key file). Expect the run to succeed and each guard to prove access from Windows.
+
+Last verified not yet walked on none (Windows).
+
+<a id="manual-deploy-32"></a>
+
+### DEPLOY-32: The profile is stored on the server without secrets and fills the form on the next run
+
+1. After a run succeeds, run sudo cat /etc/<exe>/provision.conf on the server. Expect the managed header, then the profile as JSON with names, sizes and public keys only.
+2. On another computer (or after deleting the app's data), save the same server and open its Provision tab. Expect the form filled from that file, not from the suggestion.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-deploy-33"></a>
+
+### DEPLOY-33: One approval covers the plan, and a change on the server since then stops the run before the changed module
+
+1. Plan provisioning for a fresh VM or VPS, and note the modules and change sets listed. Approve it once.
+2. While an early package module runs, create /etc/apt/apt.conf.d/<exe>-auto-upgrades by hand on the server with any content.
+3. Expect the run to stop failed at unattendedUpgrades with changedSincePlan, nothing of that module or after it applied, and the modules before it applied. Plan again and expect the file shown as foreign, with its diff.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-deploy-34"></a>
+
+### DEPLOY-34: Provisioning a real VPS hardens SSH without locking anyone out (DigitalOcean or Hetzner, root by key, cloud-init)
+
+1. Create an Ubuntu 24.04 droplet or server with your SSH key for root, and keep the provider's web console open. Save it as a Server (root, by key) and open its Provision tab.
+2. Expect every precondition met, your key offered, and Plan to list base, user, ssh, swap, time, firewall, nginx, PHP, Composer, Node, Supervisor, certbot and unattended upgrades. Apply it.
+3. While each SSH and firewall module shows Checking access, expect it to end Succeeded within two minutes, and the run Provisioning finished.
+4. From another terminal, expect ssh -o PubkeyAuthentication=no root@<server> to be refused, ssh root@<server> and ssh deploy@<server> to log in by key, and sudo sshd -T to show passwordauthentication no and permitrootlogin prohibit-password.
+5. Plan again with the same profile, and expect every module done or off.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-deploy-35"></a>
+
+### DEPLOY-35: The provisioning VM tests pass on Ubuntu 24.04 and 26.04 (pnpm test:vm)
+
+1. On a macOS or Linux machine with Multipass, run pnpm test:vm:up (two VMs, about ten minutes), then pnpm test:vm.
+2. Expect every test in packages/core/test/vm/provision.vm.test.ts to pass. They provision both releases end to end (base, user, ssh, swap, time, the firewall, nginx, PHP, Composer, Node, MySQL, Supervisor, certbot, unattended upgrades and fail2ban), check each over SSH, plan again with nothing to apply, and prove the guards revert what they can't prove.
+3. [object Object]
+4. Run pnpm test:vm:down.
+5. Then by hand on a fresh 24.04 VM: add a NodeSource source of your own first (curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -), then provision with NodeSource Node 24. Record what the Node module does: apt refuses two sources for one repository with different Signed-By keys.
+
+Last verified not yet walked on none (macOS, Linux).
+
+<a id="manual-deploy-36"></a>
+
+### DEPLOY-36: Closing the laptop mid-run, then re-attaching, never starts the next module on its own
+
+1. Start provisioning a fresh VM or VPS. While the user or ssh module shows Checking access, close the laptop lid for three minutes.
+2. Open it and the app. Expect the run detached, the module reverted (its timed revert fired with nobody to prove it), and the run failed when the Provision tab reads it, with sshReverted. Expect ssh root@<server> to still work.
+3. Start another run and quit the app while a package module runs. Start the app again and open the run from its notification. Expect it detached, its job followed again until it ends, and nothing more started until you click Continue; then expect each remaining module planned again before its job.
+
+Last verified not yet walked on none (macOS).
+
+<a id="manual-deploy-37"></a>
+
+### DEPLOY-37: A run stores and sends no password, reads no private key, and removes nothing
+
+1. After pnpm test:vm (or a VPS run), search the app's data folder and its logs for the VM's root password (in test/vm/.state/root-password) without printing it, for example with grep -rlF -f test/vm/.state/root-password <data folder>. Expect no match.
+2. On the server, compare dpkg -l before and after a run, and the files under /etc that the profile doesn't name (ls -la /etc/ssh /etc/apt/apt.conf.d /etc/systemd/system). Expect only additions, and the files the plan listed.
+3. Expect the deploy key, the host keys and every private key on the server to be untouched (their modification times unchanged).
 
 Last verified not yet walked on none (macOS).

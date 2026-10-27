@@ -164,6 +164,7 @@ export function siteView(
   runtimeOf: (key: string) => SiteProcessRuntime,
   routed: string | null = null,
   tasks: readonly string[] = [],
+  share: Site['share'] = null,
 ): Site {
   const { record } = context;
   const processes = processesOf(context);
@@ -188,7 +189,7 @@ export function siteView(
     missing: context.missing,
     runtime,
     recipe: { state: context.recipe.read.state, approval: context.recipe.approval },
-    share: null, // shares arrive with WP 13.18
+    share,
   };
 }
 

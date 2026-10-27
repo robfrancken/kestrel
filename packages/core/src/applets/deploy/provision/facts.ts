@@ -115,8 +115,12 @@ export function factsScript(marker: string, request: FactsRequest): string {
     'say www "$(stat -c %U -- /var/www 2>/dev/null | first)" "$(if [ -L /var/www ]; then printf link; fi)"',
     `if r grep -qisE '^[[:space:]]*Match[[:space:]]' -- /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; then say match yes; fi`,
     ...call('login', names('logins', request.sshdLogins, UNIX_NAME, NAMES_MAX)),
-    'if [ -x /usr/local/bin/composer ]; then say composer "$(t /usr/local/bin/composer --no-interaction --version 2>/dev/null | first)"; fi',
-    'say node "$(t node --version 2>/dev/null | first)"',
+    // The tools' own versions, run from / so no project file there is read, without Composer's plugins or scripts, and
+    // only Ubuntu's node: a user's own on the PATH can't make the module look done (review of #330). Each runs only as a
+    // file of root's, not a link, since the login may be root (review of #343).
+    'if [ -x /usr/local/bin/composer ] && [ ! -L /usr/local/bin/composer ] && [ "$(stat -c %u -- /usr/local/bin/composer)" = 0 ]; then say composer "$(cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version 2>/dev/null | first)"; fi',
+    // /usr/bin/node may be a link (Debian's node → nodejs): its target runs, when it is root's and under /usr.
+    'n=$(readlink -f -- /usr/bin/node 2>/dev/null); case "$n" in /usr/*) if [ -x "$n" ] && [ "$(stat -c %u -- "$n")" = 0 ]; then say node "$(cd / && t "$n" --version 2>/dev/null | first)"; fi ;; esac',
     'true',
   ].join('\n');
 }

@@ -113,6 +113,89 @@
   verified: not yet walked
   version: none
   os: [macOS]
+- id: DEPLOY-34
+  title: Provisioning a real VPS hardens SSH without locking anyone out (DigitalOcean or Hetzner, root by key, cloud-init)
+  steps:
+    - Create an Ubuntu 24.04 droplet or server with your SSH key for root, and keep the provider's web console open. Save it as a Server (root, by key) and open its Provision tab.
+    - Expect every precondition met, your key offered, and Plan to list base, user, ssh, swap, time, firewall, nginx, PHP, Composer, Node, Supervisor, certbot and unattended upgrades. Apply it.
+    - While each SSH and firewall module shows Checking access, expect it to end Succeeded within two minutes, and the run Provisioning finished.
+    - From another terminal, expect ssh -o PubkeyAuthentication=no root@<server> to be refused, ssh root@<server> and ssh deploy@<server> to log in by key, and sudo sshd -T to show passwordauthentication no and permitrootlogin prohibit-password.
+    - Plan again with the same profile, and expect every module done or off.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-34
+  title: An AWS-style ubuntu sudo login provisions with root login off
+  steps:
+    - Launch an Ubuntu 24.04 EC2 instance (or any server whose login is ubuntu with passwordless sudo and no root login), save it as a Server as ubuntu by key, and open its Provision tab.
+    - Expect the suggested profile's root login to be Off. Plan and apply.
+    - Expect ssh ubuntu@<server> and ssh deploy@<server> to log in by key, ssh root@<server> to be refused, and sudo sshd -T to show permitrootlogin no.
+    - Save a second Server for the same machine as root, open Provision from the first again, and expect the plan to refuse rootLoginInUse, naming the second record.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-36
+  title: Closing the laptop mid-run, then re-attaching, never starts the next module on its own
+  steps:
+    - Start provisioning a fresh VM or VPS. While the user or ssh module shows Checking access, close the laptop lid for three minutes.
+    - Open it and the app. Expect the run detached, the module reverted (its timed revert fired with nobody to prove it), and the run failed when the Provision tab reads it, with sshReverted. Expect ssh root@<server> to still work.
+    - Start another run and quit the app while a package module runs. Start the app again and open the run from its notification. Expect it detached, its job followed again until it ends, and nothing more started until you click Continue; then expect each remaining module planned again before its job.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-34
+  title: Provisioning from a machine that reaches the Server over IPv6
+  steps:
+    - On a network with IPv6, save a Server by its IPv6 address (or a name that resolves only to one), with root by key, and provision it.
+    - Expect each SSH module's guard to end Succeeded, and sudo sshd -T -C user=root,host=<your IPv6>,addr=<your IPv6> on the server to show the hardened values.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-31
+  title: The provisioning e2e spec and a VM provision pass on Windows
+  steps:
+    - On Windows with Docker Desktop running, run pnpm install, pnpm test:env:up and pnpm build, then pnpm test:e2e e2e/specs/deploy-provision.spec.ts with E2E_REQUIRE=server-lab. Expect it to pass.
+    - Provision an Ubuntu 24.04 VM or VPS from the Windows build (a key from the Windows OpenSSH agent or a key file). Expect the run to succeed and each guard to prove access from Windows.
+  verified: not yet walked
+  version: none
+  os: [Windows]
+- id: DEPLOY-35
+  title: The provisioning VM tests pass on Ubuntu 24.04 and 26.04 (pnpm test:vm)
+  steps:
+    - On a macOS or Linux machine with Multipass, run pnpm test:vm:up (two VMs, about ten minutes), then pnpm test:vm.
+    - Expect every test in packages/core/test/vm/provision.vm.test.ts to pass. They provision both releases end to end (base, user, ssh, swap, time, the firewall, nginx, PHP, Composer, Node, MySQL, Supervisor, certbot, unattended upgrades and fail2ban), check each over SSH, plan again with nothing to apply, and prove the guards revert what they can't prove.
+    - On 26.04 they also check sudo-rs and uutils against the core's commands, a custom AuthorizedKeysFile kept, and a server set up by hand adopted. A failure at the node module there means apt refused NodeSource's key (its SHA-1 signatures): record it, and use the archive's Node on 26.04 until NodeSource re-signs.
+    - Run pnpm test:vm:down.
+    - 'Then by hand on a fresh 24.04 VM: add a NodeSource source of your own first (curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -), then provision with NodeSource Node 24. Record what the Node module does: apt refuses two sources for one repository with different Signed-By keys.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux]
+- id: DEPLOY-32
+  title: The profile is stored on the server without secrets and fills the form on the next run
+  steps:
+    - After a run succeeds, run sudo cat /etc/<exe>/provision.conf on the server. Expect the managed header, then the profile as JSON with names, sizes and public keys only.
+    - On another computer (or after deleting the app's data), save the same server and open its Provision tab. Expect the form filled from that file, not from the suggestion.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-33
+  title: One approval covers the plan, and a change on the server since then stops the run before the changed module
+  steps:
+    - Plan provisioning for a fresh VM or VPS, and note the modules and change sets listed. Approve it once.
+    - While an early package module runs, create /etc/apt/apt.conf.d/<exe>-auto-upgrades by hand on the server with any content.
+    - Expect the run to stop failed at unattendedUpgrades with changedSincePlan, nothing of that module or after it applied, and the modules before it applied. Plan again and expect the file shown as foreign, with its diff.
+  verified: not yet walked
+  version: none
+  os: [macOS]
+- id: DEPLOY-37
+  title: A run stores and sends no password, reads no private key, and removes nothing
+  steps:
+    - After pnpm test:vm (or a VPS run), search the app's data folder and its logs for the VM's root password (in test/vm/.state/root-password) without printing it, for example with grep -rlF -f test/vm/.state/root-password <data folder>. Expect no match.
+    - On the server, compare dpkg -l before and after a run, and the files under /etc that the profile doesn't name (ls -la /etc/ssh /etc/apt/apt.conf.d /etc/systemd/system). Expect only additions, and the files the plan listed.
+    - Expect the deploy key, the host keys and every private key on the server to be untouched (their modification times unchanged).
+  verified: not yet walked
+  version: none
+  os: [macOS]
 - id: REVIEW-7
   title: A sign-off from Airlock satisfies a protected branch on real GitHub, goes stale on a push, and a token posts a status
   steps:
@@ -236,6 +319,17 @@
     - "Linux: note cat /proc/sys/net/ipv4/ip_unprivileged_port_start (usually 1024). Press Preview on ports 80 and 443: it says every program on the computer may then bind ports 80 and up, and lists /etc/sysctl.d/60-kestrel-sites-ports.conf and sysctl -w net.ipv4.ip_unprivileged_port_start=80. Turn on gives one polkit prompt; the value becomes 80 and stays 80 after a reboot."
     - 'Linux: the router moves to ports 80 and 443, and http://shop.test/ and https://shop.test/ open with no port in the URL. Undo gives one prompt, removes the drop-in, and the value goes back to the one you noted; the router goes back to 8180 and 8443.'
     - 'macOS and Windows: there is no prompt. The toggle moves the router to ports 80 and 443, and http://shop.test/ opens with no port. With another program already listening on port 80 (python3 -m http.server 80 on macOS), the toggle refuses and says the port is busy, and the router stays on 8180 and 8443. Turning it off moves the router back.'
+  verified: not yet walked
+  version: none
+  os: [macOS, Linux, Windows]
+- id: SITES-18
+  title: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
+  steps:
+    - 'LAN: share a running site on your Wi-Fi address for 15 minutes. Open the QR code on a phone on the same network: the site loads, and the address bar loses ?share-key= after the first load. Open the plain URL (no key) in a private window: a "This link needs its share key" page, with nothing of the request in it.'
+    - 'Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.'
+    - 'ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok''s local inspector (127.0.0.1:4040) is not listening.'
+    - 'Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.'
+    - 'Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.'
   verified: not yet walked
   version: none
   os: [macOS, Linux, Windows]

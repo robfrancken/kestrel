@@ -119,7 +119,14 @@ describe('sites schemas', () => {
   });
 
   it("fetches only a pull request's head or a branch", () => {
-    for (const ref of ['refs/pull/1/head', 'refs/pull/128/head', 'refs/heads/main', 'refs/heads/feature/x'])
+    for (const ref of [
+      'refs/pull/1/head',
+      'refs/pull/128/head',
+      'refs/heads/main',
+      'refs/heads/feature/x',
+      // Review Phase 3 plan §6.6: a GitLab merge request's head.
+      'refs/merge-requests/12/head',
+    ])
       expect(RemoteRefSchema.safeParse(ref).success, ref).toBe(true);
     for (const ref of [
       '+refs/pull/1/head:refs/heads/release',
@@ -127,6 +134,9 @@ describe('sites schemas', () => {
       '+refs/pull/1/head',
       'refs/pull/0/head',
       'refs/pull/1/merge',
+      'refs/merge-requests/0/head',
+      'refs/merge-requests/12/merge',
+      '+refs/merge-requests/12/head:refs/heads/main',
       'refs/tags/v1',
       'refs/heads/',
       'refs/heads/a..b',
@@ -172,6 +182,10 @@ describe('sites schemas', () => {
     const pr = (fork: boolean) => ({ number: 7, author: 'bob', fork });
     expect(isUntrustedBranchRun({ remoteRef: 'refs/pull/7/head', pullRequest: pr(true) })).toBe(true);
     expect(isUntrustedBranchRun({ remoteRef: 'refs/pull/7/head' })).toBe(true);
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/merge-requests/7/head' })).toBe(true);
+    expect(isUntrustedBranchRun({ remoteRef: 'refs/merge-requests/7/head', pullRequest: pr(false) })).toBe(
+      false,
+    );
     expect(isUntrustedBranchRun({ remoteRef: 'refs/heads/feature', pullRequest: pr(true) })).toBe(true);
     expect(isUntrustedBranchRun({ remoteRef: 'refs/pull/7/head', pullRequest: pr(false) })).toBe(false);
     expect(isUntrustedBranchRun({ remoteRef: 'refs/heads/feature' })).toBe(false);

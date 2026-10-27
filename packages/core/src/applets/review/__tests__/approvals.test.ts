@@ -42,6 +42,7 @@ describe('review.approvals.forCommit', () => {
         at: '2026-10-21T08:00:00Z',
         url: expect.stringContaining('#pullrequestreview-') as string,
       },
+      range: null,
     });
   });
 

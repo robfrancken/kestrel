@@ -35,6 +35,7 @@ describe('preflight (review Phase 2 plan §3.5)', () => {
       'reviewsNotRequired',
       'statusNotAccepted',
       'checkNameDiffers',
+      'approvalsKept',
     ]);
   });
 

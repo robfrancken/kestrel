@@ -135,7 +135,7 @@ export function emptyFirewallRead(client: GuardClient): FirewallRead {
 }
 
 /** Reads ufw over `session`: TOOL_FAILED (never the server's stderr) when the script fails. */
-async function readFirewall(
+export async function readFirewall(
   session: SshSession,
   root: RootPrivilege,
   signal?: AbortSignal,
@@ -151,7 +151,7 @@ async function readFirewall(
 }
 
 /** The rules the read found, as one list; null when a file is missing or a rule can't be shown. */
-const liveOf = (read: FirewallRead): LiveRules | null =>
+export const liveOf = (read: FirewallRead): LiveRules | null =>
   read.v4 === null || read.v6 === null ? null : liveRules({ v4: read.v4.text, v6: read.v6.text }, read.ipv6);
 
 const noClient = (server: Server) =>
