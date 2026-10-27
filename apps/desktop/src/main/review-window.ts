@@ -1,7 +1,6 @@
 import type {
   BrowserWindow,
   BrowserWindowConstructorOptions,
-  Certificate,
   Session,
   WebContents,
   WebContentsView,
@@ -15,10 +14,12 @@ import { originRefuser } from '@suite/egress';
 import { createSiteCapture, fitPng, type SiteCapture } from './review-capture';
 import { createSiteOverlay, type SiteOverlay } from './review-overlay';
 import {
+  guardContents,
+  guardSession,
   judgeNavigation,
-  judgeRequest,
   reportedUrl,
   siteLists,
+  type SiteHooks,
   type SiteLists,
   type SiteVerdict,
 } from './review-site';
@@ -104,8 +105,6 @@ function sitePreferences(partition: string): WebPreferences {
 
 const BLOCKED_NOTICE_MS = 1_000;
 const BLOCKED_KEYS_MAX = 500;
-/** Chromium asks again when the proxy refuses the credentials: past this, the window stops answering. */
-const PROXY_ANSWERS_MAX = 10;
 
 export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   const now = deps.now ?? (() => Date.now());
@@ -164,114 +163,15 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       });
   }
 
-  /** Permissions, devices, downloads, the spell checker, the proxy and the filter: the partition's own rules. */
-  async function guardSession(site: Site, proxy: Params<'main.reviewWindow.open'>['proxy']): Promise<void> {
-    const ses = site.session;
-    const siteId = site.view.webContents.id;
-    ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
-    ses.setPermissionCheckHandler(() => false);
-    ses.setDevicePermissionHandler(() => false);
-    ses.setDisplayMediaRequestHandler((_request, callback) => callback({}));
-    ses.on('select-hid-device', (event, _details, callback) => {
-      event.preventDefault();
-      callback();
-    });
-    ses.on('select-usb-device', (event, _details, callback) => {
-      event.preventDefault();
-      callback();
-    });
-    ses.on('select-serial-port', (event, _ports, _contents, callback) => {
-      event.preventDefault();
-      callback('');
-    });
-    ses.on('will-download', (event, item) => {
-      event.preventDefault();
-      blocked(site, judgeRequest(item.getURL(), { loopback: new Set(), hosts: new Set() }, refuses));
-    });
-    ses.setSpellCheckerEnabled(false);
-    ses.webRequest.onBeforeRequest((details, callback) => {
-      // The site's DevTools front end, its own webContents, loads its own pages; nothing else passes here.
-      const frontEnd = details.webContentsId !== undefined && details.webContentsId !== siteId;
-      if (frontEnd && details.url.startsWith('devtools://')) return callback({});
-      const verdict = judgeRequest(details.url, site.lists, refuses);
-      if (!verdict.allowed) blocked(site, verdict);
-      callback(verdict.allowed ? {} : { cancel: true });
-    });
-    const rules = `127.0.0.1:${proxy.port}`;
-    // `<-loopback>` takes Chromium's own loopback bypass off, so the site's loopback requests reach the proxy too.
-    await ses.setProxy({
-      mode: 'fixed_servers',
-      proxyRules: `http=${rules};https=${rules}`,
-      proxyBypassRules: '<-loopback>',
-    });
-  }
-
-  /** Navigation, popups, webviews, the proxy's challenge, crashes, keys: the site view's own handlers. */
-  function guardContents(site: Site, proxy: Params<'main.reviewWindow.open'>['proxy']): void {
-    const contents = site.view.webContents;
-    const judged = (event: { url: string; isMainFrame: boolean; preventDefault(): void }): void => {
-      const verdict = judgeNavigation(event.url, event.isMainFrame, site.lists, refuses);
-      if (verdict.allowed) return;
-      event.preventDefault();
-      blocked(site, verdict);
+  /** What the site view's guards (review-site.ts) tell this window. */
+  function hooks(site: Site): SiteHooks {
+    return {
+      lists: () => site.lists,
+      refuses,
+      blocked: (verdict, url) => blocked(site, verdict, url),
+      navigated: (url) => navigated(site, url),
+      report: (reason) => report({ browserId: site.id, reason }),
     };
-    contents.on('will-frame-navigate', judged);
-    contents.on('will-redirect', judged);
-    contents.on('will-attach-webview', (event) => event.preventDefault());
-    contents.setWindowOpenHandler(({ url }) => {
-      const verdict = judgeNavigation(url, true, site.lists, refuses);
-      if (verdict.allowed) void contents.loadURL(url).catch(() => undefined);
-      else blocked(site, verdict, url);
-      return { action: 'deny' };
-    });
-    let proxyAnswers = 0;
-    contents.on('login', (event, _details, authInfo, callback) => {
-      event.preventDefault();
-      const ours = authInfo.isProxy && authInfo.host === '127.0.0.1' && authInfo.port === proxy.port;
-      if (ours && proxyAnswers < PROXY_ANSWERS_MAX) {
-        proxyAnswers++;
-        return callback(proxy.username, proxy.password);
-      }
-      callback();
-      // A site's own password prompt: the strip says to open it in the browser.
-      if (!authInfo.isProxy) blocked(site, { allowed: false, host: authInfo.host, port: authInfo.port });
-    });
-    contents.on('select-bluetooth-device', (event, _devices, callback) => {
-      event.preventDefault();
-      callback('');
-    });
-    // Electron would otherwise offer the first certificate in the user's store.
-    contents.on('select-client-certificate', (event, _url, _certificates, callback) => {
-      event.preventDefault();
-      (callback as (certificate?: Certificate) => void)();
-    });
-    // A page's `beforeunload` never keeps the window on it.
-    contents.on('will-prevent-unload', (event) => event.preventDefault());
-    contents.on('did-navigate', (_event, url) => navigated(site, url));
-    contents.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-      if (isMainFrame) navigated(site, url);
-    });
-    contents.on('render-process-gone', () => report({ browserId: site.id, reason: 'crashed' }));
-    contents.on('unresponsive', () => report({ browserId: site.id, reason: 'crashed' }));
-    contents.on('before-input-event', (event, input) => {
-      if (input.type !== 'keyDown' || input.isAutoRepeat) return;
-      const command =
-        deps.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta;
-      const key = input.key.toLowerCase();
-      if (command && input.shift && !input.alt && key === 's') {
-        event.preventDefault();
-        report({ browserId: site.id, reason: 'captureRequested' });
-      } else if (
-        input.key === 'F12' ||
-        (command && key === 'i' && (deps.platform === 'darwin' ? input.alt : input.shift))
-      ) {
-        // Only the tester's keys open the site's DevTools: the page can't press them.
-        event.preventDefault();
-        if (contents.isDevToolsOpened()) contents.closeDevTools();
-        else contents.openDevTools({ mode: 'detach' });
-      }
-    });
-    contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
   }
 
   function navigated(site: Site, url: string): void {
@@ -360,8 +260,8 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       let site: Site | null = null;
       try {
         site = created(params, lists);
-        await guardSession(site, params.proxy);
-        guardContents(site, params.proxy);
+        await guardSession(site.session, site.view.webContents.id, params.proxy, hooks(site));
+        guardContents(site.view.webContents, params.proxy, deps.platform, hooks(site));
         const opened = site;
         opened.host.contentView.addChildView(opened.view);
         opened.host.on('resize', () => placeView(opened));

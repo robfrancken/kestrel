@@ -49,9 +49,10 @@ The sites applet's reverse proxy (sites design §7.2): `http://<slug>.localhost:
 
 `startBrowseProxy({ gate })` (review Phase 3 plan §3.1.4) is the HTTP proxy every review window's page goes through. The core starts it with the first window and gives each window `open({ id, username, password, loopback })`; main points the window's session at it, and answers its Basic challenge with those credentials.
 
-- **Loopback:** only the window's own `host:port` origins (`*.localhost` pinned to 127.0.0.1), never one in `refusedOrigins` (the dev server). An absolute-form request is forwarded with `Host` set to the authority it checked, never the client's, and hop-by-hop headers dropped.
-- **Anything else:** https only (CONNECT), allowed by the window's own rules (`gate.checkOwn`, source `{ kind: 'reviewWindow', id }`): another owner's rule never covers a page. The proxy resolves a name itself and refuses it when any address is loopback, private, CGNAT, ULA, link-local or reserved (DNS rebinding), then connects to the address it checked. An IP literal may name a LAN host, never a link-local or reserved one.
+- **Loopback:** only the window's own `host:port` origins (`*.localhost` pinned to 127.0.0.1), never one in `refusedOrigins` (the dev server), which is refused at every loopback name and address at its port. An absolute-form request is forwarded with `Host` set to the authority it checked, never the client's, and hop-by-hop headers dropped.
+- **Anything else:** https only (CONNECT), allowed by the window's own rules (`gate.checkOwn`, source `{ kind: 'reviewWindow', id }`): another owner's rule never covers a page. The proxy resolves a name itself and refuses it when any address is loopback, private, CGNAT, ULA, link-local or reserved (DNS rebinding), then connects to the address it checked. An IP literal may name a LAN host, never a link-local (cloud metadata), unspecified or reserved one. An IPv6 address that carries an IPv4 one (mapped, compatible, translated, NAT64, 6to4) is judged as that address.
 - **Limits:** request targets parsed strictly (400 otherwise), 256 upstream connections per window (503), 5 minutes idle, every connection destroyed when its window closes. It logs nothing about a request; `onBlocked` tells the core what a page was refused.
+- **Main's filter** judges the same way with `isLoopbackHost`, `originKey`, `originKeys` and `originRefuser`, which `@suite/egress` exports for it.
 
 ## The ledger
 
