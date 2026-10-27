@@ -99,8 +99,9 @@ export function binaryOnPath(tool: string, pathEnv = process.env['PATH'] ?? ''):
 
 /**
  * Whether `tool` on PATH is usable by the core (asked once per tool). For php that means the first php that isn't a
- * script (binaryOnPath) runs a script from a fresh temp folder and reports a PHP_BINARY that exists on this machine.
- * The core's own PHP suites use the same probe (packages/core/test/code/php.ts, usablePhp).
+ * script (binaryOnPath) runs a script from a fresh temp folder and reports a PHP_BINARY that exists on this machine:
+ * the core runs php only through detection, which passes over wrappers too. The core's own PHP suites run `php` by
+ * name, so their probe judges what that name resolves to instead (packages/core/test/code/php.ts, usablePhp).
  */
 function onPath(tool: 'php'): boolean {
   let ok = found.get(tool);
