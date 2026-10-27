@@ -1,8 +1,16 @@
 // @suite/egress (suite principles §3.2): the one gate every outbound connection passes, its allow rules and its
 // ledger, plus the loopback `*.localhost` router (sites design §7.2), its HTTPS listener and the `.test` DNS responder
 // (sites Phase 3 plan §3.2), and the router's share listeners (plan §3.4). It imports only Node built-ins, @suite/contracts and @suite/brand: the core and the main
-// process load it at start-up.
+// process load it at start-up. The review window's proxy (review Phase 3 plan §3.1.4) runs in the core.
 
+export { isLoopbackHost, originKey, originRefuser } from './browse/address';
+export {
+  originKeys,
+  startBrowseProxy,
+  type BrowseProxy,
+  type BrowseProxyOptions,
+  type BrowseWindow,
+} from './browse/proxy';
 export { listenLoopbackDns, type DnsListener } from './dns/responder';
 export { createEgressGate, type EgressGate, type EgressGateOptions } from './gate';
 export { memoryLedgerSink, type LedgerRow, type LedgerSink, type LedgerUse } from './ledger';

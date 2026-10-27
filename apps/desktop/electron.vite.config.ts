@@ -90,7 +90,11 @@ export default defineConfig({
   preload: {
     build: {
       rollupOptions: {
-        input: { index: resolve(__dirname, 'src/preload/index.ts') },
+        input: {
+          index: resolve(__dirname, 'src/preload/index.ts'),
+          // The review window's overlay page (review Phase 3 plan §3.2.2): it only receives `set` and `offset`.
+          overlay: resolve(__dirname, 'src/overlay/preload.ts'),
+        },
       },
     },
   },

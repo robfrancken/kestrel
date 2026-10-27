@@ -13,7 +13,33 @@ export function enableSandbox(): void {
   app.enableSandbox();
 }
 
-export function hardenWebContents(options: { isAppContents(contents: WebContents): boolean }): void {
+/**
+ * Refuses navigation away, popups (https links open in the system browser) and webviews in `contents`. The one
+ * exception (review Phase 3 plan §3.1.3) is a review window's site view, whose navigation its own handlers judge
+ * against the window's lists. It is decided when the event fires, since the review window registers its view just
+ * after Electron creates it; anything else, the site's DevTools front end included, stays refused. The site view's
+ * popups are denied here too until the review window sets its own handler.
+ */
+export function hardenContents(
+  contents: WebContents,
+  isReviewSite: (contents: WebContents) => boolean,
+): void {
+  // Same-document changes (the app's hash routes) don't fire will-navigate; anything else would leave the app.
+  contents.on('will-navigate', (event) => {
+    if (!isReviewSite(contents)) event.preventDefault();
+  });
+  contents.on('will-attach-webview', (event) => event.preventDefault());
+  contents.setWindowOpenHandler(({ url }) => {
+    if (!isReviewSite(contents) && isAllowedExternalUrl(url) && new URL(url).protocol === 'https:')
+      void openExternalUrl(url);
+    return { action: 'deny' };
+  });
+}
+
+export function hardenWebContents(options: {
+  isAppContents: (contents: WebContents) => boolean;
+  isReviewSite: (contents: WebContents) => boolean;
+}): void {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((contents, permission, callback) =>
     callback(isPermissionAllowed(permission, options.isAppContents(contents))),
@@ -22,13 +48,5 @@ export function hardenWebContents(options: { isAppContents(contents: WebContents
     isPermissionAllowed(permission, contents !== null && options.isAppContents(contents)),
   );
 
-  app.on('web-contents-created', (_event, contents) => {
-    // Same-document changes (the app's hash routes) don't fire will-navigate; anything else would leave the app.
-    contents.on('will-navigate', (event) => event.preventDefault());
-    contents.on('will-attach-webview', (event) => event.preventDefault());
-    contents.setWindowOpenHandler(({ url }) => {
-      if (isAllowedExternalUrl(url) && new URL(url).protocol === 'https:') void openExternalUrl(url);
-      return { action: 'deny' };
-    });
-  });
+  app.on('web-contents-created', (_event, contents) => hardenContents(contents, options.isReviewSite));
 }

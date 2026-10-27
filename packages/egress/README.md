@@ -45,6 +45,17 @@ The sites applet's reverse proxy (sites design §7.2): `http://<slug>.localhost:
 
 `resolvesToLoopback(name)` asks the system resolver whether a `*.localhost` name reaches loopback (one lookup, 2 s); it refuses any other name. The recorder (`./testing`) treats such lookups as loopback queries.
 
+## The review window's proxy
+
+`startBrowseProxy({ gate })` (review Phase 3 plan §3.1.4) is the HTTP proxy every review window's page goes through. The core starts it with the first window and gives each window `open({ id, username, password, loopback })`; main points the window's session at it, and answers its Basic challenge with those credentials.
+
+- **Loopback:** only the window's own `host:port` origins (`*.localhost` and the sites router's `*.test` names pinned to 127.0.0.1, `::1` however it is spelt), never one in `refusedOrigins` (the dev server), which is refused at every loopback name and address at its port. An absolute-form request is forwarded with `Host` set to the authority it checked, never the client's, and hop-by-hop headers dropped.
+- **Anything else:** https only (CONNECT), allowed by the window's own rules (`gate.checkOwn`, source `{ kind: 'reviewWindow', id }`): another owner's rule never covers a page. The proxy resolves a name itself and refuses it when any address is loopback, private, CGNAT, ULA, link-local or reserved (DNS rebinding), then connects to the address it checked. An IP literal may name a LAN host, never a link-local, cloud metadata (`fd00:ec2::254`, `100.100.100.200`), unspecified or reserved one. An IPv6 address that carries an IPv4 one (mapped, compatible, translated, NAT64, 6to4) is judged as that address.
+- **Races:** a lookup holds one of the window's sockets, and the window and its own rule are checked again once it answers, so a window closed or a rule revoked meanwhile reaches nothing.
+- **A hostile upstream:** a status outside 100–599, or a header Node can't send, is a 502, never a thrown error.
+- **Limits:** request targets parsed strictly (400 otherwise), 256 upstream connections per window (503), 5 minutes idle, every connection destroyed when its window closes. It logs nothing about a request; `onBlocked` tells the core what a page was refused.
+- **Main's filter** judges the same way with `isLoopbackHost`, `originKey`, `originKeys` and `originRefuser`, which `@suite/egress` exports for it.
+
 ## The ledger
 
 A `LedgerSink` keeps one row per host, port, protocol, applet and source, with first seen, last used, connections made and attempts refused. The core's sink is the `egress_ledger` table, the main process's a JSON file, and tests use `memoryLedgerSink()`. `gate.ledger()` adds whether each row's own owner still has a rule. Rows hold host and port only: never a URL, path, query string, user name or password, and refusals don't either.

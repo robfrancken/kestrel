@@ -38,6 +38,12 @@ export interface EgressGate {
   revokeOwner(owner: EgressSource): void;
   /** Throws EGRESS_DENIED (and records it) unless a live rule or loopback covers host:port for this protocol. */
   check(target: Target, purpose: EgressPurpose): void;
+  /**
+   * check() by `purpose.source`'s own rules alone: another owner's rule never covers it, and loopback isn't exempt.
+   * The review window's proxy asks this (review Phase 3 plan §3.1.4), so a host an account or a connection reaches
+   * stays closed to a page until the tester allows it for that window.
+   */
+  checkOwn(target: Target, purpose: EgressPurpose): void;
   /** A connected TCP socket. `protocol` is what the ledger lists it as: `tcp` (the default) or `ssh`. */
   connectTcp(
     target: { host: string; port: number; protocol?: 'tcp' | 'ssh' },
@@ -136,6 +142,9 @@ export function createEgressGate(options: EgressGateOptions): EgressGate {
     },
     revokeOwner: (owner) => rules.revokeOwner(owner),
     check,
+    checkOwn(target, purpose) {
+      if (!rules.coversFor(target, purpose.source, now())) refuse(target, purpose);
+    },
     isAllowed,
     noteUse: admit,
 
