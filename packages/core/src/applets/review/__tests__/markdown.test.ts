@@ -84,6 +84,7 @@ const text = (s: ReviewSession, extra: Partial<Parameters<typeof signOffText>[0]
   signOffText({
     session: s,
     account: { login: 'ana', auth: 'app' },
+    capabilities: { checkRuns: true },
     verdict: 'approve',
     summary: '',
     history: [],

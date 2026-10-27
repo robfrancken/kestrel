@@ -1,4 +1,10 @@
-import { isSuiteError, suiteError, type EgressPurpose, type SuiteErrorException } from '@suite/contracts';
+import {
+  isSuiteError,
+  suiteError,
+  type AccountKind,
+  type EgressPurpose,
+  type SuiteErrorException,
+} from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
 // Review design §3.2: one JSON request to a code host through the egress gate, and the host's errors as SuiteErrors.
@@ -17,7 +23,7 @@ export interface HttpResult {
 }
 
 export interface HttpRequest {
-  method: 'GET' | 'POST' | 'PATCH';
+  method: 'GET' | 'POST' | 'PATCH' | 'PUT';
   headers: Record<string, string>;
   body?: string;
 }
@@ -100,25 +106,65 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** The host's own message: one line, at most 500 characters. */
-export function hostMessage(body: unknown): string | undefined {
+/** A token GitHub or GitLab names by its prefix, which a host may echo in its message. */
+const TOKEN = /\b(?:gh[pousr]_|github_pat_|gl(?:pat|oas|rt|ft|ptt|cbt|dt|soat)-)[A-Za-z0-9_-]+/g;
+
+/** GitLab's validation message: `{ field: ['is invalid', …] }`, as one line. */
+const flatten = (message: object): string =>
+  Object.entries(message)
+    .map(([field, said]) => `${field} ${Array.isArray(said) ? said.map(String).join(', ') : String(said)}`)
+    .join('; ');
+
+/** A secret short enough to be a common word isn't searched for: no token is. */
+const SECRET_MIN = 8;
+
+/**
+ * The host's own message, a string or (GitLab) an object of fields: one line, at most 500 characters, with any token
+ * it echoes taken out: each of `sent` (the request's own, whatever its shape: GitLab's OAuth tokens have no prefix),
+ * then any token with a known prefix (security review of #353).
+ */
+export function hostMessage(body: unknown, sent: readonly string[] = []): string | undefined {
   const message = (body as { message?: unknown } | null)?.message;
-  return typeof message === 'string' ? message.replace(/\s+/g, ' ').trim().slice(0, 500) : undefined;
+  const text =
+    typeof message === 'string'
+      ? message
+      : message !== null && typeof message === 'object'
+        ? flatten(message)
+        : null;
+  if (text === null) return undefined;
+  const scrubbed = sent
+    .filter((secret) => secret.length >= SECRET_MIN)
+    .reduce((out, secret) => out.replaceAll(secret, '[token]'), text);
+  return scrubbed.replace(TOKEN, '[token]').replace(/\s+/g, ' ').trim().slice(0, 500);
 }
 
-/** x-ratelimit-* as the contract has it. */
+/**
+ * x-ratelimit-* (GitHub) or RateLimit-* (GitLab) as the contract has it. Without them (many self-managed GitLab hosts)
+ * the reset is now, which the watcher reads as nothing to wait for.
+ */
 export function rateLimitOf(headers: Headers, now: Date): { remaining: number; resetAt: string } {
-  const remaining = Number(headers.get('x-ratelimit-remaining'));
-  const reset = Number(headers.get('x-ratelimit-reset'));
+  const header = (name: string) => headers.get(`x-ratelimit-${name}`) ?? headers.get(`ratelimit-${name}`);
+  const remaining = Number(header('remaining'));
+  const reset = Number(header('reset'));
   return {
     remaining: Number.isInteger(remaining) && remaining >= 0 ? remaining : 0,
     resetAt: (Number.isFinite(reset) && reset > 0 ? new Date(reset * 1000) : now).toISOString(),
   };
 }
 
-/** A non-2xx answer as a SuiteError (§3.2). A 401's `data.reason` is the caller's to set. */
-export function hostError(host: string, result: HttpResult, now: Date): SuiteErrorException {
-  const detail = hostMessage(result.body);
+/**
+ * A non-2xx answer as a SuiteError (§3.2). A 401's `data.reason` is the caller's to set. On GitLab a 409 is a conflict
+ * (an approve of a head that moved), which the provider turns into REVIEW_STALE (Phase 3 plan §3.3.3). `sent`: the
+ * secrets the request carried, kept out of the detail.
+ */
+export function hostError(
+  host: string,
+  result: HttpResult,
+  now: Date,
+  kind: AccountKind = 'github',
+  sent: readonly string[] = [],
+): SuiteErrorException {
+  const detail = hostMessage(result.body, sent);
   const extras = detail === undefined ? {} : { detail };
   const { status, headers } = result;
   if (status === 401)
@@ -128,7 +174,10 @@ export function hostError(host: string, result: HttpResult, now: Date): SuiteErr
     });
   const limited =
     status === 429 ||
-    (status === 403 && (headers.get('x-ratelimit-remaining') === '0' || /rate limit/i.test(detail ?? '')));
+    (status === 403 &&
+      (headers.get('x-ratelimit-remaining') === '0' ||
+        headers.get('ratelimit-remaining') === '0' ||
+        /rate limit/i.test(detail ?? '')));
   if (limited) {
     const retryAfter = Number(headers.get('retry-after'));
     const resetAt =
@@ -148,6 +197,11 @@ export function hostError(host: string, result: HttpResult, now: Date): SuiteErr
   if (status === 404)
     return suiteError('NOT_FOUND', `${host} has no such item, or this account can't see it`, extras);
   if (status === 422) return suiteError('INVALID_INPUT', `${host} refused the request as invalid`, extras);
+  if (status === 409 && kind === 'gitlab')
+    return suiteError('INVALID_INPUT', `${host} refused the request: it conflicts with a change there`, {
+      ...extras,
+      data: { reason: 'conflict' },
+    });
   return suiteError('IO_ERROR', `${host} answered with an error (${status})`, {
     ...extras,
     retryable: status >= 500,

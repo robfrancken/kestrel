@@ -14,6 +14,7 @@ import {
 } from '@suite/contracts';
 
 import type { ReviewPostedText } from '#core/store/types';
+import { signsWithCheckRuns, type HostingCapabilities } from './hosting/api';
 
 // Review design §3.5: the Markdown a sign-off posts, which the finish dialog shows as text first. The review carries
 // the verdict, the tally, the failing and blocked steps and the tester's summary; the check run and the summary comment
@@ -196,6 +197,8 @@ const tableRows = (session: ReviewSession, login: string): string[] =>
 export interface SignOffInput {
   session: ReviewSession;
   account: Pick<Account, 'login' | 'auth'>;
+  /** What the code host can do: a check run needs `checkRuns` and an App sign-in, else the record is a status. */
+  capabilities: Pick<HostingCapabilities, 'checkRuns'>;
   verdict: Verdict;
   /** The tester's summary as they typed it. */
   summary: string;
@@ -204,7 +207,14 @@ export interface SignOffInput {
 }
 
 /** Exactly what a sign-off posts: the review, the check run or status, and the summary comment. */
-export function signOffText({ session, account, verdict, summary, history }: SignOffInput): ReviewPostedText {
+export function signOffText({
+  session,
+  account,
+  capabilities,
+  verdict,
+  summary,
+  history,
+}: SignOffInput): ReviewPostedText {
   const posts = VERDICT_POSTS[verdict];
   const counts = stepCounts(session.steps);
   const heading = [
@@ -229,7 +239,7 @@ export function signOffText({ session, account, verdict, summary, history }: Sig
 
   const rows = tableRows(session, account.login);
   let record: SubmitRecord;
-  if (account.auth === 'token')
+  if (!signsWithCheckRuns(capabilities, account))
     record =
       posts.status === null
         ? { kind: 'none' }

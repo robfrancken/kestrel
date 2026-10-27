@@ -10,6 +10,7 @@ import {
   RepoRefSchema,
   suiteError,
   type Account,
+  type RepoRef,
 } from '@suite/contracts';
 
 import type { AccountRequest } from '#core/accounts/api';
@@ -20,6 +21,7 @@ import type {
   RawBranch,
   RawBranchRules,
   RawCheckRun,
+  RawCommit,
   RawComparison,
   RawReview,
   RawSearchPull,
@@ -51,8 +53,11 @@ import {
 
 /** What the reads need of the client. */
 export interface Transport {
-  /** The account that signs in to `host`, or INVALID_INPUT `otherHost`: a token never goes to another host. */
-  check: (accountId: string, host: string) => Account;
+  /**
+   * The account that signs in to the host (or the repository's), or INVALID_INPUT `otherHost`: a token never goes to
+   * another host. A repository with a nested owner is INVALID_INPUT too: GitHub has no subgroups.
+   */
+  check: (accountId: string, where: string | RepoRef) => Account;
   call: (accountId: string, req: Omit<AccountRequest, 'reason'>, signal: AbortSignal) => Promise<unknown>;
   cachedGet: (
     accountId: string,
@@ -64,6 +69,7 @@ export interface Transport {
 
 type Reads = Pick<
   GitHubApi,
+  | 'commits'
   | 'compare'
   | 'branchRules'
   | 'branch'
@@ -313,6 +319,16 @@ function reviewOf(value: unknown, host: string): RawReview | null {
   };
 }
 
+/** A commit of the list (GET /commits): its id and its parents' ids, the first parent first; null otherwise. */
+function rawCommit(value: unknown): RawCommit | null {
+  const item = obj(value);
+  const sha = item?.['sha'];
+  const parents = item?.['parents'];
+  if (!isSha(sha) || !Array.isArray(parents)) return null;
+  const ids = parents.map((parent) => obj(parent)?.['sha']);
+  return ids.every(isSha) ? { sha, parents: ids } : null;
+}
+
 /** A search result whose repository is on the account's API host, or null. */
 function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   const item = obj(value);
@@ -330,10 +346,33 @@ function searchPullOf(value: unknown, host: string): RawSearchPull | null {
   return { repository: repository.data, number, title: cut(title, PULL_TITLE_MAX), url, updatedAt };
 }
 
+/** The commit list's page size. */
+const COMMITS_PAGE = 100;
+
 export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
   return {
+    // Review Phase 3 plan §3.4: the range walk's list, in pages of 100. Unlike the lists above, a commit that doesn't
+    // parse fails the whole list: a walk past a gap could reach the wrong commit, so the gate says unknown instead.
+    async commits(accountId, repo, from, max, signal) {
+      check(accountId, repo);
+      requireSha(from);
+      const commits: RawCommit[] = [];
+      for (let page = 1; commits.length < max; page++) {
+        const answer = await cachedGet(
+          accountId,
+          `${repoPath(repo)}/commits`,
+          { sha: from, per_page: String(COMMITS_PAGE), page: String(page) },
+          signal,
+        );
+        if (!Array.isArray(answer)) malformed('the commits');
+        for (const item of answer) commits.push(rawCommit(item) ?? malformed('the commits'));
+        if (answer.length < COMMITS_PAGE) return { commits: commits.slice(0, max), truncated: false };
+      }
+      return { commits: commits.slice(0, max), truncated: true };
+    },
+
     async compare(accountId, repo, from, to, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(from);
       requireSha(to);
       let answer: unknown;
@@ -357,7 +396,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async branchRules(accountId, repo, branch, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       return rulesOf(
         await cachedGet(
           accountId,
@@ -369,14 +408,14 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async branch(accountId, repo, branch, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       return branchOf(
         await cachedGet(accountId, `${repoPath(repo)}/branches/${branchPath(branch)}`, undefined, signal),
       );
     },
 
     async commitPulls(accountId, repo, sha, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(sha);
       const answer = await cachedGet(
         accountId,
@@ -393,7 +432,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async checkRuns(accountId, repo, sha, name, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(sha);
       if (!CheckNameSchema.safeParse(name).success) throw suiteError('INVALID_INPUT', 'Not a check name');
       const answer = obj(
@@ -410,7 +449,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async statuses(accountId, repo, sha, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(sha);
       const answer = await cachedGet(
         accountId,
@@ -424,7 +463,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async reviews(accountId, repo, number, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requirePullNumber(number);
       const found: RawReview[] = [];
       for (let page = 1; page <= REVIEW_PAGES; page++) {

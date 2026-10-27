@@ -1,7 +1,7 @@
 import { CORE_METHODS, type CoreMethodName, type ObjectRef } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { PROJECT_IDS, SAVED_SERVER_IDS } from '../src/testing';
+import { MOCK_DIFF_ID, PROJECT_IDS, SAVED_SERVER_IDS } from '../src/testing';
 import { ids, open, setup, until } from './helpers';
 
 // WP 0.2 acceptance criterion 4: the mock implements every method of spec 02 §5. Each call below goes through the
@@ -669,7 +669,37 @@ describe('every RPC method', () => {
     );
     offProvision();
     await call('sites.stop', () => core.sites.stop({ siteId: site.id }));
+    // capture.* (capture and snapshot design §8.2): the shop site's records, its mode, an export and a clear.
+    await call('capture.mode.get', () => core.capture.mode.get({ siteId: site.id }));
+    await call('capture.mode.set', () =>
+      core.capture.mode.set({ siteId: site.id, mode: 'full', explained: true }),
+    );
+    const page = await call('capture.requests.list', () => core.capture.requests.list({ siteId: site.id }));
+    const requestId = page.items[0]!.requestId;
+    await call('capture.requests.get', () => core.capture.requests.get({ requestId }));
+    await call('capture.export', () =>
+      core.capture.export({ requestIds: [requestId], path: '/Users/dev/Desktop' }),
+    );
+    await call('capture.requests.clear', () => core.capture.requests.clear({ siteId: site.id }));
     await call('sites.remove', () => core.sites.remove({ siteId: site.id }));
+    // snapshots.* (§16.2): a snapshot of local.sqlite, restored into a copy, a clone into it, then removed.
+    {
+      const local = { connectionId: ids.localSqlite, database: 'main' };
+      const taking = await call('snapshots.plan', () => core.snapshots.plan({ action: 'create', ...local }));
+      const changed = new Promise<string>((resolve) => {
+        const off = core.on('snapshots.changed', ({ snapshotId, reason }) => {
+          if (reason !== 'created') return;
+          off();
+          resolve(snapshotId);
+        });
+      });
+      await call('snapshots.apply', () => core.snapshots.apply({ planId: taking.planId }));
+      const snapshotId = await changed;
+      await call('snapshots.list', () => core.snapshots.list({ connectionId: ids.localSqlite }));
+      const removing = await core.snapshots.plan({ action: 'remove', snapshotId });
+      await core.snapshots.apply({ planId: removing.planId });
+      await call('snapshots.diff.get', () => core.snapshots.diff.get({ diffId: MOCK_DIFF_ID }));
+    }
     // accounts and review (WP 14.1): sign in with a token, then sign off on acme/shop#128 tested at a URL.
     const flow = await call('accounts.signIn.start', () => core.accounts.signIn.start({ kind: 'github' }));
     await call('accounts.signIn.cancel', () => core.accounts.signIn.cancel({ flowId: flow.flowId }));

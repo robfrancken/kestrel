@@ -148,17 +148,16 @@ describe('the system-change engine', () => {
     });
   });
 
-  it('lists the three kinds; the CA’s trust and low ports arrive with WP 13.16d', async () => {
+  it('lists the three kinds; on macOS ports 80 and 443 need no system change (WP 13.16d)', async () => {
     const { system } = darwin();
 
     const changes = await system.list();
 
-    expect(changes.map((change) => [change.kind, change.available, change.state])).toEqual([
-      ['testNames', true, 'off'],
-      ['caTrust', false, 'off'],
-      ['lowPorts', false, 'off'],
+    expect(changes.map((change) => [change.kind, change.available, change.state, change.mechanism])).toEqual([
+      ['testNames', true, 'off', 'resolverFile'],
+      ['caTrust', true, 'off', 'userKeychain'],
+      ['lowPorts', false, 'off', null],
     ]);
-    await expect(system.preview('caTrust', false)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 });
 
@@ -194,15 +193,15 @@ describe('the manual path (Linux without pkexec)', () => {
   it('records the change when Check finds the script ran, bound to the preview the user saw', async () => {
     const { system, files, store } = linux();
     const preview = await system.preview('testNames', false);
-    await expect(system.check('testNames', 'd'.repeat(64))).rejects.toMatchObject({
+    await expect(system.check('testNames', 'd'.repeat(64), ORIGIN)).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',
     });
-    expect((await system.check('testNames', preview.previewHash)).state).toBe('off');
+    expect((await system.check('testNames', preview.previewHash, ORIGIN)).state).toBe('off');
 
     // The user ran the script with sudo.
     for (const step of preview.steps) if (step.action === 'writeFile') files.set(step.path, step.content);
 
-    expect(await system.check('testNames', preview.previewHash)).toMatchObject({
+    expect(await system.check('testNames', preview.previewHash, ORIGIN)).toMatchObject({
       state: 'on',
       mechanism: 'resolvedDropIn',
     });

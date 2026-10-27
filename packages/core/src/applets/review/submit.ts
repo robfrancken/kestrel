@@ -14,7 +14,8 @@ import {
 
 import { sha256 } from '#core/files/hash-cache';
 import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
-import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { requireHost, sameLogin, type ReviewDeps } from './deps';
+import type { HostingApi } from './hosting/api';
 import { isCarried, shortSha, signOffText } from './markdown';
 import { pullSubmissions, type Sessions } from './sessions';
 import { signOffEvent } from './timeline';
@@ -70,9 +71,14 @@ const hashOf = (session: ReviewSession, posted: ReviewPostedText, mode: 'create'
     ),
   );
 
-/** INVALID_INPUT (data.reason: the VerdictBlock) for a verdict verdictBlocks refuses for this session. */
-function refuseBlocked(session: ReviewSession, verdict: Verdict): void {
-  const block = verdictBlocks(session)[verdict];
+/**
+ * INVALID_INPUT (data.reason: the VerdictBlock) for a verdict verdictBlocks refuses for this session; on a host that
+ * pins an approval to the head, that includes Approve on a moved head (Phase 3 plan §3.3.4).
+ */
+function refuseBlocked(session: ReviewSession, verdict: Verdict, api: HostingApi): void {
+  const block = verdictBlocks(session, { approvalPinnedToHead: api.capabilities.approvalPinnedToHead })[
+    verdict
+  ];
   if (block !== null)
     throw suiteError('INVALID_INPUT', `This session can't be signed off with ${verdict}`, {
       data: { reason: block },
@@ -80,7 +86,7 @@ function refuseBlocked(session: ReviewSession, verdict: Verdict): void {
 }
 
 export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
-  const { store, github } = deps;
+  const { store } = deps;
   const previews = new Map<string, Preview>();
   /** Submissions being posted: a second Retry the rest while one runs waits for it instead of posting again. */
   const posting = new Map<string, Promise<ReviewSubmission>>();
@@ -100,8 +106,9 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     summary: string,
     signal: AbortSignal,
   ): Promise<Composed & { session: ReviewSession }> {
+    const api = deps.hosting(account.kind);
     const fresh = await sessions.refreshHead(row, account, signal);
-    const existing = await github.findMarkedComment(
+    const existing = await api.findMarkedComment(
       account.id,
       fresh.repository,
       fresh.number,
@@ -110,7 +117,14 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       signal,
     );
     const session = sessions.view(fresh);
-    const posted = signOffText({ session, account, verdict, summary, history: history(fresh) });
+    const posted = signOffText({
+      session,
+      account,
+      verdict,
+      summary,
+      history: history(fresh),
+      capabilities: api.capabilities,
+    });
     const mode = existing ? 'update' : 'create';
     return { session, posted, mode, hash: hashOf(session, posted, mode) };
   }
@@ -125,9 +139,10 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     const { posted } = stored;
     const submission = structuredClone(stored.submission);
     const { repository, number } = row;
+    const api = deps.hosting(account.kind);
     try {
       if (submission.review === null) {
-        const item = await github.createReview(
+        const item = await api.createReview(
           account.id,
           repository,
           number,
@@ -139,7 +154,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       }
       if (submission.comment === null) {
         // Found again: it may have been made, or deleted, since the preview.
-        const existing = await github.findMarkedComment(
+        const existing = await api.findMarkedComment(
           account.id,
           repository,
           number,
@@ -147,7 +162,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
           account.login,
           signal,
         );
-        submission.comment = await github.upsertComment(
+        submission.comment = await api.upsertComment(
           account.id,
           repository,
           number,
@@ -161,7 +176,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
         const detailsUrl = submission.comment.url;
         const item =
           record.kind === 'checkRun'
-            ? await github.createCheckRun(
+            ? await api.createCheckRun(
                 account.id,
                 repository,
                 {
@@ -174,7 +189,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
                 },
                 signal,
               )
-            : await github.createStatus(
+            : await api.createStatus(
                 account.id,
                 repository,
                 submission.sha,
@@ -241,15 +256,15 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
   return {
     async preview({ sessionId, verdict, summary }, signal) {
       const row = sessions.live(sessionId);
-      const account = requireAccount(deps.accounts, row.repository.host);
-      refuseBlocked(sessions.view(row), verdict);
+      const { account, api } = requireHost(deps, row.repository.host);
+      refuseBlocked(sessions.view(row), verdict, api);
       const [composed, { canPush }] = await Promise.all([
         compose(row, account, verdict, summary, signal),
-        github.repository(account.id, row.repository, signal),
+        api.repository(account.id, row.repository, signal),
       ]);
       const { session, posted, mode, hash } = composed;
       // Again as GitHub has the pull request now: a retarget blocks Approve (review Phase 2 plan §3.2).
-      refuseBlocked(session, verdict);
+      refuseBlocked(session, verdict, api);
       const now = deps.now().getTime();
       for (const [id, old] of previews) if (now - old.at > PREVIEW_TTL_MS) previews.delete(id);
       previews.set(sessionId, { hash, verdict, summary, at: now });
@@ -260,7 +275,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       if (session.mine) warnings.push('ownPullRequest');
       if (session.steps.some((step) => step.result === null)) warnings.push('stepsUnanswered');
       if (session.steps.some((step) => step.result === 'blocked')) warnings.push('blockedSteps');
-      if (account.auth === 'token') warnings.push('tokenNoChecks');
+      if (api.capabilities.checkRuns && account.auth === 'token') warnings.push('tokenNoChecks');
       // Review Phase 2 plan §3.1 and §3.2.
       if (session.currentBaseRef !== session.baseRef) warnings.push('baseChanged');
       if (session.steps.some(isCarried)) warnings.push('carriedSteps');
@@ -280,7 +295,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
 
     async post(params, signal) {
       const row = sessions.live(params.sessionId);
-      const account = requireAccount(deps.accounts, row.repository.host);
+      const { account, api } = requireHost(deps, row.repository.host);
       if (params.retry !== undefined) {
         const stored = store.reviewSubmissions.get(params.retry);
         if (!stored || stored.submission.sessionId !== row.id)
@@ -294,7 +309,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
           );
         // As GitHub has the pull request now: a retarget since the first try blocks an Approve (security review of #301).
         const fresh = await sessions.refreshHead(row, account, signal);
-        refuseBlocked(sessions.view(fresh), stored.submission.verdict);
+        refuseBlocked(sessions.view(fresh), stored.submission.verdict, api);
         return postOnce(fresh, account, stored, signal);
       }
 
@@ -323,7 +338,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
             data: { reason: 'mismatch' },
           });
         // The text names the tested base, not the current one, so a retarget since the preview is checked here.
-        refuseBlocked(session, preview.verdict);
+        refuseBlocked(session, preview.verdict, api);
         if (session.headSha !== session.testedSha && !params.acknowledge?.includes('headMoved'))
           throw suiteError('REVIEW_STALE', `New commits since ${shortSha(session.testedSha)}`, {
             data: { testedSha: session.testedSha, headSha: session.headSha },

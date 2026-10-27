@@ -1,6 +1,7 @@
 import {
   SERVICE_LOG_BYTES,
   type SiteService,
+  type SiteServiceNative,
   type SiteServicePort,
   type SiteServices,
   type SitesProjectSection,
@@ -26,6 +27,8 @@ export interface ServicesLook {
   containers: ComposeContainer[];
   /** For every service of the file, a Sail app's too. */
   plan: LoopbackPlan;
+  /** Phase 3 (§3.3): the native instances the site's `.env` points at. */
+  native?: SiteServiceNative[];
 }
 
 function stateOf(container: ComposeContainer | undefined): SiteService['state'] {
@@ -91,7 +94,7 @@ export function servicesView(look: ServicesLook, startedHere: ReadonlySet<string
       };
     }),
     loopbackOnly: plan.loopbackOnly,
-    native: [], // the native instances the site uses arrive with WP 13.17
+    native: look.native ?? [],
   };
 }
 

@@ -315,7 +315,7 @@ describe('captures (plan §3.1.6, the capture spec §3.3)', () => {
     ms: 41,
     failed: null,
     blocked: false,
-    requestId: `r_${'0'.repeat(31)}a`,
+    requestId: 'r_0192f3a47b2c7d4e8f901a2b3c4d5e6f',
   };
 
   it("joins a request to the router's capture by its X-Request-Id, in the r_ pattern only", () => {
@@ -324,7 +324,13 @@ describe('captures (plan §3.1.6, the capture spec §3.3)', () => {
     const withoutId: Record<string, unknown> = { ...request };
     delete withoutId['requestId'];
     expect(CaptureRequestSchema.parse(withoutId).requestId).toBeNull();
-    for (const requestId of ['abc', `r_${'0'.repeat(31)}A`, `r_${'0'.repeat(64)}`, `x_${'0'.repeat(32)}`])
+    for (const requestId of [
+      'abc',
+      `r_${'0'.repeat(31)}a`, // not a UUIDv7
+      'r_0192F3A47B2C7D4E8F901A2B3C4D5E6F',
+      `r_${'0'.repeat(64)}`,
+      'a_0192f3a47b2c7d4e8f901a2b3c4d5e6f', // the app's own: never on a response
+    ])
       expect(CaptureRequestSchema.safeParse({ ...request, requestId }).success, requestId).toBe(false);
   });
 

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { CAPTURE_REQUEST_ID_PATTERN } from '#contracts/capture';
 import { ReviewIdSchema } from './checklists';
 import { EvidenceDataSchema } from './evidence';
 import { GitShaSchema } from './repos';
@@ -23,9 +24,6 @@ export const CAPTURE_LIMITS = {
 
 export const CONSOLE_LEVELS = ['debug', 'log', 'info', 'warn', 'error'] as const;
 export type ConsoleLevel = (typeof CONSOLE_LEVELS)[number];
-
-/** The router's request id (capture design §3.3): `r_` and a UUIDv7 without dashes. */
-export const CAPTURE_REQUEST_ID_PATTERN = /^r_[0-9a-f]{32}$/;
 
 export interface CaptureConsoleEntry {
   level: ConsoleLevel;

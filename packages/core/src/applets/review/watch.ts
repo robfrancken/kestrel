@@ -10,13 +10,13 @@ import {
 } from '@suite/contracts';
 
 import type { ReviewSessionRow } from '#core/store/types';
-import type { ReviewDeps } from './deps';
+import { accountFor, type ReviewDeps } from './deps';
 import type { Evidence } from './evidence/store';
-import type { RawPull } from './github/api';
+import type { RawPull } from './hosting/api';
 import type { Pulls } from './pulls';
 import type { Retest } from './retest';
 import type { Sessions } from './sessions';
-import { cut } from './text';
+import { counted, cut } from './text';
 
 // Review Phase 2 plan §3.3 (REVIEW-10): a background reader of the tested pull requests, so a tester hears of new
 // commits, a new base or a merge from any applet. Every review.refreshMinutes (none at 0), it lists each watched
@@ -31,7 +31,7 @@ const WATCH_MAX = 50;
 const WATCH_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** Requests of an account's rate limit the watcher leaves for the tester. */
-const RESERVE = 500;
+export const RESERVE = 500;
 /** How long an account waits when GitHub limited it without saying until when. */
 const PAUSE_MS = 15 * 60 * 1000;
 /** The first tick after start, then every review.refreshMinutes (or a minute, at 0, to see the setting change). */
@@ -52,7 +52,6 @@ export interface WatchParts {
 
 const codeOf = (error: unknown): unknown => (error as { code?: unknown } | null)?.code;
 const short = (sha: string): string => sha.slice(0, 7);
-const counted = (count: number, what: string): string => `${count} ${what}${count === 1 ? '' : 's'}`;
 
 /** What a new head brings, as the banner says it (§3.1). */
 function newCommits(row: ReviewSessionRow, comparison: SessionComparison | null): string {
@@ -65,7 +64,7 @@ function newCommits(row: ReviewSessionRow, comparison: SessionComparison | null)
 }
 
 export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
-  const { store, github, logger } = deps;
+  const { store, logger } = deps;
   /** Accounts GitHub limited, until when (ISO). */
   const paused = new Map<string, string>();
 
@@ -114,7 +113,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
     for (const row of store.reviewSessions.list({}, SESSIONS_LIST_MAX)) {
       if (count === WATCH_MAX) break;
       if (row.state === 'superseded' || row.closedAt !== null || row.updatedAt < since) continue;
-      const account = deps.accounts.forHost('github', row.repository.host);
+      const account = accountFor(deps.accounts, row.repository.host);
       if (!account) continue;
       const { host, owner, name } = row.repository;
       const key = `${host}/${owner}/${name}`;
@@ -127,11 +126,11 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
   }
 
   /** Whether the account is to be left alone now: limited by GitHub, or down to its reserve. */
-  function resting(accountId: string, now: string): boolean {
-    const until = paused.get(accountId);
+  function resting(account: Account, now: string): boolean {
+    const until = paused.get(account.id);
     if (until !== undefined && until > now) return true;
-    paused.delete(accountId);
-    const seen = github.rateLimit(accountId);
+    paused.delete(account.id);
+    const seen = deps.hosting(account.kind).rateLimit(account.id);
     return seen !== null && seen.remaining < RESERVE && seen.resetAt > now;
   }
 
@@ -178,7 +177,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
   /** A session whose pull request left a complete open list: merged, or closed. */
   async function left(account: Account, row: ReviewSessionRow, signal: AbortSignal): Promise<void> {
     if (row.notifiedMerged) return;
-    const pull = await github.pull(account.id, row.repository, row.number, signal);
+    const pull = await deps.hosting(account.kind).pull(account.id, row.repository, row.number, signal);
     if (pull.state !== 'closed' || !pull.merged) return;
     const approval = pull.mergeSha === null ? null : link('review.approvalFor', { sha: pull.mergeSha });
     const title = cut(pull.title, PULL_TITLE_MAX);
@@ -192,7 +191,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
     rows: readonly ReviewSessionRow[],
     signal: AbortSignal,
   ): Promise<void> {
-    const pulls = await github.pulls(account.id, repository, signal);
+    const pulls = await deps.hosting(account.kind).pulls(account.id, repository, signal);
     const open = new Map(pulls.map((pull) => [pull.number, pull]));
     // One of 100 can't tell a closed pull request from an older one (trackClosed).
     const complete = pulls.length < PULLS_LIST_MAX;
@@ -217,7 +216,7 @@ export function createWatcher(deps: ReviewDeps, parts: WatchParts): Watcher {
       for (const { repository, account, rows } of watched(deps.now()).values()) {
         if (signal.aborted) return;
         const now = deps.now();
-        if (resting(account.id, now.toISOString())) continue;
+        if (resting(account, now.toISOString())) continue;
         try {
           await watchRepository(account, repository, rows, signal);
         } catch (error) {

@@ -11,7 +11,7 @@ import {
 import type { z } from 'zod';
 
 import { jsonErrorOffset } from '#core/util/json-error';
-import type { GitHubApi } from './github/api';
+import type { HostingApi } from './hosting/api';
 
 // Review design §3.3 (RV4): the checklists count only from the pull request's base branch, read through the contents
 // API at the base ref, so a pull request can't weaken its own checks. No file gives no checklists; an invalid one gives
@@ -60,13 +60,13 @@ export function checklistsFromFile(text: string, source: { ref: string; sha: str
 }
 
 export async function baseChecklists(
-  github: GitHubApi,
+  api: HostingApi,
   accountId: string,
   repository: RepoRef,
   baseRef: string,
   signal: AbortSignal,
 ): Promise<BaseChecklists> {
-  const file = await github.file(accountId, repository, PROJECT_FILE_PATH, baseRef, signal);
+  const file = await api.file(accountId, repository, PROJECT_FILE_PATH, baseRef, signal);
   if (file === null) return { checklists: [], check: DEFAULT_CHECK_NAME, source: null, problem: null };
   return checklistsFromFile(file.text, { ref: baseRef, sha: file.sha });
 }

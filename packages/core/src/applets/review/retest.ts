@@ -11,7 +11,7 @@ import {
 
 import type { ReviewResultRow, ReviewSessionRow, ReviewStepRow } from '#core/store/types';
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
-import type { RawComparison } from './github/api';
+import type { RawComparison } from './hosting/api';
 import { compileGlob } from './glob';
 import type { Sessions } from './sessions';
 import { checkboxSteps, choiceOf, withExtraSteps } from './steps';
@@ -70,7 +70,7 @@ export interface Retest {
 }
 
 export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
-  const { store, events, github } = deps;
+  const { store, events } = deps;
   const comparisons = new Map<string, RawComparison>();
 
   /** GitHub's comparison of two commits, from memory when it was asked before (at most COMPARISONS_MAX kept). */
@@ -89,7 +89,7 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
       comparisons.set(key, kept);
       return kept;
     }
-    const found = await github.compare(account.id, repository, from, to, signal);
+    const found = await deps.hosting(account.kind).compare(account.id, repository, from, to, signal);
     comparisons.set(key, found);
     const [oldest] = comparisons.keys();
     if (comparisons.size > COMPARISONS_MAX && oldest !== undefined) comparisons.delete(oldest);
@@ -134,7 +134,7 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
 
   /** The pull request as GitHub has it, what changed since the tested commit, and the checklist at its base now. */
   async function plan(row: ReviewSessionRow, account: Account, signal: AbortSignal) {
-    const pull = await github.pull(account.id, row.repository, row.number, signal);
+    const pull = await deps.hosting(account.kind).pull(account.id, row.repository, row.number, signal);
     const comparison = await compareCommits(account, row.repository, row.testedSha, pull.headSha, signal);
     const listed = await sessions.checklistAt(account, row.repository, pull.baseRef, choiceOf(row), signal);
     return { pull, comparison, baseChanged: pull.baseRef !== row.baseRef, listed };

@@ -474,6 +474,13 @@
     "text": "Backup and restore:"
   },
   {
+    "id": "XFER-5",
+    "area": "Import, export, backup",
+    "title": "Clone tables from another environment, masked",
+    "text": "Clone tables from another environment's database into a local one, masked by the project file's rules (workflow 11)",
+    "phase": 3
+  },
+  {
     "id": "APP-1",
     "area": "Application",
     "title": "A welcome view shows saved connections, groups and recent connections",

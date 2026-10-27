@@ -106,7 +106,7 @@ describe('egress rules per account host', () => {
     });
     expect(flowRules[0]?.purpose.source).not.toEqual({ kind: 'account', id });
     expect(allowFor).toHaveBeenCalledWith({ kind: 'account', id }, rules, { applet: 'core', reason: 'api' });
-    harnessed.service.remove(id);
+    await harnessed.service.remove(id);
     expect(revokeOwner).toHaveBeenCalledWith({ kind: 'account', id });
   });
 

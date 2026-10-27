@@ -55,8 +55,9 @@ describe('the manifest', () => {
     refuses({ archive: 'tar.bz2' });
   });
 
-  it('takes no tar.xz for macOS, which has no xz to unpack it', () => {
+  it('takes tar.xz for Linux only: macOS and Windows have no xz to unpack it', () => {
     refuses({ archive: 'tar.xz', os: 'darwin' });
+    refuses({ archive: 'tar.xz', os: 'win32' });
     expect(() => loadManifest([entry({ archive: 'tar.xz', os: 'linux' })])).not.toThrow();
   });
 

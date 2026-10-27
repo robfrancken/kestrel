@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-
 import { brand } from '@suite/brand';
 import { suiteError, type SystemStep } from '@suite/contracts';
 
@@ -7,6 +5,7 @@ import type { SystemChangeRow } from '#core/store/types';
 import { windowsSystemProgram } from '#core/util/which';
 import type { ChangePlan, Files } from './changes';
 import { editHostsBlock, hasHostsBlock, stripHostsBlock } from './hosts';
+import { sha256 } from './elevate';
 
 // `.test` names (sites Phase 3 plan §3.2.2): what turning them on or off writes, by platform. macOS gets a resolver
 // file and Linux with systemd-resolved a drop-in, both pointing `.test` at the responder on 127.0.0.1; elsewhere (Q7)
@@ -43,7 +42,6 @@ export function namesMechanism(
   return 'hostsBlock';
 }
 
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const COMMENT = `# Added by ${brand.name} for local sites' .test names. Undo it in ${brand.name}: System integration.`;
 const RESTART_RESOLVED: SystemStep = {
   action: 'run',

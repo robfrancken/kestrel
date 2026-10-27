@@ -22,7 +22,7 @@ import type { z } from 'zod';
 
 import type { AppStore, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
 import { baseChecklists } from './checklists';
-import { requireAccount, sameLogin, type ReviewDeps } from './deps';
+import { accountFor, requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { removeRowFiles } from './evidence/files';
 import { checkboxSteps, toSteps, withExtraSteps } from './steps';
 import { cut } from './text';
@@ -93,7 +93,7 @@ export const pullSubmissions = (
     .sort((a, b) => a.stored.submission.at.localeCompare(b.stored.submission.at));
 
 export function createSessions(deps: ReviewDeps): Sessions {
-  const { store, events, github } = deps;
+  const { store, events } = deps;
   const iso = (): string => deps.now().toISOString();
 
   const find = (sessionId: string): ReviewSessionRow => {
@@ -169,7 +169,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
   };
 
   const refreshHead: Sessions['refreshHead'] = async (row, account, signal) => {
-    const pull = await github.pull(account.id, row.repository, row.number, signal);
+    const pull = await deps.hosting(account.kind).pull(account.id, row.repository, row.number, signal);
     const title = cut(pull.title, PULL_TITLE_MAX);
     // Read again: the session may have changed while GitHub answered.
     const current = find(row.id);
@@ -192,7 +192,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
   ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps'>> {
     if (choice.kind === 'explore')
       throw suiteError('UNSUPPORTED', 'Exploratory sessions arrive with WP 14.17');
-    const base = await baseChecklists(github, account.id, repository, baseRef, signal);
+    const base = await baseChecklists(deps.hosting(account.kind), account.id, repository, baseRef, signal);
     if (choice.kind === 'file') {
       const found = base.checklists.find((checklist) => checklist.id === choice.id);
       if (!found) throw suiteError('NOT_FOUND', `Checklist ${choice.id} not found on ${baseRef}`);
@@ -228,7 +228,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
   const get: Sessions['get'] = async (sessionId, signal) => {
     let row = find(sessionId);
-    const account = deps.accounts.forHost('github', row.repository.host);
+    const account = accountFor(deps.accounts, row.repository.host);
     if (row.state !== 'superseded' && account) {
       try {
         row = await refreshHead(row, account, signal);
@@ -286,7 +286,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
       const existing = store.reviewSessions.current(repository, number);
       if (existing && !params.restart) return get(existing.id, signal);
 
-      const pull = await github.pull(account.id, repository, number, signal);
+      const pull = await deps.hosting(account.kind).pull(account.id, repository, number, signal);
       const listed = await checklistAt(account, repository, pull.baseRef, params.checklist, signal);
       const { checklist } = listed;
       const taken = new Set(listed.steps.map((step) => step.id));

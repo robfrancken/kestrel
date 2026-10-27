@@ -5,6 +5,7 @@ import { CODE_EVENTS } from './applets/code/events';
 import { SITES_EVENTS } from './applets/sites/events';
 import { REVIEW_EVENTS } from './applets/review/events';
 import { DEPLOY_EVENTS } from './applets/deploy/events';
+import { CAPTURE_EVENTS } from './capture';
 import { event, type PayloadOf } from './catalog';
 import { ConnectionStateSchema } from './connections';
 import { ConsoleEntrySchema } from './console';
@@ -14,6 +15,7 @@ import { SuiteNotificationSchema } from './notifications';
 import { PromptRequestSchema } from './prompts';
 import { ResultInfoSchema } from './results';
 import { SessionStateSchema } from './sessions';
+import { SNAPSHOTS_EVENTS } from './snapshots';
 import { SettingKeySchema, SettingsSchema } from './settings';
 import { CustomThemeIdSchema } from './themes';
 import { TimelineEventSchema } from './timeline';
@@ -129,6 +131,9 @@ export const CORE_EVENTS = {
   ...REVIEW_EVENTS,
   // Deploy applet design §3.8.
   ...DEPLOY_EVENTS,
+  // Capture and snapshot design §8.2 and §16.2.
+  ...CAPTURE_EVENTS,
+  ...SNAPSHOTS_EVENTS,
 } as const;
 
 export type CoreEventName = keyof typeof CORE_EVENTS;

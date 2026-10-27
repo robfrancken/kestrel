@@ -182,6 +182,7 @@ const tunnel = (siteId: string, kind: 'cloudflare' | 'ngrok' = 'cloudflare'): Sh
   kind,
   minutes: 60,
   requireKey: true,
+  recordVisitors: false,
 });
 const lan = (siteId: string): ShareStartParams => ({
   siteId,
@@ -189,6 +190,7 @@ const lan = (siteId: string): ShareStartParams => ({
   address: LAN.address,
   minutes: 15,
   requireKey: true,
+  recordVisitors: false,
 });
 
 /** Starts a share while letting the fake clock run the tool's output. */
@@ -278,6 +280,7 @@ describe('starting a share', () => {
       address: '10.9.9.9',
       minutes: 15,
       requireKey: true,
+      recordVisitors: false,
     };
     await expect(shares.start(elsewhere, ORIGIN)).rejects.toMatchObject({
       code: 'INVALID_INPUT',

@@ -1,4 +1,10 @@
-import { suiteError, toSuiteError, type DeviceFlow, type SignInState } from '@suite/contracts';
+import {
+  suiteError,
+  toSuiteError,
+  type AccountKind,
+  type DeviceFlow,
+  type SignInState,
+} from '@suite/contracts';
 
 import type { Logger } from '../services';
 import { num, str, type HostCalls } from './host-calls';
@@ -7,7 +13,21 @@ import { hostError } from './http';
 import type { Tokens } from './vault';
 
 // Review design §3.2: the OAuth device flow. The core asks the host for a code, the user types it on the host's page,
-// and the core polls until the user approves, denies or the code runs out. The device code never leaves here.
+// and the core polls until the user approves, denies or the code runs out. The device code never leaves here. Review
+// Phase 3 plan §3.3.2: GitLab's device authorization grant has its own paths and asks for scope `api`, and answers
+// pending and slow_down as RFC 8628 errors (a 400), where GitHub answers them with a 200.
+
+/**
+ * Each kind's device-code and token endpoints on the web side, the scope it asks for, and where an OAuth token is
+ * revoked at sign-out (GitLab's; GitHub's needs the App's secret, which a desktop app doesn't have).
+ */
+export const OAUTH_PATHS: Record<
+  AccountKind,
+  { device: string; token: string; scope: string | null; revoke: string | null }
+> = {
+  github: { device: '/login/device/code', token: '/login/oauth/access_token', scope: null, revoke: null },
+  gitlab: { device: '/oauth/authorize_device', token: '/oauth/token', scope: 'api', revoke: '/oauth/revoke' },
+};
 
 export interface DeviceFlowDeps {
   calls: HostCalls;
@@ -22,6 +42,7 @@ export interface DeviceFlowDeps {
 
 export interface FlowStart {
   flowId: string;
+  kind: AccountKind;
   host: string;
   clientId: string;
   signal: AbortSignal;
@@ -34,17 +55,20 @@ export async function startDeviceFlow(
   end: () => void,
 ): Promise<DeviceFlow> {
   const { calls, now } = deps;
-  const { flowId, host, clientId, signal } = start;
-  const result = await calls.postForm(flowId, host, '/login/device/code', { client_id: clientId }, signal);
+  const { flowId, kind, host, clientId, signal } = start;
+  const { device, scope } = OAUTH_PATHS[kind];
+  const form: Record<string, string> =
+    scope === null ? { client_id: clientId } : { client_id: clientId, scope };
+  const result = await calls.postForm(flowId, { kind, host }, device, form, signal);
   const answer = result.body as Record<string, unknown> | null;
   const deviceCode = str(answer?.['device_code']);
   const userCode = str(answer?.['user_code']);
   const verificationUri = str(answer?.['verification_uri']);
-  if (result.status !== 200) throw hostError(host, result, now());
+  if (result.status !== 200) throw hostError(host, result, now(), kind);
   if (deviceCode === null || userCode === null || verificationUri === null)
     throw suiteError('IO_ERROR', `${host} didn't start the sign-in`);
   // The window opens this page for the user: it must be the host's own.
-  if (!isHostPage(host, verificationUri))
+  if (!isHostPage(host, verificationUri, kind))
     throw suiteError('IO_ERROR', `${host} named a sign-in page on another host`);
   const expiresAt = now().getTime() + (num(answer?.['expires_in']) ?? 900) * 1000;
   const interval = Math.max(1, Math.ceil(num(answer?.['interval']) ?? 5));
@@ -58,12 +82,19 @@ export async function startDeviceFlow(
   };
 }
 
+/**
+ * An RFC 8628 error code as a host may send it, at most 100 characters of `[a-z_]`; null for anything else, which is
+ * then never passed on (security review of #353).
+ */
+const errorCode = (value: unknown): string | null =>
+  typeof value === 'string' && /^[a-z_]{1,100}$/.test(value) ? value : null;
+
 async function poll(
   deps: DeviceFlowDeps,
   flow: FlowStart & { deviceCode: string; interval: number; expiresAt: number },
 ): Promise<void> {
   const { calls, emit, now, sleep } = deps;
-  const { flowId, host, signal } = flow;
+  const { flowId, kind, host, signal } = flow;
   let interval = flow.interval;
   try {
     emit('waiting');
@@ -72,8 +103,8 @@ async function poll(
       if (now().getTime() >= flow.expiresAt) return emit('expired');
       const result = await calls.postForm(
         flowId,
-        host,
-        '/login/oauth/access_token',
+        { kind, host },
+        OAUTH_PATHS[kind].token,
         {
           client_id: flow.clientId,
           device_code: flow.deviceCode,
@@ -81,14 +112,16 @@ async function poll(
         },
         signal,
       );
-      if (result.status !== 200) throw hostError(host, result, now());
-      const tokens = calls.tokensFrom(result.body);
-      if (tokens !== null) {
-        const who = await calls.whoAmI(flowId, host, tokens.accessToken, signal);
-        return emit('done', { accountId: await deps.save(who, tokens) });
-      }
       const answer = result.body as { error?: unknown; interval?: unknown } | null;
-      const error = str(answer?.error);
+      const error = errorCode(answer?.error);
+      // RFC 8628 §3.5's errors come as a 400 (GitLab) or a 200 (GitHub); any other status is the host failing.
+      if (result.status !== 200 && !(result.status === 400 && error !== null))
+        throw hostError(host, result, now(), kind, [flow.deviceCode]);
+      const tokens = result.status === 200 ? calls.tokensFrom(result.body) : null;
+      if (tokens !== null) {
+        const { login, name } = await calls.whoAmI(flowId, { kind, host }, tokens.accessToken, signal);
+        return emit('done', { accountId: await deps.save({ login, name }, tokens) });
+      }
       if (error === 'authorization_pending') continue;
       if (error === 'slow_down') {
         // RFC 8628 §3.5: five seconds more, or longer if the host asks; never less.

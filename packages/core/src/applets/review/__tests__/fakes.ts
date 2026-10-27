@@ -16,12 +16,15 @@ import { createMemoryStore } from '#core/store/memory';
 import type { AppStore, ProjectRecordData } from '#core/store/types';
 import { createTimelineService } from '#core/timeline/service';
 import type { ReviewAccounts, ReviewDeps } from '../deps';
+import { GITHUB_CAPABILITIES } from '../github/client';
 import type {
   GitHubApi,
+  HostingCapabilities,
   PostedItem,
   RawBranch,
   RawBranchRules,
   RawCheckRun,
+  RawCommit,
   RawCommitPull,
   RawComparison,
   RawPullDetail,
@@ -33,7 +36,8 @@ import { createReviewService, type ReviewService } from '../service';
 
 // The review service's tests run on an in-memory GitHub (review design §5.2, 14.3): acme/shop with a few pull
 // requests, project files per ref, and every post recorded. `failNext` makes one call reject. Review Phase 2 (PR 2):
-// each new read answers from a field a test sets, and by default finds nothing.
+// each new read answers from a field a test sets, and by default finds nothing. Review Phase 3 (PR 3): the same fake
+// with GitLab's kind and capabilities stands in for GitLab's client, which arrives with PR 4.
 
 export const shop: RepoRef = { host: 'github.com', owner: 'acme', name: 'shop' };
 export const sha = (c: string): string => c.repeat(40);
@@ -128,6 +132,8 @@ export interface FakeGitHub extends GitHubApi {
   branchRulesOf: Map<string, RawBranchRules | null>;
   branches: Map<string, RawBranch>;
   commitPullsOf: Map<string, RawCommitPull[]>;
+  /** Review Phase 3 (PR 5): the history the range walk reads, newest first. */
+  history: RawCommit[];
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
   reviewsOf: Map<number, RawReview[]>;
@@ -139,7 +145,9 @@ export interface FakeGitHub extends GitHubApi {
   failNext(method: keyof GitHubApi, error: unknown): void;
 }
 
-export function fakeGitHub(): FakeGitHub {
+export function fakeGitHub(
+  host: Pick<GitHubApi, 'kind' | 'capabilities'> = { kind: 'github', capabilities: GITHUB_CAPABILITIES },
+): FakeGitHub {
   let ids = 1000;
   const failures = new Map<string, unknown>();
   /** Records the call, then answers (or rejects once, after failNext), asynchronously as GitHub would. */
@@ -161,6 +169,7 @@ export function fakeGitHub(): FakeGitHub {
     return found;
   };
   const fake: FakeGitHub = {
+    ...host,
     pullRequests: [
       pullOf(128),
       pullOf(131, { fork: true, author: { login: 'cy', association: 'NONE' } }),
@@ -179,6 +188,7 @@ export function fakeGitHub(): FakeGitHub {
     branchRulesOf: new Map(),
     branches: new Map(),
     commitPullsOf: new Map(),
+    history: [],
     checkRunsOf: new Map(),
     statusesOf: new Map(),
     reviewsOf: new Map(),
@@ -267,6 +277,13 @@ export function fakeGitHub(): FakeGitHub {
       }),
     commitPulls: (_account, _repo, commit) =>
       answer('commitPulls', () => fake.commitPullsOf.get(commit) ?? []),
+    commits: (_account, _repo, from, max) =>
+      answer('commits', () => {
+        const start = fake.history.findIndex((commit) => commit.sha === from);
+        if (start < 0) throw suiteError('NOT_FOUND', `Commit ${from} not found`);
+        const commits = fake.history.slice(start, start + max);
+        return { commits, truncated: start + max < fake.history.length };
+      }),
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
@@ -277,9 +294,24 @@ export function fakeGitHub(): FakeGitHub {
       })),
     searchRequested: () => answer('searchRequested', () => [...fake.searched]),
     rateLimit: (accountId) => fake.rateLimits.get(accountId) ?? null,
+    externalCheck: () => answer('externalCheck', () => null),
+    respondExternalCheck: () => answer('respondExternalCheck', () => posted(null)),
   };
   return fake;
 }
+
+/** GitLab's capabilities (review Phase 3 plan §3.3.4), until PR 4's client has its own. */
+const GITLAB_CAPABILITIES: HostingCapabilities = {
+  checkRuns: false,
+  appIdentity: false,
+  installations: false,
+  approvalPinnedToHead: true,
+  externalChecks: true,
+  requestChanges: false,
+};
+
+/** The in-memory code host with GitLab's kind and capabilities. */
+export const fakeGitLab = (): FakeGitHub => fakeGitHub({ kind: 'gitlab', capabilities: GITLAB_CAPABILITIES });
 
 /** The App client ID an App sign-in used, as the fake GitHub's own check runs name it. */
 export const TEST_CLIENT_ID = 'Iv1.test';
@@ -308,6 +340,8 @@ export interface Harness {
   service: ReviewService;
   store: AppStore;
   github: FakeGitHub;
+  /** The GitLab-shaped fake, for a repository on a GitLab account's host (review Phase 3 plan §3.3.4). */
+  gitlab: FakeGitHub;
   accounts: FakeAccounts;
   events: { event: BroadcastEvent; payload: unknown }[];
   clock: { now: Date };
@@ -337,6 +371,7 @@ export function harness(
     toOrigin() {},
   };
   const github = fakeGitHub();
+  const gitlab = fakeGitLab();
   const fakes = fakeAccounts(accounts);
   const timeline = createTimelineService({ store, events: bus, logger: silentLogger, now: () => clock.now });
   const notifications: NotificationInput[] = [];
@@ -352,7 +387,7 @@ export function harness(
       },
     },
     accounts: fakes,
-    github,
+    hosting: (kind) => (kind === 'gitlab' ? gitlab : github),
     os: 'macOS 26',
     now: () => clock.now,
     newId: () => `id-${++ids}`,
@@ -362,6 +397,7 @@ export function harness(
     service: createReviewService(deps),
     store,
     github,
+    gitlab,
     accounts: fakes,
     events,
     clock,

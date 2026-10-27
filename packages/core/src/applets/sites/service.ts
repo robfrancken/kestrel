@@ -57,6 +57,7 @@ import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
 import { createManagedService, installFromRung, type ManagedService } from './managed';
+import { nativeServiceOf } from './native/service';
 import { detectManagers } from './managers';
 import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
@@ -112,7 +113,8 @@ import {
 // creation it re-adopts what the last core left running (§5.3) and registers the site-target resolver (§6.3); when a
 // window goes away its log follows end, and when the core closes the supervisor stops every site (sites.stopOnQuit).
 // Sites Phase 3 plan §3.1.3: it holds sites.managed.*, remembers the PHP and Node each process launched with (so a
-// runtime in use isn't removed), and the php and node rungs' install actions install the ladder's own pick.
+// runtime in use isn't removed), and the php and node rungs' install actions install the ladder's own pick. A start
+// first starts the native instances the site's .env points at (§3.3).
 
 type Methods = typeof CORE_METHODS;
 type CreateParams = ParsedParamsOf<Methods, 'sites.create'>;
@@ -455,7 +457,7 @@ export function sitesService(core: CoreServices): SitesService {
     router.refresh();
   }
   // System integration (Phase 3 plan §3.2): a change re-routes every site (its `.test` name) and changes its URL.
-  const system = createSystemService(core, platform, (kind) => {
+  const system = createSystemService(core, platform, ca, (kind) => {
     events.broadcast('sites.system.changed', { kind });
     for (const record of store.sites.list()) announce(record.id, 'updated');
   });
@@ -496,6 +498,8 @@ export function sitesService(core: CoreServices): SitesService {
     }
     return false;
   }
+  // Made with the sites service, so what the last core left running is re-adopted at once.
+  const native = nativeServiceOf(core);
   const managed = createManagedService({
     dataDir: core.paths.dataDir,
     gate,
@@ -503,7 +507,8 @@ export function sitesService(core: CoreServices): SitesService {
     logger,
     platform,
     arch: process.arch,
-    inUse: usesRuntime,
+    // A site's process, or a native instance (§3.3).
+    inUse: async (dir) => native.uses(dir) || (await usesRuntime(dir)),
     changed: () => void discoverRuntimes({ refresh: true }).catch(() => undefined),
   });
   const unregister = registerSiteTargets(siteTargetResolver({ store, context: contextOf, platform }));
@@ -812,6 +817,8 @@ export function sitesService(core: CoreServices): SitesService {
       const { record, keys, context } = await startable(siteId, process);
       await approveRun(record, `Start ${record.name}`, origin, signal);
       await approveRecipe(context, keys, origin, signal);
+      // §3.3: the native instances its .env points at start first.
+      await native.ensureFor(record, origin, signal);
       await supervisor.start(siteId, keys);
       idle.started(siteId);
       return runtimeNow(siteId);
@@ -821,6 +828,7 @@ export function sitesService(core: CoreServices): SitesService {
       const { record, keys, context } = await startable(siteId, process);
       await approveRun(record, `Restart ${record.name}`, origin, signal);
       await approveRecipe(context, keys, origin, signal);
+      await native.ensureFor(record, origin, signal);
       await supervisor.stop(siteId, process === undefined ? undefined : [process]);
       await supervisor.start(siteId, keys);
       return runtimeNow(siteId);
