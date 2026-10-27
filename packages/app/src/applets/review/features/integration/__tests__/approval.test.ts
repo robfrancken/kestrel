@@ -30,7 +30,7 @@ afterEach(() => {
 const DIALOG = 'review.approval.dialog';
 
 async function approvalFor(
-  payload: { sha?: string; branch?: string },
+  payload: { sha?: string; branch?: string; since?: string | null },
   envelope: { projectId?: string; environmentKey?: string } = { projectId: PROJECT_IDS.shop },
 ): Promise<HTMLElement> {
   await app!.shell.commands.execute('review.approvalFor', { ...envelope, payload });
@@ -176,5 +176,65 @@ describe('the approval view', () => {
       app!.shell.featureContext.i18n.t(key, params);
     expect(command?.handoff?.describe?.({ sha: fixtureSha('e1e2e3f') }, t)).toContain('e1e2e3f');
     expect(command?.handoff?.describe?.({ branch: 'main' }, t)).toContain('main');
+  });
+});
+
+// Review Phase 3 plan §3.4 (PR 12, REVIEW-23): with `since`, the commit live on the environment, the view lists every
+// pull request merged after it with its state. "Approved by" names the newest pull request's approver only, so it shows
+// only when the whole range is approved (security review of #356).
+describe('the range since the live commit', () => {
+  const LIVE = fixtureSha('c0c0c0c');
+
+  it('lists each pull request with its state and a link on the account’s host, and no approver unless all are approved', async () => {
+    app = await mountIntegration();
+    await approvalFor(
+      { sha: fixtureSha('f0f1f2f'), since: LIVE },
+      { projectId: PROJECT_IDS.shop, environmentKey: 'production' },
+    );
+    expect(byTestId('review.approval.state')?.getAttribute('data-state')).toBe('pending');
+    const range = byTestId('review.approval.range')!;
+    expect(range.textContent).toContain('since c0c0c0c');
+    expect(text('review.approval.range.pull.120')).toContain('#120');
+    expect(
+      byTestId('review.approval.range.pull.120')?.querySelector('[data-state]')?.getAttribute('data-state'),
+    ).toBe('approved');
+    expect(
+      byTestId('review.approval.range.pull.128')?.querySelector('[data-state]')?.getAttribute('data-state'),
+    ).not.toBe('approved');
+    expect(byTestId('review.approval.approver')).toBeNull();
+    const open = vi.spyOn(app.shell.platform, 'openExternal').mockResolvedValue();
+    await click('review.approval.range.open.128');
+    expect(open).toHaveBeenCalledWith('https://github.com/acme/shop/pull/128');
+  });
+
+  it('shows the approver when every pull request of the range is approved', async () => {
+    app = await mountIntegration();
+    await approvalFor({ sha: fixtureSha('e1e2e3f'), since: LIVE });
+    expect(byTestId('review.approval.state')?.getAttribute('data-state')).toBe('approved');
+    expect(byTestId('review.approval.range.pull.120')).not.toBeNull();
+    expect(text('review.approval.approver')).toContain('@ana');
+  });
+
+  it('counts the commits that came from no pull request', async () => {
+    app = await mountIntegration();
+    await approvalFor({ sha: fixtureSha('d0d1d2d'), since: LIVE });
+    expect(text('review.approval.range.unreviewed')).toContain('1 commit came from no pull request');
+    expect(byTestId('review.approval.approver')).toBeNull();
+  });
+
+  it('says when it couldn’t trace back to the live commit, and when what is live isn’t known', async () => {
+    app = await mountIntegration();
+    await approvalFor({ sha: fixtureSha('e1e2e3f'), since: fixtureSha('abcabca') });
+    expect(byTestId('review.approval.state')?.getAttribute('data-state')).toBe('unknown');
+    expect(text('review.approval.range.reason')).toContain('Couldn’t trace back to the live commit abcabca');
+    expect(byTestId('review.approval.approver')).toBeNull();
+    await click('review.approval.close');
+    await until(() => byTestId(DIALOG) === null);
+
+    await approvalFor(
+      { sha: fixtureSha('e1e2e3f'), since: null },
+      { projectId: PROJECT_IDS.shop, environmentKey: 'production' },
+    );
+    expect(text('review.approval.range.reason')).toContain('Can’t tell what is live');
   });
 });

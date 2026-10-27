@@ -5,6 +5,7 @@ import { CommonButton, CommonProgress } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useHostText } from '../composables/nouns';
 import { sha7, targetAction } from '../composables/model';
 import { CREATE_STEPS, servedCommit, stepKind } from '../composables/site';
 import { useReviewStore } from '../stores/review';
@@ -19,6 +20,7 @@ import { useBranchSiteStore } from '../stores/site';
 const props = defineProps<{ session: ReviewSession; branch: string; readOnly: boolean }>();
 const emit = defineEmits<{ change: [] }>();
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const sites = useBranchSiteStore();
@@ -38,7 +40,7 @@ function openOrCopy(): void {
 const stepLabel = (step: string): string => {
   const kind = stepKind(step);
   return CREATE_STEPS.includes(kind)
-    ? t(`review.target.step.${kind}`)
+    ? ht(`review.target.step.${kind}`)
     : t('review.target.step.other', { step });
 };
 </script>

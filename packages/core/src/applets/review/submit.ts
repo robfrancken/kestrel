@@ -30,8 +30,8 @@ import { signOffEvent } from './timeline';
 // no environment (§3.11); the user's own press after the preview is the guard.
 //
 // Review Phase 3 plan §3.3.5 (PR 4): on a host with no review body or Request changes (GitLab), Approve is an approval
-// of the tested head, the review's text joins the summary note (which ends with the check's marker, so the gate can
-// tell which head an approver tested), the record is a commit status, the project's external status check of the
+// of the tested head, the tester's summary joins the summary note (which ends with the check's marker, so the gate
+// can tell which head an approver tested), the record is a commit status, the project's external status check of the
 // check's name is answered after it, and Request changes withdraws the tester's standing approval last.
 
 export interface SubmitPostParams {
@@ -142,9 +142,9 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
   }
 
   /**
-   * Plan §3.3.5: a sign-off on a host without a review (GitLab). The review's text joins the note, and the check's
-   * marker ends it; the external status check named like the check is answered when the project has one; Request
-   * changes withdraws the tester's approval when it stands.
+   * Plan §3.3.5: a sign-off on a host without a review (GitLab). The note is the comment, which carries the summary
+   * (signOffText), and the check's marker ends it; the external status check named like the check is answered when
+   * the project has one; Request changes withdraws the tester's approval when it stands.
    */
   async function withoutReview(
     text: ReviewPostedText,
@@ -177,7 +177,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     const markers = `${approved === null ? '' : `${approvedMarker(approved)}\n`}${checkMarker(session.baseRef, session.testedSha)}`;
     return {
       ...text,
-      comment: { body: `${text.comment.body}\n\n${text.review.body}\n\n${markers}` },
+      comment: { body: `${text.comment.body}\n\n${markers}` },
       externalCheck:
         check === null || record.kind !== 'status'
           ? null

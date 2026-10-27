@@ -33,6 +33,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useHostText } from '../composables/nouns';
 import { defaultVerdict, sha7 } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
@@ -44,6 +45,7 @@ import RecordText from './RecordText.vue';
 // that preview by its hash; when the head moved it reads "Post for <tested> anyway" and acknowledges it. After
 // posting: links to what was posted, or Retry the rest for a partial sign-off.
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 
@@ -172,7 +174,7 @@ const links = computed(() => {
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('review.finish.title') }}</CommonDialogTitle>
         <CommonDialogDescription v-if="session">{{
-          t('review.finish.description', { number: session.number, sha: sha7(session.testedSha) })
+          ht('review.finish.description', { number: session.number, sha: sha7(session.testedSha) })
         }}</CommonDialogDescription>
       </CommonDialogHeader>
 
@@ -234,7 +236,7 @@ const links = computed(() => {
                 :id="`review-verdict-${value}-why`"
                 class="text-text-3 text-xs"
                 :data-testid="`review.finish.verdict.${value}.why`"
-                >{{ t(`review.finish.block.${blocks[value]}`) }}</span
+                >{{ ht(`review.finish.block.${blocks[value]}`) }}</span
               >
             </div>
           </div>
@@ -265,7 +267,7 @@ const links = computed(() => {
             :data-testid="`review.finish.warning.${warning}`"
           >
             {{
-              t(`review.finish.warning.${warning}`, {
+              ht(`review.finish.warning.${warning}`, {
                 head: sha7(preview.headSha),
                 tested: sha7(preview.testedSha),
               })

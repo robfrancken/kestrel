@@ -1,8 +1,10 @@
 import {
   AccountHostSchema,
+  DEFAULT_GITLAB_HOST,
   suiteError,
   toSuiteError,
   type Account,
+  type AccountKind,
   type CoreEvents,
   type CoreMethods,
   type DeviceFlow,
@@ -13,8 +15,9 @@ import { shallowRef } from 'vue';
 import type { CoreClient, DialogService } from '#app/shell/types';
 
 // The sign-in dialog's steps (review design §3.2, §4.1): the device flow, followed through accounts.signIn.changed,
-// or a pasted personal access token. A host that already has an account is replaced only after the user confirms.
-// The token passes straight to the core and is never kept here after the call.
+// or a pasted personal access token, for GitHub or (review Phase 3 plan §3.3) GitLab. A host that already has an
+// account of the kind is replaced only after the user confirms; one of another kind is the core's to refuse
+// (hostKindTaken). The token passes straight to the core and is never kept here after the call.
 
 export type SignInStep =
   | { kind: 'form' }
@@ -53,9 +56,33 @@ export const memoryOnlyByDefault = (
   info: Pick<CoreMethods['app.info']['result'], 'secretStorage'>,
 ): boolean => info.secretStorage.weak || !info.secretStorage.available;
 
-const clientIdRequired = (error: SuiteError): boolean =>
-  error.code === 'INVALID_INPUT' &&
-  (error.data as { reason?: unknown } | undefined)?.reason === 'clientIdRequired';
+const reasonOf = (error: SuiteError): unknown =>
+  error.code === 'INVALID_INPUT' ? (error.data as { reason?: unknown } | undefined)?.reason : undefined;
+
+const clientIdRequired = (error: SuiteError): boolean => reasonOf(error) === 'clientIdRequired';
+
+/**
+ * The dialog's own words for a refusal the core explains by reason: a host another kind of account signs in to, or a
+ * GitLab token whose user is a bot (review Phase 3 plan §3.3.2); null for any other, which shows as the core wrote it.
+ */
+export function refusalKey(error: SuiteError): string | null {
+  const reason = reasonOf(error);
+  return reason === 'hostKindTaken' || reason === 'botToken' ? `accounts.signIn.refused.${reason}` : null;
+}
+
+/**
+ * The kind of code host a sign-in to `host` is, when nothing says: the kind of its account, else GitLab for
+ * gitlab.com and hosts named gitlab.*, else GitHub.
+ */
+export function kindOfHost(
+  host: string | null,
+  accounts: readonly Pick<Account, 'kind' | 'host'>[],
+): AccountKind {
+  if (host === null) return 'github';
+  const known = accounts.find((account) => account.host === host);
+  if (known) return known.kind;
+  return host === DEFAULT_GITLAB_HOST || host.startsWith('gitlab.') ? 'gitlab' : 'github';
+}
 
 export function createSignIn(deps: SignInDeps) {
   const { core, dialogs, t } = deps;
@@ -106,9 +133,9 @@ export function createSignIn(deps: SignInDeps) {
       follow(current.flow, event);
   });
 
-  /** True when nothing is signed in to `host` yet, or the user agreed to replace it. */
-  async function confirmReplace(host: string): Promise<boolean> {
-    const existing = deps.accounts().find((a) => a.kind === 'github' && a.host === host);
+  /** True when nothing of `kind` is signed in to `host` yet, or the user agreed to replace it. */
+  async function confirmReplace(kind: AccountKind, host: string): Promise<boolean> {
+    const existing = deps.accounts().find((a) => a.kind === kind && a.host === host);
     if (!existing) return true;
     return dialogs.confirm({
       title: t('accounts.replace.title', { host }),
@@ -125,17 +152,18 @@ export function createSignIn(deps: SignInDeps) {
   }
 
   async function startDeviceFlow(options: {
+    kind: AccountKind;
     host: string;
     clientId: string | null;
     memoryOnly: boolean;
   }): Promise<void> {
-    if (!(await confirmReplace(options.host))) return;
+    if (!(await confirmReplace(options.kind, options.host))) return;
     step.value = { kind: 'busy' };
     error.value = null;
     latest = null;
     try {
       const flow = await core.accounts.signIn.start({
-        kind: 'github',
+        kind: options.kind,
         host: options.host,
         ...(options.clientId === null ? {} : { clientId: options.clientId }),
         memoryOnly: options.memoryOnly,
@@ -149,13 +177,18 @@ export function createSignIn(deps: SignInDeps) {
     }
   }
 
-  async function addToken(options: { host: string; token: string; memoryOnly: boolean }): Promise<void> {
-    if (!(await confirmReplace(options.host))) return;
+  async function addToken(options: {
+    kind: AccountKind;
+    host: string;
+    token: string;
+    memoryOnly: boolean;
+  }): Promise<void> {
+    if (!(await confirmReplace(options.kind, options.host))) return;
     step.value = { kind: 'busy' };
     error.value = null;
     try {
       const account = await core.accounts.addToken({
-        kind: 'github',
+        kind: options.kind,
         host: options.host,
         token: options.token,
         memoryOnly: options.memoryOnly,
@@ -183,4 +216,18 @@ export function createSignIn(deps: SignInDeps) {
   }
 
   return { step, error, clientIdNeeded, startDeviceFlow, addToken, retry, close };
+}
+
+/**
+ * The dialog's text for `kind`: GitLab's own words where they differ (accounts.signInGitLab), GitHub's otherwise.
+ */
+export function signInText(
+  i18n: { t: (key: string, params?: Record<string, unknown>) => string; te: (key: string) => boolean },
+  kind: AccountKind,
+): (key: string, params?: Record<string, unknown>) => string {
+  return (key, params) => {
+    const own = `accounts.signInGitLab.${key}`;
+    const chosen = kind === 'gitlab' && i18n.te(own) ? own : `accounts.signIn.${key}`;
+    return params ? i18n.t(chosen, params) : i18n.t(chosen);
+  };
 }

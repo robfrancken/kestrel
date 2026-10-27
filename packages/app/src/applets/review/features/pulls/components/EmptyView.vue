@@ -6,6 +6,7 @@ import { useI18n } from 'vue-i18n';
 
 import EmptyState from '#app/shared/components/EmptyState.vue';
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useHostText } from '../composables/nouns';
 import type { EmptyState as State } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 
@@ -14,6 +15,7 @@ const props = defineProps<{ state: State }>();
 /** The list's keys: move, and open. */
 const KEYS = ['↑', '↓', '↵'];
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 
 const slug = computed(() => (store.repository ? repoSlug(store.repository) : ''));
@@ -32,19 +34,22 @@ const resetAt = computed(() => {
 const sentence = computed(() => {
   switch (props.state) {
     case 'signedOut':
-      return expired.value ? t('review.empty.signedOutExpired') : t('review.empty.signedOut');
+      return expired.value ? ht('review.empty.signedOutExpired') : ht('review.empty.signedOut');
     case 'noRepository':
       return t('review.empty.noRepository');
     case 'notInstalled':
       return t('review.empty.notInstalled', { repository: slug.value });
     case 'rateLimited':
-      return t('review.empty.rateLimited', { time: resetAt.value });
+      return ht('review.empty.rateLimited', { time: resetAt.value });
     case 'noPulls':
-      return t(store.filter === 'all' ? 'review.empty.noOpenPulls' : `review.empty.noPulls.${store.filter}`, {
-        repository: slug.value,
-      });
+      return ht(
+        store.filter === 'all' ? 'review.empty.noOpenPulls' : `review.empty.noPulls.${store.filter}`,
+        {
+          repository: slug.value,
+        },
+      );
     default:
-      return t('review.empty.noSelection');
+      return ht('review.empty.noSelection');
   }
 });
 
@@ -54,7 +59,7 @@ const action = computed((): { label: string; run(): void } | null => {
     case 'signedOut':
       return store.hasCommand('accounts.signIn')
         ? {
-            label: t(expired.value ? 'review.empty.signInAgain' : 'review.empty.signIn'),
+            label: ht(expired.value ? 'review.empty.signInAgain' : 'review.empty.signIn'),
             run: () => store.signIn(),
           }
         : null;

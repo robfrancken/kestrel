@@ -9,6 +9,7 @@ import { useI18n } from 'vue-i18n';
 import { homeAge, useNow } from '#app/shell/components/home/age';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useActiveOptionInView } from '#app/shared/composables/listbox';
+import { useHostText } from '../composables/nouns';
 import { pullPills } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
@@ -17,6 +18,7 @@ import { useSessionStore } from '../stores/session';
 // and soft pills. ↑/↓ move, ↵ opens, and typing filters by title or number (Backspace and Esc undo it).
 const ROW_HEIGHT = 52;
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const now = useNow();
@@ -115,7 +117,7 @@ const byline = (pull: PullSummary): string =>
       class="focus-visible:ring-ring min-h-0 flex-1 overflow-auto px-1.5 pb-2 outline-none focus-visible:ring-2"
       role="listbox"
       tabindex="0"
-      :aria-label="t('review.pulls.label')"
+      :aria-label="ht('review.pulls.label')"
       :aria-activedescendant="active === null ? undefined : optionId(active)"
       data-testid="review.pulls.list"
       @keydown="onKeydown"
@@ -143,7 +145,7 @@ const byline = (pull: PullSummary): string =>
           />
           <div class="flex min-w-0 items-baseline gap-1.5 text-sm">
             <span class="text-text-3 shrink-0 font-mono text-xs">{{
-              t('review.pull.number', { n: pull.number })
+              ht('review.pull.number', { n: pull.number })
             }}</span>
             <span class="text-text truncate">{{ pull.title }}</span>
           </div>

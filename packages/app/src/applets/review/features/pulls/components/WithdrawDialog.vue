@@ -15,6 +15,7 @@ import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useHostText } from '../composables/nouns';
 import { sha7 } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
@@ -25,6 +26,7 @@ import RecordText from './RecordText.vue';
 // since a check belongs to a commit. The dialog previews the one failing record withdrawing posts, as plain text, and
 // Withdraw posts exactly that preview by its hash. Nothing is posted before the press.
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 
@@ -86,7 +88,7 @@ const url = computed(() => posted.value?.record.url ?? null);
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('review.withdraw.title', { check }) }}</CommonDialogTitle>
         <CommonDialogDescription v-if="session">{{
-          t('review.withdraw.intro', {
+          ht('review.withdraw.intro', {
             check,
             now: session.currentBaseRef,
             was: session.baseRef,
@@ -96,7 +98,7 @@ const url = computed(() => posted.value?.record.url ?? null);
       </CommonDialogHeader>
       <div class="grid min-h-0 gap-3 overflow-y-auto">
         <p v-if="posted" class="text-text text-sm" role="status" data-testid="review.withdraw.result">
-          {{ t('review.withdraw.posted', { check, sha: sha7(preview?.sha ?? '') }) }}
+          {{ ht('review.withdraw.posted', { check, sha: sha7(preview?.sha ?? '') }) }}
         </p>
         <template v-else>
           <span class="text-text-2 text-xs font-medium">{{ t('review.withdraw.previewLabel') }}</span>
@@ -122,7 +124,7 @@ const url = computed(() => posted.value?.record.url ?? null);
           @click="store.openLink(url)"
         >
           <ExternalLink class="size-3.5" aria-hidden="true" />
-          {{ t('review.withdraw.open') }}
+          {{ ht('review.withdraw.open') }}
         </CommonButton>
         <CommonButton variant="outline" data-testid="review.withdraw.close" @click="open = false">{{
           posted ? t('review.withdraw.done') : t('review.withdraw.cancel')
