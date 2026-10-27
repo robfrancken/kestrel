@@ -16,6 +16,8 @@ import { runtimeKey } from '../composables/runtimes';
 /** What a confirmation starts: the install of this manifest build. */
 export interface InstallAsk {
   runtime: ManagedRuntime;
+  /** The panel opens on the install; false where the row that asked shows its progress (native services). */
+  panel: boolean;
 }
 
 export const useManagedStore = defineStore('sites.manager.managed', () => {
@@ -52,13 +54,13 @@ export const useManagedStore = defineStore('sites.manager.managed', () => {
   }
 
   /** Asks before downloading `version` of `kind`, as the manifest lists it. */
-  async function ask(kind: ManagedRuntime['kind'], version: string): Promise<void> {
+  async function ask(kind: ManagedRuntime['kind'], version: string, panel = true): Promise<void> {
     if (!runtimes.value.some((r) => r.kind === kind && r.version === version)) await load();
     const runtime = runtimes.value.find((r) => r.kind === kind && r.version === version);
-    if (runtime) asking.value = { runtime };
+    if (runtime) asking.value = { runtime, panel };
   }
 
-  /** The user said yes: the panel opens on the install, which starts as the confirmation said. */
+  /** The user said yes: the install starts as the confirmation said, in the panel unless the asker shows it. */
   async function confirm(): Promise<void> {
     const asked = asking.value;
     asking.value = null;
@@ -66,7 +68,7 @@ export const useManagedStore = defineStore('sites.manager.managed', () => {
     const { runtime } = asked;
     const key = runtimeKey(runtime);
     failed.value = withEntry(failed.value, key, null);
-    show();
+    if (asked.panel) show();
     const started = await tryCore('sites.runtimes.error.install', () =>
       manager().core.sites.managed.install({ kind: runtime.kind, version: runtime.version }),
     );

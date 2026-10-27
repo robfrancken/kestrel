@@ -11,6 +11,8 @@ import AddSiteDialog from './AddSiteDialog.vue';
 import RuntimeInstallConfirm from './RuntimeInstallConfirm.vue';
 import RuntimesPanel from './RuntimesPanel.vue';
 import BranchDialog from './BranchDialog.vue';
+import NativeRemoveDialog from './NativeRemoveDialog.vue';
+import NativeServicesPanel from './NativeServicesPanel.vue';
 import SitesEmpty from './SitesEmpty.vue';
 import SitesSidebar from './SitesSidebar.vue';
 import SiteView from './SiteView.vue';
@@ -19,8 +21,9 @@ import SystemPreviewDialog from './SystemPreviewDialog.vue';
 
 // The sites applet's whole view (local sites design §11.1): the shell renders a later applet only through its welcome
 // view, so the manager lays out its own sidebar (sized and toggled like the shell's, ⌘B, in the applet's saved layout),
-// the shown site, or the empty state, the Add site dialog and the Run branch dialog; the runtimes and System integration
-// panels. The system changes are read once it shows: a site's header says when the hosts file lacks its name.
+// the shown site, or the empty state, the Add site dialog and the Run branch dialog; the runtimes, native services and
+// System integration panels. The system changes are read once it shows: a site's header says when the hosts file
+// lacks its name.
 const { t } = useI18n();
 const workspace = useWorkspaceStore();
 const store = useSitesStore();
@@ -64,6 +67,8 @@ function onResize(size: number): void {
     <AddSiteDialog />
     <BranchDialog />
     <RuntimesPanel />
+    <NativeServicesPanel />
+    <NativeRemoveDialog />
     <RuntimeInstallConfirm />
     <SystemPanel />
     <SystemPreviewDialog />

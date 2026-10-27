@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { Package, Plus, ShieldCheck } from '@lucide/vue';
+import { Package, Plus, Server, ShieldCheck } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { sidebarGroups } from '../composables/view';
 import { useManagedStore } from '../stores/managed';
+import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
 import { useManagerUiStore } from '../stores/ui';
@@ -18,6 +19,7 @@ const store = useSitesStore();
 const ui = useManagerUiStore();
 const managed = useManagedStore();
 const system = useSystemStore();
+const native = useNativeStore();
 const groups = computed(() => sidebarGroups(store.sites, store.projectId));
 
 const HEADING = 'text-text-3 px-3 pt-3 pb-1 text-xs font-medium';
@@ -43,6 +45,17 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         @click="managed.show()"
       >
         <Package class="size-3.5" aria-hidden="true" />
+      </CommonButton>
+      <CommonButton
+        size="icon-xs"
+        variant="ghost"
+        class="text-text-2"
+        :aria-label="t('sites.native.title')"
+        :title="t('sites.native.title')"
+        data-testid="sites.native.open"
+        @click="native.show()"
+      >
+        <Server class="size-3.5" aria-hidden="true" />
       </CommonButton>
       <CommonButton
         size="icon-xs"
