@@ -52,7 +52,8 @@ describe('withCaptureHook', () => {
     expect(hooked.argv).toEqual([
       '/opt/php/bin/php',
       '-d',
-      `auto_prepend_file=${hook.prepend}`,
+      // Quoted for PHP's ini reader: a Windows path with spaces, parentheses, `&` or `!` stays one value.
+      `auto_prepend_file="${hook.prepend}"`,
       '-S',
       '127.0.0.1:{port}',
       path.join(

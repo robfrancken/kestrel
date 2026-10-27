@@ -14,7 +14,7 @@ final class Spool
     /** The core cuts a longer line (§4.3); this leaves room for the separator and the newline. */
     public const LINE_BYTES = 4 * 1024 * 1024 - 2;
 
-    private const JSON = \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION;
+    public const JSON = \JSON_UNESCAPED_SLASHES | \JSON_UNESCAPED_UNICODE | \JSON_INVALID_UTF8_SUBSTITUTE | \JSON_PARTIAL_OUTPUT_ON_ERROR | \JSON_PRESERVE_ZERO_FRACTION;
 
     public static function append(string $dir, array $record): void
     {

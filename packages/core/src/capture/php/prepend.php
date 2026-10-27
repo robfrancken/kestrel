@@ -3,7 +3,7 @@
 // {brand}'s capture hook for Laravel (capture and snapshot design §4.3, WP 13.20c): the auto_prepend_file `sites` runs
 // a site's PHP with while its capture is `full`. It returns at once, hooking nothing, unless SUITE_CAPTURE_DIR is set,
 // the request is a web request to PHP's built-in server, and it isn't a share's visitor that nobody chose to record
-// (`X-Suite-Via: share`, §5.4). Otherwise it loads {brand}'s classes from this folder only, and Hook decides the rest.
+// (§5.4): `X-Suite-Via` must be absent, or `share-recorded` exactly; any other value is skipped. Otherwise it loads {brand}'s classes from this folder only, and Hook decides the rest.
 // Everything here is inside a static closure, so nothing lands in the app's global scope.
 
 namespace SuiteCapture;
@@ -17,7 +17,7 @@ namespace SuiteCapture;
         return;
     }
     $via = $_SERVER['HTTP_X_SUITE_VIA'] ?? '';
-    if ($via === 'share') {
+    if ($via !== '' && $via !== 'share-recorded') {
         return;
     }
     \spl_autoload_register(static function (string $class): void {

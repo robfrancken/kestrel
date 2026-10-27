@@ -76,20 +76,28 @@ export function parseSpoolLine(line: string): SpoolLine | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** The lines one read parses; the rest are counted as dropped without being read (review of #359). */
+export const SPOOL_LINES_PER_READ = 2000;
+
 /**
- * A spool file's text as its records, and how many lines were dropped: not framed, past the cap, or not a record. A
- * last line without its newline is still being written, so it is left for the next read (`rest`).
+ * A spool file's text as its records, and how many lines were dropped: not framed, past the cap, not a record, or past
+ * SPOOL_LINES_PER_READ. A last line without its newline is still being written, so it is left for the next read (`rest`).
  */
 export function readSpool(text: string): { records: SpoolLine[]; dropped: number; rest: string } {
-  const end = text.lastIndexOf('\n');
-  const complete = end === -1 ? '' : text.slice(0, end);
   const records: SpoolLine[] = [];
   let dropped = 0;
-  for (const line of complete.split('\n')) {
-    if (line === '') continue;
-    const record = parseSpoolLine(line);
+  let parsed = 0;
+  let start = 0;
+  for (let end = text.indexOf('\n', start); end !== -1; start = end + 1, end = text.indexOf('\n', start)) {
+    if (end === start) continue;
+    if (parsed >= SPOOL_LINES_PER_READ) {
+      dropped += 1;
+      continue;
+    }
+    parsed += 1;
+    const record = parseSpoolLine(text.slice(start, end));
     if (record === null) dropped += 1;
     else records.push(record);
   }
-  return { records, dropped, rest: text.slice(end + 1) };
+  return { records, dropped, rest: text.slice(start) };
 }

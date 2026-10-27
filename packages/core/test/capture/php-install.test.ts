@@ -1,5 +1,6 @@
 import {
   mkdtempSync,
+  readdirSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -12,7 +13,12 @@ import path from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { capturePhpDir, installCapturePhp, verifiedCapturePhp } from '#core/capture/php/install';
+import {
+  capturePhpDir,
+  installCapturePhp,
+  startCaptureInstall,
+  verifiedCapturePhp,
+} from '#core/capture/php/install';
 import { CAPTURE_PHP_SOURCES } from '#core/capture/php/sources';
 
 // The approval's note for WP 13.20c: the hook's PHP files are written afresh from the bundle at every core start, and
@@ -81,6 +87,29 @@ describe('the capture hook’s PHP files', () => {
     expect(await verifiedCapturePhp(dataDir)).not.toBeNull();
     expect(readFileSync(elsewhere, 'utf8')).toBe('mine');
     expect(statSync(recorder).isFile()).toBe(true);
+  });
+
+  it('remove a file nobody wrote there, so a stray ini file never loads into a PHP process', async () => {
+    // Review of #359, item 4.
+    const dataDir = temp();
+    await installCapturePhp(dataDir);
+    const stray = path.join(capturePhpDir(dataDir), 'ini', 'zz.ini');
+    writeFileSync(stray, 'auto_prepend_file=/tmp/evil.php\n');
+    writeFileSync(path.join(capturePhpDir(dataDir), 'Evil.php'), '<?php');
+    expect(await verifiedCapturePhp(dataDir)).not.toBeNull();
+    expect(readdirSync(path.join(capturePhpDir(dataDir), 'ini'))).toEqual(['suite-capture.ini']);
+    expect(readdirSync(capturePhpDir(dataDir))).not.toContain('Evil.php');
+  });
+
+  it('are waited for while the start’s rewrite runs, rather than found half-written', async () => {
+    // Review of #359, item 7.
+    const dataDir = temp();
+    const starting = startCaptureInstall(dataDir);
+    expect(await verifiedCapturePhp(dataDir)).toEqual({
+      prepend: path.join(capturePhpDir(dataDir), 'prepend.php'),
+      iniDir: path.join(capturePhpDir(dataDir), 'ini'),
+    });
+    await starting;
   });
 
   it('give no hook under a data folder whose path PHP’s ini reader would misread', async () => {

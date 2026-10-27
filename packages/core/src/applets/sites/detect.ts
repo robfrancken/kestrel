@@ -285,7 +285,8 @@ export function withCaptureHook(
       argv: [
         plan.argv[0] ?? '',
         '-d',
-        `auto_prepend_file=${hook.prepend}`,
+        // Quoted for PHP's ini reader: a Windows path with spaces, parentheses, `&` or `!` stays one value.
+        `auto_prepend_file="${hook.prepend}"`,
         '-S',
         '127.0.0.1:{port}',
         exists(own) ? own : path.join(root, ...LARAVEL_SERVER),

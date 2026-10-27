@@ -75,6 +75,9 @@ async function app(): Promise<string> {
       "return Application::configure(basePath: dirname(__DIR__))\n    ->withRouting(web: __DIR__.'/../routes/web.php')",
     ),
   );
+  // Review of #359, blocker 3: the copy brings whatever bootstrap/cache files the loader's runs left in the fixture.
+  for (const name of readdirSync(path.join(root, 'bootstrap', 'cache')))
+    if (name.endsWith('.php')) rmSync(path.join(root, 'bootstrap', 'cache', name));
   return root;
 }
 

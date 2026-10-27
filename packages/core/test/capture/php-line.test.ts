@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { parseSpoolLine, readSpool, SPOOL_LINE_MAX_BYTES, type SpoolLine } from '#core/capture/php/line';
+import {
+  parseSpoolLine,
+  readSpool,
+  SPOOL_LINE_MAX_BYTES,
+  SPOOL_LINES_PER_READ,
+  type SpoolLine,
+} from '#core/capture/php/line';
 
 // Capture and snapshot design §3.2 and §4.3 (WP 13.20c): a spool line is untrusted (the site's own code runs in the
 // process that writes it), so only a framed line under its cap that matches the strict schema is a record.
@@ -73,6 +79,14 @@ describe('parseSpoolLine', () => {
 });
 
 describe('readSpool', () => {
+  it('parses at most its cap of lines a read, and counts the rest as dropped without reading them', () => {
+    // Review of #359, item 6: a junk spool can't stall the core.
+    const lines = Array.from({ length: SPOOL_LINES_PER_READ + 500 }, () => framed(sampleLine()));
+    const read = readSpool(`${lines.join('\n')}\n`);
+    expect(read.records).toHaveLength(SPOOL_LINES_PER_READ);
+    expect(read.dropped).toBe(500);
+  });
+
   it('reads each complete line, counts the ones dropped, and leaves a line still being written', () => {
     const text = `${framed(sampleLine())}\n garbage\n${framed(sampleLine({ path: '/b' }))}\n${framed(sampleLine()).slice(0, 20)}`;
     const read = readSpool(text);

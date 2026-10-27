@@ -18,7 +18,7 @@ import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
 import { migrateConfirmTags } from './runtime/migrate-confirm-tags';
 import { useManagedRuntimes } from './runtimes';
-import { installCapturePhp } from './capture/php/install';
+import { startCaptureInstall } from './capture/php/install';
 import { cleanPartial } from './runtimes/managed';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
@@ -158,7 +158,7 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   );
   // Capture and snapshot design §4.3 (WP 13.20c): the capture hook's PHP files, written afresh from the bundle at every
   // start, since a site's code runs as the user and could have changed them; sites checks them again before each use.
-  void installCapturePhp(paths.dataDir).catch((error: unknown) =>
+  void startCaptureInstall(paths.dataDir).catch((error: unknown) =>
     logger.warn('Writing the capture hook’s PHP files failed', {
       code: (error as NodeJS.ErrnoException | null)?.code,
     }),

@@ -60,7 +60,10 @@ function spooled(spool: string): { records: SpoolLine[]; dropped: number } {
  * Runs `body` as an app file (`<base>/app/Scenario.php`) between the recorder's start and its finish, with `booted` as
  * Laravel's provider would set it.
  */
-async function record(body: string, options: { booted?: boolean; requestId?: string } = {}) {
+async function record(
+  body: string,
+  options: { booted?: boolean; requestId?: string; memoryLimit?: string } = {},
+) {
   const dataDir = temp();
   await installCapturePhp(dataDir);
   const base = path.join(dataDir, 'shop');
@@ -85,10 +88,11 @@ async function record(body: string, options: { booted?: boolean; requestId?: str
       'Recorder::finish();',
     ].join('\n'),
   );
-  const run = spawnSync(php!, [path.join(base, 'app', 'Scenario.php')], {
-    encoding: 'utf8',
-    timeout: 60_000,
-  });
+  const run = spawnSync(
+    php!,
+    ['-d', `memory_limit=${options.memoryLimit ?? '512M'}`, path.join(base, 'app', 'Scenario.php')],
+    { encoding: 'utf8', timeout: 60_000 },
+  );
   expect(run.status, run.stderr + run.stdout).toBe(0);
   return spooled(spool);
 }
@@ -223,14 +227,59 @@ describe.skipIf(php === null)('the recorder', () => {
     expect(query.altered).toBe(true);
   });
 
-  it('sheds a record past the line cap: queries past the first 200 go first', async () => {
+  it('stops keeping queries at the line cap, and marks them truncated', async () => {
     const { records, dropped } = await record(
       "for ($i = 0; $i < 300; $i++) Recorder::query((object) ['sql' => str_repeat('s', 20000), 'bindings' => [], 'time' => 0, 'connectionName' => 'mysql']);",
     );
     expect(dropped).toBe(0);
-    expect(records[0]!.queries).toHaveLength(200);
+    // The record stops keeping queries once it would pass the line cap (review of #359), so it never sheds.
+    expect(records[0]!.queries.length).toBeGreaterThan(150);
+    expect(records[0]!.queries.length).toBeLessThan(300);
     expect(records[0]!.truncated.queries).toBe(true);
     expect(JSON.stringify(records[0]).length).toBeLessThan(SPOOL_LINE_MAX_BYTES);
+  });
+
+  it('stays within memory_limit on a request too big for one line: it stops keeping queries past the line cap', async () => {
+    // Review of #359, blocker 1: 1,000 inserts of 1,000 bindings each, at a 128M limit.
+    const { records, dropped } = await record(
+      "$row = array_fill(0, 1000, str_repeat('v', 100)); for ($i = 0; $i < 1000; $i++) Recorder::query((object) ['sql' => 'insert into t values (?)', 'bindings' => $row, 'time' => 0, 'connectionName' => 'mysql']);",
+      { memoryLimit: '128M' },
+    );
+    expect(dropped).toBe(0);
+    expect(records[0]!.truncated.queries).toBe(true);
+    expect(records[0]!.queries.length).toBeGreaterThan(0);
+    expect(records[0]!.queries.length).toBeLessThan(1000);
+  });
+
+  it('keeps a record whose SQL, log, exception or mail holds invalid UTF-8, under its caps', async () => {
+    // Review of #359, blocker 2: each invalid byte would grow to U+FFFD past the cap.
+    const { records, dropped } = await record(
+      [
+        FAKES,
+        '$bad = str_repeat("\\xff", 70000);',
+        "Recorder::query((object) ['sql' => $bad, 'bindings' => [], 'time' => 0, 'connectionName' => 'mysql']);",
+        "Recorder::log((object) ['level' => 'info', 'message' => $bad, 'context' => ['x' => $bad]]);",
+        'Recorder::exception(new RuntimeException($bad));',
+        'final class BadEmail { public function getSubject(): string { return str_repeat("\\xff", 2000); } public function getTextBody(): string { return str_repeat("\\xff", 70000); } }',
+        "Recorder::mail((object) ['message' => new BadEmail(), 'data' => []]);",
+      ].join('\n'),
+    );
+    expect(dropped).toBe(0);
+    const line = records[0]!;
+    expect(line.queries[0]!.sql).toMatch(/^�+$/);
+    expect(Buffer.byteLength(line.queries[0]!.sql)).toBeLessThanOrEqual(65_536);
+    expect(Buffer.byteLength(line.logs[0]!.message)).toBeLessThanOrEqual(4096);
+    expect(line.exceptions[0]!.message).toMatch(/^�+$/);
+    expect(Buffer.byteLength(line.mail[0]!.text!)).toBeLessThanOrEqual(65_536);
+  });
+
+  it('cuts an exception’s class to its cap, and takes no request id with a trailing newline', async () => {
+    const { records } = await record(
+      "$c = str_repeat('E', 600); eval(\"class $c extends RuntimeException {}\"); Recorder::exception(new $c('x'));",
+      { requestId: `${ROUTER_ID}\n` },
+    );
+    expect(records[0]!.exceptions[0]!.class).toHaveLength(512);
+    expect(records[0]!.requestId).toMatch(/^a_/);
   });
 
   it('writes nothing when Laravel never booted it, and makes its own id when the router sent none', async () => {
@@ -338,6 +387,8 @@ describe.skipIf(php === null)('the prepend', () => {
     // A share's visitor nobody chose to record isn't hooked; one the user chose is.
     expect(await get({ 'X-Suite-Via': 'share' })).toMatchObject({ packages: null, recording: false });
     expect(await get({ 'X-Suite-Via': 'share-recorded' })).toMatchObject({ recording: true });
+    // Review of #359, item 8: any other value is skipped too.
+    expect(await get({ 'X-Suite-Via': 'Share' })).toMatchObject({ packages: null, recording: false });
     // Laravel never booted the provider here, so no line was written.
     expect(spooled(path.join(state, 'spool')).records).toEqual([]);
   });
