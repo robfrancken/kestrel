@@ -1,16 +1,23 @@
-import { pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { reviewBrowsers } from '../browser';
 
 // The review window (review Phase 3 plan §3.1, WP 14.15, REVIEW-18): open, navigate, capture, the allowed hosts and
-// the design overlay. Review Phase 3's PR 8 implements it, with main's window from PR 7.
+// the design overlay. Only the app window that opened a review window drives it (NOT_FOUND otherwise).
 
-export default pendingHandlers('14.15', [
-  'review.browser.open',
-  'review.browser.navigate',
-  'review.browser.capture',
-  'review.browser.close',
-  'review.browser.list',
-  'review.browser.allow',
-  'review.browser.forget',
-  'review.browser.hosts',
-  'review.browser.overlay',
-]);
+export default defineHandlers({
+  'review.browser.open': ({ sessionId }, { services, origin }) =>
+    reviewBrowsers(services).open(sessionId, origin),
+  'review.browser.navigate': (params, { services, origin }) =>
+    reviewBrowsers(services).navigate(params, origin),
+  'review.browser.capture': (params, { services, origin }) =>
+    reviewBrowsers(services).capture(params, origin),
+  'review.browser.close': ({ browserId }, { services, origin }) =>
+    reviewBrowsers(services).close(browserId, origin),
+  'review.browser.list': (_params, { services, origin }) => reviewBrowsers(services).list(origin),
+  'review.browser.allow': (params, { services, origin }) => reviewBrowsers(services).allow(params, origin),
+  'review.browser.forget': ({ repository, host, port }, { services }) =>
+    reviewBrowsers(services).forget(repository, { host, port }),
+  'review.browser.hosts': ({ repository }, { services }) => reviewBrowsers(services).hosts(repository),
+  'review.browser.overlay': (params, { services, origin }) =>
+    reviewBrowsers(services).overlay(params, origin),
+});
