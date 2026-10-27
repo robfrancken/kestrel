@@ -166,6 +166,7 @@
     - Expect every test in packages/core/test/vm/provision.vm.test.ts to pass. They provision both releases end to end (base, user, ssh, swap, time, the firewall, nginx, PHP, Composer, Node, MySQL, Supervisor, certbot, unattended upgrades and fail2ban), check each over SSH, plan again with nothing to apply, and prove the guards revert what they can't prove.
     - On 26.04 they also check sudo-rs and uutils against the core's commands, a custom AuthorizedKeysFile kept, and a server set up by hand adopted. A failure at the node module there means apt refused NodeSource's key (its SHA-1 signatures): record it, and use the archive's Node on 26.04 until NodeSource re-signs.
     - Run pnpm test:vm:down.
+    - 'Then by hand on a fresh 24.04 VM: add a NodeSource source of your own first (curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -), then provision with NodeSource Node 24. Record what the Node module does: apt refuses two sources for one repository with different Signed-By keys.'
   verified: not yet walked
   version: none
   os: [macOS, Linux]

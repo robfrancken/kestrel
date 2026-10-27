@@ -55,9 +55,26 @@ async function expectProvisioned(vm: Vm, profile: ReturnType<typeof vmProfile>):
   expect(await asRoot(vm, 'cd / && /usr/local/bin/composer --no-plugins --version')).toMatch(
     /Composer version/,
   );
-  if (profile.node?.source === 'nodesource')
+  // Composer's binary is root's own, which the facts read checks before it runs it (#343).
+  expect(await asRoot(vm, "stat -c '%U:%G %a' /usr/local/bin/composer")).toBe('root:root 755\n');
+  if (profile.node?.source === 'nodesource') {
+    // No apt pin (#343): NodeSource's nodejs must win over the archive's, or the module never reaches done.
     expect(await asRoot(vm, '/usr/bin/node --version')).toMatch(new RegExp(`^v${profile.node.major}\\.`));
+    expect(await asRoot(vm, 'apt-cache policy nodejs')).toMatch(/\*\*\*.*\n.*deb\.nodesource\.com/);
+  }
   if (profile.database === 'mysql') expect(await asRoot(vm, 'mysql -e "select 1"')).toContain('1');
+  // Each service the profile names is enabled and running (#343: `systemctl enable --now` on both releases).
+  const services = [
+    ...(profile.database === 'none' ? [] : [profile.database]),
+    ...(profile.redis ? ['redis-server'] : []),
+    'nginx',
+    'supervisor',
+    ...(profile.fail2ban ? ['fail2ban'] : []),
+  ];
+  for (const unit of services) {
+    expect(await asRoot(vm, `systemctl is-enabled ${unit}`), unit).toContain('enabled');
+    expect(await asRoot(vm, `systemctl is-active ${unit}`), unit).toContain('active');
+  }
   const apt = await asRoot(vm, 'apt-config dump');
   expect(apt).toContain('APT::Periodic::Unattended-Upgrade "1"');
   expect(apt).toContain('origin=LP-PPA-ondrej-php');
@@ -146,6 +163,14 @@ describe.skipIf(STATE === '')('provisioning on the VMs', () => {
     it('plans nothing on a second run', async () => {
       const plan = await lab.client.deploy.provision.plan({ serverId, profile: vmProfile() });
       expect(plan.modules.filter((m) => m.state === 'apply').map((m) => m.id)).toEqual([]);
+    });
+
+    // PR 6's table (#343): the ondrej PPA, now added, has a candidate for each version the table says it builds.
+    it('finds a build in the PPA of every PHP version the table names for 24.04', async () => {
+      for (const version of ['5.6', '7.4', '8.0', '8.3', '8.4', '8.5', '8.6'])
+        expect(await asRoot(vm, `apt-cache policy php${version}-fpm`), version).toMatch(
+          /Candidate: (?!\(none\))\S+/,
+        );
     });
 
     // #338 (B2): a drop-in that sorts before ours, added after a run, keeps password login on.
@@ -240,7 +265,8 @@ describe.skipIf(STATE === '')('provisioning on the VMs', () => {
       );
       const php = (await asRoot(vm, 'php -r \'echo PHP_MAJOR_VERSION, ".", PHP_MINOR_VERSION;\'')).trim();
       // The ondrej PPA builds nothing for 26.04: PHP is the archive's, which the plan finds installed (Q8).
-      const profile = vmProfile({ php: [php], cliDefault: php, database: 'none' });
+      // MariaDB and Redis: `systemctl enable --now` for each service on 26.04 (#343).
+      const profile = vmProfile({ php: [php], cliDefault: php, database: 'mariadb', redis: true });
       const plan = await lab.client.deploy.provision.plan({ serverId, profile });
       expect(plan.warnings).toContain('deployUserSudo');
       const states = Object.fromEntries(plan.modules.map((m) => [m.id, m.state]));

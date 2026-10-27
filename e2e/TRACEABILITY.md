@@ -481,6 +481,7 @@ Last verified not yet walked on none (macOS).
 2. Expect every test in packages/core/test/vm/provision.vm.test.ts to pass. They provision both releases end to end (base, user, ssh, swap, time, the firewall, nginx, PHP, Composer, Node, MySQL, Supervisor, certbot, unattended upgrades and fail2ban), check each over SSH, plan again with nothing to apply, and prove the guards revert what they can't prove.
 3. [object Object]
 4. Run pnpm test:vm:down.
+5. Then by hand on a fresh 24.04 VM: add a NodeSource source of your own first (curl -fsSL https://deb.nodesource.com/setup_24.x | sudo bash -), then provision with NodeSource Node 24. Record what the Node module does: apt refuses two sources for one repository with different Signed-By keys.
 
 Last verified not yet walked on none (macOS, Linux).
 

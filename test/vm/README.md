@@ -85,4 +85,16 @@ Nothing reads or writes `~/.ssh`. The key is made at its own path. `ssh -F` skip
 - a real VPS;
 - the Windows run.
 
+Since the review of #343, the tests also check:
+
+- Composer's binary is `root:root 755`;
+- NodeSource's `nodejs` wins over the archive's, since there is no apt pin;
+- every service the profile names is enabled and active, on both releases (26.04 provisions MariaDB and Redis);
+- on 24.04, the ondrej PPA has a build of each PHP version PR 6's table names, 8.6 included.
+
+Two things from that review stay open, for the maintainer:
+
+- **A NodeSource source made by hand** (`/etc/apt/sources.list.d/nodesource.sources`) with another `Signed-By`: apt refuses two sources for one repository with different keys, so the Node module fails. Walk it as a manual check (DEPLOY-35) and decide whether provisioning should refuse first.
+- **Phase 2's PHP install** fetches the ondrej PPA's key from Launchpad over https (`add-apt-repository`) instead of pinning it, as NodeSource's is. Decide whether to pin it.
+
 Until the tests have passed on 26.04, the docs call it a preview.
