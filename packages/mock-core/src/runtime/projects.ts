@@ -102,6 +102,12 @@ export function linkTarget(
   return null;
 }
 
+/** The Project environments a database connection is linked to (`database/connection` links). */
+export const connectionLinks = (mock: MockState, connectionId: string): ProjectLinkRef[] =>
+  mock.projectLinks.filter(
+    (l) => l.applet === 'database' && l.kind === 'connection' && l.targetId === connectionId,
+  );
+
 /** The saved Servers linked to a Project environment (`shared/server` links). */
 export function linkedServers(mock: MockState, projectId: string, environmentKey: string): Server[] {
   return mock.projectLinks.flatMap((link) => {

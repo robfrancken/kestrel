@@ -31,6 +31,7 @@ import {
   type RoutedEvent,
   type SavedQuery,
   type SavedQueryFolder,
+  type Site,
   type Server,
   type ServerSecretKey,
   type Settings,
@@ -71,6 +72,13 @@ import { TokenStore } from './safety';
 export interface MockEvents {
   broadcast<E extends BroadcastEvent>(event: E, payload: EventPayload<E>): void;
   toOrigin<E extends RoutedEvent>(origin: OriginPort, event: E, payload: EventPayload<E>): void;
+}
+
+/** A site as capture.* sees it: its slug, its kind, and the main site a branch site belongs to. */
+export interface MockSiteFacts {
+  slug: string;
+  kind: Site['kind'];
+  mainSiteId: string | null;
 }
 
 /**
@@ -184,6 +192,11 @@ export class MockState {
    * how its kind resolves, so linkTarget needs no import of the applet.
    */
   readonly linkTargets = new Map<string, (targetId: string) => { name: string } | undefined>();
+  /**
+   * Capture and snapshot design §8: a site as capture.* sees it, registered by the sites applet's state set-up so the
+   * shared handlers import no applet. Undefined for an unknown site.
+   */
+  siteFacts: (siteId: string) => MockSiteFacts | undefined = () => undefined;
   readonly results: ResultStore;
   readonly jobs: JobStore;
   readonly prompts: PromptStore;

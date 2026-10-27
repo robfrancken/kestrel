@@ -534,6 +534,31 @@ describe('schemas match the spec types exactly', () => {
     expectTypeOf<Out<typeof c.PrivilegeGrantListSchema>>().toEqualTypeOf<c.BoundedList<c.PrivilegeGrant>>();
   });
 
+  it('capture, snapshots and masking (capture and snapshot design §8, §13, §16, 2.34.0)', () => {
+    expectTypeOf<Out<typeof c.QueryFactsSchema>>().toEqualTypeOf<c.QueryFacts>();
+    expectTypeOf<Out<typeof c.QueryBindingSchema>>().toEqualTypeOf<c.QueryBinding>();
+    expectTypeOf<Out<typeof c.CaptureModeSchema>>().toEqualTypeOf<c.CaptureMode>();
+    expectTypeOf<Out<typeof c.CaptureModeStateSchema>>().toEqualTypeOf<c.CaptureModeState>();
+    expectTypeOf<Out<typeof c.CapturedRequestSummarySchema>>().toEqualTypeOf<c.CapturedRequestSummary>();
+    expectTypeOf<Out<typeof c.CapturedBodySchema>>().toEqualTypeOf<c.CapturedBody>();
+    expectTypeOf<Out<typeof c.CapturedQuerySchema>>().toEqualTypeOf<c.CapturedQuery>();
+    expectTypeOf<Out<typeof c.CapturedLogSchema>>().toEqualTypeOf<c.CapturedLog>();
+    expectTypeOf<Out<typeof c.CapturedExceptionSchema>>().toEqualTypeOf<c.CapturedException>();
+    expectTypeOf<Out<typeof c.CapturedMailSchema>>().toEqualTypeOf<c.CapturedMail>();
+    expectTypeOf<Out<typeof c.CapturedJobSchema>>().toEqualTypeOf<c.CapturedJob>();
+    expectTypeOf<Out<typeof c.CapturedRequestSchema>>().toEqualTypeOf<c.CapturedRequest>();
+    expectTypeOf<Out<typeof c.CapturedRequestPageSchema>>().toEqualTypeOf<c.CapturedRequestPage>();
+    expectTypeOf<Out<typeof c.SnapshotSchema>>().toEqualTypeOf<c.Snapshot>();
+    expectTypeOf<Out<typeof c.SnapshotActionSchema>>().toEqualTypeOf<c.SnapshotAction>();
+    expectTypeOf<Out<typeof c.SnapshotPlanSchema>>().toEqualTypeOf<c.SnapshotPlan>();
+    expectTypeOf<Out<typeof c.SnapshotRowSchema>>().toEqualTypeOf<c.SnapshotRow>();
+    expectTypeOf<Out<typeof c.RowsDiffTableSchema>>().toEqualTypeOf<c.RowsDiffTable>();
+    expectTypeOf<Out<typeof c.RowsDiffSchema>>().toEqualTypeOf<c.RowsDiff>();
+    expectTypeOf<Out<typeof c.MaskingFunctionSchema>>().toEqualTypeOf<c.MaskingFunction>();
+    expectTypeOf<Out<typeof c.DatabaseMaskingSchema>>().toEqualTypeOf<c.DatabaseMasking>();
+    expectTypeOf<Out<typeof c.DatabaseProjectSectionSchema>>().toEqualTypeOf<c.DatabaseProjectSection>();
+  });
+
   it('query parameters, cloud connections, editor groups and chart metadata (WP 4.1 for WPs 5.13–5.15, 5.19)', () => {
     expectTypeOf<Out<typeof c.ParameterStyleSchema>>().toEqualTypeOf<c.ParameterStyle>();
     expectTypeOf<Out<typeof c.QueryParamsSchema>>().toEqualTypeOf<c.QueryParams>();

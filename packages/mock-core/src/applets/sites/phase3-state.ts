@@ -124,6 +124,7 @@ export function phase3Of(mock: MockState): Phase3Store {
       expiresAt: new Date(now + 52 * 60_000).toISOString(),
       requireKey: true,
       problem: null,
+      recordingVisitors: false,
     });
     created.shareSecrets.set(SITE_IDS.shop, '5f0c2a9d41e7b3c86a1d9e2f4b7c0a35');
     created.shareTimers.set(

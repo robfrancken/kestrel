@@ -130,6 +130,14 @@ export const SettingsSchema = z.object({
   'review.mode': ReviewRoleSchema.default('qa'),
   // Deploy applet design §3.8: deploy runs kept locally per Project; older ones are pruned (the server's history isn't).
   'deploy.historyLimit': int(10, 10_000).default(200),
+  // Capture and snapshot design §5.2–§5.3 (2.34.0): hours a site's requests are kept, MiB its records may take, and
+  // KiB kept of each request and response body (0 = none).
+  'capture.retentionHours': int(1, 168).default(24),
+  'capture.siteMiB': int(16, 4096).default(256),
+  'capture.bodyKiB': int(0, 1024).default(64),
+  // §11: GiB all snapshots may take; automatic snapshots (seeded, before migrate) kept per database, newest first.
+  'snapshots.maxGiB': int(1, 200).default(10),
+  'snapshots.autoKeep': int(1, 20).default(3),
   // WP 5.13 (snippets.ts): the snippets library, global or per connection. Portable: sync carries it.
   'snippets.library': SnippetLibrarySchema.default((): Snippet[] => []),
 });

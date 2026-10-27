@@ -88,9 +88,14 @@ describe('settings (spec 02 §11)', () => {
       'review.evidence.retentionDays': 90,
       'review.mode': 'qa',
       'deploy.historyLimit': 200,
+      'capture.retentionHours': 24,
+      'capture.siteMiB': 256,
+      'capture.bodyKiB': 64,
+      'snapshots.maxGiB': 10,
+      'snapshots.autoKeep': 3,
       'snippets.library': [],
     });
-    expect(SETTING_KEYS).toHaveLength(70);
+    expect(SETTING_KEYS).toHaveLength(75);
   });
 
   it('names the settings an import or sync never carries, all of them real keys (WP 4.1)', () => {
@@ -366,5 +371,25 @@ describe('settings (spec 02 §11)', () => {
     expect(parseSettingValue('shell.editorCommand', 'x'.repeat(1000))).toHaveLength(1000);
     expect(() => parseSettingValue('shell.editorCommand', 'x'.repeat(1001))).toThrow(SuiteErrorException);
     expect(() => parseSettingValue('notifications.os', 'yes')).toThrow(SuiteErrorException);
+  });
+
+  it('bounds capture and snapshots as the capture and snapshot design says (§5, §11)', () => {
+    const bounds = {
+      'capture.retentionHours': [1, 168],
+      'capture.siteMiB': [16, 4096],
+      'capture.bodyKiB': [0, 1024],
+      'snapshots.maxGiB': [1, 200],
+      'snapshots.autoKeep': [1, 20],
+    } as const;
+    for (const [key, [min, max]] of Object.entries(bounds) as [
+      keyof typeof bounds,
+      readonly [number, number],
+    ][]) {
+      expect(parseSettingValue(key, min), key).toBe(min);
+      expect(parseSettingValue(key, max), key).toBe(max);
+      expect(() => parseSettingValue(key, min - 1), key).toThrow(SuiteErrorException);
+      expect(() => parseSettingValue(key, max + 1), key).toThrow(SuiteErrorException);
+      expect(() => parseSettingValue(key, min + 0.5), key).toThrow(SuiteErrorException);
+    }
   });
 });

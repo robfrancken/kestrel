@@ -1,10 +1,17 @@
 import { z } from 'zod';
 
 import { event } from '#contracts/catalog';
+import {
+  QueryBindingSchema,
+  QueryFactsSchema,
+  type QueryBinding,
+  type QueryFacts,
+} from '#contracts/query-facts';
 import { CodeTraceFrameSchema, CodeValueNodeSchema, type CodeTraceFrame, type CodeValueNode } from './values';
 
 // Run-code design §3.3–§3.4 and §5: what a run streams to the window that started it, one event per framed line.
-// Query-lens design §7 adds the lens's query facts, the writes summary and the statuses of the safety levels.
+// Query-lens design §7 adds the lens's query facts, the writes summary and the statuses of the safety levels. The
+// capture and snapshot design §16.1 (2.34.0) moves the query facts to query-facts.ts, which capture shares.
 
 export const CODE_STATUS_CODES = [
   // Pre-run and boot failures: the run finishes 'failed' (§3.3).
@@ -61,7 +68,7 @@ export interface CodeWrite {
   rows: number | null; // null when not counted
 }
 
-export type CodeBinding = string | number | boolean | null;
+export type CodeBinding = QueryBinding;
 
 // beyond spec §7: amendment 5 adds hand-off #2, which opens this statement at its error.
 /** The statement a QueryException reports (hand-off #2). */
@@ -74,23 +81,16 @@ export interface CodeFailedQuery {
   altered?: boolean;
 }
 
+/** Query-lens design §3.2: the facts past `connection` are optional, so run-code loaders and the mock stay valid. */
+export interface CodeQueryEvent extends QueryFacts {
+  type: 'query';
+  scratchpadLine?: number | null;
+}
+
 export type CodeRunEvent =
   | { type: 'output'; stream: 'stdout' | 'stderr'; text: string }
   | { type: 'dump'; node: CodeValueNode }
-  | {
-      type: 'query';
-      sql: string;
-      bindings: CodeBinding[];
-      timeMs: number;
-      connection: string;
-      // Query-lens design §3.2: optional, so run-code loaders and the mock stay valid.
-      origin?: { file: string; line: number } | null; // 'code://<name>' or relative to the run's root
-      scratchpadLine?: number | null;
-      driver?: string; // Laravel's driver name
-      database?: string | null;
-      rows?: number | null; // affected rows, when counted
-      altered?: boolean; // a value was cut, wasn't UTF-8, or wasn't a scalar
-    }
+  | CodeQueryEvent
   | { type: 'result'; node: CodeValueNode }
   | {
       type: 'exception';
@@ -116,7 +116,7 @@ const fileLine = { file: z.string().nullable(), line: z.number().int().nullable(
 const lineNumber = z.number().int().min(1);
 const rowCount = z.number().int().nonnegative();
 
-export const CodeBindingSchema = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+export const CodeBindingSchema = QueryBindingSchema;
 
 export const CodeWriteSchema = z.object({
   connection: z.string(),
@@ -126,33 +126,19 @@ export const CodeWriteSchema = z.object({
   rows: rowCount.nullable(),
 });
 
-const queryFacts = {
-  driver: z.string().optional(),
-  database: z.string().nullable().optional(),
-  altered: z.boolean().optional(),
-};
-
-export const CodeFailedQuerySchema = z.object({
-  sql: z.string(),
-  bindings: z.array(CodeBindingSchema),
-  connection: z.string(),
-  ...queryFacts,
+export const CodeFailedQuerySchema = QueryFactsSchema.pick({
+  sql: true,
+  bindings: true,
+  connection: true,
+  driver: true,
+  database: true,
+  altered: true,
 });
 
 export const CodeRunEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('output'), stream: z.enum(['stdout', 'stderr']), text: z.string() }),
   z.object({ type: z.literal('dump'), node: CodeValueNodeSchema }),
-  z.object({
-    type: z.literal('query'),
-    sql: z.string(),
-    bindings: z.array(CodeBindingSchema),
-    timeMs: z.number().nonnegative(),
-    connection: z.string(),
-    origin: z.object({ file: z.string(), line: lineNumber }).nullable().optional(),
-    scratchpadLine: lineNumber.nullable().optional(),
-    ...queryFacts,
-    rows: rowCount.nullable().optional(),
-  }),
+  QueryFactsSchema.extend({ type: z.literal('query'), scratchpadLine: lineNumber.nullable().optional() }),
   z.object({ type: z.literal('result'), node: CodeValueNodeSchema }),
   z.object({
     type: z.literal('exception'),

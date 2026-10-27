@@ -146,6 +146,8 @@ describe('typed helpers', () => {
         | 'deploy.job.step'
         | 'deploy.job.output'
         | 'deploy.provision.changed'
+        | 'capture.requests.added'
+        | 'snapshots.changed'
       >();
     expectTypeOf<Parameters<Parameters<CoreClient['on']>[1]>[0]>().not.toBeAny();
     expectTypeOf<CoreClient>().not.toHaveProperty('nope');
