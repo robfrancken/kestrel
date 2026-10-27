@@ -74,67 +74,64 @@ contract('snapshots', ({ test }) => {
     await refused(core.snapshots.diff.get({ diffId: 'D1' }));
   });
 
-  test(
-    'takes a snapshot of a local database, lists it, and removes it, telling every window',
-    async ({ core, target, openWindow }) => {
-      const connectionId = await sqliteConnection(core, target);
-      const other = openWindow('other');
-      const seen: string[] = [];
-      other.on('snapshots.changed', ({ reason }) => seen.push(reason));
-      const plan = await core.snapshots.plan({
-        action: 'create',
-        connectionId,
-        database: 'main',
-        label: 'Before',
-      });
-      expect(plan).toMatchObject({ action: 'create', target: null, masking: [] });
-      const { snapshotId, reason } = await applied(core, plan.planId);
-      expect(reason).toBe('created');
-      const [listed] = await core.snapshots.list({ connectionId });
-      expect(listed).toMatchObject({ id: snapshotId, kind: 'restorable', engine: 'sqlite', label: 'Before' });
-      const removing = await core.snapshots.plan({ action: 'remove', snapshotId });
-      expect(await applied(core, removing.planId)).toEqual({ snapshotId, reason: 'removed' });
-      expect(await core.snapshots.list({ connectionId })).toEqual([]);
-      await expect.poll(() => seen).toEqual(['created', 'removed']);
-    },
-    { mockOnly: '13.19a' },
-  );
+  test('takes a snapshot of a local database, lists it, and removes it, telling every window', async ({
+    core,
+    target,
+    openWindow,
+  }) => {
+    const connectionId = await sqliteConnection(core, target);
+    const other = openWindow('other');
+    const seen: string[] = [];
+    other.on('snapshots.changed', ({ reason }) => seen.push(reason));
+    const plan = await core.snapshots.plan({
+      action: 'create',
+      connectionId,
+      database: 'main',
+      label: 'Before',
+    });
+    expect(plan).toMatchObject({ action: 'create', target: null, masking: [] });
+    const { snapshotId, reason } = await applied(core, plan.planId);
+    expect(reason).toBe('created');
+    const [listed] = await core.snapshots.list({ connectionId });
+    expect(listed).toMatchObject({ id: snapshotId, kind: 'restorable', engine: 'sqlite', label: 'Before' });
+    const removing = await core.snapshots.plan({ action: 'remove', snapshotId });
+    expect(await applied(core, removing.planId)).toEqual({ snapshotId, reason: 'removed' });
+    expect(await core.snapshots.list({ connectionId })).toEqual([]);
+    await expect.poll(() => seen).toEqual(['created', 'removed']);
+  });
 
-  test(
-    'writes only to local databases: any other is targetNotLocal, before a plan',
-    async ({ core, target }) => {
-      const local = await sqliteConnection(core, target);
-      const staging = await copyTagged(core, local, 'staging');
-      await expect(
-        core.snapshots.plan({ action: 'create', connectionId: staging, database: 'main' }),
-      ).rejects.toMatchObject(refusal('targetNotLocal'));
-      const { snapshotId } = await applied(
-        core,
-        (await core.snapshots.plan({ action: 'create', connectionId: local, database: 'main' })).planId,
-      );
-      await expect(
-        core.snapshots.plan({
-          action: 'restore',
-          snapshotId,
-          into: { connectionId: staging, database: 'main' },
-        }),
-      ).rejects.toMatchObject(refusal('targetNotLocal'));
-    },
-    { mockOnly: '13.19a' },
-  );
+  test('writes only to local databases: any other is targetNotLocal, before a plan', async ({
+    core,
+    target,
+  }) => {
+    const local = await sqliteConnection(core, target);
+    const staging = await copyTagged(core, local, 'staging');
+    await expect(
+      core.snapshots.plan({ action: 'create', connectionId: staging, database: 'main' }),
+    ).rejects.toMatchObject(refusal('targetNotLocal'));
+    const { snapshotId } = await applied(
+      core,
+      (await core.snapshots.plan({ action: 'create', connectionId: local, database: 'main' })).planId,
+    );
+    await expect(
+      core.snapshots.plan({
+        action: 'restore',
+        snapshotId,
+        into: { connectionId: staging, database: 'main' },
+      }),
+    ).rejects.toMatchObject(refusal('targetNotLocal'));
+  });
 
-  test(
-    'refuses a plan it doesn’t hold with PREVIEW_REQUIRED, and an unknown snapshot with NOT_FOUND',
-    async ({ core }) => {
-      await expect(core.snapshots.apply({ planId: 'plan-nope' })).rejects.toMatchObject({
-        code: 'PREVIEW_REQUIRED',
-      });
-      await expect(core.snapshots.plan({ action: 'remove', snapshotId: SNAPSHOT_ID })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    { mockOnly: '13.19a' },
-  );
+  test('refuses a plan it doesn’t hold with PREVIEW_REQUIRED, and an unknown snapshot with NOT_FOUND', async ({
+    core,
+  }) => {
+    await expect(core.snapshots.apply({ planId: 'plan-nope' })).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+    });
+    await expect(core.snapshots.plan({ action: 'remove', snapshotId: SNAPSHOT_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
 
   test(
     'clones only masked, and never from production',

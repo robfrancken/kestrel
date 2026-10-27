@@ -206,6 +206,27 @@ export interface NativeServiceRow {
   createdAt: string;
 }
 
+/**
+ * Capture and snapshot design §11 (WP 13.19a): a snapshot's record. `file` for the `file` and `dump` methods, under
+ * <dataDir>/snapshots/; `serverName` for `template`, the database {brand} made on the connection's server. `bytes` null
+ * while a template copy is being made.
+ */
+export interface SnapshotRow {
+  id: string;
+  kind: 'restorable' | 'rows';
+  engine: string;
+  connectionId: string;
+  database: string;
+  method: 'file' | 'dump' | 'template';
+  file: string | null;
+  serverName: string | null;
+  label: string | null;
+  origin: 'user' | 'seeded' | 'beforeMigrate' | 'step';
+  siteId: string | null;
+  bytes: number | null;
+  createdAt: string;
+}
+
 /** §3.4: a share running now; a tunnel's pid, startedAt and program (none for LAN). */
 export interface SiteShareRow {
   id: string;
@@ -707,6 +728,15 @@ export interface AppStore {
     /** Adds the row, or replaces the one of its kind. */
     put(row: SystemChangeRow): void;
     remove(kind: SystemChangeKind): void;
+  };
+  /** Capture and snapshot design §11: snapshot records, by id. */
+  snapshots: {
+    /** By id. */
+    list(): SnapshotRow[];
+    get(id: string): SnapshotRow | null;
+    /** Adds the row, or replaces the one with its id. */
+    put(row: SnapshotRow): void;
+    remove(id: string): void;
   };
   /** §3.3: native service instances. */
   nativeServices: {

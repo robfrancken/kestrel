@@ -43,6 +43,7 @@ import {
   type SavedPathGrant,
   type SavedPathKind,
   type NativeServiceRow,
+  type SnapshotRow,
   type SiteCaRow,
   type SiteProcessRow,
   type SiteRecord,
@@ -125,6 +126,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let siteCa: SiteCaRow | null = null;
   const systemChanges = new Map<string, SystemChangeRow>();
   const nativeServices = new Map<string, NativeServiceRow>();
+  const snapshots = new Map<string, SnapshotRow>();
   const siteShares = new Map<string, SiteShareRow>();
   const tunnelSecrets = new Map<TunnelProvider, StoredSecret>();
   /** Rows in the order of their key, as SQLite's ORDER BY gives them. */
@@ -984,6 +986,25 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(kind) {
         open();
         systemChanges.delete(kind);
+      },
+    },
+    snapshots: {
+      list() {
+        open();
+        return byKey(snapshots);
+      },
+      get(id) {
+        open();
+        const found = snapshots.get(id);
+        return found === undefined ? null : copy(found);
+      },
+      put(row) {
+        open();
+        snapshots.set(row.id, copy(row));
+      },
+      remove(id) {
+        open();
+        snapshots.delete(id);
       },
     },
     nativeServices: {
