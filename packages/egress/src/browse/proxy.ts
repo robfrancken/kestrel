@@ -8,7 +8,7 @@ import { BROWSER_HOST_PATTERN, type EgressPurpose } from '@suite/contracts';
 
 import type { EgressGate } from '../gate';
 import { normalizeHost } from '../rules';
-import { isLoopbackHost, isNeverReached, isNonPublic } from './address';
+import { isLoopbackHost, isNeverReached, isNonPublic, loopbackAddress } from './address';
 
 // The review window's proxy (review Phase 3 plan §3.1.4, review focus 1 and 2): an HTTP proxy on 127.0.0.1 that every
 // connection of every review window goes through. Chromium answers its Basic challenge with the window's credentials.
@@ -37,7 +37,10 @@ export interface BrowseProxyOptions {
   dial?: (address: string, port: number) => net.Socket;
   /** What a window's page tried to reach and was refused: the core lists it in the window's strip. */
   onBlocked?: (windowId: string, target: { host: string; port: number }) => void;
-  /** `host:port` origins no window reaches, whatever its list says: the app's dev server. */
+  /**
+   * `host:port` origins no window reaches, whatever its list says: the app's dev server. A loopback one is refused at
+   * every loopback name and address, which all reach the same server.
+   */
   refusedOrigins?: readonly string[];
   /** Upstream connections per window (default 256), and how long one may sit idle (default 5 minutes). */
   maxSockets?: number;
@@ -171,12 +174,12 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
   const dial = options.dial ?? ((address, port) => net.connect({ host: address, port }));
   const maxSockets = options.maxSockets ?? 256;
   const idleMs = options.idleMs ?? 5 * 60_000;
-  const refusedOrigins = new Set(
-    (options.refusedOrigins ?? []).flatMap((origin) => {
-      const key = keyOfOrigin(origin);
-      return key === null ? [] : [key];
-    }),
-  );
+  const refused = (options.refusedOrigins ?? []).flatMap((origin) => {
+    const parsed = parseAuthority(origin, null);
+    return parsed === null ? [] : [parsed];
+  });
+  const refusedKeys = new Set(refused.map(({ host, port }) => originKey(host, port)));
+  const refusedLoopbackPorts = new Set(refused.filter(({ host }) => isLoopbackHost(host)).map(({ port }) => port));
   const windows = new Map<string, Entry>();
   const byUser = new Map<string, Entry>();
 
@@ -213,10 +216,11 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
     const { port } = authority;
     if (entry.upstream.size >= maxSockets) return { refused: 503 };
     if (isLoopbackHost(host)) {
-      const key = originKey(host, port);
-      if (refusedOrigins.has(key) || !entry.loopback.has(key)) return blocked(entry, authority);
-      return { address: net.isIP(host) === 0 ? '127.0.0.1' : host };
+      if (refusedLoopbackPorts.has(port) || !entry.loopback.has(originKey(host, port)))
+        return blocked(entry, authority);
+      return { address: loopbackAddress(host) };
     }
+    if (refusedKeys.has(originKey(host, port))) return blocked(entry, authority);
     // Plain http never leaves the machine.
     if (!secure) return blocked(entry, authority);
     const target = { host, port, protocol: 'https' as const };

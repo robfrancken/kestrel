@@ -91,6 +91,10 @@ beforeEach(async () => {
     'cgnat.test': ['100.64.0.1'],
     'mapped.test': ['::ffff:127.0.0.1'],
     'unspecified.test': ['0.0.0.0'],
+    'metadata.google.internal': ['169.254.169.254'],
+    'nat64.test': ['64:ff9b::a9fe:a9fe'],
+    'compatible.test': ['::169.254.169.254'],
+    'translated.test': ['::ffff:0:a9fe:a9fe'],
   };
   gate.allowFor(
     SOURCE,
@@ -232,10 +236,17 @@ describe('loopback', () => {
     expect(parseResponse(await send(proxy.port, proxied(`http://127.0.0.1:${site.port}/`))).status).toBe(403);
   });
 
-  it('never reaches an origin it was told to refuse, even when the window lists it', async () => {
+  it('never reaches an origin it was told to refuse, by any loopback name or address, even when listed', async () => {
     await proxy.stop();
-    await start({ refusedOrigins: [`127.0.0.1:${site.port}`] });
-    expect(parseResponse(await send(proxy.port, proxied(`http://127.0.0.1:${site.port}/`))).status).toBe(403);
+    // The dev server's origin: every loopback name and address at its port reaches the same server.
+    await start({ refusedOrigins: [`localhost:${site.port}`] });
+    for (const host of ['127.0.0.1', 'pr-1.shop.localhost']) {
+      const response = parseResponse(await send(proxy.port, proxied(`http://${host}:${site.port}/`)));
+      expect(response.status, host).toBe(403);
+    }
+    const tunnel = await connect(`127.0.0.1:${site.port}`);
+    expect(tunnel.response.status).toBe(403);
+    tunnel.socket.destroy();
     expect(site.seen).toEqual([]);
   });
 });
@@ -265,6 +276,10 @@ describe('other hosts', () => {
       'cgnat.test',
       'mapped.test',
       'unspecified.test',
+      'metadata.google.internal',
+      'nat64.test',
+      'compatible.test',
+      'translated.test',
       'unresolvable.test',
     ]) {
       const { response, socket } = await connect(`${host}:443`);
@@ -299,22 +314,32 @@ describe('other hosts', () => {
     expect(dialled).toEqual([]);
   });
 
-  it('reaches a LAN address by its literal, but never a link-local or metadata one', async () => {
+  it('reaches a LAN address by its literal, but never a link-local, metadata or unspecified one', async () => {
+    const never = [
+      '169.254.169.254',
+      '0.0.0.0',
+      '[::]',
+      '[fe80::1]',
+      '[::ffff:169.254.169.254]',
+      '[::ffff:a9fe:a9fe]',
+      '[::169.254.169.254]',
+      '[::ffff:0:169.254.169.254]',
+      '[64:ff9b::169.254.169.254]',
+    ];
     gate.allowFor(
       SOURCE,
-      [
-        { host: '192.168.1.20', port: 8443, protocol: 'https' },
-        { host: '169.254.169.254', port: 443, protocol: 'https' },
-      ],
+      ['192.168.1.20', ...never].map((host) => ({ host, port: 443, protocol: 'https' as const })),
       BROWSE,
     );
-    const lan = await connect('192.168.1.20:8443');
+    const lan = await connect('192.168.1.20:443');
     expect(lan.response.status).toBe(200);
     lan.socket.destroy();
-    const metadata = await connect('169.254.169.254:443');
-    expect(metadata.response.status).toBe(403);
-    metadata.socket.destroy();
-    expect(dialled).toEqual(['192.168.1.20:8443']);
+    for (const host of never) {
+      const refused = await connect(`${host}:443`);
+      expect(refused.response.status, host).toBe(403);
+      refused.socket.destroy();
+    }
+    expect(dialled).toEqual(['192.168.1.20:443']);
   });
 });
 

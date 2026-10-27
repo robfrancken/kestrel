@@ -15,6 +15,8 @@ NEVER.addSubnet('240.0.0.0', 4, 'ipv4');
 NEVER.addAddress('::', 'ipv6');
 NEVER.addSubnet('fe80::', 10, 'ipv6');
 NEVER.addSubnet('ff00::', 8, 'ipv6');
+// Local-use NAT64 (RFC 8215): the IPv4 address it carries can sit anywhere, so none of it is reached.
+NEVER.addSubnet('64:ff9b:1::', 48, 'ipv6');
 
 /** This machine and the networks around it: loopback, RFC 1918, CGNAT, the IETF block, benchmarking and ULA. */
 const LOCAL = new net.BlockList();
@@ -28,20 +30,42 @@ LOCAL.addSubnet('198.18.0.0', 15, 'ipv4');
 LOCAL.addAddress('::1', 'ipv6');
 LOCAL.addSubnet('fc00::', 7, 'ipv6');
 
-/** The IPv4 address inside an IPv4-mapped or NAT64 IPv6 address (`::ffff:127.0.0.1`, `::ffff:7f00:1`), else null. */
-function embeddedIpv4(address: string): string | null {
-  const match = /^(?:::ffff:|64:ff9b::)(?:(\d+\.\d+\.\d+\.\d+)|([0-9a-f]{1,4}):([0-9a-f]{1,4}))$/i.exec(
-    address,
+/** A host as compared: lowercase, unbracketed, an IPv6 zone index dropped. */
+const bare = (host: string): string => normalizeHost(host).replace(/%.*$/, '');
+
+/** An IPv6 address's eight 16-bit groups; null for anything else. */
+function ipv6Groups(address: string): number[] | null {
+  if (!net.isIPv6(address)) return null;
+  const hex = address.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_all, a: string, b: string, c: string, d: string) =>
+    [(Number(a) << 8) | Number(b), (Number(c) << 8) | Number(d)].map((group) => group.toString(16)).join(':'),
   );
-  if (!match) return null;
-  if (match[1] !== undefined) return net.isIPv4(match[1]) ? match[1] : null;
-  const high = parseInt(match[2] ?? '0', 16);
-  const low = parseInt(match[3] ?? '0', 16);
-  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+  const [head = '', tail] = hex.split('::');
+  const groups = (part: string): number[] => (part === '' ? [] : part.split(':').map((group) => parseInt(group, 16)));
+  const before = groups(head);
+  const after = tail === undefined ? [] : groups(tail);
+  return [...before, ...new Array<number>(8 - before.length - after.length).fill(0), ...after];
+}
+
+/**
+ * The IPv4 address an IPv6 one carries, which this host or a gateway reaches in its place: IPv4-compatible
+ * (`::a.b.c.d`, and `::` as 0.0.0.0), IPv4-mapped (`::ffff:a.b.c.d`), IPv4-translated (`::ffff:0:a.b.c.d`), NAT64
+ * (`64:ff9b::a.b.c.d`) and 6to4 (`2002:aabb:ccdd::`). Null for `::1` and any other address.
+ */
+function embeddedIpv4(address: string): string | null {
+  const g = ipv6Groups(address);
+  if (g === null) return null;
+  const zero = (from: number, to: number): boolean => g.slice(from, to).every((group) => group === 0);
+  const ipv4 = (high = 0, low = 0): string => [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+  if (zero(0, 7) && g[7] === 1) return null;
+  if (zero(0, 6) || (zero(0, 5) && g[5] === 0xffff) || (zero(0, 4) && g[4] === 0xffff && g[5] === 0))
+    return ipv4(g[6], g[7]);
+  if (g[0] === 0x64 && g[1] === 0xff9b && zero(2, 6)) return ipv4(g[6], g[7]);
+  if (g[0] === 0x2002) return ipv4(g[1], g[2]);
+  return null;
 }
 
 function inList(list: net.BlockList, address: string): boolean {
-  const name = normalizeHost(address);
+  const name = bare(address);
   const inner = embeddedIpv4(name);
   if (inner !== null) return list.check(inner, 'ipv4');
   const family = net.isIP(name);
@@ -53,12 +77,21 @@ export const isNeverReached = (address: string): boolean => inList(NEVER, addres
 
 /** An address a resolved name may not lead to: this machine, the LAN, or one never reached. */
 export const isNonPublic = (address: string): boolean =>
-  net.isIP(normalizeHost(address)) === 0 || isNeverReached(address) || inList(LOCAL, address);
+  net.isIP(bare(address)) === 0 || isNeverReached(address) || inList(LOCAL, address);
 
-/** A loopback host as written: `localhost`, a `*.localhost` name, 127.0.0.0/8, `::1` or an IPv4-mapped loopback. */
+/** A loopback host as written: `localhost`, a `*.localhost` name, 127.0.0.0/8, `::1`, or an address carrying one. */
 export function isLoopbackHost(host: string): boolean {
-  const name = normalizeHost(host);
+  const name = bare(host);
   if (name === 'localhost' || name.endsWith('.localhost')) return true;
   const inner = embeddedIpv4(name) ?? name;
   return (net.isIPv4(inner) && inner.startsWith('127.')) || inner === '::1';
+}
+
+/**
+ * Where a loopback host is dialled: a name at 127.0.0.1, as the gate's fetch pins `localhost`; an address carrying an
+ * IPv4 one at that one.
+ */
+export function loopbackAddress(host: string): string {
+  const name = bare(host);
+  return net.isIP(name) === 0 ? '127.0.0.1' : (embeddedIpv4(name) ?? name);
 }
