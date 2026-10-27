@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import type { BaseChecklists, RepoRef } from '@suite/contracts';
+import { suiteError, type BaseChecklists, type RepoRef } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import { accountsService } from '#core/accounts';
@@ -10,9 +10,10 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createApprovals, type Approvals } from './approvals';
 import { baseChecklists } from './checklists';
-import { requireAccount, type ReviewDeps } from './deps';
+import { requireHost, type ReviewDeps } from './deps';
 import { createEvidence, type Evidence } from './evidence/store';
 import { createGitHubApi } from './github/client';
+import type { HostingApi } from './hosting/api';
 import { createPreflight, type Preflight } from './preflight';
 import { createPulls, type Pulls } from './pulls';
 import { createRepositories, type Repositories } from './repository';
@@ -24,8 +25,8 @@ import { createWatcher, scheduleTicks, type Watcher } from './watch';
 import { createWithdraw, type Withdraw } from './withdraw';
 
 // The review applet's core service (review design §3.1), created on first use per core like the code applet's. It runs
-// nothing and opens no connection itself: every GitHub call goes through the GitHubApi over the accounts service,
-// whose requests pass the egress gate.
+// nothing and opens no connection itself: every code host call goes through a HostingApi over the accounts service,
+// whose requests pass the egress gate. GitLab's client arrives with review Phase 3's PR 4 (WP 14.18).
 
 export interface ReviewService {
   repositories: Repositories;
@@ -56,8 +57,8 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     repositories: createRepositories(deps),
     pulls: { ...pulls, ...createToTest(deps) },
     checklists(repository, baseRef, signal) {
-      const account = requireAccount(deps.accounts, repository.host);
-      return baseChecklists(deps.github, account.id, repository, baseRef, signal);
+      const { account, api } = requireHost(deps, repository.host);
+      return baseChecklists(api, account.id, repository, baseRef, signal);
     },
     sessions: { ...sessions, ...retest },
     submit: createSubmit(deps, sessions),
@@ -82,6 +83,14 @@ export function osLabel(platform: NodeJS.Platform, release: string): string {
   return `${platform} ${release}`.slice(0, 80);
 }
 
+/** The client per kind of code host: GitHub's; GitLab's arrives with review Phase 3's PR 4. */
+function hostingClients(github: HostingApi): ReviewDeps['hosting'] {
+  return (kind) => {
+    if (kind === 'github') return github;
+    throw suiteError('UNSUPPORTED', 'Reviewing GitLab merge requests arrives with a later update (WP 14.18)');
+  };
+}
+
 const services = new WeakMap<CoreServices, ReviewService>();
 
 export function reviewService(core: CoreServices): ReviewService {
@@ -95,7 +104,7 @@ export function reviewService(core: CoreServices): ReviewService {
     timeline: runtimeInternals(core).timeline,
     notifications: runtimeInternals(core).notifications,
     accounts,
-    github: createGitHubApi(accounts),
+    hosting: hostingClients(createGitHubApi(accounts)),
     os: osLabel(process.platform, os.release()),
     now: () => new Date(),
     newId: () => uuidv7(),

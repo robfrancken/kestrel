@@ -11,7 +11,7 @@ import {
 
 import type { ReviewSessionRow } from '#core/store/types';
 import type { ReviewDeps } from './deps';
-import type { RawSearchPull } from './github/api';
+import type { RawSearchPull } from './hosting/api';
 import { cut } from './text';
 
 // Review Phase 2 plan §3.8 (REVIEW-16): Home's *Pull requests to test*, across repositories. Tested pull requests come
@@ -44,14 +44,14 @@ export interface ToTest {
 }
 
 export function createToTest(deps: ReviewDeps): ToTest {
-  const { store, github } = deps;
+  const { store } = deps;
   const searches = new Map<string, { at: number; pulls: RawSearchPull[] }>();
 
   async function requested(account: Account, signal: AbortSignal): Promise<RawSearchPull[]> {
     const now = deps.now().getTime();
     const kept = searches.get(account.id);
     if (kept && now - kept.at < SEARCH_KEPT_MS) return kept.pulls;
-    const pulls = await github.searchRequested(account.id, account.host, signal);
+    const pulls = await deps.hosting(account.kind).searchRequested(account.id, account.host, signal);
     searches.set(account.id, { at: now, pulls });
     return pulls;
   }

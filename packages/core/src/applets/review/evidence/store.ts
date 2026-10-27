@@ -13,7 +13,7 @@ import {
 
 import { sha256 } from '#core/files/hash-cache';
 import type { ReviewEvidenceRow } from '#core/store/types';
-import type { ReviewDeps } from '../deps';
+import { accountFor, type ReviewDeps } from '../deps';
 import type { Sessions } from '../sessions';
 import { exportEvidence } from './export';
 import {
@@ -232,7 +232,7 @@ export function createEvidence(
       return exportEvidence({
         session: sessions.view(row),
         evidence: store.reviewEvidence.list(row.id),
-        tester: deps.accounts.forHost('github', row.repository.host)?.login ?? null,
+        tester: accountFor(deps.accounts, row.repository.host)?.login ?? null,
         read,
         folder,
       });

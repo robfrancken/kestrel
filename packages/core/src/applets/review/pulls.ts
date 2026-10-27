@@ -13,7 +13,7 @@ import {
 import { requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { removeRowFiles } from './evidence/files';
 import { sessionsExpireBefore } from './evidence/retention';
-import type { RawPull } from './github/api';
+import type { RawPull } from './hosting/api';
 import type { Sessions } from './sessions';
 import { cut } from './text';
 
@@ -83,8 +83,8 @@ export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSess
     async list(repository, filter, signal) {
       const account = requireAccount(deps.accounts, repository.host);
       const [pulls, requested] = await Promise.all([
-        deps.github.pulls(account.id, repository, signal),
-        deps.github.reviewRequested(account.id, repository, signal),
+        deps.hosting(account.kind).pulls(account.id, repository, signal),
+        deps.hosting(account.kind).reviewRequested(account.id, repository, signal),
       ]);
       trackClosed(repository, new Set(pulls.map((pull) => pull.number)), pulls.length < PULLS_LIST_MAX);
       const asked = new Set(requested);
@@ -98,8 +98,8 @@ export function createPulls(deps: ReviewDeps, sessions: Pick<Sessions, 'lastSess
     async get(repository, number, signal) {
       const account = requireAccount(deps.accounts, repository.host);
       const [pull, requested] = await Promise.all([
-        deps.github.pull(account.id, repository, number, signal),
-        deps.github.reviewRequested(account.id, repository, signal),
+        deps.hosting(account.kind).pull(account.id, repository, number, signal),
+        deps.hosting(account.kind).reviewRequested(account.id, repository, signal),
       ]);
       const body = cut(pull.body, PULL_BODY_MAX);
       return {

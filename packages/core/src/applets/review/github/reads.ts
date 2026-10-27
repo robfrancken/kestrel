@@ -10,6 +10,7 @@ import {
   RepoRefSchema,
   suiteError,
   type Account,
+  type RepoRef,
 } from '@suite/contracts';
 
 import type { AccountRequest } from '#core/accounts/api';
@@ -51,8 +52,11 @@ import {
 
 /** What the reads need of the client. */
 export interface Transport {
-  /** The account that signs in to `host`, or INVALID_INPUT `otherHost`: a token never goes to another host. */
-  check: (accountId: string, host: string) => Account;
+  /**
+   * The account that signs in to the host (or the repository's), or INVALID_INPUT `otherHost`: a token never goes to
+   * another host. A repository with a nested owner is INVALID_INPUT too: GitHub has no subgroups.
+   */
+  check: (accountId: string, where: string | RepoRef) => Account;
   call: (accountId: string, req: Omit<AccountRequest, 'reason'>, signal: AbortSignal) => Promise<unknown>;
   cachedGet: (
     accountId: string,
@@ -333,7 +337,7 @@ function searchPullOf(value: unknown, host: string): RawSearchPull | null {
 export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
   return {
     async compare(accountId, repo, from, to, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(from);
       requireSha(to);
       let answer: unknown;
@@ -357,7 +361,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async branchRules(accountId, repo, branch, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       return rulesOf(
         await cachedGet(
           accountId,
@@ -369,14 +373,14 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async branch(accountId, repo, branch, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       return branchOf(
         await cachedGet(accountId, `${repoPath(repo)}/branches/${branchPath(branch)}`, undefined, signal),
       );
     },
 
     async commitPulls(accountId, repo, sha, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(sha);
       const answer = await cachedGet(
         accountId,
@@ -393,7 +397,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async checkRuns(accountId, repo, sha, name, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(sha);
       if (!CheckNameSchema.safeParse(name).success) throw suiteError('INVALID_INPUT', 'Not a check name');
       const answer = obj(
@@ -410,7 +414,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async statuses(accountId, repo, sha, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requireSha(sha);
       const answer = await cachedGet(
         accountId,
@@ -424,7 +428,7 @@ export function phase2Reads({ check, call, cachedGet }: Transport): Reads {
     },
 
     async reviews(accountId, repo, number, signal) {
-      check(accountId, repo.host);
+      check(accountId, repo);
       requirePullNumber(number);
       const found: RawReview[] = [];
       for (let page = 1; page <= REVIEW_PAGES; page++) {

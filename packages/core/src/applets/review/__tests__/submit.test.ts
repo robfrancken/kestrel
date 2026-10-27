@@ -272,7 +272,7 @@ describe('review.submit.post', () => {
       timeline: { append: (input) => ({ ...input, id: 't', at: '', actor: { kind: 'user' } }) },
       notifications: { post: (input) => ({ ...input, id: 'n', at: '', read: false }) },
       accounts: h.accounts,
-      github: h.github,
+      hosting: () => h.github,
       os: 'macOS 26',
       now: () => h.clock.now,
       newId: () => 'other',

@@ -1,6 +1,7 @@
 import {
   isSuiteError,
   PREFLIGHT_CHECKS_MAX,
+  type Account,
   type AccountAuth,
   type PreflightWarning,
   type PullPreflight,
@@ -9,8 +10,8 @@ import {
 
 import { hostEndpoints } from '#core/accounts/hosts';
 import { baseChecklists } from './checklists';
-import { requireAccount, sameLogin, type ReviewDeps } from './deps';
-import type { RawBranch, RawBranchRules, RequiredCheck } from './github/api';
+import { requireHost, sameLogin, type ReviewDeps } from './deps';
+import type { HostingApi, RawBranch, RawBranchRules, RequiredCheck } from './hosting/api';
 
 // Review design §2.2 and the Phase 2 plan §3.5 (REVIEW-13): what the tester should know before testing, read when a
 // pull request opens. Branch rules come from rulesets (`GET /rules/branches/{b}`) and classic protection
@@ -102,7 +103,7 @@ export function recommendedRuleset(branch: string, check: string): string {
 function warningsOf(
   facts: BaseFacts,
   required: RequiredCheck[],
-  pull: { canPush: boolean | null; mine: boolean; auth: AccountAuth; check: string },
+  pull: { canPush: boolean | null; mine: boolean; auth: AccountAuth; check: string; checkRuns: boolean },
 ): PreflightWarning[] {
   const { rulesets, classic } = facts;
   const rulesetsRead = rulesets !== undefined;
@@ -119,32 +120,37 @@ function warningsOf(
       'reviewsNotRequired',
       rulesetsRead && (rulesets?.reviewsRequired ?? 0) === 0 && classic?.protected === false,
     ],
-    ['statusNotAccepted', pull.auth === 'token' && required.some((c) => c.context === pull.check && c.app)],
+    [
+      'statusNotAccepted',
+      pull.checkRuns && pull.auth === 'token' && required.some((c) => c.context === pull.check && c.app),
+    ],
     ['checkNameDiffers', required.length > 0 && allSeen && !requiresCheck],
   ];
   return found.filter(([, applies]) => applies).map(([warning]) => warning);
 }
 
 export function createPreflight(deps: ReviewDeps): Preflight {
-  const { github } = deps;
   const cache = new Map<string, BaseFacts>();
 
   async function readBase(
-    accountId: string,
-    auth: AccountAuth,
+    account: Account,
+    api: HostingApi,
     repository: RepoRef,
     base: string,
     signal: AbortSignal,
   ): Promise<BaseFacts> {
-    const key = JSON.stringify([accountId, repository.host, repository.owner, repository.name, base]);
+    const key = JSON.stringify([account.id, repository.host, repository.owner, repository.name, base]);
     const now = deps.now().getTime();
     const kept = cache.get(key);
     if (kept && now - kept.readAt < PREFLIGHT_CACHE_MS) return kept;
     const [rulesets, classic, checklists, installations] = await Promise.all([
-      readable(github.branchRules(accountId, repository, base, signal)),
-      readable(github.branch(accountId, repository, base, signal)),
-      baseChecklists(github, accountId, repository, base, signal),
-      auth === 'app' ? readable(github.installedRepositories(accountId, repository.host, signal)) : undefined,
+      readable(api.branchRules(account.id, repository, base, signal)),
+      readable(api.branch(account.id, repository, base, signal)),
+      baseChecklists(api, account.id, repository, base, signal),
+      // Only an App sign-in on a host with installations can be missing one.
+      api.capabilities.installations && account.auth === 'app'
+        ? readable(api.installedRepositories(account.id, repository.host, signal))
+        : undefined,
     ]);
     // A public repository reads without the App, but nothing can be posted to it: say so before testing.
     const reached = installations?.items.some(
@@ -167,12 +173,12 @@ export function createPreflight(deps: ReviewDeps): Preflight {
   }
 
   return async ({ repository, number, check }, signal) => {
-    const account = requireAccount(deps.accounts, repository.host);
+    const { account, api } = requireHost(deps, repository.host);
     const [{ canPush, admin }, pull] = await Promise.all([
-      github.repository(account.id, repository, signal),
-      github.pull(account.id, repository, number, signal),
+      api.repository(account.id, repository, signal),
+      api.pull(account.id, repository, number, signal),
     ]);
-    const facts = await readBase(account.id, account.auth, repository, pull.baseRef, signal);
+    const facts = await readBase(account, api, repository, pull.baseRef, signal);
     const posts = check ?? facts.check;
     const rulesetChecks = facts.rulesets === undefined ? null : (facts.rulesets?.checks ?? []);
     const classicChecks = facts.classic?.checks ?? null;
@@ -185,10 +191,18 @@ export function createPreflight(deps: ReviewDeps): Preflight {
       mine,
       auth: account.auth,
       check: posts,
-      warnings: warningsOf(facts, required, { canPush, mine, auth: account.auth, check: posts }),
+      warnings: warningsOf(facts, required, {
+        canPush,
+        mine,
+        auth: account.auth,
+        check: posts,
+        checkRuns: api.capabilities.checkRuns,
+      }),
       // The install link needs the App's slug, which brand.json doesn't have yet (plan §1.2 item 12).
       installUrl: null,
-      recommendedRuleset: admin === true ? recommendedRuleset(pull.baseRef, posts) : null,
+      // A GitHub ruleset that requires the App's check run: nothing like it where the host has no check runs.
+      recommendedRuleset:
+        admin === true && api.capabilities.checkRuns ? recommendedRuleset(pull.baseRef, posts) : null,
       branch: {
         name: pull.baseRef,
         protected: facts.classic?.protected ?? null,
