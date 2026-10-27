@@ -61,7 +61,7 @@ export const previewHash = (plan: ChangePlan): string =>
     .digest('hex');
 
 export interface SystemServiceDeps {
-  store: Pick<AppStore, 'siteSystemChanges' | 'sites' | 'projects' | 'settings' | 'siteCa'>;
+  store: Pick<AppStore, 'siteSystemChanges' | 'sites' | 'projects' | 'settings'>;
   platform: NodeJS.Platform;
   /** A system file's text, read as the user; null when it doesn't exist or can't be read. */
   read(file: string): Promise<string | null>;
@@ -83,8 +83,15 @@ export interface SystemServiceDeps {
   runUser(steps: readonly SystemStep[]): Promise<ElevationOutcome>;
   /** Runs a read-only command as the user, to read trust back. */
   command(argv: readonly string[]): Promise<{ code: number | null; stdout: string }>;
-  /** The local CA: ensure() for a preview's fingerprint and root (never the key); destroy() when its trust is undone. */
-  ca: { ensure(): Promise<{ fingerprint: string; rootPem: string }>; destroy(): Promise<void> };
+  /**
+   * The local CA: stored() as it is (null without one), ensure() making it first for a preview's fingerprint and root
+   * (never the key), destroy() when its trust is undone.
+   */
+  ca: {
+    stored(): { fingerprint: string; rootPem: string } | null;
+    ensure(): Promise<{ fingerprint: string; rootPem: string }>;
+    destroy(): Promise<void>;
+  };
   /** Whether main's secret backend is weak (Linux basic_text), which the CA's key would be stored with. */
   secretsWeak(): Promise<boolean>;
   /** Sets sites.routerPort and sites.httpsPort, and tells every window. */
@@ -142,6 +149,7 @@ const previewRequired = (kind: SystemChangeKind) =>
 
 export function systemService(deps: SystemServiceDeps): SystemService {
   const { store, platform } = deps;
+  const ports = { portFree: deps.probe.portFree, setPorts: deps.setPorts };
   /** The previews shown lately, by hash, so Check records the one the user ran. */
   const previews = new Map<string, { plan: ChangePlan; at: number }>();
 
@@ -185,9 +193,8 @@ export function systemService(deps: SystemServiceDeps): SystemService {
 
   async function planTrust(undo: boolean): Promise<ChangePlan> {
     const recorded = store.siteSystemChanges.get('caTrust');
-    const stored = store.siteCa.get();
     // A preview of Turn on makes the CA, so it can show the root's fingerprint; Undo never makes one.
-    const ca = undo ? (stored === null ? null : { fingerprint: stored.fingerprint, rootPem: stored.rootPem }) : await deps.ca.ensure();
+    const ca = undo ? deps.ca.stored() : await deps.ca.ensure();
     const linux = platform === 'linux' ? await linuxStore(deps.probe.exists) : null;
     return trustPlan(undo, {
       platform,
@@ -283,7 +290,7 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     // The CA it trusted is gone or replaced, or (Linux) the anchor isn't what was written: drifted.
     const anchors = platform === 'linux' ? await snapshot(trustPaths(platform)).catch(() => null) : new Map();
     const drifted =
-      store.siteCa.get()?.fingerprint !== fingerprint || anchors === null || trustDrifted(recorded, anchors);
+      deps.ca.stored()?.fingerprint !== fingerprint || anchors === null || trustDrifted(recorded, anchors);
     return {
       ...base,
       mechanism: recorded.mechanism,
@@ -390,7 +397,7 @@ export function systemService(deps: SystemServiceDeps): SystemService {
       store.siteSystemChanges.put(row);
       if (RESOLVERS.includes(mechanism)) await deps.responder.start(store.settings.get()['sites.dnsPort']);
     }
-    const problem = planned.kind === 'lowPorts' ? await setLowPorts(!planned.undo, deps) : null;
+    const problem = planned.kind === 'lowPorts' ? await setLowPorts(!planned.undo, ports) : null;
     deps.changed(planned.kind);
     return problem;
   }
@@ -421,7 +428,7 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     if (previewHash(planned) !== hash) throw previewRequired(kind);
     // Ports off Linux: no system change, so no prompt; only the router's two settings, once both ports are free.
     if (planned.mechanism === null) {
-      const problem = await setLowPorts(!undo, deps);
+      const problem = await setLowPorts(!undo, ports);
       if (problem === null) deps.changed(kind);
       return changeOf(kind, problem);
     }

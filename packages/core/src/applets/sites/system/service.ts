@@ -153,7 +153,14 @@ export function createSystemService(
         remove: (file) => unlink(file),
       }),
     command: query,
-    ca,
+    ca: {
+      stored: () => {
+        const row = core.store.siteCa.get();
+        return row === null ? null : { fingerprint: row.fingerprint, rootPem: row.rootPem };
+      },
+      ensure: () => ca.ensure(),
+      destroy: () => ca.destroy(),
+    },
     secretsWeak: async () => (await core.main.main.secrets.status()).weak,
     setPorts(router, https) {
       setSetting('sites.routerPort', router);

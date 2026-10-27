@@ -95,6 +95,7 @@ export function systemWorld(options: WorldOptions) {
     },
     command: (argv) => Promise.resolve(readBack(trusted, argv)),
     ca: {
+      stored: () => ca.current,
       ensure() {
         ca.current ??= realCa('rotated');
         return Promise.resolve({ fingerprint: ca.current.fingerprint, rootPem: ca.current.rootPem });
