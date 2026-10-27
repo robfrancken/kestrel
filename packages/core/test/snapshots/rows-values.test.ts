@@ -62,6 +62,8 @@ describe('a secret column', () => {
       'two_factor_recovery_codes',
       'stripe_api_key',
       'private_key',
+      'password_confirmation',
+      'laravel_session',
     ])
       expect(isSecretColumn(name), name).toBe(true);
     for (const name of ['name', 'email', 'tokenizer', 'notes', 'status', 'secretary_id'])
