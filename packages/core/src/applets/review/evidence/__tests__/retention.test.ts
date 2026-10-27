@@ -4,7 +4,7 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
+import { captureRow, harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
 import { base64, fixture } from './images';
 
 // Review Phase 2 plan §3.4, "Retention" (Q7): a closed pull request's screenshots go review.evidence.retentionDays
@@ -66,6 +66,17 @@ describe('evidence retention', () => {
     expect(h.service.evidence.list(open.id)).toEqual([kept]);
     expect(files()).toEqual([`${kept.id}.webp`]);
     expect(sessionEvents(h).at(-1)).toEqual({ sessionId: session.id, reason: 'updated' });
+  });
+
+  it("deletes a closed pull request's captures with its screenshots (review Phase 3 plan §3.1.6)", async () => {
+    const { session, shot } = await closedWithEvidence();
+    h.store.reviewCaptures.insert(captureRow(session, shot.stepId, { evidenceId: shot.id }));
+    later(89);
+    await h.service.evidence.prune();
+    expect(h.service.captures.list(session.id)).toHaveLength(1);
+    later(2);
+    await h.service.evidence.prune();
+    expect(h.service.captures.list(session.id)).toEqual([]);
   });
 
   it('follows review.evidence.retentionDays', async () => {

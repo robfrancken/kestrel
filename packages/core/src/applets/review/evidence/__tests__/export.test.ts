@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { pathGrantsOf } from '#core/files';
 import { silentLogger, startCore } from '#core/index';
-import { harness, sha, shop, type Harness } from '#core/applets/review/__tests__/fakes';
+import { captureRow, harness, sha, shop, type Harness } from '#core/applets/review/__tests__/fakes';
 import { sniff } from '../sniff';
 import { strip } from '../strip';
 import { base64, fixture } from './images';
@@ -152,6 +152,107 @@ describe('review.evidence.export', () => {
     const { folder } = await h.service.evidence.export(session.id, { chosen: link, real: out });
     expect(folder.startsWith(link)).toBe(true);
     expect(readdirSync(out)).toEqual([path.basename(folder)]);
+  });
+
+  it("writes each capture's console and network numbered as its screenshot, one entry per line (Phase 3 §3.1.6)", async () => {
+    const { session, shots } = await testedSession();
+    h.store.reviewCaptures.insert(
+      captureRow(session, 'refunds', {
+        evidenceId: shots[2]!.id,
+        url: 'https://staging.example.com/orders?token=…',
+        console: [
+          {
+            level: 'error',
+            text: 'Refund failed\n2026-10-21T10:00:00Z log forged\tline',
+            source: { url: 'https://staging.example.com/app.js', line: 3 },
+            at: '2026-10-21T10:00:00Z',
+          },
+        ],
+        dropped: { console: 4, network: 0 },
+        network: [
+          {
+            method: 'POST',
+            url: 'https://staging.example.com/api/refunds?id=…',
+            type: 'Fetch',
+            status: 500,
+            mime: 'application/json',
+            bytes: 12,
+            ms: 3.5,
+            failed: null,
+            blocked: false,
+            requestId: null,
+          },
+        ],
+      }),
+    );
+    h.store.reviewCaptures.insert(captureRow(session, 'refunds'));
+
+    const { folder, files } = await h.service.evidence.export(session.id, { chosen: out, real: out });
+    expect(files).toBe(8);
+    expect(readdirSync(folder)).toEqual(
+      expect.arrayContaining([
+        '03-refunds-console.txt',
+        '03-refunds-network.tsv',
+        '04-refunds-console.txt',
+        '04-refunds-network.tsv',
+      ]),
+    );
+    expect(readFileSync(path.join(folder, '03-refunds-console.txt'), 'utf8').split('\n')).toEqual([
+      `# https://staging.example.com/orders?token=… at 2026-10-28T10:00:00.000Z, commit ${session.testedSha}`,
+      '# 4 older entries left out',
+      '2026-10-21T10:00:00Z error Refund failed 2026-10-21T10:00:00Z log forged line (https://staging.example.com/app.js:3)',
+      '',
+    ]);
+    expect(readFileSync(path.join(folder, '03-refunds-network.tsv'), 'utf8').split('\n')).toEqual([
+      'method\turl\tstatus\ttype\tmime\tbytes\tms\tfailed\tblocked\trequestId',
+      'POST\thttps://staging.example.com/api/refunds?id=…\t500\tFetch\tapplication/json\t12\t3.5\t\tfalse\t',
+      '',
+    ]);
+    const report = readFileSync(path.join(folder, 'report.md'), 'utf8');
+    expect(report).toContain(
+      '| 02-refunds.jpg, 03-refunds.webp, 03-refunds-console.txt, 03-refunds-network.tsv, 04-refunds-console.txt, 04-refunds-network.tsv |',
+    );
+  });
+
+  it('replaces every control character, and keeps a TSV cell from being read as a formula (security review of #365)', async () => {
+    const { session } = await testedSession();
+    h.store.reviewCaptures.insert(
+      captureRow(session, 'refunds', {
+        console: [
+          {
+            level: 'log',
+            text: 'a\u000bb\u000cc\u0085d\u001b[31me\u0000f\u2028g',
+            source: null,
+            at: '2026-10-21T10:00:00Z',
+          },
+        ],
+        network: [
+          {
+            method: 'GET',
+            url: 'https://staging.example.com/a',
+            type: 'Fetch',
+            status: null,
+            mime: '@SUM(1)',
+            bytes: null,
+            ms: null,
+            failed: '=HYPERLINK("https://evil.example")',
+            blocked: true,
+            requestId: null,
+          },
+        ],
+      }),
+    );
+    const { folder } = await h.service.evidence.export(session.id, { chosen: out, real: out });
+    const name = readdirSync(folder).find((file) => file.endsWith('-console.txt'))!;
+    expect(readFileSync(path.join(folder, name), 'utf8').split('\n')[1]).toBe(
+      '2026-10-21T10:00:00Z log a b c d [31me f g',
+    );
+    const row = readFileSync(path.join(folder, name.replace('-console.txt', '-network.tsv')), 'utf8').split(
+      '\n',
+    )[1];
+    expect(row).toBe(
+      'GET\thttps://staging.example.com/a\t\tFetch\t\'@SUM(1)\t\t\t\'=HYPERLINK("https://evil.example")\ttrue\t',
+    );
   });
 
   it('skips an image whose file is gone, and writes only the report for a session without any', async () => {

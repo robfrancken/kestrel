@@ -99,6 +99,10 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
   const moveNotes = db.prepare<[string, string]>(
     'UPDATE review_notes SET session_id = ? WHERE session_id = ?',
   );
+  // Review Phase 3 plan §3.1.6: captures move with the evidence.
+  const moveCaptures = db.prepare<[string, string]>(
+    'UPDATE review_captures SET session_id = ? WHERE session_id = ?',
+  );
   const supersede = db.prepare<[string, string]>(
     "UPDATE review_sessions SET state = 'superseded', updated_at = ? WHERE id = ?",
   );
@@ -165,6 +169,7 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
       if (supersedes !== undefined) {
         moveEvidence.run(row.id, supersedes);
         moveNotes.run(row.id, supersedes);
+        moveCaptures.run(row.id, supersedes);
       }
       for (const result of results)
         insertResult.run(row.id, result.stepId, result.result, result.note, result.updatedAt);

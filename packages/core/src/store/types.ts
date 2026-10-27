@@ -21,6 +21,9 @@ import type {
   ProjectFile,
   ProjectLinkRef,
   RepoRef,
+  BrowserHost,
+  ReviewCapture,
+  ReviewCaptureSummary,
   ReviewChecklistStep,
   ReviewEnvironment,
   ReviewEvidence,
@@ -379,6 +382,24 @@ export interface ReviewPostedText {
   externalCheck?: SubmitPreview['externalCheck'];
   unapprove?: boolean;
 }
+
+/** Review Phase 3 plan §3.1.7: a step's capture, with its counts and the bytes its JSON takes. */
+export interface ReviewCaptureRow extends ReviewCapture {
+  counts: ReviewCaptureSummary['counts'];
+  bytes: number;
+}
+
+/** A capture without its entries, for lists. */
+export const captureSummary = (row: Omit<ReviewCaptureRow, 'console' | 'network'>): ReviewCaptureSummary => ({
+  id: row.id,
+  sessionId: row.sessionId,
+  stepId: row.stepId,
+  evidenceId: row.evidenceId,
+  sha: row.sha,
+  url: row.url,
+  counts: { ...row.counts },
+  createdAt: row.createdAt,
+});
 
 export interface ReviewSubmissionRow {
   submission: ReviewSubmission;
@@ -924,6 +945,33 @@ export interface AppStore {
     update(row: ReviewNoteRow): void;
     /** An unknown id is a no-op. */
     remove(id: string): void;
+  };
+  /**
+   * Review Phase 3 plan §3.1.7: the review window's captures. They go with their session, move with its evidence
+   * when it is superseded, and lose their evidence id when the screenshot goes.
+   */
+  reviewCaptures: {
+    /** NOT_FOUND for an unknown session; INTERNAL for an id already stored. */
+    insert(row: ReviewCaptureRow): void;
+    /** Oldest first. */
+    list(sessionId: string): ReviewCaptureRow[];
+    /** Oldest first, without their entries: what lists show, and what counts them. */
+    summaries(sessionId: string): ReviewCaptureSummary[];
+    get(id: string): ReviewCaptureRow | null;
+    /** An unknown id is a no-op. */
+    remove(id: string): void;
+    /** Every capture's bytes, across sessions: they count toward the evidence total. */
+    totalBytes(): number;
+    /** Retention: removes the captures of sessions whose pull request closed before `before` (ISO); how many. */
+    removeClosedBefore(before: string): number;
+  };
+  /** Review Phase 3 plan §3.1.4: hosts the tester allowed for every review window of a repository. */
+  reviewBrowseHosts: {
+    /** Oldest first. */
+    list(repository: RepoRef): BrowserHost[];
+    /** A host already remembered is a no-op. */
+    add(repository: RepoRef, host: BrowserHost, at: string): void;
+    remove(repository: RepoRef, host: BrowserHost): void;
   };
   /** A result and a note per step of a session; they go with their session. */
   reviewResults: {

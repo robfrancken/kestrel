@@ -1,10 +1,12 @@
-import { pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { reviewService } from '../service';
 
-// A step's captures from the review window (review Phase 3 plan §3.1.6, WP 14.15, REVIEW-18). Review Phase 3's PR 8
-// implements them.
+// A step's captures from the review window (review Phase 3 plan §3.1.6, WP 14.15, REVIEW-18), kept locally beside its
+// screenshots.
 
-export default pendingHandlers('14.15', [
-  'review.captures.list',
-  'review.captures.get',
-  'review.captures.remove',
-]);
+export default defineHandlers({
+  'review.captures.list': ({ sessionId }, { services }) => reviewService(services).captures.list(sessionId),
+  'review.captures.get': ({ captureId }, { services }) => reviewService(services).captures.get(captureId),
+  'review.captures.remove': ({ captureId }, { services }) =>
+    reviewService(services).captures.remove(captureId),
+});
