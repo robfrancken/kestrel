@@ -68,6 +68,11 @@ const tables = computed(() => diff.value?.tables.map(tableView) ?? []);
         </CommonAlertDescription>
       </CommonAlert>
       <EmptyState v-if="tables.length === 0" :title="t('snapshotDiff.empty')" />
+      <ul class="text-muted-foreground grid list-disc gap-0.5 pl-4 text-xs" data-testid="snapshotDiff.notes">
+        <li>{{ t('snapshotDiff.notes.dropped') }}</li>
+        <li>{{ t('snapshotDiff.notes.keyless') }}</li>
+        <li>{{ t('snapshotDiff.notes.secrets') }}</li>
+      </ul>
       <section
         v-for="table in tables"
         :key="table.name"

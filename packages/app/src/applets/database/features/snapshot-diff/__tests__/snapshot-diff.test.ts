@@ -56,6 +56,11 @@ describe('database.openSnapshotDiff', () => {
     expect(
       tableEl('audit_log')?.querySelector('[data-testid="snapshotDiff.keyless"]')?.textContent,
     ).toContain('2 rows added or removed');
+    // How to read it (the review of #374): a dropped column, a keyless table, a secret key column.
+    const notes = byTestId('snapshotDiff.notes')?.textContent ?? '';
+    expect(notes).toContain('NULL');
+    expect(notes).toContain('equal numbers');
+    expect(notes).toContain('kept on disk');
     // Nothing to run, and no markup from the diff.
     expect(byTestId('snapshotDiff.tab')?.querySelectorAll('button')).toHaveLength(0);
   });

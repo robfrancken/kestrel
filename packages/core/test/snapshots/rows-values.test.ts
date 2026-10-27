@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import { isSecretColumn, isSessionTable } from '#core/snapshots/rows/secret';
-import { compareKeys, cutValue, VALUE_MAX_BYTES } from '#core/snapshots/rows/values';
+import { compareKeys, cutValue, digestOf, VALUE_MAX_BYTES } from '#core/snapshots/rows/values';
 
 // Capture and snapshot design §10.3 and §14 (WP 13.19b): the key order the merge follows, which is the byte order the
 // rows snapshot's SELECT asks for (code points for text, numbers by value); values cut at 1 KiB; and the secret
@@ -102,5 +104,16 @@ describe('a session table', () => {
     // A fitness app's training sessions, or a payload elsewhere, aren't.
     expect(isSessionTable('sessions', ['id', 'trainer_id', 'starts_at'])).toBe(false);
     expect(isSessionTable('jobs', ['id', 'payload'])).toBe(false);
+  });
+});
+
+describe('a secret value on disk', () => {
+  it('is an HMAC with a key of this core run: the same value the same, never a plain hash anyone can redo', () => {
+    expect(digestOf('t1')).toBe(digestOf('t1'));
+    expect(digestOf('t1')).not.toBe(digestOf('t2'));
+    expect(digestOf(null)).toBeNull();
+    const plain = createHash('sha256').update(JSON.stringify('t1')).digest('hex');
+    expect(String(digestOf('t1'))).not.toContain(plain);
+    expect(digestOf('t1')).toMatch(/^hmac:[0-9a-f]{64}$/);
   });
 });

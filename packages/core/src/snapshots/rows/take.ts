@@ -14,23 +14,60 @@ import { createTempFileWriter } from '#core/transfer/io';
 import { ownSnapshotsDir } from '../engines';
 import { requireRoom } from '../service';
 import { refusal, requireLocal } from '../targets';
-import { catalogSql, countSql, rowsEngine, selectSql, tablesOf } from './catalog';
+import { catalogSql, columnsSql, countSql, rowsEngine, selectSql, tablesOf, type RowsTable } from './catalog';
 import { removeRowsFolder, sealFile, tableFile, writeManifest, type RowsManifestTable } from './manifest';
-import { isSecretColumn } from './secret';
+import { isSecretColumn, isSessionTable, mayBeSessionTable } from './secret';
 import { countOf, digestOf, storedValue } from './values';
 
 // A rows snapshot (capture and snapshot design §10.3, §14, WP 13.19b): every table of a branch site's own local
 // database, each keyed one's rows in key order through the export engine's streaming read (never the result store),
-// each keyless one's count, into its folder (manifest.ts). Every statement is a read the safety gate checks as the
-// app's (checkAppReads; the export's query source checks its own again). At most 200 keyed tables and 256 MB: past
-// either, the snapshot stops there and the manifest says which tables it didn't read. Only a database a branch
-// site's record says `sites` created is read, on a local target: never a Server's, a shared or a remote one.
+// each keyless one's count, and a framework's session table's count alone (no value of it is kept), into its folder
+// (manifest.ts), written about 1 MiB at a time with the event loop let in between. Every statement is a read the
+// safety gate checks as the app's (checkAppReads; the export's query source checks its own again). At most 200 keyed
+// tables and 256 MB: past either, the snapshot stops there and the manifest says which tables it didn't read. Only a
+// database a branch site's record says `sites` created is read, on a local target: never a Server's, a shared or a
+// remote one. A secret column in a table's key stays as it is on disk (the merge's order needs it), in the 0700
+// folder, which goes when the diff is made and a day after the snapshot at most.
 
 export const ROWS_MAX_BYTES = 256 * 1024 ** 2;
 export const ROWS_TABLES_MAX = 200;
 
+/** About how much a sink writes before it yields to the event loop (the review of #374). */
+export const YIELD_BYTES = 1024 * 1024;
+
 /** Thrown from a table's rows when the snapshot passes its cap. */
-class CapReached extends Error {}
+export class CapReached extends Error {}
+
+const tick = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+/**
+ * Writes each value as one JSON line, about YIELD_BYTES at a time, yielding to the event loop between writes, so a
+ * wide table never blocks the core; CapReached once `budget.bytes` passes `budget.room`.
+ */
+export async function writeLines(
+  write: (text: string) => Promise<void>,
+  values: readonly unknown[],
+  budget: { bytes: number; room: number },
+  pause: () => Promise<void> = tick,
+): Promise<void> {
+  let text = '';
+  let pending = 0;
+  for (const value of values) {
+    const line = `${JSON.stringify(value)}\n`;
+    const size = Buffer.byteLength(line);
+    budget.bytes += size;
+    if (budget.bytes > budget.room) throw new CapReached();
+    text += line;
+    pending += size;
+    if (pending >= YIELD_BYTES) {
+      await write(text);
+      await pause();
+      text = '';
+      pending = 0;
+    }
+  }
+  if (text !== '') await write(text);
+}
 
 /** The branch site whose record says `sites` created this database, or `targetNotLocal`. */
 function requireBranchDatabase(
@@ -70,18 +107,9 @@ async function writeTable(
   const [unit] = await resolveSource(services, { kind: 'query', ...query });
   const writer = await createTempFileWriter(file);
   let rows = 0;
-  let bytes = 0;
+  const budget = { bytes: 0, room };
   let secret: boolean[] = [];
-  const lines = async (values: unknown[]): Promise<void> => {
-    let text = '';
-    for (const value of values) {
-      const line = `${JSON.stringify(value)}\n`;
-      bytes += Buffer.byteLength(line);
-      if (bytes > room) throw new CapReached();
-      text += line;
-    }
-    await writer.write(text);
-  };
+  const lines = (values: unknown[]) => writeLines((text) => writer.write(text), values, budget);
   try {
     await unit!.feed(job, {
       columns: (names) => {
@@ -99,7 +127,7 @@ async function writeTable(
     });
     await writer.commit();
     await sealFile(file);
-    return { rows, bytes };
+    return { rows, bytes: budget.bytes };
   } catch (error) {
     await writer.abort();
     if (error instanceof CapReached) return null;
@@ -148,12 +176,22 @@ export async function takeRows(
     await chmod(dir, 0o700);
     const session = await jobSession(services, config.id, job, database);
     const dialect = session.dialect();
-    const read = async (sql: string): Promise<CellValue[][]> => {
+    const run = async (sql: string) => {
       throwIfCancelled(signal);
       await checkAppReads(services.safety, config.id, sessionKey, summaries([sql], dialect.sqlToolsDialect));
       const { collected, options } = collect(signal);
       await session.execute(sql, { origin: 'app', ...options });
-      return collected.rows;
+      return collected;
+    };
+    const read = async (sql: string): Promise<CellValue[][]> => (await run(sql)).rows;
+    /** A framework's session table (the review of #374), told by its columns: every row a secret, counted only. */
+    const isSessions = async (table: RowsTable): Promise<boolean> => {
+      if (!mayBeSessionTable(table.name)) return false;
+      const { columns } = await run(columnsSql(engine, dialect, target.database, table));
+      return isSessionTable(
+        table.name,
+        (columns ?? []).map((column) => column.name),
+      );
     };
 
     const tables = tablesOf(engine, await read(catalogSql(engine, dialect, target.database)));
@@ -164,6 +202,7 @@ export async function takeRows(
         schema: table.schema,
         name: table.name,
         key: table.key?.map((part) => part.column) ?? null,
+        keyTypes: table.key?.map((part) => part.type) ?? null,
         file: null,
         rows: 0,
         read: false,
@@ -173,9 +212,9 @@ export async function takeRows(
         table.key === null ? taken.keyless++ >= ROWS_TABLES_MAX : taken.keyed++ >= ROWS_TABLES_MAX;
       if (taken.stopped || capped) continue;
       throwIfCancelled(signal);
-      if (table.key === null) {
+      if (table.key === null || (await isSessions(table))) {
         const [[count] = []] = await read(countSql(engine, dialect, target.database, table));
-        Object.assign(entry, { rows: countOf(count), read: true });
+        Object.assign(entry, { key: null, keyTypes: null, rows: countOf(count), read: true });
         continue;
       }
       const written = await writeTable(
@@ -198,7 +237,7 @@ export async function takeRows(
       Object.assign(entry, { file: n, rows: written.rows, read: true });
     }
     const more = Math.max(0, tables.length - SNAPSHOT_TABLES_MAX);
-    taken.bytes += await writeManifest(dir, { version: 1, tables: entries, more });
+    taken.bytes += await writeManifest(dir, { version: 2, tables: entries, more });
     services.store.snapshots.put({ ...record, bytes: taken.bytes });
     return { snapshotId: id };
   } catch (error) {
