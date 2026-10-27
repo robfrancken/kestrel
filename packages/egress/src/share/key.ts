@@ -37,8 +37,9 @@ function decoded(text: string): string {
   }
 }
 
+/** In any case and any encoding of its name: `?Share-Key=` and `?share%2Dkey=` are the key too. */
 const isKeyParameter = (part: string): boolean =>
-  decoded(part.split('=', 1)[0] ?? '') === SHARE_KEY_PARAMETER;
+  decoded(part.split('=', 1)[0] ?? '').toLowerCase() === SHARE_KEY_PARAMETER;
 
 /** `name`'s value in each `Cookie` header. */
 function cookieValues(cookieHeaders: readonly string[], name: string): string[] {
@@ -59,16 +60,23 @@ export function checkKey(
   cookieName: string,
 ): KeyCheck {
   const query = target.indexOf('?');
-  const parts = query === -1 ? [] : target.slice(query + 1).split('&');
+  // Parameters and the separator before each: `;` separates them as well as `&`, as some servers read them.
+  const tokens = query === -1 ? [] : target.slice(query + 1).split(/([&;])/);
+  const parts = tokens.filter((_token, index) => index % 2 === 0);
   const given = parts.filter(isKeyParameter);
   if (given.length > 0) {
     const [keyPart = ''] = given;
     if (given.length > 1 || !keyMatches(keyPart.slice(keyPart.indexOf('=') + 1), key))
       return { kind: 'denied' };
     const path = target.slice(0, query === -1 ? target.length : query);
-    const rest = parts.filter((part) => part !== '' && !isKeyParameter(part));
+    let rest = '';
+    for (let index = 0; index < tokens.length; index += 2) {
+      const part = tokens[index] ?? '';
+      if (part === '' || isKeyParameter(part)) continue;
+      rest += rest === '' ? part : `${tokens[index - 1] ?? '&'}${part}`;
+    }
     // One leading slash only: `//host` or `/\host` in Location would send the browser to another host.
-    const location = `/${path.replace(/^[/\\]+/, '')}${rest.length > 0 ? `?${rest.join('&')}` : ''}`;
+    const location = `/${path.replace(/^[/\\]+/, '')}${rest === '' ? '' : `?${rest}`}`;
     return { kind: 'url', location };
   }
   return cookieValues(cookieHeaders, cookieName).some((value) => keyMatches(value, key))

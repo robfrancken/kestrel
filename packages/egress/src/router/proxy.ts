@@ -66,6 +66,8 @@ const KEEP_ALIVE_TIMEOUT_MS = 5_000;
 const IDLE_TIMEOUT_MS = 120_000;
 const MAX_CONNECTIONS = 512;
 const CONNECT_TIMEOUT_MS = 5_000;
+/** A TLS client that hasn't finished its handshake by then is dropped (Node's default is 120 s). */
+const HANDSHAKE_TIMEOUT_MS = 10_000;
 
 const PAGE_HEADERS = {
   'Content-Type': 'text/html; charset=utf-8',
@@ -509,6 +511,7 @@ export async function listenProxy(options: ProxyOptions): Promise<LoopbackListen
         : https.createServer({
             ...limits,
             minVersion: 'TLSv1.2',
+            handshakeTimeout: HANDSHAKE_TIMEOUT_MS,
             ALPNProtocols: ['http/1.1'],
             SNICallback: (servername, done) => {
               const context = contextFor(secureLookup, servername);
@@ -518,6 +521,8 @@ export async function listenProxy(options: ProxyOptions): Promise<LoopbackListen
           });
     // A failed handshake (no leaf for the name, an old TLS version): the socket goes, the server stays.
     server.on('tlsClientError', (_error: Error, socket: net.Socket) => socket.destroy());
+    // TLS 1.2 renegotiation is refused: the client's attempt ends its connection.
+    server.on('secureConnection', (socket: tls.TLSSocket) => socket.disableRenegotiation());
     server.keepAliveTimeout = KEEP_ALIVE_TIMEOUT_MS;
     server.maxConnections = MAX_CONNECTIONS;
     server.setTimeout(IDLE_TIMEOUT_MS);

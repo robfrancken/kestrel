@@ -203,6 +203,30 @@ describe('a share listener: the key', () => {
     expect(response.status).toBe(200);
     expect(response.body).toBe('ok /a?share-key=anything');
   });
+
+  it('strips every share’s key cookie even with the key off, so none reaches another site', async () => {
+    const port = await open({ shareSecret: null });
+
+    await get(port, '/', [`Cookie: theme=dark; share_key_5001=${KEY}; share_key=${KEY}`]);
+
+    expect(site.seen[0]?.headers.cookie).toBe('theme=dark');
+  });
+
+  it('reads the key in other spellings too, so it is traded or refused, never forwarded', async () => {
+    const port = await open();
+
+    const semicolon = await get(port, `/a?x=1;share-key=${KEY}&y=2`);
+    const capitals = await get(port, `/a?Share-Key=${KEY}`);
+    const encoded = await get(port, `/a?SHARE%2DKEY=${KEY}`);
+    const wrong = await get(port, `/a?x=1;share-key=${WRONG}`);
+    const wrongCapitals = await get(port, `/a?Share-Key=${WRONG}`);
+
+    expect([semicolon.status, capitals.status, encoded.status]).toEqual([302, 302, 302]);
+    expect(semicolon.headers.get('location')).toEqual(['/a?x=1&y=2']);
+    expect(capitals.headers.get('location')).toEqual(['/a']);
+    expect([wrong.status, wrongCapitals.status]).toEqual([403, 403]);
+    expect(site.seen).toEqual([]);
+  });
 });
 
 describe('a share listener: the proxy rules', () => {
@@ -312,6 +336,29 @@ describe('a share listener: WebSocket', () => {
     expect(await within(readExactly(socket, 'echo:ping', rest))).toBe('echo:ping');
     expect(heads[0]?.headers.cookie).toBe('theme=dark');
   });
+
+  it('refuses an upgrade from another origin on a keyed share, even with the cookie', async () => {
+    const heads = echoUpgrades();
+    const port = await open();
+    const cookie = `Cookie: ${keyCookie(port)}`;
+
+    const foreign = parseResponse(
+      await within(send(port, upgradeHead('/hmr', [cookie, 'Origin: http://evil.example']))),
+    );
+    const opaque = parseResponse(await within(send(port, upgradeHead('/hmr', [cookie, 'Origin: null']))));
+    const otherPort = parseResponse(
+      await within(send(port, upgradeHead('/hmr', [cookie, `Origin: http://127.0.0.1:${port + 1}`]))),
+    );
+    const { socket, response } = await within(
+      openUpgrade(port, upgradeHead('/hmr', [cookie, 'Origin: HTTP://127.0.0.1'])),
+    );
+    cleanups.push(() => void socket.destroy());
+
+    expect([foreign.status, opaque.status, otherPort.status]).toEqual([403, 403, 403]);
+    // `upgradeHead` sends Host: 127.0.0.1, so this Origin is the share's own.
+    expect(response.status).toBe(101);
+    expect(heads).toHaveLength(1);
+  });
 });
 
 describe('a share listener: where it listens', () => {
@@ -349,6 +396,15 @@ describe('a share listener: where it listens', () => {
     await expect(
       listenShare(route({ expiresAt: Date.now() - 1 }), SHARE_PAGES, () => undefined),
     ).rejects.toMatchObject({ code: 'expired' });
+  });
+
+  it('refuses an expiry more than eight hours away', async () => {
+    const hour = 60 * 60 * 1000;
+    await expect(
+      listenShare(route({ expiresAt: Date.now() + 8 * hour + 2 * 60_000 }), SHARE_PAGES, () => undefined),
+    ).rejects.toMatchObject({ code: 'invalid' });
+    share = await listenShare(route({ expiresAt: Date.now() + 8 * hour }), SHARE_PAGES, () => undefined);
+    expect(share.port).toBeGreaterThan(0);
   });
 });
 

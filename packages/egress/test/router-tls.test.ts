@@ -174,6 +174,31 @@ describe.skipIf(!hasOpenssl())('the router over TLS', () => {
     ).rejects.toThrow();
   });
 
+  it('refuses a TLS 1.2 renegotiation', async () => {
+    const outcome = await new Promise<string>((resolve) => {
+      const socket = tls.connect({
+        host: '127.0.0.1',
+        port: listener.port,
+        servername: 'shop.test',
+        ca: [ca.cert],
+        maxVersion: 'TLSv1.2',
+      });
+      const timer = setTimeout(() => done('no answer'), PROBE_MS);
+      const done = (result: string) => {
+        clearTimeout(timer);
+        socket.destroy();
+        resolve(result);
+      };
+      socket.once('secureConnect', () => {
+        socket.renegotiate({}, (error) => done(error ? 'refused' : 'renegotiated'));
+      });
+      socket.once('close', () => done('refused'));
+      socket.on('error', () => done('refused'));
+    });
+
+    expect(outcome).toBe('refused');
+  });
+
   it('drops the client’s forwarding headers in every spelling', async () => {
     await get({
       servername: 'shop.test',
