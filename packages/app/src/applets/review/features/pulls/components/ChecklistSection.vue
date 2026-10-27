@@ -151,6 +151,7 @@ function onAddKeydown(event: KeyboardEvent): void {
           :evidence="evidence.forStep(step.id)"
           :captures="windows.forStep(step.id)"
           :tested-sha="session.testedSha"
+          :plain="session.mode === 'product'"
           @result="(result) => sessions.setStep(step.id, result)"
           @note="(note) => sessions.setNote(step.id, note)"
           @move="(by) => move(index, by)"

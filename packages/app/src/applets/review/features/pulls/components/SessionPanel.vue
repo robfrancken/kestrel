@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BUILT_IN_CHECKLIST, type ChecklistChoice } from '@suite/contracts';
+import { BUILT_IN_CHECKLIST, type ChecklistChoice, type ReviewRole } from '@suite/contracts';
 import { Ellipsis, FolderDown, Send } from '@lucide/vue';
 import {
   CommonButton,
@@ -15,6 +15,7 @@ import { computed, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import ErrorBlock from '#app/shared/components/ErrorBlock.vue';
+import { useShell } from '#app/shell/use-shell';
 import ShortcutHint from '#app/shared/components/ShortcutHint.vue';
 import StatusPill from '#app/shared/components/StatusPill.vue';
 import { baseChanged, canWithdraw, compareLine, emptyState, headMoved, sha7 } from '../composables/model';
@@ -24,6 +25,8 @@ import { useSessionStore } from '../stores/session';
 import ChecklistPicker from './ChecklistPicker.vue';
 import ChecklistSection from './ChecklistSection.vue';
 import EmptyView from './EmptyView.vue';
+import ExplorePanel from './ExplorePanel.vue';
+import ModePicker from './ModePicker.vue';
 import PreflightBanners from './PreflightBanners.vue';
 import SessionHeader from './SessionHeader.vue';
 import TargetBar from './TargetBar.vue';
@@ -38,6 +41,7 @@ import WindowStrip from './WindowStrip.vue';
 // Phase 2 plan §3.5–§3.6: preflight's warnings come first, and the start card offers the pull request's checkboxes as
 // steps.
 const { t } = useI18n();
+const shell = useShell();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
@@ -90,8 +94,20 @@ function choiceLabel(choice: ChecklistChoice): string {
   if (choice.kind === 'file')
     return sessions.checklists?.checklists.find((list) => list.id === choice.id)?.name ?? choice.id;
   if (choice.kind === 'adhoc') return choice.name;
+  if (choice.kind === 'explore') return t('review.checklist.exploreChosen', { minutes: choice.minutes });
   return t('review.checklist.builtIn', { name: BUILT_IN_CHECKLIST.name });
 }
+
+/** Phase 3 plan §3.2.3: another mode means Start over, after the tester confirms. */
+async function switchMode(mode: ReviewRole): Promise<void> {
+  const confirmed = await shell.dialogs.confirm({
+    title: t('review.mode.switchTitle', { mode: t(`review.mode.${mode}`) }),
+    message: t('review.mode.switchMessage'),
+    confirmLabel: t('review.mode.switchConfirm'),
+  });
+  if (confirmed) await sessions.startOver(undefined, mode);
+}
+const plain = computed(() => session.value?.mode === 'product');
 
 const VERDICT_TONES = { approve: 'success', requestChanges: 'danger', comment: 'neutral' } as const;
 
@@ -113,7 +129,7 @@ const finish = (): void => store.runCommand('review.finish');
       <CommonSkeleton class="h-4 w-1/2" />
     </div>
     <template v-else>
-      <SessionHeader :pull="sessions.detail" />
+      <SessionHeader :pull="sessions.detail" :plain="plain" />
       <div class="grid min-h-0 flex-1 content-start gap-3 overflow-auto px-4 py-3">
         <PreflightBanners v-if="sessions.preflight" :pull="sessions.detail" :preflight="sessions.preflight" />
         <div
@@ -184,9 +200,16 @@ const finish = (): void => store.runCommand('review.finish');
             />
             <span>{{ t('review.session.signedOffOn', { sha: sha7(latest.sha) }) }}</span>
           </div>
+          <ModePicker
+            v-if="!session.explore"
+            :model-value="session.mode"
+            :disabled="session.state === 'superseded'"
+            @update:model-value="switchMode"
+          />
           <TargetBar :session="session" />
           <WindowStrip />
-          <ChecklistSection :session="session" />
+          <ExplorePanel v-if="session.explore" :session="session" />
+          <ChecklistSection v-else :session="session" />
         </template>
         <div
           v-else
@@ -196,6 +219,7 @@ const finish = (): void => store.runCommand('review.finish');
           <p class="text-text text-sm">
             {{ t('review.session.startIntro', { sha: sha7(sessions.detail.headSha) }) }}
           </p>
+          <ModePicker v-if="sessions.choice.kind !== 'explore'" v-model="sessions.mode" />
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-text-2 text-xs">{{ t('review.checklist.heading') }}</span>
             <ChecklistPicker
@@ -238,7 +262,13 @@ const finish = (): void => store.runCommand('review.finish');
         </details>
       </div>
       <footer v-if="session" class="border-line flex shrink-0 items-center gap-2 border-t px-4 py-2">
-        <span class="text-text-3 min-w-0 flex-1 truncate text-xs" data-testid="review.session.tested">{{
+        <span
+          v-if="plain"
+          class="text-text-3 min-w-0 flex-1 truncate text-xs"
+          data-testid="review.session.checklistName"
+          >{{ session.checklist.name }}</span
+        >
+        <span v-else class="text-text-3 min-w-0 flex-1 truncate text-xs" data-testid="review.session.tested">{{
           t('review.session.tested', { sha: sha7(session.testedSha), checklist: session.checklist.name })
         }}</span>
         <CommonDropdownMenu>

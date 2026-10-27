@@ -63,8 +63,11 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
       icon: Send,
       keybinding: { key: 'Mod+Enter' },
       when: signable,
+      // Phase 3 plan §3.2.1: an exploratory session wraps up with one comment instead of a sign-off.
       run: () => {
-        if (signable()) sessions().finishOpen = true;
+        if (!signable()) return;
+        if (sessions().session?.explore) sessions().wrapUpOpen = true;
+        else sessions().finishOpen = true;
       },
     },
     {

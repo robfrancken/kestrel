@@ -7,6 +7,7 @@ import {
   type PullDetail,
   type PullPreflight,
   type RepoRef,
+  type ReviewRole,
   type ReviewSession,
   type ReviewSubmission,
   type ReviewTarget,
@@ -21,6 +22,7 @@ import {
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { useWorkspaceStore } from '#app/shell/stores/workspace';
 import {
   baseChanged,
@@ -65,6 +67,11 @@ export const useSessionStore = defineStore('review.session', () => {
   const preflight = shallowRef<PullPreflight | null>(null);
   /** Whether the next session takes the pull request's checkboxes as steps (§3.6). */
   const pullSteps = shallowRef(true);
+  /** Phase 3 plan §3.2.3: the mode the next session starts in, whose steps it keeps; the setting review.mode first. */
+  const settings = useSettingsStore();
+  const mode = shallowRef<ReviewRole>(settings.settings['review.mode']);
+  /** An exploratory session's wrap-up dialog (§3.2.1), which Finish… opens in place of the sign-off. */
+  const wrapUpOpen = shallowRef(false);
   let openRequest = 0;
 
   function clear(): void {
@@ -77,6 +84,8 @@ export const useSessionStore = defineStore('review.session', () => {
     withdrawOpen.value = false;
     preflight.value = null;
     pullSteps.value = true;
+    mode.value = settings.settings['review.mode'];
+    wrapUpOpen.value = false;
   }
 
   /** Opens a pull request with its base branch's checklists and the user's current session (§2.1 items 4–6). */
@@ -164,7 +173,11 @@ export const useSessionStore = defineStore('review.session', () => {
   }
 
   /** Starts a session at the head (it pins the tested commit), or `restart`s it there (Start over). */
-  async function start(checklist: ChecklistChoice = choice.value, restart = false): Promise<void> {
+  async function start(
+    checklist: ChecklistChoice = choice.value,
+    restart = false,
+    inMode: ReviewRole = mode.value,
+  ): Promise<void> {
     const repo = review.repository;
     const pull = detail.value;
     if (repo === null || pull === null) return;
@@ -177,6 +190,7 @@ export const useSessionStore = defineStore('review.session', () => {
         ...projectFields(repo),
         ...(restart ? { restart: true } : {}),
         ...(pullSteps.value ? {} : { pullSteps: false }),
+        mode: inMode,
       });
       if (review.browser !== null && started.environment.browser === null)
         started = await core().review.sessions.update({
@@ -190,9 +204,14 @@ export const useSessionStore = defineStore('review.session', () => {
     }
   }
 
-  async function startOver(checklist?: ChecklistChoice): Promise<void> {
+  /** Start over at the head, with another checklist or in another mode when given, else the session's own. */
+  async function startOver(checklist?: ChecklistChoice, inMode?: ReviewRole): Promise<void> {
     const shown = session.value;
-    await start(checklist ?? (shown ? checklistChoiceOf(shown) : choice.value), true);
+    await start(
+      checklist ?? (shown ? checklistChoiceOf(shown) : choice.value),
+      true,
+      inMode ?? shown?.mode ?? mode.value,
+    );
     // A branch site goes on serving the pull request: the new session tests there too (WP 14.7).
     const fresh = session.value;
     if (shown?.target.kind === 'site' && fresh && fresh.id !== shown.id && fresh.target.kind === 'none')
@@ -374,6 +393,8 @@ export const useSessionStore = defineStore('review.session', () => {
     withdrawOpen,
     preflight,
     pullSteps,
+    mode,
+    wrapUpOpen,
     clear,
     open,
     reload,

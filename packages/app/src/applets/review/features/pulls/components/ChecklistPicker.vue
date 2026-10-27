@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { BUILT_IN_CHECKLIST, REVIEW_LIMITS, StepTitleSchema, type ChecklistChoice } from '@suite/contracts';
+import {
+  BUILT_IN_CHECKLIST,
+  CHARTER_MAX,
+  CharterSchema,
+  EXPLORE_MINUTES,
+  REVIEW_LIMITS,
+  StepTitleSchema,
+  type ChecklistChoice,
+  type ExploreMinutes,
+} from '@suite/contracts';
 import { ChevronDown } from '@lucide/vue';
 import {
   CommonButton,
@@ -16,6 +25,8 @@ import {
   CommonDropdownMenuTrigger,
   CommonInput,
   CommonLabel,
+  CommonNativeSelect,
+  CommonNativeSelectOption,
   CommonTextarea,
 } from '@suite/ui-kit';
 import { computed, shallowRef } from 'vue';
@@ -24,7 +35,8 @@ import { useI18n } from 'vue-i18n';
 import { useSessionStore } from '../stores/session';
 
 // The checklist picker (review design §4.1): the base branch's checklists, the built-in smoke test, and Custom…, a
-// checklist typed in for this session (its steps are labelled Added by the tester in everything posted).
+// checklist typed in for this session (its steps are labelled Added by the tester in everything posted). Phase 3 plan
+// §3.2.1 (PR 11): Exploratory session…, a charter and a time box in place of steps.
 const props = defineProps<{ label: string; disabled?: boolean }>();
 const emit = defineEmits<{ choose: [choice: ChecklistChoice] }>();
 const { t } = useI18n();
@@ -54,6 +66,29 @@ function openCustom(): void {
   name.value = t('review.checklist.customName');
   stepsText.value = '';
   customOpen.value = true;
+}
+
+const exploreOpen = shallowRef(false);
+const charter = shallowRef('');
+const minutes = shallowRef<ExploreMinutes>(60);
+const charterValid = computed(() => CharterSchema.safeParse(charter.value).success);
+
+function openExplore(): void {
+  charter.value = '';
+  minutes.value = 60;
+  exploreOpen.value = true;
+}
+
+function useExplore(): void {
+  if (!charterValid.value) return;
+  exploreOpen.value = false;
+  emit('choose', { kind: 'explore', charter: charter.value.trim(), minutes: minutes.value });
+}
+
+function onMinutes(event: Event): void {
+  const chosen = Number((event.target as HTMLSelectElement).value);
+  const found = EXPLORE_MINUTES.find((each) => each === chosen);
+  if (found !== undefined) minutes.value = found;
 }
 
 function useCustom(): void {
@@ -94,8 +129,54 @@ function useCustom(): void {
       <CommonDropdownMenuItem data-testid="review.checklist.option.custom" @select="openCustom">{{
         t('review.checklist.custom')
       }}</CommonDropdownMenuItem>
+      <CommonDropdownMenuItem data-testid="review.checklist.explore" @select="openExplore">{{
+        t('review.checklist.explore')
+      }}</CommonDropdownMenuItem>
     </CommonDropdownMenuContent>
   </CommonDropdownMenu>
+  <CommonDialog v-model:open="exploreOpen">
+    <CommonDialogContent class="sm:max-w-md" data-testid="review.explore.startDialog">
+      <CommonDialogHeader>
+        <CommonDialogTitle>{{ t('review.explore.startTitle') }}</CommonDialogTitle>
+        <CommonDialogDescription>{{ t('review.explore.startDescription') }}</CommonDialogDescription>
+      </CommonDialogHeader>
+      <div class="grid gap-3">
+        <div class="grid gap-1.5">
+          <CommonLabel for="review-explore-charter">{{ t('review.explore.charterLabel') }}</CommonLabel>
+          <CommonTextarea
+            id="review-explore-charter"
+            v-model="charter"
+            rows="3"
+            :maxlength="CHARTER_MAX"
+            class="text-sm"
+            :placeholder="t('review.explore.charterPlaceholder')"
+            data-testid="review.explore.charter"
+          />
+        </div>
+        <div class="grid gap-1.5">
+          <CommonLabel for="review-explore-minutes">{{ t('review.explore.minutesLabel') }}</CommonLabel>
+          <CommonNativeSelect
+            id="review-explore-minutes"
+            :model-value="String(minutes)"
+            data-testid="review.explore.minutes"
+            @change="onMinutes"
+          >
+            <CommonNativeSelectOption v-for="each in EXPLORE_MINUTES" :key="each" :value="String(each)">{{
+              t('review.explore.minutes', { n: each })
+            }}</CommonNativeSelectOption>
+          </CommonNativeSelect>
+        </div>
+      </div>
+      <CommonDialogFooter>
+        <CommonButton variant="outline" data-testid="review.explore.cancel" @click="exploreOpen = false">{{
+          t('review.explore.cancel')
+        }}</CommonButton>
+        <CommonButton :disabled="!charterValid" data-testid="review.explore.use" @click="useExplore">{{
+          t('review.explore.use')
+        }}</CommonButton>
+      </CommonDialogFooter>
+    </CommonDialogContent>
+  </CommonDialog>
   <CommonDialog v-model:open="customOpen">
     <CommonDialogContent class="sm:max-w-md" data-testid="review.checklist.customDialog">
       <CommonDialogHeader>

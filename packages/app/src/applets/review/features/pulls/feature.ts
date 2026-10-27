@@ -19,7 +19,7 @@ export default defineFeature({
       id: 'review',
       title: 'review.settings.title',
       order: 75,
-      keys: ['review.refreshMinutes', 'review.evidence.retentionDays'],
+      keys: ['review.refreshMinutes', 'review.evidence.retentionDays', 'review.mode'],
     },
     // Phase 3 plan §3.1.4: the hosts every review window of the repository may reach, with Remove.
     {
