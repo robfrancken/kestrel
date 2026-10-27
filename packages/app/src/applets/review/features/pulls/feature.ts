@@ -2,6 +2,7 @@ import { defineFeature } from '#app/shell/types';
 import { pullsCommands } from './composables/commands';
 import { useReviewStore } from './stores/review';
 import { useBranchSiteStore } from './stores/site';
+import { useReviewWindowStore } from './stores/window';
 
 // The review applet's pull requests (review design §4): the sidebar of open pull requests, the session panel with its
 // target, checklist and finish dialog. The shell shows a later applet only through its welcome view, so this is that
@@ -20,9 +21,20 @@ export default defineFeature({
       order: 75,
       keys: ['review.refreshMinutes', 'review.evidence.retentionDays'],
     },
+    // Phase 3 plan §3.1.4: the hosts every review window of the repository may reach, with Remove.
+    {
+      id: 'reviewHosts',
+      title: 'review.settings.hosts.title',
+      order: 76,
+      component: () => import('./components/BrowseHostsSettings.vue'),
+    },
   ],
   setup(ctx) {
-    const offs = [useReviewStore().listen(ctx), useBranchSiteStore().listen(ctx)];
+    const offs = [
+      useReviewStore().listen(ctx),
+      useBranchSiteStore().listen(ctx),
+      useReviewWindowStore().listen(ctx),
+    ];
     return () => {
       for (const off of offs) off();
     };

@@ -190,6 +190,9 @@ export function defaultChecklistChoice(lists: BaseChecklists | null): ChecklistC
 /** A site on this machine, as main's allow-list words it: 127.0.0.1, [::1], localhost or a name under .localhost. */
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|\[::1\]|(?:[a-z0-9-]+\.)*localhost)$/;
 
+/** `localhost`, a `*.localhost` name, 127.0.0.1 or `[::1]`, as a URL's hostname writes it. */
+export const isLoopbackName = (host: string): boolean => LOOPBACK_HOST.test(host);
+
 /**
  * What main opens (§3.1): https, and http to a loopback host with an explicit port (a branch site, artisan serve).
  * Any other address is offered to copy.
