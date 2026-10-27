@@ -22,5 +22,6 @@ export default defineMockHandlers({
   'review.findings.post': ({ findingId, previewHash }, { mock }) => postFinding(mock, findingId, previewHash),
   'review.findings.tracking': ({ sessionId }, { mock }) => findingTracking(mock, sessionId),
   'review.findings.track': ({ sessionId, on }, { mock }) => trackFindings(mock, sessionId, on),
-  'review.findings.stepStarted': ({ sessionId, stepId }, { mock }) => stepStarted(mock, sessionId, stepId),
+  'review.findings.stepStarted': ({ sessionId, stepId }, { mock, origin }) =>
+    stepStarted(mock, sessionId, stepId, origin),
 });
