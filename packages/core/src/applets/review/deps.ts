@@ -1,4 +1,4 @@
-import { ACCOUNT_KINDS, suiteError, type Account, type AccountKind } from '@suite/contracts';
+import { ACCOUNT_KINDS, suiteError, type Account, type AccountKind, type RepoRef } from '@suite/contracts';
 
 import type { AccountsApi } from '#core/accounts/api';
 import type { NotificationsService } from '#core/notifications/service';
@@ -65,3 +65,9 @@ export function requireHost(
 
 /** GitHub logins are case-insensitive. */
 export const sameLogin = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
+
+/** The same repository: owner and name compare case-insensitively, as the code hosts compare them. */
+export const sameRepository = (a: RepoRef, b: RepoRef): boolean =>
+  a.host === b.host &&
+  a.owner.toLowerCase() === b.owner.toLowerCase() &&
+  a.name.toLowerCase() === b.name.toLowerCase();

@@ -1,4 +1,10 @@
-import { suiteError, type RepoRef, type ReviewSessionState, type StepResult } from '@suite/contracts';
+import {
+  suiteError,
+  type RepoRef,
+  type ReviewRole,
+  type ReviewSessionState,
+  type StepResult,
+} from '@suite/contracts';
 import type Database from 'better-sqlite3';
 
 import { definedOnly } from '../patch';
@@ -8,7 +14,8 @@ import { fromJson, toJson, type RepoContext } from './context';
 // Review design §3.3: test sessions. The unique index lets a pull request have one session that isn't superseded;
 // project_id is a foreign key (ON DELETE SET NULL) and environment_key isn't, so a session whose Project is gone
 // reports no environment either. Results, submissions and evidence go with their session (ON DELETE CASCADE); a
-// superseding insert moves the old session's evidence to the new one (review Phase 2 plan §3.4).
+// superseding insert moves the old session's evidence to the new one (review Phase 2 plan §3.4), and its notes (review
+// Phase 3 plan §3.2.1).
 
 interface Row {
   id: string;
@@ -35,6 +42,9 @@ interface Row {
   notified_sha: string | null;
   notified_base: string | null;
   notified_merged: number;
+  mode: ReviewRole;
+  left_out: number;
+  explore: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -62,6 +72,9 @@ const toSession = (row: Row): ReviewSessionRow => ({
   notifiedSha: row.notified_sha,
   notifiedBase: row.notified_base,
   notifiedMerged: row.notified_merged === 1,
+  mode: row.mode,
+  leftOut: row.left_out,
+  explore: row.explore === null ? null : fromJson(row.explore),
   createdAt: row.created_at,
   updatedAt: row.updated_at,
 });
@@ -72,16 +85,23 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
   const insert = db.prepare(
     `INSERT INTO review_sessions (id, host, owner, repo, number, title, author, mine, base_ref, tested_sha, head_sha,
        checklist, steps, target, environment, project_id, environment_key, state, closed_at, current_base_ref,
-       updated_from, notified_sha, notified_base, notified_merged, created_at, updated_at)
+       updated_from, notified_sha, notified_base, notified_merged, mode, left_out, explore, created_at, updated_at)
      VALUES (@id, @host, @owner, @repo, @number, @title, @author, @mine, @baseRef, @testedSha, @headSha, @checklist,
        @steps, @target, @environment, @projectId, @environmentKey, @state, @closedAt, @currentBaseRef, @updatedFrom,
-       @notifiedSha, @notifiedBase, @notifiedMerged, @createdAt, @updatedAt)`,
+       @notifiedSha, @notifiedBase, @notifiedMerged, @mode, @leftOut, @explore, @createdAt, @updatedAt)`,
   );
   const insertResult = db.prepare<[string, string, StepResult | null, string, string]>(
     'INSERT INTO review_results (session_id, step_id, result, note, updated_at) VALUES (?, ?, ?, ?, ?)',
   );
   const moveEvidence = db.prepare<[string, string]>(
     'UPDATE review_evidence SET session_id = ? WHERE session_id = ?',
+  );
+  const moveNotes = db.prepare<[string, string]>(
+    'UPDATE review_notes SET session_id = ? WHERE session_id = ?',
+  );
+  // Review Phase 3 plan §3.1.6: captures move with the evidence.
+  const moveCaptures = db.prepare<[string, string]>(
+    'UPDATE review_captures SET session_id = ? WHERE session_id = ?',
   );
   const supersede = db.prepare<[string, string]>(
     "UPDATE review_sessions SET state = 'superseded', updated_at = ? WHERE id = ?",
@@ -94,7 +114,7 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
     `UPDATE review_sessions SET title = @title, head_sha = @headSha, steps = @steps, target = @target,
        environment = @environment, state = @state, closed_at = @closedAt, current_base_ref = @currentBaseRef,
        notified_sha = @notifiedSha, notified_base = @notifiedBase, notified_merged = @notifiedMerged,
-       updated_at = @updatedAt WHERE id = @id`,
+       explore = @explore, updated_at = @updatedAt WHERE id = @id`,
   );
   const remove = db.prepare<[string]>('DELETE FROM review_sessions WHERE id = ?');
   const pruneClosed = db.prepare<[string]>('DELETE FROM review_sessions WHERE closed_at < ?');
@@ -139,11 +159,18 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
         notifiedSha: row.notifiedSha,
         notifiedBase: row.notifiedBase,
         notifiedMerged: row.notifiedMerged ? 1 : 0,
+        mode: row.mode,
+        leftOut: row.leftOut,
+        explore: row.explore === null ? null : toJson(row.explore),
         createdAt: row.createdAt,
         updatedAt: row.updatedAt,
       });
       // The new row exists now, so the evidence's and the results' foreign keys hold.
-      if (supersedes !== undefined) moveEvidence.run(row.id, supersedes);
+      if (supersedes !== undefined) {
+        moveEvidence.run(row.id, supersedes);
+        moveNotes.run(row.id, supersedes);
+        moveCaptures.run(row.id, supersedes);
+      }
       for (const result of results)
         insertResult.run(row.id, result.stepId, result.result, result.note, result.updatedAt);
     },
@@ -202,6 +229,7 @@ export function createReviewSessionsRepo({ db, open }: RepoContext): AppStore['r
         notifiedSha: next.notifiedSha,
         notifiedBase: next.notifiedBase,
         notifiedMerged: next.notifiedMerged ? 1 : 0,
+        explore: next.explore === null ? null : toJson(next.explore),
         updatedAt: next.updatedAt,
       });
     },

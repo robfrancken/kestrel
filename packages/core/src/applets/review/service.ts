@@ -9,12 +9,15 @@ import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { createApprovals, type Approvals } from './approvals';
+import { createCaptures, type Captures } from './capture/store';
 import { baseChecklists } from './checklists';
 import { requireHost, type ReviewDeps } from './deps';
 import { createEvidence, type Evidence } from './evidence/store';
+import { createExplore, type Explore } from './explore';
 import { createGitHubApi } from './github/client';
 import { createGitLabApi } from './gitlab/client';
 import type { HostingApi } from './hosting/api';
+import { createNotes, type Notes } from './notes';
 import { createPreflight, type Preflight } from './preflight';
 import { createPulls, type Pulls } from './pulls';
 import { createRepositories, type Repositories } from './repository';
@@ -34,13 +37,17 @@ export interface ReviewService {
   /** With Home's list across repositories (Phase 2 plan §3.8). */
   pulls: Omit<Pulls, 'trackClosed'> & ToTest;
   checklists(repository: RepoRef, baseRef: string, signal: AbortSignal): Promise<BaseChecklists>;
-  /** With review Phase 2's compare and Update (retest.ts). */
-  sessions: Omit<Sessions, 'live' | 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> &
-    Retest;
+  /** With review Phase 2's compare and Update (retest.ts); `live` for the review window (browser/service.ts). */
+  sessions: Omit<Sessions, 'refreshHead' | 'view' | 'changed' | 'lastSession' | 'checklistAt'> & Retest;
   submit: Submit;
   withdraw: Withdraw;
   /** Review Phase 2 plan §3.4: screenshots per step. */
   evidence: Evidence;
+  /** Review Phase 3 plan §3.2.1: an exploratory session's timer and wrap-up, and its notes. */
+  explore: Explore;
+  notes: Notes;
+  /** Review Phase 3 plan §3.1.6: the review window's captures per step. */
+  captures: Captures;
   /** Review Phase 2 plan §3.5: warnings before testing, and the recommended branch rules for an admin. */
   preflight: Preflight;
   /** Whether a commit was signed off: review.approvals.forCommit and the release gate (Phase 2 plan §3.7). */
@@ -65,6 +72,9 @@ export function createReviewService(deps: ReviewDeps): ReviewService {
     submit: createSubmit(deps, sessions),
     withdraw: createWithdraw(deps, sessions),
     evidence,
+    explore: createExplore(deps, sessions),
+    notes: createNotes(deps, sessions),
+    captures: createCaptures(deps, sessions),
     preflight: createPreflight(deps),
     approvals: createApprovals(deps),
     watch: createWatcher(deps, { sessions, pulls, retest, evidence }),

@@ -10,7 +10,7 @@ import { useSitesStore } from './sites';
 // Logs tab follows, saved in the window's `applets.sites.data`; the Add site dialog; and a request to open Settings'
 // Add a process form (the unknown kind's empty state, §11.2).
 
-export const SITE_TABS = ['overview', 'logs', 'settings', 'recipe', 'services'] as const;
+export const SITE_TABS = ['overview', 'logs', 'requests', 'settings', 'recipe', 'services'] as const;
 export type SiteTab = (typeof SITE_TABS)[number];
 
 interface Saved {

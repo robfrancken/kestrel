@@ -8,7 +8,7 @@ import {
 import { formatDuration, formatMs } from '../composables/format';
 import { summaryText } from '../composables/lens';
 import { childrenOf, hiddenCount, summarize } from '../composables/values';
-import { analyse, type LensQuery } from '../lens';
+import { analyse, type LensQuery } from '#app/shared/lens';
 import { foldEvents, type ExceptionEvent } from '../stores/runs';
 import { fence, inlineText, tableCell } from './escape';
 

@@ -18,11 +18,13 @@
       "runBranchNamed": "Run a branch of the environment’s site",
       "openDatabase": "Open the site’s database",
       "tinker": "Tinker in the site",
-      "showBranchRuns": "Show the branch site’s runs on the timeline"
+      "showBranchRuns": "Show the branch site’s runs on the timeline",
+      "openRequest": "Open a recorded request"
     },
     "handoff": {
       "openSite": "The site in {applet.sites}",
-      "runBranch": "The Run branch dialog for {branch}"
+      "runBranch": "The Run branch dialog for {branch}",
+      "openRequest": "Open the recorded request in its site’s Requests tab"
     },
     "settings": {
       "title": "{applet.sites}"
@@ -96,7 +98,8 @@
       "logs": "Logs",
       "settings": "Settings",
       "recipe": "Recipe",
-      "services": "Services"
+      "services": "Services",
+      "requests": "Requests"
     },
     "overview": {
       "processes": "Processes",
@@ -956,6 +959,104 @@
         "stop": "Couldn’t stop sharing",
         "token": "Couldn’t save the token"
       }
+    },
+    "requests": {
+      "notFound": "Request not found",
+      "notFoundHint": "It isn’t recorded on this computer: it may have expired, been cleared, or come from another machine.",
+      "error": {
+        "mode": "Couldn’t change what is recorded",
+        "list": "Couldn’t list the recorded requests",
+        "get": "Couldn’t read the request",
+        "clear": "Couldn’t clear the recorded requests"
+      },
+      "recordApp": "Record queries, logs and mail",
+      "recordAppTitle": "Record what {name}’s app does?",
+      "recordAppExplained": "This runs {brand}’s recorder inside {name}’s PHP processes while {brand} runs them, so each request also shows its queries, logs, exceptions, mail and queued jobs. The PHP processes restart. Nothing in the project changes.",
+      "recordAppConfirm": "Record and restart",
+      "cancel": "Cancel",
+      "separator": "·",
+      "sqlCopied": "SQL copied",
+      "curlCopied": "Copied as cURL, without the redacted headers",
+      "ms": "{ms} ms",
+      "badge": {
+        "slow": "Slow",
+        "nPlusOne": "N+1",
+        "duplicate": "Duplicate"
+      },
+      "copySql": "Copy SQL",
+      "copyCurl": "Copy as cURL",
+      "altered": "A value was cut or redacted, so this SQL won’t run as recorded.",
+      "queriesTruncated": "Only the first queries were kept.",
+      "noQueries": "No queries.",
+      "noAppSide": "The app side wasn’t recorded for this request.",
+      "lens": {
+        "summary": {
+          "queries": "{n} query | {n} queries",
+          "duplicates": "{n} duplicate | {n} duplicates",
+          "duplicatesN1": "{n} duplicate (N+1 on {tables}) | {n} duplicates (N+1 on {tables})",
+          "slow": "{n} slow | {n} slow",
+          "time": "{ms} ms"
+        }
+      },
+      "noStatus": "No status",
+      "visitor": "Visitor {visitor}",
+      "tab": {
+        "request": "Request",
+        "response": "Response",
+        "queries": "Queries",
+        "logs": "Logs",
+        "exceptions": "Exceptions",
+        "mail": "Mail",
+        "jobs": "Jobs"
+      },
+      "tabCount": "{tab} ({n})",
+      "bodyNotKept": "A {type} body of {bytes} bytes, not kept (binary or compressed).",
+      "bodyTruncated": "Only the start of the body was kept.",
+      "noResponse": "No answer was recorded.",
+      "noLogs": "No log lines.",
+      "ownReport": "Exceptions the app reports itself, with their own report(), aren’t recorded here.",
+      "noMail": "No mail.",
+      "noSubject": "(no subject)",
+      "mailTo": "From {from} to {to}",
+      "htmlSource": "HTML, shown as its source:",
+      "attachment": "{name} ({type}, {size} bytes)",
+      "noJobs": "No queued jobs.",
+      "job": "{job} on {connection} {queue}",
+      "enabled": "Record requests",
+      "modeName": {
+        "off": "Not recording",
+        "http": "Recording requests",
+        "full": "Recording requests, queries, logs and mail"
+      },
+      "appRecorded": "App side on",
+      "stopApp": "Stop recording the app",
+      "unsupported": {
+        "notLaravel": "Queries, logs and mail are recorded for Laravel sites only.",
+        "laravelVersion": "Queries, logs and mail need Laravel 10 or later.",
+        "longRunning": "Queries, logs and mail aren’t recorded under Octane.",
+        "notRunHere": "Queries, logs and mail need the site’s PHP to run in a process {brand} starts."
+      },
+      "clear": "Clear",
+      "filter": {
+        "text": "Filter by path or route",
+        "status": "Status",
+        "statusOption": {
+          "all": "Any status",
+          "ok": "OK",
+          "error": "Errors (400+)"
+        },
+        "errors": "With errors",
+        "assets": "Show assets"
+      },
+      "dropped": "{n} request wasn’t recorded: the router was busy. | {n} requests weren’t recorded: the router was busy.",
+      "empty": "No requests recorded yet. Open the site to record some.",
+      "queryCount": "{n} query | {n} queries",
+      "errorCount": "{n} error | {n} errors",
+      "mailCount": "{n} mail | {n} mails",
+      "viaShare": "Shared visitor",
+      "more": "Load more",
+      "pick": "Pick a request to see it whole.",
+      "part": "A file, {file} ({type}, {size} bytes): kept as its name only"
     }
   },
   "settings": {

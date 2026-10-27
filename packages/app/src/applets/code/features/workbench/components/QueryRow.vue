@@ -3,7 +3,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { formatMs } from '../composables/format';
-import type { LensQuery } from '../lens';
+import type { LensQuery } from '#app/shared/lens';
 import type { TargetChoice } from '../stores/targets';
 import OriginChip from './OriginChip.vue';
 import QueryActions from './QueryActions.vue';

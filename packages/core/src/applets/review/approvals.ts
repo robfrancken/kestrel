@@ -27,7 +27,7 @@ import {
 import type { z } from 'zod';
 
 import type { AppStore, ProjectRecord } from '#core/store/types';
-import { accountFor, type ReviewDeps } from './deps';
+import { accountFor, sameRepository, type ReviewDeps } from './deps';
 import type { HostingApi, RawCommitPull } from './hosting/api';
 import { shortSha } from './markdown';
 import { firstParents, IN_FLIGHT, mapLimited, pullOf, rangeAnswer } from './range';
@@ -107,11 +107,6 @@ function deployTarget(
     branch: environment.branch ?? defaultBranch ?? 'main',
   };
 }
-
-const sameRepository = (a: RepoRef, b: RepoRef): boolean =>
-  a.host === b.host &&
-  a.owner.toLowerCase() === b.owner.toLowerCase() &&
-  a.name.toLowerCase() === b.name.toLowerCase();
 
 /** "just now", "12 min ago", "2 h ago", "3 days ago". */
 function ago(at: string, now: Date): string {

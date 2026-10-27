@@ -1,0 +1,185 @@
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import { CAPTURE_REDACTED, type CapturedRequest } from '@suite/contracts';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { createPinia, setActivePinia } from 'pinia';
+
+import type { FeatureContext } from '#app/shell/types';
+import { attachManager } from '../composables/context';
+import { curlOf, editorPath, multipartParts } from '../composables/requests';
+import { useRequestsStore } from '../stores/requests';
+import { byTestId, mountSites, settle, showSites, showTab, SITE_IDS, waitFor, type TestApp } from './helpers';
+
+// The request inspector (capture and snapshot design §8.4, WP 13.20e): a site's Requests tab on the mock. Only its
+// press sends `explained: true`; bodies, mail and logs are text, HTML as its source; Copy as cURL leaves out every
+// redacted header; a malformed sites.openRequest id says "not found".
+
+const request = (patch: Partial<CapturedRequest> = {}): CapturedRequest => ({
+  requestId: 'r_0192f3a47b2c7d4e8f901a2b3c4d5e6f',
+  siteId: 's1',
+  via: 'router',
+  method: 'POST',
+  path: '/refunds',
+  status: 500,
+  startedAt: '2026-10-28T10:00:00.000Z',
+  ms: 12,
+  asset: false,
+  app: false,
+  counts: { queries: 0, slow: 0, logs: 0, errors: 0, mail: 0, jobs: 0 },
+  visitor: null,
+  query: [{ key: 'page', value: '2' }],
+  request: {
+    headers: [
+      ['Host', 'shop.localhost:8180'],
+      ['Cookie', CAPTURE_REDACTED],
+      ['X-Api-Key', CAPTURE_REDACTED],
+      ['Content-Type', 'application/json'],
+    ],
+    body: { type: 'application/json', bytes: 12, text: '{"order":42}', truncated: false },
+  },
+  response: null,
+  route: null,
+  queries: [],
+  logs: [],
+  exceptions: [],
+  mail: [],
+  jobs: [],
+  approximate: false,
+  truncated: { body: false, queries: false, logs: false },
+  ...patch,
+});
+
+describe('curlOf', () => {
+  it('rebuilds the request without any redacted header, quoting what the shell would read', () => {
+    const curl = curlOf(request(), 'http://shop.localhost:8180');
+
+    expect(curl).toBe(
+      "curl -X POST 'http://shop.localhost:8180/refunds?page=2' -H 'Host: shop.localhost:8180' " +
+        "-H 'Content-Type: application/json' --data-raw '{\"order\":42}'",
+    );
+    expect(curl).not.toContain(CAPTURE_REDACTED);
+    expect(
+      curlOf(request({ path: "/it's", request: { headers: [], body: null }, query: [] }), 'http://a'),
+    ).toBe("curl -X POST 'http://a/it'\\''s'");
+  });
+
+  it('opens an origin relative to the site’s root, and leaves an absolute one as it is', () => {
+    expect(editorPath('/Users/ada/shop', 'app/Http/Controllers/Refunds.php')).toBe(
+      '/Users/ada/shop/app/Http/Controllers/Refunds.php',
+    );
+    expect(editorPath('/Users/ada/shop', '/opt/vendor/x.php')).toBe('/opt/vendor/x.php');
+  });
+});
+
+describe('the review of #366', () => {
+  it('lists a multipart body’s parts, and reads anything else as no parts', () => {
+    expect(
+      multipartParts(
+        JSON.stringify([
+          { name: 'title', value: 'Holiday' },
+          { name: 'photo', file: 'beach.jpg', type: 'image/jpeg', size: 17 },
+        ]),
+      ),
+    ).toEqual([
+      { name: 'title', value: 'Holiday' },
+      { name: 'photo', file: 'beach.jpg', type: 'image/jpeg', size: 17 },
+    ]);
+    expect(multipartParts('not json')).toBeNull();
+    expect(multipartParts('{"a":1}')).toBeNull();
+    expect(multipartParts('[{"name":1}]')).toBeNull();
+  });
+
+  it('never shows a request of another site than the one on screen', async () => {
+    setActivePinia(createPinia());
+    attachManager({
+      core: {
+        capture: {
+          requests: {
+            list: () => Promise.resolve({ items: [], next: null, dropped: 0 }),
+            get: () => Promise.resolve(request({ siteId: 'other-site' })),
+          },
+          mode: { get: () => Promise.resolve({ mode: 'http', appSupported: true, reason: null }) },
+        },
+      },
+      toasts: { show: () => undefined },
+      i18n: { t: (key: string) => key },
+    } as unknown as FeatureContext);
+    const store = useRequestsStore();
+    await store.load('s1');
+
+    await store.select('r_0192f3a47b2c7d4e8f901a2b3c4d5e6f');
+
+    expect(store.detail).toBeNull();
+  });
+});
+
+describe('explained: true', () => {
+  it('is sent only by the inspector’s press component', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+    const sources: string[] = [];
+    const walk = (dir: string): void => {
+      for (const name of readdirSync(dir)) {
+        const file = path.join(dir, name);
+        if (statSync(file).isDirectory()) {
+          if (name !== '__tests__') walk(file);
+        } else if (/\.(ts|vue)$/.test(name) && /explained:\s*true/.test(readFileSync(file, 'utf8')))
+          sources.push(path.relative(root, file));
+      }
+    };
+    walk(root);
+
+    expect(sources).toEqual([path.join('features', 'manager', 'components', 'RecordAppPress.vue')]);
+  });
+});
+
+describe('the Requests tab', () => {
+  let app: TestApp;
+  afterEach(() => app.unmount());
+
+  async function openRequests(): Promise<void> {
+    app = await mountSites();
+    await showSites(app);
+    byTestId(`sites.sidebar.site.${SITE_IDS.shop}`)!.click();
+    await showTab('requests');
+    await waitFor('sites.requests.list');
+    await settle(100);
+  }
+  const rows = () =>
+    [...document.querySelectorAll('[data-testid^="sites.requests.row."]')].map((row) => row.textContent);
+
+  it('lists without assets, shows an HTML answer as its source, and records the app side only after the press', async () => {
+    await openRequests();
+    expect(rows().some((text) => text?.includes('/orders'))).toBe(true);
+    expect(rows().some((text) => text?.includes('/favicon.ico'))).toBe(false);
+
+    document.querySelector<HTMLElement>('[data-testid^="sites.requests.row."][data-path="/"]')!.click();
+    (await waitFor('sites.requests.detail.tab.response')).dispatchEvent(
+      new MouseEvent('mousedown', { bubbles: true, button: 0 }),
+    );
+    const body = await waitFor('sites.requests.response.body');
+    expect(body.tagName).toBe('PRE');
+    expect(body.children).toHaveLength(0);
+
+    expect(byTestId('sites.requests.mode')!.textContent).toBe('Recording requests');
+    byTestId('sites.requests.recordApp')!.click();
+    (await waitFor('sites.requests.recordApp.confirm')).click();
+    await waitFor('sites.requests.modeFull', 5_000);
+  });
+
+  it('says “not found” for a malformed or unknown request id', async () => {
+    await openRequests();
+    const toast = vi.spyOn(app.shell.toasts, 'show');
+
+    await app.shell.commands.execute('sites.openRequest', { payload: { requestId: '../../etc/passwd' } });
+    await app.shell.commands.execute('sites.openRequest', {
+      payload: { requestId: 'r_0192f3a47b2c7d4e8f901a2b3c4d5e6f' },
+    });
+    await settle(50);
+
+    expect(toast).toHaveBeenCalledTimes(2);
+    expect(toast.mock.calls.every(([shown]) => /not found/i.test(shown.title))).toBe(true);
+  });
+});

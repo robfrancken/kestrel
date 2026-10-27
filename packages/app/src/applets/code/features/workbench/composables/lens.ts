@@ -2,7 +2,7 @@ import { computed, type ComputedRef } from 'vue';
 
 import { useSettingsStore } from '#app/shell/stores/settings';
 import type { LensMark } from '../components/PhpEditor';
-import { analyse, gutterMarks, summaryParts, type Lens } from '../lens';
+import { analyse, gutterMarks, summaryParts, type Lens } from '#app/shared/lens';
 import type { RunRecord } from '../stores/runs';
 import { formatMs } from './format';
 

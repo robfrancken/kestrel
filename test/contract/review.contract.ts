@@ -533,7 +533,7 @@ contract('review', ({ test }) => {
       for (const step of session.steps)
         expect(step.roles.includes('qa') && !step.roles.includes('product')).toBe(false);
     },
-    { ...SLOW, mockOnly: '14.17' },
+    SLOW,
   );
 
   test(
@@ -575,7 +575,7 @@ contract('review', ({ test }) => {
       await core.review.notes.remove({ noteId: note.id });
       expect(await core.review.notes.list({ sessionId: session.id })).toEqual([]);
     },
-    { ...SLOW, mockOnly: '14.17' },
+    SLOW,
   );
 
   test(
