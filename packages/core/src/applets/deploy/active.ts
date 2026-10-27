@@ -131,6 +131,12 @@ export interface ActiveRun extends StageFollower {
    * after a re-attach, so a rollback the core can't vouch for is gated (review of #309).
    */
   liveBefore: boolean;
+  /**
+   * Review Phase 3 plan §3.4 (PR 6): the commit live on the environment when the run started, every Server agreeing
+   * (liveCommit), which the release gates check every pull request since. Null when that can't be told, and after a
+   * re-attach: a required gate then answers unknown, never approved.
+   */
+  since: string | null;
   /** The core is closing: nothing more is followed or sent. */
   closed: boolean;
   done: Promise<void>;
