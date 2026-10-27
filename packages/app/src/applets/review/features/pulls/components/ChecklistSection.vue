@@ -71,6 +71,16 @@ async function choose(choice: ChecklistChoice): Promise<void> {
   if (confirmed) await sessions.startOver(choice);
 }
 
+/** ⇧⌘S (Ctrl+Shift+S) on a step's row, while the review window is open: a capture for that step, as in the window. */
+function captureKey(event: KeyboardEvent, stepId: string): void {
+  if (windows.browser === null || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return;
+  if (!(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  windows.focusedStep = stepId;
+  void windows.capture();
+}
+
 const adding = shallowRef(false);
 const newTitle = shallowRef('');
 const input = useTemplateRef<InstanceType<typeof CommonInput>>('input');
@@ -148,6 +158,7 @@ function onAddKeydown(event: KeyboardEvent): void {
           @view="(item) => evidence.view(item)"
           @capture="(capture) => windows.view(capture)"
           @focusin="windows.focusedStep = step.id"
+          @keydown="(event: KeyboardEvent) => captureKey(event, step.id)"
         />
       </template>
     </ul>

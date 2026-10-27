@@ -25,6 +25,11 @@ const address = shallowRef('');
 const showBlocked = shallowRef(false);
 const repository = computed(() => (review.repository ? `${review.repository.owner}/${review.repository.name}` : ''));
 
+// Each window starts with its blocked hosts folded away.
+watch(
+  () => browser.value?.id,
+  () => (showBlocked.value = false),
+);
 watch(
   () => browser.value?.url,
   (url) => {

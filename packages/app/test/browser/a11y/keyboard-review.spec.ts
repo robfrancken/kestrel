@@ -92,3 +92,38 @@ test('keyboard only: update #131 to its head, and withdraw #12’s check after i
   await activate(page, 'review.withdraw.close');
   await expect(page.getByTestId('review.withdraw.dialog')).toBeHidden();
 });
+
+// Review Phase 3 plan §3.1.1 (PR 10): the review window's strip, a blocked host allowed, a capture of the focused step
+// (⇧⌘S on its row, as in the review window) and its viewer, by keyboard.
+test('keyboard only: open #128 in a review window, allow a host, capture a step and read the capture', async ({
+  page,
+}) => {
+  await openApp(page, app, { scenario: 'review' });
+  await activate(page, 'shell.switcher.review');
+  await openPullByKeyboard(page, 'acme/shop', 128);
+  await activate(page, 'review.session.start');
+  await expect(page.getByTestId('review.checklist')).toBeVisible();
+  await activate(page, 'review.target.url');
+  await expect(page.getByTestId('review.target.urlInput')).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+A');
+  await page.keyboard.type('https://staging.acme.test/orders');
+  await page.keyboard.press('Enter');
+  await activate(page, 'review.target.openWindow');
+  await expect(page.getByTestId('review.window.strip')).toBeVisible();
+
+  await activate(page, 'review.window.blocked');
+  await activate(page, 'review.window.blocked.fonts.bunny.net:443.allow');
+  await expect(page.getByTestId('review.window.blocked')).toContainText('2');
+
+  // The step's own row takes the review window's capture shortcut.
+  await tabTo(page, 'review.step.refunds.results');
+  await page.keyboard.press('ControlOrMeta+Shift+S');
+  const badge = page.getByTestId('review.step.refunds.capture').getByRole('button').first();
+  await expect(badge).toContainText('console 2 · network 3');
+  await activate(page, (await badge.getAttribute('data-testid')) ?? '');
+  await expect(page.getByTestId('review.capture.viewer')).toBeVisible();
+  await activate(page, 'review.capture.tab.network');
+  await expect(page.getByTestId('review.capture.viewer')).toContainText('googletagmanager');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('review.capture.viewer')).toBeHidden();
+});

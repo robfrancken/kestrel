@@ -3,7 +3,17 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useSessionStore } from '../stores/session';
 import { useReviewWindowStore } from '../stores/window';
-import { byTestId, click, mountReview, settle, startSession, until, waitFor, type TestApp } from './helpers';
+import {
+  byTestId,
+  click,
+  mountReview,
+  press,
+  settle,
+  startSession,
+  until,
+  waitFor,
+  type TestApp,
+} from './helpers';
 
 // Review Phase 3 plan §3.1.1 (PR 10, REVIEW-18) on the mock's `review` scenario: Open in review window from the target
 // bar; the strip with the address, Go, Back, Forward, Reload, Capture, the blocked hosts (allowed for the window or
@@ -154,6 +164,16 @@ describe('captures', () => {
     expect(badge.textContent).toContain('network 3');
     // The capture's screenshot is the step's evidence, a thumbnail beside the step's own.
     await until(() => thumbs(second!).length === 1);
+  });
+
+  it('captures a step from its row with ⇧⌘S or Ctrl+Shift+S, as the review window does', async () => {
+    await openWindow();
+    const [, , third, fourth] = stepIds();
+    const radio = (id: string) => byTestId(`review.step.${id}`)!.querySelector<HTMLElement>('[role="radio"]')!;
+    press(radio(third!), 'S', { metaKey: true, shiftKey: true });
+    await waitFor(`review.step.${third}.capture`);
+    press(radio(fourth!), 's', { ctrlKey: true, shiftKey: true });
+    await waitFor(`review.step.${fourth}.capture`);
   });
 
   it('captures the first unanswered step when no step has the focus, also when the window asks', async () => {
