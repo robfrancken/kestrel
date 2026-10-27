@@ -20,9 +20,9 @@ A **rows snapshot** holds each table's rows in key order, read through {brand}'s
 - **Files** are in the `snapshots` folder of {brand}'s data folder: the folder only you can read, each file only you can write. They aren't encrypted: they hold local development data.
 - **Copies on a PostgreSQL server** stay on that server, under {brand}'s `__snap_` name. {brand} doesn't list them, or its other own databases, among the server's databases.
 - **Snapshots you take** stay until you remove them.
-- **Automatic snapshots**, after a branch site's seed or before a migration, keep the newest 3 per database (the `snapshots.autoKeep` setting, 1 to 20). A new one's plan lists the older ones it removes.
+- **Automatic snapshots**, after a branch site's seed or before a migration, keep the newest 3 per database (**Settings → Snapshots → Automatic snapshots kept per database**, 1 to 20). A new one's plan lists the older ones it removes.
 - **Rows snapshots** go as soon as their diff is made, and a day after they were taken at most.
-- **All snapshots** take at most 10 GiB together (the `snapshots.maxGiB` setting, 1 to 200). One that would pass it is refused, naming the largest ones to remove.
+- **All snapshots** take at most 10 GiB together (**Settings → Snapshots → Space for snapshots**, 1 to 200). One that would pass it is refused, naming the largest ones to remove.
 
 A snapshot left by an interrupted one, such as when {brand} quit while copying, is listed with **Left by an interrupted snapshot**, ready to remove.
 

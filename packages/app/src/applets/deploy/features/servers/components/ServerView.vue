@@ -15,12 +15,14 @@ import EnvironmentBadge from '#app/shared/components/EnvironmentBadge.vue';
 import { formatDateTime } from '#app/shared/dates';
 import type { TabOf } from '#app/shell/types';
 import type { ServerPagePayload } from '../feature';
+import { useAuditStore } from '../stores/audit';
 import { useChangesStore } from '../stores/changes';
 import { useJobsStore } from '../stores/jobs';
 import { useProvisionStore } from '../stores/provision';
 import { SERVER_TABS, useServerPageStore, type ServerTab } from '../stores/page';
 import { useProvisionRunsStore } from '../stores/runs';
 import ActivityTab from './ActivityTab.vue';
+import AuditTab from './AuditTab.vue';
 import ChangeSetSheet from './ChangeSetSheet.vue';
 import CronTab from './CronTab.vue';
 import FirewallTab from './FirewallTab.vue';
@@ -33,7 +35,7 @@ import WorkersTab from './WorkersTab.vue';
 
 // The Server page (tab type `deploy.server`; design §4.1, plan PR 14): the Server's name, environment pill and address,
 // Refresh (the probe and the managed state again), then Overview, Provision (deploy Phase 3), Sites, PHP, Services,
-// Workers, Cron, Firewall and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
+// Workers, Cron, Firewall, Audit (deploy Phase 4) and Activity. The deploys workbench mounts it once per Server; a payload with a job opens
 // Activity at that job, and one with a provisioning run opens the Provision tab at that run, which it only reads.
 const props = defineProps<{ tab: TabOf<ServerPagePayload> }>();
 const { t } = useI18n();
@@ -42,6 +44,7 @@ const jobs = useJobsStore();
 const changes = useChangesStore();
 const provision = useProvisionStore();
 const runs = useProvisionRunsStore();
+const audit = useAuditStore();
 
 const SECTIONS = {
   overview: OverviewTab,
@@ -52,6 +55,7 @@ const SECTIONS = {
   workers: WorkersTab,
   cron: CronTab,
   firewall: FirewallTab,
+  audit: AuditTab,
   activity: ActivityTab,
 } as const satisfies Record<ServerTab, unknown>;
 
@@ -76,6 +80,7 @@ watch(
 onBeforeUnmount(() => {
   changes.discard();
   provision.hide();
+  audit.hide();
   runs.reset();
   jobs.reset();
   page.hide();

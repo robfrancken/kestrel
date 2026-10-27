@@ -48,6 +48,8 @@ watch(
 );
 
 const optionId = (number: number): string => `review-pull-${number}`;
+/** A row's secondary text: a step stronger on the selected row's tinted background, where text-3 is too faint. */
+const secondary = (number: number): string => (number === store.selected ? 'text-text-2' : 'text-text-3');
 const { list, containerProps, wrapperProps, scrollTo } = useVirtualList(shown, {
   itemHeight: ROW_HEIGHT,
   overscan: 8,
@@ -144,13 +146,13 @@ const byline = (pull: PullSummary): string =>
             aria-hidden="true"
           />
           <div class="flex min-w-0 items-baseline gap-1.5 text-sm">
-            <span class="text-text-3 shrink-0 font-mono text-xs">{{
+            <span class="shrink-0 font-mono text-xs" :class="secondary(pull.number)">{{
               ht('review.pull.number', { n: pull.number })
             }}</span>
             <span class="text-text truncate">{{ pull.title }}</span>
           </div>
           <div class="flex min-w-0 items-center gap-1.5 text-xs">
-            <span class="text-text-3 truncate">{{ byline(pull) }}</span>
+            <span class="truncate" :class="secondary(pull.number)">{{ byline(pull) }}</span>
             <StatusPill
               v-for="pill in pullPills(pull)"
               :key="pill.key"

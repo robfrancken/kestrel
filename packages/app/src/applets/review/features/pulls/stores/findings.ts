@@ -7,7 +7,7 @@ import {
   type ReviewFindingSummary,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
-import { shallowRef, watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { useReviewStore } from './review';
@@ -42,10 +42,19 @@ export const useFindingsStore = defineStore('review.findings', () => {
   /** The core's post refused the preview (it changed or expired): this is the new one. */
   const previewChanged = shallowRef(false);
   /**
-   * A post failed after its request may have gone out: what it posted is unknown, and its preview is used up, so it is
-   * never sent again from here; a new preview is needed (security review of #393).
+   * Findings whose post failed after its request may have gone out: what it posted is unknown. It stays said, through a
+   * new preview and a reopen, until a post of it succeeds or another window posts it: one more press could file a
+   * duplicate (security reviews of #393 and #396).
    */
-  const postUnsure = shallowRef(false);
+  const unsure = shallowRef<ReadonlySet<string>>(new Set());
+  const postUnsure = computed(() => viewing.value !== null && unsure.value.has(viewing.value.id));
+  function setUnsure(findingId: string, on: boolean): void {
+    if (unsure.value.has(findingId) === on) return;
+    const next = new Set(unsure.value);
+    if (on) next.add(findingId);
+    else next.delete(findingId);
+    unsure.value = next;
+  }
   const busy = shallowRef(false);
   /** The requests of the finding on screen that capture no longer holds: their copy shows instead. */
   const gone = shallowRef<ReadonlySet<string>>(new Set());
@@ -144,7 +153,6 @@ export const useFindingsStore = defineStore('review.findings', () => {
     viewing.value = finding;
     preview.value = null;
     previewChanged.value = false;
-    postUnsure.value = false;
     gone.value = new Set();
   }
 
@@ -164,9 +172,11 @@ export const useFindingsStore = defineStore('review.findings', () => {
     const finding = viewing.value;
     if (!finding) return;
     try {
-      preview.value = await ctx().core.review.findings.preview({ findingId: finding.id, as });
+      const made = await ctx().core.review.findings.preview({ findingId: finding.id, as });
+      // The view moved on to another finding, or closed, while it was asked for (#396, 3).
+      if (viewing.value?.id !== finding.id) return;
+      preview.value = made;
       previewChanged.value = false;
-      postUnsure.value = false;
     } catch (error) {
       review.fail('review.finding.error.preview', error);
     }
@@ -180,10 +190,6 @@ export const useFindingsStore = defineStore('review.findings', () => {
     busy.value = true;
     try {
       await ctx().core.review.findings.post({ findingId: finding.id, previewHash: shown.previewHash });
-      preview.value = null;
-      const c = ctx();
-      c.toasts.show({ kind: 'success', title: c.i18n.t(`review.finding.posted.${shown.as}`) });
-      viewing.value = await c.core.review.findings.get({ findingId: finding.id });
     } catch (error) {
       const { code } = toSuiteError(error);
       if (code === 'PREVIEW_REQUIRED') {
@@ -196,11 +202,18 @@ export const useFindingsStore = defineStore('review.findings', () => {
       // it may have been posted: the tester checks, then previews again; nothing is retried.
       if (code !== 'REMOTE_FORBIDDEN' && code !== 'INVALID_INPUT') {
         preview.value = null;
-        postUnsure.value = true;
+        setUnsure(finding.id, true);
       }
+      return;
     } finally {
       busy.value = false;
     }
+    // Posted: what follows is the finding read again, outside the post's own failure handling (#396, 4).
+    setUnsure(finding.id, false);
+    preview.value = null;
+    const c = ctx();
+    c.toasts.show({ kind: 'success', title: c.i18n.t(`review.finding.posted.${shown.as}`) });
+    if (viewing.value?.id === finding.id) await open(finding.id);
   }
 
   async function remove(): Promise<void> {
@@ -247,6 +260,8 @@ export const useFindingsStore = defineStore('review.findings', () => {
         () => sessions.session?.id ?? null,
         () => {
           filing.value = null;
+          // Another session's finding, or its preview, never stays on screen with Post (#396, 2).
+          show(null);
           void load();
         },
         { immediate: true },
@@ -259,6 +274,8 @@ export const useFindingsStore = defineStore('review.findings', () => {
         },
       ),
       feature.core.on('review.findings.changed', ({ sessionId, findingId, reason }) => {
+        // Posted from another window: what that post did is known now.
+        if (reason === 'posted' && findingId !== null) setUnsure(findingId, false);
         if (sessionId !== sessions.session?.id) return;
         void load();
         if (findingId === null || findingId !== viewing.value?.id) return;

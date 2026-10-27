@@ -3,12 +3,14 @@ import {
   type ProvisionCheck,
   type ProvisionPlan,
   type ProvisionProfile,
+  type ServerAuditFinding,
   type SshPublicKeyIssue,
   type SuiteError,
 } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { ref, shallowRef } from 'vue';
 
+import type { FixPatch } from '../composables/audit';
 import { attempt, servers } from '../composables/context';
 import {
   draftOf,
@@ -26,7 +28,14 @@ import { useProvisionRunsStore } from './runs';
 // lives while the tab shows it: Discard, or leaving the Server, drops it on the core, and the form stays as it was.
 // Provision sends the hash of the plan on screen, the `provision` rung asks, and the run then shows in the tab; a
 // PREVIEW_REQUIRED answer, or a plan past its 15 minutes, swaps Provision for Plan again. A run that stopped plans its
-// profile again from the run view. Nothing here starts a job by itself.
+// profile again from the run view. Nothing here starts a job by itself. The Audit tab's Fix (deploy Phase 4 plan §3.3)
+// sets the finding's fields in the form, once it is there, and names the finding above it; the user plans as ever.
+
+/** A finding's fix from the Audit tab: the fields it sets in the form. */
+export interface AuditFix {
+  finding: ServerAuditFinding;
+  patch: FixPatch;
+}
 
 export const useProvisionStore = defineStore('deploy.server.provision', () => {
   const serverId = shallowRef<string | null>(null);
@@ -47,6 +56,9 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
   const busy = shallowRef(false);
   /** The profile the plan on screen was made from, for Plan again. */
   let planned: ProvisionProfile | null = null;
+  /** The audit finding whose fix the form shows, and the fields still to set once the check made the form. */
+  const fromAudit = shallowRef<ServerAuditFinding | null>(null);
+  let pending: FixPatch | null = null;
 
   const shows = (id: string): boolean => serverId.value === id;
 
@@ -56,6 +68,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
       const read = await servers().core.deploy.provision.check({ serverId: id });
       const form = await draftOf(read);
       if (shows(id)) [check.value, checkError.value, draft.value] = [read, null, form];
+      if (shows(id)) setPending();
     } catch (error) {
       if (shows(id)) checkError.value = toSuiteError(error);
     } finally {
@@ -69,6 +82,21 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     hide();
     serverId.value = id;
     await load(id);
+  }
+
+  function setPending(): void {
+    if (draft.value === null || pending === null) return;
+    Object.assign(draft.value, pending);
+    pending = null;
+  }
+
+  /** The Audit tab's Fix: the form, with `found`'s fields set. A plan on screen goes; nothing is planned or applied. */
+  function fix(id: string, found: AuditFix): void {
+    if (!shows(id)) void show(id);
+    discard();
+    fromAudit.value = found.finding;
+    pending = { ...pending, ...found.patch };
+    setPending();
   }
 
   async function recheck(): Promise<void> {
@@ -167,6 +195,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     serverId.value = null;
     [check.value, checkError.value, draft.value, invalid.value] = [null, null, null, null];
     [paste.value, keyIssue.value, checking.value, busy.value] = ['', null, false, false];
+    [fromAudit.value, pending] = [null, null];
   }
 
   return {
@@ -181,6 +210,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     plan,
     stale,
     busy,
+    fromAudit,
     show,
     recheck,
     togglePhp,
@@ -190,6 +220,7 @@ export const useProvisionStore = defineStore('deploy.server.provision', () => {
     planFrom,
     apply,
     discard,
+    fix,
     hide,
   };
 });

@@ -18,6 +18,7 @@ import {
   type SavedQueryFolder,
   type SecretKey,
   type Server,
+  type ServerAudit,
   type ServerDraft,
   type Settings,
   type SuiteNotification,
@@ -198,6 +199,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       .map(({ row }) => row);
   const unfinishedProvision = (row: StoredProvisionRun): boolean =>
     UNFINISHED_PROVISION_RUN_STATES.includes(row.run.state);
+  // Each Server's last audit, by Server id.
+  const serverAudits = new Map<string, ServerAudit>();
   const reviewSessions = new Map<string, ReviewSessionRow>();
   // Per session, by step id.
   const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
@@ -691,6 +694,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         // As its ON DELETE CASCADE does.
         serverJobs = serverJobs.filter((row) => row.job.serverId !== id);
         provisionRuns = provisionRuns.filter((row) => row.run.serverId !== id);
+        serverAudits.delete(id);
       },
     },
     accounts: {
@@ -918,6 +922,19 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           (row) => row.run.serverId !== serverId || kept.has(row) || unfinishedProvision(row),
         );
         return before - provisionRuns.length;
+      },
+    },
+    serverAudits: {
+      get(serverId) {
+        open();
+        const audit = serverAudits.get(serverId);
+        return audit ? copy(audit) : null;
+      },
+      put(audit) {
+        open();
+        // An audit needs its Server, as the SQLite store's foreign key does.
+        if (!servers.has(audit.serverId)) throw suiteError('INTERNAL', `No Server with id ${audit.serverId}`);
+        serverAudits.set(audit.serverId, copy(audit));
       },
     },
     serverSecrets: {

@@ -19,7 +19,8 @@ import WarningList from './WarningList.vue';
 // read-only. Each precondition with what the Server said and, when it fails, how to fix it; a failed one leaves nothing
 // to plan, so the form waits for Check again. Then the profile form, or the plan once Plan made one. The Server's own
 // words (the system it runs, what a module found) render as text. A run on screen takes the tab's place (Provision, or
-// a run opened from Activity); a run of this Server that hasn't finished is named above the form, to open.
+// a run opened from Activity); a run of this Server that hasn't finished is named above the form, to open. The Audit
+// tab's Fix names its finding above the form, whose fields it set (deploy Phase 4 plan §3.3).
 const { t } = useI18n();
 const page = useServerPageStore();
 const provision = useProvisionStore();
@@ -118,6 +119,21 @@ const failed = computed(() => check.value?.preconditions.some((p) => p.status ==
         >
       </div>
       <template v-else-if="check">
+        <p
+          v-if="provision.fromAudit?.fix && !provision.plan"
+          class="bg-neutral-soft rounded-[var(--suite-radius-card)] px-3 py-2 text-sm"
+          role="status"
+          data-testid="deploy.provision.fromAudit"
+        >
+          {{
+            t('deploy.provision.fromAudit', {
+              finding: t(`deploy.audit.finding.${provision.fromAudit.id}.title`, {
+                subject: provision.fromAudit.subject ?? '',
+              }),
+              module: t(`deploy.provision.module.${provision.fromAudit.fix}`),
+            })
+          }}
+        </p>
         <ProvisionPlan v-if="provision.plan" />
         <ProfileForm v-else-if="provision.draft" />
       </template>

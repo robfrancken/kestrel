@@ -51,6 +51,7 @@ import type {
   ProvisionRunState,
   ProvisionRunSummary,
   ServerChangeRequest,
+  ServerAudit,
   ServerSecretKey,
   NativeServiceKind,
   SessionChecklist,
@@ -745,6 +746,12 @@ export interface AppStore {
     unfinished(): StoredProvisionRun[];
     /** Keeps the Server's newest `keep` runs, and every unfinished one; returns how many went. */
     prune(serverId: string, keep: number): number;
+  };
+  /** Deploy Phase 4 plan §3.3: each Server's last audit, replaced by the next. Removing a Server removes it. */
+  serverAudits: {
+    get(serverId: string): ServerAudit | null;
+    /** Replaces the Server's audit. The Server must exist. */
+    put(audit: ServerAudit): void;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */
   codeScratchpads: {

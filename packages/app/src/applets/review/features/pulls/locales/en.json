@@ -680,7 +680,8 @@
         "query": "Query ({ms} ms):",
         "exception": "Exception:",
         "mail": "Mail “{subject}” to {to}",
-        "job": "Job {job} on {queue}"
+        "job": "Job {job} on {queue}",
+        "defaultQueue": "the default queue"
       },
       "diff": {
         "heading": "Database changes in the step",
