@@ -12,7 +12,7 @@ import { useFindingsStore } from '../stores/findings';
 // what would be posted, the issue's one-line title and the body, as text, with its warnings (the App's Issues
 // permission, issues turned off, posted before, the head moved). Post, on a press only, sends that preview's hash; a
 // preview the core no longer matches is shown again instead. A post that failed once its request may have gone out
-// is never retried: it says so, and a new preview is needed (review of #393). Each posted comment or issue opens in the
+// is never retried: it says so, beside Post, until a post of that finding succeeds (reviews of #393 and #396). Each posted comment or issue opens in the
 // user's browser, through main, which opens https pages only.
 defineProps<{ finding: ReviewFinding; readOnly: boolean }>();
 const { t, locale } = useI18n();
@@ -59,14 +59,14 @@ const preview = computed(() => findings.preview);
       >
     </div>
     <p
-      v-if="findings.postUnsure"
+      v-if="findings.postUnsure && (!preview || readOnly)"
       class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
       role="alert"
       data-testid="review.finding.post.unsure"
     >
       {{ ht('review.finding.post.unsure') }}
     </p>
-    <div v-if="preview" class="grid gap-2" data-testid="review.finding.preview">
+    <div v-if="preview && !readOnly" class="grid gap-2" data-testid="review.finding.preview">
       <p
         v-if="findings.previewChanged"
         class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
@@ -99,6 +99,15 @@ const preview = computed(() => findings.preview);
         data-testid="review.finding.preview.body"
         v-text="preview.body"
       />
+      <!-- Beside Post: the last post of this finding may have gone out, so this one may file it again (#396, 1). -->
+      <p
+        v-if="findings.postUnsure"
+        class="bg-warning-soft text-text rounded-[var(--suite-radius-card)] px-3 py-2 text-xs"
+        role="alert"
+        data-testid="review.finding.post.unsure"
+      >
+        {{ ht('review.finding.post.unsure') }}
+      </p>
       <CommonButton
         class="justify-self-start"
         :disabled="findings.busy"

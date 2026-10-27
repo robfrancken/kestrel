@@ -94,6 +94,11 @@ export function requestText(request: CapturedRequest, t: T): string {
       t('review.finding.request.mail', { subject: mail.subject ?? '', to: mail.to.join(', ') || '—' }),
     );
   for (const job of request.jobs)
-    lines.push(t('review.finding.request.job', { job: job.job, queue: job.queue ?? 'default' }));
+    lines.push(
+      t('review.finding.request.job', {
+        job: job.job,
+        queue: job.queue ?? t('review.finding.request.defaultQueue'),
+      }),
+    );
   return lines.join('\n');
 }
