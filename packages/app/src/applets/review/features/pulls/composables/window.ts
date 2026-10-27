@@ -12,7 +12,10 @@ export const SERVICE_PORTS: readonly number[] = [3306, 5432, 6379, 8025, 11211, 
 export const hostKey = (host: BrowserHost): string => `${host.host}:${host.port}`;
 
 /** The step a capture is for: the one whose row last had the focus, else the first unanswered, else the first. */
-export function captureStepId(steps: readonly Pick<ReviewStep, 'id' | 'result'>[], focused: string | null): string | null {
+export function captureStepId(
+  steps: readonly Pick<ReviewStep, 'id' | 'result'>[],
+  focused: string | null,
+): string | null {
   if (focused !== null && steps.some((step) => step.id === focused)) return focused;
   return (steps.find((step) => step.result === null) ?? steps[0])?.id ?? null;
 }

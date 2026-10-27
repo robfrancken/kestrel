@@ -41,7 +41,8 @@ watch(
 );
 const readOnly = computed(() => props.session.state === 'superseded');
 const stepTitle = computed(
-  () => props.session.steps.find((step) => step.id === shown.value?.stepId)?.title ?? shown.value?.stepId ?? '',
+  () =>
+    props.session.steps.find((step) => step.id === shown.value?.stepId)?.title ?? shown.value?.stepId ?? '',
 );
 const dropped = computed(() => shown.value?.dropped[tab.value] ?? 0);
 const TABS: readonly CaptureTab[] = ['console', 'network'];
@@ -50,7 +51,13 @@ function copy(): void {
   if (shown.value) void review.copy(captureText(shown.value, tab.value), 'review.capture.copied');
 }
 
-const LEVEL_TONES = { error: 'text-danger', warn: 'text-warning', info: 'text-text', log: 'text-text', debug: 'text-text-3' };
+const LEVEL_TONES = {
+  error: 'text-danger',
+  warn: 'text-warning',
+  info: 'text-text',
+  log: 'text-text',
+  debug: 'text-text-3',
+};
 </script>
 
 <template>
@@ -109,19 +116,31 @@ const LEVEL_TONES = { error: 'text-danger', warn: 'text-warning', info: 'text-te
               v-for="(request, index) in shown.network"
               :key="index"
               class="border-line border-t align-top"
-              :class="request.blocked || request.failed !== null || (request.status ?? 0) >= 400 ? 'text-danger' : 'text-text'"
+              :class="
+                request.blocked || request.failed !== null || (request.status ?? 0) >= 400
+                  ? 'text-danger'
+                  : 'text-text'
+              "
               :data-blocked="request.blocked"
             >
               <td class="py-1 pr-3">{{ request.method }}</td>
               <td class="py-1 pr-3 break-all">
                 {{ request.url }}
-                <span v-if="request.blocked" class="text-text-2 block">{{ t('review.capture.blocked') }}</span>
-                <span v-else-if="request.failed !== null" class="text-text-2 block">{{ request.failed }}</span>
+                <span v-if="request.blocked" class="text-text-2 block">{{
+                  t('review.capture.blocked')
+                }}</span>
+                <span v-else-if="request.failed !== null" class="text-text-2 block">{{
+                  request.failed
+                }}</span>
               </td>
               <td class="py-1 pr-3">{{ request.status ?? '' }}</td>
               <td class="py-1 pr-3">{{ request.type }}</td>
-              <td class="py-1 pr-3">{{ request.bytes === null ? '' : sizeText(request.bytes, t, locale) }}</td>
-              <td class="py-1">{{ request.ms === null ? '' : t('review.capture.ms', { n: Math.round(request.ms) }) }}</td>
+              <td class="py-1 pr-3">
+                {{ request.bytes === null ? '' : sizeText(request.bytes, t, locale) }}
+              </td>
+              <td class="py-1">
+                {{ request.ms === null ? '' : t('review.capture.ms', { n: Math.round(request.ms) }) }}
+              </td>
             </tr>
           </tbody>
         </table>

@@ -42,7 +42,9 @@ async function captureRefunds(page: Page): Promise<void> {
   await expect(page.getByTestId(`review.step.${REFUNDS}.capture`)).toContainText('console 2 · network 3');
 }
 
-test('opens #128 in a review window, goes where it may, and says which host to allow first', async ({ page }) => {
+test('opens #128 in a review window, goes where it may, and says which host to allow first', async ({
+  page,
+}) => {
   await openWindow(page);
   const address = page.getByTestId('review.window.address');
   await expect(address).toHaveValue('https://staging.acme.test/orders?page=…');
@@ -56,7 +58,9 @@ test('opens #128 in a review window, goes where it may, and says which host to a
   await expect(page.getByTestId('review.window.notCovered')).toBeHidden();
 });
 
-test('allows blocked hosts for the window and always for acme/shop, removed again in Settings', async ({ page }) => {
+test('allows blocked hosts for the window and always for acme/shop, removed again in Settings', async ({
+  page,
+}) => {
   await openWindow(page);
   const blocked = page.getByTestId('review.window.blocked');
   await expect(blocked).toContainText('3');

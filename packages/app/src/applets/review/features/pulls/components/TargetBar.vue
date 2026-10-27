@@ -32,7 +32,8 @@ const input = useTemplateRef<InstanceType<typeof CommonInput>>('input');
 const url = computed(() => (props.session.target.kind === 'url' ? props.session.target.url : null));
 const readOnly = computed(() => props.session.state === 'superseded');
 const canOpenWindow = computed(
-  () => !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
+  () =>
+    !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
 );
 
 async function edit(): Promise<void> {

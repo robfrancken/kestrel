@@ -5,6 +5,7 @@ import {
   toSuiteError,
   type EvidenceMime,
   type EvidenceReason,
+  type ReviewSession,
 } from '@suite/contracts';
 
 // Screenshots in the renderer (review Phase 2 plan §3.4, "UI"). The renderer only checks the browser's type and the
@@ -75,3 +76,10 @@ export function sizeText(bytes: number, t: T, locale: string): string {
   if (bytes < 1024 * 1024) return t('review.evidence.size.kilobytes', { n: number(bytes / 1024, 0) });
   return t('review.evidence.size.megabytes', { n: number(bytes / (1024 * 1024), 1) });
 }
+
+/**
+ * What changes when a step's screenshots do, here or in another window (an add, a delete, a capture): the session and
+ * each step's count. Null without a session.
+ */
+export const evidenceKey = (session: Pick<ReviewSession, 'id' | 'steps'> | null): string | null =>
+  session ? `${session.id}:${session.steps.map((step) => step.evidence).join(',')}` : null;

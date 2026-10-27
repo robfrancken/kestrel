@@ -11,6 +11,7 @@ import { defineStore } from 'pinia';
 import { shallowRef, watch } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
+import { evidenceKey } from '../composables/evidence';
 import { captureStepId, hostKey } from '../composables/window';
 import { useReviewStore } from './review';
 import { useSessionStore } from './session';
@@ -234,10 +235,7 @@ export const useReviewWindowStore = defineStore('review.window', () => {
       ),
       // A capture or a deleted one changes the session's evidence: the list again, also for another window's.
       watch(
-        () => {
-          const session = sessions.session;
-          return session ? `${session.id}:${session.steps.map((step) => step.evidence).join(',')}` : null;
-        },
+        () => evidenceKey(sessions.session),
         () => void loadCaptures(),
         { immediate: true },
       ),

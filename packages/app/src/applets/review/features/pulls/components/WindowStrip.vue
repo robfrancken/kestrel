@@ -23,7 +23,9 @@ const windows = useReviewWindowStore();
 const browser = computed(() => windows.browser);
 const address = shallowRef('');
 const showBlocked = shallowRef(false);
-const repository = computed(() => (review.repository ? `${review.repository.owner}/${review.repository.name}` : ''));
+const repository = computed(() =>
+  review.repository ? `${review.repository.owner}/${review.repository.name}` : '',
+);
 
 // Each window starts with its blocked hosts folded away.
 watch(

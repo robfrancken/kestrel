@@ -169,7 +169,8 @@ describe('captures', () => {
   it('captures a step from its row with ⇧⌘S or Ctrl+Shift+S, as the review window does', async () => {
     await openWindow();
     const [, , third, fourth] = stepIds();
-    const radio = (id: string) => byTestId(`review.step.${id}`)!.querySelector<HTMLElement>('[role="radio"]')!;
+    const radio = (id: string) =>
+      byTestId(`review.step.${id}`)!.querySelector<HTMLElement>('[role="radio"]')!;
     press(radio(third!), 'S', { metaKey: true, shiftKey: true });
     await waitFor(`review.step.${third}.capture`);
     press(radio(fourth!), 's', { ctrlKey: true, shiftKey: true });
