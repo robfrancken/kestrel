@@ -1,7 +1,7 @@
 import type { AppStore, SnapshotRow } from '../types';
 import type { RepoContext } from './context';
 
-// Capture and snapshot design §11 (WP 13.19a): snapshot records (migration 021).
+// Capture and snapshot design §11 (WP 13.19a): snapshot records (migration 022).
 
 interface Row {
   id: string;
