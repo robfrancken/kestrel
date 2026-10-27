@@ -1,6 +1,6 @@
 import { tokenize, type SqlDialect } from '@suite/sql-tools';
 
-import { dialectForDriver } from '../lens';
+import { dialectForDriver } from '#app/shared/lens';
 
 // Hand-off #2 (query-lens design amendment 5): where a failing statement went wrong, from its exception message, for
 // the marker in the database applet's tab. Best effort: each database names the place its own way (Postgres a line
