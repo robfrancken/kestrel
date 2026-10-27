@@ -70,8 +70,9 @@ interface Entry {
   digest: Buffer;
   loopback: Set<string>;
   purpose: EgressPurpose;
-  /** Upstream connections, counted against maxSockets, and the client sockets they serve. */
+  /** Upstream connections, counted against maxSockets with the lookups still waiting, and the clients they serve. */
   upstream: Set<net.Socket>;
+  waiting: number;
   clients: Set<Duplex>;
 }
 
@@ -213,7 +214,7 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
   async function judge(entry: Entry, authority: Authority, secure: boolean): Promise<Verdict> {
     const host = normalizeHost(authority.host);
     const { port } = authority;
-    if (entry.upstream.size >= maxSockets) return { refused: 503 };
+    if (entry.upstream.size + entry.waiting >= maxSockets) return { refused: 503 };
     if (refuses(host, port)) return blocked(entry, authority);
     if (isLoopbackHost(host)) {
       if (!entry.loopback.has(originKey(host, port))) return blocked(entry, authority);
@@ -222,22 +223,37 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
     // Plain http never leaves the machine.
     if (!secure) return blocked(entry, authority);
     const target = { host, port, protocol: 'https' as const };
-    try {
-      gate.checkOwn(target, entry.purpose);
-    } catch {
-      return blocked(entry, authority);
-    }
+    /** The window's own rules cover it: asked again after a lookup, which the window may not outlive. */
+    const covered = (): boolean => {
+      try {
+        gate.checkOwn(target, entry.purpose);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    if (!covered()) return blocked(entry, authority);
     let address: string;
     if (net.isIP(host) !== 0) {
       if (isNeverReached(host)) return blocked(entry, authority);
       address = host;
     } else {
-      const addresses = await lookup(host).catch(() => []);
+      // The lookup holds one of the window's sockets, so a page can't wait out the cap.
+      entry.waiting++;
+      const addresses = await lookup(host)
+        .catch(() => [])
+        .finally(() => entry.waiting--);
+      if (windows.get(entry.window.id) !== entry) return { refused: 403 };
       // Every address is checked, so an allowed name can't be rebound to this machine or the LAN.
-      if (addresses.length === 0 || addresses.some(isNonPublic)) return blocked(entry, authority);
+      if (addresses.length === 0 || addresses.some(isNonPublic) || !covered())
+        return blocked(entry, authority);
       address = addresses[0] ?? '';
     }
-    gate.noteUse(target, entry.purpose);
+    try {
+      gate.noteUse(target, entry.purpose);
+    } catch {
+      return blocked(entry, authority);
+    }
     return { address };
   }
 
@@ -310,7 +326,17 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
       createConnection: () => open(entry, verdict.address, port, req.socket, false),
     });
     upstreamRequest.on('response', (upstream) => {
-      res.writeHead(upstream.statusCode ?? 502, forwardable(upstream.rawHeaders).flat());
+      const status = upstream.statusCode ?? 0;
+      // writeHead throws on a status outside 100–599 or a header it can't send: the page gets 502, never a crash.
+      try {
+        if (status < 100 || status > 599) throw new RangeError('Bad status');
+        res.writeHead(status, forwardable(upstream.rawHeaders).flat());
+      } catch {
+        upstream.destroy();
+        if (!res.headersSent) answer(502);
+        else res.destroy();
+        return;
+      }
       upstream.pipe(res);
     });
     upstreamRequest.on('error', () => {
@@ -327,8 +353,11 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
     headersTimeout: 30_000,
     requireHostHeader: false,
   });
-  server.on('request', (req, res) => void onRequest(req, res));
-  server.on('connect', (req, socket, head) => void onConnect(req, socket, head));
+  server.on('request', (req, res) => void onRequest(req, res).catch(() => res.destroy()));
+  server.on(
+    'connect',
+    (req, socket, head) => void onConnect(req, socket, head).catch(() => socket.destroy()),
+  );
   // No absolute-form upgrade: Chromium sends WebSockets through CONNECT.
   server.on('upgrade', (_req, socket) => refuseRaw(socket, 400));
   server.on('clientError', (_error, socket) => {
@@ -363,6 +392,7 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
         loopback: originKeys(window.loopback),
         purpose: { applet: 'review', reason: 'browse', source: { kind: 'reviewWindow', id: window.id } },
         upstream: new Set(),
+        waiting: 0,
         clients: new Set(),
       };
       windows.set(window.id, entry);

@@ -42,6 +42,11 @@ describe('isNeverReached', () => {
     expect(isNeverReached(address)).toBe(true),
   );
 
+  it.each(['fd00:ec2::254', '[fd00:ec2::254]', '100.100.100.200'])(
+    'refuses the cloud metadata address %s',
+    (address) => expect(isNeverReached(address)).toBe(true),
+  );
+
   it('refuses the local-use NAT64 prefix, whose IPv4 address can sit anywhere', () => {
     expect(isNeverReached('64:ff9b:1:a9fe:a900:fe00::')).toBe(true);
   });
@@ -75,17 +80,28 @@ describe('isNonPublic', () => {
 });
 
 describe('loopback', () => {
-  it.each(['localhost', 'pr-1.shop.localhost', '127.0.0.1', '127.1.2.3', '::1', '[::1]', '::ffff:127.0.0.1'])(
-    'reads %s as loopback',
-    (host) => expect(isLoopbackHost(host)).toBe(true),
-  );
+  it.each([
+    'localhost',
+    'pr-1.shop.localhost',
+    'shop.test',
+    '127.0.0.1',
+    '127.1.2.3',
+    '::1',
+    '[::1]',
+    '0:0:0:0:0:0:0:1',
+    '[0:0::1]',
+    '::0.0.0.1',
+    '::ffff:127.0.0.1',
+  ])('reads %s as loopback', (host) => expect(isLoopbackHost(host)).toBe(true));
 
-  it.each(['localhost.example.com', '128.0.0.1', '0.0.0.0', '::'])('reads %s as not loopback', (host) =>
-    expect(isLoopbackHost(host)).toBe(false),
+  it.each(['localhost.example.com', 'test', 'shop.testing', '128.0.0.1', '0.0.0.0', '::', '::2'])(
+    'reads %s as not loopback',
+    (host) => expect(isLoopbackHost(host)).toBe(false),
   );
 
   it('dials a name at 127.0.0.1, and an address carrying an IPv4 one at that one', () => {
     expect(loopbackAddress('pr-1.shop.localhost')).toBe('127.0.0.1');
+    expect(loopbackAddress('shop.test')).toBe('127.0.0.1');
     expect(loopbackAddress('127.0.0.2')).toBe('127.0.0.2');
     expect(loopbackAddress('[::1]')).toBe('::1');
     expect(loopbackAddress('64:ff9b::7f00:1')).toBe('127.0.0.1');

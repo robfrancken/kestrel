@@ -17,6 +17,9 @@ NEVER.addSubnet('fe80::', 10, 'ipv6');
 NEVER.addSubnet('ff00::', 8, 'ipv6');
 // Local-use NAT64 (RFC 8215): the IPv4 address it carries can sit anywhere, so none of it is reached.
 NEVER.addSubnet('64:ff9b:1::', 48, 'ipv6');
+// Cloud metadata services outside link-local: AWS's IPv6 one (in ULA) and Alibaba's (in CGNAT).
+NEVER.addAddress('fd00:ec2::254', 'ipv6');
+NEVER.addAddress('100.100.100.200', 'ipv4');
 
 /** This machine and the networks around it: loopback, RFC 1918, CGNAT, the IETF block, benchmarking and ULA. */
 const LOCAL = new net.BlockList();
@@ -56,12 +59,17 @@ function ipv6Groups(address: string): number[] | null {
  * (`::a.b.c.d`, and `::` as 0.0.0.0), IPv4-mapped (`::ffff:a.b.c.d`), IPv4-translated (`::ffff:0:a.b.c.d`), NAT64
  * (`64:ff9b::a.b.c.d`) and 6to4 (`2002:aabb:ccdd::`). Null for `::1` and any other address.
  */
+/** `::1` however it is written (`0:0:0:0:0:0:0:1`, `::0.0.0.1`). */
+function isIpv6Loopback(address: string): boolean {
+  const g = ipv6Groups(address);
+  return g !== null && g.slice(0, 7).every((group) => group === 0) && g[7] === 1;
+}
+
 function embeddedIpv4(address: string): string | null {
   const g = ipv6Groups(address);
-  if (g === null) return null;
+  if (g === null || isIpv6Loopback(address)) return null;
   const zero = (from: number, to: number): boolean => g.slice(from, to).every((group) => group === 0);
   const ipv4 = (high = 0, low = 0): string => [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
-  if (zero(0, 7) && g[7] === 1) return null;
   if (zero(0, 6) || (zero(0, 5) && g[5] === 0xffff) || (zero(0, 4) && g[4] === 0xffff && g[5] === 0))
     return ipv4(g[6], g[7]);
   if (g[0] === 0x64 && g[1] === 0xff9b && zero(2, 6)) return ipv4(g[6], g[7]);
@@ -84,17 +92,22 @@ export const isNeverReached = (address: string): boolean => inList(NEVER, addres
 export const isNonPublic = (address: string): boolean =>
   net.isIP(bare(address)) === 0 || isNeverReached(address) || inList(LOCAL, address);
 
-/** A loopback host as written: `localhost`, a `*.localhost` name, 127.0.0.0/8, `::1`, or an address carrying one. */
+/**
+ * A host this machine serves, as written: `localhost`, a `*.localhost` name, a `*.test` name (the sites router's, which
+ * its DNS responder answers with 127.0.0.1), 127.0.0.0/8, `::1` however it is spelt, or an address carrying a loopback
+ * IPv4 one.
+ */
 export function isLoopbackHost(host: string): boolean {
   const name = bare(host);
-  if (name === 'localhost' || name.endsWith('.localhost')) return true;
+  if (name === 'localhost' || name.endsWith('.localhost') || name.endsWith('.test')) return true;
+  if (isIpv6Loopback(name)) return true;
   const inner = embeddedIpv4(name) ?? name;
-  return (net.isIPv4(inner) && inner.startsWith('127.')) || inner === '::1';
+  return net.isIPv4(inner) && inner.startsWith('127.');
 }
 
 /**
- * Where a loopback host is dialled: a name at 127.0.0.1, as the gate's fetch pins `localhost`; an address carrying an
- * IPv4 one at that one.
+ * Where a loopback host is dialled: a name at 127.0.0.1, as the gate's fetch pins `localhost` (never resolved, so a
+ * `.test` name can't be pointed elsewhere); an address carrying an IPv4 one at that one.
  */
 export function loopbackAddress(host: string): string {
   const name = bare(host);

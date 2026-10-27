@@ -80,21 +80,21 @@ beforeEach(async () => {
   blocked = [];
   dialled = [];
   lookups = {
-    'public.test': ['203.0.113.10'],
-    'rebound.test': ['127.0.0.1'],
-    'lan.test': ['10.0.0.5'],
-    'metadata.test': ['169.254.169.254'],
-    'mixed.test': ['203.0.113.11', '192.168.1.4'],
-    'v6-loopback.test': ['::1'],
-    'v6-ula.test': ['fd12:3456::1'],
-    'v6-link.test': ['fe80::1'],
-    'cgnat.test': ['100.64.0.1'],
-    'mapped.test': ['::ffff:127.0.0.1'],
-    'unspecified.test': ['0.0.0.0'],
+    'public.example': ['203.0.113.10'],
+    'rebound.example': ['127.0.0.1'],
+    'lan.example': ['10.0.0.5'],
+    'metadata.example': ['169.254.169.254'],
+    'mixed.example': ['203.0.113.11', '192.168.1.4'],
+    'v6-loopback.example': ['::1'],
+    'v6-ula.example': ['fd12:3456::1'],
+    'v6-link.example': ['fe80::1'],
+    'cgnat.example': ['100.64.0.1'],
+    'mapped.example': ['::ffff:127.0.0.1'],
+    'unspecified.example': ['0.0.0.0'],
     'metadata.google.internal': ['169.254.169.254'],
-    'nat64.test': ['64:ff9b::a9fe:a9fe'],
-    'compatible.test': ['::169.254.169.254'],
-    'translated.test': ['::ffff:0:a9fe:a9fe'],
+    'nat64.example': ['64:ff9b::a9fe:a9fe'],
+    'compatible.example': ['::169.254.169.254'],
+    'translated.example': ['::ffff:0:a9fe:a9fe'],
   };
   gate.allowFor(
     SOURCE,
@@ -137,7 +137,7 @@ describe('credentials', () => {
       expect(answer.status, String(credentials)).toBe(407);
       expect(answer.headers.get('proxy-authenticate')?.[0]).toMatch(/^Basic realm=/);
     }
-    expect((await connect('public.test:443', null)).response.status).toBe(407);
+    expect((await connect('public.example:443', null)).response.status).toBe(407);
     expect(site.seen).toEqual([]);
     expect(dialled).toEqual([]);
   });
@@ -193,9 +193,9 @@ describe('the request target', () => {
       expect(answer.status, target).toBe(400);
     }
     for (const authority of [
-      'public.test',
-      'public.test:0',
-      'public.test:99999',
+      'public.example',
+      'public.example:0',
+      'public.example:99999',
       'a b:443',
       '[::1:443',
       'x:443/y',
@@ -251,36 +251,47 @@ describe('loopback', () => {
   });
 });
 
+describe('.test names', () => {
+  it('reaches one only as a listed loopback origin, at 127.0.0.1, never by resolving it', async () => {
+    proxy.update(WINDOW.id, [`shop.test:${site.port}`]);
+    const listed = parseResponse(await send(proxy.port, proxied(`http://shop.test:${site.port}/`)));
+    expect(listed.status).toBe(200);
+    const other = parseResponse(await send(proxy.port, proxied(`http://pr-2.shop.test:${site.port}/`)));
+    expect(other.status).toBe(403);
+    expect(dialled).toEqual([`127.0.0.1:${site.port}`]);
+  });
+});
+
 describe('other hosts', () => {
   it('tunnels https to a name the window’s rules allow, at the address it checked, and lists the use', async () => {
-    const { socket, response } = await connect('public.test:443');
+    const { socket, response } = await connect('public.example:443');
     expect(response.status).toBe(200);
     socket.write('hello');
     expect(await readExactly(socket, 'hello')).toBe('hello');
     socket.destroy();
     expect(dialled).toEqual(['203.0.113.10:443']);
     expect(sink.rows()).toContainEqual(
-      expect.objectContaining({ host: 'public.test', port: 443, protocol: 'https', source: SOURCE }),
+      expect.objectContaining({ host: 'public.example', port: 443, protocol: 'https', source: SOURCE }),
     );
   });
 
   it('refuses a name that resolves to this machine, the LAN, link-local or a reserved address (DNS rebinding)', async () => {
     for (const host of [
-      'rebound.test',
-      'lan.test',
-      'metadata.test',
-      'mixed.test',
-      'v6-loopback.test',
-      'v6-ula.test',
-      'v6-link.test',
-      'cgnat.test',
-      'mapped.test',
-      'unspecified.test',
+      'rebound.example',
+      'lan.example',
+      'metadata.example',
+      'mixed.example',
+      'v6-loopback.example',
+      'v6-ula.example',
+      'v6-link.example',
+      'cgnat.example',
+      'mapped.example',
+      'unspecified.example',
       'metadata.google.internal',
-      'nat64.test',
-      'compatible.test',
-      'translated.test',
-      'unresolvable.test',
+      'nat64.example',
+      'compatible.example',
+      'translated.example',
+      'unresolvable.example',
     ]) {
       const { response, socket } = await connect(`${host}:443`);
       expect(response.status, host).toBe(403);
@@ -309,8 +320,8 @@ describe('other hosts', () => {
   });
 
   it('refuses plain http off this machine, even to an allowed name', async () => {
-    gate.allowFor(SOURCE, [{ host: 'public.test', port: 80, protocol: 'https' }], BROWSE);
-    expect(parseResponse(await send(proxy.port, proxied('http://public.test/'))).status).toBe(403);
+    gate.allowFor(SOURCE, [{ host: 'public.example', port: 80, protocol: 'https' }], BROWSE);
+    expect(parseResponse(await send(proxy.port, proxied('http://public.example/'))).status).toBe(403);
     expect(dialled).toEqual([]);
   });
 
@@ -343,13 +354,106 @@ describe('other hosts', () => {
   });
 });
 
+describe('a hostile upstream', () => {
+  /** A loopback server that answers every request with `statusLine`, listed as one of the window's origins. */
+  async function answering(statusLine: string): Promise<{ port: number; close(): Promise<void> }> {
+    const server = net.createServer((socket) => {
+      socket.on('error', () => socket.destroy());
+      socket.once('data', () => socket.end(`${statusLine}\r\nContent-Length: 0\r\n\r\n`));
+    });
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as net.AddressInfo;
+    return { port, close: () => new Promise((resolve) => server.close(() => resolve())) };
+  }
+
+  it('answers 502 for a status outside 100–599, and keeps serving', async () => {
+    for (const statusLine of ['HTTP/1.1 000 Nothing', 'HTTP/1.1 099 Early']) {
+      const upstream = await answering(statusLine);
+      proxy.update(WINDOW.id, [`127.0.0.1:${upstream.port}`, `127.0.0.1:${site.port}`]);
+      const odd = parseResponse(await send(proxy.port, proxied(`http://127.0.0.1:${upstream.port}/`)));
+      expect(odd.status, statusLine).toBe(502);
+      await upstream.close();
+    }
+    expect(parseResponse(await send(proxy.port, proxied(`http://127.0.0.1:${site.port}/`))).status).toBe(200);
+  });
+});
+
+describe('a slow lookup', () => {
+  /** Restarts the proxy with `slow.example`'s lookup held until `release` is called. */
+  async function held(options: Partial<BrowseProxyOptions> = {}) {
+    let release: (addresses: string[]) => void = () => undefined;
+    let asked: () => void = () => undefined;
+    const lookedUp = new Promise<void>((resolve) => (asked = resolve));
+    await proxy.stop();
+    await start({
+      ...options,
+      lookup: (host) => {
+        if (host !== 'slow.example') return Promise.resolve(lookups[host] ?? []);
+        asked();
+        return new Promise<string[]>((resolve) => (release = resolve));
+      },
+    });
+    gate.allowFor(
+      SOURCE,
+      ['slow.example', 'public.example'].map((host) => ({ host, port: 443, protocol: 'https' as const })),
+      BROWSE,
+    );
+    return { lookedUp, release: (addresses: string[]) => release(addresses) };
+  }
+
+  it('dials nothing when the window closes meanwhile, and leaves no rejection behind', async () => {
+    const slow = await held();
+    const tunnel = connect('slow.example:443');
+    await slow.lookedUp;
+    proxy.close(WINDOW.id);
+    slow.release(['203.0.113.30']);
+    const { response, socket } = await tunnel;
+    expect(response.status).toBe(403);
+    socket.destroy();
+    expect(dialled).toEqual([]);
+  });
+
+  it('judges again after it: another owner’s rule doesn’t stand in for the window’s, revoked meanwhile', async () => {
+    const slow = await held();
+    gate.allowFor(
+      { kind: 'account', id: 'acc-1' },
+      [{ host: 'slow.example', port: 443, protocol: 'https' }],
+      {
+        applet: 'review',
+        reason: 'codeHost',
+      },
+    );
+    const tunnel = connect('slow.example:443');
+    await slow.lookedUp;
+    gate.revokeOwner(SOURCE);
+    slow.release(['203.0.113.30']);
+    const { response, socket } = await tunnel;
+    expect(response.status).toBe(403);
+    socket.destroy();
+    expect(dialled).toEqual([]);
+  });
+
+  it('holds a socket of the window’s cap while it waits', async () => {
+    const slow = await held({ maxSockets: 1 });
+    const waiting = connect('slow.example:443');
+    await slow.lookedUp;
+    const second = await connect('public.example:443');
+    expect(second.response.status).toBe(503);
+    second.socket.destroy();
+    slow.release(['203.0.113.30']);
+    const first = await waiting;
+    expect(first.response.status).toBe(200);
+    first.socket.destroy();
+  });
+});
+
 describe('limits', () => {
   it('refuses a window’s connections past its cap with 503', async () => {
     await proxy.stop();
     await start({ maxSockets: 2 });
-    const first = await connect('public.test:443');
-    const second = await connect('public.test:443');
-    const third = await connect('public.test:443');
+    const first = await connect('public.example:443');
+    const second = await connect('public.example:443');
+    const third = await connect('public.example:443');
     expect([first, second, third].map((t) => t.response.status)).toEqual([200, 200, 503]);
     for (const tunnel of [first, second, third]) tunnel.socket.destroy();
   });
@@ -357,9 +461,9 @@ describe('limits', () => {
   it('closes an idle tunnel, and every tunnel of a window that closes', async () => {
     await proxy.stop();
     await start({ idleMs: 100 });
-    const idle = await connect('public.test:443');
+    const idle = await connect('public.example:443');
     await new Promise((resolve) => idle.socket.once('close', resolve));
-    const open = await connect('public.test:443');
+    const open = await connect('public.example:443');
     const closed = new Promise((resolve) => open.socket.once('close', resolve));
     proxy.close(WINDOW.id);
     await closed;
@@ -371,7 +475,7 @@ describe('limits', () => {
     );
     await send(proxy.port, proxied(`http://127.0.0.1:${site.port}/secret?token=abc`));
     await send(proxy.port, proxied('http://127.0.0.1:3306/?token=abc'));
-    (await connect('rebound.test:443')).socket.destroy();
+    (await connect('rebound.example:443')).socket.destroy();
     for (const spy of spies) expect(spy).not.toHaveBeenCalled();
     for (const spy of spies) spy.mockRestore();
   });
