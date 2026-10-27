@@ -2,7 +2,7 @@
   "accounts": {
     "category": "Accounts",
     "command": {
-      "signIn": "Sign in to GitHub…",
+      "signIn": "Sign in to GitHub or GitLab…",
       "manage": "Manage accounts"
     },
     "settings": {
@@ -11,9 +11,9 @@
     "login": "{'@'}{login}",
     "separator": "·",
     "section": {
-      "intro": "Sign-ins to GitHub that {brand} uses to read pull requests and post your sign-offs under your own name. Tokens stay encrypted on this computer and are never shown again.",
-      "signIn": "Sign in to GitHub",
-      "empty": "You aren’t signed in to GitHub.",
+      "intro": "Sign-ins to GitHub and GitLab that {brand} uses to read pull and merge requests and post your sign-offs under your own name. Tokens stay encrypted on this computer and are never shown again.",
+      "signIn": "Sign in",
+      "empty": "You aren’t signed in to GitHub or GitLab.",
       "loadFailed": "Couldn’t load your accounts"
     },
     "auth": {
@@ -25,19 +25,26 @@
       "appUnknown": "Stays signed in while {brand} uses it",
       "tokenUnknown": "Lasts until the token expires on GitHub",
       "memoryOnly": "Until you quit {brand}",
-      "expired": "This sign-in has expired"
+      "expired": "This sign-in has expired",
+      "tokenUntil": "The token expires on {date}",
+      "tokenExpired": "The token expired on {date}"
     },
     "expired": "Expired",
     "signInAgain": "Sign in again",
     "test": "Test",
     "testOk": "Signed in as {'@'}{login}. {remaining} requests left until {time}.",
+    "testOkNoLimit": "Signed in as {'@'}{login}.",
     "testFailed": "The sign-in didn’t work",
     "signOut": "Sign out",
+    "signingOut": "Signing out…",
     "signOutTitle": "Sign out of {host}?",
     "signOutMessage": "{brand} forgets this sign-in and stops contacting {host} for it. GitHub keeps the authorization until you revoke it there.",
+    "signOutMessageGitLab": "{brand} asks GitLab to revoke a sign-in made with a code, then forgets it and stops contacting {host} for it. A token you pasted stays valid on GitLab until you revoke it there.",
     "signOutFailed": "Couldn’t sign out",
     "signedOut": "Signed out of {host}. To revoke the authorization on GitHub too, open GitHub’s settings.",
+    "signedOutGitLab": "Signed out of {host}. To check what GitLab still allows, open GitLab’s settings.",
     "openRevoke": "Open GitHub settings",
+    "openRevokeGitLab": "Open GitLab settings",
     "replace": {
       "title": "Replace the sign-in to {host}?",
       "message": "You’re signed in to {host} as {'@'}{login}. Signing in again replaces that sign-in.",
@@ -49,6 +56,8 @@
       "hostKind": "Where your repositories are",
       "github": "GitHub.com",
       "enterprise": "GitHub Enterprise…",
+      "gitlab": "GitLab.com",
+      "gitlabSelf": "GitLab self-managed…",
       "host": "Host name",
       "hostPlaceholder": "github.acme.internal",
       "hostInvalid": "Enter a host name such as github.acme.internal. {brand} connects to it over HTTPS only.",
@@ -88,7 +97,35 @@
       "tokenNoChecks": "GitHub lets only Apps create check runs, so a sign-off with a token posts a commit status instead.",
       "tokenSubmit": "Sign in with the token",
       "tokenChecking": "Checking the token with GitHub…",
-      "openFailed": "Couldn’t open GitHub"
+      "openFailed": "Couldn’t open GitHub",
+      "refused": {
+        "hostKindTaken": "{host} already has a {other} sign-in. {brand} signs in to each host as one kind of code host: sign out of that one first, or check the host name.",
+        "botToken": "This token signs in as a bot (a project or group access token), and a bot’s approval never counts. Use a personal access token of your own."
+      }
+    },
+    "kind": {
+      "github": "GitHub",
+      "gitlab": "GitLab"
+    },
+    "signInGitLab": {
+      "title": "Sign in to GitLab",
+      "description": "Sign in with a code on GitLab, or paste a personal access token.",
+      "hostPlaceholder": "gitlab.acme.dev",
+      "hostInvalid": "Enter a host name such as gitlab.acme.dev. {brand} connects to it over HTTPS only.",
+      "clientId": "Application ID of your organisation’s GitLab application",
+      "clientIdPlaceholder": "Application ID",
+      "clientIdHint": "Anyone can register one on the GitLab host (User settings → Applications): not confidential, with the api scope. It isn’t a secret.",
+      "scopeNote": "GitLab asks you to allow the api scope. It is the only scope that can approve, comment and set statuses, so the sign-in can do through the API whatever you can.",
+      "starting": "Asking GitLab for a code…",
+      "codeHelp": "Open GitLab, enter this code and authorize the sign-in.",
+      "open": "Open GitLab",
+      "waiting": "Waiting for you to authorize the sign-in on GitLab…",
+      "slowDown": "GitLab asked {brand} to check less often. Still waiting…",
+      "denied": "The sign-in was declined on GitLab.",
+      "tokenHint": "Paste it once. {brand} checks it with GitLab, then stores it encrypted.",
+      "tokenScope": "A personal access token with the api scope: read_api can’t post sign-offs. A project or group access token signs in as a bot, whose approval never counts.",
+      "tokenChecking": "Checking the token with GitLab…",
+      "openFailed": "Couldn’t open GitLab"
     }
   }
 }

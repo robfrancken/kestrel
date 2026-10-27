@@ -15,6 +15,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useHostText } from '../composables/nouns';
 import { repoKey, sameRepo } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import PullList from './PullList.vue';
@@ -22,6 +23,7 @@ import PullList from './PullList.vue';
 // The sidebar (review design §4.1): the repository picker (This project, recent, Choose repository…), the account
 // chip, refresh, the filter, and the pull request list.
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 
 const others = computed(() => store.recent.filter((repo) => !sameRepo(repo, store.projectRepo)));
@@ -38,7 +40,7 @@ const initials = computed(() =>
 <template>
   <aside
     class="flex h-full min-h-0 flex-col"
-    :aria-label="t('review.sidebar.label')"
+    :aria-label="ht('review.sidebar.label')"
     data-testid="review.sidebar"
   >
     <div class="flex h-[40px] shrink-0 items-center gap-1 pr-1.5 pl-2">
@@ -134,7 +136,7 @@ const initials = computed(() =>
             "
             data-testid="review.account.signIn"
             @select="store.signIn()"
-            >{{ t('review.account.signIn') }}</CommonDropdownMenuItem
+            >{{ ht('review.account.signIn') }}</CommonDropdownMenuItem
           >
           <CommonDropdownMenuItem
             v-if="store.hasCommand('accounts.manage')"

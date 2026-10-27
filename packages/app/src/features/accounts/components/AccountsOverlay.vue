@@ -9,5 +9,10 @@ const SignInDialog = defineAsyncComponent(() => import('./SignInDialog.vue'));
 </script>
 
 <template>
-  <SignInDialog v-if="store.signIn !== null" :key="store.signInSeq" :host="store.signIn.host" />
+  <SignInDialog
+    v-if="store.signIn !== null"
+    :key="store.signInSeq"
+    :host="store.signIn.host"
+    :kind="store.signIn.kind"
+  />
 </template>

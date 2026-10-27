@@ -286,8 +286,11 @@ export interface SignOffInput {
   /** Phase 3 plan §3.1.6: each step's captures (captureCounts). */
   captures?: ReadonlyMap<string, CaptureCount>;
   account: Pick<Account, 'login' | 'auth'>;
-  /** What the code host can do: a check run needs `checkRuns` and an App sign-in, else the record is a status. */
-  capabilities: Pick<HostingCapabilities, 'checkRuns'>;
+  /**
+   * What the code host can do: a check run needs `checkRuns` and an App sign-in, else the record is a status. Without
+   * `requestChanges` (GitLab) there is no review body, so the tester's summary goes in the comment, the one note.
+   */
+  capabilities: Pick<HostingCapabilities, 'checkRuns' | 'requestChanges'>;
   verdict: Verdict;
   /** The tester's summary as they typed it. */
   summary: string;
@@ -360,9 +363,12 @@ export function signOffText({
   const earlier = history
     .slice(0, HISTORY_MAX)
     .map((sub) => `- ${VERDICT_TEXT[sub.verdict]} on ${shortSha(sub.sha)}, ${sub.at.slice(0, 10)}`);
+  // Security review of #358: on a host with no review body the comment is the only text, so it carries the summary
+  // once, instead of the review's whole body repeating the verdict, the checklist and who tested.
+  const summaryText = capabilities.requestChanges ? '' : prose(summary);
   const comment = {
     body: fitted(
-      `${SUMMARY_COMMENT_MARKER}\n${heading}\n\n${origin}`,
+      [`${SUMMARY_COMMENT_MARKER}\n${heading}`, summaryText, origin].filter(Boolean).join('\n\n'),
       rows,
       [
         testedBy(session, account.login),

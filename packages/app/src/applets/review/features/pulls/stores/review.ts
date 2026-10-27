@@ -1,8 +1,10 @@
 import {
+  DEFAULT_GITLAB_HOST,
   parsePullText,
   suiteError,
   toSuiteError,
   type Account,
+  type AccountKind,
   type PullFilter,
   type PullSummary,
   type RepoRef,
@@ -114,6 +116,10 @@ export const useReviewStore = defineStore('review.pulls', () => {
     return repo ? (accounts.value.find((a) => a.host === repo.host) ?? null) : (accounts.value[0] ?? null);
   });
   const signedIn = computed(() => account.value !== null && account.value.state === 'ok');
+  /** Review Phase 3 plan §3.3: the repository's code host, for its words (nouns.ts); gitlab.com's while signed out. */
+  const hostKind = computed<AccountKind>(
+    () => account.value?.kind ?? (repository.value?.host === DEFAULT_GITLAB_HOST ? 'gitlab' : 'github'),
+  );
 
   /** The accounts feature's sign-in, for the repository's host. */
   const signIn = (): void =>
@@ -288,6 +294,7 @@ export const useReviewStore = defineStore('review.pulls', () => {
     signIn,
     accounts,
     account,
+    hostKind,
     signedIn,
     projectId,
     projectRepo,

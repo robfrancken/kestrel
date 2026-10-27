@@ -281,10 +281,10 @@
     },
     "choose": {
       "title": "Choose repository",
-      "description": "Type a repository as owner/name, or paste its GitHub link.",
+      "description": "Type a repository as owner/name, or paste its link from GitHub or GitLab.",
       "label": "Repository",
       "placeholder": "acme/shop",
-      "notARepository": "That isn’t a repository. Try owner/name or a GitHub link.",
+      "notARepository": "That isn’t a repository. Try owner/name or a link from GitHub or GitLab.",
       "installed": "Where the GitHub App is installed",
       "truncated": "More repositories are reachable: type one to choose it.",
       "cancel": "Cancel",
@@ -359,6 +359,7 @@
         "approvalsKept": "{repository} keeps approvals after new commits, or doesn’t say whether it does, so an approval alone doesn’t say which commit was tested, and the release gate trusts one only for the commit its tester signed off."
       },
       "install": "Install on GitHub",
+      "openSettings": "Open the repository’s settings",
       "rulesHint": "You’re an admin of this repository.",
       "rules": "Recommended branch rules…"
     },
@@ -370,6 +371,71 @@
       "copied": "Copied the ruleset",
       "open": "Open rules on GitHub",
       "close": "Close"
+    },
+    "gitlab": {
+      "sidebar": {
+        "label": "Merge requests"
+      },
+      "account": {
+        "signIn": "Sign in to GitLab"
+      },
+      "pulls": {
+        "label": "Open merge requests"
+      },
+      "pull": {
+        "number": "!{n}"
+      },
+      "command": {
+        "openOnGitHub": "Open on GitLab"
+      },
+      "empty": {
+        "signedOut": "Sign in to GitLab to see the merge requests you can test.",
+        "signedOutExpired": "Your GitLab sign-in has expired. Sign in again to see the merge requests you can test.",
+        "rateLimited": "GitLab’s limit is used up until {time}. Lists refresh after that.",
+        "noOpenPulls": "{repository} has no open merge requests.",
+        "noPulls": {
+          "reviewRequested": "No open merge requests are waiting for your review.",
+          "mine": "You have no open merge requests in {repository}."
+        },
+        "noSelection": "Pick a merge request to test it.",
+        "signIn": "Sign in to GitLab"
+      },
+      "target": {
+        "step": {
+          "fetch": "Fetching the merge request"
+        }
+      },
+      "checklist": {
+        "switchMessage": "A new session starts at the merge request’s current head. This session stays in your history, but its results don’t carry over.",
+        "fromPull": "From the merge request"
+      },
+      "banner": {
+        "baseChanged": "This merge request now targets {now}. You tested it against {was}."
+      },
+      "finish": {
+        "description": "Sign off !{number} at {sha} on GitLab. Nothing is posted until you press Post.",
+        "block": {
+          "ownPullRequest": "You opened this merge request.",
+          "baseChanged": "The merge request now targets another base: update the session first."
+        },
+        "warning": {
+          "headMoved": "The head moved to {head} after you started. This is posted on {tested}, so GitLab shows it as outdated.",
+          "noWriteAccess": "You can’t push to this project, so your approval may not count toward its approval rules.",
+          "ownPullRequest": "You opened this merge request, so only Comment only is offered.",
+          "baseChanged": "The merge request now targets another base than the one you tested. Update the session to test it against that base."
+        }
+      },
+      "withdraw": {
+        "posted": "Withdrawn: GitLab now shows the {check} status as failed on {sha}.",
+        "open": "Open on GitLab",
+        "intro": "This merge request now targets {now}, but you signed it off for {was}. A status belongs to a commit, so your success still counts on {now}. Withdrawing posts a failed {check} status on {sha} and withdraws your approval, so the merge request waits for a new sign-off."
+      },
+      "preflight": {
+        "warning": {
+          "ownPullRequest": "You opened this merge request: you can post results but not approve."
+        },
+        "openSettings": "Open merge request settings"
+      }
     }
   },
   "settings": {

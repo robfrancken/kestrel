@@ -16,7 +16,9 @@ With a Project active, "test 128", "test #128", "test pr 128", "test owner/name#
 
 ## The approval view (`review.approvalFor`)
 
-A hand-off (`{ branch?, sha? }`, `sha` wins) from deploy's plan row and the merge notification. With the envelope's Project (and environment) it asks `review.approvals.forCommit`, the lookup deploy's gate uses, and shows the state pill, the summary, the pull request with its base and head, the record and the approver. Links open through `openExternal`, and only for https pages on the repository's own host. **Test this pull request** runs `review.testPullRequest`. Without a Project it asks nothing and says why: a commit alone doesn't name its repository. The dialog is a shell overlay, so it opens over whatever is on screen.
+A hand-off (`{ branch?, sha?, since? }`, `sha` wins) from deploy's plan row and the merge notification. With the envelope's Project (and environment) it asks `review.approvals.forCommit`, the lookup deploy's gate uses, and shows the state pill, the summary, the pull request with its base and head, the record and the approver. Links open through `openExternal`, and only for https pages on the repository's own host. **Test this pull request** runs `review.testPullRequest`. Without a Project it asks nothing and says why: a commit alone doesn't name its repository. The dialog is a shell overlay, so it opens over whatever is on screen.
+
+Review Phase 3 plan §3.4 (PR 12, REVIEW-23): the payload's `since` (the commit live on the environment; null when deploy can't say) goes to `forCommit`, and the view lists every pull request merged since it with its state pill and link, and the commits no pull request brought. **Approved by** names the newest pull request's approver only, so beside a range it shows only when the whole range is approved. When the walk couldn't reach the live commit (`rangeTooLarge`) or what is live isn't known, the view says the range wasn't checked. Titles and URLs from the host show as text; links open only on the repository's host.
 
 ## Files
 
@@ -32,4 +34,4 @@ A hand-off (`{ branch?, sha? }`, `sha` wins) from deploy's plan row and the merg
 | `components/HomeToTest.vue`                            | the Home section's rows                                 |
 | `components/ApprovalOverlay.vue`, `ApprovalDialog.vue` | the approval view                                       |
 
-Test ids: `review.home.item.<owner>/<name>#<n>` (and `.reason`), `review.home.unreachable`; `review.approval.dialog`, `.loading`, `.noProject`, `.error`, `.state` (with `data-state`), `.summary`, `.pull`, `.record`, `.approver`, `.open.<pull|record|review>`, `.test`, `.close`. The shell adds `home.section.review-to-test`, `home.link.review-to-test` and the palette's `shell.palette.verb.review.test`.
+Test ids: `review.home.item.<owner>/<name>#<n>` (and `.reason`), `review.home.unreachable`; `review.approval.dialog`, `.loading`, `.noProject`, `.error`, `.state` (with `data-state`), `.summary`, `.pull`, `.record`, `.approver`, `.open.<pull|record|review>`, and for a range `.range`, `.range.pull.<n>` (its pill with `data-state`), `.range.open.<n>`, `.range.unreviewed`, `.range.truncated`, `.range.reason`, `.test`, `.close`. The shell adds `home.section.review-to-test`, `home.link.review-to-test` and the palette's `shell.palette.verb.review.test`.
