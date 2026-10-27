@@ -6,6 +6,7 @@ import { useBranchStore } from './stores/branch';
 import { useSiteLogsStore } from './stores/logs';
 import { useManagedStore } from './stores/managed';
 import { useNativeStore } from './stores/native';
+import { useRequestsStore } from './stores/requests';
 import { useRecipeStore } from './stores/recipe';
 import { useSitesStore } from './stores/sites';
 import { useSystemStore } from './stores/system';
@@ -48,6 +49,7 @@ export default defineFeature({
       useRecipeStore().listen(ctx),
       useManagedStore().listen(ctx),
       useNativeStore().listen(ctx),
+      useRequestsStore().listen(ctx),
       useSystemStore().listen(ctx),
       // Home's Sites section (§10.5): the sites that serve, after Servers; hidden while none does.
       ctx.home.section({
