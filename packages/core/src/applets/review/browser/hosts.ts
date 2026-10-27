@@ -1,14 +1,16 @@
 import type { BrowserHost } from '@suite/contracts';
-import { isLoopback } from '@suite/egress';
+import { isLoopbackHost } from '@suite/egress';
 
 // Review Phase 3 plan §3.1.4: how the review window's core side reads a host. Loopback is the proxy's to allow at the
 // window's own origins; another host needs a gate rule; a link-local or metadata address is never allowed.
 
 export const sameHost = (a: BrowserHost) => (b: BrowserHost) => a.host === b.host && a.port === b.port;
 
-/** `localhost`, a `*.localhost` name, or a loopback address. */
-export const isLoopbackHost = (host: string): boolean =>
-  host === 'localhost' || host.endsWith('.localhost') || isLoopback(host.replace(/^\[|\]$/g, ''));
+/**
+ * `localhost`, a `*.localhost` or `*.test` name, or a loopback address however it is spelt: egress's rule, the one the
+ * proxy and main's filter judge by (security review of #371).
+ */
+export { isLoopbackHost };
 
 /** A host as Chromium writes it: lowercase, an IP literal in its canonical form (`0x7f.1` is 127.0.0.1); null for none. */
 export const canonicalHost = (host: string): string | null => URL.parse(`http://${host}/`)?.hostname || null;

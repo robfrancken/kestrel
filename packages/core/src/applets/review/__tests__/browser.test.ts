@@ -169,17 +169,29 @@ describe('opening a review window', () => {
 
   it('allows an https target’s host for the window, with the hosts remembered for the repository', async () => {
     const w = world();
-    w.h.store.reviewBrowseHosts.add(shop, { host: 'cdn.acme.test', port: 443 }, '2026-10-28T09:00:00.000Z');
-    const session = await sessionAt(w, 'https://staging.acme.test/');
+    w.h.store.reviewBrowseHosts.add(
+      shop,
+      { host: 'cdn.acme.example', port: 443 },
+      '2026-10-28T09:00:00.000Z',
+    );
+    const session = await sessionAt(w, 'https://staging.acme.example/');
     const browser = await w.browsers.open(session.id, app);
     expect(browser).toMatchObject({
       loopback: [],
       hosts: [
-        { host: 'staging.acme.test', port: 443 },
-        { host: 'cdn.acme.test', port: 443 },
+        { host: 'staging.acme.example', port: 443 },
+        { host: 'cdn.acme.example', port: 443 },
       ],
     });
     expect(w.rules.get(browser.id)).toEqual(browser.hosts);
+  });
+
+  it('opens a .test target, the sites router’s, as one of the window’s loopback origins (security review of #371)', async () => {
+    const w = world();
+    const session = await sessionAt(w, 'https://shop.test/');
+    const browser = await w.browsers.open(session.id, app);
+    expect(browser).toMatchObject({ loopback: ['shop.test:443'], hosts: [] });
+    expect(w.rules.get(browser.id) ?? []).toEqual([]);
   });
 
   it('refuses a session with nowhere to test, plain http off this machine, and past BROWSERS_MAX', async () => {
@@ -189,9 +201,9 @@ describe('opening a review window', () => {
     });
     const w2 = world();
     await expect(
-      w2.browsers.open((await sessionAt(w2, 'http://staging.acme.test/')).id, app),
+      w2.browsers.open((await sessionAt(w2, 'http://staging.acme.example/')).id, app),
     ).rejects.toMatchObject({
-      data: { reason: 'notCovered', host: 'staging.acme.test' },
+      data: { reason: 'notCovered', host: 'staging.acme.example' },
     });
     const w3 = world();
     for (let n = 0; n < BROWSERS_MAX; n++) {
@@ -243,7 +255,7 @@ describe('opening a review window', () => {
 
   it('wraps main’s refusal to open, and leaves no window, rule or proxy entry behind', async () => {
     const w = world({ openFails: new Error('proxy password pw-123 refused') });
-    const session = await sessionAt(w, 'https://staging.acme.test/');
+    const session = await sessionAt(w, 'https://staging.acme.example/');
     const refused = await w.browsers.open(session.id, app).catch((error: unknown) => error);
     expect(refused).toMatchObject({ code: 'IO_ERROR' });
     expect(JSON.stringify(refused)).not.toContain('pw-123');
@@ -282,8 +294,8 @@ describe('driving a review window', () => {
     await w.browsers.navigate({ browserId: browser.id, to: { url: 'http://shop.localhost:8180/cart' } }, app);
     await w.browsers.navigate({ browserId: browser.id, to: 'back' }, app);
     await expect(
-      w.browsers.navigate({ browserId: browser.id, to: { url: 'https://evil.test/' } }, app),
-    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notCovered', host: 'evil.test' } });
+      w.browsers.navigate({ browserId: browser.id, to: { url: 'https://evil.example/' } }, app),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'notCovered', host: 'evil.example' } });
     expect(w.main.calls.filter((c) => c.method === 'navigate').map((c) => c.params['to'])).toEqual([
       { url: 'http://shop.localhost:8180/cart' },
       'back',
@@ -293,12 +305,12 @@ describe('driving a review window', () => {
   it('allows a host for the window or the repository, telling the gate, the proxy and main', async () => {
     const { w, browser } = await opened();
     const allowed = await w.browsers.allow(
-      { browserId: browser.id, host: 'cdn.acme.test', port: 443, remember: true },
+      { browserId: browser.id, host: 'cdn.acme.example', port: 443, remember: true },
       app,
     );
-    expect(allowed.hosts).toEqual([{ host: 'cdn.acme.test', port: 443 }]);
-    expect(w.rules.get(browser.id)).toEqual([{ host: 'cdn.acme.test', port: 443 }]);
-    expect(w.browsers.hosts(shop)).toEqual([{ host: 'cdn.acme.test', port: 443 }]);
+    expect(allowed.hosts).toEqual([{ host: 'cdn.acme.example', port: 443 }]);
+    expect(w.rules.get(browser.id)).toEqual([{ host: 'cdn.acme.example', port: 443 }]);
+    expect(w.browsers.hosts(shop)).toEqual([{ host: 'cdn.acme.example', port: 443 }]);
     const loopback = await w.browsers.allow(
       { browserId: browser.id, host: 'mail.localhost', port: 8025, remember: false },
       app,
@@ -309,7 +321,7 @@ describe('driving a review window', () => {
       method: 'allow',
       params: { loopback: loopback.loopback, hosts: loopback.hosts },
     });
-    w.browsers.forget(shop, { host: 'cdn.acme.test', port: 443 });
+    w.browsers.forget(shop, { host: 'cdn.acme.example', port: 443 });
     expect(w.browsers.hosts(shop)).toEqual([]);
   });
 
@@ -317,14 +329,14 @@ describe('driving a review window', () => {
     const w = world();
     w.h.store.reviewBrowseHosts.add(
       shop,
-      { host: 'staging.acme.test', port: 443 },
+      { host: 'staging.acme.example', port: 443 },
       '2026-10-28T09:00:00.000Z',
     );
-    const browser = await w.browsers.open((await sessionAt(w, 'https://staging.acme.test/')).id, app);
-    w.browsers.forget(shop, { host: 'staging.acme.test', port: 443 });
+    const browser = await w.browsers.open((await sessionAt(w, 'https://staging.acme.example/')).id, app);
+    w.browsers.forget(shop, { host: 'staging.acme.example', port: 443 });
     expect(w.browsers.hosts(shop)).toEqual([]);
-    expect(w.browsers.list(app)[0]?.hosts).toEqual([{ host: 'staging.acme.test', port: 443 }]);
-    expect(w.rules.get(browser.id)).toEqual([{ host: 'staging.acme.test', port: 443 }]);
+    expect(w.browsers.list(app)[0]?.hosts).toEqual([{ host: 'staging.acme.example', port: 443 }]);
+    expect(w.rules.get(browser.id)).toEqual([{ host: 'staging.acme.example', port: 443 }]);
   });
 
   it('refuses a link-local or cloud metadata address, whatever the tester asks', async () => {
@@ -369,8 +381,8 @@ describe('driving a review window', () => {
 
   it('lists what main says the page was refused, and tells the opening window, with query values elided', async () => {
     const { w, browser } = await opened();
-    w.browsers.changed({ browserId: browser.id, reason: 'blocked', host: 'cdn.acme.test', port: 443 });
-    w.browsers.changed({ browserId: browser.id, reason: 'blocked', host: 'cdn.acme.test', port: 443 });
+    w.browsers.changed({ browserId: browser.id, reason: 'blocked', host: 'cdn.acme.example', port: 443 });
+    w.browsers.changed({ browserId: browser.id, reason: 'blocked', host: 'cdn.acme.example', port: 443 });
     w.browsers.changed({
       browserId: browser.id,
       reason: 'navigated',
@@ -378,7 +390,7 @@ describe('driving a review window', () => {
     });
     expect(w.browsers.list(app)[0]).toMatchObject({
       url: 'http://shop.localhost:8180/a?code=…',
-      blocked: [{ host: 'cdn.acme.test', port: 443, count: 2 }],
+      blocked: [{ host: 'cdn.acme.example', port: 443, count: 2 }],
     });
     expect(w.emitted.map((e) => [e.origin.id, e.change.reason, e.change.url ?? null])).toEqual([
       ['app', 'blocked', null],
