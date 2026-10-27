@@ -512,7 +512,8 @@ describe('planning a provisioning run', () => {
   });
 
   it('refuses a plan that needs a module this version doesn’t have', async () => {
-    const { firewall: _left, ...modules } = { ...PROVISION_MODULE_CHECKS, ...LATER };
+    const modules: ProvisionModules = { ...PROVISION_MODULE_CHECKS, ...LATER };
+    delete modules.firewall;
     const error = await rejection(setup({ modules }).plan());
     expect(error).toMatchObject({ code: 'UNSUPPORTED' });
     expect((error as Error).message).toContain('firewall');
