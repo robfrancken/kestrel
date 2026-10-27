@@ -106,6 +106,28 @@ describe('createProgramConfirmer', () => {
     ]);
   });
 
+  it('lists a site’s own recipe commands, quoted, in its folder, and never says branch checkouts (2.37.0)', async () => {
+    const s = setup();
+    await s.ask({
+      use: 'siteRecipe',
+      name: 'shop',
+      program: '/Users/me/Code/shop',
+      args: ["'{php}' artisan storage:link"],
+    });
+    expect(s.options()?.message).toBe(
+      withBrand(
+        '{brand} will run these commands for the site shop, in its folder. They come from the project file, which anyone who can change the repository can edit.',
+      ),
+    );
+    expect(lines(s.options()?.detail)).toEqual([
+      'In:',
+      '"/Users/me/Code/shop"',
+      '',
+      'Commands:',
+      `"'{php}' artisan storage:link"`,
+    ]);
+  });
+
   it('lists a deploy recipe’s repository, health check and commands, quoted, with where it deploys', async () => {
     const s = setup();
     const recipe = {

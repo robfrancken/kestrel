@@ -365,6 +365,45 @@ contract('sites', ({ test }) => {
     });
   });
 
+  // 2.37.0 (02 §5.an): the reason the core already sent. The core needs a MySQL or Postgres server that holds the
+  // branch's database to refuse it; packages/core/test/sites/branch-plan.test.ts covers it there.
+  test(
+    'refuses to copy the main database onto a branch database that exists already (targetExists)',
+    async ({ core }) => {
+      const { connections } = await core.connections.list();
+      const mysql = connections.find((connection) => connection.engine === 'mysql');
+      if (!mysql) throw new Error('The fixture needs a MySQL connection');
+      // A Project named shop: the branch `archive` would copy into shop_archive, which the connection serves.
+      const root = path.join(folder(), 'shop');
+      mkdirSync(root);
+      const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+      await core.projects.update({
+        projectId: project.id,
+        patch: { environments: [{ key: 'dev', name: 'Dev', tag: 'development' }] },
+      });
+      await core.projects.link({
+        projectId: project.id,
+        environmentKey: 'dev',
+        applet: 'database',
+        kind: 'connection',
+        targetId: mysql.id,
+      });
+      const copy = (branch: string) =>
+        core.sites.branches.plan({
+          kind: 'create',
+          projectId: project.id,
+          environmentKey: 'dev',
+          branch,
+          database: 'copy',
+        });
+      await expect(copy('archive')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'targetExists' },
+      });
+    },
+    { mockOnly: 'C1 (needs a MySQL server)' },
+  );
+
   test('refuses a plan it never made, and a run it never started', async ({ core }) => {
     await expect(core.sites.branches.apply({ planId: 'a'.repeat(64) })).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',
