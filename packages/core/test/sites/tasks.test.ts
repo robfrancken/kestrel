@@ -75,7 +75,7 @@ const deps: ContextDeps = {
   recipe: (record) =>
     Promise.resolve({
       read: { state: 'noProject', section: null, error: null },
-      key: { name: record.name, program: record.rootPath },
+      key: { name: record.name, program: record.rootPath, branch: record.branch !== null },
     }),
   approval: () => 'notNeeded',
   platform: process.platform,
