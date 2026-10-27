@@ -70,7 +70,7 @@ const row = (patch: Partial<SnapshotRow>): SnapshotRow => ({
 
 describe('the check before DROP DATABASE', () => {
   it('drops a snapshot’s own database on a local connection', () => {
-    expect(dropOwnSql(services('local'), row({}))).toBe('DROP DATABASE "shop__snap_1a2b3c4d5e6f"');
+    expect(dropOwnSql(services('local'), row({}))).toBe('DROP DATABASE IF EXISTS "shop__snap_1a2b3c4d5e6f"');
   });
 
   it('refuses any other name, and a connection that is no longer local, its own or its link’s', () => {

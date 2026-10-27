@@ -5,6 +5,7 @@ import {
   readdirSync,
   realpathSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -196,7 +197,7 @@ describe('restores', () => {
 
 describe('plans', () => {
   it('are applied once, never after they expire, and never once what they show has changed', async () => {
-    const { client, file, connectionId } = await boot();
+    const { core, client, connectionId } = await boot();
     const create = () => client.snapshots.plan({ action: 'create', connectionId, database: 'main' });
     const once = await create();
     await applied(client, once.planId);
@@ -214,14 +215,16 @@ describe('plans', () => {
     });
     vi.restoreAllMocks();
 
-    const changed = await create();
-    // The database grew: the estimate the plan showed is no longer what applying would show.
-    const db = new Database(file);
-    db.exec(
-      `INSERT INTO items (name) SELECT 'x' || value FROM json_each('[${Array.from({ length: 2000 }, (_, n) => n).join(',')}]')`,
-    );
-    db.close();
-    await expect(client.snapshots.apply({ planId: changed.planId })).rejects.toMatchObject({
+    // What the plan shows changed: the snapshot it restores got another label since.
+    const { snapshotId } = await applied(client, (await create()).planId);
+    const restoring = await client.snapshots.plan({
+      action: 'restore',
+      snapshotId,
+      into: { connectionId, database: 'main' },
+    });
+    const row = core.services.store.snapshots.get(snapshotId)!;
+    core.services.store.snapshots.put({ ...row, label: 'Renamed' });
+    await expect(client.snapshots.apply({ planId: restoring.planId })).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',
       data: { reason: 'mismatch' },
     });
@@ -271,14 +274,43 @@ describe('storage', () => {
     const dir = snapshotsDir(dataDir);
     mkdirSync(dir, { recursive: true });
     const part = path.join(dir, '.0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e6f.sqlite.0123456789ab.part');
+    const writing = path.join(dir, '.0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e72.sqlite.0123456789ab.part');
     const orphan = path.join(dir, '0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e71.sqlite');
     const other = path.join(dir, 'notes.txt');
-    for (const file of [part, orphan, other]) writeFileSync(file, 'x');
+    for (const file of [part, writing, orphan, other]) writeFileSync(file, 'x');
+    // An hour old: the snapshot writing it is gone. The other may still be written (review of #364).
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    utimesSync(part, old, old);
     core.services.store.snapshots.put(
       record({ connectionId, engine: 'sqlite', method: 'file', file: path.join(dir, 'gone.sqlite') }),
     );
     await snapshotsOf(core.services).sweep();
-    expect([existsSync(part), existsSync(orphan), existsSync(other)]).toEqual([false, false, true]);
+    expect([existsSync(part), existsSync(writing), existsSync(orphan), existsSync(other)]).toEqual([
+      false,
+      true,
+      false,
+      true,
+    ]);
     expect(core.services.store.snapshots.list()).toEqual([]);
+  });
+
+  it('lists a template copy a crash left as a leftover to remove, and hides one still being made', async () => {
+    const { core, connectionId } = await boot();
+    const service = snapshotsOf(core.services);
+    const copy = (id: string, ago: number) =>
+      record({
+        id,
+        connectionId,
+        method: 'template',
+        serverName: `shop__snap_${id.replaceAll('-', '').slice(-12)}`,
+        bytes: null,
+        createdAt: new Date(Date.now() - ago).toISOString(),
+      });
+    core.services.store.snapshots.put(copy('0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e81', 2 * 60 * 60 * 1000));
+    core.services.store.snapshots.put(copy('0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e82', 60 * 1000));
+    await service.sweep();
+    expect(service.list({ connectionId }).map((s) => [s.id, s.label])).toEqual([
+      ['0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e81', 'Left by an interrupted snapshot'],
+    ]);
   });
 });

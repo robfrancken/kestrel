@@ -168,7 +168,7 @@ describe.each([server('pg18'), server('mysql84'), server('mariadb118')])('snapsh
   );
 
   it.runIf(target.engine === 'postgres')(
-    'sweeps the template copy a crash left in the middle of a snapshot',
+    'lists the template copy a crash left as a leftover, which the remove plan drops',
     async (ctx) => {
       const { t, service, query, dropLater } = await setUp(target, ctx, false);
       const id = '0192f3a4-7b2c-4d4e-8f90-1a2b3c4d5e6f';
@@ -196,6 +196,15 @@ describe.each([server('pg18'), server('mysql84'), server('mariadb118')])('snapsh
         createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
       });
       await service.sweep();
+      // The sweep drops nothing: the copy is listed for the user, and goes through the normal remove plan.
+      const [leftover] = service.list({ connectionId: 'admin' });
+      expect(leftover).toMatchObject({ id, label: 'Left by an interrupted snapshot' });
+      const plan = await service.plan({ action: 'remove', snapshotId: id }, windowA);
+      const { jobId } = await service.apply(
+        { planId: plan.planId, ...(plan.confirmation ? { confirmationToken: plan.confirmation.token } : {}) },
+        windowA,
+      );
+      expect(await t.finished(jobId, 600_000)).toMatchObject({ status: 'ok' });
       expect(t.services.store.snapshots.get(id)).toBeNull();
       const [left] = await query('admin', `SELECT count(*) FROM pg_database WHERE datname = '${name}'`);
       expect(Number(left?.[0])).toBe(0);

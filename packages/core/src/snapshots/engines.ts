@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { chmod, lstat, mkdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 
+import { brand } from '@suite/brand';
 import {
   suiteError,
   type ApprovalRequest,
@@ -24,9 +25,17 @@ import { dumpWithTool } from '#core/transfer/backup';
 import { backupSqlite } from '#core/transfer/backup/sqlite';
 import { ensureOpen, jobSession, throwIfCancelled } from '#core/transfer/common';
 import { restoreWithTool } from '#core/transfer/restore';
+import { mysqlRestoreArgs } from '#core/transfer/restore/mysql';
+import { pgRestoreArgs } from '#core/transfer/restore/postgres';
 import { restoreSqlite } from '#core/transfer/restore/sqlite';
+import type { ToolEndpoint } from '#core/transfer/tools/secrets';
 import { chooseTool, toolsOf } from '#core/transfer/tools/status';
-import { isOwnSnapshotDatabase, snapshotDatabaseName } from './names';
+import {
+  isOwnSnapshotDatabase,
+  isReservedDatabase,
+  restoreDatabaseName,
+  snapshotDatabaseName,
+} from './names';
 import { refusal, requireLocal, type SnapshotTarget } from './targets';
 
 // The method per engine (capture and snapshot design §10.1, WP 13.19a): what a snapshot, a restore and a remove plan
@@ -64,6 +73,10 @@ export interface BuildContext {
   /** Stores the record and tells every window; the service's, so retention and the cap apply. */
   created(row: SnapshotRow): Promise<void>;
   removed(row: SnapshotRow): Promise<void>;
+  /** An automatic snapshot the create plan retires (§11): forgotten, and every window told. */
+  retired(row: SnapshotRow): void;
+  /** Drops the connection's cached catalog after a restore changed it, as transfer.restore does. */
+  invalidate(connectionId: string): void;
 }
 
 /** The database Postgres work runs from: never the source or the target, which must have no session. */
@@ -84,17 +97,35 @@ const BACKUP: BackupOptions = {
   extraArgs: [],
 };
 const RESTORE: RestoreOptions = { clean: false, createDatabase: false, stopOnError: true, extraArgs: [] };
+/** pg_restore as pg_dump's --no-owner --no-privileges archive needs it (review of #364). */
+const PG_RESTORE: RestoreOptions = { ...RESTORE, extraArgs: ['--no-owner', '--no-privileges'] };
+const optionsFor = (engine: string): RestoreOptions => (engine === 'postgres' ? PG_RESTORE : RESTORE);
 /** The tool names the plan shows; the run uses the one chooseTool finds. */
 const DUMP_SHOWN: Record<string, string[]> = {
   postgres: ['pg_dump', '--format=custom', '--no-owner', '--no-privileges'],
   mysql: ['mysqldump', '--single-transaction', '--routines', '--triggers', '--events'],
   mariadb: ['mariadb-dump', '--single-transaction', '--routines', '--triggers', '--events'],
 };
-const LOAD_SHOWN: Record<string, string[]> = {
-  postgres: ['pg_restore', '--no-owner', '--no-privileges', '--dbname'],
-  mysql: ['mysql', '--database'],
-  mariadb: ['mariadb', '--database'],
-};
+/** The connection's endpoint for a shown argv: its host, port and user as saved, never a password. */
+const shownEndpoint = (config: ConnectionConfig): ToolEndpoint => ({
+  host: config.host ?? 'localhost',
+  port: config.port ?? 5432,
+  socketPath: config.socketPath,
+  user: config.user ?? '',
+  password: null,
+  database: null,
+  ssl: config.ssl,
+});
+
+/** The load the plan shows, built by the same builders the run's tool gets (review of #364). */
+function loadShown(config: ConnectionConfig, database: string): string[] {
+  if (config.engine === 'postgres')
+    return ['pg_restore', ...pgRestoreArgs(shownEndpoint(config), database, PG_RESTORE, '<snapshot file>')];
+  return [
+    config.engine === 'mariadb' ? 'mariadb' : 'mysql',
+    ...mysqlRestoreArgs('<option file>', database, RESTORE),
+  ];
+}
 
 export const snapshotsDir = (dataDir: string): string => path.join(dataDir, 'snapshots');
 const extensionOf = (method: SnapshotRow['method'], engine: string): string =>
@@ -182,7 +213,7 @@ async function reads<T>(
 
 interface ServerFacts {
   exists: boolean;
-  /** Sessions on the database other than {brand}'s reading one (Postgres). */
+  /** Sessions other programs hold on the database (Postgres); {brand}'s own aren't counted. */
   sessions: number;
   bytes: number | null;
 }
@@ -196,7 +227,8 @@ async function serverFacts(
     const lit = session.dialect().literal(database);
     if (config.engine === 'postgres') {
       const [row] = await read(
-        `SELECT pg_database_size(datname), (SELECT count(*) FROM pg_stat_activity a WHERE a.datname = d.datname) FROM pg_database d WHERE datname = ${lit}`,
+        // Other programs' sessions only: {brand}'s own (its application_name) are ended for the job (review of #364).
+        `SELECT pg_database_size(datname), (SELECT count(*) FROM pg_stat_activity a WHERE a.datname = d.datname AND a.application_name <> ${session.dialect().literal(brand.name)}) FROM pg_database d WHERE datname = ${lit}`,
       );
       return row
         ? { exists: true, bytes: Number(row[0]), sessions: Number(row[1]) }
@@ -234,6 +266,63 @@ async function runStatements(ctx: BuildContext, job: JobHandle, config: Connecti
 /** A plan's masking parts, which only clones (WP 13.19c) fill. */
 const empty = (): Pick<SnapshotPlan, 'masking' | 'checkByHand'> => ({ masking: [], checkByHand: [] });
 
+/**
+ * Ends {brand}'s own sessions on a Postgres database, its query tabs' included, for a statement that needs none there
+ * (review of #364): matched by {brand}'s application_name, never another program's. Not the job's own session.
+ */
+const endOwnSessions = (dialect: { literal(value: string): string }, database: string): string =>
+  `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ${dialect.literal(brand.name)} AND pid <> pg_backend_pid() AND datname = ${dialect.literal(database)}`;
+
+const AUTOMATIC: ReadonlySet<SnapshotRow['origin']> = new Set(['seeded', 'beforeMigrate']);
+
+/** The file a snapshot needs, a real one, or NOT_FOUND: checked before anything is dropped (review of #364). */
+async function requireFile(snapshot: SnapshotRow): Promise<string> {
+  const found = snapshot.file === null ? null : await lstat(snapshot.file).catch(() => null);
+  if (snapshot.file === null || !found?.isFile())
+    throw suiteError('NOT_FOUND', 'That snapshot’s file is gone: remove the snapshot');
+  return snapshot.file;
+}
+
+/**
+ * The automatic snapshots a new one of `made` retires (§11: the newest snapshots.autoKeep per database are kept), as
+ * steps and gated statements of the creating plan, so they are approved with it (review of #364); and their removal.
+ */
+function retirement(ctx: BuildContext, config: ConnectionConfig, database: string) {
+  const { services } = ctx;
+  if (!AUTOMATIC.has(ctx.made)) return { steps: [], sqls: [], run: () => Promise.resolve() };
+  const keep = services.store.settings.get()['snapshots.autoKeep'];
+  const retiring = services.store.snapshots
+    .list()
+    .filter(
+      (row) =>
+        AUTOMATIC.has(row.origin) &&
+        row.connectionId === config.id &&
+        row.database === database &&
+        row.bytes !== null,
+    )
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
+    .slice(keep - 1);
+  const drops = new Map(
+    retiring.flatMap((row) => (row.method === 'template' ? [[row.id, dropOwnSql(services, row)]] : [])),
+  );
+  return {
+    steps: retiring.map((row) => ({
+      title: `Remove the older ${row.origin} snapshot of ${database} from ${row.createdAt}`,
+      sql: drops.get(row.id) ?? null,
+      argv: null,
+    })),
+    sqls: [...drops.values()],
+    run: async (job: JobHandle) => {
+      for (const row of retiring) {
+        const drop = drops.get(row.id);
+        if (drop === undefined) await removeFile(row.file);
+        else await runStatements(ctx, job, config, [drop]);
+        ctx.retired(row);
+      }
+    },
+  };
+}
+
 /** §12: a snapshot reads, and writes only {brand}'s own files or `__snap_` databases: `write` in its environment. */
 export async function createPlan(
   ctx: BuildContext,
@@ -270,6 +359,7 @@ export async function createPlan(
     createdAt: new Date().toISOString(),
   });
 
+  const retire = retirement(ctx, config, database);
   if (config.engine === 'sqlite') {
     const source = await requireDatabaseFile(config, savedGrantsOf(services));
     const bytes = (await stat(source).catch(() => null))?.size ?? null;
@@ -277,7 +367,10 @@ export async function createPlan(
       plan: {
         action: 'create',
         target: null,
-        steps: [{ title: `Copy ${database} with SQLite’s online backup`, sql: null, argv: null }],
+        steps: [
+          { title: `Copy ${database} with SQLite’s online backup`, sql: null, argv: null },
+          ...retire.steps,
+        ],
         ...empty(),
         estimateBytes: bytes,
         confirmation: null,
@@ -294,6 +387,7 @@ export async function createPlan(
         );
         await chmod(file, 0o600);
         await ctx.created(record('file', (await stat(file)).size, file, null));
+        await retire.run(job);
         return { snapshotId: ctx.newId, reason: 'created' };
       },
     };
@@ -311,16 +405,27 @@ export async function createPlan(
     const dialect = services.connections.dialect(config.id);
     const serverName = snapshotDatabaseName(database, ctx.newId);
     const sql = `CREATE DATABASE ${dialect.quoteIdentifier(serverName)} TEMPLATE ${dialect.quoteIdentifier(database)}`;
+    const sqls = [endOwnSessions(dialect, database), sql];
     const gate = {
       connectionId: config.id,
       sessionKey: gateKey(action, ctx.newId),
-      statements: [statement(sql, dialect.sqlToolsDialect)],
+      statements: reindexed(
+        [...sqls, ...retire.sqls].map((each) => statement(each, dialect.sqlToolsDialect)),
+      ),
     };
     return {
       plan: {
         action: 'create',
         target: null,
-        steps: [{ title: `Copy ${database} on its server`, sql, argv: null }],
+        steps: [
+          {
+            title: `End ${brand.name}’s own sessions on ${database}, its query tabs’ included`,
+            sql: sqls[0]!,
+            argv: null,
+          },
+          { title: `Copy ${database} on its server`, sql, argv: null },
+          ...retire.steps,
+        ],
         ...empty(),
         estimateBytes: facts.bytes,
         confirmation: null,
@@ -330,11 +435,18 @@ export async function createPlan(
       connectionId: config.id,
       gate,
       run: async (job) => {
-        // The record first, with no size: a crash between here and the end leaves it for the sweep, which drops the copy.
+        // The record first, with no size: a crash between here and the end leaves it listed as a leftover to remove.
         services.store.snapshots.put(record('template', null, null, serverName));
-        await runStatements(ctx, job, config, [sql]);
+        try {
+          await runStatements(ctx, job, config, sqls);
+        } catch (error) {
+          // The copy failed: there is nothing on the server for the record to name (review of #364).
+          services.store.snapshots.remove(ctx.newId);
+          throw error;
+        }
         const done = await serverFacts(ctx, config, serverName).catch(() => null);
         await ctx.created(record('template', done?.bytes ?? 0, null, serverName));
+        await retire.run(job);
         return { snapshotId: ctx.newId, reason: 'created' };
       },
     };
@@ -346,6 +458,7 @@ export async function createPlan(
       target: null,
       steps: [
         { title: `Dump ${database}`, sql: null, argv: [...(DUMP_SHOWN[config.engine] ?? []), database] },
+        ...retire.steps,
       ],
       ...empty(),
       estimateBytes: facts.bytes,
@@ -373,6 +486,7 @@ export async function createPlan(
       });
       await chmod(file, 0o600);
       await ctx.created(record('dump', (await stat(file)).size, file, null));
+      await retire.run(job);
       return { snapshotId: ctx.newId, reason: 'created' };
     },
   };
@@ -410,13 +524,25 @@ export async function restorePlan(
   const { services } = ctx;
   const into = requireLocal(services, action.into.connectionId);
   const { config } = into;
+  const { database } = action.into;
   // The #352 note: a snapshot goes back only into the engine it came from.
   if (config.engine !== snapshot.engine)
     throw suiteError(
       'INVALID_INPUT',
       `A ${snapshot.engine} snapshot can’t be restored into ${config.name}, a ${config.engine} database`,
     );
-  const { database } = action.into;
+  // Review of #364: a restore never replaces one of {brand}'s own databases, a snapshot's copy among them.
+  if (isReservedDatabase(database))
+    throw suiteError(
+      'INVALID_INPUT',
+      `${database} is one of ${brand.name}’s own databases: restore into another`,
+    );
+  // A template copy lives on its own server: restored there only.
+  if (snapshot.method === 'template' && config.id !== snapshot.connectionId)
+    throw suiteError(
+      'INVALID_INPUT',
+      'A copy kept on its server restores only into that server’s connection',
+    );
   const label = snapshot.label ?? `the snapshot of ${snapshot.database}`;
   const summary = `Restore ${label} into ${config.name}/${database}`;
   const shown = (replaced: boolean) => ({
@@ -428,8 +554,12 @@ export async function restorePlan(
 
   if (config.engine === 'sqlite') {
     const file = await requireDatabaseFile(config, savedGrantsOf(services));
-    if (services.connections.info(config.id))
-      throw refusal('otherSessions', `${config.name} is open`, 'Close the connection to replace its file.');
+    const closed = () => {
+      if (services.connections.info(config.id))
+        throw refusal('otherSessions', `${config.name} is open`, 'Close the connection to replace its file.');
+    };
+    closed();
+    await requireFile(snapshot);
     const gate = {
       connectionId: config.id,
       sessionKey: gateKey(action, ctx.newId),
@@ -449,32 +579,61 @@ export async function restorePlan(
       connectionId: config.id,
       gate,
       run: async (job) => {
-        await restoreSqlite(snapshot.file!, file, job.signal);
+        // Again just before the copy: the connection may have been opened since the plan (review of #364).
+        closed();
+        await restoreSqlite(await requireFile(snapshot), file, job.signal);
         return { snapshotId: snapshot.id, reason: 'restored' };
       },
     };
   }
 
+  const template = snapshot.method === 'template';
+  /** What the restore needs, checked at plan and again in the run, before anything is dropped. */
+  const source = async () => {
+    if (!template) return requireFile(snapshot);
+    if (!(await serverFacts(ctx, config, snapshot.serverName!)).exists)
+      throw suiteError('NOT_FOUND', 'That snapshot’s copy is gone from its server: remove the snapshot');
+    return null;
+  };
+  await source();
   const facts = await serverFacts(ctx, config, database);
   const dialect = services.connections.dialect(config.id);
   const q = (name: string) => dialect.quoteIdentifier(name);
-  const sqls = [
-    ...(facts.exists ? [`DROP DATABASE ${q(database)}`] : []),
-    snapshot.method === 'template'
-      ? `CREATE DATABASE ${q(database)} TEMPLATE ${q(snapshot.serverName!)}`
-      : `CREATE DATABASE ${q(database)}`,
-  ];
+  const postgres = config.engine === 'postgres';
+  // Postgres builds the copy under a name of its own, then drops the target and renames the copy: a failure before the
+  // drop leaves the target as it was (review of #364). MySQL can't rename a database, so it drops and loads in place.
+  const building = postgres ? restoreDatabaseName(database, ctx.newId) : database;
+  const replace = facts.exists
+    ? [
+        ...(postgres
+          ? [
+              {
+                title: `End ${brand.name}’s own sessions on ${database}`,
+                sql: endOwnSessions(dialect, database),
+              },
+            ]
+          : []),
+        { title: `Drop ${database}`, sql: `DROP DATABASE ${q(database)}` },
+      ]
+    : [];
+  const create = {
+    title: template ? `Copy ${label} on its server` : `Create ${building}`,
+    sql: template
+      ? `CREATE DATABASE ${q(building)} TEMPLATE ${q(snapshot.serverName!)}`
+      : `CREATE DATABASE ${q(building)}`,
+  };
+  const rename = postgres
+    ? [{ title: `Name the copy ${database}`, sql: `ALTER DATABASE ${q(building)} RENAME TO ${q(database)}` }]
+    : [];
+  const load = template ? [] : [{ title: `Load ${label}`, sql: null, argv: loadShown(config, building) }];
+  const before = postgres ? [create] : [...replace, create];
+  const after = postgres ? [...replace, ...rename] : [];
   const steps: SnapshotPlan['steps'] = [
-    ...(facts.exists ? [{ title: `Drop ${database}`, sql: sqls[0]!, argv: null }] : []),
-    {
-      title: snapshot.method === 'template' ? `Copy ${label} into ${database}` : `Create ${database}`,
-      sql: sqls.at(-1)!,
-      argv: null,
-    },
-    ...(snapshot.method === 'template'
-      ? []
-      : [{ title: `Load ${label}`, sql: null, argv: [...(LOAD_SHOWN[config.engine] ?? []), database] }]),
+    ...before.map((step) => ({ ...step, argv: null })),
+    ...load,
+    ...after.map((step) => ({ ...step, argv: null })),
   ];
+  const sqls = [...before, ...after].map((step) => step.sql);
   return {
     plan: {
       action: 'restore',
@@ -493,33 +652,67 @@ export async function restorePlan(
       statements: reindexed(sqls.map((sql) => statement(sql, dialect.sqlToolsDialect))),
     },
     run: async (job) => {
-      // Local only, again, just before anything is dropped.
+      // Before anything is dropped: local still, the snapshot still there, and the tool and the sign-in at hand.
       requireLocal(services, config.id);
-      await runStatements(ctx, job, config, sqls);
-      if (snapshot.method !== 'template') {
-        const endpoint = await services.connections.toolEndpoint(config.id, database, ctx.origin);
-        const names = toolsOf(config.engine).restore.filter((name) => name !== 'psql');
-        const tool = await chooseTool(services, config.id, names, 'restoreTool', {
-          windowId: ctx.origin.windowId,
-          signal: job.signal,
-        });
-        await restoreWithTool(services, job, {
-          engine: config.engine,
-          tool,
-          endpoint,
-          database,
-          options: RESTORE,
-          filePath: snapshot.file!,
-          custom: config.engine === 'postgres',
-          bytes: snapshot.bytes ?? 0,
-        });
+      const file = await source();
+      const tool =
+        file === null
+          ? null
+          : {
+              endpoint: await services.connections.toolEndpoint(config.id, building, ctx.origin),
+              chosen: await chooseTool(
+                services,
+                config.id,
+                toolsOf(config.engine).restore.filter((name) => name !== 'psql'),
+                'restoreTool',
+                { windowId: ctx.origin.windowId, signal: job.signal },
+              ),
+            };
+      const sqlsOf = (group: { sql: string }[]) => group.map((step) => step.sql);
+      let targetGone = false;
+      try {
+        await runStatements(ctx, job, config, sqlsOf(before));
+        if (tool !== null && file !== null)
+          await restoreWithTool(services, job, {
+            engine: config.engine,
+            tool: tool.chosen,
+            endpoint: tool.endpoint,
+            database: building,
+            options: optionsFor(config.engine),
+            filePath: file,
+            custom: postgres,
+            bytes: snapshot.bytes ?? 0,
+          });
+        if (postgres) {
+          await runStatements(ctx, job, config, sqlsOf(replace));
+          targetGone = replace.length > 0;
+          await runStatements(ctx, job, config, sqlsOf(rename));
+        }
+      } catch (error) {
+        // Once the target is gone, the copy is all there is of it: kept, and named.
+        if (targetGone)
+          throw suiteError(
+            'IO_ERROR',
+            `${database} was dropped, but the restored copy couldn’t take its name: it is kept as ${building}`,
+          );
+        // Before that, the copy that never became the target goes; the target, untouched, stays.
+        if (postgres)
+          await runStatements(ctx, job, config, [`DROP DATABASE IF EXISTS ${q(building)}`]).catch(
+            () => undefined,
+          );
+        throw error;
+      } finally {
+        ctx.invalidate(config.id);
       }
       return { snapshotId: snapshot.id, reason: 'restored' };
     },
   };
 }
 
-/** The DROP DATABASE of a template snapshot, after checking again that the name is its own and the server local. */
+/**
+ * The DROP DATABASE IF EXISTS of a template snapshot, after checking again that the name is its own and the server
+ * local; IF EXISTS, so a crash's leftover whose copy never got made goes too.
+ */
 export function dropOwnSql(services: CoreServices, snapshot: SnapshotRow): string {
   requireLocal(services, snapshot.connectionId);
   if (snapshot.serverName === null || !isOwnSnapshotDatabase(snapshot.serverName, snapshot.id))
@@ -527,7 +720,7 @@ export function dropOwnSql(services: CoreServices, snapshot: SnapshotRow): strin
       'INTERNAL',
       `${snapshot.serverName ?? 'That database'} isn’t this snapshot’s own database`,
     );
-  return `DROP DATABASE ${services.connections.dialect(snapshot.connectionId).quoteIdentifier(snapshot.serverName)}`;
+  return `DROP DATABASE IF EXISTS ${services.connections.dialect(snapshot.connectionId).quoteIdentifier(snapshot.serverName)}`;
 }
 
 /** Deletes a snapshot's file, by lstat: a link is removed, never followed. */
@@ -581,7 +774,7 @@ export async function removePlan(
     plan: {
       action: 'remove',
       target: null,
-      steps: [{ title: 'Drop the snapshot’s database', sql, argv: null }],
+      steps: [{ title: 'Drop the snapshot’s copy on its server', sql, argv: null }],
       ...empty(),
       estimateBytes: null,
       confirmation: null,

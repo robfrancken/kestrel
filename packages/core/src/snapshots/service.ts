@@ -18,7 +18,7 @@ import type { CoreServices, JobHandle, OriginPort } from '#core/services';
 import type { SnapshotRow } from '#core/store/types';
 import { canonicalJson } from '#core/util/canonical';
 import { createPlan, removePlan, restorePlan, type BuildContext, type Built } from './engines';
-import { dropOwnDatabase, removeOwn, sweepSnapshots } from './sweep';
+import { PENDING_MS, sweepSnapshots } from './sweep';
 import { refusal, requireLocal } from './targets';
 
 // The snapshot service (capture and snapshot design §9–§12, WP 13.19a): one store, one cap and one sweep for every
@@ -32,7 +32,8 @@ import { refusal, requireLocal } from './targets';
 const MAX_PLANS = 64;
 const GIB = 1024 ** 3;
 const SWEEP_EVERY_MS = 60 * 60 * 1000;
-const AUTOMATIC: ReadonlySet<SnapshotRow['origin']> = new Set(['seeded', 'beforeMigrate']);
+/** What a crash's leftover reads in the list (review of #364): a copy to remove through the normal remove plan. */
+const LEFTOVER_LABEL = 'Left by an interrupted snapshot';
 
 interface Kept {
   action: SnapshotAction;
@@ -55,6 +56,7 @@ export interface SnapshotsService {
     made: SnapshotRow['origin'],
     requester: OriginPort,
     signal: AbortSignal,
+    confirmationToken?: string,
   ): Promise<Snapshot>;
   sweep(): Promise<void>;
 }
@@ -74,19 +76,29 @@ const toSnapshot = (row: SnapshotRow): Snapshot => ({
   createdAt: row.createdAt,
 });
 
-/** A template copy still being made (or left by a crash): not listed until it has its size. */
+/** A template copy still being made, or left by a crash: it has no size yet. */
 const pending = (row: SnapshotRow): boolean => row.method === 'template' && row.bytes === null;
+/** One a crash left: pending past PENDING_MS. Listed, and removable, so the user decides (review of #364). */
+const leftover = (row: SnapshotRow, now: number): boolean =>
+  pending(row) && now - Date.parse(row.createdAt) > PENDING_MS;
 
 const previewRequired = (reason: PreviewRequiredData['reason'], riskClass: RiskClass, target: string) =>
   suiteError('PREVIEW_REQUIRED', 'The plan changed or expired since it was made: plan it again', {
     data: { riskClass, target, reason } satisfies PreviewRequiredData,
   });
 
-/** What the plan's hash binds: the plan as shown, without its confirmation's token, which is new each time. */
+/**
+ * What the plan's hash binds: the plan as shown, without its confirmation's token, which is new each time, and without
+ * its size estimate, which any write between plan and apply changes (review of #364).
+ */
 const hashOf = (plan: Omit<SnapshotPlan, 'planId'>): string =>
   createHash('sha256')
     .update(
-      canonicalJson({ ...plan, confirmation: plan.confirmation && { ...plan.confirmation, token: '' } }),
+      canonicalJson({
+        ...plan,
+        estimateBytes: null,
+        confirmation: plan.confirmation && { ...plan.confirmation, token: '' },
+      }),
     )
     .digest('hex');
 
@@ -106,25 +118,8 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     }
   };
 
-  /** Automatic snapshots keep the newest `snapshots.autoKeep` per database (§11); the user's stay until removed. */
-  async function retain(row: SnapshotRow): Promise<void> {
-    if (!AUTOMATIC.has(row.origin)) return;
-    const keep = store.settings.get()['snapshots.autoKeep'];
-    const older = store.snapshots
-      .list()
-      .filter(
-        (other) =>
-          AUTOMATIC.has(other.origin) &&
-          other.connectionId === row.connectionId &&
-          other.database === row.database &&
-          !pending(other),
-      )
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
-      .slice(keep);
-    for (const old of older)
-      if (await removeOwn(core, old))
-        events.broadcast('snapshots.changed', { snapshotId: old.id, reason: 'removed' });
-  }
+  /** Snapshots being made now: the sweep leaves their files alone. */
+  const inFlight = new Set<string>();
 
   const context = (
     origin: OriginPort,
@@ -140,19 +135,25 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
     made,
     label,
     siteId: null,
-    created: async (row) => {
+    created: (row) => {
       store.snapshots.put(row);
-      await retain(row);
+      return Promise.resolve();
     },
     removed: (row) => {
       store.snapshots.remove(row.id);
       return Promise.resolve();
     },
+    retired: (row) => {
+      store.snapshots.remove(row.id);
+      events.broadcast('snapshots.changed', { snapshotId: row.id, reason: 'removed' });
+    },
+    invalidate: (connectionId) => runtimeInternals(core).invalidate(connectionId),
   });
 
   function snapshotOf(snapshotId: string): SnapshotRow {
     const found = store.snapshots.get(snapshotId);
-    if (found === null || pending(found)) throw suiteError('NOT_FOUND', 'That snapshot no longer exists');
+    if (found === null || (pending(found) && !leftover(found, Date.now())))
+      throw suiteError('NOT_FOUND', 'That snapshot no longer exists');
     return found;
   }
 
@@ -216,17 +217,18 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
 
   const service: SnapshotsService = {
     list(filter) {
+      const now = Date.now();
       return store.snapshots
         .list()
         .filter(
           (row) =>
-            !pending(row) &&
+            (!pending(row) || leftover(row, now)) &&
             (filter.connectionId === undefined || row.connectionId === filter.connectionId) &&
             (filter.siteId === undefined || row.siteId === filter.siteId),
         )
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id))
         .slice(0, SNAPSHOTS_LIST_MAX)
-        .map(toSnapshot);
+        .map((row) => toSnapshot(pending(row) ? { ...row, label: row.label ?? LEFTOVER_LABEL } : row));
     },
 
     async plan(action, origin, signal) {
@@ -264,35 +266,43 @@ export function snapshotsOf(core: CoreServices): SnapshotsService {
         origin,
         signal,
       );
+      inFlight.add(kept.newId);
       const info = core.jobs.start(
         'snapshot',
         { connectionId: built.connectionId, title: summary, origin },
         async (job) => {
-          const changed = await built.run(job);
-          if (changed !== null) events.broadcast('snapshots.changed', changed);
-          return { summary };
+          try {
+            const changed = await built.run(job);
+            if (changed !== null) events.broadcast('snapshots.changed', changed);
+            return { summary };
+          } finally {
+            inFlight.delete(kept.newId);
+          }
         },
       );
       return { jobId: info.jobId };
     },
 
-    async restorable(target, made, requester, signal) {
+    async restorable(target, made, requester, signal, confirmationToken) {
       requireLocal(core, target.connectionId);
       const newId = randomUUID();
       const ctx = context(requester, signal, newId, made, null);
       const { built } = await planned(ctx, { action: 'create', ...target });
-      await gated(built, undefined);
+      // Retiring a template copy is a DROP the gate may ask to confirm: 13.19d's plan carries the token then.
+      await gated(built, confirmationToken);
       const job: JobHandle = { jobId: `snapshot-${newId}`, signal, progress: () => undefined };
+      inFlight.add(newId);
       try {
         await built.run(job);
       } finally {
+        inFlight.delete(newId);
         await core.connections.closeSession(target.connectionId, `job:${job.jobId}`).catch(() => undefined);
       }
       events.broadcast('snapshots.changed', { snapshotId: newId, reason: 'created' });
       return toSnapshot(snapshotOf(newId));
     },
 
-    sweep: () => sweepSnapshots(core),
+    sweep: () => sweepSnapshots(core, inFlight),
   };
   services.set(core, service);
   return service;
@@ -307,5 +317,3 @@ export function startSnapshots(core: CoreServices): void {
   timer.unref?.();
   onLifecycle(core, { close: () => clearInterval(timer) });
 }
-
-export { dropOwnDatabase };
