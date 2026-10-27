@@ -1,7 +1,18 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  accessSync,
+  closeSync,
+  constants,
+  existsSync,
+  mkdtempSync,
+  openSync,
+  readSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, isAbsolute, join } from 'node:path';
 
 import type { CoreEventName, CoreEvents } from '@suite/contracts';
 import type { FileGrantAccess } from '@suite/core';
@@ -54,20 +65,54 @@ export interface ContractApi {
 
 const found = new Map<string, boolean>();
 
+/** Whether `file` starts with `#!`: a script, which may hand the command to a container (Lerd's `php` does). */
+function isScript(file: string): boolean {
+  const fd = openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(2);
+    return readSync(fd, head, 0, 2, 0) === 2 && head.toString('latin1') === '#!';
+  } finally {
+    closeSync(fd);
+  }
+}
+
 /**
- * Whether `tool` on PATH is usable by the core (asked once per tool). For php that means it runs a script from a fresh
- * temp folder and reports a PHP_BINARY that exists on this machine: a containerised wrapper such as lerd's `php` does
- * neither, and the core's runs would fail under it. The core's own PHP suites use the same probe
- * (packages/core/test/code/php.ts, usablePhp).
+ * The first program named `tool` in PATH's absolute folders that isn't a script, or null. A script is passed over
+ * without running it: the core never runs a wrapper (local sites design §6.1), and running Lerd's `php` starts a
+ * container. Herd's shim is a script too, so the probe falls back to the next php.
+ */
+export function binaryOnPath(tool: string, pathEnv = process.env['PATH'] ?? ''): string | null {
+  const name = process.platform === 'win32' ? `${tool}.exe` : tool;
+  for (const dir of pathEnv.split(delimiter)) {
+    if (!isAbsolute(dir)) continue;
+    const file = join(dir, name);
+    try {
+      if (!statSync(file).isFile()) continue;
+      accessSync(file, constants.X_OK);
+      if (!isScript(file)) return file;
+    } catch {
+      // not there, or not a program
+    }
+  }
+  return null;
+}
+
+/**
+ * Whether `tool` on PATH is usable by the core (asked once per tool). For php that means the first php that isn't a
+ * script (binaryOnPath) runs a script from a fresh temp folder and reports a PHP_BINARY that exists on this machine:
+ * the core runs php only through detection, which passes over wrappers too. The core's own PHP suites run `php` by
+ * name, so their probe judges what that name resolves to instead (packages/core/test/code/php.ts, usablePhp).
  */
 function onPath(tool: 'php'): boolean {
   let ok = found.get(tool);
   if (ok === undefined) {
     const folder = mkdtempSync(join(tmpdir(), 'suite-php-probe-'));
     try {
+      const program = binaryOnPath(tool);
       const file = join(folder, 'probe.php');
       writeFileSync(file, '<?php echo PHP_BINARY;');
-      const binary = execFileSync(tool, [file], { encoding: 'utf8', timeout: 10_000 }).trim();
+      const binary =
+        program === null ? '' : execFileSync(program, [file], { encoding: 'utf8', timeout: 10_000 }).trim();
       ok = binary !== '' && existsSync(binary);
     } catch {
       ok = false;

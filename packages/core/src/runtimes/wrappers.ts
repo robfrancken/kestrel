@@ -57,8 +57,9 @@ const COMMENT = /^\s*(?:#|@?rem\b|::)/i;
 
 /** What a wrapper's command line runs, in the order they are tried: Sail runs Docker, so it comes first. */
 const WRAPPERS: ReadonlyArray<readonly [RuntimeWrapper, RegExp]> = [
-  // `lerd php`, or Lerd's own `exec "$LERD" php "$@"`.
-  ['lerd', /\blerd\b["']?\s+php\b/i],
+  // `lerd php`, or Lerd's own `exec "$LERD" php "$@"`; its node, npm, npx and composer shims too, which start Lerd's
+  // containers when they run.
+  ['lerd', /\blerd\b["']?\s+(?:php|node|npm|npx|composer)\b/i],
   ['sail', /\bsail\b/i],
   ['container', /\b(?:docker|podman)\b/i],
 ];

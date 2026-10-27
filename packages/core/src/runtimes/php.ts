@@ -8,6 +8,7 @@ import {
   defaultRuntimeSearch,
   managedBinaries,
   phpRuntimeCandidates,
+  runnableCandidate,
   runtimesOf,
   versionOutput,
   type RuntimeSearch,
@@ -89,7 +90,8 @@ function configuredPhp(setting: string, search: PhpSearch): string {
 
 /**
  * The php a local run uses. A non-empty setting must be approved and run (else TOOL_NOT_FOUND, or the approval's
- * rejection); '' detects and gives null when nothing is found.
+ * rejection); '' detects, never running a wrapper and running Herd's shim as the binary it picks (runnableCandidate),
+ * and gives null when nothing is found.
  */
 export async function findPhp(
   setting: string,
@@ -105,9 +107,11 @@ export async function findPhp(
     if (version === null) throw phpNotFound('The php binary in Settings does not run');
     return { binary, version };
   }
-  for (const binary of phpCandidates(search)) {
-    const version = await run(binary);
-    if (version !== null) return { binary, version };
+  for (const candidate of phpCandidates(search)) {
+    const runnable = runnableCandidate(candidate, search);
+    if (runnable === null || runnable.wrapper !== null) continue;
+    const version = await run(runnable.binary);
+    if (version !== null) return { binary: runnable.binary, version };
   }
   return null;
 }

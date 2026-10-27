@@ -84,6 +84,26 @@ describe('findPhp', () => {
     expect(found).toEqual({ binary: '/b/php', version: '8.3.1' });
   });
 
+  // Local sites design §6.1, D11: Lerd's `php` first on PATH starts a container when it runs, so detection never runs
+  // it; Herd's shim runs as the binary it picks.
+  it('never runs a wrapper, and runs Herd’s shim as the binary it picks', async () => {
+    const heads: Record<string, string> = {
+      '/lerd/php': '#!/bin/sh\nexec "$LERD" php "$@"\n',
+      '/herd/bin/php': '#!/bin/sh\nexec "$(dirname "$0")/php84" "$@"\n',
+    };
+    const fs = {
+      ...fakeFs(['/lerd/php', '/herd/bin/php', '/herd/bin/php84']),
+      head: (file: string) => (file in heads ? Buffer.from(heads[file]!) : null),
+    };
+    const run = vi.fn((binary: string) => Promise.resolve(binary === '/herd/bin/php84' ? '8.4.1' : null));
+    const found = await findPhp('', notAsked, {
+      run,
+      search: { pathEnv: '/lerd:/herd/bin', platform: 'linux', home: '/Users/ada', fs },
+    });
+    expect(found).toEqual({ binary: '/herd/bin/php84', version: '8.4.1' });
+    expect(run.mock.calls.map(([binary]) => binary)).toEqual(['/herd/bin/php84']);
+  });
+
   it('gives null when detection finds nothing', async () => {
     expect(
       await findPhp('', notAsked, { run: () => Promise.resolve(null), search: search('linux', [], '') }),

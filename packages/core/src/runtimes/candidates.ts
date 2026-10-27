@@ -270,10 +270,26 @@ export interface RuntimeOf<S extends string> {
 }
 
 /**
- * The candidates as runtimes. A wrapper is listed without running it (its version would start a container, or pull an
- * image), so its version is ''. Herd's shim is listed as the binary it picks. Anything else is listed with the version
- * `run` reads, and skipped when it reads none; a `.bat` or `.cmd` that isn't Herd's runs only through cmd.exe, so it
- * is skipped too. Each binary once.
+ * What discovery may run for a candidate, from its first 4 KB: a wrapper never (its version would start a container,
+ * or pull an image), so it comes with its `wrapper`; Herd's shim as the binary it picks; null for a `.bat` or `.cmd`
+ * that isn't Herd's, which runs only through cmd.exe.
+ */
+export function runnableCandidate(
+  binary: string,
+  search: Pick<RuntimeSearch, 'platform' | 'fs'>,
+): { binary: string; wrapper: RuntimeWrapper | null } | null {
+  const found = classifyScript(binary, search.fs, search.platform);
+  if (found.kind === 'script' && /\.(?:bat|cmd)$/i.test(binary)) return null;
+  return {
+    binary: found.kind === 'shim' ? found.binary : binary,
+    wrapper: found.kind === 'wrapper' ? found.wrapper : null,
+  };
+}
+
+/**
+ * The candidates as runtimes (runnableCandidate): a wrapper is listed without running it, so its version is ''; Herd's
+ * shim is listed as the binary it picks; anything else with the version `run` reads, and skipped when it reads none.
+ * Each binary once.
  */
 export async function runtimesOf<S extends string>(
   candidates: ReadonlyArray<Candidate<S>>,
@@ -284,12 +300,10 @@ export async function runtimesOf<S extends string>(
   const seen = new Set<string>();
   const classified: Array<{ binary: string; source: S; wrapper: RuntimeWrapper | null }> = [];
   for (const { binary, source } of candidates) {
-    const found = classifyScript(binary, search.fs, search.platform);
-    if (found.kind === 'script' && /\.(?:bat|cmd)$/i.test(binary)) continue;
-    const resolved = found.kind === 'shim' ? found.binary : binary;
-    if (seen.has(key(resolved))) continue;
-    seen.add(key(resolved));
-    classified.push({ binary: resolved, source, wrapper: found.kind === 'wrapper' ? found.wrapper : null });
+    const runnable = runnableCandidate(binary, search);
+    if (runnable === null || seen.has(key(runnable.binary))) continue;
+    seen.add(key(runnable.binary));
+    classified.push({ ...runnable, source });
   }
   const runtimes = await Promise.all(
     classified.map(async ({ binary, source, wrapper }): Promise<RuntimeOf<S> | null> => {
