@@ -1,6 +1,6 @@
 # PHP and Node
 
-{applet.sites} runs each site with a PHP or Node.js already on your computer. It doesn't install one.
+{applet.sites} runs each site with a PHP or Node.js already on your computer, or with one {brand} downloads when you ask: see [Managed runtimes](#managed-runtimes). It never changes the ones you installed.
 
 ## Which PHP runs
 
@@ -20,7 +20,7 @@ A `php` script that runs PHP in a container, such as Laravel Sail, Lerd or a Doc
 
 To run a site with another PHP, open its **Settings** tab and choose one under **PHP**: each one {brand} found is listed with its version, where it came from and its path. The change applies the next time the site starts or restarts.
 
-For a PHP {brand} didn't find, click **Choose a PHP binary…** and pick the program. The list keeps it, by its path, and the header calls it **Picked**.
+For a PHP {brand} didn't find, click **Choose a PHP binary…** and pick the program. **Get PHP…**, beside it, opens [Runtimes](#managed-runtimes). The list keeps it, by its path, and the header calls it **Picked**.
 
 ### Run a program?
 
@@ -37,3 +37,29 @@ After **Run**, {brand} runs the program to read its version. If it doesn't answe
 A site uses the newest Node.js that matches the version the project asks for, in `.nvmrc`, `.node-version` or `engines.node` in `package.json`. When none matches, the closest one runs and the **Checks** warn. You can't choose another one for a site yet.
 
 The package manager is the project's own, from its lock file: pnpm, Yarn, Bun or npm. It must be installed; if it isn't, the site doesn't start and says **The package manager wasn't found.**
+
+## Managed runtimes
+
+When no PHP or Node.js on your computer suits a project, {brand} can download one for it. **Runtimes**, a button at the top of the sidebar, lists the builds it can install on this computer: PHP 8.2 to 8.5, Node.js 22 and 24, and the runtimes of the [native services](./services.md#native-services).
+
+<!-- screenshot: sites-runtimes: the Runtimes panel with PHP 8.4.23 installed and in use, PHP 8.5.8 with its size, host and licence and Install, and Node.js 24.22.1 downloading -->
+
+- **Install** first asks **Download** _name_**?**, with its size, the host it comes from and its licence. Nothing downloads before **Download**.
+- {brand} checks each download against the exact size and SHA-256 it ships with, before anything is unpacked, and on Windows that Node.js is signed by its publisher. A download that doesn't match is deleted, and nothing is installed.
+- It then tries the program once, as it does a PHP it finds. One that doesn't run on this computer is removed again, and the row says why, such as **It needs a library this computer doesn't have**.
+- A runtime goes in {brand}'s own data folder, never in a system folder, and changes nothing else on your computer.
+- **Update to** _version_ appears when a newer {brand} brings a newer build of the same line, such as 8.4.23 to 8.4.24. Sites on **Automatic** take it at their next start.
+- **Remove** deletes it. It's refused while a running site, service or code run uses it (**In use**).
+
+A downloaded PHP or Node.js is listed after the ones you installed, as from **{brand}**, such as **PHP 8.4.23 ({brand})**. A site on **Automatic** picks it the same way: when one you installed has the same version, yours wins. {applet.code} can run scratchpads with a downloaded PHP too.
+
+**From a site's checks.** When the site's PHP is **Automatic** and nothing on the computer suits `composer.json`, the PHP check offers **Get PHP** with the version it would install, such as **Get PHP 8.4.23**. The Node.js check does the same, **Get Node**. Each opens the same confirmation, for exactly that build.
+
+PHP comes from [static-php-cli](https://static-php.dev)'s builds, and Node.js from [nodejs.org](https://nodejs.org). The hosts and sizes are part of {brand} itself: it never looks up a newest version on the internet.
+
+### Limits {#managed-limits}
+
+- **Windows PHP builds trail** the macOS and Linux ones by a few patch releases.
+- **At most two downloads** run at once.
+- **Free disk space** for the download and its unpacked size is needed first.
+- **A download that stalls** for 60 seconds stops: try again.
