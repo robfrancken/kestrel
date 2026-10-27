@@ -1,3 +1,4 @@
+import type { CodeInlineReason } from '@suite/contracts';
 import { Crosshair, Telescope } from '@lucide/vue';
 
 import type { CommandDefinition, FeatureContext, HandoffArgs } from '#app/shell/types';
@@ -11,6 +12,12 @@ import type { HandoffNote, QueryTab } from './tab-controller';
 // pre-filled query tab and stop there: nothing runs on arrival (suite SP5). Only the user's Show plan explains, through
 // query.run and its safety gate like any statement from the editor. The shell has already checked the arguments
 // against the catalogue's envelope, and the connection is the envelope's targetId (F4's convention).
+//
+// Capture design §7 and query-lens §4.7 (13.20f): database.openSqlWithPlan does the whole composition, so Explain from
+// the code applet and from the request inspector can't drift. It opens the connection, has the core fill the values in
+// through that connection's dialect (code.queries.inline, the core's one inliner), and opens the tab with that
+// statement, whose plan Show plan then shows. When the values can't be filled in, the tab keeps the placeholders and
+// the banner says why. It never runs the statement.
 
 type Binding = string | number | boolean | null;
 
@@ -35,11 +42,40 @@ async function openConnection(ctx: FeatureContext, connectionId: string): Promis
   return (await ctx.commands.execute('connections.open', { connectionId })) !== false;
 }
 
+/** The statement with its values filled in, or as it came and why not. */
+interface Filled {
+  sql: string;
+  filled: number;
+  reason?: CodeInlineReason;
+}
+
+/**
+ * A plan's statement with its values filled in by the core's inliner on the open connection. Nothing to fill keeps the
+ * statement; a refusal keeps it with the core's reason; a failed call (the connection gone) keeps it without one.
+ */
+async function fillIn(
+  ctx: FeatureContext,
+  connectionId: string,
+  payload: { sql: string; bindings: Binding[] },
+): Promise<Filled> {
+  const { sql, bindings } = payload;
+  if (bindings.length === 0) return { sql, filled: 0 };
+  try {
+    const result = await ctx.core.code.queries.inline({ connectionId, sql, bindings });
+    return result.inlined
+      ? { sql: result.sql, filled: bindings.length }
+      : { sql, filled: 0, reason: result.reason };
+  } catch {
+    return { sql, filled: 0 };
+  }
+}
+
 /** Opens the hand-off's tab and gives it its banner; null when nothing opened. */
 async function open(
   deps: HandoffCommandDeps,
   args: HandoffArgs<{ sql: string; bindings: Binding[] }>,
-  note: (tab: QueryTab) => HandoffNote,
+  note: (tab: QueryTab, filled: Filled) => HandoffNote,
+  fill: boolean,
 ): Promise<string | null> {
   const ctx = deps.feature();
   const tabs = deps.tabs();
@@ -51,13 +87,18 @@ async function open(
   }
   // A cancelled secret or host-key prompt stops here, without a toast (query-lens design §4.5).
   if (!(await openConnection(ctx, connectionId))) return null;
-  const tabId = await deps.openTab(ctx, tabs, { sql: args.payload.sql, connectionId });
+  const filled: Filled = fill
+    ? await fillIn(ctx, connectionId, args.payload)
+    : { sql: args.payload.sql, filled: 0 };
+  const tabId = await deps.openTab(ctx, tabs, { sql: filled.sql, connectionId });
   const tab = tabs.get(tabId);
   if (tab) {
-    // Bindings for exactly the SQL's bare `?` prefill the values dialog (WP 5.13, Q8): Run asks for them, prefilled.
-    const seeded = seedFromBindings(tab.params.find(args.payload.sql), args.payload.bindings);
+    const shown = note(tab, filled);
+    // Values not filled into the SQL, for exactly its bare `?`, prefill the values dialog (WP 5.13, Q8): Run asks
+    // for them, prefilled.
+    const seeded =
+      filled.filled > 0 ? null : seedFromBindings(tab.params.find(filled.sql), args.payload.bindings);
     if (seeded) tab.params.memory.seed(seeded);
-    const shown = note(tab);
     tab.handoff.value = seeded ? { ...shown, unfilled: 0, seeded: args.payload.bindings.length } : shown;
   }
   return tabId;
@@ -94,11 +135,18 @@ export function handoffCommands(deps: HandoffCommandDeps): CommandDefinition<unk
       // the connection from the catalogue's target.
       handoff: { kinds: [], describe: (_payload, t) => t('query.handoff.describe.plan') },
       run: (args) =>
-        open(deps, args as OpenSqlWithPlanArgs, () => ({
-          mode: 'plan',
-          unfilled: (args as OpenSqlWithPlanArgs).payload.bindings.length,
-          marked: false,
-        })),
+        open(
+          deps,
+          args as OpenSqlWithPlanArgs,
+          (_tab, filled) => ({
+            mode: 'plan',
+            unfilled: filled.filled > 0 ? 0 : (args as OpenSqlWithPlanArgs).payload.bindings.length,
+            marked: false,
+            ...(filled.filled > 0 ? { filled: filled.filled } : {}),
+            ...(filled.reason === undefined ? {} : { reason: filled.reason }),
+          }),
+          true,
+        ),
     },
     {
       id: 'database.openSqlAtError',
@@ -109,14 +157,19 @@ export function handoffCommands(deps: HandoffCommandDeps): CommandDefinition<unk
       handoff: { kinds: [], describe: (_payload, t) => t('query.handoff.describe.atError') },
       run: (args) => {
         const { payload } = args as OpenSqlAtErrorArgs;
-        return open(deps, args as OpenSqlAtErrorArgs, (tab) => {
-          const ctx = tab.deps.ctx;
-          const offset = payload.position?.offset;
-          const marker =
-            offset === undefined ? null : markerAt(tab.text.value, offset, ctx.i18n.t(atErrorText(true)));
-          if (marker) tab.setOutsideMarkers([marker]);
-          return { mode: 'atError', unfilled: payload.bindings.length, marked: marker !== null };
-        });
+        return open(
+          deps,
+          args as OpenSqlAtErrorArgs,
+          (tab) => {
+            const ctx = tab.deps.ctx;
+            const offset = payload.position?.offset;
+            const marker =
+              offset === undefined ? null : markerAt(tab.text.value, offset, ctx.i18n.t(atErrorText(true)));
+            if (marker) tab.setOutsideMarkers([marker]);
+            return { mode: 'atError', unfilled: payload.bindings.length, marked: marker !== null };
+          },
+          false,
+        );
       },
     },
   ];

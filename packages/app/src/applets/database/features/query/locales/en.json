@@ -354,7 +354,14 @@
         "plan": "A query tab with this SQL, ready to show its plan",
         "atError": "A query tab with this SQL, marked where it failed"
       },
-      "seeded": "{n} value is filled in: Run asks for it. | {n} values are filled in: Run asks for them."
+      "seeded": "{n} value is filled in: Run asks for it. | {n} values are filled in: Run asks for them.",
+      "filled": "{n} value from the query is filled in. | {n} values from the query are filled in.",
+      "reason": {
+        "namedPlaceholders": "The query uses named placeholders, so its values can’t be matched to them.",
+        "placeholderCount": "The query has a different number of placeholders than values.",
+        "unsupportedValue": "A value can’t be written as this database’s literal.",
+        "verifyFailed": "Filling the values in didn’t give one safe statement, so the placeholders stay."
+      }
     },
     "plan": {
       "tab": "Plan",

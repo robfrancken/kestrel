@@ -8,8 +8,8 @@ import { atErrorText, closeHandoff, showPlan } from '../composables/handoff';
 import type { QueryTab } from '../composables/tab-controller';
 
 // The banner of a tab a hand-off opened (database.openSqlWithPlan, database.openSqlAtError): what it's for, that nothing
-// has run, how many values weren't filled in, and for a plan the Show plan button, which is the only thing that runs
-// anything. Closed by its × or by Show plan; never saved.
+// has run, how many values were or weren't filled in (and why not, when the core said), and for a plan the Show plan
+// button, which is the only thing that runs anything. Closed by its × or by Show plan; never saved.
 const props = defineProps<{ tab: QueryTab }>();
 const { t } = useI18n();
 const note = computed(() => props.tab.handoff.value);
@@ -29,6 +29,15 @@ const message = computed(() =>
       {{ t(message) }} {{ t('query.handoff.notRun') }}
       <span v-if="note.unfilled > 0" class="text-text-2 block text-xs" data-testid="query.handoff.unfilled">{{
         t('query.handoff.unfilled', { n: note.unfilled }, note.unfilled)
+      }}</span>
+      <span
+        v-if="(note.filled ?? 0) > 0"
+        class="text-text-2 block text-xs"
+        data-testid="query.handoff.filled"
+        >{{ t('query.handoff.filled', { n: note.filled }, note.filled ?? 0) }}</span
+      >
+      <span v-if="note.reason" class="text-text-2 block text-xs" data-testid="query.handoff.reason">{{
+        t(`query.handoff.reason.${note.reason}`)
       }}</span>
       <span
         v-if="(note.seeded ?? 0) > 0"

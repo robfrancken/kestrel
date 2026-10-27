@@ -1,4 +1,4 @@
-import { suiteError, type Draft, type TabState } from '@suite/contracts';
+import { suiteError, type CodeInlineReason, type Draft, type TabState } from '@suite/contracts';
 import type {
   CursorChangeEvent,
   ErrorMarker,
@@ -63,6 +63,10 @@ export interface HandoffNote {
   unfilled: number;
   /** How many values were filled in as the parameters' values (WP 5.13): Run asks for them, prefilled. */
   seeded?: number;
+  /** A plan's values the core filled into the SQL (13.20f): the statement the plan shows is exactly the tab's. */
+  filled?: number;
+  /** Why a plan's values weren't filled into the SQL, when the core said. */
+  reason?: CodeInlineReason;
   /** An error marker shows where the statement failed. */
   marked: boolean;
 }
