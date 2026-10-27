@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { localRunner } from '#core/applets/code/runners/local';
 import type { RunContext, RunnerProcess } from '#core/applets/code/runners/types';
+import { runtimeClaimed } from '#core/runtimes';
 
 import { NO_PHP_NOTICE, usablePhp } from './php';
 
@@ -91,5 +92,29 @@ describe.skipIf(php === null)('local runner', () => {
     expect(Date.now() - started).toBeLessThan(3000);
     expect((await process.exited).signal).not.toBeNull();
     expect(() => globalThis.process.kill(-(pid ?? 0), 0)).toThrow(expect.objectContaining({ code: 'ESRCH' }));
+  });
+});
+
+// The follow-up to #340: a run claims its binary from start to exit, so a managed PHP isn't removed under it. Node
+// stands in for php here: the claim is the runner's, whatever the binary runs.
+describe('the runtime claim', () => {
+  const node = globalThis.process.execPath;
+  const bin = path.dirname(node);
+
+  it('holds the binary’s folder from the start of a run to its exit', async () => {
+    const run = await localRunner.start(
+      { kind: 'local', binary: node, cwd: folder() },
+      { ...ctx, interpreterArgs: [] },
+    );
+    expect(runtimeClaimed(bin)).toBe(true);
+    run.stdin.end('');
+    await run.exited;
+    expect(runtimeClaimed(bin)).toBe(false);
+  });
+
+  it('lets go when the binary does not start', async () => {
+    const missing = path.join(folder(), 'bin', 'php');
+    await expect(localRunner.start({ kind: 'local', binary: missing, cwd: folder() }, ctx)).rejects.toThrow();
+    expect(runtimeClaimed(path.dirname(missing))).toBe(false);
   });
 });

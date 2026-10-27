@@ -9,6 +9,7 @@ import {
 } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 
+import { runtimeClaimed } from '#core/runtimes';
 import { compareVersions, nodeSatisfies, phpSatisfies } from '#core/runtimes/constraints';
 import {
   entryFor,
@@ -91,6 +92,8 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
     manifest.filter((entry) => entry.os === platform && entry.arch === arch);
   const same = (a: { kind: string; version: string }, b: { kind: string; version: string }) =>
     a.kind === b.kind && a.version === b.version;
+  /** What `sites` runs from the folder, or a run claimed in shared runtimes (a `code` run's PHP). */
+  const inUse = async (dir: string): Promise<boolean> => runtimeClaimed(dir) || (await deps.inUse(dir));
   const diskOf = (dir: string): Promise<number> => {
     let found = disk.get(dir);
     if (!found) {
@@ -130,7 +133,7 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
             ? 'installing'
             : 'available',
       update: newer[0]?.version ?? null,
-      inUse: runtime === null ? false : await deps.inUse(runtime.path),
+      inUse: runtime === null ? false : await inUse(runtime.path),
       host: new URL(entry.url).hostname,
       licence: entry.licence,
     };
@@ -234,12 +237,12 @@ export function createManagedService(deps: ManagedDeps): ManagedService {
     async remove(kind, version) {
       const runtime = (await installedRuntimes(dataDir)).find((have) => same(have, { kind, version }));
       if (!runtime) throw suiteError('NOT_FOUND', `${kind} ${version} isn’t installed`);
-      if (await deps.inUse(runtime.path))
+      if (await inUse(runtime.path))
         throw sitesError(
           'INVALID_INPUT',
           `${kind} ${version} is in use`,
           'runtimeInUse',
-          'Stop the sites that use it first.',
+          'Stop the sites, services or code runs that use it first.',
         );
       try {
         await removeRuntime(dataDir, kind, version);
