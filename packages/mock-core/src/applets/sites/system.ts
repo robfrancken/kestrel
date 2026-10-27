@@ -26,11 +26,28 @@ const MECHANISMS: Record<SystemChangeKind, SystemMechanism> = {
   lowPorts: 'sysctl',
 };
 
-/** The local CA's fingerprint once it exists. */
-const FINGERPRINT = '3f9a6c1e8b2d47f0a5c3e9d1b7f2468a0c4e6b8d1f3a5c7e9b2d4f6a8c0e1b3d';
+/** The local CA's root, a test certificate made by the core's own code, so the UI can read it as a real one. */
+const ROOT_PEM = `-----BEGIN CERTIFICATE-----
+MIIB8jCCAZigAwIBAgIQONVovMSXQobWiteE8wM1ZDAKBggqhkjOPQQDAjArMSkw
+JwYDVQQDDCBUZXN0IGxvY2FsIHNpdGVzIENBIChkZXZAbGFwdG9wKTAeFw0yNjEw
+MjcyMzAwMDBaFw0zNjEwMjgwMDAwMDBaMCsxKTAnBgNVBAMMIFRlc3QgbG9jYWwg
+c2l0ZXMgQ0EgKGRldkBsYXB0b3ApMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE
+ZbBR/euGYqkrIfXihx3rhP+h76/BTTkbE83emCtlxKkeWRbVAQ5ndIITNchX/Ae9
+WK0Q2pf22Swd6mpPdGSkV6OBnTCBmjASBgNVHRMBAf8ECDAGAQH/AgEBMA4GA1Ud
+DwEB/wQEAwIBBjBVBgNVHR4BAf8ESzBJoBUwBoIEdGVzdDALgglsb2NhbGhvc3Sh
+MDAKhwgAAAAAAAAAADAihyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+ADAdBgNVHQ4EFgQUydYtJYwIi8Q+3AHHSQQMGpoWb6MwCgYIKoZIzj0EAwIDSAAw
+RQIhAMoo4XIQjGSDmF2LilGrCh2QcIqcqtasC+5QIIDtN0syAiBZExfpW/78rMCC
+fIApfGAO6jlosN8jPSIAYm70sZiOZA==
+-----END CERTIFICATE-----
+`;
+/** The root's SHA-256 (what the row shows) and SHA-1 (what `security` and certutil name it by). */
+const FINGERPRINT = 'a3fde66610b6db6da4f3cdf4fcfbff23c14a6211f081db19f9759e889a5a99fe';
+const SHA1 = '6DE99325B192899E40D24F3467A0EF9EE860DC75';
+const SECURITY = '/usr/bin/security';
 const DROP_IN = `/etc/sysctl.d/60-${brand.executableName}-sites-ports.conf`;
 const KEYCHAIN = '/Users/dev/Library/Keychains/login.keychain-db';
-const CA_FILE = `/Users/dev/Library/Application Support/${brand.name}/sites/ca-${FINGERPRINT.slice(0, 16)}.pem`;
+const CA_FILE = `/Users/dev/Library/Application Support/${brand.name}/sites/ca-${FINGERPRINT}.pem`;
 
 const resolverText = (port: number): string =>
   `# Added by ${brand.name} for .test names. Undo it in ${brand.name}: System integration.\nnameserver 127.0.0.1\nport ${port}\n`;
@@ -49,22 +66,25 @@ function stepsOf(mock: MockState, kind: SystemChangeKind, undo: boolean, expect:
               admin: true,
             },
           ];
+    // As the core on macOS: the root written for `security`, trusted for TLS only, then the copy removed; Undo deletes
+    // it and its trust settings by SHA-1.
     case 'caTrust':
       return undo
         ? [
-            { action: 'run', argv: ['security', 'remove-trusted-cert', CA_FILE], admin: false },
             {
               action: 'run',
-              argv: ['security', 'delete-certificate', '-Z', FINGERPRINT.slice(0, 40), KEYCHAIN],
+              argv: [SECURITY, 'delete-certificate', '-t', '-Z', SHA1, KEYCHAIN],
               admin: false,
             },
           ]
         : [
+            { action: 'writeFile', path: CA_FILE, content: ROOT_PEM, admin: false },
             {
               action: 'run',
-              argv: ['security', 'add-trusted-cert', '-r', 'trustRoot', '-k', KEYCHAIN, CA_FILE],
+              argv: [SECURITY, 'add-trusted-cert', '-r', 'trustRoot', '-p', 'ssl', '-k', KEYCHAIN, CA_FILE],
               admin: false,
             },
+            { action: 'removeFile', path: CA_FILE, expectSha256: expect, admin: false },
           ];
     case 'lowPorts':
       return undo
@@ -98,7 +118,12 @@ export async function previewChange(
   kind: SystemChangeKind,
   undo: boolean,
 ): Promise<SystemPreview> {
-  const written = kind === 'testNames' ? resolverText(mock.settings['sites.dnsPort']) : SYSCTL_TEXT;
+  const written =
+    kind === 'testNames'
+      ? resolverText(mock.settings['sites.dnsPort'])
+      : kind === 'caTrust'
+        ? ROOT_PEM
+        : SYSCTL_TEXT;
   const steps = stepsOf(mock, kind, undo, await sha256Hex(written));
   const mechanism = MECHANISMS[kind];
   const manual = kind === 'lowPorts';

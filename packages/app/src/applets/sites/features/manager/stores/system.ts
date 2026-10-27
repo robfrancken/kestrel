@@ -11,7 +11,9 @@ import { rowAction, undoOrder } from '../composables/system';
 // and Confirm sends each preview's hash, so the core refuses a plan that changed since (PREVIEW_REQUIRED), and the new
 // plan is shown instead. The provision rung and the OS's own prompt come after. Where {brand} can't ask for admin the
 // preview is the script to run by hand, and Check records the change that script made. The ports toggle (macOS,
-// Windows) runs its preview straight away only while that preview has no step at all.
+// Windows) runs its preview straight away only while that preview has no step at all. The list reads no problem back, so
+// the problem a Turn on, Undo or Check met stays on its row while the row is as that left it: a Turn on that stopped
+// part way reads "on, with a problem", with Undo (security review of #348, B3).
 
 export interface SystemDialog {
   previews: SystemPreview[];
@@ -32,12 +34,31 @@ export const useSystemStore = defineStore('sites.manager.system', () => {
   /** Each manual script shown, by kind: the hash of the preview Check records. */
   const pending = shallowRef<ReadonlyMap<SystemChangeKind, string>>(new Map());
 
+  /** The problem each kind's last Turn on, Undo or Check met, with the state it left the row in. */
+  const met = new Map<SystemChangeKind, Pick<SystemChange, 'state' | 'problem'>>();
+
   const changeOf = (kind: SystemChangeKind) => changes.value.find((change) => change.kind === kind);
+
+  function note(change: SystemChange): void {
+    if (change.problem === null) met.delete(change.kind);
+    else met.set(change.kind, { state: change.state, problem: change.problem });
+  }
+
+  /** A listed change with the problem last met on it, while its state is still the one that left. */
+  function withProblem(change: SystemChange): SystemChange {
+    const last = met.get(change.kind);
+    if (last === undefined || change.problem !== null) return change;
+    if (last.state !== change.state) {
+      met.delete(change.kind);
+      return change;
+    }
+    return { ...change, problem: last.problem };
+  }
 
   async function load(): Promise<void> {
     const found = await tryCore('sites.system.error.list', () => manager().core.sites.system.list({}));
     if (found === undefined) return;
-    changes.value = found;
+    changes.value = found.map(withProblem);
     loaded.value = true;
   }
 
@@ -103,6 +124,7 @@ export const useSystemStore = defineStore('sites.manager.system', () => {
         return changed;
       },
     );
+    if (done !== undefined) note(done);
     return changed ? 'changed' : done === undefined ? 'stopped' : 'done';
   }
 
@@ -152,6 +174,7 @@ export const useSystemStore = defineStore('sites.manager.system', () => {
     );
     busy.value = false;
     if (checked === undefined) return;
+    note(checked);
     const next = new Map(pending.value);
     next.delete(kind);
     pending.value = next;

@@ -6,7 +6,8 @@ import { openApp, test, type MockApp } from './_harness';
 // WP 13.16e (local sites Phase 3 plan §3.2, PR 9): the System integration panel on the mock's `sites` scenario, where
 // `.test` names go through macOS's resolver file, the CA into the login keychain, and Linux's ports through a sysctl
 // change with no way to ask for admin. Each row's preview shows the exact paths, contents and commands as text; Turn
-// on and Undo go through it and the provision rung; the manual path shows the script with Copy, then Check; and
+// on and Undo go through it and the provision rung; trusting the CA names its root by SHA-256 and SHA-1; the ports row
+// says it is system-wide; the manual path shows the script with Copy, then Check; and
 // `sites-shared` serves shop at https://shop.test. Keyboard-only, axe, and screenshots in Graphite and Graphite Light
 // to test-results/ for the pull request.
 
@@ -58,12 +59,20 @@ test('each row’s preview shows the exact paths, contents and commands as text'
   await page.getByTestId('sites.system.dialog.cancel').click();
 
   await page.getByTestId('sites.system.caTrust.preview').click();
-  await expect(step(page, 0).locator('pre')).toContainText('security add-trusted-cert -r trustRoot -k');
+  await expect(step(page, 0).locator('pre')).toContainText('-----BEGIN CERTIFICATE-----');
+  await expect(step(page, 1).locator('pre')).toContainText(
+    'security add-trusted-cert -r trustRoot -p ssl -k',
+  );
   // A path with a space is one quoted argument, not two.
-  await expect(step(page, 0).locator('pre')).toContainText("'/Users/dev/Library/Application Support/");
-  await expect(step(page, 0)).toContainText('as you');
+  await expect(step(page, 1).locator('pre')).toContainText("'/Users/dev/Library/Application Support/");
+  await expect(step(page, 1)).toContainText('as you');
+  // The root by SHA-256, as the row shows it, and by SHA-1, as Windows' prompt shows the thumbprint.
+  await expect(page.getByTestId('sites.system.dialog.certificate')).toContainText(
+    'SHA-256 A3FD E666 10B6 DB6D, SHA-1 6DE99325 B192899E 40D24F34 67A0EF9E E860DC75',
+  );
   await page.getByTestId('sites.system.dialog.cancel').click();
 
+  await expect(page.getByTestId('sites.system.lowPorts.note.systemWide')).toContainText('every program');
   await page.getByTestId('sites.system.lowPorts.preview').click();
   await expect(page.getByTestId('sites.system.dialog.systemWide')).toContainText('every program');
   await expect(page.getByTestId('sites.system.dialog.lowPorts.script')).toContainText(
@@ -129,6 +138,7 @@ test('works from the keyboard alone', async ({ page }) => {
   await page.getByTestId('projects.confirm.run').focus();
   await page.keyboard.press('Enter');
   await expect(row(page, 'caTrust')).toHaveAttribute('data-state', 'on');
+  await expect(page.getByTestId('sites.system.caTrust.note.handRemoval')).toContainText('won’t notice');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('sites.system.panel')).toBeHidden();
 });
@@ -146,7 +156,7 @@ for (const [theme, kind] of [
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`sites-system-${theme}.png`) });
     await page.getByTestId('sites.system.caTrust.apply').click();
-    await expect(step(page, 0)).toBeVisible();
+    await expect(page.getByTestId('sites.system.dialog.certificate')).toBeVisible();
     expect(await serious(page)).toEqual([]);
     await page.screenshot({ path: testInfo.outputPath(`sites-system-preview-${theme}.png`) });
     await page.getByTestId('sites.system.dialog.cancel').click();

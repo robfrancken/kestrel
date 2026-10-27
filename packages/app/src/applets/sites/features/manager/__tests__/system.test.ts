@@ -4,7 +4,15 @@ import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { FeatureContext } from '#app/shell/types';
 import { attachManager } from '../composables/context';
-import { hostsMissing, rowAction, undoOrder } from '../composables/system';
+import {
+  certificateIds,
+  hostsMissing,
+  rowAction,
+  rowNotes,
+  rowState,
+  thumbprintText,
+  undoOrder,
+} from '../composables/system';
 import { useSystemStore } from '../stores/system';
 
 // WP 13.16e (local sites Phase 3 plan §3.2, PR 9): the System integration panel's rules. A row offers Turn on while off
@@ -48,6 +56,54 @@ describe('the rules', () => {
     ).toEqual(['testNames']);
   });
 
+  it('reads a change that stopped part way as on, with a problem, and still offers Undo', () => {
+    const stopped = change({ kind: 'caTrust', state: 'on', problem: 'elevationFailed' });
+    expect(rowState(stopped)).toBe('onProblem');
+    expect(rowAction(stopped)).toBe('undo');
+    expect(rowState(change({ state: 'on' }))).toBe('on');
+    expect(rowState(change({ state: 'off', problem: 'elevationCancelled' }))).toBe('off');
+    expect(rowState(change({ state: 'drifted', problem: 'changedOutside' }))).toBe('drifted');
+  });
+
+  it('notes the ports’ system-wide effect, no browser database on Linux, and a removal by hand going unseen', () => {
+    expect(rowNotes(change({ kind: 'lowPorts', mechanism: 'sysctl' }))).toEqual(['systemWide']);
+    expect(rowNotes(change({ kind: 'lowPorts', available: false, mechanism: null }))).toEqual([]);
+    const linux = change({
+      kind: 'caTrust',
+      state: 'on',
+      mechanism: 'systemStore',
+      detail: { fingerprint: 'a'.repeat(64), nss: 0 },
+    });
+    expect(rowNotes(linux)).toEqual(['nssNone']);
+    expect(rowNotes({ ...linux, detail: { nss: 2 } })).toEqual([]);
+    expect(rowNotes({ ...linux, state: 'off' })).toEqual([]);
+    for (const mechanism of ['userKeychain', 'userRootStore'] as const) {
+      expect(rowNotes(change({ kind: 'caTrust', state: 'on', mechanism }))).toEqual(['handRemoval']);
+      expect(rowNotes(change({ kind: 'caTrust', state: 'off', mechanism }))).toEqual([]);
+    }
+  });
+
+  it('writes a SHA-1 as Windows shows a thumbprint: upper case, in groups of eight', () => {
+    expect(thumbprintText('0a1b2c3d4e5f60718293a4b5c6d7e8f901234567')).toBe(
+      '0A1B2C3D 4E5F6071 8293A4B5 C6D7E8F9 01234567',
+    );
+  });
+
+  it('finds no certificate in a preview that writes none', async () => {
+    const resolver: SystemPreview = {
+      previewHash: 'a'.repeat(64),
+      kind: 'testNames',
+      undo: false,
+      mechanism: 'resolverFile',
+      steps: [
+        { action: 'writeFile', path: '/etc/resolver/test', content: 'nameserver 127.0.0.1\n', admin: true },
+      ],
+      manual: false,
+      script: null,
+    };
+    expect(await certificateIds(resolver)).toBeNull();
+  });
+
   it('names a main site’s .test name the hosts block lacks, and nothing otherwise', () => {
     const site = { slug: 'shop', branch: null } as unknown as Site;
     const hosts = change({ state: 'on', mechanism: 'hostsBlock', detail: { names: ['blog.test'] } });
@@ -74,6 +130,8 @@ describe('the store', () => {
   });
   let calls: string[];
   let next: SystemPreview;
+  let listed: SystemChange[];
+  let applied: SystemChange;
 
   beforeEach(() => {
     setActivePinia(createPinia());
@@ -86,13 +144,15 @@ describe('the store', () => {
         return Promise.resolve(answer());
       };
     const ports = change({ kind: 'lowPorts', available: false, mechanism: null });
+    listed = [ports];
+    applied = { ...ports, state: 'on' };
     attachManager({
       core: {
         sites: {
           system: {
-            list: record('list', () => [ports]),
+            list: record('list', () => listed),
             preview: record('preview', () => next),
-            apply: record('apply', () => ({ ...ports, state: 'on' })),
+            apply: record('apply', () => applied),
             undo: record('undo', () => ports),
             check: record('check', () => ports),
           },
@@ -124,5 +184,29 @@ describe('the store', () => {
     expect(calls.some((call) => call.startsWith('apply'))).toBe(false);
     expect(store.dialog?.previews).toEqual([next]);
     expect(store.dialog?.act).toBe(true);
+  });
+
+  it('keeps the problem a Turn on met while the row is as it left it, since the list reads none back', async () => {
+    const trust = change({ kind: 'caTrust', mechanism: 'systemStore' });
+    listed = [trust];
+    applied = { ...trust, state: 'on', problem: 'elevationFailed' };
+    next = preview({
+      kind: 'caTrust',
+      mechanism: 'systemStore',
+      steps: [{ action: 'run', argv: ['x'], admin: true }],
+    });
+    const store = useSystemStore();
+    await store.load();
+    await store.ask('caTrust', false);
+    listed = [{ ...trust, state: 'on' }];
+    await store.confirm();
+
+    expect(store.changes[0]).toMatchObject({ state: 'on', problem: 'elevationFailed' });
+    listed = [trust];
+    await store.load();
+    expect(store.changes[0]).toMatchObject({ state: 'off', problem: null });
+    listed = [{ ...trust, state: 'on' }];
+    await store.load();
+    expect(store.changes[0]?.problem).toBeNull();
   });
 });
