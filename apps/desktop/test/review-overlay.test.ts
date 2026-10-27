@@ -50,7 +50,13 @@ function world(scroll: { x: number; y: number } | null = { x: 0, y: 0 }) {
   };
 }
 
-const SHOW = { image: IMAGE, mime: 'image/png', opacity: 0.5, offset: { x: 10, y: -20 }, follow: false } as const;
+const SHOW = {
+  image: IMAGE,
+  mime: 'image/png',
+  opacity: 0.5,
+  offset: { x: 10, y: -20 },
+  follow: false,
+} as const;
 
 describe('the overlay window', () => {
   it('is a click-through child of the review window over the site view, with only the bundled page and its preload', async () => {
@@ -79,11 +85,16 @@ describe('the overlay window', () => {
     expect(window?.ignoresMouse).toBe(true);
     expect(window?.shown).toBe(true);
     expect(window?.bounds).toEqual({ x: 100, y: 108, width: 1200, height: 772 });
-    const page = decodeURIComponent(window?.webContents.loaded[0]?.replace(/^data:text\/html;charset=utf-8,/, '') ?? '');
+    const page = decodeURIComponent(
+      window?.webContents.loaded[0]?.replace(/^data:text\/html;charset=utf-8,/, '') ?? '',
+    );
     expect(page).toContain(`content="${OVERLAY_CSP}"`);
     expect(page).not.toMatch(/<script/i);
     expect(window?.webContents.sent).toEqual([
-      { channel: OVERLAY_CHANNELS.set, payload: { src: `data:image/png;base64,${IMAGE}`, opacity: 0.5, x: 10, y: -20 } },
+      {
+        channel: OVERLAY_CHANNELS.set,
+        payload: { src: `data:image/png;base64,${IMAGE}`, opacity: 0.5, x: 10, y: -20 },
+      },
     ]);
   });
 

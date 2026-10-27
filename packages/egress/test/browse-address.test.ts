@@ -28,9 +28,18 @@ describe('isNeverReached', () => {
     expect(isNeverReached(address)).toBe(true);
   });
 
-  it.each(['0.0.0.0', '::', '[::]', '::0.0.0.0', '::ffff:0.0.0.0', 'fe80::1', 'fe80::1%en0', 'ff02::1', '224.0.0.1'])(
-    'refuses the unspecified, link-local or multicast %s',
-    (address) => expect(isNeverReached(address)).toBe(true),
+  it.each([
+    '0.0.0.0',
+    '::',
+    '[::]',
+    '::0.0.0.0',
+    '::ffff:0.0.0.0',
+    'fe80::1',
+    'fe80::1%en0',
+    'ff02::1',
+    '224.0.0.1',
+  ])('refuses the unspecified, link-local or multicast %s', (address) =>
+    expect(isNeverReached(address)).toBe(true),
   );
 
   it('refuses the local-use NAT64 prefix, whose IPv4 address can sit anywhere', () => {

@@ -44,7 +44,9 @@ export class Emitter {
 }
 
 /** Electron's Event: `preventDefault` recorded. */
-export function electronEvent<T extends object>(fields: T = {} as T): T & {
+export function electronEvent<T extends object>(
+  fields: T = {} as T,
+): T & {
   defaultPrevented: boolean;
   preventDefault(): void;
 } {
@@ -172,11 +174,14 @@ export class FakeContents extends Emitter {
   }
 }
 
-type FilterListener = (details: { url: string; webContentsId?: number }, callback: (response: { cancel?: boolean }) => void) => void;
+type FilterListener = (
+  details: { url: string; webContentsId?: number },
+  callback: (response: { cancel?: boolean }) => void,
+) => void;
 
 export class FakeSession extends Emitter {
-  permissionRequest: ((contents: unknown, permission: string, callback: (granted: boolean) => void) => void) | null =
-    null;
+  permissionRequest:
+    ((contents: unknown, permission: string, callback: (granted: boolean) => void) => void) | null = null;
   permissionCheck: ((contents: unknown, permission: string) => boolean) | null = null;
   devicePermission: ((details: unknown) => boolean) | null = null;
   displayMedia: ((request: unknown, callback: (streams: object) => void) => void) | null = null;
@@ -228,7 +233,10 @@ export class FakeSession extends Emitter {
   request(url: string, webContentsId?: number): boolean {
     let answer: { cancel?: boolean } | null = null;
     if (!this.filter) throw new Error('no filter');
-    this.filter({ url, ...(webContentsId === undefined ? {} : { webContentsId }) }, (response) => (answer = response));
+    this.filter(
+      { url, ...(webContentsId === undefined ? {} : { webContentsId }) },
+      (response) => (answer = response),
+    );
     if (answer === null) throw new Error('the filter did not answer');
     return (answer as { cancel?: boolean }).cancel !== true;
   }

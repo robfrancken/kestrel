@@ -47,7 +47,12 @@ export function createSiteOverlay(deps: OverlayDeps): SiteOverlay {
     if (!window || window.isDestroyed()) return;
     const content = deps.host.getContentBounds();
     const view = deps.view.getBounds();
-    window.setBounds({ x: content.x + view.x, y: content.y + view.y, width: view.width, height: view.height });
+    window.setBounds({
+      x: content.x + view.x,
+      y: content.y + view.y,
+      width: view.width,
+      height: view.height,
+    });
   }
 
   async function opened(): Promise<BrowserWindow> {

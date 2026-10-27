@@ -1,3 +1,4 @@
+import type { Debugger, NativeImage } from 'electron';
 import { describe, expect, it } from 'vitest';
 
 import { EVIDENCE_MAX_BYTES, EvidenceDataSchema, MainCaptureSchema } from '@suite/contracts';
@@ -12,7 +13,9 @@ import { FakeDebugger, FakeImage } from './review-fakes';
 
 async function attached() {
   const debuggee = new FakeDebugger();
-  const capture = createSiteCapture(debuggee, { now: () => Date.UTC(2026, 9, 28, 12) });
+  const capture = createSiteCapture(debuggee as unknown as Debugger, {
+    now: () => Date.UTC(2026, 9, 28, 12),
+  });
   await capture.attach();
   return { debuggee, capture };
 }
@@ -53,7 +56,11 @@ describe('the console', () => {
     debuggee.event('Runtime.consoleAPICalled', { type: 'assert', args: [stringArg('nope')], timestamp: at });
     debuggee.event('Runtime.consoleAPICalled', {
       type: 'log',
-      args: [{ type: 'undefined' }, { type: 'object', subtype: 'null', value: null }, { type: 'number', unserializableValue: 'NaN' }],
+      args: [
+        { type: 'undefined' },
+        { type: 'object', subtype: 'null', value: null },
+        { type: 'number', unserializableValue: 'NaN' },
+      ],
       timestamp: at,
     });
     debuggee.event('Runtime.exceptionThrown', {
@@ -61,14 +68,27 @@ describe('the console', () => {
       exceptionDetails: {
         text: 'Uncaught',
         lineNumber: 9,
-        exception: { type: 'object', subtype: 'error', description: 'TypeError: x is undefined\n    at f (app.js:10:3)' },
+        exception: {
+          type: 'object',
+          subtype: 'error',
+          description: 'TypeError: x is undefined\n    at f (app.js:10:3)',
+        },
         stackTrace: { callFrames: [{ url: 'https://shop.test/app.js', lineNumber: 9 }] },
       },
     });
     debuggee.event('Log.entryAdded', {
-      entry: { source: 'security', level: 'error', text: 'Refused to load the script', url: 'https://shop.test/', lineNumber: 0, timestamp: at },
+      entry: {
+        source: 'security',
+        level: 'error',
+        text: 'Refused to load the script',
+        url: 'https://shop.test/',
+        lineNumber: 0,
+        timestamp: at,
+      },
     });
-    debuggee.event('Log.entryAdded', { entry: { source: 'other', level: 'verbose', text: 'noise', timestamp: at } });
+    debuggee.event('Log.entryAdded', {
+      entry: { source: 'other', level: 'verbose', text: 'noise', timestamp: at },
+    });
     expect(capture.take().console).toEqual([
       {
         level: 'warn',
@@ -149,7 +169,11 @@ describe('the console', () => {
   it('keeps at most 2,000 entries, counts what fell out, and cuts each one to 2,000 characters', async () => {
     const { debuggee, capture } = await attached();
     for (let i = 0; i < 2_500; i++)
-      debuggee.event('Runtime.consoleAPICalled', { type: 'log', args: [stringArg(`line ${i}`)], timestamp: at });
+      debuggee.event('Runtime.consoleAPICalled', {
+        type: 'log',
+        args: [stringArg(`line ${i}`)],
+        timestamp: at,
+      });
     debuggee.event('Runtime.consoleAPICalled', {
       type: 'log',
       args: [stringArg('x'.repeat(50 * 1024 * 1024))],
@@ -175,7 +199,12 @@ describe('the network', () => {
       type: 'XHR',
       timestamp: 10,
       wallTime: at / 1000,
-      request: { url: 'https://shop.test/api/cart?id=4', method: 'POST', headers: { Cookie: cookie }, postData: 'card=4111' },
+      request: {
+        url: 'https://shop.test/api/cart?id=4',
+        method: 'POST',
+        headers: { Cookie: cookie },
+        postData: 'card=4111',
+      },
     });
     debuggee.event('Network.responseReceived', {
       requestId: '1',
@@ -184,7 +213,11 @@ describe('the network', () => {
       response: {
         status: 201,
         mimeType: 'application/json',
-        headers: { 'X-Request-Id': `r_${'a'.repeat(32)}`, 'Set-Cookie': cookie, 'content-type': 'application/json' },
+        headers: {
+          'X-Request-Id': `r_${'a'.repeat(32)}`,
+          'Set-Cookie': cookie,
+          'content-type': 'application/json',
+        },
       },
     });
     debuggee.event('Network.loadingFinished', { requestId: '1', timestamp: 10.25, encodedDataLength: 512 });
@@ -274,9 +307,7 @@ describe('the network', () => {
     expect(taken.network[0]?.url).toHaveLength(2_048);
     expect(taken.network[0]?.mime).toHaveLength(255);
     expect(taken.network[0]?.failed).toHaveLength(200);
-    expect(
-      MainCaptureSchema.safeParse({ png: 'AAAA', url: '', title: '', ...taken }).success,
-    ).toBe(true);
+    expect(MainCaptureSchema.safeParse({ png: 'AAAA', url: '', title: '', ...taken }).success).toBe(true);
   });
 
   it('keeps at most 2,000 requests and counts what fell out; a capture clears the buffers', async () => {
@@ -313,7 +344,9 @@ describe('the scroll position', () => {
     const worlds = debuggee.commands.filter(({ method }) => method === 'Page.createIsolatedWorld');
     expect(worlds).toHaveLength(2);
     expect(worlds[0]?.params).toMatchObject({ frameId: 'F1', grantUniveralAccess: false });
-    for (const { method, params } of debuggee.commands.filter((command) => command.method === 'Runtime.evaluate'))
+    for (const { method, params } of debuggee.commands.filter(
+      (command) => command.method === 'Runtime.evaluate',
+    ))
       expect(params, method).toMatchObject({ returnByValue: true, contextId: expect.any(Number) as number });
   });
 
@@ -336,16 +369,18 @@ describe('the scroll position', () => {
     capture.take();
     await capture.readScroll();
     for (const { method } of debuggee.commands)
-      expect(method).toMatch(/^(Runtime\.enable|Log\.enable|Network\.enable|Page\.getFrameTree|Page\.createIsolatedWorld|Runtime\.evaluate)$/);
+      expect(method).toMatch(
+        /^(Runtime\.enable|Log\.enable|Network\.enable|Page\.getFrameTree|Page\.createIsolatedWorld|Runtime\.evaluate)$/,
+      );
   });
 });
 
 describe('fitPng', () => {
   it('keeps a screenshot that fits, and scales down one that doesn’t until it does', () => {
     const small = new FakeImage(1280, 800, 200_000);
-    expect(Buffer.from(fitPng(small), 'base64')).toHaveLength(200_000);
+    expect(Buffer.from(fitPng(small as unknown as NativeImage), 'base64')).toHaveLength(200_000);
     const huge = new FakeImage(6_000, 4_000, 40 * 1024 * 1024);
-    const fitted = fitPng(huge);
+    const fitted = fitPng(huge as unknown as NativeImage);
     expect(Buffer.from(fitted, 'base64').length).toBeLessThanOrEqual(EVIDENCE_MAX_BYTES);
     expect(EvidenceDataSchema.safeParse(fitted).success).toBe(true);
   });

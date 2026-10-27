@@ -57,5 +57,6 @@
   "dialog.key": "Choose a key file for {brand} to sign in with",
   "dialog.database": "Choose a database file for {brand} to open",
   "dialog.databaseNew": "Choose where {brand} creates the database file",
-  "dialog.project": "Choose a folder for {brand} to work in"
+  "dialog.project": "Choose a folder for {brand} to work in",
+  "reviewWindow.title": "{title} · Review window"
 }

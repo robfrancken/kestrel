@@ -36,11 +36,16 @@ const bare = (host: string): string => normalizeHost(host).replace(/%.*$/, '');
 /** An IPv6 address's eight 16-bit groups; null for anything else. */
 function ipv6Groups(address: string): number[] | null {
   if (!net.isIPv6(address)) return null;
-  const hex = address.replace(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/, (_all, a: string, b: string, c: string, d: string) =>
-    [(Number(a) << 8) | Number(b), (Number(c) << 8) | Number(d)].map((group) => group.toString(16)).join(':'),
+  const hex = address.replace(
+    /(\d+)\.(\d+)\.(\d+)\.(\d+)$/,
+    (_all, a: string, b: string, c: string, d: string) =>
+      [(Number(a) << 8) | Number(b), (Number(c) << 8) | Number(d)]
+        .map((group) => group.toString(16))
+        .join(':'),
   );
   const [head = '', tail] = hex.split('::');
-  const groups = (part: string): number[] => (part === '' ? [] : part.split(':').map((group) => parseInt(group, 16)));
+  const groups = (part: string): number[] =>
+    part === '' ? [] : part.split(':').map((group) => parseInt(group, 16));
   const before = groups(head);
   const after = tail === undefined ? [] : groups(tail);
   return [...before, ...new Array<number>(8 - before.length - after.length).fill(0), ...after];

@@ -1,11 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { MainMethods } from '@suite/contracts';
+import { createMainClient, createMemoryPair } from '@suite/rpc';
 
 import { onInvoke, onMessage } from '../src/main/ipc';
+import { serveMainRpc } from '../src/main/main-rpc';
 import { createReviewWindows, type ReviewWindows } from '../src/main/review-window';
 import { hardenContents } from '../src/main/security';
-import { asContents, electronEvent, FakeContents, fakeElectron, type FakeSession, type FakeView } from './review-fakes';
+import {
+  asContents,
+  electronEvent,
+  FakeContents,
+  fakeElectron,
+  type FakeSession,
+  type FakeView,
+} from './review-fakes';
 
 // The review window (review Phase 3 plan §3.1, PR 7, review focus 1): main shows a site it didn't write in a sandboxed
 // view with its own in-memory partition and no preload. Every request goes through the core's proxy, answered with the
@@ -92,7 +101,11 @@ describe('the site view', () => {
     expect(view.options.webPreferences).not.toHaveProperty('preload');
     expect(host.options).toMatchObject({ title: 'acme/shop #128 · Review window', x: 88, y: 88 });
     expect(host.options).not.toHaveProperty('parent');
-    expect(host.options.webPreferences).toMatchObject({ sandbox: true, contextIsolation: true, devTools: false });
+    expect(host.options.webPreferences).toMatchObject({
+      sandbox: true,
+      contextIsolation: true,
+      devTools: false,
+    });
     expect(host.children).toEqual([view]);
     expect(session.proxy).toEqual({
       mode: 'fixed_servers',
@@ -108,7 +121,9 @@ describe('the site view', () => {
   it('refuses a second window with the same id, and a URL its lists don’t cover', async () => {
     await open();
     await expect(windows.open(OPEN)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    await expect(windows.open({ ...OPEN, browserId: 'b2', url: 'https://elsewhere.example/' })).rejects.toMatchObject({
+    await expect(
+      windows.open({ ...OPEN, browserId: 'b2', url: 'https://elsewhere.example/' }),
+    ).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });
     expect(fake.sessions.has('review-b2')).toBe(false);
@@ -116,7 +131,15 @@ describe('the site view', () => {
 
   it('denies every permission, device and screen share, and turns the spell checker off', async () => {
     const { site, session } = await open();
-    for (const permission of ['media', 'geolocation', 'notifications', 'clipboard-read', 'midi', 'fullscreen', 'hid']) {
+    for (const permission of [
+      'media',
+      'geolocation',
+      'notifications',
+      'clipboard-read',
+      'midi',
+      'fullscreen',
+      'hid',
+    ]) {
       const granted = vi.fn();
       session.permissionRequest?.(site, permission, granted);
       expect(granted, permission).toHaveBeenCalledWith(false);
@@ -156,12 +179,15 @@ describe('the site view', () => {
       expect(event.defaultPrevented).toBe(true);
       return callback;
     };
-    expect(login({ isProxy: true, host: '127.0.0.1', port: 54_321, scheme: 'basic', realm: 'r' })).toHaveBeenCalledWith(
-      'u1',
-      PASSWORD,
-    );
-    expect(login({ isProxy: true, host: '127.0.0.1', port: 9_999, scheme: 'basic', realm: 'r' })).toHaveBeenCalledWith();
-    expect(login({ isProxy: false, host: 'cdn.example.com', port: 443, scheme: 'basic', realm: 'r' })).toHaveBeenCalledWith();
+    expect(
+      login({ isProxy: true, host: '127.0.0.1', port: 54_321, scheme: 'basic', realm: 'r' }),
+    ).toHaveBeenCalledWith('u1', PASSWORD);
+    expect(
+      login({ isProxy: true, host: '127.0.0.1', port: 9_999, scheme: 'basic', realm: 'r' }),
+    ).toHaveBeenCalledWith();
+    expect(
+      login({ isProxy: false, host: 'cdn.example.com', port: 443, scheme: 'basic', realm: 'r' }),
+    ).toHaveBeenCalledWith();
     expect(changes).toEqual([{ browserId: 'b1', reason: 'blocked', host: 'cdn.example.com', port: 443 }]);
   });
 
@@ -269,7 +295,9 @@ describe('navigation', () => {
     const { site } = await open();
     expect(site.openHandler?.({ url: 'https://cdn.example.com/docs' })).toEqual({ action: 'deny' });
     expect(site.loaded.at(-1)).toBe('https://cdn.example.com/docs');
-    expect(site.openHandler?.({ url: 'https://user:pass@docs.example.org/guide#top' })).toEqual({ action: 'deny' });
+    expect(site.openHandler?.({ url: 'https://user:pass@docs.example.org/guide#top' })).toEqual({
+      action: 'deny',
+    });
     expect(site.openHandler?.({ url: 'javascript:alert(1)' })).toEqual({ action: 'deny' });
     expect(site.loaded).toHaveLength(2);
     expect(changes).toEqual([
@@ -293,7 +321,9 @@ describe('navigation', () => {
   it('drives the view for the core: a covered URL, back, forward and reload', async () => {
     const { site } = await open();
     await windows.navigate({ browserId: 'b1', to: { url: 'https://cdn.example.com/x' } });
-    await expect(windows.navigate({ browserId: 'b1', to: { url: 'https://evil.example/' } })).rejects.toMatchObject({
+    await expect(
+      windows.navigate({ browserId: 'b1', to: { url: 'https://evil.example/' } }),
+    ).rejects.toMatchObject({
       code: 'INVALID_INPUT',
     });
     await windows.navigate({ browserId: 'b1', to: 'back' });
@@ -353,7 +383,13 @@ describe('what main reports', () => {
 
   it('never puts the proxy password in a report or an error', async () => {
     const { site } = await open();
-    site.emit('login', electronEvent(), {}, { isProxy: true, host: '127.0.0.1', port: 54_321 }, () => undefined);
+    site.emit(
+      'login',
+      electronEvent(),
+      {},
+      { isProxy: true, host: '127.0.0.1', port: 54_321 },
+      () => undefined,
+    );
     const failing = fakeElectron();
     failing.electron.fromPartition = () => {
       throw new Error('no session');
@@ -367,6 +403,39 @@ describe('what main reports', () => {
     });
     const error = await broken.open(OPEN).catch((caught: unknown) => caught);
     expect(JSON.stringify([changes, String(error), (error as Error).stack])).not.toContain(PASSWORD);
+  });
+});
+
+describe('main.reviewWindow.*', () => {
+  it('lets the core drive the window, and tells that core what happens in it', async () => {
+    const [coreSide, mainSide] = createMemoryPair();
+    const stop = serveMainRpc(mainSide, {} as never, { ledger: () => [] }, undefined, undefined, windows);
+    const main = createMainClient(coreSide);
+    const heard: unknown[] = [];
+    main.on('main.reviewWindow.changed', (change) => heard.push(change));
+    await main.main.reviewWindow.open(OPEN);
+    const site = fake.views[0]!.webContents;
+    site.emit('did-navigate', electronEvent(), 'https://cdn.example.com/next');
+    await vi.waitFor(() =>
+      expect(heard).toEqual([{ browserId: 'b1', reason: 'navigated', url: 'https://cdn.example.com/next' }]),
+    );
+    const capture = await main.main.reviewWindow.capture({ browserId: 'b1' });
+    expect(capture).toMatchObject({ title: 'Shop', console: [], network: [] });
+    await main.main.reviewWindow.close({ browserId: 'b1' });
+    await expect(main.main.reviewWindow.close({ browserId: 'b1' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    main.close();
+    stop();
+  });
+
+  it('answers UNSUPPORTED without the review window', async () => {
+    const [coreSide, mainSide] = createMemoryPair();
+    const stop = serveMainRpc(mainSide, {} as never, { ledger: () => [] });
+    const main = createMainClient(coreSide);
+    await expect(main.main.reviewWindow.open(OPEN)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
+    main.close();
+    stop();
   });
 });
 
@@ -388,7 +457,9 @@ describe('closing', () => {
     expect(changes).toEqual([{ browserId: 'b1', reason: 'closed' }]);
     expect(() => windows.close({ browserId: 'b1' })).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
     await expect(windows.capture({ browserId: 'b1' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-    await expect(windows.navigate({ browserId: 'b1', to: 'reload' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(windows.navigate({ browserId: 'b1', to: 'reload' })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
   });
 
   it('closes every window when the core goes, reporting nothing to the next core', async () => {
@@ -422,7 +493,11 @@ describe('hardening', () => {
     site.openDevTools({ mode: 'detach' });
     const devtools = new FakeContents();
     expect(windows.isReviewSite(asContents(devtools))).toBe(false);
-    expect(hardened(devtools)).toEqual({ navigates: false, attachesWebview: false, popup: { action: 'deny' } });
+    expect(hardened(devtools)).toEqual({
+      navigates: false,
+      attachesWebview: false,
+      popup: { action: 'deny' },
+    });
     expect(hardened(fake.windows[0]!.webContents)).toEqual({
       navigates: false,
       attachesWebview: false,

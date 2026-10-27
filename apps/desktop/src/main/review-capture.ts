@@ -98,7 +98,10 @@ function previewText(preview: Preview, depth = 0): string {
     else if (property.type === 'undefined') value = 'undefined';
     else if (property.subtype === 'null') value = 'null';
     else if (property.valuePreview && depth < 3) value = previewText(property.valuePreview, depth + 1);
-    else value = JSON.stringify(property.type === 'object' ? (property.value ?? 'Object') : (property.type ?? ''));
+    else
+      value = JSON.stringify(
+        property.type === 'object' ? (property.value ?? 'Object') : (property.type ?? ''),
+      );
     return array ? value : `${JSON.stringify(property.name ?? '')}: ${value}`;
   });
   if (preview.overflow) values.push('…');
@@ -140,7 +143,11 @@ const CONSOLE_LEVELS: Record<string, ConsoleLevel> = {
 function routerRequestId(headers: unknown): string | null {
   if (typeof headers !== 'object' || headers === null) return null;
   for (const [name, value] of Object.entries(headers))
-    if (name.toLowerCase() === 'x-request-id' && typeof value === 'string' && CAPTURE_REQUEST_ID_PATTERN.test(value))
+    if (
+      name.toLowerCase() === 'x-request-id' &&
+      typeof value === 'string' &&
+      CAPTURE_REQUEST_ID_PATTERN.test(value)
+    )
       return value;
   return null;
 }
@@ -159,13 +166,19 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
     return Number.isNaN(date.getTime()) ? new Date(now()).toISOString() : date.toISOString();
   };
 
-  function log(level: ConsoleLevel, text: string, source: CaptureConsoleEntry['source'], timestamp: unknown): void {
+  function log(
+    level: ConsoleLevel,
+    text: string,
+    source: CaptureConsoleEntry['source'],
+    timestamp: unknown,
+  ): void {
     consoleRing.push({ level, text: cut(text, CAPTURE_LIMITS.text), source, at: at(timestamp) });
   }
 
   function started(id: string, params: Record<string, unknown>): void {
     const request = (params['request'] ?? {}) as { url?: unknown; method?: unknown };
-    const method = typeof request.method === 'string' && METHOD.test(request.method) ? request.method : 'OTHER';
+    const method =
+      typeof request.method === 'string' && METHOD.test(request.method) ? request.method : 'OTHER';
     const type = typeof params['type'] === 'string' && TYPE.test(params['type']) ? params['type'] : 'Other';
     const entry: CaptureRequest = {
       method,
@@ -187,7 +200,8 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
 
   function responded(entry: CaptureRequest, response: Record<string, unknown>): void {
     const status = response['status'];
-    entry.status = typeof status === 'number' && Number.isInteger(status) && status >= 0 && status <= 999 ? status : null;
+    entry.status =
+      typeof status === 'number' && Number.isInteger(status) && status >= 0 && status <= 999 ? status : null;
     entry.mime = cutOrNull(response['mimeType'], 255);
     entry.requestId = routerRequestId(response['headers']);
   }
@@ -197,7 +211,8 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
     if (!request) return;
     pending.delete(id);
     const finished = params['timestamp'];
-    if (typeof finished === 'number') request.entry.ms = Math.max(0, Math.round((finished - request.started) * 1000));
+    if (typeof finished === 'number')
+      request.entry.ms = Math.max(0, Math.round((finished - request.started) * 1000));
     if ('errorText' in params) {
       const error = cut(params['errorText'], CAPTURE_LIMITS.failed);
       request.entry.failed = error;
@@ -219,16 +234,23 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
       case 'Runtime.exceptionThrown': {
         const details = (params['exceptionDetails'] ?? {}) as Record<string, unknown>;
         const exception = details['exception'] as Remote | undefined;
-        const message = cut(exception?.description ?? details['text'], CAPTURE_LIMITS.text).split('\n')[0] ?? '';
+        const message =
+          cut(exception?.description ?? details['text'], CAPTURE_LIMITS.text).split('\n')[0] ?? '';
         const source =
-          topFrame(details['stackTrace'] as CallFrames | undefined) ?? sourceOf(details['url'], details['lineNumber']);
+          topFrame(details['stackTrace'] as CallFrames | undefined) ??
+          sourceOf(details['url'], details['lineNumber']);
         log('error', message, source, params['timestamp']);
         return;
       }
       case 'Log.entryAdded': {
         const entry = (params['entry'] ?? {}) as Record<string, unknown>;
         const level = CONSOLE_LEVELS[String(entry['level'])] ?? 'log';
-        log(level, cut(entry['text'], CAPTURE_LIMITS.text), sourceOf(entry['url'], entry['lineNumber']), entry['timestamp']);
+        log(
+          level,
+          cut(entry['text'], CAPTURE_LIMITS.text),
+          sourceOf(entry['url'], entry['lineNumber']),
+          entry['timestamp'],
+        );
         return;
       }
       case 'Network.requestWillBeSent': {
@@ -255,14 +277,18 @@ export function createSiteCapture(debuggee: Debuggee, options: { now?: () => num
     }
   }
 
-  debuggee.on('message', (_event, method, params) => onEvent(method, (params ?? {}) as Record<string, unknown>));
+  debuggee.on('message', (_event, method, params) =>
+    onEvent(method, (params ?? {}) as Record<string, unknown>),
+  );
   debuggee.on('detach', () => {
     enabled = false;
     world = null;
   });
 
   async function isolatedWorld(): Promise<number> {
-    const tree = (await debuggee.sendCommand('Page.getFrameTree')) as { frameTree?: { frame?: { id?: string } } };
+    const tree = (await debuggee.sendCommand('Page.getFrameTree')) as {
+      frameTree?: { frame?: { id?: string } };
+    };
     const frameId = tree.frameTree?.frame?.id;
     if (typeof frameId !== 'string') throw new Error('No main frame');
     if (world?.frameId === frameId) return world.contextId;

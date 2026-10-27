@@ -14,6 +14,7 @@ import {
   Notification,
   safeStorage,
   session,
+  WebContentsView,
   type MessagePortMain,
   type UtilityProcess,
 } from 'electron';
@@ -47,9 +48,11 @@ import { serveMainRpc, utilityProcessTransport } from './main-rpc';
 import { createMenuController } from './menu';
 import { createNotifier, type Notifier } from './notifications';
 import { createOpenRequestRouter, parseOpenRequests, protocolRegistration } from './open-requests';
+import { createReviewWindows } from './review-window';
 import { createSecretService } from './secrets';
 import { enableSandbox, hardenWebContents } from './security';
 import { devToolsAllowed } from './security-policy';
+import { t } from './strings';
 import { focusTestWindow, installTestHooks, isTestBuild, raiseWindow, readWindowMode } from './test-hooks';
 import { currentInstallKind, initUpdater } from './updater';
 import { createWindowManager } from './windows';
@@ -173,6 +176,20 @@ function main(): void {
   };
   const confirmCommand = createCommandConfirmer(confirmerDeps);
   const confirmProgram = createProgramConfirmer(confirmerDeps);
+  // Review Phase 3 plan §3.1: the review window, which the core drives over main.reviewWindow.*. Its site never sees
+  // the dev server: main's filter refuses its origin, and so does the core's proxy, which inherits the same variable.
+  const reviewWindows = createReviewWindows({
+    electron: {
+      fromPartition: (partition) => session.fromPartition(partition),
+      createWindow: (options) => new BrowserWindow({ ...windowIcon, ...options }),
+      createView: (options) => new WebContentsView(options),
+      appWindow: (windowId) => windows.byId(windowId),
+    },
+    devServerUrl: app.isPackaged ? null : (process.env['ELECTRON_RENDERER_URL'] ?? null),
+    overlayPreload: path.join(__dirname, '../preload/overlay.js'),
+    platform: process.platform,
+    windowTitle: (title) => t('reviewWindow.title', { title }),
+  });
   const supervisor = createCoreSupervisor<MessagePortMain>({
     fork: () =>
       forkCoreProcess(path.join(__dirname, 'core.js'), { dataDir, logLevel: 'info', mainLogFile: log.file }),
@@ -180,14 +197,17 @@ function main(): void {
     onStart(child) {
       currentCore = child as UtilityProcess;
       log.info('Core started', { pid: currentCore.pid });
-      // Each core gets its own `main.*` server on its parent port; the previous one died with its core.
+      // Each core gets its own `main.*` server on its parent port; the previous one died with its core, and so did the
+      // review windows' proxy and state, so its windows close, unreported.
       stopMainRpc?.();
+      reviewWindows.closeAll();
       stopMainRpc = serveMainRpc(
         utilityProcessTransport(currentCore),
         secrets,
         egress,
         confirmCommand,
         confirmProgram,
+        reviewWindows,
       );
       fileGrants.attach(currentCore);
     },
@@ -308,7 +328,10 @@ function main(): void {
     createWindow: () => void windows.createWindow(),
   });
 
-  hardenWebContents({ isAppContents: (contents) => windows.windowFor(contents) !== null });
+  hardenWebContents({
+    isAppContents: (contents) => windows.windowFor(contents) !== null,
+    isReviewSite: (contents) => reviewWindows.isReviewSite(contents),
+  });
 
   ipcMain.on(CONNECT_CORE_CHANNEL, (event) => {
     const owner = windows.windowFor(event.sender);

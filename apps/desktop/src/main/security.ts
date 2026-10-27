@@ -20,7 +20,10 @@ export function enableSandbox(): void {
  * after Electron creates it; anything else, the site's DevTools front end included, stays refused. The site view's
  * popups are denied here too until the review window sets its own handler.
  */
-export function hardenContents(contents: WebContents, isReviewSite: (contents: WebContents) => boolean): void {
+export function hardenContents(
+  contents: WebContents,
+  isReviewSite: (contents: WebContents) => boolean,
+): void {
   // Same-document changes (the app's hash routes) don't fire will-navigate; anything else would leave the app.
   contents.on('will-navigate', (event) => {
     if (!isReviewSite(contents)) event.preventDefault();
@@ -34,8 +37,8 @@ export function hardenContents(contents: WebContents, isReviewSite: (contents: W
 }
 
 export function hardenWebContents(options: {
-  isAppContents(contents: WebContents): boolean;
-  isReviewSite(contents: WebContents): boolean;
+  isAppContents: (contents: WebContents) => boolean;
+  isReviewSite: (contents: WebContents) => boolean;
 }): void {
   const ses = session.defaultSession;
   ses.setPermissionRequestHandler((contents, permission, callback) =>

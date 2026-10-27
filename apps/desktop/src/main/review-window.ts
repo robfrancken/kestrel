@@ -13,7 +13,14 @@ import { originRefuser } from '@suite/egress';
 
 import { createSiteCapture, fitPng, type SiteCapture } from './review-capture';
 import { createSiteOverlay, type SiteOverlay } from './review-overlay';
-import { judgeNavigation, judgeRequest, reportedUrl, siteLists, type SiteLists, type SiteVerdict } from './review-site';
+import {
+  judgeNavigation,
+  judgeRequest,
+  reportedUrl,
+  siteLists,
+  type SiteLists,
+  type SiteVerdict,
+} from './review-site';
 
 // The review window (review Phase 3 plan §3.1, WP 14.15, REVIEW-18, review focus 1). Main shows a site it didn't write
 // in a BrowserWindow of its own (not a WindowManager window, so no IPC handler answers it) holding one sandboxed
@@ -43,21 +50,23 @@ export interface ReviewWindowDeps {
   platform: NodeJS.Platform;
   /** The window's title from the core's ("acme/shop #128 · Review window"). */
   windowTitle(title: string): string;
-  now?(): number;
-  every?(ms: number, run: () => void): () => void;
+  now?: () => number;
+  every?: (ms: number, run: () => void) => () => void;
 }
 
 export interface ReviewWindows {
   open(params: Params<'main.reviewWindow.open'>): Promise<void>;
   navigate(params: Params<'main.reviewWindow.navigate'>): Promise<void>;
   allow(params: Params<'main.reviewWindow.allow'>): void;
-  capture(params: Params<'main.reviewWindow.capture'>): Promise<MainMethods['main.reviewWindow.capture']['result']>;
+  capture(
+    params: Params<'main.reviewWindow.capture'>,
+  ): Promise<MainMethods['main.reviewWindow.capture']['result']>;
   overlay(params: Params<'main.reviewWindow.overlay'>): Promise<void>;
   close(params: { browserId: string }): void;
   /** Closes every window, as when the core that opened them is gone. */
   closeAll(): void;
   /** The one exception hardenWebContents makes (security.ts): a review window's site view. */
-  isReviewSite(contents: WebContents): boolean;
+  isReviewSite: (contents: WebContents) => boolean;
   /** Sends main.reviewWindow.changed to `emit` (the current core's) instead; returns a function that stops it. */
   listen(emit: (change: Change) => void): () => void;
 }
@@ -96,7 +105,7 @@ const BLOCKED_NOTICE_MS = 1_000;
 const BLOCKED_KEYS_MAX = 500;
 
 export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
-  const now = deps.now ?? Date.now;
+  const now = deps.now ?? (() => Date.now());
   const every =
     deps.every ??
     ((ms, run) => {
@@ -107,7 +116,14 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
   const siteContents = new WeakSet<WebContents>();
   const devServer = deps.devServerUrl === null ? null : new URL(deps.devServerUrl);
   const refuses = originRefuser(
-    devServer ? [{ host: devServer.hostname, port: Number(devServer.port) || (devServer.protocol === 'https:' ? 443 : 80) }] : [],
+    devServer
+      ? [
+          {
+            host: devServer.hostname,
+            port: Number(devServer.port) || (devServer.protocol === 'https:' ? 443 : 80),
+          },
+        ]
+      : [],
   );
   let emit: ((change: Change) => void) | null = null;
   /** When each window last reported a refused host and port: at most once a second each. */
@@ -140,7 +156,9 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
 
   function covered(site: Pick<Site, 'lists'>, url: string): void {
     if (!judgeNavigation(url, true, site.lists, refuses).allowed)
-      throw suiteError('INVALID_INPUT', 'The review window may not open that address', { data: { reason: 'notCovered' } });
+      throw suiteError('INVALID_INPUT', 'The review window may not open that address', {
+        data: { reason: 'notCovered' },
+      });
   }
 
   /** Permissions, devices, downloads, the spell checker, the proxy and the filter: the partition's own rules. */
@@ -169,7 +187,8 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     ses.setSpellCheckerEnabled(false);
     ses.webRequest.onBeforeRequest((details, callback) => {
       // The site's DevTools front end, its own webContents, loads its own pages; nothing else passes here.
-      const frontEnd = details.webContentsId !== undefined && details.webContentsId !== site.view.webContents.id;
+      const frontEnd =
+        details.webContentsId !== undefined && details.webContentsId !== site.view.webContents.id;
       if (frontEnd && details.url.startsWith('devtools://')) return callback({});
       const verdict = judgeRequest(details.url, site.lists, refuses);
       if (!verdict.allowed) blocked(site, verdict);
@@ -177,7 +196,11 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     });
     const rules = `127.0.0.1:${proxy.port}`;
     // `<-loopback>` takes Chromium's own loopback bypass off, so the site's loopback requests reach the proxy too.
-    await ses.setProxy({ mode: 'fixed_servers', proxyRules: `http=${rules};https=${rules}`, proxyBypassRules: '<-loopback>' });
+    await ses.setProxy({
+      mode: 'fixed_servers',
+      proxyRules: `http=${rules};https=${rules}`,
+      proxyBypassRules: '<-loopback>',
+    });
   }
 
   /** Navigation, popups, webviews, the proxy's challenge, crashes, keys: the site view's own handlers. */
@@ -218,12 +241,16 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
     contents.on('unresponsive', () => report({ browserId: site.id, reason: 'crashed' }));
     contents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.isAutoRepeat) return;
-      const command = deps.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta;
+      const command =
+        deps.platform === 'darwin' ? input.meta && !input.control : input.control && !input.meta;
       const key = input.key.toLowerCase();
       if (command && input.shift && !input.alt && key === 's') {
         event.preventDefault();
         report({ browserId: site.id, reason: 'captureRequested' });
-      } else if (input.key === 'F12' || (command && key === 'i' && (deps.platform === 'darwin' ? input.alt : input.shift))) {
+      } else if (
+        input.key === 'F12' ||
+        (command && key === 'i' && (deps.platform === 'darwin' ? input.alt : input.shift))
+      ) {
         // Only the tester's keys open the site's DevTools: the page can't press them.
         event.preventDefault();
         if (contents.isDevToolsOpened()) contents.closeDevTools();
@@ -271,7 +298,13 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
       title: deps.windowTitle(params.title),
       ...(bounds ? { x: bounds.x + 48, y: bounds.y + 48, width: bounds.width, height: bounds.height } : {}),
       show: false,
-      webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, devTools: false, spellcheck: false },
+      webPreferences: {
+        sandbox: true,
+        contextIsolation: true,
+        nodeIntegration: false,
+        devTools: false,
+        spellcheck: false,
+      },
     };
   }
 
@@ -317,7 +350,8 @@ export function createReviewWindows(deps: ReviewWindowDeps): ReviewWindows {
         guardContents(site, params.proxy);
         const opened = site;
         opened.host.contentView.addChildView(opened.view);
-        for (const event of ['resize', 'move'] as const) opened.host.on(event, () => placeView(opened));
+        opened.host.on('resize', () => placeView(opened));
+        opened.host.on('move', () => placeView(opened));
         placeView(opened);
         await site.capture.attach().catch(() => undefined);
         site.host.show();

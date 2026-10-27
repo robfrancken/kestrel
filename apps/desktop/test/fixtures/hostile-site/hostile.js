@@ -93,5 +93,8 @@ const tries = {
 };
 
 for (const button of document.querySelectorAll('button[data-try]')) {
-  button.addEventListener('click', () => void tries[button.dataset.try](button.dataset.testid, target(button)));
+  button.addEventListener(
+    'click',
+    () => void tries[button.dataset.try](button.dataset.testid, target(button)),
+  );
 }
