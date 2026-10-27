@@ -18,6 +18,7 @@ import { runtimeInternals } from './runtime/internals';
 import { closeHooks, releaseOriginHooks } from './runtime/lifecycle';
 import { migrateConfirmTags } from './runtime/migrate-confirm-tags';
 import { useManagedRuntimes } from './runtimes';
+import { cleanPartial } from './runtimes/managed';
 import { createDriverRegistry, loadBuiltinDrivers } from './server/drivers';
 import { createEventBus } from './server/events';
 import { collectHandlers, loadHandlerModules, toRpcHandlers } from './server/handlers';
@@ -148,6 +149,12 @@ export function startCore(options: StartCoreOptions): CoreHandle {
   // Sites Phase 3 plan §3.1.3: detection lists the runtimes installed from the manifest under this data folder, after
   // the host's own, so `code` finds a PHP on a machine with none.
   useManagedRuntimes(paths.dataDir);
+  // And what an install or a removal left half-done (review of #331), before anything can start a new one.
+  void cleanPartial(paths.dataDir).catch((error: unknown) =>
+    logger.warn('Removing half-finished runtime installs failed', {
+      code: (error as NodeJS.ErrnoException | null)?.code,
+    }),
+  );
 
   // Drops links to targets deleted while the app was closed, and watches the Projects open in a window.
   const projects = runtimeInternals(services).projects;

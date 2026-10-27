@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import {
   DEPLOY_SERVER_REACHES_MAX,
+  isSameMachine,
   PREVIEW_TTL_MS,
   PROVISION_FOUND_MAX_LENGTH,
   PROVISION_MODULES,
@@ -26,6 +27,7 @@ import {
 import type { SshSession } from '@suite/ssh';
 
 import type { Protection } from '#core/runtime/protection';
+import type { AppStore, ProvisionRunPlan } from '#core/store/types';
 import { probeServer } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
 import { PENDING_WP, PROVISION_MODULE_CHECKS } from '../changes/areas/provision';
@@ -44,6 +46,7 @@ import {
   type ServerBinding,
   type ServerChanges,
 } from '../changes/plan';
+import { refuseSystemAccount } from '../changes/areas/provision/user';
 import { readServer, type LiveFile } from '../changes/read';
 import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
@@ -70,6 +73,8 @@ import { readFacts } from './facts';
 // only the operations approved.
 
 export interface ProvisionPlannerDeps extends ProvisionCheckDeps {
+  /** And the Servers' secrets: whether another record of the machine has a stored password (review of #338). */
+  store: ProvisionCheckDeps['store'] & Pick<AppStore, 'serverSecrets'>;
   protection: Pick<Protection, 'registerPreview' | 'effective'>;
   changes: Pick<ServerChanges, 'planWith'>;
   now?: () => Date;
@@ -77,11 +82,11 @@ export interface ProvisionPlannerDeps extends ProvisionCheckDeps {
   modules?: ProvisionModules;
 }
 
-/** What a run provisions: the Server as planned, and the profile. */
+/** What a run provisions: the Server as planned (a run stored before PR 5 has no `auth`), and the profile. */
 export interface ProvisionTarget {
   serverId: string;
   profile: ProvisionProfile;
-  binding: ServerBinding;
+  binding: ProvisionRunPlan['binding'];
 }
 
 /** One approved change set: its module, its request, and SHA-256 of its operations as the user saw them. */
@@ -170,8 +175,15 @@ export function summaryOf(plan: Pick<ProvisionPlan, 'serverName' | 'modules'>): 
   return `provision ${plan.serverName} · ${plural(applied.length, 'module')} · ${plural(sets, 'change set')}`;
 }
 
-/** What needs nothing from the Server: a login hardening would lock out, a deploy user no key logs in as. */
-function refuseProfile(server: Server, profile: ProvisionProfile): void {
+/**
+ * What needs nothing from the Server: a login hardening would lock out, this one or another saved record's of the same
+ * machine (no guard proves those), and a deploy user no key logs in as or that is the provisioning login itself.
+ */
+function refuseProfile(
+  server: Server,
+  profile: ProvisionProfile,
+  others: readonly { server: Server; storedPassword: boolean }[],
+): void {
   // The login is a guard's login and goes into sshd -T: a plain user name only (review of #330).
   if (!UNIX_NAME.test(server.user))
     throw suiteError('INVALID_INPUT', `${server.name} logs in as a user whose name provisioning can’t use`, {
@@ -204,6 +216,51 @@ function refuseProfile(server: Server, profile: ProvisionProfile): void {
       'deployUserReserved',
       `${profile.deployUser} belongs to the system or a service`,
     );
+  // The deploy user has no sudo; the login that provisions keeps its own (review of #330).
+  if (profile.deployUser === server.user)
+    throw refusal(
+      'INVALID_INPUT',
+      'deployUserReserved',
+      `The deploy user can’t be ${server.user}, the login that provisions ${server.name}`,
+      'Choose another name for the deploy user, such as deploy.',
+    );
+  for (const { server: other, storedPassword } of others) {
+    // `auto` falls back to a stored password when its key fails (review of #338).
+    if (
+      other.auth === 'password' ||
+      other.auth === 'keyboardInteractive' ||
+      (other.auth === 'auto' && storedPassword)
+    )
+      throw refusal(
+        'INVALID_INPUT',
+        'keyLoginRequired',
+        `${other.name}, another saved Server of the same machine, logs in with a password, or can fall back to its stored one, which provisioning turns off`,
+        `Change ${other.name}’s login to a key, or remove it, then plan again.`,
+      );
+    if (profile.rootLogin === 'no' && other.user === 'root')
+      throw refusal(
+        'INVALID_INPUT',
+        'rootLoginInUse',
+        `${other.name}, another saved Server of the same machine, logs in as root: turning root login off would lock it out`,
+        'Keep root login by key, or remove that Server first.',
+      );
+  }
+}
+
+/** refuseProfile for `server`, with every other saved record of the same machine (review of #330). */
+export function refuseLogins(
+  store: Pick<AppStore, 'servers' | 'serverSecrets'>,
+  server: Server,
+  profile: ProvisionProfile,
+): void {
+  const others = store.servers
+    .list()
+    .filter((other) => other.id !== server.id && isSameMachine(server, other))
+    .map((other) => ({
+      server: other,
+      storedPassword: store.serverSecrets.get(other.id, 'password') !== null,
+    }));
+  refuseProfile(server, profile, others);
 }
 
 export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPlanner {
@@ -276,14 +333,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
         failed.detail,
         failed.hint ?? undefined,
       );
-    const existing = read.users.get(profile.deployUser);
-    if (existing !== undefined && existing.uid < 1000)
-      throw refusal(
-        'INVALID_INPUT',
-        'deployUserSystem',
-        `${profile.deployUser} is a system account on ${server.name}`,
-        'Choose another name for the deploy user.',
-      );
+    refuseSystemAccount(read, profile.deployUser, server);
     const paths = [...new Set(ids.flatMap((id) => modules[id]?.paths?.(profile) ?? []))];
     const live: ReadonlyMap<string, LiveFile> =
       paths.length === 0
@@ -306,6 +356,18 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       live: found.live,
     });
   }
+
+  /** A change set over the plan's session: the `provision` area's steps plan from what the plan read. */
+  const planOne = (
+    server: Server,
+    request: ServerChangeRequest,
+    found: Awaited<ReturnType<typeof readFor>>,
+    signal: AbortSignal | undefined,
+  ): Promise<PlannedChangeSet> =>
+    deps.changes.planWith(server, request, found.on, {
+      ...(request.area === 'provision' ? { inspected: found.read } : {}),
+      ...(signal === undefined ? {} : { signal }),
+    });
 
   function keep(stored: StoredProvisionPlan): void {
     const at = now().getTime();
@@ -330,7 +392,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       const parsed = ProvisionProfileSchema.safeParse(wanted);
       if (!parsed.success) throw suiteError('INVALID_INPUT', 'That isn’t a provisioning profile');
       const profile = parsed.data;
-      refuseProfile(server, profile);
+      refuseLogins(store, server, profile);
       const target = await contextOf(server, context);
       return withSession(
         () => deps.open(serverId, origin, signal),
@@ -343,12 +405,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
             const sets: PlannedChangeSet[] = [];
             if (check !== null && !check.done)
               for (const request of check.requests) {
-                const set = await deps.changes.planWith(
-                  server,
-                  request,
-                  found.on,
-                  signal === undefined ? {} : { signal },
-                );
+                const set = await planOne(server, request, found, signal);
                 if (set.changeSet.operations.length > 0) sets.push(set);
               }
             planned.push({ id, check, sets });
@@ -449,19 +506,16 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
           'Plan the provisioning again to see the Server as it is now.',
         );
       if (Object.entries(run.binding).some(([key, value]) => binding[key as keyof ServerBinding] !== value))
-        throw changed(`${server.name}’s address, user or tag changed`);
+        throw changed(`${server.name}’s address, login or tag changed`);
+      // Before each module: no login of the machine would be locked out now (review of #330).
+      refuseLogins(store, server, run.profile);
       return withSession(
         () => deps.open(run.serverId, origin, signal),
         async (session) => {
           const found = await readFor(server, run.profile, session, signal);
           const check = checkOf(item.module, server, run.profile, found);
           if (check === null || check.done) return { done: true };
-          const planned = await deps.changes.planWith(
-            server,
-            item.request,
-            found.on,
-            signal === undefined ? {} : { signal },
-          );
+          const planned = await planOne(server, item.request, found, signal);
           if (operationsHash(planned.changeSet.operations) !== item.operationsHash)
             throw changed(`The changes for ‘${item.module}’ on ${server.name} differ from the ones approved`);
           return { done: false, planned };

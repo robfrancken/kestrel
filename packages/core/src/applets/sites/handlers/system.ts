@@ -1,13 +1,18 @@
-import { pendingHandlers } from '#core/server/handlers';
+import { defineHandlers } from '#core/server/handlers';
+import { sitesService } from '../service';
 
 // System integration (local sites design §7.3, Phase 3 plan §3.2, SITES-16): .test names, the local CA's trust and
-// ports 80/443, each previewed, approved, applied with one OS prompt and undone from its record. WP 13.16 implements
-// them.
+// ports 80/443, each previewed, approved, applied with one OS prompt and undone from its record (system/changes.ts).
+// WP 13.16c implements .test names; the CA's trust and the ports arrive with WP 13.16d.
 
-export default pendingHandlers('13.16', [
-  'sites.system.list',
-  'sites.system.preview',
-  'sites.system.apply',
-  'sites.system.undo',
-  'sites.system.check',
-]);
+export default defineHandlers({
+  'sites.system.list': (_params, { services }) => sitesService(services).system.list(),
+  'sites.system.preview': ({ kind, undo }, { services }) =>
+    sitesService(services).system.preview(kind, undo === true),
+  'sites.system.apply': ({ kind, previewHash }, { services, origin, signal }) =>
+    sitesService(services).system.apply(kind, previewHash, origin, signal),
+  'sites.system.undo': ({ kind, previewHash }, { services, origin, signal }) =>
+    sitesService(services).system.undo(kind, previewHash, origin, signal),
+  'sites.system.check': ({ kind, previewHash }, { services }) =>
+    sitesService(services).system.check(kind, previewHash),
+});

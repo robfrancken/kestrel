@@ -208,7 +208,7 @@ export function jobError(job: Pick<ServerJob, 'serverName'>, outcome: JobOutcome
             : `No new SSH session logged in as every kept user on ${job.serverName} after the sshd change${revertText(revert)}`,
         hint: unfinished
           ? `Check sshd on ${job.serverName} from its provider’s console: sshd -T, and the files in /etc/ssh/sshd_config.d.`
-          : 'Check that this machine logs in as each user with a key the new settings accept, then provision again.',
+          : 'Check that this machine logs in as each user with a key the new settings accept, and that no AllowUsers, DenyUsers, AllowGroups or DenyGroups line in sshd’s settings keeps one out; then provision again.',
         retryable: false,
         data: { reason: 'sshReverted' },
       };

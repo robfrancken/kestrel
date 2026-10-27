@@ -40,5 +40,10 @@ export function fakeFs(
       const content = entries[file] ?? BINARY[platform];
       return (typeof content === 'string' ? Buffer.from(content) : content).subarray(0, bytes);
     },
+    // The fake has no links: a folder is any path with a file under it.
+    isRealFolder: (dir) => {
+      const prefix = dir.endsWith(flavour.sep) ? dir : dir + flavour.sep;
+      return Object.keys(entries).some((file) => file.startsWith(prefix));
+    },
   };
 }

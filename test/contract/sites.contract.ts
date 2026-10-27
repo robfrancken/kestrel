@@ -391,23 +391,19 @@ contract('sites', ({ test }) => {
     { mockOnly: '13.15' },
   );
 
-  test(
-    'lists the three system changes, and previews one with its hash',
-    async ({ core }) => {
-      expect((await core.sites.system.list({})).map((change) => change.kind)).toEqual([
-        'testNames',
-        'caTrust',
-        'lowPorts',
-      ]);
-      const preview = await core.sites.system.preview({ kind: 'testNames' });
-      expect(preview).toMatchObject({ kind: 'testNames', undo: false });
-      expect(preview.previewHash).toMatch(/^[0-9a-f]{64}$/);
-      await expect(
-        core.sites.system.apply({ kind: 'testNames', previewHash: 'c'.repeat(64) }),
-      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
-    },
-    { mockOnly: '13.16' },
-  );
+  test('lists the three system changes, and previews one with its hash', async ({ core }) => {
+    expect((await core.sites.system.list({})).map((change) => change.kind)).toEqual([
+      'testNames',
+      'caTrust',
+      'lowPorts',
+    ]);
+    const preview = await core.sites.system.preview({ kind: 'testNames' });
+    expect(preview).toMatchObject({ kind: 'testNames', undo: false });
+    expect(preview.previewHash).toMatch(/^[0-9a-f]{64}$/);
+    await expect(
+      core.sites.system.apply({ kind: 'testNames', previewHash: 'c'.repeat(64) }),
+    ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
+  });
 
   test(
     'lists one native service per kind',

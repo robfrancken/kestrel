@@ -16,6 +16,8 @@ import { describe, expect, it } from 'vitest';
 import type { ProvisionModule, ProvisionModules } from '#core/applets/deploy/changes/areas/provision/module';
 import { PROVISION_PATHS } from '#core/applets/deploy/changes/areas/provision/module';
 import { PROVISION_MODULE_CHECKS } from '#core/applets/deploy/changes/areas/provision';
+import { stampHeader } from '#core/applets/deploy/changes/header';
+import { hardeningBody } from '#core/applets/deploy/changes/areas/provision/ssh';
 import { createServerChanges } from '#core/applets/deploy/changes/plan';
 import { createProvisionPlanner, operationsHash, provisionHash } from '#core/applets/deploy/provision/plan';
 import { PROBE_HEADER } from '#core/servers/probe';
@@ -356,9 +358,95 @@ describe('planning a provisioning run', () => {
       data: { reason: 'unsafeValue', field: 'user' },
     });
     expect(dotted.host.scripts).toEqual([]);
+    // Review of #330: the deploy user is never the login provisioning uses.
+    const same = setup({ draft: { user: 'ubuntu' }, host: freshHost({ privilege: 'sudo' }) });
+    expect(await rejection(same.plan({ ...profile, deployUser: 'ubuntu', rootLogin: 'no' }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'deployUserReserved' },
+    });
+    expect(same.host.scripts).toEqual([]);
     // Root login off is fine for a sudo login.
     const sudo = setup({ draft: { user: 'ubuntu' }, host: freshHost({ privilege: 'sudo' }) });
     expect((await sudo.plan({ ...profile, rootLogin: 'no' })).warnings).toEqual(['passwordLoginOff']);
+  });
+
+  // Review of #330: hardening would lock out another saved record of the machine, which no guard proves.
+  it('refuses when another record of the machine logs in as root with root login off, or by password', async () => {
+    const t = setup({ draft: { user: 'ubuntu' }, host: freshHost({ privilege: 'sudo' }) });
+    t.store.servers.insert({ ...draft, name: 'web-1 (root)', user: 'root' });
+    expect(await rejection(t.plan({ ...profile, rootLogin: 'no' }))).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'rootLoginInUse' },
+      message: expect.stringContaining('web-1 (root)') as unknown,
+    });
+    expect((await t.plan({ ...profile, rootLogin: 'keys' })).planId).toMatch(/^pp_/);
+    t.store.servers.insert({ ...draft, name: 'web-1 (ops)', user: 'ops', auth: 'password' });
+    expect(await rejection(t.plan({ ...profile, rootLogin: 'keys' }))).toMatchObject({
+      data: { reason: 'keyLoginRequired' },
+      message: expect.stringContaining('web-1 (ops)') as unknown,
+    });
+    // Another machine's records don't count.
+    const u = setup();
+    u.store.servers.insert({ ...draft, name: 'web-2', host: 'web-2.example.com', auth: 'password' });
+    expect((await u.plan()).planId).toMatch(/^pp_/);
+  });
+
+  // Review of #338: a record with `auto` login and a stored password would fall back to it, and be locked out.
+  it('refuses another record of the machine that may log in with a stored password', async () => {
+    const t = setup();
+    const auto = t.store.servers.insert({ ...draft, name: 'web-1 (auto)', user: 'ops', auth: 'auto' });
+    expect((await t.plan()).planId).toMatch(/^pp_/);
+    t.store.serverSecrets.set(auto.id, 'password', { ciphertext: 'x', backend: 'test' });
+    expect(await rejection(t.plan())).toMatchObject({
+      data: { reason: 'keyLoginRequired' },
+      message: expect.stringContaining('web-1 (auto)') as unknown,
+    });
+  });
+
+  // Review of #338 (B2), through the planner: the drop-in in place but password login still on is no `done`.
+  it('refuses the ssh module when its drop-in is in place and sshd still allows passwords', async () => {
+    const host = freshHost({
+      files: new Map([
+        [PROVISION_PATHS.hardening, stampHeader(PROVISION_PATHS.hardening, hardeningBody('keys'), null)],
+      ]),
+      sshd: new Map([
+        [
+          'root',
+          new Map([
+            ['passwordauthentication', 'yes'],
+            ['kbdinteractiveauthentication', 'no'],
+            ['permitrootlogin', 'prohibit-password'],
+          ]),
+        ],
+      ]),
+    });
+    const t = setup({
+      host,
+      modules: { ...PROVISION_MODULE_CHECKS, ...LATER, ssh: PROVISION_MODULE_CHECKS.ssh! },
+    });
+    expect(await rejection(t.plan())).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'sshdOverridden' },
+    });
+  });
+
+  it('plans the user and ssh steps from what it read, each behind the sshd guard', async () => {
+    const t = setup({
+      modules: {
+        ...PROVISION_MODULE_CHECKS,
+        ...LATER,
+        user: PROVISION_MODULE_CHECKS.user!,
+        ssh: PROVISION_MODULE_CHECKS.ssh!,
+      },
+    });
+    const plan = await t.plan();
+    const user = plan.modules.find((m) => m.id === 'user')!;
+    const ssh = plan.modules.find((m) => m.id === 'ssh')!;
+    expect([user.state, ssh.state]).toEqual(['apply', 'apply']);
+    expect(
+      user.changeSets[0]!.operations.map((op) => (op.kind === 'command' ? op.argv[0] : op.kind)),
+    ).toEqual(['useradd', 'install', 'install', 'file', 'file', 'sshd', 'systemctl']);
+    expect(ssh.changeSets[0]!.operations.at(-1)).toMatchObject({ argv: ['systemctl', 'reload', 'ssh'] });
   });
 
   it('refuses a failed precondition, and a value the Server can’t take', async () => {
@@ -406,7 +494,7 @@ describe('planning a provisioning run', () => {
     const t = setup({ modules: PROVISION_MODULE_CHECKS });
     const error = await rejection(t.plan());
     expect(error).toMatchObject({ code: 'UNSUPPORTED' });
-    expect((error as Error).message).toContain('WP 15.18d');
+    expect((error as Error).message).toContain('WP 15.18e');
   });
 
   it('shows the change sets masked, as a record keeps them', async () => {
@@ -454,6 +542,22 @@ describe('planning an approved change set again', () => {
     expect(await rejection(t.planner.recheck(stored.run, swap, windowA))).toMatchObject({
       code: 'INVALID_INPUT',
       data: { reason: 'changedSincePlan' },
+    });
+  });
+
+  // Review of #330: before each module, the refusals run again, and the Server's login method is bound too.
+  it('refuses again before each module when a login would now be locked out', async () => {
+    const t = setup();
+    const { stored, item } = await approved(t);
+    t.store.servers.update(t.server.id, { ...draft, auth: 'password' });
+    expect(await rejection(t.planner.recheck(stored.run, item, windowA))).toMatchObject({
+      data: { reason: 'changedSincePlan' },
+    });
+    const u = setup();
+    const again = await approved(u);
+    u.store.servers.insert({ ...draft, name: 'web-1 (ops)', user: 'ops', auth: 'password' });
+    expect(await rejection(u.planner.recheck(again.stored.run, again.item, windowA))).toMatchObject({
+      data: { reason: 'keyLoginRequired' },
     });
   });
 
