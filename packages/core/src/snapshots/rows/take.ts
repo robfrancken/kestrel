@@ -17,7 +17,7 @@ import { refusal, requireLocal } from '../targets';
 import { catalogSql, countSql, rowsEngine, selectSql, tablesOf } from './catalog';
 import { removeRowsFolder, sealFile, tableFile, writeManifest, type RowsManifestTable } from './manifest';
 import { isSecretColumn } from './secret';
-import { digestOf, storedValue } from './values';
+import { countOf, digestOf, storedValue } from './values';
 
 // A rows snapshot (capture and snapshot design §10.3, §14, WP 13.19b): every table of a branch site's own local
 // database, each keyed one's rows in key order through the export engine's streaming read (never the result store),
@@ -53,10 +53,6 @@ function requireBranchDatabase(
     );
   return site;
 }
-
-/** A count as the driver gives it: a number, its text, or a big integer. */
-const countOf = (cell: unknown): number =>
-  Number(typeof cell === 'object' && cell !== null && 'v' in cell ? (cell as { v: string }).v : cell);
 
 /**
  * Streams one keyed table into `file`; null when the snapshot's `room` ran out, the file then removed. A secret column

@@ -15,6 +15,7 @@ import {
   type BuildContext,
 } from '../engines';
 import { isOwnMaskingDatabase } from '../names';
+import { countOf } from '../rows/values';
 import { requireLocal } from '../targets';
 
 // A masked clone's staging database (capture and snapshot design §13.3, WP 13.19c): `<target>__masking_<id>` on the
@@ -100,7 +101,7 @@ async function requireMarker(
   const { collected, options } = collect(job.signal);
   await session.execute(sql, { origin: 'app', ...options });
   const [[count] = []] = collected.rows;
-  if (Number(typeof count === 'object' && count !== null && 'v' in count ? count.v : count) > 0)
+  if (countOf(count) > 0)
     throw suiteError(
       'INTERNAL',
       `${staging} has tables but no marker naming this clone: it is left as it is`,

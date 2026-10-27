@@ -32,6 +32,7 @@ import {
   type BuildContext,
 } from '../engines';
 import { isReservedDatabase, maskingDatabaseName } from '../names';
+import { countOf } from '../rows/values';
 import { linkedTags, refusal, requireLocal, targetOf } from '../targets';
 import { maskingOf, sessionTables, type SourceTable } from './rules';
 import { teamRules, readSource } from './source';
@@ -112,9 +113,6 @@ function dumpArgs(
     ? pgDumpArgs(endpoint, database, options, null)
     : mysqlDumpArgs(optionFile, endpoint, database, options, null, dumpToolFlags(engine, tool));
 }
-
-const countOf = (cell: unknown): number =>
-  Number(typeof cell === 'object' && cell !== null && 'v' in cell ? (cell as { v: string }).v : cell);
 
 export async function clonePlan(
   ctx: BuildContext,
