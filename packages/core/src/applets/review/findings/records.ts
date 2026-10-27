@@ -41,11 +41,7 @@ export async function copyRecords(
     else invalid++;
   }
   own.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.requestId.localeCompare(b.requestId));
-  const past = byIds
-    ? Math.max(0, query.requestIds.length - FINDING_REQUESTS_MAX)
-    : answer.truncated
-      ? 1
-      : 0;
+  const past = byIds ? Math.max(0, query.requestIds.length - FINDING_REQUESTS_MAX) : answer.truncated ? 1 : 0;
   return {
     requests: own.slice(0, FINDING_REQUESTS_MAX),
     omitted: past + Math.max(0, own.length - FINDING_REQUESTS_MAX),

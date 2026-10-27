@@ -386,7 +386,10 @@ describe('the GitLab client', () => {
     const { id, api } = await gitlab();
     h.gitlab.respondNext(
       { path: '/projects/acme%2Fweb%2Fstorefront' },
-      { status: 200, body: { id: 7, default_branch: 'main', issues_enabled: true, issues_access_level: 'disabled' } },
+      {
+        status: 200,
+        body: { id: 7, default_branch: 'main', issues_enabled: true, issues_access_level: 'disabled' },
+      },
     );
     expect(await api.issueAccess(id, storefront, signal())).toEqual({ enabled: false, permitted: null });
     h.gitlab.respondNext(
@@ -397,9 +400,14 @@ describe('the GitLab client', () => {
 
     h.gitlab.respondNext(
       { method: 'POST', path: '/projects/7/issues' },
-      { status: 201, body: { id: 501, iid: 3, web_url: 'https://gitlab.com/acme/web/storefront/-/issues/3' } },
+      {
+        status: 201,
+        body: { id: 501, iid: 3, web_url: 'https://gitlab.com/acme/web/storefront/-/issues/3' },
+      },
     );
-    expect(await api.createIssue(id, storefront, { title: 'It fails', body: 'Steps\n/close' }, signal())).toEqual({
+    expect(
+      await api.createIssue(id, storefront, { title: 'It fails', body: 'Steps\n/close' }, signal()),
+    ).toEqual({
       id: '3',
       url: 'https://gitlab.com/acme/web/storefront/-/issues/3',
     });

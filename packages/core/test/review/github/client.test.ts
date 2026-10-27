@@ -182,14 +182,24 @@ describe('the GitHub client', () => {
         total_count: 2,
         installations: [
           { id: 2, account: { login: 'someone' }, permissions: { issues: 'write' } },
-          { id: 1, account: { login: 'Acme' }, permissions: { pull_requests: 'write', ...(issues ? { issues } : {}) } },
+          {
+            id: 1,
+            account: { login: 'Acme' },
+            permissions: { pull_requests: 'write', ...(issues ? { issues } : {}) },
+          },
         ],
       },
     });
-    h.fake.respondNext({ path: '/repos/acme/shop' }, { status: 200, body: { default_branch: 'main', has_issues: true } });
+    h.fake.respondNext(
+      { path: '/repos/acme/shop' },
+      { status: 200, body: { default_branch: 'main', has_issues: true } },
+    );
     h.fake.respondNext({ path: '/user/installations' }, installation('read'));
     expect(await github.issueAccess(id, shop, signal())).toEqual({ enabled: true, permitted: false });
-    h.fake.respondNext({ path: '/repos/acme/shop' }, { status: 200, body: { default_branch: 'main', has_issues: false } });
+    h.fake.respondNext(
+      { path: '/repos/acme/shop' },
+      { status: 200, body: { default_branch: 'main', has_issues: false } },
+    );
     h.fake.respondNext({ path: '/user/installations' }, installation('write'));
     expect(await github.issueAccess(id, shop, signal())).toEqual({ enabled: false, permitted: true });
     h.fake.respondNext({ path: '/user/installations' }, installation(undefined));

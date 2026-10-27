@@ -508,7 +508,11 @@ export function createGitLabApi(accounts: AccountsApi): HostingApi {
       const answer = await project(accountId, repo, signal);
       const level = str(answer['issues_access_level']);
       const enabled =
-        level === 'disabled' ? false : typeof answer['issues_enabled'] === 'boolean' ? answer['issues_enabled'] : null;
+        level === 'disabled'
+          ? false
+          : typeof answer['issues_enabled'] === 'boolean'
+            ? answer['issues_enabled']
+            : null;
       return { enabled, permitted: null };
     },
 

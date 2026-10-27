@@ -9,13 +9,16 @@ import { counted } from '../text';
 // quick action); the description keeps its lines, each quoted.
 
 /** The marker a finding's comment or issue starts with. */
-export const findingMarker = (findingId: string): string => `<!-- suite:review-finding v1 finding=${findingId} -->`;
+export const findingMarker = (findingId: string): string =>
+  `<!-- suite:review-finding v1 finding=${findingId} -->`;
 
 const sum = (requests: readonly CapturedRequest[], pick: (request: CapturedRequest) => number): number =>
   requests.reduce((total, request) => total + pick(request), 0);
 
 /** What a finding holds, counted: the list's summary and the posted text say the same. */
-export function findingCounts(finding: Pick<ReviewFinding, 'requests' | 'diff'>): ReviewFindingSummary['counts'] {
+export function findingCounts(
+  finding: Pick<ReviewFinding, 'requests' | 'diff'>,
+): ReviewFindingSummary['counts'] {
   const tables = finding.diff?.tables ?? [];
   return {
     requests: finding.requests.length,
@@ -55,7 +58,9 @@ export function findingText({ finding, step, capture }: FindingTextInput): strin
   const database =
     finding.diffState === 'ready'
       ? `database: ${counted(counts.tables, 'table')} changed, ${counted(counts.rows, 'row')}` +
-        ((finding.diff?.omittedTables ?? 0) > 0 ? ` (${counted(finding.diff!.omittedTables, 'table')} left out)` : '')
+        ((finding.diff?.omittedTables ?? 0) > 0
+          ? ` (${counted(finding.diff!.omittedTables, 'table')} left out)`
+          : '')
       : finding.diffState === 'failed'
         ? 'database: its changes couldn’t be read'
         : null;

@@ -195,7 +195,11 @@ describe('review.evidence.add', () => {
     const session = await start();
     h.store.reviewFindings.insert(findingRow(session, 'refunds', { bytes: EVIDENCE_TOTAL_MAX_BYTES }));
     await expect(
-      h.service.evidence.add({ sessionId: session.id, stepId: 'refunds', data: base64(fixture('screenshot.png')) }),
+      h.service.evidence.add({
+        sessionId: session.id,
+        stepId: 'refunds',
+        data: base64(fixture('screenshot.png')),
+      }),
     ).rejects.toMatchObject(refusal('storageFull'));
   });
 

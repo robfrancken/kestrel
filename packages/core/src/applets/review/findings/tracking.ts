@@ -62,7 +62,12 @@ export interface TrackingDeps {
 
 export interface Tracking {
   state(row: ReviewSessionRow, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
-  track(row: ReviewSessionRow, on: boolean, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
+  track(
+    row: ReviewSessionRow,
+    on: boolean,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<FindingTracking>;
   stepStarted(
     row: ReviewSessionRow,
     stepId: string,
@@ -128,7 +133,12 @@ export function createTracking(deps: TrackingDeps): Tracking {
     deps.logger.warn(what, { code: isSuiteError(error) ? error.code : undefined });
 
   /** Whether the target can be tracked, and its estimate: read once per target. */
-  async function estimate(t: SessionTracking, target: RowsTarget | null, origin: OriginPort, signal: AbortSignal) {
+  async function estimate(
+    t: SessionTracking,
+    target: RowsTarget | null,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ) {
     if (target === null) return { available: false, bytes: null };
     const key = `${target.connectionId} ${target.database}`;
     if (t.estimated?.key === key) return t.estimated;
@@ -149,7 +159,11 @@ export function createTracking(deps: TrackingDeps): Tracking {
   const isOn = (t: SessionTracking, available: boolean, bytes: number | null): boolean =>
     available && (t.on ?? (bytes !== null && bytes <= ON_BY_DEFAULT_BYTES));
 
-  async function state(row: ReviewSessionRow, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking> {
+  async function state(
+    row: ReviewSessionRow,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<FindingTracking> {
     const t = of(row.id);
     const { available, bytes } = await estimate(t, branchTarget(deps.store, row.target), origin, signal);
     const step = t.step;
@@ -173,7 +187,7 @@ export function createTracking(deps: TrackingDeps): Tracking {
     target: RowsTarget,
     origin: OriginPort,
     onProgress: (progress: RowsProgress) => void,
-  ): { jobId: string; snapshot: Promise<string>; cancel(): void } {
+  ): { jobId: string; snapshot: Promise<string>; cancel: () => void } {
     let resolve!: (snapshotId: string) => void;
     let reject!: (error: unknown) => void;
     const snapshot = new Promise<string>((res, rej) => ((resolve = res), (reject = rej)));
@@ -200,7 +214,7 @@ export function createTracking(deps: TrackingDeps): Tracking {
     return {
       jobId: info.jobId,
       snapshot,
-      cancel() {
+      cancel: () => {
         try {
           deps.jobs.cancel(info.jobId);
         } catch {
@@ -214,13 +228,21 @@ export function createTracking(deps: TrackingDeps): Tracking {
   /** A step left: its job cancelled, or its snapshot that no diff will use discarded. */
   function abandon(step: Step): void {
     if (step.state === 'ready' && step.snapshotId !== null)
-      void deps.snapshots.discard(step.snapshotId).catch((error: unknown) => quietly('Discarding a step snapshot failed', error));
+      void deps.snapshots
+        .discard(step.snapshotId)
+        .catch((error: unknown) => quietly('Discarding a step snapshot failed', error));
     else step.cancel?.();
     step.settle();
   }
 
   /** Takes the step's snapshot, in the session's turn; a snapshot finished for a step already left is discarded. */
-  function begin(row: ReviewSessionRow, t: SessionTracking, step: Step, target: RowsTarget, origin: OriginPort) {
+  function begin(
+    row: ReviewSessionRow,
+    t: SessionTracking,
+    step: Step,
+    target: RowsTarget,
+    origin: OriginPort,
+  ) {
     void serial(t, async () => {
       if (t.step !== step) return;
       const job = snapshotJob(target, origin, (p) => (step.progress = p.of === 0 ? 1 : p.tables / p.of));
@@ -268,7 +290,8 @@ export function createTracking(deps: TrackingDeps): Tracking {
       const target = branchTarget(deps.store, row.target);
       const { available, bytes } = await estimate(t, target, origin, signal);
       // Only the first time a step is focused, and only one step's snapshot at a time.
-      if (target === null || !isOn(t, available, bytes) || t.snapped.has(stepId)) return state(row, origin, signal);
+      if (target === null || !isOn(t, available, bytes) || t.snapped.has(stepId))
+        return state(row, origin, signal);
       t.snapped.add(stepId);
       const previous = t.step;
       const step: Step = {

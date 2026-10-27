@@ -233,9 +233,13 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     sessionId: string,
   ): T[] => oldestFirst([...rows.values()].filter((row) => row.sessionId === sessionId));
   /** Retention: removes the records of sessions whose pull request closed before `before`; how many. */
-  const removeClosed = <T extends { id: string; sessionId: string }>(rows: Map<string, T>, before: string): number => {
+  const removeClosed = <T extends { id: string; sessionId: string }>(
+    rows: Map<string, T>,
+    before: string,
+  ): number => {
     let removed = 0;
-    for (const row of [...rows.values()]) if (closedBefore(row.sessionId, before) && rows.delete(row.id)) removed++;
+    for (const row of [...rows.values()])
+      if (closedBefore(row.sessionId, before) && rows.delete(row.id)) removed++;
     return removed;
   };
   // Newest first.
@@ -1464,9 +1468,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       olderThan(before) {
         open();
-        return oldestFirst([...reviewEvidence.values()].filter((row) => closedBefore(row.sessionId, before))).map(
-          copy,
-        );
+        return oldestFirst(
+          [...reviewEvidence.values()].filter((row) => closedBefore(row.sessionId, before)),
+        ).map(copy);
       },
       orphans(ids) {
         open();

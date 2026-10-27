@@ -40,7 +40,8 @@ export type FindingChange = {
   reason: 'created' | 'removed' | 'posted' | 'tracking';
 };
 
-export interface FindingsDeps extends Pick<ReviewDeps, 'accounts' | 'hosting'>, Omit<TrackingDeps, 'store' | 'changed'> {
+export interface FindingsDeps
+  extends Pick<ReviewDeps, 'accounts' | 'hosting'>, Omit<TrackingDeps, 'store' | 'changed'> {
   store: Pick<
     AppStore,
     'reviewFindings' | 'reviewEvidence' | 'reviewCaptures' | 'reviewSessions' | 'sites' | 'connections'
@@ -68,17 +69,44 @@ export interface Findings {
   get(findingId: string): ReviewFinding;
   remove(findingId: string): void;
   preview(findingId: string, as: FindingTarget, signal: AbortSignal): Promise<FindingPreview>;
-  post(findingId: string, previewHash: string, signal: AbortSignal): Promise<{ as: FindingTarget; url: string }>;
+  post(
+    findingId: string,
+    previewHash: string,
+    signal: AbortSignal,
+  ): Promise<{ as: FindingTarget; url: string }>;
   tracking(sessionId: string, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
   track(sessionId: string, on: boolean, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
-  stepStarted(sessionId: string, stepId: string, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
+  stepStarted(
+    sessionId: string,
+    stepId: string,
+    origin: OriginPort,
+    signal: AbortSignal,
+  ): Promise<FindingTracking>;
 }
 
 interface Preview extends Previewed {
   as: FindingTarget;
 }
 
-const toFinding = ({ bytes: _bytes, ...finding }: ReviewFindingRow): ReviewFinding => finding;
+const toFinding = (row: ReviewFindingRow): ReviewFinding => ({
+  id: row.id,
+  sessionId: row.sessionId,
+  stepId: row.stepId,
+  sha: row.sha,
+  title: row.title,
+  description: row.description,
+  url: row.url,
+  evidenceId: row.evidenceId,
+  captureId: row.captureId,
+  siteId: row.siteId,
+  requests: row.requests,
+  requestsOmitted: row.requestsOmitted,
+  requestsInvalid: row.requestsInvalid,
+  diff: row.diff,
+  diffState: row.diffState,
+  posted: row.posted,
+  createdAt: row.createdAt,
+});
 
 const summaryOf = (row: ReviewFindingRow): ReviewFindingSummary => ({
   id: row.id,
@@ -96,7 +124,8 @@ const summaryOf = (row: ReviewFindingRow): ReviewFindingSummary => ({
 const newestOf = <T extends { stepId: string; createdAt: string }>(items: readonly T[], stepId: string) =>
   items.filter((item) => item.stepId === stepId).at(-1);
 
-const refused = (reason: 'tooMany', message: string) => suiteError('INVALID_INPUT', message, { data: { reason } });
+const refused = (reason: 'tooMany', message: string) =>
+  suiteError('INVALID_INPUT', message, { data: { reason } });
 
 export function createFindings(deps: FindingsDeps): Findings {
   const { store } = deps;
@@ -184,7 +213,8 @@ export function createFindings(deps: FindingsDeps): Findings {
         params.evidenceId === undefined
           ? newestOf(store.reviewEvidence.list(row.id), step.id)
           : store.reviewEvidence.list(row.id).find((each) => each.id === params.evidenceId);
-      if (params.evidenceId !== undefined && !screenshot) throw suiteError('NOT_FOUND', 'That screenshot is gone');
+      if (params.evidenceId !== undefined && !screenshot)
+        throw suiteError('NOT_FOUND', 'That screenshot is gone');
       const captured =
         params.captureId === undefined
           ? newestOf(store.reviewCaptures.summaries(row.id), step.id)
@@ -192,7 +222,9 @@ export function createFindings(deps: FindingsDeps): Findings {
       if (params.captureId !== undefined && !captured) throw suiteError('NOT_FOUND', 'That capture is gone');
       const capture = captured ? store.reviewCaptures.get(captured.id) : null;
       const requestIds = [
-        ...new Set(capture?.network.flatMap((request) => (request.requestId === null ? [] : [request.requestId]))),
+        ...new Set(
+          capture?.network.flatMap((request) => (request.requestId === null ? [] : [request.requestId])),
+        ),
       ];
 
       const copied = await records(row, step.id, requestIds, signal);
@@ -223,8 +255,14 @@ export function createFindings(deps: FindingsDeps): Findings {
       const kept: ReviewFindingRow = {
         ...finding,
         sessionId: current.id,
-        evidenceId: finding.evidenceId !== null && store.reviewEvidence.get(finding.evidenceId) ? finding.evidenceId : null,
-        captureId: finding.captureId !== null && store.reviewCaptures.get(finding.captureId) ? finding.captureId : null,
+        evidenceId:
+          finding.evidenceId !== null && store.reviewEvidence.get(finding.evidenceId)
+            ? finding.evidenceId
+            : null,
+        captureId:
+          finding.captureId !== null && store.reviewCaptures.get(finding.captureId)
+            ? finding.captureId
+            : null,
         bytes,
       };
       store.reviewFindings.insert(kept);
@@ -233,7 +271,8 @@ export function createFindings(deps: FindingsDeps): Findings {
     },
 
     list(sessionId) {
-      if (!store.reviewSessions.get(sessionId)) throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
+      if (!store.reviewSessions.get(sessionId))
+        throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
       return store.reviewFindings.list(sessionId).map(summaryOf);
     },
 
@@ -265,16 +304,25 @@ export function createFindings(deps: FindingsDeps): Findings {
         const { row, account, api, access, title, body } = composed;
         if (preview.as === 'issue') {
           if (access?.enabled === false)
-            throw suiteError('REMOTE_FORBIDDEN', `Issues are turned off in ${row.repository.owner}/${row.repository.name}`, {
-              data: { reason: 'permission' },
-            });
+            throw suiteError(
+              'REMOTE_FORBIDDEN',
+              `Issues are turned off in ${row.repository.owner}/${row.repository.name}`,
+              {
+                data: { reason: 'permission' },
+              },
+            );
           if (access?.permitted === false)
-            throw suiteError('REMOTE_FORBIDDEN', 'The App’s installation doesn’t grant Issues: read and write yet', {
-              data: { reason: 'permission' },
-            });
+            throw suiteError(
+              'REMOTE_FORBIDDEN',
+              'The App’s installation doesn’t grant Issues: read and write yet',
+              {
+                data: { reason: 'permission' },
+              },
+            );
           url = (await api.createIssue(account.id, row.repository, { title: title!, body }, signal)).url;
         } else
-          url = (await api.upsertComment(account.id, row.repository, row.number, { id: null, body }, signal)).url;
+          url = (await api.upsertComment(account.id, row.repository, row.number, { id: null, body }, signal))
+            .url;
       } catch (error) {
         previews.restore(found.id, preview);
         throw error;

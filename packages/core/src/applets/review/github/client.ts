@@ -438,7 +438,9 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
       if (account.auth !== 'app') return { enabled, permitted: null };
       // An App is installed once per owner: that installation's permissions say whether it may file issues.
       const installation = list(
-        obj(await cachedGet(accountId, '/user/installations', { per_page: '100' }, signal))?.['installations'],
+        obj(await cachedGet(accountId, '/user/installations', { per_page: '100' }, signal))?.[
+          'installations'
+        ],
       )
         .map(obj)
         .find((each) => str(obj(each?.['account'])?.['login'])?.toLowerCase() === repo.owner.toLowerCase());

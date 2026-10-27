@@ -115,11 +115,7 @@ const submission = (id: string, sessionId: string): ReviewSubmissionRow => ({
   login: 'ana',
 });
 
-const capture = (
-  id: string,
-  sessionId: string,
-  patch: Partial<ReviewCaptureRow> = {},
-): ReviewCaptureRow => ({
+const capture = (id: string, sessionId: string, patch: Partial<ReviewCaptureRow> = {}): ReviewCaptureRow => ({
   id,
   sessionId,
   stepId: 'loads',
@@ -573,10 +569,16 @@ describe.each(STORES)('findings, WP 14.14a (%s store)', (_name, make) => {
 
   const diff: RowsDiff = {
     id: '0192f3a4-7b2c-4d4e-9f90-00000000d1ff',
-    tables: [{ name: 'refunds', inserted: [{ id: 7 }], updated: [], deleted: [], omitted: 0, keyless: false }],
+    tables: [
+      { name: 'refunds', inserted: [{ id: 7 }], updated: [], deleted: [], omitted: 0, keyless: false },
+    ],
     omittedTables: 0,
   };
-  const finding = (id: string, sessionId: string, patch: Partial<ReviewFindingRow> = {}): ReviewFindingRow => ({
+  const finding = (
+    id: string,
+    sessionId: string,
+    patch: Partial<ReviewFindingRow> = {},
+  ): ReviewFindingRow => ({
     id,
     sessionId,
     stepId: 'loads',
@@ -617,10 +619,16 @@ describe.each(STORES)('findings, WP 14.14a (%s store)', (_name, make) => {
       expect.objectContaining({ code: 'INTERNAL' }),
     );
 
-    const post = { as: 'issue' as const, url: 'https://github.com/acme/shop/issues/9', at: '2026-10-02T10:05:00.000Z' };
+    const post = {
+      as: 'issue' as const,
+      url: 'https://github.com/acme/shop/issues/9',
+      at: '2026-10-02T10:05:00.000Z',
+    };
     store.reviewFindings.addPost('f1', post);
     expect(store.reviewFindings.get('f1')?.posted).toEqual([post]);
-    expect(() => store.reviewFindings.addPost('nope', post)).toThrow(expect.objectContaining({ code: 'NOT_FOUND' }));
+    expect(() => store.reviewFindings.addPost('nope', post)).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
 
     // The step diff is found by its id: snapshots.diff.get's copy once the core restarted.
     expect(store.reviewFindings.diff(diff.id)).toEqual(diff);

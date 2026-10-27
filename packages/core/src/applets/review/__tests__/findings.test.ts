@@ -67,7 +67,13 @@ function world(options: { estimate?: number | null; database?: boolean } = {}) {
       database:
         options.database === false
           ? null
-          : { engine: 'postgres', name: 'shop_feature', connectionId: 'conn-1', file: null, createdBy: 'sites' },
+          : {
+              engine: 'postgres',
+              name: 'shop_feature',
+              connectionId: 'conn-1',
+              file: null,
+              createdBy: 'sites',
+            },
       run: null,
     },
   });
@@ -90,7 +96,9 @@ function world(options: { estimate?: number | null; database?: boolean } = {}) {
     response: { headers: [], body: { type: 'text/html', bytes: 21, text: SECRET_BODY, truncated: false } },
     route: null,
     queries: [],
-    logs: [{ level: 'error', message: SECRET_LOG, context: null, channel: null, at: '2026-10-21T10:00:00.000Z' }],
+    logs: [
+      { level: 'error', message: SECRET_LOG, context: null, channel: null, at: '2026-10-21T10:00:00.000Z' },
+    ],
     exceptions: [{ class: 'RuntimeException', message: SECRET_LOG, file: null, line: null, trace: [] }],
     mail: [],
     jobs: [],
@@ -127,7 +135,12 @@ function world(options: { estimate?: number | null; database?: boolean } = {}) {
     hold: null as Promise<void> | null,
     taken: [] as string[],
     estimate: vi.fn(() => Promise.resolve(options.estimate === undefined ? 12_000_000 : options.estimate)),
-    async rows(_target: unknown, _origin: OriginPort, signal: AbortSignal, opts?: Omit<RowsOptions, 'maxBytes'>) {
+    async rows(
+      _target: unknown,
+      _origin: OriginPort,
+      signal: AbortSignal,
+      opts?: Omit<RowsOptions, 'maxBytes'>,
+    ) {
       opts?.onProgress?.({ tables: 1, of: 2, rows: 3 });
       if (snapshots.hold)
         await Promise.race([
@@ -140,8 +153,10 @@ function world(options: { estimate?: number | null; database?: boolean } = {}) {
       snapshots.taken.push(snapshotId);
       return { snapshotId };
     },
-    diff: vi.fn((_before: string, _after: string) => Promise.resolve(diff())),
-    discard: vi.fn((_id: string) => Promise.resolve()),
+    diff: vi.fn<(before: string, after: string, signal: AbortSignal) => Promise<RowsDiff>>(() =>
+      Promise.resolve(diff()),
+    ),
+    discard: vi.fn<(snapshotId: string) => Promise<void>>(() => Promise.resolve()),
   };
 
   const jobs = createJobManager({
@@ -167,7 +182,11 @@ function world(options: { estimate?: number | null; database?: boolean } = {}) {
 
   async function start(target: 'site' | 'url' = 'site') {
     const session = await h.service.sessions.start(
-      { repository: { host: 'github.com', owner: 'acme', name: 'shop' }, number: 128, checklist: { kind: 'builtIn' } },
+      {
+        repository: { host: 'github.com', owner: 'acme', name: 'shop' },
+        number: 128,
+        checklist: { kind: 'builtIn' },
+      },
       h.signal,
     );
     h.service.sessions.update(session.id, {
@@ -199,7 +218,7 @@ describe('filing a finding (WP 14.14a)', () => {
       id: uuidv7(),
       evidenceId: shot.id,
       url: SECRET_URL,
-      network: [second!, first!].map((r) => ({
+      network: [second, first].map((r) => ({
         method: 'POST',
         url: SECRET_URL,
         type: 'fetch',
@@ -215,7 +234,7 @@ describe('filing a finding (WP 14.14a)', () => {
     w.h.store.reviewCaptures.insert(capture);
     // Another site's record, and one capture couldn't read, are left out and counted.
     w.capture.answer = {
-      requests: [second!, w.request(3, { siteId: 'another-site' }), first!],
+      requests: [second, w.request(3, { siteId: 'another-site' }), first],
       truncated: false,
       invalid: 1,
     };
@@ -226,7 +245,9 @@ describe('filing a finding (WP 14.14a)', () => {
       w.h.signal,
     );
     expect(ReviewFindingSchema.safeParse(finding).success).toBe(true);
-    expect(w.capture.queries).toEqual([{ siteId: w.site.id, requestIds: [second!.requestId, first!.requestId] }]);
+    expect(w.capture.queries).toEqual([
+      { siteId: w.site.id, requestIds: [second.requestId, first.requestId] },
+    ]);
     expect(finding).toMatchObject({
       sessionId: session.id,
       stepId,
@@ -241,7 +262,7 @@ describe('filing a finding (WP 14.14a)', () => {
       requestsInvalid: 2,
       posted: [],
     });
-    expect(finding.requests.map((r) => r.requestId)).toEqual([first!.requestId, second!.requestId]);
+    expect(finding.requests.map((r) => r.requestId)).toEqual([first.requestId, second.requestId]);
     expect(w.findings.get(finding.id)).toEqual(finding);
     expect(w.findings.list(session.id)).toEqual([
       expect.objectContaining({
@@ -272,9 +293,19 @@ describe('filing a finding (WP 14.14a)', () => {
 
     const u = world();
     const url = await u.start('url');
-    const plain = await u.findings.create({ sessionId: url.session.id, stepId: url.stepId, title: 'x' }, app, u.h.signal);
+    const plain = await u.findings.create(
+      { sessionId: url.session.id, stepId: url.stepId, title: 'x' },
+      app,
+      u.h.signal,
+    );
     expect(u.capture.forFinding).not.toHaveBeenCalled();
-    expect(plain).toMatchObject({ siteId: null, requests: [], diff: null, diffState: 'noDatabase', url: null });
+    expect(plain).toMatchObject({
+      siteId: null,
+      requests: [],
+      diff: null,
+      diffState: 'noDatabase',
+      url: null,
+    });
   });
 
   it('leaves out the newest records past 16 MiB, and counts them', async () => {
@@ -282,10 +313,16 @@ describe('filing a finding (WP 14.14a)', () => {
     const { session, stepId } = await w.start();
     const text = 'x'.repeat(200_000);
     const heavy = (n: number) =>
-      w.request(n, { response: { headers: [], body: { type: 'text/plain', bytes: text.length, text, truncated: true } } });
+      w.request(n, {
+        response: { headers: [], body: { type: 'text/plain', bytes: text.length, text, truncated: true } },
+      });
     const count = Math.ceil(FINDING_MAX_BYTES / text.length) + 5;
     expect(count).toBeLessThanOrEqual(FINDING_REQUESTS_MAX);
-    w.capture.answer = { requests: Array.from({ length: count }, (_, n) => heavy(n)), truncated: false, invalid: 0 };
+    w.capture.answer = {
+      requests: Array.from({ length: count }, (_, n) => heavy(n)),
+      truncated: false,
+      invalid: 0,
+    };
     // The step's time window names its records.
     await w.findings.stepStarted(session.id, stepId, app, w.h.signal);
     const finding = await w.findings.create({ sessionId: session.id, stepId, title: 'x' }, app, w.h.signal);
@@ -326,7 +363,12 @@ describe('filing a finding (WP 14.14a)', () => {
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
 
     const restarted = await v.h.service.sessions.start(
-      { repository: { host: 'github.com', owner: 'acme', name: 'shop' }, number: 128, checklist: { kind: 'builtIn' }, restart: true },
+      {
+        repository: { host: 'github.com', owner: 'acme', name: 'shop' },
+        number: 128,
+        checklist: { kind: 'builtIn' },
+        restart: true,
+      },
       v.h.signal,
     );
     expect(restarted.id).not.toBe(fresh.session.id);
@@ -425,12 +467,20 @@ describe('tracking database changes (WP 14.14a)', () => {
     w.snapshots.hold = null;
     await w.findings.stepStarted(session.id, other, app, w.h.signal);
     await w.settled(session.id);
-    await vi.waitFor(() => expect(w.jobs.list().find((j) => j.jobId === job!.jobId)?.status).toBe('cancelled'));
-    expect((await w.findings.tracking(session.id, app, w.h.signal)).step).toMatchObject({ stepId: other, state: 'ready' });
+    await vi.waitFor(() =>
+      expect(w.jobs.list().find((j) => j.jobId === job!.jobId)?.status).toBe('cancelled'),
+    );
+    expect((await w.findings.tracking(session.id, app, w.h.signal)).step).toMatchObject({
+      stepId: other,
+      state: 'ready',
+    });
 
     await w.findings.track(session.id, false, app, w.h.signal);
     expect(w.snapshots.discard).toHaveBeenCalledWith(w.snapshots.taken.at(-1));
-    expect(await w.findings.stepStarted(session.id, stepId, app, w.h.signal)).toMatchObject({ on: false, step: null });
+    expect(await w.findings.stepStarted(session.id, stepId, app, w.h.signal)).toMatchObject({
+      on: false,
+      step: null,
+    });
     expect(w.snapshots.taken).toHaveLength(1);
   });
 
@@ -440,7 +490,11 @@ describe('tracking database changes (WP 14.14a)', () => {
     await w.findings.stepStarted(session.id, stepId, app, w.h.signal);
     await w.settled(session.id);
     const finding = await w.findings.create({ sessionId: session.id, stepId, title: 'x' }, app, w.h.signal);
-    expect(w.snapshots.diff).toHaveBeenCalledWith(w.snapshots.taken[0], w.snapshots.taken[1], expect.anything());
+    expect(w.snapshots.diff).toHaveBeenCalledWith(
+      w.snapshots.taken[0],
+      w.snapshots.taken[1],
+      expect.anything(),
+    );
     expect(finding.diffState).toBe('ready');
     expect(finding.diff?.tables[0]?.inserted).toEqual([{ id: 7, email: SECRET_ROW }]);
     expect(w.h.store.reviewFindings.diff(finding.diff!.id)).toEqual(finding.diff);
@@ -451,7 +505,11 @@ describe('tracking database changes (WP 14.14a)', () => {
     await w.findings.stepStarted(session.id, other, app, w.h.signal);
     await w.settled(session.id);
     w.snapshots.diff.mockRejectedValueOnce(new Error('disk full'));
-    const failed = await w.findings.create({ sessionId: session.id, stepId: other, title: 'z' }, app, w.h.signal);
+    const failed = await w.findings.create(
+      { sessionId: session.id, stepId: other, title: 'z' },
+      app,
+      w.h.signal,
+    );
     expect(failed).toMatchObject({ diff: null, diffState: 'failed' });
     expect(w.snapshots.discard).toHaveBeenCalledWith(w.snapshots.taken.at(-1));
   });
@@ -481,7 +539,15 @@ describe('posting a finding (WP 14.14a)', () => {
     const { w, finding } = await filed();
     const preview = await w.findings.preview(finding.id, 'comment', w.h.signal);
     expect(preview).toMatchObject({ as: 'comment', title: null, warnings: [] });
-    for (const leaked of [SECRET_PATH, SECRET_LOG, SECRET_BODY, SECRET_ROW, SECRET_URL, 'shop.localhost', '\n/close'])
+    for (const leaked of [
+      SECRET_PATH,
+      SECRET_LOG,
+      SECRET_BODY,
+      SECRET_ROW,
+      SECRET_URL,
+      'shop.localhost',
+      '\n/close',
+    ])
       expect(preview.body, leaked).not.toContain(leaked);
     expect(preview.body).toContain('@‌ana');
     expect(preview.body).toContain('\\!\\[x\\]');
@@ -501,8 +567,15 @@ describe('posting a finding (WP 14.14a)', () => {
     });
     const comment = await w.findings.preview(finding.id, 'comment', w.h.signal);
     const posted = await w.findings.post(finding.id, comment.previewHash, w.h.signal);
-    expect(posted).toEqual({ as: 'comment', url: expect.stringMatching(/^https:\/\/github\.com\//) as string });
-    expect(w.h.github.posts.at(-1)).toMatchObject({ kind: 'comment', number: 128, data: { id: null, body: comment.body } });
+    expect(posted).toEqual({
+      as: 'comment',
+      url: expect.stringMatching(/^https:\/\/github\.com\//) as string,
+    });
+    expect(w.h.github.posts.at(-1)).toMatchObject({
+      kind: 'comment',
+      number: 128,
+      data: { id: null, body: comment.body },
+    });
     // A hash posts once.
     await expect(w.findings.post(finding.id, comment.previewHash, w.h.signal)).rejects.toMatchObject({
       code: 'PREVIEW_REQUIRED',
@@ -511,7 +584,10 @@ describe('posting a finding (WP 14.14a)', () => {
     const issue = await w.findings.preview(finding.id, 'issue', w.h.signal);
     expect(issue.warnings).toEqual(['alreadyPosted']);
     await w.findings.post(finding.id, issue.previewHash, w.h.signal);
-    expect(w.h.github.posts.at(-1)).toMatchObject({ kind: 'issue', data: { title: finding.title, body: issue.body } });
+    expect(w.h.github.posts.at(-1)).toMatchObject({
+      kind: 'issue',
+      data: { title: finding.title, body: issue.body },
+    });
     expect(w.findings.get(finding.id).posted.map((p) => p.as)).toEqual(['comment', 'issue']);
     expect(w.changes).toContainEqual({ sessionId: session.id, findingId: finding.id, reason: 'posted' });
   });
@@ -541,7 +617,10 @@ describe('posting a finding (WP 14.14a)', () => {
   it('warns of the Issues permission, issues turned off and a moved head, and refuses an issue it may not file', async () => {
     const { w, finding } = await filed();
     w.h.github.issues = { enabled: false, permitted: false };
-    w.h.store.reviewSessions.update(finding.sessionId, { headSha: sha('b'), updatedAt: w.h.clock.now.toISOString() });
+    w.h.store.reviewSessions.update(finding.sessionId, {
+      headSha: sha('b'),
+      updatedAt: w.h.clock.now.toISOString(),
+    });
     const issue = await w.findings.preview(finding.id, 'issue', w.h.signal);
     expect(issue.warnings).toEqual(['issuesPermission', 'issuesDisabled', 'headMoved']);
     await expect(w.findings.post(finding.id, issue.previewHash, w.h.signal)).rejects.toMatchObject({

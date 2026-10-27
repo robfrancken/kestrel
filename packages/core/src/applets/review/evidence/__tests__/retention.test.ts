@@ -4,7 +4,14 @@ import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { captureRow, findingRow, harness, sessionEvents, shop, type Harness } from '#core/applets/review/__tests__/fakes';
+import {
+  captureRow,
+  findingRow,
+  harness,
+  sessionEvents,
+  shop,
+  type Harness,
+} from '#core/applets/review/__tests__/fakes';
 import { base64, fixture } from './images';
 
 // Review Phase 2 plan §3.4, "Retention" (Q7): a closed pull request's screenshots go review.evidence.retentionDays
