@@ -3,6 +3,7 @@ import { SESSIONS_LIST_MAX, suiteError } from '@suite/contracts';
 import { requireAccount } from '#mock-core/runtime/accounts';
 import { defineMockHandlers } from '#mock-core/runtime/define';
 import { projectRecord } from '#mock-core/runtime/projects';
+import { removeSessionFindings } from '../findings';
 import { pull } from '../github';
 import { compareSession, updateHead } from '../retest';
 import {
@@ -45,6 +46,8 @@ export default defineMockHandlers({
       if (capture.sessionId === sessionId) review.captures.delete(id);
     for (const [id, note] of review.notes) if (note.sessionId === sessionId) review.notes.delete(id);
     review.wrapUps.delete(sessionId);
+    // WP 14.14a: and its findings.
+    removeSessionFindings(mock, sessionId);
     mock.events.broadcast('review.sessions.changed', { sessionId, reason: 'removed' });
   },
 

@@ -9,6 +9,7 @@ import { CONTRACT_VERSION } from '#contracts/version';
 import {
   FINDING_DESCRIPTION_MAX,
   FINDING_ID_PATTERN,
+  FINDING_ISSUE_TITLE_MAX,
   FINDING_MAX_BYTES,
   FINDING_POST_WARNINGS,
   FINDING_REFUSALS,
@@ -126,6 +127,9 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
     expect(create.safeParse({ ...valid, description: 'x'.repeat(FINDING_DESCRIPTION_MAX) }).success).toBe(
       true,
     );
+    expect(
+      create.safeParse({ ...valid, evidenceId: finding.evidenceId, captureId: finding.captureId }).success,
+    ).toBe(true);
     for (const bad of [
       { ...valid, title: '' },
       { ...valid, title: ' ' },
@@ -137,6 +141,9 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
       { ...valid, sessionId: 'x'.repeat(257) },
       { ...valid, evidenceId: '' },
       { ...valid, captureId: 'x'.repeat(257) },
+      // Screenshots and captures have UUIDv7 ids, as every id the core persists.
+      { ...valid, evidenceId: 'e1' },
+      { ...valid, captureId: FINDING_ID.toUpperCase() },
       { ...valid, extra: true },
     ])
       expect(create.safeParse(bad).success, JSON.stringify(bad).slice(0, 80)).toBe(false);
@@ -185,6 +192,25 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
     expect(ReviewFindingSchema.safeParse({ ...finding, url: 'file:///etc/passwd' }).success).toBe(false);
     expect(ReviewFindingSchema.safeParse({ ...finding, requestsInvalid: -1 }).success).toBe(false);
     expect(ReviewFindingSchema.safeParse({ ...finding, diffState: 'whatever' }).success).toBe(false);
+    expect(ReviewFindingSchema.safeParse({ ...finding, evidenceId: 'e1' }).success).toBe(false);
+    expect(ReviewFindingSchema.safeParse({ ...finding, captureId: 'c1' }).success).toBe(false);
+  });
+
+  it('has a diff exactly when it is ready, and only records of its own site', () => {
+    for (const diffState of ['notTracked', 'noDatabase', 'failed'] as const) {
+      expect(ReviewFindingSchema.safeParse({ ...finding, diff: null, diffState }).success, diffState).toBe(
+        true,
+      );
+      expect(ReviewFindingSchema.safeParse({ ...finding, diffState }).success, diffState).toBe(false);
+    }
+    expect(ReviewFindingSchema.safeParse({ ...finding, diff: null }).success).toBe(false);
+
+    expect(
+      ReviewFindingSchema.safeParse({ ...finding, requests: [request, { ...request, siteId: 'site-2' }] })
+        .success,
+    ).toBe(false);
+    expect(ReviewFindingSchema.safeParse({ ...finding, siteId: null }).success).toBe(false);
+    expect(ReviewFindingSchema.safeParse({ ...finding, siteId: null, requests: [] }).success).toBe(true);
   });
 
   it('caps the whole bundle’s JSON', () => {
@@ -225,17 +251,26 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
       ...comment,
       as: 'issue',
       title: 'Refunding two orders fails',
-      warnings: ['issuesPermission'],
+      warnings: ['issuesPermission', 'issuesDisabled'],
     };
     expect(FindingPreviewSchema.parse(comment)).toEqual(comment);
     expect(FindingPreviewSchema.parse(issue)).toEqual(issue);
     expect(FindingPreviewSchema.safeParse({ ...issue, title: null }).success).toBe(false);
     expect(FindingPreviewSchema.safeParse({ ...comment, title: 'x' }).success).toBe(false);
+    expect(FindingPreviewSchema.safeParse({ ...issue, title: 'two\nlines' }).success).toBe(false);
+    expect(
+      FindingPreviewSchema.safeParse({ ...issue, title: 'x'.repeat(FINDING_ISSUE_TITLE_MAX + 1) }).success,
+    ).toBe(false);
     expect(
       FindingPreviewSchema.safeParse({ ...comment, body: 'x'.repeat(POSTED_BODY_MAX + 1) }).success,
     ).toBe(false);
-    expect(FINDING_POST_WARNINGS).toEqual(['issuesPermission', 'alreadyPosted', 'headMoved']);
-    expect(FINDING_REFUSALS).toEqual(['tooMany', 'superseded', 'notTrackable']);
+    expect(FINDING_POST_WARNINGS).toEqual([
+      'issuesPermission',
+      'issuesDisabled',
+      'alreadyPosted',
+      'headMoved',
+    ]);
+    expect(FINDING_REFUSALS).toEqual(['tooMany', 'superseded', 'notTrackable', 'storageFull']);
     const posted = REVIEW_METHODS['review.findings.post'].result;
     expect(posted.safeParse({ as: 'issue', url: 'https://github.com/acme/shop/issues/9' }).success).toBe(
       true,
@@ -249,7 +284,7 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
       available: true,
       on: true,
       estimateBytes: 12_000_000,
-      step: { stepId: 'refunds', state: 'snapshotting', progress: 0.4 },
+      step: { stepId: 'refunds', state: 'snapshotting', progress: 0.4, jobId: 'job-1' },
     };
     expect(FindingTrackingSchema.parse(tracking)).toEqual(tracking);
     expect(FindingTrackingSchema.safeParse({ ...tracking, step: null, estimateBytes: null }).success).toBe(
@@ -257,6 +292,19 @@ describe('review.findings.* (WP 14.14a, 2.35.0)', () => {
     );
     expect(
       FindingTrackingSchema.safeParse({ ...tracking, step: { ...tracking.step, progress: 2 } }).success,
+    ).toBe(false);
+    // The snapshot's job, to follow and cancel; none once it finished.
+    expect(
+      FindingTrackingSchema.safeParse({
+        ...tracking,
+        step: { ...tracking.step, state: 'ready', jobId: null },
+      }).success,
+    ).toBe(true);
+    expect(
+      FindingTrackingSchema.safeParse({ ...tracking, step: { ...tracking.step, jobId: '' } }).success,
+    ).toBe(false);
+    expect(
+      FindingTrackingSchema.safeParse({ ...tracking, step: { ...tracking.step, jobId: undefined } }).success,
     ).toBe(false);
   });
 
