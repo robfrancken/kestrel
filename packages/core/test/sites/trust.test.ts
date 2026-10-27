@@ -47,7 +47,11 @@ describe('macOS: the login keychain', () => {
 
     const change = await system.apply('caTrust', preview.previewHash, ORIGIN);
 
-    expect(change).toMatchObject({ state: 'on', mechanism: 'userKeychain', detail: { fingerprint: ca.fingerprint } });
+    expect(change).toMatchObject({
+      state: 'on',
+      mechanism: 'userKeychain',
+      detail: { fingerprint: ca.fingerprint },
+    });
     expect(calls.approve).toEqual([expect.objectContaining({ riskClass: 'provision', target: 'caTrust' })]);
     expect(calls.elevate).toEqual([]);
     expect(calls.user).toEqual([preview.steps]);
@@ -69,7 +73,11 @@ describe('macOS: the login keychain', () => {
       { action: 'writeFile', path: PEM, content: ca.rootPem, admin: false },
       { action: 'run', argv: ['/usr/bin/security', 'remove-trusted-cert', PEM], admin: false },
       { action: 'removeFile', path: PEM, expectSha256: sha256(ca.rootPem), admin: false },
-      { action: 'run', argv: ['/usr/bin/security', 'delete-certificate', '-Z', ca.sha1, KEYCHAIN], admin: false },
+      {
+        action: 'run',
+        argv: ['/usr/bin/security', 'delete-certificate', '-Z', ca.sha1, KEYCHAIN],
+        admin: false,
+      },
     ]);
     expect(await system.undo('caTrust', undo.previewHash, ORIGIN)).toMatchObject({ state: 'off' });
     expect(store.siteSystemChanges.get('caTrust')).toBeNull();
@@ -83,14 +91,22 @@ describe('macOS: the login keychain', () => {
     current.current = realCa('rotated');
 
     expect((await system.preview('caTrust', true)).steps).toEqual([
-      { action: 'run', argv: ['/usr/bin/security', 'delete-certificate', '-Z', ca.sha1, KEYCHAIN], admin: false },
+      {
+        action: 'run',
+        argv: ['/usr/bin/security', 'delete-certificate', '-Z', ca.sha1, KEYCHAIN],
+        admin: false,
+      },
     ]);
   });
 
   it('records nothing when the user cancels macOS’s own prompt', async () => {
     const { system, elevation, store } = world({ platform: 'darwin' });
     elevation.userOutcome = 'cancelled';
-    const change = await system.apply('caTrust', (await system.preview('caTrust', false)).previewHash, ORIGIN);
+    const change = await system.apply(
+      'caTrust',
+      (await system.preview('caTrust', false)).previewHash,
+      ORIGIN,
+    );
     expect(change).toMatchObject({ state: 'off', problem: 'elevationCancelled' });
     expect(store.siteSystemChanges.get('caTrust')).toBeNull();
   });
@@ -229,6 +245,75 @@ describe('Linux: the system store and NSS databases', () => {
     expect(await system.undo('caTrust', undo.previewHash, ORIGIN)).toMatchObject({ state: 'off' });
     expect(files.has(debian.anchor)).toBe(false);
     expect(calls.destroyed).toBe(1);
+  });
+
+  it('leaves out an NSS database that no longer lists the CA, so Undo never stops on it', async () => {
+    const { system, trusted } = world({
+      platform: 'linux',
+      exists: [...debian.exists, '/usr/bin/certutil'],
+      nss: NSS,
+    });
+    await system.apply('caTrust', (await system.preview('caTrust', false)).previewHash, ORIGIN);
+    trusted.delete(`nss:sql:${NSS[1]!}`);
+
+    const undo = await system.preview('caTrust', true);
+    expect(undo.steps.filter((step) => !step.admin)).toEqual([
+      {
+        action: 'run',
+        argv: ['/usr/bin/certutil', '-d', `sql:${NSS[0]!}`, '-D', '-n', NSS_NAME],
+        admin: false,
+      },
+    ]);
+    expect(await system.undo('caTrust', undo.previewHash, ORIGIN)).toMatchObject({
+      state: 'off',
+      problem: null,
+    });
+  });
+
+  it('records an anchor that already holds this CA’s root (a run cut short), so Undo removes it', async () => {
+    const { system } = world({
+      platform: 'linux',
+      exists: debian.exists,
+      files: { [debian.anchor]: ca.rootPem },
+    });
+    const preview = await system.preview('caTrust', false);
+    expect(preview.steps).toEqual([
+      {
+        action: 'replaceFile',
+        path: debian.anchor,
+        content: ca.rootPem,
+        expectSha256: sha256(ca.rootPem),
+        admin: true,
+      },
+      { action: 'run', argv: debian.update, admin: true },
+    ]);
+
+    await system.apply('caTrust', preview.previewHash, ORIGIN);
+    expect((await system.preview('caTrust', true)).steps[0]).toMatchObject({
+      action: 'removeFile',
+      path: debian.anchor,
+    });
+  });
+
+  it('runs nothing as the user at Check until the script the user ran has written the anchor', async () => {
+    const { system, calls, files } = world({
+      platform: 'linux',
+      exists: [...debian.exists, '/usr/bin/certutil'],
+      nss: NSS,
+      pkexec: false,
+    });
+    const preview = await system.preview('caTrust', false);
+
+    expect(await system.check('caTrust', preview.previewHash)).toMatchObject({ state: 'off' });
+    expect(calls.user).toEqual([]);
+
+    // The user ran the script with sudo.
+    files.set(debian.anchor, ca.rootPem);
+    expect(await system.check('caTrust', preview.previewHash)).toMatchObject({
+      state: 'on',
+      detail: { nss: 2 },
+    });
+    expect(calls.user).toHaveLength(1);
   });
 
   it('warns before Turn on when the CA’s key would be kept with the basic_text backend', async () => {

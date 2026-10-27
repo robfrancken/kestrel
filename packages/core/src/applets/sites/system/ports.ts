@@ -1,10 +1,9 @@
-import { createHash } from 'node:crypto';
-
 import { brand } from '@suite/brand';
 import { suiteError, type SystemProblem, type SystemStep } from '@suite/contracts';
 
 import type { SystemChangeRow } from '#core/store/types';
 import type { ChangePlan, Files } from './changes';
+import { sha256 } from './elevate';
 
 // Ports 80 and 443 (sites Phase 3 plan §3.2.4, WP 13.16d, Q8). Linux lets only root bind ports below
 // ip_unprivileged_port_start (1024 by default): a sysctl drop-in lowers it to 80, which lets every program on the
@@ -24,7 +23,6 @@ export const sysctlDropIn = (): string => `/etc/sysctl.d/60-${brand.executableNa
 /** The only system file a ports change may write. */
 export const portsPaths = (): string[] => [sysctlDropIn()];
 
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
 const COMMENT = `# Added by ${brand.name} so its local sites can use ports 80 and 443. This lets every program on this computer bind ports 80 and up. Undo it in ${brand.name}: System integration.`;
 const DROP_IN_TEXT = `${COMMENT}\n${KEY} = ${LOW}\n`;
 
@@ -51,7 +49,12 @@ function planApply(env: PortsEnv): ChangePlan {
   const previous = portStart(env.files);
   if (previous === null)
     throw suiteError('IO_ERROR', `${brand.name} can’t read ${PORT_START}, so it changes nothing.`);
-  const base = { kind: 'lowPorts' as const, undo: false, mechanism: 'sysctl' as const, details: { previous } };
+  const base = {
+    kind: 'lowPorts' as const,
+    undo: false,
+    mechanism: 'sysctl' as const,
+    details: { previous },
+  };
   const file = sysctlDropIn();
   const holds = (files: Files) => (portStart(files) ?? Infinity) <= LOW;
   // Ports 80 and up are open already (some distributions, containers): nothing to change, nothing to restore.
@@ -87,7 +90,8 @@ function planUndo(env: PortsEnv): ChangePlan {
     ...base,
     steps: [...remove, setValue(previous)],
     targets: [file, PORT_START],
-    verify: (files) => (remove.length === 0 || (files.get(file) ?? null) === null) && portStart(files) === previous,
+    verify: (files) =>
+      (remove.length === 0 || (files.get(file) ?? null) === null) && portStart(files) === previous,
   };
 }
 
@@ -121,7 +125,10 @@ export async function setLowPorts(on: boolean, deps: LowPortsDeps): Promise<Syst
     deps.setPorts(DEFAULT_PORTS.router, DEFAULT_PORTS.https);
     return null;
   }
-  const [router, https] = await Promise.all([deps.portFree(LOW_PORTS.router), deps.portFree(LOW_PORTS.https)]);
+  const [router, https] = await Promise.all([
+    deps.portFree(LOW_PORTS.router),
+    deps.portFree(LOW_PORTS.https),
+  ]);
   if (!router || !https) return 'portBusy';
   deps.setPorts(LOW_PORTS.router, LOW_PORTS.https);
   return null;

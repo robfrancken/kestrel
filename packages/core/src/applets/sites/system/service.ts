@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, lstat, mkdir, readdir, readFile, realpath, unlink, writeFile } from 'node:fs/promises';
+import { access, lstat, mkdir, readdir, readFile, realpath, rm, unlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -51,7 +51,10 @@ const query = (argv: readonly string[]): Promise<{ code: number | null; stdout: 
       { env: childEnv(), windowsHide: true, timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
       (error, stdout) => {
         const failure = error as (NodeJS.ErrnoException & { code?: number | string }) | null;
-        resolve({ code: failure ? (typeof failure.code === 'number' ? failure.code : null) : 0, stdout: String(stdout) });
+        resolve({
+          code: failure ? (typeof failure.code === 'number' ? failure.code : null) : 0,
+          stdout: String(stdout),
+        });
       },
     );
   });
@@ -141,9 +144,11 @@ export function createSystemService(
           const result = await runWaitingOnPrompt(file!, args);
           return { code: result.missing ? null : result.code, stderr: result.stderr };
         },
+        // A copy left by a run cut short goes first; the new one is created, never written through a link.
         async write(file, content) {
           await mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
-          await writeFile(file, content, { mode: 0o600 });
+          await rm(file, { force: true });
+          await writeFile(file, content, { mode: 0o600, flag: 'wx' });
         },
         read: (file) =>
           readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {

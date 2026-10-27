@@ -84,25 +84,28 @@ describe('Linux: the sysctl drop-in', () => {
 });
 
 describe('macOS and Windows: the toggle', () => {
-  it.each(['darwin', 'win32'] as const)('%s: needs no system change, and sets the two ports', async (platform) => {
-    const { system, store, calls } = systemWorld({ platform });
-    expect((await system.list()).find((change) => change.kind === 'lowPorts')).toMatchObject({
-      available: false,
-      state: 'off',
-      mechanism: null,
-    });
-    const preview = await system.preview('lowPorts', false);
-    expect(preview).toMatchObject({ steps: [], mechanism: null, manual: false, script: null });
+  it.each(['darwin', 'win32'] as const)(
+    '%s: needs no system change, and sets the two ports',
+    async (platform) => {
+      const { system, store, calls } = systemWorld({ platform });
+      expect((await system.list()).find((change) => change.kind === 'lowPorts')).toMatchObject({
+        available: false,
+        state: 'off',
+        mechanism: null,
+      });
+      const preview = await system.preview('lowPorts', false);
+      expect(preview).toMatchObject({ steps: [], mechanism: null, manual: false, script: null });
 
-    expect(await system.apply('lowPorts', preview.previewHash, ORIGIN)).toMatchObject({ state: 'on' });
-    expect(ports(store)).toEqual([80, 443]);
-    expect(calls.approve).toEqual([]);
-    expect(calls.elevate).toEqual([]);
+      expect(await system.apply('lowPorts', preview.previewHash, ORIGIN)).toMatchObject({ state: 'on' });
+      expect(ports(store)).toEqual([80, 443]);
+      expect(calls.approve).toEqual([]);
+      expect(calls.elevate).toEqual([]);
 
-    const undo = await system.preview('lowPorts', true);
-    expect(await system.undo('lowPorts', undo.previewHash, ORIGIN)).toMatchObject({ state: 'off' });
-    expect(ports(store)).toEqual([8180, 8443]);
-  });
+      const undo = await system.preview('lowPorts', true);
+      expect(await system.undo('lowPorts', undo.previewHash, ORIGIN)).toMatchObject({ state: 'off' });
+      expect(ports(store)).toEqual([8180, 8443]);
+    },
+  );
 
   it('refuses port 80 when another program holds it, and changes nothing', async () => {
     const { system, store } = systemWorld({ platform: 'darwin', busyPorts: [80] });

@@ -64,7 +64,8 @@ function checkStep(step: SystemStep, allowed: ReadonlySet<string>): void {
 }
 
 const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
-const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
+/** SHA-256 of text as UTF-8, in hex: what the scripts and the records compare files by. */
+export const sha256 = (text: string): string => createHash('sha256').update(text, 'utf8').digest('hex');
 
 /** Root's own PATH: never the user's, which could name a `mv` or `base64` from a folder the user can write. */
 const ROOT_PATH = 'PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH';

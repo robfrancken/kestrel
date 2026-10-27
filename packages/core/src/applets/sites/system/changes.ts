@@ -19,11 +19,19 @@ import type { OriginPort } from '@suite/rpc';
 import type { AppStore, RecordedSystemStep, SystemChangeDetails, SystemChangeRow } from '#core/store/types';
 import { siteHost } from '../branches/names';
 import { canonical } from '../branches/job';
-import { renderScript, SystemChangeError, type ElevationOutcome } from './elevate';
+import { renderScript, sha256, SystemChangeError, type ElevationOutcome } from './elevate';
 import { isHostsName } from './hosts';
 import { namesDrifted, namesMechanism, namesPaths, planTestNames, type NamesMechanism } from './names';
 import { PORT_START, portsDrifted, portsPaths, portsPlan, setLowPorts, sysctlDropIn } from './ports';
-import { linuxStore, NSS_CERTUTIL, trustDrifted, trustMechanism, trustPaths, trustPlan } from './trust';
+import {
+  linuxStore,
+  NSS_CERTUTIL,
+  nssListing,
+  trustDrifted,
+  trustMechanism,
+  trustPaths,
+  trustPlan,
+} from './trust';
 
 // The system-change engine (sites Phase 3 plan §3.2.1). A preview shows the exact steps and their hash. Apply and
 // Undo plan again from what is on disk now, refuse a hash that differs (PREVIEW_REQUIRED), ask the provision rung
@@ -54,6 +62,15 @@ export function systemPaths(platform: NodeJS.Platform): string[] {
   return [...namesPaths(platform), ...trustPaths(platform), ...(platform === 'linux' ? portsPaths() : [])];
 }
 
+/** Whether a plan's admin files read back as it leaves them: the script the user ran has done its part. */
+function adminDone(planned: ChangePlan, files: Files): boolean {
+  return planned.steps.every((step) => {
+    if (!step.admin || step.action === 'run') return true;
+    const current = files.get(step.path) ?? null;
+    return step.action === 'removeFile' ? current === null : current === step.content;
+  });
+}
+
 /** What a preview binds: SHA-256 of the canonical JSON of the kind, the direction, the mechanism and the steps. */
 export const previewHash = (plan: ChangePlan): string =>
   createHash('sha256')
@@ -71,18 +88,18 @@ export interface SystemServiceDeps {
     resolvectl(): Promise<boolean>;
     pkexec(): Promise<boolean>;
     /** Whether a file or folder exists: a trust tool, an anchors folder. */
-    exists(file: string): Promise<boolean>;
+    exists: (file: string) => Promise<boolean>;
     /** The user's NSS databases (folders holding cert9.db): ~/.pki/nssdb and Firefox's profiles. */
     nssDatabases(): Promise<string[]>;
     /** Whether {brand} could listen on this loopback port now. */
-    portFree(port: number): Promise<boolean>;
+    portFree: (port: number) => Promise<boolean>;
   };
   /** Runs the admin steps behind one OS prompt. */
   elevate(steps: readonly SystemStep[], prompt: string): Promise<ElevationOutcome>;
   /** Runs the steps that need no admin, as the user, in order; the OS may ask in its own dialog. */
   runUser(steps: readonly SystemStep[]): Promise<ElevationOutcome>;
   /** Runs a read-only command as the user, to read trust back. */
-  command(argv: readonly string[]): Promise<{ code: number | null; stdout: string }>;
+  command: (argv: readonly string[]) => Promise<{ code: number | null; stdout: string }>;
   /**
    * The local CA: stored() as it is (null without one), ensure() making it first for a preview's fingerprint and root
    * (never the key), destroy() when its trust is undone.
@@ -95,7 +112,7 @@ export interface SystemServiceDeps {
   /** Whether main's secret backend is weak (Linux basic_text), which the CA's key would be stored with. */
   secretsWeak(): Promise<boolean>;
   /** Sets sites.routerPort and sites.httpsPort, and tells every window. */
-  setPorts(router: number, https: number): void;
+  setPorts: (router: number, https: number) => void;
   home: string;
   dataDir: string;
   approve(request: ApprovalRequest, origin: OriginPort, signal?: AbortSignal): Promise<unknown>;
@@ -140,8 +157,6 @@ const RESOLVERS: readonly SystemMechanism[] = ['resolverFile', 'resolvedDropIn']
 /** How many previews Check can name: one per kind and direction is plenty. */
 const MAX_PREVIEWS = 16;
 
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-
 const previewRequired = (kind: SystemChangeKind) =>
   suiteError('PREVIEW_REQUIRED', 'The change differs from the preview. Review it again.', {
     data: { riskClass: 'provision', target: kind, reason: 'mismatch' },
@@ -185,10 +200,15 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     return namesMechanism(platform, resolvConf, resolvectl);
   }
 
-  /** NSS's certutil, and the databases it can reach: none without it (Linux). */
-  async function nssNow(): Promise<{ certutil: boolean; nss: string[] }> {
+  /**
+   * NSS's certutil, and the databases a trust change touches: every one found for Turn on, the recorded ones that still
+   * list the CA for Undo; none without certutil (Linux).
+   */
+  async function nssNow(undo: boolean): Promise<{ certutil: boolean; nss: string[] }> {
     if (platform !== 'linux' || !(await deps.probe.exists(NSS_CERTUTIL))) return { certutil: false, nss: [] };
-    return { certutil: true, nss: await deps.probe.nssDatabases() };
+    if (!undo) return { certutil: true, nss: await deps.probe.nssDatabases() };
+    const recorded = store.siteSystemChanges.get('caTrust')?.details.nss ?? [];
+    return { certutil: true, nss: await nssListing(recorded, deps.command) };
   }
 
   async function planTrust(undo: boolean): Promise<ChangePlan> {
@@ -202,7 +222,7 @@ export function systemService(deps: SystemServiceDeps): SystemService {
       dataDir: deps.dataDir,
       ca,
       store: linux,
-      ...(await nssNow()),
+      ...(await nssNow(undo)),
       files: await snapshot(trustPaths(platform)),
       recorded,
       command: deps.command,
@@ -322,7 +342,15 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     const recorded = store.siteSystemChanges.get('lowPorts');
     const detail = (await deps.probe.pkexec()) ? {} : { manual: true };
     if (recorded === null)
-      return { kind: 'lowPorts', available: true, state: 'off', mechanism: 'sysctl', appliedAt: null, problem, detail };
+      return {
+        kind: 'lowPorts',
+        available: true,
+        state: 'off',
+        mechanism: 'sysctl',
+        appliedAt: null,
+        problem,
+        detail,
+      };
     const files = await snapshot([sysctlDropIn()]).catch(() => null);
     return {
       kind: 'lowPorts',
@@ -412,7 +440,9 @@ export function systemService(deps: SystemServiceDeps): SystemService {
       if (outcome === 'done' && user.length > 0) outcome = await deps.runUser(user);
     } catch (error) {
       outcome =
-        error instanceof SystemChangeError && error.problem === 'changedOutside' ? 'changedOutside' : 'failed';
+        error instanceof SystemChangeError && error.problem === 'changedOutside'
+          ? 'changedOutside'
+          : 'failed';
     }
     return outcome;
   }
@@ -492,13 +522,14 @@ export function systemService(deps: SystemServiceDeps): SystemService {
     async check(kind, hash) {
       const shown = previews.get(hash)?.plan;
       if (shown === undefined || shown.kind !== kind || shown.mechanism === null) throw previewRequired(kind);
+      const after = await snapshot(shown.targets);
+      if (!adminDone(shown, after)) return changeOf(kind);
       // The user ran the admin part; the user's own steps (NSS databases) are {brand}'s to run.
       const user = shown.steps.filter((step) => !step.admin);
       if (user.length > 0) {
         const outcome = await deps.runUser(user);
         if (outcome !== 'done') return changeOf(kind, PROBLEMS[outcome]);
       }
-      const after = await snapshot(shown.targets);
       if (!(await shown.verify(after))) return changeOf(kind);
       const problem = await record(shown, after);
       previews.delete(hash);

@@ -1,9 +1,8 @@
-import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import type { SystemStep } from '@suite/contracts';
 
-import type { ElevationOutcome } from './elevate';
+import { sha256, type ElevationOutcome } from './elevate';
 
 // The steps of a system change that need no admin (sites Phase 3 plan §3.2.3, WP 13.16d): trusting the CA in the
 // user's own keychain or root store, and adding it to the user's NSS databases. They run as the user, in order, after
@@ -22,8 +21,6 @@ export interface UserStepDeps {
   remove(file: string): Promise<void>;
 }
 
-const sha256 = (text: string): string => createHash('sha256').update(text).digest('hex');
-
 /** What the OS says when the user cancels its own dialog: macOS's authorization, Windows' ERROR_CANCELLED. */
 const CANCELLED = /cancel(?:l)?ed by the user|ERROR_CANCELLED|0x800704c7/i;
 
@@ -31,11 +28,15 @@ const CANCELLED = /cancel(?:l)?ed by the user|ERROR_CANCELLED|0x800704c7/i;
 export function isUserCaFile(platform: NodeJS.Platform, dataDir: string, file: string): boolean {
   const paths = platform === 'win32' ? path.win32 : path.posix;
   return (
-    paths.dirname(file) === paths.join(dataDir, 'sites') && /^ca-[0-9a-f]{64}\.pem$/.test(paths.basename(file))
+    paths.dirname(file) === paths.join(dataDir, 'sites') &&
+    /^ca-[0-9a-f]{64}\.pem$/.test(paths.basename(file))
   );
 }
 
-export async function runUserSteps(steps: readonly SystemStep[], deps: UserStepDeps): Promise<ElevationOutcome> {
+export async function runUserSteps(
+  steps: readonly SystemStep[],
+  deps: UserStepDeps,
+): Promise<ElevationOutcome> {
   const user = steps.filter((step) => !step.admin);
   for (const step of user)
     if (step.action !== 'run' && !isUserCaFile(deps.platform, deps.dataDir, step.path)) return 'failed';

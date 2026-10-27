@@ -70,8 +70,14 @@ export function systemWorld(options: WorldOptions) {
   };
   /** The certificates the fake trust stores hold, by store name: what the read-back commands report. */
   const trusted = new Set<string>();
-  const ca = { current: realCa() as { fingerprint: string; rootPem: string; serial: string; sha1: string } | null };
-  const elevation = { outcome: 'done' as ElevationOutcome, writes: true, userOutcome: 'done' as ElevationOutcome };
+  const ca = {
+    current: realCa() as { fingerprint: string; rootPem: string; serial: string; sha1: string } | null,
+  };
+  const elevation = {
+    outcome: 'done' as ElevationOutcome,
+    writes: true,
+    userOutcome: 'done' as ElevationOutcome,
+  };
   const deps: SystemServiceDeps = {
     store,
     platform: options.platform,
@@ -111,7 +117,12 @@ export function systemWorld(options: WorldOptions) {
       store.settings.set('sites.routerPort', router);
       store.settings.set('sites.httpsPort', https);
     },
-    home: options.platform === 'win32' ? 'C:\\Users\\ana' : options.platform === 'darwin' ? '/Users/ana' : '/home/ana',
+    home:
+      options.platform === 'win32'
+        ? 'C:\\Users\\ana'
+        : options.platform === 'darwin'
+          ? '/Users/ana'
+          : '/home/ana',
     dataDir:
       options.platform === 'win32'
         ? 'C:\\Users\\ana\\AppData\\Roaming\\suite'
@@ -164,7 +175,8 @@ export function realCa(label = 'first') {
 /** What a trust command does to the fake stores: add or remove the certificate it names. */
 function trustCommand(trusted: Set<string>, argv: readonly string[]): void {
   const [tool, ...args] = argv;
-  if (tool?.endsWith('security') && args[0] === 'add-trusted-cert') trusted.add(`keychain:${pemSha1(args.at(-1)!)}`);
+  if (tool?.endsWith('security') && args[0] === 'add-trusted-cert')
+    trusted.add(`keychain:${pemSha1(args.at(-1)!)}`);
   if (tool?.endsWith('security') && args[0] === 'delete-certificate') trusted.delete(`keychain:${args[2]!}`);
   if (tool?.endsWith('certutil.exe') && args[1] === '-addstore') trusted.add(`root:${pemSerial(args[3]!)}`);
   if (tool?.endsWith('certutil.exe') && args[1] === '-delstore') trusted.delete(`root:${args[3]!}`);
