@@ -471,6 +471,7 @@ export const findingRow = (
   diff: null,
   diffState: 'notTracked',
   posted: [],
+  counts: { requests: 0, queries: 0, exceptions: 0, logs: 0, mail: 0, jobs: 0, tables: 0, rows: 0 },
   bytes: 0,
   createdAt: '2026-10-28T10:00:00.000Z',
   ...fields,

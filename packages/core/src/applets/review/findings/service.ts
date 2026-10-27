@@ -87,19 +87,6 @@ const toFinding = (row: ReviewFindingRow): ReviewFinding => ({
   createdAt: row.createdAt,
 });
 
-const summaryOf = (row: ReviewFindingRow): ReviewFindingSummary => ({
-  id: row.id,
-  sessionId: row.sessionId,
-  stepId: row.stepId,
-  sha: row.sha,
-  title: row.title,
-  counts: findingCounts(row),
-  screenshot: row.evidenceId !== null,
-  capture: row.captureId !== null,
-  posted: row.posted.map((post) => ({ ...post })),
-  createdAt: row.createdAt,
-});
-
 const newestOf = <T extends { stepId: string; createdAt: string }>(items: readonly T[], stepId: string) =>
   items.filter((item) => item.stepId === stepId).at(-1);
 
@@ -214,6 +201,7 @@ export function createFindings(deps: FindingsDeps): Findings {
           finding.captureId !== null && store.reviewCaptures.get(finding.captureId)
             ? finding.captureId
             : null,
+        counts: findingCounts(finding),
         bytes,
       };
       store.reviewFindings.insert(kept);
@@ -224,7 +212,7 @@ export function createFindings(deps: FindingsDeps): Findings {
     list(sessionId) {
       if (!store.reviewSessions.get(sessionId))
         throw suiteError('NOT_FOUND', `Session ${sessionId} not found`);
-      return store.reviewFindings.list(sessionId).map(summaryOf);
+      return store.reviewFindings.summaries(sessionId);
     },
 
     get: (findingId) => toFinding(find(findingId)),

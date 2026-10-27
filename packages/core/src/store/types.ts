@@ -25,6 +25,7 @@ import type {
   ReviewCapture,
   ReviewCaptureSummary,
   ReviewFinding,
+  ReviewFindingSummary,
   ReviewChecklistStep,
   ReviewEnvironment,
   ReviewEvidence,
@@ -403,10 +404,39 @@ export const captureSummary = (row: Omit<ReviewCaptureRow, 'console' | 'network'
   createdAt: row.createdAt,
 });
 
-/** WP 14.14a: a finding, with the bytes its JSON takes. */
+/** WP 14.14a: a finding, with what it holds counted (the list's summary) and the bytes its JSON takes. */
 export interface ReviewFindingRow extends ReviewFinding {
+  counts: ReviewFindingSummary['counts'];
   bytes: number;
 }
+
+/** A finding without what it copied, for lists. */
+export const findingSummary = (
+  row: Pick<
+    ReviewFindingRow,
+    | 'id'
+    | 'sessionId'
+    | 'stepId'
+    | 'sha'
+    | 'title'
+    | 'counts'
+    | 'evidenceId'
+    | 'captureId'
+    | 'posted'
+    | 'createdAt'
+  >,
+): ReviewFindingSummary => ({
+  id: row.id,
+  sessionId: row.sessionId,
+  stepId: row.stepId,
+  sha: row.sha,
+  title: row.title,
+  counts: { ...row.counts },
+  screenshot: row.evidenceId !== null,
+  capture: row.captureId !== null,
+  posted: row.posted.map((post) => ({ ...post })),
+  createdAt: row.createdAt,
+});
 
 export interface ReviewSubmissionRow {
   submission: ReviewSubmission;
@@ -979,8 +1009,8 @@ export interface AppStore {
   reviewFindings: {
     /** NOT_FOUND for an unknown session; INTERNAL for an id already stored. */
     insert(row: ReviewFindingRow): void;
-    /** Oldest first. */
-    list(sessionId: string): ReviewFindingRow[];
+    /** Oldest first, without what they copied: what the list shows. */
+    summaries(sessionId: string): ReviewFindingSummary[];
     get(id: string): ReviewFindingRow | null;
     count(sessionId: string): number;
     /** Records a post; NOT_FOUND for an unknown finding. */

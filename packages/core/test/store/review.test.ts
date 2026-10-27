@@ -595,6 +595,7 @@ describe.each(STORES)('findings, WP 14.14a (%s store)', (_name, make) => {
     diff: null,
     diffState: 'notTracked',
     posted: [],
+    counts: { requests: 0, queries: 0, exceptions: 0, logs: 0, mail: 0, jobs: 0, tables: 0, rows: 0 },
     bytes: 300,
     createdAt: '2026-10-02T10:01:00.000Z',
     ...patch,
@@ -606,9 +607,31 @@ describe.each(STORES)('findings, WP 14.14a (%s store)', (_name, make) => {
     store.reviewEvidence.insert(evidence('e1', 's1'));
     store.reviewFindings.insert(finding('f2', 's1', { createdAt: '2026-10-02T10:02:00.000Z', bytes: 100 }));
     store.reviewCaptures.insert(capture('c1', 's1', { evidenceId: 'e1' }));
-    const first = finding('f1', 's1', { evidenceId: 'e1', captureId: 'c1', diff, diffState: 'ready' });
+    const counts = { requests: 0, queries: 0, exceptions: 0, logs: 0, mail: 0, jobs: 0, tables: 1, rows: 1 };
+    const first = finding('f1', 's1', {
+      evidenceId: 'e1',
+      captureId: 'c1',
+      diff,
+      diffState: 'ready',
+      counts,
+    });
     store.reviewFindings.insert(first);
-    expect(store.reviewFindings.list('s1').map((f) => f.id)).toEqual(['f1', 'f2']);
+    // The list reads the summary alone: title, counts, whether the screenshot and the capture are kept, the posts.
+    expect(store.reviewFindings.summaries('s1')).toEqual([
+      {
+        id: 'f1',
+        sessionId: 's1',
+        stepId: 'loads',
+        sha: sha('a'),
+        title: 'Refunding fails',
+        counts,
+        screenshot: true,
+        capture: true,
+        posted: [],
+        createdAt: '2026-10-02T10:01:00.000Z',
+      },
+      expect.objectContaining({ id: 'f2', screenshot: false, capture: false }),
+    ]);
     expect(store.reviewFindings.get('f1')).toEqual(first);
     expect(store.reviewFindings.count('s1')).toBe(2);
     expect(store.reviewFindings.totalBytes()).toBe(400);
@@ -640,7 +663,7 @@ describe.each(STORES)('findings, WP 14.14a (%s store)', (_name, make) => {
     expect(store.reviewFindings.get('f1')).toMatchObject({ evidenceId: null, captureId: null });
     store.reviewFindings.remove('f2');
     store.reviewFindings.remove('nope');
-    expect(store.reviewFindings.list('s1').map((f) => f.id)).toEqual(['f1']);
+    expect(store.reviewFindings.summaries('s1').map((f) => f.id)).toEqual(['f1']);
     store.reviewSessions.remove('s1');
     expect(store.reviewFindings.get('f1')).toBeNull();
     expect(store.reviewFindings.diff(diff.id)).toBeNull();
@@ -655,8 +678,131 @@ describe.each(STORES)('findings, WP 14.14a (%s store)', (_name, make) => {
     expect(store.reviewFindings.removeClosedBefore('2026-07-01T00:00:00.000Z')).toBe(1);
     expect(store.reviewFindings.get('f1')).toBeNull();
     store.reviewSessions.insert(session('s3', { number: 131, createdAt: '2026-10-02T11:00:00.000Z' }), 's2');
-    expect(store.reviewFindings.list('s2')).toEqual([]);
-    expect(store.reviewFindings.list('s3').map((f) => f.id)).toEqual(['f2']);
+    expect(store.reviewFindings.summaries('s2')).toEqual([]);
+    expect(store.reviewFindings.summaries('s3').map((f) => f.id)).toEqual(['f2']);
+  });
+});
+
+describe('the findings summary migration (sqlite)', () => {
+  // A finding as migration 025 stored it: its title and its step diff inside the bundle, nothing counted.
+  const diff: RowsDiff = {
+    id: '0192f3a4-7b2c-4d4e-9f90-00000000d1ff',
+    tables: [
+      {
+        name: 'refunds',
+        inserted: [{ id: 7 }, { id: 8 }],
+        updated: [],
+        deleted: [{ id: 2 }],
+        omitted: 0,
+        keyless: false,
+      },
+      {
+        name: 'orders',
+        inserted: [],
+        updated: [{ key: { id: 3 }, changes: { status: { from: 'paid', to: 'refunded' } } }],
+        deleted: [],
+        omitted: 0,
+        keyless: false,
+      },
+    ],
+    omittedTables: 0,
+  };
+  const requests = [
+    { queries: [{}, {}], exceptions: [{}], logs: [{}, {}, {}], mail: [], jobs: [{}] },
+    { queries: [{}], exceptions: [], logs: [], mail: [{}], jobs: [] },
+  ];
+  const bundle = (title: string, withDiff: RowsDiff | null) =>
+    JSON.stringify({
+      title,
+      description: 'Press Refund',
+      url: null,
+      siteId: null,
+      requests: withDiff ? requests : [],
+      requestsOmitted: 0,
+      requestsInvalid: 0,
+      diff: withDiff,
+      diffState: withDiff ? 'ready' : 'notTracked',
+    });
+
+  it('moves the title, the counts and the diff out of the bundle, and lists and finds diffs without reading it', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-review-migration-'));
+    try {
+      const file = path.join(dir, 'suite.db');
+      const db = new Database(file);
+      db.pragma('foreign_keys = ON');
+      migrate(
+        db,
+        MIGRATIONS.filter((m) => m.version <= 25),
+      );
+      db.prepare(
+        `INSERT INTO review_sessions (id, host, owner, repo, number, title, author, mine, base_ref, tested_sha, head_sha,
+           checklist, steps, target, environment, project_id, environment_key, state, closed_at, created_at, updated_at)
+         VALUES ('old', 'github.com', 'acme', 'shop', 128, 'Add bulk refunds', 'bob', 0, 'main', ?, ?, ?, '[]',
+           '{"kind":"none"}', '{"os":"macOS 26","browser":null}', NULL, NULL, 'open', NULL, ?, ?)`,
+      ).run(
+        sha('a'),
+        sha('a'),
+        JSON.stringify({ kind: 'builtIn', id: null, name: 'Smoke test', check: 'QA', source: null }),
+        '2026-10-02T10:00:00.000Z',
+        '2026-10-02T10:00:00.000Z',
+      );
+      const insert = db.prepare(
+        `INSERT INTO review_findings (id, session_id, step_id, evidence_id, capture_id, commit_sha, diff_id, bundle,
+           posted, bytes, created_at)
+         VALUES (?, 'old', 'loads', NULL, NULL, ?, ?, ?, '[]', 900, ?)`,
+      );
+      insert.run('f1', sha('a'), diff.id, bundle('Refunding fails', diff), '2026-10-02T10:01:00.000Z');
+      insert.run('f2', sha('a'), null, bundle('Totals are off', null), '2026-10-02T10:02:00.000Z');
+      db.close();
+
+      let store = createSqliteStore(file);
+      try {
+        expect(store.reviewFindings.summaries('old')).toEqual([
+          expect.objectContaining({
+            id: 'f1',
+            title: 'Refunding fails',
+            counts: { requests: 2, queries: 3, exceptions: 1, logs: 3, mail: 1, jobs: 1, tables: 2, rows: 4 },
+          }),
+          expect.objectContaining({
+            id: 'f2',
+            title: 'Totals are off',
+            counts: { requests: 0, queries: 0, exceptions: 0, logs: 0, mail: 0, jobs: 0, tables: 0, rows: 0 },
+          }),
+        ]);
+        expect(store.reviewFindings.get('f1')).toMatchObject({
+          title: 'Refunding fails',
+          description: 'Press Refund',
+          requests,
+          diff,
+          diffState: 'ready',
+          bytes: 900,
+        });
+        expect(store.reviewFindings.get('f2')).toMatchObject({ title: 'Totals are off', diff: null });
+      } finally {
+        store.close();
+      }
+
+      // What the list and the diff lookup read stays out of the bundle: they work with it unreadable.
+      const raw = new Database(file);
+      const kept = raw.prepare('SELECT bundle FROM review_findings WHERE id = ?').pluck().get('f1') as string;
+      const keys = Object.keys(JSON.parse(kept) as object);
+      expect(keys).not.toContain('title');
+      expect(keys).not.toContain('diff');
+      raw.prepare("UPDATE review_findings SET bundle = '{'").run();
+      raw.close();
+      store = createSqliteStore(file);
+      try {
+        expect(store.reviewFindings.summaries('old').map((f) => f.title)).toEqual([
+          'Refunding fails',
+          'Totals are off',
+        ]);
+        expect(store.reviewFindings.diff(diff.id)).toEqual(diff);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 
