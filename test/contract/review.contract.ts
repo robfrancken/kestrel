@@ -3,8 +3,9 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type { ChecklistChoice, RepoRef } from '@suite/contracts';
-import { useTestGitHub } from '@suite/core';
+import { useTestGitHub, useTestGitLab } from '@suite/core';
 import { startFakeGitHub, type FakeGitHub } from '@suite/fake-github';
+import { startFakeGitLab, type FakeGitLab } from '@suite/fake-gitlab';
 import type { CoreClient } from '@suite/rpc';
 import { afterAll, beforeAll, expect } from 'vitest';
 
@@ -13,20 +14,25 @@ import { chosenFolder, contract, nextEvent } from './_harness';
 // review.* (review design §3.3–§3.6). Owner: WP 14.3, which runs the core against the fake GitHub (test/fake-github).
 // Both serve acme/shop with the same pull requests: #128 asks for the user's review, #134 is the user's own and its
 // base (release/1.x) has an invalid checklist; main's project file has the Smoke test and Design review checklists.
+// Review Phase 3 (PR 4): gitlab.com is the fake GitLab (test/fake-gitlab), with acme/web/storefront as the mock has it.
 
 const shop: RepoRef = { host: 'github.com', owner: 'acme', name: 'shop' };
 
 let fake: FakeGitHub;
+let gitlab: FakeGitLab;
 beforeAll(async () => {
   fake = await startFakeGitHub();
   useTestGitHub(fake.url);
+  gitlab = await startFakeGitLab();
+  useTestGitLab(gitlab.url);
 });
 
 const dirs: string[] = [];
 afterAll(async () => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   useTestGitHub(null);
-  await fake.close();
+  useTestGitLab(null);
+  await Promise.all([fake.close(), gitlab.close()]);
 });
 
 /** Signs in through the device flow (check runs) or with a token (commit statuses). */
@@ -671,7 +677,7 @@ contract('review', ({ test }) => {
         external: expect.objectContaining({ id: expect.any(String) as string }) as object,
       });
     },
-    { ...SLOW, mockOnly: '14.18' },
+    SLOW,
   );
 
   test('refuses a repository part that could leave its API path, and unknown patch keys', async ({

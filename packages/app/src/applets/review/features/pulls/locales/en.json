@@ -356,7 +356,7 @@
         "reviewsNotRequired": "{branch} doesn’t require an approving review.",
         "statusNotAccepted": "{branch} requires {check} from a GitHub App: a token posts a commit status, which won’t count.",
         "checkNameDiffers": "{branch} requires {required}, but this checklist posts {check}.",
-        "approvalsKept": "{repository} keeps approvals after new commits, so an approval alone doesn’t say which commit was tested."
+        "approvalsKept": "{repository} keeps approvals after new commits, or doesn’t say whether it does, so an approval alone doesn’t say which commit was tested, and the release gate trusts one only for the commit its tester signed off."
       },
       "install": "Install on GitHub",
       "rulesHint": "You’re an admin of this repository.",

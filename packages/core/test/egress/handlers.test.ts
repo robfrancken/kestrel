@@ -172,6 +172,39 @@ describe('egress.ledger', () => {
     expect(rows).toContainEqual(['github.example.org', null, false]);
   });
 
+  it('names a GitLab sign-in GitLab, with its host when it isn’t gitlab.com (review Phase 3 plan §3.3.1)', async () => {
+    const { store, ctx } = setup();
+    for (const [id, host] of [
+      ['acct-gl', 'gitlab.com'],
+      ['acct-own', 'gitlab.acme.dev'],
+    ] as const) {
+      store.accounts.put({
+        id,
+        kind: 'gitlab',
+        host,
+        login: 'ana',
+        name: null,
+        auth: 'token',
+        clientId: null,
+        accessExpiresAt: null,
+        refreshExpiresAt: null,
+        state: 'ok',
+        createdAt: '2026-10-14T10:00:00.000Z',
+      });
+      store.egressLedger.record({
+        host,
+        port: 443,
+        protocol: 'https',
+        purpose: { applet: 'core', reason: 'api', source: { kind: 'account', id } },
+        at: '2026-10-14T10:00:00.000Z',
+        outcome: 'connected',
+      });
+    }
+    const rows = summary(await call<LedgerEntry[]>('egress.ledger', {}, ctx));
+    expect(rows).toContainEqual(['gitlab.com', 'GitLab (ana)', true]);
+    expect(rows).toContainEqual(['gitlab.acme.dev', 'GitLab gitlab.acme.dev (ana)', true]);
+  });
+
   it('names a site’s git fetch after the site, never allowed afterwards (local sites design §4.8)', async () => {
     const { store, ctx } = setup();
     const site = store.sites.insert({

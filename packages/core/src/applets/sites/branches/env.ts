@@ -65,6 +65,16 @@ function scan(lines: readonly string[]): Entry[] {
   return entries;
 }
 
+/**
+ * Every key of a .env text with whether its value is empty, in first-seen order, and no value (parity, sites Phase 3
+ * plan §3.5): each is dropped as its line is read. The last assignment of a key wins, as it does in a shell.
+ */
+export function envKeys(text: string): { key: string; empty: boolean }[] {
+  const keys = new Map<string, boolean>();
+  for (const { key, value } of scan(text.split(/\r?\n/))) keys.set(key, value === '');
+  return [...keys].map(([key, empty]) => ({ key, empty }));
+}
+
 /** The values of `keys` in a .env text; the last assignment of a key wins, as it does in a shell. */
 export function envValues<K extends string>(text: string, keys: readonly K[]): Partial<Record<K, string>> {
   const wanted = new Set<string>(keys);

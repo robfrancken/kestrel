@@ -35,6 +35,26 @@ export function markedBase(summary: string, head: string): string | null {
   }
 }
 
+/**
+ * Review Phase 3 plan §3.3.5: the head a GitLab note's marker names, or null. GitLab's approvals carry no commit, so
+ * an approval counts for the head the approver's own newest marked note names.
+ */
+export function markedHead(text: string): string | null {
+  const at = text.lastIndexOf(MARKER_START);
+  const match = at < 0 ? null : MARKER.exec(text.slice(at));
+  return match === null ? null : match[2]!;
+}
+
+const APPROVED = /<!-- suite:review-approved head=([0-9a-f]{40}|[0-9a-f]{64}) -->/gu;
+
+/**
+ * The head a GitLab note's approved marker names (the last one), or null: a note that approved nothing, or whose
+ * approval Request changes withdrew (security review of #358).
+ */
+export function approvedHead(text: string): string | null {
+  return [...text.matchAll(APPROVED)].at(-1)?.[1] ?? null;
+}
+
 function statusBase(description: string): string | null {
   const match = STATUS_BASE.exec(description);
   return match === null ? null : refOf(match[1]!);

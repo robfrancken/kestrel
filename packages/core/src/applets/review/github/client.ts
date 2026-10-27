@@ -11,6 +11,7 @@ import {
 } from '@suite/contracts';
 
 import type { AccountRequest, AccountResponse, AccountsApi } from '#core/accounts/api';
+import { hostEndpoints } from '#core/accounts/hosts';
 import type { GitHubApi, HostingCapabilities, PostedItem, RawPullDetail } from './api';
 import {
   hostPage,
@@ -215,10 +216,13 @@ export function createGitHubApi(accounts: AccountsApi): GitHubApi {
   return {
     kind: 'github',
     capabilities: GITHUB_CAPABILITIES,
+    rulesPage: (repo) =>
+      `${hostEndpoints(repo.host, 'github').web}/${enc(repo.owner)}/${enc(repo.name)}/settings/rules`,
     ...phase2Reads({ check, call, cachedGet }),
     rateLimit: (accountId) => rateLimits.get(accountId) ?? null,
     // GitHub has no external status checks: a sign-off's record is the check run or the status.
     externalCheck: () => Promise.resolve(null),
+    unapprove: () => Promise.reject(suiteError('UNSUPPORTED', 'GitHub withdraws an approval with a review')),
     respondExternalCheck: () =>
       Promise.reject(suiteError('UNSUPPORTED', 'GitHub has no external status checks')),
 

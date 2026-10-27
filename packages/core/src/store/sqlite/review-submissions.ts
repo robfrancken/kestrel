@@ -19,6 +19,9 @@ interface Row {
   record_url: string | null;
   comment_id: string | null;
   comment_url: string | null;
+  external_id: string | null;
+  external_url: string | null;
+  unapproved: 0 | 1 | null;
   state: 'posted' | 'partial';
   error: string | null;
   posted: string;
@@ -42,9 +45,9 @@ const toRow = (row: Row): ReviewSubmissionRow => ({
     comment: row.comment_id === null ? null : { id: row.comment_id, url: row.comment_url ?? '' },
     error: row.error === null ? null : fromJson<SuiteError>(row.error),
     at: row.at,
-    // Review Phase 3 plan §3.3.5: GitLab's external status check gets its columns with WP 14.18.
-    external: null,
-    unapproved: null,
+    // Review Phase 3 plan §3.3.5 (migration 021): GitLab's external status check, and the approval withdrawn.
+    external: row.external_id === null ? null : { id: row.external_id, url: row.external_url },
+    unapproved: row.unapproved === null ? null : row.unapproved === 1,
   },
   posted: fromJson<ReviewPostedText>(row.posted),
   summary: row.summary,
@@ -60,6 +63,9 @@ const parts = (submission: ReviewSubmission) => ({
   recordUrl: submission.record?.url ?? null,
   commentId: submission.comment?.id ?? null,
   commentUrl: submission.comment?.url ?? null,
+  externalId: submission.external?.id ?? null,
+  externalUrl: submission.external?.url ?? null,
+  unapproved: submission.unapproved === null ? null : submission.unapproved ? 1 : 0,
   state: submission.state,
   error: submission.error === null ? null : toJson(submission.error),
 });
@@ -71,13 +77,15 @@ export function createReviewSubmissionsRepo({ db, open }: RepoContext): AppStore
   const get = db.prepare<[string], Row>('SELECT * FROM review_submissions WHERE id = ?');
   const insert = db.prepare(
     `INSERT INTO review_submissions (id, session_id, verdict, sha, review_id, review_url, record_kind, record_id,
-       record_url, comment_id, comment_url, state, error, posted, summary, login, at)
+       record_url, comment_id, comment_url, external_id, external_url, unapproved, state, error, posted, summary,
+       login, at)
      VALUES (@id, @sessionId, @verdict, @sha, @reviewId, @reviewUrl, @recordKind, @recordId, @recordUrl, @commentId,
-       @commentUrl, @state, @error, @posted, @summary, @login, @at)`,
+       @commentUrl, @externalId, @externalUrl, @unapproved, @state, @error, @posted, @summary, @login, @at)`,
   );
   const update = db.prepare(
     `UPDATE review_submissions SET review_id = @reviewId, review_url = @reviewUrl, record_id = @recordId,
-       record_url = @recordUrl, comment_id = @commentId, comment_url = @commentUrl, state = @state, error = @error
+       record_url = @recordUrl, comment_id = @commentId, comment_url = @commentUrl, external_id = @externalId,
+       external_url = @externalUrl, unapproved = @unapproved, state = @state, error = @error
      WHERE id = @id`,
   );
 

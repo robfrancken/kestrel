@@ -325,6 +325,16 @@ describe('the review gate on a rollback', () => {
     return { dev, serverId, back: releases.items[1]! };
   }
 
+  it('tells the gates the commit live on the environment, or that a first deploy can’t say (review Phase 3 plan §3.4)', async () => {
+    const t = core();
+    await twoDeploys(t);
+    // The first deploy had no history to read; the second was told what the first made live.
+    const deploys = gates.calls.filter((call) => call.environmentKey === 'dev');
+    const first = deploys[0]!;
+    expect(first).toMatchObject({ since: null });
+    expect(deploys.at(-1)).toMatchObject({ since: { sha: (first.ref as { sha: string }).sha } });
+  });
+
   it('asks nothing of a rollback to a release that was live before', async () => {
     const t = core();
     const { dev, back } = await twoDeploys(t);
@@ -395,10 +405,26 @@ describe('the review gate on several Servers', () => {
     const run: DeployRun = await t.reach(deployId, 'awaitingApproval');
     expect(run.serverCount).toBe(2);
     expect(run.serverId).toBe(serverId);
-    expect(gates.calls).toEqual([{ projectId, environmentKey: 'staging', ref: { sha: run.sha } }]);
+    expect(gates.calls).toEqual([
+      { projectId, environmentKey: 'staging', ref: { sha: run.sha }, since: null },
+    ]);
     t.answer(true);
     await t.client.deploy.approve({ deployId, planHash: run.plan!.hash });
     expect(gates.calls).toHaveLength(3);
     expect(new Set(gates.calls.map((call) => JSON.stringify(call))).size).toBe(1);
+    await t.reach(deployId, 'succeeded');
+
+    // Both Servers now say what is live; once their histories disagree, the gates are told it isn't known.
+    const again = async () => {
+      gates.calls = [];
+      const next = await t.client.deploy.start(env);
+      await t.reach(next.deployId, 'awaitingApproval');
+      await t.client.deploy.cancel({ deployId: next.deployId });
+      return gates.calls[0];
+    };
+    expect(await again()).toMatchObject({ since: { sha: run.sha } });
+    const folder = t.server.folder(secondId, settings.path);
+    folder.history = folder.history.map((entry) => ({ ...entry, sha: 'f'.repeat(40) }));
+    expect(await again()).toMatchObject({ since: null });
   });
 });
