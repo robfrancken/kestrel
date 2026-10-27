@@ -56,7 +56,7 @@ type WindowCalls = MainClient['main']['reviewWindow'];
 type BrowserChange = z.infer<typeof BrowserChangeSchema>;
 
 export interface BrowserDeps {
-  store: Pick<AppStore, 'reviewBrowseHosts' | 'reviewCaptures' | 'reviewEvidence'>;
+  store: Pick<AppStore, 'reviewBrowseHosts' | 'reviewCaptures' | 'reviewEvidence' | 'reviewFindings'>;
   /** A live session's row: NOT_FOUND for an unknown one, refused once it was started over. */
   session(sessionId: string): ReviewSessionRow;
   evidence: Pick<Evidence, 'add'>;

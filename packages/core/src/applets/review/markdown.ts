@@ -72,10 +72,12 @@ export const inline = (text: string): string =>
  * #301). Nor any of GitLab's own references (security review of #369): a label, milestone, snippet or `^`
  * (`~bug`, `%v1`, `$12`) escaped before a word or a quote, an epic (`&3`) and a merge request (`!12`, for older
  * self-managed hosts that ignore the escape) broken by a zero-width non-joiner, and a commit SHA (a run of seven or
- * more hex characters) broken every six.
+ * more hex characters) broken every six. A GitLab quick action (`/close`) at the start of any line is escaped too
+ * (the review of #390), so text kept on several lines runs none.
  */
 export const quiet = (text: string): string =>
   text
+    .replace(/^([ \t]*)\//gm, '$1\\/')
     .replace(/[[\]!]/g, (c) => `\\${c}`)
     .replace(/@/g, '@\u200c')
     .replace(/#(?=\d)/g, '#\u200c')

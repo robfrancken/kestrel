@@ -8,7 +8,7 @@ import {
 } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
-import { signOffText, tally } from '../markdown';
+import { quiet, signOffText, tally } from '../markdown';
 import { sha, shop } from './fakes';
 
 // Review design §3.5: what a sign-off posts. Tables are escaped, HTML can't get in, a mention in repository text never
@@ -415,6 +415,11 @@ describe('GitLab references in quiet text', () => {
       expect(row).not.toMatch(/[0-9a-f]{7}/i);
       expect(row.replaceAll(ZWNJ, '')).toContain('3f2a1c0d');
     });
+
+  it('makes a GitLab quick action at the start of any line inert (review of #390)', () => {
+    expect(quiet('/close')).toBe('\\/close');
+    expect(quiet('Tested.\n/merge\n  \t/assign me\na/b')).toBe('Tested.\n\\/merge\n  \t\\/assign me\na/b');
+  });
 
   it('leaves ordinary text as it was', () => {
     const plain = 'Refund 2 orders at 50% off in about 3 minutes, with $ amounts, a ^ caret and a & b';
