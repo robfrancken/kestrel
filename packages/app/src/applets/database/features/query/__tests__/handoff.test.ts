@@ -90,6 +90,59 @@ describe('database.openSqlWithPlan', () => {
     expect((await waitFor('query.handoff.unfilled')).textContent).toContain('2 values weren’t filled in');
   });
 
+  // Capture design §7 and query-lens §4.7 (13.20f): the command fills the values in itself, through the core's inliner
+  // on the connection it opened, so Explain from the code applet and from the request inspector can't drift.
+  describe('filling the values in', () => {
+    const POSTS = 'select * from posts where user_id = ?';
+    /** The query feature with the connection already open in the core, as connections.open leaves it. */
+    async function mountOpen(): Promise<TestApp> {
+      const mounted = await mount();
+      await mounted.shell.core.client.connections.open({ id: CONNECTION_IDS.localSqlite });
+      return mounted;
+    }
+
+    it('fills them in on the connection it opened, shows the plan of exactly that, and runs nothing else', async () => {
+      app = await mountOpen();
+      const inlined = watchRequests(app, 'code.queries.inline').params;
+      const runs = watchRequests(app, 'query.run').params;
+      const plans = watchRequests(app, 'explain.plan').params;
+      const tab = await controller(
+        (await run(app, 'database.openSqlWithPlan', plan({ sql: POSTS, bindings: [1] }))) as string,
+      );
+      expect(inlined).toEqual([{ connectionId: CONNECTION_IDS.localSqlite, sql: POSTS, bindings: [1] }]);
+      expect(tab.text.value).toBe('select * from posts where user_id = 1');
+      expect(tab.handoff.value).toMatchObject({ mode: 'plan', unfilled: 0, filled: 1 });
+      expect((await waitFor('query.handoff.filled')).textContent).toContain(
+        '1 value from the query is filled in',
+      );
+      expect(byTestId('query.handoff.unfilled')).toBeNull();
+      (await waitFor('query.handoff.showPlan')).click();
+      await until(() => tab.plan.value?.status === 'done');
+      expect(plans).toHaveLength(1);
+      expect(plans[0]).toMatchObject({ sql: 'select * from posts where user_id = 1' });
+      expect(runs).toEqual([]);
+    });
+
+    it('keeps the placeholders and says why when the values can’t be filled in', async () => {
+      app = await mountOpen();
+      const tab = await controller(
+        (await run(app, 'database.openSqlWithPlan', plan({ sql: POSTS, bindings: [1, 2] }))) as string,
+      );
+      expect(tab.text.value).toBe(POSTS);
+      expect(tab.handoff.value).toMatchObject({ unfilled: 2, reason: 'placeholderCount' });
+      expect((await waitFor('query.handoff.reason')).textContent).toContain(
+        'a different number of placeholders than values',
+      );
+    });
+
+    it('asks the core nothing for a statement without values', async () => {
+      app = await mountOpen();
+      const inlined = watchRequests(app, 'code.queries.inline').params;
+      await controller((await run(app, 'database.openSqlWithPlan', plan())) as string);
+      expect(inlined).toEqual([]);
+    });
+  });
+
   it('closes its banner on ×', async () => {
     app = await mount();
     const tab = await controller((await run(app, 'database.openSqlWithPlan', plan())) as string);

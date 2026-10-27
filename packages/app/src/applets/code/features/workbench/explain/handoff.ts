@@ -17,9 +17,12 @@ import { failingSqlPosition } from './failing-sql';
 
 // Query-lens design §4 (amended: Explain hands off to database.openSqlWithPlan) and hand-off #2 (amendment 5): Explain,
 // Open and Open failing SQL in the database applet. Each picks the connection for the environment the run ran in
-// (§4.2), opens it with the database applet's connections.open (its prompts, its errors), has the core fill the values
-// in through that connection's dialect (code.queries.inline), and hands the result to the database applet's command,
-// which opens a pre-filled tab and runs nothing. The code applet never runs SQL; values never go into comments.
+// (§4.2) and hands the statement to the database applet's command, which opens a pre-filled tab and runs nothing.
+// Explain hands it over as the run captured it: database.openSqlWithPlan opens the connection and fills the values in
+// itself (capture design §7, query-lens §4.7, 13.20f), as for the request inspector. Open and Open failing SQL open
+// the connection with the database applet's connections.open (its prompts, its errors) and have the core fill the
+// values in through its dialect (code.queries.inline) first. The code applet never runs SQL; values never go into
+// comments.
 
 export type HandoffAction = 'explain' | 'open' | 'failing';
 
@@ -179,14 +182,6 @@ export async function handOff(
   const place = await placeOf(record);
   const connectionId = await connectionFor(record, statement, place);
   if (connectionId === null) return;
-  if ((await ctx.commands.execute(OPEN_CONNECTION, { connectionId })) === false) return;
-  const position =
-    action === 'failing' && message !== undefined
-      ? failingSqlPosition({ message, sql: statement.sql, driver: statement.driver })
-      : null;
-  const result = await inline(connectionId, statement, position);
-  // Past the catalogue's cap the tab counts the cap; the toast has already said why nothing was filled in.
-  const bindings: CodeBinding[] = result.inlined ? [] : statement.bindings.slice(0, HANDOFF_BINDINGS_MAX);
   const envelope = (payload: unknown): HandoffArgs =>
     place && record.target.kind === 'environment'
       ? {
@@ -196,16 +191,32 @@ export async function handOff(
           payload,
         }
       : { targetId: connectionId, payload };
+  if (action === 'explain') {
+    // Past the catalogue's cap the database applet can't fill the values in, and says why.
+    const payload = {
+      sql: statement.sql,
+      bindings: statement.bindings.slice(0, HANDOFF_BINDINGS_MAX),
+      mode: 'plan',
+    };
+    await attempt('code.explain.error.open', () => ctx.commands.execute(COMMANDS.explain, envelope(payload)));
+    return;
+  }
+  if ((await ctx.commands.execute(OPEN_CONNECTION, { connectionId })) === false) return;
+  const position =
+    action === 'failing' && message !== undefined
+      ? failingSqlPosition({ message, sql: statement.sql, driver: statement.driver })
+      : null;
+  const result = await inline(connectionId, statement, position);
+  // Past the catalogue's cap the tab counts the cap; the toast has already said why nothing was filled in.
+  const bindings: CodeBinding[] = result.inlined ? [] : statement.bindings.slice(0, HANDOFF_BINDINGS_MAX);
   const args =
     action === 'open'
       ? { sql: result.sql, connectionId }
-      : action === 'explain'
-        ? envelope({ sql: result.sql, bindings, mode: 'plan' })
-        : envelope({
-            sql: result.sql,
-            bindings,
-            position: result.position === undefined ? null : editorPosition(result.sql, result.position),
-          });
+      : envelope({
+          sql: result.sql,
+          bindings,
+          position: result.position === undefined ? null : editorPosition(result.sql, result.position),
+        });
   await attempt('code.explain.error.open', () => ctx.commands.execute(COMMANDS[action], args));
 }
 
