@@ -193,15 +193,26 @@ describe('hand-offs', () => {
 });
 
 describe('the Settings tab', () => {
-  it("lists the detected PHPs, with Lerd's wrapper shown but disabled", async () => {
+  // The sites scenario's host PHPs (two usable, Lerd's wrapper) and, since sites Phase 3, the PHP installed through the
+  // runtimes panel, after them.
+  it("lists the detected and installed PHPs, with Lerd's wrapper shown but disabled", async () => {
     app = await mountSites();
     await showSites(app);
     await showTab('settings');
     const select = (await waitFor('sites.settings.php')) as HTMLSelectElement;
-    await until(() => select.options.length === 4);
-    const lerd = [...select.options].find((option) => option.value.includes('lerd'));
+    await until(() => [...select.options].some((option) => option.value.startsWith('/mock/runtimes/php/')));
+    const options = [...select.options];
+    expect(options.map((option) => option.value)).toEqual([
+      '',
+      '/opt/homebrew/bin/php',
+      '/opt/local/bin/php83',
+      '/Users/dev/.local/share/lerd/bin/php',
+      expect.stringMatching(/^\/mock\/runtimes\/php\/[\d.]+\/bin\/php$/),
+    ]);
+    const lerd = options.find((option) => option.value.includes('lerd'));
     expect(lerd?.disabled).toBe(true);
     expect(lerd?.textContent).toContain('can’t serve here');
+    expect(options.at(-1)?.disabled).toBe(false);
     expect(select.value).toBe('');
   });
 });

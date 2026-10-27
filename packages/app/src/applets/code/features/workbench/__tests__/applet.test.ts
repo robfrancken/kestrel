@@ -116,7 +116,9 @@ const ancestors = (key: string): string[] =>
 
 describe('the code applet’s text', () => {
   const strings = [...leaves(appletCatalog), ...leaves(featureCatalog)];
-  const text = sources(appletRoot)
+  // The query lens's pure functions moved to shared/lens (WP 13.20e prep), where its summary still writes this applet's
+  // `code.lens.summary.*` keys: they are its text too.
+  const text = [...sources(appletRoot), ...sources(path.resolve(appletRoot, '../../shared/lens'))]
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n');
   /** Keys built at run time (`code.outcome.${outcome}`): every key under such a prefix counts as used. */

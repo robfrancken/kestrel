@@ -189,6 +189,13 @@ Your sign-ins to GitHub and GitLab, which {applet.review} uses to read pull and 
 
 [Import, export and backup](../database/import-export-backup.md) explains when you need them.
 
+## Snapshots
+
+| Setting                                   | What it does                                                                                                                                                                     |
+| ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Space for snapshots (GiB)**             | What all [snapshots](../database/snapshots.md) may take together: 10 GiB by default, from 1 to 200. A snapshot that would pass it is refused, naming the largest ones to remove. |
+| **Automatic snapshots kept per database** | How many of the snapshots taken after a branch site's seed or before a migration each database keeps: 3 by default, up to 20. A new one's plan removes the oldest past it.       |
+
 ## Keyboard shortcuts
 
 Every action in {brand} is a command, and every command can have a shortcut. This section lists them all, with their current keys. The [keyboard shortcuts page](../shortcuts.md) lists the defaults.
@@ -226,6 +233,16 @@ Shortcuts you've changed are marked **Custom**. They are saved with your setting
 | **First preferred port**           | Where the sites' [ports](../sites/running.md#ports) start: 8200 by default. Each process gets its preferred port once, from here up; a busy port moves to the next free one, up to 799 above it. |
 | **Stop sites when {brand} quits**  | On by default. Off, sites keep running after {brand} quits, and {brand} finds them again when it starts. See [When {brand} quits](../sites/running.md#quit).                                     |
 | **Restart a process that crashes** | On by default: after 1, 2, 4 and 8 seconds, until it has exited five times in two minutes. See [Crash restarts](../sites/running.md#crash-restarts).                                             |
+| **HTTPS port**                     | The port running sites answer on at `https://<name>.test`, on this computer only: 8443 by default.                                                                                               |
+| **.test DNS port**                 | The loopback port {brand}'s resolver answers `.test` names on: 15353 by default.                                                                                                                 |
+
+### Recorded requests
+
+| Setting                                          | What it does                                                                                                             |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| **Keep requests for (hours)**                    | How long the [request inspector](../sites/requests.md) keeps a site's requests: 24 hours by default, from 1 to 168.      |
+| **Space for each site's requests (MiB)**         | 256 MiB by default, from 16 to 4,096. Past it, a site's oldest requests go first; all sites together take at most 1 GiB. |
+| **Body kept of each request and response (KiB)** | How much of each body the inspector keeps: 64 KiB by default, up to 1,024. 0 keeps none.                                 |
 
 ## {applet.review} {#review}
 

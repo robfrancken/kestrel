@@ -2,11 +2,12 @@ import type { DeployRunSummary, Project } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
+import { useSettingsStore } from '#app/shell/stores/settings';
 import type { FeatureContext } from '#app/shell/types';
 
 // Home's Recent deploys (deploy Phase 2 plan §3.9, DEPLOY-20): this machine's five newest runs across Projects
 // (deploy.runs.recent), with the Projects they belong to for their names and environments. A run that changes reads
-// them again, at most once a second.
+// them again, at most once a second. With labs.projects off it calls nothing in projects.* (suite integration §4.5).
 
 export const RECENT_LIMIT = 5;
 const REFRESH_MS = 1000;
@@ -22,6 +23,7 @@ export const useRecentDeploysStore = defineStore('deploy.recent', () => {
       if (found) runs.value = found.runs;
     };
     const readProjects = async (): Promise<void> => {
+      if (!useSettingsStore().settings['labs.projects']) return;
       const found = await ctx.core.projects.list().catch(() => null);
       if (found) projects.value = new Map(found.map((project) => [project.id, project]));
     };

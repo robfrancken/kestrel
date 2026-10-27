@@ -22,7 +22,8 @@ export default defineFeature({
   welcomeView: () => import('./components/SitesManager.vue'),
   commands: managerCommands(),
   // Local sites design §4.2 "Settings" and §11.3: where preferred ports start, and what quitting and crashes do; Phase
-  // 2's router port, branch checkouts' folder and container runtime (2.28.0).
+  // 2's router port, branch checkouts' folder and container runtime (2.28.0); Phase 3's .test DNS and HTTPS ports
+  // (2.32.0). Then the request inspector's retention and caps (capture and snapshot design §5.2–§5.3, 2.34.0).
   settingsSections: [
     {
       id: 'sites',
@@ -33,11 +34,19 @@ export default defineFeature({
         'sites.stopOnQuit',
         'sites.autoRestart',
         'sites.routerPort',
+        'sites.httpsPort',
+        'sites.dnsPort',
         'sites.worktreesFolder',
         'sites.containerRuntime',
         'sites.simpleMode',
         'sites.idleMinutes',
       ],
+    },
+    {
+      id: 'requests',
+      title: 'sites.settings.requestsTitle',
+      order: 76,
+      keys: ['capture.retentionHours', 'capture.siteMiB', 'capture.bodyKiB'],
     },
   ],
   setup(ctx) {
