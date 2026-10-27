@@ -65,6 +65,12 @@ Open it from the bar on the left of the window, or with <kbd>⌥⌘1</kbd> / <kb
 - [Back up and restore](./import-export-backup.md#back-up-and-restore) with each engine's own tools.
 - [Jobs](./import-export-backup.md#jobs): imports, exports, backups and restores run in the background.
 
+## Snapshots and masked clones
+
+- [Snapshots](./snapshots.md): what a snapshot keeps, where, for how long, and what a [restore](./snapshots.md#restore) replaces.
+- [The step diff](./snapshots.md#step-diff): what one step of a test changed in a branch site's database.
+- [Masked clones](./masked-clones.md): tables from another environment, with [personal data and secrets masked](./masked-clones.md#what-is-masked), and [what masking doesn't promise](./masked-clones.md#limits).
+
 ## Safe mode
 
 - [Safe mode levels](./safety.md#safe-mode-levels), from **Off** to **Read-only**, with a default for each environment.
