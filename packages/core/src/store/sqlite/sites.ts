@@ -2,11 +2,20 @@ import type { SiteBranch } from '@suite/contracts';
 
 import { notFound } from '../errors';
 import { definedOnly } from '../patch';
-import type { AppStore, SiteProcessRow, SiteRecord } from '../types';
+import type {
+  AppStore,
+  NativeServiceRow,
+  SiteProcessRow,
+  SiteRecord,
+  SiteShareRow,
+  SystemChangeRow,
+} from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
 
 // Local sites design §4.4: site records, and the processes the core runs (§5.3). project_id is a foreign key (ON
-// DELETE SET NULL); environment_key isn't, so a row whose Project is gone reports no environment either.
+// DELETE SET NULL); environment_key isn't, so a row whose Project is gone reports no environment either. Sites Phase 3
+// (migration 019): the local CA, the applied system changes, native services, shares and tunnel tokens; secrets only
+// as ciphertext.
 
 interface SiteRow {
   id: string;
@@ -169,6 +178,228 @@ export function createSiteProcessesRepo({ db, open }: RepoContext): AppStore['si
     requestStopAll() {
       open();
       stopAll.run();
+    },
+  };
+}
+
+interface CaRow {
+  root_pem: string;
+  intermediate_pem: string;
+  key_ciphertext: string;
+  key_backend: string;
+  fingerprint: string;
+  created_at: string;
+}
+
+export function createSiteCaRepo({ db, open }: RepoContext): AppStore['siteCa'] {
+  const get = db.prepare<[], CaRow>(
+    `SELECT root_pem, intermediate_pem, key_ciphertext, key_backend, fingerprint, created_at FROM sites_ca
+     WHERE id = 1`,
+  );
+  const put = db.prepare(
+    `INSERT OR REPLACE INTO sites_ca
+       (id, root_pem, intermediate_pem, key_ciphertext, key_backend, fingerprint, created_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?)`,
+  );
+  const remove = db.prepare('DELETE FROM sites_ca');
+  return {
+    get() {
+      open();
+      const row = get.get();
+      return row
+        ? {
+            rootPem: row.root_pem,
+            intermediatePem: row.intermediate_pem,
+            intermediateKey: { ciphertext: row.key_ciphertext, backend: row.key_backend },
+            fingerprint: row.fingerprint,
+            createdAt: row.created_at,
+          }
+        : null;
+    },
+    set(row) {
+      open();
+      put.run(
+        row.rootPem,
+        row.intermediatePem,
+        row.intermediateKey.ciphertext,
+        row.intermediateKey.backend,
+        row.fingerprint,
+        row.createdAt,
+      );
+    },
+    remove() {
+      open();
+      remove.run();
+    },
+  };
+}
+
+interface ChangeRow {
+  kind: string;
+  mechanism: string;
+  steps: string;
+  details: string;
+  applied_at: string;
+}
+
+const toChange = (row: ChangeRow): SystemChangeRow => ({
+  kind: row.kind as SystemChangeRow['kind'],
+  mechanism: row.mechanism as SystemChangeRow['mechanism'],
+  steps: fromJson<SystemChangeRow['steps']>(row.steps),
+  details: fromJson<SystemChangeRow['details']>(row.details),
+  appliedAt: row.applied_at,
+});
+
+export function createSiteSystemChangesRepo({ db, open }: RepoContext): AppStore['siteSystemChanges'] {
+  const columns = 'kind, mechanism, steps, details, applied_at';
+  const list = db.prepare<[], ChangeRow>(`SELECT ${columns} FROM sites_system_changes ORDER BY kind`);
+  const get = db.prepare<[string], ChangeRow>(`SELECT ${columns} FROM sites_system_changes WHERE kind = ?`);
+  const put = db.prepare(`INSERT OR REPLACE INTO sites_system_changes (${columns}) VALUES (?, ?, ?, ?, ?)`);
+  const remove = db.prepare<[string]>('DELETE FROM sites_system_changes WHERE kind = ?');
+  return {
+    list() {
+      open();
+      return list.all().map(toChange);
+    },
+    get(kind) {
+      open();
+      const row = get.get(kind);
+      return row ? toChange(row) : null;
+    },
+    put(row) {
+      open();
+      put.run(row.kind, row.mechanism, toJson(row.steps), toJson(row.details), row.appliedAt);
+    },
+    remove(kind) {
+      open();
+      remove.run(kind);
+    },
+  };
+}
+
+interface NativeRow {
+  id: string;
+  kind: string;
+  line: string;
+  version: string;
+  port: number;
+  ui_port: number | null;
+  pid: number | null;
+  started_at: string | null;
+  program: string | null;
+  stop_requested: number;
+  created_at: string;
+}
+
+const toNative = (row: NativeRow): NativeServiceRow => ({
+  id: row.id,
+  kind: row.kind as NativeServiceRow['kind'],
+  line: row.line,
+  version: row.version,
+  port: row.port,
+  uiPort: row.ui_port,
+  pid: row.pid,
+  startedAt: row.started_at,
+  program: row.program,
+  stopRequested: row.stop_requested === 1,
+  createdAt: row.created_at,
+});
+
+export function createNativeServicesRepo({ db, open }: RepoContext): AppStore['nativeServices'] {
+  const columns =
+    'id, kind, line, version, port, ui_port, pid, started_at, program, stop_requested, created_at';
+  const list = db.prepare<[], NativeRow>(`SELECT ${columns} FROM native_services ORDER BY id`);
+  const put = db.prepare(
+    `INSERT OR REPLACE INTO native_services (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+  );
+  const remove = db.prepare<[string]>('DELETE FROM native_services WHERE id = ?');
+  return {
+    list() {
+      open();
+      return list.all().map(toNative);
+    },
+    put(row) {
+      open();
+      put.run(
+        row.id,
+        row.kind,
+        row.line,
+        row.version,
+        row.port,
+        row.uiPort,
+        row.pid,
+        row.startedAt,
+        row.program,
+        row.stopRequested ? 1 : 0,
+        row.createdAt,
+      );
+    },
+    remove(id) {
+      open();
+      remove.run(id);
+    },
+  };
+}
+
+interface ShareRow {
+  id: string;
+  site_id: string;
+  kind: string;
+  pid: number | null;
+  started_at: string | null;
+  program: string | null;
+  expires_at: string;
+}
+
+const toShare = (row: ShareRow): SiteShareRow => ({
+  id: row.id,
+  siteId: row.site_id,
+  kind: row.kind as SiteShareRow['kind'],
+  pid: row.pid,
+  startedAt: row.started_at,
+  program: row.program,
+  expiresAt: row.expires_at,
+});
+
+export function createSiteSharesRepo({ db, open }: RepoContext): AppStore['siteShares'] {
+  const columns = 'id, site_id, kind, pid, started_at, program, expires_at';
+  const list = db.prepare<[], ShareRow>(`SELECT ${columns} FROM site_shares ORDER BY id`);
+  const put = db.prepare(`INSERT OR REPLACE INTO site_shares (${columns}) VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  const remove = db.prepare<[string]>('DELETE FROM site_shares WHERE id = ?');
+  return {
+    list() {
+      open();
+      return list.all().map(toShare);
+    },
+    put(row) {
+      open();
+      put.run(row.id, row.siteId, row.kind, row.pid, row.startedAt, row.program, row.expiresAt);
+    },
+    remove(id) {
+      open();
+      remove.run(id);
+    },
+  };
+}
+
+export function createTunnelSecretsRepo({ db, open, now }: RepoContext): AppStore['tunnelSecrets'] {
+  const get = db.prepare<[string], { ciphertext: string; backend: string }>(
+    'SELECT ciphertext, backend FROM tunnel_secrets WHERE provider = ?',
+  );
+  const put = db.prepare<[string, string, string, string]>(
+    `INSERT OR REPLACE INTO tunnel_secrets (provider, ciphertext, backend, updated_at) VALUES (?, ?, ?, ?)`,
+  );
+  const remove = db.prepare<[string]>('DELETE FROM tunnel_secrets WHERE provider = ?');
+  return {
+    get(provider) {
+      open();
+      const row = get.get(provider);
+      return row ? { ciphertext: row.ciphertext, backend: row.backend } : null;
+    },
+    set(provider, value) {
+      open();
+      if (value === null) remove.run(provider);
+      else put.run(provider, value.ciphertext, value.backend, now());
     },
   };
 }

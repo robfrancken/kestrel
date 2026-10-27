@@ -42,8 +42,13 @@ import {
   type ReviewSubmissionRow,
   type SavedPathGrant,
   type SavedPathKind,
+  type NativeServiceRow,
+  type SiteCaRow,
   type SiteProcessRow,
   type SiteRecord,
+  type SiteShareRow,
+  type SystemChangeRow,
+  type TunnelProvider,
   type SqlFileGrant,
   type StoredAccount,
   type StoredDeployRun,
@@ -114,6 +119,14 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const sites = new Map<string, SiteRecord>();
   const siteProcesses = new Map<string, SiteProcessRow>();
   const siteProcessKey = (siteId: string, processKey: string): string => `${siteId}\0${processKey}`;
+  let siteCa: SiteCaRow | null = null;
+  const systemChanges = new Map<string, SystemChangeRow>();
+  const nativeServices = new Map<string, NativeServiceRow>();
+  const siteShares = new Map<string, SiteShareRow>();
+  const tunnelSecrets = new Map<TunnelProvider, StoredSecret>();
+  /** Rows in the order of their key, as SQLite's ORDER BY gives them. */
+  const byKey = <T>(rows: Map<string, T>): T[] =>
+    [...rows.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, row]) => copy(row));
   // Oldest first; seq grows like SQLite's INTEGER PRIMARY KEY.
   let timeline: { seq: number; event: TimelineEvent }[] = [];
   let timelineSeq = 0;
@@ -856,6 +869,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         open();
         sites.delete(id);
         for (const [key, row] of siteProcesses) if (row.siteId === id) siteProcesses.delete(key);
+        for (const [key, row] of siteShares) if (row.siteId === id) siteShares.delete(key);
       },
     },
     siteProcesses: {
@@ -878,6 +892,81 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       requestStopAll() {
         open();
         for (const row of siteProcesses.values()) row.stopRequested = true;
+      },
+    },
+    siteCa: {
+      get() {
+        open();
+        return siteCa === null ? null : copy(siteCa);
+      },
+      set(row) {
+        open();
+        siteCa = copy(row);
+      },
+      remove() {
+        open();
+        siteCa = null;
+      },
+    },
+    siteSystemChanges: {
+      list() {
+        open();
+        return byKey(systemChanges);
+      },
+      get(kind) {
+        open();
+        const row = systemChanges.get(kind);
+        return row ? copy(row) : null;
+      },
+      put(row) {
+        open();
+        systemChanges.set(row.kind, copy(row));
+      },
+      remove(kind) {
+        open();
+        systemChanges.delete(kind);
+      },
+    },
+    nativeServices: {
+      list() {
+        open();
+        return byKey(nativeServices);
+      },
+      put(row) {
+        open();
+        nativeServices.set(row.id, copy(row));
+      },
+      remove(id) {
+        open();
+        nativeServices.delete(id);
+      },
+    },
+    siteShares: {
+      list() {
+        open();
+        return byKey(siteShares);
+      },
+      put(row) {
+        open();
+        // As the SQLite store's foreign key requires.
+        if (!sites.has(row.siteId)) throw suiteError('INTERNAL', `No site with id ${row.siteId}`);
+        siteShares.set(row.id, copy(row));
+      },
+      remove(id) {
+        open();
+        siteShares.delete(id);
+      },
+    },
+    tunnelSecrets: {
+      get(provider) {
+        open();
+        const value = tunnelSecrets.get(provider);
+        return value ? copy(value) : null;
+      },
+      set(provider, value) {
+        open();
+        if (value === null) tunnelSecrets.delete(provider);
+        else tunnelSecrets.set(provider, copy(value));
       },
     },
     codeRuns: {

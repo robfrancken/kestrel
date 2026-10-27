@@ -36,15 +36,21 @@ import type {
   ServerJobState,
   ServerJobSummary,
   ServerSecretKey,
+  NativeServiceKind,
   SessionChecklist,
   SettingKey,
   Settings,
+  ShareKind,
   SiteBranch,
   StepResult,
   SubmitPreview,
   SubmitRecord,
   SuiteNotification,
+  SystemChangeKind,
+  SystemMechanism,
+  SystemStep,
   TimelineEvent,
+  TUNNEL_KINDS,
   TimelineFilter,
   TimelineRetention,
   WorkspaceState,
@@ -141,6 +147,66 @@ export type SiteRecordDraft = Omit<SiteRecord, 'id' | 'createdAt' | 'updatedAt'>
 export type SiteRecordPatch = Partial<
   Pick<SiteRecord, 'name' | 'slug' | 'environmentKey' | 'phpSetting' | 'processes' | 'branch'>
 >;
+
+/** Sites Phase 3 plan §3.2.3: the one local CA. The intermediate's key only as ciphertext; the root's is never kept. */
+export interface SiteCaRow {
+  rootPem: string;
+  intermediatePem: string;
+  intermediateKey: StoredSecret;
+  /** The root's SHA-256, lowercase hex. */
+  fingerprint: string;
+  createdAt: string;
+}
+
+/** §3.2.5: a step as it was applied, with the SHA-256 of the file it wrote. */
+export type RecordedSystemStep = SystemStep & { sha256?: string };
+
+export interface SystemChangeDetails {
+  names?: string[];
+  fingerprint?: string;
+  serial?: string;
+  /** The NSS databases the CA was added to. */
+  nss?: string[];
+  /** The sysctl value before the change. */
+  previous?: number;
+}
+
+/** §3.2.5: an applied system change, so Undo removes exactly what {brand} wrote. */
+export interface SystemChangeRow {
+  kind: SystemChangeKind;
+  mechanism: SystemMechanism;
+  steps: RecordedSystemStep[];
+  details: SystemChangeDetails;
+  appliedAt: string;
+}
+
+/** §3.3: a native service instance; pid, startedAt and program while it runs. */
+export interface NativeServiceRow {
+  id: string;
+  kind: NativeServiceKind;
+  line: string;
+  version: string;
+  port: number;
+  uiPort: number | null;
+  pid: number | null;
+  startedAt: string | null;
+  program: string | null;
+  stopRequested: boolean;
+  createdAt: string;
+}
+
+/** §3.4: a share running now; a tunnel's pid, startedAt and program (none for LAN). */
+export interface SiteShareRow {
+  id: string;
+  siteId: string;
+  kind: ShareKind;
+  pid: number | null;
+  startedAt: string | null;
+  program: string | null;
+  expiresAt: string;
+}
+
+export type TunnelProvider = (typeof TUNNEL_KINDS)[number];
 
 /** A process the core started and still runs (§5.3): what re-adoption and orphan clean-up read at the next start. */
 export interface SiteProcessRow {
@@ -535,6 +601,44 @@ export interface AppStore {
     remove(siteId: string, processKey: string): void;
     /** A quit: marks every row stopRequested. */
     requestStopAll(): void;
+  };
+  /** Sites Phase 3 plan §3.2.3: the local CA, at most one. */
+  siteCa: {
+    get(): SiteCaRow | null;
+    /** Replaces the CA. */
+    set(row: SiteCaRow): void;
+    remove(): void;
+  };
+  /** §3.2.5: the applied system changes, one per kind. */
+  siteSystemChanges: {
+    /** By kind. */
+    list(): SystemChangeRow[];
+    get(kind: SystemChangeKind): SystemChangeRow | null;
+    /** Adds the row, or replaces the one of its kind. */
+    put(row: SystemChangeRow): void;
+    remove(kind: SystemChangeKind): void;
+  };
+  /** §3.3: native service instances. */
+  nativeServices: {
+    /** By id. */
+    list(): NativeServiceRow[];
+    /** Adds the row, or replaces the one with its id. */
+    put(row: NativeServiceRow): void;
+    remove(id: string): void;
+  };
+  /** §3.4: the shares running now. Removing a site removes its shares. */
+  siteShares: {
+    /** By id. */
+    list(): SiteShareRow[];
+    /** Adds the row, or replaces the one with its id. The site must exist. */
+    put(row: SiteShareRow): void;
+    remove(id: string): void;
+  };
+  /** §3.4: one tunnel token per provider, ciphertext only. */
+  tunnelSecrets: {
+    get(provider: TunnelProvider): StoredSecret | null;
+    /** null removes it. */
+    set(provider: TunnelProvider, value: StoredSecret | null): void;
   };
   /** Suite principles §6: per Project, newest first. Removing a Project removes its events. */
   timeline: {
