@@ -4,6 +4,7 @@ import {
   Database,
   ExternalLink,
   GitBranch,
+  GitCompare,
   Play,
   RotateCw,
   Share2,
@@ -22,6 +23,7 @@ import { openDatabaseHandoff } from '../composables/handoffs';
 import { shareActive } from '../composables/shares';
 import { hostsMissing } from '../composables/system';
 import { isActive, isStarting, primaryAction, stateTone } from '../composables/view';
+import { useParityStore } from '../stores/parity';
 import { useSharesStore } from '../stores/shares';
 import { useSitesStore } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
@@ -40,6 +42,17 @@ const ctx = useShell();
 const store = useSitesStore();
 const system = useSystemStore();
 const shares = useSharesStore();
+const parity = useParityStore();
+/** Phase 3 plan §3.5: a main site compares with its Project's production environment, else its first one not local. */
+const compareWith = computed(() => {
+  if (props.site.branch !== null || props.project === null) return null;
+  const others = props.project.environments.filter((env) => env.tag !== 'local');
+  return (others.find((env) => env.tag === 'production') ?? others[0])?.key ?? null;
+});
+function compare(): void {
+  if (props.project === null || compareWith.value === null) return;
+  parity.open({ projectId: props.project.id, environmentKey: compareWith.value, siteId: props.site.id });
+}
 const live = computed(() => (shareActive(props.site.share) ? props.site.share : null));
 const missingName = computed(() =>
   hostsMissing(
@@ -128,6 +141,16 @@ async function copyUrl(url: string): Promise<void> {
         >
           <Share2 class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.share') }}
+        </CommonButton>
+        <CommonButton
+          v-if="compareWith !== null"
+          size="sm"
+          variant="ghost"
+          data-testid="sites.header.compare"
+          @click="compare"
+        >
+          <GitCompare class="size-3.5" aria-hidden="true" />
+          {{ t('sites.header.compare') }}
         </CommonButton>
         <CommonButton
           v-if="site.branch === null && site.projectId !== null"

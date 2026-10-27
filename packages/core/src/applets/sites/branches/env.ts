@@ -38,11 +38,15 @@ function closing(text: string, quote: string, from: number): number {
 const unescape = (value: string): string => value.replace(/\\(["\\$])/g, '$1');
 
 /** Every assignment, with its value as phpdotenv reads it (near enough to compare and show). */
-function scan(lines: readonly string[]): Entry[] {
+function scan(lines: readonly string[], onStray?: () => void): Entry[] {
   const entries: Entry[] = [];
   for (let i = 0; i < lines.length; i += 1) {
     const match = ASSIGNMENT.exec(lines[i]!);
-    if (!match) continue;
+    if (!match) {
+      // Neither blank nor a comment: the rest of a value that wasn't quoted (a PEM key, say).
+      if (onStray !== undefined && !/^\s*(?:#.*)?$/.test(lines[i]!)) onStray();
+      continue;
+    }
     const [, exported, key, rest = ''] = match;
     const quote = rest[0];
     let value: string;
@@ -58,7 +62,7 @@ function scan(lines: readonly string[]): Entry[] {
       }
       const inner = end < 0 ? body : body.slice(0, end);
       value = quote === '"' ? unescape(inner) : inner;
-    } else value = rest.replace(/\s+#.*$/, '').trim();
+    } else value = rest.startsWith('#') ? '' : rest.replace(/\s+#.*$/, '').trim(); // `KEY= # note` is empty, as phpdotenv reads it
     entries.push({ key: key!, value, first: i, last, exported: exported !== undefined });
     i = last;
   }
@@ -69,10 +73,12 @@ function scan(lines: readonly string[]): Entry[] {
  * Every key of a .env text with whether its value is empty, in first-seen order, and no value (parity, sites Phase 3
  * plan §3.5): each is dropped as its line is read. The last assignment of a key wins, as it does in a shell.
  */
-export function envKeys(text: string): { key: string; empty: boolean }[] {
+export function envKeys(text: string): { key: string; empty: boolean }[] | null {
   const keys = new Map<string, boolean>();
-  for (const { key, value } of scan(text.split(/\r?\n/))) keys.set(key, value === '');
-  return [...keys].map(([key, empty]) => ({ key, empty }));
+  let stray = false;
+  for (const { key, value } of scan(text.split(/\r?\n/), () => (stray = true))) keys.set(key, value === '');
+  // A value that spans lines unquoted could have lent a key its own text: no key of the file is trusted then.
+  return stray ? null : [...keys].map(([key, empty]) => ({ key, empty }));
 }
 
 /** The values of `keys` in a .env text; the last assignment of a key wins, as it does in a shell. */

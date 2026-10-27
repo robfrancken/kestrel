@@ -2,7 +2,7 @@ import type { ReviewEvidence } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { computed, shallowRef, watch } from 'vue';
 
-import { blobOf, quickRefusal, refusalOf, toBase64, toPng } from '../composables/evidence';
+import { blobOf, evidenceKey, quickRefusal, refusalOf, toBase64, toPng } from '../composables/evidence';
 import { useReviewStore } from './review';
 import { useSessionStore } from './session';
 
@@ -39,10 +39,7 @@ export const useEvidenceStore = defineStore('review.evidence', () => {
 
   // A new session, or another count on a step (an add or a delete, also in another window), lists them again.
   watch(
-    () => {
-      const session = sessions.session;
-      return session ? `${session.id}:${session.steps.map((step) => step.evidence).join(',')}` : null;
-    },
+    () => evidenceKey(sessions.session),
     () => void load(),
     { immediate: true },
   );

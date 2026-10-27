@@ -1,0 +1,33 @@
+{
+  "snapshotDiff": {
+    "category": "Step diff",
+    "command": {
+      "open": "Show what a step changed in the database"
+    },
+    "tab": {
+      "title": "Database changes"
+    },
+    "loading": "Loading the changes…",
+    "failed": "Couldn’t show these changes",
+    "summary": "No tables changed | {count} table changed | {count} tables changed",
+    "omittedTables": "{count} more table isn’t shown: it changed past the diff’s limits, or wasn’t read | {count} more tables aren’t shown: they changed past the diff’s limits, or weren’t read",
+    "empty": "Nothing in the database changed during this step",
+    "noConnectionOpen": "Open a database connection to see these changes",
+    "counts": {
+      "inserted": "{count} inserted",
+      "updated": "{count} updated",
+      "deleted": "{count} deleted"
+    },
+    "keyless": "No primary key, so only its row count is compared: {count} row added or removed | No primary key, so only its row count is compared: {count} rows added or removed",
+    "omittedRows": "{count} more changed row isn’t shown | {count} more changed rows aren’t shown",
+    "inserted": "Inserted rows",
+    "updated": "Updated rows",
+    "deleted": "Deleted rows",
+    "key": "Key",
+    "column": "Column",
+    "before": "Before",
+    "after": "After",
+    "redacted": "Hidden: this column looks like it holds a secret",
+    "cut": "Cut at 1 KiB of {size} bytes"
+  }
+}

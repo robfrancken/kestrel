@@ -153,8 +153,8 @@ describe('what an untrusted run keeps of the main .env', () => {
       'RESEND_KEY',
       'FLARE_KEY',
       'LOG_SLACK_WEBHOOK_URL',
-      // Read as a value, not as a comment: withheld, never copied.
-      'MAIL_PASS',
+      // `MAIL_PASS= # was: …` is empty, as phpdotenv reads it (review of #360): nothing to withhold, and the run's
+      // .env has no comment line, so `hunter3` is never copied.
       // A known key whose value is a URL with a password is withheld all the same.
       'CACHE_PREFIX',
     ]);

@@ -10,6 +10,8 @@ import { provideEvidenceImages } from '../composables/images';
 import { checklistChoiceOf } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
 import { useSessionStore } from '../stores/session';
+import { useReviewWindowStore } from '../stores/window';
+import CaptureViewer from './CaptureViewer.vue';
 import ChecklistPicker from './ChecklistPicker.vue';
 import EvidenceViewer from './EvidenceViewer.vue';
 import StepRow from './StepRow.vue';
@@ -17,12 +19,14 @@ import StepRow from './StepRow.vue';
 // The session's checklist (review design §4.1): the checklist picker, the OS (filled in) and the browser (remembered),
 // the progress, a row per step, and + Add a step. Choosing another checklist starts the session over with it. Each row
 // shows its step's screenshots (Phase 2 plan §3.4), from blob URLs this section makes and revokes, and opens the viewer.
-// The pull request's own checkboxes (§3.6) come under their own heading.
+// The pull request's own checkboxes (§3.6) come under their own heading. Phase 3 plan §3.1.1 (PR 10): each row's
+// captures open the capture viewer, and the row that last had the focus is the one the review window captures for.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const shell = useShell();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
+const windows = useReviewWindowStore();
 provideEvidenceImages(
   () => evidence.items,
   (item) => evidence.read(item),
@@ -65,6 +69,16 @@ async function choose(choice: ChecklistChoice): Promise<void> {
     confirmLabel: t('review.checklist.switchConfirm'),
   });
   if (confirmed) await sessions.startOver(choice);
+}
+
+/** ⇧⌘S (Ctrl+Shift+S) on a step's row, while the review window is open: a capture for that step, as in the window. */
+function captureKey(event: KeyboardEvent, stepId: string): void {
+  if (windows.browser === null || !event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return;
+  if (!(event.metaKey || event.ctrlKey)) return;
+  event.preventDefault();
+  event.stopPropagation();
+  windows.focusedStep = stepId;
+  void windows.capture();
 }
 
 const adding = shallowRef(false);
@@ -135,16 +149,21 @@ function onAddKeydown(event: KeyboardEvent): void {
           :step="step"
           :read-only="readOnly"
           :evidence="evidence.forStep(step.id)"
+          :captures="windows.forStep(step.id)"
           :tested-sha="session.testedSha"
           @result="(result) => sessions.setStep(step.id, result)"
           @note="(note) => sessions.setNote(step.id, note)"
           @move="(by) => move(index, by)"
           @evidence="(files) => evidence.add(step.id, files)"
           @view="(item) => evidence.view(item)"
+          @capture="(capture) => windows.view(capture)"
+          @focusin="windows.focusedStep = step.id"
+          @keydown="(event: KeyboardEvent) => captureKey(event, step.id)"
         />
       </template>
     </ul>
     <EvidenceViewer :session="session" />
+    <CaptureViewer :session="session" />
     <div v-if="!readOnly" class="flex items-center gap-2">
       <template v-if="adding">
         <label for="review-new-step" class="sr-only">{{ t('review.step.newLabel') }}</label>

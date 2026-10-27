@@ -2,6 +2,7 @@
 import {
   NOTE_MAX,
   STEP_RESULTS,
+  type ReviewCaptureSummary,
   type ReviewEvidence,
   type ReviewStep,
   type StepResult,
@@ -24,6 +25,7 @@ import { useShellInternal } from '#app/shell/use-shell';
 import { filesOf } from '../composables/evidence';
 import { stepKey, stepMark } from '../composables/model';
 import AddScreenshot from './AddScreenshot.vue';
+import CaptureBadges from './CaptureBadges.vue';
 import EvidenceStrip from './EvidenceStrip.vue';
 
 // One checklist step (review design §4.1): its title, its detail (expandable), Pass / Fail / Blocked / N/A as a radio
@@ -31,11 +33,13 @@ import EvidenceStrip from './EvidenceStrip.vue';
 // the focus: ↑/↓ move, P, F, B and N record a result, ↵ edits the note; Esc in the note comes back to the row.
 // Review Phase 2 plan §3.4: the step's screenshots under it; an image pasted while the row (not its note) has the
 // focus, or dropped on the row, is added to the step. §3.1 (PR 9): after Update, a pill says the result was carried
-// from an older commit, or that the step waits to be tested again, with what it was.
+// from an older commit, or that the step waits to be tested again, with what it was. Phase 3 plan §3.1.1 (PR 10): the
+// step's captures from the review window, under its screenshots.
 const props = defineProps<{
   step: ReviewStep;
   readOnly: boolean;
   evidence: readonly ReviewEvidence[];
+  captures: readonly ReviewCaptureSummary[];
   testedSha: string;
 }>();
 const emit = defineEmits<{
@@ -44,6 +48,7 @@ const emit = defineEmits<{
   move: [by: 1 | -1];
   evidence: [files: File[]];
   view: [evidence: ReviewEvidence];
+  capture: [capture: ReviewCaptureSummary];
 }>();
 const { t } = useI18n();
 const shell = useShellInternal();
@@ -315,6 +320,12 @@ defineExpose({ focus });
       :evidence="evidence"
       :tested-sha="testedSha"
       @open="(item) => emit('view', item)"
+    />
+    <CaptureBadges
+      :step-id="step.id"
+      :title="step.title"
+      :captures="captures"
+      @open="(capture) => emit('capture', capture)"
     />
   </li>
 </template>

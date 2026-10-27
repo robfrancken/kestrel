@@ -12,6 +12,7 @@ import RuntimeInstallConfirm from './RuntimeInstallConfirm.vue';
 import RuntimesPanel from './RuntimesPanel.vue';
 import BranchDialog from './BranchDialog.vue';
 import NativeRemoveDialog from './NativeRemoveDialog.vue';
+import ParityView from './ParityView.vue';
 import ShareDialog from './ShareDialog.vue';
 import NativeServicesPanel from './NativeServicesPanel.vue';
 import SitesEmpty from './SitesEmpty.vue';
@@ -71,6 +72,7 @@ function onResize(size: number): void {
     <NativeServicesPanel />
     <NativeRemoveDialog />
     <ShareDialog />
+    <ParityView />
     <RuntimeInstallConfirm />
     <SystemPanel />
     <SystemPreviewDialog />

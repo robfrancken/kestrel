@@ -19,12 +19,14 @@
       "openDatabase": "Open the site’s database",
       "tinker": "Tinker in the site",
       "showBranchRuns": "Show the branch site’s runs on the timeline",
-      "openRequest": "Open a recorded request"
+      "openRequest": "Open a recorded request",
+      "compareEnvironment": "Compare a site with its server"
     },
     "handoff": {
       "openSite": "The site in {applet.sites}",
       "runBranch": "The Run branch dialog for {branch}",
-      "openRequest": "Open the recorded request in its site’s Requests tab"
+      "openRequest": "Open the recorded request in its site’s Requests tab",
+      "compareEnvironment": "Compare the site with this environment’s server"
     },
     "settings": {
       "title": "{applet.sites}"
@@ -91,7 +93,8 @@
       "tinkerName": "Tinker: {branch}",
       "hostsMissing": "{name} isn’t in the hosts file yet.",
       "updateHosts": "Update hosts file",
-      "share": "Share…"
+      "share": "Share…",
+      "compare": "Compare with server…"
     },
     "tabs": {
       "overview": "Overview",
@@ -1057,6 +1060,49 @@
       "more": "Load more",
       "pick": "Pick a request to see it whole.",
       "part": "A file, {file} ({type}, {size} bytes): kept as its name only"
+    },
+    "parity": {
+      "title": "Compare {site} with {environment}",
+      "description": "The .env key names and whether each is set, PHP’s version and the extensions that differ. No value leaves either file.",
+      "environment": "Environment",
+      "compare": "Compare",
+      "compareAgain": "Compare again",
+      "connects": "Compare connects to the server over SSH, which may ask about its host key or for a password.",
+      "error": "Couldn’t compare with the server",
+      "problem": {
+        "noLocalSite": "This Project has no site here to compare.",
+        "noServer": "No server is linked to this environment.",
+        "noDeployRecipe": "This environment has no deploy recipe, so its .env wasn’t compared. PHP still was.",
+        "serverUnreachable": "Couldn’t read the server: its host key, the sign-in or the read failed."
+      },
+      "php": {
+        "same": "PHP {local} here, {server} there: the same.",
+        "patch": "PHP {local} here, {server} there: a patch apart.",
+        "minor": "PHP {local} here, {server} there: a minor version apart.",
+        "major": "PHP {local} here, {server} there: a major version apart.",
+        "unknown": "PHP {local} here, {server} there: not compared."
+      },
+      "unknown": "unknown",
+      "extensions": {
+        "notCompared": "Extensions: not compared (a PHP is unknown).",
+        "same": "Extensions: no difference.",
+        "differ": "Extensions that differ:",
+        "localOnly": "{name}: here only",
+        "serverOnly": "{name}: there only"
+      },
+      "localEnvMissing": "There’s no readable .env here.",
+      "serverEnvMissing": "There’s no .env on the server.",
+      "serverEnvUnknown": "The server’s .env wasn’t read.",
+      "key": "Key",
+      "here": "Here",
+      "there": "{environment}",
+      "state": {
+        "set": "set",
+        "empty": "empty",
+        "missing": "missing",
+        "unknown": "not read"
+      },
+      "truncated": "Only the first 1,000 keys are listed."
     }
   },
   "settings": {

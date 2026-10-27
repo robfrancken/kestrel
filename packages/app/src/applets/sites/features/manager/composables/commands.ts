@@ -6,6 +6,7 @@ import {
   FileCode,
   FolderOpen,
   GitBranch,
+  GitCompare,
   Globe,
   History,
   Play,
@@ -19,6 +20,7 @@ import {
 import type { CommandDefinition, ContextKeys, HandoffArgs } from '#app/shell/types';
 import { useBranchStore } from '../stores/branch';
 import { useHealthStore } from '../stores/health';
+import { useParityStore } from '../stores/parity';
 import { useRequestsStore } from '../stores/requests';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
@@ -217,6 +219,24 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       run: (args) => {
         const { targetId } = args as HandoffArgs;
         if (targetId !== undefined) useManagerUiStore().select(targetId);
+      },
+    },
+    {
+      // Workflow 12 (Phase 3 plan §3.5): the environment's parity view, for its Project's main site. It reads nothing
+      // until the user presses Compare: the SSH session may ask about a host key or for a password.
+      id: 'sites.compareEnvironment',
+      title: 'sites.command.compareEnvironment',
+      category: 'sites.category',
+      icon: GitCompare,
+      palette: false,
+      handoff: { kinds: 'environment', describe: (_payload, t) => t('sites.handoff.compareEnvironment') },
+      run: async (args) => {
+        const { projectId, environmentKey } = (args as HandoffArgs | undefined) ?? { payload: {} };
+        if (projectId === undefined || environmentKey === undefined) return;
+        await manager()
+          .commands.execute('app.switchApplet', { appletId: 'sites' })
+          .catch(() => undefined);
+        useParityStore().open({ projectId, environmentKey });
       },
     },
     {
