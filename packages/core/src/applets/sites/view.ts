@@ -30,6 +30,7 @@ import type { SiteRecord } from '#core/store/types';
 import { GUI_EXTRA_DIRS, realFileSystem, which } from '#core/util/which';
 import { fillArgv } from './argv';
 import { detectSite, processTemplates, type SiteFacts } from './detect';
+import type { WakePhase } from './idle';
 import { siteState } from './machine';
 import { recipeLines, type RecipeKey } from './recipe/approval';
 import { layeredTemplates, recipeFacts, type LayeredTemplate } from './recipe/layers';
@@ -152,6 +153,15 @@ export function servedPort(processOf: (key: string) => SiteProcessRuntime | unde
     (process) => process?.state === 'running' && process.port !== null,
   );
   return served?.port ?? null;
+}
+
+/** Where the site's URL process is, for a woken site's route (idle.ts): serving, still coming up, or down. */
+export function urlPhase(processOf: (key: string) => SiteProcessRuntime | undefined): WakePhase {
+  if (servedPort(processOf) !== null) return 'serving';
+  const coming = URL_PROCESSES.map(processOf).some(
+    (process) => process?.state === 'starting' || process?.state === 'restarting',
+  );
+  return coming ? 'starting' : 'down';
 }
 
 /**

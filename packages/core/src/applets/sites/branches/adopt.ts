@@ -76,7 +76,11 @@ export async function adoptWorktree(
   const { main, mainRoot, repository } = await mainCheckout(project, deps);
   if (repository === null) throw suiteError('INVALID_INPUT', 'The Project’s folder is in no git repository');
   const name = entry.branch ?? `detached ${entry.head.slice(0, 7)}`;
+  const slug = slugOf(name);
   const records = deps.store.sites.list();
+  // One branch slug per Project, as a run's plan keeps it: the slug names the router host and the private ref.
+  if (records.some((record) => record.projectId === project.id && record.branch?.slug === slug))
+    throw suiteError('INVALID_INPUT', `A branch site of this Project already goes by ${slug}`);
   const record = deps.store.sites.insert({
     name,
     slug: uniqueSlug(slugOf(name), records),
@@ -87,7 +91,7 @@ export async function adoptWorktree(
     processes: {},
     branch: {
       name,
-      slug: slugOf(name),
+      slug,
       ref: entry.branch === null ? entry.head : `refs/heads/${entry.branch}`,
       head: { sha: entry.head, subject: await deps.git.subject(entry.path, entry.head), fetchedAt: null },
       mainSiteId: main?.id ?? '',

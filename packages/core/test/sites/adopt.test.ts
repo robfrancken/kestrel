@@ -117,4 +117,33 @@ describe('adoptWorktree', () => {
 
     await expect(adoptWorktree(project, worktree, deps())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
   });
+
+  // Two sites with one branch slug would share a router host and the private ref a run fetches into.
+  it('refuses a worktree whose branch slug another branch site of the Project has', async () => {
+    const twin = path.join(base, 'shop-feature-x-2');
+    git(repository, 'worktree', 'add', '-q', '-b', 'feature-x', twin);
+    await adoptWorktree(project, worktree, deps());
+
+    await expect(adoptWorktree(project, twin, deps())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    expect(store.sites.list().filter((site) => site.branch !== null)).toHaveLength(1);
+  });
+
+  // `git worktree list --porcelain` writes a path as it is: one with a newline could forge a line. Read with -z.
+  it.skipIf(process.platform === 'win32')(
+    'reads a worktree path with a newline in it as one path',
+    async () => {
+      const decoy = path.join(base, 'decoy');
+      mkdirSync(decoy);
+      const odd = path.join(base, `odd\nworktree ${decoy}`);
+      git(repository, 'worktree', 'add', '-q', '-b', 'odd', odd);
+
+      const listed = (await listWorktrees(project, deps())).map((tree) => tree.path);
+
+      expect(listed).toEqual(expect.arrayContaining([worktree, odd]));
+      expect(listed).not.toContain(decoy);
+      expect(listed).not.toContain(path.join(base, 'odd'));
+      await expect(adoptWorktree(project, decoy, deps())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+      expect((await adoptWorktree(project, odd, deps())).rootPath).toBe(odd);
+    },
+  );
 });

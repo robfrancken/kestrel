@@ -1,3 +1,5 @@
+import net from 'node:net';
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -117,6 +119,33 @@ describe('a waking route', () => {
     expect((await within(Promise.all(held))).every((answer) => parseResponse(answer).status === 200)).toBe(
       true,
     );
+  });
+
+  // #347 item 4: a held request whose client went away gives its place back, so it can't block the site's next one.
+  it('frees the place of a held request whose client went away', async () => {
+    const port = await open();
+    const gone = Array.from({ length: 32 }, () => {
+      const socket = net.connect({ host: '127.0.0.1', port }, () =>
+        socket.write(request('/', `shop.localhost:${port}`)),
+      );
+      socket.on('error', () => undefined);
+      return socket;
+    });
+    await vi.waitFor(() => expect(wakes).toHaveLength(1), { timeout: PROBE_MS });
+    expect(parseResponse(await within(get(port), 1_000)).status).toBe(503); // all 32 are held
+
+    for (const socket of gone) socket.destroy();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const fresh = get(port, '/fresh');
+    const early = await Promise.race([
+      fresh.then(() => 'answered'),
+      new Promise((resolve) => setTimeout(() => resolve('held'), 300)),
+    ]);
+
+    expect(early).toBe('held');
+    routes.set('shop.localhost', { host: 'shop.localhost', port: site.port, link: null });
+    listener?.routesChanged();
+    expect(parseResponse(await within(fresh)).body).toBe('ok /fresh');
   });
 
   it('serves a stopped site’s page at once when its route doesn’t wake', async () => {

@@ -100,6 +100,7 @@ import {
   launchPlan,
   processesOf,
   servedPort,
+  urlPhase,
   siteContext,
   siteRuntime,
   sitesError,
@@ -277,6 +278,8 @@ export function sitesService(core: CoreServices): SitesService {
   // sites.state goes out in order per site, each with the runtime as it is when it is built.
   const stateQueues = new Map<string, Promise<void>>();
   function broadcastState(siteId: string): void {
+    // A woken site's route waits until it serves, or its start ended without serving (#347 B1).
+    idle.progress(siteId);
     const next = (stateQueues.get(siteId) ?? Promise.resolve())
       .then(async () => {
         const record = store.sites.get(siteId);
@@ -377,6 +380,7 @@ export function sitesService(core: CoreServices): SitesService {
   // request wakes it, only through the approved launch plan with nothing to ask.
   const idle = idleWatch({
     minutes: () => store.settings.get()['sites.idleMinutes'],
+    listening: () => router.state().state === 'listening',
     running: () =>
       store.sites
         .list()
@@ -386,6 +390,7 @@ export function sitesService(core: CoreServices): SitesService {
       ['on', 'starting'].includes(shares.shareOf(siteId)?.state ?? '') ||
       store.sites.get(siteId)?.branch?.run?.state === 'running' ||
       tasksOf(siteId).some((key) => supervisor.runtime(siteId, key)?.state === 'running'),
+    phase: (siteId) => urlPhase(runtimeOf(siteId)),
     suspend: (siteId) => supervisor.stop(siteId),
     start: async (siteId) => {
       const record = store.sites.get(siteId);
@@ -831,6 +836,7 @@ export function sitesService(core: CoreServices): SitesService {
       await native.ensureFor(record, origin, signal);
       await supervisor.stop(siteId, process === undefined ? undefined : [process]);
       await supervisor.start(siteId, keys);
+      idle.started(siteId);
       return runtimeNow(siteId);
     },
 
@@ -838,6 +844,8 @@ export function sitesService(core: CoreServices): SitesService {
       await ready;
       if (process !== undefined) await checkProcess(siteId, process);
       else recordOf(siteId);
+      // A site the user stopped is no longer suspended: a request never starts it.
+      idle.forget(siteId);
       await supervisor.stop(siteId, process === undefined ? undefined : [process]);
     },
 
@@ -1020,6 +1028,7 @@ export function sitesService(core: CoreServices): SitesService {
       await ready;
       // A share never outlives its site.
       await shares.stop(siteId);
+      idle.forget(siteId);
       await supervisor.forget(siteId);
       const file = store.sites.get(siteId)?.branch?.database?.file ?? null;
       store.sites.remove(siteId);

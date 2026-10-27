@@ -79,6 +79,22 @@ const MAX_SHOW_BYTES = 1024 * 1024;
 /** One line of `git ls-tree -z`: mode, type, object id, a tab, the path. */
 const TREE_LINE = /^([0-7]{6}) [a-z]+ [0-9a-f]{40,64}\t(.+)$/s;
 
+/** `git worktree list --porcelain` read: a record per worktree, its fields ended by `eol`, an empty field after each. */
+function worktreeEntries(text: string, eol: '\0' | '\n'): WorktreeEntry[] {
+  return text
+    .split(eol + eol)
+    .map((record) => {
+      const fields = record.split(eol);
+      const field = (name: string) =>
+        fields.find((line) => line.startsWith(`${name} `))?.slice(name.length + 1) ?? null;
+      const where = field('worktree');
+      return where === null
+        ? null
+        : { path: path.resolve(where), head: field('HEAD'), branch: field('branch') };
+    })
+    .filter((entry): entry is WorktreeEntry => entry !== null);
+}
+
 export function gitQueries(binary: string): GitQueries {
   const ok = async (cwd: string, args: string[]): Promise<string | null> => {
     const { code, stdout } = await run(binary, args, cwd);
@@ -101,21 +117,12 @@ export function gitQueries(binary: string): GitQueries {
       return url === '' ? null : url;
     },
     async worktrees(cwd) {
-      const text = (await ok(cwd, ['worktree', 'list', '--porcelain'])) ?? '';
-      return text
-        .split(/\r?\n\r?\n/)
-        .map((block) => {
-          const field = (name: string) =>
-            block
-              .split(/\r?\n/)
-              .find((line) => line.startsWith(`${name} `))
-              ?.slice(name.length + 1) ?? null;
-          const where = field('worktree');
-          return where === null
-            ? null
-            : { path: path.resolve(where), head: field('HEAD'), branch: field('branch') };
-        })
-        .filter((entry): entry is WorktreeEntry => entry !== null);
+      // -z (git 2.36): a path is written as it is, so one with a newline in it could forge a line without it. Older
+      // git has only the newline form.
+      const nul = await run(binary, ['worktree', 'list', '--porcelain', '-z'], cwd);
+      if (nul.code === 0) return worktreeEntries(nul.stdout, '\0');
+      const lines = await ok(cwd, ['worktree', 'list', '--porcelain']);
+      return lines === null ? [] : worktreeEntries(lines.replace(/\r\n/g, '\n'), '\n');
     },
     async dirty(cwd) {
       const { code, stdout } = await run(binary, ['status', '--porcelain', '--ignored=no'], cwd);

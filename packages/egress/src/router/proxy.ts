@@ -257,14 +257,16 @@ type ParkOutcome = RouterRoute | 'stopped' | 'starting';
 
 /**
  * The requests waiting for suspended sites, by host: the first one asks to wake the site; each goes on once its route
- * has a port, gets the stopped page when its route no longer wakes, or the starting page after the wait.
+ * has a port, gets the stopped page when its route no longer wakes, or the starting page after the wait. One whose
+ * client went away gives its place back at once.
  */
 function routeParker(route: (host: string) => RouterRoute | undefined, hooks: RouterHooks) {
   const waiting = new Map<string, Set<(outcome: ParkOutcome) => void>>();
   const parkMs = hooks.parkMs ?? PARK_MS;
   return {
-    /** A wait for `host`'s site, or null when 32 already wait. */
-    park(host: string): Promise<ParkOutcome> | null {
+    /** A wait for `host`'s site on the client's `socket`, or null when 32 already wait or the client went away. */
+    park(host: string, socket: net.Socket): Promise<ParkOutcome> | null {
+      if (socket.destroyed) return null;
       let held = waiting.get(host);
       if (held === undefined) {
         held = new Set();
@@ -274,13 +276,16 @@ function routeParker(route: (host: string) => RouterRoute | undefined, hooks: Ro
       if (held.size >= MAX_PARKED) return null;
       const set = held;
       return new Promise((resolve) => {
+        const gone = () => done('stopped');
         const done = (outcome: ParkOutcome) => {
           clearTimeout(timer);
+          socket.off('close', gone);
           set.delete(done);
           if (set.size === 0 && waiting.get(host) === set) waiting.delete(host);
           resolve(outcome);
         };
         const timer = setTimeout(() => done('starting'), parkMs);
+        socket.once('close', gone);
         set.add(done);
       });
     },
@@ -331,7 +336,7 @@ function decide(
   const stopped: Decision = { kind: 'page', status: 503, page: pages.stopped, link: found.link };
   if (found.wake !== true || parker === null || name === null) return stopped;
   // A suspended site: ask to wake it, and hold the request until it can go on.
-  const held = parker.park(name);
+  const held = parker.park(name, req.socket);
   if (held === null) return { kind: 'refuse', status: 503 };
   return {
     kind: 'wait',
