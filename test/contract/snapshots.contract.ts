@@ -133,23 +133,19 @@ contract('snapshots', ({ test }) => {
     });
   });
 
-  test(
-    'clones only masked, and never from production',
-    async ({ core, target }) => {
-      const local = await sqliteConnection(core, target);
-      const into = { connectionId: local, database: 'main' };
-      const production = await copyTagged(core, local, 'production');
-      const staging = await copyTagged(core, local, 'staging');
-      const from = (connectionId: string) => ({ connectionId, database: 'main' });
-      await expect(
-        core.snapshots.plan({ action: 'clone', from: from(production), into, masking: 'project' }),
-      ).rejects.toMatchObject(refusal('productionSource'));
-      await expect(
-        core.snapshots.plan({ action: 'clone', from: from(staging), into, masking: 'none' }),
-      ).rejects.toMatchObject(refusal('maskingRequired'));
-    },
-    { mockOnly: '13.19c' },
-  );
+  test('clones only masked, and never from production', async ({ core, target }) => {
+    const local = await sqliteConnection(core, target);
+    const into = { connectionId: local, database: 'main' };
+    const production = await copyTagged(core, local, 'production');
+    const staging = await copyTagged(core, local, 'staging');
+    const from = (connectionId: string) => ({ connectionId, database: 'main' });
+    await expect(
+      core.snapshots.plan({ action: 'clone', from: from(production), into, masking: 'project' }),
+    ).rejects.toMatchObject(refusal('productionSource'));
+    await expect(
+      core.snapshots.plan({ action: 'clone', from: from(staging), into, masking: 'none' }),
+    ).rejects.toMatchObject(refusal('maskingRequired'));
+  });
 
   test(
     'answers NOT_FOUND for a diff it doesn’t keep',
