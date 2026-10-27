@@ -148,17 +148,16 @@ describe('the system-change engine', () => {
     });
   });
 
-  it('lists the three kinds; the CA’s trust and low ports arrive with WP 13.16d', async () => {
+  it('lists the three kinds; on macOS ports 80 and 443 need no system change (WP 13.16d)', async () => {
     const { system } = darwin();
 
     const changes = await system.list();
 
-    expect(changes.map((change) => [change.kind, change.available, change.state])).toEqual([
-      ['testNames', true, 'off'],
-      ['caTrust', false, 'off'],
-      ['lowPorts', false, 'off'],
+    expect(changes.map((change) => [change.kind, change.available, change.state, change.mechanism])).toEqual([
+      ['testNames', true, 'off', 'resolverFile'],
+      ['caTrust', true, 'off', 'userKeychain'],
+      ['lowPorts', false, 'off', null],
     ]);
-    await expect(system.preview('caTrust', false)).rejects.toMatchObject({ code: 'UNSUPPORTED' });
   });
 });
 
