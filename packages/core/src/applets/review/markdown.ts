@@ -69,7 +69,10 @@ export const inline = (text: string): string =>
  * Text from the repository (after `inline`), posted under the tester's name: it mentions no one (a zero-width
  * non-joiner after `@`), references no issue (`#12`, `acme/shop#3`, `GH-4`), and makes no link, image or autolink
  * (`[`, `]` and `!` escaped, `://` and `www.` broken), so a checklist or a checkbox can't post any (security review of
- * #301).
+ * #301). Nor any of GitLab's own references (security review of #369): a label, milestone, snippet or `^`
+ * (`~bug`, `%v1`, `$12`) escaped before a word or a quote, an epic (`&3`) and a merge request (`!12`, for older
+ * self-managed hosts that ignore the escape) broken by a zero-width non-joiner, and a commit SHA (a run of seven or
+ * more hex characters) broken every six.
  */
 export const quiet = (text: string): string =>
   text
@@ -78,7 +81,10 @@ export const quiet = (text: string): string =>
     .replace(/#(?=\d)/g, '#\u200c')
     .replace(/\b(GH)-(?=\d)/gi, '$1\u200c-')
     .replace(/:\/\//g, ':\u200c//')
-    .replace(/\b(www)\./gi, '$1\u200c.');
+    .replace(/\b(www)\./gi, '$1\u200c.')
+    .replace(/[~%$^](?=[\w"'])/g, (c) => `\\${c}`)
+    .replace(/([&!])(?=\d)/g, '$1\u200c')
+    .replace(/[0-9a-f]{7,}/gi, (run) => run.replace(/(.{6})(?=.)/g, '$1\u200c'));
 
 /** The tester's summary: its lines and mentions kept, no HTML. */
 const prose = (text: string): string => text.replace(/</g, '&lt;').trim();
@@ -266,14 +272,15 @@ const tableRows = (
   );
 
 /**
- * "Tested in product mode · 3 steps of the checklist for other roles weren't in this session" (Phase 3 plan §3.2.3):
- * the mode, unless QA, and the steps it left out; '' for a QA session that kept them all.
+ * "Tested in product mode · 3 steps for QA weren't in this session, so no QA check is posted" (Phase 3 plan §3.2.3):
+ * the mode, unless QA, and the steps for the check's role it left out; '' for a QA session that kept them all.
  */
-function modeLine(session: Pick<ReviewSession, 'mode'>, leftOut: number): string {
+function modeLine(session: Pick<ReviewSession, 'mode' | 'checklist'>, leftOut: number): string {
+  const check = quiet(inline(session.checklist.check));
   const left =
     leftOut === 1
-      ? '1 step of the checklist for other roles wasn’t in this session'
-      : `${leftOut} steps of the checklist for other roles weren’t in this session`;
+      ? `1 step for ${check} wasn’t in this session, so no ${check} check is posted`
+      : `${leftOut} steps for ${check} weren’t in this session, so no ${check} check is posted`;
   return [session.mode === 'qa' ? '' : `Tested in ${session.mode} mode`, leftOut > 0 ? left : '']
     .filter(Boolean)
     .join(' · ');

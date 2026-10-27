@@ -11,7 +11,8 @@ import type { Sessions } from './sessions';
 // so two windows agree; nothing happens by itself at the time box. The wrap-up is one comment, previewed first and
 // posted exactly as previewed (its hash binds the text, the comment it updates, and the time it states), and nothing
 // else (Q8): no review, check run, status, approval or timeline entry. A second wrap-up updates the session's comment,
-// found by its marker and the signed-in login as the summary comment is.
+// found by its marker and the signed-in login as the summary comment is. Posts of a session run one at a time, and a
+// preview waits for one in flight, so two windows never make two comments.
 
 export interface Explore {
   timer(params: { sessionId: string; action: 'start' | 'pause' | 'resume' }): ExploreState;
@@ -50,6 +51,13 @@ interface Preview extends Previewed {
 
 export function createExplore(deps: ReviewDeps, sessions: Sessions): Explore {
   const previews = createPreviews<Preview>(deps.now);
+  /**
+   * Each session's wrap-up post while it runs (security review of #369): a preview or a post from another window waits
+   * for it, so it finds the comment that post made instead of making a second one.
+   */
+  const posting = new Map<string, Promise<unknown>>();
+  const afterPost = (sessionId: string): Promise<unknown> =>
+    posting.get(sessionId)?.catch(() => undefined) ?? Promise.resolve();
 
   /** The wrap-up as the code host has things now: whether the session's comment exists, and the text. */
   async function compose(row: Exploring, summary: string, elapsedMs: number, signal: AbortSignal) {
@@ -77,6 +85,43 @@ export function createExplore(deps: ReviewDeps, sessions: Sessions): Explore {
     return { account, api, existing, comment: { mode, body }, hash };
   }
 
+  /** Posts the previewed wrap-up, once any post before it is done. */
+  async function postNow(
+    sessionId: string,
+    previewHash: string,
+    signal: AbortSignal,
+  ): Promise<{ comment: { id: string; url: string } }> {
+    const row = exploring(sessions, sessionId);
+    const preview = previews.take(row.id, previewHash, 'wrap-up');
+    let posted: { id: string; url: string };
+    try {
+      const { account, api, existing, comment, hash } = await compose(
+        row,
+        preview.summary,
+        preview.elapsedMs,
+        signal,
+      );
+      if (hash !== preview.hash)
+        throw suiteError('PREVIEW_REQUIRED', 'The wrap-up changed since its preview', {
+          data: { reason: 'mismatch' },
+        });
+      posted = await api.upsertComment(
+        account.id,
+        row.repository,
+        row.number,
+        { id: existing?.id ?? null, body: comment.body },
+        signal,
+      );
+    } catch (error) {
+      previews.restore(row.id, preview);
+      throw error;
+    }
+    // Read again: the session may have been started over while the code host answered; it stays superseded then.
+    const current = deps.store.reviewSessions.get(row.id) ?? row;
+    sessions.changed(current, current.state === 'superseded' ? {} : { state: 'submitted' }, 'submitted');
+    return { comment: posted };
+  }
+
   return {
     timer({ sessionId, action }) {
       const row = exploring(sessions, sessionId);
@@ -96,6 +141,7 @@ export function createExplore(deps: ReviewDeps, sessions: Sessions): Explore {
     },
 
     async preview({ sessionId, summary }, signal) {
+      await afterPost(exploring(sessions, sessionId).id);
       const row = exploring(sessions, sessionId);
       const elapsedMs = elapsedAt(row.explore, deps.now());
       const { comment, hash } = await compose(row, summary, elapsedMs, signal);
@@ -104,35 +150,16 @@ export function createExplore(deps: ReviewDeps, sessions: Sessions): Explore {
     },
 
     async post({ sessionId, previewHash }, signal) {
-      const row = exploring(sessions, sessionId);
-      const preview = previews.take(row.id, previewHash, 'wrap-up');
-      let posted: { id: string; url: string };
+      const id = exploring(sessions, sessionId).id;
+      // Claimed before anything is awaited, so posts of the session run one after another.
+      const before = afterPost(id);
+      const run = before.then(() => postNow(sessionId, previewHash, signal));
+      posting.set(id, run);
       try {
-        const { account, api, existing, comment, hash } = await compose(
-          row,
-          preview.summary,
-          preview.elapsedMs,
-          signal,
-        );
-        if (hash !== preview.hash)
-          throw suiteError('PREVIEW_REQUIRED', 'The wrap-up changed since its preview', {
-            data: { reason: 'mismatch' },
-          });
-        posted = await api.upsertComment(
-          account.id,
-          row.repository,
-          row.number,
-          { id: existing?.id ?? null, body: comment.body },
-          signal,
-        );
-      } catch (error) {
-        previews.restore(row.id, preview);
-        throw error;
+        return await run;
+      } finally {
+        if (posting.get(id) === run) posting.delete(id);
       }
-      // Read again: the session may have been started over while the code host answered; it stays superseded then.
-      const current = deps.store.reviewSessions.get(row.id) ?? row;
-      sessions.changed(current, current.state === 'superseded' ? {} : { state: 'submitted' }, 'submitted');
-      return { comment: posted };
     },
   };
 }

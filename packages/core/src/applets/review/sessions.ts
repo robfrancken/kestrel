@@ -24,7 +24,7 @@ import {
 import type { z } from 'zod';
 
 import type { AppStore, ReviewSessionRow, ReviewSubmissionRow } from '#core/store/types';
-import { baseChecklists } from './checklists';
+import { checkStepsLeftOut, readChecklists } from './checklists';
 import { accountFor, requireAccount, sameLogin, type ReviewDeps } from './deps';
 import { removeRowFiles } from './evidence/files';
 import { checkboxSteps, toSteps, withExtraSteps } from './steps';
@@ -203,7 +203,13 @@ export function createSessions(deps: ReviewDeps): Sessions {
     mode: ReviewRole,
     signal: AbortSignal,
   ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps' | 'leftOut'>> {
-    const base = await baseChecklists(deps.hosting(account.kind), account.id, repository, baseRef, signal);
+    const { base, roles } = await readChecklists(
+      deps.hosting(account.kind),
+      account.id,
+      repository,
+      baseRef,
+      signal,
+    );
     // Phase 3 plan §3.2.1: one step, the charter, which holds the session's screenshots and captures.
     if (choice.kind === 'explore')
       return {
@@ -234,7 +240,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
       return {
         checklist: { kind: 'file', id: found.id, name: found.name, check: found.check, source: base.source },
         steps: toSteps({ ...found, steps: kept }),
-        leftOut: found.steps.length - kept.length,
+        leftOut: checkStepsLeftOut(found.steps, kept, roles.get(found.id) ?? []),
       };
     }
     if (choice.kind === 'builtIn')

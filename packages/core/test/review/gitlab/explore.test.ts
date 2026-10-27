@@ -37,4 +37,24 @@ describe('an exploratory wrap-up on GitLab', () => {
     await t.review.explore.post({ sessionId: session.id, previewHash: again.previewHash }, t.signal);
     expect(writes(t.h).at(-1)).toMatch(/^PUT \/projects\/7\/merge_requests\/12\/notes\/\d+$/);
   });
+
+  it('posts a note’s GitLab references as plain text: labels, milestones, epics, merge requests, SHAs (#369)', async () => {
+    t = await gitlabReview();
+    const session = await t.review.sessions.start(
+      {
+        repository: storefront,
+        number: 12,
+        checklist: { kind: 'explore', charter: 'Explore ~bug', minutes: 30 },
+      },
+      t.signal,
+    );
+    t.review.notes.add({ sessionId: session.id, kind: 'bug', text: 'See ~bug %v1 $12 &3 !12 at 3f2a1c0d' });
+    const shown = await t.review.explore.preview({ sessionId: session.id, summary: '' }, t.signal);
+    await t.review.explore.post({ sessionId: session.id, previewHash: shown.previewHash }, t.signal);
+    const note = (t.h.gitlab.requests.at(-1)?.body as { body: string }).body;
+    expect(note).toContain('Charter: Explore \\~bug');
+    expect(note).toContain('See \\~bug \\%v1 \\$12 &\u200c3 \\!\u200c12 at ');
+    // The tested commit in the heading is the core's own; the note's SHA is broken up.
+    expect(note.split('\n').find((line) => line.includes('See '))).not.toMatch(/[0-9a-f]{7}/);
+  });
 });

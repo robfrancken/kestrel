@@ -6,6 +6,7 @@ import {
   reviewChecklists,
   type BaseChecklists,
   type RepoRef,
+  type ReviewRole,
   type ReviewSection,
 } from '@suite/contracts';
 import type { z } from 'zod';
@@ -26,13 +27,23 @@ const issueText = (prefix: string[], error: z.ZodError): string => {
   return `${where.length === 0 ? 'the file' : where.join('.')}: ${issue?.message ?? 'invalid'}`;
 };
 
+/**
+ * The checklists, and each one's own roles as the file writes them (review Phase 3 plan §3.2.3): whose its check is,
+ * which the contract's normalised checklist doesn't keep (its steps carry the roles they take).
+ */
+export interface ChecklistsRead {
+  base: BaseChecklists;
+  roles: ReadonlyMap<string, readonly ReviewRole[]>;
+}
+
 /** The base ref's file text as checklists (the read itself is the caller's). */
-export function checklistsFromFile(text: string, source: { ref: string; sha: string }): BaseChecklists {
-  const none = (problem: BaseChecklists['problem']): BaseChecklists => ({
-    checklists: [],
-    check: DEFAULT_CHECK_NAME,
-    source,
-    problem,
+export const checklistsFromFile = (text: string, source: { ref: string; sha: string }): BaseChecklists =>
+  readFile(text, source).base;
+
+function readFile(text: string, source: { ref: string; sha: string }): ChecklistsRead {
+  const none = (problem: BaseChecklists['problem']): ChecklistsRead => ({
+    base: { checklists: [], check: DEFAULT_CHECK_NAME, source, problem },
+    roles: new Map(),
   });
   const body = text.replace(/^\uFEFF/, '');
   let value: unknown;
@@ -52,21 +63,48 @@ export function checklistsFromFile(text: string, source: { ref: string; sha: str
   // zod's output, so titles, names and check names come trimmed.
   const parsed: ReviewSection = section.data;
   return {
-    checklists: reviewChecklists(parsed),
-    check: parsed.check ?? DEFAULT_CHECK_NAME,
-    source,
-    problem: null,
+    base: {
+      checklists: reviewChecklists(parsed),
+      check: parsed.check ?? DEFAULT_CHECK_NAME,
+      source,
+      problem: null,
+    },
+    roles: new Map((parsed.checklists ?? []).map((checklist) => [checklist.id, checklist.roles ?? []])),
   };
 }
 
-export async function baseChecklists(
+/** The checklists at `baseRef`, with each one's own roles. */
+export async function readChecklists(
   api: HostingApi,
   accountId: string,
   repository: RepoRef,
   baseRef: string,
   signal: AbortSignal,
-): Promise<BaseChecklists> {
+): Promise<ChecklistsRead> {
   const file = await api.file(accountId, repository, PROJECT_FILE_PATH, baseRef, signal);
-  if (file === null) return { checklists: [], check: DEFAULT_CHECK_NAME, source: null, problem: null };
-  return checklistsFromFile(file.text, { ref: baseRef, sha: file.sha });
+  if (file === null)
+    return {
+      base: { checklists: [], check: DEFAULT_CHECK_NAME, source: null, problem: null },
+      roles: new Map(),
+    };
+  return readFile(file.text, { ref: baseRef, sha: file.sha });
+}
+
+export const baseChecklists = async (...args: Parameters<typeof readChecklists>): Promise<BaseChecklists> =>
+  (await readChecklists(...args)).base;
+
+/**
+ * Review Phase 3 plan §3.2.3 and the coordinator's decision on the security review of #369: how many steps for the
+ * check's role (the checklist's own roles, else QA) a session's mode left out. A step for another role left out
+ * doesn't count: a QA session of a checklist that also has product steps posts the QA check once its QA steps are
+ * done. A step with no roles is for everyone, so it is never left out.
+ */
+export function checkStepsLeftOut(
+  steps: readonly { roles: readonly ReviewRole[] }[],
+  kept: readonly unknown[],
+  checklistRoles: readonly ReviewRole[],
+): number {
+  const ofCheck: readonly ReviewRole[] = checklistRoles.length > 0 ? checklistRoles : ['qa'];
+  return steps.filter((step) => !kept.includes(step) && step.roles.some((role) => ofCheck.includes(role)))
+    .length;
 }
