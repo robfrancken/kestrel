@@ -848,6 +848,48 @@
     "phase": 2
   },
   {
+    "id": "REVIEW-18",
+    "area": "Review",
+    "title": "The review window",
+    "text": "The review window: the site isolated, every connection through the egress gate, screenshots, console and network captured per step.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-19",
+    "area": "Review",
+    "title": "Exploratory sessions",
+    "text": "Exploratory sessions: a charter, a timer, notes, and a wrap-up posted to the pull request after its preview.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-20",
+    "area": "Review",
+    "title": "The design overlay of a local image on the running site",
+    "text": "The design overlay of a local image on the running site.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-21",
+    "area": "Review",
+    "title": "Product and design modes, and roles on checklists and steps",
+    "text": "Product and design modes, and roles on checklists and steps.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-22",
+    "area": "Review",
+    "title": "GitLab",
+    "text": "GitLab: sign-in, merge requests, approvals, notes, statuses, external status checks, and the gate.",
+    "phase": 3
+  },
+  {
+    "id": "REVIEW-23",
+    "area": "Review",
+    "title": "The gate across a range",
+    "text": "The gate across a range: every pull request since the last deploy, fail-safe.",
+    "phase": 3
+  },
+  {
     "id": "DEPLOY-1",
     "area": "Deploy",
     "title": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers",
