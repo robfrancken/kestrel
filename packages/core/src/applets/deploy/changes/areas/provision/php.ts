@@ -37,15 +37,16 @@ export const php: ProvisionModule = {
     const running = (version: string) => probe.php.some((p) => p.version === version && p.fpm === 'active');
     const missing = profile.php.filter((version) => !running(version));
     const release = probe.os?.version ?? '';
-    const unavailable = missing.filter(
-      (version) => !probe.php.some((p) => p.version === version) && !PPA_BUILDS[release]?.has(version),
-    );
+    // Phase 2's install adds the PPA first, whatever is there: for a release it doesn't build for, that source would
+    // break apt on every later run. So a version short of a running FPM, the CLI alone or a stopped FPM included, is
+    // refused rather than installed (review of #343).
+    const unavailable = missing.filter((version) => !PPA_BUILDS[release]?.has(version));
     if (unavailable.length > 0)
       throw refusal(
         'INVALID_INPUT',
         'phpUnavailable',
         `The ondrej PPA has no build of PHP ${unavailable.join(', ')} for ${probe.os?.pretty ?? `Ubuntu ${release}`} on ${server.name}`,
-        'Choose a version the PPA builds for this release, or install it by hand (packages.sury.org), then plan again.',
+        `Install or start ${unavailable.map((version) => `php${version}-fpm`).join(' and ')} by hand (the release's archive or packages.sury.org), or choose a version the PPA builds, then plan again.`,
       );
     const cli = probe.php.find((p) => p.cliDefault)?.version ?? null;
     const requests: ServerChangeRequest[] = [

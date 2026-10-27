@@ -116,9 +116,10 @@ export function factsScript(marker: string, request: FactsRequest): string {
     `if r grep -qisE '^[[:space:]]*Match[[:space:]]' -- /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; then say match yes; fi`,
     ...call('login', names('logins', request.sshdLogins, UNIX_NAME, NAMES_MAX)),
     // The tools' own versions, run from / so no project file there is read, without Composer's plugins or scripts, and
-    // only Ubuntu's node: a user's own on the PATH can't make the module look done (review of #330).
-    'if [ -x /usr/local/bin/composer ]; then say composer "$(cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version 2>/dev/null | first)"; fi',
-    'if [ -x /usr/bin/node ]; then say node "$(cd / && t /usr/bin/node --version 2>/dev/null | first)"; fi',
+    // only Ubuntu's node: a user's own on the PATH can't make the module look done (review of #330). Each runs only as a
+    // file of root's, not a link, since the login may be root (review of #343).
+    'if [ -x /usr/local/bin/composer ] && [ ! -L /usr/local/bin/composer ] && [ "$(stat -c %u -- /usr/local/bin/composer)" = 0 ]; then say composer "$(cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version 2>/dev/null | first)"; fi',
+    'if [ -x /usr/bin/node ] && [ ! -L /usr/bin/node ] && [ "$(stat -c %u -- /usr/bin/node)" = 0 ]; then say node "$(cd / && t /usr/bin/node --version 2>/dev/null | first)"; fi',
     'true',
   ].join('\n');
 }
