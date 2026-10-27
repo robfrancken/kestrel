@@ -47,3 +47,6 @@ const SESSION_PAYLOADS: ReadonlySet<string> = new Set(['payload', 'data', 'sessi
 export const isSessionTable = (name: string, columns: readonly string[]): boolean =>
   /^(?:sessions|django_session)$/i.test(name) &&
   columns.some((column) => SESSION_PAYLOADS.has(column.toLowerCase()));
+
+/** Whether a table may be a framework's session table, by its name alone: its columns tell (isSessionTable). */
+export const mayBeSessionTable = (name: string): boolean => isSessionTable(name, [...SESSION_PAYLOADS]);

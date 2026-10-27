@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, createHmac, randomBytes } from 'node:crypto';
 
 import type { CellValue } from '@suite/contracts';
 
@@ -183,9 +183,16 @@ export function cutValue(value: CellValue): CellValue {
   return { $t: 'large', kind: stored.kind, size: stored.size, preview: stored.preview };
 }
 
-/** A secret value as a snapshot keeps it: its digest alone, which tells a change and nothing else. */
+/** The key of this core run's secret digests (the review of #374): in memory only, new at every start. */
+const RUN_KEY = randomBytes(32);
+
+/**
+ * A secret value as a snapshot keeps it: an HMAC with this run's key alone, which tells a change and nothing else, and
+ * which no one can redo from a guess. Two snapshots compare only within one run: across a restart, every secret
+ * value would read as changed, and a step's two snapshots are taken in one.
+ */
 export const digestOf = (value: CellValue): CellValue =>
-  value === null ? null : `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
+  value === null ? null : `hmac:${createHmac('sha256', RUN_KEY).update(JSON.stringify(value)).digest('hex')}`;
 
 /** A count as the driver gives it: a number, its text, or a big integer. */
 export const countOf = (cell: unknown): number =>

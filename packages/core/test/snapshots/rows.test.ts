@@ -252,6 +252,44 @@ describe('a rows snapshot and its step diff', () => {
     expect(core.services.store.snapshots.get(other)).not.toBeNull();
   });
 
+  it('keeps only a session table’s count, never a value of it', async () => {
+    const { file, target, dataDir, api } = await boot();
+    exec(
+      file,
+      `CREATE TABLE sessions (id TEXT PRIMARY KEY, user_id INTEGER, payload TEXT, last_activity INTEGER);
+       INSERT INTO sessions VALUES ('session-id-1', 1, 'payload-secret', 1);`,
+    );
+    const { snapshotId: before } = await api.rows(target, windowA, signal());
+    const folder = path.join(snapshotsDir(dataDir), before);
+    const manifest = await readManifest(folder);
+    expect(manifest.tables.find((t) => t.name === 'sessions')).toMatchObject({
+      key: null,
+      file: null,
+      rows: 1,
+    });
+    for (const name of readdirSync(folder))
+      expect(readFileSync(path.join(folder, name), 'utf8')).not.toMatch(/session-id-1|payload-secret/);
+    exec(file, "INSERT INTO sessions VALUES ('session-id-2', 1, 'payload-secret', 2);");
+    const { snapshotId: after } = await api.rows(target, windowA, signal());
+    const result = await api.diff(before, after, signal());
+    expect(result.tables).toEqual([
+      { name: 'sessions', inserted: [], updated: [], deleted: [], omitted: 1, keyless: true },
+    ]);
+  });
+
+  it('refuses a diff whose snapshots are the wrong way round, and keeps both when a diff fails', async () => {
+    const { core, target, dataDir, api } = await boot();
+    const { snapshotId: before } = await api.rows(target, windowA, signal());
+    const { snapshotId: after } = await api.rows(target, windowA, signal());
+    const older = core.services.store.snapshots.get(before)!;
+    core.services.store.snapshots.put({ ...older, createdAt: new Date(Date.now() - 60_000).toISOString() });
+    await expect(api.diff(after, before, signal())).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    rmSync(path.join(snapshotsDir(dataDir), after, MANIFEST));
+    await expect(api.diff(before, after, signal())).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(existsSync(path.join(snapshotsDir(dataDir), before, MANIFEST))).toBe(true);
+    expect(core.services.store.snapshots.get(before)).not.toBeNull();
+  });
+
   it('answers NOT_FOUND for a diff it doesn’t keep', async () => {
     const { client } = await boot();
     await expect(

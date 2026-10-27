@@ -30,6 +30,8 @@ interface Table {
   name: string;
   schema?: string | null;
   key: string[] | null;
+  /** The key columns' types: integer each, unless named. */
+  keyTypes?: string[];
   columns?: string[];
   rows?: CellValue[][];
   /** A keyless table's count. */
@@ -42,7 +44,7 @@ function snapshot(tables: Table[], more = 0): string {
   const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-rows-')));
   dirs.push(dir);
   const manifest: RowsManifest = {
-    version: 1,
+    version: 2,
     tables: tables.map((table, n) => {
       const read = table.read ?? true;
       const file = table.key !== null && read ? n : null;
@@ -54,6 +56,7 @@ function snapshot(tables: Table[], more = 0): string {
         schema: table.schema ?? null,
         name: table.name,
         key: table.key,
+        keyTypes: table.key === null ? null : (table.keyTypes ?? table.key.map(() => 'integer')),
         file,
         rows: table.count ?? table.rows?.length ?? 0,
         read,
@@ -274,11 +277,52 @@ describe('the step diff', () => {
     ]);
   });
 
+  it('counts a table whose key changed type as left out, not every row deleted and inserted', async () => {
+    const before = snapshot([{ ...unchanged, name: 'codes', keyTypes: ['integer'] }]);
+    const after = snapshot([{ ...unchanged, name: 'codes', keyTypes: ['text'], rows: [['1'], ['2']] }]);
+    const result = await diff(before, after);
+    expect(result.tables).toEqual([]);
+    expect(result.omittedTables).toBe(1);
+  });
+
+  it('leaves out a table or a column whose name is past 256 characters, and still diffs the rest', async () => {
+    const long = 'x'.repeat(300);
+    const before = snapshot([
+      { ...unchanged, name: long },
+      { name: 'wide', key: ['id'], columns: ['id', long], rows: [] },
+      orders([]),
+    ]);
+    const after = snapshot([
+      { ...unchanged, name: long, rows: [[1], [2], [3]] },
+      { name: 'wide', key: ['id'], columns: ['id', long], rows: [[1, 'v']] },
+      orders([[1, 'paid', 10]]),
+    ]);
+    const result = await diff(before, after);
+    expect(result.tables.map((table) => table.name)).toEqual(['orders']);
+    expect(result.omittedTables).toBe(2);
+    expect(RowsDiffSchema.safeParse(result).success).toBe(true);
+  });
+
+  it('keeps Postgres tables apart by schema and name, a dotted name in public included', async () => {
+    const before = snapshot([
+      { name: 'billing.orders', schema: 'public', key: ['id'], columns: ['id'], rows: [] },
+      { name: 'orders', schema: 'billing', key: ['id'], columns: ['id'], rows: [[5]] },
+    ]);
+    const after = snapshot([
+      { name: 'billing.orders', schema: 'public', key: ['id'], columns: ['id'], rows: [[1]] },
+      { name: 'orders', schema: 'billing', key: ['id'], columns: ['id'], rows: [[5]] },
+    ]);
+    const result = await diff(before, after);
+    expect(result.tables.map((table) => [table.name, table.inserted, table.deleted])).toEqual([
+      ['public.billing.orders', [{ id: 1 }], []],
+    ]);
+  });
+
   it('refuses a folder that isn’t a rows snapshot', async () => {
     const dir = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-rows-')));
     dirs.push(dir);
     mkdirSync(path.join(dir, 'x'));
-    writeFileSync(path.join(dir, MANIFEST), '{"version":2}');
+    writeFileSync(path.join(dir, MANIFEST), '{"version":3}');
     await expect(diff(dir, dir)).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
 });
