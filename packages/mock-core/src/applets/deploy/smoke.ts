@@ -20,7 +20,8 @@ import { usableTarget } from './target';
 // Smoke checks in the mock (deploy Phase 4 plan §3.1): the recipe's checks against canned answers, for the deploy whose
 // release is live. A SQL check reads through the environment's linked connection (none: `notLinked`), and anything
 // but a read is `refusedWrite`; it counts one row, whose first cell is 1, or 0 for a statement about `orders`. Its
-// result keeps that number, never text. A code check previews `"redis"`, and one that throws fails with its message.
+// result keeps that number, never text. A code check returns `"redis"`, kept as its type only, and one that throws
+// fails with its exception's class, never the message.
 // A failed check offers a rollback; nothing rolls back here.
 
 const READ = /^\s*(?:select|with|show|explain)\b/i;
@@ -86,10 +87,19 @@ function codeResult(check: DeploySmokeCheck & { kind: 'code' }): SmokeCheckResul
       status: 'failed',
       ms: 40,
       reason: null,
-      preview: null,
-      message: 'RuntimeException: smoke',
+      valueType: null,
+      value: null,
+      exception: 'RuntimeException',
     };
-  return { ...base, status: 'passed', ms: 85, reason: null, preview: '"redis"', message: null };
+  return {
+    ...base,
+    status: 'passed',
+    ms: 85,
+    reason: null,
+    valueType: 'string',
+    value: null,
+    exception: null,
+  };
 }
 
 function finish(mock: MockState, run: SmokeRun): void {

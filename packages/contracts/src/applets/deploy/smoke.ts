@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { EnvironmentKeySchema } from '#contracts/projects';
-import { DeployIdSchema, DeployRecordIdSchema } from './runs';
+import { DeployIdSchema, DeployRecordIdSchema, DeployTimeSchema } from './runs';
 import { SMOKE_CHECKS_MAX, SmokeCheckIdSchema, SmokeCheckNameSchema } from './smoke-checks';
 
 // Deploy Phase 4 plan §3.1 (2.36.0; DEPLOY-38, workflow 10): smoke checks after a deploy. The recipe lists them, and
@@ -12,12 +12,20 @@ import { SMOKE_CHECKS_MAX, SmokeCheckIdSchema, SmokeCheckNameSchema } from './sm
 //
 // Approval of the plan, PR 2: a SQL check's result keeps no row value. It holds a count, a number or a boolean, and
 // whether the expectation matched; a text scalar is shown only when it matched (so it is the user's own expected
-// text) and is never stored. An error keeps its code only, since a driver's message can quote a row's value.
+// text) and is never stored. An error keeps its code only, since a driver's message can quote a row's value. A code
+// check's result works the same way (coordinator, review of #394): a number or a boolean, the type the code returned,
+// and an exception's class name, never its message, since a QueryException's message carries its bindings.
 
 /** The runs kept per environment (Q4). */
 export const SMOKE_RUNS_KEPT = 10;
-export const SMOKE_PREVIEW_MAX_LENGTH = 500;
 export const SMOKE_ERROR_CODE_MAX_LENGTH = 32;
+export const SMOKE_EXCEPTION_MAX_LENGTH = 256;
+/** An exception's class, namespaced or not: `Illuminate\Database\QueryException`. */
+export const SMOKE_EXCEPTION_PATTERN = /^\\?[A-Za-z_][A-Za-z0-9_]*(?:\\[A-Za-z_][A-Za-z0-9_]*)*$/;
+
+/** The type a code check returned, as PHP's get_debug_type names it; any class is `object`. */
+export const SMOKE_VALUE_TYPES = ['null', 'bool', 'int', 'float', 'string', 'array', 'object'] as const;
+export type SmokeValueType = (typeof SMOKE_VALUE_TYPES)[number];
 
 export const SMOKE_RUN_STATES = ['running', 'passed', 'failed', 'error'] as const;
 export type SmokeRunState = (typeof SMOKE_RUN_STATES)[number];
@@ -63,8 +71,9 @@ export interface SmokeSqlCheckResult extends SmokeCheckResultBase {
 
 export interface SmokeCodeCheckResult extends SmokeCheckResultBase {
   kind: 'code';
-  preview: string | null; // the returned value, redacted
-  message: string | null; // the exception's message, redacted
+  valueType: SmokeValueType | null; // what the code returned; null when it threw or didn't run
+  value: number | boolean | null; // the returned value when it is a number or a boolean; never text
+  exception: string | null; // the class of what it threw, never the message
 }
 
 export type SmokeCheckResult = SmokeSqlCheckResult | SmokeCodeCheckResult;
@@ -104,12 +113,13 @@ export interface SmokeTimelineData {
 // ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 const count = z.number().int().nonnegative();
-const iso = z.string();
+const iso = DeployTimeSchema;
 
 export const SmokeRunStateSchema = z.enum(SMOKE_RUN_STATES);
 export const SmokeCheckStatusSchema = z.enum(SMOKE_CHECK_STATUSES);
 export const SmokeCheckReasonSchema = z.enum(SMOKE_CHECK_REASONS);
 export const SmokeTriggerSchema = z.enum(SMOKE_TRIGGERS);
+export const SmokeValueTypeSchema = z.enum(SMOKE_VALUE_TYPES);
 
 const resultBase = {
   id: SmokeCheckIdSchema,
@@ -118,7 +128,6 @@ const resultBase = {
   ms: count.nullable(),
   reason: SmokeCheckReasonSchema.nullable(),
 };
-const short = z.string().max(SMOKE_PREVIEW_MAX_LENGTH);
 
 export const SmokeCheckResultSchema = z.discriminatedUnion('kind', [
   z.strictObject({
@@ -133,12 +142,20 @@ export const SmokeCheckResultSchema = z.discriminatedUnion('kind', [
       .max(SMOKE_ERROR_CODE_MAX_LENGTH)
       .nullable(),
   }),
-  z.strictObject({
-    ...resultBase,
-    kind: z.literal('code'),
-    preview: short.nullable(),
-    message: short.nullable(),
-  }),
+  z
+    .strictObject({
+      ...resultBase,
+      kind: z.literal('code'),
+      valueType: SmokeValueTypeSchema.nullable(),
+      value: z.union([z.number(), z.boolean()]).nullable(),
+      exception: z.string().max(SMOKE_EXCEPTION_MAX_LENGTH).regex(SMOKE_EXCEPTION_PATTERN).nullable(),
+    })
+    .refine(
+      ({ valueType, value }) =>
+        value === null ||
+        (typeof value === 'boolean' ? valueType === 'bool' : valueType === 'int' || valueType === 'float'),
+      'A value goes with its type',
+    ),
 ]);
 
 export const SmokeRunIdSchema = DeployRecordIdSchema;
@@ -146,7 +163,7 @@ export const SmokeRunIdSchema = DeployRecordIdSchema;
 export const SmokeRunSummarySchema = z.object({
   smokeRunId: SmokeRunIdSchema,
   deployId: DeployIdSchema,
-  projectId: z.string(),
+  projectId: DeployRecordIdSchema,
   environmentKey: EnvironmentKeySchema,
   trigger: SmokeTriggerSchema,
   state: SmokeRunStateSchema,

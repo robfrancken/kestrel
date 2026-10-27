@@ -63,6 +63,8 @@ export interface ChangeRecord {
   effect: () => void;
   /** Workers and cron run the recipe's lines: applying needs main's approval of them (§5.2). */
   needsApproval: { projectId: string; environmentKey: string } | null;
+  /** What the hash bound without showing it (deploy Phase 4 plan §3.5, a heartbeat's URL), and how to take it again. */
+  bound?: { digest: string; now: () => Promise<string> };
   /** Deploy Phase 3 plan §3.5: no fresh session gets through, so the timed revert restores sshd. */
   revertAtGuard?: boolean;
   /** Called once the job ended, whichever way: a provisioning run starts its next change set (§3.3). */

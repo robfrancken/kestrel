@@ -145,9 +145,10 @@ export const MAIN_METHODS = {
 
   // Deploy Phase 4 plan §3.6 (approval note, PR 10): the CI deploy key's private half, put on the clipboard once
   // and never shown in a window, which has no route here. Main clears the clipboard after 60 s if it still holds the
-  // text, and logs nothing of it. `copied` is false when the clipboard couldn't take it.
+  // key, and logs nothing of it. The field is `secret` so both redactors scrub it from any log by mistake. `copied`
+  // is false when the clipboard couldn't take it.
   'main.copySecret': method(
-    z.strictObject({ text: z.string().min(1).max(4096) }),
+    z.strictObject({ secret: z.string().min(1).max(4096) }),
     z.object({ copied: z.boolean() }),
     '15.26',
   ),

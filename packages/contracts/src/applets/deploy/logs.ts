@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import { utf8Text } from '#contracts/text';
 import { DEPLOY_PROCESS_NAME_PATTERN, DEPLOY_WORKERS_MAX } from './recipe';
-import { DeployRecordIdSchema } from './runs';
+import { DeployRecordIdSchema, DeployTimeSchema } from './runs';
 
 // Deploy Phase 4 plan §3.2 (2.36.0; DEPLOY-39): an environment's logs on its Server, read and followed, never stored.
 // A source is one of a fixed list the core resolves from the environment, never a path a window sends: the app's
@@ -91,7 +91,7 @@ export const DeployLogSourceSchema = z.object({
 export const DeployLogLineSchema = z.object({
   text: utf8Text(DEPLOY_LOG_LINE_MAX_BYTES, 'A log line'),
   cut: z.boolean(),
-  at: z.string().nullable(),
+  at: DeployTimeSchema.nullable(),
 });
 
 export const DeployLogReadSchema = z.object({

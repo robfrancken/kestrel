@@ -35,6 +35,20 @@ describe('smoke checks', () => {
     expect(orders).toMatchObject({ kind: 'sql', status: 'failed', rows: 1, value: 0, matched: false });
     for (const check of run.checks)
       if (check.kind === 'sql') expect(['number', 'boolean', 'object']).toContain(typeof check.value);
+    // The code check returned "redis": its type is kept, the text never is.
+    const queue = run.checks.find((check) => check.id === 'queue');
+    expect(queue).toEqual({
+      id: 'queue',
+      name: 'Queue connection is set',
+      kind: 'code',
+      status: 'passed',
+      ms: 85,
+      reason: null,
+      valueType: 'string',
+      value: null,
+      exception: null,
+    });
+    expect(JSON.stringify(run)).not.toContain('redis');
     expect(changed.map((event) => event.run.state)).toEqual(['running', 'failed']);
     expect((await core.deploy.smoke.list(staging)).runs.map((r) => r.smokeRunId)).toEqual([smokeRunId]);
     // Nothing rolled back: the release is still live.
@@ -143,7 +157,7 @@ describe('backup and heartbeat timers', () => {
     expect(backups[0]!.dumps).toHaveLength(3);
     const { heartbeats } = await core.deploy.heartbeats.list({ serverId: STAGING });
     expect(heartbeats).toEqual([
-      { slug: 'shop', host: 'hc-ping.com', urlSet: true, every: null, after: 'shop', installed: true },
+      { slug: 'shop', host: 'ping.example.com', urlSet: true, every: null, after: 'shop', installed: true },
     ]);
     expect(JSON.stringify(heartbeats)).not.toContain('0f3c5d7e');
   });
@@ -193,14 +207,45 @@ describe('backup and heartbeat timers', () => {
     await core.deploy.heartbeats.setUrl({
       serverId: STAGING,
       slug: 'reports',
-      secret: 'https://hc-ping.com/abc',
+      secret: 'https://ping.example.com/abc',
     });
     const heartbeat = await core.deploy.changes.plan({
       serverId: STAGING,
       request: { area: 'heartbeat', action: 'install', slug: 'reports', after: 'reports' },
     });
-    expect(heartbeat.serverReaches).toEqual(['hc-ping.com:443']);
-    expect(JSON.stringify(heartbeat)).not.toContain('hc-ping.com/abc');
+    expect(heartbeat.serverReaches).toEqual(['ping.example.com:443']);
+    expect(JSON.stringify(heartbeat)).not.toContain('ping.example.com/abc');
+    off();
+  });
+
+  it('writes the heartbeat URL the user approved: a new URL after the plan makes the apply stale', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const install = { area: 'heartbeat', action: 'install', slug: 'uptime', every: 5 } as const;
+    await core.deploy.heartbeats.setUrl({
+      serverId: STAGING,
+      slug: 'uptime',
+      secret: 'https://ping.example.com/a',
+    });
+    const plan = await core.deploy.changes.plan({ serverId: STAGING, request: install });
+    await core.deploy.heartbeats.setUrl({
+      serverId: STAGING,
+      slug: 'uptime',
+      secret: 'https://ping.example.com/b',
+    });
+    await expect(
+      core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash }),
+    ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'mismatch' } });
+    // Planned again with the new URL, it applies.
+    const again = await core.deploy.changes.plan({ serverId: STAGING, request: install });
+    expect(again.hash).not.toBe(plan.hash);
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: again.changeSetId, hash: again.hash })).jobId,
+    );
+    expect((await core.deploy.heartbeats.list({ serverId: STAGING })).heartbeats).toContainEqual(
+      expect.objectContaining({ slug: 'uptime', every: 5, installed: true }),
+    );
     off();
   });
 });
@@ -213,10 +258,13 @@ describe('push-to-deploy', () => {
       state: 'none',
       workflow: { state: 'absent' },
     });
-    await expect(core.deploy.ci.writeWorkflow(staging)).rejects.toMatchObject({
-      data: { reason: 'ciNotInstalled' },
-    });
+    const before = await core.deploy.ci.status(staging);
+    await expect(
+      core.deploy.ci.writeWorkflow({ ...staging, hash: before.workflow.hash }),
+    ).rejects.toMatchObject({ data: { reason: 'ciNotInstalled' } });
     const plan = await core.deploy.ci.plan({ ...staging, action: 'install' });
+    // The status and the plan name the same render of the workflow.
+    expect(plan.workflow!.hash).toBe(before.workflow.hash);
     expect(plan.keyLine).toMatch(
       /^command="\/home\/deploy\/\.[a-z]+\/ci\/deploy-staging\.sh",no-port-forwarding,/,
     );
@@ -228,7 +276,15 @@ describe('push-to-deploy', () => {
       state: 'installed',
       fingerprint: plan.fingerprint,
     });
-    expect(await core.deploy.ci.writeWorkflow(staging)).toEqual({ path: plan.workflow!.path });
+    // Only the text the user saw is written.
+    await expect(core.deploy.ci.writeWorkflow({ ...staging, hash: 'f'.repeat(64) })).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'mismatch' },
+    });
+    expect(await core.deploy.ci.writeWorkflow({ ...staging, hash: plan.workflow!.hash })).toEqual({
+      path: plan.workflow!.path,
+    });
+    expect(await core.deploy.ci.status(staging)).toMatchObject({ workflow: { state: 'ours' } });
     const revoke = await core.deploy.ci.plan({ ...staging, action: 'revoke' });
     expect(revoke).toMatchObject({ keyLine: null, script: null, workflow: null });
     await expect(core.deploy.ci.apply({ planId: revoke.planId, hash: 'f'.repeat(64) })).rejects.toMatchObject(

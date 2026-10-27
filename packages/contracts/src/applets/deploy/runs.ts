@@ -296,6 +296,8 @@ export const DeployIdSchema = z.string().regex(DEPLOY_ID_PATTERN);
 /** A Server id, a change set id or a page cursor: an id the core made, 1–256 characters (review of #263). */
 export const DEPLOY_RECORD_ID_MAX_LENGTH = 256;
 export const DeployRecordIdSchema = z.string().min(1).max(DEPLOY_RECORD_ID_MAX_LENGTH);
+/** A time the core wrote, ISO 8601, bounded as ids are (deploy Phase 4 plan §5.4). */
+export const DeployTimeSchema = z.string().min(1).max(64);
 export const DeployRunKindSchema = z.enum(['deploy', 'rollback']);
 export const DeployRunStateSchema = z.enum([
   'preparing',

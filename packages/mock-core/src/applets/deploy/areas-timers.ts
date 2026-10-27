@@ -7,6 +7,7 @@ import {
   type ServerHeartbeat,
 } from '@suite/contracts';
 
+import { sha256Hex } from '#mock-core/runtime/hash';
 import type { MockState } from '#mock-core/runtime/state';
 import { command, fileOp, writeFiles, type Planned } from './change-ops';
 import type { FakeMachine } from './machine';
@@ -27,6 +28,8 @@ const backupName = (slug: string) => `${exe}-backup-${slug}`;
 const heartbeatName = (slug: string) => `${exe}-heartbeat-${slug}`;
 const backupsFolder = (slug: string) => `/var/backups/${exe}/${slug}`;
 const urlKey = (serverId: string, slug: string) => `${serverId}\u0000${slug}`;
+/** The core salts a heartbeat URL's digest per install; the mock's salt is fixed, since the digest never leaves it. */
+const URL_SALT = 'mock-heartbeat-url';
 
 export function timersOf(mock: MockState, serverId: string): ServerTimers {
   const { timers } = deployStore(mock);
@@ -278,6 +281,9 @@ export async function planHeartbeat(
         writeFiles(machine, files, null);
         timers.heartbeats.set(slug, { every, after });
       },
+      // The URL this change set writes is the one the user saw it with (review of #394).
+      bound: () =>
+        sha256Hex(`${URL_SALT}\u0000${deployStore(mock).heartbeatUrls.get(urlKey(serverId, slug)) ?? ''}`),
     };
   }
   const heartbeat = timers.heartbeats.get(slug);
@@ -401,7 +407,7 @@ export function seedTimers(mock: MockState, serverId: string, machine: FakeMachi
   timers.heartbeats.set('shop', { every: null, after: 'shop' });
   deployStore(mock).heartbeatUrls.set(
     urlKey(serverId, 'shop'),
-    'https://hc-ping.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f',
+    'https://ping.example.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f',
   );
   writeFiles(
     machine,

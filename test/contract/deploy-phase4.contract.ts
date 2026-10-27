@@ -169,46 +169,72 @@ contract('deploy-phase4', ({ test }) => {
           request: { area: 'heartbeat', action: 'install', slug: 'app', every: 5 },
         }),
       ).rejects.toMatchObject({ data: { reason: 'heartbeatUrlMissing' } });
-      const url = 'https://hc-ping.com/5b2f8c1e-0d3a-4e6f-9a7b-1c2d3e4f5a6b';
+      const url = 'https://ping.example.com/5b2f8c1e-0d3a-4e6f-9a7b-1c2d3e4f5a6b';
       expect(await core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: url })).toBeNull();
       const { heartbeats } = await core.deploy.heartbeats.list({ serverId });
       expect(heartbeats).toEqual([
-        { slug: 'app', host: 'hc-ping.com', urlSet: true, every: null, after: null, installed: false },
+        { slug: 'app', host: 'ping.example.com', urlSet: true, every: null, after: null, installed: false },
       ]);
       const plan = await core.deploy.changes.plan({
         serverId,
         request: { area: 'heartbeat', action: 'install', slug: 'app', every: 5 },
       });
-      expect(plan.serverReaches).toEqual(['hc-ping.com:443']);
+      expect(plan.serverReaches).toEqual(['ping.example.com:443']);
       expect(JSON.stringify(plan)).not.toContain('5b2f8c1e');
+      // The hash binds the URL the plan was made with: a new one makes the plan stale.
+      await core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: `${url}-new` });
+      await expect(
+        core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash }),
+      ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'mismatch' } });
       await core.deploy.changes.discard({ changeSetId: plan.changeSetId });
       await expect(
-        core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: 'http://hc-ping.com/x' }),
+        core.deploy.heartbeats.setUrl({ serverId, slug: 'app', secret: 'http://ping.example.com/x' }),
       ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
     },
     { mockOnly: '15.25' },
   );
 
   test(
-    'plans push-to-deploy for one approval, hands no private key back, and writes the workflow only once set up',
+    'plans push-to-deploy for one approval, hands no private key back, writes the workflow it showed, and revokes',
     async ({ core }) => {
       const { dev } = await linked(core);
       const off = answerConfirms(core);
       try {
-        expect(await core.deploy.ci.status(dev)).toMatchObject({ state: 'none', fingerprint: null });
-        await expect(core.deploy.ci.writeWorkflow(dev)).rejects.toMatchObject({
-          data: { reason: 'ciNotInstalled' },
-        });
+        const status = await core.deploy.ci.status(dev);
+        expect(status).toMatchObject({ state: 'none', fingerprint: null });
+        await expect(
+          core.deploy.ci.writeWorkflow({ ...dev, hash: status.workflow.hash }),
+        ).rejects.toMatchObject({ data: { reason: 'ciNotInstalled' } });
+        // A discarded plan can't be applied.
+        const dropped = await core.deploy.ci.plan({ ...dev, action: 'install' });
+        expect(await core.deploy.ci.discard({ planId: dropped.planId })).toBeNull();
+        await expect(
+          core.deploy.ci.apply({ planId: dropped.planId, hash: dropped.hash }),
+        ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED', data: { reason: 'missing' } });
         const plan = await core.deploy.ci.plan({ ...dev, action: 'install' });
         expect(SshCiKeyLineSchema.safeParse(plan.keyLine).success).toBe(true);
         expect(JSON.stringify(plan)).not.toMatch(/PRIVATE KEY/);
         const applied = await core.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
         expect(applied.fingerprint).toBe(plan.fingerprint);
         expect(JSON.stringify(applied)).not.toMatch(/PRIVATE KEY/);
-        expect(await core.deploy.ci.writeWorkflow(dev)).toEqual({ path: plan.workflow?.path });
+        await expect(core.deploy.ci.writeWorkflow({ ...dev, hash: 'f'.repeat(64) })).rejects.toMatchObject({
+          code: 'PREVIEW_REQUIRED',
+          data: { reason: 'mismatch' },
+        });
+        expect(await core.deploy.ci.writeWorkflow({ ...dev, hash: plan.workflow!.hash })).toEqual({
+          path: plan.workflow?.path,
+        });
         await expect(core.deploy.ci.plan({ ...dev, action: 'install' })).resolves.toMatchObject({
           action: 'install',
         });
+        // Revoke takes the key line off the Server, for its own approval.
+        const revoke = await core.deploy.ci.plan({ ...dev, action: 'revoke' });
+        expect(revoke).toMatchObject({ keyLine: null, script: null, workflow: null, fingerprint: null });
+        expect(await core.deploy.ci.apply({ planId: revoke.planId, hash: revoke.hash })).toMatchObject({
+          fingerprint: null,
+          copied: false,
+        });
+        expect(await core.deploy.ci.status(dev)).toMatchObject({ state: 'none', fingerprint: null });
       } finally {
         off();
       }

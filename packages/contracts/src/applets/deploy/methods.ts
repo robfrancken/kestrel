@@ -417,6 +417,8 @@ export const DEPLOY_METHODS = {
     '15.25',
   ),
   // Write-only: the core encrypts the URL and answers nothing; a heartbeat change set then writes it on the Server.
+  // The change set's hash binds a salted digest of the URL at plan time, so the URL the user approved is the one
+  // written: a setUrl after the plan makes its apply PREVIEW_REQUIRED `mismatch`.
   'deploy.heartbeats.setUrl': method(
     withHeartbeatUrl({ serverId, slug: BackupSlugSchema }),
     VoidResult,
@@ -441,9 +443,11 @@ export const DEPLOY_METHODS = {
   ),
   'deploy.ci.discard': method(byCiPlan, VoidResult, '15.26'),
   // Writes the workflow file into the Project folder, on the user's press only: INVALID_INPUT `ciNotInstalled` before
-  // the key is on the Server, `workflowForeign` over a file {brand} didn't write. The user commits it.
+  // the key is on the Server, `workflowForeign` over a file {brand} didn't write. The user commits it. `hash` is the
+  // text the user saw (DeployCiStatus.workflow.hash, or the plan's workflow): PREVIEW_REQUIRED `mismatch` when the
+  // render differs now.
   'deploy.ci.writeWorkflow': method(
-    z.object(onServer),
+    z.object({ ...onServer, hash: Sha256HexSchema }),
     z.object({ path: DeployCiWorkflowPathSchema }),
     '15.26',
   ),

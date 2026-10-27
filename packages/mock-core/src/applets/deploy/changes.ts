@@ -98,12 +98,13 @@ export async function planChange(
       'Provisioning steps are planned with the rest of a provisioning run',
     );
   const server = serverRecord(mock, params.serverId);
-  const { changeSet, planned } = await changeSetFor(mock, server, params.request);
+  const { changeSet, planned, bound } = await changeSetFor(mock, server, params.request);
   register(mock, changeSet);
   deployStore(mock).changeSets.set(changeSet.changeSetId, {
     changeSet,
     effect: planned.effect,
     needsApproval: planned.needsApproval ?? null,
+    ...(bound === null || !planned.bound ? {} : { bound: { digest: bound, now: planned.bound } }),
   });
   return structuredClone(changeSet);
 }
@@ -116,7 +117,7 @@ export async function changeSetFor(
   mock: MockState,
   server: Server,
   request: ServerChangeRequest,
-): Promise<{ changeSet: ServerChangeSet; planned: Planned }> {
+): Promise<{ changeSet: ServerChangeSet; planned: Planned; bound: string | null }> {
   const machine = machineOf(mock, server.id);
   if (machine.privilege !== 'root' && machine.privilege !== 'sudo')
     throw refusal(
@@ -141,7 +142,10 @@ export async function changeSetFor(
     riskClass: planned.riskClass,
     createdAt,
   };
-  const hash = await sha256Hex(JSON.stringify({ applet: 'deploy', ...facts }));
+  const bound = planned.bound ? await planned.bound() : null;
+  const hash = await sha256Hex(
+    JSON.stringify({ applet: 'deploy', ...facts, ...(bound === null ? {} : { bound }) }),
+  );
   const changeSet: ServerChangeSet = {
     changeSetId: `cs_${mock.id()}`,
     serverName: server.name,
@@ -153,7 +157,7 @@ export async function changeSetFor(
     warnings: planned.warnings,
     expiresAt: new Date(Date.parse(createdAt) + PREVIEW_TTL_MS).toISOString(),
   };
-  return { changeSet, planned };
+  return { changeSet, planned, bound };
 }
 
 const register = (mock: MockState, changeSet: ServerChangeSet): void => {
@@ -196,6 +200,8 @@ export async function applyChange(
     changeSets.delete(params.changeSetId);
     throw stale(changeSet.riskClass, changeSet.serverName, 'expired');
   }
+  if (change.bound && (await change.bound.now()) !== change.bound.digest)
+    throw stale(changeSet.riskClass, changeSet.serverName, 'mismatch');
   if (change.needsApproval) {
     const target = usableTarget(mock, change.needsApproval.projectId, change.needsApproval.environmentKey);
     if (!approved(mock, target))

@@ -14,6 +14,7 @@ import {
   DeployCiPlanSchema,
   DeployCiStatusSchema,
   DeployEnvironmentSettingsSchema,
+  DeployLogLineSchema,
   DeployLogSourceIdSchema,
   DeployProjectSectionSchema,
   DeployRecipeSchema,
@@ -22,6 +23,7 @@ import {
   HEARTBEAT_EVERY_MINUTES,
   HeartbeatUrlSchema,
   MANAGED_FILE_AREAS,
+  MANAGED_PATH_PATTERNS,
   ManagedPathSchema,
   SERVER_AREAS,
   ServerAuditSchema,
@@ -31,6 +33,7 @@ import {
   SMOKE_TEXT_MAX_LENGTH,
   SmokeCheckResultSchema,
   SmokeRunSchema,
+  SmokeRunSummarySchema,
   SmokeTimelineDataSchema,
   SshCiKeyLineSchema,
 } from '#contracts/index';
@@ -153,10 +156,39 @@ describe('smoke results keep no row value (approval note, PR 2)', () => {
     expect(SmokeCheckResultSchema.safeParse({ ...result, errorCode: 'x'.repeat(33) }).success).toBe(false);
   });
 
-  it('gives a code check a short preview and message', () => {
-    const result = { ...base, kind: 'code', preview: '"redis"', message: null };
+  it('gives a code check a number or a boolean, the type it returned and an exception’s class, never text', () => {
+    const result = { ...base, kind: 'code', valueType: 'int', value: 3, exception: null };
     expect(SmokeCheckResultSchema.safeParse(result).success).toBe(true);
-    expect(SmokeCheckResultSchema.safeParse({ ...result, preview: 'x'.repeat(501) }).success).toBe(false);
+    expect(SmokeCheckResultSchema.safeParse({ ...result, valueType: 'bool', value: false }).success).toBe(
+      true,
+    );
+    expect(SmokeCheckResultSchema.safeParse({ ...result, valueType: 'string', value: null }).success).toBe(
+      true,
+    );
+    expect(SmokeCheckResultSchema.safeParse({ ...result, valueType: 'string', value: 'redis' }).success).toBe(
+      false,
+    );
+    expect(SmokeCheckResultSchema.safeParse({ ...result, valueType: 'bool', value: 3 }).success).toBe(false);
+    expect(SmokeCheckResultSchema.safeParse({ ...result, valueType: 'int', value: true }).success).toBe(
+      false,
+    );
+    expect(SmokeCheckResultSchema.safeParse({ ...result, preview: '"redis"' }).success).toBe(false);
+    expect(SmokeCheckResultSchema.safeParse({ ...result, message: 'x' }).success).toBe(false);
+    const threw = {
+      ...result,
+      status: 'failed',
+      valueType: null,
+      value: null,
+      exception: 'Illuminate\\Database\\QueryException',
+    };
+    expect(SmokeCheckResultSchema.safeParse(threw).success).toBe(true);
+    for (const exception of [
+      'SQLSTATE[23000]: Duplicate entry ada@example.com',
+      'class@anonymous\u0000/var/www/app/x.php:3$0',
+      'A'.repeat(257),
+      '',
+    ])
+      expect(SmokeCheckResultSchema.safeParse({ ...threw, exception }).success, exception).toBe(false);
   });
 
   it('records a run with its trigger and counts, and a timeline entry of ids only', () => {
@@ -179,6 +211,11 @@ describe('smoke results keep no row value (approval note, PR 2)', () => {
     };
     expect(SmokeRunSchema.safeParse(run).success).toBe(true);
     expect(SmokeRunSchema.safeParse({ ...run, trigger: 'link' }).success).toBe(false);
+    // Ids and times are bounded (plan §5.4).
+    for (const patch of [{ projectId: '' }, { projectId: 'p'.repeat(257) }, { startedAt: 't'.repeat(65) }])
+      expect(SmokeRunSummarySchema.safeParse({ ...run, ...patch }).success, JSON.stringify(patch)).toBe(
+        false,
+      );
     expect(
       SmokeTimelineDataSchema.safeParse({
         smokeRunId: 'smoke_1',
@@ -214,6 +251,7 @@ describe('logs (§3.2)', () => {
     const read = DEPLOY_METHODS['deploy.logs.read'].result;
     const line = { text: 'x', cut: false, at: null };
     expect(read.safeParse({ lines: [line], from: 0, atStart: true }).success).toBe(true);
+    expect(DeployLogLineSchema.safeParse({ ...line, at: 't'.repeat(65) }).success).toBe(false);
     expect(
       read.safeParse({
         lines: [{ ...line, text: 'x'.repeat(DEPLOY_LOG_LINE_MAX_BYTES + 1) }],
@@ -248,6 +286,8 @@ describe('the audit (§3.3)', () => {
       securityUpdates: 3,
     };
     expect(ServerAuditSchema.safeParse(audit).success).toBe(true);
+    for (const patch of [{ serverId: '' }, { serverId: 's'.repeat(257) }, { auditedAt: 't'.repeat(65) }])
+      expect(ServerAuditSchema.safeParse({ ...audit, ...patch }).success, JSON.stringify(patch)).toBe(false);
     expect(AUDIT_FINDING_IDS).toContain('passwordLogin');
     const finding = audit.findings[0]!;
     expect(ServerAuditSchema.safeParse({ ...audit, findings: [{ ...finding, id: 'other' }] }).success).toBe(
@@ -321,31 +361,44 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
     expect(ServerChangeRequestSchema.safeParse({ ...heartbeat, after: 'shop' }).success).toBe(true);
     expect(ServerChangeRequestSchema.safeParse(heartbeat).success).toBe(false);
     expect(
-      ServerChangeRequestSchema.safeParse({ ...heartbeat, every: 5, url: 'https://hc-ping.com/x' }).success,
+      ServerChangeRequestSchema.safeParse({ ...heartbeat, every: 5, url: 'https://ping.example.com/x' })
+        .success,
     ).toBe(false);
+    // `<exe>-heartbeat-x-fail.service` is the slug `x`'s failure unit, so no slug ends in -fail.
+    expect(ServerChangeRequestSchema.safeParse({ ...heartbeat, every: 5, slug: 'shop-fail' }).success).toBe(
+      false,
+    );
+    for (const slug of ['fail', 'failover', 'shop-fails'])
+      expect(ServerChangeRequestSchema.safeParse({ ...heartbeat, every: 5, slug }).success, slug).toBe(true);
     expect(
       ServerChangeRequestSchema.safeParse({ area: 'heartbeat', action: 'start', slug: 'shop' }).success,
     ).toBe(true);
   });
 
   it('takes a heartbeat URL that is https, with no user, fragment, quote or backslash', () => {
-    const ok = 'https://hc-ping.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f';
+    const ok = 'https://ping.example.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f';
     expect(HeartbeatUrlSchema.safeParse({ secret: ok }).success).toBe(true);
     for (const url of [
-      'http://hc-ping.com/x',
-      'https://user:pw@hc-ping.com/x',
-      'https://hc-ping.com/x#y',
-      'https://hc-ping.com/x"y',
-      'https://hc-ping.com/x\\y',
-      'https://hc-ping.com/x y',
-      `https://hc-ping.com/${'x'.repeat(2048)}`,
-      'ftp://hc-ping.com/x',
+      'http://ping.example.com/x',
+      'https://user:pw@ping.example.com/x',
+      'https://ping.example.com/x#y',
+      'https://ping.example.com/x"y',
+      'https://ping.example.com/x\\y',
+      'https://ping.example.com/x y',
+      `https://ping.example.com/${'x'.repeat(2048)}`,
+      'ftp://ping.example.com/x',
     ])
       expect(HeartbeatUrlSchema.safeParse({ secret: url }).success, url).toBe(false);
   });
 
   it('refuses an address or localhost unless the user says it is on their network (Q10)', () => {
-    for (const url of ['https://10.0.0.5/ping', 'https://[fd00::1]/ping', 'https://localhost/ping']) {
+    for (const url of [
+      'https://10.0.0.5/ping',
+      'https://[fd00::1]/ping',
+      'https://localhost/ping',
+      'https://localhost./ping',
+      'https://app.localhost./ping',
+    ]) {
       expect(HeartbeatUrlSchema.safeParse({ secret: url }).success, url).toBe(false);
       expect(HeartbeatUrlSchema.safeParse({ secret: url, onMyNetwork: true }).success, url).toBe(true);
     }
@@ -371,14 +424,25 @@ describe('backup and heartbeat timers (§3.4, §3.5)', () => {
     };
     expect(ServerBackupSchema.safeParse(backup).success).toBe(true);
     expect(
+      ServerBackupSchema.safeParse({ ...backup, dumps: [{ ...backup.dumps[0], at: 't'.repeat(65) }] })
+        .success,
+    ).toBe(false);
+    expect(ServerBackupSchema.safeParse({ ...backup, lastRun: { at: '', ok: true } }).success).toBe(false);
+    expect(
       ServerBackupSchema.safeParse({ ...backup, dumps: [{ ...backup.dumps[0], name: '../shadow' }] }).success,
     ).toBe(false);
   });
 
   it('manages the timers and backup scripts by path, and never the heartbeat’s file', () => {
     expect(MANAGED_FILE_AREAS).toEqual(expect.arrayContaining(['backup', 'heartbeat']));
-    for (const path of ['/etc/systemd/system/suite-backup-shop.timer', '/usr/local/lib/suite/backup-shop.sh'])
+    const backupTimer = '/etc/systemd/system/suite-backup-shop.timer';
+    const heartbeatTimer = '/etc/systemd/system/suite-heartbeat-shop.timer';
+    for (const path of [backupTimer, heartbeatTimer, '/usr/local/lib/suite/backup-shop.sh'])
       expect(ManagedPathSchema.safeParse(path).success, path).toBe(true);
+    // The core maps each pattern to one area, so a backup's timer and a heartbeat's have a pattern each.
+    const index = (path: string) => MANAGED_PATH_PATTERNS.findIndex((pattern) => pattern.test(path));
+    expect(index(backupTimer)).not.toBe(index(heartbeatTimer));
+    expect(index(backupTimer)).toBe(index('/usr/local/lib/suite/backup-shop.sh') - 1);
     for (const path of [
       '/etc/suite/heartbeat-shop.conf',
       '/usr/local/lib/suite/other.sh',
@@ -418,7 +482,11 @@ describe('push-to-deploy (§3.6)', () => {
       keyLine: line,
       fingerprint: 'SHA256:' + 'a'.repeat(43),
       keyPlace: 'home',
-      workflow: { path: '.github/workflows/suite-deploy-production.yml', text: 'on: push\n' },
+      workflow: {
+        path: '.github/workflows/suite-deploy-production.yml',
+        text: 'on: push\n',
+        hash: 'b'.repeat(64),
+      },
       riskClass: 'deploy',
       rung: { rung: 'confirm', source: 'default', team: null },
       warnings: [],
@@ -430,6 +498,12 @@ describe('push-to-deploy (§3.6)', () => {
     expect(
       DeployCiPlanSchema.safeParse({ ...plan, workflow: { ...plan.workflow, path: '../.bashrc' } }).success,
     ).toBe(false);
+    expect(
+      DeployCiPlanSchema.safeParse({ ...plan, workflow: { path: plan.workflow.path, text: 'on: push\n' } })
+        .success,
+    ).toBe(false);
+    for (const patch of [{ projectId: '' }, { projectId: 'p'.repeat(257) }, { createdAt: 't'.repeat(65) }])
+      expect(DeployCiPlanSchema.safeParse({ ...plan, ...patch }).success, JSON.stringify(patch)).toBe(false);
     const status = {
       projectId: 'p1',
       environmentKey: 'production',
@@ -437,19 +511,33 @@ describe('push-to-deploy (§3.6)', () => {
       state: 'none',
       fingerprint: null,
       keyPlace: null,
-      workflow: { path: '.github/workflows/suite-deploy-production.yml', state: 'absent' },
+      workflow: {
+        path: '.github/workflows/suite-deploy-production.yml',
+        state: 'absent',
+        hash: 'b'.repeat(64),
+      },
       ciVariable: 'SUITE_DEPLOY_KEY',
       problems: [],
     };
     expect(DeployCiStatusSchema.safeParse(status).success).toBe(true);
     expect(DeployCiStatusSchema.safeParse({ ...status, ciVariable: 'suite key' }).success).toBe(false);
+    expect(DeployCiStatusSchema.safeParse({ ...status, projectId: 'p'.repeat(257) }).success).toBe(false);
+  });
+
+  it('writes the workflow the user saw: its hash, from the plan or the status (review of #394)', () => {
+    const write = DEPLOY_METHODS['deploy.ci.writeWorkflow'].params;
+    const dev = { projectId: 'p1', environmentKey: 'production' };
+    expect(write.safeParse({ ...dev, hash: 'b'.repeat(64) }).success).toBe(true);
+    expect(write.safeParse(dev).success).toBe(false);
+    expect(write.safeParse({ ...dev, hash: 'not a hash' }).success).toBe(false);
   });
 
   it('hands the private key to main’s clipboard only (approval note, PR 10)', () => {
     const copy = MAIN_METHODS['main.copySecret'];
-    expect(copy.params.safeParse({ text: 'k' }).success).toBe(true);
-    expect(copy.params.safeParse({ text: '' }).success).toBe(false);
-    expect(copy.params.safeParse({ text: 'k'.repeat(4097) }).success).toBe(false);
+    expect(copy.params.safeParse({ secret: 'k' }).success).toBe(true);
+    expect(copy.params.safeParse({ secret: '' }).success).toBe(false);
+    expect(copy.params.safeParse({ secret: 'k'.repeat(4097) }).success).toBe(false);
+    expect(copy.params.safeParse({ text: 'k' }).success).toBe(false);
     expect(copy.result.safeParse({ copied: true }).success).toBe(true);
     expect(
       DEPLOY_METHODS['deploy.ci.apply'].result.safeParse({ fingerprint: null, copied: false, jobId: null })
@@ -502,13 +590,15 @@ describe('the Phase 4 catalogue', () => {
         .map((key) => `${name}: ${key}`),
     );
     expect(found).toEqual([]);
-    // Only setUrl takes a secret, the URL, named so the core's redactor scrubs it from any log (as deploy.env.set).
-    const params = phase4.flatMap(([name, spec]) =>
-      schemaKeys(spec.params)
-        .filter((key) => secretLike(key.split('.').at(-1) ?? ''))
-        .map((key) => `${name}: ${key}`),
+    // Only setUrl takes a secret, the URL, and main.copySecret the CI key, each named so the redactors scrub it from
+    // any log (as deploy.env.set).
+    const params = [...phase4, ['main.copySecret', MAIN_METHODS['main.copySecret']] as const].flatMap(
+      ([name, spec]) =>
+        schemaKeys(spec.params)
+          .filter((key) => secretLike(key.split('.').at(-1) ?? ''))
+          .map((key) => `${name}: ${key}`),
     );
-    expect(params).toEqual(['deploy.heartbeats.setUrl: secret']);
+    expect(params).toEqual(['deploy.heartbeats.setUrl: secret', 'main.copySecret: secret']);
   });
 
   it('opens a deploy’s smoke checks from a link, which runs nothing (§3.1.2)', () => {

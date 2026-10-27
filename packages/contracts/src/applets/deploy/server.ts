@@ -160,9 +160,10 @@ export const FIREWALL_RULES_MAX = 100;
 export const FIREWALL_FROM_MAX_LENGTH = 64;
 
 /**
- * The folders {applet.deploy} writes managed files into (§3.4; deploy Phase 3 plan §3.2 for the next six, deploy Phase 4 plan §3.4 for the last two), in an order
- * the core maps to areas; the core also checks the `<exe>-` name. sshd keeps the first value it reads, and cloud
- * images ship `50-cloud-init.conf`, so provisioning's drop-ins start `00-`.
+ * The folders {applet.deploy} writes managed files into (§3.4; deploy Phase 3 plan §3.2 for the next six, deploy
+ * Phase 4 plan §3.4 for the last three), in an order the core maps to areas, one area per pattern; the core also
+ * checks the `<exe>-` name. sshd keeps the first value it reads, and cloud images ship `50-cloud-init.conf`, so
+ * provisioning's drop-ins start `00-`.
  */
 export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
   /^\/etc\/nginx\/sites-available\/[A-Za-z0-9_-]{1,120}\.conf$/,
@@ -176,10 +177,13 @@ export const MANAGED_PATH_PATTERNS: readonly RegExp[] = [
   /^\/etc\/apt\/apt\.conf\.d\/[A-Za-z0-9_-]{1,120}$/,
   /^\/etc\/apt\/sources\.list\.d\/[A-Za-z0-9_-]{1,120}\.sources$/,
   /^\/etc\/[A-Za-z0-9_-]{1,60}\/provision\.conf$/,
-  // Deploy Phase 4 plan §3.4 (2.36.0): backup and heartbeat timers, and the backup scripts their services run. A
-  // heartbeat's own file, which holds its URL, is never a managed path: no change set can show it.
-  /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,60}-(?:backup|heartbeat)-[a-z0-9][a-z0-9-]{0,31}\.timer$/,
+  // Deploy Phase 4 plan §3.4 (2.36.0): a backup's timer and the script its service runs (`backup`), then a
+  // heartbeat's timer (`heartbeat`). Their `.service` units match the systemd pattern above, so PR 7's managedArea
+  // decides `<exe>-backup-*` and `<exe>-heartbeat-*` service units by name. A heartbeat's own file, which holds its
+  // URL, is never a managed path: no change set can show it.
+  /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,60}-backup-[a-z0-9][a-z0-9-]{0,31}\.timer$/,
   /^\/usr\/local\/lib\/[A-Za-z0-9_-]{1,60}\/backup-[a-z0-9][a-z0-9-]{0,31}\.sh$/,
+  /^\/etc\/systemd\/system\/[A-Za-z0-9_-]{1,60}-heartbeat-[a-z0-9][a-z0-9-]{0,31}\.timer$/,
 ];
 
 const isIPv4 = (value: string): boolean =>

@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { PROVISION_MODULES, type ProvisionModuleId } from './provision';
+import { DeployRecordIdSchema, DeployTimeSchema } from './runs';
 
 // Deploy Phase 4 plan §3.3 (2.36.0; DEPLOY-40): a read-only security audit of a Server. One script reads sshd's
 // effective settings, the firewall, unattended upgrades, who has sudo, the listening sockets, a pending reboot,
@@ -104,8 +105,8 @@ export const ServerAuditSudoUserSchema = z.object({
 });
 
 export const ServerAuditSchema = z.object({
-  serverId: z.string(),
-  auditedAt: z.string(),
+  serverId: DeployRecordIdSchema,
+  auditedAt: DeployTimeSchema,
   partial: z.boolean(),
   needsSudo: z.array(AuditCheckSchema).max(AUDIT_CHECKS.length),
   findings: z.array(ServerAuditFindingSchema).max(AUDIT_FINDINGS_MAX),

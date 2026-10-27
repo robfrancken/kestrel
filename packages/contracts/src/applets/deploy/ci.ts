@@ -4,7 +4,7 @@ import { EnvironmentKeySchema, ENVIRONMENT_KEY_PATTERN } from '#contracts/projec
 import { RiskClassSchema, Sha256HexSchema } from '#contracts/protection';
 import { utf8Text } from '#contracts/text';
 import { DeploySshFingerprintSchema } from './env';
-import { DeployRecordIdSchema, DeployRungInfoSchema } from './runs';
+import { DeployRecordIdSchema, DeployRungInfoSchema, DeployTimeSchema } from './runs';
 
 // Deploy Phase 4 plan §3.6 (2.36.0; DEPLOY-43): push-to-deploy through the user's own CI. The Server gets a deploy
 // script rendered from the approved recipe (the same stage script a {brand} deploy runs) and one key line whose
@@ -58,9 +58,11 @@ export const SshCiKeyLineSchema = z
     'No . or ..',
   );
 
+/** `hash`: the SHA-256 of the text deploy.ci.writeWorkflow writes now, which it must name. */
 export interface DeployCiWorkflow {
   path: string; // relative to the Project folder
   state: DeployCiWorkflowState;
+  hash: string;
 }
 
 export interface DeployCiStatus {
@@ -77,7 +79,8 @@ export interface DeployCiStatus {
 
 /**
  * What install, rotate or revoke changes, for one approval at the `deploy` rung: the script, the key line and the
- * workflow text, exactly (null for what goes). `hash` covers them all; deploy.ci.apply must name it.
+ * workflow text, exactly (null for what goes). `hash` covers them all; deploy.ci.apply must name it. The workflow's own
+ * `hash` is its text's SHA-256, which deploy.ci.writeWorkflow names.
  */
 export interface DeployCiPlan {
   planId: string;
@@ -89,7 +92,7 @@ export interface DeployCiPlan {
   keyLine: string | null;
   fingerprint: string | null;
   keyPlace: DeployCiKeyPlace;
-  workflow: { path: string; text: string } | null;
+  workflow: { path: string; text: string; hash: string } | null;
   riskClass: z.infer<typeof RiskClassSchema>;
   rung: z.infer<typeof DeployRungInfoSchema>;
   warnings: (typeof DEPLOY_CI_WARNINGS)[number][];
@@ -105,20 +108,24 @@ export const DeployCiKeyPlaceSchema = z.enum(DEPLOY_CI_KEY_PLACES);
 export const DeployCiWorkflowPathSchema = z.string().regex(DEPLOY_CI_WORKFLOW_PATH_PATTERN);
 
 export const DeployCiStatusSchema = z.object({
-  projectId: z.string(),
+  projectId: DeployRecordIdSchema,
   environmentKey: EnvironmentKeySchema,
   serverId: DeployRecordIdSchema,
   state: z.enum(DEPLOY_CI_STATES),
   fingerprint: DeploySshFingerprintSchema.nullable(),
   keyPlace: DeployCiKeyPlaceSchema.nullable(),
-  workflow: z.object({ path: DeployCiWorkflowPathSchema, state: z.enum(DEPLOY_CI_WORKFLOW_STATES) }),
+  workflow: z.object({
+    path: DeployCiWorkflowPathSchema,
+    state: z.enum(DEPLOY_CI_WORKFLOW_STATES),
+    hash: Sha256HexSchema,
+  }),
   ciVariable: z.string().regex(DEPLOY_CI_VARIABLE_PATTERN),
   problems: z.array(z.enum(DEPLOY_CI_PROBLEMS)).max(DEPLOY_CI_PROBLEMS.length),
 });
 
 export const DeployCiPlanSchema = z.object({
   planId: DeployRecordIdSchema,
-  projectId: z.string(),
+  projectId: DeployRecordIdSchema,
   environmentKey: EnvironmentKeySchema,
   serverId: DeployRecordIdSchema,
   action: DeployCiActionSchema,
@@ -130,14 +137,15 @@ export const DeployCiPlanSchema = z.object({
     .object({
       path: DeployCiWorkflowPathSchema,
       text: utf8Text(DEPLOY_CI_WORKFLOW_MAX_BYTES, 'A workflow file'),
+      hash: Sha256HexSchema,
     })
     .nullable(),
   riskClass: RiskClassSchema,
   rung: DeployRungInfoSchema,
   warnings: z.array(z.enum(DEPLOY_CI_WARNINGS)).max(DEPLOY_CI_WARNINGS.length),
   hash: Sha256HexSchema,
-  createdAt: z.string(),
-  expiresAt: z.string(),
+  createdAt: DeployTimeSchema,
+  expiresAt: DeployTimeSchema,
 });
 
 /**

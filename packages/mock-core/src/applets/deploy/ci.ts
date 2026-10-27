@@ -53,6 +53,7 @@ function resolveTarget(mock: MockState, params: Params) {
 
 export async function ciStatus(mock: MockState, params: Params): Promise<DeployCiStatus> {
   const { target, server, keyPlace } = resolveTarget(mock, params);
+  const text = workflow(target, server.host, server.user);
   const key = deployStore(mock).ciKeys.get(keyOf(target, server.id));
   const fresh = key !== undefined && key.recipeHash === (await recipeHashOf(target));
   return {
@@ -65,6 +66,7 @@ export async function ciStatus(mock: MockState, params: Params): Promise<DeployC
     workflow: {
       path: workflowPath(target.environment.key),
       state: !key?.workflowWritten ? 'absent' : fresh ? 'ours' : 'stale',
+      hash: await sha256Hex(text),
     },
     ciVariable,
     problems: server.jumpHosts.length > 0 ? ['ciNeedsDirectSsh'] : [],
@@ -129,6 +131,7 @@ export async function planCi(
       `no-X11-forwarding,no-pty,no-user-rc ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI${blob} ${exe}-ci-${target.environment.key}`;
   const fingerprint = revoke ? null : `SHA256:${(await sha256Hex(`${planId}:fingerprint`)).slice(0, 43)}`;
   const createdAt = mock.iso();
+  const text = workflow(target, server.host, server.user);
   const facts = {
     projectId: target.project.id,
     environmentKey: target.environment.key,
@@ -140,7 +143,7 @@ export async function planCi(
     keyPlace,
     workflow: revoke
       ? null
-      : { path: workflowPath(target.environment.key), text: workflow(target, server.host, server.user) },
+      : { path: workflowPath(target.environment.key), text, hash: await sha256Hex(text) },
     riskClass: 'deploy' as const,
     createdAt,
   };
@@ -219,11 +222,17 @@ export function discardCi(mock: MockState, planId: string): void {
   deployStore(mock).ciPlans.delete(planId);
 }
 
-export function writeWorkflow(mock: MockState, params: Params): { path: string } {
+/** deploy.ci.writeWorkflow: only the text the user saw (`hash`), once the key is on the Server. */
+export async function writeWorkflow(
+  mock: MockState,
+  params: Params & { hash: string },
+): Promise<{ path: string }> {
   const { target, server } = resolveTarget(mock, params);
   const key = deployStore(mock).ciKeys.get(keyOf(target, server.id));
   if (!key)
     throw refusal('INVALID_INPUT', 'ciNotInstalled', 'Set up push-to-deploy before writing its workflow');
+  if ((await sha256Hex(workflow(target, server.host, server.user))) !== params.hash)
+    throw stale('deploy', server.name, 'mismatch');
   key.workflowWritten = true;
   return { path: workflowPath(target.environment.key) };
 }

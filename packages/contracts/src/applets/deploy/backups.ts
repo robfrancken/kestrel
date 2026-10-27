@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { hasControl } from '#contracts/text';
+import { DeployTimeSchema } from './runs';
 
 // Deploy Phase 4 plan §3.4 and §3.5 (2.36.0; DEPLOY-41, DEPLOY-42): backup and heartbeat timers, run by the Server's
 // own systemd and changed only through the change-set engine (previewed, approved, with Undo).
@@ -16,8 +17,11 @@ import { hasControl } from '#contracts/text';
 export const BACKUP_ENGINES = ['mysql', 'mariadb', 'postgresql'] as const;
 export type BackupEngine = (typeof BACKUP_ENGINES)[number];
 
-/** Names the timer, its script and its folder: `<exe>-backup-<slug>`. A heartbeat's slug works the same way. */
-export const BACKUP_SLUG_PATTERN = /^[a-z0-9][a-z0-9-]{0,31}$/;
+/**
+ * Names the timer, its script and its folder: `<exe>-backup-<slug>`. A heartbeat's slug works the same way, and its
+ * failure unit is `<exe>-heartbeat-<slug>-fail`, so no slug ends in `-fail`: `x`'s would be `x-fail`'s main unit.
+ */
+export const BACKUP_SLUG_PATTERN = /^(?!.*-fail$)[a-z0-9][a-z0-9-]{0,31}$/;
 export const BACKUP_DATABASE_PATTERN = /^[A-Za-z0-9_]{1,64}$/;
 /** `hourly`, `daily`, or `daily at HH:MM` in the Server's time zone. */
 export const BACKUP_SCHEDULE_PATTERN = /^(?:hourly|daily|daily at (?:[01]\d|2[0-3]):[0-5]\d)$/;
@@ -85,7 +89,9 @@ export interface ServerHeartbeat {
 // ── Schemas ──────────────────────────────────────────────────────────────────────────────────────────────────────
 
 export const BackupEngineSchema = z.enum(BACKUP_ENGINES);
-export const BackupSlugSchema = z.string().regex(BACKUP_SLUG_PATTERN, 'Lowercase letters, digits and -');
+export const BackupSlugSchema = z
+  .string()
+  .regex(BACKUP_SLUG_PATTERN, 'Lowercase letters, digits and -, not ending in -fail');
 export const BackupDatabaseSchema = z.string().regex(BACKUP_DATABASE_PATTERN, 'Letters, digits and _');
 export const BackupScheduleSchema = z
   .string()
@@ -139,12 +145,16 @@ const parsed = (value: string): URL | null => {
   }
 };
 
-/** An address or localhost: the Server pings something on its own network (Q10). */
-const isLocal = (url: URL): boolean =>
-  url.hostname === 'localhost' ||
-  url.hostname.endsWith('.localhost') ||
-  url.hostname.startsWith('[') ||
-  /^\d{1,3}(?:\.\d{1,3}){3}$/.test(url.hostname);
+/** An address or localhost, with or without the root's trailing dot: the Server pings its own network (Q10). */
+const isLocal = (url: URL): boolean => {
+  const host = url.hostname.replace(/\.$/, '');
+  return (
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.startsWith('[') ||
+    /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)
+  );
+};
 
 /**
  * `shape` with deploy.heartbeats.setUrl's URL, as `secret` so the core's redactor scrubs it wherever it is logged by
@@ -183,7 +193,7 @@ export const HeartbeatUrlSchema = withHeartbeatUrl({});
 export const ServerBackupDumpSchema = z.object({
   name: z.string().regex(BACKUP_DUMP_NAME_PATTERN),
   bytes: z.number().int().nonnegative(),
-  at: z.string(),
+  at: DeployTimeSchema,
 });
 
 export const ServerBackupSchema = z.object({
@@ -192,8 +202,8 @@ export const ServerBackupSchema = z.object({
   database: BackupDatabaseSchema,
   schedule: BackupScheduleSchema,
   keep: z.number().int().min(1).max(BACKUP_KEEP_MAX),
-  nextRunAt: z.string().nullable(),
-  lastRun: z.object({ at: z.string(), ok: z.boolean() }).nullable(),
+  nextRunAt: DeployTimeSchema.nullable(),
+  lastRun: z.object({ at: DeployTimeSchema, ok: z.boolean() }).nullable(),
   heartbeat: BackupSlugSchema.nullable(),
   dumps: z.array(ServerBackupDumpSchema).max(BACKUP_KEEP_MAX),
 });

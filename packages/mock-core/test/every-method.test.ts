@@ -1040,7 +1040,11 @@ describe('every RPC method', () => {
         await call('deploy.audit.last', () => seeded.core.deploy.audit.last({ serverId }));
         await call('deploy.backups.list', () => seeded.core.deploy.backups.list({ serverId }));
         await call('deploy.heartbeats.setUrl', () =>
-          seeded.core.deploy.heartbeats.setUrl({ serverId, slug: 'shop', secret: 'https://hc-ping.com/new' }),
+          seeded.core.deploy.heartbeats.setUrl({
+            serverId,
+            slug: 'shop',
+            secret: 'https://ping.example.com/new',
+          }),
         );
         await call('deploy.heartbeats.list', () => seeded.core.deploy.heartbeats.list({ serverId }));
         await call('deploy.ci.status', () => seeded.core.deploy.ci.status(staged));
@@ -1052,7 +1056,9 @@ describe('every RPC method', () => {
         await call('deploy.ci.apply', () =>
           seeded.core.deploy.ci.apply({ planId: ci.planId, hash: ci.hash }),
         );
-        await call('deploy.ci.writeWorkflow', () => seeded.core.deploy.ci.writeWorkflow(staged));
+        await call('deploy.ci.writeWorkflow', () =>
+          seeded.core.deploy.ci.writeWorkflow({ ...staged, hash: ci.workflow!.hash }),
+        );
       } finally {
         seeded.close();
       }
