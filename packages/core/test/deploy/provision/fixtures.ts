@@ -1,0 +1,81 @@
+import type { ProvisionProfile, Server, ServerProbe } from '@suite/contracts';
+
+import type { ProvisionRead } from '#core/applets/deploy/changes/areas/provision/module';
+
+// What the provisioning tests share: a Server record, a fresh Ubuntu 24.04's probe and facts, and a profile.
+
+export const KEY =
+  'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILbSUuynPOmzFlTpLTR43DeKPIc8F00BIzTjYIjvpcRk you@laptop';
+
+export const server = {
+  id: 'srv1',
+  name: 'web-1',
+  host: 'web-1.example.com',
+  port: 22,
+  user: 'root',
+  auth: 'agent',
+  keyPath: null,
+  jumpHosts: [],
+  environment: 'staging',
+  color: null,
+  secretPolicy: 'store',
+} as unknown as Server;
+
+export const probe: ServerProbe = {
+  os: { id: 'ubuntu', version: '24.04', pretty: 'Ubuntu 24.04.1 LTS' },
+  supported: true,
+  uptimeSeconds: 100,
+  load: [0, 0, 0],
+  memory: { totalKb: 2_014_000, availableKb: 1_500_000 },
+  disk: { totalKb: 40_000_000, freeKb: 30_000_000 },
+  privilege: 'root',
+  home: '/root',
+  php: [],
+  services: [
+    { id: 'mysql', installed: false, active: false, version: null },
+    { id: 'mariadb', installed: false, active: false, version: null },
+    { id: 'postgresql', installed: false, active: false, version: null },
+    { id: 'redis', installed: false, active: false, version: null },
+  ],
+  tools: { nginx: null, supervisor: null, certbot: null, ufw: '0.36.2' },
+  probedAt: '2026-10-25T09:00:00.000Z',
+};
+
+/** A fresh cloud image's: its standard packages, no swap, UTC with NTP. */
+export function facts(patch: Partial<ProvisionRead> = {}): ProvisionRead {
+  return {
+    systemd: true,
+    apt: true,
+    swapKb: 0,
+    rootFs: 'ext4',
+    timezone: 'Etc/UTC',
+    ntp: true,
+    zoneKnown: true,
+    connection: '192.168.4.7 51234 10.0.0.5 22',
+    packages: new Set(['curl', 'git', 'ca-certificates', 'ufw', 'software-properties-common']),
+    units: new Map(),
+    users: new Map([['root', { uid: 0, groups: ['root'], nopasswd: false, admin: false }]]),
+    wwwOwner: 'root',
+    sshdMatch: false,
+    sshd: new Map(),
+    composer: null,
+    nodeMajor: null,
+    ...patch,
+  };
+}
+
+export const profile: ProvisionProfile = {
+  version: 1,
+  php: ['8.4'],
+  cliDefault: '8.4',
+  database: 'none',
+  redis: false,
+  node: { source: 'nodesource', major: 24 },
+  deployUser: 'deploy',
+  authorizedKeys: [KEY],
+  rootLogin: 'keys',
+  swapMiB: 2048,
+  timezone: 'UTC',
+  unattendedUpgrades: true,
+  fail2ban: false,
+};

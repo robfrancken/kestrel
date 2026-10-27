@@ -641,11 +641,70 @@ describe('buildJobScript', () => {
   it('runs only the programs a change set needs, never a shell', () => {
     for (const program of ['bash', 'sh', 'env', '/bin/bash', 'python3', 'apt-get', 'curl', 'php'])
       expect(build([command('other', program, '-c', 'id')]), program).toThrow('allowed');
-    const allowed = ['nginx', 'php-fpm8.3', 'supervisorctl', 'systemctl', 'certbot', 'update-alternatives'];
-    for (const program of [...allowed, 'install'])
+    const allowed = ['nginx', 'php-fpm8.3', 'supervisorctl', 'certbot', 'update-alternatives'];
+    for (const program of allowed)
       expect(build([command('other', program, '--version')]), program).not.toThrow();
     // ufw runs only in a firewall change set, behind its timed revert (firewall-script.test.ts).
     expect(build([command('other', 'ufw', '--version')])).toThrow('firewall');
+  });
+
+  // Review of #318: install, rm and systemctl run as root in the exact shapes the areas and provisioning need.
+  it('runs install, rm and systemctl only in the shapes the areas need', () => {
+    const lib = `/var/lib/${exe}`;
+    const setup = `${lib}/provision/composer-setup.php`;
+    const sig = `${lib}/provision/installer.sig`;
+    for (const argv of [
+      ['install', '-d', '-m', '0755', lib, `${lib}/acme`], // the site's ACME folder
+      ['install', '-d', '-m', '0750', '-o', 'root', '-g', 'deploy', `/var/log/${exe}/var-www-shop`],
+      ['install', '-d', '-o', 'deploy', '-g', 'deploy', '-m', '0755', '--', '/var/www'],
+      ['install', '-d', '-m', '0755', '--', `/etc/ssh/${exe}-keys`],
+      ['install', '-d', '-m', '0755', '--', `/etc/${exe}`],
+      ['install', '-d', '-m', '0755', '--', lib],
+      ['install', '-d', '-m', '0700', '--', `${lib}/provision`],
+      ['install', '-m', '0600', '--', '/dev/null', `${lib}/swapfile`],
+      ['rm', '-f', '--', setup, sig],
+      ['systemctl', 'reload', 'nginx'],
+      ['systemctl', 'reload', 'php8.3-fpm'],
+      ['systemctl', 'enable', '--now', 'php8.4-fpm'],
+      ['systemctl', 'enable', '--now', 'mariadb'],
+      ['systemctl', 'enable', '--now', 'nginx'],
+      ['systemctl', 'enable', '--now', 'supervisor'],
+      ['systemctl', 'enable', '--now', 'fail2ban'],
+      ['systemctl', 'enable', '--now', `${exe}-swap.service`],
+      ['systemctl', 'restart', 'redis-server'],
+      ['systemctl', 'stop', 'postgresql'],
+      ['systemctl', 'daemon-reload'],
+    ])
+      expect(build([command('other', ...argv)]), argv.join(' ')).not.toThrow();
+    for (const argv of [
+      ['install', '--version'],
+      ['install', '-m', '4755', '--', '/bin/bash', '/usr/local/bin/x'],
+      ['install', '-d', '-o', 'deploy', '-g', 'deploy', '-m', '0755', '--', '/etc'],
+      ['install', '-d', '-o', 'root', '-g', 'root', '-m', '0755', '--', '/var/www'],
+      ['install', '-d', '-o', 'deploy', '-g', 'www-data', '-m', '0755', '--', '/var/www'],
+      ['install', '-d', '-o', 'deploy', '-g', 'deploy', '-m', '0777', '--', '/var/www'],
+      ['install', '-d', '-m', '0755', '--', `/etc/ssh/${exe}-keys/deploy`],
+      ['install', '-d', '-m', '0777', '--', `${lib}/provision`],
+      ['install', '-d', '-m', '0750', '-o', 'root', '-g', 'deploy', '/etc/sudoers.d'],
+      ['install', '-d', '-m', '0750', '-o', 'deploy', '-g', 'deploy', `/var/log/${exe}/var-www-shop`],
+      ['install', '-m', '0644', '--', '/dev/null', `${lib}/swapfile`],
+      ['install', '-m', '0600', '--', '/etc/shadow', `${lib}/swapfile`],
+      ['rm', '-rf', '--', '/'],
+      ['rm', '-f', '--', setup],
+      ['rm', '-f', '--', '/etc/passwd', sig],
+      ['systemctl', '--version'],
+      ['systemctl', 'reload', 'ssh'], // only behind sshd's guard (sshd-script.test.ts)
+      ['systemctl', 'enable', '--now', 'getty@tty1'],
+      ['systemctl', 'enable', 'nginx'],
+      ['systemctl', 'mask', 'nginx'],
+      ['systemctl', 'restart', 'nginx', 'ssh'],
+      ['systemctl', 'start', '../../etc/x'],
+      ['systemctl', 'set-environment', 'LD_PRELOAD=/tmp/x.so'],
+    ])
+      expect(build([command('other', ...argv)]), argv.join(' ')).toThrow(/allowed|sshd/);
+    // A site's link is made or removed only as a link command.
+    expect(build([command('other', 'ln', '-sfn', '--', SITE, LINK)])).toThrow('link');
+    expect(build([command('other', 'rm', '-f', '--', LINK)])).toThrow('allowed');
   });
 
   // Deploy Phase 3 plan §3.2: provisioning's programs, each only in the exact argv it needs.

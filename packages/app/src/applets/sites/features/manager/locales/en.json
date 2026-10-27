@@ -85,7 +85,9 @@
       "runBranch": "Run branch…",
       "openDatabase": "Open database",
       "tinker": "Tinker here",
-      "tinkerName": "Tinker: {branch}"
+      "tinkerName": "Tinker: {branch}",
+      "hostsMissing": "{name} isn’t in the hosts file yet.",
+      "updateHosts": "Update hosts file"
     },
     "tabs": {
       "overview": "Overview",
@@ -633,6 +635,102 @@
         "install": "The install couldn’t start",
         "cancel": "The install couldn’t be cancelled",
         "remove": "The runtime couldn’t be removed"
+      }
+    },
+    "system": {
+      "title": "System integration",
+      "description": "Changes to this computer that {applet.sites} makes only when you turn them on. Each shows exactly what it writes and runs first, asks before it starts, and can be undone.",
+      "loading": "Reading what is turned on…",
+      "separator": " · ",
+      "kind": {
+        "testNames": {
+          "title": ".test names",
+          "description": "Open sites at shop.test instead of shop.localhost and a port."
+        },
+        "caTrust": {
+          "title": "HTTPS",
+          "description": "Serve sites over HTTPS with certificates from a local authority this computer trusts for .test and .localhost names only."
+        },
+        "lowPorts": {
+          "title": "Ports 80 and 443",
+          "description": "Let the router use the standard web ports, so site URLs need no port."
+        }
+      },
+      "state": {
+        "off": "Off",
+        "on": "On",
+        "drifted": "Changed outside {brand}"
+      },
+      "mechanism": {
+        "resolverFile": "A macOS resolver file for .test",
+        "resolvedDropIn": "A systemd-resolved setting for .test",
+        "hostsBlock": "A marked block in the hosts file, for main sites only",
+        "userKeychain": "Trusted in your login keychain",
+        "userRootStore": "Trusted in your Windows certificate store",
+        "systemStore": "Trusted in the system’s certificate store and the browsers’ own databases",
+        "sysctl": "A system setting that lets programs use ports from 80"
+      },
+      "detail": {
+        "names": "{names} | {n} names: {names}",
+        "fingerprint": "Certificate {fingerprint}",
+        "nss": "{n} browser database | {n} browser databases"
+      },
+      "problem": {
+        "elevationCancelled": "The administrator prompt was cancelled, so nothing changed.",
+        "elevationFailed": "The change didn’t finish as administrator, so nothing was recorded.",
+        "noElevation": "{brand} can’t ask for administrator rights on this computer: run the script yourself, then press Check.",
+        "changedOutside": "A file changed since {brand} read it, so it wasn’t written. Preview again.",
+        "portBusy": "Port 80 or 443 is used by another program, often Herd, Valet or a web server.",
+        "unsupportedDistro": "{brand} doesn’t know how to trust a certificate on this system.",
+        "weakSecretBackend": "The certificate’s key would be stored without encryption on this system."
+      },
+      "preview": "Preview",
+      "applyAsk": "Turn on…",
+      "undoAsk": "Undo…",
+      "apply": "Turn on",
+      "undo": "Undo",
+      "check": "Check",
+      "checkHint": "After running the script, check that the change is in place",
+      "undoAllAsk": "Undo everything…",
+      "undoAll": "Undo everything",
+      "undoAllHint": "Undoes each change in reverse order. Use it before uninstalling {brand}.",
+      "ports": {
+        "toggle": "Use ports 80 and 443"
+      },
+      "dialog": {
+        "look": "Preview: {name}",
+        "apply": "Turn on {name}?",
+        "undo": "Undo {name}?",
+        "undoAll": "Undo everything?",
+        "description": "These are the exact files and commands. Your computer may ask for your password before they run.",
+        "steps": "Steps",
+        "noSteps": "Nothing on this computer changes: only {brand}’s own settings.",
+        "changed": "This change is different from when you opened it. Here it is as it is now.",
+        "systemWide": "This lets every program on this computer use ports 80 and up, not only {brand}.",
+        "cancel": "Cancel",
+        "close": "Close"
+      },
+      "step": {
+        "writeFile": "Write {path}",
+        "removeFile": "Remove {path}, if it’s still the file {brand} wrote",
+        "replaceFile": "Rewrite {path}, if it hasn’t changed since this preview",
+        "run": "Run",
+        "admin": "as administrator",
+        "user": "as you",
+        "content": "The content of {path}"
+      },
+      "manual": {
+        "text": "{brand} can’t ask for administrator rights here. Run this script in a terminal with sudo, then press Check.",
+        "script": "The script to run",
+        "copy": "Copy script",
+        "copied": "Script copied"
+      },
+      "error": {
+        "list": "System integration couldn’t be read",
+        "preview": "The change couldn’t be previewed",
+        "apply": "The change couldn’t be turned on",
+        "undo": "The change couldn’t be undone",
+        "check": "The change couldn’t be checked"
       }
     },
     "services": {

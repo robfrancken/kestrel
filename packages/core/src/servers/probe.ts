@@ -123,7 +123,7 @@ function number(text: string | undefined, whole = true): number {
 const version = (line: string): string => clean(/\d+(?:\.\d+)+/.exec(line)?.[0] ?? line, 64);
 
 /** The groups whose members Ubuntu, Debian and others let use sudo with their password. */
-const ADMIN_GROUPS = new Set(['sudo', 'admin', 'wheel']);
+export const ADMIN_GROUPS: ReadonlySet<string> = new Set(['sudo', 'admin', 'wheel']);
 
 function privilegeOf(
   uid: string | undefined,

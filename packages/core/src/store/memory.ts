@@ -53,8 +53,11 @@ import {
   type StoredAccount,
   type StoredDeployRun,
   type StoredSecret,
+  type StoredProvisionRun,
   type StoredServerJob,
+  provisionRunSummary,
   serverJobSummary,
+  UNFINISHED_PROVISION_RUN_STATES,
   UNFINISHED_SERVER_JOB_STATES,
 } from './types';
 
@@ -165,6 +168,16 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       .map(({ row }) => row);
   const unfinishedJob = (row: StoredServerJob): boolean =>
     UNFINISHED_SERVER_JOB_STATES.includes(row.job.state);
+  // Provisioning runs, as server jobs are kept.
+  let provisionRuns: StoredProvisionRun[] = [];
+  const newestProvisions = (serverId: string): StoredProvisionRun[] =>
+    provisionRuns
+      .map((row, seq) => ({ row, seq }))
+      .filter(({ row }) => row.run.serverId === serverId)
+      .sort((a, b) => b.row.run.startedAt.localeCompare(a.row.run.startedAt) || b.seq - a.seq)
+      .map(({ row }) => row);
+  const unfinishedProvision = (row: StoredProvisionRun): boolean =>
+    UNFINISHED_PROVISION_RUN_STATES.includes(row.run.state);
   const reviewSessions = new Map<string, ReviewSessionRow>();
   // Per session, by step id.
   const reviewResults = new Map<string, Map<string, ReviewResultRow>>();
@@ -622,6 +635,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         );
         // As its ON DELETE CASCADE does.
         serverJobs = serverJobs.filter((row) => row.job.serverId !== id);
+        provisionRuns = provisionRuns.filter((row) => row.run.serverId !== id);
       },
     },
     accounts: {
@@ -775,6 +789,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
           (row) => row.job.serverId !== serverId || kept.has(row) || unfinishedJob(row),
         );
         return before - serverJobs.length;
+      },
+    },
+    provisionRuns: {
+      put(row) {
+        open();
+        // A run needs its Server, as the SQLite store's foreign key does.
+        if (!servers.has(row.run.serverId))
+          throw suiteError('INTERNAL', `No Server with id ${row.run.serverId}`);
+        const at = provisionRuns.findIndex((stored) => stored.run.provisionId === row.run.provisionId);
+        if (at === -1) provisionRuns.push(copy(row));
+        else provisionRuns[at] = copy(row);
+      },
+      get(provisionId) {
+        open();
+        const row = provisionRuns.find((stored) => stored.run.provisionId === provisionId);
+        return row ? copy(row) : null;
+      },
+      list(serverId, { after, limit }) {
+        open();
+        const rows = newestProvisions(serverId);
+        let start = 0;
+        if (after !== undefined) {
+          const at = rows.findIndex((row) => row.run.provisionId === after);
+          if (at === -1) return null;
+          start = at + 1;
+        }
+        const runs = rows.slice(start, start + limit).map(({ run }) => provisionRunSummary(run));
+        return { runs, more: rows.length > start + limit };
+      },
+      unfinished() {
+        open();
+        return provisionRuns
+          .map((row, seq) => ({ row, seq }))
+          .filter(({ row }) => unfinishedProvision(row))
+          .sort((a, b) => a.row.run.startedAt.localeCompare(b.row.run.startedAt) || a.seq - b.seq)
+          .map(({ row }) => copy(row));
+      },
+      prune(serverId, keep) {
+        open();
+        const kept = new Set(newestProvisions(serverId).slice(0, keep));
+        const before = provisionRuns.length;
+        provisionRuns = provisionRuns.filter(
+          (row) => row.run.serverId !== serverId || kept.has(row) || unfinishedProvision(row),
+        );
+        return before - provisionRuns.length;
       },
     },
     serverSecrets: {

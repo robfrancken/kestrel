@@ -138,7 +138,7 @@ describe('profileOf', () => {
     ['swapMiB', { swapMiB: '100' }],
     ['swapMiB', { swapMiB: '2 GiB' }],
     ['timezone', { timezone: 'Mars/Olympus Mons' }],
-    ['php', { php: [] }],
+    ['php', { php: [] as string[] }],
   ] as const)('names %s for a value the contract refuses', async (field, change) => {
     const draft: ProfileDraft = { ...(await draftOf(check())), ...change };
     expect(profileOf(draft)).toEqual({ field });

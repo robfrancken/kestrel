@@ -6,6 +6,10 @@ import {
   type DeployProjectSection,
   type DeployRelease,
   type DeployTarget,
+  type ProvisionCheck,
+  type ProvisionContext,
+  type ProvisionPlan,
+  type ProvisionProfile,
   type ServerManagedState,
   type ServerProbe,
 } from '@suite/contracts';
@@ -14,7 +18,7 @@ import { releaseGates } from '#core/gates';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import { probeServer } from '#core/servers/probe';
-import type { CoreServices, OriginPort } from '#core/services';
+import type { CoreServices, EventBus, OriginPort } from '#core/services';
 import { deployBackend, deployer, type DeployBackend } from './backend';
 import { createServerChanges, type ServerChanges } from './changes/plan';
 import { createDeployEnv, type DeployEnv } from './env';
@@ -22,6 +26,9 @@ import { inspectTarget, lockView } from './inspect';
 import { createServerJobs, type ServerJobs } from './jobs/jobs';
 import { createJobRunner } from './jobs/protocol';
 import { createJobRecorder } from './jobs/records';
+import { createProvisionCheck } from './provision/check';
+import { createProvisionPlanner } from './provision/plan';
+import { createProvisionRuns, type ProvisionRuns } from './provision/run';
 import { readRecipe, saveRecipe, suggestRecipe } from './recipe';
 import { approveRecipe, recipeUse, renderedApproval } from './recipe-approval';
 import { refusal } from './refusals';
@@ -79,6 +86,17 @@ export interface DeployService {
   /** The `.env` keys and the deploy key (deploy Phase 2 plan §3.6). */
   env: DeployEnv;
   repoKey: DeployRepoKeys;
+  /** Provisioning (deploy Phase 3 plan §3.1–§3.3): the check, the plan and its runs. */
+  provision: {
+    check(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ProvisionCheck>;
+    plan(
+      params: { serverId: string; profile: ProvisionProfile; context?: ProvisionContext | undefined },
+      origin: OriginPort,
+      signal: AbortSignal,
+    ): Promise<ProvisionPlan>;
+    discard(planId: string): void;
+    runs: ProvisionRuns;
+  };
 }
 
 const services = new WeakMap<CoreServices, DeployService>();
@@ -134,15 +152,28 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     backend,
     by: deployer(),
   });
+  // A provisioning run follows its module jobs through deploy.job.changed, and its own notification stands for theirs.
+  let provisionRuns: ProvisionRuns | null = null;
+  const jobEvents: EventBus = {
+    broadcast(event, payload) {
+      core.events.broadcast(event, payload);
+      if (event === 'deploy.job.changed')
+        provisionRuns?.jobChanged((payload as { job: Parameters<ProvisionRuns['jobChanged']>[0] }).job);
+    },
+    toOrigin: (origin, event, payload) => core.events.toOrigin(origin, event, payload),
+  };
+  const recordJob = createJobRecorder({
+    timeline: internals.timeline,
+    notifications: internals.notifications,
+    logger: core.logger,
+  });
   const jobs = createServerJobs({
     store: core.store,
-    events: core.events,
+    events: jobEvents,
     logger: core.logger,
-    record: createJobRecorder({
-      timeline: internals.timeline,
-      notifications: internals.notifications,
-      logger: core.logger,
-    }),
+    record: (job) => {
+      if (provisionRuns?.owns(job.jobId) !== true) recordJob(job);
+    },
     open: (serverId, origin, signal, login) => backend.open(serverId, origin, signal, login),
     runner: createJobRunner(),
   });
@@ -160,14 +191,37 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
         rendered,
       ),
   });
+  const open = (serverId: string, origin: OriginPort, signal?: AbortSignal) =>
+    backend.open(serverId, origin, signal);
+  const planner = createProvisionPlanner({ store: core.store, projects, protection, changes, open });
+  provisionRuns = createProvisionRuns({
+    store: core.store,
+    events: core.events,
+    logger: core.logger,
+    protection,
+    planner,
+    changes,
+    jobs,
+    timeline: internals.timeline,
+    notifications: internals.notifications,
+  });
+  const provision: DeployService['provision'] = {
+    check: createProvisionCheck({ store: core.store, projects, open }),
+    plan: ({ serverId, profile, context }, origin, signal) =>
+      planner.plan(serverId, profile, context, origin, signal),
+    discard: (planId) => planner.discard(planId),
+    runs: provisionRuns,
+  };
   onLifecycle(core, {
     releaseOrigin: (origin) => {
       runs.releaseOrigin(origin);
       jobs.releaseOrigin(origin);
+      provision.runs.releaseOrigin(origin);
     },
     close: () => {
       runs.closeAll();
       jobs.closeAll();
+      provision.runs.closeAll();
     },
   });
 
@@ -332,5 +386,6 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     changes,
     env: createDeployEnv({ target: oneServer, protection, open: openServer, store: core.store }),
     repoKey: createDeployRepoKeys({ target: oneServer, protection, open: openServer }),
+    provision,
   };
 }

@@ -31,7 +31,11 @@ function approving(): ApproveProgram & { asked: ProgramUse[] } {
   );
 }
 
-const fakeFs = (files: string[]) => ({ isFile: (file: string) => files.includes(file), list: () => [] });
+const fakeFs = (files: string[]) => ({
+  isFile: (file: string) => files.includes(file),
+  list: () => [],
+  head: () => null,
+});
 
 const search = (platform: NodeJS.Platform, files: string[], pathEnv?: string): PhpSearch => ({
   pathEnv,

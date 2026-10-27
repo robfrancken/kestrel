@@ -63,9 +63,69 @@ describe('isAllowedExternalUrl', () => {
       'http://localhost.:8201',
       'http://127.0.0.1',
       'http://localhost/',
-      'http://shop.localhost',
     ])
       expect(isAllowedExternalUrl(url), url).toBe(false);
+  });
+
+  // Local sites Phase 3 plan §3.2.6 (WP 13.16e): a site's `.test` name, and a router name on port 80 once ports 80 and
+  // 443 are on. Only the router's ports: none (80), or an unprivileged one.
+  it('allows http: to a .test name, and to a router name without a port', () => {
+    for (const url of [
+      'http://shop.test',
+      'http://shop.test/',
+      'http://shop.test:80/orders',
+      'http://shop.test:8180',
+      'http://feature-x.shop.test:8180/login',
+      'http://SHOP.TEST:8180',
+      'http://xn--caf-dma.test:8180',
+      'http://shop.localhost',
+      'http://shop.localhost/orders',
+      'http://feature-x.shop.localhost',
+      'http://shop.test:1024',
+      'http://shop.test:65535',
+    ])
+      expect(isAllowedExternalUrl(url), url).toBe(true);
+  });
+
+  it('refuses another TLD, credentials, odd ports and anything that only looks like .test', () => {
+    for (const url of [
+      'http://shop.test.evil.com',
+      'http://shop.test.evil.com:8180',
+      'http://evil.com/#.test',
+      'http://evil.com/.test',
+      'http://evil.com?.test',
+      'http://test.example',
+      'http://test',
+      'http://test:8180',
+      'http://.test',
+      'http://shop..test',
+      'http://shop.test.',
+      'http://shop.testing',
+      'http://shop_x.test',
+      'http://evil.test@example.com',
+      'http://user@shop.test',
+      'http://user:secret@shop.test:8180',
+      'http://shop.test:0',
+      'http://shop.test:22',
+      'http://shop.test:443',
+      'http://shop.test:1023',
+      'http://shop.test:65536',
+      'http://shop.localhost:22',
+      'http://localhost',
+      'http://127.0.0.1',
+      'http://[::1]',
+      'file:///etc/hosts',
+      'file://shop.test/etc/passwd',
+      'javascript:alert(1)//shop.test',
+      'ftp://shop.test',
+      'ws://shop.test:8180',
+    ])
+      expect(isAllowedExternalUrl(url), url).toBe(false);
+  });
+
+  it('still allows any https: URL, a .test one included', () => {
+    expect(isAllowedExternalUrl('https://shop.test')).toBe(true);
+    expect(isAllowedExternalUrl('https://shop.test:8443/login')).toBe(true);
   });
 });
 

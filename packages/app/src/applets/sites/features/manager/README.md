@@ -38,6 +38,12 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   Remove, and the confirmation every download waits for (size, host and licence; nothing downloads before Download).
   A health rung's install (`installPhp`, `installNode`) goes through the same confirmation, then `sites.fixCheck`; the
   ladder reads itself again once the install ends.
+- `stores/system.ts`: System integration (local sites Phase 3 plan §3.2): `.test` names, HTTPS through the local CA,
+  and ports 80 and 443 (`sites.system.list`, kept current by `sites.system.changed`), and the preview dialog. Preview,
+  Turn on, Undo and Undo everything all show `sites.system.preview` first; Confirm sends each preview's hash, so a plan
+  that changed since is shown again (`PREVIEW_REQUIRED`) instead of run. Where the core can't ask for admin, the
+  preview is the script to run by hand (Copy), and the row's Check records it (`sites.system.check`). The ports toggle
+  (macOS, Windows) runs its preview straight away only while that preview has no step.
 - `stores/services.ts`: the shown site's services (`sites.services.list`), read when the tab opens, after each action
   and every 5 s while it shows; start (Start all or one), stop, one-shot logs, and Add services (`sites.services.add`,
   whose `.env` lines are shown with Copy, never written). Where Compose can't keep published ports on loopback
@@ -76,7 +82,8 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   rungs shown, the first failing one and its one action (the core's fix, or for an empty APP_KEY the command to copy),
   the URL Open in browser takes, what Start all starts, the ports other computers could reach, and the `.env` text.
 - `composables/runtimes.ts`: the runtimes panel's rows by kind (newest first), sizes in megabytes, and an install's
-  progress in words.
+  progress in words. `composables/system.ts`: the System integration rows' rules (Turn on, Undo or the ports toggle;
+  Undo everything's order, ports then CA then names; a main site's `.test` name missing from the hosts block).
 - `composables/pick.ts`: the folder (granted for purpose `project`, ROB-121) and the PHP binary, from main's dialogs,
   or typed in a browser.
 - `components/`: the sidebar (`SitesSidebar`, `SiteItem`), the site (`SiteView`, `SiteHeader`, `BranchLine` for a
@@ -87,7 +94,9 @@ window's selected site, its tab and the process its Logs tab shows are kept in t
   `home/HomeSites` (Home's Sites section, order 35: a row card per serving site, with Open in browser and Stop),
   `AddSiteDialog`, `PhpPicker` (shared by Add site and Settings; a wrapper is listed but disabled; Settings' Get PHP
   beside it opens the runtimes panel), `RuntimesPanel` (from the sidebar's Runtimes button) with
-  `RuntimeInstallConfirm`, `SitesEmpty`, and
+  `RuntimeInstallConfirm`, `SystemPanel` (from the sidebar's System integration button) with `SystemPreviewDialog` (each
+  step's path, whole content and argv as text, never HTML; the header's Update hosts file opens it too), `SitesEmpty`,
+  and
   `BranchDialog` with `BranchPlanView` (the plan as the core sent it) and `BranchProgress`.
 
 ## Commands
@@ -121,9 +130,10 @@ Settings → {applet.sites}: `sites.basePort`, `sites.stopOnQuit`, `sites.autoRe
 - The core: `sites.list`, `get`, `detect`, `create`, `update`, `remove`, `start`, `restart`, `stop`, `logs.read`,
   `logs.follow`, `logs.unfollow`, `logs.clear`, `runtimes`, `checks`, `branches.plan`, `branches.apply`,
   `branches.cancel`, `recipe.get`, `recipe.suggest`, `recipe.save`, `fixCheck`, `services.list`, `services.start`,
-  `services.stop`, `services.add`, `services.logs`, `projects.get` and `projects.writeFile`; the events
-  `sites.changed`, `sites.state`, `sites.log`,
-  `sites.branches.progress`, `sites.branches.finished` and `projects.changed`.
+  `services.stop`, `services.add`, `services.logs`, `managed.*`, `system.list`, `system.preview`, `system.apply`,
+  `system.undo`, `system.check`, `projects.get` and `projects.writeFile`; the events `sites.changed`, `sites.state`,
+  `sites.log`, `sites.branches.progress`, `sites.branches.finished`, `sites.managed.progress`, `sites.system.changed`
+  and `projects.changed`.
 - The shell: commands, dialogs, toasts, platform (`openDirectory`, `openFile`, `openExternal`, `showItemInFolder`,
   clipboard), the workspace store's `activeProject` and layout.
 - Main: `openExternal` opens a site's `http:` URL only on a loopback host with an explicit port

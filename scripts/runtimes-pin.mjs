@@ -1,0 +1,323 @@
+#!/usr/bin/env node
+// Pins managed-runtime downloads for packages/core/src/runtimes/managed/manifest.json (sites Phase 3 plan §3.1.1): a
+// maintainer's tool, never shipped. For each build of a version it records the exact size, the SHA-256 and every host
+// the URL redirects through, https only. It prefers the checksums upstream publishes (Node's SHASUMS256.txt): the size
+// then comes from a HEAD request, and nothing is downloaded. Only where upstream publishes none (static-php-cli) does
+// it download a build to hash it, one at a time, into a temporary folder it removes. It never runs what it downloads.
+// `--codesign` (macOS) also prints `codesign -dv` for each darwin-arm64 binary, from a copy unpacked into that folder:
+// codesign reads the signature, it doesn't run the binary.
+//
+// Usage: node scripts/runtimes-pin.mjs [--write] [--codesign] <kind>@<version>[:<os>,…]…
+//   e.g. php@8.4.23:darwin,linux php@8.4.20:win32 node@24.22.1
+// A version pins every build upstream has for it, or only those for the OSes named: static-php-cli's Windows builds
+// trail by a few patches. A target upstream lacks is reported and skipped. --write merges the entries into the
+// manifest; without it they are printed.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { createWriteStream } from 'node:fs';
+import { lstat, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { Readable, Transform } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const MANIFEST_FILE = path.join(root, 'packages/core/src/runtimes/managed/manifest.json');
+
+const MIB = 1024 ** 2;
+/** Node's archives unpack to under 300 MiB; the cap leaves room for a few releases' growth. */
+const NODE_UNPACKED_MAX = 512 * MIB;
+const MAX_REDIRECTS = 5;
+
+const STATIC_PHP = 'https://dl.static-php.dev/static-php-cli';
+const PHP_UNIX = /** @type {const} */ ([
+  ['darwin', 'arm64', 'macos-aarch64'],
+  ['darwin', 'x64', 'macos-x86_64'],
+  ['linux', 'arm64', 'linux-aarch64'],
+  ['linux', 'x64', 'linux-x86_64'],
+]);
+const NODE_TARGETS = /** @type {const} */ ([
+  ['darwin', 'arm64', 'darwin-arm64', 'tar.gz'],
+  ['darwin', 'x64', 'darwin-x64', 'tar.gz'],
+  ['linux', 'arm64', 'linux-arm64', 'tar.gz'],
+  ['linux', 'x64', 'linux-x64', 'tar.gz'],
+  ['win32', 'x64', 'win-x64', 'zip'],
+  ['win32', 'arm64', 'win-arm64', 'zip'],
+]);
+
+/**
+ * @typedef {{ kind: 'php' | 'node', version: string, line: string, os: 'darwin' | 'win32' | 'linux',
+ *   arch: 'arm64' | 'x64', url: string, archive: 'tar.gz' | 'zip', strip: number, bin: string, licence: string,
+ *   upstream: { checksums: string | null, signature: 'gpg' | 'authenticode' | null }, signer?: string }} Target
+ * @typedef {Target & { hosts: string[], size: number, sha256: string, unpackedMax: number }} Entry
+ */
+
+/** `php@8.4.20:win32` as its kind, version and OSes (null: every OS). */
+export function parseSpec(spec) {
+  const match = /^([a-z]+)@([0-9.]+)(?::((?:darwin|linux|win32)(?:,(?:darwin|linux|win32))*))?$/.exec(spec);
+  if (!match) throw new Error(`Not a pin spec: ${spec} (kind@version[:os,…])`);
+  return { kind: match[1], version: match[2], oses: match[3] ? match[3].split(',') : null };
+}
+
+/** Every build upstream may have of `kind` at `version` (static-php-cli's `common` builds; Node's release files). */
+export function targetsFor(kind, version) {
+  if (!/^\d{1,4}(?:\.\d{1,4}){2}$/.test(version)) throw new Error(`Not a version: ${version}`);
+  const [major, minor] = version.split('.');
+  if (kind === 'php')
+    return [
+      ...PHP_UNIX.map(([os, arch, name]) => ({
+        os,
+        arch,
+        url: `${STATIC_PHP}/common/php-${version}-cli-${name}.tar.gz`,
+      })),
+      { os: 'win32', arch: 'x64', url: `${STATIC_PHP}/windows/spc-max/php-${version}-cli-win.zip` },
+    ].map(({ os, arch, url }) => ({
+      kind,
+      version,
+      line: `${major}.${minor}`,
+      os,
+      arch,
+      url,
+      archive: url.endsWith('.zip') ? 'zip' : 'tar.gz',
+      strip: 0,
+      bin: os === 'win32' ? 'php.exe' : 'php',
+      licence: 'PHP-3.01',
+      upstream: { checksums: null, signature: null },
+    }));
+  if (kind === 'node') {
+    const dist = `https://nodejs.org/dist/v${version}`;
+    return NODE_TARGETS.map(([os, arch, name, archive]) => ({
+      kind,
+      version,
+      line: major,
+      os,
+      arch,
+      url: `${dist}/node-v${version}-${name}.${archive}`,
+      archive,
+      strip: 1,
+      bin: os === 'win32' ? 'node.exe' : 'bin/node',
+      licence: 'MIT',
+      upstream: { checksums: `${dist}/SHASUMS256.txt`, signature: 'gpg' },
+      ...(os === 'win32' ? { signer: 'OpenJS Foundation' } : {}),
+    }));
+  }
+  throw new Error(`The pin script knows php and node, not ${kind}`);
+}
+
+/** A SHASUMS256.txt's lines (`<hex>  <file>`) as file → lowercase hash. */
+export function parseShasums(text) {
+  const sums = new Map();
+  for (const line of text.split(/\r?\n/)) {
+    const match = /^([0-9a-fA-F]{64}) [ *]?(\S+)$/.exec(line.trim());
+    if (match) sums.set(match[2], match[1].toLowerCase());
+  }
+  return sums;
+}
+
+/** Why an entry can't go in the manifest, or null: https only, and its URL's host among its hosts. */
+export function entryProblem(entry) {
+  const url = new URL(entry.url);
+  if (url.protocol !== 'https:') return `${entry.url} isn’t https`;
+  if (!entry.hosts.includes(url.hostname))
+    return `${url.hostname} isn’t among ${entry.kind} ${entry.version}’s hosts`;
+  if (!/^[0-9a-f]{64}$/.test(entry.sha256)) return `${entry.url} has no SHA-256`;
+  if (!Number.isInteger(entry.size) || entry.size <= 0) return `${entry.url} has no size`;
+  return null;
+}
+
+const versionKey = (version) =>
+  version
+    .split('.')
+    .map((part) => part.padStart(4, '0'))
+    .join('.');
+const entryKey = (entry) => `${entry.kind}@${entry.version}/${entry.os}-${entry.arch}`;
+
+/** The manifest with `pinned` in place of any entry for the same kind, version, OS and CPU, in a stable order. */
+export function mergeEntries(existing, pinned) {
+  const byKey = new Map(existing.map((entry) => [entryKey(entry), entry]));
+  for (const entry of pinned) byKey.set(entryKey(entry), entry);
+  return [...byKey.values()].sort(
+    (a, b) =>
+      a.kind.localeCompare(b.kind) ||
+      versionKey(a.version).localeCompare(versionKey(b.version)) ||
+      a.os.localeCompare(b.os) ||
+      a.arch.localeCompare(b.arch),
+  );
+}
+
+/**
+ * Follows `url`'s redirects by hand, https only, and answers the final response with every host it passed through.
+ * A 404 at the end answers null: upstream has no such build.
+ */
+async function follow(url, method) {
+  const hosts = [];
+  let next = new URL(url);
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
+    if (next.protocol !== 'https:') throw new Error(`${next.href}: a redirect off https`);
+    if (!hosts.includes(next.hostname)) hosts.push(next.hostname);
+    const response = await fetch(next, {
+      method,
+      redirect: 'manual',
+      headers: { 'accept-encoding': 'identity' },
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (response.status >= 300 && response.status < 400 && response.headers.get('location')) {
+      await response.body?.cancel();
+      next = new URL(response.headers.get('location'), next);
+      continue;
+    }
+    if (response.status === 404) {
+      await response.body?.cancel();
+      return null;
+    }
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    return { response, hosts };
+  }
+  throw new Error(`${url}: more than ${MAX_REDIRECTS} redirects`);
+}
+
+/** Downloads `url` into `file`, hashing it as it streams; the byte count must match Content-Length. */
+async function download(url, file) {
+  const found = await follow(url, 'GET');
+  if (found === null) return null;
+  const { response, hosts } = found;
+  const hash = createHash('sha256');
+  let size = 0;
+  const count = new Transform({
+    transform(chunk, _encoding, done) {
+      hash.update(chunk);
+      size += chunk.length;
+      done(null, chunk);
+    },
+  });
+  await pipeline(
+    Readable.fromWeb(response.body),
+    count,
+    createWriteStream(file, { flags: 'wx', mode: 0o600 }),
+  );
+  const length = Number(response.headers.get('content-length'));
+  if (Number.isFinite(length) && length > 0 && length !== size)
+    throw new Error(`${url}: ${size} bytes arrived of ${length}`);
+  return { hosts, size, sha256: hash.digest('hex') };
+}
+
+/** The size HEAD reports, and the hosts on the way; null for a build upstream doesn't have. */
+async function head(url) {
+  const found = await follow(url, 'HEAD');
+  if (found === null) return null;
+  const size = Number(found.response.headers.get('content-length'));
+  if (!Number.isInteger(size) || size <= 0) throw new Error(`${url}: no Content-Length`);
+  return { hosts: found.hosts, size };
+}
+
+/** Bytes under `dir`, by lstat: links aren't followed. */
+async function treeBytes(dir) {
+  let total = 0;
+  for (const name of await readdir(dir)) {
+    const file = path.join(dir, name);
+    const info = await lstat(file).catch(() => null);
+    if (info?.isDirectory()) total += await treeBytes(file);
+    else if (info?.isFile()) total += info.size;
+  }
+  return total;
+}
+
+/** Unpacks with the system tar (bsdtar reads zip too) into a new folder in `tmp`; never runs anything in it. */
+async function unpack(archive, tmp) {
+  const dir = path.join(tmp, 'unpacked');
+  await mkdir(dir);
+  execFileSync('tar', ['-xf', archive, '-C', dir, '--no-same-owner']);
+  return dir;
+}
+
+/** What `codesign -dv` says of a darwin binary (it prints to stderr): the signature, or why there is none. */
+function codesignOf(binary) {
+  const result = spawnSync('codesign', ['-dv', '--verbose=2', binary], { encoding: 'utf8' });
+  return `${result.stderr ?? ''}${result.stdout ?? ''}`.trim();
+}
+
+/** Pins one target; null when upstream has no such build. */
+async function pin(target, { sums, codesign, log }) {
+  const signNeeded = codesign && target.os === 'darwin' && target.arch === 'arm64';
+  const upstreamHash = sums?.get(path.posix.basename(new URL(target.url).pathname)) ?? null;
+  if (upstreamHash !== null && !signNeeded) {
+    const found = await head(target.url);
+    if (found === null) return null;
+    return {
+      ...target,
+      hosts: found.hosts,
+      size: found.size,
+      sha256: upstreamHash,
+      unpackedMax: NODE_UNPACKED_MAX,
+    };
+  }
+  const tmp = await mkdtemp(path.join(os.tmpdir(), 'runtimes-pin-'));
+  try {
+    const file = path.join(tmp, `download.${target.archive}`);
+    const got = await download(target.url, file);
+    if (got === null) return null;
+    if (upstreamHash !== null && upstreamHash !== got.sha256)
+      throw new Error(`${target.url}: the download’s SHA-256 isn’t the one SHASUMS256.txt lists`);
+    if (upstreamHash !== null) log(`  ${target.os}-${target.arch}: the download matches SHASUMS256.txt`);
+    const dir = await unpack(file, tmp);
+    const top = target.strip === 1 ? (await readdir(dir))[0] : '';
+    const bin = path.join(dir, top, target.bin);
+    if (!(await lstat(bin).catch(() => null))?.isFile())
+      throw new Error(`${target.url}: no ${target.bin} inside`);
+    if (signNeeded)
+      log(
+        `  codesign ${target.kind} ${target.version} ${target.os}-${target.arch}:\n    ${codesignOf(bin).split('\n').join('\n    ')}`,
+      );
+    const unpacked = await treeBytes(dir);
+    const unpackedMax =
+      upstreamHash !== null ? NODE_UNPACKED_MAX : Math.max(got.size, Math.ceil((2 * unpacked) / MIB) * MIB);
+    return { ...target, hosts: got.hosts, size: got.size, sha256: got.sha256, unpackedMax };
+  } finally {
+    await rm(tmp, { recursive: true, force: true });
+  }
+}
+
+async function main(argv) {
+  const write = argv.includes('--write');
+  const codesign = argv.includes('--codesign');
+  const specs = argv.filter((arg) => !arg.startsWith('--'));
+  if (specs.length === 0) {
+    console.error('Usage: node scripts/runtimes-pin.mjs [--write] [--codesign] <kind>@<version>[:<os>,…]…');
+    process.exit(2);
+  }
+  const log = (line) => console.error(line);
+  const pinned = [];
+  for (const spec of specs) {
+    const { kind, version, oses } = parseSpec(spec);
+    const targets = targetsFor(kind, version).filter((target) => oses === null || oses.includes(target.os));
+    const checksums = targets[0].upstream.checksums;
+    const sums = checksums === null ? null : parseShasums(await (await fetch(checksums)).text());
+    log(
+      `${kind} ${version}${checksums ? ` (sizes by HEAD, hashes from ${checksums})` : ' (downloaded to hash)'}`,
+    );
+    for (const target of targets) {
+      const entry = await pin(target, { sums, codesign, log });
+      if (entry === null) {
+        log(`  ${target.os}-${target.arch}: no build upstream, skipped`);
+        continue;
+      }
+      const problem = entryProblem(entry);
+      if (problem !== null) throw new Error(problem);
+      log(
+        `  ${target.os}-${target.arch}: ${entry.size} bytes, ${entry.sha256}, via ${entry.hosts.join(', ')}`,
+      );
+      pinned.push(entry);
+    }
+  }
+  if (!write) {
+    console.log(JSON.stringify(pinned, null, 2));
+    return;
+  }
+  const existing = JSON.parse(await readFile(MANIFEST_FILE, 'utf8'));
+  await writeFile(MANIFEST_FILE, `${JSON.stringify(mergeEntries(existing, pinned), null, 2)}\n`);
+  log(`Wrote ${pinned.length} entries to ${path.relative(root, MANIFEST_FILE)}`);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href)
+  await main(process.argv.slice(2));

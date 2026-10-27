@@ -35,6 +35,13 @@ import type {
   ServerJob,
   ServerJobState,
   ServerJobSummary,
+  ApprovalContext,
+  DeployRungInfo,
+  ProvisionModuleId,
+  ProvisionRun,
+  ProvisionRunState,
+  ProvisionRunSummary,
+  ServerChangeRequest,
   ServerSecretKey,
   NativeServiceKind,
   SessionChecklist,
@@ -382,6 +389,55 @@ export const serverJobSummary = (job: ServerJob): ServerJobSummary => ({
 });
 
 /**
+ * Deploy Phase 3 plan §3.3: one change set a provisioning run's approval covers, in run order. The run keeps its request
+ * and SHA-256 of its operations as approved, never a file's text; `jobId` once its job started.
+ */
+export interface ProvisionRunItem {
+  module: ProvisionModuleId;
+  request: ServerChangeRequest;
+  operationsHash: string;
+  jobId: string | null;
+  state: 'pending' | 'started' | 'succeeded' | 'skipped';
+}
+
+/** What a run's approval bound: the plan's hash, the approval, its context and rung, the Server as planned, the items. */
+export interface ProvisionRunPlan {
+  hash: string;
+  approvalId: string;
+  context: ApprovalContext;
+  rung: DeployRungInfo;
+  binding: Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
+  items: ProvisionRunItem[];
+}
+
+/** Deploy Phase 3 plan §3.3: a provisioning run as this machine keeps it. */
+export interface StoredProvisionRun {
+  run: ProvisionRun;
+  plan: ProvisionRunPlan;
+}
+
+/** The states of a run that hasn't ended: prune keeps them, and a restarted core reads them as `detached`. */
+export const UNFINISHED_PROVISION_RUN_STATES: readonly ProvisionRunState[] = [
+  'running',
+  'waitingGuard',
+  'detached',
+];
+
+/** A run's line in the Server page's provisioning history. */
+export const provisionRunSummary = (run: ProvisionRun): ProvisionRunSummary => ({
+  provisionId: run.provisionId,
+  serverId: run.serverId,
+  serverName: run.serverName,
+  projectId: run.projectId,
+  environmentKey: run.environmentKey,
+  state: run.state,
+  currentModule: run.currentModule,
+  startedAt: run.startedAt,
+  finishedAt: run.finishedAt,
+  failedModule: run.failedModule,
+});
+
+/**
  * The app database (spec 02 §6.1, 01 §4.6). Synchronous: it runs on the core's main thread, and every call must
  * finish in under 5 ms at p95 (full-text history search: 50 ms). WP 1.7 implements it on SQLite; `memory.ts` is a
  * complete in-memory version for tests.
@@ -549,6 +605,27 @@ export interface AppStore {
     /** Every job that isn't finished (running, waitingGuard or detached), oldest first. */
     unfinished(): StoredServerJob[];
     /** Keeps the Server's newest `keep` jobs, and every unfinished one; returns how many went. */
+    prune(serverId: string, keep: number): number;
+  };
+  /**
+   * Deploy Phase 3 plan §3.3: this machine's provisioning runs, newest first by start time (then by when they were
+   * put). Removing a Server removes its runs, as its jobs; a run keeps its Project's id once the Project is gone.
+   */
+  provisionRuns: {
+    /** Inserts the run, or replaces the one with its provisionId. The Server must exist. */
+    put(row: StoredProvisionRun): void;
+    get(provisionId: string): StoredProvisionRun | null;
+    /**
+     * Up to `limit` of the Server's runs after the run `after`, as summaries; `more` when others follow. Null when
+     * `after` isn't one of the Server's runs (pruned, or another Server's).
+     */
+    list(
+      serverId: string,
+      page: { after?: string; limit: number },
+    ): { runs: ProvisionRunSummary[]; more: boolean } | null;
+    /** Every run that isn't finished (running, waitingGuard or detached), oldest first. */
+    unfinished(): StoredProvisionRun[];
+    /** Keeps the Server's newest `keep` runs, and every unfinished one; returns how many went. */
     prune(serverId: string, keep: number): number;
   };
   /** Run-code design §4. Removing a Project makes its scratchpads global (projectId and environmentKey null). */

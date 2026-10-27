@@ -30,7 +30,14 @@ import { isFolder } from '#core/projects/service';
 import { programApprover, programHash } from '#core/programs/approve';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
-import { discoverRuntimes, findPhp, phpVersion, registerSiteTargets } from '#core/runtimes';
+import {
+  discoverRuntimes,
+  findPhp,
+  nodeSatisfies,
+  phpSatisfies,
+  phpVersion,
+  registerSiteTargets,
+} from '#core/runtimes';
 import type { CoreServices } from '#core/services';
 import type { SiteRecord, SiteRecordPatch } from '#core/store/types';
 import { laravelLog } from './app-log';
@@ -47,6 +54,7 @@ import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
+import { createManagedService, type ManagedService } from './managed';
 import { detectManagers } from './managers';
 import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
@@ -85,6 +93,8 @@ import {
 // It keeps the records, builds each site's view from its folder, and runs processes through the one supervisor. On
 // creation it re-adopts what the last core left running (§5.3) and registers the site-target resolver (§6.3); when a
 // window goes away its log follows end, and when the core closes the supervisor stops every site (sites.stopOnQuit).
+// Sites Phase 3 plan §3.1.3: it holds sites.managed.*, remembers the PHP and Node each process launched with (so a
+// runtime in use isn't removed), and the php and node rungs' install actions install the ladder's own pick.
 
 type Methods = typeof CORE_METHODS;
 type CreateParams = ParsedParamsOf<Methods, 'sites.create'>;
@@ -112,13 +122,13 @@ export interface SitesService {
   stop(siteId: string, process: string | undefined): Promise<void>;
   /** The health ladder (§10.4); `migrations` runs Check migrations first, after the ladder's `execute` approval. */
   checks(siteId: string, migrations: boolean, origin: OriginPort, signal: AbortSignal): Promise<SiteCheck[]>;
-  /** A rung's one action (§10.4): a fix task's key to follow, or null for the `.env` copy. */
+  /** A rung's one action (§10.4): a fix task's key to follow, null for the `.env` copy, or a managed install's id. */
   fixCheck(
     siteId: string,
     action: SiteCheckAction,
     origin: OriginPort,
     signal: AbortSignal,
-  ): Promise<{ process: string | null }>;
+  ): Promise<{ process: string | null; installId?: string }>;
   /** sites.recipe.get: the project file's `sites` section and what the next start must ask (§4.3, §10.1). */
   recipe(siteId: string): Promise<SitesRecipeState>;
   /** sites.recipe.save: writes the section into the main site's Project file; never stages or commits. */
@@ -141,6 +151,8 @@ export interface SitesService {
   logs: Pick<SiteLogs, 'open' | 'note' | 'pathOf'>;
   /** The `*.localhost` router: whether it listens (a branch plan's `noRouter`, the health ladder), and its retry. */
   router: Pick<SiteRouter, 'state' | 'retry'>;
+  /** sites.managed.* (Phase 3 plan §3.1.3). */
+  managed: ManagedService;
   /** The local CA (Phase 3 plan §3.2.3): made when HTTPS is first previewed, destroyed by Undo of the trust. */
   ca: SiteCa;
 }
@@ -271,13 +283,23 @@ export function sitesService(core: CoreServices): SitesService {
     }
   }
 
+  /** The PHP and Node each process launched with under this core, by site and process (§3.1.3). */
+  const launched = new Map<string, string[]>();
+  const slotOf = (siteId: string, key: string) => `${siteId}\u0000${key}`;
+  const runtimeFiles = (context: SiteContext): string[] =>
+    [context.php.runtime?.binary, context.node?.runtime?.binary].filter((file) => file !== undefined);
+
   const probe = loopbackProbe(gate, LOOPBACK_PURPOSE);
   const supervisor = createSupervisor({
     store,
     logs,
     plan: async (siteId, key) => {
       const context = await contextOf(recordOf(siteId));
-      return isTaskKey(key) ? taskPlan(context, key, platform) : approvedLaunchPlan(context, key, platform);
+      const plan = isTaskKey(key)
+        ? taskPlan(context, key, platform)
+        : approvedLaunchPlan(context, key, platform);
+      launched.set(slotOf(siteId, key), runtimeFiles(context));
+      return plan;
     },
     spawn: spawnSiteProcess,
     stopTree: killPidTree,
@@ -332,6 +354,38 @@ export function sitesService(core: CoreServices): SitesService {
   const ready = supervisor
     .adopt()
     .catch((error: unknown) => logger.warn('Re-adopting site processes failed', { code: errorCode(error) }));
+  /**
+   * Whether a running process uses a file inside `dir`: the runtimes it launched with, or for one re-adopted from the
+   * last core (no launch here), its site's runtimes now.
+   */
+  async function usesRuntime(dir: string): Promise<boolean> {
+    const inside = (file: string) => {
+      const relative = path.relative(dir, file);
+      return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
+    };
+    for (const record of store.sites.list()) {
+      const live = supervisor.keys(record.id).filter((key) => {
+        const state = supervisor.runtime(record.id, key)?.state;
+        return state !== undefined && state !== 'stopped' && state !== 'crashed';
+      });
+      if (live.length === 0) continue;
+      const files = live.flatMap((key) => launched.get(slotOf(record.id, key)) ?? []);
+      if (live.some((key) => !launched.has(slotOf(record.id, key))))
+        files.push(...(await contextOf(record).then(runtimeFiles, () => [])));
+      if (files.some(inside)) return true;
+    }
+    return false;
+  }
+  const managed = createManagedService({
+    dataDir: core.paths.dataDir,
+    gate,
+    events,
+    logger,
+    platform,
+    arch: process.arch,
+    inUse: usesRuntime,
+    changed: () => void discoverRuntimes({ refresh: true }).catch(() => undefined),
+  });
   const unregister = registerSiteTargets(siteTargetResolver({ store, context: contextOf, platform }));
   onLifecycle(core, {
     releaseOrigin: (origin) => logs.releaseOrigin(origin),
@@ -652,13 +706,20 @@ export function sitesService(core: CoreServices): SitesService {
         context = await contextOf(recordOf(siteId));
       }
       const routed = routedUrl(context.record);
+      const { facts } = context;
       return siteChecks(
         {
           site: siteView(context, runtimeOf(siteId), routed, tasksOf(siteId)),
-          facts: context.facts,
+          facts,
           wslPath: wslPath(record.rootPath, platform, await runsUnderWsl(platform)),
           router: router.state(),
           migrations: migrationResults.get(siteId) ?? null,
+          installable: {
+            php: await managed.installable('php', (version) => phpSatisfies(version, facts.phpConstraint)),
+            node: await managed.installable('node', (version) =>
+              nodeSatisfies(version, facts.nodeConstraint),
+            ),
+          },
         },
         {
           answers: (host, port) => answers(gate, LOOPBACK_PURPOSE, host, port),
@@ -672,12 +733,26 @@ export function sitesService(core: CoreServices): SitesService {
     async fixCheck(siteId, action, origin, signal) {
       await ready;
       const record = recordOf(siteId);
-      // Phase 3's actions (2.32.0): managed installs are WP 13.15's, prepareEnv WP 13.22's.
-      if (action === 'installPhp' || action === 'installNode' || action === 'prepareEnv')
-        throw suiteError(
-          'UNSUPPORTED',
-          `sites.fixCheck ${action} is not implemented yet (WP ${action === 'prepareEnv' ? '13.22' : '13.15'})`,
-        );
+      // Phase 3 (§3.1.3): the ladder's own pick, from the folder as it reads now; the renderer names no version.
+      if (action === 'installPhp' || action === 'installNode') {
+        const { facts } = await contextOf(record);
+        const version =
+          action === 'installPhp'
+            ? await managed.installable('php', (v) => phpSatisfies(v, facts.phpConstraint))
+            : await managed.installable('node', (v) => nodeSatisfies(v, facts.nodeConstraint));
+        if (version === null)
+          throw sitesError(
+            'INVALID_INPUT',
+            `No build for this computer serves ${record.name}`,
+            'notAvailableHere',
+          );
+        return {
+          process: null,
+          ...(await managed.install(action === 'installPhp' ? 'php' : 'node', version)),
+        };
+      }
+      if (action === 'prepareEnv')
+        throw suiteError('UNSUPPORTED', 'sites.fixCheck prepareEnv is not implemented yet (WP 13.22)');
       if (!isTaskAction(action)) {
         await copyEnvExample(record.rootPath);
         announce(siteId, 'updated');
@@ -793,6 +868,7 @@ export function sitesService(core: CoreServices): SitesService {
     changed: announce,
     logs,
     router,
+    managed,
     ca,
   };
   services.set(core, service);

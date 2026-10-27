@@ -3,21 +3,22 @@ import path from 'node:path';
 import { suiteError, type PhpRuntime } from '@suite/contracts';
 
 import type { ApproveProgram } from '#core/programs/approve';
-import type { ToolFileSystem } from '#core/transfer/tools/detect';
 import { configuredProgram, programPath, which } from '#core/util/which';
 import {
   defaultRuntimeSearch,
+  managedBinaries,
   phpRuntimeCandidates,
   runtimesOf,
   versionOutput,
   type RuntimeSearch,
 } from './candidates';
+import type { RuntimeFileSystem } from './wrappers';
 
 // Run-code design §3.3: the local php binary. The code.phpBinary setting wins; '' detects: PATH, then Herd, Homebrew
 // and /usr/bin/php. Detection only asks a binary for its version (`php -r 'echo PHP_VERSION;'`). ROB-121: the setting
 // is a program the user configured, so it runs nothing, not even that, before they approved it in main's "Run a
 // program?" box; a detected php never asks. Local sites design §6.1: `sites` lists every PHP on the machine instead
-// (phpRuntimes), with the same version check.
+// (phpRuntimes), with the same version check. Sites Phase 3 plan §3.1.3: a managed PHP comes after all of those.
 
 export interface PhpBinary {
   binary: string;
@@ -28,7 +29,9 @@ export interface PhpSearch {
   pathEnv: string | undefined;
   platform: NodeJS.Platform;
   home: string;
-  fs: ToolFileSystem;
+  fs: RuntimeFileSystem;
+  /** The data folder of the managed runtimes; absent or null: none. */
+  managedRoot?: string | null;
 }
 
 /** Where php may live, in the order detection tries them; only files that exist, each once. */
@@ -49,7 +52,8 @@ export function phpCandidates(search: PhpSearch): string[] {
           '/usr/bin/php',
         ]
       : ['/usr/local/bin/php', '/usr/bin/php'];
-  return [...new Set([...onPath, ...known])].filter((file) => search.fs.isFile(file));
+  const managed = managedBinaries(search, 'php');
+  return [...new Set([...onPath, ...known, ...managed])].filter((file) => search.fs.isFile(file));
 }
 
 /** The binary's PHP_VERSION, or null when it doesn't run within 5 s. */

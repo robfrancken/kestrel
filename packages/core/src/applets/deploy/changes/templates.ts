@@ -174,7 +174,13 @@ const TEMPLATES = import.meta.glob<string>('./templates/*', {
 });
 
 export type TemplateName =
-  'nginx-site.conf' | 'fpm-pool.conf' | 'supervisor-program.conf' | 'cron.conf' | 'tls-renewal-hook.sh';
+  | 'nginx-site.conf'
+  | 'fpm-pool.conf'
+  | 'supervisor-program.conf'
+  | 'cron.conf'
+  | 'tls-renewal-hook.sh'
+  | 'swap.service'
+  | 'auto-upgrades.conf';
 
 /** A template's text, as fillTemplate takes it. */
 export function template(name: TemplateName): string {

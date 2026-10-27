@@ -10,23 +10,34 @@ import { t } from './strings';
 // Pure helpers for dialogs.ts (WP 1.8 item 7): request → Electron options, Electron result → path or null.
 
 /**
- * A local site's address (local sites design §11.1 and its coordinator approval): `127.0.0.1`, `[::1]`, `localhost` or
- * a name under `.localhost`. URL has already lowercased the host and turned `127.1` or `0x7f.0.0.1` into `127.0.0.1`.
+ * A local site's address (local sites design §11.1 and its coordinator approval): `127.0.0.1`, `[::1]` or `localhost`.
+ * URL has already lowercased the host and turned `127.1` or `0x7f.0.0.1` into `127.0.0.1`.
  */
-const LOOPBACK_HOST = /^(?:127\.0\.0\.1|\[::1\]|(?:[a-z0-9-]+\.)*localhost)$/;
+const LOOPBACK_HOST = /^(?:127\.0\.0\.1|\[::1\]|localhost)$/;
+
+/**
+ * A name the sites router serves (local sites §7.2; Phase 3 plan §3.2.6): one or more labels under `localhost`, or under
+ * `test` once `.test` names are on. Nothing after the TLD: `shop.test.evil.com` and `shop.test.` aren't router names.
+ */
+const ROUTER_HOST = /^(?:[a-z0-9-]{1,63}\.)+(?:localhost|test)$/;
+
+/** The router's ports: none (80, once ports 80 and 443 are on) or an unprivileged one. URL drops `:80` for http. */
+const isRouterPort = (port: string): boolean =>
+  port === '' || (Number(port) >= 1024 && Number(port) <= 65_535);
 
 /**
  * `shell.openExternal` only opens web pages and mail: never files, other apps or scripts (spec 01 §7). Plain `http:`
- * only reaches a site running on this machine: a loopback host with an explicit port and no credentials. URL drops a
- * scheme's default port, so `http://localhost:80` has none and is refused: sites never take port 80 (local sites §1.4).
+ * only reaches a site running on this machine, never with credentials: a loopback address with an explicit port
+ * (`http://localhost:80` has none, and is refused), or a router name on one of the router's ports.
  */
 export function isAllowedExternalUrl(value: string): boolean {
   try {
     const url = new URL(value);
-    if (url.protocol === 'http:')
-      return (
-        LOOPBACK_HOST.test(url.hostname) && url.port !== '' && url.username === '' && url.password === ''
-      );
+    if (url.protocol === 'http:') {
+      if (url.username !== '' || url.password !== '') return false;
+      if (LOOPBACK_HOST.test(url.hostname)) return url.port !== '';
+      return ROUTER_HOST.test(url.hostname) && isRouterPort(url.port);
+    }
     return url.protocol === 'https:' || url.protocol === 'mailto:';
   } catch {
     return false;
