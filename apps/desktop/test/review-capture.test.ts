@@ -21,6 +21,8 @@ async function attached() {
 }
 
 const stringArg = (value: string) => ({ type: 'string', value });
+/** The router's X-Request-Id: `r_` and a UUIDv7 without dashes. */
+const ROUTER_ID = 'r_019a2b3c4d5e7f018a0123456789abcd';
 const at = Date.UTC(2026, 9, 28, 12, 0, 1);
 
 describe('attaching', () => {
@@ -214,7 +216,7 @@ describe('the network', () => {
         status: 201,
         mimeType: 'application/json',
         headers: {
-          'X-Request-Id': `r_${'a'.repeat(32)}`,
+          'X-Request-Id': ROUTER_ID,
           'Set-Cookie': cookie,
           'content-type': 'application/json',
         },
@@ -257,7 +259,7 @@ describe('the network', () => {
         ms: 250,
         failed: null,
         blocked: false,
-        requestId: `r_${'a'.repeat(32)}`,
+        requestId: ROUTER_ID,
       },
       {
         method: 'GET',
