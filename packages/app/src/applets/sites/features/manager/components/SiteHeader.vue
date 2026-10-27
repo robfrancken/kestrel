@@ -1,6 +1,15 @@
 <script setup lang="ts">
 import type { Project, Site } from '@suite/contracts';
-import { Database, ExternalLink, GitBranch, Play, RotateCw, Square, SquareTerminal } from '@lucide/vue';
+import {
+  Database,
+  ExternalLink,
+  GitBranch,
+  Play,
+  RotateCw,
+  Share2,
+  Square,
+  SquareTerminal,
+} from '@lucide/vue';
 import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -10,22 +19,28 @@ import StatusPill from '#app/shared/components/StatusPill.vue';
 import { useShell } from '#app/shell/use-shell';
 import { available, openInBrowser, runBranchOf, runHandoff, tinkerOf } from '../composables/commands';
 import { openDatabaseHandoff } from '../composables/handoffs';
+import { shareActive } from '../composables/shares';
 import { hostsMissing } from '../composables/system';
 import { isActive, isStarting, primaryAction, stateTone } from '../composables/view';
+import { useSharesStore } from '../stores/shares';
 import { useSitesStore } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
+import SharePill from './SharePill.vue';
 
 // The shown site's header (local sites design §11.1): name, state pill, URL and the direct loopback URL beside it
 // (click to copy; §7.2), PHP, kind and environment; exactly one primary button, Start site when nothing serves and
 // Open in browser once it does, then Restart and Stop; for a Project's main site, Run branch… (Phase 2); and the
 // hand-offs (§4.6), Open database and Tinker here, each shown only while its applet's command exists. Phase 3 plan
 // §3.2.2: where `.test` names go through the hosts file, a main site the block lacks offers Update hosts file, which
-// opens that change's preview; it never asks by itself.
+// opens that change's preview; it never asks by itself. Phase 3 plan §3.4: Share… while the site serves, and the
+// shared pill while a share is on.
 const props = defineProps<{ site: Site; project: Project | null }>();
 const { t } = useI18n();
 const ctx = useShell();
 const store = useSitesStore();
 const system = useSystemStore();
+const shares = useSharesStore();
+const live = computed(() => (shareActive(props.site.share) ? props.site.share : null));
 const missingName = computed(() =>
   hostsMissing(
     props.site,
@@ -62,6 +77,7 @@ async function copyUrl(url: string): Promise<void> {
         data-testid="sites.header.state"
       />
       <CommonSpinner v-if="isStarting(state)" class="text-text-3 size-3.5" aria-hidden="true" />
+      <SharePill v-if="live" :site="site" :share="live" />
       <div class="ml-auto flex shrink-0 items-center gap-1.5">
         <CommonButton
           v-if="primary === 'open'"
@@ -102,6 +118,16 @@ async function copyUrl(url: string): Promise<void> {
         >
           <Square class="size-3.5" aria-hidden="true" />
           {{ t('sites.header.stop') }}
+        </CommonButton>
+        <CommonButton
+          v-if="!live && state === 'running' && site.directUrl !== null"
+          size="sm"
+          variant="ghost"
+          data-testid="sites.header.share"
+          @click="shares.open(site.id, false)"
+        >
+          <Share2 class="size-3.5" aria-hidden="true" />
+          {{ t('sites.header.share') }}
         </CommonButton>
         <CommonButton
           v-if="site.branch === null && site.projectId !== null"
