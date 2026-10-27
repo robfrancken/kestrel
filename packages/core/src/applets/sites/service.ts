@@ -31,6 +31,8 @@ import { killPidTree } from '#core/jobs/process-tree';
 import { readProjectFile } from '#core/projects/file';
 import { isFolder } from '#core/projects/service';
 import { programApprover, programHash } from '#core/programs/approve';
+import { captureService } from '#core/capture/service';
+import { laravelSupport } from '#core/capture/support';
 import { runtimeInternals } from '#core/runtime/internals';
 import { onLifecycle } from '#core/runtime/lifecycle';
 import {
@@ -428,6 +430,37 @@ export function sitesService(core: CoreServices): SitesService {
   });
   router.onActivity((hosts) => idle.touch(hosts));
   router.onWake((host) => void idle.wake(host));
+  // Capture (capture and snapshot design §4.2, §4.5): the router records the sites whose capture is on, and the
+  // capture service keeps each site's mode. The app side records only a Laravel site whose web process {brand} runs
+  // with its own PHP; changing it restarts the site's running PHP processes, which start with or without the hook.
+  const capture = captureService(core);
+  capture.attach(
+    {
+      setCapture: (sites, bodyBytes) => router.setCapture(sites, bodyBytes),
+      onCaptured: (listener) => router.onCaptured(listener),
+    },
+    {
+      hosts: (record) => siteNames(record, store, testNames()).router,
+      async appSupport(record) {
+        const context = await contextOf(record);
+        if (context.facts.kind !== 'laravel') return 'notLaravel';
+        if (context.templates.find((template) => template.key === 'web')?.argv[0] !== '{php}')
+          return 'notRunHere';
+        return laravelSupport(record.rootPath);
+      },
+      async restartPhp(siteId) {
+        const context = await contextOf(recordOf(siteId));
+        const live = (key: string) =>
+          ['starting', 'running', 'restarting'].includes(supervisor.runtime(siteId, key)?.state ?? '');
+        const keys = context.templates
+          .filter((template) => template.argv[0] === '{php}' && live(template.key))
+          .map((template) => template.key);
+        if (keys.length === 0) return;
+        await supervisor.stop(siteId, keys);
+        await supervisor.start(siteId, keys);
+      },
+    },
+  );
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
     router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
@@ -477,6 +510,9 @@ export function sitesService(core: CoreServices): SitesService {
   function announce(siteId: string, reason: 'created' | 'updated' | 'removed'): void {
     events.broadcast('sites.changed', { siteId, reason });
     router.refresh();
+    // Its router names, its root and its mode may have changed; a removed site's records go with it.
+    if (reason === 'removed') capture.forget(siteId);
+    capture.sync();
   }
   // System integration (Phase 3 plan §3.2): a change re-routes every site (its `.test` name) and changes its URL.
   const system = createSystemService(core, platform, ca, (kind) => {
@@ -541,6 +577,7 @@ export function sitesService(core: CoreServices): SitesService {
       logs.close();
       unregister();
       idle.stop();
+      capture.close();
       void shares.close();
       void router.close();
       void system.close();

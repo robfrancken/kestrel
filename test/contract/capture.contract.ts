@@ -129,14 +129,42 @@ contract('capture', ({ test }) => {
     MOCK,
   );
 
-  test(
-    'answers NOT_FOUND for an unknown site or request',
-    async ({ core }) => {
-      await expect(core.capture.mode.get({ siteId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
-      await expect(core.capture.requests.get({ requestId: REQUEST_ID })).rejects.toMatchObject({
-        code: 'NOT_FOUND',
-      });
-    },
-    MOCK,
-  );
+  test('answers NOT_FOUND for an unknown site or request', async ({ core }) => {
+    await expect(core.capture.mode.get({ siteId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(core.capture.requests.get({ requestId: REQUEST_ID })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  test('starts a Laravel site at http, and refuses full where the app side can’t record', async ({
+    core,
+    target,
+  }) => {
+    const siteId = await laravelSite(core, target);
+    expect(await core.capture.mode.get({ siteId })).toEqual({
+      mode: 'http',
+      appSupported: true,
+      reason: null,
+    });
+    expect(await core.capture.requests.list({ siteId, filter: { text: 'no-such-path' } })).toMatchObject({
+      items: [],
+      next: null,
+    });
+    await core.capture.mode.set({ siteId, mode: 'off' });
+    expect((await core.capture.mode.get({ siteId })).mode).toBe('off');
+
+    const plain =
+      target === 'core' ? mkdtempSync(path.join(tmpdir(), 'suite-contract-plain-')) : '/Users/dev/Code/blog';
+    if (target === 'core') {
+      dirs.push(plain);
+      mkdirSync(path.join(plain, 'public'));
+      writeFileSync(path.join(plain, 'public', 'index.php'), '<?php echo "ok";');
+      await chosenFolder(core, plain);
+    }
+    const blogId = (await core.sites.create({ rootPath: plain })).id;
+    expect(await core.capture.mode.get({ siteId: blogId })).toMatchObject({ appSupported: false });
+    await expect(
+      core.capture.mode.set({ siteId: blogId, mode: 'full', explained: true }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'appUnsupported' } });
+  });
 });

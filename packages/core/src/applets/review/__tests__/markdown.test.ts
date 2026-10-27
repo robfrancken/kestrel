@@ -353,4 +353,42 @@ describe('signOffText, Phase 2', () => {
       expect(body).toContain('| Refund | Passed | 1 screenshot kept by @ana |');
     }
   });
+
+  // Review Phase 3 plan §3.2.3 (PR 9).
+  it('says the mode a session was tested in, other than QA', () => {
+    for (const body of Object.values(bodies(text(session({ mode: 'product' })))))
+      expect(body).toContain('Tested in product mode');
+    for (const body of Object.values(bodies(text(session())))) expect(body).not.toMatch(/Tested in \w+ mode/);
+  });
+
+  it('posts no check run or status for a session that left steps out, and says how many', () => {
+    for (const auth of ['app', 'token'] as const) {
+      const posted = text(session({ mode: 'design' }), { leftOut: 3, account: { login: 'ana', auth } });
+      expect(posted.record).toEqual({ kind: 'none' });
+      expect(posted.comment.body).toContain(
+        'Tested in design mode · 3 steps of the checklist for other roles weren’t in this session',
+      );
+    }
+  });
+});
+
+describe('capture counts (review Phase 3 plan §3.1.6)', () => {
+  it('counts each step’s captures, their console errors and failed requests, and nothing else', () => {
+    const posted = text(session({ steps: [step('a', 'Sign in', 'pass'), step('b', 'Refund', 'pass')] }), {
+      captures: new Map([
+        ['a', { captures: 1, errors: 2, failed: 1 }],
+        ['b', { captures: 2, errors: 0, failed: 0 }],
+      ]),
+    });
+    for (const body of [bodies(posted).record, posted.comment.body]) {
+      expect(body).toContain('| Sign in | Passed | 1 capture: 2 console errors, 1 failed request |');
+      expect(body).toContain('| Refund | Passed | 2 captures |');
+    }
+  });
+});
+
+const bodies = (posted: ReturnType<typeof signOffText>) => ({
+  review: posted.review.body,
+  record: posted.record.kind === 'checkRun' ? posted.record.summary : '',
+  comment: posted.comment.body,
 });

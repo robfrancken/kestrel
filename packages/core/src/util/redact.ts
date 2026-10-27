@@ -33,7 +33,17 @@ const OPAQUE = /[A-Za-z0-9+/_-]{32,}={0,2}/g;
 /** Session cookies, which isSecretKeyName doesn't name: PHPSESSID, JSESSIONID, laravel_session, connect.sid … */
 const SESSION_KEY = /^(?:php|j|asp\.net_)?sess(?:ion)?(?:_?id)?$|^connect\.sid$|^sid$|_session$/i;
 
-const secretKey = (key: string): boolean => isSecretKeyName(key) || SESSION_KEY.test(key);
+/** A secret's confirmation field (`password_confirmation`, Laravel's register form): as secret as the secret. */
+const CONFIRMATION = /[_.-]?confirm(?:ation)?$/i;
+
+/** A field whose value is a secret: a secret-looking name, a session cookie, or a secret's confirmation. */
+export function isSecretField(key: string): boolean {
+  if (isSecretKeyName(key) || SESSION_KEY.test(key)) return true;
+  const base = key.replace(CONFIRMATION, '');
+  return base !== key && base !== '' && isSecretKeyName(base);
+}
+
+const secretKey = isSecretField;
 
 /**
  * Each secret key's value as [redacted], quotes kept. A key that isn't secret costs only its own length: its value is
@@ -60,14 +70,19 @@ function redactKeyed(text: string): string {
 
 /**
  * A run OPAQUE found, unless it is a path: one with a slash is opaque only when a part of it is (16 or more
- * characters mixing upper and lower case and digits), so `/api/v2/orders/128` and `node_modules/react-dom/cjs` stay.
+ * characters mixing upper and lower case and digits, or holding a digit after a secret-looking part, as a token
+ * after `/reset-password/` does), so `/api/v2/orders/128`, `node_modules/react-dom/cjs` and a hex file name stay.
  */
 function opaque(run: string): boolean {
   if (run === REDACTED || !/\d/.test(run)) return false;
   if (!run.includes('/')) return true;
-  return run
-    .split('/')
-    .some((part) => part.length >= 16 && /\d/.test(part) && /[a-z]/.test(part) && /[A-Z]/.test(part));
+  const parts = run.split('/');
+  return parts.some(
+    (part, at) =>
+      part.length >= 16 &&
+      /\d/.test(part) &&
+      ((/[a-z]/.test(part) && /[A-Z]/.test(part)) || (at > 0 && isSecretField(parts[at - 1]!))),
+  );
 }
 
 /**

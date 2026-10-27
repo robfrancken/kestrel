@@ -29,6 +29,12 @@ export {
   type RouterRoute,
   type SecureLookup,
 } from './router/proxy';
-export type { CaptureBatch, CaptureSite, RecordedBody, RouterRecord } from './router/capture';
+export {
+  recordBytes,
+  type CaptureBatch,
+  type CaptureSite,
+  type RecordedBody,
+  type RouterRecord,
+} from './router/capture';
 export { resolvesToLoopback } from './router/resolve';
 export { isPrivateAddress } from './share/address';
