@@ -67,7 +67,10 @@ export const useBranchSiteStore = defineStore('review.site', () => {
     try {
       await review
         .context()
-        .commands.execute(RUN_BRANCH, runBranchArgs(pull, sessions.session.testedSha, where));
+        .commands.execute(
+          RUN_BRANCH,
+          runBranchArgs(pull, sessions.session.testedSha, where, review.hostKind),
+        );
     } catch (error) {
       review.fail('review.error.runLocally', error);
       return;

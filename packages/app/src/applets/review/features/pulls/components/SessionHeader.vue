@@ -5,6 +5,7 @@ import { CommonButton } from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import StatusPill from '#app/shared/components/StatusPill.vue';
+import { useHostText } from '../composables/nouns';
 import { sha7 } from '../composables/model';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
@@ -13,6 +14,7 @@ import { useSessionStore } from '../stores/session';
 // Open on GitHub, and Copy link (Phase 2 plan §3.8): a link that opens the pull request for testing.
 defineProps<{ pull: PullDetail }>();
 const { t } = useI18n();
+const ht = useHostText();
 const store = useReviewStore();
 const sessions = useSessionStore();
 </script>
@@ -22,7 +24,7 @@ const sessions = useSessionStore();
     <div class="flex min-w-0 items-start gap-2">
       <h2 class="text-title min-w-0 flex-1">
         <span class="text-text-3 font-mono font-normal">{{
-          t('review.pull.number', { n: pull.number })
+          ht('review.pull.number', { n: pull.number })
         }}</span>
         {{ pull.title }}
       </h2>
@@ -45,7 +47,7 @@ const sessions = useSessionStore();
         @click="store.openLink(pull.url)"
       >
         <ExternalLink class="size-3.5" aria-hidden="true" />
-        {{ t('review.command.openOnGitHub') }}
+        {{ ht('review.command.openOnGitHub') }}
       </CommonButton>
     </div>
     <ul

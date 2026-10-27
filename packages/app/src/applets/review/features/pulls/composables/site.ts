@@ -1,5 +1,6 @@
 import {
   BRANCH_STEPS,
+  type AccountKind,
   type BranchRunOutcome,
   type BranchRunState,
   type BranchStepState,
@@ -17,8 +18,12 @@ import { headMoved } from './model';
 /** A pull request's branch site: `pr-<n>` never clashes with a local branch (sites checks it out detached). */
 export const pullBranch = (number: number): string => `pr-${number}`;
 
-/** What sites fetches: the host's pull request head, which works for pull requests from forks too. */
-export const pullRemoteRef = (number: number): string => `refs/pull/${number}/head`;
+/**
+ * What sites fetches: the host's pull request head, which works for pull requests from forks too; on GitLab (review
+ * Phase 3 plan §6.6) the merge request's, which sites treats as untrusted as a fork's.
+ */
+export const pullRemoteRef = (number: number, kind: AccountKind = 'github'): string =>
+  kind === 'gitlab' ? `refs/merge-requests/${number}/head` : `refs/pull/${number}/head`;
 
 export interface RunBranchPayload {
   branch: string;
@@ -35,13 +40,14 @@ export function runBranchArgs(
   pull: Pick<PullDetail, 'number' | 'author' | 'fork'>,
   testedSha: string,
   project: { projectId: string; environmentKey: string | null },
+  kind: AccountKind = 'github',
 ): HandoffEnvelope<RunBranchPayload> {
   return {
     projectId: project.projectId,
     ...(project.environmentKey === null ? {} : { environmentKey: project.environmentKey }),
     payload: {
       branch: pullBranch(pull.number),
-      remoteRef: pullRemoteRef(pull.number),
+      remoteRef: pullRemoteRef(pull.number, kind),
       pullRequest: { number: pull.number, author: pull.author.login, fork: pull.fork, headSha: testedSha },
     },
   };

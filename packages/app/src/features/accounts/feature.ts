@@ -1,13 +1,14 @@
-import { suiteError } from '@suite/contracts';
+import { ACCOUNT_KINDS, suiteError, type AccountKind } from '@suite/contracts';
 import { LogIn, UserRound } from '@lucide/vue';
 
 import { defineFeature, type FeatureContext } from '#app/shell/types';
 import { accountsSection } from './sections/accounts';
 import { useAccountsStore } from './stores/accounts';
 
-// Accounts (review design §3.2, §4.1, RV2): sign-ins to GitHub that any applet may use. The sign-in dialog (the device
-// flow or a personal access token, github.com or an Enterprise host) and Settings → Accounts. Suite-wide, so an applet
-// opens sign-in by the command id `accounts.signIn`. See README.md.
+// Accounts (review design §3.2, §4.1, RV2): sign-ins to GitHub and, from review Phase 3, GitLab that any applet may
+// use. The sign-in dialog (the device flow or a personal access token; github.com or an Enterprise host, gitlab.com or
+// a self-managed one) and Settings → Accounts. Suite-wide, so an applet opens sign-in by the command id
+// `accounts.signIn`. See README.md.
 
 let shared: FeatureContext | null = null;
 /** The feature context `setup` received; commands run outside components. */
@@ -16,10 +17,13 @@ function feature(): FeatureContext {
   return shared;
 }
 
-/** The host `accounts.signIn { host? }` names, or null for github.com; the dialog checks what was typed. */
-function hostArg(args: unknown): string | null {
-  const host = (args as { host?: unknown } | undefined)?.host;
-  return typeof host === 'string' ? host : null;
+/**
+ * What `accounts.signIn { host?, kind? }` names: the host, or null for the kind's own (the dialog checks what was
+ * typed), and the kind of code host, or null to work it out from the host.
+ */
+function signInArgs(args: unknown): [host: string | null, kind: AccountKind | null] {
+  const { host, kind } = (args ?? {}) as { host?: unknown; kind?: unknown };
+  return [typeof host === 'string' ? host : null, ACCOUNT_KINDS.find((known) => known === kind) ?? null];
 }
 
 export default defineFeature({
@@ -32,7 +36,7 @@ export default defineFeature({
       title: 'accounts.command.signIn',
       category: 'accounts.category',
       icon: LogIn,
-      run: (args) => useAccountsStore().openSignIn(hostArg(args)),
+      run: (args) => useAccountsStore().openSignIn(...signInArgs(args)),
     },
     {
       id: 'accounts.manage',

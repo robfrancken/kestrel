@@ -55,6 +55,15 @@ describe('the site target rules', () => {
     ).not.toHaveProperty('environmentKey');
   });
 
+  it('fetches a GitLab merge request’s head by its own ref (review Phase 3 plan §6.6)', () => {
+    const pull = { number: 12, author: { login: 'ana', association: 'MEMBER' as const }, fork: false };
+    const where = { projectId: 'p1', environmentKey: null };
+    expect(runBranchArgs(pull, sha('e1'), where, 'gitlab').payload.remoteRef).toBe(
+      'refs/merge-requests/12/head',
+    );
+    expect(runBranchArgs(pull, sha('e1'), where, 'github').payload.remoteRef).toBe('refs/pull/12/head');
+  });
+
   it("measures a run by its step's place in the create order", () => {
     expect(runPercent({ step: 'fetch', stepDone: false })).toBe(0);
     expect(runPercent({ step: 'migrate', stepDone: false })).toBe(55);

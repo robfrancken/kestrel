@@ -85,23 +85,32 @@ async function openAccounts(scenario: ScenarioName): Promise<TestApp> {
   return opened;
 }
 
-const accountId = (): string => useAccountsStore().accounts[0]?.id ?? '';
+/** The id of the account of `kind` (the review scenario signs in to github.com and, with a token, gitlab.com). */
+const accountId = (kind: 'github' | 'gitlab' = 'github'): string =>
+  useAccountsStore().accounts.find((a) => a.kind === kind)?.id ?? '';
 
 describe('Settings → Accounts', () => {
   it('lists each sign-in with its host, login, kind and expiry', async () => {
     await openAccounts('review');
-    expect(items()).toHaveLength(1);
-    const text = items()[0]?.textContent ?? '';
+    expect(items()).toHaveLength(2);
+    const text = byTestId(`accounts.list.item.${accountId()}`)?.textContent ?? '';
     expect(text).toContain('@ana');
     expect(text).toContain('Ana Lima');
     expect(text).toContain('github.com');
     expect(text).toContain('Signed in with a code');
     expect(byTestId(`accounts.list.expiry.${accountId()}`)?.textContent).toMatch(/^Signed in until /);
+    // Review Phase 3 plan §3.3.2: a pasted GitLab token's own expiry, as GitLab says it.
+    expect(byTestId(`accounts.list.host.${accountId('gitlab')}`)?.textContent).toBe('gitlab.com');
+    expect(byTestId(`accounts.list.expiry.${accountId('gitlab')}`)?.textContent).toMatch(
+      /^The token expires on /,
+    );
   });
 
-  it('says when there is no sign-in, and opens the dialog from Sign in to GitHub', async () => {
+  it('says when there is no sign-in, and opens the dialog from Sign in', async () => {
     await openAccounts('review-empty');
-    expect(byTestId('accounts.list.empty')?.textContent).toContain('You aren’t signed in to GitHub.');
+    expect(byTestId('accounts.list.empty')?.textContent).toContain(
+      'You aren’t signed in to GitHub or GitLab.',
+    );
     await click('accounts.list.signIn');
     await waitFor('accounts.signIn.dialog');
   });
@@ -124,9 +133,31 @@ describe('Settings → Accounts', () => {
     expect(dialog.textContent).toContain('Sign out of github.com?');
     await click('shell.dialog.confirm');
     await waitFor('accounts.list.signedOut');
-    expect(items()).toHaveLength(0);
+    expect(items()).toHaveLength(1);
     await click('accounts.list.revoke');
     expect(openExternal).toHaveBeenCalledWith('https://github.com/settings/apps/authorizations');
+  });
+
+  it('shows progress while signing out, which GitLab’s revoke can make slow', async () => {
+    const opened = await openAccounts('review');
+    const id = accountId();
+    // Hold accounts.remove's request until the progress has been seen.
+    const transport = opened.transport();
+    const send = transport.send.bind(transport);
+    let release: () => void = () => undefined;
+    transport.send = (message) => {
+      if (message.t === 'req' && message.method === 'accounts.remove') release = () => send(message);
+      else send(message);
+    };
+    void click(`accounts.list.signOut.${id}`);
+    await waitFor('shell.dialog');
+    await click('shell.dialog.confirm');
+    const busy = await waitFor(`accounts.list.signingOut.${id}`);
+    expect(busy.textContent).toContain('Signing out');
+    expect(byTestId(`accounts.list.signOut.${id}`)?.hasAttribute('disabled')).toBe(true);
+    release();
+    await waitFor('accounts.list.signedOut');
+    expect(byTestId(`accounts.list.signingOut.${id}`)).toBeNull();
   });
 
   it('keeps the sign-in when the user doesn’t confirm', async () => {
@@ -137,12 +168,15 @@ describe('Settings → Accounts', () => {
     await click('shell.dialog.cancel');
     await settle(20);
     expect(methods).not.toContain('accounts.remove');
-    expect(items()).toHaveLength(1);
+    expect(items()).toHaveLength(2);
   });
 });
 
 describe('the sign-in dialog', () => {
-  async function openDialog(scenario: ScenarioName, args?: { host: string }): Promise<TestApp> {
+  async function openDialog(
+    scenario: ScenarioName,
+    args?: { host: string; kind?: string },
+  ): Promise<TestApp> {
     const opened = await mount(scenario);
     await opened.shell.commands.execute('accounts.signIn', args);
     await waitFor('accounts.signIn.form');
@@ -222,6 +256,42 @@ describe('the sign-in dialog', () => {
     await click('accounts.signIn.tokenSubmit');
     expect((await waitFor('accounts.signIn.done')).textContent).toContain('as @ana');
     expect(useAccountsStore().accounts.map((a) => a.auth)).toEqual(['token']);
+  });
+
+  // Review Phase 3 plan §3.3 (PR 12).
+  it('signs in to gitlab.com with a code, saying the api scope is asked for, and opens GitLab', async () => {
+    const opened = await openDialog('review-empty', { host: 'gitlab.com' });
+    const openExternal = vi
+      .spyOn(opened.shell.featureContext.platform, 'openExternal')
+      .mockResolvedValue(undefined);
+    expect(byTestId('accounts.signIn.dialog')?.textContent).toContain('Sign in to GitLab');
+    expect(byTestId('accounts.signIn.scopeNote')?.textContent).toContain('api scope');
+    await click('accounts.signIn.start');
+    await waitFor('accounts.signIn.code');
+    await click('accounts.signIn.open');
+    expect(openExternal).toHaveBeenCalledWith('https://gitlab.com/oauth/device');
+    expect(byTestId('accounts.signIn.open')?.textContent).toContain('Open GitLab');
+    expect((await waitFor('accounts.signIn.done')).textContent).toContain('Signed in to gitlab.com');
+    expect(useAccountsStore().accounts.map((a) => [a.kind, a.host])).toEqual([['gitlab', 'gitlab.com']]);
+  });
+
+  it('refuses a host another kind of account signs in to, and a GitLab bot’s token, in plain words', async () => {
+    await openDialog('review', { host: 'github.com', kind: 'gitlab' });
+    await click('accounts.signIn.token');
+    expect(byTestId('accounts.signIn.tokenScopes')?.textContent).toContain('api scope');
+    await type('accounts.signIn.tokenInput', 'glpat-ana');
+    await click('accounts.signIn.tokenSubmit');
+    expect((await waitFor('accounts.signIn.refused')).textContent).toContain(
+      'github.com already has a GitHub sign-in',
+    );
+
+    // Opened again, the dialog starts afresh.
+    await app!.shell.commands.execute('accounts.signIn', { host: 'gitlab.acme.dev' });
+    await until(() => byTestId('accounts.signIn.refused') === null);
+    await click('accounts.signIn.token');
+    await type('accounts.signIn.tokenInput', 'glbot-project');
+    await click('accounts.signIn.tokenSubmit');
+    expect((await waitFor('accounts.signIn.refused')).textContent).toContain('bot');
   });
 
   it('asks before replacing the host’s sign-in', async () => {

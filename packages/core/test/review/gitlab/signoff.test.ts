@@ -61,6 +61,9 @@ describe('signing off on GitLab', () => {
     expect(note.body.startsWith(SUMMARY_COMMENT_MARKER)).toBe(true);
     expect(note.body).toContain('Checked the refunds.');
     expect(note.body.trimEnd()).toMatch(new RegExp(`head=${sha('a')} -->$`));
+    // Each part once: no review body repeating the verdict, the checklist and who tested (security review of #358).
+    expect(note.body.split('Tested by @').length - 1).toBe(1);
+    expect(note.body.split('**Approved**').length - 1).toBe(1);
   });
 
   it('answers the project’s external status check named like the check', async () => {

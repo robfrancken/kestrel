@@ -1,4 +1,4 @@
-import type { Account } from '@suite/contracts';
+import type { Account, AccountKind } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -10,8 +10,11 @@ import type { CoreClient } from '#app/shell/types';
 export const useAccountsStore = defineStore('accounts', () => {
   const accounts = shallowRef<Account[]>([]);
   const loaded = shallowRef(false);
-  /** The sign-in dialog: null while it's closed, else the host it opens on (null: github.com). */
-  const signIn = shallowRef<{ host: string | null } | null>(null);
+  /**
+   * The sign-in dialog: null while it's closed, else the host it opens on (null: the kind's own) and the kind of code
+   * host (null: the host's, as the dialog works it out).
+   */
+  const signIn = shallowRef<{ host: string | null; kind: AccountKind | null } | null>(null);
   /** Changes on every open, so a dialog opened again starts afresh. */
   const signInSeq = shallowRef(0);
 
@@ -32,8 +35,8 @@ export const useAccountsStore = defineStore('accounts', () => {
     });
   }
 
-  function openSignIn(host: string | null = null): void {
-    signIn.value = { host };
+  function openSignIn(host: string | null = null, kind: AccountKind | null = null): void {
+    signIn.value = { host, kind };
     signInSeq.value += 1;
   }
 

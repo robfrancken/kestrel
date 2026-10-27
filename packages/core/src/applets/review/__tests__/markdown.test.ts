@@ -84,7 +84,7 @@ const text = (s: ReviewSession, extra: Partial<Parameters<typeof signOffText>[0]
   signOffText({
     session: s,
     account: { login: 'ana', auth: 'app' },
-    capabilities: { checkRuns: true },
+    capabilities: { checkRuns: true, requestChanges: true },
     verdict: 'approve',
     summary: '',
     history: [],
@@ -393,16 +393,16 @@ const bodies = (posted: ReturnType<typeof signOffText>) => ({
   comment: posted.comment.body,
 });
 
-// Security review of #369: GitLab's own references in repository text and notes, whatever the host (the escapes read
-// the same on GitHub). test/review/gitlab/explore.test.ts checks them through GitLab's client.
+// Security review of #369: GitLab's own references in repository text and notes, on both hosts (the escapes read the
+// same on GitHub). test/review/gitlab/explore.test.ts checks them through GitLab's client too.
 describe('GitLab references in quiet text', () => {
   const HOSTILE =
     'See ~bug and %v1, $12, ^up, ~"needs info" &3 !12 in 3f2a1c0d and 0123456789abcdef0123456789abcdef01234567';
 
-  for (const checkRuns of [true, false])
-    it(`neutralises labels, milestones, snippets, epics, merge requests and commit SHAs (${checkRuns ? 'check run' : 'status'})`, () => {
+  for (const github of [true, false])
+    it(`neutralises labels, milestones, snippets, epics, merge requests and commit SHAs (${github ? 'GitHub' : 'GitLab'})`, () => {
       const s = session({ steps: [step('a', HOSTILE, 'pass'), step('b', 'Refund', 'pass')] });
-      const body = text(s, { capabilities: { checkRuns } }).comment.body;
+      const body = text(s, { capabilities: { checkRuns: github, requestChanges: github } }).comment.body;
       expect(body).toContain('\\~bug');
       expect(body).toContain('\\%v1');
       expect(body).toContain('\\$12');
@@ -420,5 +420,29 @@ describe('GitLab references in quiet text', () => {
     const plain = 'Refund 2 orders at 50% off in about 3 minutes, with $ amounts, a ^ caret and a & b';
     const body = text(session({ steps: [step('a', plain, 'pass')] })).comment.body;
     expect(body).toContain(plain);
+  });
+});
+
+describe('a host without a review body (GitLab)', () => {
+  const times = (body: string, part: string): number => body.split(part).length - 1;
+
+  it('writes one note that says each thing once, with the tester’s summary (security review of #358)', () => {
+    const s = session({
+      steps: [step('a', 'Sign in', 'pass'), step('b', 'Refund', 'fail', { note: 'A 500' })],
+    });
+    const posted = text(s, {
+      capabilities: { checkRuns: false, requestChanges: false },
+      account: { login: 'ana', auth: 'token' },
+      verdict: 'requestChanges',
+      summary: 'Checked the refunds.',
+    });
+    const note = posted.comment.body;
+    expect(note.startsWith(SUMMARY_COMMENT_MARKER)).toBe(true);
+    for (const part of ['**Changes requested**', 'Checklist: Smoke test', 'Base: main', 'Tested by @ana'])
+      expect(times(note, part), part).toBe(1);
+    expect(note).toContain('Checked the refunds.');
+    expect(note).toContain('| Refund | Failed | A 500 |');
+    // GitHub's comment carries no summary: its review does.
+    expect(text(s, { summary: 'Checked the refunds.' }).comment.body).not.toContain('Checked the refunds.');
   });
 });
