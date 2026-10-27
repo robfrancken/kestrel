@@ -10,13 +10,12 @@
 
 1. installs PHP or Node.js, when none on the computer suits the project (see [Managed runtimes](./php-and-node.md#managed-runtimes));
 2. runs `composer install`;
-3. installs the packages, with the project's package manager.
+3. installs the packages, with the project's package manager;
+4. for a Laravel site with no `.env`, creates it from `.env.example`, then runs `php artisan key:generate` on that new file. A `.env` you already have is never overwritten, and its key is left to you.
 
 Each step asks as it does outside simple mode, and a step you decline, or one that fails, stops there: the sentence then says what's left. Simple mode never skips an approval: a [recipe](./recipe.md)'s commands still ask **Run a program?** before they run.
 
 **Details** shows the full view of the site, with its tabs, until you pick another site.
-
-**A missing `.env`** isn't made by **Start** yet. The sentence offers **Create .env from .env.example**, which copies the file. A Laravel site then needs its key: **Copy the command** copies `php artisan key:generate`, to run in the site's folder yourself.
 
 ## Idle sites
 

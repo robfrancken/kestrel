@@ -119,6 +119,7 @@ export default defineConfig({
             { text: 'Running a site', link: '/sites/running' },
             { text: 'PHP and Node', link: '/sites/php-and-node' },
             { text: 'The recipe', link: '/sites/recipe' },
+            { text: 'Run branch', link: '/sites/branches' },
             { text: 'Services', link: '/sites/services' },
             { text: '.test names and HTTPS', link: '/sites/test-and-https' },
             { text: 'Sharing a site', link: '/sites/sharing' },

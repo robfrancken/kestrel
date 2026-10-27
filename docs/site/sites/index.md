@@ -46,6 +46,7 @@ Open it from the applet rail on the left of the window, or with <kbd>⌥⌘3</kb
 
 ## For everyone on the team
 
+- [Run branch](./branches.md): another branch beside the main site, in its own worktree with its own `.env` and database; [update it](./branches.md#update-a-branch-site), [reset its database](./branches.md#reset) or [remove it](./branches.md#remove).
 - [Simple mode](./simple-mode.md#simple-mode): one Start button that installs what the site needs first.
 - [Idle sites](./simple-mode.md#idle-sites) stop by themselves, and start again on the next visit.
 - [Worktrees you made yourself](./simple-mode.md#worktrees) run as branch sites, which {brand} never removes.

@@ -232,9 +232,10 @@ describe('shares', () => {
       url: share?.url,
       shareSecret: started.shareSecret,
     });
-    expect(
-      (await core.sites.checks({ siteId: SITE_IDS.shop })).find((c) => c.id === 'trustProxies'),
-    ).toMatchObject({ state: 'warning', problem: 'proxiesNotTrusted' });
+    const trust = (await core.sites.checks({ siteId: SITE_IDS.shop })).find((c) => c.id === 'trustProxies');
+    expect(trust).toMatchObject({ state: 'warning', problem: 'proxiesNotTrusted' });
+    // The core's own shape (checks.ts trustProxiesRow): the line to add, and nothing else.
+    expect(trust?.values).toEqual({ snippet: "->trustProxies(at: '127.0.0.1')" });
   });
 
   it('leaves an ended share with its reason when its site stops, until the next one', async () => {

@@ -116,6 +116,10 @@ function nodeModulesCheck(site: Site, facts: SiteFacts): SiteCheck {
   return row('nodeModules', 'problem', 'nodeModulesMissing', {}, null, action);
 }
 
+/**
+ * The env rung (Laravel only): with a `.env.example` to copy, prepareEnv makes the `.env` and runs `key:generate` on
+ * that new file only (Phase 3 plan §3.6, Q15), so simple mode's Start and the rung's button both leave a usable app.
+ */
 function envCheck(site: Site, facts: SiteFacts): SiteCheck {
   if (facts.env === 'present') return row('env', 'ok');
   if (site.kind !== 'laravel') return row('env', 'skipped');
@@ -126,11 +130,14 @@ function envCheck(site: Site, facts: SiteFacts): SiteCheck {
     'envMissing',
     { example: example ? 1 : 0 },
     null,
-    example ? 'copyEnvExample' : null,
+    example ? 'prepareEnv' : null,
   );
 }
 
-/** {brand} never runs `key:generate`: it would write the user's .env. The text names the command instead. */
+/**
+ * {brand} runs `key:generate` only on a `.env` prepareEnv just created: on the user's own `.env` it would write their
+ * file. The text names the command instead.
+ */
 function appKeyCheck(site: Site, facts: SiteFacts): SiteCheck {
   if (site.kind !== 'laravel' || facts.env !== 'present') return row('appKey', 'skipped');
   return facts.appKey ? row('appKey', 'ok') : row('appKey', 'problem', 'appKeyMissing');

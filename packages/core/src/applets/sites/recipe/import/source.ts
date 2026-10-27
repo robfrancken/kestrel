@@ -20,6 +20,27 @@ export interface Imported {
   skipped: string[];
 }
 
+/**
+ * Why an importer skips something (#272): the `<reason code>` of a skipped entry. The Recipe tab says each in words,
+ * from the app's locale (`sites.recipe.skipReason`), so a code added here needs its sentence there.
+ */
+export const SKIP_REASONS = [
+  'needsShell',
+  'downloads',
+  'appLog',
+  'composerOnly',
+  'runStep',
+  'unknown',
+  'herdService',
+  'ddevDatabase',
+  'unreadable',
+  'invalid',
+] as const;
+export type SkipReason = (typeof SKIP_REASONS)[number];
+
+/** A skipped entry: `<what>: <reason code>`. */
+export const skippedEntry = (what: string, reason: SkipReason): string => `${what}: ${reason}`;
+
 /** Files bigger than this are not a tool's settings. */
 export const MAX_SOURCE_BYTES = 1024 * 1024;
 
@@ -75,7 +96,8 @@ export async function importFile<T>(
 ): Promise<Imported | null> {
   const found = await read(path.join(root, file));
   if (found.state === 'missing') return null;
-  if (found.state === 'skipped') return { kind, file, section: {}, skipped: [`${file}: ${found.reason}`] };
+  if (found.state === 'skipped')
+    return { kind, file, section: {}, skipped: [skippedEntry(file, found.reason)] };
   const mapped = map(found.value);
   if (mapped === null || (Object.keys(mapped.section).length === 0 && mapped.skipped.length === 0))
     return null;

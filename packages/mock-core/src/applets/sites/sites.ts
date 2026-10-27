@@ -325,12 +325,12 @@ export function checks(mock: MockState, siteId: string, migrations = false): Sit
             'envMissing',
             { example: env === 'exampleOnly' ? 1 : 0 },
             null,
-            env === 'exampleOnly' ? 'copyEnvExample' : null,
+            env === 'exampleOnly' ? 'prepareEnv' : null,
           )
         : row('env', 'skipped'),
     !laravel || env !== 'present'
       ? row('appKey', 'skipped')
-      : folder?.appKey
+      : folder?.appKey || fixed.has('appKey')
         ? row('appKey', 'ok')
         : row('appKey', 'problem', 'appKeyMissing'),
     folder?.appUrl && site.url && folder.appUrl !== site.url
@@ -338,7 +338,7 @@ export function checks(mock: MockState, siteId: string, migrations = false): Sit
       : row('appUrl', folder?.appUrl ? 'ok' : 'skipped'),
     // Phase 3 (plan §3.4): behind HTTPS or a share, the mock's Laravel sites don't trust the proxy yet.
     laravel && (site.share !== null || site.url?.startsWith('https:') === true)
-      ? row('trustProxies', 'warning', 'proxiesNotTrusted', { file: 'bootstrap/app.php' })
+      ? row('trustProxies', 'warning', 'proxiesNotTrusted', { snippet: "->trustProxies(at: '127.0.0.1')" })
       : row('trustProxies', 'skipped'),
   ];
   for (const process of site.processes)
@@ -424,6 +424,7 @@ export async function fixCheck(
       signal,
     );
     fixed.add('env');
+    fixed.add('appKey');
     playTask(mock, record, 'task-env', TASK_LINES['task-env'] ?? [], () =>
       broadcastChanged(mock, siteId, 'updated'),
     );

@@ -288,7 +288,7 @@ Last verified not yet walked on none (macOS).
 2. Check that nothing on the machine was set up to do it: no /etc/resolver/localhost (macOS), no *.localhost line in the hosts file, and on Linux whether systemd-resolved (resolvectl status) or nss-myhostname (grep myhostname /etc/nsswitch.conf) is in use.
 3. Expected, and recorded here when walked: macOS 26.6 answers ::1 and 127.0.0.1 for every *.localhost name with nothing set up (walked 2026-10-23). Windows usually answers only for localhost itself. Linux answers with systemd-resolved or nss-myhostname, otherwise not. Windows and Linux are not walked yet.
 4. Check that curl resolves the name itself: curl -4 and curl -6 to http://shop.localhost:<port>/ reach 127.0.0.1 and ::1.
-5. Start the router with a route for shop.localhost to a site on 127.0.0.1 (until Outpost starts it, from packages/egress/src/router/proxy.ts under Node 24: listenLoopbackHttp(0, route, pages)). Expect curl -4 and curl -6 to http://shop.localhost:<router port>/ to reach the site, with X-Forwarded-For 127.0.0.1 and ::1, other.localhost to get 404, and curl -x http://127.0.0.1:<router port> http://example.com/ to get 400.
+5. Add a site called shop in Outpost and start it: the router starts with it, on the Router port in Settings → Outpost (8180 out of the box). Expect curl -4 and curl -6 to http://shop.localhost:8180/ to reach the site, with X-Forwarded-For 127.0.0.1 and ::1, other.localhost to get 404, and curl -x http://127.0.0.1:8180 http://example.com/ to get 400.
 
 Last verified 2026-10-23 on 0.0.0 (3348339e) (macOS).
 
@@ -310,11 +310,11 @@ Last verified not yet walked on none (macOS, Windows, Linux).
 ### SITES-13: The health ladder marks the first failing check with its one fix, and the Laravel log follows the app's own log
 
 1. In Outpost, add a Laravel site with no vendor/, no node_modules/, a .env.example and no .env. Open Overview → Checks: the vendor/ check is marked first, with Run composer install, and no other check offers a button.
-2. Press Run composer install: it runs as a task the Logs tab follows (composer install), and the ladder moves on to node_modules/ with Install packages, then to .env with Copy .env.example to .env.
-3. Copy .env.example to .env: .env appears with the example's content and mode 0600 (ls -l); an existing .env is never overwritten. The APP_KEY check then offers Copy the command (php artisan key:generate), and Outpost runs nothing.
+2. Press Run composer install: it runs as a task the Logs tab follows (composer install), and the ladder moves on to node_modules/ with Install packages, then to .env with Create .env and its key.
+3. Press Create .env and its key: after its approval, .env appears with the example's content and mode 0600 (ls -l), then php artisan key:generate runs on it as a task the Logs tab follows, and the APP_KEY check is ok. Empty APP_KEY in that .env by hand: the APP_KEY check offers Copy the command (php artisan key:generate), and Outpost runs nothing on a .env it didn't just create, nor overwrites one.
 4. Press Check migrations: the Migrations check shows how many are pending, and nothing of migrate:status's output appears in Outpost or its logs.
 5. Logs → Laravel log follows storage/logs/laravel.log (or the newest laravel-YYYY-MM-DD.log) as the app writes, with no Clear. Rotate it (mv laravel.log laravel.log.1, then log again): the view starts again from the new file.
-6. Windows: make .env.example a link (mklink .env.example C:\Windows\win.ini, as administrator), then a folder: Copy .env.example to .env refuses both and writes nothing. Add a site whose folder is under \\wsl$\: the folder's disk check warns and changes nothing.
+6. Windows: make .env.example a link (mklink .env.example C:\Windows\win.ini, as administrator), then a folder: Create .env and its key refuses both, writes nothing and runs nothing. Add a site whose folder is under \\wsl$\: the folder's disk check warns and changes nothing.
 7. Windows, and Linux without systemd-resolved or nss-myhostname: the .localhost names check warns that Safari and command-line tools can't open the names, and Open in browser opens the direct 127.0.0.1 address.
 
 Last verified not yet walked on none (macOS, Windows, Linux).
@@ -401,11 +401,12 @@ Last verified not yet walked on none (macOS, Windows, Linux).
 ### SITES-18: A share reaches the site from another device only with its key, and ends on time, with its site, or with Outpost
 
 1. LAN: share a running site on your Wi-Fi address for 15 minutes. Open the QR code on a phone on the same network: the site loads, and the address bar loses ?share-key= after the first load. Open the plain URL (no key) in a private window: a "This link needs its share key" page, with nothing of the request in it.
-2. Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.
-3. ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok's local inspector (127.0.0.1:4040) is not listening.
-4. Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.
-5. Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.
-6. Expose: while a share runs, lsof -nP -i -a -p <expose pid> lists the hosts it reaches. Expect only those Kestrel's egress ledger lists for Expose (sharedwithexpose.com:443, not confirmed yet); record any other.
+2. Without cloudflared on PATH, the Share dialog's Cloudflare choice says cloudflared wasn't found, and how to install it. Install it (brew install cloudflared, or Cloudflare's download on PATH) and open the dialog again.
+3. Cloudflare quick tunnel: share for 15 minutes and open the trycloudflare.com URL from a phone on mobile data. The site loads over https; with a Laravel site, links stay https (the trustProxies check is ok, or warns with the line to add). Run lsof -nP -i | grep cloudflared: it connects out, and the share listener is on 127.0.0.1 only.
+4. ngrok (your own install, with its token set in Outpost): ps -E -p <pid> (macOS) or tr \0 \n < /proc/<pid>/environ (Linux) shows NGROK_AUTHTOKEN, and ps -o args -p <pid> shows no token. ngrok's local inspector (127.0.0.1:4040) is not listening.
+5. Hot reload: with Vite or Livewire, a WebSocket through each tunnel connects. If one rewrites the Host header (check Expose), the WebSocket is refused (fails safe) and the page still loads; note which tool does.
+6. Every end: let a share expire (the notification says so, and the URL stops answering), stop the site, quit the tunnel tool, switch Wi-Fi during a LAN share, and quit Outpost: each ends the share, and no cloudflared or ngrok is left running (ps). Start Outpost again: no share resumes.
+7. Expose: while a share runs, lsof -nP -i -a -p <expose pid> lists the hosts it reaches. Expect only those Kestrel's egress ledger lists for Expose (sharedwithexpose.com:443, not confirmed yet); record any other.
 
 Last verified not yet walked on none (macOS, Linux, Windows).
 
@@ -461,8 +462,8 @@ Last verified not yet walked on none (macOS, Windows, Linux).
 2. Open its address (http://shop.localhost:8180/): the page loads once the site has started, never a 503 or the stopped page, and the queue worker runs again. While it's suspended, curl to its direct 127.0.0.1 address fails and doesn't wake it.
 3. Make the first request slow (a sleep(40) in a service provider) and open the address: after 30 seconds a starting page appears, and reloads every 2 seconds until the site answers.
 4. Share the site: it isn't suspended while shared. Take the Router port with another program: nothing is suspended.
-5. Settings → Simple mode on. In a fresh clone of a Laravel app with no vendor/ and no node_modules/, the site shows Start and one sentence with Run composer install. Press Start: composer install, then the packages, each behind its usual approval, then the site starts. Decline one: the walk stops, and the sentence says what's left.
-6. With no .env, the sentence offers Create .env from .env.example; then the APP_KEY sentence offers Copy the command. Details shows the full view.
+5. Settings → Simple mode on. In a fresh clone of a Laravel app with no vendor/ and no node_modules/, the site shows Start and one sentence with Run composer install. Press Start: composer install, then the packages, then .env from .env.example with php artisan key:generate on it, each behind its usual approval, then the site starts with its key. Decline one: the walk stops, and the sentence says what's left.
+6. With a .env of your own whose APP_KEY is empty, the sentence offers Copy the command, and Start never writes the file. Details shows the full view.
 7. In a Project's repository, run git worktree add ../shop-feature feature. Outpost's sidebar lists it under Worktrees not running here; Adopt makes a branch site at once, which starts with the worktree's own .env, unchanged (compare its checksum).
 8. Remove… the adopted site: its plan says the database and the worktree stay, and afterwards the folder, its .env and the database are all still there. Reset database… isn't offered, and Run branch for that branch says to change it there with git.
 9. Windows and Linux: repeat steps 1, 2, 7 and 8.
