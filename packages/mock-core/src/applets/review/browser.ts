@@ -13,6 +13,7 @@ import {
 } from '@suite/contracts';
 import type { OriginPort } from '@suite/rpc';
 
+import { recordReviewVisit } from '#mock-core/runtime/capture';
 import type { MockContext } from '#mock-core/runtime/define';
 import type { MockState } from '#mock-core/runtime/state';
 import { addEvidence, checkImage, TINY_PNG } from './evidence';
@@ -287,6 +288,17 @@ export function captureStep(
     createdAt: at,
   };
   mockReview(mock).captures.set(capture.id, capture);
+  // On a branch site, the site's own records of the window's requests: what a finding then keeps (WP 14.14b).
+  if (s.target.kind === 'site' && s.target.siteId !== null)
+    recordReviewVisit(
+      mock,
+      s.target.siteId,
+      capture.network.flatMap((request) =>
+        request.requestId === null
+          ? []
+          : [{ requestId: request.requestId, method: request.method, path: new URL(request.url).pathname }],
+      ),
+    );
   mock.events.broadcast('review.sessions.changed', { sessionId: s.id, reason: 'updated' });
   return { evidence, capture: summaryOf(capture) };
 }
