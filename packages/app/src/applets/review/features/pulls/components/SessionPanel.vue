@@ -28,6 +28,7 @@ import EmptyView from './EmptyView.vue';
 import PreflightBanners from './PreflightBanners.vue';
 import SessionHeader from './SessionHeader.vue';
 import TargetBar from './TargetBar.vue';
+import WindowStrip from './WindowStrip.vue';
 
 // The session panel (review design §4.1): the open pull request's header, the banners (head moved, invalid checklist
 // file), then either a start card (a session pins the head as the tested commit) or the session's target bar and
@@ -186,6 +187,7 @@ const finish = (): void => store.runCommand('review.finish');
             <span>{{ t('review.session.signedOffOn', { sha: sha7(latest.sha) }) }}</span>
           </div>
           <TargetBar :session="session" />
+          <WindowStrip />
           <ChecklistSection :session="session" />
         </template>
         <div

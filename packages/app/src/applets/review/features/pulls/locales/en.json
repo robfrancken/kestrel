@@ -14,7 +14,17 @@
       "describe": "Pull request {pr}, ready to test"
     },
     "settings": {
-      "title": "{applet.review}"
+      "title": "{applet.review}",
+      "hosts": {
+        "title": "Review window hosts",
+        "intro": "Review windows of {repository} may also reach these hosts.",
+        "noRepository": "Choose a repository in {applet.review} to see the hosts its review windows may reach.",
+        "none": "No hosts yet. Use Always allow in a review window to add one.",
+        "loadFailed": "Couldn't load the hosts.",
+        "remove": "Remove",
+        "removeLabel": "Remove {host}",
+        "error": "Couldn't remove the host"
+      }
     },
     "error": {
       "start": "The session couldn’t start",
@@ -158,7 +168,8 @@
       },
       "updateSite": "Update the branch site",
       "reset": "Reset to clean state",
-      "openDatabase": "Open database"
+      "openDatabase": "Open database",
+      "openWindow": "Open in review window"
     },
     "checklist": {
       "label": "Checklist",
@@ -359,9 +370,9 @@
         "approvalsKept": "{repository} keeps approvals after new commits, or doesn’t say whether it does, so an approval alone doesn’t say which commit was tested, and the release gate trusts one only for the commit its tester signed off."
       },
       "install": "Install on GitHub",
-      "openSettings": "Open the repository’s settings",
       "rulesHint": "You’re an admin of this repository.",
-      "rules": "Recommended branch rules…"
+      "rules": "Recommended branch rules…",
+      "openSettings": "Open the repository’s settings"
     },
     "rules": {
       "title": "Recommended branch rules for {branch}",
@@ -371,6 +382,68 @@
       "copied": "Copied the ruleset",
       "open": "Open rules on GitHub",
       "close": "Close"
+    },
+    "window": {
+      "label": "Review window",
+      "address": "The review window's address",
+      "back": "Back",
+      "forward": "Forward",
+      "reload": "Reload",
+      "go": "Go",
+      "capture": "Capture",
+      "close": "Close the review window",
+      "blocked": "Blocked ({n})",
+      "blockedLabel": "Hosts the page tried to reach",
+      "tries": "{n} try | {n} tries",
+      "allow": "Allow for this window",
+      "remember": "Always allow for {repository}",
+      "service": "This looks like a database or service, not a site.",
+      "openInBrowser": "Open in browser",
+      "notCovered": "This window may not reach {host} yet. Allow it from Blocked first.",
+      "crashed": "The page stopped responding.",
+      "error": {
+        "open": "Couldn't open the review window",
+        "navigate": "Couldn't go to that address",
+        "allow": "Couldn't allow the host",
+        "close": "Couldn't close the review window"
+      }
+    },
+    "capture": {
+      "taken": "Captured for “{step}”",
+      "badge": "console {console} · network {network}",
+      "badgeLabel": "Capture for {title}: {console} console entries ({errors} errors), {requests} requests ({failed} failed)",
+      "listLabel": "Captures for {title}",
+      "title": "Capture",
+      "tabs": "What was captured",
+      "tab": {
+        "console": "Console ({n})",
+        "network": "Network ({n})"
+      },
+      "level": "Level",
+      "text": "Message",
+      "source": "Source",
+      "method": "Method",
+      "address": "Address",
+      "status": "Status",
+      "type": "Type",
+      "size": "Size",
+      "time": "Time",
+      "ms": "{n} ms",
+      "blocked": "Blocked by the review window",
+      "dropped": "{n} earlier entry wasn't kept | {n} earlier entries weren't kept",
+      "copy": "Copy",
+      "copied": "Copied the capture",
+      "remove": "Delete",
+      "removeTitle": "Delete this capture?",
+      "removeMessage": "Its console and network go. Its screenshot stays with the step.",
+      "removeConfirm": "Delete",
+      "close": "Close",
+      "error": {
+        "list": "Couldn't load the captures",
+        "take": "Couldn't capture",
+        "get": "Couldn't open the capture",
+        "remove": "Couldn't delete the capture"
+      }
     },
     "gitlab": {
       "sidebar": {
