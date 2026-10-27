@@ -10,6 +10,7 @@ import {
   press,
   settle,
   startSession,
+  type,
   until,
   waitFor,
   type TestApp,
@@ -29,11 +30,6 @@ afterEach(() => {
 });
 
 const TARGET = 'https://staging.acme.test/orders?page=2';
-
-function type(element: HTMLElement, value: string): void {
-  (element as HTMLInputElement).value = value;
-  element.dispatchEvent(new Event('input'));
-}
 
 /** #128 with a URL target, and its review window open. */
 async function openWindow(): Promise<void> {

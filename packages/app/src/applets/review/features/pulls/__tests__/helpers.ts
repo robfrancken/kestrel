@@ -87,3 +87,9 @@ export async function startSession(number: number): Promise<void> {
 export function press(element: Element, key: string, init: KeyboardEventInit = {}): void {
   element.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
 }
+
+/** Types `value` into an input or textarea, as v-model hears it. */
+export function type(element: HTMLElement, value: string): void {
+  (element as HTMLInputElement).value = value;
+  element.dispatchEvent(new Event('input'));
+}

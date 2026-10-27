@@ -9,14 +9,18 @@ export function elapsedOf(state: Pick<ExploreState, 'elapsedMs' | 'runningSince'
   return state.elapsedMs + (Number.isNaN(since) ? 0 : Math.max(0, now - since));
 }
 
+/** A duration as the timer shows it: `m:ss`. */
+export function clockText(ms: number): string {
+  const seconds = Math.floor(ms / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
 /** `m:ss` spent, and the whole minutes past the time box once it is up (null before). */
 export function timerText(
   state: Pick<ExploreState, 'elapsedMs' | 'runningSince' | 'minutes'>,
   now: number,
 ): { shown: string; over: number | null } {
   const elapsed = elapsedOf(state, now);
-  const seconds = Math.floor(elapsed / 1000);
-  const shown = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
   const box = state.minutes * 60_000;
-  return { shown, over: elapsed >= box ? Math.floor((elapsed - box) / 60_000) : null };
+  return { shown: clockText(elapsed), over: elapsed >= box ? Math.floor((elapsed - box) / 60_000) : null };
 }

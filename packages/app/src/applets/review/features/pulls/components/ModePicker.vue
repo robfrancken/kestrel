@@ -11,7 +11,12 @@ const { t } = useI18n();
 </script>
 
 <template>
-  <div class="flex items-center gap-1" role="group" :aria-label="t('review.mode.label')" data-testid="review.session.mode">
+  <div
+    class="flex items-center gap-1"
+    role="group"
+    :aria-label="t('review.mode.label')"
+    data-testid="review.session.mode"
+  >
     <span class="text-text-2 pr-1 text-xs">{{ t('review.mode.label') }}</span>
     <CommonButton
       v-for="mode in REVIEW_ROLES"

@@ -62,14 +62,19 @@ const ready = computed(
 
 <template>
   <CommonDialog v-model:open="open">
-    <CommonDialogContent class="flex max-h-[90vh] flex-col sm:max-w-3xl" data-testid="review.explore.wrapUpDialog">
+    <CommonDialogContent
+      class="flex max-h-[90vh] flex-col sm:max-w-3xl"
+      data-testid="review.explore.wrapUpDialog"
+    >
       <CommonDialogHeader>
         <CommonDialogTitle>{{ t('review.explore.wrapUpTitle') }}</CommonDialogTitle>
         <CommonDialogDescription>{{ t('review.explore.wrapUpIntro') }}</CommonDialogDescription>
       </CommonDialogHeader>
       <div class="grid min-h-0 flex-1 gap-3 overflow-auto">
         <div class="grid gap-1">
-          <CommonLabel for="review-explore-summary" class="text-xs">{{ t('review.explore.summary') }}</CommonLabel>
+          <CommonLabel for="review-explore-summary" class="text-xs">{{
+            t('review.explore.summary')
+          }}</CommonLabel>
           <CommonTextarea
             id="review-explore-summary"
             v-model="summary"
@@ -79,7 +84,11 @@ const ready = computed(
             aria-describedby="review-explore-summary-live"
             data-testid="review.explore.summary"
           />
-          <p id="review-explore-summary-live" class="text-text-2 text-xs" data-testid="review.explore.summaryLive">
+          <p
+            id="review-explore-summary-live"
+            class="text-text-2 text-xs"
+            data-testid="review.explore.summaryLive"
+          >
             {{ t('review.explore.summaryLive') }}
           </p>
         </div>
@@ -94,12 +103,21 @@ const ready = computed(
           <pre
             class="bg-surface-2 text-text max-h-80 overflow-auto rounded-[var(--suite-radius-card)] p-3 font-mono text-xs break-words whitespace-pre-wrap"
             data-testid="review.explore.preview"
-            >{{ explore.preview?.body ?? '' }}</pre
-          >
+            >{{ explore.preview?.body ?? '' }}</pre>
         </div>
-        <p v-if="explore.posted" class="text-text flex items-center gap-2 text-xs" role="status" data-testid="review.explore.posted">
+        <p
+          v-if="explore.posted"
+          class="text-text flex items-center gap-2 text-xs"
+          role="status"
+          data-testid="review.explore.posted"
+        >
           <span class="flex-1">{{ t('review.explore.posted') }}</span>
-          <CommonButton variant="outline" size="xs" data-testid="review.explore.openComment" @click="review.openLink(explore.posted.url)">
+          <CommonButton
+            variant="outline"
+            size="xs"
+            data-testid="review.explore.openComment"
+            @click="review.openLink(explore.posted.url)"
+          >
             <ExternalLink class="size-3.5" aria-hidden="true" />
             {{ t('review.explore.openComment') }}
           </CommonButton>

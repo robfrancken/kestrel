@@ -8,6 +8,7 @@ import {
   openPull,
   press,
   settle,
+  type,
   until,
   waitFor,
   type TestApp,
@@ -30,11 +31,6 @@ const PNG = Uint8Array.from(
   atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='),
   (char) => char.charCodeAt(0),
 );
-
-function type(element: HTMLElement, value: string): void {
-  (element as HTMLInputElement).value = value;
-  element.dispatchEvent(new Event('input'));
-}
 
 /** #128 in `mode`, tested at a URL, with its review window open. */
 async function openWindow(mode: 'qa' | 'design'): Promise<void> {

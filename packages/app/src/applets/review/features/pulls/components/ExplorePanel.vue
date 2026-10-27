@@ -55,7 +55,8 @@ const stepEvidence = computed(() => evidence.forStep(EXPLORE_STEP_ID));
 
 /** N, anywhere in the panel but a field: a new note. */
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey || readOnly.value) return;
+  if (event.key.toLowerCase() !== 'n' || event.metaKey || event.ctrlKey || event.altKey || readOnly.value)
+    return;
   const target = event.target as HTMLElement | null;
   if (target?.closest('input, textarea, select, [contenteditable="true"], [role="radio"]')) return;
   event.preventDefault();

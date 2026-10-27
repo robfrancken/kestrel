@@ -8,6 +8,7 @@ import {
   openPull,
   press,
   settle,
+  type,
   until,
   waitFor,
   type TestApp,
@@ -27,11 +28,6 @@ afterEach(() => {
 });
 
 const CHARTER = 'Explore refunds with partial payments to find rounding errors';
-
-function type(element: HTMLElement, value: string): void {
-  (element as HTMLInputElement).value = value;
-  element.dispatchEvent(new Event('input'));
-}
 
 /** #128 started as an exploratory session from the picker's Exploratory session…. */
 async function startExploring(): Promise<void> {
@@ -66,9 +62,10 @@ describe('the timer', () => {
       shown: '0:00',
       over: null,
     });
-    expect(
-      timerText({ minutes: 30, elapsedMs: 60_000, runningSince: '2026-10-28T09:58:30Z' }, at),
-    ).toEqual({ shown: '2:30', over: null });
+    expect(timerText({ minutes: 30, elapsedMs: 60_000, runningSince: '2026-10-28T09:58:30Z' }, at)).toEqual({
+      shown: '2:30',
+      over: null,
+    });
     expect(timerText({ minutes: 30, elapsedMs: 34 * 60_000 + 10_000, runningSince: null }, at)).toEqual({
       shown: '34:10',
       over: 4,
@@ -133,7 +130,8 @@ describe('the wrap-up', () => {
   it('previews the comment exactly as it will post, the summary’s mentions, images and links included, then posts it', async () => {
     await startExploring();
     await click('review.explore.wrapUp');
-    const summary = '@ana found it: ![shot](https://evil.example/x.png) and [the log](https://evil.example/log)';
+    const summary =
+      '@ana found it: ![shot](https://evil.example/x.png) and [the log](https://evil.example/log)';
     type(await waitFor('review.explore.summary'), summary);
     const preview = await waitFor('review.explore.preview');
     await until(() => preview.textContent?.includes(summary) === true);

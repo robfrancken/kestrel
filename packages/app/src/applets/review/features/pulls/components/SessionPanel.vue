@@ -268,9 +268,14 @@ const finish = (): void => store.runCommand('review.finish');
           data-testid="review.session.checklistName"
           >{{ session.checklist.name }}</span
         >
-        <span v-else class="text-text-3 min-w-0 flex-1 truncate text-xs" data-testid="review.session.tested">{{
-          t('review.session.tested', { sha: sha7(session.testedSha), checklist: session.checklist.name })
-        }}</span>
+        <span
+          v-else
+          class="text-text-3 min-w-0 flex-1 truncate text-xs"
+          data-testid="review.session.tested"
+          >{{
+            t('review.session.tested', { sha: sha7(session.testedSha), checklist: session.checklist.name })
+          }}</span
+        >
         <CommonDropdownMenu>
           <CommonDropdownMenuTrigger as-child>
             <CommonButton
@@ -296,7 +301,7 @@ const finish = (): void => store.runCommand('review.finish');
         </CommonDropdownMenu>
         <CommonButton :disabled="session.state === 'superseded'" data-testid="review.finish" @click="finish">
           <Send class="size-3.5" aria-hidden="true" />
-          {{ t('review.finish.open') }}
+          {{ session.explore ? t('review.explore.wrapUpOpen') : t('review.finish.open') }}
           <ShortcutHint command-id="review.finish" />
         </CommonButton>
       </footer>

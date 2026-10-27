@@ -96,7 +96,12 @@ function onKeydown(event: KeyboardEvent): void {
         @click="windows.adjustOverlay({ follow: !state.follow })"
         >{{ t('review.overlay.follow') }}</CommonButton
       >
-      <CommonButton variant="ghost" size="xs" data-testid="review.overlay.remove" @click="windows.removeOverlay()">
+      <CommonButton
+        variant="ghost"
+        size="xs"
+        data-testid="review.overlay.remove"
+        @click="windows.removeOverlay()"
+      >
         <Trash2 class="size-3.5" aria-hidden="true" />
         {{ t('review.overlay.remove') }}
       </CommonButton>

@@ -106,7 +106,11 @@ export const useExploreStore = defineStore('review.explore', () => {
     try {
       const found = await core().review.explore.preview({ sessionId: session.id, summary });
       if (mine === previews)
-        preview.value = { previewHash: found.previewHash, mode: found.comment.mode, body: found.comment.body };
+        preview.value = {
+          previewHash: found.previewHash,
+          mode: found.comment.mode,
+          body: found.comment.body,
+        };
     } catch (error) {
       if (mine === previews) {
         preview.value = null;

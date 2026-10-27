@@ -11,7 +11,7 @@ import {
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { timerText } from '../composables/explore';
+import { clockText } from '../composables/explore';
 import { useExploreStore } from '../stores/explore';
 
 // An exploratory session's notes (review Phase 3 plan §3.2.1, PR 11): New note (N in the panel), its kind (Bug,
@@ -64,7 +64,9 @@ function onTextKeydown(event: KeyboardEvent): void {
 function kindKey(event: KeyboardEvent): NoteKind | null {
   if (event.metaKey || event.ctrlKey || event.altKey) return null;
   const index = Number(event.key) - 1;
-  return Number.isInteger(index) && index >= 0 && index < NOTE_KINDS.length ? (NOTE_KINDS[index] ?? null) : null;
+  return Number.isInteger(index) && index >= 0 && index < NOTE_KINDS.length
+    ? (NOTE_KINDS[index] ?? null)
+    : null;
 }
 
 function onKindKeydown(event: KeyboardEvent): void {
@@ -81,8 +83,7 @@ function onNoteKeydown(event: KeyboardEvent, note: ReviewNote): void {
   void explore.setKind(note, chosen);
 }
 
-const at = (note: ReviewNote): string =>
-  timerText({ elapsedMs: note.elapsedMs, runningSince: null, minutes: 15 }, 0).shown;
+const at = (note: ReviewNote): string => clockText(note.elapsedMs);
 
 defineExpose({ compose });
 </script>
@@ -90,7 +91,9 @@ defineExpose({ compose });
 <template>
   <div class="grid gap-2">
     <div class="flex items-center gap-2">
-      <h3 class="text-text-2 flex-1 text-xs font-medium">{{ t('review.explore.notes', { n: explore.notes.length }) }}</h3>
+      <h3 class="text-text-2 flex-1 text-xs font-medium">
+        {{ t('review.explore.notes', { n: explore.notes.length }) }}
+      </h3>
       <CommonButton
         v-if="!readOnly && !composing"
         variant="ghost"
@@ -135,12 +138,20 @@ defineExpose({ compose });
         @keydown="onTextKeydown"
       />
       <div class="flex justify-end gap-2">
-        <CommonButton variant="ghost" size="xs" data-testid="review.explore.note.cancel" @click="composing = false">{{
-          t('review.explore.note.cancel')
-        }}</CommonButton>
-        <CommonButton size="xs" :disabled="!valid || saving" data-testid="review.explore.note.save" @click="save">{{
-          t('review.explore.note.save')
-        }}</CommonButton>
+        <CommonButton
+          variant="ghost"
+          size="xs"
+          data-testid="review.explore.note.cancel"
+          @click="composing = false"
+          >{{ t('review.explore.note.cancel') }}</CommonButton
+        >
+        <CommonButton
+          size="xs"
+          :disabled="!valid || saving"
+          data-testid="review.explore.note.save"
+          @click="save"
+          >{{ t('review.explore.note.save') }}</CommonButton
+        >
       </div>
     </div>
     <ul v-if="explore.notes.length > 0" class="grid gap-1" data-testid="review.explore.notes">
@@ -149,7 +160,9 @@ defineExpose({ compose });
         :key="note.id"
         tabindex="0"
         class="border-line focus-visible:ring-ring grid gap-0.5 rounded-[var(--suite-radius-control)] border px-2 py-1.5 outline-none focus-visible:ring-2"
-        :aria-label="t('review.explore.note.rowLabel', { kind: t(`review.explore.kind.${note.kind}`), at: at(note) })"
+        :aria-label="
+          t('review.explore.note.rowLabel', { kind: t(`review.explore.kind.${note.kind}`), at: at(note) })
+        "
         :data-testid="`review.explore.note.${note.id}`"
         :data-kind="note.kind"
         @keydown="(event: KeyboardEvent) => onNoteKeydown(event, note)"

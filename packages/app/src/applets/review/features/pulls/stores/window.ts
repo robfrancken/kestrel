@@ -221,7 +221,8 @@ export const useReviewWindowStore = defineStore('review.window', () => {
     } catch (error) {
       const reason = refusalOf(error);
       dropOverlay();
-      if (reason) ctx().toasts.show({ kind: 'error', title: ctx().i18n.t(`review.evidence.refused.${reason}`) });
+      if (reason)
+        ctx().toasts.show({ kind: 'error', title: ctx().i18n.t(`review.evidence.refused.${reason}`) });
       else review.fail('review.overlay.error', error);
     }
   }
