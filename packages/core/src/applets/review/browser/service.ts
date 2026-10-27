@@ -7,9 +7,11 @@ import {
   BROWSERS_MAX,
   BrowserChangeSchema,
   CAPTURE_LIMITS,
+  EVIDENCE_PER_SESSION_MAX,
   MainCaptureSchema,
   repoSlug,
   suiteError,
+  toSuiteError,
   type BrowserHost,
   type EgressSource,
   type RepoRef,
@@ -30,7 +32,7 @@ import {
 import { elideUrl, redactCapture } from '../capture/redact';
 import { sameRepository } from '../deps';
 import { checkStorage, decodeImage, type Evidence } from '../evidence/store';
-import { sniff } from '../evidence/sniff';
+import { evidenceRefusal, sniff } from '../evidence/sniff';
 import { canonicalHost, hostOf, isLoopbackHost, neverAllowed, sameHost } from './hosts';
 
 // Review Phase 3 plan §3.1 (PR 8, WP 14.15, REVIEW-18): the review window's core side. Main shows the site; the core
@@ -118,11 +120,17 @@ interface Window {
 const owner = (id: string): EgressSource => ({ kind: 'reviewWindow', id });
 const refused = (reason: 'noTarget' | 'notCovered' | 'tooMany', message: string, host?: string) =>
   suiteError('INVALID_INPUT', message, { data: { reason, ...(host === undefined ? {} : { host }) } });
+
+/** What any change from main carries: what is left when the rest fails its schema, so a `closed` is never dropped. */
+const ChangeCoreSchema = BrowserChangeSchema.pick({ browserId: true, reason: true });
+
 export function createBrowsers(deps: BrowserDeps): Browsers {
   const windows = new Map<string, Window>();
   // The proxy runs while a window is open: started with the first, stopped with the last.
   let proxy: ReviewProxy | null = null;
   let starting: Promise<ReviewProxy> | null = null;
+  /** Each session's captures, one at a time, so two at once can't pass its caps (security review of #365). */
+  const capturing = new Map<string, Promise<unknown>>();
 
   const view = (w: Window): ReviewBrowser => ({
     id: w.id,
@@ -145,6 +153,7 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
   /** Whether the window may go to `to`: loopback only at its origins, any other host only over https, allowed. */
   function covers(w: Window, to: URL): boolean {
     const target = hostOf(to);
+    if (neverAllowed(target.host)) return false;
     if (isLoopbackHost(target.host)) return w.loopback.includes(`${target.host}:${target.port}`);
     return to.protocol === 'https:' && w.hosts.some(sameHost(target));
   }
@@ -181,18 +190,65 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     return stopping.stop();
   }
 
+  /** A capture for the step, after the session's earlier ones (capture() queues it). */
+  async function takeCapture(
+    w: Window,
+    stepId: string,
+  ): Promise<{ evidence: ReviewEvidence; capture: ReviewCaptureSummary }> {
+    if (!windows.has(w.id)) throw suiteError('NOT_FOUND', `Review window ${w.id} not found`);
+    const row = deps.session(w.sessionId);
+    // Checked before main captures, as capturing clears its buffers.
+    if (!row.steps.some((step) => step.id === stepId))
+      throw suiteError('NOT_FOUND', `Step ${stepId} not found`);
+    if (deps.store.reviewCaptures.summaries(row.id).length >= CAPTURE_LIMITS.perSession)
+      throw refused('tooMany', `At most ${CAPTURE_LIMITS.perSession} captures per session`);
+    if (deps.store.reviewEvidence.list(row.id).length >= EVIDENCE_PER_SESSION_MAX)
+      throw evidenceRefusal('tooMany', `A session keeps at most ${EVIDENCE_PER_SESSION_MAX} screenshots`);
+    // Main is trusted, but what it captured came from the page: read through the contract's bounded schema.
+    const read = MainCaptureSchema.safeParse(await deps.main.capture({ browserId: w.id }));
+    if (!read.success) throw suiteError('IO_ERROR', 'The review window sent a capture that can’t be read');
+    const kept = redactCapture(read.data);
+    // Captures count toward the screenshots' 2 GiB; review.evidence.add checks it again for the screenshot.
+    checkStorage(deps.store, kept.bytes);
+    const evidence = await deps.evidence.add({ sessionId: row.id, stepId, data: read.data.png });
+    const capture: ReviewCaptureRow = {
+      id: deps.newId(),
+      sessionId: row.id,
+      stepId,
+      evidenceId: evidence.id,
+      sha: row.testedSha,
+      url: kept.url,
+      console: kept.console,
+      network: kept.network,
+      dropped: kept.dropped,
+      counts: kept.counts,
+      bytes: kept.bytes,
+      createdAt: deps.now().toISOString(),
+    };
+    deps.store.reviewCaptures.insert(capture);
+    return { evidence, capture: captureSummary(capture) };
+  }
+
   return {
     async open(sessionId, origin) {
       const row = deps.session(sessionId);
-      // One window per session and app window: opening it again answers the one that is open.
-      const opened = () =>
-        [...windows.values()].find((w) => w.sessionId === row.id && w.origin.id === origin.id);
+      // One window per session (§3.1.1): opening it again answers the one that is open, from the app window that
+      // opened it; another app window can't take it over.
+      const opened = (): ReviewBrowser | null => {
+        const found = [...windows.values()].find((w) => w.sessionId === row.id);
+        if (found && found.origin.id !== origin.id)
+          throw refused('tooMany', 'This session’s review window is open in another window');
+        return found ? view(found) : null;
+      };
       const open = opened();
-      if (open) return view(open);
+      if (open) return open;
       // A site target's address is `sites`' to give; until the core can ask it, a session tests a URL here.
       const url = row.target.kind === 'url' ? URL.parse(row.target.url) : null;
       if (url === null) throw refused('noTarget', 'Choose a URL to test first');
       const target = hostOf(url);
+      // The target gets a gate rule too, so it is judged as any host the tester allows (security review of #365).
+      if (neverAllowed(target.host))
+        throw refused('notCovered', `${target.host} is never reachable from a review window`, target.host);
       const loopback = isLoopbackHost(target.host);
       if (url.protocol === 'http:' && !loopback)
         throw refused(
@@ -207,7 +263,7 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
       while (started !== proxy) started = await running(deps.startProxy);
       // Checked once the proxy runs, so two opens at once still make one window.
       const raced = opened();
-      if (raced) return view(raced);
+      if (raced) return raced;
       if (windows.size >= BROWSERS_MAX)
         throw refused('tooMany', `At most ${BROWSERS_MAX} review windows are open`);
 
@@ -247,7 +303,10 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
         });
       } catch (error) {
         await drop(w);
-        throw error;
+        // Main's own words stay in main's log: they may name what it was given.
+        throw suiteError('IO_ERROR', 'The review window couldn’t open', {
+          data: { code: toSuiteError(error).code },
+        });
       }
       return view(w);
     },
@@ -317,37 +376,16 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
       }
     },
 
-    async capture({ browserId, stepId }, origin) {
+    capture({ browserId, stepId }, origin) {
       const w = owned(browserId, origin);
-      const row = deps.session(w.sessionId);
-      // Checked before main captures, as capturing clears its buffers.
-      if (!row.steps.some((step) => step.id === stepId))
-        throw suiteError('NOT_FOUND', `Step ${stepId} not found`);
-      if (deps.store.reviewCaptures.summaries(row.id).length >= CAPTURE_LIMITS.perSession)
-        throw refused('tooMany', `At most ${CAPTURE_LIMITS.perSession} captures per session`);
-      // Main is trusted, but what it captured came from the page: read through the contract's bounded schema.
-      const read = MainCaptureSchema.safeParse(await deps.main.capture({ browserId }));
-      if (!read.success) throw suiteError('IO_ERROR', 'The review window sent a capture that can’t be read');
-      const kept = redactCapture(read.data);
-      // Captures count toward the screenshots' 2 GiB; review.evidence.add checks it again for the screenshot.
-      checkStorage(deps.store, kept.bytes);
-      const evidence = await deps.evidence.add({ sessionId: row.id, stepId, data: read.data.png });
-      const capture: ReviewCaptureRow = {
-        id: deps.newId(),
-        sessionId: row.id,
-        stepId,
-        evidenceId: evidence.id,
-        sha: row.testedSha,
-        url: kept.url,
-        console: kept.console,
-        network: kept.network,
-        dropped: kept.dropped,
-        counts: kept.counts,
-        bytes: kept.bytes,
-        createdAt: deps.now().toISOString(),
-      };
-      deps.store.reviewCaptures.insert(capture);
-      return { evidence, capture: captureSummary(capture) };
+      const take = () => takeCapture(w, stepId);
+      const run = (capturing.get(w.sessionId) ?? Promise.resolve()).then(take, take);
+      const settled = run.catch(() => undefined);
+      capturing.set(w.sessionId, settled);
+      void settled.then(() => {
+        if (capturing.get(w.sessionId) === settled) capturing.delete(w.sessionId);
+      });
+      return run;
     },
 
     async overlay(params, origin) {
@@ -372,10 +410,10 @@ export function createBrowsers(deps: BrowserDeps): Browsers {
     list: (origin) => [...windows.values()].filter((w) => w.origin.id === origin.id).map(view),
 
     changed(raw) {
-      const read = BrowserChangeSchema.safeParse(raw);
-      const w = read.success ? windows.get(read.data.browserId) : undefined;
-      if (!read.success || !w) return;
-      const change = read.data;
+      const change: BrowserChange | undefined =
+        BrowserChangeSchema.safeParse(raw).data ?? ChangeCoreSchema.safeParse(raw).data;
+      const w = change === undefined ? undefined : windows.get(change.browserId);
+      if (change === undefined || !w) return;
       // What reaches a renderer has its query values elided.
       const url = change.url === undefined ? undefined : elideUrl(change.url);
       if (change.reason === 'navigated' && url !== undefined) w.url = url;

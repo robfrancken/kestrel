@@ -70,8 +70,12 @@ async function newFolder(real: string, leaf: string): Promise<string> {
   );
 }
 
-/** A page's text in one field of a line: tabs and line breaks become spaces. */
-const field = (text: string): string => text.replace(/[\t\n\r\u2028\u2029]+/g, ' ');
+/**
+ * A page's text in one field of a line: every control character (tabs, line breaks, `\v`, `\f`, U+0085, ESC …) and
+ * line or paragraph separator becomes a space (security review of #365).
+ */
+// eslint-disable-next-line no-control-regex -- control characters are what it replaces
+const field = (text: string): string => text.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ');
 
 /** A capture's console, one entry per line: time, level, text and where it came from. */
 function consoleText(capture: ReviewCaptureRow): string {
@@ -101,8 +105,9 @@ const NETWORK_COLUMNS = [
 
 /** A capture's requests as tab-separated values, with a header row. */
 function networkTsv(capture: ReviewCaptureRow): string {
+  // A cell a spreadsheet would read as a formula (`=`, `+`, `-`, `@`) starts with `'` instead.
   const cell = (value: string | number | boolean | null): string =>
-    value === null ? '' : field(String(value));
+    value === null ? '' : field(String(value)).replace(/^[=+\-@]/, "'$&");
   return [
     NETWORK_COLUMNS.join('\t'),
     ...capture.network.map((r) =>

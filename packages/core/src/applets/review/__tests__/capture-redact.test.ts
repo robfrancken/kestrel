@@ -54,6 +54,26 @@ describe('elideUrl', () => {
     expect(elideUrl(`https://shop.test/?${many}`).split('&')).toHaveLength(50);
   });
 
+  // Security review of #365.
+  it('elides a secret outside query values: a bare key, a JWT segment, ;jsessionid and an encoded token', () => {
+    const jwt = 'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJlMTIz';
+    expect(elideUrl(`https://shop.test/cb?${'abcdef0123456789'.repeat(2)}`)).toBe('https://shop.test/cb?…=…');
+    expect(elideUrl(`https://shop.test/cb?${jwt}&page=2`)).toBe('https://shop.test/cb?…=…&page=…');
+    expect(elideUrl(`https://shop.test/cb?${'k'.repeat(65)}=1`)).toBe('https://shop.test/cb?…=…');
+    expect(elideUrl(`https://shop.test/auth/${jwt}/done`)).toBe('https://shop.test/auth/…/done');
+    expect(elideUrl('https://shop.test/orders;jsessionid=1A2B3C4D5E/items')).toBe(
+      'https://shop.test/orders;jsessionid=…/items',
+    );
+    expect(elideUrl('https://shop.test/t/abcdefghij%2Bklmnopqrst%2Fuvwxyz012/x')).toBe(
+      'https://shop.test/t/…/x',
+    );
+    expect(elideUrl('https://shop.test/reset/password=hunter2/x')).toBe('https://shop.test/reset/…/x');
+    // Ordinary paths and keys stay.
+    expect(elideUrl('https://shop.test/api/v2/orders/128?page=2&sort=desc')).toBe(
+      'https://shop.test/api/v2/orders/128?page=…&sort=…',
+    );
+  });
+
   it('keeps only the scheme of anything that isn’t http(s)', () => {
     expect(elideUrl('data:text/html;base64,PHNjcmlwdD4=')).toBe('data:…');
     expect(elideUrl('not a url')).toBe('');

@@ -214,6 +214,47 @@ describe('review.evidence.export', () => {
     );
   });
 
+  it('replaces every control character, and keeps a TSV cell from being read as a formula (security review of #365)', async () => {
+    const { session } = await testedSession();
+    h.store.reviewCaptures.insert(
+      captureRow(session, 'refunds', {
+        console: [
+          {
+            level: 'log',
+            text: 'a\u000bb\u000cc\u0085d\u001b[31me\u0000f\u2028g',
+            source: null,
+            at: '2026-10-21T10:00:00Z',
+          },
+        ],
+        network: [
+          {
+            method: 'GET',
+            url: 'https://staging.example.com/a',
+            type: 'Fetch',
+            status: null,
+            mime: '@SUM(1)',
+            bytes: null,
+            ms: null,
+            failed: '=HYPERLINK("https://evil.example")',
+            blocked: true,
+            requestId: null,
+          },
+        ],
+      }),
+    );
+    const { folder } = await h.service.evidence.export(session.id, { chosen: out, real: out });
+    const name = readdirSync(folder).find((file) => file.endsWith('-console.txt'))!;
+    expect(readFileSync(path.join(folder, name), 'utf8').split('\n')[1]).toBe(
+      '2026-10-21T10:00:00Z log a b c d [31me f g',
+    );
+    const row = readFileSync(path.join(folder, name.replace('-console.txt', '-network.tsv')), 'utf8').split(
+      '\n',
+    )[1];
+    expect(row).toBe(
+      'GET\thttps://staging.example.com/a\t\tFetch\t\'@SUM(1)\t\t\t\'=HYPERLINK("https://evil.example")\ttrue\t',
+    );
+  });
+
   it('skips an image whose file is gone, and writes only the report for a session without any', async () => {
     const { session, shots } = await testedSession();
     rmSync(path.join(h.evidenceDir, `${shots[0]!.id}.jpg`));

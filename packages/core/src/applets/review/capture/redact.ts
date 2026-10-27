@@ -10,34 +10,61 @@ import { cut } from '../text';
 
 // Review Phase 3 plan §3.1.6 and review focus 3 (PR 8): what a capture keeps of what the review window's page did.
 // Main's buffers are bounded already (the contract's schemas); here the page's data loses what could be a secret: a
-// URL keeps its scheme, host, port and path, with each query value elided, no fragment and no user name, and a long
-// opaque path segment (a reset token in the path) elided too; console text and error messages lose anything shaped
-// like a secret. Then the newest 500 console entries and 500 requests are kept, in at most 512 KiB of JSON, and what
-// is left out is counted.
+// URL keeps its scheme, host, port and path, with each query value elided, no fragment and no user name, and a path
+// segment, `;` parameter or query key that could be a secret (a reset token in the path, a JWT as the query) elided
+// too; console text and error messages lose anything shaped like a secret. Then the newest 500 console entries and
+// 500 requests are kept, in at most 512 KiB of JSON, and what is left out is counted.
 
 /** At most this much JSON is kept per capture. */
 export const CAPTURE_BYTES_MAX = 512 * 1024;
 /** A query keeps at most this many keys. */
 const QUERY_KEYS_MAX = 50;
-/** A path segment this long, of base64url or hex alone, is opaque: a token, a hash. */
-const OPAQUE_SEGMENT = /^[A-Za-z0-9_-]{24,}$/;
+/** A query key longer than this is no name. */
+const KEY_MAX = 64;
+/** A path segment or a query key this long, of base64 or hex alone once decoded, is opaque: a token, a hash. */
+const OPAQUE_SEGMENT = /^[A-Za-z0-9_+/=-]{24,}$/;
 const ELIDED = '…';
 
 /**
+ * Whether a path segment or a query key could be a secret (security review of #365): decoded, it is opaque, longer
+ * than KEY_MAX, or holds something redactSecretShapes replaces (a JWT, `password=…`).
+ */
+function secretPart(part: string): boolean {
+  let decoded = part;
+  try {
+    decoded = decodeURIComponent(part);
+  } catch {
+    // A stray `%`: judged as written.
+  }
+  return OPAQUE_SEGMENT.test(decoded) || decoded.length > KEY_MAX || redactSecretShapes(decoded) !== decoded;
+}
+
+/** A path segment as kept: `…` when it could be a secret; its `;name=value` parameters with their values elided. */
+function keptSegment(segment: string): string {
+  const [head = '', ...parameters] = segment.split(';');
+  return [
+    secretPart(head) ? ELIDED : head,
+    ...parameters.map((parameter) => {
+      const name = parameter.split('=')[0]!;
+      return `${secretPart(name) ? ELIDED : name}${parameter.includes('=') ? `=${ELIDED}` : ''}`;
+    }),
+  ].join(';');
+}
+
+/**
  * `url` as a capture keeps it: http(s) with its scheme, host, port and path, each query value `…`, no fragment and no
- * user name; any other scheme as `scheme:…`; '' for what isn't a URL.
+ * user name, and any segment, `;` parameter or query key that could be a secret `…` too; any other scheme as
+ * `scheme:…`; '' for what isn't a URL.
  */
 export function elideUrl(url: string): string {
   const parsed = URL.parse(url);
   if (parsed === null) return '';
   if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return `${parsed.protocol}${ELIDED}`;
-  const path = parsed.pathname
-    .split('/')
-    .map((segment) => (OPAQUE_SEGMENT.test(segment) ? ELIDED : segment))
-    .join('/');
-  const keys = [...parsed.searchParams.keys()].slice(0, QUERY_KEYS_MAX);
-  const query =
-    keys.length === 0 ? '' : `?${keys.map((key) => `${encodeURIComponent(key)}=${ELIDED}`).join('&')}`;
+  const path = parsed.pathname.split('/').map(keptSegment).join('/');
+  const keys = [...parsed.searchParams.keys()]
+    .slice(0, QUERY_KEYS_MAX)
+    .map((key) => (secretPart(key) ? ELIDED : encodeURIComponent(key)));
+  const query = keys.length === 0 ? '' : `?${keys.map((key) => `${key}=${ELIDED}`).join('&')}`;
   return cut(`${parsed.protocol}//${parsed.host}${path}${query}`, CAPTURE_LIMITS.url);
 }
 

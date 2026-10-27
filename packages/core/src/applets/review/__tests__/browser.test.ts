@@ -5,6 +5,7 @@ import path from 'node:path';
 import {
   BROWSERS_MAX,
   CAPTURE_LIMITS,
+  EVIDENCE_PER_SESSION_MAX,
   EVIDENCE_TOTAL_MAX_BYTES,
   suiteError,
   type BrowserChangeSchema,
@@ -42,11 +43,15 @@ interface World {
 
 const windowOf = (owner: EgressSource): string => (owner.kind === 'reviewWindow' ? owner.id : '');
 
-let root: string;
-afterEach(() => rmSync(root, { recursive: true, force: true }));
+let roots: string[] = [];
+afterEach(() => {
+  for (const root of roots) rmSync(root, { recursive: true, force: true });
+  roots = [];
+});
 
-function world(options: { proxy?: boolean } = {}): World {
-  root = mkdtempSync(path.join(tmpdir(), 'suite-review-browser-'));
+function world(options: { proxy?: boolean; openFails?: Error } = {}): World {
+  const root = mkdtempSync(path.join(tmpdir(), 'suite-review-browser-'));
+  roots.push(root);
   const h = harness(undefined, path.join(root, 'review', 'evidence'));
   const main: World['main'] = {
     calls: [],
@@ -65,6 +70,7 @@ function world(options: { proxy?: boolean } = {}): World {
     main.calls.push({ method, params: { ...params } });
     return Promise.resolve(null);
   };
+  const { openFails } = options;
   const proxyState: World['proxy'] = { opened: [], closed: [], updated: [], stopped: 0 };
   const proxy: ReviewProxy = {
     port: 54_321,
@@ -87,7 +93,7 @@ function world(options: { proxy?: boolean } = {}): World {
     },
     evidence: h.service.evidence,
     main: {
-      open: call('open'),
+      open: openFails === undefined ? call('open') : () => Promise.reject(openFails),
       navigate: call('navigate'),
       allow: call('allow'),
       overlay: call('overlay'),
@@ -188,11 +194,62 @@ describe('opening a review window', () => {
       data: { reason: 'notCovered', host: 'staging.acme.test' },
     });
     const w3 = world();
+    for (let n = 0; n < BROWSERS_MAX; n++) {
+      w3.h.github.pullRequests.push({ ...w3.h.github.pullRequests[0]!, number: 200 + n });
+      const each = await w3.h.service.sessions.start(
+        { repository: shop, number: 200 + n, checklist: { kind: 'builtIn' } },
+        w3.h.signal,
+      );
+      w3.h.service.sessions.update(each.id, { target: { kind: 'url', url: 'http://shop.localhost:8180/' } });
+      await w3.browsers.open(each.id, origin(`o${n}`));
+    }
     const session = await sessionAt(w3, 'http://shop.localhost:8180/');
-    for (let n = 0; n < BROWSERS_MAX; n++) await w3.browsers.open(session.id, origin(`o${n}`));
-    await expect(w3.browsers.open(session.id, origin('one-more'))).rejects.toMatchObject({
+    await expect(w3.browsers.open(session.id, app)).rejects.toMatchObject({
       data: { reason: 'tooMany' },
     });
+  });
+
+  // Security review of #365.
+  it('opens one window per session, whichever app window asks (§3.1.1)', async () => {
+    const w = world();
+    const session = await sessionAt(w, 'http://shop.localhost:8180/');
+    const first = await w.browsers.open(session.id, app);
+    expect((await w.browsers.open(session.id, app)).id).toBe(first.id);
+    await expect(w.browsers.open(session.id, other)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'tooMany' },
+    });
+    expect(w.main.calls.filter((c) => c.method === 'open')).toHaveLength(1);
+  });
+
+  it('never opens on a link-local, metadata or unspecified address, and registers no rule', async () => {
+    for (const url of [
+      'https://169.254.169.254/latest/meta-data/',
+      'https://0.0.0.0:8443/',
+      'https://[fd00:ec2::254]/',
+      'https://[::ffff:169.254.169.254]/',
+      'http://[::]:8080/',
+    ]) {
+      const w = world();
+      await expect(w.browsers.open((await sessionAt(w, url)).id, app), url).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'notCovered' },
+      });
+      expect(w.main.calls).toEqual([]);
+      expect(w.rules.size).toBe(0);
+      expect(w.proxy.opened).toEqual([]);
+    }
+  });
+
+  it('wraps main’s refusal to open, and leaves no window, rule or proxy entry behind', async () => {
+    const w = world({ openFails: new Error('proxy password pw-123 refused') });
+    const session = await sessionAt(w, 'https://staging.acme.test/');
+    const refused = await w.browsers.open(session.id, app).catch((error: unknown) => error);
+    expect(refused).toMatchObject({ code: 'IO_ERROR' });
+    expect(JSON.stringify(refused)).not.toContain('pw-123');
+    expect(w.browsers.list(app)).toEqual([]);
+    expect(w.rules.size).toBe(0);
+    expect(w.proxy.closed).toEqual(['id-1']);
   });
 
   it('answers UNSUPPORTED until the proxy exists, and opens nothing', async () => {
@@ -279,6 +336,10 @@ describe('driving a review window', () => {
       '[fd00:ec2::254]',
       '[fd00:0ec2:0:0:0:0:0:0254]',
       '[::ffff:169.254.169.254]',
+      '[::169.254.169.254]',
+      '[64:ff9b::169.254.169.254]',
+      '[::ffff:0:169.254.169.254]',
+      '[2002:a9fe:a9fe::1]',
       '[::]',
       '100.100.100.200',
       '0.0.0.0',
@@ -290,7 +351,20 @@ describe('driving a review window', () => {
     expect(w.rules.get(browser.id)).toEqual([]);
     // A private address is a staging server on the LAN: the tester may allow it.
     await w.browsers.allow({ browserId: browser.id, host: '10.0.0.5', port: 443, remember: false }, app);
-    expect(w.rules.get(browser.id)).toEqual([{ host: '10.0.0.5', port: 443 }]);
+    // An address that only ends like one is another address.
+    await w.browsers.allow(
+      { browserId: browser.id, host: '[2001:db8::a9fe:a9fe]', port: 443, remember: false },
+      app,
+    );
+    expect(w.rules.get(browser.id)).toEqual([
+      { host: '10.0.0.5', port: 443 },
+      { host: '[2001:db8::a9fe:a9fe]', port: 443 },
+    ]);
+    // Loopback stays the window's to reach at the tester's word.
+    expect(
+      (await w.browsers.allow({ browserId: browser.id, host: '[::1]', port: 8025, remember: false }, app))
+        .loopback,
+    ).toContain('[::1]:8025');
   });
 
   it('lists what main says the page was refused, and tells the opening window, with query values elided', async () => {
@@ -311,6 +385,19 @@ describe('driving a review window', () => {
       ['app', 'blocked', null],
       ['app', 'navigated', 'http://shop.localhost:8180/a?code=…'],
     ]);
+  });
+
+  it('forgets a window main says closed even when the rest of the event fails its schema', async () => {
+    const { w, browser } = await opened();
+    w.browsers.changed({
+      browserId: browser.id,
+      reason: 'closed',
+      url: `https://shop.test/${'x'.repeat(5_000)}`,
+    });
+    expect(w.browsers.list(app)).toEqual([]);
+    expect(w.rules.has(browser.id)).toBe(false);
+    expect(w.proxy.closed).toEqual([browser.id]);
+    expect(w.emitted.at(-1)?.change).toEqual({ browserId: browser.id, reason: 'closed' });
   });
 
   it('closes the window, its proxy entry and its rules, and stops the proxy with the last', async () => {
@@ -340,6 +427,26 @@ describe('capturing a step', () => {
     const session = await sessionAt(w, 'http://shop.localhost:8180/');
     const browser = await w.browsers.open(session.id, app);
     const stepId = session.steps[0]!.id;
+    // Main sends no header but content-type and no cookie; if it ever did, none would be kept.
+    w.main.capture = {
+      ...w.main.capture,
+      cookies: [{ name: 'sid', value: 's3cret-cookie' }],
+      network: [
+        {
+          method: 'GET',
+          url: 'https://shop.test/api/orders?sid=s3cret',
+          type: 'Fetch',
+          status: 200,
+          mime: 'application/json',
+          bytes: 12,
+          ms: 3,
+          failed: null,
+          blocked: false,
+          requestId: null,
+          headers: { cookie: 'sid=s3cret-cookie', authorization: 'Bearer s3cret-header' },
+        },
+      ],
+    } as unknown as typeof w.main.capture;
 
     const { evidence, capture } = await w.browsers.capture({ browserId: browser.id, stepId }, app);
 
@@ -349,11 +456,13 @@ describe('capturing a step', () => {
       stepId,
       evidenceId: evidence.id,
       url: 'https://shop.test/orders?token=…',
-      counts: { console: 1, errors: 1, requests: 0, failed: 0 },
+      counts: { console: 1, errors: 1, requests: 1, failed: 0 },
     });
     const kept = w.h.store.reviewCaptures.get(capture.id)!;
     expect(kept.console[0]?.text).toBe('Bearer [redacted] refused');
+    expect(kept.network[0]?.url).toBe('https://shop.test/api/orders?sid=…');
     expect(JSON.stringify(kept)).not.toContain('s3cret');
+    expect(JSON.stringify(kept)).not.toMatch(/headers|cookie/);
   });
 
   it('keeps at most 50 captures per session', async () => {
@@ -368,6 +477,46 @@ describe('capturing a step', () => {
     });
     // Refused before main captures, which would clear its buffers.
     expect(w.main.calls.some((c) => c.method === 'capture')).toBe(false);
+  });
+
+  it('refuses a session with all its screenshots before main captures', async () => {
+    const w = world();
+    const session = await sessionAt(w, 'http://shop.localhost:8180/');
+    const browser = await w.browsers.open(session.id, app);
+    const stepId = session.steps[0]!.id;
+    for (let n = 0; n < EVIDENCE_PER_SESSION_MAX; n++)
+      w.h.store.reviewEvidence.insert({
+        id: `e${n}`,
+        sessionId: session.id,
+        stepId,
+        mime: 'image/png',
+        bytes: 1,
+        width: 1,
+        height: 1,
+        sha: session.testedSha,
+        sha256: 'e'.repeat(64),
+        createdAt: '2026-10-28T10:00:00.000Z',
+      });
+    await expect(w.browsers.capture({ browserId: browser.id, stepId }, app)).rejects.toMatchObject({
+      data: { reason: 'tooMany' },
+    });
+    expect(w.main.calls.some((c) => c.method === 'capture')).toBe(false);
+  });
+
+  it('takes a session’s captures one at a time, so two at once can’t pass its cap', async () => {
+    const w = world();
+    const session = await sessionAt(w, 'http://shop.localhost:8180/');
+    const browser = await w.browsers.open(session.id, app);
+    const stepId = session.steps[0]!.id;
+    for (let n = 0; n < CAPTURE_LIMITS.perSession - 1; n++)
+      w.h.store.reviewCaptures.insert(captureRow(session, stepId));
+    const both = await Promise.allSettled([
+      w.browsers.capture({ browserId: browser.id, stepId }, app),
+      w.browsers.capture({ browserId: browser.id, stepId }, app),
+    ]);
+    expect(both.map((settled) => settled.status)).toEqual(['fulfilled', 'rejected']);
+    expect(w.main.calls.filter((c) => c.method === 'capture')).toHaveLength(1);
+    expect(w.h.store.reviewCaptures.summaries(session.id)).toHaveLength(CAPTURE_LIMITS.perSession);
   });
 
   it('refuses a step the session doesn’t have before main captures', async () => {
