@@ -1,4 +1,5 @@
 import {
+  AUDIT_CHECKS,
   AUDIT_FINDING_IDS,
   AUDIT_FINDINGS_MAX,
   AUDIT_SEVERITIES,
@@ -12,6 +13,7 @@ import type { SshSession } from '@suite/ssh';
 
 import { readAudit, type AuditRead } from '#core/servers/audit';
 import { probeServer } from '#core/servers/probe';
+import { withDeadline } from '#core/servers/read';
 import type { OriginPort } from '#core/services';
 import type { AppStore } from '#core/store/types';
 import { liveOf, readFirewall, type FirewallRead } from '../changes/areas/firewall';
@@ -44,6 +46,8 @@ export interface ServerAudits {
 
 /** The reads that need root: sshd -T, ufw's rule files and other firewalls, `sudo -l -U`, and process names. */
 const ROOT_CHECKS: readonly AuditCheck[] = ['sshd', 'firewall', 'sudoUsers', 'ports'];
+/** How long the firewall area's reader may take (review of #402: it has no deadline of its own). */
+const FIREWALL_TIMEOUT_MS = 30_000;
 /** The ports a provisioned Server serves to everyone besides sshd's own: nginx's. */
 const SERVED_PORTS: ReadonlySet<number> = new Set([80, 443]);
 
@@ -52,6 +56,8 @@ export interface AuditInputs {
   read: AuditRead;
   ufwInstalled: boolean;
   firewall: FirewallRead | null;
+  /** The Server's own login, whose passwordless sudo every change set needs (review of #402): never a finding. */
+  login: string;
 }
 
 /**
@@ -96,7 +102,7 @@ function openPorts({ read, ufwInstalled, firewall }: AuditInputs): ServerAuditFi
 
 /** The findings, most severe first, then in AUDIT_FINDING_IDS' order; at most AUDIT_FINDINGS_MAX. */
 export function auditFindings(inputs: AuditInputs): ServerAuditFinding[] {
-  const { read, ufwInstalled, firewall } = inputs;
+  const { read, ufwInstalled, firewall, login } = inputs;
   const findings: ServerAuditFinding[] = [];
   const find = (finding: ServerAuditFinding) => findings.push(finding);
   const { sshd } = read;
@@ -115,7 +121,7 @@ export function auditFindings(inputs: AuditInputs): ServerAuditFinding[] {
   if (!read.unattendedUpgrades)
     find({ id: 'noUnattendedUpgrades', severity: 'medium', subject: null, fix: 'unattendedUpgrades' });
   for (const user of read.sudoUsers)
-    if (user.unprompted === true && user.name !== 'root')
+    if (user.unprompted === true && user.name !== 'root' && user.name !== login)
       find({ id: 'sudoNoPassword', severity: 'medium', subject: user.name, fix: null });
   if (read.rebootRequired) find({ id: 'rebootRequired', severity: 'low', subject: null, fix: null });
   if (read.securityUpdates !== null && read.securityUpdates > 0)
@@ -147,6 +153,7 @@ export function createServerAudits(deps: ServerAuditsDeps): ServerAudits {
   return {
     async run(serverId, origin, signal) {
       saved(serverId);
+      const login = store.servers.get(serverId)?.user ?? '';
       const audit = await withSession(
         () => deps.open(serverId, origin, signal),
         async (session): Promise<ServerAudit> => {
@@ -154,14 +161,23 @@ export function createServerAudits(deps: ServerAuditsDeps): ServerAudits {
           const root = rootOf(probe);
           const read = await readAudit(session, root, signal);
           const ufwInstalled = probe.tools.ufw !== null;
-          const firewall = root !== null && ufwInstalled ? await readFirewall(session, root, signal) : null;
-          const needsSudo = root === null ? [...ROOT_CHECKS] : [];
+          const firewall =
+            root !== null && ufwInstalled
+              ? await withDeadline({ name: 'audit', timeoutMs: FIREWALL_TIMEOUT_MS }, signal, (stop) =>
+                  readFirewall(session, root, stop),
+                )
+              : null;
+          // Without root, every root read; with it, sshd when `sshd -T` still failed, so its two checks never
+          // drop out quietly (review of #402).
+          const needsSudo = AUDIT_CHECKS.filter((check) =>
+            root === null ? ROOT_CHECKS.includes(check) : check === 'sshd' && read.sshd === null,
+          );
           return {
             serverId,
             auditedAt: now().toISOString(),
             partial: needsSudo.length > 0,
             needsSudo,
-            findings: auditFindings({ read, ufwInstalled, firewall }),
+            findings: auditFindings({ read, ufwInstalled, firewall, login }),
             ports: read.ports,
             sudoUsers: read.sudoUsers,
             securityUpdates: read.securityUpdates,

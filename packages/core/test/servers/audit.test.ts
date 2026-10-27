@@ -118,6 +118,8 @@ describe('the audit script', () => {
     expect(script).not.toMatch(/\b(?:install|rm|mv|tee|chmod|chown|restart|reload|enable|disable)\b/);
     expect(script).not.toMatch(/apt-get (?!-s )/);
     expect(script).not.toMatch(/>\s*\/(?!dev\/null)/);
+    // Security review of #402, item 4: the simulation writes no package cache, even when the login is root.
+    expect(script).toContain('apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= ');
   });
 
   it('is a script bash parses, for each way of reading as root', () => {
@@ -207,6 +209,16 @@ describe('the audit parser', () => {
     expect(uu('install ok installed', '"";', '"1";')).toBe(false);
     expect(uu('deinstall ok config-files', '"1";', '"1";')).toBe(false);
     expect(parseAudit(say('uu', 'install ok installed'), MARKER).unattendedUpgrades).toBe(false);
+  });
+
+  // Security review of #402, item 3: the 64 KiB cap can cut the last line, and `0.0.0.0:3306` cut to `0.0.0.0:33`
+  // would read as port 33.
+  it('drops a last line the output cap cut short', () => {
+    const cut = `${say('fail2ban', 'active')}${say('port', 'tcp LISTEN 0 151 0.0.0.0:3306 0.0.0.0:*').slice(0, -13)}`;
+    expect(cut.endsWith('0.0.0.0:33')).toBe(true);
+    const read = parseAudit(cut, MARKER);
+    expect(read.ports).toEqual([]);
+    expect(read.fail2ban).toBe(true);
   });
 
   it('reads only its own lines, each field checked: the rest of the output is the Server’s and is dropped', () => {

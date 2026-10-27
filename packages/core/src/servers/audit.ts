@@ -129,8 +129,10 @@ export function auditScript(marker: string, root: AuditRoot): string {
       'say sudo "$u" "$p"; done',
     'if [ -e /var/run/reboot-required ]; then say reboot yes; fi',
     `say fail2ban "$(t ${COMMAND_SECONDS} systemctl is-active fail2ban 2>/dev/null | first)"`,
-    // A simulation: apt-get -s installs nothing and needs no root. Only the count crosses.
-    `if u=$(t ${UPDATES_SECONDS} apt-get -s -o Debug::NoLocking=1 dist-upgrade 2>/dev/null </dev/null); then ` +
+    // A simulation: apt-get -s installs nothing and needs no root, and writes no package cache, even as root (review
+    // of #402). Only the count crosses.
+    `if u=$(t ${UPDATES_SECONDS} apt-get -s -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= ` +
+      `-o Debug::NoLocking=1 dist-upgrade 2>/dev/null </dev/null); then ` +
       `say updates "$(printf '%s\\n' "$u" | grep -c '^Inst .*-security' | first)"; fi`,
     // Rules {applet.deploy} doesn't manage, counted on the Server: only the counts cross.
     "f=0; c=''",
@@ -195,7 +197,9 @@ export function parseAudit(output: string, marker: string): AuditRead {
   const periodic = new Map<string, string>();
   const sudo = new Map<string, boolean | null>();
   const lines: string[] = [];
-  for (const line of output.split('\n')) {
+  // Every line the script prints ends with a newline: the last piece is empty, or a line the output cap cut short,
+  // whose fields could read as others (`0.0.0.0:3306` cut to `0.0.0.0:33`; review of #402).
+  for (const line of output.split('\n').slice(0, -1)) {
     if (!line.startsWith(prefix)) continue;
     const [key = '', a = '', b = ''] = line.slice(prefix.length).split('\u001f');
     if (key === 'sshd') {

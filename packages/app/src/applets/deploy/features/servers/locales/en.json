@@ -594,7 +594,7 @@
       "empty": "This server has not been audited yet. Run audit reads it without changing anything.",
       "error": "Could not audit the server",
       "at": "Audited {time}",
-      "partial": "Without root or passwordless sudo, this audit leaves out {checks}.",
+      "partial": "This audit couldn’t read {checks}: they need root or passwordless sudo.",
       "check": {
         "sshd": "sshd’s settings",
         "firewall": "the firewall",
@@ -637,7 +637,7 @@
         },
         "sudoNoPassword": {
           "title": "sudo asks {subject} for no password",
-          "text": "Anyone with that login is root. {applet.deploy} needs this for the login it uses; for any other, remove the NOPASSWD line with visudo."
+          "text": "Anyone with that login is root. Remove its NOPASSWD line with visudo, unless {applet.deploy} logs in as this user from another saved server."
         },
         "rebootRequired": {
           "title": "A reboot is waiting",

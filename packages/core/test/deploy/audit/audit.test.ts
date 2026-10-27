@@ -5,7 +5,7 @@ import {
   type ServerDraft,
 } from '@suite/contracts';
 import type { SshExecResult, SshSession } from '@suite/ssh';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createServerAudits } from '#core/applets/deploy/audit/audit';
 import { FIREWALL_READ_HEADER } from '#core/applets/deploy/changes/areas/firewall';
@@ -215,9 +215,14 @@ describe('the audit’s findings', () => {
   });
 
   it('finds each user sudo asks nothing, by name only, with nothing to provision', async () => {
-    expect(await found({ lines: withLines(['sudo', 'deploy', 'yes'], ['sudo', 'root', 'yes']) })).toEqual([
-      { id: 'sudoNoPassword', severity: 'medium', subject: 'deploy', fix: null },
+    expect(await found({ lines: withLines(['sudo', 'ubuntu', 'yes'], ['sudo', 'root', 'yes']) })).toEqual([
+      { id: 'sudoNoPassword', severity: 'medium', subject: 'ubuntu', fix: null },
     ]);
+  });
+
+  // Security review of #402, item 5: the Server's own login needs passwordless sudo for every change.
+  it('never finds the login {applet.deploy} uses, whose passwordless sudo provisioning needs', async () => {
+    expect(await found({ lines: withLines(['sudo', 'deploy', 'yes']) })).toEqual([]);
   });
 
   it('finds a reboot waiting, fail2ban off and rules another firewall keeps', async () => {
@@ -242,6 +247,45 @@ describe('the audit’s findings', () => {
     expect(audit.findings).toHaveLength(AUDIT_FINDINGS_MAX);
     expect(ids(audit.findings).slice(0, 3)).toEqual(['passwordLogin', 'firewallOff', 'openPort']);
     expect(ServerAuditSchema.safeParse(audit).success).toBe(true);
+  });
+});
+
+// Security review of #402, item 1: with sudo, a `sshd -T` that still fails leaves out the two most serious checks.
+describe('the audit with sudo that can’t read sshd', () => {
+  it('is partial and names sshd, rather than finding nothing', async () => {
+    const audit = await setup({
+      lines: CLEAN.filter(([key]) => key !== 'sshd.read' && key !== 'sshd'),
+    }).run();
+    expect(audit).toMatchObject({ partial: true, needsSudo: ['sshd'], findings: [] });
+  });
+});
+
+// Security review of #402, item 2: the firewall reader has no deadline of its own.
+describe('a firewall read that never answers', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('gives up with TIMEOUT, as the probe and the audit script do', async () => {
+    vi.useFakeTimers();
+    const fake: FakeAudit = { ufw: fakeUfw(), lines: CLEAN, sudo: true };
+    const base = session(fake);
+    const hanging: SshSession = {
+      ...base,
+      exec(command, options) {
+        if (!unwrap(command).startsWith(FIREWALL_READ_HEADER)) return base.exec(command, options);
+        return new Promise((_resolve, reject) =>
+          options?.signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+        );
+      },
+    };
+    const store = createMemoryStore();
+    const server = store.servers.insert(draft);
+    const audits = createServerAudits({ store, open: () => Promise.resolve(hanging) });
+    const settled = expect(audits.run(server.id, windowA)).rejects.toMatchObject({ code: 'TIMEOUT' });
+    await vi.advanceTimersByTimeAsync(30_001);
+    await settled;
+    expect(store.serverAudits.get(server.id)).toBeNull();
   });
 });
 
