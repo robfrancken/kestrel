@@ -1,22 +1,21 @@
-import type { ManagedProgress, ManagedRuntime, SiteCheckAction } from '@suite/contracts';
+import type { ManagedProgress, ManagedRuntime } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
 import type { FeatureContext } from '#app/shell/types';
 import { manager, tryCore } from '../composables/context';
 import { runtimeKey } from '../composables/runtimes';
-import { useHealthStore } from './health';
 
 // Managed runtimes (local sites Phase 3 plan §3.1): the panel's list, each install in flight from its
 // sites.managed.progress events, the last failure of each, and the confirmation every download waits for. The
 // confirmation names the size, the host and the licence; nothing downloads before the user says yes. A health rung's
-// install (installPhp, installNode) goes through the same confirmation, then sites.fixCheck, so the site's ladder
-// reads itself again once the install ends (`finished`).
+// install (installPhp, installNode) goes through the same confirmation, then installs exactly the build it named
+// (review of #331: never a second pick by the core); the site's ladder reads itself again once the install ends
+// (`finished`).
 
-/** What a confirmation starts: a plain install, or a rung's fix that installs. */
+/** What a confirmation starts: the install of this manifest build. */
 export interface InstallAsk {
   runtime: ManagedRuntime;
-  fix: { siteId: string; action: SiteCheckAction } | null;
 }
 
 export const useManagedStore = defineStore('sites.manager.managed', () => {
@@ -52,15 +51,11 @@ export const useManagedStore = defineStore('sites.manager.managed', () => {
     void load();
   }
 
-  /** Asks before downloading `version` of `kind`, as the manifest lists it; a rung's fix passes its action. */
-  async function ask(
-    kind: ManagedRuntime['kind'],
-    version: string,
-    fix: InstallAsk['fix'] = null,
-  ): Promise<void> {
+  /** Asks before downloading `version` of `kind`, as the manifest lists it. */
+  async function ask(kind: ManagedRuntime['kind'], version: string): Promise<void> {
     if (!runtimes.value.some((r) => r.kind === kind && r.version === version)) await load();
     const runtime = runtimes.value.find((r) => r.kind === kind && r.version === version);
-    if (runtime) asking.value = { runtime, fix };
+    if (runtime) asking.value = { runtime };
   }
 
   /** The user said yes: the panel opens on the install, which starts as the confirmation said. */
@@ -68,15 +63,13 @@ export const useManagedStore = defineStore('sites.manager.managed', () => {
     const asked = asking.value;
     asking.value = null;
     if (asked === null) return;
-    const { runtime, fix } = asked;
+    const { runtime } = asked;
     const key = runtimeKey(runtime);
     failed.value = withEntry(failed.value, key, null);
     show();
-    const started = fix
-      ? await useHealthStore().fix(fix.siteId, fix.action)
-      : await tryCore('sites.runtimes.error.install', () =>
-          manager().core.sites.managed.install({ kind: runtime.kind, version: runtime.version }),
-        );
+    const started = await tryCore('sites.runtimes.error.install', () =>
+      manager().core.sites.managed.install({ kind: runtime.kind, version: runtime.version }),
+    );
     const installId = started?.installId;
     if (installId === undefined || progress.value.has(key)) return;
     progress.value = withEntry(progress.value, key, {

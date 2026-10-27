@@ -115,6 +115,18 @@ export function parseShasums(text) {
   return sums;
 }
 
+/**
+ * The hash upstream lists for a build's file, or null where upstream publishes no checksums. A checksums file that
+ * doesn't list the build is an error, never a quiet fall back to hashing a download (review of #331).
+ */
+export function upstreamHash(sums, url) {
+  if (sums === null) return null;
+  const file = path.posix.basename(new URL(url).pathname);
+  const hash = sums.get(file);
+  if (hash === undefined) throw new Error(`${file} isn’t listed in its checksums file`);
+  return hash;
+}
+
 /** Why an entry can't go in the manifest, or null: https only, and its URL's host among its hosts. */
 export function entryProblem(entry) {
   const url = new URL(entry.url);
@@ -240,15 +252,15 @@ function codesignOf(binary) {
 /** Pins one target; null when upstream has no such build. */
 async function pin(target, { sums, codesign, log }) {
   const signNeeded = codesign && target.os === 'darwin' && target.arch === 'arm64';
-  const upstreamHash = sums?.get(path.posix.basename(new URL(target.url).pathname)) ?? null;
-  if (upstreamHash !== null && !signNeeded) {
+  const listed = upstreamHash(sums, target.url);
+  if (listed !== null && !signNeeded) {
     const found = await head(target.url);
     if (found === null) return null;
     return {
       ...target,
       hosts: found.hosts,
       size: found.size,
-      sha256: upstreamHash,
+      sha256: listed,
       unpackedMax: NODE_UNPACKED_MAX,
     };
   }
@@ -257,9 +269,9 @@ async function pin(target, { sums, codesign, log }) {
     const file = path.join(tmp, `download.${target.archive}`);
     const got = await download(target.url, file);
     if (got === null) return null;
-    if (upstreamHash !== null && upstreamHash !== got.sha256)
+    if (listed !== null && listed !== got.sha256)
       throw new Error(`${target.url}: the download’s SHA-256 isn’t the one SHASUMS256.txt lists`);
-    if (upstreamHash !== null) log(`  ${target.os}-${target.arch}: the download matches SHASUMS256.txt`);
+    if (listed !== null) log(`  ${target.os}-${target.arch}: the download matches SHASUMS256.txt`);
     const dir = await unpack(file, tmp);
     const top = target.strip === 1 ? (await readdir(dir))[0] : '';
     const bin = path.join(dir, top, target.bin);
@@ -271,7 +283,7 @@ async function pin(target, { sums, codesign, log }) {
       );
     const unpacked = await treeBytes(dir);
     const unpackedMax =
-      upstreamHash !== null ? NODE_UNPACKED_MAX : Math.max(got.size, Math.ceil((2 * unpacked) / MIB) * MIB);
+      listed !== null ? NODE_UNPACKED_MAX : Math.max(got.size, Math.ceil((2 * unpacked) / MIB) * MIB);
     return { ...target, hosts: got.hosts, size: got.size, sha256: got.sha256, unpackedMax };
   } finally {
     await rm(tmp, { recursive: true, force: true });
@@ -292,7 +304,10 @@ async function main(argv) {
     const { kind, version, oses } = parseSpec(spec);
     const targets = targetsFor(kind, version).filter((target) => oses === null || oses.includes(target.os));
     const checksums = targets[0].upstream.checksums;
-    const sums = checksums === null ? null : parseShasums(await (await fetch(checksums)).text());
+    // Through follow(): https on every hop, and an error status is an error, not an empty list.
+    const listing = checksums === null ? null : await follow(checksums, 'GET');
+    if (listing === null && checksums !== null) throw new Error(`${checksums}: not found`);
+    const sums = listing === null ? null : parseShasums(await listing.response.text());
     log(
       `${kind} ${version}${checksums ? ` (sizes by HEAD, hashes from ${checksums})` : ' (downloaded to hash)'}`,
     );

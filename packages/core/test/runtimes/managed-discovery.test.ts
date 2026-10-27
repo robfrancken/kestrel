@@ -1,3 +1,7 @@
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
 import type { PhpRuntime } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
@@ -9,6 +13,7 @@ import {
 } from '#core/runtimes/candidates';
 import { pickPhp } from '#core/runtimes/constraints';
 import { findPhp, phpCandidates } from '#core/runtimes/php';
+import { realRuntimeFileSystem } from '#core/runtimes/wrappers';
 import { fakeFs } from './fake-fs';
 
 // WP 13.15b (sites Phase 3 plan §3.1.3, "Discovery"): runtimes installed from the manifest live under
@@ -153,5 +158,29 @@ describe('code’s PHP', () => {
       run: (binary) => Promise.resolve(binary === '/data/runtimes/php/8.4.23/php' ? '8.4.23' : null),
     });
     expect(found).toEqual({ binary: '/data/runtimes/php/8.4.23/php', version: '8.4.23' });
+  });
+});
+
+// Review of #331: on the real file system, a version folder that is a link to a folder elsewhere isn't a managed
+// runtime, whatever it holds.
+describe('a planted link', () => {
+  it('isn’t listed, though the folder it points at has a marker and a php', () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'suite-managed-link-')));
+    try {
+      const elsewhere = path.join(root, 'elsewhere');
+      mkdirSync(elsewhere);
+      writeFileSync(path.join(elsewhere, '.installed'), marker('php'));
+      writeFileSync(path.join(elsewhere, 'php'), '');
+      mkdirSync(path.join(root, 'data', 'runtimes', 'php'), { recursive: true });
+      symlinkSync(elsewhere, path.join(root, 'data', 'runtimes', 'php', '8.4.23'));
+      const real = {
+        platform: process.platform,
+        fs: realRuntimeFileSystem,
+        managedRoot: path.join(root, 'data'),
+      };
+      expect(managedBinaries(real, 'php')).toEqual([]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

@@ -35,6 +35,7 @@ const fakeFs = (files: string[]) => ({
   isFile: (file: string) => files.includes(file),
   list: () => [],
   head: () => null,
+  isRealFolder: () => false,
 });
 
 const search = (platform: NodeJS.Platform, files: string[], pathEnv?: string): PhpSearch => ({

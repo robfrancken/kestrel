@@ -55,7 +55,11 @@ function install(
     : { values: { kind, install: version }, action: kind === 'php' ? 'installPhp' : 'installNode' };
 }
 
-function phpCheck(site: Site, facts: SiteFacts, installable: string | null): SiteCheck {
+/**
+ * The php rung. Its install is offered only while the site picks its PHP automatically: an install never changes a
+ * binary the user picked (review of #331).
+ */
+export function phpCheck(site: Site, facts: SiteFacts, installable: string | null): SiteCheck {
   if (site.kind !== 'laravel' && site.kind !== 'php') return row('php', 'skipped');
   const { runtime, problem } = site.php;
   const served =
@@ -63,7 +67,7 @@ function phpCheck(site: Site, facts: SiteFacts, installable: string | null): Sit
     runtime.usable &&
     problem === null &&
     phpSatisfies(runtime.version, facts.phpConstraint);
-  const offer = install('php', installable, served);
+  const offer = install('php', installable, served || site.php.setting !== '');
   if (runtime === null)
     return row(
       'php',
@@ -83,7 +87,8 @@ function phpCheck(site: Site, facts: SiteFacts, installable: string | null): Sit
   return row('php', problem === null ? 'ok' : 'warning', problem, values, null, offer.action);
 }
 
-function nodeCheck(site: Site, facts: SiteFacts, installable: string | null): SiteCheck {
+/** The node rung: Node has no per-site choice, so its install is offered whenever no Node here serves the site. */
+export function nodeCheck(site: Site, facts: SiteFacts, installable: string | null): SiteCheck {
   if (site.node === null) return row('node', 'skipped');
   const { runtime } = site.node;
   const served = runtime !== null && nodeSatisfies(runtime.version, facts.nodeConstraint);

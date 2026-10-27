@@ -54,7 +54,7 @@ import { readSitesSection, saveSitesSection } from './recipe/section';
 import { suggestRecipe } from './recipe/suggest';
 import { createSiteLogs, type SiteLogs } from './logs';
 import { stoppedRuntime } from './machine';
-import { createManagedService, type ManagedService } from './managed';
+import { createManagedService, installFromRung, type ManagedService } from './managed';
 import { detectManagers } from './managers';
 import { answers, answersOnLoopback, LOOPBACK_PURPOSE, loopbackProbe } from './ports';
 import {
@@ -733,23 +733,12 @@ export function sitesService(core: CoreServices): SitesService {
     async fixCheck(siteId, action, origin, signal) {
       await ready;
       const record = recordOf(siteId);
-      // Phase 3 (§3.1.3): the ladder's own pick, from the folder as it reads now; the renderer names no version.
+      // Phase 3 (§3.1.3): only what the site's rung offers, from the folder as it reads now; the renderer names no
+      // version.
       if (action === 'installPhp' || action === 'installNode') {
-        const { facts } = await contextOf(record);
-        const version =
-          action === 'installPhp'
-            ? await managed.installable('php', (v) => phpSatisfies(v, facts.phpConstraint))
-            : await managed.installable('node', (v) => nodeSatisfies(v, facts.nodeConstraint));
-        if (version === null)
-          throw sitesError(
-            'INVALID_INPUT',
-            `No build for this computer serves ${record.name}`,
-            'notAvailableHere',
-          );
-        return {
-          process: null,
-          ...(await managed.install(action === 'installPhp' ? 'php' : 'node', version)),
-        };
+        const context = await contextOf(record);
+        const site = siteView(context, runtimeOf(siteId), routedUrl(context.record), tasksOf(siteId));
+        return installFromRung(action, site, context.facts, managed);
       }
       if (action === 'prepareEnv')
         throw suiteError('UNSUPPORTED', 'sites.fixCheck prepareEnv is not implemented yet (WP 13.22)');

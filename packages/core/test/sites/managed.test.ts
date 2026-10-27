@@ -2,11 +2,12 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import type { ManagedProgress, ManagedRuntimeKind } from '@suite/contracts';
+import type { ManagedProgress, ManagedRuntimeKind, Site } from '@suite/contracts';
 import type { EgressGate } from '@suite/egress';
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { createManagedService, type ManagedDeps } from '#core/applets/sites/managed';
+import type { SiteFacts } from '#core/applets/sites/detect';
+import { createManagedService, installFromRung, type ManagedDeps } from '#core/applets/sites/managed';
 import { phpSatisfies } from '#core/runtimes/constraints';
 import { InstallError, MANIFEST, writeMarker, type ManifestEntry } from '#core/runtimes/managed';
 import { runtimeDir } from '#core/runtimes/managed/layout';
@@ -277,14 +278,85 @@ describe('remove', () => {
 });
 
 describe('the rung’s pick', () => {
-  it('is the newest build here whose version the constraint takes, not installed yet', async () => {
-    const { dataDir, service } = setup();
+  it('is the newest build here whose version the constraint takes', async () => {
+    const { service } = setup();
     expect(await service.installable('php', (v) => phpSatisfies(v, '^8.4'))).toBe('8.5.8');
     expect(await service.installable('php', (v) => phpSatisfies(v, '~8.4.0'))).toBe('8.4.23');
-    await installed(dataDir, 'php', '8.4.23');
-    expect(await service.installable('php', (v) => phpSatisfies(v, '~8.4.0'))).toBe('8.4.22');
     expect(await service.installable('php', (v) => phpSatisfies(v, '^9.0'))).toBeNull();
     expect(await service.installable('node', () => true)).toBeNull();
+  });
+
+  // Review of #331: an installed build that serves the site already is the answer; offering another repeats forever.
+  it('is none while an installed managed build already satisfies the constraint', async () => {
+    const { dataDir, service } = setup();
+    await installed(dataDir, 'php', '8.4.22');
+    expect(await service.installable('php', (v) => phpSatisfies(v, '~8.4.0'))).toBeNull();
+    expect(await service.installable('php', (v) => phpSatisfies(v, '^8.5'))).toBe('8.5.8');
+  });
+});
+
+// Review of #331: sites.fixCheck's installPhp and installNode install only what the site's own rung offers, and the
+// version that rung names; a site whose rung offers nothing is refused before anything downloads.
+describe('the rung’s install', () => {
+  const site = (patch: Partial<Site> = {}): Site =>
+    ({
+      id: 's1',
+      name: 'shop',
+      kind: 'laravel',
+      php: { setting: '', runtime: null, problem: 'phpNotFound' },
+      node: null,
+      ...patch,
+    }) as Site;
+  const facts = (patch: Partial<SiteFacts> = {}): SiteFacts =>
+    ({ phpConstraint: '^8.4', nodeConstraint: null, ...patch }) as SiteFacts;
+  const fakeManaged = (pick: string | null) => {
+    const installs: string[] = [];
+    return {
+      installs,
+      installable: () => Promise.resolve(pick),
+      install: (kind: ManagedRuntimeKind, version: string) => {
+        installs.push(`${kind}@${version}`);
+        return Promise.resolve({ installId: 'install-1' });
+      },
+    };
+  };
+
+  it('installs the rung’s pick and answers its installId', async () => {
+    const managed = fakeManaged('8.5.8');
+    expect(await installFromRung('installPhp', site(), facts(), managed)).toEqual({
+      process: null,
+      installId: 'install-1',
+    });
+    expect(managed.installs).toEqual(['php@8.5.8']);
+  });
+
+  it('refuses an action the rung doesn’t offer: no Node here, a PHP the user picked, or a PHP that serves', async () => {
+    const managed = fakeManaged('24.22.1');
+    await expect(installFromRung('installNode', site(), facts(), managed)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const picked = site({ php: { setting: '/opt/php', runtime: null, problem: 'phpNotFound' } });
+    await expect(installFromRung('installPhp', picked, facts(), managed)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    const served = site({
+      php: {
+        setting: '',
+        runtime: { binary: '/usr/bin/php', version: '8.4.3', source: 'path', wrapper: null, usable: true },
+        problem: null,
+      },
+    });
+    await expect(installFromRung('installPhp', served, facts(), managed)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+    expect(managed.installs).toEqual([]);
+  });
+
+  it('says no build serves the site when the manifest has none', async () => {
+    await expect(installFromRung('installPhp', site(), facts(), fakeManaged(null))).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notAvailableHere' },
+    });
   });
 });
 

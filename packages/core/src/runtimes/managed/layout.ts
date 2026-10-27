@@ -1,4 +1,5 @@
-import { lstat, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { MANAGED_RUNTIME_KINDS, ManagedVersionSchema, type ManagedRuntimeKind } from '@suite/contracts';
@@ -8,7 +9,9 @@ import { isInsidePath } from './manifest';
 
 // Where managed runtimes live (sites Phase 3 plan §3.1.3): <dataDir>/runtimes/<kind>/<version>/, shared with `code`.
 // A runtime counts as installed once its `.installed` marker is written, which the installer does last, just before
-// the folder is renamed into place. Half-finished work lives in `.partial/` and is removed at the next start.
+// the folder is renamed into place. Half-finished work lives in `.partial/` and is removed at the next start. A kind
+// or version folder counts only as a real folder: a link to one elsewhere is never listed, walked or run (review of
+// #331).
 
 export interface InstalledRuntime {
   kind: ManagedRuntimeKind;
@@ -68,15 +71,25 @@ async function readMarker(dir: string): Promise<RuntimeMarker | null> {
 }
 
 /** The version folders of each kind, whether installed or not. */
+/** Whether `dir` is a folder itself, by lstat: a link to a folder is not. */
+const isRealFolder = (dir: string): Promise<boolean> =>
+  lstat(dir).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
+
+/** The version folders of each kind, whether installed or not; real folders only, never a link. */
 async function versionFolders(
   dataDir: string,
 ): Promise<{ kind: ManagedRuntimeKind; version: string; dir: string }[]> {
   const found: { kind: ManagedRuntimeKind; version: string; dir: string }[] = [];
   for (const kind of MANAGED_RUNTIME_KINDS) {
-    const names = await readdir(path.join(runtimesRoot(dataDir), kind)).catch(() => [] as string[]);
-    for (const version of names.sort())
-      if (ManagedVersionSchema.safeParse(version).success)
-        found.push({ kind, version, dir: runtimeDir(dataDir, kind, version) });
+    const kindDir = path.join(runtimesRoot(dataDir), kind);
+    if (!(await isRealFolder(kindDir))) continue;
+    const entries = await readdir(kindDir, { withFileTypes: true }).catch(() => []);
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1)))
+      if (entry.isDirectory() && ManagedVersionSchema.safeParse(entry.name).success)
+        found.push({ kind, version: entry.name, dir: runtimeDir(dataDir, kind, entry.name) });
   }
   return found;
 }
@@ -98,8 +111,9 @@ export async function cleanPartial(dataDir: string): Promise<void> {
     if ((await readMarker(dir)) === null) await rm(dir, { recursive: true, force: true });
 }
 
-/** The bytes of the files under `dir`, by lstat: a link is counted as itself and never followed. */
+/** The bytes of the files under `dir`, by lstat: a link is counted as itself and never followed, `dir` included. */
 export async function folderBytes(dir: string): Promise<number> {
+  if (!(await isRealFolder(dir))) return 0;
   let total = 0;
   for (const name of await readdir(dir).catch(() => [] as string[])) {
     const file = path.join(dir, name);
@@ -115,5 +129,16 @@ export async function removeRuntime(
   kind: ManagedRuntimeKind,
   version: string,
 ): Promise<void> {
-  await rm(runtimeDir(dataDir, kind, version), { recursive: true, force: true });
+  // One rename takes the runtime out of its place, so a file that can't be deleted (locked on Windows) never leaves
+  // half a runtime there; what is left waits in .partial/ for the next start's cleanPartial.
+  const partial = partialRoot(dataDir);
+  await mkdir(partial, { recursive: true, mode: 0o700 });
+  const removed = path.join(partial, `remove-${randomBytes(6).toString('hex')}`);
+  try {
+    await rename(runtimeDir(dataDir, kind, version), removed);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return;
+    throw error;
+  }
+  await rm(removed, { recursive: true, force: true });
 }
