@@ -1,25 +1,29 @@
 <script setup lang="ts">
 import { TargetUrlSchema, type ReviewSession } from '@suite/contracts';
-import { Copy, ExternalLink, Globe } from '@lucide/vue';
+import { AppWindow, Copy, ExternalLink, Globe } from '@lucide/vue';
 import { CommonButton, CommonInput } from '@suite/ui-kit';
 import { computed, nextTick, shallowRef, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { targetAction } from '../composables/model';
+import { opensInWindow } from '../composables/window';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { useBranchSiteStore } from '../stores/site';
+import { useReviewWindowStore } from '../stores/window';
 import SiteTarget from './SiteTarget.vue';
 
 // The target bar (review design §4.1): where the tester tests. Run locally (primary, WP 14.7) shows only while sites
 // registers sites.runBranch, and needs a Project for the repository: without one it offers Open folder as Project….
 // Test at a URL… is the standalone path (§2.1): the URL, Open (what main opens: https, or a local site over http;
-// Copy for any other) and Change…. A branch site is SiteTarget's.
+// Copy for any other) and Change…. A branch site is SiteTarget's. Phase 3 plan §3.1.1 (PR 10): Open in review window,
+// for a target main opens or a branch site that serves, while the session has no window open.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const store = useReviewStore();
 const sessions = useSessionStore();
 const sites = useBranchSiteStore();
+const windows = useReviewWindowStore();
 
 const editing = shallowRef(false);
 const draft = shallowRef('');
@@ -27,6 +31,9 @@ const invalid = shallowRef(false);
 const input = useTemplateRef<InstanceType<typeof CommonInput>>('input');
 const url = computed(() => (props.session.target.kind === 'url' ? props.session.target.url : null));
 const readOnly = computed(() => props.session.state === 'superseded');
+const canOpenWindow = computed(
+  () => !editing.value && windows.browser === null && opensInWindow(props.session, sites.view.kind === 'serving'),
+);
 
 async function edit(): Promise<void> {
   draft.value = url.value ?? 'https://';
@@ -152,5 +159,14 @@ function onKeydown(event: KeyboardEvent): void {
         }}</CommonButton>
       </template>
     </template>
+    <CommonButton
+      v-if="canOpenWindow"
+      size="xs"
+      data-testid="review.target.openWindow"
+      @click="windows.open()"
+    >
+      <AppWindow class="size-3.5" aria-hidden="true" />
+      {{ t('review.target.openWindow') }}
+    </CommonButton>
   </div>
 </template>
