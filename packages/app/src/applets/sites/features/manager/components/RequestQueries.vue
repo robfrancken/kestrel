@@ -42,7 +42,9 @@ function open(file: string, line: number): void {
 <template>
   <div class="grid gap-3 p-3" data-testid="sites.requests.queries">
     <p class="text-text-2 text-xs" data-testid="sites.requests.queries.summary">{{ summary }}</p>
-    <p v-if="request.truncated.queries" class="text-text-3 text-xs">{{ t('sites.requests.queriesTruncated') }}</p>
+    <p v-if="request.truncated.queries" class="text-text-3 text-xs">
+      {{ t('sites.requests.queriesTruncated') }}
+    </p>
     <p v-if="lens.queries.length === 0" class="text-text-3 text-xs">
       {{ request.app ? t('sites.requests.noQueries') : t('sites.requests.noAppSide') }}
     </p>
@@ -53,8 +55,12 @@ function open(file: string, line: number): void {
       :data-testid="`sites.requests.query.${query.index}`"
     >
       <div class="flex flex-wrap items-center gap-1.5 text-xs">
-        <span class="text-text-2 font-mono">{{ t('sites.requests.ms', { ms: query.event.timeMs.toFixed(1) }) }}</span>
-        <span v-if="query.slow" class="bg-warning-soft text-warning rounded-sm px-1">{{ t('sites.requests.badge.slow') }}</span>
+        <span class="text-text-2 font-mono">{{
+          t('sites.requests.ms', { ms: query.event.timeMs.toFixed(1) })
+        }}</span>
+        <span v-if="query.slow" class="bg-warning-soft text-warning rounded-sm px-1">{{
+          t('sites.requests.badge.slow')
+        }}</span>
         <span v-if="query.groupId !== null" class="bg-danger-soft text-danger rounded-sm px-1">{{
           t('sites.requests.badge.nPlusOne')
         }}</span>
@@ -84,12 +90,13 @@ function open(file: string, line: number): void {
           </CommonButton>
         </span>
       </div>
-      <pre class="bg-surface-2 overflow-x-auto rounded-sm p-2 font-mono text-xs whitespace-pre-wrap">{{ query.event.sql }}</pre>
+      <pre class="bg-surface-2 overflow-x-auto rounded-sm p-2 font-mono text-xs whitespace-pre-wrap">{{
+        query.event.sql
+      }}</pre>
       <pre
         v-if="query.event.bindings.length > 0"
         class="text-text-2 overflow-x-auto font-mono text-xs whitespace-pre-wrap"
-        >{{ JSON.stringify(query.event.bindings) }}</pre
-      >
+        >{{ JSON.stringify(query.event.bindings) }}</pre>
       <p v-if="query.event.altered" class="text-text-3 text-xs">{{ t('sites.requests.altered') }}</p>
     </div>
   </div>

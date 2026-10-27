@@ -1,4 +1,4 @@
-import { toSuiteError, type CapturedRequest, type CapturedRequestSummary, type CaptureModeState } from '@suite/contracts';
+import type { CapturedRequest, CapturedRequestSummary, CaptureModeState } from '@suite/contracts';
 import { defineStore } from 'pinia';
 import { shallowRef } from 'vue';
 
@@ -86,8 +86,10 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
   }
 
   async function select(requestId: string): Promise<void> {
+    const id = siteId.value;
     const found = await tryCore('sites.requests.error.get', () => core().requests.get({ requestId }));
-    if (found !== undefined) detail.value = found;
+    // The core answers the first site that has the id (review of #366): only the site on screen's is shown.
+    if (found !== undefined && found.siteId === id && siteId.value === id) detail.value = found;
   }
 
   async function clear(): Promise<void> {
@@ -122,13 +124,16 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
         description: ctx.i18n.t('sites.requests.notFoundHint'),
       });
     if (!isRequestId(requestId)) return notFound();
-    let found: CapturedRequest;
-    try {
-      found = await core().requests.get({ requestId });
-    } catch (error) {
-      if (toSuiteError(error).code === 'NOT_FOUND') return notFound();
-      return void (await tryCore('sites.requests.error.get', () => Promise.reject(error)));
-    }
+    const found = await tryCore(
+      'sites.requests.error.get',
+      () => core().requests.get({ requestId }),
+      (failure) => {
+        if (failure.code !== 'NOT_FOUND') return false;
+        notFound();
+        return true;
+      },
+    );
+    if (found === undefined) return;
     useManagerUiStore().select(found.siteId, 'requests');
     await load(found.siteId);
     detail.value = found;
@@ -140,5 +145,23 @@ export const useRequestsStore = defineStore('sites.manager.requests', () => {
     });
   }
 
-  return { siteId, items, next, dropped, loaded, filter, detail, mode, load, more, setFilter, select, clear, setMode, readMode, open, listen };
+  return {
+    siteId,
+    items,
+    next,
+    dropped,
+    loaded,
+    filter,
+    detail,
+    mode,
+    load,
+    more,
+    setFilter,
+    select,
+    clear,
+    setMode,
+    readMode,
+    open,
+    listen,
+  };
 });

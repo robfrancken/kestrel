@@ -1,11 +1,17 @@
 <script setup lang="ts">
 import type { CapturedRequest, Site } from '@suite/contracts';
 import { Copy, FileCode } from '@lucide/vue';
-import { CommonButton, CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
+import {
+  CommonButton,
+  CommonTabs,
+  CommonTabsContent,
+  CommonTabsList,
+  CommonTabsTrigger,
+} from '@suite/ui-kit';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
-import { curlOf, editorPath } from '../composables/requests';
+import { curlOf, editorPath, multipartParts } from '../composables/requests';
 import RequestQueries from './RequestQueries.vue';
 
 // One captured request (capture and snapshot design §8.4): Request, Response, Queries, Logs, Exceptions, Mail and
@@ -49,8 +55,12 @@ const count = (tab: (typeof TABS)[number]): number | null => {
       <span class="font-mono font-semibold">{{ request.method }}</span>
       <span class="min-w-0 flex-1 truncate font-mono" :title="request.path">{{ request.path }}</span>
       <span class="text-text-2">{{ request.status ?? t('sites.requests.noStatus') }}</span>
-      <span v-if="request.ms !== null" class="text-text-3">{{ t('sites.requests.ms', { ms: Math.round(request.ms) }) }}</span>
-      <span v-if="request.visitor" class="text-text-3">{{ t('sites.requests.visitor', { visitor: request.visitor }) }}</span>
+      <span v-if="request.ms !== null" class="text-text-3">{{
+        t('sites.requests.ms', { ms: Math.round(request.ms) })
+      }}</span>
+      <span v-if="request.visitor" class="text-text-3">{{
+        t('sites.requests.visitor', { visitor: request.visitor })
+      }}</span>
       <CommonButton size="xs" variant="ghost" data-testid="sites.requests.copyCurl" @click="copyCurl">
         <Copy class="size-3" aria-hidden="true" />
         {{ t('sites.requests.copyCurl') }}
@@ -63,11 +73,18 @@ const count = (tab: (typeof TABS)[number]): number | null => {
           :key="tab"
           :value="tab"
           :data-testid="`sites.requests.detail.tab.${tab}`"
-          >{{ count(tab) === null ? t(`sites.requests.tab.${tab}`) : t('sites.requests.tabCount', { tab: t(`sites.requests.tab.${tab}`), n: count(tab) }) }}</CommonTabsTrigger
+          >{{
+            count(tab) === null
+              ? t(`sites.requests.tab.${tab}`)
+              : t('sites.requests.tabCount', { tab: t(`sites.requests.tab.${tab}`), n: count(tab) })
+          }}</CommonTabsTrigger
         >
       </CommonTabsList>
 
-      <CommonTabsContent value="request" class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs">
+      <CommonTabsContent
+        value="request"
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs"
+      >
         <table v-if="request.query.length > 0" class="w-full" data-testid="sites.requests.request.query">
           <tr v-for="(pair, index) in request.query" :key="index">
             <th class="text-text-2 w-48 pr-2 text-left align-top font-mono font-normal">{{ pair.key }}</th>
@@ -81,18 +98,45 @@ const count = (tab: (typeof TABS)[number]): number | null => {
           </tr>
         </table>
         <template v-if="request.request.body">
+          <table
+            v-if="request.request.body.text !== null && multipartParts(request.request.body.text)"
+            class="w-full"
+            data-testid="sites.requests.request.parts"
+          >
+            <tr v-for="(part, index) in multipartParts(request.request.body.text)" :key="index">
+              <th class="text-text-2 w-48 pr-2 text-left align-top font-mono font-normal">{{ part.name }}</th>
+              <td class="font-mono break-all">
+                {{
+                  'value' in part
+                    ? part.value
+                    : t('sites.requests.part', { file: part.file, type: part.type, size: part.size })
+                }}
+              </td>
+            </tr>
+          </table>
           <pre
-            v-if="request.request.body.text !== null"
+            v-else-if="request.request.body.text !== null"
             class="bg-surface-2 overflow-x-auto rounded-sm p-2 font-mono whitespace-pre-wrap"
             data-testid="sites.requests.request.body"
-            >{{ request.request.body.text }}</pre
-          >
-          <p v-else class="text-text-3">{{ t('sites.requests.bodyNotKept', { type: request.request.body.type, bytes: request.request.body.bytes }) }}</p>
-          <p v-if="request.request.body.truncated" class="text-text-3">{{ t('sites.requests.bodyTruncated') }}</p>
+            >{{ request.request.body.text }}</pre>
+          <p v-else class="text-text-3">
+            {{
+              t('sites.requests.bodyNotKept', {
+                type: request.request.body.type,
+                bytes: request.request.body.bytes,
+              })
+            }}
+          </p>
+          <p v-if="request.request.body.truncated" class="text-text-3">
+            {{ t('sites.requests.bodyTruncated') }}
+          </p>
         </template>
       </CommonTabsContent>
 
-      <CommonTabsContent value="response" class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs">
+      <CommonTabsContent
+        value="response"
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs"
+      >
         <p v-if="request.response === null" class="text-text-3">{{ t('sites.requests.noResponse') }}</p>
         <template v-else>
           <table class="w-full" data-testid="sites.requests.response.headers">
@@ -106,10 +150,18 @@ const count = (tab: (typeof TABS)[number]): number | null => {
               v-if="request.response.body.text !== null"
               class="bg-surface-2 overflow-x-auto rounded-sm p-2 font-mono whitespace-pre-wrap"
               data-testid="sites.requests.response.body"
-              >{{ request.response.body.text }}</pre
-            >
-            <p v-else class="text-text-3">{{ t('sites.requests.bodyNotKept', { type: request.response.body.type, bytes: request.response.body.bytes }) }}</p>
-            <p v-if="request.response.body.truncated" class="text-text-3">{{ t('sites.requests.bodyTruncated') }}</p>
+              >{{ request.response.body.text }}</pre>
+            <p v-else class="text-text-3">
+              {{
+                t('sites.requests.bodyNotKept', {
+                  type: request.response.body.type,
+                  bytes: request.response.body.bytes,
+                })
+              }}
+            </p>
+            <p v-if="request.response.body.truncated" class="text-text-3">
+              {{ t('sites.requests.bodyTruncated') }}
+            </p>
           </template>
         </template>
       </CommonTabsContent>
@@ -118,7 +170,10 @@ const count = (tab: (typeof TABS)[number]): number | null => {
         <RequestQueries :request="request" :root="site.rootPath" />
       </CommonTabsContent>
 
-      <CommonTabsContent value="logs" class="grid min-h-0 flex-1 content-start gap-2 overflow-auto p-3 text-xs">
+      <CommonTabsContent
+        value="logs"
+        class="grid min-h-0 flex-1 content-start gap-2 overflow-auto p-3 text-xs"
+      >
         <p v-if="request.logs.length === 0" class="text-text-3">{{ t('sites.requests.noLogs') }}</p>
         <div v-for="(log, index) in request.logs" :key="index" :data-testid="`sites.requests.log.${index}`">
           <p class="text-text-2">{{ `${log.level} · ${log.channel ?? ''} · ${log.at}` }}</p>
@@ -127,9 +182,18 @@ const count = (tab: (typeof TABS)[number]): number | null => {
         </div>
       </CommonTabsContent>
 
-      <CommonTabsContent value="exceptions" class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs">
-        <p class="text-text-3" data-testid="sites.requests.exceptions.note">{{ t('sites.requests.ownReport') }}</p>
-        <div v-for="(exception, index) in request.exceptions" :key="index" :data-testid="`sites.requests.exception.${index}`">
+      <CommonTabsContent
+        value="exceptions"
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs"
+      >
+        <p class="text-text-3" data-testid="sites.requests.exceptions.note">
+          {{ t('sites.requests.ownReport') }}
+        </p>
+        <div
+          v-for="(exception, index) in request.exceptions"
+          :key="index"
+          :data-testid="`sites.requests.exception.${index}`"
+        >
           <p class="font-mono font-semibold">{{ exception.class }}</p>
           <pre class="font-mono whitespace-pre-wrap">{{ exception.message }}</pre>
           <CommonButton
@@ -150,36 +214,59 @@ const count = (tab: (typeof TABS)[number]): number | null => {
                 :data-testid="`sites.requests.exception.${index}.frame.${at}`"
                 @click="open(frame.file, frame.line)"
               >
-                {{ `${frame.file ?? ''}:${frame.line ?? ''} ${frame.function ?? ''}` }}
+                {{ `${frame.file ?? ''}:${frame.line ?? ''} ${frame.call}` }}
               </button>
             </li>
           </ol>
         </div>
       </CommonTabsContent>
 
-      <CommonTabsContent value="mail" class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs">
+      <CommonTabsContent
+        value="mail"
+        class="grid min-h-0 flex-1 content-start gap-3 overflow-auto p-3 text-xs"
+      >
         <p v-if="request.mail.length === 0" class="text-text-3">{{ t('sites.requests.noMail') }}</p>
-        <div v-for="(mail, index) in request.mail" :key="index" class="grid gap-1" :data-testid="`sites.requests.mail.${index}`">
+        <div
+          v-for="(mail, index) in request.mail"
+          :key="index"
+          class="grid gap-1"
+          :data-testid="`sites.requests.mail.${index}`"
+        >
           <p class="font-semibold">{{ mail.subject ?? t('sites.requests.noSubject') }}</p>
-          <p class="text-text-2">{{ t('sites.requests.mailTo', { from: mail.from.join(', '), to: mail.to.join(', ') }) }}</p>
+          <p class="text-text-2">
+            {{ t('sites.requests.mailTo', { from: mail.from.join(', '), to: mail.to.join(', ') }) }}
+          </p>
           <pre v-if="mail.text" class="font-mono whitespace-pre-wrap">{{ mail.text }}</pre>
           <p v-if="mail.html" class="text-text-3">{{ t('sites.requests.htmlSource') }}</p>
           <pre
             v-if="mail.html"
             class="bg-surface-2 overflow-x-auto rounded-sm p-2 font-mono whitespace-pre-wrap"
             :data-testid="`sites.requests.mail.${index}.html`"
-            >{{ mail.html }}</pre
-          >
+            >{{ mail.html }}</pre>
           <p v-for="(file, at) in mail.attachments" :key="at" class="text-text-2">
             {{ t('sites.requests.attachment', { name: file.name, type: file.type, size: file.size }) }}
           </p>
         </div>
       </CommonTabsContent>
 
-      <CommonTabsContent value="jobs" class="grid min-h-0 flex-1 content-start gap-1 overflow-auto p-3 text-xs">
+      <CommonTabsContent
+        value="jobs"
+        class="grid min-h-0 flex-1 content-start gap-1 overflow-auto p-3 text-xs"
+      >
         <p v-if="request.jobs.length === 0" class="text-text-3">{{ t('sites.requests.noJobs') }}</p>
-        <p v-for="(job, index) in request.jobs" :key="index" class="font-mono" :data-testid="`sites.requests.job.${index}`">
-          {{ t('sites.requests.job', { job: job.job, queue: job.queue ?? '', connection: job.connection ?? '' }) }}
+        <p
+          v-for="(job, index) in request.jobs"
+          :key="index"
+          class="font-mono"
+          :data-testid="`sites.requests.job.${index}`"
+        >
+          {{
+            t('sites.requests.job', {
+              job: job.job,
+              queue: job.queue ?? '',
+              connection: job.connection ?? '',
+            })
+          }}
         </p>
       </CommonTabsContent>
     </CommonTabs>

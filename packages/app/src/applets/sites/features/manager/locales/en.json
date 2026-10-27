@@ -1055,7 +1055,8 @@
       "mailCount": "{n} mail | {n} mails",
       "viaShare": "Shared visitor",
       "more": "Load more",
-      "pick": "Pick a request to see it whole."
+      "pick": "Pick a request to see it whole.",
+      "part": "A file, {file} ({type}, {size} bytes): kept as its name only"
     }
   },
   "settings": {

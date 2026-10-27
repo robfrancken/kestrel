@@ -33,7 +33,13 @@ const mode = computed(() => store.mode);
 const filter = computed(() => store.filter);
 const set = (patch: Partial<RequestFilter>) => store.setFilter(patch);
 const tone = (status: number | null) =>
-  status === null ? 'text-text-3' : status >= 500 ? 'text-danger' : status >= 400 ? 'text-warning' : 'text-text-2';
+  status === null
+    ? 'text-text-3'
+    : status >= 500
+      ? 'text-danger'
+      : status >= 400
+        ? 'text-warning'
+        : 'text-text-2';
 </script>
 
 <template>
@@ -45,25 +51,45 @@ const tone = (status: number | null) =>
             id="sites-requests-enabled"
             :model-value="mode.mode !== 'off'"
             data-testid="sites.requests.enabled"
-            @update:model-value="(on: boolean | 'indeterminate') => store.setMode(site.id, on === true ? 'http' : 'off')"
+            @update:model-value="
+              (on: boolean | 'indeterminate') => store.setMode(site.id, on === true ? 'http' : 'off')
+            "
           />
           <CommonLabel for="sites-requests-enabled">{{ t('sites.requests.enabled') }}</CommonLabel>
         </div>
-        <span class="text-text-2" data-testid="sites.requests.mode">{{ t(`sites.requests.modeName.${mode.mode}`) }}</span>
+        <span class="text-text-2" data-testid="sites.requests.mode">{{
+          t(`sites.requests.modeName.${mode.mode}`)
+        }}</span>
         <template v-if="mode.mode === 'full'">
-          <span class="bg-success-soft text-success rounded-sm px-1.5" data-testid="sites.requests.modeFull">{{
-            t('sites.requests.appRecorded')
-          }}</span>
-          <CommonButton size="sm" variant="ghost" data-testid="sites.requests.stopApp" @click="store.setMode(site.id, 'http')">{{
-            t('sites.requests.stopApp')
-          }}</CommonButton>
+          <span
+            class="bg-success-soft text-success rounded-sm px-1.5"
+            data-testid="sites.requests.modeFull"
+            >{{ t('sites.requests.appRecorded') }}</span
+          >
+          <CommonButton
+            size="sm"
+            variant="ghost"
+            data-testid="sites.requests.stopApp"
+            @click="store.setMode(site.id, 'http')"
+            >{{ t('sites.requests.stopApp') }}</CommonButton
+          >
         </template>
-        <RecordAppPress v-else-if="mode.appSupported && mode.mode !== 'off'" :site-id="site.id" :site-name="site.name" />
+        <RecordAppPress
+          v-else-if="mode.appSupported && mode.mode !== 'off'"
+          :site-id="site.id"
+          :site-name="site.name"
+        />
         <span v-else-if="!mode.appSupported" class="text-text-3" data-testid="sites.requests.unsupported">{{
           t(`sites.requests.unsupported.${mode.reason ?? 'notRunHere'}`)
         }}</span>
       </template>
-      <CommonButton size="sm" variant="ghost" class="ml-auto" data-testid="sites.requests.clear" @click="store.clear()">
+      <CommonButton
+        size="sm"
+        variant="ghost"
+        class="ml-auto"
+        data-testid="sites.requests.clear"
+        @click="store.clear()"
+      >
         <Trash2 class="size-3.5" aria-hidden="true" />
         {{ t('sites.requests.clear') }}
       </CommonButton>
@@ -71,7 +97,7 @@ const tone = (status: number | null) =>
     <div class="border-line flex flex-wrap items-center gap-3 border-b px-4 py-2 text-xs">
       <CommonInput
         :model-value="filter.text"
-        class="h-7 w-56"
+        class="h-8 w-56"
         :placeholder="t('sites.requests.filter.text')"
         :aria-label="t('sites.requests.filter.text')"
         maxlength="256"
@@ -80,7 +106,7 @@ const tone = (status: number | null) =>
       />
       <CommonNativeSelect
         :model-value="filter.status"
-        class="h-7 w-32"
+        class="h-8 w-36"
         :aria-label="t('sites.requests.filter.status')"
         data-testid="sites.requests.filter.status"
         @change="set({ status: ($event.target as HTMLSelectElement).value as RequestFilter['status'] })"
@@ -108,11 +134,19 @@ const tone = (status: number | null) =>
         <CommonLabel for="sites-requests-assets">{{ t('sites.requests.filter.assets') }}</CommonLabel>
       </div>
     </div>
-    <p v-if="store.dropped > 0" class="text-warning px-4 pt-2 text-xs" role="status" data-testid="sites.requests.dropped">
+    <p
+      v-if="store.dropped > 0"
+      class="text-warning px-4 pt-2 text-xs"
+      role="status"
+      data-testid="sites.requests.dropped"
+    >
       {{ t('sites.requests.dropped', { n: store.dropped }, store.dropped) }}
     </p>
     <div class="flex min-h-0 flex-1">
-      <ul class="border-line min-h-0 w-[26rem] shrink-0 overflow-auto border-r" data-testid="sites.requests.list">
+      <ul
+        class="border-line min-h-0 w-[26rem] shrink-0 overflow-auto border-r"
+        data-testid="sites.requests.list"
+      >
         <li v-if="store.loaded && store.items.length === 0" class="text-text-3 p-4 text-xs">
           {{ t('sites.requests.empty') }}
         </li>
@@ -131,19 +165,28 @@ const tone = (status: number | null) =>
             <span :class="tone(item.status)">{{ item.status ?? t('sites.requests.noStatus') }}</span>
             <span class="text-text-3 col-span-3 flex flex-wrap gap-2">
               <span v-if="item.ms !== null">{{ t('sites.requests.ms', { ms: Math.round(item.ms) }) }}</span>
-              <span v-if="item.app">{{ t('sites.requests.queryCount', { n: item.counts.queries }, item.counts.queries) }}</span>
+              <span v-if="item.app">{{
+                t('sites.requests.queryCount', { n: item.counts.queries }, item.counts.queries)
+              }}</span>
               <span v-if="item.counts.errors > 0" class="text-danger">{{
                 t('sites.requests.errorCount', { n: item.counts.errors }, item.counts.errors)
               }}</span>
-              <span v-if="item.counts.mail > 0">{{ t('sites.requests.mailCount', { n: item.counts.mail }, item.counts.mail) }}</span>
+              <span v-if="item.counts.mail > 0">{{
+                t('sites.requests.mailCount', { n: item.counts.mail }, item.counts.mail)
+              }}</span>
               <span v-if="item.via === 'share'">{{ t('sites.requests.viaShare') }}</span>
             </span>
           </button>
         </li>
         <li v-if="store.next !== null" class="p-2">
-          <CommonButton size="sm" variant="ghost" class="w-full" data-testid="sites.requests.more" @click="store.more()">{{
-            t('sites.requests.more')
-          }}</CommonButton>
+          <CommonButton
+            size="sm"
+            variant="ghost"
+            class="w-full"
+            data-testid="sites.requests.more"
+            @click="store.more()"
+            >{{ t('sites.requests.more') }}</CommonButton
+          >
         </li>
       </ul>
       <RequestDetail v-if="store.detail" :key="store.detail.requestId" :request="store.detail" :site="site" />

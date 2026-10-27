@@ -12,7 +12,10 @@ const quote = (text: string): string => `'${text.replaceAll("'", "'\\''")}'`;
 /** The request as a curl command against `origin` (the site's URL), without any redacted header or field. */
 export function curlOf(request: CapturedRequest, origin: string): string {
   const pairs = request.query.filter(({ value }) => value !== CAPTURE_REDACTED);
-  const query = pairs.length === 0 ? '' : `?${new URLSearchParams(pairs.map(({ key, value }) => [key, value])).toString()}`;
+  const query =
+    pairs.length === 0
+      ? ''
+      : `?${new URLSearchParams(pairs.map(({ key, value }) => [key, value])).toString()}`;
   const parts = ['curl', '-X', request.method, quote(`${origin}${request.path}${query}`)];
   for (const [name, value] of request.request.headers)
     if (value !== CAPTURE_REDACTED) parts.push('-H', quote(`${name}: ${value}`));
@@ -34,9 +37,36 @@ export function lensOf(request: CapturedRequest, slowMs: number): Lens {
   );
 }
 
-/** The lens's summary line as the inspector's own locale keys and values. */
+/** The lens's summary line as the inspector's own locale keys (`sites.requests.lens.summary.*`) and values. */
 export function lensSummary(lens: Lens): Array<{ key: string; params: Record<string, string | number> }> {
-  return summaryParts(lens).map(({ key, params }) => ({ key: key.replace('code.lens.', 'sites.requests.lens.'), params }));
+  return summaryParts(lens).map(({ key, params }) => ({
+    key: `sites.requests.lens.summary.${key.slice(key.lastIndexOf('.') + 1)}`,
+    params,
+  }));
 }
 
 export const isRequestId = (id: string): boolean => CAPTURED_REQUEST_ID_PATTERN.test(id);
+
+/** One part of a multipart body as the core keeps it: a text field, or a file by its name, type and size only. */
+export type MultipartPart =
+  { name: string; value: string } | { name: string; file: string; type: string; size: number };
+
+const isPart = (part: unknown): part is MultipartPart => {
+  if (part === null || typeof part !== 'object') return false;
+  const each = part as Record<string, unknown>;
+  if (typeof each['name'] !== 'string') return false;
+  return (
+    typeof each['value'] === 'string' ||
+    (typeof each['file'] === 'string' && typeof each['type'] === 'string' && typeof each['size'] === 'number')
+  );
+};
+
+/** A multipart body's parts (the core stores them as JSON, review of #366), or null when the text isn't that. */
+export function multipartParts(text: string): MultipartPart[] | null {
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) && parsed.every(isPart) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
