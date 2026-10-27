@@ -27,6 +27,9 @@ import type {
   ReviewChecklistStep,
   ReviewEnvironment,
   ReviewEvidence,
+  ExploreState,
+  ReviewNote,
+  ReviewRole,
   ReviewSessionState,
   ReviewSubmission,
   ReviewTarget,
@@ -338,9 +341,19 @@ export interface ReviewSessionRow {
   notifiedSha: string | null;
   notifiedBase: string | null;
   notifiedMerged: boolean;
+  // Review Phase 3 plan §3.2.1 and §3.2.3 (migration 024):
+  /** Whose steps the session kept (stepsForMode). */
+  mode: ReviewRole;
+  /** How many of its checklist's steps the mode left out: a sign-off then posts no check run or status. */
+  leftOut: number;
+  /** An exploratory session's charter and timer; null for a checklist session. */
+  explore: ExploreState | null;
   createdAt: string;
   updatedAt: string;
 }
+
+/** Review Phase 3 plan §3.2.1: a note of an exploratory session, as the contract has it. */
+export type ReviewNoteRow = ReviewNote;
 
 /**
  * A screenshot (review Phase 2 plan §3.4): the contract's ReviewEvidence (with `sha`, the commit the session tested
@@ -867,8 +880,8 @@ export interface AppStore {
   reviewSessions: {
     /**
      * Stores a new session with its first `results`; with `supersedes`, marks that session superseded and moves its
-     * evidence to the new one, all in the same transaction. Refuses (INTERNAL) a second current session of a pull
-     * request. The Project, when given, must exist.
+     * evidence and notes to the new one, all in the same transaction. Refuses (INTERNAL) a second current session of
+     * a pull request. The Project, when given, must exist.
      */
     insert(row: ReviewSessionRow, supersedes?: string, results?: readonly ReviewResultRow[]): void;
     get(id: string): ReviewSessionRow | null;
@@ -893,6 +906,7 @@ export interface AppStore {
           | 'notifiedSha'
           | 'notifiedBase'
           | 'notifiedMerged'
+          | 'explore'
         >
       > & { updatedAt: string },
     ): void;
@@ -916,6 +930,21 @@ export interface AppStore {
     olderThan(before: string): ReviewEvidenceRow[];
     /** Of these ids (files found in the evidence folder), the ones no row has, in the order given: the sweep's. */
     orphans(ids: readonly string[]): string[];
+  };
+  /**
+   * Review Phase 3 plan §3.2.1: an exploratory session's notes. They go with their session, move with it when it is
+   * superseded, and lose their screenshot (evidenceId null) when it is removed.
+   */
+  reviewNotes: {
+    /** NOT_FOUND for an unknown session; INTERNAL for an id already stored. */
+    insert(row: ReviewNoteRow): void;
+    /** Oldest first. */
+    list(sessionId: string): ReviewNoteRow[];
+    get(id: string): ReviewNoteRow | null;
+    /** Its kind and text; NOT_FOUND for an unknown id. */
+    update(row: ReviewNoteRow): void;
+    /** An unknown id is a no-op. */
+    remove(id: string): void;
   };
   /**
    * Review Phase 3 plan §3.1.7: the review window's captures. They go with their session, move with its evidence

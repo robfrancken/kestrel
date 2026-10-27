@@ -132,18 +132,34 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
     return { steps, carried };
   }
 
+  /** Review Phase 3 plan §3.2.1: an exploratory session has no steps to carry, so it is started over instead. */
+  const updatable = (row: ReviewSessionRow): ReviewSessionRow => {
+    if (row.explore !== null)
+      throw suiteError('INVALID_INPUT', 'An exploratory session is started over, not updated', {
+        data: { reason: 'exploratory' },
+      });
+    return row;
+  };
+
   /** The pull request as GitHub has it, what changed since the tested commit, and the checklist at its base now. */
   async function plan(row: ReviewSessionRow, account: Account, signal: AbortSignal) {
     const pull = await deps.hosting(account.kind).pull(account.id, row.repository, row.number, signal);
     const comparison = await compareCommits(account, row.repository, row.testedSha, pull.headSha, signal);
-    const listed = await sessions.checklistAt(account, row.repository, pull.baseRef, choiceOf(row), signal);
+    const listed = await sessions.checklistAt(
+      account,
+      row.repository,
+      pull.baseRef,
+      choiceOf(row),
+      row.mode,
+      signal,
+    );
     return { pull, comparison, baseChanged: pull.baseRef !== row.baseRef, listed };
   }
 
   return {
     // The steps Update would mark, worked out as Update does, so the banner's count is what Update does (§3.1).
     async compare(sessionId, signal) {
-      const live = sessions.live(sessionId);
+      const live = updatable(sessions.live(sessionId));
       const account = requireAccount(deps.accounts, live.repository.host);
       const row = await sessions.refreshHead(live, account, signal);
       const { pull, comparison, baseChanged, listed } = await plan(row, account, signal);
@@ -158,7 +174,7 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
     },
 
     async updateHead(sessionId, signal) {
-      const row = sessions.live(sessionId);
+      const row = updatable(sessions.live(sessionId));
       const account = requireAccount(deps.accounts, row.repository.host);
       const { pull, comparison, baseChanged, listed } = await plan(row, account, signal);
       if (pull.headSha === row.testedSha && !baseChanged)
@@ -182,6 +198,7 @@ export function createRetest(deps: ReviewDeps, sessions: Sessions): Retest {
         headSha: pull.headSha,
         checklist: listed.checklist,
         steps,
+        leftOut: listed.leftOut,
         state: 'open',
         currentBaseRef: null,
         updatedFrom: { sessionId: current.id, sha: current.testedSha, comparison: comparison.status },
