@@ -39,6 +39,7 @@ import {
   type ReviewResultRow,
   type ReviewSessionRow,
   type ReviewEvidenceRow,
+  type ReviewNoteRow,
   type ReviewSubmissionRow,
   type SavedPathGrant,
   type SavedPathKind,
@@ -187,6 +188,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   let reviewSubmissions: ReviewSubmissionRow[] = [];
   // Review Phase 2 plan §3.4: by id; they go with their session and move when it is superseded.
   const reviewEvidence = new Map<string, ReviewEvidenceRow>();
+  // Review Phase 3 plan §3.2.1: by id; as the evidence, they go with their session and move when it is superseded.
+  const reviewNotes = new Map<string, ReviewNoteRow>();
   /** As the SQLite store reports it: no environment once the Project is gone. */
   const readSession = (row: ReviewSessionRow): ReviewSessionRow => ({
     ...copy(row),
@@ -203,6 +206,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
     reviewSubmissions = reviewSubmissions.filter((row) => row.submission.sessionId !== id);
     for (const [evidenceId, row] of reviewEvidence)
       if (row.sessionId === id) reviewEvidence.delete(evidenceId);
+    for (const [noteId, row] of reviewNotes) if (row.sessionId === id) reviewNotes.delete(noteId);
   };
   // Newest first.
   let notifications: SuiteNotification[] = [];
@@ -1297,8 +1301,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         if (results.length > 0)
           reviewResults.set(row.id, new Map(results.map((result) => [result.stepId, { ...result }])));
         if (old)
-          for (const evidence of reviewEvidence.values())
-            if (evidence.sessionId === old.id) evidence.sessionId = row.id;
+          for (const moved of [...reviewEvidence.values(), ...reviewNotes.values()])
+            if (moved.sessionId === old.id) moved.sessionId = row.id;
       },
       get(id) {
         open();
@@ -1414,6 +1418,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(id) {
         open();
         reviewEvidence.delete(id);
+        // As the SQLite store's ON DELETE SET NULL.
+        for (const note of reviewNotes.values()) if (note.evidenceId === id) note.evidenceId = null;
       },
       totalBytes() {
         open();
@@ -1432,6 +1438,36 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       orphans(ids) {
         open();
         return ids.filter((id) => !reviewEvidence.has(id));
+      },
+    },
+    reviewNotes: {
+      insert(row) {
+        open();
+        requireSession(row.sessionId);
+        if (reviewNotes.has(row.id)) throw suiteError('INTERNAL', `A note ${row.id} is stored already`);
+        reviewNotes.set(row.id, copy(row));
+      },
+      list(sessionId) {
+        open();
+        return [...reviewNotes.values()]
+          .filter((row) => row.sessionId === sessionId)
+          .sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+          .map(copy);
+      },
+      get(id) {
+        open();
+        const found = reviewNotes.get(id);
+        return found ? copy(found) : null;
+      },
+      update(row) {
+        open();
+        const found = reviewNotes.get(row.id);
+        if (!found) throw suiteError('NOT_FOUND', `No note with id ${row.id}`);
+        Object.assign(found, { kind: row.kind, text: row.text });
+      },
+      remove(id) {
+        open();
+        reviewNotes.delete(id);
       },
     },
     close() {

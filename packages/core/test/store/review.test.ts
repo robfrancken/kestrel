@@ -12,6 +12,7 @@ import { MIGRATIONS, migrate } from '#core/store/sqlite/migrate';
 import type {
   ProjectRecordData,
   ReviewEvidenceRow,
+  ReviewNoteRow,
   ReviewSessionRow,
   ReviewSubmissionRow,
 } from '#core/store/types';
@@ -61,6 +62,9 @@ const session = (id: string, patch: Partial<ReviewSessionRow> = {}): ReviewSessi
   notifiedSha: null,
   notifiedBase: null,
   notifiedMerged: false,
+  mode: 'qa',
+  explore: null,
+  leftOut: 0,
   createdAt: '2026-10-02T10:00:00.000Z',
   updatedAt: '2026-10-02T10:00:00.000Z',
   ...patch,
@@ -358,6 +362,98 @@ describe.each(STORES)('review sessions and evidence, Phase 2 (%s store)', (_name
     store.reviewSessions.remove('s2');
     expect(store.reviewEvidence.get('e2')).toBeNull();
     expect(store.reviewEvidence.totalBytes()).toBe(1000);
+  });
+});
+
+describe.each(STORES)('exploratory sessions, modes and notes, Phase 3 (%s store)', (_name, make) => {
+  const fixture: StoreFixture = useStore(make);
+
+  const note = (id: string, sessionId: string, patch: Partial<ReviewNoteRow> = {}): ReviewNoteRow => ({
+    id,
+    sessionId,
+    kind: 'bug',
+    text: 'Totals off by a cent',
+    evidenceId: null,
+    at: '2026-10-02T10:05:00.000Z',
+    elapsedMs: 300_000,
+    ...patch,
+  });
+  const explore = { charter: 'Explore refunds', minutes: 60 as const, runningSince: null, elapsedMs: 0 };
+
+  it('keeps a session’s mode, its steps left out and its timer, which changes', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1', { mode: 'product', leftOut: 2, explore }));
+    expect(store.reviewSessions.get('s1')).toMatchObject({ mode: 'product', leftOut: 2, explore });
+    const running = { ...explore, runningSince: '2026-10-02T10:01:00.000Z' };
+    store.reviewSessions.update('s1', { explore: running, updatedAt: '2026-10-02T10:01:00.000Z' });
+    expect(store.reviewSessions.get('s1')?.explore).toEqual(running);
+  });
+
+  it('keeps notes oldest first, edits them, and loses a screenshot without losing the note', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1', { explore }));
+    store.reviewEvidence.insert(evidence('e1', 's1'));
+    store.reviewNotes.insert(note('n2', 's1', { at: '2026-10-02T10:06:00.000Z' }));
+    store.reviewNotes.insert(note('n1', 's1', { evidenceId: 'e1' }));
+    expect(store.reviewNotes.list('s1').map((n) => n.id)).toEqual(['n1', 'n2']);
+    expect(store.reviewNotes.get('n1')).toEqual(note('n1', 's1', { evidenceId: 'e1' }));
+    expect(() => store.reviewNotes.insert(note('n3', 'nope'))).toThrow(
+      expect.objectContaining({ code: 'NOT_FOUND' }),
+    );
+    store.reviewNotes.update(note('n2', 's1', { kind: 'question', text: 'Off by a cent?' }));
+    expect(store.reviewNotes.get('n2')).toMatchObject({ kind: 'question', text: 'Off by a cent?' });
+    store.reviewEvidence.remove('e1');
+    expect(store.reviewNotes.get('n1')?.evidenceId).toBeNull();
+    store.reviewNotes.remove('n2');
+    expect(store.reviewNotes.list('s1').map((n) => n.id)).toEqual(['n1']);
+    store.reviewSessions.remove('s1');
+    expect(store.reviewNotes.get('n1')).toBeNull();
+  });
+
+  it('moves the notes with the session that supersedes', () => {
+    const { store } = fixture;
+    store.reviewSessions.insert(session('s1', { explore }));
+    store.reviewNotes.insert(note('n1', 's1'));
+    store.reviewSessions.insert(session('s2', { explore, createdAt: '2026-10-02T11:00:00.000Z' }), 's1');
+    expect(store.reviewNotes.list('s1')).toEqual([]);
+    expect(store.reviewNotes.list('s2').map((n) => n.id)).toEqual(['n1']);
+  });
+});
+
+describe('the Phase 3 review migration (sqlite)', () => {
+  it('reads a session written before it as a QA checklist session with no step left out', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'suite-review-migration-'));
+    try {
+      const file = path.join(dir, 'suite.db');
+      const db = new Database(file);
+      db.pragma('foreign_keys = ON');
+      migrate(
+        db,
+        MIGRATIONS.filter((m) => m.version <= 21),
+      );
+      db.prepare(
+        `INSERT INTO review_sessions (id, host, owner, repo, number, title, author, mine, base_ref, tested_sha, head_sha,
+           checklist, steps, target, environment, project_id, environment_key, state, closed_at, created_at, updated_at)
+         VALUES ('old', 'github.com', 'acme', 'shop', 128, 'Add bulk refunds', 'bob', 0, 'main', ?, ?, ?, '[]',
+           '{"kind":"none"}', '{"os":"macOS 26","browser":null}', NULL, NULL, 'open', NULL, ?, ?)`,
+      ).run(
+        sha('a'),
+        sha('a'),
+        JSON.stringify({ kind: 'builtIn', id: null, name: 'Smoke test', check: 'QA', source: null }),
+        '2026-10-02T10:00:00.000Z',
+        '2026-10-02T10:00:00.000Z',
+      );
+      db.close();
+      const store = createSqliteStore(file);
+      try {
+        expect(store.reviewSessions.get('old')).toMatchObject({ mode: 'qa', explore: null, leftOut: 0 });
+        expect(store.reviewNotes.list('old')).toEqual([]);
+      } finally {
+        store.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

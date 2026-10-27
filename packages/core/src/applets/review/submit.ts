@@ -1,5 +1,4 @@
 import {
-  PREVIEW_TTL_MS,
   SUMMARY_COMMENT_MARKER,
   suiteError,
   toSuiteError,
@@ -17,6 +16,7 @@ import type { ReviewPostedText, ReviewSessionRow, ReviewSubmissionRow } from '#c
 import { requireHost, sameLogin, type ReviewDeps } from './deps';
 import type { HostingApi } from './hosting/api';
 import { approvedMarker, checkMarker, isCarried, shortSha, signOffText } from './markdown';
+import { createPreviews, type Previewed } from './previews';
 import { approvedHead } from './sign-offs';
 import { pullSubmissions, type Sessions } from './sessions';
 import { signOffEvent } from './timeline';
@@ -49,11 +49,9 @@ export interface Submit {
   post(params: SubmitPostParams, signal: AbortSignal): Promise<ReviewSubmission>;
 }
 
-interface Preview {
-  hash: string;
+interface Preview extends Previewed {
   verdict: Verdict;
   summary: string;
-  at: number;
 }
 
 /** The text a sign-off posts, with the comment's mode and the hash that binds the preview to it. */
@@ -96,7 +94,7 @@ function refuseBlocked(session: ReviewSession, verdict: Verdict, api: HostingApi
 
 export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
   const { store } = deps;
-  const previews = new Map<string, Preview>();
+  const previews = createPreviews<Preview>(deps.now);
   /** Submissions being posted: a second Retry the rest while one runs waits for it instead of posting again. */
   const posting = new Map<string, Promise<ReviewSubmission>>();
 
@@ -128,6 +126,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
     const session = sessions.view(fresh);
     const text = signOffText({
       session,
+      leftOut: fresh.leftOut,
       account,
       verdict,
       summary,
@@ -339,6 +338,11 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
   return {
     async preview({ sessionId, verdict, summary }, signal) {
       const row = sessions.live(sessionId);
+      // Review Phase 3 plan §3.2.1: an exploratory session posts its wrap-up (explore.ts), never a sign-off.
+      if (row.explore !== null)
+        throw suiteError('INVALID_INPUT', 'An exploratory session is wrapped up, not signed off', {
+          data: { reason: 'exploratory' },
+        });
       const { account, api } = requireHost(deps, row.repository.host);
       refuseBlocked(sessions.view(row), verdict, api);
       const [composed, { canPush }] = await Promise.all([
@@ -348,9 +352,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       const { session, posted, mode, hash } = composed;
       // Again as GitHub has the pull request now: a retarget blocks Approve (review Phase 2 plan §3.2).
       refuseBlocked(session, verdict, api);
-      const now = deps.now().getTime();
-      for (const [id, old] of previews) if (now - old.at > PREVIEW_TTL_MS) previews.delete(id);
-      previews.set(sessionId, { hash, verdict, summary, at: now });
+      previews.put(sessionId, { hash, verdict, summary, at: deps.now().getTime() });
 
       const warnings: SubmitWarning[] = [];
       if (session.headSha !== session.testedSha) warnings.push('headMoved');
@@ -362,6 +364,8 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
       // Review Phase 2 plan §3.1 and §3.2.
       if (session.currentBaseRef !== session.baseRef) warnings.push('baseChanged');
       if (session.steps.some(isCarried)) warnings.push('carriedSteps');
+      // Review Phase 3 plan §3.2.3: the mode left steps out, so no check run or status is posted.
+      if (row.leftOut > 0) warnings.push('partialChecklist');
       return {
         previewHash: hash,
         testedSha: session.testedSha,
@@ -395,17 +399,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
         return postOnce(fresh, account, stored, signal);
       }
 
-      const preview = previews.get(row.id);
-      if (!preview || preview.hash !== params.previewHash)
-        throw suiteError('PREVIEW_REQUIRED', 'Preview the sign-off first', { data: { reason: 'missing' } });
-      if (deps.now().getTime() - preview.at > PREVIEW_TTL_MS) {
-        previews.delete(row.id);
-        throw suiteError('PREVIEW_REQUIRED', 'The preview is too old: preview it again', {
-          data: { reason: 'expired' },
-        });
-      }
-      // Taken before anything is awaited, so a second press can't post it again; put back if nothing was posted.
-      previews.delete(row.id);
+      const preview = previews.take(row.id, params.previewHash, 'sign-off');
       let stored: ReviewSubmissionRow;
       try {
         const { session, posted, hash } = await compose(
@@ -447,7 +441,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
         };
         store.reviewSubmissions.insert(stored);
       } catch (error) {
-        if (!previews.has(row.id)) previews.set(row.id, preview);
+        previews.restore(row.id, preview);
         throw error;
       }
       return postOnce(row, account, stored, signal);

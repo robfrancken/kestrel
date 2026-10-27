@@ -1,8 +1,11 @@
 import {
   BUILT_IN_CHECKLIST,
+  EXPLORE_STEP_ID,
   PULL_TITLE_MAX,
+  REVIEW_LIMITS,
   SESSIONS_LIST_MAX,
   stepCounts,
+  stepsForMode,
   SUBMISSIONS_MAX,
   suiteError,
   uniqueStepId,
@@ -33,6 +36,9 @@ import { cut } from './text';
 // the tester's working copy; once posted, GitHub is authoritative. Every change is broadcast, so two windows agree.
 // Review Phase 2 plan §3.2 and §3.6: a session also follows the pull request's base (`currentBaseRef`), and starts
 // with the pull request's own checkboxes as steps unless `pullSteps` is false. Re-testing is retest.ts's.
+// Review Phase 3 plan §3.2.1 and §3.2.3: a session keeps the checklist's steps for its mode (the setting review.mode
+// unless given) and counts those it left out; an exploratory session has its charter as its one step, no checkboxes,
+// and its timer (explore.ts).
 
 type SessionChangeReason = 'created' | 'updated' | 'removed' | 'submitted' | 'superseded';
 /** What a change to a session may set; updatedAt follows the clock. */
@@ -42,7 +48,7 @@ export interface StartParams {
   repository: RepoRef;
   number: number;
   checklist: ChecklistChoice;
-  /** Review Phase 3 plan §3.2.3: only `qa` until WP 14.17. */
+  /** Review Phase 3 plan §3.2.3: whose steps the session keeps; the setting review.mode when not given. */
   mode?: ReviewRole;
   projectId?: string;
   environmentKey?: string;
@@ -68,14 +74,18 @@ export interface Sessions {
   view(row: ReviewSessionRow): ReviewSession;
   /** Stores the change, bumps updatedAt and broadcasts review.sessions.changed. */
   changed(row: ReviewSessionRow, patch: SessionChange, reason: SessionChangeReason): ReviewSessionRow;
-  /** The checklist a new session snapshots at `baseRef` (RV4), and its steps; NOT_FOUND for a file checklist gone. */
+  /**
+   * The checklist a new session snapshots at `baseRef` (RV4), and its steps for `mode` with how many it left out;
+   * NOT_FOUND for a file checklist gone.
+   */
   checklistAt(
     account: Account,
     repository: RepoRef,
     baseRef: string,
     choice: ChecklistChoice,
+    mode: ReviewRole,
     signal: AbortSignal,
-  ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps'>>;
+  ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps' | 'leftOut'>>;
 }
 
 const latestVerdict = (deps: ReviewDeps, sessionId: string): Verdict | null =>
@@ -129,7 +139,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         retest: step.retest ?? false,
         previous: step.previous ?? null,
         evidence: evidence.get(step.id) ?? 0,
-        // Review Phase 3 plan §3.2.3 and §3.1.6: roles from WP 14.17, captures from WP 14.15.
+        // Review Phase 3 plan §3.2.3 and §3.1.6: a step from before roles is for everyone; captures from WP 14.15.
         roles: step.roles ?? [],
         captures: 0,
         result: results.get(step.id)?.result ?? null,
@@ -145,9 +155,8 @@ export function createSessions(deps: ReviewDeps): Sessions {
         .map((stored) => stored.submission)
         .slice(-SUBMISSIONS_MAX),
       updatedFrom: row.updatedFrom,
-      // Review Phase 3 plan §3.2: modes and exploratory sessions arrive with WP 14.17.
-      mode: 'qa',
-      explore: null,
+      mode: row.mode,
+      explore: row.explore,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -182,23 +191,47 @@ export function createSessions(deps: ReviewDeps): Sessions {
     return changed(current, { headSha: pull.headSha, title, currentBaseRef: pull.baseRef }, 'updated');
   };
 
-  /** The checklist a new session snapshots, and where it came from. */
+  /** The checklist a new session snapshots, where it came from, and its steps for `mode` (Phase 3 plan §3.2.3). */
   async function checklistAt(
     account: Account,
     repository: RepoRef,
     baseRef: string,
     choice: ChecklistChoice,
+    mode: ReviewRole,
     signal: AbortSignal,
-  ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps'>> {
-    if (choice.kind === 'explore')
-      throw suiteError('UNSUPPORTED', 'Exploratory sessions arrive with WP 14.17');
+  ): Promise<Pick<ReviewSessionRow, 'checklist' | 'steps' | 'leftOut'>> {
     const base = await baseChecklists(deps.hosting(account.kind), account.id, repository, baseRef, signal);
+    // Phase 3 plan §3.2.1: one step, the charter, which holds the session's screenshots and captures.
+    if (choice.kind === 'explore')
+      return {
+        checklist: {
+          kind: 'explore',
+          id: null,
+          name: 'Exploratory session',
+          check: base.check,
+          source: null,
+        },
+        steps: [
+          {
+            id: EXPLORE_STEP_ID,
+            title: cut(choice.charter.split('\n')[0]!.trim(), REVIEW_LIMITS.stepTitle),
+            detail: choice.charter,
+            paths: [],
+            roles: [],
+            addedByTester: false,
+            extra: false,
+          },
+        ],
+        leftOut: 0,
+      };
     if (choice.kind === 'file') {
       const found = base.checklists.find((checklist) => checklist.id === choice.id);
       if (!found) throw suiteError('NOT_FOUND', `Checklist ${choice.id} not found on ${baseRef}`);
+      const kept = stepsForMode(found.steps, mode);
       return {
         checklist: { kind: 'file', id: found.id, name: found.name, check: found.check, source: base.source },
-        steps: toSteps(found),
+        steps: toSteps({ ...found, steps: kept }),
+        leftOut: found.steps.length - kept.length,
       };
     }
     if (choice.kind === 'builtIn')
@@ -210,7 +243,9 @@ export function createSessions(deps: ReviewDeps): Sessions {
           check: base.check,
           source: null,
         },
+        // Its steps are for everyone.
         steps: toSteps(BUILT_IN_CHECKLIST),
+        leftOut: 0,
       };
     const taken = new Set<string>();
     return {
@@ -223,6 +258,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
         addedByTester: true,
         extra: false,
       })),
+      leftOut: 0,
     };
   }
 
@@ -277,9 +313,7 @@ export function createSessions(deps: ReviewDeps): Sessions {
 
     async start(params, signal) {
       const { repository, number } = params;
-      // Review Phase 3 plan §3.2.3: product and design modes arrive with WP 14.17.
-      if (params.mode !== undefined && params.mode !== 'qa')
-        throw suiteError('UNSUPPORTED', 'Product and design modes arrive with WP 14.17');
+      const mode = params.mode ?? store.settings.get()['review.mode'];
       const account = requireAccount(deps.accounts, repository.host);
       if (params.projectId !== undefined && !store.projects.get(params.projectId))
         throw suiteError('NOT_FOUND', `Project ${params.projectId} not found`);
@@ -287,10 +321,13 @@ export function createSessions(deps: ReviewDeps): Sessions {
       if (existing && !params.restart) return get(existing.id, signal);
 
       const pull = await deps.hosting(account.kind).pull(account.id, repository, number, signal);
-      const listed = await checklistAt(account, repository, pull.baseRef, params.checklist, signal);
+      const listed = await checklistAt(account, repository, pull.baseRef, params.checklist, mode, signal);
       const { checklist } = listed;
       const taken = new Set(listed.steps.map((step) => step.id));
-      const steps = [...listed.steps, ...(params.pullSteps === false ? [] : checkboxSteps(pull.body, taken))];
+      const explore = params.checklist.kind === 'explore' ? params.checklist : null;
+      // An exploratory session has its charter alone: no checkboxes from the pull request.
+      const pullSteps = params.pullSteps !== false && explore === null;
+      const steps = [...listed.steps, ...(pullSteps ? checkboxSteps(pull.body, taken) : [])];
       // Read again after GitHub answered: another start may have made the current session meanwhile.
       const current = store.reviewSessions.current(repository, number);
       if (current && !params.restart) return get(current.id, signal);
@@ -320,6 +357,12 @@ export function createSessions(deps: ReviewDeps): Sessions {
         notifiedSha: null,
         notifiedBase: null,
         notifiedMerged: false,
+        mode,
+        leftOut: listed.leftOut,
+        explore:
+          explore === null
+            ? null
+            : { charter: explore.charter, minutes: explore.minutes, runningSince: null, elapsedMs: 0 },
         createdAt: at,
         updatedAt: at,
       };

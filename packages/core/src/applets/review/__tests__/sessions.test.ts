@@ -14,23 +14,6 @@ const start = (h: ReturnType<typeof harness>, extra: Record<string, unknown> = {
   );
 
 describe('review.sessions.start', () => {
-  it('answers UNSUPPORTED for a product or design mode, and for an exploratory session, until WP 14.17', async () => {
-    const h = harness();
-    for (const mode of ['product', 'design'] as const)
-      await expect(
-        h.service.sessions.start(
-          { repository: shop, number: 128, checklist: { kind: 'builtIn' }, mode },
-          h.signal,
-        ),
-      ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-    await expect(
-      h.service.sessions.start(
-        { repository: shop, number: 128, checklist: { kind: 'explore', charter: 'Refunds', minutes: 30 } },
-        h.signal,
-      ),
-    ).rejects.toMatchObject({ code: 'UNSUPPORTED' });
-  });
-
   it("pins the head as the tested commit and snapshots the base branch's checklist", async () => {
     const h = harness();
     const session = await start(h);

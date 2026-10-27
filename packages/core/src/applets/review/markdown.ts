@@ -1,10 +1,15 @@
 import { brand } from '@suite/brand';
 import {
+  EXPLORE_COMMENT_MARKER,
+  NOTE_KINDS,
   POSTED_BODY_MAX,
   stepCounts,
   SUMMARY_COMMENT_MARKER,
   VERDICT_POSTS,
   type Account,
+  type ExploreState,
+  type NoteKind,
+  type ReviewNote,
   type ReviewSession,
   type ReviewStep,
   type ReviewSubmission,
@@ -26,6 +31,11 @@ import { signsWithCheckRuns, type HostingCapabilities } from './hosting/api';
 // ends with a marker the deploy gate reads it from (a commit status's description ends `· base <ref>` when it fits).
 // A session made by Update says where from, and marks carried results and steps to re-test; the pull request's own
 // checkboxes are labelled; each step's screenshots are counted, never uploaded.
+//
+// Review Phase 3 plan §3.2.1 and §3.2.3 (PR 9): a session tested in another mode than QA says so, and one whose mode
+// left steps out says how many and posts no check run or status. An exploratory session's wrap-up is one comment: its
+// time, commit and charter, its notes grouped by kind with their times, and the tester's summary. The charter and the
+// notes post as plain text: no mention, image, link or reference (review focus 7).
 
 export const VERDICT_TEXT: Record<Verdict, string> = {
   approve: 'Approved',
@@ -155,17 +165,24 @@ function statusDescription(tallyText: string, base: string): string {
 }
 
 const moreSteps = (count: number): string => `… and ${count} more ${count === 1 ? 'step' : 'steps'}`;
+const moreNotes = (count: number): string => `… and ${count} more ${count === 1 ? 'note' : 'notes'}`;
 
 /**
  * `head`, then `rows` (one per line, after `rowsHead` when given), then `tail`, as blocks; rows are left out from the
- * end, with a line saying how many, until the body fits in POSTED_BODY_MAX.
+ * end, with a line saying how many (`more`), until the body fits in POSTED_BODY_MAX.
  */
-function fitted(head: string, rows: readonly string[], tail: string, rowsHead = ''): string {
+function fitted(
+  head: string,
+  rows: readonly string[],
+  tail: string,
+  rowsHead = '',
+  more = moreSteps,
+): string {
   const body = (kept: number): string =>
     [
       head,
       [rowsHead, ...rows.slice(0, kept)].filter(Boolean).join('\n'),
-      kept < rows.length ? moreSteps(rows.length - kept) : '',
+      kept < rows.length ? more(rows.length - kept) : '',
       tail,
     ]
       .filter(Boolean)
@@ -201,8 +218,24 @@ function noteCell(step: ReviewStep, login: string): string {
 const tableRows = (session: ReviewSession, login: string): string[] =>
   session.steps.map((step) => `| ${stepTitle(step)} | ${resultCell(step)} | ${noteCell(step, login)} |`);
 
+/**
+ * "Tested in product mode · 3 steps of the checklist for other roles weren't in this session" (Phase 3 plan §3.2.3):
+ * the mode, unless QA, and the steps it left out; '' for a QA session that kept them all.
+ */
+function modeLine(session: Pick<ReviewSession, 'mode'>, leftOut: number): string {
+  const left =
+    leftOut === 1
+      ? '1 step of the checklist for other roles wasn’t in this session'
+      : `${leftOut} steps of the checklist for other roles weren’t in this session`;
+  return [session.mode === 'qa' ? '' : `Tested in ${session.mode} mode`, leftOut > 0 ? left : '']
+    .filter(Boolean)
+    .join(' · ');
+}
+
 export interface SignOffInput {
   session: ReviewSession;
+  /** Phase 3 plan §3.2.3: how many of the checklist's steps the session's mode left out; then no record is posted. */
+  leftOut?: number;
   account: Pick<Account, 'login' | 'auth'>;
   /** What the code host can do: a check run needs `checkRuns` and an App sign-in, else the record is a status. */
   capabilities: Pick<HostingCapabilities, 'checkRuns'>;
@@ -216,6 +249,7 @@ export interface SignOffInput {
 /** Exactly what a sign-off posts: the review, the check run or status, and the summary comment. */
 export function signOffText({
   session,
+  leftOut = 0,
   account,
   capabilities,
   verdict,
@@ -230,7 +264,7 @@ export function signOffText({
   ]
     .filter(Boolean)
     .join('\n');
-  const origin = `${source(session)}\n${baseLine(session)}`;
+  const origin = [source(session), baseLine(session), modeLine(session, leftOut)].filter(Boolean).join('\n');
   const footer = `${origin}\n\n${testedBy(session, account.login)}`;
 
   const problems = session.steps
@@ -246,7 +280,9 @@ export function signOffText({
 
   const rows = tableRows(session, account.login);
   let record: SubmitRecord;
-  if (!signsWithCheckRuns(capabilities, account))
+  // A session that left steps out never posts the check: it would pass a check nobody ran in full (§3.2.3).
+  if (leftOut > 0) record = { kind: 'none' };
+  else if (!signsWithCheckRuns(capabilities, account))
     record =
       posts.status === null
         ? { kind: 'none' }
@@ -286,6 +322,60 @@ export function signOffText({
     ),
   };
   return { review, record, comment };
+}
+
+const NOTE_HEADINGS: Record<NoteKind, string> = {
+  bug: 'Bugs',
+  question: 'Questions',
+  idea: 'Ideas',
+  note: 'Notes',
+};
+
+const minutes = (ms: number): number => Math.round(ms / 60_000);
+
+/** The marker that, with the tester's login, finds a session's wrap-up comment, so a second wrap-up updates it. */
+export const exploreMarker = (sessionId: string): string =>
+  `${EXPLORE_COMMENT_MARKER} session=${sessionId} -->`;
+
+export interface WrapUpInput {
+  session: ReviewSession & { explore: ExploreState };
+  /** Oldest first. */
+  notes: readonly Pick<ReviewNote, 'kind' | 'text' | 'evidenceId' | 'elapsedMs'>[];
+  login: string;
+  /** The tester's summary as they typed it. */
+  summary: string;
+  /** The timer's time the wrap-up states. */
+  elapsedMs: number;
+}
+
+/** Phase 3 plan §3.2.1: the one comment an exploratory session's wrap-up posts. */
+export function wrapUpText({ session, notes, login, summary, elapsedMs }: WrapUpInput): string {
+  const { explore } = session;
+  const title = [
+    `**Exploratory session** · ${minutes(elapsedMs)} of ${explore.minutes} min · ${shortSha(session.testedSha)} (base ${quiet(inline(session.baseRef))})`,
+    modeLine(session, 0),
+  ]
+    .filter(Boolean)
+    .join('\n');
+  const head = `${exploreMarker(session.id)}\n${title}\n\nCharter: ${quiet(inline(explore.charter))}`;
+  // Grouped by kind, each group under its heading, a blank line between groups.
+  const rows = NOTE_KINDS.flatMap((kind) =>
+    notes
+      .filter((note) => note.kind === kind)
+      .map((note, i) => {
+        const line = `- ${minutes(note.elapsedMs)} min · ${quiet(inline(note.text))}${note.evidenceId === null ? '' : ' · with a screenshot'}`;
+        return i === 0 ? `**${NOTE_HEADINGS[kind]}**\n${line}` : line;
+      }),
+  ).map((row, i) => (i > 0 && row.startsWith('**') ? `\n${row}` : row));
+  const shots = session.steps.reduce((sum, step) => sum + step.evidence, 0);
+  const tail = [
+    prose(summary),
+    shots > 0 ? `${shots} ${shots === 1 ? 'screenshot' : 'screenshots'} kept by @${inline(login)}` : '',
+    testedBy(session, login),
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  return fitted(head, rows, tail, '', moreNotes);
 }
 
 // Review Phase 2 plan §3.4: Export evidence's report.md escapes as the posted text does.
