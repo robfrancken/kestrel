@@ -180,7 +180,9 @@ export type TemplateName =
   | 'cron.conf'
   | 'tls-renewal-hook.sh'
   | 'swap.service'
-  | 'auto-upgrades.conf';
+  | 'auto-upgrades.conf'
+  | 'sshd-keys.conf'
+  | 'sshd-hardening.conf';
 
 /** A template's text, as fillTemplate takes it. */
 export function template(name: TemplateName): string {

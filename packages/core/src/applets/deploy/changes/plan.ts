@@ -125,14 +125,18 @@ export interface PlanOptions {
   signal?: AbortSignal;
 }
 
-/** What a change set is bound to on its Server besides its id: a change to any of them refuses apply. */
-export type ServerBinding = Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
+/**
+ * What a change set is bound to on its Server besides its id: a change to any of them refuses apply. The login method
+ * too (review of #330): a provisioning run approved for a key login never goes on for a password one.
+ */
+export type ServerBinding = Pick<Server, 'host' | 'port' | 'user' | 'environment' | 'auth'>;
 
 export const bindingOf = (server: Server): ServerBinding => ({
   host: server.host,
   port: server.port,
   user: server.user,
   environment: server.environment,
+  auth: server.auth,
 });
 
 export interface PlannedChangeSet {

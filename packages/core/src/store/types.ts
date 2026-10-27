@@ -406,7 +406,8 @@ export interface ProvisionRunPlan {
   approvalId: string;
   context: ApprovalContext;
   rung: DeployRungInfo;
-  binding: Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
+  /** The Server as planned; `auth` since deploy Phase 3 PR 5 (a run stored before it is bound without). */
+  binding: Pick<Server, 'host' | 'port' | 'user' | 'environment'> & Partial<Pick<Server, 'auth'>>;
   items: ProvisionRunItem[];
 }
 

@@ -27,8 +27,10 @@ export interface FakeHost {
   packages: Set<string>;
   /** Units and whether each is enabled and active. */
   units: Map<string, [boolean, boolean]>;
-  users: Map<string, { uid: number; groups: string; nopasswd: boolean }>;
+  /** Each user's uid, groups (its primary one first), NOPASSWD in sudo, and shell (/bin/bash when not set). */
+  users: Map<string, { uid: number; groups: string; nopasswd: boolean; shell?: string }>;
   wwwOwner: string;
+  wwwLink: boolean;
   match: boolean;
   sshd: Map<string, Map<string, string>>;
   /** Managed files by path: their whole text, header included. */
@@ -57,6 +59,7 @@ export function freshHost(patch: Partial<FakeHost> = {}): FakeHost {
     units: new Map(),
     users: new Map([['root', { uid: 0, groups: 'root', nopasswd: false }]]),
     wwwOwner: 'root',
+    wwwLink: false,
     match: false,
     sshd: new Map(),
     files: new Map(),
@@ -128,9 +131,13 @@ function answer(host: FakeHost, script: string): string {
           user.groups.slice(0, 512),
           root && user.nopasswd ? 'yes' : '',
           user.groups.split(' ').some((group) => ['sudo', 'admin', 'wheel'].includes(group)) ? 'yes' : '',
+          user.groups.split(' ')[0] ?? '',
+          user.shell ?? '/bin/bash',
         );
     }
-    say('www', host.wwwOwner);
+    // A user's own group is there with the user, as useradd --user-group makes it.
+    for (const name of calls(script, 'grp')) if (host.users.has(name)) say('group', name);
+    say('www', host.wwwOwner, host.wwwLink ? 'link' : '');
     if (root && host.match) say('match', 'yes');
     if (root)
       for (const login of calls(script, 'login'))
