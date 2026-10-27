@@ -327,7 +327,9 @@ export const REVIEW_METHODS = {
 
   // Capture and snapshot design §8.3, §14 and §16.3 (WP 14.14a, 2.35.0): findings with server-side evidence, filed
   // from a step and kept with their own copy of it. NOT_FOUND for another session's finding as for an unknown one.
-  // INVALID_INPUT (data.reason a FINDING_REFUSALS) past FINDINGS_PER_SESSION_MAX or on a superseded session.
+  // INVALID_INPUT (data.reason a FINDING_REFUSALS) past FINDINGS_PER_SESSION_MAX, on a superseded session, or past
+  // the evidence total. They go with their session, move with its evidence on Update and Start over (RV13), and keep
+  // their record, with a null evidenceId or captureId, when that screenshot or capture is removed.
   'review.findings.create': method(FindingCreateSchema, ReviewFindingSchema, '14.14'),
   'review.findings.list': method(
     session,

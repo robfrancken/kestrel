@@ -20,6 +20,10 @@ import { POSTED_BODY_MAX } from './submit';
 //
 // The step diff needs a snapshot when the step begins: with Track database changes on, review.findings.stepStarted
 // takes one the first time a step is focused, on the branch database of a site in a local environment only.
+//
+// Lifecycle: findings go with their session; Update and Start over move them to the session that supersedes it, as
+// they move its evidence (RV13); a finding stays when its screenshot or capture is removed, with evidenceId or
+// captureId then null. They count toward EVIDENCE_TOTAL_MAX_BYTES and go with the evidence's retention.
 
 /** A finding's id: a UUIDv7, as the core and the mock make every persisted id. */
 export const FINDING_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -49,17 +53,24 @@ export type FindingDiffState = (typeof FINDING_DIFF_STATES)[number];
 
 /**
  * `data.reason` of INVALID_INPUT from review.findings.*: past FINDINGS_PER_SESSION_MAX; on a session that was started
- * over; and tracking turned on for a session whose target has no branch database in a local environment.
+ * over; tracking turned on for a session whose target has no branch database in a local environment; and a finding
+ * that would pass EVIDENCE_TOTAL_MAX_BYTES, which findings share with screenshots and captures.
  */
-export const FINDING_REFUSALS = ['tooMany', 'superseded', 'notTrackable'] as const;
+export const FINDING_REFUSALS = ['tooMany', 'superseded', 'notTrackable', 'storageFull'] as const;
 
 /**
  * What review.findings.preview warns about: `issuesPermission`, an issue from a GitHub App sign-in whose installation
  * may not grant Issues: read and write yet (GitHub asks installers to approve it; the post is then REMOTE_FORBIDDEN);
+ * `issuesDisabled`, an issue in a repository whose issues are turned off (GitHub then answers 410);
  * `alreadyPosted`, the finding was posted before, so this adds another; `headMoved`, the pull request moved past the
  * commit the finding was filed on.
  */
-export const FINDING_POST_WARNINGS = ['issuesPermission', 'alreadyPosted', 'headMoved'] as const;
+export const FINDING_POST_WARNINGS = [
+  'issuesPermission',
+  'issuesDisabled',
+  'alreadyPosted',
+  'headMoved',
+] as const;
 export type FindingPostWarning = (typeof FINDING_POST_WARNINGS)[number];
 
 export interface ReviewFinding {
@@ -70,13 +81,13 @@ export interface ReviewFinding {
   title: string;
   description: string;
   url: string | null; // where the review window was, query values elided
-  evidenceId: string | null; // the step's screenshot
-  captureId: string | null; // the review window's capture of the step
+  evidenceId: string | null; // the step's screenshot; null once it is removed
+  captureId: string | null; // the review window's capture of the step; null once it is removed
   siteId: string | null; // the branch site whose requests were recorded
-  requests: CapturedRequest[]; // redacted by capture, oldest first
+  requests: CapturedRequest[]; // redacted by capture, oldest first, all of siteId's (none without a site)
   requestsOmitted: number; // past FINDING_REQUESTS_MAX or FINDING_MAX_BYTES
   requestsInvalid: number; // records capture returned that didn't parse, left out
-  diff: RowsDiff | null; // the step's database diff, a copy; its id opens it in database while snapshots keeps it
+  diff: RowsDiff | null; // the step's database diff, a copy, exactly when diffState is ready
   diffState: FindingDiffState;
   posted: { as: FindingTarget; url: string; at: string }[];
   createdAt: string;
@@ -108,7 +119,7 @@ export interface ReviewFindingSummary {
 export interface FindingPreview {
   previewHash: string;
   as: FindingTarget;
-  title: string | null; // an issue's; null for a comment
+  title: string | null; // an issue's, one line; null for a comment
   body: string;
   warnings: FindingPostWarning[];
 }
@@ -119,10 +130,17 @@ export interface FindingTracking {
   available: boolean; // its target is a site with a branch database in a local environment
   on: boolean; // on by default when the database's estimate is 64 MB or smaller (design §14, Q13)
   estimateBytes: number | null; // the engine's own estimate; null when unknown
-  step: { stepId: string; state: 'snapshotting' | 'ready' | 'failed'; progress: number | null } | null;
+  step: {
+    stepId: string;
+    state: 'snapshotting' | 'ready' | 'failed';
+    progress: number | null;
+    jobId: string | null; // the snapshot's job while it runs, to follow and cancel (jobs.cancel); else null
+  } | null;
 }
 
 export const FindingIdSchema = z.string().regex(FINDING_ID_PATTERN);
+/** A screenshot's or capture's id: a UUIDv7 too. */
+const recordId = z.string().regex(FINDING_ID_PATTERN);
 export const FindingTargetSchema = z.enum(FINDING_TARGETS);
 
 const count = z.number().int().nonnegative();
@@ -153,8 +171,8 @@ export const ReviewFindingSchema = z
     title: FindingTitleSchema,
     description: FindingDescriptionSchema,
     url: BrowserUrlSchema.nullable(),
-    evidenceId: entityId.nullable(),
-    captureId: entityId.nullable(),
+    evidenceId: recordId.nullable(),
+    captureId: recordId.nullable(),
     siteId: z.string().min(1).max(64).nullable(),
     requests: z.array(CapturedRequestSchema).max(FINDING_REQUESTS_MAX),
     requestsOmitted: count,
@@ -164,6 +182,12 @@ export const ReviewFindingSchema = z
     posted,
     createdAt: at,
   })
+  .refine(
+    (finding) =>
+      (finding.diffState === 'ready') === (finding.diff !== null) &&
+      finding.requests.every((request) => request.siteId === finding.siteId),
+    'A diff exactly when it is ready, and only the records of its own site (none without one)',
+  )
   .refine(
     (finding) => new TextEncoder().encode(JSON.stringify(finding)).length <= FINDING_MAX_BYTES,
     `At most ${FINDING_MAX_BYTES} bytes of JSON`,
@@ -195,7 +219,12 @@ export const FindingPreviewSchema = z
   .object({
     previewHash: Sha256HexSchema,
     as: FindingTargetSchema,
-    title: z.string().min(1).max(FINDING_ISSUE_TITLE_MAX).nullable(),
+    title: z
+      .string()
+      .min(1)
+      .max(FINDING_ISSUE_TITLE_MAX)
+      .regex(/^[^\r\n]*$/, 'One line')
+      .nullable(),
     body: z.string().max(POSTED_BODY_MAX),
     warnings: z.array(z.enum(FINDING_POST_WARNINGS)).max(FINDING_POST_WARNINGS.length),
   })
@@ -216,6 +245,7 @@ export const FindingTrackingSchema = z.object({
       stepId: ReviewIdSchema,
       state: z.enum(['snapshotting', 'ready', 'failed']),
       progress: z.number().min(0).max(1).nullable(),
+      jobId: z.string().min(1).max(64).nullable(),
     })
     .nullable(),
 });
@@ -227,8 +257,8 @@ export const FindingCreateSchema = z.strictObject({
   title: FindingTitleSchema,
   description: FindingDescriptionSchema.optional(),
   // The step's newest of each when left out.
-  evidenceId: entityId.optional(),
-  captureId: entityId.optional(),
+  evidenceId: recordId.optional(),
+  captureId: recordId.optional(),
 });
 
 /** Why review.findings.changed was sent. */

@@ -1,6 +1,8 @@
-import { FINDINGS_PER_SESSION_MAX, ReviewFindingSchema } from '@suite/contracts';
+import { FINDING_REQUESTS_MAX, FINDINGS_PER_SESSION_MAX, ReviewFindingSchema } from '@suite/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
 
+import { ownRecords } from '#mock-core/applets/review/findings';
+import { routerVisit } from '#mock-core/fixtures/capture';
 import { reviewScenario, sessionOf } from './helpers';
 
 // Findings in the mock (WP 14.14a, 2.35.0): filed from a step with its screenshot, the review window's capture and,
@@ -107,7 +109,7 @@ describe('findings in the mock', () => {
     expect(tracking).toMatchObject({ available: true, on: true });
     expect(tracking.estimateBytes).toBeGreaterThan(0);
     const started = await core.review.findings.stepStarted({ sessionId: session.id, stepId: 'refunds' });
-    expect(started.step).toMatchObject({ stepId: 'refunds', state: 'ready' });
+    expect(started.step).toMatchObject({ stepId: 'refunds', state: 'ready', jobId: null });
     const finding = await core.review.findings.create({
       sessionId: session.id,
       stepId: 'refunds',
@@ -140,5 +142,31 @@ describe('findings in the mock', () => {
     await expect(
       core.review.findings.create({ sessionId: session.id, stepId: 'nope', title: 'x' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('goes with its session', async () => {
+    const { core, session } = await captured();
+    const finding = await core.review.findings.create({
+      sessionId: session.id,
+      stepId: 'refunds',
+      title: 'x',
+    });
+    await core.review.sessions.remove({ sessionId: session.id });
+    await expect(core.review.findings.get({ findingId: finding.id })).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+
+  it('keeps only its own site’s records, at most 200, counting the rest', () => {
+    const visit = (siteId: string) =>
+      routerVisit({ siteId, host: 'shop.localhost', id: (at) => `r_${at}`, at: (secondsAgo) => secondsAgo });
+    const [one] = visit('site-1');
+    const [other] = visit('site-2');
+    const records = [...Array.from({ length: FINDING_REQUESTS_MAX + 3 }, () => one!), other!];
+    const kept = ownRecords(records, 'site-1');
+    expect(kept.requests).toHaveLength(FINDING_REQUESTS_MAX);
+    expect(kept.omitted).toBe(3);
+    expect(kept.requests.every((request) => request.siteId === 'site-1')).toBe(true);
+    expect(ownRecords(records, null)).toEqual({ requests: [], omitted: 0 });
   });
 });

@@ -678,6 +678,9 @@ contract('review', ({ test }) => {
     );
     await refused(core.review.findings.create({ sessionId: 's1', stepId: 'refunds', title: 'two\nlines' }));
     await refused(core.review.findings.create({ sessionId: 's1', stepId: '../refunds', title: 'x' }));
+    await refused(
+      core.review.findings.create({ sessionId: 's1', stepId: 'refunds', title: 'x', evidenceId: 'e1' }),
+    );
     await refused(core.review.findings.preview({ findingId: finding, as: 'review' as never }));
     await refused(
       core.review.findings.post({ findingId: finding, previewHash: 'x', body: 'injected' } as never),

@@ -1,5 +1,6 @@
 import {
   FINDING_ISSUE_TITLE_MAX,
+  FINDING_REQUESTS_MAX,
   FINDINGS_PER_SESSION_MAX,
   PREVIEW_TTL_MS,
   repoSlug,
@@ -62,7 +63,7 @@ function trackingOf(mock: MockState, s: ReviewSession): FindingTracking {
     available,
     on,
     estimateBytes: available ? ESTIMATE_BYTES : null,
-    step: on && last !== undefined ? { stepId: last, state: 'ready', progress: 1 } : null,
+    step: on && last !== undefined ? { stepId: last, state: 'ready', progress: 1, jobId: null } : null,
   };
 }
 
@@ -78,15 +79,30 @@ const newest = <T extends { stepId: string; createdAt: string }>(items: T[], ste
     .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
     .at(-1);
 
+/** The records of the finding's own site (none without one), at most FINDING_REQUESTS_MAX; how many more there were. */
+export function ownRecords(
+  records: readonly CapturedRequest[],
+  siteId: string | null,
+): { requests: CapturedRequest[]; omitted: number } {
+  const own = siteId === null ? [] : records.filter((record) => record.siteId === siteId);
+  return {
+    requests: own.slice(0, FINDING_REQUESTS_MAX),
+    omitted: Math.max(0, own.length - FINDING_REQUESTS_MAX),
+  };
+}
+
 /** The site's own records of the capture's requests, while capture still holds them. */
-function recordsOf(mock: MockState, requestIds: readonly string[]): CapturedRequest[] {
-  return requestIds.flatMap((requestId) => {
-    try {
-      return [capturedRequest(mock, requestId)];
-    } catch {
-      return [];
-    }
-  });
+function recordsOf(mock: MockState, requestIds: readonly string[], siteId: string | null) {
+  return ownRecords(
+    requestIds.flatMap((requestId) => {
+      try {
+        return [capturedRequest(mock, requestId)];
+      } catch {
+        return [];
+      }
+    }),
+    siteId,
+  );
 }
 
 export function createFinding(
@@ -119,9 +135,11 @@ export function createFinding(
   if (params.captureId !== undefined && !capture) throw suiteError('NOT_FOUND', 'That capture is gone');
   const tracking = trackingOf(mock, s);
   const began = store(mock).tracking.get(s.id)?.started.has(step.id) ?? false;
-  const requests = recordsOf(
+  const siteId = s.target.kind === 'site' ? s.target.siteId : null;
+  const { requests, omitted } = recordsOf(
     mock,
     (capture?.network ?? []).flatMap((request) => (request.requestId === null ? [] : [request.requestId])),
+    siteId,
   );
   const created: ReviewFinding = {
     id: mock.id(),
@@ -133,9 +151,9 @@ export function createFinding(
     url: capture?.url ?? (s.target.kind === 'url' ? s.target.url : null),
     evidenceId: screenshot?.id ?? null,
     captureId: capture?.id ?? null,
-    siteId: s.target.kind === 'site' ? s.target.siteId : null,
+    siteId,
     requests,
-    requestsOmitted: 0,
+    requestsOmitted: omitted,
     requestsInvalid: 0,
     diff: tracking.on && began ? snapshotDiff(MOCK_DIFF_ID) : null,
     diffState: !tracking.available ? 'noDatabase' : tracking.on && began ? 'ready' : 'notTracked',
@@ -184,6 +202,16 @@ export function listFindings(mock: MockState, sessionId: string): ReviewFindingS
 
 export const getFinding = (mock: MockState, findingId: string): ReviewFinding =>
   structuredClone(finding(mock, findingId));
+
+/** review.sessions.remove: a session's findings go with it. */
+export function removeSessionFindings(mock: MockState, sessionId: string): void {
+  for (const [id, f] of store(mock).findings)
+    if (f.sessionId === sessionId) {
+      store(mock).findings.delete(id);
+      store(mock).previews.delete(id);
+    }
+  store(mock).tracking.delete(sessionId);
+}
 
 export function removeFinding(mock: MockState, findingId: string): void {
   const { sessionId } = finding(mock, findingId);
