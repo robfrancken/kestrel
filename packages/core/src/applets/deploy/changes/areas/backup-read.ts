@@ -1,0 +1,261 @@
+import { brand } from '@suite/brand';
+import {
+  BACKUP_DATABASE_PATTERN,
+  BACKUP_DUMP_NAME_PATTERN,
+  BACKUP_ENGINES,
+  BACKUP_KEEP_MAX,
+  BACKUP_SLUG_PATTERN,
+  BACKUPS_MAX,
+  ServerBackupSchema,
+  type BackupEngine,
+  type ServerBackup,
+  type ServerBackupDump,
+} from '@suite/contracts';
+import type { SshSession } from '@suite/ssh';
+
+import type { RootPrivilege } from '#core/applets/deploy/jobs/privilege';
+import { framedLines, newMarker, runRemote, withSignal } from '#core/applets/deploy/remote';
+import { shellQuote } from '#core/util/shell-quote';
+
+// What the backup area (backup.ts) reads from the Server, read-only (deploy Phase 4 plan §3.4): the checks before an
+// install, as root (the dump tool, the socket login by listing the databases, and the folders the script and the dumps
+// go in), and deploy.backups.list (the timers, their scripts' settings line, systemd's next and last run, and root's
+// `find` of each backup's folder). Each script inserts nothing but fixed text and shellQuote'd values; its output is
+// framed with a random marker, cut on the Server and parsed strictly here: it is the Server's own.
+
+const exe = brand.executableName;
+export const SCRIPTS = `/usr/local/lib/${exe}`;
+export const BACKUPS = `/var/backups/${exe}`;
+/** The most folders the checks report under BACKUPS, and databases per engine. */
+const FOLDERS_MAX = 100;
+const DATABASES_MAX = 1000;
+const DUMPS_READ_MAX = 200;
+
+export const unitOf = (slug: string): string => `${exe}-backup-${slug}`;
+
+/** A backup's files and folder, by its slug. */
+export function pathsOf(slug: string) {
+  return {
+    script: `${SCRIPTS}/backup-${slug}.sh`,
+    service: `/etc/systemd/system/${unitOf(slug)}.service`,
+    timer: `/etc/systemd/system/${unitOf(slug)}.timer`,
+    folder: `${BACKUPS}/${slug}`,
+  };
+}
+
+/** Each engine: its name for people, its dump tool, the dump the script runs, and the socket login the checks try. */
+export const ENGINES: Record<
+  BackupEngine,
+  { name: string; tool: string; dump: (database: string) => string; login: string }
+> = {
+  mysql: {
+    name: 'MySQL',
+    tool: 'mysqldump',
+    dump: (database) => `mysqldump --single-transaction --routines --events ${database}`,
+    login: `mysql --connect-timeout=10 -NBe 'show databases'`,
+  },
+  mariadb: {
+    name: 'MariaDB',
+    tool: 'mariadb-dump',
+    dump: (database) => `mariadb-dump --single-transaction --routines --events ${database}`,
+    login: `mariadb --connect-timeout=10 -NBe 'show databases'`,
+  },
+  postgresql: {
+    name: 'PostgreSQL',
+    tool: 'pg_dump',
+    dump: (database) => `runuser -u postgres -- pg_dump ${database}`,
+    login: `runuser -u postgres -- psql -XAtq -c 'select datname from pg_database where datallowconn'`,
+  },
+};
+
+// ── The checks before an install ─────────────────────────────────────────────────────────────────────────────────
+
+/** A folder as the checks saw it, without following a link: `dir` with its owner's uid and its mode. */
+export type FolderState = { kind: 'absent' | 'link' | 'other' } | { kind: 'dir'; uid: number; mode: number };
+
+export interface BackupChecks {
+  engines: Record<BackupEngine, { tool: boolean; auth: boolean; databases: Set<string> }>;
+  /** {brand}'s scripts folder, its backups folder, and the backup folders in it. */
+  folders: Map<string, FolderState>;
+}
+
+/** The checks script's first line, so tests can tell it apart. */
+export const BACKUP_CHECKS_HEADER = '# backup checks (read-only)';
+
+const SAY = `say() { local IFS=$'\\037'; printf '\\036%s\\037%s\\n' "$K" "$*"; }`;
+const asRoot = (root: RootPrivilege): string =>
+  root === 'sudo' ? 'r() { sudo -n -- "$@"; }' : 'r() { "$@"; }';
+/** Drops every control character but the line break, so no value read can frame a line of its own. */
+const PLAIN = `tr -d '\\000-\\011\\013-\\036\\177'`;
+
+/**
+ * Reads, as root: the folders, then for each engine the probe found installed its dump tool and whether root (or
+ * postgres, by peer authentication) logs in over the socket, by listing its databases. Changes nothing.
+ */
+export function backupChecksScript(
+  marker: string,
+  root: RootPrivilege,
+  engines: readonly BackupEngine[],
+): string {
+  return [
+    BACKUP_CHECKS_HEADER,
+    `K=${shellQuote(marker)}; X=${shellQuote(exe)}`,
+    'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
+    'shopt -s nullglob',
+    SAY,
+    asRoot(root),
+    `folder() { case "$1" in *[[:cntrl:]]*) return ;; esac; if r test -L "$1"; then say folder "$1" link; ` +
+      `elif ! r test -e "$1"; then say folder "$1" absent; ` +
+      `elif r test -d "$1"; then say folder "$1" dir "$(r stat -c '%u %a' -- "$1")"; else say folder "$1" other; fi; }`,
+    `folder ${shellQuote(SCRIPTS)}`,
+    `folder ${shellQuote(BACKUPS)}`,
+    `n=0; for d in ${shellQuote(BACKUPS)}/*; do n=$((n + 1)); [ "$n" -le ${FOLDERS_MAX} ] || break; folder "$d"; done`,
+    ...engines.flatMap((engine) => {
+      const { tool, login } = ENGINES[engine];
+      return [
+        `if command -v ${tool} >/dev/null 2>&1; then say tool ${engine} yes; else say tool ${engine} no; fi`,
+        `if out=$(r timeout 20 ${login} 2>/dev/null); then say auth ${engine} yes; ` +
+          `printf '%s\\n' "$out" | head -n ${DATABASES_MAX} | ${PLAIN} | while IFS= read -r db; do say db ${engine} "$db"; done; ` +
+          `else say auth ${engine} no; fi`,
+      ];
+    }),
+    'true',
+  ].join('\n');
+}
+
+const isCheckedFolder = (path: string): boolean =>
+  path === SCRIPTS ||
+  path === BACKUPS ||
+  (path.startsWith(`${BACKUPS}/`) && BACKUP_SLUG_PATTERN.test(path.slice(BACKUPS.length + 1)));
+
+/** The checks script's output; a line that doesn't parse, or names another folder or engine, is left out. */
+export function parseBackupChecks(output: string, marker: string): BackupChecks {
+  const engines = Object.fromEntries(
+    BACKUP_ENGINES.map((engine) => [engine, { tool: false, auth: false, databases: new Set<string>() }]),
+  ) as BackupChecks['engines'];
+  const folders = new Map<string, FolderState>();
+  for (const [key = '', first = '', second = '', third = ''] of framedLines(output, marker)) {
+    if (key === 'folder') {
+      if (!isCheckedFolder(first) || folders.has(first)) continue;
+      if (second === 'absent' || second === 'link' || second === 'other')
+        folders.set(first, { kind: second });
+      const stat = second === 'dir' ? /^(\d{1,10}) ([0-7]{1,4})$/.exec(third) : null;
+      if (stat) folders.set(first, { kind: 'dir', uid: Number(stat[1]), mode: parseInt(stat[2] ?? '', 8) });
+      continue;
+    }
+    const engine = BACKUP_ENGINES.find((id) => id === first);
+    if (engine === undefined) continue;
+    const found = engines[engine];
+    if (key === 'tool') found.tool = second === 'yes';
+    else if (key === 'auth') found.auth = second === 'yes';
+    else if (key === 'db' && BACKUP_DATABASE_PATTERN.test(second) && found.databases.size < DATABASES_MAX)
+      found.databases.add(second);
+  }
+  return { engines, folders };
+}
+
+// ── deploy.backups.list ──────────────────────────────────────────────────────────────────────────────────────────
+
+/** The listing script's first line, so tests can tell it apart. */
+export const BACKUP_LIST_HEADER = '# backups (read-only)';
+
+/**
+ * Reads each backup timer (at most BACKUPS_MAX): its script's settings line, when systemd runs it next and how its
+ * last run ended, and, as root, its dumps' names, sizes and times. Changes nothing.
+ */
+export function backupListScript(marker: string, root: RootPrivilege): string {
+  return [
+    BACKUP_LIST_HEADER,
+    `K=${shellQuote(marker)}; X=${shellQuote(exe)}`,
+    'PATH="$PATH:/usr/local/sbin:/usr/sbin:/sbin"',
+    'shopt -s nullglob',
+    SAY,
+    asRoot(root),
+    `line() { head -c 512 | head -n 1 | tr -d '\\000-\\037\\177'; }`,
+    'n=0',
+    'for t in /etc/systemd/system/"$X"-backup-*.timer; do',
+    '  s=${t#/etc/systemd/system/"$X"-backup-}; s=${s%.timer}',
+    '  case "$s" in \'\'|*[!a-z0-9-]*) continue ;; esac',
+    `  n=$((n + 1)); [ "$n" -le ${BACKUPS_MAX} ] || break`,
+    `  say backup "$s" "$(sed -n 's/^# settings: //p' "/usr/local/lib/$X/backup-$s.sh" 2>/dev/null | line)"`,
+    '  say next "$s" "$(systemctl show --timestamp=unix -P NextElapseUSecRealtime -- "$X-backup-$s.timer" 2>/dev/null | line)"',
+    '  say last "$s" "$(systemctl show --timestamp=unix -P ExecMainExitTimestamp -- "$X-backup-$s.service" 2>/dev/null | line)" ' +
+      '"$(systemctl show -P Result -- "$X-backup-$s.service" 2>/dev/null | line)"',
+    `  r find "/var/backups/$X/$s" -maxdepth 1 -type f -name '*.sql.gz' -printf '%f\\037%s\\037%T@\\n' 2>/dev/null | ` +
+      `head -n ${DUMPS_READ_MAX} | ${PLAIN} | while IFS= read -r d; do say dump "$s" "$d"; done`,
+    'done',
+    'true',
+  ].join('\n');
+}
+
+const SETTINGS = /^engine=(\S+) database=(\S+) keep=(\d{1,3}) schedule=(.+)$/;
+
+/** systemd's `@<seconds>` as an ISO time; null for anything else (never run, or no next run). */
+function unixTime(value: string): string | null {
+  const seconds = /^@(\d{1,12})$/.exec(value)?.[1];
+  return seconds === undefined ? null : new Date(Number(seconds) * 1000).toISOString();
+}
+
+function dumpOf(name: string, bytes: string, mtime: string): ServerBackupDump | null {
+  if (
+    !BACKUP_DUMP_NAME_PATTERN.test(name) ||
+    !/^\d{1,15}$/.test(bytes) ||
+    !/^\d{1,12}(?:\.\d{1,10})?$/.test(mtime)
+  )
+    return null;
+  return { name, bytes: Number(bytes), at: new Date(Math.round(Number(mtime) * 1000)).toISOString() };
+}
+
+/** The listing script's output: each backup whose settings parse, with its dumps newest first. */
+export function parseBackupList(output: string, marker: string): ServerBackup[] {
+  const found = new Map<
+    string,
+    { settings: string; next: string; last: [string, string]; dumps: ServerBackupDump[] }
+  >();
+  for (const [key = '', slug = '', first = '', second = '', third = ''] of framedLines(output, marker)) {
+    if (!BACKUP_SLUG_PATTERN.test(slug)) continue;
+    if (key === 'backup') {
+      if (!found.has(slug) && found.size < BACKUPS_MAX)
+        found.set(slug, { settings: first, next: '', last: ['', ''], dumps: [] });
+      continue;
+    }
+    const entry = found.get(slug);
+    if (entry === undefined) continue;
+    if (key === 'next') entry.next = first;
+    else if (key === 'last') entry.last = [first, second];
+    else if (key === 'dump' && entry.dumps.length < DUMPS_READ_MAX) {
+      const dump = dumpOf(first, second, third);
+      if (dump !== null) entry.dumps.push(dump);
+    }
+  }
+  return [...found].flatMap(([slug, entry]) => {
+    const [, engine, database, keep, schedule] = SETTINGS.exec(entry.settings) ?? [];
+    const lastAt = unixTime(entry.last[0]);
+    const parsed = ServerBackupSchema.safeParse({
+      slug,
+      engine,
+      database,
+      schedule,
+      keep: Number(keep),
+      nextRunAt: unixTime(entry.next),
+      lastRun: lastAt === null ? null : { at: lastAt, ok: entry.last[1] === 'success' },
+      heartbeat: null,
+      dumps: entry.dumps.sort((a, b) => b.at.localeCompare(a.at)).slice(0, BACKUP_KEEP_MAX),
+    });
+    return parsed.success ? [parsed.data] : [];
+  });
+}
+
+/** The Server's backups, read as root over `session`: TOOL_FAILED (never the server's stderr) when the read fails. */
+export async function listBackups(
+  session: SshSession,
+  root: RootPrivilege,
+  signal?: AbortSignal,
+): Promise<ServerBackup[]> {
+  const marker = newMarker();
+  const output = await runRemote(session, backupListScript(marker, root), 'list the backups', {
+    maxOutputBytes: 4 * 1024 * 1024,
+    ...withSignal(signal),
+  });
+  return parseBackupList(output, marker);
+}
