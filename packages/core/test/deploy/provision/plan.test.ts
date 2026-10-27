@@ -370,6 +370,27 @@ describe('planning a provisioning run', () => {
     expect((await sudo.plan({ ...profile, rootLogin: 'no' })).warnings).toEqual(['passwordLoginOff']);
   });
 
+  // PR 6: PHP's CLI default plans after the version it installs; the firewall from an empty ufw before base adds it.
+  it('plans PHP’s CLI default for the version it installs, and the firewall before ufw is there', async () => {
+    const real = PROVISION_MODULE_CHECKS;
+    const t = setup({
+      modules: { ...real, ...LATER, php: real.php!, firewall: real.firewall!, composer: real.composer! },
+    });
+    const plan = await t.plan();
+    const php = plan.modules.find((m) => m.id === 'php')!;
+    expect(php.changeSets.map((c) => c.request)).toEqual([
+      { area: 'php', version: '8.4', action: 'install' },
+      { area: 'php', version: '8.4', action: 'cliDefault' },
+    ]);
+    const firewall = plan.modules.find((m) => m.id === 'firewall')!;
+    expect(firewall).toMatchObject({ state: 'apply', found: 'ufw isn’t installed' });
+    expect(firewall.changeSets[0]!.operations.at(-1)).toMatchObject({ argv: ['ufw', '--force', 'enable'] });
+    expect(plan.modules.find((m) => m.id === 'composer')!.changeSets[0]!.serverReaches).toEqual([
+      'getcomposer.org',
+      'composer.github.io',
+    ]);
+  });
+
   // Review of #330: hardening would lock out another saved record of the machine, which no guard proves.
   it('refuses when another record of the machine logs in as root with root login off, or by password', async () => {
     const t = setup({ draft: { user: 'ubuntu' }, host: freshHost({ privilege: 'sudo' }) });
@@ -490,11 +511,12 @@ describe('planning a provisioning run', () => {
     ]);
   });
 
-  it('says which work package builds a module that isn’t built yet', async () => {
-    const t = setup({ modules: PROVISION_MODULE_CHECKS });
-    const error = await rejection(t.plan());
+  it('refuses a plan that needs a module this version doesn’t have', async () => {
+    const modules: ProvisionModules = { ...PROVISION_MODULE_CHECKS, ...LATER };
+    delete modules.firewall;
+    const error = await rejection(setup({ modules }).plan());
     expect(error).toMatchObject({ code: 'UNSUPPORTED' });
-    expect((error as Error).message).toContain('WP 15.18e');
+    expect((error as Error).message).toContain('firewall');
   });
 
   it('shows the change sets masked, as a record keeps them', async () => {

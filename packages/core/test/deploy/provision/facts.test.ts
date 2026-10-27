@@ -228,6 +228,21 @@ describe('the provisioning facts', () => {
     }
   });
 
+  // Review of #330: the tools' versions run from /, without Composer's plugins or scripts, and only Ubuntu's own node.
+  it('asks Composer and node for their versions without running anything of a user’s', () => {
+    const script = factsScript(MARKER, request);
+    expect(script).toContain(
+      'cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version',
+    );
+    expect(script).toContain('cd / && t /usr/bin/node --version');
+    expect(script).not.toMatch(/\bt node --version/);
+    // Review of #343: only a file of root's, not a link, runs, whoever the login is.
+    expect(script).toContain(
+      '[ ! -L /usr/local/bin/composer ] && [ "$(stat -c %u -- /usr/local/bin/composer)" = 0 ]',
+    );
+    expect(script).toContain('[ ! -L /usr/bin/node ] && [ "$(stat -c %u -- /usr/bin/node)" = 0 ]');
+  });
+
   it('inserts only checked, quoted values, and reads as root only through sudo -n', () => {
     const script = factsScript(MARKER, request);
     expect(script.split('\n')[0]).toBe(PROVISION_FACTS_HEADER);

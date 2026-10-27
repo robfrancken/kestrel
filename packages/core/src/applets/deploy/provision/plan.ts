@@ -30,7 +30,7 @@ import type { Protection } from '#core/runtime/protection';
 import type { AppStore, ProvisionRunPlan } from '#core/store/types';
 import { probeServer } from '#core/servers/probe';
 import type { OriginPort } from '#core/services';
-import { PENDING_WP, PROVISION_MODULE_CHECKS } from '../changes/areas/provision';
+import { PROVISION_MODULE_CHECKS } from '../changes/areas/provision';
 import {
   plural,
   type ModuleCheck,
@@ -46,7 +46,9 @@ import {
   type ServerBinding,
   type ServerChanges,
 } from '../changes/plan';
+import { emptyFirewallRead, readFirewall } from '../changes/areas/firewall';
 import { refuseSystemAccount } from '../changes/areas/provision/user';
+import { parseSshConnection } from '../changes/guard';
 import { readServer, type LiveFile } from '../changes/read';
 import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
@@ -278,10 +280,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
   function moduleOf(id: ProvisionModuleId) {
     const found = modules[id];
     if (!found)
-      throw suiteError(
-        'UNSUPPORTED',
-        `Provisioning’s ${id} module is not implemented yet (WP ${PENDING_WP[id] ?? '15.18'})`,
-      );
+      throw suiteError('UNSUPPORTED', `Provisioning’s ${id} module is not implemented in this version`);
     return found;
   }
 
@@ -339,7 +338,40 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       paths.length === 0
         ? new Map()
         : (await readServer(session, { root, paths, managed: false, owners: [] }, signal)).files;
-    return { on: { session, probe, privilege: root! } satisfies PlanSession, read, live };
+    // ufw as the firewall area reads it, for its module: null before `base` installs it.
+    const firewall =
+      modules.firewall === undefined
+        ? undefined
+        : probe.tools.ufw === null
+          ? null
+          : await readFirewall(session, root!, signal);
+    return { on: { session, probe, privilege: root! } satisfies PlanSession, read, live, firewall };
+  }
+
+  /**
+   * A change set over the plan's session, against the probe its module planned it for (check.probe: PHP's CLI default
+   * after the versions it installs). The `provision` area's steps plan from what the plan read; the firewall from ufw
+   * as the plan read it, or an empty ufw before `base` installs it (the run plans it again over ufw's real files).
+   */
+  function planOne(
+    server: Server,
+    request: ServerChangeRequest,
+    check: ModuleCheck,
+    found: Awaited<ReturnType<typeof readFor>>,
+    signal: AbortSignal | undefined,
+  ): Promise<PlannedChangeSet> {
+    const on = check.probe === undefined ? found.on : { ...found.on, probe: check.probe };
+    const client = parseSshConnection(found.read.connection ?? '');
+    const inspected =
+      request.area === 'provision'
+        ? found.read
+        : request.area !== 'firewall'
+          ? undefined
+          : (found.firewall ?? (client === null ? undefined : emptyFirewallRead(client)));
+    return deps.changes.planWith(server, request, on, {
+      ...(inspected === undefined ? {} : { inspected }),
+      ...(signal === undefined ? {} : { signal }),
+    });
   }
 
   function checkOf(
@@ -354,20 +386,9 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
       profile,
       facts: found.read,
       live: found.live,
+      ...(found.firewall === undefined ? {} : { firewall: found.firewall }),
     });
   }
-
-  /** A change set over the plan's session: the `provision` area's steps plan from what the plan read. */
-  const planOne = (
-    server: Server,
-    request: ServerChangeRequest,
-    found: Awaited<ReturnType<typeof readFor>>,
-    signal: AbortSignal | undefined,
-  ): Promise<PlannedChangeSet> =>
-    deps.changes.planWith(server, request, found.on, {
-      ...(request.area === 'provision' ? { inspected: found.read } : {}),
-      ...(signal === undefined ? {} : { signal }),
-    });
 
   function keep(stored: StoredProvisionPlan): void {
     const at = now().getTime();
@@ -405,7 +426,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
             const sets: PlannedChangeSet[] = [];
             if (check !== null && !check.done)
               for (const request of check.requests) {
-                const set = await planOne(server, request, found, signal);
+                const set = await planOne(server, request, check, found, signal);
                 if (set.changeSet.operations.length > 0) sets.push(set);
               }
             planned.push({ id, check, sets });
@@ -515,7 +536,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
           const found = await readFor(server, run.profile, session, signal);
           const check = checkOf(item.module, server, run.profile, found);
           if (check === null || check.done) return { done: true };
-          const planned = await planOne(server, item.request, found, signal);
+          const planned = await planOne(server, item.request, check, found, signal);
           if (operationsHash(planned.changeSet.operations) !== item.operationsHash)
             throw changed(`The changes for ‘${item.module}’ on ${server.name} differ from the ones approved`);
           return { done: false, planned };
