@@ -263,6 +263,9 @@ export function createTracking(deps: TrackingDeps): Tracking {
         if (!isOn(t, available, bytes) || step === null || step.stepId !== stepId) return notTracked;
         await step.done;
         if (t.step !== step) return notTracked;
+        // Before the step's snapshot is taken for this finding: an already-aborted signal fires no `abort`, so the
+        // second snapshot would run for nothing, and the step's would be lost (security review of #393).
+        signal.throwIfAborted();
         // The step's snapshot serves this finding.
         t.step = null;
         deps.changed(row.id);

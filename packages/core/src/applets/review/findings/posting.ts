@@ -10,13 +10,15 @@ import { sha256 } from '#core/files/hash-cache';
 import type { AppStore, ReviewFindingRow } from '#core/store/types';
 import { requireHost, type ReviewDeps } from '../deps';
 import { createPreviews, type Previewed } from '../previews';
-import { findingText } from './text';
+import { findingIssueTitle, findingText } from './text';
 
 // WP 14.14a: a finding posts as a comment on the pull request or an issue in its repository only after
 // review.findings.preview. The post names the preview's hash, which lasts PREVIEW_TTL_MS and is taken before anything
-// is awaited; the text is composed again and must hash the same (as a sign-off), and a post that fails puts the
-// preview back. An issue needs the repository's issues on and, for an App sign-in, the installation's Issues: write:
-// the preview warns, and the post is REMOTE_FORBIDDEN `permission` without them.
+// is awaited; the text is composed again and must hash the same (as a sign-off), and a post that fails before its
+// request goes out puts the preview back: once the request is sent, a timeout or an odd answer may follow an issue or a
+// comment that was made, so the next press needs a new preview (security review of #393). An issue needs the
+// repository's issues on and, for an App sign-in, the installation's Issues: write: the preview warns, and the post is
+// REMOTE_FORBIDDEN `permission` without them.
 
 export interface PostingDeps extends Pick<ReviewDeps, 'accounts' | 'hosting'> {
   store: Pick<AppStore, 'reviewFindings' | 'reviewSessions' | 'reviewCaptures'>;
@@ -61,7 +63,7 @@ export function createPosting(deps: PostingDeps, find: (findingId: string) => Re
       step: row.steps.find((step) => step.id === found.stepId)?.title ?? found.stepId,
       capture: capture ? { errors: capture.counts.errors, failed: capture.counts.failed } : null,
     });
-    const title = as === 'issue' ? found.title : null;
+    const title = as === 'issue' ? findingIssueTitle(found.title) : null;
     const access = as === 'issue' ? await api.issueAccess(account.id, row.repository, signal) : null;
     const warnings: FindingPostWarning[] = [];
     if (access?.permitted === false) warnings.push('issuesPermission');
@@ -84,6 +86,7 @@ export function createPosting(deps: PostingDeps, find: (findingId: string) => Re
       // Taken before anything is awaited, so a second press can't post it again.
       const preview = previews.take(found.id, previewHash, 'finding');
       let url: string;
+      let sent = false;
       try {
         const { row, account, api, access, title, body, hash } = await compose(found, preview.as, signal);
         if (hash !== preview.hash)
@@ -95,12 +98,15 @@ export function createPosting(deps: PostingDeps, find: (findingId: string) => Re
             throw forbidden(`Issues are turned off in ${row.repository.owner}/${row.repository.name}`);
           if (access?.permitted === false)
             throw forbidden('The App’s installation doesn’t grant Issues: read and write yet');
-          url = (await api.createIssue(account.id, row.repository, { title: title!, body }, signal)).url;
-        } else
-          url = (await api.upsertComment(account.id, row.repository, row.number, { id: null, body }, signal))
-            .url;
+        }
+        sent = true;
+        url =
+          preview.as === 'issue'
+            ? (await api.createIssue(account.id, row.repository, { title: title!, body }, signal)).url
+            : (await api.upsertComment(account.id, row.repository, row.number, { id: null, body }, signal))
+                .url;
       } catch (error) {
-        previews.restore(found.id, preview);
+        if (!sent) previews.restore(found.id, preview);
         throw error;
       }
       store.reviewFindings.addPost(found.id, { as: preview.as, url, at: deps.now().toISOString() });

@@ -1,12 +1,22 @@
-import type { CapturedRequest, ReviewFinding, ReviewFindingSummary } from '@suite/contracts';
+import {
+  FINDING_ISSUE_TITLE_MAX,
+  type CapturedRequest,
+  type ReviewFinding,
+  type ReviewFindingSummary,
+} from '@suite/contracts';
 
-import { inline, quiet, shortSha } from '../markdown';
-import { counted } from '../text';
+import { inline, quiet, shortSha, unreferenced } from '../markdown';
+import { counted, cut } from '../text';
 
 // WP 14.14a (the review of #390): what a finding posts, as a comment or an issue. Counts only, and the tester's words:
 // never a URL, a request path, SQL, a log line, a body or a row value, which stay on the tester's machine (RV6). The
 // title, the step and the description are made inert with markdown.ts (no mention, image, link, reference or GitLab
-// quick action); the description keeps its lines, each quoted.
+// quick action); the description keeps its lines, each quoted, its backslashes escaped first so none undoes an escape
+// of quiet's (`\[x\](//evil.example)`, security review of #393). An issue's own title mentions and references no one
+// (GitLab reads `@ana`, `#12` and `group/proj#3` in a title as real ones), and its backslashes stay as typed.
+
+/** The title an issue is filed with: no mention, reference or commit SHA, within the issue title limit. */
+export const findingIssueTitle = (title: string): string => cut(unreferenced(title), FINDING_ISSUE_TITLE_MAX);
 
 /** The marker a finding's comment or issue starts with. */
 export const findingMarker = (findingId: string): string =>
@@ -82,7 +92,7 @@ export function findingText({ finding, step, capture }: FindingTextInput): strin
       ? null
       : description
           .split(/\r?\n/)
-          .map((line) => `> ${quiet(line.replace(/</g, '&lt;'))}`.trimEnd())
+          .map((line) => `> ${quiet(line.replace(/\\/g, '\\\\').replace(/</g, '&lt;'))}`.trimEnd())
           .join('\n'),
     evidence.length === 0
       ? null

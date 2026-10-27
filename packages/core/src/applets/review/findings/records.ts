@@ -12,7 +12,12 @@ import type { CaptureApi } from '#core/capture/api';
 // WP 14.14a (the reviews of #366 and #390): a finding's copy of its step's records. RPC checks results only in tests,
 // so each record capture returns is parsed again here, and one that fails, or that is another site's, is left out and
 // counted with those capture couldn't read. They are kept oldest first, at most FINDING_REQUESTS_MAX; past
-// FINDING_MAX_BYTES (200 records of about 4 MiB each could reach 800 MiB) the newest go, counted as omitted.
+// FINDING_MAX_BYTES (200 records of about 4 MiB each could reach 800 MiB) the newest go, counted as omitted. Records are
+// sized as they're copied, so the finding never holds more than fits (security review of #393): its whole JSON could
+// otherwise pass what JSON.stringify can make, or the core's memory.
+
+/** The bytes of a value's JSON, as the contract measures a finding. */
+export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 
 export interface CopiedRecords {
   requests: CapturedRequest[];
@@ -42,15 +47,16 @@ export async function copyRecords(
   }
   own.sort((a, b) => a.startedAt.localeCompare(b.startedAt) || a.requestId.localeCompare(b.requestId));
   const past = byIds ? Math.max(0, query.requestIds.length - FINDING_REQUESTS_MAX) : answer.truncated ? 1 : 0;
-  return {
-    requests: own.slice(0, FINDING_REQUESTS_MAX),
-    omitted: past + Math.max(0, own.length - FINDING_REQUESTS_MAX),
-    invalid,
-  };
+  const requests: CapturedRequest[] = [];
+  // Each record's JSON and the comma after it.
+  let bytes = 0;
+  for (const record of own.slice(0, FINDING_REQUESTS_MAX)) {
+    bytes += jsonBytes(record) + 1;
+    if (bytes > FINDING_MAX_BYTES) break;
+    requests.push(record);
+  }
+  return { requests, omitted: past + own.length - requests.length, invalid };
 }
-
-/** The bytes of a value's JSON, as the contract measures a finding. */
-export const jsonBytes = (value: unknown): number => Buffer.byteLength(JSON.stringify(value));
 
 /** The finding, its newest records left out (and counted) until its JSON fits FINDING_MAX_BYTES, and its bytes. */
 export function fitBytes(finding: ReviewFinding): { finding: ReviewFinding; bytes: number } {

@@ -1,7 +1,9 @@
 import {
   EVIDENCE_TOTAL_MAX_BYTES,
+  FINDING_ISSUE_TITLE_MAX,
   FINDING_MAX_BYTES,
   FINDING_REQUESTS_MAX,
+  FINDING_TITLE_MAX,
   FINDINGS_PER_SESSION_MAX,
   PREVIEW_TTL_MS,
   ReviewFindingSchema,
@@ -16,7 +18,10 @@ import { silentLogger } from '#core/server/logger';
 import type { OriginPort } from '#core/services';
 import type { ReviewEvidenceRow } from '#core/store/types';
 import type { RowsOptions } from '#core/snapshots/rows/take';
+import { copyRecords, jsonBytes } from '../findings/records';
 import { createFindings, type FindingsDeps } from '../findings/service';
+import { snapshotJob } from '../findings/snapshot';
+import { findingIssueTitle } from '../findings/text';
 import { captureRow, findingRow, harness, sha } from './fakes';
 
 // WP 14.14a (REVIEW-26): findings with server-side evidence. A finding copies its step's records from capture (parsed
@@ -33,6 +38,7 @@ const SECRET_ROW = 'alice@example.com';
 const SECRET_URL = 'http://pr-128.shop.localhost:8180/orders?token=…';
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+const ZWNJ = '\u200c';
 
 const screenshot = (session: { id: string; testedSha: string }, stepId: string): ReviewEvidenceRow => ({
   id: uuidv7(),
@@ -332,6 +338,20 @@ describe('filing a finding (WP 14.14a)', () => {
     expect(finding.requests[0]!.startedAt).toBe(w.capture.answer.requests[0]!.startedAt);
     expect(ReviewFindingSchema.safeParse(finding).success).toBe(true);
     expect(w.h.store.reviewFindings.get(finding.id)!.bytes).toBeLessThanOrEqual(FINDING_MAX_BYTES);
+
+    // Sized while they're copied, oldest first, so 200 records of 4 MiB never reach the finding whole (security
+    // review of #393).
+    w.capture.answer.requests.reverse();
+    const copied = await copyRecords(
+      w.capture,
+      { siteId: w.site.id, since: '2026-10-21T10:00:00.000Z', until: '2026-10-21T11:00:00.000Z' },
+      w.h.signal,
+    );
+    expect(copied.requests.reduce((total, r) => total + jsonBytes(r) + 1, 0)).toBeLessThanOrEqual(
+      FINDING_MAX_BYTES,
+    );
+    expect(copied.requests.length + copied.omitted).toBe(count);
+    expect(copied.requests[0]!.startedAt).toBe(w.capture.answer.requests.at(-1)!.startedAt);
   });
 
   it('refuses past 50 a session, on a session started over, past the evidence total, and another session’s screenshot', async () => {
@@ -484,6 +504,49 @@ describe('tracking database changes (WP 14.14a)', () => {
     expect(w.snapshots.taken).toHaveLength(1);
   });
 
+  it('keeps the step’s snapshot when the finding’s request is cancelled before its diff (security review of #393)', async () => {
+    const w = world();
+    const { session, stepId } = await w.start();
+    await w.findings.stepStarted(session.id, stepId, app, w.h.signal);
+    await w.settled(session.id);
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await expect(
+      w.findings.create({ sessionId: session.id, stepId, title: 'x' }, app, cancelled.signal),
+    ).rejects.toThrow();
+    expect(w.snapshots.taken).toHaveLength(1);
+    const finding = await w.findings.create({ sessionId: session.id, stepId, title: 'x' }, app, w.h.signal);
+    expect(finding.diffState).toBe('ready');
+  });
+
+  it('discards a snapshot that arrives after its job was cancelled (security review of #393)', async () => {
+    const w = world();
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    const discard = vi.fn<(snapshotId: string) => Promise<void>>(() => Promise.resolve());
+    const job = snapshotJob(
+      {
+        jobs: w.jobs,
+        snapshots: {
+          // A snapshot that doesn't stop when asked.
+          rows: async () => {
+            await held;
+            return { snapshotId: 'late' };
+          },
+          discard,
+        },
+      },
+      { connectionId: 'conn-1', database: 'shop_feature' },
+      app,
+      () => undefined,
+    );
+    await tick();
+    job.cancel();
+    await expect(job.snapshot).rejects.toMatchObject({ code: 'CANCELLED' });
+    release();
+    await vi.waitFor(() => expect(discard).toHaveBeenCalledWith('late'));
+  });
+
   it('files the step diff from a snapshot at the step and another at the finding, and says when it couldn’t', async () => {
     const w = world();
     const { session, stepId, other } = await w.start();
@@ -516,6 +579,14 @@ describe('tracking database changes (WP 14.14a)', () => {
 });
 
 describe('posting a finding (WP 14.14a)', () => {
+  const TITLE =
+    'Refund @ana for #12, acme/shop#3, GH-4, !5 and &6 at 3f2a1c0d \\o/ ![x](https://evil.example/x.png)';
+  // An issue's title breaks only mentions, references and commit SHAs, and keeps its backslashes, which GitHub shows
+  // as they are (security review of #393).
+  const POSTED_TITLE =
+    `Refund @${ZWNJ}ana for #${ZWNJ}12, acme/shop#${ZWNJ}3, GH${ZWNJ}-4, !${ZWNJ}5 and &${ZWNJ}6 at ` +
+    `3f2a1c${ZWNJ}0d \\o/ ![x](https://evil.example/x.png)`;
+
   async function filed(w = world()) {
     const { session, stepId } = await w.start();
     await w.findings.stepStarted(session.id, stepId, app, w.h.signal);
@@ -526,8 +597,8 @@ describe('posting a finding (WP 14.14a)', () => {
       {
         sessionId: session.id,
         stepId,
-        title: 'Refund @ana ![x](https://evil.example/x.png)',
-        description: 'Steps:\n/close\nsee #12 and https://evil.example',
+        title: TITLE,
+        description: 'Steps:\n/close\nsee #12 and https://evil.example\n\\[x\\](//evil.example)',
       },
       app,
       w.h.signal,
@@ -552,11 +623,14 @@ describe('posting a finding (WP 14.14a)', () => {
     expect(preview.body).toContain('@‌ana');
     expect(preview.body).toContain('\\!\\[x\\]');
     expect(preview.body).toContain('\\/close');
+    // A backslash can't undo quiet's escapes (security review of #393).
+    expect(preview.body).toContain('> \\\\\\[x\\\\\\](//evil.example)');
     expect(preview.body).toContain('1 request');
     expect(preview.body).toContain('1 table');
     expect(preview.previewHash).toMatch(/^[0-9a-f]{64}$/);
     const issue = await w.findings.preview(finding.id, 'issue', w.h.signal);
-    expect(issue.title).toBe(finding.title);
+    expect(issue.title).toBe(POSTED_TITLE);
+    expect(findingIssueTitle('@'.repeat(FINDING_TITLE_MAX))).toHaveLength(FINDING_ISSUE_TITLE_MAX);
   });
 
   it('posts exactly what was previewed, as a comment or an issue, and records it', async () => {
@@ -586,13 +660,13 @@ describe('posting a finding (WP 14.14a)', () => {
     await w.findings.post(finding.id, issue.previewHash, w.h.signal);
     expect(w.h.github.posts.at(-1)).toMatchObject({
       kind: 'issue',
-      data: { title: finding.title, body: issue.body },
+      data: { title: POSTED_TITLE, body: issue.body },
     });
     expect(w.findings.get(finding.id).posted.map((p) => p.as)).toEqual(['comment', 'issue']);
     expect(w.changes).toContainEqual({ sessionId: session.id, findingId: finding.id, reason: 'posted' });
   });
 
-  it('refuses a preview that expired or no longer matches, and puts it back when the post fails', async () => {
+  it('refuses a preview that expired or no longer matches, and puts it back only when nothing was sent', async () => {
     const { w, finding } = await filed();
     const old = await w.findings.preview(finding.id, 'comment', w.h.signal);
     w.h.clock.now = new Date(w.h.clock.now.getTime() + PREVIEW_TTL_MS + 1);
@@ -608,10 +682,19 @@ describe('posting a finding (WP 14.14a)', () => {
       data: { reason: 'mismatch' },
     });
 
-    const again = await w.findings.preview(finding.id, 'comment', w.h.signal);
-    w.h.github.failNext('upsertComment', new Error('offline'));
-    await expect(w.findings.post(finding.id, again.previewHash, w.h.signal)).rejects.toThrow();
-    expect(await w.findings.post(finding.id, again.previewHash, w.h.signal)).toMatchObject({ as: 'comment' });
+    // A failure before the post is sent puts the preview back.
+    const issue = await w.findings.preview(finding.id, 'issue', w.h.signal);
+    w.h.github.failNext('issueAccess', new Error('offline'));
+    await expect(w.findings.post(finding.id, issue.previewHash, w.h.signal)).rejects.toThrow('offline');
+    // A failure of the post itself doesn't: the issue may have been filed, so the same press can't file it again
+    // (security review of #393).
+    w.h.github.failNext('createIssue', new Error('timed out'));
+    await expect(w.findings.post(finding.id, issue.previewHash, w.h.signal)).rejects.toThrow('timed out');
+    await expect(w.findings.post(finding.id, issue.previewHash, w.h.signal)).rejects.toMatchObject({
+      code: 'PREVIEW_REQUIRED',
+      data: { reason: 'missing' },
+    });
+    expect(w.findings.get(finding.id).posted).toEqual([]);
   });
 
   it('warns of the Issues permission, issues turned off and a moved head, and refuses an issue it may not file', async () => {

@@ -30,10 +30,11 @@ export function branchTarget(
 
 /**
  * A rows snapshot as a job (progress in rows, jobs.cancel): its id once taken. `cancel` stops it, and the wait for a
- * job that never ran; `onProgress` gets each table.
+ * job that never ran; a snapshot that ends after `cancel` anyway is discarded, so its rows don't wait for the sweep
+ * (security review of #393). `onProgress` gets each table.
  */
 export function snapshotJob(
-  deps: { jobs: Pick<JobManager, 'start' | 'cancel'>; snapshots: Pick<SnapshotsApi, 'rows'> },
+  deps: { jobs: Pick<JobManager, 'start' | 'cancel'>; snapshots: Pick<SnapshotsApi, 'rows' | 'discard'> },
   target: RowsTarget,
   origin: OriginPort,
   onProgress: (progress: RowsProgress) => void,
@@ -41,6 +42,7 @@ export function snapshotJob(
   let resolve!: (snapshotId: string) => void;
   let reject!: (error: unknown) => void;
   const snapshot = new Promise<string>((res, rej) => ((resolve = res), (reject = rej)));
+  let cancelled = false;
   const info = deps.jobs.start(
     'snapshot',
     { connectionId: target.connectionId, title: 'Snapshot of the step’s database', origin },
@@ -53,7 +55,8 @@ export function snapshotJob(
             job.progress({ processed: progress.rows, total: null, unit: 'rows' });
           },
         });
-        resolve(snapshotId);
+        if (cancelled) await deps.snapshots.discard(snapshotId);
+        else resolve(snapshotId);
         return {};
       } catch (error) {
         reject(error);
@@ -65,6 +68,7 @@ export function snapshotJob(
     jobId: info.jobId,
     snapshot,
     cancel: () => {
+      cancelled = true;
       try {
         deps.jobs.cancel(info.jobId);
       } catch {
