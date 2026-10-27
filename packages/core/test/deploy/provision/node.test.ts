@@ -89,9 +89,13 @@ describe('the nodeSource and node steps', () => {
     const [head = '', key = ''] = body.split('Signed-By:\n');
     await expect(head).toMatchFileSnapshot('golden/nodesource.sources.golden');
     // deb822 folds the key: each line indented, an empty one as ` .`.
-    expect(key.split('\n').filter(Boolean).map((line) => (line === ' .' ? '' : line.slice(1))).join('\n')).toBe(
-      NODESOURCE_KEY.trimEnd(),
-    );
+    expect(
+      key
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => (line === ' .' ? '' : line.slice(1)))
+        .join('\n'),
+    ).toBe(NODESOURCE_KEY.trimEnd());
     expect(planned.serverReaches).toEqual(['deb.nodesource.com']);
     expect(() => checkOperations(asOperations(planned.operations))).not.toThrow();
     expect(() => plan({ area: 'provision', step: 'nodeSource', major: 23 })).toThrow('major');

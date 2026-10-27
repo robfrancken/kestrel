@@ -23,7 +23,8 @@ const say = (marker: string, ...fields: string[]) => `\u001e${marker}\u001f${fie
 /** ufw as the firewall area reads it. */
 function ufw(v4: string, v6: string, enabled: boolean, ssh = '192.168.4.7 51234 10.0.0.5 22'): FirewallRead {
   const m = 'f'.repeat(32);
-  const file = (name: string, text: string) => say(m, 'rules', name, 'file', Buffer.from(text).toString('base64'));
+  const file = (name: string, text: string) =>
+    say(m, 'rules', name, 'file', Buffer.from(text).toString('base64'));
   return parseFirewallRead(
     [
       say(m, 'ssh', ssh),
@@ -49,7 +50,14 @@ const rule = (port: number, comment: string, patch: Partial<FirewallRule> = {}):
 const NEEDED = [rule(22, 'ssh'), rule(80, 'http'), rule(443, 'https')];
 
 const check = (input: Partial<ModuleInput> = {}) =>
-  PROVISION_MODULE_CHECKS.firewall!.check({ server, probe, profile, facts: facts(), live: new Map(), ...input });
+  PROVISION_MODULE_CHECKS.firewall!.check({
+    server,
+    probe,
+    profile,
+    facts: facts(),
+    live: new Map(),
+    ...input,
+  });
 
 describe('the firewall module', () => {
   it('turns ufw on with SSH, HTTP and HTTPS when it isn’t installed yet', () => {

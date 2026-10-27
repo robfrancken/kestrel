@@ -20,5 +20,7 @@ function serviceModule(wanted: (input: ModuleInput) => ServerServiceId | null): 
   };
 }
 
-export const database = serviceModule(({ profile }) => (profile.database === 'none' ? null : profile.database));
+export const database = serviceModule(({ profile }) =>
+  profile.database === 'none' ? null : profile.database,
+);
 export const redis = serviceModule(({ profile }) => (profile.redis ? 'redis' : null));

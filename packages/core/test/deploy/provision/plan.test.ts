@@ -364,7 +364,9 @@ describe('planning a provisioning run', () => {
   // PR 6: PHP's CLI default plans after the version it installs; the firewall from an empty ufw before base adds it.
   it('plans PHP’s CLI default for the version it installs, and the firewall before ufw is there', async () => {
     const real = PROVISION_MODULE_CHECKS;
-    const t = setup({ modules: { ...real, ...LATER, php: real.php!, firewall: real.firewall!, composer: real.composer! } });
+    const t = setup({
+      modules: { ...real, ...LATER, php: real.php!, firewall: real.firewall!, composer: real.composer! },
+    });
     const plan = await t.plan();
     const php = plan.modules.find((m) => m.id === 'php')!;
     expect(php.changeSets.map((c) => c.request)).toEqual([

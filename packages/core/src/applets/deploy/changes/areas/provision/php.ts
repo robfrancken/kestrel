@@ -14,14 +14,27 @@ import type { ProvisionModule } from './module';
  * 5.6, 7.0–7.4 and 8.0–8.6 for noble; none for resolute.
  */
 const PPA_BUILDS: Readonly<Record<string, ReadonlySet<string>>> = {
-  '24.04': new Set(['5.6', '7.0', '7.1', '7.2', '7.3', '7.4', '8.0', '8.1', '8.2', '8.3', '8.4', '8.5', '8.6']),
+  '24.04': new Set([
+    '5.6',
+    '7.0',
+    '7.1',
+    '7.2',
+    '7.3',
+    '7.4',
+    '8.0',
+    '8.1',
+    '8.2',
+    '8.3',
+    '8.4',
+    '8.5',
+    '8.6',
+  ]),
   '26.04': new Set(),
 };
 
 export const php: ProvisionModule = {
   check({ profile, probe, server }) {
-    const running = (version: string) =>
-      probe.php.some((p) => p.version === version && p.fpm === 'active');
+    const running = (version: string) => probe.php.some((p) => p.version === version && p.fpm === 'active');
     const missing = profile.php.filter((version) => !running(version));
     const release = probe.os?.version ?? '';
     const unavailable = missing.filter(

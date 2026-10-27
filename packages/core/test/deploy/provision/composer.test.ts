@@ -38,13 +38,24 @@ const plan = () =>
     live: new Map(),
   });
 
-const command = (...argv: string[]): ServerOperation => ({ kind: 'command', argv, sudo: false, why: 'other' });
+const command = (...argv: string[]): ServerOperation => ({
+  kind: 'command',
+  argv,
+  sudo: false,
+  why: 'other',
+});
 const curl = (to: string, url: string) =>
   command('curl', '-fsSL', '--proto', '=https', '--tlsv1.2', '--max-time', '120', '-o', to, url);
 const SETUP = curl(COMPOSER_SETUP, 'https://getcomposer.org/installer');
 const SIG = curl(COMPOSER_SIG, 'https://composer.github.io/installer.sig');
 const VERIFY = command('php', '-r', COMPOSER_VERIFY, '--', COMPOSER_SETUP, COMPOSER_SIG);
-const INSTALL = command('php', COMPOSER_SETUP, '--quiet', '--install-dir=/usr/local/bin', '--filename=composer');
+const INSTALL = command(
+  'php',
+  COMPOSER_SETUP,
+  '--quiet',
+  '--install-dir=/usr/local/bin',
+  '--filename=composer',
+);
 
 describe('the composer step', () => {
   it('downloads, checks, runs and removes the installer in that order, from its two URLs only', () => {
@@ -74,9 +85,10 @@ describe('the composer step', () => {
       [SETUP, SIG, VERIFY, SETUP, INSTALL], // downloaded again after its check
       [INSTALL], // nothing downloaded
     ])
-      expect(() => checkOperations(operations), JSON.stringify(operations.map((op) => op.kind === 'command' && op.argv[0]))).toThrow(
-        'Composer',
-      );
+      expect(
+        () => checkOperations(operations),
+        JSON.stringify(operations.map((op) => op.kind === 'command' && op.argv[0])),
+      ).toThrow('Composer');
     expect(() => checkOperations([SETUP, SIG, VERIFY, INSTALL])).not.toThrow();
     // Downloading and checking without running the installer changes nothing that matters.
     expect(() => checkOperations([SETUP, SIG, VERIFY])).not.toThrow();
@@ -115,8 +127,13 @@ describe.skipIf(php === null)('COMPOSER_VERIFY, with this machine’s php', () =
     dirs.push(dir);
     writeFileSync(path.join(dir, 'setup.php'), installer);
     writeFileSync(path.join(dir, 'installer.sig'), signature);
-    return spawnSync(php!, ['-r', COMPOSER_VERIFY, '--', path.join(dir, 'setup.php'), path.join(dir, 'installer.sig')])
-      .status;
+    return spawnSync(php!, [
+      '-r',
+      COMPOSER_VERIFY,
+      '--',
+      path.join(dir, 'setup.php'),
+      path.join(dir, 'installer.sig'),
+    ]).status;
   };
   const installer = '<?php echo "installer";\n';
   const sha384 = createHash('sha384').update(installer).digest('hex');

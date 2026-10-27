@@ -323,7 +323,11 @@ function checkComposer(operations: readonly ServerOperation[]): void {
   if (runs.length === 0) return;
   const downloads = at((argv) => argv[0] === 'curl');
   const of = (file: string) => at((argv) => argv[0] === 'curl' && argv[CURL.length + 1] === file);
-  const [setup, sig, check] = [of(COMPOSER_SETUP), of(COMPOSER_SIG), at((argv) => argv[0] === 'php' && argv[1] === '-r')];
+  const [setup, sig, check] = [
+    of(COMPOSER_SETUP),
+    of(COMPOSER_SIG),
+    at((argv) => argv[0] === 'php' && argv[1] === '-r'),
+  ];
   const verified = check.length === 1 ? check[0]! : -1;
   if (
     runs.length !== 1 ||
