@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isSecretColumn } from '#core/snapshots/rows/secret';
+import { isSecretColumn, isSessionTable } from '#core/snapshots/rows/secret';
 import { compareKeys, cutValue, VALUE_MAX_BYTES } from '#core/snapshots/rows/values';
 
 // Capture and snapshot design §10.3 and §14 (WP 13.19b): the key order the merge follows, which is the byte order the
@@ -64,9 +64,43 @@ describe('a secret column', () => {
       'private_key',
       'password_confirmation',
       'laravel_session',
+      // The #374 review's: shared with masking (WP 13.19c).
+      'pwd',
+      'user_pwd',
+      'otp_code',
+      'stripe_key',
+      'salt',
+      'pin',
+      'card_pin',
+      'pinCode',
     ])
       expect(isSecretColumn(name), name).toBe(true);
-    for (const name of ['name', 'email', 'tokenizer', 'notes', 'status', 'secretary_id'])
+    for (const name of [
+      'name',
+      'email',
+      'tokenizer',
+      'notes',
+      'status',
+      'secretary_id',
+      'pinned',
+      'spinner',
+      'otp_sent_at',
+      'stripe_customer_id',
+      'salted_at',
+    ])
       expect(isSecretColumn(name), name).toBe(false);
+  });
+});
+
+describe('a session table', () => {
+  it('is Laravel’s or Rails’ sessions, or Django’s django_session, holding its payload', () => {
+    expect(
+      isSessionTable('sessions', ['id', 'user_id', 'ip_address', 'user_agent', 'payload', 'last_activity']),
+    ).toBe(true);
+    expect(isSessionTable('sessions', ['id', 'session_id', 'data', 'created_at', 'updated_at'])).toBe(true);
+    expect(isSessionTable('django_session', ['session_key', 'session_data', 'expire_date'])).toBe(true);
+    // A fitness app's training sessions, or a payload elsewhere, aren't.
+    expect(isSessionTable('sessions', ['id', 'trainer_id', 'starts_at'])).toBe(false);
+    expect(isSessionTable('jobs', ['id', 'payload'])).toBe(false);
   });
 });

@@ -187,5 +187,9 @@ export function cutValue(value: CellValue): CellValue {
 export const digestOf = (value: CellValue): CellValue =>
   value === null ? null : `sha256:${createHash('sha256').update(JSON.stringify(value)).digest('hex')}`;
 
+/** A count as the driver gives it: a number, its text, or a big integer. */
+export const countOf = (cell: unknown): number =>
+  Number(typeof cell === 'object' && cell !== null && 'v' in cell ? (cell as { v: string }).v : cell);
+
 /** Whether two stored values are the same value. */
 export const sameValue = (a: CellValue, b: CellValue): boolean => JSON.stringify(a) === JSON.stringify(b);
