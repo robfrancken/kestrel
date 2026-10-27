@@ -176,6 +176,8 @@ export interface SystemChangeDetails {
   nss?: string[];
   /** The sysctl value before the change. */
   previous?: number;
+  /** The hosts block went after a line ending {brand} added (the file had none at its end): Undo removes it too. */
+  addedNewline?: boolean;
 }
 
 /** §3.2.5: an applied system change, so Undo removes exactly what {brand} wrote. */
