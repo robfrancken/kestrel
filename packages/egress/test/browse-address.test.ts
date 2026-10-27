@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { isLoopbackHost, isNeverReached, isNonPublic, loopbackAddress } from '../src/browse/address';
+import {
+  isLoopbackHost,
+  isNeverReached,
+  isNonPublic,
+  loopbackAddress,
+  originRefuser,
+} from '../src/browse/address';
 
 // Which addresses the review window's proxy reaches (review Phase 3 plan §3.1.4, review focus 2; security review of
 // #365, notes for PR 7). An IPv6 address that carries an IPv4 one is judged as that IPv4 address, in every form a
@@ -74,5 +80,21 @@ describe('loopback', () => {
     expect(loopbackAddress('127.0.0.2')).toBe('127.0.0.2');
     expect(loopbackAddress('[::1]')).toBe('::1');
     expect(loopbackAddress('64:ff9b::7f00:1')).toBe('127.0.0.1');
+  });
+});
+
+describe('originRefuser', () => {
+  it('refuses a loopback origin at every loopback name and address at its port, and nothing else', () => {
+    const refuses = originRefuser([{ host: 'localhost', port: 5173 }]);
+    for (const host of ['localhost', '127.0.0.1', '[::1]', 'pr-1.shop.localhost', '::ffff:127.0.0.1'])
+      expect(refuses(host, 5173), host).toBe(true);
+    expect(refuses('localhost', 5174)).toBe(false);
+    expect(refuses('example.com', 5173)).toBe(false);
+  });
+
+  it('refuses any other origin by its host and port', () => {
+    const refuses = originRefuser([{ host: 'Dev.Example.com', port: 8443 }]);
+    expect(refuses('dev.example.com', 8443)).toBe(true);
+    expect(refuses('dev.example.com', 443)).toBe(false);
   });
 });

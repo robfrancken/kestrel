@@ -3,7 +3,9 @@
 // (sites Phase 3 plan §3.2), and the router's share listeners (plan §3.4). It imports only Node built-ins, @suite/contracts and @suite/brand: the core and the main
 // process load it at start-up. The review window's proxy (review Phase 3 plan §3.1.4) runs in the core.
 
+export { isLoopbackHost, originKey, originRefuser } from './browse/address';
 export {
+  originKeys,
   startBrowseProxy,
   type BrowseProxy,
   type BrowseProxyOptions,

@@ -95,3 +95,18 @@ export function loopbackAddress(host: string): string {
   const name = bare(host);
   return net.isIP(name) === 0 ? '127.0.0.1' : (embeddedIpv4(name) ?? name);
 }
+
+/** How a host and a port are compared: `host|port`, the host as `bare` writes it. */
+export const originKey = (host: string, port: number): string => `${bare(host)}|${port}`;
+
+/**
+ * Whether a host and a port are among `origins`, refused whatever a window lists (the app's dev server). A loopback
+ * origin is refused at every loopback name and address at its port, which all reach the same server.
+ */
+export function originRefuser(
+  origins: readonly { host: string; port: number }[],
+): (host: string, port: number) => boolean {
+  const keys = new Set(origins.map(({ host, port }) => originKey(host, port)));
+  const loopbackPorts = new Set(origins.filter(({ host }) => isLoopbackHost(host)).map(({ port }) => port));
+  return (host, port) => (isLoopbackHost(host) ? loopbackPorts.has(port) : keys.has(originKey(host, port)));
+}

@@ -8,7 +8,14 @@ import { BROWSER_HOST_PATTERN, type EgressPurpose } from '@suite/contracts';
 
 import type { EgressGate } from '../gate';
 import { normalizeHost } from '../rules';
-import { isLoopbackHost, isNeverReached, isNonPublic, loopbackAddress } from './address';
+import {
+  isLoopbackHost,
+  isNeverReached,
+  isNonPublic,
+  loopbackAddress,
+  originKey,
+  originRefuser,
+} from './address';
 
 // The review window's proxy (review Phase 3 plan §3.1.4, review focus 1 and 2): an HTTP proxy on 127.0.0.1 that every
 // connection of every review window goes through. Chromium answers its Basic challenge with the window's credentials.
@@ -76,13 +83,18 @@ interface Authority {
 type Verdict = { address: string } | { refused: 403 | 503 };
 
 const digestOf = (text: string): Buffer => createHash('sha256').update(text, 'utf8').digest();
-const originKey = (host: string, port: number): string => `${normalizeHost(host)}|${port}`;
 
-/** `host:port` as LoopbackOriginSchema writes it: the key it compares by. */
-function keyOfOrigin(origin: string): string | null {
-  const parsed = parseAuthority(origin, null);
-  return parsed === null ? null : originKey(parsed.host, parsed.port);
+/** `host:port` origins as LoopbackOriginSchema writes them, parsed strictly; one that doesn't parse is left out. */
+function parseOrigins(origins: readonly string[]): Authority[] {
+  return origins.flatMap((origin) => {
+    const parsed = parseAuthority(origin, null);
+    return parsed === null ? [] : [parsed];
+  });
 }
+
+/** `host:port` origins as the keys (`originKey`) a request's host and port are looked up by. */
+export const originKeys = (origins: readonly string[]): Set<string> =>
+  new Set(parseOrigins(origins).map(({ host, port }) => originKey(host, port)));
 
 /** A host name or IP literal and a port from 1 to 65535, strictly; `defaultPort` when the port is left out. */
 function parseAuthority(text: string, defaultPort: number | null): Authority | null {
@@ -174,22 +186,9 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
   const dial = options.dial ?? ((address, port) => net.connect({ host: address, port }));
   const maxSockets = options.maxSockets ?? 256;
   const idleMs = options.idleMs ?? 5 * 60_000;
-  const refused = (options.refusedOrigins ?? []).flatMap((origin) => {
-    const parsed = parseAuthority(origin, null);
-    return parsed === null ? [] : [parsed];
-  });
-  const refusedKeys = new Set(refused.map(({ host, port }) => originKey(host, port)));
-  const refusedLoopbackPorts = new Set(refused.filter(({ host }) => isLoopbackHost(host)).map(({ port }) => port));
+  const refuses = originRefuser(parseOrigins(options.refusedOrigins ?? []));
   const windows = new Map<string, Entry>();
   const byUser = new Map<string, Entry>();
-
-  const loopbackKeys = (origins: readonly string[]): Set<string> =>
-    new Set(
-      origins.flatMap((origin) => {
-        const key = keyOfOrigin(origin);
-        return key === null ? [] : [key];
-      }),
-    );
 
   /** The window whose credentials a request carries, compared in constant time; null otherwise. */
   function authorize(header: string | undefined): Entry | null {
@@ -215,12 +214,11 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
     const host = normalizeHost(authority.host);
     const { port } = authority;
     if (entry.upstream.size >= maxSockets) return { refused: 503 };
+    if (refuses(host, port)) return blocked(entry, authority);
     if (isLoopbackHost(host)) {
-      if (refusedLoopbackPorts.has(port) || !entry.loopback.has(originKey(host, port)))
-        return blocked(entry, authority);
+      if (!entry.loopback.has(originKey(host, port))) return blocked(entry, authority);
       return { address: loopbackAddress(host) };
     }
-    if (refusedKeys.has(originKey(host, port))) return blocked(entry, authority);
     // Plain http never leaves the machine.
     if (!secure) return blocked(entry, authority);
     const target = { host, port, protocol: 'https' as const };
@@ -362,7 +360,7 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
       const entry: Entry = {
         window: { ...window },
         digest: digestOf(window.password),
-        loopback: loopbackKeys(window.loopback),
+        loopback: originKeys(window.loopback),
         purpose: { applet: 'review', reason: 'browse', source: { kind: 'reviewWindow', id: window.id } },
         upstream: new Set(),
         clients: new Set(),
@@ -372,7 +370,7 @@ export async function startBrowseProxy(options: BrowseProxyOptions): Promise<Bro
     },
     update(windowId, loopback) {
       const entry = windows.get(windowId);
-      if (entry) entry.loopback = loopbackKeys(loopback);
+      if (entry) entry.loopback = originKeys(loopback);
     },
     close,
     async stop() {
