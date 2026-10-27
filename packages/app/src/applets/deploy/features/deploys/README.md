@@ -62,7 +62,7 @@ window keeps its choice (environment, sub-tab, open run) in `applets.deploy.data
 | `deploy.cancel`                                                            | ⌘.   | Cancel the shown run (asks while `migrate` runs), or discard its plan              |
 | `deploy.rollback`, `deploy.openTarget`, `deploy.runChecks`                 | —    | The environment's Releases, Activity, or Checks (which run)                        |
 | `deploy.openDeploy`, `deploy.openFailedDeploy`, `deploy.previewMigrations` | —    | Catalogue hand-offs: `{ payload: { deployId } }` opens the run                     |
-| `deploy.openServer`                                                        | —    | Catalogue hand-off: `{ payload: { serverId, jobId? } }` opens the Server page      |
+| `deploy.openServer`                                                        | —    | Hand-off `{ payload: { serverId, jobId?, provisionId? } }` opens the Server page   |
 
 Palette verbs: "deploy", "roll back", "open deploys". Settings → {applet.deploy}: `deploy.historyLimit`. Home: Recent
 deploys (`deploys`, order 40), hidden while this machine has no run. The target's

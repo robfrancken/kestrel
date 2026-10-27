@@ -48,8 +48,13 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
   const tab = shallowRef<TargetTab>('activity');
   /** The run shown over the target; null: the target. */
   const runId = shallowRef<string | null>(null);
-  /** The Server page shown instead; a hand-off's job opens its Activity there. Each opening is a new object. */
-  const server = shallowRef<{ serverId: string; jobId: string | null } | null>(null);
+  /**
+   * The Server page shown instead; a hand-off's job opens its Activity there, and a provisioning run its Provision tab.
+   * Each opening is a new object.
+   */
+  const server = shallowRef<{ serverId: string; jobId: string | null; provisionId: string | null } | null>(
+    null,
+  );
   /** The Deploy sheet (the `deploy.deploy` hand-off): it never starts a deploy on arrival. */
   const sheet = shallowRef<{ environmentKey: string; ref: string } | null>(null);
   /** Create recipe's suggestion, shown in the Recipe tab until saved. */
@@ -78,9 +83,12 @@ export const useDeployUiStore = defineStore('deploy.ui', () => {
     server.value = null;
   }
 
-  function openServer(serverId: string, jobId: string | null = null): void {
+  function openServer(
+    serverId: string,
+    at: { jobId?: string | null; provisionId?: string | null } = {},
+  ): void {
     runId.value = null;
-    server.value = { serverId, jobId };
+    server.value = { serverId, jobId: at.jobId ?? null, provisionId: at.provisionId ?? null };
   }
 
   function closeRun(): void {

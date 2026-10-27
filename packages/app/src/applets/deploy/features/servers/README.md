@@ -13,8 +13,9 @@ and only Continue resumes a provisioning run this machine lost.
 
 The shell shows a later applet only through its welcome view, which is the deploys feature's workbench. So this
 feature registers the Server page as the tab type `deploy.server` (`components/ServerView.vue`, payload
-`{ serverId, jobId? }`), and the workbench draws that tab type through the shell's registry when `deploy.openServer`
-asks, as the query tab draws other features' result views. Neither feature imports the other. The deploys feature owns
+`{ serverId, jobId?, provisionId? }`: a job opens Activity at it, a provisioning run the Provision tab, read only), and
+the workbench draws that tab type through the shell's registry when `deploy.openServer` asks, as the query tab draws
+other features' result views. Neither feature imports the other. The deploys feature owns
 the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI store keeps `serverId` in the window's
 `applets.deploy.data` beside the open run, and selecting an environment or opening a run closes the page.
 
@@ -90,7 +91,4 @@ the navigation: the sidebar's Servers group runs `deploy.openServer`, its UI sto
 - **Edit in recipe** runs `deploy.openTarget`, which opens the environment at its Activity: the Recipe tab is one
   click further. Opening it at Recipe needs `deploy.openTarget` to take a sub-tab (the deploys feature's).
 - `UnifiedDiff.vue` is this feature's own. If another feature needs one, it moves to `packages/app/src/shared/`.
-- **A run's link:** `deploy.openServer { serverId, provisionId }` (a run's notification) opens the Server page, not the
-  run: the deploys feature's `openServer` passes only `serverId` and `jobId`. The page names a run that hasn't finished
-  in the Provision tab, and Activity lists every run.
 - A plan is made only for the Server's own tag: a Project environment as its context waits for a way to pick one.
