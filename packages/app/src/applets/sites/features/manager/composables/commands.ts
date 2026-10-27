@@ -47,7 +47,9 @@ export async function toggleSite(site: Site): Promise<void> {
  * Opens the site's `*.localhost` URL, or its direct loopback one where this computer doesn't resolve `*.localhost`
  * (§7.2), or when the router's URL is refused (port 80 has no explicit port, which main won't open).
  */
-export function openInBrowser(site: Site): void {
+export async function openInBrowser(site: Site): Promise<void> {
+  // Phase 3 plan §3.6: a suspended site starts first, through its usual start (and approval).
+  if (site.runtime.suspended === true && !(await useSitesStore().start(site.id))) return;
   const url = browserUrl(site, useHealthStore().localhostBroken);
   if (url === null) return;
   const { platform } = manager();
@@ -175,7 +177,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
       when: () => (shown()?.url ?? null) !== null,
       run: () => {
         const site = shown();
-        if (site) openInBrowser(site);
+        if (site) void openInBrowser(site);
       },
     },
     {
@@ -308,7 +310,7 @@ export function managerCommands(): CommandDefinition<unknown>[] {
         const site = verbSite(args as VerbArgs | undefined);
         if (site === null) return;
         if (site.url !== null) {
-          openInBrowser(site);
+          void openInBrowser(site);
           return;
         }
         const ctx = manager();

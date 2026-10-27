@@ -75,11 +75,13 @@ export const useSitesStore = defineStore('sites.manager', () => {
     if (found) runtimes.value = found;
   }
 
-  async function start(siteId: string, process?: string): Promise<void> {
+  /** Whether it started (false when declined or refused). */
+  async function start(siteId: string, process?: string): Promise<boolean> {
     const runtime = await tryCore('sites.error.start', () =>
       manager().core.sites.start(process === undefined ? { siteId } : { siteId, process }),
     );
     if (runtime) setRuntime(siteId, runtime);
+    return runtime !== undefined;
   }
 
   async function restart(siteId: string, process?: string): Promise<void> {

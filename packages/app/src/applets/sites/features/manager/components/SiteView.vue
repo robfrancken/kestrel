@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { Site } from '@suite/contracts';
 import { CommonTabs, CommonTabsContent, CommonTabsList, CommonTabsTrigger } from '@suite/ui-kit';
-import { watch } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
+import { useSettingsStore } from '#app/shell/stores/settings';
 import { useProject } from '../composables/project';
 import { useRecipeStore } from '../stores/recipe';
 import { SITE_TABS, useManagerUiStore, type SiteTab } from '../stores/ui';
 import BranchLine from './BranchLine.vue';
+import SimpleSiteView from './SimpleSiteView.vue';
 import SiteHeader from './SiteHeader.vue';
 import SiteLogs from './SiteLogs.vue';
 import SiteOverview from './SiteOverview.vue';
@@ -24,6 +26,14 @@ const { t } = useI18n();
 const ui = useManagerUiStore();
 const recipe = useRecipeStore();
 const project = useProject(() => props.site.projectId);
+const settings = useSettingsStore();
+// Phase 3 plan §3.6: simple mode shows one Start, the URL and one sentence; Details shows this view for the site.
+const details = shallowRef(false);
+watch(
+  () => props.site.id,
+  () => (details.value = false),
+);
+const simple = computed(() => settings.settings['sites.simpleMode'] && !details.value);
 watch(
   () => props.site.id,
   (siteId) => void recipe.load(siteId),
@@ -36,7 +46,8 @@ function onTab(value: string | number): void {
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col" :data-testid="`sites.site.${site.id}`">
+  <SimpleSiteView v-if="simple" :site="site" @details="details = true" />
+  <div v-else class="flex min-h-0 flex-1 flex-col" :data-testid="`sites.site.${site.id}`">
     <SiteHeader :site="site" :project="project" />
     <BranchLine v-if="site.branch" :site="site" :branch="site.branch" />
     <CommonTabs :model-value="ui.tab" class="flex min-h-0 flex-1 flex-col gap-0" @update:model-value="onTab">

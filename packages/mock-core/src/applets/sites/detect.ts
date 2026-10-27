@@ -10,6 +10,7 @@ import type {
 
 import type { MockState } from '#mock-core/runtime/state';
 import { DEFAULT_PHP, FAKE_NODE, FAKE_SITE_FOLDERS, SITES_PHP, type FakeSiteFolder } from './fixtures';
+import { phase3Of } from './phase3-state';
 
 // sites.detect and sites.runtimes in the mock (local sites design §3.1, §6): the fake folders and runtimes, the same
 // process lists the core builds, and a small constraint check standing in for the core's Composer matcher.
@@ -20,8 +21,21 @@ export function siteFolder(rootPath: string): FakeSiteFolder | null {
 }
 
 export function phpRuntimes(mock: MockState): PhpRuntime[] {
-  if (mock.scenario.name === 'errors' || mock.scenario.sitesPhp === 'none') return [];
-  return structuredClone([...(mock.scenario.sites ? SITES_PHP : DEFAULT_PHP)]);
+  const host =
+    mock.scenario.name === 'errors' || mock.scenario.sitesPhp === 'none'
+      ? []
+      : [...(mock.scenario.sites ? SITES_PHP : DEFAULT_PHP)];
+  // The managed PHPs installed through the runtimes panel, after the host's own (sites Phase 3 plan §3.1.3).
+  const managed: PhpRuntime[] = [...phase3Of(mock).installed.values()]
+    .filter((runtime) => runtime.kind === 'php')
+    .map((runtime) => ({
+      binary: `/mock/runtimes/php/${runtime.version}/bin/php`,
+      version: runtime.version,
+      source: 'managed',
+      wrapper: null,
+      usable: true,
+    }));
+  return structuredClone([...host, ...managed]);
 }
 
 export const nodeRuntimes = (): NodeRuntime[] => structuredClone([...FAKE_NODE]);

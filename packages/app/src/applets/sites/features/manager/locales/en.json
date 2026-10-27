@@ -94,7 +94,8 @@
       "hostsMissing": "{name} isn’t in the hosts file yet.",
       "updateHosts": "Update hosts file",
       "share": "Share…",
-      "compare": "Compare with server…"
+      "compare": "Compare with server…",
+      "suspended": "Suspended while idle: the next visit to its address starts it again."
     },
     "tabs": {
       "overview": "Overview",
@@ -455,7 +456,8 @@
       "error": {
         "cancel": "The run couldn’t be cancelled",
         "noProject": "Open a Project to run one of its branches"
-      }
+      },
+      "userWorktree": "This branch runs in your own worktree, so {brand} won’t update it: change it there with git."
     },
     "process": {
       "addTitle": "Add a process",
@@ -1103,6 +1105,26 @@
         "unknown": "not read"
       },
       "truncated": "Only the first 1,000 keys are listed."
+    },
+    "simple": {
+      "start": "Start",
+      "details": "Details",
+      "ready": "Ready to start.",
+      "copy": "Copy the command",
+      "fixAction": {
+        "composerInstall": "Run composer install",
+        "packagesInstall": "Install the packages",
+        "copyEnvExample": "Create .env from .env.example",
+        "installPhp": "Install PHP",
+        "installNode": "Install Node",
+        "prepareEnv": "Create .env and its key"
+      }
+    },
+    "worktrees": {
+      "title": "Worktrees not running here",
+      "adopt": "Adopt",
+      "adoptNamed": "Run {name} here as your own worktree",
+      "error": "Couldn’t adopt the worktree"
     }
   },
   "settings": {
@@ -1131,6 +1153,14 @@
         "containerRuntime": {
           "label": "Container runtime",
           "description": "What runs a site’s services. Find one: Docker, else Podman, whichever is installed first."
+        },
+        "simpleMode": {
+          "label": "Simple mode",
+          "description": "Each site shows one Start button, its address and the one thing to fix first. Start installs and prepares what the site needs, asking as usual. Details shows everything."
+        },
+        "idleMinutes": {
+          "label": "Suspend idle sites after (minutes)",
+          "description": "Stops a site no one has visited through its {brand} address for this long, with its queue workers and scheduler, and starts it again on the next visit. Visits to its direct 127.0.0.1 address don’t count and don’t wake it. While it starts, up to 64 requests wait (32 on its http address and 32 on https). 0 never suspends."
         }
       }
     },

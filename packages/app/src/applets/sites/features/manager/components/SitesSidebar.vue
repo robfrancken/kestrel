@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { Package, Plus, Server, ShieldCheck } from '@lucide/vue';
 import { CommonButton } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { sidebarGroups } from '../composables/view';
@@ -9,6 +9,7 @@ import { useManagedStore } from '../stores/managed';
 import { useNativeStore } from '../stores/native';
 import { useSitesStore } from '../stores/sites';
 import { useSystemStore } from '../stores/system';
+import { useWorktreesStore, worktreeSlug } from '../stores/worktrees';
 import { useManagerUiStore } from '../stores/ui';
 import SiteItem from './SiteItem.vue';
 
@@ -21,6 +22,14 @@ const managed = useManagedStore();
 const system = useSystemStore();
 const native = useNativeStore();
 const groups = computed(() => sidebarGroups(store.sites, store.projectId));
+// Phase 3 plan §3.6: the active Project's worktrees git lists with no site yet, to adopt as the user's own.
+const worktrees = useWorktreesStore();
+watch(
+  () => [store.projectId, groups.value.project.length] as const,
+  ([projectId]) => void worktrees.load(projectId),
+  { immediate: true },
+);
+const folderOf = (path: string) => path.split(/[\\/]/).filter(Boolean).at(-1) ?? path;
 
 const HEADING = 'text-text-3 px-3 pt-3 pb-1 text-xs font-medium';
 const EMPTY = 'text-text-3 px-3 py-1 text-xs';
@@ -94,6 +103,32 @@ const EMPTY = 'text-text-3 px-3 py-1 text-xs';
         <p v-if="groups.project.length === 0 && store.loaded" :class="EMPTY">
           {{ t('sites.sidebar.projectEmpty') }}
         </p>
+      </section>
+      <section v-if="worktrees.free.length > 0" data-testid="sites.worktrees">
+        <h3 :class="HEADING">{{ t('sites.worktrees.title') }}</h3>
+        <ul>
+          <li
+            v-for="worktree in worktrees.free"
+            :key="worktree.path"
+            class="flex items-center gap-2 py-0.5 pr-1 pl-3 text-xs"
+            :title="worktree.path"
+          >
+            <span class="text-text-2 min-w-0 flex-1 truncate">{{
+              worktree.branch ?? folderOf(worktree.path)
+            }}</span>
+            <CommonButton
+              size="xs"
+              variant="ghost"
+              :disabled="worktrees.adopting !== null"
+              :aria-label="
+                t('sites.worktrees.adoptNamed', { name: worktree.branch ?? folderOf(worktree.path) })
+              "
+              :data-testid="`sites.worktree.${worktreeSlug(worktree)}.adopt`"
+              @click="worktrees.adopt(worktree)"
+              >{{ t('sites.worktrees.adopt') }}</CommonButton
+            >
+          </li>
+        </ul>
       </section>
       <section data-testid="sites.sidebar.section.other">
         <h3 v-if="store.projectId !== null" :class="HEADING">{{ t('sites.sidebar.other') }}</h3>

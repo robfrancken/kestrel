@@ -35,6 +35,8 @@ export default defineFeature({
         'sites.routerPort',
         'sites.worktreesFolder',
         'sites.containerRuntime',
+        'sites.simpleMode',
+        'sites.idleMinutes',
       ],
     },
   ],

@@ -5,8 +5,8 @@ import { CommonButton, CommonSpinner } from '@suite/ui-kit';
 import { computed, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { useShell } from '#app/shell/use-shell';
 import { checkTestId, checkText, firstIssue, rungAction, shownChecks } from '../composables/health';
+import { actOnRung } from '../composables/rung';
 import { useHealthStore } from '../stores/health';
 import { useManagedStore } from '../stores/managed';
 import { servingOf } from '../stores/sites';
@@ -18,7 +18,6 @@ import { servingOf } from '../stores/sites';
 // once the install ends.
 const props = defineProps<{ site: Site }>();
 const { t } = useI18n();
-const ctx = useShell();
 const health = useHealthStore();
 const managed = useManagedStore();
 
@@ -42,21 +41,7 @@ function text(check: SiteCheck): string {
   return checkText((key, values) => t(key, values), check);
 }
 
-async function act(check: SiteCheck): Promise<void> {
-  const action = rungAction(check);
-  const install = check.values['install'];
-  if (
-    action?.kind === 'fix' &&
-    (action.action === 'installPhp' || action.action === 'installNode') &&
-    typeof install === 'string'
-  )
-    await managed.ask(action.action === 'installPhp' ? 'php' : 'node', install);
-  else if (action?.kind === 'fix') await health.fix(props.site.id, action.action);
-  else if (action?.kind === 'copy') {
-    await ctx.platform.clipboard.writeText(action.text);
-    ctx.toasts.show({ kind: 'success', title: t('sites.health.copied') });
-  }
-}
+const act = (check: SiteCheck): Promise<void> => actOnRung(props.site.id, check);
 
 const ICON = { ok: CircleCheck, warning: CircleAlert, problem: CircleX, skipped: CircleDashed } as const;
 const ICON_CLASS = {

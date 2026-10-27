@@ -228,6 +228,14 @@ async function copyUrl(url: string): Promise<void> {
         </CommonButton>
       </span>
     </div>
+    <p
+      v-if="site.runtime.suspended"
+      class="text-text-2 text-xs"
+      role="status"
+      data-testid="sites.header.suspended"
+    >
+      {{ t('sites.header.suspended') }}
+    </p>
     <p v-if="site.missing" class="text-danger text-xs" role="alert" data-testid="sites.header.missing">
       {{ t('sites.header.missing', { path: site.rootPath }) }}
     </p>
