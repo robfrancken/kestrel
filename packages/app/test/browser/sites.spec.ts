@@ -162,7 +162,8 @@ test('the Settings tab lists the detected PHPs, with Lerd’s wrapper disabled',
   await openSites(page, { project: PROJECTS.shop });
   await page.getByTestId('sites.tabs.settings').click();
   const php = page.getByTestId('sites.settings.php');
-  await expect(php.locator('option')).toHaveCount(4);
+  // Automatic, the host's three, and the managed PHP 8.4 the runtimes panel installed (sites Phase 3 plan §3.1.3).
+  await expect(php.locator('option')).toHaveCount(5);
   await expect(php.locator('option').first()).toHaveText('Automatic (PHP 8.4.3)');
   const lerd = php.locator('option', { hasText: 'lerd' });
   await expect(lerd).toBeDisabled();
