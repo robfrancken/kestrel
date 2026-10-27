@@ -112,6 +112,7 @@ function inputs(patch: Partial<LadderInputs> = {}): LadderInputs {
     wslPath: null,
     router: { state: 'stopped', port: 8180 },
     migrations: null,
+    installable: { php: null, node: null },
     ...patch,
   };
 }
@@ -392,5 +393,85 @@ describe('Check migrations', () => {
       .split('\n')
       .filter((line) => line.includes(marker));
     expect(left).toEqual([]);
+  });
+});
+
+// WP 13.15b (sites Phase 3 plan §3.1.3): a managed build is the php and node rungs' one action when no usable runtime
+// here serves the site and the manifest has a build that does. `values` names it (`kind`, `install`), and the ladder
+// only offers what the core picked: the renderer never names a version.
+describe('the install actions', () => {
+  const noPhp = (): Site => ({
+    ...laravelSite(),
+    php: { setting: '', runtime: null, problem: 'phpNotFound' },
+  });
+
+  it('offers the manifest’s PHP when none is found', async () => {
+    const rows = await siteChecks(
+      inputs({
+        site: noPhp(),
+        facts: facts({ phpConstraint: '^8.4' }),
+        installable: { php: '8.4.23', node: null },
+      }),
+      probes(),
+    );
+    expect(rowOf(rows, 'php')).toMatchObject({
+      state: 'problem',
+      problem: 'phpNotFound',
+      action: 'installPhp',
+      values: { constraint: '^8.4', kind: 'php', install: '8.4.23' },
+    });
+  });
+
+  it('offers it beside a PHP that doesn’t satisfy the constraint', async () => {
+    const old: Site = { ...laravelSite(), php: { setting: '', runtime: PHP, problem: 'phpMismatch' } };
+    const rows = await siteChecks(
+      inputs({
+        site: old,
+        facts: facts({ phpConstraint: '^8.5' }),
+        installable: { php: '8.5.8', node: null },
+      }),
+      probes(),
+    );
+    expect(rowOf(rows, 'php')).toMatchObject({
+      state: 'warning',
+      action: 'installPhp',
+      values: { version: '8.4.3', kind: 'php', install: '8.5.8' },
+    });
+  });
+
+  it('offers nothing when the manifest has no build that serves the site, or one here already does', async () => {
+    const none = await siteChecks(inputs({ site: noPhp() }), probes());
+    expect(rowOf(none, 'php')).toMatchObject({ problem: 'phpNotFound', action: null });
+    expect(rowOf(none, 'php')?.values).not.toHaveProperty('install');
+    const fine = await siteChecks(inputs({ installable: { php: '8.4.23', node: '24.22.1' } }), probes());
+    expect(rowOf(fine, 'php')).toMatchObject({ state: 'ok', action: null });
+    expect(rowOf(fine, 'node')).toMatchObject({ state: 'ok', action: null });
+  });
+
+  it('offers the manifest’s Node when none is found, or none satisfies the range', async () => {
+    const missing: Site = { ...laravelSite(), node: { runtime: null, problem: 'nodeNotFound' } };
+    const rows = await siteChecks(
+      inputs({
+        site: missing,
+        facts: facts({ nodeConstraint: '>=24' }),
+        installable: { php: null, node: '24.22.1' },
+      }),
+      probes(),
+    );
+    expect(rowOf(rows, 'node')).toMatchObject({
+      state: 'problem',
+      problem: 'nodeNotFound',
+      action: 'installNode',
+      values: { kind: 'node', install: '24.22.1' },
+    });
+    const old = await siteChecks(
+      inputs({ facts: facts({ nodeConstraint: '>=24' }), installable: { php: null, node: '24.22.1' } }),
+      probes(),
+    );
+    expect(rowOf(old, 'node')).toMatchObject({
+      state: 'warning',
+      action: 'installNode',
+      values: { version: '22.1.0', constraint: '>=24', kind: 'node', install: '24.22.1' },
+    });
   });
 });

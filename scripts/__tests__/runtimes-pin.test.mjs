@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+
+import { entryProblem, mergeEntries, parseShasums, parseSpec, targetsFor } from '../runtimes-pin.mjs';
+
+// sites Phase 3 plan §3.1.1 (WP 13.15b): the pin script's own rules. Each build's URL is upstream's, https; Node's
+// hashes come from its SHASUMS256.txt; an entry whose URL's host isn't among its hosts never reaches the manifest; and
+// pinning again replaces an entry in place.
+
+const HASH = 'a'.repeat(64);
+
+describe('targetsFor', () => {
+  it('names static-php-cli’s common builds, and its Windows spc-max zip', () => {
+    const targets = targetsFor('php', '8.4.23');
+    expect(targets.map((t) => `${t.os}-${t.arch}`)).toEqual([
+      'darwin-arm64',
+      'darwin-x64',
+      'linux-arm64',
+      'linux-x64',
+      'win32-x64',
+    ]);
+    expect(targets[0]).toMatchObject({
+      url: 'https://dl.static-php.dev/static-php-cli/common/php-8.4.23-cli-macos-aarch64.tar.gz',
+      line: '8.4',
+      bin: 'php',
+      strip: 0,
+      upstream: { checksums: null, signature: null },
+    });
+    expect(targets[4]).toMatchObject({
+      url: 'https://dl.static-php.dev/static-php-cli/windows/spc-max/php-8.4.23-cli-win.zip',
+      archive: 'zip',
+      bin: 'php.exe',
+    });
+  });
+
+  it('names Node’s release files, with SHASUMS256.txt and the Windows signer', () => {
+    const targets = targetsFor('node', '24.22.1');
+    expect(targets).toHaveLength(6);
+    expect(targets[0]).toMatchObject({
+      url: 'https://nodejs.org/dist/v24.22.1/node-v24.22.1-darwin-arm64.tar.gz',
+      line: '24',
+      bin: 'bin/node',
+      strip: 1,
+      upstream: { checksums: 'https://nodejs.org/dist/v24.22.1/SHASUMS256.txt', signature: 'gpg' },
+    });
+    const windows = targets.filter((t) => t.os === 'win32');
+    expect(windows.map((t) => [t.arch, t.archive, t.bin, t.signer])).toEqual([
+      ['x64', 'zip', 'node.exe', 'OpenJS Foundation'],
+      ['arm64', 'zip', 'node.exe', 'OpenJS Foundation'],
+    ]);
+    expect(targets.filter((t) => t.os !== 'win32').every((t) => t.signer === undefined)).toBe(true);
+  });
+
+  it('refuses anything but a full version, and kinds it doesn’t know', () => {
+    expect(() => targetsFor('php', '8.4')).toThrow(/Not a version/);
+    expect(() => targetsFor('php', '8.4.23/../x')).toThrow(/Not a version/);
+    expect(() => targetsFor('mysql', '8.4.7')).toThrow(/php and node/);
+  });
+});
+
+describe('parseSpec', () => {
+  it('reads a kind, a version and the OSes to pin', () => {
+    expect(parseSpec('php@8.4.20:win32')).toEqual({ kind: 'php', version: '8.4.20', oses: ['win32'] });
+    expect(parseSpec('php@8.4.23:darwin,linux')).toEqual({
+      kind: 'php',
+      version: '8.4.23',
+      oses: ['darwin', 'linux'],
+    });
+    expect(parseSpec('node@24.22.1')).toEqual({ kind: 'node', version: '24.22.1', oses: null });
+  });
+
+  it('refuses an OS it doesn’t know, or anything else after the version', () => {
+    expect(() => parseSpec('php@8.4.20:windows')).toThrow(/Not a pin spec/);
+    expect(() => parseSpec('php@8.4.20;rm')).toThrow(/Not a pin spec/);
+  });
+});
+
+describe('parseShasums', () => {
+  it('reads each line’s hash by file name, in lowercase', () => {
+    const sums = parseShasums(
+      `${'A'.repeat(64)}  node-v24.22.1-darwin-arm64.tar.gz\r\n${'b'.repeat(64)} *node-v24.22.1-win-x64.zip\nnot a line\n`,
+    );
+    expect(sums.get('node-v24.22.1-darwin-arm64.tar.gz')).toBe('a'.repeat(64));
+    expect(sums.get('node-v24.22.1-win-x64.zip')).toBe('b'.repeat(64));
+    expect(sums.size).toBe(2);
+  });
+});
+
+describe('entryProblem', () => {
+  const entry = {
+    ...targetsFor('node', '24.22.1')[0],
+    hosts: ['nodejs.org'],
+    size: 1,
+    sha256: HASH,
+    unpackedMax: 2,
+  };
+
+  it('passes an https entry whose host is among its hosts', () => {
+    expect(entryProblem(entry)).toBeNull();
+  });
+
+  it('refuses http, a host not listed, and a missing hash or size', () => {
+    expect(entryProblem({ ...entry, url: entry.url.replace('https:', 'http:') })).toMatch(/isn’t https/);
+    expect(entryProblem({ ...entry, hosts: ['cdn.example.com'] })).toMatch(/isn’t among/);
+    expect(entryProblem({ ...entry, sha256: 'x' })).toMatch(/no SHA-256/);
+    expect(entryProblem({ ...entry, size: 0 })).toMatch(/no size/);
+  });
+});
+
+describe('mergeEntries', () => {
+  const at = (kind, version, os, arch, sha256 = HASH) => ({ kind, version, os, arch, sha256 });
+
+  it('replaces an entry for the same build, and sorts by kind, version, OS and CPU', () => {
+    const merged = mergeEntries(
+      [at('php', '8.10.1', 'linux', 'x64'), at('node', '24.22.1', 'win32', 'x64', 'b'.repeat(64))],
+      [at('php', '8.4.23', 'darwin', 'arm64'), at('node', '24.22.1', 'win32', 'x64')],
+    );
+    expect(merged.map((e) => `${e.kind}@${e.version}/${e.os}-${e.arch}`)).toEqual([
+      'node@24.22.1/win32-x64',
+      'php@8.4.23/darwin-arm64',
+      'php@8.10.1/linux-x64',
+    ]);
+    expect(merged[0].sha256).toBe(HASH);
+  });
+});

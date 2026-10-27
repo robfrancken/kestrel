@@ -5,9 +5,13 @@ export { extractArchive, type ExtractDeps, type ExtractOptions } from './extract
 export { installManaged, type InstallDeps, type InstallProgress } from './install';
 export {
   cleanPartial,
+  folderBytes,
   installedRuntimes,
+  MARKER,
+  parseMarker,
   removeRuntime,
   runtimeDir,
+  writeMarker,
   type InstalledRuntime,
   type RuntimeMarker,
 } from './layout';
