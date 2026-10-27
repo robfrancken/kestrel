@@ -32,7 +32,7 @@ export interface ListedEnvironment {
 }
 
 /** The links to the Server and to every other saved record of the same machine (isSameMachine), each once. */
-function machineLinks(
+export function machineLinks(
   deps: EnvironmentDeps,
   server: Server,
 ): { projectId: string; environmentKey: string }[] {

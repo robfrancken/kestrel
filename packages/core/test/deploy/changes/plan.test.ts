@@ -505,16 +505,46 @@ describe('planning a change set', () => {
       code: 'PREVIEW_REQUIRED',
       data: { reason: 'missing' },
     });
-    // A provisioning step plans only this way: plan() refuses it, planWith reaches the area (none until WP 15.18c).
-    expect(
-      await rejection(
+    // A provisioning step plans only this way: plan() refuses it, planWith reaches the area.
+    const base = await t.changes.planWith(
+      server,
+      { area: 'provision', step: 'base' },
+      { session, probe, privilege: 'sudo' },
+    );
+    expect(base.changeSet.operations.map((op) => op.kind)).toEqual(['packages']);
+    // Review of #318: the engine checks the release itself, whatever the caller did.
+    for (const os of [null, { id: 'debian', version: '11', pretty: 'Debian 11' }]) {
+      const refused = await rejection(
         t.changes.planWith(
           server,
           { area: 'provision', step: 'base' },
-          { session, probe, privilege: 'sudo' },
+          {
+            session,
+            probe: { ...probe, os, supported: false },
+            privilege: 'sudo',
+          },
         ),
-      ),
-    ).toMatchObject({ code: 'UNSUPPORTED' });
+      );
+      expect(refused).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'unsupportedOs' } });
+    }
+  });
+
+  it('starts a change set planned elsewhere through the same guard and job as apply', async () => {
+    const t = setup({ areas: { ...AREAS, site: siteArea } });
+    const session = fakeSession(t.fake);
+    const probe = await probeServer(session);
+    const planned = await t.changes.planWith(
+      t.store.servers.get(t.serverId)!,
+      { area: 'site', projectId: t.projectId, environmentKey: 'staging', action: 'apply' },
+      { session, probe, privilege: 'sudo' },
+    );
+    expect(await t.changes.start(planned, windowA)).toEqual({ jobId: 'job_1' });
+    expect(t.starts).toHaveLength(1);
+    expect(t.starts[0]!.changeSet).toBe(planned.changeSet);
+    expect(t.starts[0]!.home).toBe(probe.home);
+    expect(t.approvals).toEqual([]); // the caller walked the approval
+    const files = jobFiles(jobRunDir(probe.home, 'job_9'));
+    expect(t.starts[0]!.build({ jobId: 'job_9', marker: 'a'.repeat(32), files }).steps).toContain('validate');
   });
 
   it('plans from what the caller read instead of the area’s own read, for a firewall not installed yet', async () => {
@@ -739,6 +769,27 @@ describe('planning a change set', () => {
       action: 'apply',
     });
     expect(production.rung.rung).toBe('preview');
+  });
+
+  // Review of #318: a second record of the same machine, tagged more lightly, can't lower a Server change's rung.
+  it('asks at the strictest tag among the saved records of the same machine', async () => {
+    const riskClass = { value: 'provision' as RiskClass };
+    const t = setup({ areas: { ...AREAS, service: serviceArea(riskClass) }, tag: 'development' });
+    const restart = { area: 'service', service: 'redis', action: 'restart' } as const;
+    expect((await t.plan(restart)).rung.rung).toBe('confirm');
+    t.store.servers.insert({ ...t.draft, name: 'web-1 (deploy)', user: 'app', environment: 'production' });
+    t.store.servers.insert({ ...t.draft, name: 'web-2', host: 'web-2.example.com', environment: 'local' });
+    const planned = await t.plan(restart);
+    expect(planned.rung.rung).toBe('typed');
+    expect(planned.context).toEqual({ tag: 'production', name: 'web-1' });
+    // The production record plans at its own tag: the development one doesn't lower it.
+    const production = t.store.servers.list().find((s) => s.name === 'web-1 (deploy)')!;
+    const signal = new AbortController().signal;
+    const theirs = await t.changes.plan(production.id, restart, windowA, signal);
+    expect([theirs.rung.rung, theirs.context]).toEqual([
+      'typed',
+      { tag: 'production', name: 'web-1 (deploy)' },
+    ]);
   });
 });
 

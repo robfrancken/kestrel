@@ -8,7 +8,6 @@ import {
   SERVER_FILE_MAX_BYTES,
   suiteError,
   type ApprovalContext,
-  type DeployRungInfo,
   type PreviewRequiredData,
   type RiskClass,
   type Server,
@@ -39,6 +38,7 @@ import { appUserOf, linkedEnvironment, linkedEnvironments, type EnvironmentDeps 
 import { changeSetHash } from './hash';
 import { parseManaged, stampHeader, type HeaderLabel } from './header';
 import { readServer, type LiveFile } from './read';
+import { rungFor, serverContext } from './rung';
 import { buildJobScript, checkOperations, SERVER_LOCK_DIR } from './script';
 import { managedState, ownersToRead } from './state';
 import { isManagedPath } from './templates';
@@ -96,7 +96,8 @@ export interface ServerChanges {
   /**
    * A change set over a session the caller opened and probed, for a provisioning plan (deploy Phase 3 plan §2 choice
    * 5): exactly as plan() builds it, `provision` steps included, but neither registered as a preview nor kept, and
-   * not masked. The caller checks the probe's release and privilege itself.
+   * not masked: what reaches a window or a record goes through storedChangeSet first. INVALID_INPUT `unsupportedOs`
+   * for a probe of a system server changes don't support (review of #318).
    */
   planWith(
     server: Server,
@@ -104,6 +105,11 @@ export interface ServerChanges {
     on: PlanSession,
     options?: PlanOptions,
   ): Promise<PlannedChangeSet>;
+  /**
+   * Starts the job of a change set planned with planWith, once the caller walked the approval that covers it (one
+   * provisioning approval for many): a guarded change set's recheck first, over a new session, as apply does.
+   */
+  start(planned: PlannedChangeSet, origin: OriginPort, signal?: AbortSignal): Promise<{ jobId: string }>;
 }
 
 /** The session a change set is planned over, with the Server's probe and the privilege it allows (requireRoot). */
@@ -120,9 +126,9 @@ export interface PlanOptions {
 }
 
 /** What a change set is bound to on its Server besides its id: a change to any of them refuses apply. */
-type ServerBinding = Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
+export type ServerBinding = Pick<Server, 'host' | 'port' | 'user' | 'environment'>;
 
-const bindingOf = (server: Server): ServerBinding => ({
+export const bindingOf = (server: Server): ServerBinding => ({
   host: server.host,
   port: server.port,
   user: server.user,
@@ -153,7 +159,8 @@ export interface PlannedChangeSet {
 /** The most change sets the core keeps; the oldest go first. */
 const MAX_CHANGE_SETS = 100;
 
-const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
+/** PREVIEW_REQUIRED: the approval's preview is missing, expired, or not the one shown. */
+export const stale = (riskClass: RiskClass, target: string, reason: PreviewRequiredData['reason']) =>
   suiteError(
     'PREVIEW_REQUIRED',
     reason === 'missing'
@@ -179,6 +186,16 @@ function summaryOf(changeSet: Pick<ServerChangeSet, 'request' | 'serverName' | '
   const action = 'action' in request ? request.action : 'apply';
   const counts = `${plural(count('file'), 'file')}, ${plural(count('command'), 'command')}`;
   return `${request.area} ${action} · ${changeSet.serverName} · ${counts}`;
+}
+
+/** INVALID_INPUT `unsupportedOs` unless the probe found a system server changes support. */
+function requireSupported(server: Server, probe: ServerProbe): void {
+  if (!probe.supported)
+    throw refusal(
+      'INVALID_INPUT',
+      'unsupportedOs',
+      `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
+    );
 }
 
 const DESCRIBED: Record<Exclude<LiveFile['kind'], 'file' | 'absent'>, string> = {
@@ -264,14 +281,8 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
   function moduleOf<R extends ServerChangeRequest>(request: R): AreaModule<R, unknown> {
     const found = areas[request.area] as AreaModule<R, unknown> | undefined;
     if (!found)
-      throw suiteError('UNSUPPORTED', `Changes to ${request.area} are not implemented yet (WP 15.18c)`);
+      throw suiteError('UNSUPPORTED', `Changes to ${request.area} are not implemented in this version`);
     return found;
-  }
-
-  async function rungFor(context: ApprovalContext, riskClass: RiskClass): Promise<DeployRungInfo> {
-    const policy = await protection.effective('tag' in context ? { tag: context.tag } : context);
-    const source = policy.sources[riskClass];
-    return { rung: policy.rungs[riskClass], source, team: source === 'team' ? policy.team : null };
   }
 
   const register = (changeSet: ServerChangeSet): void => {
@@ -383,9 +394,16 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       return [structuredClone(op)];
     });
     checkOperations(operations);
-    const context: ApprovalContext = environment
-      ? { projectId: environment.project.id, environmentKey: environment.environment.key }
-      : { tag: server.environment, name: server.name };
+    const environmentContext: ApprovalContext | null = environment && {
+      projectId: environment.project.id,
+      environmentKey: environment.environment.key,
+    };
+    const { context, rung } = environmentContext
+      ? {
+          context: environmentContext,
+          rung: await rungFor(protection, environmentContext, planned.riskClass),
+        }
+      : await serverContext(deps, server, planned.riskClass);
     const at = now();
     const facts = {
       serverId: server.id,
@@ -398,7 +416,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       changeSetId: `cs_${randomUUID()}`,
       serverName: server.name,
       ...facts,
-      rung: await rungFor(context, planned.riskClass),
+      rung,
       context,
       hash: changeSetHash(facts, randomBytes(32).toString('hex')),
       serverReaches: [...new Set(planned.serverReaches ?? [])],
@@ -424,6 +442,39 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
     };
   }
 
+  /** The approved change set's job: a guarded one's recheck first, then the job (apply, and a provisioning run). */
+  async function start(
+    stored: PlannedChangeSet,
+    origin: OriginPort,
+    signal: AbortSignal | undefined,
+  ): Promise<{ jobId: string }> {
+    const { changeSet, guard } = stored;
+    // The rules must still let this machine through from where it is now, over a connection made after the approval.
+    if (guard !== null)
+      await withSession(changeSet.serverId, origin, signal, async (session) => {
+        if (guard.job.kind === 'sshd')
+          await checkSshdLogins(session, guard.job.logins, changeSet.request, signal);
+        await guard.recheck(session, signal);
+      });
+    return deps.jobs.start(
+      {
+        changeSet,
+        home: stored.home,
+        build: (job) =>
+          buildJobScript({
+            ...job,
+            lockDir: SERVER_LOCK_DIR,
+            by: deps.by,
+            privilege: stored.privilege,
+            operations: changeSet.operations,
+            ...(guard === null ? {} : { guard: guard.job }),
+          }),
+      },
+      origin,
+      signal,
+    );
+  }
+
   return {
     async plan(serverId, request, origin, signal) {
       // A provisioning step is one change set of a provisioning plan, which one `provision` approval covers with the
@@ -444,12 +495,7 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       return withSession(serverId, origin, signal, async (session) => {
         const probe = await probeServer(session, signal);
         const privilege = requireRoot(probe.privilege, server.user);
-        if (!probe.supported)
-          throw refusal(
-            'INVALID_INPUT',
-            'unsupportedOs',
-            `${server.name} runs ${probe.os?.pretty || 'an unknown system'}: server changes need Ubuntu 24.04 or 26.04, or Debian 12`,
-          );
+        requireSupported(server, probe);
         const planned = await render(
           server,
           request,
@@ -529,38 +575,17 @@ export function createServerChanges(deps: ServerChangesDeps): ServerChanges {
       if (changeSets.get(changeSetId) !== stored)
         throw stale(changeSet.riskClass, changeSet.serverName, 'missing');
       changeSets.delete(changeSetId);
-      // The rules must still let this machine through from where it is now, over a connection made after the approval.
-      const { guard } = stored;
-      if (guard !== null)
-        await withSession(changeSet.serverId, origin, signal, async (session) => {
-          if (guard.job.kind === 'sshd')
-            await checkSshdLogins(session, guard.job.logins, changeSet.request, signal);
-          await guard.recheck(session, signal);
-        });
-      return deps.jobs.start(
-        {
-          changeSet,
-          home: stored.home,
-          build: (job) =>
-            buildJobScript({
-              ...job,
-              lockDir: SERVER_LOCK_DIR,
-              by: deps.by,
-              privilege: stored.privilege,
-              operations: changeSet.operations,
-              ...(guard === null ? {} : { guard: guard.job }),
-            }),
-        },
-        origin,
-        signal,
-      );
+      return start(stored, origin, signal);
     },
 
     discard(changeSetId) {
       changeSets.delete(changeSetId);
     },
 
+    start,
+
     async planWith(server, request, on, options = {}) {
+      requireSupported(server, on.probe);
       const module = moduleOf(request);
       const environment =
         'projectId' in request
