@@ -10,18 +10,20 @@ import {
   CommonDialogHeader,
   CommonDialogTitle,
 } from '@suite/ui-kit';
-import { computed } from 'vue';
+import { computed, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 
 import { useShell } from '#app/shell/use-shell';
 import { argvText } from '../composables/recipe-form';
+import { certificateIds, fingerprintText, thumbprintText } from '../composables/system';
 import { useSystemStore } from '../stores/system';
 
 // A system change's preview (local sites Phase 3 plan §3.2.1): every step exactly as the core will run it, each file's
 // path and whole content, each command's argv, and whether it runs as administrator. All of it is text: paths,
 // contents and commands come from the core and render as text nodes, never HTML. Turn on, Undo or Undo everything
 // runs what is shown, by its hash; Preview only shows. Where {brand} can't ask for admin, the script to run by hand
-// takes the confirm's place, with Copy; Check on its row records it afterwards.
+// takes the confirm's place, with Copy; Check on its row records it afterwards. Trusting the CA names its root by
+// SHA-256 and SHA-1, since Windows' own prompt shows the SHA-1 as the thumbprint.
 const { t } = useI18n();
 const ctx = useShell();
 const store = useSystemStore();
@@ -35,6 +37,18 @@ const sections = computed(() => {
     steps: preview.steps.map((step) => ({ step, n: n++ })),
   }));
 });
+/** The root HTTPS's Turn on writes, by its SHA-256 and SHA-1, once read. */
+const certificate = shallowRef<{ sha256: string; sha1: string } | null>(null);
+watch(
+  () => shown.value?.previews,
+  async (previews) => {
+    const trust = previews?.find((preview) => preview.kind === 'caTrust' && !preview.undo);
+    const ids = trust === undefined ? null : await certificateIds(trust);
+    if (shown.value?.previews === previews) certificate.value = ids;
+  },
+  { immediate: true },
+);
+
 const runnable = computed(
   () => shown.value?.act === true && shown.value.previews.some((preview) => !preview.manual),
 );
@@ -95,8 +109,23 @@ async function copy(script: string): Promise<void> {
             class="text-warning text-xs"
             data-testid="sites.system.dialog.systemWide"
           >
-            {{ t('sites.system.dialog.systemWide') }}
+            {{ t('sites.system.note.systemWide') }}
           </p>
+          <div
+            v-if="preview.kind === 'caTrust' && !preview.undo && certificate"
+            class="text-text-2 grid gap-1 text-xs"
+            data-testid="sites.system.dialog.certificate"
+          >
+            <p>
+              {{
+                t('sites.system.dialog.certificate', {
+                  sha256: fingerprintText(certificate.sha256),
+                  sha1: thumbprintText(certificate.sha1),
+                })
+              }}
+            </p>
+            <p v-if="preview.mechanism === 'userRootStore'">{{ t('sites.system.dialog.thumbprint') }}</p>
+          </div>
           <p v-if="steps.length === 0" class="text-text-2 text-sm">{{ t('sites.system.dialog.noSteps') }}</p>
           <ol v-else class="grid gap-2" :aria-label="t('sites.system.dialog.steps')">
             <li

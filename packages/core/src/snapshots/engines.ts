@@ -29,10 +29,12 @@ import { mysqlRestoreArgs } from '#core/transfer/restore/mysql';
 import { pgRestoreArgs } from '#core/transfer/restore/postgres';
 import { restoreSqlite } from '#core/transfer/restore/sqlite';
 import type { ToolEndpoint } from '#core/transfer/tools/secrets';
+import type { CloneSecrets } from './masking/sql';
 import { chooseTool, toolsOf } from '#core/transfer/tools/status';
 import {
   isOwnSnapshotDatabase,
   isReservedDatabase,
+  isSystemDatabase,
   restoreDatabaseName,
   snapshotDatabaseName,
 } from './names';
@@ -77,10 +79,14 @@ export interface BuildContext {
   retired(row: SnapshotRow): void;
   /** Drops the connection's cached catalog after a restore changed it, as transfer.restore does. */
   invalidate(connectionId: string): void;
+  /** A clone's salt and date shift (WP 13.19c): made with its plan and kept with it, so apply builds the same one. */
+  secrets?: CloneSecrets;
+  /** Whether a record belongs to work running now in this core: a clone's staging record is a leftover otherwise. */
+  busy?: (id: string) => boolean;
 }
 
 /** The database Postgres work runs from: never the source or the target, which must have no session. */
-const MAINTENANCE = 'postgres';
+export const MAINTENANCE = 'postgres';
 
 const BACKUP: BackupOptions = {
   format: 'custom',
@@ -107,7 +113,7 @@ const DUMP_SHOWN: Record<string, string[]> = {
   mariadb: ['mariadb-dump', '--single-transaction', '--routines', '--triggers', '--events'],
 };
 /** The connection's endpoint for a shown argv: its host, port and user as saved, never a password. */
-const shownEndpoint = (config: ConnectionConfig): ToolEndpoint => ({
+export const shownEndpoint = (config: ConnectionConfig): ToolEndpoint => ({
   host: config.host ?? 'localhost',
   port: config.port ?? 5432,
   socketPath: config.socketPath,
@@ -146,7 +152,7 @@ export async function ownSnapshotsDir(dataDir: string): Promise<string> {
 }
 
 /** The same key at plan and at apply, so the plan's confirmation token redeems exactly this action. */
-const gateKey = (action: SnapshotAction, newId: string): InternalSessionKey =>
+export const gateKey = (action: SnapshotAction, newId: string): InternalSessionKey =>
   `job:snapshot:${createHash('sha256')
     .update(JSON.stringify([action, newId]))
     .digest('hex')
@@ -168,13 +174,17 @@ const naming = (sql: string): StatementSummary => ({
   end: sql.length,
   classification: { kind: 'write', destructive: true, reasons: ['drop'], returnsRows: false },
 });
-const reindexed = (statements: StatementSummary[]) => statements.map((s, index) => ({ ...s, index }));
+export const reindexed = (statements: StatementSummary[]) => statements.map((s, index) => ({ ...s, index }));
 
-/** {brand}'s own reads at plan time, on a session of its own, through checkAppReads. */
-async function reads<T>(
+/**
+ * {brand}'s own reads at plan time, on a session of its own, through checkAppReads: on Postgres's maintenance database
+ * unless `database` names another (a clone reads its source's schema there).
+ */
+export async function reads<T>(
   ctx: BuildContext,
   config: ConnectionConfig,
   run: (read: (sql: string) => Promise<unknown[][]>, session: ManagedSession) => Promise<T>,
+  database?: string,
 ): Promise<T> {
   const { services } = ctx;
   await ensureOpen(services, config.id, ctx.origin);
@@ -182,7 +192,7 @@ async function reads<T>(
   const session = await services.connections.session(
     config.id,
     key,
-    config.engine === 'postgres' ? { database: MAINTENANCE } : {},
+    config.engine === 'postgres' ? { database: database ?? MAINTENANCE } : {},
   );
   try {
     const read = async (sql: string) => {
@@ -218,7 +228,7 @@ interface ServerFacts {
   bytes: number | null;
 }
 
-async function serverFacts(
+export async function serverFacts(
   ctx: BuildContext,
   config: ConnectionConfig,
   database: string,
@@ -244,7 +254,12 @@ async function serverFacts(
 }
 
 /** The server statements a job runs, on its own session of the maintenance database. */
-async function runStatements(ctx: BuildContext, job: JobHandle, config: ConnectionConfig, sqls: string[]) {
+export async function runStatements(
+  ctx: BuildContext,
+  job: JobHandle,
+  config: ConnectionConfig,
+  sqls: string[],
+) {
   const session = await jobSession(
     ctx.services,
     config.id,
@@ -270,7 +285,7 @@ const empty = (): Pick<SnapshotPlan, 'masking' | 'checkByHand'> => ({ masking: [
  * Ends {brand}'s own sessions on a Postgres database, its query tabs' included, for a statement that needs none there
  * (review of #364): matched by {brand}'s application_name, never another program's. Not the job's own session.
  */
-const endOwnSessions = (dialect: { literal(value: string): string }, database: string): string =>
+export const endOwnSessions = (dialect: { literal(value: string): string }, database: string): string =>
   `SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = ${dialect.literal(brand.name)} AND pid <> pg_backend_pid() AND datname = ${dialect.literal(database)}`;
 
 const AUTOMATIC: ReadonlySet<SnapshotRow['origin']> = new Set(['seeded', 'beforeMigrate']);
@@ -493,7 +508,7 @@ export async function createPlan(
 }
 
 /** §12: into a new database, `write` in its environment; replacing one, `destructive`, at least typed with its name. */
-function intoApproval(
+export function intoApproval(
   target: SnapshotTarget,
   database: string,
   replaced: boolean,
@@ -531,7 +546,10 @@ export async function restorePlan(
       'INVALID_INPUT',
       `A ${snapshot.engine} snapshot can’t be restored into ${config.name}, a ${config.engine} database`,
     );
-  // Review of #364: a restore never replaces one of {brand}'s own databases, a snapshot's copy among them.
+  // Review of #364: a restore never replaces one of {brand}'s own databases, a snapshot's copy among them; nor (the
+  // review of #381) one of the server's own.
+  if (isSystemDatabase(config.engine, database))
+    throw suiteError('INVALID_INPUT', `${database} is the server’s own database: restore into another`);
   if (isReservedDatabase(database))
     throw suiteError(
       'INVALID_INPUT',

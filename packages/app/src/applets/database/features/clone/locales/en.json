@@ -1,0 +1,54 @@
+{
+  "clone": {
+    "category": "Clone",
+    "command": {
+      "open": "Clone tables from another environment, masked"
+    },
+    "handoff": {
+      "describe": "Clone {count} tables from {source} into {target}, masked"
+    },
+    "title": "Clone tables, masked",
+    "source": "From {connection} ({environment}), database {database}",
+    "tables": "Tables",
+    "database": "Database to clone into",
+    "plan": "Plan",
+    "planning": "Planning the clone…",
+    "failed": "Couldn’t plan this clone",
+    "replaced": "{database} is replaced: everything in it now goes, and only these tables come back.",
+    "masking": {
+      "title": "Masked columns",
+      "table": "Table",
+      "column": "Column",
+      "fn": "Masked as",
+      "reason": "Why",
+      "noneFound": "No column of these tables needed masking."
+    },
+    "fn": {
+      "email": "A fake email",
+      "name": "A fake name",
+      "phone": "A fake phone number",
+      "text": "[masked]",
+      "hash": "A salted hash (joins still match)",
+      "date": "The date, shifted",
+      "ip": "A documentation IP address",
+      "null": "NULL",
+      "keep": "Kept"
+    },
+    "reason": {
+      "rule": "The project file",
+      "name": "Its name",
+      "type": "Its type",
+      "secret": "A secret, always masked"
+    },
+    "checkByHand": {
+      "title": "Check by hand",
+      "description": "Text and JSON columns of masked tables that no rule names: free text can hold personal data."
+    },
+    "limits": "Masking doesn’t cover data in JSON or free-text columns no rule names, binary columns, or tables left out of the clone. Postgres clones copy only the tables: their enums, domains, extension types such as citext, trigger functions and other schemas aren’t copied, so a table that needs them fails to clone and nothing is replaced. MySQL and MariaDB clones copy no triggers. It is a development convenience, not anonymisation for compliance.",
+    "steps": "Steps ({count})",
+    "apply": "Clone",
+    "cancel": "Cancel",
+    "started": "Cloning into {database}",
+    "startedDescription": "It runs as a job. Every masked column is checked before {database} is touched."
+  }
+}
