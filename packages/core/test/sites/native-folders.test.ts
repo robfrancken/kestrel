@@ -30,8 +30,23 @@ describe('the run folder', () => {
     // 86 + '/' + 16 = 103 on macOS; 90 + 1 + 16 = 107 on Linux.
     expect(runFolder(runOf(86), 'darwin', 501)).toBe(runOf(86));
     expect(runFolder(runOf(87), 'darwin', 501)).toMatch(/^\/tmp\/suite-501\/[0-9a-f]{16}$/);
-    expect(runFolder(runOf(90), 'linux', 1000)).toBe(runOf(90));
-    expect(runFolder(runOf(91), 'linux', 1000)).toMatch(/^\/tmp\/suite-1000\/[0-9a-f]{16}$/);
+    expect(runFolder(runOf(90), 'linux', 1000, {})).toBe(runOf(90));
+    expect(runFolder(runOf(91), 'linux', 1000, {})).toMatch(/^\/tmp\/suite-1000\/[0-9a-f]{16}$/);
+  });
+
+  it('is under XDG_RUNTIME_DIR on Linux when the session has one, the user’s own already', () => {
+    // Review of #355, item 6.
+    const env = { XDG_RUNTIME_DIR: '/run/user/1000' };
+    expect(runFolder(runOf(91), 'linux', 1000, env)).toMatch(/^\/run\/user\/1000\/suite\/[0-9a-f]{16}$/);
+    // One that isn't absolute, or is too long itself, isn't used.
+    expect(runFolder(runOf(91), 'linux', 1000, { XDG_RUNTIME_DIR: 'run/user' })).toMatch(
+      /^\/tmp\/suite-1000\//,
+    );
+    expect(runFolder(runOf(91), 'linux', 1000, { XDG_RUNTIME_DIR: `/${'x'.repeat(80)}` })).toMatch(
+      /^\/tmp\/suite-1000\//,
+    );
+    // Not on macOS, whose sessions have none.
+    expect(runFolder(runOf(87), 'darwin', 501, env)).toMatch(/^\/tmp\/suite-501\//);
   });
 
   it('is short for a data folder in macOS’s temp folder, the same each time and one per instance', () => {

@@ -35,7 +35,7 @@ import { logLines } from '../services/view';
 import { isAlive, spawnSiteProcess } from '../spawn';
 import { sitesError } from '../view';
 import { choosePorts, nativeFolders, type Argv, type NativeContext, type NativeKind } from './config';
-import { runFolder } from './folders';
+import { ownerUid, runFolder } from './folders';
 import { mailpit, mailpitUnread } from './mailpit';
 import { mariadb } from './mariadb';
 import { mysql } from './mysql';
@@ -242,7 +242,7 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
       bin: runtime.bin,
       ...folders,
       // Short enough for a socket path, or a private folder under /tmp (folders.ts).
-      run: runFolder(folders.run, deps.platform, process.getuid?.() ?? 0),
+      run: runFolder(folders.run, deps.platform, ownerUid()),
       port: row.port,
       uiPort: row.uiPort,
       platform: deps.platform,
@@ -331,22 +331,34 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
 
   /**
    * The instances a site's `.env` points at, one per kind: one with a record goes by the port it keeps; until one has
-   * started, the newest installed line goes by its kind's standard port.
+   * started, the newest installed line goes by its kind's standard port, unless another instance's record holds that
+   * port. One database answers a `DB_*` triple (review of #355): MySQL and MariaDB both read `DB_CONNECTION=mysql`,
+   * so a recorded one wins, then the kind whose own driver it names.
    */
   function pointedAt(env: ServiceEnv, installed: readonly InstalledRuntime[]): Definition[] {
+    const held = new Set(store.nativeServices.list().map((row) => row.port));
     const chosen: Definition[] = [];
     for (const kind of KINDS) {
       const matching = definitions().filter(
         (definition) =>
           definition.kind === kind &&
           definition.available &&
+          (rowOf(definition.id) !== undefined || !held.has(definition.kind.standard.port)) &&
           pointsAt(kind.kind, env, portOf(definition).port),
       );
       const recorded = matching.filter((definition) => rowOf(definition.id) !== undefined);
       const newest = matching.filter((definition) => runtimeOf(definition, installed) !== null).at(-1);
       chosen.push(...(recorded.length > 0 ? recorded : newest === undefined ? [] : [newest]));
     }
-    return chosen;
+    const databases = chosen.filter((definition) => DRIVERS[definition.kind.kind] !== undefined);
+    if (databases.length <= 1) return chosen;
+    const rank = (definition: Definition): number =>
+      (rowOf(definition.id) === undefined ? 2 : 0) +
+      (DRIVERS[definition.kind.kind]?.[0] === env.DB_CONNECTION ? 0 : 1);
+    const best = databases.reduce((winner, definition) =>
+      rank(definition) < rank(winner) ? definition : winner,
+    );
+    return chosen.filter((definition) => DRIVERS[definition.kind.kind] === undefined || definition === best);
   }
 
   const isUp = (id: string): boolean => {
@@ -435,9 +447,15 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         store.nativeServices.remove(id);
         if (!data) return;
         // Its own folder, never through a link: a link to one elsewhere goes, not what it points at.
-        const { dir } = nativeFolders(dataDir, id);
+        const { dir, run } = nativeFolders(dataDir, id);
         const info = await lstat(dir).catch(() => null);
         if (info !== null) await rm(dir, { recursive: info.isDirectory(), force: true });
+        // And the short run folder a deep data folder got for its socket (folders.ts; review of #355), when it is a
+        // real folder of the user's.
+        const short = runFolder(run, deps.platform, ownerUid());
+        const found = short === run ? null : await lstat(short).catch(() => null);
+        if (found?.isDirectory() && found.uid === ownerUid())
+          await rm(short, { recursive: true, force: true });
       });
       deps.changed(id);
     },

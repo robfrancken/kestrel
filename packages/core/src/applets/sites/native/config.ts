@@ -86,15 +86,14 @@ export const withoutEnv = (base: NodeJS.ProcessEnv, prefixes: readonly string[])
     Object.entries(base).filter(([key]) => !prefixes.some((prefix) => key.toUpperCase().startsWith(prefix))),
   );
 
+/** INVALID_INPUT `unsafeArgument`: the instance's folder has a character its config file can't hold. */
+export const unsafeValue = (ctx: Pick<NativeContext, 'id'>) =>
+  sitesError('INVALID_INPUT', `${ctx.id}’s folder has a character its config can’t hold`, 'unsafeArgument');
+
 /** `value` for a generated config file; a control character (a line break) would start a line of its own: refused. */
 export function configValue(ctx: Pick<NativeContext, 'id'>, value: string): string {
   // eslint-disable-next-line no-control-regex -- control characters are what it looks for
-  if (/[\u0000-\u001f\u007f]/.test(value))
-    throw sitesError(
-      'INVALID_INPUT',
-      `${ctx.id}’s folder has a character its config can’t hold`,
-      'unsafeArgument',
-    );
+  if (/[\u0000-\u001f\u007f]/.test(value)) throw unsafeValue(ctx);
   return value;
 }
 

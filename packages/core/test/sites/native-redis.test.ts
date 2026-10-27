@@ -38,6 +38,8 @@ describe('redis', () => {
       'enable-protected-configs no',
       'enable-debug-command no',
       'enable-module-command no',
+      // Review of #355: no client may CONFIG SET (bind, protected-mode, dir) or give itself that back through ACL.
+      'user default on nopass ~* &* +@all -config|set -acl',
     ]);
     expect(redis.init(ctx)).toBeNull();
   });
