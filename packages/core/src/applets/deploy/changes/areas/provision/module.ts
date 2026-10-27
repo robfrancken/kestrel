@@ -10,6 +10,7 @@ import type {
 } from '@suite/contracts';
 
 import type { AreaInput, AreaPlan } from '#core/applets/deploy/changes/area';
+import type { FirewallRead } from '../firewall';
 import { parseManaged } from '#core/applets/deploy/changes/header';
 import type { LiveFile } from '#core/applets/deploy/changes/read';
 
@@ -70,6 +71,8 @@ export interface ModuleInput {
   facts: ProvisionRead;
   /** The managed files its check compares (`paths`), as the Server has them. */
   live: ReadonlyMap<string, LiveFile>;
+  /** ufw as the firewall area reads it; null when ufw isn't installed, absent when the plan didn't read it. */
+  firewall?: FirewallRead | null;
 }
 
 export interface ModuleCheck {
@@ -79,6 +82,11 @@ export interface ModuleCheck {
   done: boolean;
   /** What it plans when it isn't done, in the order the run applies them. */
   requests: ServerChangeRequest[];
+  /**
+   * The probe its requests plan against when it isn't the Server's now: the Server as the module's earlier change sets
+   * leave it (PHP's CLI default, for a version the module installs first). The run plans each again with the real one.
+   */
+  probe?: ServerProbe;
 }
 
 export interface ProvisionModule {

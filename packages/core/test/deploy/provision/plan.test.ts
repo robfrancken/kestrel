@@ -361,6 +361,25 @@ describe('planning a provisioning run', () => {
     expect((await sudo.plan({ ...profile, rootLogin: 'no' })).warnings).toEqual(['passwordLoginOff']);
   });
 
+  // PR 6: PHP's CLI default plans after the version it installs; the firewall from an empty ufw before base adds it.
+  it('plans PHP’s CLI default for the version it installs, and the firewall before ufw is there', async () => {
+    const real = PROVISION_MODULE_CHECKS;
+    const t = setup({ modules: { ...real, ...LATER, php: real.php!, firewall: real.firewall!, composer: real.composer! } });
+    const plan = await t.plan();
+    const php = plan.modules.find((m) => m.id === 'php')!;
+    expect(php.changeSets.map((c) => c.request)).toEqual([
+      { area: 'php', version: '8.4', action: 'install' },
+      { area: 'php', version: '8.4', action: 'cliDefault' },
+    ]);
+    const firewall = plan.modules.find((m) => m.id === 'firewall')!;
+    expect(firewall).toMatchObject({ state: 'apply', found: 'ufw isn’t installed' });
+    expect(firewall.changeSets[0]!.operations.at(-1)).toMatchObject({ argv: ['ufw', '--force', 'enable'] });
+    expect(plan.modules.find((m) => m.id === 'composer')!.changeSets[0]!.serverReaches).toEqual([
+      'getcomposer.org',
+      'composer.github.io',
+    ]);
+  });
+
   it('refuses a failed precondition, and a value the Server can’t take', async () => {
     const cases: [Partial<FakeHost>, ProvisionProfile, string][] = [
       [{ os: 'ubuntu 22.04', pretty: 'Ubuntu 22.04.4 LTS' }, profile, 'unsupportedOs'],

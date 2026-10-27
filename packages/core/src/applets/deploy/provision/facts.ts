@@ -104,8 +104,10 @@ export function factsScript(marker: string, request: FactsRequest): string {
     'say www "$(stat -c %U -- /var/www 2>/dev/null | first)"',
     `if r grep -qisE '^[[:space:]]*Match[[:space:]]' -- /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; then say match yes; fi`,
     ...call('login', names('logins', request.sshdLogins, UNIX_NAME, NAMES_MAX)),
-    'if [ -x /usr/local/bin/composer ]; then say composer "$(t /usr/local/bin/composer --no-interaction --version 2>/dev/null | first)"; fi',
-    'say node "$(t node --version 2>/dev/null | first)"',
+    // The tools' own versions, run from / so no project file there is read, without Composer's plugins or scripts, and
+    // only Ubuntu's node: a user's own on the PATH can't make the module look done (review of #330).
+    'if [ -x /usr/local/bin/composer ]; then say composer "$(cd / && t /usr/local/bin/composer --no-plugins --no-scripts --no-interaction --version 2>/dev/null | first)"; fi',
+    'if [ -x /usr/bin/node ]; then say node "$(cd / && t /usr/bin/node --version 2>/dev/null | first)"; fi',
     'true',
   ].join('\n');
 }
