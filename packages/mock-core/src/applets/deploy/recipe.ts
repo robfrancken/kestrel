@@ -146,5 +146,6 @@ export function resolveRecipe(
     healthCheck: overrides.healthCheck !== undefined ? overrides.healthCheck : recipe.healthCheck,
     timeoutMinutes: recipe.timeoutMinutes,
     steps: [...recipe.steps],
+    smoke: structuredClone(recipe.smoke?.checks ?? []),
   };
 }

@@ -27,6 +27,14 @@ import { DEPLOY_TARGET_PROBLEMS, DeployLockSchema, type DeployLock } from './tar
 // - The Server page's refusals (DEPLOY_SERVER_REASONS), as INVALID_INPUT: 'firewallLockout' carries the address and
 //   port it would lock out (DeployFirewallLockoutData), 'unsafeValue' the field (DeployUnsafeValueData), never the
 //   value. A change set's stale or expired hash is PREVIEW_REQUIRED, as a plan's.
+//
+// Deploy Phase 4 plan §5 (2.36.0):
+// - INVALID_INPUT: 'notCurrent' (smoke checks for a deploy whose release isn't live), 'noSmokeChecks' (a recipe with
+//   none), 'followLimit' (a window following DEPLOY_LOG_FOLLOWS_MAX logs already), 'sourceUnavailable' (reading a log
+//   source that isn't available; the source says why).
+// - The Server page's: a backup without socket or peer authentication, or of a database the engine doesn't have; a
+//   heartbeat installed before its URL was set; push-to-deploy behind a jump host, a workflow before the key, and a
+//   workflow file {brand} didn't write.
 
 /** Why a Server page method refuses (deploy Phase 2 plan §5.6). */
 export const DEPLOY_SERVER_REASONS = [
@@ -59,6 +67,13 @@ export const DEPLOY_SERVER_REASONS = [
   'sshReverted', // no fresh session reached the Server after an sshd change, so the timed revert restored it
   'revertFailed', // a revert couldn't restore every file: the Server needs a look
   'provisionOnly', // deploy.changes.plan with a `provision` step: only deploy.provision.plan plans those (review of #315)
+  // Deploy Phase 4 plan §3.4–§3.6 (2.36.0): backup and heartbeat timers, and push-to-deploy.
+  'backupNeedsSocketAuth', // the engine's admin login needs a password: {brand} never puts one in a timer
+  'backupDatabaseMissing',
+  'heartbeatUrlMissing', // install before deploy.heartbeats.setUrl
+  'ciNeedsDirectSsh', // the Server is behind a jump host, which the CI's ssh can't take
+  'ciNotInstalled', // a workflow file before the key and script are on the Server
+  'workflowForeign', // a file {brand} didn't write is at the workflow's path: it is never overwritten
 ] as const;
 
 export type DeployServerReason = (typeof DEPLOY_SERVER_REASONS)[number];
@@ -82,6 +97,10 @@ export const DEPLOY_REASONS = [
   'repoKeyExists',
   'hostKeyChanged',
   'noRepositoryHost',
+  'notCurrent',
+  'noSmokeChecks',
+  'followLimit',
+  'sourceUnavailable',
   ...DEPLOY_SERVER_REASONS,
 ] as const;
 

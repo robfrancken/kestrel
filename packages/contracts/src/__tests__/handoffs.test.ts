@@ -49,7 +49,6 @@ describe('the hand-off catalogue (§5.3)', () => {
       'database.inspectRowAsModel',
       'database.fixThroughApp',
       'database.createConnectionFromEnv',
-      'deploy.runSmokeChecks',
       'database.cloneTables',
       'database.openSnapshotDiff',
       // WP 14.14a: it opens what a finding holds, so never from a link.
@@ -61,6 +60,8 @@ describe('the hand-off catalogue (§5.3)', () => {
     ])
       expect(handoffSpec(id)?.link, id).toBe(false);
     expect(handoffSpec('deploy.openServer')?.link).toBe(true);
+    // Deploy Phase 4 plan §3.1.2: it opens the smoke checks with their Run button and runs nothing on arrival.
+    expect(handoffSpec('deploy.runSmokeChecks')?.link).toBe(true);
     const server = handoffSpec('deploy.openServer')!.payload;
     expect(server.safeParse({ serverId: 's1', jobId: 'job-1' }).success).toBe(true);
     expect(server.safeParse({ serverId: 's1', jobId: '../x' }).success).toBe(false);
@@ -97,9 +98,14 @@ describe('the hand-off catalogue (§5.3)', () => {
       expect(handoffSpec(id)?.provisional, id).toBe(false);
     // Capture and snapshot design §16.4 (2.34.0): masking has its design, so the clone is final; and 14.14a's contract
     // (2.35.0) finalises the finding's.
-    for (const id of ['database.cloneTables', 'database.openSnapshotDiff', 'review.openFinding'])
+    // and deploy Phase 4's (2.36.0) the smoke checks'.
+    for (const id of [
+      'database.cloneTables',
+      'database.openSnapshotDiff',
+      'review.openFinding',
+      'deploy.runSmokeChecks',
+    ])
       expect(handoffSpec(id)?.provisional, id).toBe(false);
-    expect(handoffSpec('deploy.runSmokeChecks')?.provisional).toBe(true);
   });
 
   it('clones tables masked by the project file’s rules, and opens a step diff by id (§16.4)', () => {

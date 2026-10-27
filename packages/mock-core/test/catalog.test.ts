@@ -53,6 +53,8 @@ function reviewFile(method: string): string {
   // Review Phase 3 plan §6.3 and §6.4.
   if (method.startsWith('review.explore.') || method.startsWith('review.notes.')) return 'explore.ts';
   if (method.startsWith('review.browser.') || method.startsWith('review.captures.')) return 'browser.ts';
+  // WP 14.14a (2.35.0): findings.
+  if (method.startsWith('review.findings.')) return 'findings.ts';
   return 'submit.ts';
 }
 
@@ -65,6 +67,9 @@ function deployFile(method: string): string {
   if (method.startsWith('deploy.env.')) return 'env.ts';
   if (method.startsWith('deploy.repoKey.')) return 'repo-key.ts';
   if (method.startsWith('deploy.provision.')) return 'provision.ts';
+  // Deploy Phase 4 plan §5.2 (2.36.0).
+  for (const ns of ['smoke', 'logs', 'audit', 'backups', 'heartbeats', 'ci'])
+    if (method.startsWith(`deploy.${ns}.`)) return `${ns}.ts`;
   const targets = ['deploy.targets.list', 'deploy.inspect', 'deploy.releases.list', 'deploy.lock.break'];
   return targets.includes(method) ? 'targets.ts' : 'runs.ts';
 }

@@ -19,6 +19,7 @@ import { branchCommits, CANNED_MIGRATIONS, commandOutput, DEPLOY_USER, FAILED_BU
 import { releaseIdFor } from './plan';
 import { notify, recordHistory, recordTimeline } from './records';
 import { clampBytes } from './refusals';
+import { smokeAfterDeploy } from './smoke';
 import {
   currentRelease,
   deployFolder,
@@ -428,4 +429,5 @@ export function finish(mock: MockState, record: RunRecord, state: FinalState): v
   if (state === 'succeeded') notify(mock, record, 'finished');
   if (state === 'failed') notify(mock, record, 'failed');
   changed(mock, record);
+  if (state === 'succeeded' && run.kind === 'deploy') smokeAfterDeploy(mock, run.deployId);
 }
