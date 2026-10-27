@@ -8,6 +8,7 @@ import type {
   SitesProjectSection,
 } from '@suite/contracts';
 
+import { CONNECTION_IDS } from '#mock-core/fixtures/connections';
 import { PROJECT_IDS } from '#mock-core/fixtures/projects';
 
 // The sites applet's fixtures (local sites design §12, "Mock core"): what each fake folder holds for sites.detect, the
@@ -157,10 +158,11 @@ export const FEATURE_X_BRANCH: SiteBranch = {
   },
   mainSiteId: SITE_IDS.shop,
   worktreePath: '/Users/dev/Code/shop.worktrees/feature-x',
+  // On dev-maria, which counts as local for snapshots (WP 13.19d): its Snapshots restore into it.
   database: {
-    engine: 'mysql',
+    engine: 'mariadb',
     name: 'shop_feature_x',
-    connectionId: null,
+    connectionId: CONNECTION_IDS.devMaria,
     file: null,
     createdBy: 'sites',
   },

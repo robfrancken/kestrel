@@ -9,6 +9,9 @@ import type {
   ProjectFile,
   RiskClass,
   Rung,
+  Snapshot,
+  SnapshotAction,
+  SnapshotPlan,
 } from '@suite/contracts';
 
 import type { AppStore, ProjectRecord, SiteRecord } from '#core/store/types';
@@ -48,6 +51,17 @@ export interface PlanDeps {
   isFolder(file: string): Promise<boolean>;
   /** Whether `file` itself is a regular file: a link there is not, whatever it leads to. */
   isFile(file: string): Promise<boolean>;
+  /** The snapshot engine (WP 13.19d): reads only, as plans do. */
+  snapshots: {
+    /** What `action` would do now, built with `newId`: its steps and the gate's answer. */
+    plan(action: SnapshotAction, newId: string): Promise<Omit<SnapshotPlan, 'planId'>>;
+    /** A site's snapshots. */
+    list(siteId: string): Snapshot[];
+    /** The migrations digest a seeded snapshot was taken with, or null. */
+    seededWith(snapshotId: string): Promise<string | null>;
+  };
+  /** The digest of a site's migrations now (seeded.ts), or null when they can't be read. */
+  migrations(siteRoot: string): Promise<string | null>;
 }
 
 /**
@@ -69,7 +83,10 @@ const MIGRATE = ['{php}', 'artisan', 'migrate', '--force'];
 const SEED = ['{php}', 'artisan', 'db:seed', '--force'];
 export const SEEDER = path.join('database', 'seeders', 'DatabaseSeeder.php');
 
-/** The steps a create and a reset share after the database: migrate, seed, the setup and build commands. */
+/**
+ * The steps a create and a reset share after the database: migrate, seed, the seeded snapshot (a server database only:
+ * the engine reaches it through its connection), the setup and build commands.
+ */
 export function afterDatabase(
   laravel: boolean,
   db: JobDatabase | null,
@@ -77,9 +94,13 @@ export function afterDatabase(
   commands: { setup: string[][]; build: string[][] },
 ): JobStep[] {
   const migrates = laravel && db !== null && db.mode !== 'empty';
+  const seeds = migrates && db.mode === 'seed' && seeder;
   return [
     ...(migrates ? [{ id: 'migrate', do: 'command' as const, argv: MIGRATE }] : []),
-    ...(migrates && db.mode === 'seed' && seeder ? [{ id: 'seed', do: 'command' as const, argv: SEED }] : []),
+    ...(seeds ? [{ id: 'seed', do: 'command' as const, argv: SEED }] : []),
+    ...(seeds && db.engine !== 'sqlite' && db.connectionId !== null
+      ? [{ id: 'snapshot' as const, do: 'snapshot' as const }]
+      : []),
     ...commands.setup.map((argv, i) => ({ id: `setup.${i + 1}`, do: 'command' as const, argv })),
     ...commands.build.map((argv, i) => ({ id: `build.${i + 1}`, do: 'command' as const, argv })),
   ];
@@ -94,8 +115,10 @@ export interface PlanView {
   head: BranchPlan['head'];
   pullRequest: BranchPlan['pullRequest'];
   env: BranchPlan['env'];
-  /** The SQL the database steps run, in order. */
+  /** The SQL the database steps run through the structure service, in order. */
   statements: string[];
+  /** What the snapshot engine's steps run (WP 13.19d), shown after them, and the gate's answer for them. */
+  engine?: { lines: string[]; confirmation: ConfirmationRequired | null };
   warnings: BranchWarning[];
   /** What apply's `typed` must be, besides what the gate asks for. */
   typed: string | null;
@@ -105,12 +128,14 @@ export interface PlanView {
 
 /** The plan for `job`: its steps described, the gate's answer for its SQL, the rung it asks, and its id. */
 export async function finish(job: BranchJob, view: PlanView, deps: PlanDeps): Promise<BuiltPlan> {
-  const { statements, php, typed, ...shown } = view;
+  const { statements, engine, php, typed, ...shown } = view;
   const db = job.database;
   const confirmation =
-    db === null || db.connectionId === null || statements.length === 0
+    (db === null || db.connectionId === null || statements.length === 0
       ? null
-      : deps.confirmation(db.connectionId, statements);
+      : deps.confirmation(db.connectionId, statements)) ??
+    engine?.confirmation ??
+    null;
   const plan: Omit<BranchPlan, 'planId'> = {
     kind: job.kind,
     site: shown.site,
@@ -122,7 +147,7 @@ export async function finish(job: BranchJob, view: PlanView, deps: PlanDeps): Pr
       engine: db.label,
       name: db.name,
       connectionId: db.connectionId,
-      statements,
+      statements: [...statements, ...(engine?.lines ?? [])],
       confirmation,
     },
     approval: {

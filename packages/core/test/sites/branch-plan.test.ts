@@ -1,6 +1,14 @@
 import path from 'node:path';
 
-import type { BranchPullRequest, ConfirmationRequired, ProjectFile, SiteBranch } from '@suite/contracts';
+import type {
+  BranchPullRequest,
+  ConfirmationRequired,
+  ProjectFile,
+  SiteBranch,
+  Snapshot,
+  SnapshotAction,
+  SnapshotPlan,
+} from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import type { SiteFacts } from '#core/applets/sites/detect';
@@ -92,6 +100,29 @@ interface Options {
   /** Files that are there, but as a link. */
   links?: string[];
   realpaths?: Record<string, string>;
+  /** The snapshot engine's plans (WP 13.19d), the site's snapshots, and the migrations digests. */
+  engine?: (action: SnapshotAction, newId: string) => Omit<SnapshotPlan, 'planId'>;
+  snapshots?: Snapshot[];
+  seededWith?: Record<string, string>;
+  migrations?: string | null;
+}
+
+/** The engine's plan for an action, naming the id it was built with, as its steps' names do. */
+function enginePlan(action: SnapshotAction, newId: string): Omit<SnapshotPlan, 'planId'> {
+  const tag = newId.slice(0, 8);
+  return {
+    action: action.action,
+    target: null,
+    steps: [
+      { title: `Work on ${action.action} ${tag}`, sql: `CREATE DATABASE \`w_${tag}\``, argv: null },
+      { title: `Load it`, sql: null, argv: ['mysql', `w_${tag}`] },
+    ],
+    masking: [],
+    checkByHand: [],
+    estimateBytes: null,
+    confirmation: null,
+    warnings: [],
+  };
 }
 
 function setup(options: Options = {}) {
@@ -142,6 +173,7 @@ function setup(options: Options = {}) {
           (options.tree?.[commit] ? null : (COMMIT_FILES[file] ?? null)),
       ),
   };
+  const engine: { action: SnapshotAction; newId: string }[] = [];
   const deps: PlanDeps = {
     store,
     environments: () => Promise.resolve([LOCAL]),
@@ -158,8 +190,17 @@ function setup(options: Options = {}) {
     router: () => options.router ?? { listening: false, port: 8180 },
     worktreesFolder: () => options.worktreesFolder ?? '',
     isFolder: (file) => Promise.resolve((options.folders ?? []).includes(file)),
+    snapshots: {
+      plan: (action, newId) => {
+        engine.push({ action, newId });
+        return Promise.resolve((options.engine ?? enginePlan)(action, newId));
+      },
+      list: (siteId) => (options.snapshots ?? []).filter((snapshot) => snapshot.siteId === siteId),
+      seededWith: (snapshotId) => Promise.resolve(options.seededWith?.[snapshotId] ?? null),
+    },
+    migrations: () => Promise.resolve(options.migrations === undefined ? 'digest-now' : options.migrations),
   };
-  return { store, deps, files, projectId: project.id };
+  return { store, deps, files, projectId: project.id, engine };
 }
 
 const create = (projectId: string, extra: object = {}) => ({
@@ -507,7 +548,12 @@ describe('a create plan', () => {
 
   it.each<[string, Options, object]>([
     ['a driver it can’t give a branch database', { env: 'DB_CONNECTION=sqlsrv\n' }, {}],
-    ['copying a MySQL database', { env: mysqlEnv }, { database: 'copy' }],
+    // WP 13.19d: a server's database copies through the snapshot engine, when the main .env names one.
+    [
+      'copying a MySQL database the main .env doesn’t name',
+      { env: 'DB_CONNECTION=mysql\n' },
+      { database: 'copy' },
+    ],
   ])('refuses %s', async (_, options, extra) => {
     const { deps, projectId } = setup(options);
     await expect(buildPlan(create(projectId, extra), deps)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
@@ -633,7 +679,14 @@ describe('reset and remove plans', () => {
   it('resets: stop, drop and create the database, migrate, seed, start (destructive)', async () => {
     const { deps, siteId } = withSite();
     const { plan } = await buildPlan({ kind: 'resetDatabase', siteId }, deps);
-    expect(plan.steps.map((step) => step.id)).toEqual(['stop', 'database', 'migrate', 'seed', 'start']);
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'stop',
+      'database',
+      'migrate',
+      'seed',
+      'snapshot',
+      'start',
+    ]);
     expect(plan.database?.statements).toEqual([
       'DROP DATABASE `shop_feature_x`',
       'CREATE DATABASE `shop_feature_x`',
@@ -1120,5 +1173,213 @@ describe('an update plan', () => {
     expect((await buildPlan(update(siteId, pinned({ headSha: 'd'.repeat(40) })), deps)).plan.planId).not.toBe(
       first.plan.planId,
     );
+  });
+});
+
+describe('branch databases through the snapshot engine (WP 13.19d)', () => {
+  const link = (
+    store: ReturnType<typeof setup>['store'],
+    projectId: string,
+    engine: 'mysql' | 'postgres',
+  ) => {
+    store.connections.save(connectionConfig({ id: 'db-1', engine, name: 'shop-local' }));
+    store.projectLinks.add({
+      projectId,
+      environmentKey: 'local',
+      applet: 'database',
+      kind: 'connection',
+      targetId: 'db-1',
+    });
+  };
+  const snapshot = (patch: Partial<Snapshot>): Snapshot => ({
+    id: '0192f3a4-7b2c-4d4e-8f90-00000000000a',
+    kind: 'restorable',
+    engine: 'mysql',
+    connectionId: 'db-1',
+    database: 'shop_feature_x',
+    method: 'dump',
+    label: null,
+    origin: 'seeded',
+    siteId: null,
+    bytes: 1024,
+    createdAt: '2026-10-28T10:00:00.000Z',
+    ...patch,
+  });
+
+  it('copies the main MySQL database into the branch’s as one unmasked clone, bound to the steps shown', async () => {
+    const { deps, store, projectId, engine } = setup({ env: mysqlEnv });
+    link(store, projectId, 'mysql');
+    const ids = new Map<string, string>();
+
+    const { plan, job } = await buildPlan(create(projectId, { database: 'copy' }), deps, ids);
+
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'worktree',
+      'env',
+      'vendor',
+      'nodeModules',
+      'copyDatabase',
+      'migrate',
+      'build.1',
+      'start',
+    ]);
+    expect(engine).toHaveLength(1);
+    const [{ action, newId }] = engine as [{ action: SnapshotAction; newId: string }];
+    expect(action).toEqual({
+      action: 'clone',
+      from: { connectionId: 'db-1', database: 'shop' },
+      into: { connectionId: 'db-1', database: 'shop_feature_x' },
+      masking: 'none',
+    });
+    expect(plan.database?.statements).toEqual([
+      `CREATE DATABASE \`w_${newId.slice(0, 8)}\``,
+      `-- Load it: mysql w_${newId.slice(0, 8)}`,
+    ]);
+    expect(job.steps.find((step) => step.id === 'copyDatabase')).toMatchObject({
+      engine: { action, newId, steps: enginePlan(action, newId).steps, confirm: false },
+    });
+    // The same ids build the same plan; others build another, so a run binds to the steps shown.
+    expect((await buildPlan(create(projectId, { database: 'copy' }), deps, ids)).plan.planId).toBe(
+      plan.planId,
+    );
+    expect((await buildPlan(create(projectId, { database: 'copy' }), deps)).plan.planId).not.toBe(
+      plan.planId,
+    );
+  });
+
+  it('shows the gate’s answer for the clone, asking for its name when it says so', async () => {
+    const { deps, store, projectId } = setup({
+      env: mysqlEnv,
+      engine: (action, newId) => ({ ...enginePlan(action, newId), confirmation: gate(true) }),
+    });
+    link(store, projectId, 'mysql');
+    const { plan, job } = await buildPlan(create(projectId, { database: 'copy' }), deps);
+    expect(plan.database?.confirmation).toMatchObject({ requireTypedName: true });
+    expect(plan.approval.typedText).toBe('shop-local');
+    expect(job.steps.find((step) => step.id === 'copyDatabase')).toMatchObject({ engine: { confirm: true } });
+  });
+
+  it('refuses to copy a main database the .env doesn’t name', async () => {
+    const { deps, store, projectId } = setup({ env: 'DB_CONNECTION=pgsql\n' });
+    link(store, projectId, 'postgres');
+    await expect(buildPlan(create(projectId, { database: 'copy' }), deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+    });
+  });
+
+  it('takes a seeded snapshot after seeding a MySQL or Postgres branch, never a SQLite one', async () => {
+    const mysql = setup({ env: mysqlEnv });
+    link(mysql.store, mysql.projectId, 'mysql');
+    const { plan } = await buildPlan(create(mysql.projectId), mysql.deps);
+    const ids = plan.steps.map((step) => step.id);
+    expect(ids.slice(ids.indexOf('seed'), ids.indexOf('seed') + 2)).toEqual(['seed', 'snapshot']);
+    expect(plan.steps.find((step) => step.id === 'snapshot')?.title).toMatch(/shop_feature_x/);
+
+    const sqlite = setup();
+    expect(
+      (await buildPlan(create(sqlite.projectId), sqlite.deps)).plan.steps.map((step) => step.id),
+    ).not.toContain('snapshot');
+  });
+
+  describe('Reset to clean state', () => {
+    function branch(options: Options = {}) {
+      const context = setup({ env: mysqlEnv, ...options });
+      link(context.store, context.projectId, 'mysql');
+      context.files.set(WORKTREE, '');
+      context.files.set(path.join(WORKTREE, 'database', 'seeders', 'DatabaseSeeder.php'), '');
+      const site = context.store.sites.insert(branchSite(context.projectId));
+      return { ...context, siteId: site.id };
+    }
+    const NEWER = '0192f3a4-7b2c-4d4e-8f90-00000000000b';
+
+    it('restores the newest seeded snapshot while the migrations are the ones it was seeded with', async () => {
+      const { deps, siteId, engine } = branch({ seededWith: { [NEWER]: 'digest-now' } });
+      deps.snapshots.list = () => [
+        snapshot({ siteId, createdAt: '2026-10-27T10:00:00.000Z' }),
+        snapshot({ id: NEWER, siteId }),
+        snapshot({ id: '0192f3a4-7b2c-4d4e-8f90-00000000000c', siteId, origin: 'user' }),
+      ];
+
+      const { plan, job } = await buildPlan({ kind: 'resetDatabase', siteId }, deps);
+
+      expect(plan.steps.map((step) => step.id)).toEqual(['stop', 'restoreSeeded', 'start']);
+      expect(plan.steps[1]?.title).toMatch(/seeded snapshot/i);
+      expect(engine.map((call) => call.action)).toEqual([
+        { action: 'restore', snapshotId: NEWER, into: { connectionId: 'db-1', database: 'shop_feature_x' } },
+      ]);
+      expect(job.steps[1]).toMatchObject({ engine: { action: { action: 'restore', snapshotId: NEWER } } });
+      expect(plan.approval.riskClass).toBe('destructive');
+    });
+
+    it('migrates and seeds again, then snapshots, once the migrations have changed or no seeded snapshot is there', async () => {
+      for (const options of [{ seededWith: { [NEWER]: 'digest-then' } }, {}, { migrations: null }]) {
+        const { deps, siteId, engine } = branch(options);
+        deps.snapshots.list = () => [snapshot({ id: NEWER, siteId })];
+        const { plan } = await buildPlan({ kind: 'resetDatabase', siteId }, deps);
+        expect(plan.steps.map((step) => step.id)).toEqual([
+          'stop',
+          'database',
+          'migrate',
+          'seed',
+          'snapshot',
+          'start',
+        ]);
+        expect(engine).toEqual([]);
+      }
+    });
+
+    it('copies the main database again for a branch whose recipe copies it', async () => {
+      const { deps, siteId, engine } = branch({
+        file: { version: 1, name: 'shop', sites: { branch: { database: 'copy' } } } as unknown as ProjectFile,
+      });
+      const { plan } = await buildPlan({ kind: 'resetDatabase', siteId }, deps);
+      expect(plan.steps.map((step) => step.id)).toEqual(['stop', 'copyDatabase', 'migrate', 'start']);
+      expect(engine.map((call) => call.action)).toEqual([
+        {
+          action: 'clone',
+          from: { connectionId: 'db-1', database: 'shop' },
+          into: { connectionId: 'db-1', database: 'shop_feature_x' },
+          masking: 'none',
+        },
+      ]);
+    });
+
+    it('never restores into or copies onto the main database', async () => {
+      const { deps, store, siteId } = branch();
+      const record = store.sites.get(siteId)!;
+      store.sites.update(siteId, {
+        branch: { ...record.branch!, database: { ...record.branch!.database!, name: 'shop' } },
+      });
+      deps.snapshots.list = () => [snapshot({ id: NEWER, siteId, database: 'shop' })];
+      await expect(buildPlan({ kind: 'resetDatabase', siteId }, deps)).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+      });
+    });
+  });
+
+  it('removes the branch site’s snapshots with it, each as the engine plans its removal', async () => {
+    const context = setup({ env: mysqlEnv, worktrees: [{ path: WORKTREE, head: SHA, branch: null }] });
+    link(context.store, context.projectId, 'mysql');
+    context.files.set(WORKTREE, '');
+    const site = context.store.sites.insert(branchSite(context.projectId));
+    context.deps.snapshots.list = () => [snapshot({ siteId: site.id })];
+
+    const { plan, job } = await buildPlan({ kind: 'remove', siteId: site.id }, context.deps);
+
+    expect(plan.steps.map((step) => step.id)).toEqual([
+      'stop',
+      'dropDatabase',
+      'removeSnapshots',
+      'removeWorktree',
+      'forget',
+    ]);
+    expect(context.engine.map((call) => call.action)).toEqual([
+      { action: 'remove', snapshotId: '0192f3a4-7b2c-4d4e-8f90-00000000000a' },
+    ]);
+    expect(plan.database?.statements[0]).toBe('DROP DATABASE `shop_feature_x`');
+    expect(plan.database?.statements.slice(1)).toHaveLength(2);
+    expect(job.steps.find((step) => step.id === 'removeSnapshots')).toMatchObject({
+      runs: [{ action: { action: 'remove' } }],
+    });
   });
 });

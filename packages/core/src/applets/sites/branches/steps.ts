@@ -25,6 +25,7 @@ import {
   type GitQueries,
 } from './git';
 import { databaseRecord, type BranchJob, type JobStep } from './job';
+import type { EngineRun } from './snapshots';
 import { commandLine } from './recipe';
 import type { RunStep } from './runner';
 
@@ -42,6 +43,18 @@ export interface StepDeps {
   git: { binary: string; queries: GitQueries };
   egress: Pick<EgressGate, 'allow' | 'noteUse'>;
   database: DatabaseSql;
+  /** The snapshot engine (WP 13.19d), as the run's window asks it. */
+  snapshots: {
+    /** Runs an engine action of the job while it is still the one its plan showed (snapshots.ts' runEngine). */
+    run(run: EngineRun, siteId: string, signal: AbortSignal): Promise<void>;
+    /** The seeded snapshot after seeding: why it wasn't taken, or null (snapshots.ts' takeSeeded). */
+    seeded(
+      siteId: string,
+      target: { connectionId: string; database: string },
+      siteRoot: string,
+      signal: AbortSignal,
+    ): Promise<string | null>;
+  };
   sites: {
     launch(siteId: string): Promise<void>;
     stop(siteId: string): Promise<void>;
@@ -242,9 +255,12 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
           return undefined;
         };
       case 'database':
-        return async () => {
+        return async (signal) => {
           const db = job.database!;
-          if (db.engine === 'sqlite') {
+          if (step.engine !== undefined) {
+            // The snapshot engine's clone of the main database, or its restore of the seeded snapshot.
+            await deps.snapshots.run(step.engine, siteId, signal);
+          } else if (db.engine === 'sqlite') {
             if (db.copyFrom !== null) await copyInside(job.worktree, db.copyFrom, db.file!);
             else await writeInside(job.worktree, db.file!, '');
             // The file the core just made inside the worktree, and only it: still a regular file there.
@@ -259,6 +275,22 @@ export function jobSteps(job: BranchJob, siteId: string, deps: StepDeps): RunSte
             await deps.database.create(db.connectionId!, db.engine, db.name);
           }
           deps.setDatabase(siteId, databaseRecord(db));
+          return undefined;
+        };
+      case 'snapshot':
+        return async (signal) => {
+          const db = job.database!;
+          const skipped = await deps.snapshots.seeded(
+            siteId,
+            { connectionId: db.connectionId!, database: db.name },
+            job.siteRoot,
+            signal,
+          );
+          return skipped === null ? undefined : { skipped };
+        };
+      case 'removeSnapshots':
+        return async (signal) => {
+          for (const run of step.runs) await deps.snapshots.run(run, siteId, signal);
           return undefined;
         };
       case 'reinstall':

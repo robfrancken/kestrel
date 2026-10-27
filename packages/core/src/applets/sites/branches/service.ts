@@ -28,6 +28,7 @@ import { buildPlan } from './plan';
 import { branchRefs } from './refs';
 import { branchReports, VERB } from './report';
 import { runSteps } from './runner';
+import type { PlanIds } from './snapshots';
 import { jobSteps } from './steps';
 
 // Local sites design §9 (SITES-8, SITES-9): sites.branches.*. A plan is kept by its id for apply, which builds it
@@ -37,7 +38,8 @@ import { jobSteps } from './steps';
 // where it is for everyone else (`review`).
 
 export interface BranchesService {
-  plan(request: BranchPlanRequest): Promise<BranchPlan>;
+  /** From `origin`: the snapshot engine's reads (WP 13.19d) may ask it for a sign-in. */
+  plan(request: BranchPlanRequest, origin: OriginPort, signal: AbortSignal): Promise<BranchPlan>;
   apply(
     planId: string,
     typed: string | undefined,
@@ -106,7 +108,8 @@ export function branchesService(core: CoreServices): BranchesService {
   const { store, events, logger } = core;
   const deps = branchDeps(core, sites);
   const reports = branchReports({ internals, logger });
-  const plans = new Map<string, { request: BranchPlanRequest; at: number }>();
+  /** Each plan's request, and the ids its snapshot engine actions were built with (WP 13.19d). */
+  const plans = new Map<string, { request: BranchPlanRequest; ids: PlanIds; at: number }>();
   const runs = new Map<string, Run>();
 
   /** Saves where a run is on its site, when the site is still there. */
@@ -215,11 +218,12 @@ export function branchesService(core: CoreServices): BranchesService {
   });
 
   const service: BranchesService = {
-    async plan(request) {
-      const built = await buildPlan(request, deps.plan());
+    async plan(request, origin, signal) {
+      const ids: PlanIds = new Map();
+      const built = await buildPlan(request, deps.plan(origin, signal), ids);
       const { planId } = built.plan;
       plans.delete(planId);
-      plans.set(planId, { request, at: Date.now() });
+      plans.set(planId, { request, ids, at: Date.now() });
       for (const id of [...plans.keys()].slice(0, Math.max(0, plans.size - MAX_PLANS))) plans.delete(id);
       return built.plan;
     },
@@ -228,7 +232,7 @@ export function branchesService(core: CoreServices): BranchesService {
       const kept = plans.get(planId);
       const fresh = kept !== undefined && Date.now() - kept.at <= PREVIEW_TTL_MS;
       if (!fresh) throw previewRequired('execute', 'branch', kept ? 'expired' : 'missing');
-      const { plan, job } = await buildPlan(kept.request, deps.plan());
+      const { plan, job } = await buildPlan(kept.request, deps.plan(origin, signal), kept.ids);
       if (plan.planId !== planId) {
         plans.delete(planId);
         throw previewRequired(job.riskClass, plan.site.name, 'mismatch');

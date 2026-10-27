@@ -15,9 +15,9 @@ import { snapshotsOf, type SnapshotsService } from './service';
 // sites' seeded snapshots (13.19d) call. `rows` takes a rows snapshot of a branch site's own local database; `diff`
 // merges two of one database, earlier then later, into a step diff, then deletes both (§11: rows snapshots go as soon as
 // their diff is made; a diff that fails keeps them), and keeps the diff for snapshots.diff.get, the newest 32 for a
-// day, in memory (review copies it into its finding);
-// `restorable` is the service's. Beyond §16.3: `rows` takes the requester, whose window answers a sign-in, as
-// `restorable` does. Every target is refused unless it is local (§12), whoever calls.
+// day, in memory (review copies it into its finding); `restorable` and `prepare` (sites' own database steps, 13.19d)
+// are the service's. Beyond §16.3: `rows` takes the requester, whose window answers a sign-in, as `restorable` does.
+// Every target is refused unless it is local (§12), whoever calls.
 
 const DIFFS_KEPT = 32;
 const DIFF_KEPT_MS = 24 * 60 * 60 * 1000;
@@ -30,6 +30,7 @@ export interface SnapshotsApi {
   ): Promise<{ snapshotId: string }>;
   diff(before: string, after: string, signal: AbortSignal): Promise<RowsDiff>;
   restorable: SnapshotsService['restorable'];
+  prepare: SnapshotsService['prepare'];
 }
 
 type Kept = Map<string, { diff: RowsDiff; at: number }>;
@@ -92,5 +93,6 @@ export function snapshotsApi(core: CoreServices): SnapshotsApi {
     },
 
     restorable: (...args) => snapshotsOf(core).restorable(...args),
+    prepare: (...args) => snapshotsOf(core).prepare(...args),
   };
 }
