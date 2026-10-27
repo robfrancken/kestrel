@@ -43,6 +43,7 @@
 | `pnpm test:electron` / `pnpm test:packaged`                                                                     | Launch the built / packaged app and check that the renderer reaches the core  |
 | `pnpm test:env:up` / `pnpm test:env:check` / `pnpm test:env:status` / `pnpm test:env:down`                      | The shared Docker databases and SSH bastions (see `test/env/README.md`)       |
 | `pnpm test:env:swap-host-key`                                                                                    | Rotate a bastion's SSH host key, to exercise host-key-change handling         |
+| `pnpm test:vm:up` / `pnpm test:vm` / `pnpm test:vm:status` / `pnpm test:vm:down`                                | The provisioning VMs (Multipass, Ubuntu 24.04 and 26.04) and their tests; only on a machine with Multipass, never in `pnpm test` (see `test/vm/README.md`) |
 | `pnpm licenses:check`                                                                                            | Fail on production dependencies outside the licence policy                    |
 | `pnpm deps:audit`                                                                                                | Fail on a high or critical advisory in a production dependency (needs the network, so not part of `pnpm lint`) |
 
