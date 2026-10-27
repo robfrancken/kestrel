@@ -1,4 +1,6 @@
-import { createPublicKey, generateKeyPairSync, KeyObject, X509Certificate } from 'node:crypto';
+import { createHash, createPublicKey, generateKeyPairSync, KeyObject, X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 
 import { verifyChain } from '@suite/egress/testing';
 import { describe, expect, it, vi } from 'vitest';
@@ -11,7 +13,7 @@ import {
   siteLeaves,
   type SiteCaDeps,
 } from '#core/applets/sites/system/ca';
-import { buildCertificate, splitPem, subjectName } from '#core/applets/sites/system/x509';
+import { buildCertificate, pemToDer, splitPem, subjectName } from '#core/applets/sites/system/x509';
 import { createMemoryStore } from '#core/store/memory';
 import type { StoredSecret } from '#core/store/types';
 
@@ -149,6 +151,30 @@ describe('siteCa: the stored CA', () => {
     await local.destroy();
     expect(store.siteCa.get()).toBeNull();
     expect(await local.current()).toBeNull();
+  });
+
+  it('keeps a CA made before its certificates named serverAuth, rather than make one to trust again', async () => {
+    const { store, deps, ca: local } = setup();
+    const fixture = (name: string) =>
+      readFileSync(path.join(import.meta.dirname, 'fixtures', 'ca-before-eku', name), 'utf8');
+    const rootPem = fixture('root.pem');
+    const fingerprint = createHash('sha256').update(pemToDer(rootPem)).digest('hex');
+    expect(new X509Certificate(rootPem).keyUsage).toBeUndefined();
+    store.siteCa.set({
+      rootPem,
+      intermediatePem: fixture('intermediate.pem'),
+      intermediateKey: await deps.encrypt(fixture('intermediate.key')),
+      fingerprint,
+      createdAt: '2026-10-01T00:00:00.000Z',
+    });
+
+    const info = await local.ensure();
+    const leaf = issueLeaf((await local.current())!, leafNames('shop'), new Date());
+
+    expect(info).toEqual({ fingerprint, rootPem, createdAt: '2026-10-01T00:00:00.000Z' });
+    expect(
+      await verifyChain({ ca: rootPem, chain: [leaf.cert], key: leaf.key, servername: 'shop.test' }),
+    ).toBe(true);
   });
 
   it('says in fixed words when the key can’t be read, never with the ciphertext', async () => {

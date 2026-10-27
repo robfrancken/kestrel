@@ -3,9 +3,10 @@ import { createHash, randomBytes, sign, type KeyObject } from 'node:crypto';
 // The local CA's certificates (sites Phase 3 plan §3.2.3): a small DER writer for exactly three shapes, all ECDSA
 // P-256 with SHA-256. A root and an intermediate are CAs (path length 1 and 0) whose names are limited to `test` and
 // `localhost` (critical name constraints, Q6), with every IP address excluded, so even a stolen intermediate key can't
-// sign for a real domain or an address; a leaf
-// names its sites only in its subject alternative names and serves TLS. Plus the few reads the CA needs back: a
-// certificate's subject, a key's identifier, and PEM framing.
+// sign for a real domain or an address. Both also name serverAuth as their only extended key usage, so a certificate
+// they chain to serves TLS and nothing else where trust has no per-purpose setting (Windows' CurrentUser\Root, the Linux
+// bundle). A leaf names its sites only in its subject alternative names and serves TLS. Plus the few reads the CA needs
+// back: a certificate's subject, a key's identifier, and PEM framing.
 
 const OID = {
   ecdsaWithSha256: '1.2.840.10045.4.3.2',
@@ -197,6 +198,7 @@ function extensionsOf(spec: CertificateSpec): Buffer[] {
     extension(OID.basicConstraints, true, sequence(boolean(true), small(pathLength))),
     // keyCertSign (bit 5) and cRLSign (bit 6).
     extension(OID.keyUsage, true, bits(Buffer.from([0x06]), 1)),
+    extension(OID.extKeyUsage, false, sequence(oid(OID.serverAuth))),
     extension(
       OID.nameConstraints,
       true,
