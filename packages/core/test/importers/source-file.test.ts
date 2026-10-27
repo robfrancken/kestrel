@@ -26,8 +26,23 @@ function fifo(): string {
 const stuckRead = (file: string, deadlineMs: number) =>
   readInWorker({ file, flags: constants.O_RDONLY, maxBytes: 1024, copyTo: null }, deadlineMs);
 
-/** Lets the reader blocked on `file` go: opening a FIFO's write end ends the open waiting on its read end. */
-const release = (file: string): void => closeSync(openSync(file, constants.O_WRONLY | constants.O_NONBLOCK));
+/**
+ * Lets the reader blocked on `file` go: opening a FIFO's write end ends the open waiting on its read end. On a loaded
+ * machine the reader's thread may not have reached its open(2) yet, past the deadline, and a write end with no reader
+ * is ENXIO: it tries again until the reader is there.
+ */
+async function release(file: string): Promise<void> {
+  const until = Date.now() + 10_000;
+  for (;;) {
+    try {
+      closeSync(openSync(file, constants.O_WRONLY | constants.O_NONBLOCK));
+      return;
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENXIO' || Date.now() > until) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+  }
+}
 
 describe('readSourceFile', () => {
   it('returns the bytes of a regular file', async () => {
@@ -87,7 +102,7 @@ describe.skipIf(!posix)('a read that never returns', () => {
       await expect(readSourceFile(file)).rejects.toMatchObject({ code: 'TIMEOUT' });
       expect(Date.now() - again).toBeLessThan(100);
     } finally {
-      release(file);
+      await release(file);
     }
   });
 });

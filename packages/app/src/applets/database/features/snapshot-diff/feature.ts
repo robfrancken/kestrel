@@ -32,6 +32,15 @@ export default defineFeature({
       run: (args) => openSnapshotDiff(feature as FeatureContext, args as HandoffArgs<SnapshotDiffPayload>),
     },
   ],
+  // Capture and snapshot design §11: the space all snapshots may take, and how many automatic ones each database keeps.
+  settingsSections: [
+    {
+      id: 'snapshots',
+      title: 'snapshotDiff.settings.title',
+      order: 56,
+      keys: ['snapshots.maxGiB', 'snapshots.autoKeep'],
+    },
+  ],
   setup(ctx) {
     feature = ctx;
     return () => {

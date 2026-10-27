@@ -3073,6 +3073,18 @@
       "menus": []
     },
     {
+      "id": "review.openFinding",
+      "title": "Open a finding",
+      "category": "{applet.review}",
+      "applet": "review",
+      "keys": {
+        "mac": null,
+        "win": null,
+        "linux": null
+      },
+      "menus": []
+    },
+    {
       "id": "review.refresh",
       "title": "Refresh pull requests",
       "category": "{applet.review}",
