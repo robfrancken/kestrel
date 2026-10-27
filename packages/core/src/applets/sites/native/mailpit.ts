@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { inside, type NativeKind } from './config';
+import { inside, withoutEnv, type NativeKind } from './config';
 
 // Mailpit, the mail catcher (local sites Phase 3 plan §3.3, Q11): SMTP and its web UI both on 127.0.0.1, its messages
 // in the instance's data folder, no version check. It never sees an MP_ variable: those open more listeners (POP3 on
@@ -24,8 +24,7 @@ export const mailpit: NativeKind = {
     '--disable-version-check',
   ],
   stop: () => null,
-  env: (base) =>
-    Object.fromEntries(Object.entries(base).filter(([key]) => !key.toUpperCase().startsWith('MP_'))),
+  env: (base) => withoutEnv(base, ['MP_']),
 };
 
 /** A loopback GET: the egress gate's fetch, or a fake. */

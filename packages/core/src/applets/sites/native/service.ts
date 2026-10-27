@@ -35,8 +35,12 @@ import { logLines } from '../services/view';
 import { isAlive, spawnSiteProcess } from '../spawn';
 import { sitesError } from '../view';
 import { choosePorts, nativeFolders, type Argv, type NativeContext, type NativeKind } from './config';
+import { runFolder } from './folders';
 import { mailpit, mailpitUnread } from './mailpit';
+import { mariadb } from './mariadb';
+import { mysql } from './mysql';
 import { postgres } from './postgres';
+import { redis } from './redis';
 import { createNativeSupervisor, type NativeSupervisor } from './supervise';
 
 // sites.native.* (local sites Phase 3 plan §3.3; SITES-17): one instance per kind and line for the whole user, listed
@@ -48,7 +52,7 @@ import { createNativeSupervisor, type NativeSupervisor } from './supervise';
 // its service hosts and ports only: never DB_PASSWORD or any other value.
 
 /** The kinds this core runs; MySQL, MariaDB and Redis arrive with WP 13.17b. */
-const KINDS: readonly NativeKind[] = [postgres, mailpit];
+const KINDS: readonly NativeKind[] = [mysql, mariadb, postgres, redis, mailpit];
 
 /** The `.env` keys that say which service a site uses. */
 const ENV_KEYS = [
@@ -227,17 +231,22 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
     definition: Definition,
     row: NativeServiceRow,
     runtime: InstalledRuntime,
-  ): NativeContext => ({
-    id: definition.id,
-    kind: definition.kind.kind,
-    line: definition.line,
-    version: runtime.version,
-    bin: runtime.bin,
-    ...nativeFolders(dataDir, definition.id),
-    port: row.port,
-    uiPort: row.uiPort,
-    platform: deps.platform,
-  });
+  ): NativeContext => {
+    const folders = nativeFolders(dataDir, definition.id);
+    return {
+      id: definition.id,
+      kind: definition.kind.kind,
+      line: definition.line,
+      version: runtime.version,
+      bin: runtime.bin,
+      ...folders,
+      // Short enough for a socket path, or a private folder under /tmp (folders.ts).
+      run: runFolder(folders.run, deps.platform, process.getuid?.() ?? 0),
+      port: row.port,
+      uiPort: row.uiPort,
+      platform: deps.platform,
+    };
+  };
 
   /**
    * The instance's record, made at its first start with its ports. One per kind and line (the #329 note): the records
