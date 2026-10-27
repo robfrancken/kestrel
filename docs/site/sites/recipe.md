@@ -17,7 +17,7 @@ The form has four parts:
 - **Processes:** each detected process, which you can change or turn off (**Don't run** _process_, then **Restore**), and processes of the recipe's own, with **Add a process**. A command uses `{php}` for the site's PHP, `{pm}` for its package manager and `{port}` for its port. **Takes a port** and **Starts with the site** are per process. A recipe holds up to 16 processes.
 - **Runtimes:** the PHP and Node versions the project asks for, overriding `composer.json` and `.nvmrc`, and the document root.
 - **Services:** the compose file, and which of its services **Start all** starts. See [Services](./services.md).
-- **Run branch:** a branch's database, its setup and build commands, and `.env` values for branch sites. A `.env` key that looks like a secret, such as `MAIL_PASSWORD`, is refused.
+- **Run branch:** a branch's database, its setup and build commands, and `.env` values for [branch sites](./branches.md). A `.env` key that looks like a secret, such as `MAIL_PASSWORD`, is refused.
 
 **Save to repository** writes the project file, keeping anything in it this version of {brand} doesn't know. {brand} never stages or commits it: that's yours to do. In a Project with no project file yet, it asks first: **Write the project file?** **Discard changes** puts the form back.
 
@@ -39,5 +39,4 @@ Commands {brand} built from detection never ask. A branch site runs its main sit
 
 ## Limits
 
-- **Some skipped sources show a code**, such as `runStep` or `composerOnly`, instead of a sentence.
 - **The Run a program? box says branch checkouts** even when it asks about the main site's own commands.

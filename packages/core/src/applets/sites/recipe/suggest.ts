@@ -14,7 +14,7 @@ import { importHerd } from './import/herd';
 import { importLerd } from './import/lerd';
 import { importMise, importToolVersions } from './import/node';
 import { importSail, readCompose } from './import/sail';
-import type { Imported } from './import/source';
+import { skippedEntry, type Imported } from './import/source';
 
 // Local sites design §10.2 and plan §3.1.3 (WP 13.8): sites.recipe.suggest. It reads the folder's files (never runs
 // them) and writes nothing: the Recipe tab shows the suggestion, and only Save to repository writes it. The sources
@@ -156,7 +156,7 @@ export async function suggestRecipe(
       if (SitesProjectSectionSchema.safeParse(next).success) {
         section = next;
         used.push(slot.path);
-      } else skipped.push(`${slot.path}: invalid`);
+      } else skipped.push(skippedEntry(slot.path, 'invalid'));
     }
     if (used.length > 0 || skipped.length > 0)
       sources.push({

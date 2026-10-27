@@ -165,12 +165,12 @@ describe('the health ladder', () => {
     expect(rowOf(noEnv, 'appKey')?.state).toBe('skipped');
   });
 
-  it('offers copyEnvExample only when a .env.example is there to copy', async () => {
+  it('offers prepareEnv (the .env and its key) only when a .env.example is there to copy', async () => {
     const example = await siteChecks(inputs({ facts: facts({ env: 'exampleOnly' }) }), probes());
     expect(rowOf(example, 'env')).toMatchObject({
       state: 'problem',
       problem: 'envMissing',
-      action: 'copyEnvExample',
+      action: 'prepareEnv',
     });
     const none = await siteChecks(inputs({ facts: facts({ env: 'missing' }) }), probes());
     expect(rowOf(none, 'env')).toMatchObject({ state: 'problem', problem: 'envMissing', action: null });

@@ -59,7 +59,7 @@ Behind a tunnel, a Laravel app sees requests from {brand}'s listener on `127.0.0
 
 ## Limits
 
-- **cloudflared from your PATH.** The dialog asks you to install cloudflared from Runtimes, but Runtimes doesn't offer it yet: install `cloudflared` yourself, and {brand} uses the one on your `PATH`.
+- **cloudflared is yours to install.** [Runtimes](./php-and-node.md#managed-runtimes) doesn't download it: install `cloudflared` from Cloudflare's downloads or with a package manager, such as `brew install cloudflared`, and {brand} uses the one on your `PATH`. Until then, the dialog says **cloudflared wasn't found**.
 - **The tunnel's address** must appear within 30 seconds, or the share ends with **The tunnel's tool gave no public URL in time.**
 - **ngrok** runs with its local request inspector off. **Expose** keeps its own request dashboard, with replay, on `127.0.0.1:4040`, and only Expose's own configuration turns it off.
 - **WebSockets don't work through Expose.** It rewrites the `Host` header, so the share refuses them; pages still load. For the same reason, a Laravel app behind Expose may build links to `127.0.0.1`.

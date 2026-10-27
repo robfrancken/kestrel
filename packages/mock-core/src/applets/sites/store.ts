@@ -76,7 +76,10 @@ export interface SitesStore {
     string,
     { kind: string; image: string; ports: { published: number; target: number }[] }[]
   >;
-  /** What a fix task or copyEnvExample put right, per site (§10.4): 'vendor', 'nodeModules', 'env'. */
+  /**
+   * What a fix task, copyEnvExample or prepareEnv put right, per site (§10.4): 'vendor', 'nodeModules', 'env' and
+   * 'appKey'.
+   */
   readonly fixed: Map<string, Set<string>>;
   /** The pending migrations the last Check migrations found, per site. */
   readonly migrations: Map<string, number>;

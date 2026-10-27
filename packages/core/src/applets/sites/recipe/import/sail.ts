@@ -2,7 +2,7 @@ import path from 'node:path';
 
 import { COMPOSE_FILES, type ComposeService } from '#core/containers/compose';
 import { requiresSail, sailApps } from '#core/applets/sites/services/detect';
-import { isMapping, phpConstraint, readYaml, type Imported, type Mapping } from './source';
+import { isMapping, phpConstraint, readYaml, skippedEntry, type Imported, type Mapping } from './source';
 
 // Plan §3.1.3 (WP 13.8): the folder's compose file, as recipe import reads it: parsed here, never handed to Compose.
 // A Laravel Sail project's file (composer.json requires laravel/sail, and a service builds from Sail's runtimes) gives
@@ -55,7 +55,7 @@ export async function importSail(root: string, compose: Compose | null): Promise
       kind: 'sail',
       file: compose.file,
       section: {},
-      skipped: [`${compose.file}: ${compose.skipped}`],
+      skipped: [skippedEntry(compose.file, compose.skipped)],
     };
   const apps = await sailAppsOf(root, compose);
   if (apps === null || compose === null || !('services' in compose)) return null;
