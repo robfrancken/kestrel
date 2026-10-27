@@ -60,7 +60,8 @@ export const PROBE_ARGS: Readonly<Record<ManagedRuntimeKind, readonly string[]>>
   mariadb: ['--version'],
   postgres: ['--version'],
   redis: ['--version'],
-  mailpit: ['version'],
+  // Without the flag `mailpit version` asks GitHub for the latest release, so it fails offline.
+  mailpit: ['version', '--no-release-check'],
   cloudflared: ['--version'],
 };
 

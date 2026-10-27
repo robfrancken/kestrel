@@ -78,6 +78,7 @@ function supervisorHarness(options: { stopOnQuit?: boolean } = {}) {
     store,
     dataDir,
     spawned: [] as FakeProcess[],
+    envs: [] as NodeJS.ProcessEnv[],
     ran: [] as Argv[],
     detached: [] as Argv[],
     stops: [] as { pid: number; graceMs: number }[],
@@ -90,7 +91,8 @@ function supervisorHarness(options: { stopOnQuit?: boolean } = {}) {
   };
   const deps: NativeSupervisorDeps = {
     store,
-    spawn: (argv) => {
+    spawn: (argv, options) => {
+      h.envs.push(options.env);
       const child = new FakeProcess((pid += 1), argv);
       h.spawned.push(child);
       return Promise.resolve(child);
@@ -197,11 +199,43 @@ describe('supervision', () => {
     const stopping = h.supervisor.stop('postgres-18');
     // initdb, the first stop's pg_ctl, and this one's.
     await until(() => h.ran.length === 3);
-    await advance(10_000);
-    await until(() => h.stops.length === 1);
+    // The wait for its exit starts once the log is closed (real I/O), so the clock moves a second at a time.
+    const asked = Date.now();
+    for (let tick = 0; tick < 30 && h.stops.length === 0; tick += 1) {
+      await advance(1000);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    expect(Date.now() - asked).toBeGreaterThanOrEqual(10_000);
     await advance(10);
     await stopping;
     expect(h.stops).toEqual([{ pid: h.spawned[1]?.pid, graceMs: 5000 }]);
+  });
+
+  it('records the identity of what it spawned before it is ready, so a core that dies meanwhile can re-adopt it', async () => {
+    const h = supervisorHarness();
+    const ctx = contextFor(h.dataDir, 'postgres-18', 5432);
+    await h.supervisor.start(ctx, postgres);
+    await until(() => h.store.nativeServices.list()[0]?.program === 'postgres');
+    expect(h.supervisor.state('postgres-18').state).toBe('starting');
+    expect(h.store.nativeServices.list()[0]).toMatchObject({
+      pid: h.spawned[0]?.pid,
+      startedAt: h.identity.startedAt.toISOString(),
+    });
+  });
+
+  it('gives a kind only the environment it keeps: Mailpit never sees an MP_ variable', async () => {
+    vi.stubEnv('MP_SMTP_RELAY_HOST', 'smtp.example.com');
+    vi.stubEnv('MP_WEBHOOK_URL', 'https://example.com/hook');
+    try {
+      const h = supervisorHarness();
+      h.ready.value = true;
+      await h.supervisor.start(contextFor(h.dataDir, 'mailpit-1', 1025), mailpit);
+      expect(h.envs).toHaveLength(1);
+      expect(Object.keys(h.envs[0]!).filter((key) => key.startsWith('MP_'))).toEqual([]);
+      expect(h.envs[0]!['PATH']).toBe(process.env['PATH']);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('a kind without a stop command is signalled as a group straight away', async () => {
@@ -410,6 +444,29 @@ describe('the service', () => {
       { key: 'DB_USERNAME', value: 'postgres' },
       { key: 'DB_PASSWORD', value: '' },
     ]);
+  });
+
+  it('gives two lines started at once ports of their own', async () => {
+    const f = serviceHarness();
+    const listed = await f.deps.installed();
+    f.deps.installed = () =>
+      Promise.resolve([
+        ...listed,
+        {
+          kind: 'postgres',
+          version: '17.11',
+          path: path.join(f.deps.dataDir, 'runtimes', 'postgres', '17.11'),
+          bin: path.join(f.deps.dataDir, 'runtimes', 'postgres', '17.11', 'bin', 'postgres'),
+        },
+      ]);
+    const service = createNativeService(f.deps);
+    await Promise.all([
+      service.start('postgres-17', origin, signal),
+      service.start('postgres-18', origin, signal),
+    ]);
+    const ports = f.deps.store.nativeServices.list().map((row) => row.port);
+    expect(ports).toHaveLength(2);
+    expect(new Set(ports).size).toBe(2);
   });
 
   it('starts after the execute rung, on its kept port', async () => {

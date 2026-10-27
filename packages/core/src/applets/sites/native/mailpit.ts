@@ -3,8 +3,10 @@ import { z } from 'zod';
 import { inside, type NativeKind } from './config';
 
 // Mailpit, the mail catcher (local sites Phase 3 plan §3.3, Q11): SMTP and its web UI both on 127.0.0.1, its messages
-// in the instance's data folder, no version check. Its own UI opens in the system browser; the only thing {brand} reads
-// from it is the unread count, over loopback, with a 1 s timeout, as a number or nothing.
+// in the instance's data folder, no version check. It never sees an MP_ variable: those open more listeners (POP3 on
+// every interface, Prometheus) and send mail off the machine (relay, forwarding, webhooks). Its own UI opens in the
+// system browser; the only thing {brand} reads from it is the unread count, over loopback, with a 1 s timeout, as a
+// number or nothing.
 
 export const mailpit: NativeKind = {
   kind: 'mailpit',
@@ -22,6 +24,8 @@ export const mailpit: NativeKind = {
     '--disable-version-check',
   ],
   stop: () => null,
+  env: (base) =>
+    Object.fromEntries(Object.entries(base).filter(([key]) => !key.toUpperCase().startsWith('MP_'))),
 };
 
 /** A loopback GET: the egress gate's fetch, or a fake. */

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { NativeContext } from '#core/applets/sites/native/config';
 import { mailpit, mailpitUnread } from '#core/applets/sites/native/mailpit';
+import { PROBE_ARGS } from '#core/runtimes/managed';
 
 // WP 13.17a (local sites Phase 3 plan §3.3, Q11; SITES-17): Mailpit as the mail catcher. Both its listeners bind
 // 127.0.0.1, it keeps its messages in the instance's data folder and never checks for a new version, and the unread
@@ -51,6 +52,23 @@ describe('the unread count', () => {
     };
     return { asked, fetch };
   };
+
+  it('drops every MP_ variable from its environment: they open listeners and send mail off the machine', () => {
+    expect(
+      mailpit.env?.({
+        PATH: '/usr/bin',
+        HOME: '/Users/dev',
+        MP_POP3_AUTH: 'user:pass',
+        MP_ENABLE_PROMETHEUS: 'true',
+        MP_SMTP_RELAY_HOST: 'smtp.example.com',
+        MP_WEBHOOK_URL: 'https://example.com/hook',
+      }),
+    ).toEqual({ PATH: '/usr/bin', HOME: '/Users/dev' });
+  });
+
+  it('is probed with no release check, so an install never reaches GitHub from the probe', () => {
+    expect(PROBE_ARGS.mailpit).toEqual(['version', '--no-release-check']);
+  });
 
   it('asks the loopback API for one message, and reads its unread count', async () => {
     const fake = answering(200, JSON.stringify({ total: 7, unread: 3, count: 1, messages: [] }));

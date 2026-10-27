@@ -77,6 +77,25 @@ describe('postgres', () => {
     ]);
   });
 
+  it('listens on TCP only where its socket path would pass this OS’s limit, or would split the setting', () => {
+    const socketSetting = (run: string, platform: NodeJS.Platform) =>
+      postgres.run({ ...ctx(platform), run }).at(-1);
+    // A run folder whose `<run>/.s.PGSQL.5433` is `bytes` long: 103 at most on macOS, 107 on Linux.
+    const runOf = (bytes: number) => `/${'r'.repeat(bytes - '/.s.PGSQL.5433'.length - 1)}`;
+    expect(socketSetting(runOf(103), 'darwin')).toBe(`unix_socket_directories=${runOf(103)}`);
+    expect(socketSetting(runOf(104), 'darwin')).toBe('unix_socket_directories=');
+    expect(socketSetting(runOf(107), 'linux')).toBe(`unix_socket_directories=${runOf(107)}`);
+    expect(socketSetting(runOf(108), 'linux')).toBe('unix_socket_directories=');
+    // A data folder in macOS's per-user temp folder is long enough already.
+    const temp = '/private/var/folders/0_/c920d3y5215dlbhx56w6knnw0000gn/T/suite-native-it-AbC123';
+    expect(socketSetting(`${temp}/sites/services/postgres-18/run`, 'darwin')).toBe(
+      'unix_socket_directories=',
+    );
+    // The setting is a comma-separated list that may quote its entries.
+    expect(socketSetting('/Users/a,b/run', 'linux')).toBe('unix_socket_directories=');
+    expect(socketSetting('/Users/"a"/run', 'linux')).toBe('unix_socket_directories=');
+  });
+
   it('runs with no socket folder on Windows', () => {
     expect(postgres.run(ctx('win32')).at(-1)).toBe('unix_socket_directories=');
   });

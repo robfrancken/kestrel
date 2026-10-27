@@ -47,6 +47,8 @@ export interface NativeKind {
   run(ctx: NativeContext): Argv;
   /** The command that stops it; null: SIGTERM to its group. */
   stop(ctx: NativeContext): Argv | null;
+  /** The environment its commands get, from {brand}'s child environment: without what it reads to change itself. */
+  env?(base: NodeJS.ProcessEnv): NodeJS.ProcessEnv;
 }
 
 export const nativeRoot = (dataDir: string): string => path.join(dataDir, 'sites', 'services');

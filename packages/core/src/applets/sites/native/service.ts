@@ -172,6 +172,8 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
   const manifest = deps.manifest ?? MANIFEST;
   const { store, supervisor, dataDir } = deps;
   const queues = new Map<string, Promise<unknown>>();
+  /** The queue every first start's port choice waits in: no instance id looks like it. */
+  const CLAIMS = '*claims';
   /** Re-adoption at core start: every call waits for it, so a state never reads stopped while it is adopted. */
   let adopted: Promise<void> = Promise.resolve();
 
@@ -240,7 +242,8 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
   /**
    * The instance's record, made at its first start with its ports. One per kind and line (the #329 note): the records
    * are read and written with no await between, so nothing else in this core runs in between, and a data folder has
-   * one core. A stray record of the same kind and line under another id goes.
+   * one core. A stray record of the same kind and line under another id goes. Claims run one at a time (CLAIMS), so
+   * two lines started together never both take the port that was free.
    */
   async function claim(definition: Definition, runtime: InstalledRuntime): Promise<NativeServiceRow> {
     const existing = rowOf(definition.id);
@@ -364,7 +367,7 @@ export function createNativeService(deps: NativeServiceDeps): NativeServices {
         origin,
         signal,
       );
-      const row = await claim(definition, runtime);
+      const row = await serialized(CLAIMS, () => claim(definition, runtime));
       await supervisor.start(contextOf(definition, row, runtime), definition.kind);
       deps.changed(id);
       return view(id);
