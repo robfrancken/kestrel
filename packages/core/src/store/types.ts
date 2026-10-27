@@ -24,6 +24,7 @@ import type {
   BrowserHost,
   ReviewCapture,
   ReviewCaptureSummary,
+  ReviewFinding,
   ReviewChecklistStep,
   ReviewEnvironment,
   ReviewEvidence,
@@ -33,6 +34,7 @@ import type {
   ReviewSessionState,
   ReviewSubmission,
   ReviewTarget,
+  RowsDiff,
   SavedQuery,
   SavedQueryFolder,
   SecretKey,
@@ -400,6 +402,11 @@ export const captureSummary = (row: Omit<ReviewCaptureRow, 'console' | 'network'
   counts: { ...row.counts },
   createdAt: row.createdAt,
 });
+
+/** WP 14.14a: a finding, with the bytes its JSON takes. */
+export interface ReviewFindingRow extends ReviewFinding {
+  bytes: number;
+}
 
 export interface ReviewSubmissionRow {
   submission: ReviewSubmission;
@@ -963,6 +970,28 @@ export interface AppStore {
     /** Every capture's bytes, across sessions: they count toward the evidence total. */
     totalBytes(): number;
     /** Retention: removes the captures of sessions whose pull request closed before `before` (ISO); how many. */
+    removeClosedBefore(before: string): number;
+  };
+  /**
+   * WP 14.14a: findings, each a copy of its step's evidence. They go with their session, move with it when it is
+   * superseded, and lose their screenshot's or capture's id when that goes.
+   */
+  reviewFindings: {
+    /** NOT_FOUND for an unknown session; INTERNAL for an id already stored. */
+    insert(row: ReviewFindingRow): void;
+    /** Oldest first. */
+    list(sessionId: string): ReviewFindingRow[];
+    get(id: string): ReviewFindingRow | null;
+    count(sessionId: string): number;
+    /** Records a post; NOT_FOUND for an unknown finding. */
+    addPost(id: string, post: ReviewFindingRow['posted'][number]): void;
+    /** An unknown id is a no-op. */
+    remove(id: string): void;
+    /** The step diff a finding keeps, by its id: snapshots' copy once the core restarted. */
+    diff(diffId: string): RowsDiff | null;
+    /** Every finding's bytes, across sessions: they count toward the evidence total. */
+    totalBytes(): number;
+    /** Retention: removes the findings of sessions whose pull request closed before `before` (ISO); how many. */
     removeClosedBefore(before: string): number;
   };
   /** Review Phase 3 plan §3.1.4: hosts the tester allowed for every review window of a repository. */

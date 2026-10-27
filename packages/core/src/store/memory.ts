@@ -40,6 +40,7 @@ import {
   type ReviewResultRow,
   type ReviewSessionRow,
   type ReviewCaptureRow,
+  type ReviewFindingRow,
   type ReviewEvidenceRow,
   type ReviewNoteRow,
   type ReviewSubmissionRow,
@@ -194,6 +195,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
   const reviewNotes = new Map<string, ReviewNoteRow>();
   // Review Phase 3 plan §3.1.7: captures, and hosts remembered per repository (`host owner name` lowercase).
   const reviewCaptures = new Map<string, ReviewCaptureRow>();
+  // WP 14.14a: findings, by id; as captures, they go with their session and move when it is superseded.
+  const reviewFindings = new Map<string, ReviewFindingRow>();
   const browseHosts = new Map<string, { host: string; port: number; at: string }[]>();
   const repoKey = (r: RepoRef) => `${r.host} ${r.owner} ${r.name}`.toLowerCase();
   /** As the SQLite store reports it: no environment once the Project is gone. */
@@ -214,6 +217,26 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       if (row.sessionId === id) reviewEvidence.delete(evidenceId);
     for (const [noteId, row] of reviewNotes) if (row.sessionId === id) reviewNotes.delete(noteId);
     for (const [captureId, row] of reviewCaptures) if (row.sessionId === id) reviewCaptures.delete(captureId);
+    for (const [findingId, row] of reviewFindings) if (row.sessionId === id) reviewFindings.delete(findingId);
+  };
+  /** Whether a session's pull request closed before `before` (ISO): retention takes its records. */
+  const closedBefore = (sessionId: string, before: string): boolean => {
+    const closedAt = reviewSessions.get(sessionId)?.closedAt ?? null;
+    return closedAt !== null && closedAt < before;
+  };
+  /** Oldest first, as the SQLite store orders them. */
+  const oldestFirst = <T extends { id: string; createdAt: string }>(rows: Iterable<T>): T[] =>
+    [...rows].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id));
+  /** A session's records of one kind, oldest first. */
+  const ofSession = <T extends { id: string; sessionId: string; createdAt: string }>(
+    rows: Map<string, T>,
+    sessionId: string,
+  ): T[] => oldestFirst([...rows.values()].filter((row) => row.sessionId === sessionId));
+  /** Retention: removes the records of sessions whose pull request closed before `before`; how many. */
+  const removeClosed = <T extends { id: string; sessionId: string }>(rows: Map<string, T>, before: string): number => {
+    let removed = 0;
+    for (const row of [...rows.values()]) if (closedBefore(row.sessionId, before) && rows.delete(row.id)) removed++;
+    return removed;
   };
   // Newest first.
   let notifications: SuiteNotification[] = [];
@@ -1312,6 +1335,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
             ...reviewEvidence.values(),
             ...reviewNotes.values(),
             ...reviewCaptures.values(),
+            ...reviewFindings.values(),
           ])
             if (moved.sessionId === old.id) moved.sessionId = row.id;
       },
@@ -1431,8 +1455,8 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         reviewEvidence.delete(id);
         // As the SQLite store's ON DELETE SET NULL.
         for (const note of reviewNotes.values()) if (note.evidenceId === id) note.evidenceId = null;
-        for (const capture of reviewCaptures.values())
-          if (capture.evidenceId === id) capture.evidenceId = null;
+        for (const record of [...reviewCaptures.values(), ...reviewFindings.values()])
+          if (record.evidenceId === id) record.evidenceId = null;
       },
       totalBytes() {
         open();
@@ -1440,13 +1464,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       olderThan(before) {
         open();
-        return [...reviewEvidence.values()]
-          .filter((row) => {
-            const closedAt = reviewSessions.get(row.sessionId)?.closedAt ?? null;
-            return closedAt !== null && closedAt < before;
-          })
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-          .map(copy);
+        return oldestFirst([...reviewEvidence.values()].filter((row) => closedBefore(row.sessionId, before))).map(
+          copy,
+        );
       },
       orphans(ids) {
         open();
@@ -1492,17 +1512,11 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       list(sessionId) {
         open();
-        return [...reviewCaptures.values()]
-          .filter((row) => row.sessionId === sessionId)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-          .map(copy);
+        return ofSession(reviewCaptures, sessionId).map(copy);
       },
       summaries(sessionId) {
         open();
-        return [...reviewCaptures.values()]
-          .filter((row) => row.sessionId === sessionId)
-          .sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id))
-          .map(captureSummary);
+        return ofSession(reviewCaptures, sessionId).map(captureSummary);
       },
       get(id) {
         open();
@@ -1512,6 +1526,7 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       remove(id) {
         open();
         reviewCaptures.delete(id);
+        for (const finding of reviewFindings.values()) if (finding.captureId === id) finding.captureId = null;
       },
       totalBytes() {
         open();
@@ -1519,12 +1534,51 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
       },
       removeClosedBefore(before) {
         open();
-        let removed = 0;
-        for (const row of [...reviewCaptures.values()]) {
-          const closedAt = reviewSessions.get(row.sessionId)?.closedAt ?? null;
-          if (closedAt !== null && closedAt < before && reviewCaptures.delete(row.id)) removed++;
-        }
-        return removed;
+        return removeClosed(reviewCaptures, before);
+      },
+    },
+    reviewFindings: {
+      insert(row) {
+        open();
+        requireSession(row.sessionId);
+        if (reviewFindings.has(row.id)) throw suiteError('INTERNAL', `A finding ${row.id} is stored already`);
+        reviewFindings.set(row.id, copy(row));
+      },
+      list(sessionId) {
+        open();
+        return ofSession(reviewFindings, sessionId).map(copy);
+      },
+      get(id) {
+        open();
+        const found = reviewFindings.get(id);
+        return found ? copy(found) : null;
+      },
+      count(sessionId) {
+        open();
+        return ofSession(reviewFindings, sessionId).length;
+      },
+      addPost(id, post) {
+        open();
+        const found = reviewFindings.get(id);
+        if (!found) throw suiteError('NOT_FOUND', `Finding ${id} not found`);
+        found.posted.push({ ...post });
+      },
+      remove(id) {
+        open();
+        reviewFindings.delete(id);
+      },
+      diff(diffId) {
+        open();
+        const found = oldestFirst(reviewFindings.values()).find((row) => row.diff?.id === diffId);
+        return found?.diff ? copy(found.diff) : null;
+      },
+      totalBytes() {
+        open();
+        return [...reviewFindings.values()].reduce((sum, row) => sum + row.bytes, 0);
+      },
+      removeClosedBefore(before) {
+        open();
+        return removeClosed(reviewFindings, before);
       },
     },
     reviewBrowseHosts: {

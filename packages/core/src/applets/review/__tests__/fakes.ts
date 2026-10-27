@@ -13,7 +13,7 @@ import type { NotificationInput } from '#core/notifications/service';
 import { silentLogger } from '#core/server/logger';
 import type { EventBus } from '#core/services';
 import { createMemoryStore } from '#core/store/memory';
-import type { AppStore, ProjectRecordData, ReviewCaptureRow } from '#core/store/types';
+import type { AppStore, ProjectRecordData, ReviewCaptureRow, ReviewFindingRow } from '#core/store/types';
 import { createTimelineService } from '#core/timeline/service';
 import type { ReviewAccounts, ReviewDeps } from '../deps';
 import { GITHUB_CAPABILITIES } from '../github/client';
@@ -438,3 +438,31 @@ export const captureRow = (
   ...fields,
 });
 let captures = 0;
+
+/** WP 14.14a: a stored finding with nothing in it. */
+export const findingRow = (
+  session: { id: string; testedSha: string },
+  stepId: string,
+  fields: Partial<ReviewFindingRow> = {},
+): ReviewFindingRow => ({
+  id: `finding-${++findings}`,
+  sessionId: session.id,
+  stepId,
+  sha: session.testedSha,
+  title: 'Refunding fails',
+  description: '',
+  url: null,
+  evidenceId: null,
+  captureId: null,
+  siteId: null,
+  requests: [],
+  requestsOmitted: 0,
+  requestsInvalid: 0,
+  diff: null,
+  diffState: 'notTracked',
+  posted: [],
+  bytes: 0,
+  createdAt: '2026-10-28T10:00:00.000Z',
+  ...fields,
+});
+let findings = 0;
