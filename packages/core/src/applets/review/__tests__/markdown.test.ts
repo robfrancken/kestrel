@@ -366,7 +366,7 @@ describe('signOffText, Phase 2', () => {
       const posted = text(session({ mode: 'design' }), { leftOut: 3, account: { login: 'ana', auth } });
       expect(posted.record).toEqual({ kind: 'none' });
       expect(posted.comment.body).toContain(
-        'Tested in design mode · 3 steps of the checklist for other roles weren’t in this session',
+        'Tested in design mode · 3 steps for QA weren’t in this session, so no QA check is posted',
       );
     }
   });
@@ -391,6 +391,36 @@ const bodies = (posted: ReturnType<typeof signOffText>) => ({
   review: posted.review.body,
   record: posted.record.kind === 'checkRun' ? posted.record.summary : '',
   comment: posted.comment.body,
+});
+
+// Security review of #369: GitLab's own references in repository text and notes, on both hosts (the escapes read the
+// same on GitHub). test/review/gitlab/explore.test.ts checks them through GitLab's client too.
+describe('GitLab references in quiet text', () => {
+  const HOSTILE =
+    'See ~bug and %v1, $12, ^up, ~"needs info" &3 !12 in 3f2a1c0d and 0123456789abcdef0123456789abcdef01234567';
+
+  for (const github of [true, false])
+    it(`neutralises labels, milestones, snippets, epics, merge requests and commit SHAs (${github ? 'GitHub' : 'GitLab'})`, () => {
+      const s = session({ steps: [step('a', HOSTILE, 'pass'), step('b', 'Refund', 'pass')] });
+      const body = text(s, { capabilities: { checkRuns: github, requestChanges: github } }).comment.body;
+      expect(body).toContain('\\~bug');
+      expect(body).toContain('\\%v1');
+      expect(body).toContain('\\$12');
+      expect(body).toContain('\\^up');
+      expect(body).toContain('\\~"needs info"');
+      expect(body).toContain(`&${ZWNJ}3`);
+      expect(body).toContain(`\\!${ZWNJ}12`);
+      // No run of seven or more hex characters is left whole: GitLab links one to a commit.
+      const row = body.split('\n').find((line) => line.includes('See '))!;
+      expect(row).not.toMatch(/[0-9a-f]{7}/i);
+      expect(row.replaceAll(ZWNJ, '')).toContain('3f2a1c0d');
+    });
+
+  it('leaves ordinary text as it was', () => {
+    const plain = 'Refund 2 orders at 50% off in about 3 minutes, with $ amounts, a ^ caret and a & b';
+    const body = text(session({ steps: [step('a', plain, 'pass')] })).comment.body;
+    expect(body).toContain(plain);
+  });
 });
 
 describe('a host without a review body (GitLab)', () => {

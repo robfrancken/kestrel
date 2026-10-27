@@ -357,6 +357,66 @@ describe('the wrap-up', () => {
     expect(comment.body).toContain('1 capture: 1 console error, 2 failed requests');
   });
 
+  // Security review of #369, item 1: one wrap-up post at a time per session.
+  describe('from two windows at once', () => {
+    /** Holds the code host's answer to the next comment write until `release`. */
+    function holdWrites(h: Harness): { release: () => void } {
+      const write = h.github.upsertComment.bind(h.github);
+      let release!: () => void;
+      const held = new Promise<void>((resolve) => (release = resolve));
+      h.github.upsertComment = async (...args) => {
+        await held;
+        return write(...args);
+      };
+      return { release };
+    }
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 20));
+
+    it('makes a preview wait for a post in flight, so it updates the comment that post made', async () => {
+      const h = harness();
+      const session = await noted(h);
+      const first = await h.service.explore.preview(
+        { sessionId: session.id, summary: 'From one window.' },
+        h.signal,
+      );
+      const { release } = holdWrites(h);
+      const posting = h.service.explore.post(
+        { sessionId: session.id, previewHash: first.previewHash },
+        h.signal,
+      );
+      let previewed = false;
+      const second = h.service.explore
+        .preview({ sessionId: session.id, summary: 'From the other.' }, h.signal)
+        .finally(() => (previewed = true));
+      await tick();
+      expect(previewed).toBe(false);
+      release();
+      await posting;
+      expect((await second).comment.mode).toBe('update');
+    });
+
+    it('never makes a second comment when the other window previews and posts while one post runs', async () => {
+      const h = harness();
+      const session = await noted(h);
+      const first = await h.service.explore.preview({ sessionId: session.id, summary: 'One.' }, h.signal);
+      const { release } = holdWrites(h);
+      const posting = h.service.explore.post(
+        { sessionId: session.id, previewHash: first.previewHash },
+        h.signal,
+      );
+      const other = (async () => {
+        const shown = await h.service.explore.preview({ sessionId: session.id, summary: 'Two.' }, h.signal);
+        return h.service.explore.post({ sessionId: session.id, previewHash: shown.previewHash }, h.signal);
+      })();
+      await tick();
+      release();
+      await posting;
+      await other;
+      expect(h.github.comments).toHaveLength(1);
+      expect(h.github.posts.map((post) => post.data['id'] === null)).toEqual([true, false]);
+    });
+  });
+
   it('is the only way to post from an exploratory session: a sign-off is refused', async () => {
     const h = harness();
     const session = await explore(h);

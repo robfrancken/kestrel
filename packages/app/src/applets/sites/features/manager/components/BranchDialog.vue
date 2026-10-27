@@ -19,7 +19,7 @@ import {
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 
-import { databaseModes, RUN_LOG } from '../composables/branch';
+import { databaseModes, RUN_LOG, userWorktreeSite } from '../composables/branch';
 import { useBranchStore } from '../stores/branch';
 import { useSitesStore } from '../stores/sites';
 import { useManagerUiStore } from '../stores/ui';
@@ -42,8 +42,10 @@ const site = computed(() =>
   branch.subject && branch.subject.kind !== 'create' ? sites.byId(branch.subject.siteId) : null,
 );
 const name = computed(() => site.value?.name ?? branch.plan?.site.name ?? '');
+// #347 review: a branch that runs in the user's own worktree is never updated (its HEAD would be detached).
+const ownWorktree = computed(() => form.value !== null && userWorktreeSite(form.value, sites.sites) !== null);
 const invalid = computed(
-  () => form.value !== null && form.value.text.trim() !== '' && branch.request === null,
+  () => form.value !== null && form.value.text.trim() !== '' && branch.request === null && !ownWorktree.value,
 );
 // A run of someone else's code is never offered a copy of the main database (the core refuses it too).
 const modes = computed(() =>
@@ -113,7 +115,15 @@ function showSite(): void {
               :class="invalid ? 'text-danger' : 'text-text-3'"
               data-testid="sites.branch.hint"
             >
-              {{ t(invalid ? 'sites.branch.invalid' : 'sites.branch.hint') }}
+              {{
+                t(
+                  ownWorktree
+                    ? 'sites.branch.userWorktree'
+                    : invalid
+                      ? 'sites.branch.invalid'
+                      : 'sites.branch.hint',
+                )
+              }}
             </p>
             <p v-if="pullRequest" class="text-text-2 text-xs" data-testid="sites.branch.pullRequest">
               {{ t('sites.branch.pullRequest', { number: pullRequest.number, author: pullRequest.author }) }}
