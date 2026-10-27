@@ -1,4 +1,4 @@
-import { readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { lstat, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 import { MANAGED_RUNTIME_KINDS, ManagedVersionSchema, type ManagedRuntimeKind } from '@suite/contracts';
@@ -51,15 +51,20 @@ export async function writeMarker(dir: string, marker: RuntimeMarker): Promise<v
   await writeFile(path.join(dir, MARKER), JSON.stringify(marker), { mode: 0o600, flag: 'wx' });
 }
 
-async function readMarker(dir: string): Promise<RuntimeMarker | null> {
+/** A marker's text as written by writeMarker, or null for anything else (too long, not JSON, a path outside). */
+export function parseMarker(text: string): RuntimeMarker | null {
+  if (text.length > MARKER_MAX_BYTES) return null;
   try {
-    const text = await readFile(path.join(dir, MARKER), 'utf8');
-    if (text.length > MARKER_MAX_BYTES) return null;
     const parsed = MarkerSchema.safeParse(JSON.parse(text));
     return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }
+}
+
+async function readMarker(dir: string): Promise<RuntimeMarker | null> {
+  const text = await readFile(path.join(dir, MARKER), 'utf8').catch(() => null);
+  return text === null ? null : parseMarker(text);
 }
 
 /** The version folders of each kind, whether installed or not. */
@@ -91,6 +96,18 @@ export async function cleanPartial(dataDir: string): Promise<void> {
   await rm(partialRoot(dataDir), { recursive: true, force: true });
   for (const { dir } of await versionFolders(dataDir))
     if ((await readMarker(dir)) === null) await rm(dir, { recursive: true, force: true });
+}
+
+/** The bytes of the files under `dir`, by lstat: a link is counted as itself and never followed. */
+export async function folderBytes(dir: string): Promise<number> {
+  let total = 0;
+  for (const name of await readdir(dir).catch(() => [] as string[])) {
+    const file = path.join(dir, name);
+    const info = await lstat(file).catch(() => null);
+    if (info?.isDirectory()) total += await folderBytes(file);
+    else if (info !== null) total += info.size;
+  }
+  return total;
 }
 
 export async function removeRuntime(

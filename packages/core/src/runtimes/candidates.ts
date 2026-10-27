@@ -7,11 +7,14 @@ import type { NodeSource, PhpSource, RuntimeWrapper } from '@suite/contracts';
 import { isAbsoluteProgram } from '#core/util/which';
 import { compareVersions } from './constraints';
 import { childEnv } from './env';
+import { MARKER, parseMarker } from './managed/layout';
 import { classifyScript, realRuntimeFileSystem, type RuntimeFileSystem } from './wrappers';
 
 // Local sites design §3.2: where each OS keeps PHP and Node. PATH comes first, in its own order, then the install
 // folders of the table; each file is listed once, only when it exists, with the install it belongs to. Discovery reads
-// folders and a script's first 4 KB, and runs a candidate only with its version flag, through execFile.
+// folders and a script's first 4 KB, and runs a candidate only with its version flag, through execFile. Sites Phase 3
+// plan §3.1.3: the runtimes installed from the manifest come last, after every install of the host's own, so a tie goes
+// to the user's setup and `code` finds a PHP on a machine with none.
 
 export interface RuntimeSearch {
   pathEnv: string | undefined;
@@ -20,6 +23,15 @@ export interface RuntimeSearch {
   /** For the folders a variable moves: SCOOP, APPDATA, NVM_DIR, MISE_DATA_DIR, FNM_DIR, VOLTA_HOME, XDG_DATA_HOME, … */
   env: NodeJS.ProcessEnv;
   fs: RuntimeFileSystem;
+  /** The data folder whose runtimes/ holds the managed runtimes; absent or null: none. */
+  managedRoot?: string | null;
+}
+
+let managedRoot: string | null = null;
+
+/** Core start: detection lists the managed runtimes under this data folder (null: none). */
+export function useManagedRuntimes(dataDir: string | null): void {
+  managedRoot = dataDir;
 }
 
 export const defaultRuntimeSearch = (): RuntimeSearch => ({
@@ -28,6 +40,7 @@ export const defaultRuntimeSearch = (): RuntimeSearch => ({
   home: os.homedir(),
   env: process.env,
   fs: realRuntimeFileSystem,
+  managedRoot,
 });
 
 export interface Candidate<S extends string> {
@@ -46,7 +59,7 @@ function newestFirst(names: string[]): string[] {
 }
 
 /** The search's path helpers for its OS. */
-function finder(search: RuntimeSearch) {
+function finder(search: Pick<RuntimeSearch, 'platform' | 'fs'> & { env?: NodeJS.ProcessEnv }) {
   const windows = search.platform === 'win32';
   const flavour = windows ? path.win32 : path.posix;
   return {
@@ -54,10 +67,11 @@ function finder(search: RuntimeSearch) {
     join: (...parts: string[]) => flavour.join(...parts),
     /** A variable's non-empty value; Windows names have no case. */
     env: (name: string): string | undefined => {
+      const env = search.env ?? {};
       const key = windows
-        ? Object.keys(search.env).find((variable) => variable.toUpperCase() === name.toUpperCase())
+        ? Object.keys(env).find((variable) => variable.toUpperCase() === name.toUpperCase())
         : name;
-      return (key === undefined ? undefined : search.env[key]) || undefined;
+      return (key === undefined ? undefined : env[key]) || undefined;
     },
     /** `dir`'s entries that match `pattern`, newest first, each joined with `rest`. */
     each: (dir: string, pattern: RegExp, ...rest: string[]) =>
@@ -65,6 +79,27 @@ function finder(search: RuntimeSearch) {
         flavour.join(dir, name, ...rest),
       ),
   };
+}
+
+/** A managed version folder's name: what ManagedVersionSchema allows. */
+const MANAGED_VERSION = /^\d{1,4}(?:\.\d{1,4}){0,3}$/;
+
+/**
+ * The managed runtimes of `kind`, newest first: each version folder whose `.installed` marker (written last by the
+ * installer) names a binary inside it that exists. A folder without one is an install that didn't finish.
+ */
+export function managedBinaries(
+  search: Pick<RuntimeSearch, 'platform' | 'fs' | 'managedRoot'>,
+  kind: 'php' | 'node',
+): string[] {
+  if (!search.managedRoot) return [];
+  const { join, each } = finder(search);
+  return each(join(search.managedRoot, 'runtimes', kind), MANAGED_VERSION).flatMap((dir) => {
+    const text = search.fs.head(join(dir, MARKER), 4096)?.toString('utf8');
+    const marker = text === undefined ? null : parseMarker(text);
+    const binary = marker === null ? null : join(dir, ...marker.bin.split('/'));
+    return binary !== null && search.fs.isFile(binary) ? [binary] : [];
+  });
 }
 
 /**
@@ -111,6 +146,7 @@ export function phpRuntimeCandidates(search: RuntimeSearch): Array<Candidate<Php
         ['scoop', each(scoop, /^php/i, 'current', 'php.exe')],
         ['laragon', each('C:\\laragon\\bin\\php', /./, 'php.exe')],
         ['xampp', ['C:\\xampp\\php\\php.exe']],
+        ['managed', managedBinaries(search, 'php')],
       ],
     );
   }
@@ -131,11 +167,19 @@ export function phpRuntimeCandidates(search: RuntimeSearch): Array<Candidate<Php
         ['homebrew', homebrew],
         ['macports', ['/opt/local/bin/php', ...each('/opt/local/bin', /^php\d+$/)]],
         ['system', ['/usr/bin/php']],
+        ['managed', managedBinaries(search, 'php')],
       ],
     );
   }
   const distro = each('/usr/bin', /^php\d+(?:\.\d+)?$/);
-  return listed(search, ['php'], [['system', ['/usr/bin/php', ...distro, '/usr/local/bin/php']]]);
+  return listed(
+    search,
+    ['php'],
+    [
+      ['system', ['/usr/bin/php', ...distro, '/usr/local/bin/php']],
+      ['managed', managedBinaries(search, 'php')],
+    ],
+  );
 }
 
 /** A version manager's folder per version: `v20.11.0` or `20.11.0`, never an alias such as `lts` or `22`. */
@@ -157,6 +201,7 @@ export function nodeRuntimeCandidates(search: RuntimeSearch): Array<Candidate<No
         ['nvm', each(nvm, VERSION_FOLDER, 'node.exe')],
         ['volta', each(join(volta, 'tools', 'image', 'node'), VERSION_FOLDER, 'node.exe')],
         ['scoop', each(scoop, /^nodejs/i, 'current', 'node.exe')],
+        ['managed', managedBinaries(search, 'node')],
       ],
     );
   }
@@ -193,6 +238,7 @@ export function nodeRuntimeCandidates(search: RuntimeSearch): Array<Candidate<No
       ],
       ['volta', each(volta, VERSION_FOLDER, 'bin', 'node')],
       darwin ? ['homebrew', homebrew] : ['system', ['/usr/local/bin/node', '/usr/bin/node']],
+      ['managed', managedBinaries(search, 'node')],
     ],
   );
 }

@@ -95,6 +95,26 @@ function stateWhere(
 }
 
 describe('the health ladder on a real core', () => {
+  // WP 13.15b (sites Phase 3 plan §3.1.3): the install actions take the ladder's own pick from the manifest, never a
+  // version from the renderer. With no build for this computer that serves the site, there is nothing to install, and
+  // nothing is downloaded.
+  it('offers no PHP install when no build for this computer serves the site, and fixCheck refuses one', async () => {
+    const { core, client } = boot();
+    const { site } = await siteIn(core, client, {
+      ...LARAVEL,
+      'composer.json': JSON.stringify({ require: { php: '^9.0', 'laravel/framework': '^12.0' } }),
+    });
+    const rows = await client.sites.checks({ siteId: site.id });
+    expect(rows.find((row) => row.id === 'php')).toMatchObject({ action: null });
+    await expect(client.sites.fixCheck({ siteId: site.id, action: 'installPhp' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notAvailableHere' },
+    });
+    expect(await client.sites.managed.list({})).not.toContainEqual(
+      expect.objectContaining({ state: 'installing' }),
+    );
+  });
+
   it('flags an empty APP_KEY, and copies .env.example only while there is no .env', async () => {
     const { core, client } = boot();
     const { root, site } = await siteIn(core, client, {

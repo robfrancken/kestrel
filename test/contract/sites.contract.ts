@@ -368,16 +368,13 @@ contract('sites', ({ test }) => {
     });
   });
 
-  // Phase 3 (plan §5 PR 1, 2.32.0): each case is mock only until its core WP lands.
-  test(
-    'lists the managed runtimes of the manifest',
-    async ({ core }) => {
-      const rows = await core.sites.managed.list({});
-      expect(rows.length).toBeGreaterThan(0);
-      for (const row of rows) expect(['available', 'installing', 'installed']).toContain(row.state);
-    },
-    { mockOnly: '13.15' },
-  );
+  // Phase 3 (plan §5 PR 1, 2.32.0): each case is mock only until its core WP lands. WP 13.15b: the core lists its
+  // pinned manifest's builds for this computer.
+  test('lists the managed runtimes of the manifest', async ({ core }) => {
+    const rows = await core.sites.managed.list({});
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(['available', 'installing', 'installed']).toContain(row.state);
+  });
 
   // A core install reaches a real download host, so this case stays mock only even after WP 13.15 (plan §2 item 1):
   // the installer's own tests cover the core with a loopback server.
