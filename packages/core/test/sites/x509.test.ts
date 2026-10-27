@@ -86,7 +86,19 @@ describe('the local CA’s certificates', () => {
   });
 
   it('refuses a leaf name outside .test and .localhost', () => {
-    for (const names of [['example.com'], ['bank.test.evil.com'], ['shop.test', 'localhost.evil'], ['*'], []])
+    for (const names of [
+      ['example.com'],
+      ['bank.test.evil.com'],
+      ['shop.test', 'localhost.evil'],
+      ['*'],
+      [],
+      ['8.8.8.8'],
+      ['-.test'],
+      ['-shop.test'],
+      ['shop-.test'],
+      ['shop.-x.test'],
+      [`${'a.'.repeat(125)}test`],
+    ])
       expect(() => issueLeaf(ca, names, NOW), names.join(',')).toThrow();
   });
 
@@ -104,6 +116,7 @@ describe('the local CA’s certificates', () => {
       expect(body).toMatch(new RegExp(`X509v3 Basic Constraints: critical\\s+CA:TRUE, pathlen:${pathlen}`));
       expect(body).toMatch(/X509v3 Key Usage: critical\s+Certificate Sign, CRL Sign/);
       expect(body).toMatch(/X509v3 Name Constraints: critical\s+Permitted:\s+DNS:test\s+DNS:localhost/);
+      expect(body).toMatch(/Excluded:\s+IP:0\.0\.0\.0\/0\.0\.0\.0\s+IP:[0:]+\/[0:]+\s/);
       expect(body).toContain('X509v3 Subject Key Identifier');
       expect(body).toContain('ecdsa-with-SHA256');
     }

@@ -27,9 +27,12 @@ const RENEW_AFTER_MS = 60 * DAY;
 const CA_YEARS = 10;
 
 export const INTERMEDIATE_NAME = `${brand.name} local sites`;
+/** A DNS label: letters, digits and hyphens, starting and ending with a letter or digit. */
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
 /** A name a leaf may carry: under `test` or `localhost`, with at most one wildcard label in front. */
-const LEAF_NAME = /^(?:\*\.)?[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63})*\.(?:test|localhost)$/;
-const SLUG = /^[a-z0-9-]{1,63}$/;
+const LEAF_NAME = new RegExp(`^(?:\\*\\.)?${LABEL}(?:\\.${LABEL})*\\.(?:test|localhost)$`);
+const MAX_NAME_LENGTH = 253;
+const SLUG = new RegExp(`^${LABEL}$`);
 
 /** A site's leaf names: its `.test` and `.localhost` names, and one label under each (its branches). */
 export const leafNames = (slug: string): string[] => [
@@ -99,7 +102,7 @@ export function issueLeaf(
   names: readonly string[],
   now: Date,
 ): { cert: string; key: string } {
-  if (names.length === 0 || names.some((name) => !LEAF_NAME.test(name)))
+  if (names.length === 0 || names.some((name) => name.length > MAX_NAME_LENGTH || !LEAF_NAME.test(name)))
     throw new Error('A leaf names only .test and .localhost names');
   const leaf = p256();
   const pem = buildCertificate({

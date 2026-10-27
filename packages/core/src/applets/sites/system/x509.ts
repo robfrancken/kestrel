@@ -2,7 +2,8 @@ import { createHash, randomBytes, sign, type KeyObject } from 'node:crypto';
 
 // The local CA's certificates (sites Phase 3 plan §3.2.3): a small DER writer for exactly three shapes, all ECDSA
 // P-256 with SHA-256. A root and an intermediate are CAs (path length 1 and 0) whose names are limited to `test` and
-// `localhost` (critical name constraints, Q6), so even a stolen intermediate key can't sign for a real domain; a leaf
+// `localhost` (critical name constraints, Q6), with every IP address excluded, so even a stolen intermediate key can't
+// sign for a real domain or an address; a leaf
 // names its sites only in its subject alternative names and serves TLS. Plus the few reads the CA needs back: a
 // certificate's subject, a key's identifier, and PEM framing.
 
@@ -21,6 +22,11 @@ const OID = {
 
 /** The dNSName subtrees both CA certificates permit. */
 const PERMITTED = ['test', 'localhost'];
+/**
+ * The iPAddress subtrees both exclude: all of IPv4 and IPv6 (address and mask, all zero). DNS subtrees constrain only
+ * DNS names (RFC 5280 §4.2.1.10), so without these a leaf could name any IP address (CA/Browser Forum 7.1.2.5).
+ */
+const EXCLUDED_IPS = [Buffer.alloc(8), Buffer.alloc(32)];
 
 function length(size: number): Buffer {
   if (size < 0x80) return Buffer.from([size]);
@@ -40,6 +46,26 @@ const small = (value: number): Buffer => tlv(0x02, Buffer.from([value]));
 const octets = (bytes: Buffer): Buffer => tlv(0x04, bytes);
 const bits = (bytes: Buffer, unused = 0): Buffer => tlv(0x03, Buffer.from([unused]), bytes);
 const dnsName = (name: string): Buffer => tlv(0x82, Buffer.from(name, 'ascii'));
+
+const IPV4 = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+/** An IP address, as a SAN names one: dotted IPv4, or IPv6 (a DNS name never holds a colon). */
+const isIpAddress = (name: string): boolean => IPV4.test(name) || name.includes(':');
+
+/** An IPv4 or IPv6 address's bytes (no embedded IPv4 in IPv6). */
+function ipBytes(address: string): Buffer {
+  if (IPV4.test(address)) return Buffer.from(address.split('.').map(Number));
+  const [head = '', tail] = address.split('::');
+  const groups = (part: string) => (part === '' ? [] : part.split(':'));
+  const left = groups(head);
+  const right = tail === undefined ? [] : groups(tail);
+  const all = [...left, ...Array<string>(8 - left.length - right.length).fill('0'), ...right];
+  const bytes = Buffer.alloc(16);
+  all.forEach((group, index) => bytes.writeUInt16BE(Number.parseInt(group, 16), index * 2));
+  return bytes;
+}
+
+/** A SAN entry: an IP address as iPAddress, anything else as dNSName. */
+const generalName = (name: string): Buffer => (isIpAddress(name) ? tlv(0x87, ipBytes(name)) : dnsName(name));
 
 function oid(dotted: string): Buffer {
   const [first = 0, second = 0, ...rest] = dotted.split('.').map(Number);
@@ -147,7 +173,7 @@ export interface CertificateSpec {
   /** For the authority key identifier; null for a root, which signs itself. */
   issuerPublicKey: KeyObject | null;
   signingKey: KeyObject;
-  /** A leaf's DNS names. */
+  /** A leaf's names: DNS names, or IP addresses (which issueLeaf never asks for, and both CA certificates exclude). */
   names?: readonly string[];
 }
 
@@ -163,7 +189,7 @@ function extensionsOf(spec: CertificateSpec): Buffer[] {
       extension(OID.keyUsage, true, bits(Buffer.from([0x80]), 7)),
       extension(OID.extKeyUsage, false, sequence(oid(OID.serverAuth))),
       // Critical, as RFC 5280 §4.2.1.6 requires when the subject is empty.
-      extension(OID.subjectAltName, true, sequence(...(spec.names ?? []).map(dnsName))),
+      extension(OID.subjectAltName, true, sequence(...(spec.names ?? []).map(generalName))),
       ...authority,
     ];
   const pathLength = spec.profile === 'root' ? 1 : 0;
@@ -174,7 +200,10 @@ function extensionsOf(spec: CertificateSpec): Buffer[] {
     extension(
       OID.nameConstraints,
       true,
-      sequence(tlv(0xa0, ...PERMITTED.map((name) => sequence(dnsName(name))))),
+      sequence(
+        tlv(0xa0, ...PERMITTED.map((name) => sequence(dnsName(name)))),
+        tlv(0xa1, ...EXCLUDED_IPS.map((range) => sequence(tlv(0x87, range)))),
+      ),
     ),
     extension(OID.subjectKeyId, false, octets(keyId(spec.publicKey))),
     ...authority,

@@ -69,6 +69,14 @@ describe('the local CA, by TLS handshake', () => {
     expect(await trusts(forged(['other.test']), 'other.test')).toBe(true);
   });
 
+  it('refuses a leaf for an IP address, alone or beside a .test name, even when the real intermediate signed it', async () => {
+    // DNS subtrees constrain only DNS names: both CA certificates also exclude every IPv4 and IPv6 address.
+    expect(await trusts(forged(['8.8.8.8']), '8.8.8.8')).toBe(false);
+    expect(await trusts(forged(['192.168.1.1']), '192.168.1.1')).toBe(false);
+    expect(await trusts(forged(['2001:4860:4860::8888']), '2001:4860:4860::8888')).toBe(false);
+    expect(await trusts(forged(['shop.test', '1.1.1.1']), 'shop.test')).toBe(false);
+  });
+
   it('keeps no root private key: the intermediate’s is the only key it returns', () => {
     expect(Object.keys(ca).sort()).toEqual(['fingerprint', 'intermediateKey', 'intermediatePem', 'rootPem']);
     const keys = Object.values(ca).filter((value) => value instanceof KeyObject);
@@ -185,6 +193,8 @@ describe('siteLeaves: the router’s certificates', () => {
       'shop',
       'Bad Slug',
       '',
+      '-shop',
+      'shop-',
     ]);
     expect(certs.map((cert) => cert.names[0])).toEqual(['shop.test']);
   });

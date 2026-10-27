@@ -119,6 +119,9 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   /** The HTTPS port the running router was asked for (it may not have listened: its httpsPort says). */
   let askedHttps: number | null = null;
   let renewTimer: ReturnType<typeof setInterval> | null = null;
+  /** Each certs() call's number, and the newest whose leaves were sent: an older result that lands later is dropped. */
+  let certsAsked = 0;
+  let certsSent = 0;
   let starting: Promise<void> | null = null;
   let state: SiteRouterState = 'stopped';
   /** The port the router last failed on: a refresh doesn't try it again by itself. */
@@ -130,9 +133,12 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   /** Sends the leaves to `target`, if it serves HTTPS and is still the router once they're issued. */
   function sendCerts(target: LoopbackRouter): void {
     if (target.httpsPort === null || !deps.certs) return;
+    const asked = ++certsAsked;
     deps.certs().then(
       (certs) => {
-        if (router === target) target.setCerts(certs);
+        if (router !== target || asked < certsSent) return;
+        certsSent = asked;
+        target.setCerts(certs);
       },
       (error: unknown) =>
         deps.logger.warn('The site router’s certificates could not be issued', {

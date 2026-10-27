@@ -100,7 +100,9 @@ const leaf = (name: string): RouterCert => ({
 });
 const running: RouterRoute = { host: 'shop.localhost', port: 8000, link: null };
 
-function setup(options: { https?: number | null; refuseHttps?: boolean } = {}) {
+function setup(
+  options: { https?: number | null; refuseHttps?: boolean; certs?: () => Promise<RouterCert[]> } = {},
+) {
   const started: Started[] = [];
   const state = { https: options.https ?? null, certs: [leaf('shop.test')] };
   const start: SiteRouterDeps['start'] = ({ port, httpsPort }) => {
@@ -134,7 +136,7 @@ function setup(options: { https?: number | null; refuseHttps?: boolean } = {}) {
     start,
     port: () => 8180,
     httpsPort: () => state.https,
-    certs: () => Promise.resolve(state.certs),
+    certs: options.certs ?? (() => Promise.resolve(state.certs)),
     pages: routerPages,
     routes: () => [running],
     logger: { warn: () => undefined },
@@ -197,6 +199,25 @@ describe('the site router over HTTPS', () => {
     expect(started).toHaveLength(2);
     expect(started[1]?.httpsPort).toBe(8443);
     expect(started[1]?.certs).toEqual([[leaf('shop.test'), leaf('blog.test')]]);
+  });
+
+  it('drops leaves that arrive after newer ones', async () => {
+    const pending: ((certs: RouterCert[]) => void)[] = [];
+    const { router, started } = setup({
+      https: 8443,
+      certs: () => new Promise((resolve) => pending.push(resolve)),
+    });
+    router.refresh();
+    await settle();
+    router.refresh();
+    await settle();
+
+    pending[1]?.([leaf('new.test')]);
+    await settle();
+    pending[0]?.([leaf('old.test')]);
+    await settle();
+
+    expect(started[0]?.certs).toEqual([[leaf('new.test')]]);
   });
 
   it('renews the leaves once a day', async () => {
