@@ -102,7 +102,9 @@ describe('the ssh step', () => {
   });
 
   it('plans nothing, and reloads nothing, when the drop-in is already as rendered and in effect', () => {
-    expect(plan('keys', managed(hardeningBody('keys')), facts({ sshd: sshd(HARDENED) })).operations).toEqual([]);
+    expect(plan('keys', managed(hardeningBody('keys')), facts({ sshd: sshd(HARDENED) })).operations).toEqual(
+      [],
+    );
   });
 
   // Review of #338 (B2): a file sshd reads first, or a Match block, can keep password login on behind the drop-in.
@@ -114,7 +116,9 @@ describe('the ssh step', () => {
       ]),
     });
     const refused = () => plan('keys', managed(hardeningBody('keys')), matched);
-    expect(refused).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } }));
+    expect(refused).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } }),
+    );
     expect(refused).toThrow(/passwordauthentication yes.*deploy/);
     // Unread settings can't show the drop-in in effect either.
     expect(() => plan('keys', managed(hardeningBody('keys')))).toThrow(

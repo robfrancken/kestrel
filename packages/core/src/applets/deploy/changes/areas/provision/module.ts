@@ -31,6 +31,16 @@ export const PROVISION_PATHS = {
   profile: `/etc/${exe}/provision.conf`,
 } as const;
 
+/** A user the plan asked about, as the Server has it. */
+export interface ProvisionUser {
+  uid: number;
+  groups: string[];
+  nopasswd: boolean;
+  admin: boolean;
+  primaryGroup: string | null;
+  shell: string | null;
+}
+
 /** What a provisioning plan read on the Server besides the probe (provision/facts.ts); null when it didn't say. */
 export interface ProvisionRead {
   /** `/run/systemd/system` is there. */
@@ -50,10 +60,13 @@ export interface ProvisionRead {
   /** systemd's word on the units provisioning names. */
   units: ReadonlyMap<string, { enabled: boolean; active: boolean }>;
   /**
-   * The users asked for that exist: uid, groups (cut), NOPASSWD in `sudo -l -U` (read as root only), and whether one
-   * of its groups is an admin group (sudo, admin, wheel), however long its list.
+   * The users asked for that exist: uid, groups (cut), NOPASSWD in `sudo -l -U` (read as root only), whether one of its
+   * groups is an admin group (sudo, admin, wheel) however long its list, its primary group and its login shell (null
+   * when not a plain name or path).
    */
-  users: ReadonlyMap<string, { uid: number; groups: string[]; nopasswd: boolean; admin: boolean }>;
+  users: ReadonlyMap<string, ProvisionUser>;
+  /** Which of the users' names are groups already (useradd --user-group makes one of each). */
+  existingGroups: ReadonlySet<string>;
   /** `/var/www`'s owner. */
   wwwOwner: string | null;
   /** `/var/www` is a link: no root step changes it (review of #330). */

@@ -3,7 +3,7 @@ import type { SshSession } from '@suite/ssh';
 
 import { ADMIN_GROUPS } from '#core/servers/probe';
 import { shellQuote } from '#core/util/shell-quote';
-import type { ProvisionRead } from '../changes/areas/provision/module';
+import type { ProvisionRead, ProvisionUser } from '../changes/areas/provision/module';
 import { parseSshConnection } from '../changes/guard';
 import { UNIX_NAME } from '../changes/templates';
 import type { RootPrivilege } from '../jobs/privilege';
@@ -52,6 +52,8 @@ const SSHD_KEYWORDS = [
   'allowgroups',
   'denygroups',
 ] as const;
+/** A login shell: an absolute path of plain characters. */
+const SHELL = /^\/[A-Za-z0-9._/+-]{1,255}$/;
 /** What `sshd -T` prints for a value: printable ASCII (review of #330). */
 const SSHD_VALUE = /^[ -~]{1,512}$/;
 const KEYWORDS: ReadonlySet<string> = new Set(SSHD_KEYWORDS);
@@ -98,7 +100,9 @@ export function factsScript(marker: string, request: FactsRequest): string {
     // is in an admin group, which a long group list cut to one field could hide (review of #330).
     'nopasswd() { if r sudo -n -l -U "$1" 2>/dev/null | grep -q NOPASSWD; then printf yes; fi; }',
     `admin() { if id -nG -- "$1" 2>/dev/null | tr ' ' '\\n' | grep -qxE ${shellQuote([...ADMIN_GROUPS].join('|'))}; then printf yes; fi; }`,
-    `user() { local p; p=$(getent passwd -- "$1" 2>/dev/null) || return 0; say user "$1" "$(printf '%s' "$p" | cut -d: -f3 | first)" "$(id -nG -- "$1" 2>/dev/null | first)" "$(nopasswd "$1")" "$(admin "$1")"; }`,
+    `user() { local p; p=$(getent passwd -- "$1" 2>/dev/null) || return 0; say user "$1" "$(printf '%s' "$p" | cut -d: -f3 | first)" "$(id -nG -- "$1" 2>/dev/null | first)" "$(nopasswd "$1")" "$(admin "$1")" "$(id -gn -- "$1" 2>/dev/null | first)" "$(printf '%s' "$p" | cut -d: -f7 | first)"; }`,
+    // grp <name>: whether a group of that name is there, as useradd --user-group would make it (review of #338).
+    'grp() { if getent group -- "$1" >/dev/null 2>&1; then say group "$1"; fi; }',
     // login <name>: sshd's effective settings for a new session of that user from where this one comes from.
     'c=($SSH_CONNECTION)',
     `login() { case "\${c[0]}\${c[2]}\${c[3]}" in ''|*[!0-9A-Fa-f.:]*) return ;; esac; ` +
@@ -107,6 +111,7 @@ export function factsScript(marker: string, request: FactsRequest): string {
     ...call('pkg', names('packages', request.packages, PACKAGE, LIST_MAX)),
     ...call('unit', names('units', request.units, UNIT, LIST_MAX)),
     ...call('user', names('users', request.users, UNIX_NAME, NAMES_MAX)),
+    ...call('grp', request.users),
     'say www "$(stat -c %U -- /var/www 2>/dev/null | first)" "$(if [ -L /var/www ]; then printf link; fi)"',
     `if r grep -qisE '^[[:space:]]*Match[[:space:]]' -- /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf; then say match yes; fi`,
     ...call('login', names('logins', request.sshdLogins, UNIX_NAME, NAMES_MAX)),
@@ -124,17 +129,21 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
   const single = new Map<string, string[]>();
   const packages = new Set<string>();
   const units = new Map<string, { enabled: boolean; active: boolean }>();
-  const users = new Map<string, { uid: number; groups: string[]; nopasswd: boolean; admin: boolean }>();
+  const users = new Map<string, ProvisionUser>();
   const sshd = new Map<string, Map<string, string>>();
   const wantedPackages = new Set(request.packages);
   const wantedUnits = new Set(request.units);
   const wantedUsers = new Set(request.users);
+  const existingGroups = new Set<string>();
   const wantedLogins = new Set(request.sshdLogins);
   for (const [key = '', ...fields] of framedLines(output, marker)) {
-    const [name = '', a, b, c, d] = fields;
+    const [name = '', a, b, c, d, e = '', f = ''] = fields;
     switch (key) {
       case 'pkg':
         if (wantedPackages.has(name) && a === 'install ok installed') packages.add(name);
+        break;
+      case 'group':
+        if (wantedUsers.has(name)) existingGroups.add(name);
         break;
       case 'unit':
         if (wantedUnits.has(name) && !units.has(name))
@@ -149,6 +158,8 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
               .filter((group) => UNIX_NAME.test(group)),
             nopasswd: c === 'yes',
             admin: d === 'yes',
+            primaryGroup: UNIX_NAME.test(e) ? e : null,
+            shell: SHELL.test(f) ? f : null,
           });
         break;
       case 'sshd': {
@@ -181,6 +192,7 @@ export function parseFacts(output: string, marker: string, request: FactsRequest
     packages,
     units,
     users,
+    existingGroups,
     wwwOwner: UNIX_NAME.test(www) ? www : null,
     wwwLink: single.get('www')?.[1] === 'link',
     sshdMatch: yes(field('match')),

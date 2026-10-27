@@ -58,7 +58,10 @@ export function facts(patch: Partial<ProvisionRead> = {}): ProvisionRead {
     packages: new Set(['curl', 'git', 'ca-certificates', 'ufw', 'software-properties-common']),
     units: new Map(),
     users: new Map([
-      ['root', { uid: 0, groups: ['root'], nopasswd: false, admin: false, primaryGroup: 'root', shell: '/bin/bash' }],
+      [
+        'root',
+        { uid: 0, groups: ['root'], nopasswd: false, admin: false, primaryGroup: 'root', shell: '/bin/bash' },
+      ],
     ]),
     existingGroups: new Set(['root']),
     wwwOwner: 'root',

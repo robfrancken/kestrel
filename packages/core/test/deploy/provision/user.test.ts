@@ -50,10 +50,19 @@ const plan = (read: ProvisionRead = facts(), live: Map<string, LiveFile> = new M
   });
 
 const deployUser = (
-  patch: Partial<{ uid: number; admin: boolean; nopasswd: boolean; primaryGroup: string; shell: string }> = {},
+  patch: Partial<{
+    uid: number;
+    admin: boolean;
+    nopasswd: boolean;
+    primaryGroup: string;
+    shell: string;
+  }> = {},
 ) =>
   new Map([
-    ['root', { uid: 0, groups: ['root'], nopasswd: false, admin: false, primaryGroup: 'root', shell: '/bin/bash' }],
+    [
+      'root',
+      { uid: 0, groups: ['root'], nopasswd: false, admin: false, primaryGroup: 'root', shell: '/bin/bash' },
+    ],
     [
       'deploy',
       {
@@ -73,7 +82,10 @@ const keysFiles = (value: string) =>
     ['root', new Map([['authorizedkeysfile', value]])],
     ['deploy', new Map([['authorizedkeysfile', value]])],
   ]);
+/** What sshd -T gives once the drop-in is in effect: its default files, then root's. */
 const OURS = KEYS_LINE.slice('authorizedkeysfile '.length);
+/** Root's file of each user's keys alone. */
+const ROOTS = `/etc/ssh/${exe}-keys/%u`;
 
 const check = (input: Partial<ModuleInput> = {}) =>
   PROVISION_MODULE_CHECKS.user!.check({ server, probe, profile, facts: facts(), live: new Map(), ...input });
@@ -151,7 +163,9 @@ describe('the user step', () => {
       [PROVISION_PATHS.keysDropIn, KEYS_DROP_IN_BODY],
     ]);
     const effective = { sshd: keysFiles(OURS) };
-    expect(plan(facts({ users: deployUser(), wwwOwner: 'deploy', ...effective }), live).operations).toEqual([]);
+    expect(plan(facts({ users: deployUser(), wwwOwner: 'deploy', ...effective }), live).operations).toEqual(
+      [],
+    );
     const someone = plan(facts({ users: deployUser(), wwwOwner: 'root', ...effective }), live);
     expect(described(someone.operations)).toEqual(['install -d -o deploy -g deploy -m 0755 -- /var/www']);
     expect(someone.guard).toBeUndefined();
@@ -163,7 +177,11 @@ describe('the user step', () => {
       [KEYS, keysBody(request.keys)],
       [PROVISION_PATHS.keysDropIn, KEYS_DROP_IN_BODY],
     ]);
-    const shadowed = facts({ users: deployUser(), wwwOwner: 'deploy', sshd: keysFiles('.ssh/authorized_keys') });
+    const shadowed = facts({
+      users: deployUser(),
+      wwwOwner: 'deploy',
+      sshd: keysFiles('.ssh/authorized_keys'),
+    });
     expect(() => plan(shadowed, live)).toThrow(
       expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } }),
     );
@@ -174,18 +192,24 @@ describe('the user step', () => {
   it('keeps the key files sshd reads now, ahead of its own', () => {
     const custom = facts({ sshd: keysFiles('/etc/ssh/authorized_keys/%u') });
     const planned = plan(custom);
-    const dropIn = planned.operations.find((op) => op.kind === 'file' && op.path === PROVISION_PATHS.keysDropIn);
-    expect(dropIn?.kind === 'file' && dropIn.body).toBe(`AuthorizedKeysFile /etc/ssh/authorized_keys/%u ${OURS}\n`);
-    expect(planned.guard?.job).toMatchObject({ expect: [`authorizedkeysfile /etc/ssh/authorized_keys/%u ${OURS}`] });
+    const dropIn = planned.operations.find(
+      (op) => op.kind === 'file' && op.path === PROVISION_PATHS.keysDropIn,
+    );
+    expect(dropIn?.kind === 'file' && dropIn.body).toBe(
+      `AuthorizedKeysFile /etc/ssh/authorized_keys/%u ${ROOTS}\n`,
+    );
+    expect(planned.guard?.job).toMatchObject({
+      expect: [`authorizedkeysfile /etc/ssh/authorized_keys/%u ${ROOTS}`],
+    });
     // Once its drop-in is read, sshd -T gives both: the same file again, nothing new.
     const after = facts({
       users: deployUser(),
       wwwOwner: 'deploy',
-      sshd: keysFiles(`/etc/ssh/authorized_keys/%u ${OURS}`),
+      sshd: keysFiles(`/etc/ssh/authorized_keys/%u ${ROOTS}`),
     });
     const live = managed([
       [KEYS, keysBody(request.keys)],
-      [PROVISION_PATHS.keysDropIn, `AuthorizedKeysFile /etc/ssh/authorized_keys/%u ${OURS}\n`],
+      [PROVISION_PATHS.keysDropIn, `AuthorizedKeysFile /etc/ssh/authorized_keys/%u ${ROOTS}\n`],
     ]);
     expect(plan(after, live).operations).toEqual([]);
     // Logins that get different key files (a Match block) can't share one drop-in; nor can a path it can't hold.
@@ -203,7 +227,12 @@ describe('the user step', () => {
 
   // Review of #338: an account outside 1000–59999, or one that can't log in, isn't a deploy user to adopt.
   it('refuses system accounts and accounts without a login shell', () => {
-    for (const patch of [{ uid: 65534 }, { uid: 584788 }, { shell: '/usr/sbin/nologin' }, { shell: '/bin/false' }])
+    for (const patch of [
+      { uid: 65534 },
+      { uid: 584788 },
+      { shell: '/usr/sbin/nologin' },
+      { shell: '/bin/false' },
+    ])
       expect(() => plan(facts({ users: deployUser(patch) })), JSON.stringify(patch)).toThrow(
         expect.objectContaining({ data: { reason: 'deployUserSystem' } }),
       );

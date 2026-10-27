@@ -46,6 +46,7 @@ import {
   type ServerBinding,
   type ServerChanges,
 } from '../changes/plan';
+import { refuseSystemAccount } from '../changes/areas/provision/user';
 import { readServer, type LiveFile } from '../changes/read';
 import { UNIX_NAME } from '../changes/templates';
 import { rungFor, serverContext } from '../changes/rung';
@@ -72,6 +73,8 @@ import { readFacts } from './facts';
 // only the operations approved.
 
 export interface ProvisionPlannerDeps extends ProvisionCheckDeps {
+  /** And the Servers' secrets: whether another record of the machine has a stored password (review of #338). */
+  store: ProvisionCheckDeps['store'] & Pick<AppStore, 'serverSecrets'>;
   protection: Pick<Protection, 'registerPreview' | 'effective'>;
   changes: Pick<ServerChanges, 'planWith'>;
   now?: () => Date;
@@ -176,7 +179,11 @@ export function summaryOf(plan: Pick<ProvisionPlan, 'serverName' | 'modules'>): 
  * What needs nothing from the Server: a login hardening would lock out, this one or another saved record's of the same
  * machine (no guard proves those), and a deploy user no key logs in as or that is the provisioning login itself.
  */
-function refuseProfile(server: Server, profile: ProvisionProfile, others: readonly Server[]): void {
+function refuseProfile(
+  server: Server,
+  profile: ProvisionProfile,
+  others: readonly { server: Server; storedPassword: boolean }[],
+): void {
   // The login is a guard's login and goes into sshd -T: a plain user name only (review of #330).
   if (!UNIX_NAME.test(server.user))
     throw suiteError('INVALID_INPUT', `${server.name} logs in as a user whose name provisioning can’t use`, {
@@ -217,12 +224,17 @@ function refuseProfile(server: Server, profile: ProvisionProfile, others: readon
       `The deploy user can’t be ${server.user}, the login that provisions ${server.name}`,
       'Choose another name for the deploy user, such as deploy.',
     );
-  for (const other of others) {
-    if (other.auth === 'password' || other.auth === 'keyboardInteractive')
+  for (const { server: other, storedPassword } of others) {
+    // `auto` falls back to a stored password when its key fails (review of #338).
+    if (
+      other.auth === 'password' ||
+      other.auth === 'keyboardInteractive' ||
+      (other.auth === 'auto' && storedPassword)
+    )
       throw refusal(
         'INVALID_INPUT',
         'keyLoginRequired',
-        `${other.name}, another saved Server of the same machine, logs in with a password, which provisioning turns off`,
+        `${other.name}, another saved Server of the same machine, logs in with a password, or can fall back to its stored one, which provisioning turns off`,
         `Change ${other.name}’s login to a key, or remove it, then plan again.`,
       );
     if (profile.rootLogin === 'no' && other.user === 'root')
@@ -237,13 +249,17 @@ function refuseProfile(server: Server, profile: ProvisionProfile, others: readon
 
 /** refuseProfile for `server`, with every other saved record of the same machine (review of #330). */
 export function refuseLogins(
-  store: Pick<AppStore, 'servers'>,
+  store: Pick<AppStore, 'servers' | 'serverSecrets'>,
   server: Server,
   profile: ProvisionProfile,
 ): void {
   const others = store.servers
     .list()
-    .filter((other) => other.id !== server.id && isSameMachine(server, other));
+    .filter((other) => other.id !== server.id && isSameMachine(server, other))
+    .map((other) => ({
+      server: other,
+      storedPassword: store.serverSecrets.get(other.id, 'password') !== null,
+    }));
   refuseProfile(server, profile, others);
 }
 
@@ -317,14 +333,7 @@ export function createProvisionPlanner(deps: ProvisionPlannerDeps): ProvisionPla
         failed.detail,
         failed.hint ?? undefined,
       );
-    const existing = read.users.get(profile.deployUser);
-    if (existing !== undefined && existing.uid < 1000)
-      throw refusal(
-        'INVALID_INPUT',
-        'deployUserSystem',
-        `${profile.deployUser} is a system account on ${server.name}`,
-        'Choose another name for the deploy user.',
-      );
+    refuseSystemAccount(read, profile.deployUser, server);
     const paths = [...new Set(ids.flatMap((id) => modules[id]?.paths?.(profile) ?? []))];
     const live: ReadonlyMap<string, LiveFile> =
       paths.length === 0

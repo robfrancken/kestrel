@@ -424,7 +424,10 @@ describe('planning a provisioning run', () => {
       host,
       modules: { ...PROVISION_MODULE_CHECKS, ...LATER, ssh: PROVISION_MODULE_CHECKS.ssh! },
     });
-    expect(await rejection(t.plan())).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } });
+    expect(await rejection(t.plan())).toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'sshdOverridden' },
+    });
   });
 
   it('plans the user and ssh steps from what it read, each behind the sshd guard', async () => {

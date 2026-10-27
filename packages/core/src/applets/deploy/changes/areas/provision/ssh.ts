@@ -1,5 +1,7 @@
+import { withBrand } from '@suite/brand';
 import type { ProvisionRootLogin } from '@suite/contracts';
 
+import { refusal } from '#core/applets/deploy/refusals';
 import { command, fillTemplate, rootFile, template } from '#core/applets/deploy/changes/templates';
 import { managedBody, PROVISION_PATHS, type ProvisionModule, type ProvisionStep } from './module';
 import { readOf, sshdGuard } from './sshd';
@@ -80,7 +82,24 @@ export const sshStep: ProvisionStep<'ssh'> = {
   plan({ request, server, live, inspected }) {
     const read = readOf(inspected, 'ssh');
     const body = hardeningBody(request.rootLogin);
-    if (managedBody(live, hardening) === body) return { riskClass: 'provision', operations: [] };
+    if (managedBody(live, hardening) === body) {
+      // In place but not in effect: a file sshd reads first, or a Match block, keeps password login on (review of #338).
+      for (const login of [server.user, request.user])
+        for (const line of expected(request.rootLogin)) {
+          const [keyword = '', value = ''] = line.split(' ');
+          const settings = read.sshd.get(login);
+          if (!gives(settings, keyword, value))
+            throw refusal(
+              'INVALID_INPUT',
+              'sshdOverridden',
+              withBrand(
+                `"${keyword} ${settings?.get(keyword) ?? 'unknown'}" is what sshd gives ${login} on ${server.name}, though {brand}’s drop-in sets "${line}": a file sshd reads first, or a Match block, overrides it`,
+              ),
+              'Look at sshd -T -C user=<user> on the Server, and at the files in /etc/ssh/sshd_config.d.',
+            );
+        }
+      return { riskClass: 'provision', operations: [] };
+    }
     return {
       riskClass: 'provision',
       operations: [
