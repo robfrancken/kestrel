@@ -24,6 +24,7 @@ import type {
   RawBranch,
   RawBranchRules,
   RawCheckRun,
+  RawCommit,
   RawCommitPull,
   RawComparison,
   RawPullDetail,
@@ -131,6 +132,8 @@ export interface FakeGitHub extends GitHubApi {
   branchRulesOf: Map<string, RawBranchRules | null>;
   branches: Map<string, RawBranch>;
   commitPullsOf: Map<string, RawCommitPull[]>;
+  /** Review Phase 3 (PR 5): the history the range walk reads, newest first. */
+  history: RawCommit[];
   checkRunsOf: Map<string, RawCheckRun[]>;
   statusesOf: Map<string, RawStatus[]>;
   reviewsOf: Map<number, RawReview[]>;
@@ -185,6 +188,7 @@ export function fakeGitHub(
     branchRulesOf: new Map(),
     branches: new Map(),
     commitPullsOf: new Map(),
+    history: [],
     checkRunsOf: new Map(),
     statusesOf: new Map(),
     reviewsOf: new Map(),
@@ -273,6 +277,13 @@ export function fakeGitHub(
       }),
     commitPulls: (_account, _repo, commit) =>
       answer('commitPulls', () => fake.commitPullsOf.get(commit) ?? []),
+    commits: (_account, _repo, from, max) =>
+      answer('commits', () => {
+        const start = fake.history.findIndex((commit) => commit.sha === from);
+        if (start < 0) throw suiteError('NOT_FOUND', `Commit ${from} not found`);
+        const commits = fake.history.slice(start, start + max);
+        return { commits, truncated: start + max < fake.history.length };
+      }),
     checkRuns: (_account, _repo, commit, name) =>
       answer('checkRuns', () => (fake.checkRunsOf.get(commit) ?? []).filter((run) => run.name === name)),
     statuses: (_account, _repo, commit) => answer('statuses', () => fake.statusesOf.get(commit) ?? []),
