@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isRefName } from '#contracts/git';
 import { ENVIRONMENT_KEY_PATTERN } from '#contracts/projects';
 import { hasControl } from '#contracts/text';
+import { DeploySmokeSchema, type DeploySmoke } from './smoke-checks';
 
 // Deploy applet design §3.2: the recipe in the project file's `deploy` key. The team commits it; servers and secrets
 // stay personal (the Server comes from the environment's shared/server link). Every value the core inserts into a
@@ -56,6 +57,7 @@ export interface DeployRecipe {
   healthCheck: DeployHealthCheck | null;
   timeoutMinutes: number; // per stage, enforced on the server
   steps: string[]; // the script strategy's command lines, run in `path`
+  smoke?: DeploySmoke; // deploy Phase 4 plan §3.1.1: read-only checks after a deploy, approved with the recipe
   [key: string]: unknown;
 }
 
@@ -103,6 +105,7 @@ export interface DeployEnvironmentSettings {
   workers?: DeployWorker[];
   schedule?: boolean; // Laravel's scheduler, every minute
   cron?: DeployCronJob[];
+  smokeAfterDeploy?: boolean; // deploy Phase 4 plan §3.1.2 (Q1): run the smoke checks after each successful deploy
   [key: string]: unknown;
 }
 
@@ -369,6 +372,7 @@ export const DeployRecipeSchema = z
     healthCheck: DeployHealthCheckSchema.nullable().default(null),
     timeoutMinutes: z.number().int().min(1).max(240).default(30),
     steps: commands.default(() => []),
+    smoke: DeploySmokeSchema.optional(),
   })
   .superRefine((recipe, ctx) => {
     if (recipe.strategy === 'script' && recipe.steps.length === 0)
@@ -406,6 +410,7 @@ export const DeployEnvironmentSettingsSchema = z.looseObject({
     .optional(),
   schedule: z.boolean().optional(),
   cron: z.array(DeployCronJobSchema).max(DEPLOY_CRON_MAX).refine(uniqueNames, 'Each name once').optional(),
+  smokeAfterDeploy: z.boolean().optional(),
 });
 
 export const DeployProjectSectionSchema = z.looseObject({

@@ -1,0 +1,411 @@
+import { brand } from '@suite/brand';
+import {
+  suiteError,
+  type BackupChangeRequest,
+  type HeartbeatChangeRequest,
+  type ServerBackup,
+  type ServerHeartbeat,
+} from '@suite/contracts';
+
+import type { MockState } from '#mock-core/runtime/state';
+import { command, fileOp, writeFiles, type Planned } from './change-ops';
+import type { FakeMachine } from './machine';
+import { refusal } from './refusals';
+import { deployStore, type FakeBackup, type ServerTimers } from './store';
+import type { Rendered } from './templates';
+
+// Backup and heartbeat timers in the mock (deploy Phase 4 plan §3.4, §3.5): the units, timers and backup scripts a
+// change set renders, and what applying them leaves on the fake Server. A dump runs as root by socket or peer
+// authentication, so no file holds a credential; a heartbeat pings as a throwaway user from a root-only file that
+// no change set shows. The heartbeat URLs live only in the store (deploy.heartbeats.setUrl), never in a change set.
+
+const exe = brand.executableName;
+const UNITS = '/etc/systemd/system';
+const LIB = `/usr/local/lib/${exe}`;
+
+const backupName = (slug: string) => `${exe}-backup-${slug}`;
+const heartbeatName = (slug: string) => `${exe}-heartbeat-${slug}`;
+const backupsFolder = (slug: string) => `/var/backups/${exe}/${slug}`;
+const urlKey = (serverId: string, slug: string) => `${serverId}\u0000${slug}`;
+
+export function timersOf(mock: MockState, serverId: string): ServerTimers {
+  const { timers } = deployStore(mock);
+  let found = timers.get(serverId);
+  if (!found) {
+    found = { backups: new Map(), heartbeats: new Map() };
+    timers.set(serverId, found);
+  }
+  return found;
+}
+
+const onCalendar = (schedule: string): string =>
+  schedule === 'hourly'
+    ? 'hourly'
+    : schedule === 'daily'
+      ? 'daily'
+      : `*-*-* ${schedule.slice('daily at '.length)}:00`;
+
+function backupFiles(slug: string, backup: FakeBackup, heartbeat: string | null): Rendered[] {
+  const service = [
+    '[Unit]',
+    `Description=${brand.name} backup of ${backup.database}`,
+    ...(heartbeat === null
+      ? []
+      : [
+          `OnSuccess=${heartbeatName(heartbeat)}.service`,
+          `OnFailure=${heartbeatName(heartbeat)}-fail.service`,
+        ]),
+    '',
+    '[Service]',
+    'Type=oneshot',
+    'User=root',
+    `ExecStart=${LIB}/backup-${slug}.sh`,
+    'Nice=10',
+    'IOSchedulingClass=idle',
+    'PrivateTmp=yes',
+    'ProtectSystem=strict',
+    'ProtectHome=yes',
+    'NoNewPrivileges=yes',
+    `ReadWritePaths=${backupsFolder(slug)}`,
+    '',
+  ].join('\n');
+  const timer = [
+    '[Unit]',
+    `Description=${brand.name} backup of ${backup.database}, on schedule`,
+    '',
+    '[Timer]',
+    `OnCalendar=${onCalendar(backup.schedule)}`,
+    'Persistent=true',
+    'RandomizedDelaySec=10min',
+    '',
+    '[Install]',
+    'WantedBy=timers.target',
+    '',
+  ].join('\n');
+  const dump =
+    backup.engine === 'postgresql'
+      ? `runuser -u postgres -- pg_dump --no-owner -- '${backup.database}'`
+      : `mysqldump --single-transaction --routines -- '${backup.database}'`;
+  const script = [
+    '#!/usr/bin/env bash',
+    'set -Eeuo pipefail',
+    'umask 077',
+    `folder='${backupsFolder(slug)}'`,
+    `name="${backup.database}-$(date -u +%Y%m%d-%H%M%S).sql.gz"`,
+    `${dump} | gzip > "$folder/.partial-$name"`,
+    'mv -- "$folder/.partial-$name" "$folder/$name"',
+    `find "$folder" -maxdepth 1 -name '${backup.database}-*.sql.gz' -printf '%T@ %p\\n' | sort -rn | tail -n +${backup.keep + 1} | cut -d' ' -f2- | xargs -r rm --`,
+    '',
+  ].join('\n');
+  return [
+    { path: `${UNITS}/${backupName(slug)}.service`, body: service, area: 'backup', mode: '0644' },
+    { path: `${UNITS}/${backupName(slug)}.timer`, body: timer, area: 'backup', mode: '0644' },
+    { path: `${LIB}/backup-${slug}.sh`, body: script, area: 'backup', mode: '0755' },
+  ];
+}
+
+function heartbeatFiles(slug: string, every: number | null, after: string | null): Rendered[] {
+  const service = (suffix: string) =>
+    [
+      '[Unit]',
+      `Description=${brand.name} heartbeat ${slug}${suffix}`,
+      '',
+      '[Service]',
+      'Type=oneshot',
+      'DynamicUser=yes',
+      `LoadCredential=ping:/etc/${exe}/heartbeat-${slug}${suffix}.conf`,
+      'ExecStart=/usr/bin/curl --proto =https --proto-redir =https -fsS -m 10 --retry 3 --config ${CREDENTIALS_DIRECTORY}/ping',
+      'PrivateTmp=yes',
+      'ProtectSystem=strict',
+      'ProtectHome=yes',
+      'NoNewPrivileges=yes',
+      '',
+    ].join('\n');
+  const files: Rendered[] = [
+    { path: `${UNITS}/${heartbeatName(slug)}.service`, body: service(''), area: 'heartbeat', mode: '0644' },
+  ];
+  if (after !== null)
+    files.push({
+      path: `${UNITS}/${heartbeatName(slug)}-fail.service`,
+      body: service('-fail'),
+      area: 'heartbeat',
+      mode: '0644',
+    });
+  if (every !== null)
+    files.push({
+      path: `${UNITS}/${heartbeatName(slug)}.timer`,
+      body: [
+        '[Timer]',
+        `OnUnitActiveSec=${every}min`,
+        'OnBootSec=1min',
+        '',
+        '[Install]',
+        'WantedBy=timers.target',
+        '',
+      ].join('\n'),
+      area: 'heartbeat',
+      mode: '0644',
+    });
+  return files;
+}
+
+const notFound = (what: string, slug: string) => suiteError('NOT_FOUND', `No ${what} ${slug} on this server`);
+
+/** The engine is installed and running: a dump needs it, and its socket. */
+function engineReady(machine: FakeMachine, engine: FakeBackup['engine']): void {
+  const service = machine.services.find((s) => s.id === engine);
+  if (!service?.installed)
+    throw refusal('INVALID_INPUT', 'toolMissing', `${engine} isn’t installed on this server`);
+}
+
+export async function planBackup(
+  mock: MockState,
+  serverId: string,
+  machine: FakeMachine,
+  request: BackupChangeRequest,
+): Promise<Planned> {
+  const timers = timersOf(mock, serverId);
+  const { slug } = request;
+  const heartbeatAfter = [...timers.heartbeats].find(([, h]) => h.after === slug)?.[0] ?? null;
+  if (request.action === 'install') {
+    engineReady(machine, request.engine);
+    // The mock's engines hold the databases a test names, but not `missing`.
+    if (request.database === 'missing')
+      throw refusal(
+        'INVALID_INPUT',
+        'backupDatabaseMissing',
+        `${request.engine} has no database ${request.database}`,
+      );
+    const backup: FakeBackup = {
+      engine: request.engine,
+      database: request.database,
+      schedule: request.schedule,
+      keep: request.keep,
+      lastRun: timers.backups.get(slug)?.lastRun ?? null,
+      dumps: timers.backups.get(slug)?.dumps ?? [],
+    };
+    const files = backupFiles(slug, backup, heartbeatAfter);
+    const operations = await Promise.all(files.map((file) => fileOp(machine, file, null)));
+    operations.push(
+      command(machine, 'other', 'install', '-d', '-m', '0755', '--', LIB),
+      command(machine, 'other', 'install', '-d', '-m', '0700', '--', backupsFolder(slug)),
+      command(machine, 'validate', 'systemd-analyze', 'verify', `${backupName(slug)}.service`),
+      command(machine, 'reload', 'systemctl', 'daemon-reload'),
+      command(machine, 'enable', 'systemctl', 'enable', '--now', `${backupName(slug)}.timer`),
+    );
+    return {
+      operations,
+      riskClass: 'write',
+      warnings: [],
+      serverReaches: [],
+      effect: () => {
+        writeFiles(machine, files, null);
+        timers.backups.set(slug, backup);
+      },
+    };
+  }
+  const backup = timers.backups.get(slug);
+  if (!backup) throw notFound('backup', slug);
+  if (request.action === 'start')
+    return {
+      operations: [command(machine, 'start', 'systemctl', 'start', `${backupName(slug)}.service`)],
+      riskClass: 'execute',
+      warnings: [],
+      serverReaches: [],
+      effect: () => {
+        const at = mock.iso();
+        const stamp = at.replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
+        backup.dumps = [
+          { name: `${backup.database}-${stamp}.sql.gz`, bytes: 48_213_504, at },
+          ...backup.dumps,
+        ].slice(0, backup.keep);
+        backup.lastRun = { at, ok: true };
+      },
+    };
+  const files = backupFiles(slug, backup, null).map((file) => ({ path: file.path, remove: true as const }));
+  const operations = [
+    command(machine, 'stop', 'systemctl', 'disable', '--now', `${backupName(slug)}.timer`),
+    ...(await Promise.all(files.map((file) => fileOp(machine, file, null)))),
+    command(machine, 'reload', 'systemctl', 'daemon-reload'),
+    ...(request.purge ? [command(machine, 'remove', 'rm', '-rf', '--', backupsFolder(slug))] : []),
+  ];
+  return {
+    operations,
+    riskClass: request.purge ? 'destructive' : 'write',
+    warnings: request.purge ? [] : ['dataStays'],
+    serverReaches: [],
+    effect: () => {
+      writeFiles(machine, files, null);
+      timers.backups.delete(slug);
+    },
+  };
+}
+
+export async function planHeartbeat(
+  mock: MockState,
+  serverId: string,
+  machine: FakeMachine,
+  request: HeartbeatChangeRequest,
+): Promise<Planned> {
+  const timers = timersOf(mock, serverId);
+  const { slug } = request;
+  const url = deployStore(mock).heartbeatUrls.get(urlKey(serverId, slug));
+  if (request.action === 'install') {
+    if (url === undefined)
+      throw refusal('INVALID_INPUT', 'heartbeatUrlMissing', `Set heartbeat ${slug}’s URL first`);
+    const after = request.after ?? null;
+    const backup = after === null ? undefined : timers.backups.get(after);
+    if (after !== null && !backup) throw notFound('backup', after);
+    const every = request.every ?? null;
+    const files = [
+      ...heartbeatFiles(slug, every, after),
+      // The backup's service pings it when it ends.
+      ...(after !== null && backup ? backupFiles(after, backup, slug).slice(0, 1) : []),
+    ];
+    const operations = await Promise.all(files.map((file) => fileOp(machine, file, null)));
+    operations.push(
+      command(machine, 'reload', 'systemctl', 'daemon-reload'),
+      ...(every === null
+        ? []
+        : [command(machine, 'enable', 'systemctl', 'enable', '--now', `${heartbeatName(slug)}.timer`)]),
+    );
+    return {
+      operations,
+      riskClass: 'write',
+      warnings: [],
+      serverReaches: [`${new URL(url).host}:443`],
+      effect: () => {
+        writeFiles(machine, files, null);
+        timers.heartbeats.set(slug, { every, after });
+      },
+    };
+  }
+  const heartbeat = timers.heartbeats.get(slug);
+  if (!heartbeat) throw notFound('heartbeat', slug);
+  if (request.action === 'start')
+    return {
+      operations: [command(machine, 'start', 'systemctl', 'start', `${heartbeatName(slug)}.service`)],
+      riskClass: 'execute',
+      warnings: [],
+      serverReaches: url === undefined ? [] : [`${new URL(url).host}:443`],
+      effect: () => undefined,
+    };
+  const files = heartbeatFiles(slug, heartbeat.every, heartbeat.after).map((file) => ({
+    path: file.path,
+    remove: true as const,
+  }));
+  const operations = [
+    ...(heartbeat.every === null
+      ? []
+      : [command(machine, 'stop', 'systemctl', 'disable', '--now', `${heartbeatName(slug)}.timer`)]),
+    ...(await Promise.all(files.map((file) => fileOp(machine, file, null)))),
+    command(machine, 'reload', 'systemctl', 'daemon-reload'),
+  ];
+  return {
+    operations,
+    riskClass: 'write',
+    warnings: [],
+    serverReaches: [],
+    effect: () => {
+      writeFiles(machine, files, null);
+      timers.heartbeats.delete(slug);
+    },
+  };
+}
+
+/** When a schedule next fires, roughly: the mock's clock plus an hour or a day, or the next HH:MM. */
+function nextRun(mock: MockState, schedule: string): string {
+  const now = mock.now();
+  if (schedule === 'hourly') return new Date(now.getTime() + 3_600_000).toISOString();
+  if (schedule === 'daily') return new Date(now.getTime() + 86_400_000).toISOString();
+  const [hours, minutes] = schedule.slice('daily at '.length).split(':').map(Number);
+  const next = new Date(now);
+  next.setUTCHours(hours ?? 0, minutes ?? 0, 0, 0);
+  if (next <= now) next.setUTCDate(next.getUTCDate() + 1);
+  return next.toISOString();
+}
+
+export function listBackups(mock: MockState, serverId: string): { backups: ServerBackup[] } {
+  const timers = timersOf(mock, serverId);
+  return {
+    backups: [...timers.backups].map(([slug, backup]) => ({
+      slug,
+      engine: backup.engine,
+      database: backup.database,
+      schedule: backup.schedule,
+      keep: backup.keep,
+      nextRunAt: nextRun(mock, backup.schedule),
+      lastRun: backup.lastRun && { ...backup.lastRun },
+      heartbeat: [...timers.heartbeats].find(([, h]) => h.after === slug)?.[0] ?? null,
+      dumps: backup.dumps.map((dump) => ({ ...dump })),
+    })),
+  };
+}
+
+export function listHeartbeats(mock: MockState, serverId: string): { heartbeats: ServerHeartbeat[] } {
+  const { heartbeats } = timersOf(mock, serverId);
+  const { heartbeatUrls } = deployStore(mock);
+  const prefix = urlKey(serverId, '');
+  const slugs = new Set([
+    ...heartbeats.keys(),
+    ...[...heartbeatUrls.keys()]
+      .filter((key) => key.startsWith(prefix))
+      .map((key) => key.slice(prefix.length)),
+  ]);
+  return {
+    heartbeats: [...slugs].sort().map((slug) => {
+      const url = heartbeatUrls.get(urlKey(serverId, slug));
+      const heartbeat = heartbeats.get(slug);
+      return {
+        slug,
+        host: url === undefined ? null : new URL(url).hostname,
+        urlSet: url !== undefined,
+        every: (heartbeat?.every ?? null) as ServerHeartbeat['every'],
+        after: heartbeat?.after ?? null,
+        installed: heartbeat !== undefined,
+      };
+    }),
+  };
+}
+
+/** deploy.heartbeats.setUrl: kept for the Server's heartbeat files, answered back to no one. */
+export function setHeartbeatUrl(mock: MockState, serverId: string, slug: string, url: string): void {
+  deployStore(mock).heartbeatUrls.set(urlKey(serverId, slug), url);
+}
+
+/**
+ * The deploy scenario's shop-staging: a nightly MySQL backup of `shop` keeping seven, with three dumps, and a heartbeat
+ * after it whose URL is set.
+ */
+export function seedTimers(mock: MockState, serverId: string, machine: FakeMachine): void {
+  const timers = timersOf(mock, serverId);
+  const day = 86_400_000;
+  const now = mock.now().getTime();
+  const dumps = [1, 2, 3].map((days) => {
+    const at = new Date(now - days * day + 3_600_000).toISOString();
+    return {
+      name: `shop-${at.replace(/[-:]/g, '').replace('T', '-').slice(0, 15)}.sql.gz`,
+      bytes: 48_000_000 - days * 1000,
+      at,
+    };
+  });
+  const backup: FakeBackup = {
+    engine: 'mysql',
+    database: 'shop',
+    schedule: 'daily at 03:15',
+    keep: 7,
+    lastRun: { at: dumps[0]!.at, ok: true },
+    dumps,
+  };
+  timers.backups.set('shop', backup);
+  timers.heartbeats.set('shop', { every: null, after: 'shop' });
+  deployStore(mock).heartbeatUrls.set(
+    urlKey(serverId, 'shop'),
+    'https://hc-ping.com/0f3c5d7e-1b2a-4c3d-9e8f-7a6b5c4d3e2f',
+  );
+  writeFiles(
+    machine,
+    [...backupFiles('shop', backup, 'shop'), ...heartbeatFiles('shop', null, 'shop')],
+    null,
+  );
+}

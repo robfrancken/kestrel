@@ -138,6 +138,9 @@ describe('the sections’ rules', () => {
     expect(fileRequest({ area: 'tls' }, env)).toBeNull();
     // Deploy Phase 3 plan §3.2: provisioning's files (sshd, keys, swap, apt, the profile) come from a provisioning run.
     expect(fileRequest({ area: 'provision' }, env)).toBeNull();
+    // Deploy Phase 4 plan §3.4: a backup's or a heartbeat's files come from their own timers' change sets.
+    expect(fileRequest({ area: 'backup' }, env)).toBeNull();
+    expect(fileRequest({ area: 'heartbeat' }, env)).toBeNull();
     expect(fileRequest({ area: 'site' }, null)).toBeNull();
   });
 

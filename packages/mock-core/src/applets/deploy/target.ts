@@ -143,7 +143,9 @@ const approvalKey = ({ project, environment, servers, settings, recipe }: Usable
 
 /** A recipe that runs no command line and installs no process has nothing to approve. */
 const nothingToApprove = (target: UsableTarget): boolean =>
-  recipeCommands(target.recipe).length === 0 && recipeProcesses(target.settings).length === 0;
+  recipeCommands(target.recipe).length === 0 &&
+  recipeProcesses(target.settings).length === 0 &&
+  target.recipe.smoke.length === 0;
 
 /** Main has approved the recipe for this environment on this machine, as it will run. */
 export const approved = (mock: MockState, target: UsableTarget): boolean =>

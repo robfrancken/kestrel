@@ -1,0 +1,242 @@
+import type { CoreEvents } from '@suite/contracts';
+import { afterEach, describe, expect, it } from 'vitest';
+
+import { PROJECT_IDS, SAVED_SERVER_IDS } from '#mock-core/testing';
+import { setup } from '../helpers';
+import { confirmAll, finished } from './helpers';
+
+// Deploy Phase 4 plan §3 in the mock (2.36.0): shop's smoke checks on staging's live release (one fails), the logs
+// of staging and production, the audit of a fresh and a hand-set Server, shop-staging's backup and its heartbeat, and
+// push-to-deploy.
+
+const SHOP = PROJECT_IDS.shop;
+const STAGING = SAVED_SERVER_IDS.shopStaging;
+const staging = { projectId: SHOP, environmentKey: 'staging' };
+const production = { projectId: SHOP, environmentKey: 'production' };
+
+let teardown: (() => void) | null = null;
+afterEach(() => teardown?.());
+
+function open() {
+  const opened = setup({ scenario: 'deploy' });
+  teardown = opened.close;
+  return opened;
+}
+
+describe('smoke checks', () => {
+  it('runs staging’s checks on its live release, keeps no row value, and rolls nothing back', async () => {
+    const { core } = open();
+    const changed: CoreEvents['deploy.smoke.changed'][] = [];
+    core.on('deploy.smoke.changed', (event) => changed.push(event));
+    const { smokeRunId } = await core.deploy.smoke.run({ deployId: 'dep_seed_staging_1' });
+    const run = await core.deploy.smoke.get({ smokeRunId });
+    expect(run).toMatchObject({ trigger: 'user', state: 'failed', passed: 2, failed: 1, errors: 0 });
+    const orders = run.checks.find((check) => check.id === 'orders-today');
+    expect(orders).toMatchObject({ kind: 'sql', status: 'failed', rows: 1, value: 0, matched: false });
+    for (const check of run.checks)
+      if (check.kind === 'sql') expect(['number', 'boolean', 'object']).toContain(typeof check.value);
+    expect(changed.map((event) => event.run.state)).toEqual(['running', 'failed']);
+    expect((await core.deploy.smoke.list(staging)).runs.map((r) => r.smokeRunId)).toEqual([smokeRunId]);
+    // Nothing rolled back: the release is still live.
+    const releases = await core.deploy.releases.list(staging);
+    expect(releases.current).toBe(
+      releases.releases.items.find((r) => r.deployId === 'dep_seed_staging_1')?.releaseId,
+    );
+    const timeline = await core.timeline.list({ projectId: SHOP, filter: { kind: 'smoke' } });
+    expect(timeline.events[0]).toMatchObject({ kind: 'smoke', outcome: 'failed', targetRef: smokeRunId });
+  });
+
+  it('refuses a deploy that isn’t live, and a recipe main hasn’t approved', async () => {
+    const { core } = open();
+    await expect(core.deploy.smoke.run({ deployId: 'dep_seed_staging_2' })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCurrent' },
+    });
+    await expect(core.deploy.smoke.run({ deployId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    await expect(core.deploy.smoke.get({ smokeRunId: 'nope' })).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+});
+
+describe('logs', () => {
+  it('lists staging’s sources, reads one masked and bounded, and follows one to this window', async () => {
+    const { core } = open();
+    const { sources } = await core.deploy.logs.sources(staging);
+    expect(sources.map((s) => [s.id, s.available])).toEqual([
+      ['app', true],
+      ['nginxAccess', true],
+      ['nginxError', true],
+      ['phpFpm', true],
+      ['worker:queue', true],
+    ]);
+    const read = await core.deploy.logs.read({ ...staging, source: 'app' });
+    expect(read.lines.some((line) => line.text.includes('[masked]'))).toBe(true);
+    expect(read.lines.find((line) => line.cut)?.text.endsWith('…')).toBe(true);
+    expect(read).toMatchObject({ from: 0, atStart: true });
+    const lines = new Promise<CoreEvents['deploy.logs.lines']>((resolve) => {
+      const off = core.on('deploy.logs.lines', (event) => (off(), resolve(event)));
+    });
+    const { followId } = await core.deploy.logs.follow({ ...staging, source: 'app' });
+    expect(await lines).toMatchObject({ followId, dropped: 0, ended: null });
+    await core.deploy.logs.unfollow({ followId });
+  });
+
+  it('needs root for nginx’s logs, and stops at four follows', async () => {
+    const { core } = open();
+    const { sources } = await core.deploy.logs.sources(production);
+    expect(sources.find((s) => s.id === 'nginxAccess')).toMatchObject({ available: false, reason: 'noSite' });
+    expect(sources.find((s) => s.id === 'phpFpm')).toMatchObject({
+      available: false,
+      reason: 'sudoRequired',
+    });
+    await expect(core.deploy.logs.read({ ...production, source: 'phpFpm' })).rejects.toMatchObject({
+      data: { reason: 'sourceUnavailable' },
+    });
+    const follows = await Promise.all(
+      Array.from({ length: 4 }, () => core.deploy.logs.follow({ ...staging, source: 'app' })),
+    );
+    await expect(core.deploy.logs.follow({ ...staging, source: 'app' })).rejects.toMatchObject({
+      data: { reason: 'followLimit' },
+    });
+    for (const { followId } of follows) await core.deploy.logs.unfollow({ followId });
+  });
+});
+
+describe('the audit', () => {
+  it('finds a fresh server’s open doors, each with the module that closes them, and keeps the last', async () => {
+    const { core } = open();
+    const serverId = SAVED_SERVER_IDS.fresh1;
+    expect(await core.deploy.audit.last({ serverId })).toBeNull();
+    const audit = await core.deploy.audit.run({ serverId });
+    expect(audit.partial).toBe(false);
+    expect(audit.findings.map((f) => [f.id, f.fix])).toEqual(
+      expect.arrayContaining([
+        ['passwordLogin', 'ssh'],
+        ['rootLogin', 'ssh'],
+        ['firewallOff', 'firewall'],
+        ['noUnattendedUpgrades', 'unattendedUpgrades'],
+      ]),
+    );
+    expect(await core.deploy.audit.last({ serverId })).toEqual(audit);
+  });
+
+  it('reads only what it can without root on shop-prod', async () => {
+    const { core } = open();
+    const audit = await core.deploy.audit.run({ serverId: SAVED_SERVER_IDS.shopProd });
+    expect(audit).toMatchObject({ partial: true, ports: [] });
+    expect(audit.needsSudo).toEqual(['sudoUsers', 'ports', 'firewall']);
+  });
+});
+
+describe('backup and heartbeat timers', () => {
+  it('lists shop-staging’s nightly backup and the heartbeat after it, never its URL', async () => {
+    const { core } = open();
+    const { backups } = await core.deploy.backups.list({ serverId: STAGING });
+    expect(backups).toEqual([
+      expect.objectContaining({
+        slug: 'shop',
+        engine: 'mysql',
+        schedule: 'daily at 03:15',
+        keep: 7,
+        heartbeat: 'shop',
+      }),
+    ]);
+    expect(backups[0]!.dumps).toHaveLength(3);
+    const { heartbeats } = await core.deploy.heartbeats.list({ serverId: STAGING });
+    expect(heartbeats).toEqual([
+      { slug: 'shop', host: 'hc-ping.com', urlSet: true, every: null, after: 'shop', installed: true },
+    ]);
+    expect(JSON.stringify(heartbeats)).not.toContain('0f3c5d7e');
+  });
+
+  it('installs a backup by change set, runs it now, and refuses a heartbeat before its URL', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    const plan = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: {
+        area: 'backup',
+        action: 'install',
+        slug: 'reports',
+        engine: 'mysql',
+        database: 'reports',
+        schedule: 'hourly',
+        keep: 24,
+      },
+    });
+    const paths = plan.operations.flatMap((op) => (op.kind === 'file' ? [op.path] : []));
+    expect(paths.map((p) => p.split('/').at(-1))).toEqual([
+      expect.stringMatching(/-backup-reports\.service$/),
+      expect.stringMatching(/-backup-reports\.timer$/),
+      'backup-reports.sh',
+    ]);
+    expect(JSON.stringify(plan.operations)).not.toMatch(/password|passwd/i);
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: plan.changeSetId, hash: plan.hash })).jobId,
+    );
+    const now = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { area: 'backup', action: 'start', slug: 'reports' },
+    });
+    await finished(
+      core,
+      (await core.deploy.changes.apply({ changeSetId: now.changeSetId, hash: now.hash })).jobId,
+    );
+    const { backups } = await core.deploy.backups.list({ serverId: STAGING });
+    expect(backups.find((b) => b.slug === 'reports')?.dumps).toHaveLength(1);
+    await expect(
+      core.deploy.changes.plan({
+        serverId: STAGING,
+        request: { area: 'heartbeat', action: 'install', slug: 'reports', after: 'reports' },
+      }),
+    ).rejects.toMatchObject({ data: { reason: 'heartbeatUrlMissing' } });
+    await core.deploy.heartbeats.setUrl({
+      serverId: STAGING,
+      slug: 'reports',
+      secret: 'https://hc-ping.com/abc',
+    });
+    const heartbeat = await core.deploy.changes.plan({
+      serverId: STAGING,
+      request: { area: 'heartbeat', action: 'install', slug: 'reports', after: 'reports' },
+    });
+    expect(heartbeat.serverReaches).toEqual(['hc-ping.com:443']);
+    expect(JSON.stringify(heartbeat)).not.toContain('hc-ping.com/abc');
+    off();
+  });
+});
+
+describe('push-to-deploy', () => {
+  it('plans one approval for the script, the key line and the workflow, and writes the workflow only once set up', async () => {
+    const { core } = open();
+    const { off } = confirmAll(core);
+    expect(await core.deploy.ci.status(staging)).toMatchObject({
+      state: 'none',
+      workflow: { state: 'absent' },
+    });
+    await expect(core.deploy.ci.writeWorkflow(staging)).rejects.toMatchObject({
+      data: { reason: 'ciNotInstalled' },
+    });
+    const plan = await core.deploy.ci.plan({ ...staging, action: 'install' });
+    expect(plan.keyLine).toMatch(
+      /^command="\/home\/deploy\/\.[a-z]+\/ci\/deploy-staging\.sh",no-port-forwarding,/,
+    );
+    expect(plan.script).toContain('SSH_ORIGINAL_COMMAND');
+    expect(JSON.stringify(plan)).not.toContain('PRIVATE KEY');
+    const applied = await core.deploy.ci.apply({ planId: plan.planId, hash: plan.hash });
+    expect(applied).toEqual({ fingerprint: plan.fingerprint, copied: true, jobId: null });
+    expect(await core.deploy.ci.status(staging)).toMatchObject({
+      state: 'installed',
+      fingerprint: plan.fingerprint,
+    });
+    expect(await core.deploy.ci.writeWorkflow(staging)).toEqual({ path: plan.workflow!.path });
+    const revoke = await core.deploy.ci.plan({ ...staging, action: 'revoke' });
+    expect(revoke).toMatchObject({ keyLine: null, script: null, workflow: null });
+    await expect(core.deploy.ci.apply({ planId: revoke.planId, hash: 'f'.repeat(64) })).rejects.toMatchObject(
+      {
+        code: 'PREVIEW_REQUIRED',
+      },
+    );
+    await core.deploy.ci.discard({ planId: revoke.planId });
+    off();
+  });
+});

@@ -20,6 +20,12 @@ import {
   type DeployRungInfo,
   type DeployStepState,
 } from './runs';
+import {
+  BackupChangeRequestSchema,
+  HeartbeatChangeRequestSchema,
+  type BackupChangeRequest,
+  type HeartbeatChangeRequest,
+} from './backups';
 import { ProvisionStepRequestSchema, type ProvisionStepRequest } from './provision-profile';
 import {
   FIREWALL_RULES_MAX,
@@ -36,7 +42,8 @@ import {
 // packages), approved by its hash, and applied by a detached job on the Server that validates before any reload and
 // restores the files on failure. No field carries a sudo password: privileged commands run as `sudo -n` or not at all.
 // Deploy Phase 3 plan §3.4 and §5.3 (2.31.0): the `provision` area's steps, and a firewall `apply` that also turns ufw
-// on, so a fresh server's rules and its switch are one guarded change set.
+// on, so a fresh server's rules and its switch are one guarded change set. Deploy Phase 4 plan §3.4 and §3.5 (2.36.0):
+// the `backup` and `heartbeat` areas' timers (backups.ts); a heartbeat's request never holds its URL.
 
 /**
  * The areas a change request names. `keepLive` re-stamps a hand-edited file's header without changing its body;
@@ -52,6 +59,8 @@ export const SERVER_AREAS = [
   'firewall',
   'keepLive',
   'provision',
+  'backup',
+  'heartbeat',
 ] as const;
 export type ServerArea = (typeof SERVER_AREAS)[number];
 
@@ -71,7 +80,9 @@ export type ServerChangeRequest =
   | { area: 'firewall'; action: 'apply'; rules: FirewallRule[]; enable?: boolean }
   | { area: 'firewall'; action: 'enable' | 'disable' }
   | { area: 'keepLive'; path: string }
-  | ProvisionStepRequest;
+  | ProvisionStepRequest
+  | BackupChangeRequest
+  | HeartbeatChangeRequest;
 
 /** Every action a request names; a keepLive or provision job's is `apply`. */
 export const SERVER_CHANGE_ACTIONS = [
@@ -303,6 +314,8 @@ export const ServerChangeRequestSchema = z.discriminatedUnion('area', [
   ]),
   z.strictObject({ area: z.literal('keepLive'), path: ManagedPathSchema }),
   ProvisionStepRequestSchema,
+  BackupChangeRequestSchema,
+  HeartbeatChangeRequestSchema,
 ]);
 
 const fileText = utf8Text(SERVER_FILE_MAX_BYTES, 'A managed file');

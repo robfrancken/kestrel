@@ -88,13 +88,13 @@ describe('the .env key editor', () => {
 
   // §3.3: no contract field carries a sudo password, and the env editor's values are named `secret`, so the core's
   // redactor scrubs them wherever they are logged by mistake.
-  it('takes no secret-looking key in any deploy.* params but deploy.env.set’s secret', () => {
+  it('takes no secret-looking key in any deploy.* params but deploy.env.set’s and the heartbeat URL’s secret', () => {
     const secretKeys = Object.entries(DEPLOY_METHODS).flatMap(([name, spec]) =>
       schemaKeys(spec.params)
         .filter((path) => SECRET_NAME_PATTERN.test(path.split('.').at(-1) ?? ''))
         .map((path) => `${name}: ${path}`),
     );
-    expect(secretKeys).toEqual(['deploy.env.set: changes.secret']);
+    expect(secretKeys).toEqual(['deploy.env.set: changes.secret', 'deploy.heartbeats.setUrl: secret']);
   });
 });
 

@@ -306,7 +306,9 @@
         "cron": "Cron",
         "firewall": "Firewall",
         "keepLive": "Keep live",
-        "provision": "Provisioning"
+        "provision": "Provisioning",
+        "backup": "Backup",
+        "heartbeat": "Heartbeat"
       },
       "action": {
         "apply": "apply",

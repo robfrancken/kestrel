@@ -1023,6 +1023,36 @@ describe('every RPC method', () => {
         await call('deploy.provision.resume', () =>
           seeded.core.deploy.provision.resume({ provisionId: 'prov_seed_half_1' }),
         );
+        // Deploy Phase 4 (deploy Phase 4 plan §5): smoke checks, logs, the audit, timers and push-to-deploy, on
+        // shop's staging and shop-staging.
+        const { smokeRunId } = await call('deploy.smoke.run', () =>
+          seeded.core.deploy.smoke.run({ deployId: 'dep_seed_staging_1' }),
+        );
+        await call('deploy.smoke.get', () => seeded.core.deploy.smoke.get({ smokeRunId }));
+        await call('deploy.smoke.list', () => seeded.core.deploy.smoke.list(staged));
+        await call('deploy.logs.sources', () => seeded.core.deploy.logs.sources(staged));
+        await call('deploy.logs.read', () => seeded.core.deploy.logs.read({ ...staged, source: 'app' }));
+        const { followId } = await call('deploy.logs.follow', () =>
+          seeded.core.deploy.logs.follow({ ...staged, source: 'app' }),
+        );
+        await call('deploy.logs.unfollow', () => seeded.core.deploy.logs.unfollow({ followId }));
+        await call('deploy.audit.run', () => seeded.core.deploy.audit.run({ serverId }));
+        await call('deploy.audit.last', () => seeded.core.deploy.audit.last({ serverId }));
+        await call('deploy.backups.list', () => seeded.core.deploy.backups.list({ serverId }));
+        await call('deploy.heartbeats.setUrl', () =>
+          seeded.core.deploy.heartbeats.setUrl({ serverId, slug: 'shop', secret: 'https://hc-ping.com/new' }),
+        );
+        await call('deploy.heartbeats.list', () => seeded.core.deploy.heartbeats.list({ serverId }));
+        await call('deploy.ci.status', () => seeded.core.deploy.ci.status(staged));
+        const droppedCi = await call('deploy.ci.plan', () =>
+          seeded.core.deploy.ci.plan({ ...staged, action: 'install' }),
+        );
+        await call('deploy.ci.discard', () => seeded.core.deploy.ci.discard({ planId: droppedCi.planId }));
+        const ci = await seeded.core.deploy.ci.plan({ ...staged, action: 'install' });
+        await call('deploy.ci.apply', () =>
+          seeded.core.deploy.ci.apply({ planId: ci.planId, hash: ci.hash }),
+        );
+        await call('deploy.ci.writeWorkflow', () => seeded.core.deploy.ci.writeWorkflow(staged));
       } finally {
         seeded.close();
       }
