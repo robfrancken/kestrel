@@ -41,6 +41,8 @@ export interface WorldOptions {
   resolvConf?: string | null;
   resolvectl?: boolean;
   pkexec?: boolean;
+  /** Files that exist but can't be read (EACCES). */
+  unreadable?: string[];
 }
 
 export function systemWorld(options: WorldOptions) {
@@ -56,7 +58,10 @@ export function systemWorld(options: WorldOptions) {
   const deps: SystemServiceDeps = {
     store,
     platform: options.platform,
-    read: (file) => Promise.resolve(files.get(file) ?? null),
+    read: (file) =>
+      options.unreadable?.includes(file)
+        ? Promise.reject(Object.assign(new Error('EACCES: permission denied'), { code: 'EACCES' }))
+        : Promise.resolve(files.get(file) ?? null),
     probe: {
       resolvConf: () => Promise.resolve(options.resolvConf ?? null),
       resolvectl: () => Promise.resolve(options.resolvectl ?? false),

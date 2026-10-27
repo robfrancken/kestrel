@@ -112,6 +112,27 @@ describe('the system-change engine', () => {
     expect(store.siteSystemChanges.get('testNames')).toBeNull();
   });
 
+  it('never overwrites a file that appeared between the preview and the apply', async () => {
+    const { system, files, calls } = darwin();
+    const preview = await system.preview('testNames', false);
+    files.set(RESOLVER, 'nameserver 127.0.0.1\n# puma-dev\n');
+
+    await expect(system.apply('testNames', preview.previewHash, ORIGIN)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'ownedByAnotherTool' },
+    });
+    expect(calls.elevate).toEqual([]);
+    expect(files.get(RESOLVER)).toBe('nameserver 127.0.0.1\n# puma-dev\n');
+  });
+
+  it('stops at a file it can’t read, never taking it for a missing one', async () => {
+    const hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
+    const { system, calls } = systemWorld({ platform: 'win32', files: { [hosts]: 'x' }, unreadable: [hosts] });
+
+    await expect(system.preview('testNames', false)).rejects.toMatchObject({ code: 'IO_ERROR' });
+    expect(calls.elevate).toEqual([]);
+  });
+
   it('refuses to plan a file larger than a preview can show, instead of writing part of it', async () => {
     const hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
     const { system, store } = systemWorld({ platform: 'win32', files: { [hosts]: '# x\n'.repeat(20_000) } });

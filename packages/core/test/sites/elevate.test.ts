@@ -81,6 +81,13 @@ describe('renderScript', () => {
     expect(spawnSync('pwsh', ['-NoProfile', '-Command', check], { input: script }).status).toBe(0);
   });
 
+  it('runs every POSIX script with root’s own PATH, never the user’s', () => {
+    for (const platform of ['darwin', 'linux'] as const)
+      expect(renderScript(steps('/etc/resolver/test'), platform, ['/etc/resolver/test']).split('\n')[0]).toBe(
+        'PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH',
+      );
+  });
+
   it('refuses a path outside the allowed list, and a hostile word in a command', () => {
     expect(() => renderScript(steps('/etc/passwd'), 'darwin', ['/etc/resolver/test'])).toThrow();
     expect(() =>
@@ -124,6 +131,41 @@ describe('renderScript', () => {
     expect(spawnSync('/bin/sh', ['-c', remove]).status).toBe(0);
     expect(existsSync(target)).toBe(false);
     expect(execFileSync('ls', [folder]).toString()).toBe('');
+  });
+
+  it('writeFile only creates: a file already there exits 3 and is left as it was (unprivileged, temp folder)', () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'suite-elevate-'));
+    folders.push(folder);
+    const target = path.join(folder, 'test');
+    writeFileSync(target, 'nameserver 127.0.0.1\n# another tool’s\n');
+    const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
+
+    const write = renderScript([{ action: 'writeFile', path: target, content: HOSTILE, admin: true }], platform, [
+      target,
+    ]);
+
+    expect(spawnSync('/bin/sh', ['-c', write]).status).toBe(3);
+    expect(readFileSync(target, 'utf8')).toBe('nameserver 127.0.0.1\n# another tool’s\n');
+  });
+
+  it('exits 1 for its own failures, so pkexec’s 126 and 127 mean only what pkexec says', () => {
+    const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
+    const script = renderScript([{ action: 'run', argv: ['no-such-command-x9'], admin: true }], platform, []);
+
+    expect(spawnSync('/bin/sh', ['-c', script]).status).toBe(1);
+  });
+
+  it('removes Windows’ temp file whatever happens, and checks an empty hash as a failure', () => {
+    const hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
+    const script = renderScript(
+      [{ action: 'replaceFile', path: hosts, content: HOSTILE, expectSha256: 'a'.repeat(64), admin: true }],
+      'win32',
+      [hosts],
+    );
+    expect(script).toMatch(/finally \{ if \(Test-Path -LiteralPath \$tmp\) \{ Remove-Item -LiteralPath \$tmp -Force \} \}/);
+    expect(script).toMatch(/if \(-not \$d\) \{ exit 1 \}/);
+    const create = renderScript([{ action: 'writeFile', path: hosts, content: HOSTILE, admin: true }], 'win32', [hosts]);
+    expect(create).toContain(`if (Test-Path -LiteralPath '${hosts}') { exit 3 }`);
   });
 });
 
@@ -192,11 +234,9 @@ describe('runElevated', () => {
     const encoded = /'-EncodedCommand','([A-Za-z0-9+/=]+)'/.exec(outer)?.[1] ?? '';
     expect(Buffer.from(encoded, 'base64').toString('utf16le')).toBe(renderScript(replace, 'win32', [hosts]));
 
-    const cancelled = fake({
-      code: 1,
-      stderr:
-        'Start-Process : This command cannot be run due to the error: The operation was canceled by the user.',
-    });
+    expect(outer).toContain('NativeErrorCode -eq 1223');
+    // UAC's cancel, by its error code (1223), in any language.
+    const cancelled = fake({ code: 1223, stderr: 'Der Vorgang wurde vom Benutzer abgebrochen.' });
     expect(
       await runElevated(replace, {
         platform: 'win32',
