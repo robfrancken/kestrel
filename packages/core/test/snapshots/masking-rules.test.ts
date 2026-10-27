@@ -126,18 +126,62 @@ describe('a clone’s masked columns', () => {
     expect(maskingOf([odd], [{ columns: {} }]).masking).toEqual([]);
   });
 
-  it('gives a column whose type the function can’t take NULL, and refuses a NOT NULL one', () => {
+  it('finds camelCase names as words', () => {
+    const people: SourceTable = {
+      schema: 'public',
+      name: 'contacts',
+      columns: [col('emailAddress'), col('firstName'), col('phoneNumber'), col('dateOfBirth', 'date')],
+    };
+    expect(maskingOf([people], []).masking.map((m) => [m.column, m.fn])).toEqual([
+      ['emailAddress', 'email'],
+      ['firstName', 'name'],
+      ['phoneNumber', 'phone'],
+      ['dateOfBirth', 'date'],
+    ]);
+  });
+
+  it('leaves a name match its type can’t take to check by hand, NULL or not, and never refuses for it', () => {
     const typed: SourceTable = {
       schema: 'public',
       name: 'people',
-      columns: [col('email', 'integer'), col('mac', 'macaddr'), col('phone', 'bigint', false)],
+      columns: [
+        col('email_verified', 'boolean', false),
+        col('login_count', 'integer', false),
+        col('city_id', 'bigint'),
+        col('phone_kind', 'phone_kinds', false),
+        col('mac', 'macaddr'),
+      ],
     };
-    const nullable: SourceTable = { ...typed, columns: typed.columns.slice(0, 2) };
-    expect(maskingOf([nullable], []).masking).toEqual([
-      { table: 'people', column: 'email', fn: 'null', reason: 'name' },
-      { table: 'people', column: 'mac', fn: 'null', reason: 'type' },
+    const { masking, checkByHand } = maskingOf([typed], []);
+    expect(masking).toEqual([{ table: 'people', column: 'mac', fn: 'null', reason: 'type' }]);
+    expect(checkByHand).toEqual([
+      { table: 'people', column: 'email_verified' },
+      { table: 'people', column: 'login_count' },
+      { table: 'people', column: 'city_id' },
+      { table: 'people', column: 'phone_kind' },
     ]);
-    expect(() => maskingOf([typed], [])).toThrow(
+  });
+
+  it('masks a NOT NULL secret of any type with a constant of its type, never refusing', () => {
+    const secrets: SourceTable = {
+      schema: 'public',
+      name: 'devices',
+      columns: [col('pin', 'integer', false), col('salt', 'bytea', false), col('api_token', 'uuid')],
+    };
+    expect(maskingOf([secrets], []).masking).toEqual([
+      { table: 'devices', column: 'pin', fn: 'text', reason: 'secret' },
+      { table: 'devices', column: 'salt', fn: 'text', reason: 'secret' },
+      { table: 'devices', column: 'api_token', fn: 'null', reason: 'secret' },
+    ]);
+  });
+
+  it('refuses only a rule the column’s type can’t take, which the project file can fix', () => {
+    const counts: SourceTable = {
+      schema: 'public',
+      name: 'users',
+      columns: [col('login_count', 'integer', false)],
+    };
+    expect(() => maskingOf([counts], [{ columns: { login_count: 'email' } }])).toThrow(
       expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'maskingIncomplete' } }),
     );
   });

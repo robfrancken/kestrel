@@ -39,6 +39,17 @@ export const maskingDatabaseName = (database: string, cloneId: string): string =
 export const isReservedDatabase = (name: string): boolean =>
   /__(?:snap|restore)_[0-9a-f]{12}$/.test(name) || name.includes('__masking_');
 
+/**
+ * A server's own databases (the review of #381), never a restore's or a clone's target: Postgres's `postgres` and
+ * templates; MySQL's and MariaDB's system schemas.
+ */
+export function isSystemDatabase(engine: string, name: string): boolean {
+  if (engine === 'postgres') return name === 'postgres' || /^template/i.test(name);
+  if (engine === 'mysql' || engine === 'mariadb')
+    return ['mysql', 'sys', 'information_schema', 'performance_schema'].includes(name.toLowerCase());
+  return false;
+}
+
 /** Whether `name` is the server database {brand} made for this snapshot, by its own pattern only. */
 export function isOwnSnapshotDatabase(name: string, snapshotId: string): boolean {
   const found = OWN.exec(name);

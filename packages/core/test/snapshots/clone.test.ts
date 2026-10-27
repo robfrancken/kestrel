@@ -15,10 +15,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoreServices, JobHandle } from '#core/services';
 import type { BuildContext } from '#core/snapshots/engines';
 import { clonePlan } from '#core/snapshots/masking/clone';
+import { setterSql } from '#core/snapshots/masking/sql';
 import { maskingDatabaseName } from '#core/snapshots/names';
 import { createMemoryStore } from '#core/store/memory';
 import type { SnapshotRow } from '#core/store/types';
 import { runPipe, type PipeEnd } from '#core/transfer/tools/run';
+import { chooseTool } from '#core/transfer/tools/status';
 
 // Capture and snapshot design §10.2, §12 and §13.3 (WP 13.19c), on fake sessions: a masked clone streams the chosen
 // tables into a staging database of its own, masks them, checks every masked column, and only then replaces the
@@ -39,7 +41,10 @@ vi.mock('#core/transfer/tools/status', async (original) => ({
 }));
 
 const dirs: string[] = [];
-beforeEach(() => vi.mocked(runPipe).mockClear());
+beforeEach(() => {
+  vi.mocked(runPipe).mockClear();
+  vi.mocked(chooseTool).mockClear();
+});
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
@@ -66,6 +71,8 @@ interface Options {
   failOn?: RegExp;
   /** The marker a MySQL staging database holds. */
   marker?: string | null;
+  /** Triggers the staging database has. */
+  triggers?: number;
 }
 
 function fake(options: Options = {}) {
@@ -100,22 +107,49 @@ function fake(options: Options = {}) {
       ? postgresDescriptor.createDialect(null)
       : mysqlDescriptor.createDialect({ version: '8.4.0', versionNumber: 80400, flavor: null });
   /** Every statement run outside the plan's reads, with the connection and database its session is on. */
-  const ran: { connectionId: string; database: string | null; sql: string }[] = [];
+  const ran: { connectionId: string; database: string | null; sql: string; shown?: string }[] = [];
+  /** What the console, the logs and errors got: they must never hold the clone's salt or shift. */
+  const heard: string[] = [];
+  // The stream, in the order of the statements: a mark for each dump run, with its sections.
+  vi.mocked(runPipe).mockImplementation((source: PipeEnd) => {
+    ran.push({
+      connectionId: 'pipe',
+      database: null,
+      sql: `-- pipe ${source.args.filter((a) => a.startsWith('--section')).join(' ')}`,
+    });
+    return Promise.resolve();
+  });
   const session = (connectionId: string, key: string, database: string | null) => ({
     dialect: () => dialect,
-    execute: async (sql: string, opts: { onRows: (rows: unknown[][]) => Promise<void> }) => {
+    execute: async (
+      sql: string,
+      opts: {
+        onRows: (rows: unknown[][]) => Promise<void>;
+        consoleEntry?: { sql: string; redact: (m: string) => string };
+      },
+    ) => {
       if (key.startsWith('job:snapshot-read')) {
         if (/information_schema\.columns/i.test(sql)) return opts.onRows(SCHEMA).then(() => ({}));
         const name = /(?:datname|SCHEMA_NAME) = '([^']+)'\s*$/.exec(sql)?.[1];
         return opts.onRows(name !== undefined && databases.has(name) ? [[1024, 0]] : []).then(() => ({}));
       }
-      ran.push({ connectionId, database, sql });
+      ran.push({
+        connectionId,
+        database,
+        sql,
+        ...(opts.consoleEntry ? { shown: opts.consoleEntry.sql } : {}),
+      });
+      // As the managed session records it: the console entry's text, and an error's message redacted.
+      heard.push(opts.consoleEntry?.sql ?? sql);
+      if (opts.consoleEntry) heard.push(opts.consoleEntry.redact(`error near ${sql}`));
       if (options.failOn?.test(sql)) throw suiteError('IO_ERROR', 'refused');
+      if (/information_schema\.TRIGGERS/.test(sql))
+        return opts.onRows([[options.triggers ?? 0]]).then(() => ({}));
       if (/^SELECT count\(\*\)/.test(sql)) await opts.onRows([[options.unmasked ?? 0]]);
       if (/__suite_masking`?\s*$/.test(sql) && sql.startsWith('SELECT'))
         await opts.onRows(options.marker === null ? [] : [[options.marker ?? ID]]);
       const created = /^CREATE DATABASE [`"]([^`"]+)[`"]$/.exec(sql)?.[1];
-      const dropped = /^DROP DATABASE (?:IF EXISTS )?[`"]([^`"]+)[`"]$/.exec(sql)?.[1];
+      const dropped = /^DROP DATABASE (?:IF EXISTS )?[`"]([^`"]+)[`"](?: WITH \(FORCE\))?$/.exec(sql)?.[1];
       const renamed = /^ALTER DATABASE "([^"]+)" RENAME TO "([^"]+)"$/.exec(sql);
       if (created) databases.add(created);
       if (dropped) databases.delete(dropped);
@@ -129,7 +163,12 @@ function fake(options: Options = {}) {
   const services = {
     store,
     paths: { dataDir, tempDir: path.join(dataDir, 'tmp'), logsDir: path.join(dataDir, 'logs') },
-    logger: { warn: () => undefined, info: () => undefined, error: () => undefined, debug: () => undefined },
+    logger: Object.fromEntries(
+      ['warn', 'info', 'error', 'debug'].map((level) => [
+        level,
+        (...args: unknown[]) => void heard.push(JSON.stringify(args)),
+      ]),
+    ),
     safety: { check: () => Promise.resolve({ allowed: true }), confirmationFor: () => null },
     connections: {
       info: () => ({ serverVersionNumber: engine === 'postgres' ? 180000 : 80400 }),
@@ -172,7 +211,7 @@ function fake(options: Options = {}) {
     invalidate: () => undefined,
   };
   const job: JobHandle = { jobId: 'j1', signal: new AbortController().signal, progress: () => undefined };
-  return { store, ran, ctx, job, databases, dialect };
+  return { store, ran, ctx, job, databases, dialect, heard };
 }
 
 const clone = (patch: Partial<Extract<SnapshotAction, { action: 'clone' }>> = {}) =>
@@ -316,8 +355,16 @@ describe('a masked clone on Postgres', () => {
     expect(ran[setter]!.sql).toContain(SECRETS.salt);
     expect(ran[update]).toMatchObject({ database: STAGING });
     expect(ran.filter((r) => r.sql.includes(SECRETS.salt))).toHaveLength(1);
+    // Tables and rows streamed first; triggers, indexes and constraints only once the rows are masked and checked, so
+    // no source trigger fires during masking (the review of #381).
+    const data = index(ran, /^-- pipe --section=pre-data --section=data$/);
+    const post = index(ran, /^-- pipe --section=post-data$/);
+    expect(data).toBeGreaterThan(create);
+    expect(data).toBeLessThan(setter);
+    expect(post).toBeGreaterThan(check);
+    expect(post).toBeLessThan(drop);
     // Streamed: pg_dump of the chosen tables into psql on the staging database, through no file.
-    expect(runPipe).toHaveBeenCalledTimes(1);
+    expect(runPipe).toHaveBeenCalledTimes(2);
     const [source, sink] = vi.mocked(runPipe).mock.calls[0]! as unknown as [PipeEnd, PipeEnd];
     expect(source.args).toEqual(
       expect.arrayContaining(['--table="public"."users"', '--table="public"."orders"']),
@@ -339,7 +386,9 @@ describe('a masked clone on Postgres', () => {
       data: { reason: 'maskingIncomplete' },
     });
     expect(index(ran, /^DROP DATABASE "shop_dev"$/)).toBe(-1);
-    expect(index(ran, new RegExp(`^DROP DATABASE IF EXISTS "${STAGING}"$`))).toBeGreaterThan(-1);
+    expect(index(ran, new RegExp(`^DROP DATABASE IF EXISTS "${STAGING}" WITH \\(FORCE\\)$`))).toBeGreaterThan(
+      -1,
+    );
     expect(databases.has(STAGING)).toBe(false);
     expect(databases.has('shop_dev')).toBe(true);
     expect(store.snapshots.list()).toEqual([]);
@@ -384,11 +433,65 @@ describe('a masked clone on Postgres', () => {
     store.snapshots.put(leftover);
     databases.add(leftover.serverName!);
     const built = await clonePlan(ctx, clone());
-    const drop = `DROP DATABASE IF EXISTS "${leftover.serverName}"`;
+    const drop = `DROP DATABASE IF EXISTS "${leftover.serverName}" WITH (FORCE)`;
     expect(built.gate?.statements.map((s) => s.sql)).toContain(drop);
     await built.run(job);
     expect(index(ran, new RegExp(`^${drop.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`))).toBeGreaterThan(-1);
     expect(store.snapshots.get(old)).toBeNull();
+  });
+});
+
+describe('what a masked clone keeps to itself (the review of #381)', () => {
+  it('never lets the salt or the shift into a console entry, a log line or an error', async () => {
+    for (const engine of ['postgres', 'mysql'] as const) {
+      const { ctx, job, ran, heard } = fake({ engine, replacing: true });
+      await (await clonePlan(ctx, clone())).run(job);
+      const setter = ran.find((r) => r.sql.includes(SECRETS.salt));
+      expect(setter?.shown, engine).toBe(setterSql(engine, null));
+      const joined = heard.join('\n');
+      expect(joined).not.toContain(SECRETS.salt);
+      expect(joined).not.toContain(`'${SECRETS.shift}'`);
+    }
+  });
+
+  it('drops a tool’s own words from a failed stream: they can quote an unmasked value', async () => {
+    const { ctx, job } = fake();
+    vi.mocked(runPipe).mockRejectedValueOnce(
+      suiteError('TOOL_FAILED', 'psql failed (exit code 3)', {
+        detail:
+          'ERROR: duplicate key value violates unique constraint "users_email_key"\nDETAIL: Key (email)=(alice@example.com)',
+      }),
+    );
+    const failure = await (await clonePlan(ctx, clone())).run(job).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ code: 'TOOL_FAILED' });
+    expect(JSON.stringify(failure)).not.toContain('alice@example.com');
+  });
+
+  it('refuses a pg_dump before the CVE-2025-8714 fix for a source that isn’t local', async () => {
+    const { ctx, job, ran } = fake();
+    vi.mocked(chooseTool).mockResolvedValueOnce({
+      name: 'pg_dump',
+      path: '/usr/bin/pg_dump',
+      version: 'pg_dump (PostgreSQL) 17.5',
+    });
+    await expect((await clonePlan(ctx, clone())).run(job)).rejects.toMatchObject({ code: 'TOOL_FAILED' });
+    expect(ran).toEqual([]);
+  });
+
+  it('never clones into a server’s own databases', async () => {
+    for (const [engine, names] of [
+      ['postgres', ['postgres', 'template0', 'template1']],
+      ['mysql', ['mysql', 'sys', 'information_schema', 'performance_schema']],
+    ] as const) {
+      const { ctx } = fake({ engine });
+      for (const database of names)
+        await expect(
+          clonePlan(ctx, clone({ into: { connectionId: 'local', database } })),
+          database,
+        ).rejects.toMatchObject({
+          code: 'INVALID_INPUT',
+        });
+    }
   });
 });
 
@@ -408,6 +511,25 @@ describe('a masked clone on MySQL', () => {
       `RENAME TABLE \`${STAGING}\`.\`users\` TO \`shop_dev\`.\`users\`, \`${STAGING}\`.\`orders\` TO \`shop_dev\`.\`orders\``,
     );
     expect(databases.has(STAGING)).toBe(false);
+  });
+
+  it('copies no triggers, and leaves the target as it was when staging holds one anyway', async () => {
+    const { ctx, job, ran, databases } = fake({ engine: 'mysql', replacing: true, triggers: 1 });
+    const built = await clonePlan(ctx, clone());
+    expect(built.plan.steps.some((step) => /triggers aren’t copied/i.test(step.title))).toBe(true);
+    await expect(built.run(job)).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+    const [source] = vi.mocked(runPipe).mock.calls[0]! as unknown as [PipeEnd];
+    expect(source.args).toContain('--skip-triggers');
+    expect(index(ran, /^DROP DATABASE `shop_dev`$/)).toBe(-1);
+    expect(databases.has('shop_dev')).toBe(true);
+  });
+
+  it('says the target was made, not replaced, when the tables can’t move into a new one', async () => {
+    const { ctx, job } = fake({ engine: 'mysql', failOn: /^RENAME TABLE/ });
+    const built = await clonePlan(ctx, clone());
+    const failure = (await built.run(job).catch((error: unknown) => error)) as Error;
+    expect(failure.message).toContain('was made');
+    expect(failure.message).not.toContain('replaced');
   });
 
   it('never drops a staging database whose marker names another clone', async () => {

@@ -33,6 +33,8 @@ const SETUP: Record<Server['engine'], string[]> = {
     "INSERT INTO users VALUES (1, 'ada@example.com', 'Ada L', 'h1', 'pro'), (2, 'bo@example.com', NULL, 'h2', 'free')",
     'CREATE TABLE orders (id int PRIMARY KEY, user_id int, total decimal(8, 2), FOREIGN KEY (user_id) REFERENCES users (id))',
     'INSERT INTO orders VALUES (10, 1, 12.50), (11, 2, 3.00)',
+    // A trigger, which RENAME TABLE refuses to move: the clone copies none (the review of #381).
+    'CREATE TRIGGER orders_total BEFORE UPDATE ON orders FOR EACH ROW SET NEW.total = NEW.total',
     'CREATE TABLE sessions (id varchar(40) PRIMARY KEY, payload text NOT NULL, last_activity int)',
     "INSERT INTO sessions VALUES ('s1', 'serialized', 1)",
   ],
@@ -41,6 +43,8 @@ const SETUP: Record<Server['engine'], string[]> = {
     "INSERT INTO users VALUES (1, 'ada@example.com', 'Ada L', 'h1', 'pro'), (2, 'bo@example.com', NULL, 'h2', 'free')",
     'CREATE TABLE orders (id int PRIMARY KEY, user_id int, total decimal(8, 2), FOREIGN KEY (user_id) REFERENCES users (id))',
     'INSERT INTO orders VALUES (10, 1, 12.50), (11, 2, 3.00)',
+    // A trigger, which RENAME TABLE refuses to move: the clone copies none (the review of #381).
+    'CREATE TRIGGER orders_total BEFORE UPDATE ON orders FOR EACH ROW SET NEW.total = NEW.total',
     'CREATE TABLE sessions (id varchar(40) PRIMARY KEY, payload text NOT NULL, last_activity int)',
     "INSERT INTO sessions VALUES ('s1', 'serialized', 1)",
   ],
@@ -143,6 +147,14 @@ describe.each([server('pg18'), server('mysql84'), server('mariadb118')])(
         expect((await query('clone', 'SELECT count(*) FROM sessions')).map((row) => Number(row[0]))).toEqual([
           0,
         ]);
+        // MySQL and MariaDB clones copy no triggers (the review of #381).
+        if (target.engine !== 'postgres') {
+          const triggers = await query(
+            'clone',
+            `SELECT count(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = '${clone}'`,
+          );
+          expect(triggers.map((row) => Number(row[0]))).toEqual([0]);
+        }
       } finally {
         await t.services.connections.close('clone', windowA);
       }

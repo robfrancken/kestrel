@@ -92,6 +92,37 @@ describe.each(DIALECTS)('masking SQL on %s', (engine, dialect) => {
     }
   });
 
+  it('hashes MySQL values as bytes, so no collation stands between the salt and the value', () => {
+    const sql = updateSql(engine, dialect, table, [{ column: 'email', fn: 'email', type: 'varchar' }]);
+    if (engine === 'postgres') expect(sql).not.toContain('BINARY');
+    else expect(sql).toContain('CONCAT(CAST(@suite_masking_salt AS BINARY), CAST(`email` AS BINARY))');
+  });
+
+  it('writes a secret of another type as a constant of that type, and checks it is', () => {
+    const types =
+      engine === 'postgres'
+        ? { number: 'integer', binary: 'bytea', flag: 'boolean', id: 'uuid' }
+        : { number: 'int', binary: 'blob', flag: 'tinyint', id: 'char' };
+    const constants = [
+      { column: 'pin', fn: 'text', type: types.number },
+      { column: 'salt', fn: 'text', type: types.binary },
+      { column: 'secret_flag', fn: 'text', type: types.flag },
+      { column: 'api_token', fn: 'text', type: types.id },
+    ] as const;
+    const sql = updateSql(engine, dialect, table, [...constants]);
+    expect(sql).toContain(
+      `${dialect.quoteIdentifier('pin')} = CASE WHEN ${dialect.quoteIdentifier('pin')} IS NULL THEN NULL ELSE 0 END`,
+    );
+    expect(sql).not.toMatch(
+      /"pin" = CASE .* '\[masked\]'|`pin` = CASE WHEN `pin` IS NULL THEN NULL ELSE '\[masked\]'/,
+    );
+    for (const column of constants) {
+      const check = checkSql(engine, dialect, table, column);
+      expect(kind(check!, dialect)).toBe('read');
+    }
+    expect(checkSql(engine, dialect, table, constants[0])).toContain('= 0');
+  });
+
   it('checks each masked column with one read, none for a date or a kept one', () => {
     for (const column of masked.filter((m) => m.fn !== 'date')) {
       const sql = checkSql(engine, dialect, table, column);

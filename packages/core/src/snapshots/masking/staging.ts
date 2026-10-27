@@ -2,7 +2,7 @@ import { brand } from '@suite/brand';
 import { suiteError, type CellValue, type ConnectionConfig, type SnapshotAction } from '@suite/contracts';
 
 import { checkAppReads, collect, summaries } from '#core/runtime/table/statements';
-import type { CoreServices, JobHandle, ManagedSession } from '#core/services';
+import type { ConsoleEntryText, CoreServices, JobHandle, ManagedSession } from '#core/services';
 import type { SnapshotRow } from '#core/store/types';
 import { jobSession } from '#core/transfer/common';
 import {
@@ -35,9 +35,10 @@ export async function rowsOf(
   session: ManagedSession,
   sql: string,
   signal: AbortSignal,
+  consoleEntry?: ConsoleEntryText,
 ): Promise<CellValue[][]> {
   const { collected, options } = collect(signal);
-  await session.execute(sql, { origin: 'restore', ...options });
+  await session.execute(sql, { origin: 'restore', ...options, ...(consoleEntry ? { consoleEntry } : {}) });
   return collected.rows;
 }
 
@@ -54,7 +55,10 @@ export function stagingDrop(
   const dialect = services.connections.dialect(config.id);
   const q = (name: string) => dialect.quoteIdentifier(name);
   const pg = config.engine === 'postgres';
-  const drop = `DROP DATABASE IF EXISTS ${q(staging)}`;
+  // Postgres 13 and newer end what still holds the staging database, a cancelled tool's session too (the review of
+  // #381): on {brand}'s own staging name only, checked above.
+  const force = pg && (services.connections.info(config.id)?.serverVersionNumber ?? 0) >= 130000;
+  const drop = `DROP DATABASE IF EXISTS ${q(staging)}${force ? ' WITH (FORCE)' : ''}`;
   const first = pg
     ? { title: `End ${brand.name}’s own sessions on ${staging}`, sql: endOwnSessions(dialect, staging) }
     : {

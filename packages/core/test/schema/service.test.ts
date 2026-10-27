@@ -29,6 +29,19 @@ const metaEntries = (setup: Awaited<ReturnType<typeof seeded>>) =>
   setup.consoleEntries({ sessionKey: 'meta', origin: 'app' });
 
 describe('schema service: introspection', () => {
+  it('never lists {brand}’s own databases: a snapshot’s, a restore’s or a masked clone’s copy', async () => {
+    const setup = await seeded();
+    await setup.behindTheBack(
+      ...[
+        'shop',
+        'shop__snap_1a2b3c4d5e6f',
+        'shop__restore_1a2b3c4d5e6f',
+        'shop__masking_1a2b3c4d5e6f',
+      ].flatMap((name) => ddl({ kind: 'createDatabase', name, options: {} })),
+    );
+    expect(await setup.internals.schema.databases('conn-1')).toEqual(['postgres', 'shop']);
+  });
+
   it('returns databases, schemas and objects through the meta session, recording each as console.entry', async () => {
     const setup = await seeded();
     const { schema } = setup.internals;

@@ -34,6 +34,7 @@ import { chooseTool, toolsOf } from '#core/transfer/tools/status';
 import {
   isOwnSnapshotDatabase,
   isReservedDatabase,
+  isSystemDatabase,
   restoreDatabaseName,
   snapshotDatabaseName,
 } from './names';
@@ -545,7 +546,10 @@ export async function restorePlan(
       'INVALID_INPUT',
       `A ${snapshot.engine} snapshot can’t be restored into ${config.name}, a ${config.engine} database`,
     );
-  // Review of #364: a restore never replaces one of {brand}'s own databases, a snapshot's copy among them.
+  // Review of #364: a restore never replaces one of {brand}'s own databases, a snapshot's copy among them; nor (the
+  // review of #381) one of the server's own.
+  if (isSystemDatabase(config.engine, database))
+    throw suiteError('INVALID_INPUT', `${database} is the server’s own database: restore into another`);
   if (isReservedDatabase(database))
     throw suiteError(
       'INVALID_INPUT',

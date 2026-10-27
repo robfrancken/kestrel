@@ -14,6 +14,7 @@ import {
 import type { Introspector } from '@suite/driver-api';
 
 import type { EventBus } from '#core/services';
+import { isReservedDatabase } from '#core/snapshots/names';
 import type { RuntimeConnectionManager } from '../connection-manager';
 import type { ConnectionRuntime } from '../connection-runtime';
 import { SchemaCache, type DropScope, type EntryLevel } from './cache';
@@ -152,7 +153,8 @@ export function createSchemaService(deps: SchemaServiceDeps): SchemaService {
           label: 'Databases',
         }),
         (i) => i.databases(),
-      ),
+        // {brand}'s own copies (a snapshot's, a restore's, a masked clone's staging) are never offered (review of #381).
+      ).then((names) => names.filter((name) => !isReservedDatabase(name))),
 
     schemas: (connectionId, database) =>
       cached(

@@ -1,5 +1,6 @@
 import { brand } from '@suite/brand';
 import {
+  isSuiteError,
   suiteError,
   type BackupOptions,
   type ConnectionConfig,
@@ -31,7 +32,7 @@ import {
   type Built,
   type BuildContext,
 } from '../engines';
-import { isReservedDatabase, maskingDatabaseName } from '../names';
+import { isReservedDatabase, isSystemDatabase, maskingDatabaseName } from '../names';
 import { countOf } from '../rows/values';
 import { linkedTags, refusal, requireLocal, targetOf } from '../targets';
 import { maskingOf, sessionTables, type SourceTable } from './rules';
@@ -66,24 +67,34 @@ const isCloneEngine = (engine: string): engine is CloneEngine =>
 const pgPattern = (table: SourceTable): string =>
   `${[table.schema, table.name].map((part) => `"${part.replaceAll('"', '""')}"`).join('.')}`;
 
+type DumpRun = { tables: SourceTable[]; sections: string[] };
+
 /**
- * The dump runs: one per chunk of tables; on Postgres with more than one chunk, every chunk's tables and rows first,
- * then every chunk's indexes and constraints, so a foreign key never names a table not streamed yet.
+ * The dump runs, one per chunk of tables. On Postgres every chunk's tables and rows first (`data`), and only once they
+ * are masked and checked, every chunk's indexes, constraints and triggers (`post`), so no trigger of the source fires
+ * while masking and a foreign key never names a table not streamed yet (the review of #381). MySQL and MariaDB copy no
+ * triggers at all: `RENAME TABLE` refuses a table that has one.
  */
-function dumpRuns(
-  engine: CloneEngine,
-  tables: readonly SourceTable[],
-): { tables: SourceTable[]; sections: string[] }[] {
+function dumpRuns(engine: CloneEngine, tables: readonly SourceTable[]): { data: DumpRun[]; post: DumpRun[] } {
   const parts = chunks(tables);
-  if (engine !== 'postgres' || parts.length === 1)
-    return parts.map((part) => ({ tables: part, sections: [] }));
-  return [
-    ...parts.map((part) => ({ tables: part, sections: ['--section=pre-data', '--section=data'] })),
-    ...parts.map((part) => ({ tables: part, sections: ['--section=post-data'] })),
-  ];
+  if (engine !== 'postgres') return { data: parts.map((part) => ({ tables: part, sections: [] })), post: [] };
+  return {
+    data: parts.map((part) => ({ tables: part, sections: ['--section=pre-data', '--section=data'] })),
+    post: parts.map((part) => ({ tables: part, sections: ['--section=post-data'] })),
+  };
 }
 
-function dumpOptions(engine: CloneEngine, run: { tables: SourceTable[]; sections: string[] }): BackupOptions {
+/** The pg_dump versions with the fix for CVE-2025-8714, per major: a plain dump from a server that isn't local. */
+const PATCHED_PG_DUMP: Readonly<Record<number, number>> = { 17: 6, 16: 10, 15: 14, 14: 19, 13: 22 };
+
+function patchedPgDump(version: string | null): boolean {
+  const match = /(\d+)\.(\d+)/.exec(version ?? '');
+  if (!match) return false;
+  const [major, minor] = [Number(match[1]), Number(match[2])];
+  return major >= 18 || (PATCHED_PG_DUMP[major] !== undefined && minor >= PATCHED_PG_DUMP[major]);
+}
+
+function dumpOptions(engine: CloneEngine, run: DumpRun): BackupOptions {
   return {
     format: 'plain',
     schemaOnly: false,
@@ -94,7 +105,7 @@ function dumpOptions(engine: CloneEngine, run: { tables: SourceTable[]; sections
     noPrivileges: true,
     singleTransaction: true,
     routines: false,
-    triggers: true,
+    triggers: engine === 'postgres',
     events: false,
     extraArgs: run.sections,
   };
@@ -143,6 +154,8 @@ export async function clonePlan(
       'INVALID_INPUT',
       `${database} is one of ${brand.name}’s own databases: clone into another`,
     );
+  if (isSystemDatabase(config.engine, database))
+    throw suiteError('INVALID_INPUT', `${database} is the server’s own database: clone into another`);
   if (from.engine !== config.engine)
     throw suiteError(
       'INVALID_INPUT',
@@ -205,8 +218,10 @@ export async function clonePlan(
   // 3. The stream, shown as the source's dump tool (its password never shown).
   const runs = dumpRuns(engine, tables);
   const dumpName = toolsOf(engine).dump[0] ?? 'mysqldump';
-  const streamSteps: SnapshotPlan['steps'] = runs.map((run) => ({
-    title: `Stream ${run.tables.length === 1 ? run.tables[0]!.name : `${run.tables.length} tables`} from ${from.name} into ${staging}${run.sections.length === 1 ? ' (indexes and constraints)' : ''}, through no file`,
+  const what = (run: DumpRun) =>
+    run.tables.length === 1 ? run.tables[0]!.name : `${run.tables.length} tables`;
+  const streamStep = (run: DumpRun, title: string): SnapshotPlan['steps'][number] => ({
+    title,
     sql: null,
     argv: [
       dumpName,
@@ -215,7 +230,21 @@ export async function clonePlan(
         version: null,
       }),
     ],
-  }));
+  });
+  const dataSteps = runs.data.map((run) =>
+    streamStep(
+      run,
+      pg
+        ? `Stream ${what(run)}’s tables and rows from ${from.name} into ${staging}, through no file`
+        : `Stream ${what(run)} from ${from.name} into ${staging}, through no file (triggers aren’t copied)`,
+    ),
+  );
+  const postSteps = runs.post.map((run) =>
+    streamStep(
+      run,
+      `Stream ${what(run)}’s indexes, constraints and triggers, once the rows are masked and checked`,
+    ),
+  );
 
   // 4. Session tables emptied, every masked table masked, every masked column checked.
   const columnsOf = new Map<string, typeof masking>();
@@ -242,6 +271,14 @@ export async function clonePlan(
     const sql = checkSql(engine, dialect, qualified(byName.get(entry.table)!), typed(entry));
     return sql === null ? [] : [{ title: `Check ${entry.table}.${entry.column} is masked`, sql, entry }];
   });
+
+  // MySQL and MariaDB: a table with a trigger can't move, so none may be there before the target is dropped.
+  const movable: Step | null = pg
+    ? null
+    : {
+        title: `Check that no table in ${staging} has a trigger, which would stop it moving`,
+        sql: `SELECT count(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = ${dialect.literal(staging)}`,
+      };
 
   // 5. The target replaced, only now.
   const dropTarget: Step[] = replaced
@@ -285,8 +322,10 @@ export async function clonePlan(
   const steps: SnapshotPlan['steps'] = [
     ...sqlSteps(leftovers.flatMap(({ drop }) => drop.steps)),
     ...sqlSteps(create),
-    ...streamSteps,
+    ...dataSteps,
     ...sqlSteps([...mask, ...checks.map(({ title, sql }) => ({ title, sql }))]),
+    ...postSteps,
+    ...sqlSteps(movable ? [movable] : []),
     ...sqlSteps(replace),
     ...sqlSteps(cleanup),
   ];
@@ -339,6 +378,16 @@ export async function clonePlan(
       const sinkEndpoint = await services.connections.toolEndpoint(config.id, staging, origin);
       const context = { windowId: origin.windowId, signal: job.signal };
       const dumpTool = await chooseTool(services, from.id, toolsOf(engine).dump, 'dumpTool', context);
+      // A plain dump from a server that isn't local runs the source's SQL into psql: only a pg_dump with the fix.
+      if (pg && !source.local && !patchedPgDump(dumpTool.version))
+        throw suiteError(
+          'TOOL_FAILED',
+          `${dumpTool.name} ${dumpTool.version ?? ''} is older than the fix for CVE-2025-8714, which a clone from ${from.name} needs`.replace(
+            /\s+/g,
+            ' ',
+          ),
+          { hint: 'Use pg_dump 17.6, 16.10, 15.14, 14.19 or 13.22 or newer.' },
+        );
       const loadTool = await chooseTool(
         services,
         config.id,
@@ -366,8 +415,8 @@ export async function clonePlan(
           config,
           create.map((step) => step.sql),
         );
-        for (const run of runs)
-          await stream(services, job, engine, {
+        const pipe = (run: DumpRun) =>
+          stream(services, job, engine, {
             from,
             database: action.from.database,
             run,
@@ -377,14 +426,20 @@ export async function clonePlan(
             dumpTool,
             loadTool,
           });
+        for (const run of runs.data) await pipe(run);
 
-        // Masking runs on one session, which alone holds the clone's salt and shift.
+        // Masking runs on one session, which alone holds the clone's salt and shift. The setter's console entry and
+        // any error it raises show it as the plan does, never the values (the review of #381).
         const session = pg
           ? await services.connections.session(config.id, stagingKey, { database: staging })
           : await jobSession(services, config.id, job, null);
+        const shownSetter = setterSql(engine, null);
+        const redact = (message: string) =>
+          message.replaceAll(secrets.salt, '<salt>').replaceAll(`'${secrets.shift}'`, `'<shift>'`);
         for (const step of mask) {
-          const sql = step.sql === setterSql(engine, null) ? setterSql(engine, secrets) : step.sql;
-          await rowsOf(session, sql, job.signal);
+          if (step.sql === shownSetter)
+            await rowsOf(session, setterSql(engine, secrets), job.signal, { sql: shownSetter, redact });
+          else await rowsOf(session, step.sql, job.signal);
         }
         for (const { sql, entry } of checks) {
           const [[count] = []] = await rowsOf(session, sql, job.signal);
@@ -396,7 +451,16 @@ export async function clonePlan(
         }
         if (pg) {
           await services.connections.closeSession(config.id, stagingKey).catch(() => undefined);
+          for (const run of runs.post) await pipe(run);
           await runStatements(ctx, job, config, [stagingEnd.sql]);
+        }
+        if (movable) {
+          const [[count] = []] = await rowsOf(session, movable.sql, job.signal);
+          if (countOf(count) > 0)
+            throw suiteError(
+              'INVALID_INPUT',
+              `${staging} has triggers, so its tables can’t move into ${database}: nothing was replaced`,
+            );
         }
         const sqlsOf = (group: Step[]) => group.map((step) => step.sql);
         if (dropTarget.length > 0) {
@@ -421,7 +485,9 @@ export async function clonePlan(
         if (targetGone)
           throw suiteError(
             'IO_ERROR',
-            `${database} was replaced, but the masked copy couldn’t take its place: it is kept as ${staging}`,
+            replaced
+              ? `${database} was replaced, but the masked copy couldn’t take its place: it is kept as ${staging}`
+              : `${database} was made, but the masked tables couldn’t all move into it: they are kept in ${staging}`,
           );
         // Before the target is touched, the staging database goes, cancelled or not: its cleanup has its own signal.
         const cleanupJob: JobHandle = { ...job, signal: new AbortController().signal };
@@ -443,7 +509,7 @@ export async function clonePlan(
 interface StreamRun {
   from: ConnectionConfig;
   database: string;
-  run: { tables: SourceTable[]; sections: string[] };
+  run: DumpRun;
   sourceEndpoint: ToolEndpoint;
   sinkEndpoint: ToolEndpoint;
   staging: string;
@@ -451,8 +517,20 @@ interface StreamRun {
   loadTool: { name: string; path: string; version: string | null };
 }
 
-/** One dump run piped into the target's client on the staging database (§10.2): no file, both killed on any failure. */
-async function stream(
+/**
+ * One dump run piped into the target's client on the staging database (§10.2): no file, both killed on any failure. A
+ * failure keeps its message but not the tools' own words, which can quote an unmasked value (a COPY context line, a
+ * duplicate key): the review of #381.
+ */
+function stream(services: CoreServices, job: JobHandle, engine: CloneEngine, s: StreamRun): Promise<void> {
+  return pipeRun(services, job, engine, s).catch((error: unknown) => {
+    throw isSuiteError(error)
+      ? suiteError(error.code, error.message, error.hint === undefined ? {} : { hint: error.hint })
+      : error;
+  });
+}
+
+async function pipeRun(
   services: CoreServices,
   job: JobHandle,
   engine: CloneEngine,

@@ -3,7 +3,7 @@ import { randomBytes, randomInt } from 'node:crypto';
 import type { MaskingFunction } from '@suite/contracts';
 import type { Dialect } from '@suite/driver-api';
 
-import { columnKind } from './rules';
+import { columnKind, type ColumnKind } from './rules';
 
 // The masking functions as SQL (capture and snapshot design §13.2, WP 13.19c, the #352 note), per dialect: Postgres,
 // and MySQL with MariaDB. The core writes every expression; the project file only picks one of the nine functions,
@@ -58,11 +58,48 @@ export function setterSql(engine: CloneEngine, secrets: CloneSecrets | null): st
     : `SET @suite_masking_salt = '${salt}', @suite_masking_shift = '${shift}'`;
 }
 
+/**
+ * What `text` writes into a column that holds no text (rules.ts CONSTANT_KINDS): a constant of its own type, and how to
+ * tell a value is it. A secret NOT NULL column of any of these types is masked, never refused (the review of #381).
+ */
+function constantOf(
+  engine: CloneEngine,
+  kind: ColumnKind,
+): { value: string; is: (q: string) => string } | null {
+  const pg = family(engine) === 'postgres';
+  switch (kind) {
+    case 'number':
+      return { value: '0', is: (q) => `${q} = 0` };
+    case 'boolean':
+      return pg ? { value: 'false', is: (q) => `${q} = false` } : { value: '0', is: (q) => `${q} = 0` };
+    case 'binary':
+      return pg
+        ? { value: "''::bytea", is: (q) => `octet_length(${q}) = 0` }
+        : { value: "''", is: (q) => `LENGTH(${q}) = 0` };
+    case 'uuid':
+      return {
+        value: "'00000000-0000-0000-0000-000000000000'",
+        is: (q) => `${q}::text = '00000000-0000-0000-0000-000000000000'`,
+      };
+    case 'json':
+      return { value: "'{}'", is: (q) => (pg ? `${q}::text = '{}'` : `CAST(${q} AS CHAR) = '{}'`) };
+    case 'date':
+      return { value: "'1970-01-01'", is: (q) => `${q} = '1970-01-01'` };
+    case 'timestamp':
+      return { value: "'1970-01-01 00:00:00'", is: (q) => `${q} = '1970-01-01 00:00:00'` };
+    default:
+      return null;
+  }
+}
+
 /** The function's new value for column `q`, as SQL. */
 function expression(engine: CloneEngine, q: string, masked: MaskedColumn): string {
   const pg = family(engine) === 'postgres';
   const salt = SALT[family(engine)];
-  const h = pg ? `md5(${salt} || ${q}::text)` : `MD5(CONCAT(${salt}, ${q}))`;
+  // MySQL and MariaDB hash bytes, so no collation stands between the salt and the value (the review of #381).
+  const bytes = (text: string) => `CAST(${text} AS BINARY)`;
+  const salted = pg ? `${salt} || ${q}::text` : `CONCAT(${bytes(salt)}, ${bytes(q)})`;
+  const h = pg ? `md5(${salted})` : `MD5(${salted})`;
   /** The first byte of `<h>` as a number, 0 to 255. */
   const byte = pg ? `('x' || left(${h}, 2))::bit(8)::int` : `CONV(LEFT(${h}, 2), 16, 10)`;
   const concat = (...parts: string[]) => (pg ? parts.join(' || ') : `CONCAT(${parts.join(', ')})`);
@@ -79,11 +116,11 @@ function expression(engine: CloneEngine, q: string, masked: MaskedColumn): strin
         pg ? `lpad((${byte} % 100)::text, 2, '0')` : `LPAD(${byte} % 100, 2, '0')`,
       );
     case 'text':
-      return "'[masked]'";
+      return constantOf(engine, kind)?.value ?? "'[masked]'";
     case 'hash':
       return pg
-        ? `left(encode(sha256(convert_to(${salt} || ${q}::text, 'UTF8')), 'hex'), 16)`
-        : `LEFT(SHA2(CONCAT(${salt}, ${q}), 256), 16)`;
+        ? `left(encode(sha256(convert_to(${salted}, 'UTF8')), 'hex'), 16)`
+        : `LEFT(SHA2(${salted}, 256), 16)`;
     case 'date':
       if (!pg) return `${q} + INTERVAL ${SHIFT.mysql} DAY`;
       return kind === 'date' ? `${q} + ${SHIFT.postgres}` : `${q} + make_interval(days => ${SHIFT.postgres})`;
@@ -144,8 +181,12 @@ export function checkSql(
       return null;
     case 'null':
       return from;
-    case 'text':
-      return `${from} AND NOT (${pg ? `${q}::text` : q} = '[masked]')`;
+    case 'text': {
+      const constant = constantOf(engine, columnKind(masked.type));
+      return constant
+        ? `${from} AND NOT (${constant.is(q)})`
+        : `${from} AND NOT (${pg ? `${q}::text` : q} = '[masked]')`;
+    }
     default: {
       const pattern = CHECK_PATTERNS[masked.fn];
       return pg

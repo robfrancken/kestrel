@@ -175,8 +175,13 @@ async function apply(): Promise<void> {
 
           <section class="grid gap-1">
             <h3 class="text-sm font-semibold">{{ t('clone.masking.title') }}</h3>
-            <p v-if="plan.masking.length === 0" class="text-muted-foreground text-sm">
-              {{ t('clone.masking.none') }}
+            <!-- The hand-off always masks by the project file: an empty table means nothing needed it. -->
+            <p
+              v-if="plan.masking.length === 0"
+              class="text-muted-foreground text-sm"
+              data-testid="clone.masking.none"
+            >
+              {{ t('clone.masking.noneFound') }}
             </p>
             <CommonTable v-else>
               <CommonTableHeader>

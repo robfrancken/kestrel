@@ -1,6 +1,6 @@
 import type { DatabaseMasking, MaskingFunction, SnapshotPlan } from '@suite/contracts';
 
-import { isSecretColumn, isSessionTable } from '../rows/secret';
+import { hasRun, isSecretColumn, isSessionTable, wordsOf } from '../rows/secret';
 import { refusal } from '../targets';
 
 // Which of a clone's columns are masked, and why (capture and snapshot design §13.1, WP 13.19c):
@@ -12,9 +12,11 @@ import { refusal } from '../targets';
 // 3. names, as whole words of the column's name (and `name` alone only on tables of people), with the #352 note's
 //    username, user_name and login;
 // 4. Postgres's network types.
-// A function the column's type can't take becomes NULL when the column allows it; a NOT NULL column with none that
-// fits refuses the plan (`maskingIncomplete`), naming it. Text and JSON columns of a table that has masked columns but
-// aren't masked themselves are listed to check by hand: free text can hold what no rule finds.
+// What a column gets when its type can't take the function (the review of #381): a secret, NULL or a constant of its
+// own type; a name match (`email_verified`, `login_count`, `city_id`), nothing, listed to check by hand; a rule, NULL
+// when the column takes it, else the plan is refused (`maskingIncomplete`), which the project file can fix. Text and
+// JSON columns of a table that has masked columns but aren't masked themselves are listed to check by hand too: free
+// text can hold what no rule finds.
 
 export interface SourceColumn {
   name: string;
@@ -60,7 +62,19 @@ const NAMES: readonly (readonly [string, MaskingFunction])[] = [
 /** `name` alone is a person's name only on tables like these. */
 const PEOPLE = /^(?:users?|customers?|people|persons?|contacts?|members?)$/i;
 
-export type ColumnKind = 'text' | 'date' | 'timestamp' | 'inet' | 'cidr' | 'network' | 'json' | 'other';
+export type ColumnKind =
+  | 'text'
+  | 'date'
+  | 'timestamp'
+  | 'inet'
+  | 'cidr'
+  | 'network'
+  | 'json'
+  | 'number'
+  | 'boolean'
+  | 'binary'
+  | 'uuid'
+  | 'other';
 
 const KINDS: Record<string, ColumnKind> = {
   // Postgres, then MySQL and MariaDB.
@@ -84,6 +98,27 @@ const KINDS: Record<string, ColumnKind> = {
   macaddr8: 'network',
   json: 'json',
   jsonb: 'json',
+  smallint: 'number',
+  integer: 'number',
+  bigint: 'number',
+  numeric: 'number',
+  decimal: 'number',
+  real: 'number',
+  'double precision': 'number',
+  int: 'number',
+  tinyint: 'number',
+  mediumint: 'number',
+  float: 'number',
+  double: 'number',
+  boolean: 'boolean',
+  bytea: 'binary',
+  binary: 'binary',
+  varbinary: 'binary',
+  tinyblob: 'binary',
+  blob: 'binary',
+  mediumblob: 'binary',
+  longblob: 'binary',
+  uuid: 'uuid',
 };
 
 export const columnKind = (type: string): ColumnKind => KINDS[type.toLowerCase()] ?? 'other';
@@ -98,14 +133,19 @@ const FITS: Record<Exclude<MaskingFunction, 'null' | 'keep'>, readonly ColumnKin
   ip: ['text', 'inet', 'cidr'],
   date: ['date', 'timestamp'],
 };
-
-const words = (name: string): string[] => name.toLowerCase().split(/[^a-z0-9]+/);
-/** Whether `entry`'s words come in a row among the column name's words. */
-function hasWords(column: string, entry: string): boolean {
-  const have = words(column);
-  const want = words(entry);
-  return have.some((_, start) => want.every((word, n) => have[start + n] === word));
-}
+/**
+ * Kinds `text` writes a constant of the column's own type into (sql.ts): a secret or a rule's `text` on a column that
+ * holds no text (the review of #381), so a NOT NULL secret of any of these types never refuses the clone.
+ */
+export const CONSTANT_KINDS: ReadonlySet<ColumnKind> = new Set([
+  'number',
+  'boolean',
+  'binary',
+  'uuid',
+  'json',
+  'date',
+  'timestamp',
+]);
 
 /** A rule by name, as an own property only: a column named `constructor` is not Object's. */
 const own = <T>(record: Record<string, T> | undefined, key: string): T | undefined =>
@@ -113,27 +153,47 @@ const own = <T>(record: Record<string, T> | undefined, key: string): T | undefin
 
 function byName(table: string, column: string): MaskingFunction | null {
   if (PEOPLE.test(table) && column.toLowerCase() === 'name') return 'name';
-  return NAMES.find(([entry]) => hasWords(column, entry))?.[1] ?? null;
+  // Words as the step diff splits them (rows/secret.ts): camelCase too, so `firstName` is a first name.
+  const words = wordsOf(column);
+  return NAMES.find(([entry]) => hasRun(words, wordsOf(entry)))?.[1] ?? null;
 }
 
 function byType(kind: ColumnKind): MaskingFunction | null {
   if (kind === 'inet' || kind === 'cidr') return 'ip';
-  // No function writes a MAC address: NULL, which fits() gives a nullable column.
+  // No function writes a MAC address: NULL for a column that takes it.
   return kind === 'network' ? 'null' : null;
 }
 
-/** The function the column gets: `wanted` when its type takes it, else NULL when it allows it; null when neither. */
-function fit(wanted: MaskingFunction, column: SourceColumn): MaskingFunction | null {
-  if (wanted === 'keep') return 'keep';
-  // §13.2: `null` masks a NOT NULL column with `text`.
-  const fn = wanted === 'null' && !column.nullable ? 'text' : wanted;
-  if (fn === 'null' || FITS[fn].includes(columnKind(column.type))) return fn;
-  return column.nullable ? 'null' : null;
+const fits = (fn: MaskingFunction, kind: ColumnKind): boolean =>
+  fn === 'null' || fn === 'keep' || FITS[fn].includes(kind);
+
+/** Masked with `fn`, left to check by hand, or refused (null). */
+type Resolved = { fn: MaskingFunction } | 'byHand' | null;
+
+/** What a column the rules ask for gets, by why they ask (the review of #381). */
+function resolve(want: { fn: MaskingFunction; reason: Masked['reason'] }, column: SourceColumn): Resolved {
+  const kind = columnKind(column.type);
+  switch (want.reason) {
+    case 'secret':
+      // NULL, else `[masked]`, or a constant of the column's own type.
+      if (column.nullable) return { fn: 'null' };
+      return kind === 'text' || CONSTANT_KINDS.has(kind) ? { fn: 'text' } : null;
+    case 'rule': {
+      // §13.2: `null` masks a NOT NULL column with `text`. The project file can fix a rule its type can't take.
+      const fn = want.fn === 'null' && !column.nullable ? 'text' : want.fn;
+      if (fits(fn, kind) || (fn === 'text' && CONSTANT_KINDS.has(kind))) return { fn };
+      return column.nullable ? { fn: 'null' } : null;
+    }
+    case 'name':
+      // A name that only looks like one (`email_verified`, `login_count`, `city_id`): the user decides.
+      return fits(want.fn, kind) ? { fn: want.fn } : 'byHand';
+    case 'type':
+      return want.fn !== 'null' || column.nullable ? { fn: want.fn } : 'byHand';
+  }
 }
 
 function wanted(table: SourceTable, column: SourceColumn, rules: readonly DatabaseMasking[]) {
-  if (isSecretColumn(column.name))
-    return { fn: column.nullable ? 'null' : 'text', reason: 'secret' } as const;
+  if (isSecretColumn(column.name)) return { fn: 'null', reason: 'secret' } as const;
   const ruled = rules
     .map((rule) => own(own(rule.tables, table.name), column.name) ?? own(rule.columns, column.name))
     .find((fn) => fn !== undefined);
@@ -167,23 +227,26 @@ export function maskingOf(
   for (const table of tables) {
     if (emptied.has(table.name)) continue;
     const masked: Masked[] = [];
+    const byHand = new Set<string>();
     for (const column of table.columns) {
       const want = wanted(table, column, rules);
       if (want === null) continue;
-      const fn = fit(want.fn, column);
-      if (fn === null)
+      const got = resolve(want, column);
+      if (got === null)
         throw refusal(
           'maskingIncomplete',
           `${table.name}.${column.name} can’t be masked with ${want.fn}: its type is ${column.type}, and it can’t be NULL`,
           `Name a function its type takes for it in the project file's database.masking, or keep it.`,
         );
-      if (fn !== 'keep') masked.push({ table: table.name, column: column.name, fn, reason: want.reason });
+      if (got === 'byHand') byHand.add(column.name);
+      else if (got.fn !== 'keep')
+        masked.push({ table: table.name, column: column.name, fn: got.fn, reason: want.reason });
     }
     masking.push(...masked);
-    if (masked.length === 0) continue;
     for (const column of table.columns) {
       const kind = columnKind(column.type);
-      if ((kind === 'text' || kind === 'json') && !masked.some((m) => m.column === column.name))
+      const freeText = masked.length > 0 && (kind === 'text' || kind === 'json');
+      if (byHand.has(column.name) || (freeText && !masked.some((m) => m.column === column.name)))
         checkByHand.push({ table: table.name, column: column.name });
     }
   }
