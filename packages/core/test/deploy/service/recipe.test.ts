@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-import type { DeployRecipe, ProjectFacts } from '@suite/contracts';
+import type { DeployRecipe, DeploySmokeCheck, ProjectFacts } from '@suite/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { recipeCommands, resolveRecipe } from '#core/applets/deploy/recipe';
@@ -15,6 +15,21 @@ import { SECTION, serverDraft, useDeployCore } from './core';
 const start = useDeployCore();
 /** The Project folder, which an upload recipe archives. */
 const ROOT = '/home/ada/shop';
+
+const USERS_CHECK = {
+  id: 'users',
+  name: 'Users table answers',
+  kind: 'sql',
+  sql: 'select count(*) from users',
+  expect: 'rows',
+} satisfies DeploySmokeCheck;
+const QUEUE_CHECK = {
+  id: 'queue',
+  name: 'Queue config',
+  kind: 'code',
+  code: "return config('queue.default');",
+  expect: 'noException',
+} satisfies DeploySmokeCheck;
 
 const facts = (extra: Partial<ProjectFacts> = {}): ProjectFacts => ({
   laravel: false,
@@ -72,6 +87,14 @@ describe('resolveRecipe', () => {
   });
 });
 
+describe('resolveRecipe’s smoke checks', () => {
+  it('keeps the recipe’s smoke checks, and has none when it lists none', () => {
+    const recipe: DeployRecipe = { ...SECTION.recipe, smoke: { checks: [USERS_CHECK] } };
+    expect(resolveRecipe(recipe, { path: '/x/y' }, facts(), ROOT).smoke).toEqual({ checks: [USERS_CHECK] });
+    expect(resolveRecipe({ ...SECTION.recipe }, { path: '/x/y' }, facts(), ROOT)).not.toHaveProperty('smoke');
+  });
+});
+
 describe('recipeApprovalHash', () => {
   const use: RecipeUse = {
     projectId: 'p1',
@@ -88,6 +111,23 @@ describe('recipeApprovalHash', () => {
     expect(recipeApprovalHash({ ...use, recipe: { ...use.recipe, uploadFrom: '/home/eve/shop' } })).not.toBe(
       recipeApprovalHash(uploading),
     );
+  });
+
+  it('changes with each smoke check’s id, name, text and expectation, and only once there are checks (deploy Phase 4 plan §3.1.1)', () => {
+    const smoke = [USERS_CHECK, QUEUE_CHECK];
+    const checking = { ...use, recipe: { ...use.recipe, smoke: { checks: smoke } } };
+    const without = recipeApprovalHash(use);
+    expect(recipeApprovalHash({ ...use, recipe: { ...use.recipe, smoke: { checks: [] } } })).toBe(without);
+    expect(recipeApprovalHash(checking)).not.toBe(without);
+    for (const changed of [
+      { ...USERS_CHECK, id: 'members' },
+      { ...USERS_CHECK, name: 'Members' },
+      { ...USERS_CHECK, sql: 'select count(*) from members' },
+      { ...USERS_CHECK, expect: 'noRows' as const },
+    ])
+      expect(
+        recipeApprovalHash({ ...use, recipe: { ...use.recipe, smoke: { checks: [changed, QUEUE_CHECK] } } }),
+      ).not.toBe(recipeApprovalHash(checking));
   });
 });
 
@@ -395,6 +435,46 @@ describe('deploy.recipe.approve', () => {
     });
     await t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' });
     expect(t.programs).toHaveLength(1);
+  });
+
+  it('lists each smoke check verbatim in main’s box, and asks again once one changes (deploy Phase 4 plan §3.1.1)', async () => {
+    const t = start();
+    const recipe = { ...SECTION.recipe, smoke: { checks: [USERS_CHECK, QUEUE_CHECK] } };
+    const { projectId } = await t.project({ deploy: { ...SECTION, recipe } });
+    const dev = { projectId, environmentKey: 'dev' };
+    await t.client.deploy.recipe.approve(dev);
+    expect(t.programs[0]?.recipe?.smoke).toEqual([
+      { kind: 'sql', name: 'Users table answers', text: 'select count(*) from users' },
+      { kind: 'code', name: 'Queue config', text: "return config('queue.default');" },
+    ]);
+    const changed = { ...QUEUE_CHECK, code: "return config('queue.connections');" };
+    await t.client.deploy.recipe.save({
+      projectId,
+      section: { ...SECTION, recipe: { ...recipe, smoke: { checks: [USERS_CHECK, changed] } } },
+    });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve(dev);
+    expect(t.programs).toHaveLength(2);
+    expect(t.programs[1]?.recipe?.smoke?.[1]?.text).toBe("return config('queue.connections');");
+  });
+
+  it('asks for a recipe that runs nothing on the Server but a smoke check', async () => {
+    const t = start();
+    const recipe: DeployRecipe = {
+      ...SECTION.recipe,
+      build: [],
+      migrate: null,
+      beforeSwitch: [],
+      afterSwitch: [],
+      smoke: { checks: [QUEUE_CHECK] },
+    };
+    delete recipe.repository;
+    const { projectId } = await t.project({ deploy: { ...SECTION, recipe } });
+    expect((await t.client.deploy.targets.list({ projectId }))[1]?.problem).toBe('recipeNotApproved');
+    await t.client.deploy.recipe.approve({ projectId, environmentKey: 'dev' });
+    expect(t.programs).toMatchObject([
+      { recipe: { repository: null, commands: [], smoke: [{ kind: 'code' }] } },
+    ]);
   });
 
   it('never asks for a recipe that fetches nothing and runs no command line', async () => {

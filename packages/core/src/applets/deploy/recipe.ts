@@ -7,6 +7,7 @@ import {
   type DeployMigrate,
   type DeployProjectSection,
   type DeployRecipe,
+  type DeploySmoke,
   type DeployStrategy,
   type Project,
   type ProjectFacts,
@@ -43,6 +44,11 @@ export interface ResolvedDeployRecipe extends Omit<ResolvedRecipe, 'repository'>
    * place of a fetch on the Server. Only a recipe with `source: 'upload'` has it; absent, the Server fetches.
    */
   uploadFrom?: string;
+  /**
+   * The smoke checks (deploy Phase 4 plan §3.1.1): read-only checks the core runs after a deploy, approved with the
+   * recipe. Only a recipe that lists some has them.
+   */
+  smoke?: DeploySmoke;
 }
 
 /**
@@ -162,6 +168,7 @@ export function resolveRecipe(
     timeoutMinutes: recipe.timeoutMinutes,
     steps: [...recipe.steps],
     ...(recipe.source === 'upload' ? { uploadFrom: root } : {}),
+    ...(recipe.smoke === undefined ? {} : { smoke: { checks: [...recipe.smoke.checks] } }),
   };
 }
 

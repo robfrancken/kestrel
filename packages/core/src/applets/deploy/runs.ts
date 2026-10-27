@@ -159,6 +159,8 @@ export interface DeployRunsDeps {
   reconnectMs?: readonly number[];
   /** How long past the recipe's timeout the core waits for a stage's end before it stops the stage itself (§3.7). */
   graceMs?: number;
+  /** A run ended `succeeded`, stored as such (deploy Phase 4 plan §3.1.2: the smoke checks after a deploy). */
+  succeeded?: (run: DeployRun, origin: OriginPort | null) => void;
 }
 
 const RECONNECT_MS = [1000, 2000, 4000, 8000, 16000, 30000];
@@ -894,7 +896,10 @@ export function createDeployRuns(deps: DeployRunsDeps): DeployRuns {
     persist(a);
     records.prune(run.projectId);
     if (a.recorded) deps.recorder.finished(view(run), a.labels, a.gates);
-    if (state === 'succeeded') deps.recorder.notify(view(run), a.labels, 'finished');
+    if (state === 'succeeded') {
+      deps.recorder.notify(view(run), a.labels, 'finished');
+      deps.succeeded?.(view(run), a.origin);
+    }
     if (state === 'failed') deps.recorder.notify(view(run), a.labels, 'failed');
     a.channel.changed();
     a.channel.flush();

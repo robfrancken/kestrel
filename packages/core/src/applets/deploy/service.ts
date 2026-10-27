@@ -37,6 +37,7 @@ import { createDeployRepoKeys, type DeployRepoKeys } from './repo-key';
 import type { ServerDeployState } from './runner/types';
 import { createDeployRuns, type DeployRuns } from './runs';
 import { releasesView } from './server';
+import { createDeploySmoke, type DeploySmoke } from './smoke/service';
 import { createDeployRecorder } from './timeline';
 import { rungInfo, serverOf, targetInfos, usableTarget, type TargetDeps, type UsableTarget } from './targets';
 import { approveWrite } from './write-approval';
@@ -77,6 +78,8 @@ export interface DeployService {
     signal: AbortSignal,
   ): Promise<void>;
   runs: DeployRuns;
+  /** Smoke checks (deploy Phase 4 plan §3.1.2). */
+  smoke: DeploySmoke;
   servers: {
     /** NOT_FOUND for a Server that isn't saved. */
     probe(serverId: string, origin: OriginPort, signal: AbortSignal): Promise<ServerProbe>;
@@ -147,6 +150,12 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
   const internals = runtimeInternals(core);
   const { projects, protection } = internals;
   const targetDeps: TargetDeps = { store: core.store, projects, protection };
+  const smoke = createDeploySmoke({
+    services: core,
+    targets: targetDeps,
+    timeline: internals.timeline,
+    notifications: internals.notifications,
+  });
   const runs = createDeployRuns({
     services: core,
     targets: targetDeps,
@@ -159,6 +168,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     }),
     backend,
     by: deployer(),
+    succeeded: (run, origin) => smoke.afterDeploy(run, origin),
   });
   // A provisioning run follows its module jobs through deploy.job.changed, and its own notification stands for theirs.
   let provisionRuns: ProvisionRuns | null = null;
@@ -228,6 +238,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
     close: () => {
       runs.closeAll();
+      smoke.closeAll();
       jobs.closeAll();
       provision.runs.closeAll();
     },
@@ -376,6 +387,7 @@ function createDeployService(core: CoreServices, backend: DeployBackend): Deploy
     },
 
     runs,
+    smoke,
 
     servers: {
       async probe(serverId, origin, signal) {
