@@ -169,8 +169,17 @@ export function startLoopbackRouter(options: {
     if (message.type === 'wake') for (const listener of wakeListeners) listener(message.host);
     if (message.type === 'captured') {
       const { records, dropped } = message;
-      for (const listener of captureListeners) listener({ records, dropped });
-      send({ type: 'capturedAck', seq: message.seq });
+      try {
+        for (const listener of captureListeners)
+          try {
+            listener({ records, dropped });
+          } catch {
+            // One listener's failure stops neither the others nor the batch being taken.
+          }
+      } finally {
+        // Without it the worker sends no other batch, and sheds every record until a restart.
+        send({ type: 'capturedAck', seq: message.seq });
+      }
     }
   });
   const exited = new Promise<void>((resolve) =>

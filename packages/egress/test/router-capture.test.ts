@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { listenLoopbackHttp, type RouterListener, type RouterRoute } from '../src';
 import {
+  bodyTee,
   captureQueue,
   createCapture,
   newRequestId,
@@ -50,6 +51,11 @@ function handle(req: http.IncomingMessage, res: http.ServerResponse): void {
         'Content-Length': zipped.length,
       });
       return void res.end(zipped);
+    }
+    if (req.url === '/app.css') {
+      const css = 'body{color:red}';
+      res.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8', 'Content-Length': css.length });
+      return void res.end(css);
     }
     if (req.url === '/logo.png') {
       const png = Buffer.alloc(2048, 7);
@@ -239,6 +245,44 @@ describe('capture on', () => {
     capture!.acked(batches[0]!.seq);
     await vi.waitFor(() => expect(batches.length).toBe(2), { timeout: PROBE_MS });
     expect(batches[1]).toMatchObject({ records: [], dropped: { 'site-shop': 5 } });
+  });
+});
+
+describe('the review of #362', () => {
+  it('keeps no body of an asset answer, CSS and JavaScript included, so module requests never fill the budget', async () => {
+    const port = await open([SHOP]);
+
+    await send(port, request('/app.css', `shop.localhost:${port}`));
+
+    const [record] = await records(1);
+    expect(record).toMatchObject({ asset: true, response: { body: { type: 'text/css', kept: null } } });
+  });
+
+  it('keeps 64 KiB of a body when the core sends a body size that isn’t a number', async () => {
+    const port = await open([]);
+    capture!.setSites([SHOP], Number.NaN);
+    const body = Buffer.alloc(100 * 1024, 'x');
+    const head = request('/upload', `shop.localhost:${port}`, [
+      'Content-Type: application/json',
+      `Content-Length: ${body.length}`,
+    ]);
+
+    await send(port, Buffer.concat([Buffer.from(head, 'latin1'), body]));
+
+    const [record] = await records(1);
+    expect(record!.request.body!.kept!.length).toBe(64 * 1024);
+  });
+
+  it('reserves nothing for a chunk that comes after the body was done', () => {
+    const queue = captureQueue({ post: () => undefined, maxBytes: 100, flushMs: 60_000 });
+    const tee = bodyTee(queue, 64, true);
+    tee.push(Buffer.alloc(10));
+    tee.done('text/plain', undefined);
+
+    tee.push(Buffer.alloc(50));
+
+    expect(queue.reserve(100)).toBe(true);
+    queue.close();
   });
 });
 

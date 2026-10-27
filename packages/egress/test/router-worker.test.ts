@@ -106,6 +106,29 @@ describe('startLoopbackRouter', () => {
     );
   });
 
+  // Review of #362: a listener that throws still lets the batch count as taken, or the worker would shed forever.
+  it('takes each batch even when a listener throws, so the next one comes', async () => {
+    router = await startLoopbackRouter({ port: 0, pages: PAGES });
+    site = await startSite();
+    const host = `shop.localhost:${router.port}`;
+    const port = router.port;
+    const paths: string[] = [];
+    router.onCaptured(() => {
+      throw new Error('a listener that fails');
+    });
+    router.onCaptured(({ records }) => void paths.push(...records.map((record) => record.path)));
+    router.setRoutes([{ host: 'shop.localhost', port: site.port, link: null }]);
+    router.setCapture([{ siteId: 'site-shop', hosts: ['shop.localhost'], mode: 'http' }], 64 * 1024);
+
+    await vi.waitFor(async () =>
+      expect(parseResponse(await send(port, request('/one', host))).body).toBe('ok /one'),
+    );
+    await vi.waitFor(() => expect(paths).toContain('/one'));
+    await send(port, request('/two', host));
+
+    await vi.waitFor(() => expect(paths).toContain('/two'));
+  });
+
   it('tells onExit listeners when the worker crashes', async () => {
     router = await startLoopbackRouter({ port: 0, pages: PAGES, workerFile: crashing });
     const exited = new Promise<Error | null>((resolve) => router?.onExit(resolve));

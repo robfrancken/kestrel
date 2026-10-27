@@ -140,14 +140,17 @@ function headerOf(raw: readonly string[], name: string): string | undefined {
 }
 
 /** A body's first bytes, kept by reference while they stream, within the queue's budget. */
-function bodyTee(queue: CaptureQueue, limit: number, keep: boolean) {
+export function bodyTee(queue: CaptureQueue, limit: number, keep: boolean) {
   const chunks: Buffer[] = [];
   let kept = 0;
   let bytes = 0;
   let keeping = keep;
   let shed = false;
+  /** Once done, a late chunk is neither counted nor kept: its budget would never be given back. */
+  let finished = false;
   return {
     push(chunk: Buffer): void {
+      if (finished) return;
       bytes += chunk.length;
       const room = limit - kept;
       if (!keeping || room <= 0) return;
@@ -163,6 +166,7 @@ function bodyTee(queue: CaptureQueue, limit: number, keep: boolean) {
     shed: () => shed,
     /** The body as recorded, null when nothing was sent; its kept bytes copied out once, and the budget given back. */
     done(type: string | undefined, encoding: string | undefined): RecordedBody | null {
+      finished = true;
       queue.release(kept);
       if (bytes === 0) return null;
       let copy: Uint8Array | null = null;
@@ -339,9 +343,13 @@ export function createCapture(options: CaptureOptions): Capture {
       response(status, rawHeaders) {
         upstreamMs = now() - startedAt;
         response = { status, headers: [...rawHeaders] };
-        const type = headerOf(rawHeaders, 'content-type');
+        const type = lower(headerOf(rawHeaders, 'content-type'));
+        // An asset's body is never kept: Vite's module requests would fill the budget first.
         const keep =
-          !busy && uncompressed(headerOf(rawHeaders, 'content-encoding')) && TEXT.test(lower(type));
+          !busy &&
+          uncompressed(headerOf(rawHeaders, 'content-encoding')) &&
+          TEXT.test(type) &&
+          !ASSET.test(type);
         responseBody = bodyTee(queue, bodyBytes, keep);
       },
       responseChunk: (chunk) => responseBody?.push(chunk),
@@ -395,7 +403,8 @@ export function createCapture(options: CaptureOptions): Capture {
     begin,
     setSites(next, bytes) {
       sites = new Map(next.flatMap((site) => site.hosts.map((host) => [host.toLowerCase(), site] as const)));
-      if (bytes !== undefined) bodyBytes = Math.max(0, Math.min(bytes, 1024 * 1024));
+      if (bytes !== undefined)
+        bodyBytes = Number.isFinite(bytes) ? Math.max(0, Math.min(bytes, 1024 * 1024)) : BODY_BYTES;
     },
     acked: (seq) => queue.acked(seq),
     close: () => queue.close(),

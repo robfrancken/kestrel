@@ -320,3 +320,14 @@
   verified: not yet walked
   version: none
   os: [macOS, Linux, Windows]
+- id: SITES-20
+  title: The router records a site's requests for the request inspector within its performance budget, on an idle Mac
+  steps:
+    - 'Quit every other heavy app (no other build, test run or agent), plug the Mac in, and wait until uptime shows a load average under 2.'
+    - 'Run node packages/egress/test/router-capture.bench.ts (10 s cells, about 7 minutes). It prints a row per cell: capture off, then on, at 50, 200 and 1,000 requests a second with 0, 4 and 64 KiB bodies both ways.'
+    - 'Expect, for capture on against off in every cell, Δp50 ≤ 0.5 ms and Δp99 ≤ 2 ms; at 200 req/s with 64 KiB bodies, Δ loop use ≤ 15%; heap MB plus buffers MB with capture on at most 64 MB above capture off; and no failed requests at 50 and 200 req/s.'
+    - 'For reference, the security review of #362 measured on a busy machine: 200 req/s with 64 KiB bodies, Δp50 +0.08 ms, Δp99 +0.06 ms, loop use +2.4%.'
+    - 'Record the table, the Mac and the date in the pull request that walks this check. A cell over budget is a bug in WP 13.20b: file it with that row.'
+  verified: not yet walked
+  version: none
+  os: [macOS]

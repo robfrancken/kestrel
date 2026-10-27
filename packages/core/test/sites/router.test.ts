@@ -1,5 +1,5 @@
 import { suiteError } from '@suite/contracts';
-import type { LoopbackRouter, RouterPages, RouterRoute } from '@suite/egress';
+import type { CaptureBatch, CaptureSite, LoopbackRouter, RouterPages, RouterRoute } from '@suite/egress';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createSiteRouter, siteRoutes, type SiteRouterDeps } from '#core/applets/sites/router';
@@ -14,6 +14,10 @@ import type { SiteRecord } from '#core/store/types';
 interface Started {
   port: number;
   routes: RouterRoute[][];
+  /** Each setCapture call: the sites and the body bytes. */
+  capture: [CaptureSite[], number][];
+  /** Hands the core a batch, as the worker does. */
+  captured(batch: Omit<CaptureBatch, 'seq'>): void;
   exit(error?: Error): void;
   closed: boolean;
 }
@@ -25,9 +29,12 @@ function fakeStarter(refuse?: (port: number) => Error | null) {
     const failure = refuse?.(port) ?? null;
     if (failure) return Promise.reject(failure);
     const listeners: ((error: Error | null) => void)[] = [];
+    const capturedListeners: ((batch: Omit<CaptureBatch, 'seq'>) => void)[] = [];
     const entry: Started = {
       port,
       routes: [],
+      capture: [],
+      captured: (batch) => capturedListeners.forEach((l) => l(batch)),
       exit: (error) => listeners.forEach((l) => l(error ?? null)),
       closed: false,
     };
@@ -42,8 +49,8 @@ function fakeStarter(refuse?: (port: number) => Error | null) {
       onShare: () => undefined,
       onActivity: () => undefined,
       onWake: () => undefined,
-      setCapture: () => undefined,
-      onCaptured: () => undefined,
+      setCapture: (sites, bodyBytes) => void entry.capture.push([[...sites], bodyBytes]),
+      onCaptured: (listener) => void capturedListeners.push(listener),
       onExit: (listener) => void listeners.push(listener),
       close: () => {
         entry.closed = true;
@@ -166,6 +173,32 @@ describe('the site router', () => {
     router.refresh();
     await settle();
     expect(router.state()).toEqual({ state: 'portInUse', port: 8280 });
+  });
+
+  // Capture (capture and snapshot design §4.2, review of #362): a restarted worker records again, as a crashed one did.
+  it('sends the capture sites to every worker it starts, and passes each worker’s batches on', async () => {
+    const { router, started } = setup();
+    const batches: unknown[] = [];
+    router.onCaptured((batch) => batches.push(batch));
+    const sites: CaptureSite[] = [{ siteId: 's1', hosts: ['shop.localhost'], mode: 'http' }];
+    router.setCapture(sites, 65_536);
+    router.refresh();
+    await settle();
+    expect(started[0]!.capture).toEqual([[sites, 65_536]]);
+    started[0]!.captured({ records: [], dropped: { s1: 1 } });
+
+    started[0]!.exit(new Error('boom'));
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(started).toHaveLength(2);
+    expect(started[1]!.capture).toEqual([[sites, 65_536]]);
+    started[1]!.captured({ records: [], dropped: { s1: 2 } });
+    router.setCapture([], 65_536);
+    expect(started[1]!.capture.at(-1)).toEqual([[], 65_536]);
+
+    expect(batches).toEqual([
+      { records: [], dropped: { s1: 1 } },
+      { records: [], dropped: { s1: 2 } },
+    ]);
   });
 
   it('restarts after a crash with a growing delay, and gives up after five in two minutes', async () => {
