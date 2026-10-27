@@ -1,6 +1,6 @@
 import type { CodeRunEvent } from '@suite/contracts';
 
-import { analyse, type Lens, type LensQuery } from '../lens';
+import { analyse, type Lens, type LensQuery } from '#app/shared/lens';
 
 // Query-lens design §6.2 "Queries": two runs' queries compared per shape (§3.1), count and time before → after, the
 // N+1 groups that appeared or went away, and each run's lens for its summary line. The lens reads the shapes.
