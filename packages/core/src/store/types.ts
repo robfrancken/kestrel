@@ -338,6 +338,12 @@ export interface ReviewPostedText {
   review: SubmitPreview['review'];
   record: SubmitRecord;
   comment: { body: string };
+  /**
+   * Review Phase 3 plan §3.3.5 (GitLab): the external status check answered, and whether the tester's approval is
+   * withdrawn. Absent in what Phase 2 stored: none, and no.
+   */
+  externalCheck?: SubmitPreview['externalCheck'];
+  unapprove?: boolean;
 }
 
 export interface ReviewSubmissionRow {

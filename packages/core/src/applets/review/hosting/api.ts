@@ -71,7 +71,8 @@ export interface RequiredCheck {
  */
 export interface RawBranchRules {
   reviewsRequired: number | null;
-  dismissStale: boolean;
+  /** Whether approvals go when new commits come; null when the host doesn't say (GitLab). */
+  dismissStale: boolean | null;
   checks: RequiredCheck[];
   skippedChecks: number;
 }
@@ -172,6 +173,8 @@ export interface ExternalCheck {
 export interface HostingApi {
   kind: AccountKind;
   capabilities: HostingCapabilities;
+  /** The page where the repository's merge rules are set: GitHub's rulesets, GitLab's merge request settings. */
+  rulesPage(repo: RepoRef): string;
   /**
    * GET /repos/{o}/{r}: the default branch, `permissions.push` and `permissions.admin` (null when GitHub doesn't say;
    * preflight shows an admin the recommended branch rules).
@@ -307,6 +310,11 @@ export interface HostingApi {
     name: string,
     signal: AbortSignal,
   ): Promise<ExternalCheck | null>;
+  /**
+   * Review Phase 3 plan §3.3.5: withdraws the user's approval of the pull request (GitLab's Request changes and
+   * Withdraw); nothing when there is none. UNSUPPORTED where `requestChanges` is true: a review does it there.
+   */
+  unapprove(accountId: string, repo: RepoRef, number: number, signal: AbortSignal): Promise<void>;
   /** Answers the external status check on `sha` of the pull request. */
   respondExternalCheck(
     accountId: string,

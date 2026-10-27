@@ -265,6 +265,16 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       return calls.send(accountId, account, sent, req, signal);
     };
     let result = await attempt();
+    // A write can answer 401 for its own reasons (GitLab's second approve): the token is checked with GET /user before
+    // anything is refreshed or expired, and a token that still works makes it a refusal (security review of #358).
+    if (result.status === 401 && req.method !== 'GET') {
+      const user = { method: 'GET', path: '/user', reason: 'api' } as const;
+      const check = await calls.send(accountId, account, sent, user, signal);
+      if (check.status === 200)
+        throw suiteError('REMOTE_FORBIDDEN', `${account.host} refused this request`, {
+          data: { reason: 'permission' },
+        });
+    }
     if (result.status === 401 && account.auth === 'app') {
       await waitFor(refresh(accountId), signal);
       result = await attempt();

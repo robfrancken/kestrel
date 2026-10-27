@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 
-import { suiteError, type BaseChecklists, type RepoRef } from '@suite/contracts';
+import type { AccountKind, BaseChecklists, RepoRef } from '@suite/contracts';
 import { v7 as uuidv7 } from 'uuid';
 
 import { accountsService } from '#core/accounts';
@@ -13,6 +13,7 @@ import { baseChecklists } from './checklists';
 import { requireHost, type ReviewDeps } from './deps';
 import { createEvidence, type Evidence } from './evidence/store';
 import { createGitHubApi } from './github/client';
+import { createGitLabApi } from './gitlab/client';
 import type { HostingApi } from './hosting/api';
 import { createPreflight, type Preflight } from './preflight';
 import { createPulls, type Pulls } from './pulls';
@@ -26,7 +27,7 @@ import { createWithdraw, type Withdraw } from './withdraw';
 
 // The review applet's core service (review design §3.1), created on first use per core like the code applet's. It runs
 // nothing and opens no connection itself: every code host call goes through a HostingApi over the accounts service,
-// whose requests pass the egress gate. GitLab's client arrives with review Phase 3's PR 4 (WP 14.18).
+// whose requests pass the egress gate: GitHub's, and GitLab's from review Phase 3's PR 4 (WP 14.18).
 
 export interface ReviewService {
   repositories: Repositories;
@@ -83,12 +84,9 @@ export function osLabel(platform: NodeJS.Platform, release: string): string {
   return `${platform} ${release}`.slice(0, 80);
 }
 
-/** The client per kind of code host: GitHub's; GitLab's arrives with review Phase 3's PR 4. */
-function hostingClients(github: HostingApi): ReviewDeps['hosting'] {
-  return (kind) => {
-    if (kind === 'github') return github;
-    throw suiteError('UNSUPPORTED', 'Reviewing GitLab merge requests arrives with a later update (WP 14.18)');
-  };
+/** The client per kind of code host (review Phase 3 plan §3.3.4). */
+function hostingClients(clients: Record<AccountKind, HostingApi>): ReviewDeps['hosting'] {
+  return (kind) => clients[kind];
 }
 
 const services = new WeakMap<CoreServices, ReviewService>();
@@ -104,7 +102,7 @@ export function reviewService(core: CoreServices): ReviewService {
     timeline: runtimeInternals(core).timeline,
     notifications: runtimeInternals(core).notifications,
     accounts,
-    hosting: hostingClients(createGitHubApi(accounts)),
+    hosting: hostingClients({ github: createGitHubApi(accounts), gitlab: createGitLabApi(accounts) }),
     os: osLabel(process.platform, os.release()),
     now: () => new Date(),
     newId: () => uuidv7(),

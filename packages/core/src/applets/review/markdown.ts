@@ -90,6 +90,13 @@ export function checkMarker(base: string, head: string): string {
   return `<!-- suite:review-check v1 base=${quoted} head=${head} -->`;
 }
 
+/**
+ * Review Phase 3 plan §3.3.5 (security review of #358): the head the tester approved, which only a GitLab Approve
+ * writes in its note, Comment only carries forward, and Request changes drops. GitLab's approvals carry no commit,
+ * and the gate counts an approval only for the head this marker names; it goes just before the check's marker.
+ */
+export const approvedMarker = (head: string): string => `<!-- suite:review-approved head=${head} -->`;
+
 /** GitHub's limit for a commit status's description. */
 const STATUS_DESCRIPTION_MAX = 140;
 
