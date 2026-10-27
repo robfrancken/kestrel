@@ -128,3 +128,30 @@ describe('roles on checklists and steps (plan §3.2.3)', () => {
       ).toBe(false);
   });
 });
+
+describe('which host is GitLab (contract review of #342, item 2)', () => {
+  it("reads a GitLab project's home URL whole, without /-/", () => {
+    expect(parseRepoText('https://gitlab.com/acme/web/storefront')).toEqual(storefront);
+    expect(parseRepoText('https://gitlab.com/acme/web/storefront/')).toEqual(storefront);
+    const selfManaged = { ...storefront, host: 'gitlab.acme.dev' };
+    const kindOf = (host: string) => (host === 'gitlab.acme.dev' ? 'gitlab' : 'github');
+    expect(parseRepoText('https://gitlab.acme.dev/acme/web/storefront', undefined, kindOf)).toEqual(
+      selfManaged,
+    );
+    expect(parseRepoText('gitlab.acme.dev/acme/web/storefront', undefined, kindOf)).toEqual(selfManaged);
+  });
+
+  it('gives a GitHub host exactly two segments', () => {
+    for (const text of [
+      'github.com/acme/shop/extra',
+      'git@github.com:acme/shop/extra.git',
+      'https://github.com/acme/shop/extra.git',
+    ])
+      expect(parseRepoText(text), text).toBeNull();
+    expect(parseRepoText('https://github.com/acme/shop/tree/main')).toEqual({
+      host: 'github.com',
+      owner: 'acme',
+      name: 'shop',
+    });
+  });
+});

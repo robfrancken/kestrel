@@ -1,4 +1,6 @@
 import {
+  BROWSER_HOSTS_MAX,
+  BROWSERS_MAX,
   CAPTURE_LIMITS,
   repoSlug,
   suiteError,
@@ -19,7 +21,8 @@ import { liveSession, mockReview, session } from './sessions';
 // The review window in the mock (review Phase 3 plan §3.1): no window opens, but its state does. The page tries three
 // hosts beyond the target, which are blocked until the tester allows them; a capture keeps a 1 × 1 screenshot and a
 // canned console and network (an error, a failed request, and a request the router's capture can join by its id).
-// Only the window that opened a review window drives it. Nothing here posts anything.
+// Only the window that opened a review window drives it, one window per session, BROWSERS_MAX in all and
+// BROWSER_HOSTS_MAX hosts each; plain http never leaves this machine. Nothing here posts anything.
 
 interface MockBrowser {
   browser: ReviewBrowser;
@@ -64,6 +67,22 @@ function elided(url: string): string {
   return parsed.toString().replace(/%E2%80%A6/g, '…');
 }
 
+/** Plain http only to this machine: a non-loopback http: URL is refused like a host not allowed. */
+function refuseHttpOffMachine(url: string): void {
+  const parsed = new URL(url);
+  if (parsed.protocol === 'http:' && !isLoopbackHost(parsed.hostname))
+    throw suiteError(
+      'INVALID_INPUT',
+      `Plain http never leaves this machine: ${parsed.hostname} needs https`,
+      {
+        data: { reason: 'notCovered', host: parsed.hostname },
+      },
+    );
+}
+
+const tooMany = (what: string) =>
+  suiteError('INVALID_INPUT', `At most ${what}`, { data: { reason: 'tooMany' } });
+
 function hostOf(url: string): BrowserHost {
   const parsed = new URL(url);
   return { host: parsed.hostname, port: Number(parsed.port || (parsed.protocol === 'https:' ? 443 : 80)) };
@@ -95,6 +114,12 @@ export function openBrowser(
     throw suiteError('INVALID_INPUT', 'Choose where to test first: a site or a URL', {
       data: { reason: 'noTarget' },
     });
+  refuseHttpOffMachine(url);
+  // One window per session: opening it again answers the one that is open.
+  const open = [...browsers(mock).open.values()];
+  const existing = open.find((found) => found.browser.sessionId === s.id && found.origin === ctx.origin);
+  if (existing) return view(existing);
+  if (open.length >= BROWSERS_MAX) throw tooMany(`${BROWSERS_MAX} review windows open at once`);
   const target = hostOf(url);
   const remembered = browsers(mock).remembered.get(repoKey(s.repository)) ?? [];
   const browser: ReviewBrowser = {
@@ -120,6 +145,7 @@ export function navigateBrowser(
 ): void {
   const found = owned(mock, params.browserId, ctx.origin);
   if (typeof params.to !== 'string') {
+    refuseHttpOffMachine(params.to.url);
     const to = hostOf(params.to.url);
     const covered =
       found.browser.loopback.includes(`${to.host}:${to.port}`) || found.browser.hosts.some(sameHost(to));
@@ -143,6 +169,8 @@ export function allowHost(
 ): ReviewBrowser {
   const found = owned(mock, params.browserId, ctx.origin);
   const host = { host: params.host, port: params.port };
+  if (found.browser.hosts.length + found.browser.loopback.length >= BROWSER_HOSTS_MAX)
+    throw tooMany(`${BROWSER_HOSTS_MAX} hosts per review window`);
   if (isLoopbackHost(host.host)) {
     const origin = `${host.host}:${host.port}`;
     if (!found.browser.loopback.includes(origin)) found.browser.loopback.push(origin);

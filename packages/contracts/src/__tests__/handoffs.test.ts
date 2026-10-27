@@ -176,6 +176,7 @@ describe('the hand-off catalogue (§5.3)', () => {
     // Review Phase 3 plan §3.4: the range since the commit live on the environment.
     expect(approval.safeParse({ sha, since: 'b'.repeat(40) }).success).toBe(true);
     expect(approval.safeParse({ since: 'b'.repeat(40) }).success).toBe(false);
+    expect(approval.safeParse({ sha, since: null }).success).toBe(true);
     for (const bad of [
       { sha, since: 'main' },
       { sha: 'abc' },

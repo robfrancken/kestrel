@@ -5,6 +5,11 @@ import { CORE_EVENTS } from '#contracts/events';
 import { CORE_METHODS } from '#contracts/methods';
 import {
   APPROVAL_REASONS,
+  BROWSER_REFUSALS,
+  EXPLORE_REFUSALS,
+  TargetUrlSchema,
+  WithdrawPreviewSchema,
+  WithdrawRecordSchema,
   ApprovalQuerySchema,
   ApprovalStatusSchema,
   CAPTURE_LIMITS,
@@ -503,5 +508,105 @@ describe("main's side of the review window (plan §3.1.8, §6.6)", () => {
     expect(
       changed.safeParse({ browserId: 'b1', reason: 'navigated', url: 'javascript:alert(1)' }).success,
     ).toBe(false);
+  });
+});
+
+describe('the contract review of #342', () => {
+  it('previews and records every call a GitLab withdrawal makes (item 1)', () => {
+    const preview = WithdrawPreviewSchema.parse({
+      previewHash: 'c'.repeat(64),
+      sha,
+      record: { kind: 'status', context: 'QA', state: 'failure', description: 'Base changed: test again' },
+    });
+    expect(preview).toMatchObject({ externalCheck: null, unapprove: false });
+    expect(
+      WithdrawPreviewSchema.parse({
+        ...preview,
+        externalCheck: { name: 'QA', status: 'failed' },
+        unapprove: true,
+      }).externalCheck,
+    ).toEqual({ name: 'QA', status: 'failed' });
+    expect(
+      WithdrawPreviewSchema.safeParse({ ...preview, externalCheck: { name: 'QA', status: 'passed' } })
+        .success,
+    ).toBe(false);
+    const record = WithdrawRecordSchema.parse({ record: { kind: 'status', id: '9', url: null } });
+    expect(record).toEqual({
+      record: { kind: 'status', id: '9', url: null },
+      external: null,
+      unapproved: null,
+    });
+    expect(
+      WithdrawRecordSchema.parse({ ...record, external: { id: '41', url: null }, unapproved: false })
+        .unapproved,
+    ).toBe(false);
+  });
+
+  it('records whether a sign-off withdrew the approval, so Retry the rest can tell (item 1)', () => {
+    const submission = {
+      id: 'u1',
+      sessionId: 's1',
+      verdict: 'requestChanges',
+      sha,
+      state: 'partial',
+      review: null,
+      record: null,
+      comment: null,
+      error: null,
+      at: '2026-10-27T10:00:00.000Z',
+    };
+    expect(ReviewSubmissionSchema.parse(submission).unapproved).toBeNull();
+    expect(ReviewSubmissionSchema.parse({ ...submission, unapproved: false }).unapproved).toBe(false);
+  });
+
+  it('takes IPv4 only as a dotted quad, and no name ending in a number (item 3)', () => {
+    const allow = params('review.browser.allow');
+    const ok = (host: string) =>
+      allow.safeParse({ browserId: 'b1', host, port: 443, remember: false }).success;
+    for (const host of ['10.0.0.5', '0.0.0.0', '255.255.255.255', 'fonts.bunny.net', 'localhost', '[::1]'])
+      expect(ok(host), host).toBe(true);
+    for (const host of ['2130706433', '0x7f.1', '127.1', '0177.0.0.1', '999.1.1.1', 'a.0x7f', 'shop.123'])
+      expect(ok(host), host).toBe(false);
+    for (const url of [
+      'http://2130706433/',
+      'http://0x7f.1/',
+      'http://127.1:8180/',
+      'https://0177.0.0.1/',
+      'http://999.1.1.1/',
+    ])
+      expect(TargetUrlSchema.safeParse(url).success, url).toBe(false);
+    for (const url of [
+      'http://127.0.0.1:8180/',
+      'https://Staging.Acme.dev/x?y=1',
+      'http://[::1]:8180/',
+      'http://pr-1.shop.localhost:8180',
+    ])
+      expect(TargetUrlSchema.safeParse(url).success, url).toBe(true);
+  });
+
+  it('takes any HTTP method token of 1 to 32 characters (item 4)', () => {
+    const request = {
+      url: 'http://x.localhost/',
+      type: 'xhr',
+      status: 200,
+      mime: null,
+      bytes: null,
+      ms: null,
+      failed: null,
+      blocked: false,
+    };
+    for (const method of ['GET', 'patch', 'M-SEARCH', 'PROPFIND'])
+      expect(CaptureRequestSchema.safeParse({ ...request, method }).success, method).toBe(true);
+    for (const method of ['', 'GET POST', 'x'.repeat(33), 'GET\n'])
+      expect(CaptureRequestSchema.safeParse({ ...request, method }).success, method).toBe(false);
+  });
+
+  it('accepts since: null, so the approval view can show an unknown range (item 6)', () => {
+    expect(ApprovalQuerySchema.safeParse({ repository, sha: head, since: null }).success).toBe(true);
+  });
+
+  it('names its refusals (item 8)', () => {
+    expect(BROWSER_REFUSALS).toEqual(['notCovered', 'noTarget', 'tooMany']);
+    expect(EXPLORE_REFUSALS).toEqual(['notExploratory', 'superseded', 'tooMany', 'exploratory']);
   });
 });

@@ -22,6 +22,12 @@ export interface ExploreState {
 export const NOTE_KINDS = ['bug', 'question', 'idea', 'note'] as const;
 export type NoteKind = (typeof NOTE_KINDS)[number];
 export const NOTES_PER_SESSION_MAX = 200;
+
+/**
+ * `data.reason` of INVALID_INPUT: a timer, note or wrap-up on a checklist session; on a superseded session; past
+ * NOTES_PER_SESSION_MAX notes; and review.submit.preview on an exploratory session, which posts a wrap-up instead.
+ */
+export const EXPLORE_REFUSALS = ['notExploratory', 'superseded', 'tooMany', 'exploratory'] as const;
 export const NOTE_TEXT_MAX = 4_000;
 
 /** A note taken during an exploratory session; `elapsedMs` is the timer's when it was taken. */

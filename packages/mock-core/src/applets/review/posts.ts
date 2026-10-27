@@ -304,6 +304,7 @@ export async function postSignOff(
       error: null,
       at: mock.iso(),
       external: null,
+      unapproved: null,
     };
     postedContents.set(submission, posted);
     s.submissions.push(submission);

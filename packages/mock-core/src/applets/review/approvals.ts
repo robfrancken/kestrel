@@ -50,7 +50,8 @@ export interface ApprovalQuery {
   environmentKey?: string;
   sha?: string;
   branch?: string;
-  since?: string;
+  /** null: what is live isn't known (a first deploy). */
+  since?: string | null;
 }
 
 /** The gate's mode for a Project environment: its file's `review.gates`, else advisory for production, else off. */
@@ -92,6 +93,23 @@ function unknown(
 /** The answer for the deployed commit and, with `since`, every pull request merged after it (Phase 3 plan §3.4). */
 export function approvalFor(mock: MockState, query: ApprovalQuery): ApprovalStatus {
   const single = singleApproval(mock, query);
+  // What is live isn't known: a required gate (or a view with no mode) can't vouch for the range.
+  if (query.since === null) {
+    const check = single.summary.slice(0, single.summary.indexOf(':'));
+    return single.mode === 'advisory'
+      ? {
+          ...single,
+          summary: `${single.summary} (the range since the last deploy wasn't checked)`,
+          range: null,
+        }
+      : {
+          ...single,
+          state: 'unknown',
+          reason: 'rangeUnknown',
+          summary: `${check}: can't tell what is live, so the pull requests since the last deploy weren't checked`,
+          range: null,
+        };
+  }
   if (
     query.since === undefined ||
     single.sha === null ||

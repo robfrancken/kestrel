@@ -270,7 +270,7 @@ const ENTRIES: readonly HandoffSpec[] = [
         branch: GitRefNameSchema.optional(),
         sha: GitShaSchema.optional(),
         // Review Phase 3 plan §3.4: the commit live on the environment; the view lists the range's pull requests.
-        since: GitShaSchema.optional(),
+        since: GitShaSchema.nullable().optional(),
       })
       .refine((payload) => payload.branch !== undefined || payload.sha !== undefined, 'Give branch or sha'),
   }),

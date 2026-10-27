@@ -44,6 +44,7 @@ const toRow = (row: Row): ReviewSubmissionRow => ({
     at: row.at,
     // Review Phase 3 plan §3.3.5: GitLab's external status check gets its columns with WP 14.18.
     external: null,
+    unapproved: null,
   },
   posted: fromJson<ReviewPostedText>(row.posted),
   summary: row.summary,

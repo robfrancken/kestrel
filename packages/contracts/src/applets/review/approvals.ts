@@ -162,7 +162,8 @@ export const ApprovalQuerySchema = z
     environmentKey: EnvironmentKeySchema.optional(),
     sha: GitShaSchema.optional(),
     branch: GitRefNameSchema.optional(),
-    since: GitShaSchema.optional(),
+    // null: what is live isn't known (a first deploy), which answers rangeUnknown where the gate is required.
+    since: GitShaSchema.nullable().optional(),
   })
   .refine((query) => (query.projectId === undefined) !== (query.repository === undefined), {
     message: 'Give projectId or repository',

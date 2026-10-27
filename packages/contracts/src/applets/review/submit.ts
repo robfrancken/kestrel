@@ -105,10 +105,20 @@ export interface WithdrawPreview {
   record:
     | { kind: 'checkRun'; name: string; conclusion: 'failure'; title: string; summary: string }
     | { kind: 'status'; context: string; state: 'failure'; description: string };
+  /**
+   * Review Phase 3 plan §3.3.5: on GitLab, the external status check's `failed` and the tester's approval withdrawn,
+   * so the preview (and its hash) holds every call the withdrawal makes.
+   */
+  externalCheck: { name: string; status: 'failed' } | null;
+  unapprove: boolean;
 }
 
 export interface WithdrawRecord {
   record: { kind: 'checkRun' | 'status'; id: string; url: string | null };
+  /** GitLab's external status check it answered; null when there was none. */
+  external: { id: string; url: string | null } | null;
+  /** Whether the approval was withdrawn: null when the preview asked for none, false when that call failed. */
+  unapproved: boolean | null;
 }
 
 /** §3.5's table: what each verdict posts. Comment only posts no commit status. */
@@ -206,6 +216,11 @@ export const WithdrawPreviewSchema = z.object({
       description: z.string().max(140),
     }),
   ]),
+  externalCheck: z
+    .object({ name: CheckNameSchema, status: z.literal('failed') })
+    .nullable()
+    .default(null),
+  unapprove: z.boolean().default(false),
 });
 
 export const WithdrawRecordSchema = z.object({
@@ -214,4 +229,9 @@ export const WithdrawRecordSchema = z.object({
     id: z.string().max(256),
     url: z.string().max(2048).nullable(),
   }),
+  external: z
+    .object({ id: z.string().max(256), url: z.string().max(2048).nullable() })
+    .nullable()
+    .default(null),
+  unapproved: z.boolean().nullable().default(null),
 });

@@ -350,6 +350,7 @@ describe('re-test and base changes', () => {
       error: null,
       at: '2026-10-21T10:00:00.000Z',
       external: null,
+      unapproved: null,
     };
     const retargeted = session({ currentBaseRef: 'release', submissions: [approved] });
     expect(canWithdraw(retargeted)).toBe(true);

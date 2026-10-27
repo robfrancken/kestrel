@@ -104,6 +104,45 @@ describe('the review window in the mock', () => {
     expect((await core.review.browser.list())[0]?.overlay).toBe(false);
   });
 
+  it('keeps one window per session, and refuses plain http off this machine (contract review of #342)', async () => {
+    const { core, vat, window } = await opened();
+    expect((await core.review.browser.open({ sessionId: vat.id })).id).toBe(window.id);
+    await expect(
+      core.review.browser.navigate({ browserId: window.id, to: { url: 'http://staging.acme.dev/' } }),
+    ).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCovered', host: 'staging.acme.dev' },
+    });
+    await core.review.sessions.update({
+      sessionId: vat.id,
+      patch: { target: { kind: 'url', url: 'http://staging.acme.dev/' } },
+    });
+    await core.review.browser.close({ browserId: window.id });
+    await expect(core.review.browser.open({ sessionId: vat.id })).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCovered' },
+    });
+  });
+
+  it('allows at most BROWSER_HOSTS_MAX hosts per window', async () => {
+    const { core, window } = await opened();
+    for (let n = 0; n < 99; n += 1)
+      await core.review.browser.allow({
+        browserId: window.id,
+        host: `cdn${n}.example.dev`,
+        port: 443,
+        remember: false,
+      });
+    await expect(
+      core.review.browser.allow({
+        browserId: window.id,
+        host: 'one-more.example.dev',
+        port: 443,
+        remember: false,
+      }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'tooMany' } });
+  });
+
   it('is driven only by the window that opened it', async () => {
     const { window } = await opened();
     const other = setup({ scenario: 'review' });

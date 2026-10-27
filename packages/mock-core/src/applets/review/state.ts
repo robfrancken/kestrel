@@ -59,6 +59,7 @@ function approvedSession(
     error: null,
     at: tested.createdAt,
     external: null,
+    unapproved: null,
   });
   mockReview(mock).sessions.set(tested.id, tested);
   return tested;

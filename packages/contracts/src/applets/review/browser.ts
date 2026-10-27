@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { EvidenceDataSchema } from './evidence';
-import { TargetUrlSchema } from './sessions';
+import { HOST_PATTERN_SOURCE, TargetUrlSchema } from './sessions';
 
 // Review Phase 3 plan §3.1 (WP 14.15, RV9): the review window. Main shows the site under test in a sandboxed view
 // with its own in-memory session and no preload; every connection it makes goes through a loopback proxy in the core
@@ -24,8 +24,12 @@ export const BROWSER_CHANGE_REASONS = [
 ] as const;
 export type BrowserChangeReason = (typeof BROWSER_CHANGE_REASONS)[number];
 
-/** `data.reason` of INVALID_INPUT for a URL the window may not reach (`data.host`), until the tester allows it. */
-export const BROWSER_REFUSALS = ['notCovered'] as const;
+/**
+ * `data.reason` of INVALID_INPUT from review.browser.*: a URL the window may not reach (`data.host`) until the tester
+ * allows it, plain `http:` off this machine included; a session with nowhere to test; past BROWSERS_MAX windows or
+ * BROWSER_HOSTS_MAX hosts.
+ */
+export const BROWSER_REFUSALS = ['notCovered', 'noTarget', 'tooMany'] as const;
 
 /** A host and a port the window may reach beyond its target: a lowercase DNS name or an IP literal. */
 export interface BrowserHost {
@@ -43,9 +47,8 @@ export interface ReviewBrowser {
   overlay: boolean; // a design mock-up is shown over it
 }
 
-/** A DNS name (letters, digits and '-' per label), an IPv4 address, or a bracketed IPv6 one: never a URL or a path. */
-export const BROWSER_HOST_PATTERN =
-  /^(?:(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?|\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]{2,45}\])$/;
+/** A DNS name, a dotted-quad IPv4 address, or a bracketed IPv6 one (HOST_PATTERN_SOURCE): never a URL or a path. */
+export const BROWSER_HOST_PATTERN = new RegExp(`^${HOST_PATTERN_SOURCE}$`);
 
 const port = z.number().int().min(1).max(65_535);
 const browserId = z.string().min(1).max(256);

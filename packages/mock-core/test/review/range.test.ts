@@ -38,6 +38,12 @@ describe('the gate across a range', () => {
     expect(status.summary).toMatch(/2 pull requests since c0c0c0c: 1 approved, #128 pending/);
   });
 
+  it('answers rangeUnknown when what is live is unknown (since: null)', async () => {
+    expect(
+      await start().review.approvals.forCommit({ repository: shop, sha: sha('e1e2e3f'), since: null }),
+    ).toMatchObject({ state: 'unknown', reason: 'rangeUnknown', range: null });
+  });
+
   it("answers unknown when it can't walk the range, and answers as before without one", async () => {
     const core = start();
     expect(

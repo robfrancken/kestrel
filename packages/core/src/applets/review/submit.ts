@@ -341,6 +341,7 @@ export function createSubmit(deps: ReviewDeps, sessions: Sessions): Submit {
             error: null,
             at: deps.now().toISOString(),
             external: null,
+            unapproved: null,
           },
           posted,
           summary: preview.summary,

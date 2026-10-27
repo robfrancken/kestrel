@@ -98,6 +98,7 @@ const submission = (id: string, sessionId: string): ReviewSubmissionRow => ({
     error: null,
     at: '2026-10-02T10:05:00.000Z',
     external: null,
+    unapproved: null,
   },
   posted: {
     review: { event: 'APPROVE', body: 'Approved' },

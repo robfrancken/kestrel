@@ -135,6 +135,11 @@ export interface ReviewSubmission {
   comment: { id: string; url: string } | null;
   /** Review Phase 3 plan §3.3.5: GitLab's external status check it answered, when the project has one. */
   external: { id: string; url: string | null } | null;
+  /**
+   * GitLab's Request changes: whether the tester's approval was withdrawn. Null when the preview asked for none; false
+   * until that call succeeds, so Retry the rest makes it.
+   */
+  unapproved: boolean | null;
   error: SuiteError | null; // why a partial submission stopped; Retry the rest posts the missing parts
   at: string;
 }
@@ -251,15 +256,22 @@ export const ReviewSessionStateSchema = z.enum(REVIEW_SESSION_STATES);
 export const ComparisonStatusSchema = z.enum(COMPARISON_STATUSES);
 
 const label = z.string().trim().min(1).max(80);
+/** An IPv4 address as a dotted quad: each octet 0–255, with no leading zero. */
+const IPV4 = '(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)(?:\\.(?:25[0-5]|2[0-4]\\d|1\\d\\d|[1-9]?\\d)){3}';
+const LABEL = '[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?';
+/**
+ * Review Phase 3 (contract review of #342): a host as a DNS name, a dotted-quad IPv4 address or a bracketed IPv6 one.
+ * A name whose last label is all digits or `0x…` is refused, so `2130706433`, `0x7f.1`, `127.1` and `0177.0.0.1`
+ * (other spellings of 127.0.0.1) can't pass as names. Lowercase; URLs match it case-insensitively.
+ */
+export const HOST_PATTERN_SOURCE = `(?:(?:${LABEL}\\.)*(?!\\d+(?![a-z0-9-]))(?!0x[0-9a-f]*(?![a-z0-9-]))${LABEL}|${IPV4}|\\[[0-9a-f:.]{2,45}\\])`;
+const TARGET_URL = new RegExp(`^https?:\\/\\/${HOST_PATTERN_SOURCE}(?::\\d{1,5})?(?:[/?#]\\S*)?$`, 'i');
+
 /**
  * An http(s) URL, as the tester typed it. Never with a user name or password: the target is posted to the pull
  * request (§3.5, §3.13). Opened by main only when it is https or loopback (§3.1).
  */
-export const TargetUrlSchema = z
-  .string()
-  .trim()
-  .max(2048)
-  .regex(/^https?:\/\/[^\s/?#@]+(?:[/?#]\S*)?$/);
+export const TargetUrlSchema = z.string().trim().max(2048).regex(TARGET_URL);
 
 export const ReviewTargetSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('none') }),
@@ -329,6 +341,7 @@ export const ReviewSubmissionSchema = z.object({
     .object({ id: z.string().max(256), url: z.string().max(URL_MAX).nullable() })
     .nullable()
     .default(null),
+  unapproved: z.boolean().nullable().default(null),
 });
 
 export const ReviewSessionSchema = z.object({

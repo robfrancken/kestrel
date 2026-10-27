@@ -85,7 +85,8 @@ export const CaptureConsoleEntrySchema = z.object({
 });
 
 export const CaptureRequestSchema = z.object({
-  method: z.string().regex(/^[A-Z]{1,16}$/),
+  // Any HTTP method token (RFC 9110): one odd method never fails the whole capture.
+  method: z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,32}$/),
   url,
   type: z.string().regex(/^[A-Za-z]{1,32}$/),
   status: z.number().int().min(0).max(999).nullable(),
