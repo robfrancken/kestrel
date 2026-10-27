@@ -1,10 +1,11 @@
 import { suiteError } from '@suite/contracts';
 
-import type { AppStore, ReviewFindingRow } from '../types';
+import { findingSummary, type AppStore, type ReviewFindingRow } from '../types';
 import { fromJson, toJson, type RepoContext } from './context';
 
-// WP 14.14a: findings, oldest first (migration 025). What a finding copied (its requests and its step diff) and the
-// tester's words are one JSON bundle; its posts are another.
+// WP 14.14a: findings, oldest first (migrations 025, 026). The copied requests and the tester's words are one JSON
+// bundle; the title, the counts, the step diff and the posts have their own columns, so the list and the diff lookup
+// never parse the bundle.
 
 interface Row {
   id: string;
@@ -14,6 +15,9 @@ interface Row {
   capture_id: string | null;
   commit_sha: string;
   diff_id: string | null;
+  title: string;
+  counts: string;
+  diff: string | null;
   bundle: string;
   posted: string;
   bytes: number;
@@ -22,8 +26,21 @@ interface Row {
 
 type Bundle = Omit<
   ReviewFindingRow,
-  'id' | 'sessionId' | 'stepId' | 'evidenceId' | 'captureId' | 'sha' | 'posted' | 'bytes' | 'createdAt'
+  | 'id'
+  | 'sessionId'
+  | 'stepId'
+  | 'evidenceId'
+  | 'captureId'
+  | 'sha'
+  | 'title'
+  | 'counts'
+  | 'diff'
+  | 'posted'
+  | 'bytes'
+  | 'createdAt'
 >;
+
+type SummaryRow = Omit<Row, 'diff_id' | 'diff' | 'bundle' | 'bytes'>;
 
 const toRow = (row: Row): ReviewFindingRow => {
   const bundle = fromJson<Bundle>(row.bundle);
@@ -32,7 +49,7 @@ const toRow = (row: Row): ReviewFindingRow => {
     sessionId: row.session_id,
     stepId: row.step_id,
     sha: row.commit_sha,
-    title: bundle.title,
+    title: row.title,
     description: bundle.description,
     url: bundle.url,
     evidenceId: row.evidence_id,
@@ -41,43 +58,44 @@ const toRow = (row: Row): ReviewFindingRow => {
     requests: bundle.requests,
     requestsOmitted: bundle.requestsOmitted,
     requestsInvalid: bundle.requestsInvalid,
-    diff: bundle.diff,
+    diff: row.diff === null ? null : fromJson(row.diff),
     diffState: bundle.diffState,
     posted: fromJson(row.posted),
+    counts: fromJson(row.counts),
     bytes: row.bytes,
     createdAt: row.created_at,
   };
 };
 
 const bundleOf = (row: ReviewFindingRow): Bundle => ({
-  title: row.title,
   description: row.description,
   url: row.url,
   siteId: row.siteId,
   requests: row.requests,
   requestsOmitted: row.requestsOmitted,
   requestsInvalid: row.requestsInvalid,
-  diff: row.diff,
   diffState: row.diffState,
 });
 
 export function createReviewFindingsRepo({ db, open }: RepoContext): AppStore['reviewFindings'] {
   const insert = db.prepare(
-    `INSERT INTO review_findings (id, session_id, step_id, evidence_id, capture_id, commit_sha, diff_id, bundle,
-       posted, bytes, created_at)
-     VALUES (@id, @sessionId, @stepId, @evidenceId, @captureId, @sha, @diffId, @bundle, @posted, @bytes, @createdAt)`,
+    `INSERT INTO review_findings (id, session_id, step_id, evidence_id, capture_id, commit_sha, diff_id, title,
+       counts, diff, bundle, posted, bytes, created_at)
+     VALUES (@id, @sessionId, @stepId, @evidenceId, @captureId, @sha, @diffId, @title, @counts, @diff, @bundle,
+       @posted, @bytes, @createdAt)`,
   );
   const session = db.prepare<[string], { id: string }>('SELECT id FROM review_sessions WHERE id = ?');
-  const list = db.prepare<[string], Row>(
-    'SELECT * FROM review_findings WHERE session_id = ? ORDER BY created_at, id',
+  const summaries = db.prepare<[string], SummaryRow>(
+    `SELECT id, session_id, step_id, evidence_id, capture_id, commit_sha, title, counts, posted, created_at
+     FROM review_findings WHERE session_id = ? ORDER BY created_at, id`,
   );
   const get = db.prepare<[string], Row>('SELECT * FROM review_findings WHERE id = ?');
   const count = db.prepare<[string], { count: number }>(
     'SELECT count(*) AS count FROM review_findings WHERE session_id = ?',
   );
   const setPosted = db.prepare<[string, string]>('UPDATE review_findings SET posted = ? WHERE id = ?');
-  const byDiff = db.prepare<[string], Row>(
-    'SELECT * FROM review_findings WHERE diff_id = ? ORDER BY created_at, id LIMIT 1',
+  const byDiff = db.prepare<[string], { diff: string | null }>(
+    'SELECT diff FROM review_findings WHERE diff_id = ? ORDER BY created_at, id LIMIT 1',
   );
   const remove = db.prepare<[string]>('DELETE FROM review_findings WHERE id = ?');
   const total = db.prepare<[], { bytes: number | null }>('SELECT sum(bytes) AS bytes FROM review_findings');
@@ -104,15 +122,31 @@ export function createReviewFindingsRepo({ db, open }: RepoContext): AppStore['r
         captureId: row.captureId,
         sha: row.sha,
         diffId: row.diff?.id ?? null,
+        title: row.title,
+        counts: toJson(row.counts),
+        diff: row.diff === null ? null : toJson(row.diff),
         bundle: toJson(bundleOf(row)),
         posted: toJson(row.posted),
         bytes: row.bytes,
         createdAt: row.createdAt,
       });
     },
-    list(sessionId) {
+    summaries(sessionId) {
       open();
-      return list.all(sessionId).map(toRow);
+      return summaries.all(sessionId).map((row) =>
+        findingSummary({
+          id: row.id,
+          sessionId: row.session_id,
+          stepId: row.step_id,
+          sha: row.commit_sha,
+          title: row.title,
+          counts: fromJson(row.counts),
+          evidenceId: row.evidence_id,
+          captureId: row.capture_id,
+          posted: fromJson(row.posted),
+          createdAt: row.created_at,
+        }),
+      );
     },
     get(id) {
       open();
@@ -133,8 +167,8 @@ export function createReviewFindingsRepo({ db, open }: RepoContext): AppStore['r
     },
     diff(diffId) {
       open();
-      const row = byDiff.get(diffId);
-      return row ? toRow(row).diff : null;
+      const diff = byDiff.get(diffId)?.diff;
+      return diff ? fromJson(diff) : null;
     },
     totalBytes() {
       open();

@@ -34,6 +34,7 @@ import {
   TIMELINE_EXPORT_MAX,
   type AppStore,
   captureSummary,
+  findingSummary,
   scratchpadKey,
   type CodeRunRow,
   type ProjectRecord,
@@ -1548,9 +1549,9 @@ export function createMemoryStore(options: MemoryStoreOptions = {}): AppStore {
         if (reviewFindings.has(row.id)) throw suiteError('INTERNAL', `A finding ${row.id} is stored already`);
         reviewFindings.set(row.id, copy(row));
       },
-      list(sessionId) {
+      summaries(sessionId) {
         open();
-        return ofSession(reviewFindings, sessionId).map(copy);
+        return ofSession(reviewFindings, sessionId).map(findingSummary);
       },
       get(id) {
         open();
