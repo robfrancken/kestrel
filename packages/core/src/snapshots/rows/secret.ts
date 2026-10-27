@@ -19,13 +19,13 @@ const SECRET_NAMES: readonly (readonly string[])[] = [
 ];
 
 /** A column name's words: split at anything but letters and digits, and at a camelCase step. */
-const wordsOf = (name: string): string[] =>
+export const wordsOf = (name: string): string[] =>
   name
     .split(/[^A-Za-z0-9]+|(?<=[a-z0-9])(?=[A-Z])/)
     .filter((word) => word.length > 0)
     .map((word) => word.toLowerCase());
 
-const hasRun = (words: readonly string[], run: readonly string[]): boolean =>
+export const hasRun = (words: readonly string[], run: readonly string[]): boolean =>
   words.some((_, start) => run.every((word, n) => words[start + n] === word));
 
 export function isSecretColumn(name: string): boolean {
