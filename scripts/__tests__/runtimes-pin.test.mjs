@@ -57,10 +57,57 @@ describe('targetsFor', () => {
     expect(targets.filter((t) => t.os !== 'win32').every((t) => t.signer === undefined)).toBe(true);
   });
 
+  // Sites Phase 3 PR 10: theseus-rs builds, each with its own .sha256, versioned as postgres --version prints them.
+  it('names theseus-rs’s Postgres builds by their tag, each checked against its own .sha256', () => {
+    const targets = targetsFor('postgres', '18.6.1');
+    expect(targets.map((t) => `${t.os}-${t.arch}`)).toEqual([
+      'darwin-arm64',
+      'darwin-x64',
+      'linux-arm64',
+      'linux-x64',
+      'win32-x64',
+    ]);
+    const url =
+      'https://github.com/theseus-rs/postgresql-binaries/releases/download/18.6.1/postgresql-18.6.1-aarch64-apple-darwin.tar.gz';
+    expect(targets[0]).toMatchObject({
+      version: '18.6',
+      line: '18',
+      url,
+      strip: 1,
+      bin: 'bin/postgres',
+      licence: 'PostgreSQL',
+      upstream: { checksums: `${url}.sha256`, signature: null },
+    });
+    expect(targets[4]).toMatchObject({ archive: 'zip', bin: 'bin/postgres.exe' });
+    expect(targets[3]?.url).toContain('x86_64-unknown-linux-gnu.tar.gz');
+  });
+
+  it('names Mailpit’s release files, which upstream publishes no checksums for', () => {
+    const targets = targetsFor('mailpit', '1.32.0');
+    expect(targets.map((t) => `${t.os}-${t.arch}`)).toEqual([
+      'darwin-arm64',
+      'darwin-x64',
+      'linux-arm64',
+      'linux-x64',
+      'win32-x64',
+      'win32-arm64',
+    ]);
+    expect(targets[1]).toMatchObject({
+      version: '1.32.0',
+      line: '1',
+      url: 'https://github.com/axllent/mailpit/releases/download/v1.32.0/mailpit-darwin-amd64.tar.gz',
+      strip: 0,
+      bin: 'mailpit',
+      licence: 'MIT',
+      upstream: { checksums: null, signature: null },
+    });
+    expect(targets[5]).toMatchObject({ archive: 'zip', bin: 'mailpit.exe' });
+  });
+
   it('refuses anything but a full version, and kinds it doesn’t know', () => {
     expect(() => targetsFor('php', '8.4')).toThrow(/Not a version/);
     expect(() => targetsFor('php', '8.4.23/../x')).toThrow(/Not a version/);
-    expect(() => targetsFor('mysql', '8.4.7')).toThrow(/php and node/);
+    expect(() => targetsFor('mysql', '8.4.7')).toThrow(/knows php, node, postgres and mailpit/);
   });
 });
 

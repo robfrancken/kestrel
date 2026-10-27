@@ -1,0 +1,110 @@
+import path from 'node:path';
+
+import type { NativeServiceKind, Settings } from '@suite/contracts';
+
+import { freePortFrom, PORT_RANGE, type PortProbe } from '../ports';
+import { sitesError } from '../view';
+
+// Native services (local sites Phase 3 plan §3.3): one instance per kind and line for the whole user, from a managed
+// runtime, every listener on loopback and no password anywhere (Q10). A kind says how its instance is initialised,
+// configured, run and stopped, always as {brand}-built argv and generated files, never a shell. Its folder is
+// <dataDir>/sites/services/<id>/: data/, run/ (sockets, pid files) and logs/, readable by the user only.
+
+/** What a kind needs to build its commands: the instance, its runtime, its folders and its ports. */
+export interface NativeContext {
+  id: string;
+  kind: NativeServiceKind;
+  line: string;
+  /** The runtime's version, as the installed folder names it. */
+  version: string;
+  /** The runtime's main executable: its other programs sit beside it. */
+  bin: string;
+  dir: string;
+  data: string;
+  run: string;
+  log: string;
+  port: number;
+  uiPort: number | null;
+  platform: NodeJS.Platform;
+}
+
+/** A command: the program, then its arguments. */
+export type Argv = readonly string[];
+
+export interface ConfigFile {
+  file: string;
+  text: string;
+}
+
+export interface NativeKind {
+  kind: NativeServiceKind;
+  /** The ports it takes when they are free: the service's, and its web UI's (Mailpit). */
+  standard: { port: number; uiPort: number | null };
+  /** The commands that set up an empty data folder, in order; null when it needs none. */
+  init(ctx: NativeContext): Argv[] | null;
+  /** Files written before every start, so what {brand} wrote always holds (Postgres's pg_hba.conf). */
+  config(ctx: NativeContext): ConfigFile[];
+  run(ctx: NativeContext): Argv;
+  /** The command that stops it; null: SIGTERM to its group. */
+  stop(ctx: NativeContext): Argv | null;
+}
+
+export const nativeRoot = (dataDir: string): string => path.join(dataDir, 'sites', 'services');
+
+export function nativeFolders(
+  dataDir: string,
+  id: string,
+): Pick<NativeContext, 'dir' | 'data' | 'run' | 'log'> {
+  const dir = path.join(nativeRoot(dataDir), id);
+  return {
+    dir,
+    data: path.join(dir, 'data'),
+    run: path.join(dir, 'run'),
+    log: path.join(dir, 'logs', `${id}.log`),
+  };
+}
+
+const flavourOf = (platform: NodeJS.Platform) => (platform === 'win32' ? path.win32 : path.posix);
+
+/** A path inside one of the instance's folders, in its OS's own style. */
+export const inside = (ctx: Pick<NativeContext, 'platform'>, folder: string, name: string): string =>
+  flavourOf(ctx.platform).join(folder, name);
+
+/** Another program of the runtime, beside its main executable: initdb and pg_ctl beside postgres. */
+export function sibling(ctx: Pick<NativeContext, 'bin' | 'platform'>, name: string): string {
+  const flavour = flavourOf(ctx.platform);
+  return flavour.join(flavour.dirname(ctx.bin), ctx.platform === 'win32' ? `${name}.exe` : name);
+}
+
+export type PortSettings = Pick<
+  Settings,
+  'sites.basePort' | 'sites.routerPort' | 'sites.httpsPort' | 'sites.dnsPort'
+>;
+
+/**
+ * An instance's ports (§3.3): the kind's standard ones when free, else the next free ones, past `taken` (the other
+ * instances'), sites.basePort's range, and the router, HTTPS and DNS ports. IO_ERROR `portInUse` when none near is free.
+ */
+export async function choosePorts(
+  kind: NativeKind,
+  settings: PortSettings,
+  taken: ReadonlySet<number>,
+  probe: PortProbe,
+): Promise<{ port: number; uiPort: number | null }> {
+  const base = settings['sites.basePort'];
+  const sitesOwn = new Set([
+    settings['sites.routerPort'],
+    settings['sites.httpsPort'],
+    settings['sites.dnsPort'],
+  ]);
+  const avoid = (port: number) =>
+    taken.has(port) || sitesOwn.has(port) || (port >= base && port < base + PORT_RANGE);
+  const busy = (port: number) =>
+    sitesError('IO_ERROR', `No port near ${port} is free for ${kind.kind}`, 'portInUse');
+  const port = await freePortFrom(kind.standard.port, avoid, probe);
+  if (port === null) throw busy(kind.standard.port);
+  if (kind.standard.uiPort === null) return { port, uiPort: null };
+  const uiPort = await freePortFrom(kind.standard.uiPort, (other) => other === port || avoid(other), probe);
+  if (uiPort === null) throw busy(kind.standard.uiPort);
+  return { port, uiPort };
+}

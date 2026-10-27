@@ -62,7 +62,7 @@ export interface ManagedService {
   cancel(installId: string): void;
   remove(kind: ManagedRuntimeKind, version: string): Promise<void>;
   /** The health ladder's pick: the newest build here whose version `accepts` takes, not installed yet. */
-  installable(kind: 'php' | 'node', accepts: (version: string) => boolean): Promise<string | null>;
+  installable(kind: ManagedRuntimeKind, accepts: (version: string) => boolean): Promise<string | null>;
 }
 
 interface Running {
@@ -71,7 +71,8 @@ interface Running {
   controller: AbortController;
 }
 
-const lineOf = (kind: ManagedRuntimeKind, version: string): string =>
+/** A version's line: major.minor for PHP, MySQL and MariaDB ('8.4'), major for the rest ('24', '18'). */
+export const lineOf = (kind: ManagedRuntimeKind, version: string): string =>
   version
     .split('.')
     .slice(0, MINOR_LINES.has(kind) ? 2 : 1)

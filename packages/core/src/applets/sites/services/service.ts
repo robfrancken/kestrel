@@ -15,6 +15,7 @@ import {
   type RiskClass,
   type ServiceKind,
   type Settings,
+  type SiteServiceNative,
   type SiteServices,
   type SitesProjectSection,
 } from '@suite/contracts';
@@ -48,6 +49,7 @@ import type { SiteRecord } from '#core/store/types';
 import { writeAtomically } from '#core/util/atomic-write';
 import { redactTexts } from '#core/util/redact';
 import { cutUtf8 } from '#core/util/utf8';
+import { nativeServiceOf } from '../native/service';
 import { LOOPBACK_PURPOSE, loopbackProbe, type PortProbe } from '../ports';
 import { approvalContext } from '../records';
 import { sitesError } from '../view';
@@ -55,7 +57,7 @@ import { composeFileOf, GENERATED_COMPOSE, sailApps, type ComposeSource } from '
 import {
   databaseName,
   describeGenerated,
-  envLines,
+  generatedEnvLines,
   everyGenerated,
   generatedCompose,
   newServices,
@@ -97,6 +99,8 @@ export interface ServicesDeps {
   ): Promise<void>;
   /** True when a loopback port is free. */
   probe: PortProbe;
+  /** Phase 3 (§3.3): the native instances the site's `.env` points at, for its Services tab. */
+  native?(site: SiteRecord): Promise<SiteServiceNative[]>;
   logger: Pick<Logger, 'warn'>;
   now(): number;
   platform: NodeJS.Platform;
@@ -330,7 +334,8 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
       .slice(0, MAX_SITE_SERVICES);
     const containers = await ps(binary, { base, main });
     const plan = loopbackPlan(all, runtime.version);
-    return { site, main, runtime, source, section, services, all, containers, plan, base };
+    const native = (await deps.native?.(site)) ?? [];
+    return { site, main, runtime, source, section, services, all, containers, plan, base, native };
   }
 
   const view = (inspection: Inspection) =>
@@ -510,7 +515,7 @@ export function sitesServices(deps: ServicesDeps): SitesServices {
         const summary = `Add services for ${site.name} ${what}: ${added.map(describeGenerated).join('; ')}`;
         await deps.approve(site, 'provision', summary.slice(0, 1000), origin, signal);
         await writeOwn(main, GENERATED_COMPOSE, generatedCompose([...ours, ...added]));
-        return { services: view(await inspect(siteId)), env: added.flatMap(envLines) };
+        return { services: view(await inspect(siteId)), env: added.flatMap(generatedEnvLines) };
       });
       adding = run.catch(() => undefined);
       return run;
@@ -577,6 +582,7 @@ export function siteServicesOf(core: CoreServices): SitesServices {
       );
     },
     probe: loopbackProbe(internals.egress, LOOPBACK_PURPOSE),
+    native: (site) => nativeServiceOf(core).usedBy(site),
     logger,
     now: () => Date.now(),
     platform: process.platform,

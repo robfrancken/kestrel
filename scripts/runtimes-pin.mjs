@@ -26,8 +26,11 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const MANIFEST_FILE = path.join(root, 'packages/core/src/runtimes/managed/manifest.json');
 
 const MIB = 1024 ** 2;
-/** Node's archives unpack to under 300 MiB; the cap leaves room for a few releases' growth. */
-const NODE_UNPACKED_MAX = 512 * MIB;
+/**
+ * Where hashes come from a checksums file, nothing is unpacked here to measure: each kind's cap leaves room for a few
+ * releases' growth. Node's archives unpack to under 300 MiB, theseus-rs's Postgres to under 400 MiB.
+ */
+const UNPACKED_MAX = { node: 512 * MIB, postgres: 1024 * MIB };
 const MAX_REDIRECTS = 5;
 
 const STATIC_PHP = 'https://dl.static-php.dev/static-php-cli';
@@ -36,6 +39,22 @@ const PHP_UNIX = /** @type {const} */ ([
   ['darwin', 'x64', 'macos-x86_64'],
   ['linux', 'arm64', 'linux-aarch64'],
   ['linux', 'x64', 'linux-x86_64'],
+]);
+// theseus-rs/postgresql-binaries (plan §3.1.2): the Rust target triple per OS and CPU; Windows x64 only.
+const POSTGRES_TARGETS = /** @type {const} */ ([
+  ['darwin', 'arm64', 'aarch64-apple-darwin', 'tar.gz'],
+  ['darwin', 'x64', 'x86_64-apple-darwin', 'tar.gz'],
+  ['linux', 'arm64', 'aarch64-unknown-linux-gnu', 'tar.gz'],
+  ['linux', 'x64', 'x86_64-unknown-linux-gnu', 'tar.gz'],
+  ['win32', 'x64', 'x86_64-pc-windows-msvc', 'zip'],
+]);
+const MAILPIT_TARGETS = /** @type {const} */ ([
+  ['darwin', 'arm64', 'darwin-arm64', 'tar.gz'],
+  ['darwin', 'x64', 'darwin-amd64', 'tar.gz'],
+  ['linux', 'arm64', 'linux-arm64', 'tar.gz'],
+  ['linux', 'x64', 'linux-amd64', 'tar.gz'],
+  ['win32', 'x64', 'windows-amd64', 'zip'],
+  ['win32', 'arm64', 'windows-arm64', 'zip'],
 ]);
 const NODE_TARGETS = /** @type {const} */ ([
   ['darwin', 'arm64', 'darwin-arm64', 'tar.gz'],
@@ -47,7 +66,8 @@ const NODE_TARGETS = /** @type {const} */ ([
 ]);
 
 /**
- * @typedef {{ kind: 'php' | 'node', version: string, line: string, os: 'darwin' | 'win32' | 'linux',
+ * @typedef {{ kind: 'php' | 'node' | 'postgres' | 'mailpit', version: string, line: string,
+ *   os: 'darwin' | 'win32' | 'linux',
  *   arch: 'arm64' | 'x64', url: string, archive: 'tar.gz' | 'zip', strip: number, bin: string, licence: string,
  *   upstream: { checksums: string | null, signature: 'gpg' | 'authenticode' | null }, signer?: string }} Target
  * @typedef {Target & { hosts: string[], size: number, sha256: string, unpackedMax: number }} Entry
@@ -102,7 +122,46 @@ export function targetsFor(kind, version) {
       ...(os === 'win32' ? { signer: 'OpenJS Foundation' } : {}),
     }));
   }
-  throw new Error(`The pin script knows php and node, not ${kind}`);
+  if (kind === 'postgres') {
+    // A theseus-rs tag is PostgreSQL's major.minor and a build number: 18.6.1 is PostgreSQL 18.6, the version
+    // `postgres --version` prints and the installer's probe looks for.
+    const [, , build] = version.split('.');
+    if (build === undefined) throw new Error(`A theseus-rs tag has three parts: ${version}`);
+    const releases = `https://github.com/theseus-rs/postgresql-binaries/releases/download/${version}`;
+    return POSTGRES_TARGETS.map(([os, arch, triple, archive]) => {
+      const url = `${releases}/postgresql-${version}-${triple}.${archive}`;
+      return {
+        kind,
+        version: `${major}.${minor}`,
+        line: major,
+        os,
+        arch,
+        url,
+        archive,
+        strip: 1,
+        bin: os === 'win32' ? 'bin/postgres.exe' : 'bin/postgres',
+        licence: 'PostgreSQL',
+        upstream: { checksums: `${url}.sha256`, signature: null },
+      };
+    });
+  }
+  if (kind === 'mailpit') {
+    const releases = `https://github.com/axllent/mailpit/releases/download/v${version}`;
+    return MAILPIT_TARGETS.map(([os, arch, name, archive]) => ({
+      kind,
+      version,
+      line: major,
+      os,
+      arch,
+      url: `${releases}/mailpit-${name}.${archive}`,
+      archive,
+      strip: 0,
+      bin: os === 'win32' ? 'mailpit.exe' : 'mailpit',
+      licence: 'MIT',
+      upstream: { checksums: null, signature: null },
+    }));
+  }
+  throw new Error(`The pin script knows php, node, postgres and mailpit, not ${kind}`);
 }
 
 /** A SHASUMS256.txt's lines (`<hex>  <file>`) as file → lowercase hash. */
@@ -261,7 +320,7 @@ async function pin(target, { sums, codesign, log }) {
       hosts: found.hosts,
       size: found.size,
       sha256: listed,
-      unpackedMax: NODE_UNPACKED_MAX,
+      unpackedMax: UNPACKED_MAX[target.kind],
     };
   }
   const tmp = await mkdtemp(path.join(os.tmpdir(), 'runtimes-pin-'));
@@ -271,7 +330,7 @@ async function pin(target, { sums, codesign, log }) {
     if (got === null) return null;
     if (listed !== null && listed !== got.sha256)
       throw new Error(`${target.url}: the download’s SHA-256 isn’t the one SHASUMS256.txt lists`);
-    if (listed !== null) log(`  ${target.os}-${target.arch}: the download matches SHASUMS256.txt`);
+    if (listed !== null) log(`  ${target.os}-${target.arch}: the download matches upstream’s checksum`);
     const dir = await unpack(file, tmp);
     const top = target.strip === 1 ? (await readdir(dir))[0] : '';
     const bin = path.join(dir, top, target.bin);
@@ -283,11 +342,28 @@ async function pin(target, { sums, codesign, log }) {
       );
     const unpacked = await treeBytes(dir);
     const unpackedMax =
-      listed !== null ? NODE_UNPACKED_MAX : Math.max(got.size, Math.ceil((2 * unpacked) / MIB) * MIB);
+      listed !== null
+        ? Math.max(UNPACKED_MAX[target.kind], Math.ceil((2 * unpacked) / MIB) * MIB)
+        : Math.max(got.size, Math.ceil((2 * unpacked) / MIB) * MIB);
     return { ...target, hosts: got.hosts, size: got.size, sha256: got.sha256, unpackedMax };
   } finally {
     await rm(tmp, { recursive: true, force: true });
   }
+}
+
+const checksumFiles = new Map();
+
+/** A checksums file as file → hash, read once, through follow(): https on every hop, an error status an error. */
+async function checksumsOf(url) {
+  if (url === null) return null;
+  let sums = checksumFiles.get(url);
+  if (sums === undefined) {
+    const listing = await follow(url, 'GET');
+    if (listing === null) throw new Error(`${url}: not found`);
+    sums = parseShasums(await listing.response.text());
+    checksumFiles.set(url, sums);
+  }
+  return sums;
 }
 
 async function main(argv) {
@@ -303,15 +379,13 @@ async function main(argv) {
   for (const spec of specs) {
     const { kind, version, oses } = parseSpec(spec);
     const targets = targetsFor(kind, version).filter((target) => oses === null || oses.includes(target.os));
-    const checksums = targets[0].upstream.checksums;
-    // Through follow(): https on every hop, and an error status is an error, not an empty list.
-    const listing = checksums === null ? null : await follow(checksums, 'GET');
-    if (listing === null && checksums !== null) throw new Error(`${checksums}: not found`);
-    const sums = listing === null ? null : parseShasums(await listing.response.text());
+    const checked = targets[0]?.upstream.checksums !== null;
     log(
-      `${kind} ${version}${checksums ? ` (sizes by HEAD, hashes from ${checksums})` : ' (downloaded to hash)'}`,
+      `${kind} ${version}${checked ? ' (sizes by HEAD, hashes from upstream’s checksums)' : ' (downloaded to hash)'}`,
     );
     for (const target of targets) {
+      // One checksums file per version (Node) or per build (theseus-rs), each read once.
+      const sums = await checksumsOf(target.upstream.checksums);
       const entry = await pin(target, { sums, codesign, log });
       if (entry === null) {
         log(`  ${target.os}-${target.arch}: no build upstream, skipped`);

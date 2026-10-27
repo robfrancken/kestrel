@@ -405,20 +405,15 @@ contract('sites', ({ test }) => {
     ).rejects.toMatchObject({ code: 'PREVIEW_REQUIRED' });
   });
 
-  test(
-    'lists one native service per kind',
-    async ({ core }) => {
-      const services = await core.sites.native.list({});
-      expect(services.map((service) => service.kind).sort()).toEqual([
-        'mailpit',
-        'mariadb',
-        'mysql',
-        'postgres',
-        'redis',
-      ]);
-    },
-    { mockOnly: '13.17' },
-  );
+  // WP 13.17a: the core lists each line its manifest has (Postgres 17 and 18, Mailpit 1); MySQL, MariaDB and Redis
+  // join with WP 13.17b. Either way an instance is its kind and line, once.
+  test('lists the native services, one per kind and line', async ({ core }) => {
+    const services = await core.sites.native.list({});
+    const ids = services.map((service) => service.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const service of services) expect(service.id).toBe(`${service.kind}-${service.line}`);
+    expect(services.map((service) => service.kind)).toEqual(expect.arrayContaining(['postgres', 'mailpit']));
+  });
 
   test(
     'lists the tunnel tools, and refuses to share a site that isn’t running',
