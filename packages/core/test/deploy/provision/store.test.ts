@@ -191,7 +191,7 @@ describe('the provisioning migration', () => {
     const db = new Database(':memory:');
     try {
       db.pragma('foreign_keys = ON');
-      const at = MIGRATIONS.findIndex((m) => m.version === 19);
+      const at = MIGRATIONS.findIndex((m) => m.version === 20);
       migrate(db, MIGRATIONS.slice(0, at));
       db.prepare("INSERT INTO servers (id, data, created_at) VALUES ('s1', '{}', '2026-10-27')").run();
       const job = db.prepare(
