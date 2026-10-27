@@ -1,18 +1,15 @@
-import path from 'node:path';
-
 import {
   isSuiteError,
   suiteError,
   type FindingDiffState,
   type FindingTracking,
-  type ReviewTarget,
   type RowsDiff,
 } from '@suite/contracts';
 
 import type { Logger, JobManager, OriginPort } from '#core/services';
 import type { SnapshotsApi } from '#core/snapshots/api';
-import type { RowsProgress } from '#core/snapshots/rows/take';
 import type { AppStore, ReviewSessionRow } from '#core/store/types';
+import { branchTarget, snapshotJob, type RowsTarget } from './snapshot';
 
 // Track database changes (capture and snapshot design §14, Q13; WP 14.14a, the reviews of #374 and #390): per session,
 // in memory. The target is the branch database of the session's site, through its own connection (a SQLite file's
@@ -23,8 +20,6 @@ import type { AppStore, ReviewSessionRow } from '#core/store/types';
 // time per session: a new step's snapshot waits for the previous diff. A step's snapshot serves one finding.
 
 const ON_BY_DEFAULT_BYTES = 64 * 1024 * 1024;
-
-type RowsTarget = { connectionId: string; database: string };
 
 interface Step {
   stepId: string;
@@ -83,20 +78,6 @@ export interface Tracking {
     origin: OriginPort,
     signal: AbortSignal,
   ): Promise<{ diff: RowsDiff | null; diffState: FindingDiffState }>;
-}
-
-/** The branch database of the session's site, through its own connection; null when it has none. */
-export function branchTarget(store: TrackingDeps['store'], target: ReviewTarget): RowsTarget | null {
-  if (target.kind !== 'site' || target.siteId === null) return null;
-  const db = store.sites.get(target.siteId)?.branch?.database;
-  if (!db || db.createdBy !== 'sites') return null;
-  if (db.connectionId !== null) return { connectionId: db.connectionId, database: db.name };
-  if (db.file === null) return null;
-  const file = path.resolve(db.file);
-  const saved = store.connections
-    .list()
-    .find((c) => c.engine === 'sqlite' && c.file !== null && path.resolve(c.file) === file);
-  return saved ? { connectionId: saved.id, database: 'main' } : null;
 }
 
 const settled = (): Pick<Step, 'done' | 'settle'> => {
@@ -179,52 +160,6 @@ export function createTracking(deps: TrackingDeps): Tracking {
     };
   }
 
-  /**
-   * A rows snapshot as a job: its id once taken. `cancel` stops it (the job, and the wait for a job that never ran);
-   * `onProgress` gets each table.
-   */
-  function snapshotJob(
-    target: RowsTarget,
-    origin: OriginPort,
-    onProgress: (progress: RowsProgress) => void,
-  ): { jobId: string; snapshot: Promise<string>; cancel: () => void } {
-    let resolve!: (snapshotId: string) => void;
-    let reject!: (error: unknown) => void;
-    const snapshot = new Promise<string>((res, rej) => ((resolve = res), (reject = rej)));
-    const info = deps.jobs.start(
-      'snapshot',
-      { connectionId: target.connectionId, title: 'Snapshot of the step’s database', origin },
-      async (job) => {
-        try {
-          const { snapshotId } = await deps.snapshots.rows(target, origin, job.signal, {
-            job,
-            onProgress(progress) {
-              onProgress(progress);
-              job.progress({ processed: progress.rows, total: null, unit: 'rows' });
-            },
-          });
-          resolve(snapshotId);
-          return {};
-        } catch (error) {
-          reject(error);
-          throw error;
-        }
-      },
-    );
-    return {
-      jobId: info.jobId,
-      snapshot,
-      cancel: () => {
-        try {
-          deps.jobs.cancel(info.jobId);
-        } catch {
-          // Finished already.
-        }
-        reject(suiteError('CANCELLED', 'The snapshot was cancelled'));
-      },
-    };
-  }
-
   /** A step left: its job cancelled, or its snapshot that no diff will use discarded. */
   function abandon(step: Step): void {
     if (step.state === 'ready' && step.snapshotId !== null)
@@ -245,7 +180,12 @@ export function createTracking(deps: TrackingDeps): Tracking {
   ) {
     void serial(t, async () => {
       if (t.step !== step) return;
-      const job = snapshotJob(target, origin, (p) => (step.progress = p.of === 0 ? 1 : p.tables / p.of));
+      const job = snapshotJob(
+        deps,
+        target,
+        origin,
+        (p) => (step.progress = p.of === 0 ? 1 : p.tables / p.of),
+      );
       Object.assign(step, { jobId: job.jobId, cancel: job.cancel });
       try {
         const snapshotId = await job.snapshot;
@@ -328,7 +268,7 @@ export function createTracking(deps: TrackingDeps): Tracking {
         deps.changed(row.id);
         if (step.state !== 'ready' || step.snapshotId === null) return { diff: null, diffState: 'failed' };
         let after: string | null = null;
-        const job = snapshotJob(target, origin, () => undefined);
+        const job = snapshotJob(deps, target, origin, () => undefined);
         signal.addEventListener('abort', job.cancel, { once: true });
         try {
           after = await job.snapshot;

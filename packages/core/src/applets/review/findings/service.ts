@@ -1,38 +1,27 @@
 import {
   BrowserUrlSchema,
-  FINDING_POSTS_MAX,
   FINDINGS_PER_SESSION_MAX,
   suiteError,
-  type FindingPostWarning,
-  type FindingPreview,
-  type FindingTarget,
   type FindingTracking,
   type ReviewFinding,
   type ReviewFindingSummary,
 } from '@suite/contracts';
 
 import type { CaptureApi } from '#core/capture/api';
-import { sha256 } from '#core/files/hash-cache';
 import type { OriginPort } from '#core/services';
 import type { AppStore, ReviewFindingRow, ReviewSessionRow } from '#core/store/types';
-import { requireHost, type ReviewDeps } from '../deps';
 import { checkStorage } from '../evidence/store';
-import { createPreviews, type Previewed } from '../previews';
+import { createPosting, refused, type Posting, type PostingDeps } from './posting';
 import { copyRecords, fitBytes, type CopiedRecords } from './records';
-import { findingCounts, findingText } from './text';
+import { findingCounts } from './text';
 import { createTracking, type TrackingDeps } from './tracking';
 
 // Findings with server-side evidence (capture and snapshot design §8.3, §14, §16.3; review design 14.14; WP 14.14a,
 // REVIEW-26). A finding is filed from one step of a live session: the step's screenshot and the review window's
 // capture (the given ones, else the step's newest), its own copy of the site's records of the step's requests
 // (records.ts) and of its database diff (tracking.ts), under the session's evidence retention and its 2 GiB. It goes
-// with its session, moves with it, and loses its screenshot's or capture's id when that goes (the store's).
-//
-// It posts as a comment on the pull request or an issue in its repository only after review.findings.preview: the post
-// names the preview's hash, lasting PREVIEW_TTL_MS, and the text is composed again and must hash the same (as a
-// sign-off). The text carries counts and the tester's words made inert (text.ts). An issue needs the repository's
-// issues on and, for an App sign-in, the installation's Issues: write: the preview warns, and the post is
-// REMOTE_FORBIDDEN `permission` without them.
+// with its session, moves with it, and loses its screenshot's or capture's id when that goes (the store's). It posts
+// as a comment or an issue after a preview (posting.ts), with counts and the tester's words made inert (text.ts).
 
 export type FindingChange = {
   sessionId: string;
@@ -41,7 +30,7 @@ export type FindingChange = {
 };
 
 export interface FindingsDeps
-  extends Pick<ReviewDeps, 'accounts' | 'hosting'>, Omit<TrackingDeps, 'store' | 'changed'> {
+  extends Omit<PostingDeps, 'store' | 'emit'>, Omit<TrackingDeps, 'store' | 'changed'> {
   store: Pick<
     AppStore,
     'reviewFindings' | 'reviewEvidence' | 'reviewCaptures' | 'reviewSessions' | 'sites' | 'connections'
@@ -63,17 +52,11 @@ export interface FindingCreate {
   captureId?: string;
 }
 
-export interface Findings {
+export interface Findings extends Posting {
   create(params: FindingCreate, origin: OriginPort, signal: AbortSignal): Promise<ReviewFinding>;
   list(sessionId: string): ReviewFindingSummary[];
   get(findingId: string): ReviewFinding;
   remove(findingId: string): void;
-  preview(findingId: string, as: FindingTarget, signal: AbortSignal): Promise<FindingPreview>;
-  post(
-    findingId: string,
-    previewHash: string,
-    signal: AbortSignal,
-  ): Promise<{ as: FindingTarget; url: string }>;
   tracking(sessionId: string, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
   track(sessionId: string, on: boolean, origin: OriginPort, signal: AbortSignal): Promise<FindingTracking>;
   stepStarted(
@@ -82,10 +65,6 @@ export interface Findings {
     origin: OriginPort,
     signal: AbortSignal,
   ): Promise<FindingTracking>;
-}
-
-interface Preview extends Previewed {
-  as: FindingTarget;
 }
 
 const toFinding = (row: ReviewFindingRow): ReviewFinding => ({
@@ -124,12 +103,8 @@ const summaryOf = (row: ReviewFindingRow): ReviewFindingSummary => ({
 const newestOf = <T extends { stepId: string; createdAt: string }>(items: readonly T[], stepId: string) =>
   items.filter((item) => item.stepId === stepId).at(-1);
 
-const refused = (reason: 'tooMany', message: string) =>
-  suiteError('INVALID_INPUT', message, { data: { reason } });
-
 export function createFindings(deps: FindingsDeps): Findings {
   const { store } = deps;
-  const previews = createPreviews<Preview>(deps.now);
   const tracking = createTracking({
     ...deps,
     changed: (sessionId) => deps.emit({ sessionId, findingId: null, reason: 'tracking' }),
@@ -178,30 +153,6 @@ export function createFindings(deps: FindingsDeps): Findings {
       });
       return none;
     }
-  }
-
-  /** What a post would send now, and its hash. */
-  async function compose(found: ReviewFindingRow, as: FindingTarget, signal: AbortSignal) {
-    const row = store.reviewSessions.get(found.sessionId);
-    if (!row) throw suiteError('NOT_FOUND', 'That finding’s session was not found');
-    if (found.posted.length >= FINDING_POSTS_MAX)
-      throw refused('tooMany', `A finding is posted at most ${FINDING_POSTS_MAX} times`);
-    const { account, api } = requireHost(deps, row.repository.host);
-    const capture = found.captureId === null ? null : store.reviewCaptures.get(found.captureId);
-    const body = findingText({
-      finding: toFinding(found),
-      step: row.steps.find((step) => step.id === found.stepId)?.title ?? found.stepId,
-      capture: capture ? { errors: capture.counts.errors, failed: capture.counts.failed } : null,
-    });
-    const title = as === 'issue' ? found.title : null;
-    const access = as === 'issue' ? await api.issueAccess(account.id, row.repository, signal) : null;
-    const warnings: FindingPostWarning[] = [];
-    if (access?.permitted === false) warnings.push('issuesPermission');
-    if (access?.enabled === false) warnings.push('issuesDisabled');
-    if (found.posted.length > 0) warnings.push('alreadyPosted');
-    if (row.headSha !== found.sha) warnings.push('headMoved');
-    const hash = sha256(Buffer.from(JSON.stringify({ findingId: found.id, as, title, body }), 'utf8'));
-    return { row, account, api, title, body, access, warnings, hash };
   }
 
   return {
@@ -278,58 +229,12 @@ export function createFindings(deps: FindingsDeps): Findings {
 
     get: (findingId) => toFinding(find(findingId)),
 
+    ...createPosting(deps, find),
+
     remove(findingId) {
       const found = find(findingId);
       store.reviewFindings.remove(found.id);
       deps.emit({ sessionId: found.sessionId, findingId: found.id, reason: 'removed' });
-    },
-
-    async preview(findingId, as, signal) {
-      const { title, body, warnings, hash } = await compose(find(findingId), as, signal);
-      previews.put(findingId, { hash, as, at: deps.now().getTime() });
-      return { previewHash: hash, as, title, body, warnings };
-    },
-
-    async post(findingId, previewHash, signal) {
-      const found = find(findingId);
-      // Taken before anything is awaited, so a second press can't post it again.
-      const preview = previews.take(found.id, previewHash, 'finding');
-      let url: string;
-      try {
-        const composed = await compose(found, preview.as, signal);
-        if (composed.hash !== preview.hash)
-          throw suiteError('PREVIEW_REQUIRED', 'The finding changed since its preview', {
-            data: { reason: 'mismatch' },
-          });
-        const { row, account, api, access, title, body } = composed;
-        if (preview.as === 'issue') {
-          if (access?.enabled === false)
-            throw suiteError(
-              'REMOTE_FORBIDDEN',
-              `Issues are turned off in ${row.repository.owner}/${row.repository.name}`,
-              {
-                data: { reason: 'permission' },
-              },
-            );
-          if (access?.permitted === false)
-            throw suiteError(
-              'REMOTE_FORBIDDEN',
-              'The App’s installation doesn’t grant Issues: read and write yet',
-              {
-                data: { reason: 'permission' },
-              },
-            );
-          url = (await api.createIssue(account.id, row.repository, { title: title!, body }, signal)).url;
-        } else
-          url = (await api.upsertComment(account.id, row.repository, row.number, { id: null, body }, signal))
-            .url;
-      } catch (error) {
-        previews.restore(found.id, preview);
-        throw error;
-      }
-      store.reviewFindings.addPost(found.id, { as: preview.as, url, at: deps.now().toISOString() });
-      deps.emit({ sessionId: found.sessionId, findingId: found.id, reason: 'posted' });
-      return { as: preview.as, url };
     },
 
     tracking: (sessionId, origin, signal) => tracking.state(deps.session(sessionId), origin, signal),
