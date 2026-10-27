@@ -1,5 +1,4 @@
 import {
-  Bug,
   ClipboardCheck,
   ExternalLink,
   FolderDown,
@@ -11,7 +10,6 @@ import {
 
 import type { CommandDefinition, HandoffArgs } from '#app/shell/types';
 import { useEvidenceStore } from '../stores/evidence';
-import { useFindingsStore } from '../stores/findings';
 import { useReviewStore } from '../stores/review';
 import { useSessionStore } from '../stores/session';
 import { headMoved } from './model';
@@ -40,23 +38,6 @@ export function pullsCommands(): CommandDefinition<unknown>[] {
         describe: (payload, t) => t('review.handoff.describe', payload as { pr: string }),
       },
       run: (args) => store().testPullRequest(args as HandoffArgs<{ pr: string }>),
-    },
-    // WP 14.14b (2.35.0, final): the finding view, and nothing more; never from a link (`link: false`).
-    {
-      id: 'review.openFinding',
-      title: 'review.command.openFinding',
-      category: 'review.category',
-      icon: Bug,
-      palette: false,
-      handoff: {
-        kinds: [],
-        describe: (_payload, t) => t('review.handoff.openFinding'),
-      },
-      run: async (args) => {
-        const { findingId } = (args as HandoffArgs<{ findingId: string }>).payload;
-        await store().context().commands.execute('app.switchApplet', { appletId: 'review' });
-        await useFindingsStore().open(findingId);
-      },
     },
     {
       id: 'review.refresh',

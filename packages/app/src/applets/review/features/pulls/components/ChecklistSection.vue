@@ -10,7 +10,6 @@ import { useHostText } from '../composables/nouns';
 import { provideEvidenceImages } from '../composables/images';
 import { checklistChoiceOf } from '../composables/model';
 import { useEvidenceStore } from '../stores/evidence';
-import { useFindingsStore } from '../stores/findings';
 import { useSessionStore } from '../stores/session';
 import { useReviewWindowStore } from '../stores/window';
 import CaptureViewer from './CaptureViewer.vue';
@@ -23,7 +22,6 @@ import StepRow from './StepRow.vue';
 // shows its step's screenshots (Phase 2 plan §3.4), from blob URLs this section makes and revokes, and opens the viewer.
 // The pull request's own checkboxes (§3.6) come under their own heading. Phase 3 plan §3.1.1 (PR 10): each row's
 // captures open the capture viewer, and the row that last had the focus is the one the review window captures for.
-// WP 14.14b: a row focused for the first time starts its step's database snapshot, and File a finding… files from it.
 const props = defineProps<{ session: ReviewSession }>();
 const { t } = useI18n();
 const ht = useHostText();
@@ -31,7 +29,6 @@ const shell = useShell();
 const sessions = useSessionStore();
 const evidence = useEvidenceStore();
 const windows = useReviewWindowStore();
-const findings = useFindingsStore();
 provideEvidenceImages(
   () => evidence.items,
   (item) => evidence.read(item),
@@ -74,12 +71,6 @@ async function choose(choice: ChecklistChoice): Promise<void> {
     confirmLabel: t('review.checklist.switchConfirm'),
   });
   if (confirmed) await sessions.startOver(choice);
-}
-
-/** A row has the focus: the review window captures for it, and its database snapshot starts the first time. */
-function focused(stepId: string): void {
-  windows.focusedStep = stepId;
-  void findings.stepFocused(stepId);
 }
 
 /** ⇧⌘S (Ctrl+Shift+S) on a step's row, while the review window is open: a capture for that step, as in the window. */
@@ -169,8 +160,7 @@ function onAddKeydown(event: KeyboardEvent): void {
           @evidence="(files) => evidence.add(step.id, files)"
           @view="(item) => evidence.view(item)"
           @capture="(capture) => windows.view(capture)"
-          @finding="findings.fileFrom(step.id)"
-          @focusin="focused(step.id)"
+          @focusin="windows.focusedStep = step.id"
           @keydown="(event: KeyboardEvent) => captureKey(event, step.id)"
         />
       </template>

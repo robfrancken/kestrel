@@ -79,28 +79,6 @@ export function captureMode(mock: MockState, siteId: string): CaptureModeState {
     : { mode, appSupported: false, reason: 'notLaravel' };
 }
 
-/**
- * A review window's visit to a site (WP 14.14b): the app's records of the window's requests, under the window's own
- * request ids, as capture holds them until it is cleared or its 24 hours pass. Those already held are left as they are.
- */
-export function recordReviewVisit(
-  mock: MockState,
-  siteId: string,
-  requests: readonly { requestId: string; method: string; path: string }[],
-): void {
-  const site = mock.siteFacts(siteId);
-  if (!site) return;
-  const capture = captureOf(mock, siteId);
-  const visited = appVisit(visit(mock, siteId, site));
-  for (const wanted of requests) {
-    if (capture.records.some((record) => record.requestId === wanted.requestId)) continue;
-    const record = visited.find(
-      (each) => each.method === wanted.method && wanted.path.split('?')[0] === each.path.split('?')[0],
-    );
-    if (record) capture.records.unshift({ ...record, requestId: wanted.requestId });
-  }
-}
-
 /** Sets the mode; `full` restarts the site's PHP processes, and its pages reload with the app side recording. */
 export function setCaptureMode(mock: MockState, siteId: string, mode: CaptureMode): void {
   const state = captureMode(mock, siteId);

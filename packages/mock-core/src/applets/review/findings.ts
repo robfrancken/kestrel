@@ -15,7 +15,6 @@ import {
   type ReviewFindingSummary,
   type ReviewSession,
 } from '@suite/contracts';
-import type { OriginPort } from '@suite/rpc';
 
 import { capturedRequest } from '#mock-core/runtime/capture';
 import { sha256Hex } from '#mock-core/runtime/hash';
@@ -29,21 +28,14 @@ import { liveSession, mockReview, session } from './sessions';
 // window's capture, the site's own records of the capture's requests when capture still holds them, and, while the
 // session tracks database changes on a branch site, the seeded step diff. A post sends exactly what was previewed,
 // bound to its hash; the posted text carries the tester's words made inert, and counts: never SQL, a log line, a body
-// or a row value. The core writes the real Markdown (markdown.ts) in 14.14a. A finding titled fail-post… fails after
-// its request went out, using up its preview, as the core's can.
+// or a row value. The core writes the real Markdown (markdown.ts) in 14.14a.
 
 interface MockFindings {
   findings: Map<string, ReviewFinding>;
-  /** Per session: Track database changes, the steps whose snapshot was taken, and each one's snapshot job. */
-  tracking: Map<string, Tracked>;
+  /** Per session: Track database changes, and the steps whose snapshot was taken. */
+  tracking: Map<string, { on: boolean | null; started: Set<string> }>;
   /** Per finding: the latest preview's hash, what it was for, and when. */
   previews: Map<string, { hash: string; as: FindingTarget; at: number }>;
-}
-
-interface Tracked {
-  on: boolean | null;
-  started: Set<string>;
-  jobs: Map<string, string>;
 }
 
 const stores = new WeakMap<MockState, MockFindings>();
@@ -60,33 +52,10 @@ function store(mock: MockState): MockFindings {
 /** The branch database's estimate the mock reports: small, so tracking is on by default. */
 const ESTIMATE_BYTES = 12_000_000;
 
-function tracked(mock: MockState, sessionId: string): Tracked {
-  const state = store(mock).tracking.get(sessionId) ?? { on: null, started: new Set(), jobs: new Map() };
-  store(mock).tracking.set(sessionId, state);
-  return state;
-}
-
-/** A started step's snapshot, from its job (WP 14.14b): taken while it runs, ready once it is done, else failed. */
-function snapshotOf(mock: MockState, state: Tracked, stepId: string): NonNullable<FindingTracking['step']> {
-  const job = mock.jobs.list().find((each) => each.jobId === state.jobs.get(stepId));
-  if (job?.status === 'running')
-    return {
-      stepId,
-      state: 'snapshotting',
-      progress: job.total ? Math.min(1, job.processed / job.total) : null,
-      jobId: job.jobId,
-    };
-  return {
-    stepId,
-    state: job === undefined || job.status === 'ok' ? 'ready' : 'failed',
-    progress: 1,
-    jobId: null,
-  };
-}
-
 function trackingOf(mock: MockState, s: ReviewSession): FindingTracking {
   const available = s.target.kind === 'site';
-  const state = tracked(mock, s.id);
+  const state = store(mock).tracking.get(s.id) ?? { on: null, started: new Set<string>() };
+  store(mock).tracking.set(s.id, state);
   const on = available && (state.on ?? true);
   const last = [...state.started].at(-1);
   return {
@@ -94,7 +63,7 @@ function trackingOf(mock: MockState, s: ReviewSession): FindingTracking {
     available,
     on,
     estimateBytes: available ? ESTIMATE_BYTES : null,
-    step: on && last !== undefined ? snapshotOf(mock, state, last) : null,
+    step: on && last !== undefined ? { stepId: last, state: 'ready', progress: 1, jobId: null } : null,
   };
 }
 
@@ -165,9 +134,7 @@ export function createFinding(
     throw suiteError('NOT_FOUND', 'That screenshot is gone');
   if (params.captureId !== undefined && !capture) throw suiteError('NOT_FOUND', 'That capture is gone');
   const tracking = trackingOf(mock, s);
-  const state = tracked(mock, s.id);
-  const began = state.started.has(step.id);
-  const ready = began && snapshotOf(mock, state, step.id).state === 'ready';
+  const began = store(mock).tracking.get(s.id)?.started.has(step.id) ?? false;
   const siteId = s.target.kind === 'site' ? s.target.siteId : null;
   const { requests, omitted } = recordsOf(
     mock,
@@ -188,14 +155,8 @@ export function createFinding(
     requests,
     requestsOmitted: omitted,
     requestsInvalid: 0,
-    diff: tracking.on && ready ? snapshotDiff(MOCK_DIFF_ID) : null,
-    diffState: !tracking.available
-      ? 'noDatabase'
-      : !tracking.on || !began
-        ? 'notTracked'
-        : ready
-          ? 'ready'
-          : 'failed',
+    diff: tracking.on && began ? snapshotDiff(MOCK_DIFF_ID) : null,
+    diffState: !tracking.available ? 'noDatabase' : tracking.on && began ? 'ready' : 'notTracked',
     posted: [],
     createdAt: mock.iso(),
   };
@@ -329,12 +290,6 @@ export async function postFinding(
       data: { reason: 'mismatch' },
     });
   const s = session(mock, f.sessionId);
-  // A finding titled fail-post…: the request goes out and no answer comes back, as the core's post can fail after
-  // its request was sent; the preview is used up then, so the next press needs a new one (WP 14.14b).
-  if (f.title.startsWith('fail-post')) {
-    store(mock).previews.delete(findingId);
-    throw suiteError('TIMEOUT', `${s.repository.host} didn’t answer in time after the post was sent`);
-  }
   const id = nextPostedId(mock);
   const url =
     preview.as === 'comment'
@@ -357,35 +312,19 @@ export function trackFindings(mock: MockState, sessionId: string, on: boolean): 
     throw suiteError('INVALID_INPUT', 'Only a branch site’s database in a local environment can be tracked', {
       data: { reason: 'notTrackable' },
     });
-  tracked(mock, s.id).on = on;
+  const state = store(mock).tracking.get(s.id) ?? { on: null, started: new Set<string>() };
+  state.on = on;
+  store(mock).tracking.set(s.id, state);
   mock.events.broadcast('review.findings.changed', { sessionId: s.id, findingId: null, reason: 'tracking' });
   return trackingOf(mock, s);
 }
 
-/**
- * A step focused for the first time: the mock takes its snapshot as a job (WP 14.14b), whose progress the asking
- * window follows and may cancel; once more for the same step, nothing new.
- */
-export function stepStarted(
-  mock: MockState,
-  sessionId: string,
-  stepId: string,
-  origin: OriginPort,
-): FindingTracking {
+/** A step focused for the first time: the mock's snapshot of it is ready at once. */
+export function stepStarted(mock: MockState, sessionId: string, stepId: string): FindingTracking {
   const s = liveSession(mock, sessionId);
-  const step = s.steps.find((each) => each.id === stepId);
-  if (!step) throw suiteError('NOT_FOUND', `Step ${stepId} isn't in this session`);
-  const state = tracked(mock, s.id);
-  if (trackingOf(mock, s).on && !state.started.has(stepId)) {
-    state.started.add(stepId);
-    const job = mock.jobs.start(origin, 'snapshot', {
-      connectionId: '',
-      title: `Snapshot of the branch database before “${step.title}”`,
-      total: ESTIMATE_BYTES,
-      unit: 'bytes',
-      outputPath: null,
-    });
-    state.jobs.set(stepId, job.jobId);
-  }
+  if (!s.steps.some((step) => step.id === stepId))
+    throw suiteError('NOT_FOUND', `Step ${stepId} isn't in this session`);
+  const tracking = trackingOf(mock, s);
+  if (tracking.on) store(mock).tracking.get(s.id)?.started.add(stepId);
   return trackingOf(mock, s);
 }

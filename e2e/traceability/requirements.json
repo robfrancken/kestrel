@@ -890,13 +890,6 @@
     "phase": 3
   },
   {
-    "id": "REVIEW-26",
-    "area": "Review",
-    "title": "Findings with server-side evidence",
-    "text": "Findings with server-side evidence: a step's screenshot, the review window's capture, the site's records of its requests and the step's database diff, posted as a comment or an issue after a preview; review.openFinding; MCP export.",
-    "phase": 3
-  },
-  {
     "id": "DEPLOY-1",
     "area": "Deploy",
     "title": "The `deploy` applet appears in the rail and lists the active Project's environments and their linked Servers",

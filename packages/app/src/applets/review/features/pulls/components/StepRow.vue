@@ -7,7 +7,7 @@ import {
   type ReviewStep,
   type StepResult,
 } from '@suite/contracts';
-import { Ban, Bug, Check, ChevronRight, Circle, MessageSquarePlus, Minus, X } from '@lucide/vue';
+import { Ban, Check, ChevronRight, Circle, MessageSquarePlus, Minus, X } from '@lucide/vue';
 import {
   CommonButton,
   CommonLabel,
@@ -34,7 +34,7 @@ import EvidenceStrip from './EvidenceStrip.vue';
 // Review Phase 2 plan §3.4: the step's screenshots under it; an image pasted while the row (not its note) has the
 // focus, or dropped on the row, is added to the step. §3.1 (PR 9): after Update, a pill says the result was carried
 // from an older commit, or that the step waits to be tested again, with what it was. Phase 3 plan §3.1.1 (PR 10): the
-// step's captures from the review window, under its screenshots. WP 14.14b: File a finding… from the step.
+// step's captures from the review window, under its screenshots.
 const props = defineProps<{
   step: ReviewStep;
   readOnly: boolean;
@@ -51,7 +51,6 @@ const emit = defineEmits<{
   evidence: [files: File[]];
   view: [evidence: ReviewEvidence];
   capture: [capture: ReviewCaptureSummary];
-  finding: [];
 }>();
 const { t } = useI18n();
 const shell = useShellInternal();
@@ -289,18 +288,6 @@ defineExpose({ focus });
         :class="evidence.length > 0 ? '' : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'"
         @add="(files) => emit('evidence', files)"
       />
-      <CommonButton
-        v-if="!readOnly"
-        variant="ghost"
-        size="icon-xs"
-        class="text-text-3 shrink-0 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 focus-visible:opacity-100"
-        :aria-label="t('review.step.fileFinding', { title: step.title })"
-        :title="t('review.step.fileFinding', { title: step.title })"
-        :data-testid="`review.step.${step.id}.finding`"
-        @click="emit('finding')"
-      >
-        <Bug class="size-3.5" aria-hidden="true" />
-      </CommonButton>
     </div>
     <p
       v-if="step.detail && expanded"

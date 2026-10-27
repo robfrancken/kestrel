@@ -8,12 +8,10 @@
       "finish": "Finish testing…",
       "openOnGitHub": "Open on GitHub",
       "startOver": "Start over at the new head",
-      "exportEvidence": "Export evidence…",
-      "openFinding": "Open a finding"
+      "exportEvidence": "Export evidence…"
     },
     "handoff": {
-      "describe": "Pull request {pr}, ready to test",
-      "openFinding": "Open a finding of a review session"
+      "describe": "Pull request {pr}, ready to test"
     },
     "settings": {
       "title": "{applet.review}",
@@ -212,8 +210,7 @@
       "retest": "To re-test",
       "carried": "Carried from {sha}",
       "previous": "Was {result} at {sha}",
-      "previousNote": "Was {result} at {sha}: {note}",
-      "fileFinding": "File a finding from “{title}”…"
+      "previousNote": "Was {result} at {sha}: {note}"
     },
     "result": {
       "pass": "Pass",
@@ -603,145 +600,6 @@
           "ownPullRequest": "You opened this merge request: you can post results but not approve."
         },
         "openSettings": "Open merge request settings"
-      },
-      "finding": {
-        "post": {
-          "previewComment": "Preview as a comment on the merge request",
-          "unsure": "The post didn’t finish, and it may have reached GitLab: check the merge request and the project’s issues before you post it again. To post, preview it again."
-        },
-        "warning": {
-          "headMoved": "The merge request has moved past the commit this finding was filed on."
-        },
-        "posted": {
-          "as": {
-            "comment": "A comment on the merge request, {at}"
-          }
-        }
-      }
-    },
-    "finding": {
-      "heading": "Findings",
-      "empty": "No findings yet. File one from a step that went wrong.",
-      "postedPill": "Posted | Posted {n} times",
-      "count": {
-        "requests": "{n} request | {n} requests",
-        "queries": "{n} query | {n} queries",
-        "exceptions": "{n} exception | {n} exceptions",
-        "logs": "{n} log line | {n} log lines",
-        "mail": "{n} mail | {n} mails",
-        "jobs": "{n} job | {n} jobs",
-        "tables": "{n} table changed ({rows} rows) | {n} tables changed ({rows} rows)"
-      },
-      "tracking": {
-        "label": "Track database changes",
-        "unavailable": "Database changes are tracked only for a branch site’s own database in a local environment.",
-        "idle": "Each step’s database changes are kept from the first time it is focused.",
-        "estimate": "Each step’s database changes are kept from the first time it is focused. Its database is about {size}: each snapshot reads all of it.",
-        "snapshotting": "Taking the step’s snapshot…",
-        "progress": "Taking the step’s snapshot: {percent}%",
-        "ready": "The step’s snapshot is taken: a finding filed from it shows what changed since.",
-        "failed": "The step’s snapshot didn’t finish: a finding filed from it has no database diff.",
-        "cancel": "Cancel"
-      },
-      "file": {
-        "title": "File a finding",
-        "titleLabel": "What went wrong",
-        "descriptionLabel": "What you did and what you expected (optional)",
-        "bundles": "It keeps its own copy of:",
-        "screenshot": "the step’s newest screenshot",
-        "noScreenshot": "no screenshot: the step has none",
-        "capture": "the review window’s newest capture of the step, and the site’s records of its requests",
-        "noCapture": "no capture: the review window hasn’t captured the step",
-        "database": {
-          "ready": "the step’s database changes since it began",
-          "snapshotting": "no database diff yet: the step’s snapshot is still being taken",
-          "failed": "no database diff: the step’s snapshot didn’t finish",
-          "notStarted": "no database diff: the step’s snapshot was never taken",
-          "notTracked": "no database diff: database changes aren’t tracked",
-          "noDatabase": "no database diff: the session’s target has no branch database"
-        },
-        "cancel": "Cancel",
-        "submit": "File"
-      },
-      "view": {
-        "caption": "{step} · tested on {sha}",
-        "screenshot": "With the step’s screenshot",
-        "noScreenshot": "No screenshot",
-        "capture": "Show the capture",
-        "captureKept": "With the review window’s capture",
-        "noCapture": "No capture"
-      },
-      "records": "The site’s records of the step’s requests",
-      "request": {
-        "open": "Open in {applet.sites}",
-        "copy": "{applet.sites} no longer holds this request: this is the finding’s own copy.",
-        "label": "What the site recorded for {method} {path}",
-        "route": "Route {name}",
-        "query": "Query ({ms} ms):",
-        "exception": "Exception:",
-        "mail": "Mail “{subject}” to {to}",
-        "job": "Job {job} on {queue}"
-      },
-      "diff": {
-        "heading": "Database changes in the step",
-        "open": "Open in {applet.database}",
-        "none": "No rows changed.",
-        "table": "Changes to {name}",
-        "keyless": "{n} row added or removed (no primary key) | {n} rows added or removed (no primary key)",
-        "omitted": "{n} more row left out | {n} more rows left out",
-        "omittedTables": "{n} more table left out | {n} more tables left out",
-        "state": {
-          "notTracked": "Database changes weren’t tracked for this step.",
-          "noDatabase": "The session’s target has no branch database.",
-          "failed": "The step’s snapshot or its diff failed: the finding has no database changes."
-        }
-      },
-      "post": {
-        "heading": "Post it",
-        "previewComment": "Preview as a comment on the pull request",
-        "previewIssue": "Preview as an issue",
-        "body": "What would be posted",
-        "changed": "This preview is different from the one you saw: the finding or its target changed. Here it is as it is now.",
-        "confirm": {
-          "comment": "Post this comment",
-          "issue": "Open this issue"
-        },
-        "unsure": "The post didn’t finish, and it may have reached GitHub: check the pull request and the repository’s issues before you post it again. To post, preview it again."
-      },
-      "warning": {
-        "issuesPermission": "The app may not be allowed to open issues in this repository yet: its installation has to approve Issues access first.",
-        "issuesDisabled": "Issues are turned off in this repository.",
-        "alreadyPosted": "This finding was posted before: this posts it again.",
-        "headMoved": "The pull request has moved past the commit this finding was filed on."
-      },
-      "posted": {
-        "comment": "Comment posted",
-        "issue": "Issue opened",
-        "open": "Open",
-        "as": {
-          "comment": "A comment on the pull request, {at}",
-          "issue": "An issue, {at}"
-        }
-      },
-      "remove": "Remove",
-      "removeTitle": "Remove this finding?",
-      "removeMessage": "“{title}” and its copy of the evidence are removed. What was posted stays.",
-      "close": "Close",
-      "error": {
-        "list": "The findings couldn’t be read",
-        "track": "Database changes couldn’t be tracked",
-        "cancel": "The snapshot couldn’t be cancelled",
-        "create": "The finding couldn’t be filed",
-        "open": "The finding couldn’t be opened",
-        "preview": "The finding couldn’t be previewed",
-        "post": "The finding couldn’t be posted",
-        "remove": "The finding couldn’t be removed"
-      },
-      "recordsState": {
-        "none": "Capture held no records of the step’s requests when the finding was filed.",
-        "noSite": "The session’s target isn’t a branch site, so there are no site records.",
-        "omitted": "{n} more request left out | {n} more requests left out",
-        "invalid": "{n} record couldn’t be read and was left out | {n} records couldn’t be read and were left out"
       }
     }
   },
