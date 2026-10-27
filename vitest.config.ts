@@ -50,6 +50,7 @@ export default defineConfig({
       'tools/eslint-plugin',
       'test/env',
       'test/fake-github',
+      'test/fake-gitlab',
       'docs/site',
     ],
   },

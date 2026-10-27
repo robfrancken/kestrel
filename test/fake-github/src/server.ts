@@ -126,15 +126,50 @@ class HttpError extends Error {
   }
 }
 
-/** A posted field as text: what GitHub keeps of a string, '' for anything else. */
-const text = (value: unknown): string => (typeof value === 'string' ? value : '');
+/** A posted field as text: what the host keeps of a string, '' for anything else. */
+export const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-const json = (res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}) => {
+export const json = (
+  res: ServerResponse,
+  status: number,
+  body: unknown,
+  headers: Record<string, string> = {},
+) => {
   res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', ...headers });
   res.end(body === undefined ? '' : JSON.stringify(body));
 };
 
-async function readBody(req: IncomingMessage): Promise<unknown> {
+/** A weak ETag of an answer's JSON, as the fakes send on GETs. */
+export const etagOf = (body: unknown): string =>
+  `W/"${createHash('sha1').update(JSON.stringify(body)).digest('hex')}"`;
+
+/**
+ * The requests a fake received, and the canned answers queued for the next matching ones (a 401, a 403, a 5xx …).
+ * Shared by the fake GitHub and the fake GitLab (review Phase 3 plan §3.3.7).
+ */
+export function createRecorder<R extends { method: string; path: string }>() {
+  const requests: R[] = [];
+  const canned: { method?: string; path: string | RegExp; response: CannedResponse }[] = [];
+  return {
+    requests,
+    respondNext: (match: { method?: string; path: string | RegExp }, response: CannedResponse): void => {
+      canned.push({ ...match, response });
+    },
+    /** Records the request, then takes the answer queued for it, if any. */
+    record: (request: R): CannedResponse | null => {
+      requests.push(request);
+      const { method, path } = request;
+      const index = canned.findIndex(
+        (c) =>
+          (c.method ?? method) === method &&
+          (typeof c.path === 'string' ? c.path === path : c.path.test(path)),
+      );
+      return index < 0 ? null : canned.splice(index, 1)[0]!.response;
+    },
+  };
+}
+
+export async function readBody(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
   for await (const chunk of req) chunks.push(chunk as Buffer);
   const text = Buffer.concat(chunks).toString('utf8');
@@ -161,8 +196,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     },
   ];
   const failedCheckRuns = new Set<string>();
-  const requests: RecordedRequest[] = [];
-  const canned: { method?: string; path: string | RegExp; response: CannedResponse }[] = [];
+  const recorder = createRecorder<RecordedRequest>();
   // Ages count from the start, so an unchanged list keeps its ETag.
   const started = Date.now();
   let posted = 1000;
@@ -780,16 +814,9 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
     const query = Object.fromEntries(url.searchParams);
     const body = await readBody(req).catch(() => undefined);
     const auth = authOf(req);
-    requests.push({ method, path, query, body, auth });
-
-    const index = canned.findIndex(
-      (c) =>
-        (c.method ?? method) === method && (typeof c.path === 'string' ? c.path === path : c.path.test(path)),
-    );
-    if (index >= 0) {
-      const [{ response }] = canned.splice(index, 1) as [(typeof canned)[number]];
+    const response = recorder.record({ method, path, query, body, auth });
+    if (response !== null)
       return json(res, response.status, response.body, { ...rateHeaders(), ...response.headers });
-    }
 
     if (path.startsWith('/login/')) {
       if (method !== 'POST') return json(res, 404, { message: 'Not Found' });
@@ -813,8 +840,7 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
         out !== null && typeof out === 'object' && 'body' in out && ('status' in out || 'headers' in out)
           ? (out as { status?: number; body: unknown; headers?: Record<string, string> })
           : { body: out };
-      const text = JSON.stringify(wrapped.body);
-      const etag = `W/"${createHash('sha1').update(text).digest('hex')}"`;
+      const etag = etagOf(wrapped.body);
       if (method === 'GET' && req.headers['if-none-match'] === etag) {
         res.writeHead(304, { etag, ...rateHeaders() });
         return void res.end();
@@ -839,8 +865,8 @@ export async function startFakeGitHub(options: FakeGitHubOptions = {}): Promise<
 
   return {
     url: base,
-    requests,
-    respondNext: (match, response) => canned.push({ ...match, response }),
+    requests: recorder.requests,
+    respondNext: recorder.respondNext,
     expireAccessTokens: () => {
       for (const token of tokens.access.values()) token.expiresAt = 0;
     },
