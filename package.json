@@ -32,7 +32,7 @@
     "typecheck": "node scripts/turbo.mjs run typecheck typecheck:root",
     "typecheck:root": "tsc --noEmit -p tsconfig.json",
     "lint": "node scripts/turbo.mjs run lint lint:root brand:check duplication:check",
-    "lint:root": "eslint . --ignore-pattern \"apps/**\" --ignore-pattern \"packages/**\" --ignore-pattern \"tools/**\" --ignore-pattern \"test/env/**\" --ignore-pattern \"test/fake-github/**\" --ignore-pattern \"docs/site/**\"",
+    "lint:root": "eslint . --ignore-pattern \"apps/**\" --ignore-pattern \"packages/**\" --ignore-pattern \"tools/**\" --ignore-pattern \"test/env/**\" --ignore-pattern \"test/fake-github/**\" --ignore-pattern \"test/fake-gitlab/**\" --ignore-pattern \"docs/site/**\"",
     "lint:fix": "eslint --fix . && node scripts/check-brand.mjs && node scripts/check-duplication.mjs",
     "brand:check": "node scripts/check-brand.mjs",
     "duplication:check": "node scripts/check-duplication.mjs",

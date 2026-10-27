@@ -1,7 +1,7 @@
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-import { enableQueryTimings, queryTimings, startCore, useTestGitHub } from '@suite/core';
+import { enableQueryTimings, queryTimings, startCore, useTestGitHub, useTestGitLab } from '@suite/core';
 import { installRecorder, listLoopbackConnections } from '@suite/egress/testing';
 import Database from 'better-sqlite3';
 
@@ -45,6 +45,9 @@ if (process.env['SUITE_TEST'] === '1') {
   // variables can't send a github.com token to another machine.
   const github = process.env['SUITE_TEST_GITHUB_URL'];
   if (github) useTestGitHub(github);
+  // Review Phase 3 plan §3.3.3: gitlab.com is the fake GitLab (test/fake-gitlab), under the same loopback-only rule.
+  const gitlab = process.env['SUITE_TEST_GITLAB_URL'];
+  if (gitlab) useTestGitLab(gitlab);
 }
 
 const core = startCore({
