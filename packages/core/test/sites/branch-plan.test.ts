@@ -641,6 +641,31 @@ describe('reset and remove plans', () => {
     expect(plan.approval).toMatchObject({ riskClass: 'destructive', rung: 'confirm' });
   });
 
+  it('an adopted worktree: remove only forgets it, and its database can’t be reset', async () => {
+    const context = setup({ worktrees: [{ path: WORKTREE, head: SHA, branch: 'refs/heads/feature-x' }] });
+    context.files.set(WORKTREE, '');
+    const record = branchSite(context.projectId, null);
+    const site = context.store.sites.insert({
+      ...record,
+      branch: { ...record.branch!, worktreeOwner: 'user' },
+    });
+
+    const { plan } = await buildPlan({ kind: 'remove', siteId: site.id }, context.deps);
+
+    expect(plan.steps.map((step) => [step.id, step.argv])).toEqual([
+      ['stop', null],
+      ['dropDatabase', null],
+      ['removeWorktree', null],
+      ['forget', null],
+    ]);
+    expect(plan.steps.find((step) => step.id === 'removeWorktree')?.title).toMatch(/made outside/i);
+    expect(plan.approval.typedText).toBeNull();
+    await expect(buildPlan({ kind: 'resetDatabase', siteId: site.id }, context.deps)).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'notCreatedHere' },
+    });
+  });
+
   it('refuses to reset a site without a database of its own, or a main site', async () => {
     const { deps, siteId } = withSite({}, null);
     await expect(buildPlan({ kind: 'resetDatabase', siteId }, deps)).rejects.toMatchObject({

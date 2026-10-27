@@ -20,6 +20,11 @@ export function routerPages(): RouterPages {
       body: 'It is starting, or it stopped running. Its log says which.',
       linkText: withBrand('Open it in {brand}'),
     },
+    // A suspended site still starting after the wait (Phase 3 plan §3.6): the page reloads every 2 s.
+    starting: {
+      title: 'This site is starting',
+      body: 'It was paused after a while without visits, and is starting again. This page reloads by itself.',
+    },
     // A share's visitor without its key (Phase 3 plan §3.4): nothing of the request is echoed.
     denied: {
       title: 'This link needs its share key',

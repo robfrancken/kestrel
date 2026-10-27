@@ -26,6 +26,10 @@ export const FROZEN_INSTALL: Readonly<Record<PackageManager, { lockfile: string;
 export const COMPOSER_INSTALL = ['composer', 'install', '--no-interaction'];
 
 const TASK_KEYS = { composerInstall: 'task-vendor', packagesInstall: 'task-packages' } as const;
+
+/** prepareEnv's task (Phase 3 plan §3.6, Q15): key:generate on the `.env` prepareEnv just created. */
+export const ENV_TASK = 'task-env';
+export const KEY_GENERATE = ['{php}', 'artisan', 'key:generate', '--force', '--no-interaction'];
 type TaskAction = keyof typeof TASK_KEYS;
 
 /** The task process an action runs as. */
@@ -48,6 +52,10 @@ function taskArgv(context: SiteContext, key: string): string[] {
       if (facts.packageManager === null)
         throw suiteError('INVALID_INPUT', `${record.name} has no lockfile to install its packages from`);
       return ['{pm}', ...FROZEN_INSTALL[facts.packageManager].argv];
+    case ENV_TASK:
+      if (facts.kind !== 'laravel')
+        throw suiteError('INVALID_INPUT', `${record.name} is no Laravel app: there is no key to generate`);
+      return KEY_GENERATE;
     default:
       throw suiteError('NOT_FOUND', `${record.name} has no task ${key}`);
   }
@@ -110,7 +118,9 @@ export async function copyEnvExample(root: string): Promise<void> {
     );
   } catch (error) {
     if (errnoCode(error) === 'EEXIST' || errnoCode(error) === 'ELOOP')
-      throw suiteError('INVALID_INPUT', 'The site has a .env already: nothing is overwritten');
+      throw suiteError('INVALID_INPUT', 'The site has a .env already: nothing is overwritten', {
+        data: { reason: 'envExists' },
+      });
     throw suiteError('IO_ERROR', `Creating .env failed (${errnoCode(error) ?? 'unknown error'})`);
   }
   try {
@@ -118,4 +128,28 @@ export async function copyEnvExample(root: string): Promise<void> {
   } finally {
     await handle.close();
   }
+}
+
+/**
+ * prepareEnv (Phase 3 plan §3.6, Q15): `.env` from `.env.example` as copyEnvExample makes it, then `keyGenerate`, but
+ * only when this call created the file. With a `.env` already there (or one that appears meanwhile), nothing is
+ * copied and nothing runs.
+ */
+export async function prepareEnv(
+  root: string,
+  keyGenerate: () => Promise<void>,
+): Promise<'created' | 'exists'> {
+  const present = await lstat(path.join(root, '.env')).then(
+    () => true,
+    () => false,
+  );
+  if (present) return 'exists';
+  try {
+    await copyEnvExample(root);
+  } catch (error) {
+    if ((error as { data?: { reason?: string } }).data?.reason === 'envExists') return 'exists';
+    throw error;
+  }
+  await keyGenerate();
+  return 'created';
 }
