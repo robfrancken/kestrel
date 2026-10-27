@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -102,4 +103,19 @@ describe('sweepSpool', () => {
     expect(reads.reduce((sum, read) => sum + read.dropped, 0)).toBe(2);
     expect(readdirSync(spool)).toEqual([]);
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'never hangs on a FIFO, and drops a first file over the budget unread',
+    async () => {
+      execFileSync('mkfifo', [path.join(spool, '9.ndjson.1000.taken')]);
+      execFileSync('mkfifo', [path.join(spool, '8.ndjson')]);
+      writeFileSync(path.join(spool, '1.ndjson'), line(1).repeat(10));
+
+      await sweepSpool(site, { now: 1_000, budgetBytes: line(1).length * 5 });
+      const read = await sweepSpool(site, { now: 3_000, budgetBytes: line(1).length * 5 });
+
+      expect(read).toEqual({ records: [], dropped: 1 });
+      expect(readdirSync(spool).sort()).toEqual(['8.ndjson', '9.ndjson.1000.taken']);
+    },
+  );
 });

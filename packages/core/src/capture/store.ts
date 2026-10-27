@@ -39,6 +39,8 @@ export interface CaptureStore {
   addDropped(count: number): void;
   meta(key: 'mode' | 'root'): string | null;
   setMeta(key: 'mode' | 'root', value: string): void;
+  /** SQLite's auto_vacuum mode for the file. */
+  autoVacuum(): 'none' | 'full' | 'incremental';
   close(): void;
 }
 
@@ -66,9 +68,13 @@ const CURSOR = /^(\d{1,16}):([ra]_[0-9a-f]{32})$/;
 const parsed = <T>(json: string | null): T | null => (json === null ? null : (JSON.parse(json) as T));
 
 export function openCaptureStore(dir: string, siteId: string): CaptureStore {
-  const db: Database.Database = openPrivateDatabase(path.join(dir, 'capture.db'), (opened) =>
-    opened.exec(SCHEMA),
-  );
+  const db: Database.Database = openPrivateDatabase(path.join(dir, 'capture.db'), (opened) => {
+    // Deleted records' pages go back to the file system after each sweep. The setting takes only on a file with no
+    // tables yet, or after a VACUUM (once, for a file an earlier version made).
+    opened.pragma('auto_vacuum = INCREMENTAL');
+    if (opened.pragma('auto_vacuum', { simple: true }) !== 2) opened.exec('VACUUM');
+    opened.exec(SCHEMA);
+  });
 
   const getRow = db.prepare<[string], Row>(
     'SELECT request_id, started_at, http, app FROM requests WHERE request_id = ?',
@@ -99,7 +105,7 @@ export function openCaptureStore(dir: string, siteId: string): CaptureStore {
           startedAt: Date.parse(request.startedAt),
           http: httpJson,
           app: appJson,
-          bytes: (httpJson?.length ?? 0) + (appJson?.length ?? 0),
+          bytes: Buffer.byteLength(httpJson ?? '') + Buffer.byteLength(appJson ?? ''),
           status: request.status,
           asset: request.asset ? 1 : 0,
           errors: hasErrors(appPart) ? 1 : 0,
@@ -182,6 +188,7 @@ export function openCaptureStore(dir: string, siteId: string): CaptureStore {
       if (over > 0) deleted += dropOldest(over);
       // A batch at a time: records differ in size.
       while (bytes() > maxBytes && count() > 0) deleted += dropOldest(Math.max(1, Math.ceil(count() / 20)));
+      if (deleted > 0) db.pragma('incremental_vacuum');
       return deleted;
     },
     bytes,
@@ -192,6 +199,9 @@ export function openCaptureStore(dir: string, siteId: string): CaptureStore {
     addDropped: (n) => void putMeta.run('dropped', String(dropped() + n)),
     meta: (key) => metaOf.get(key)?.value ?? null,
     setMeta: (key, value) => void putMeta.run(key, value),
+    autoVacuum: () =>
+      (['none', 'full', 'incremental'] as const)[db.pragma('auto_vacuum', { simple: true }) as number] ??
+      'none',
     close: () => db.close(),
   };
 }

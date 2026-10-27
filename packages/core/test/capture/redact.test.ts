@@ -3,7 +3,7 @@ import type { RouterRecord } from '@suite/egress';
 import { describe, expect, it } from 'vitest';
 
 import type { SpoolLine } from '#core/capture/php/line';
-import { appPart, httpPart, redactBinding, redactLogContext } from '#core/capture/redact';
+import { appPart, envSecrets, httpPart, redactBinding, redactLogContext } from '#core/capture/redact';
 import { redactSecretShapes } from '#core/util/redact';
 
 // Capture and snapshot design §5.1: one redactor, in the core, before anything is stored, exported or shown. Headers
@@ -260,5 +260,127 @@ describe('the app side', () => {
     expect(part.logs[0]!.message).not.toContain('hunter22');
     expect(JSON.parse(part.logs[0]!.context!)).toEqual({ token: CAPTURE_REDACTED });
     expect(appPart({ ...line, startedAt: 'not a date' }, secrets)).toBeNull();
+  });
+});
+
+/** Runs `work` and answers how long it took, in ms. */
+const timed = (work: () => unknown): number => {
+  const start = performance.now();
+  work();
+  return performance.now() - start;
+};
+const MB = 1024 * 1024;
+
+describe('the review of #366', () => {
+  it('redacts Laravel’s password_confirmation, as a form and as JSON, and in free text', () => {
+    const fields = {
+      name: 'Ada',
+      email: 'ada@example.com',
+      password: 'hunter2-hunter2',
+      password_confirmation: 'hunter2-hunter2',
+      _token: 'csrf-123456',
+    };
+    const form = new URLSearchParams(fields).toString();
+    for (const [type, text] of [
+      ['application/x-www-form-urlencoded', form],
+      ['application/json', JSON.stringify(fields)],
+    ] as const) {
+      const part = httpPart(
+        routerRecord({
+          request: {
+            headers: [],
+            body: { type, encoding: null, bytes: text.length, kept: enc(text), truncated: false },
+          },
+        }),
+        [],
+      );
+      expect(part.request.body!.text, type).not.toContain('hunter2');
+      expect(part.request.body!.text, type).toContain('Ada');
+    }
+    expect(redactSecretShapes('password_confirmation=hunter22 name=ada')).toBe(
+      `password_confirmation=${CAPTURE_REDACTED} name=ada`,
+    );
+  });
+
+  it('reads the site’s .env secrets line by line, never placeholders or short values, in linear time', () => {
+    expect(
+      envSecrets(
+        [
+          'APP_KEY=base64:abcdefghijklmnop',
+          'MAIL_PASSWORD=null',
+          'REDIS_PASSWORD=',
+          'DB_PASSWORD="true"',
+          'API_SECRET=abc',
+          'export STRIPE_SECRET=sk_live_123456',
+          'APP_NAME=shop',
+        ].join('\n'),
+      ).sort(),
+    ).toEqual(['base64:abcdefghijklmnop', 'sk_live_123456']);
+    expect(timed(() => envSecrets('\n'.repeat(MB)))).toBeLessThan(500);
+    expect(timed(() => envSecrets(' '.repeat(MB)))).toBeLessThan(500);
+  });
+
+  it('marks a query altered when its SQL changed, keeps at most 100 query fields, and cuts each field back to its cap', () => {
+    const line = {
+      v: 1,
+      requestId: 'r_0193a8f0c1d27abc8def0123456789ab',
+      shared: false,
+      method: 'GET',
+      path: '/',
+      startedAt: '2026-10-28T10:00:00.000Z',
+      ms: 1,
+      memoryPeakBytes: 1,
+      status: 200,
+      route: null,
+      queries: [{ sql: `select '${SITE_SECRET}'`, bindings: [null, true], timeMs: 1, connection: 'mysql' }],
+      logs: [],
+      exceptions: [],
+      mail: [],
+      jobs: [],
+      truncated: { queries: false, logs: false, exceptions: false, mail: false, jobs: false },
+    } as unknown as SpoolLine;
+    expect(appPart(line, secrets)!.queries[0]).toMatchObject({ bindings: [null, true], altered: true });
+
+    const many = Array.from({ length: 120 }, (_, n) => `col${n}=x`).join('&');
+    expect(httpPart(routerRecord({ query: many }), []).query).toHaveLength(100);
+    const grown = 'password=x '.repeat(372);
+    const header = httpPart(routerRecord({ request: { headers: [['X-Note', grown]], body: null } }), [])
+      .request.headers[0]![1];
+    expect(Buffer.byteLength(header)).toBeLessThanOrEqual(4096);
+  });
+
+  it('redacts a reset-password token in a path, keeps a hex file name, and stays linear on a megabyte', () => {
+    const hex = 'ab12'.repeat(16);
+    expect(redactSecretShapes(`/reset-password/${hex}`)).not.toContain(hex);
+    expect(redactSecretShapes(`/storage/app/${'5f2b9c7e'.repeat(4)}.jpg`)).toContain('5f2b9c7e'.repeat(4));
+    expect(redactSecretShapes('Basic authentication failed')).toBe('Basic authentication failed');
+    expect(redactSecretShapes(`/verify?signature=${hex}`)).not.toContain(hex);
+    expect(redactSecretShapes(`{password: 'x'}`)).toBe(`{password: '${CAPTURE_REDACTED}'}`);
+    for (const text of [
+      `/reset-password/${'a'.repeat(30)}`.repeat(MB / 46),
+      'password_confirmation='.repeat(MB / 22),
+      `/${'x/'.repeat(MB / 2)}`,
+    ])
+      expect(timed(() => redactSecretShapes(text))).toBeLessThan(1000);
+  });
+
+  it('keeps capture’s own patterns linear on a megabyte', () => {
+    expect(timed(() => redactBinding(`$2y$10$${'a'.repeat(MB)}`))).toBeLessThan(200);
+    expect(timed(() => redactBinding('eyJ'.repeat(MB / 3)))).toBeLessThan(200);
+    expect(timed(() => redactLogContext(`{"a":"${'b'.repeat(MB)}`, []))).toBeLessThan(1000);
+    const body = `--B\r\n${'Content-Disposition: form-data; name="a"\r\n'.repeat(MB / 44)}`;
+    const record = routerRecord({
+      request: {
+        headers: [['Content-Type', 'multipart/form-data; boundary=B']],
+        body: {
+          type: 'multipart/form-data',
+          encoding: null,
+          bytes: body.length,
+          kept: enc(body),
+          truncated: true,
+        },
+      },
+    });
+    expect(timed(() => httpPart(record, []))).toBeLessThan(1000);
   });
 });

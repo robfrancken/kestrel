@@ -6,7 +6,6 @@ import {
   CAPTURE_PAGE_MAX,
   CAPTURED_REQUEST_ID_PATTERN,
   CapturedRequestSchema,
-  isSecretKeyName,
   suiteError,
   type CaptureAppUnsupportedReason,
   type CapturedRequest,
@@ -16,16 +15,15 @@ import {
   type CORE_METHODS,
   type ParamsOf,
 } from '@suite/contracts';
-import type { CaptureBatch, CaptureSite, RouterRecord } from '@suite/egress';
+import { recordBytes, type CaptureBatch, type CaptureSite, type RouterRecord } from '@suite/egress';
 
 import { pathGrantsOf } from '#core/files';
 import { readTextNoFollow } from '#core/files/read';
 import { createThrottle, type Throttle } from '#core/jobs/throttle';
-import { parseEnv } from '#core/projects/detect';
 import type { CoreServices } from '#core/services';
 import type { SiteRecord } from '#core/store/types';
 import { captureSiteDir, useCaptureModes } from './php/hook';
-import { appPart, httpPart } from './redact';
+import { appPart, envSecrets, httpPart, type AppPart, type HttpPart } from './redact';
 import { sweepSpool } from './spool';
 import { openCaptureStore, type CaptureStore } from './store';
 
@@ -94,10 +92,18 @@ const ALL_SITES_BYTES = 1024 * 1024 * 1024;
  */
 const INCOMING_MAX = 10_000;
 const INCOMING_MAX_BYTES = 32 * 1024 * 1024;
-const keptBytes = (record: RouterRecord): number =>
-  (record.request.body?.kept?.length ?? 0) + (record.response?.body?.kept?.length ?? 0);
+/** How much redacted text is written before the drain yields to the event loop. */
+const YIELD_BYTES = 1024 * 1024;
+const pause = () => new Promise<void>((resolve) => setImmediate(resolve));
+const isRealFolder = (dir: string): boolean => {
+  try {
+    return lstatSync(dir).isDirectory();
+  } catch {
+    // Gone meanwhile.
+    return false;
+  }
+};
 const ENV_MAX_BYTES = 1024 * 1024;
-const ENV_KEY = /^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_.]*)\s*=/gm;
 
 const services = new WeakMap<CoreServices, CaptureService>();
 
@@ -128,6 +134,7 @@ function createCaptureService(core: CoreServices): CaptureService {
   let incomingBytes = 0;
   let incomingDropped = new Map<string, number>();
   let draining: Promise<void> | null = null;
+  let closed = false;
   let sent = '';
 
   const settings = () => store.settings.get();
@@ -137,6 +144,7 @@ function createCaptureService(core: CoreServices): CaptureService {
     SITE_ID.test(siteId) ? (store.sites.get(siteId) ?? null) : null;
   const siteOf = (siteId: string): SiteRecord => recordOf(siteId) ?? notFound(`No site ${siteId}`);
   function storeOf(site: SiteRecord): CaptureStore {
+    if (closed) throw suiteError('INTERNAL', 'The capture service is closed');
     let opened = stores.get(site.id);
     if (opened === undefined) {
       opened = openCaptureStore(siteDir(site.id), site.id);
@@ -150,9 +158,7 @@ function createCaptureService(core: CoreServices): CaptureService {
     const cached = secrets.get(site.id);
     if (cached !== undefined && Date.now() - cached.at < SECRETS_MS) return cached.values;
     const text = await readTextNoFollow(path.join(site.rootPath, '.env'), ENV_MAX_BYTES).catch(() => null);
-    const keys =
-      text === null ? [] : [...text.matchAll(ENV_KEY)].map((match) => match[1]!).filter(isSecretKeyName);
-    const values = text === null ? [] : Object.values(parseEnv(text, keys)).filter((v): v is string => !!v);
+    const values = text === null ? [] : envSecrets(text);
     secrets.set(site.id, { at: Date.now(), values });
     return values;
   }
@@ -224,6 +230,56 @@ function createCaptureService(core: CoreServices): CaptureService {
     entry.throttle.push(null);
   }
 
+  /** The site's record and store, unless the service closed or the site went while a drain awaited. */
+  const live = (siteId: string): { site: SiteRecord; siteStore: CaptureStore } | null => {
+    const site = closed ? null : recordOf(siteId);
+    return site === null ? null : { site, siteStore: storeOf(site) };
+  };
+
+  /** A start time within the retention window around now, so a record dated in the future still expires (§5.3). */
+  const clampedStart = (startedAt: string): string => {
+    const now = Date.now();
+    const at = Math.min(
+      Math.max(Date.parse(startedAt), now - settings()['capture.retentionHours'] * 3_600_000),
+      now,
+    );
+    return new Date(at).toISOString();
+  };
+
+  /**
+   * Writes `entries` a slice at a time, yielding to the event loop after about 1 MiB of redacted text, so a large batch
+   * never blocks the core's RPC for long. `bytesOf` measures an entry before it is redacted.
+   */
+  async function writeInSlices<T>(
+    siteId: string,
+    items: readonly T[],
+    bytesOf: (item: T) => number,
+    redact: (item: T, values: string[]) => { requestId: string; http?: HttpPart; app?: AppPart } | null,
+  ): Promise<number> {
+    let written = 0;
+    let slice: { requestId: string; http?: HttpPart; app?: AppPart }[] = [];
+    let bytes = 0;
+    const values = await secretsOf(recordOf(siteId) ?? notFound(siteId));
+    const flush = async () => {
+      const target = live(siteId);
+      if (target === null) return false;
+      target.siteStore.write(slice);
+      written += slice.length;
+      slice = [];
+      bytes = 0;
+      await pause();
+      return true;
+    };
+    for (const item of items) {
+      const entry = redact(item, values);
+      if (entry !== null) slice.push(entry);
+      bytes += bytesOf(item);
+      if (bytes >= YIELD_BYTES && !(await flush())) return written;
+    }
+    if (slice.length > 0) await flush();
+    return written;
+  }
+
   async function storeRouterRecords(): Promise<void> {
     const batch = incoming;
     const droppedBy = incomingDropped;
@@ -231,38 +287,49 @@ function createCaptureService(core: CoreServices): CaptureService {
     incomingBytes = 0;
     incomingDropped = new Map();
     const bySite = new Map<string, RouterRecord[]>();
-    for (const record of batch) bySite.set(record.siteId, [...(bySite.get(record.siteId) ?? []), record]);
+    for (const record of batch) {
+      const list = bySite.get(record.siteId);
+      if (list === undefined) bySite.set(record.siteId, [record]);
+      else list.push(record);
+    }
     for (const siteId of new Set([...bySite.keys(), ...droppedBy.keys()])) {
       // Records name a site only as the router was told: an id no site has is never stored.
-      const site = recordOf(siteId);
-      if (site === null) continue;
-      const values = await secretsOf(site);
+      if (live(siteId) === null) continue;
       const records = bySite.get(siteId) ?? [];
-      const siteStore = storeOf(site);
-      siteStore.write(
-        records.map((record) => ({ requestId: record.requestId, http: httpPart(record, values) })),
-      );
+      const written = await writeInSlices(siteId, records, recordBytes, (record, values) => {
+        const http = httpPart(record, values);
+        return { requestId: record.requestId, http: { ...http, startedAt: clampedStart(http.startedAt) } };
+      });
       const dropped = droppedBy.get(siteId) ?? 0;
-      if (dropped > 0) siteStore.addDropped(dropped);
-      notify(siteId, records.length, dropped);
+      const target = live(siteId);
+      if (target === null) continue;
+      if (dropped > 0) target.siteStore.addDropped(dropped);
+      notify(siteId, written, dropped);
     }
   }
 
   async function readSpools(now: number): Promise<void> {
     for (const site of store.sites.list()) {
-      if (!SITE_ID.test(site.id)) continue;
+      if (!SITE_ID.test(site.id) || closed) continue;
       const read = await sweepSpool(siteDir(site.id), { now });
       if (read.records.length === 0 && read.dropped === 0) continue;
-      const values = await secretsOf(site);
-      const parts = read.records.flatMap((line) => {
-        const app = appPart(line, values);
-        return app === null ? [] : [{ requestId: line.requestId, app }];
-      });
-      const dropped = read.dropped + read.records.length - parts.length;
-      const siteStore = storeOf(site);
-      siteStore.write(parts);
-      if (dropped > 0) siteStore.addDropped(dropped);
-      notify(site.id, parts.length, dropped);
+      if (live(site.id) === null) continue;
+      const written = await writeInSlices(
+        site.id,
+        read.records,
+        (line) => JSON.stringify(line).length,
+        (line, values) => {
+          const app = appPart(line, values);
+          return app === null
+            ? null
+            : { requestId: line.requestId, app: { ...app, startedAt: clampedStart(app.startedAt) } };
+        },
+      );
+      const dropped = read.dropped + read.records.length - written;
+      const target = live(site.id);
+      if (target === null) continue;
+      if (dropped > 0) target.siteStore.addDropped(dropped);
+      notify(site.id, written, dropped);
     }
   }
 
@@ -284,6 +351,18 @@ function createCaptureService(core: CoreServices): CaptureService {
   }
 
   function sweep(now = Date.now()): void {
+    if (closed) return;
+    try {
+      sweepAll(now);
+    } catch (error) {
+      // A folder removed under it, say: the next sweep tries again.
+      logger.warn('Sweeping captured requests failed', {
+        code: (error as { code?: unknown } | null)?.code ?? null,
+      });
+    }
+  }
+
+  function sweepAll(now: number): void {
     const s = settings();
     const before = now - s['capture.retentionHours'] * 3_600_000;
     const known = new Set<string>();
@@ -317,8 +396,7 @@ function createCaptureService(core: CoreServices): CaptureService {
         return [];
       }
     })())
-      if (SITE_ID.test(name) && !known.has(name) && lstatSync(path.join(root, name)).isDirectory())
-        forget(name);
+      if (SITE_ID.test(name) && !known.has(name) && isRealFolder(path.join(root, name))) forget(name);
   }
 
   function forget(siteId: string): void {
@@ -329,16 +407,7 @@ function createCaptureService(core: CoreServices): CaptureService {
     added.get(siteId)?.throttle.cancel();
     added.delete(siteId);
     const dir = siteDir(siteId);
-    if (
-      (() => {
-        try {
-          return lstatSync(dir).isDirectory();
-        } catch {
-          return false;
-        }
-      })()
-    )
-      rmSync(dir, { recursive: true, force: true });
+    if (isRealFolder(dir)) rmSync(dir, { recursive: true, force: true });
   }
 
   /** A record as it leaves the core: valid against the contract (which checks the credential headers), or none. */
@@ -374,7 +443,7 @@ function createCaptureService(core: CoreServices): CaptureService {
         for (const [siteId, count] of Object.entries(dropped))
           incomingDropped.set(siteId, (incomingDropped.get(siteId) ?? 0) + count);
         for (const record of records) {
-          const bytes = keptBytes(record);
+          const bytes = recordBytes(record);
           if (incoming.length < INCOMING_MAX && incomingBytes + bytes <= INCOMING_MAX_BYTES) {
             incoming.push(record);
             incomingBytes += bytes;
@@ -414,11 +483,21 @@ function createCaptureService(core: CoreServices): CaptureService {
             data: { reason: 'appUnsupported' },
           });
       }
-      const before = await hookMode(site);
+      // The site, and its branch sites that take its mode: each restarts its PHP only when its hook turns on or off.
+      const affected = [
+        site,
+        ...store.sites
+          .list()
+          .filter(
+            (other) => other.branch?.mainSiteId === site.id && other.id !== site.id && SITE_ID.test(other.id),
+          )
+          .filter((other) => storeOf(other).meta('mode') === null),
+      ];
+      const before = await Promise.all(affected.map(async (each) => (await hookMode(each)) === 'full'));
       storeOf(site).setMeta('mode', params.mode);
       sync();
-      // The PHP processes start again with the hook, or without it, only when that changes.
-      if ((before === 'full') !== ((await hookMode(site)) === 'full')) await sites?.restartPhp(site.id);
+      for (const [at, each] of affected.entries())
+        if (before[at] !== ((await hookMode(each)) === 'full')) await sites?.restartPhp(each.id);
     },
 
     async exportRequests({ requestIds, path: folder }) {
@@ -461,6 +540,7 @@ function createCaptureService(core: CoreServices): CaptureService {
       }),
 
     close() {
+      closed = true;
       clearInterval(drainTimer);
       clearInterval(sweepTimer);
       for (const entry of added.values()) entry.throttle.cancel();

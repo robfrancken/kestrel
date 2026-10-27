@@ -1,14 +1,21 @@
 import {
+  CAPTURE_BODY_MAX_BYTES,
+  CAPTURE_HEADER_VALUE_MAX_BYTES,
+  CAPTURE_HEADERS_MAX,
+  CAPTURE_MAIL_BODY_MAX_BYTES,
+  CAPTURE_PATH_MAX,
   CAPTURE_REDACTED,
+  CAPTURE_SQL_MAX_BYTES,
+  CAPTURE_TEXT_MAX_BYTES,
   CAPTURE_REDACTED_HEADERS,
-  isSecretKeyName,
   type CapturedBody,
   type CapturedRequest,
   type QueryBinding,
 } from '@suite/contracts';
 import type { RecordedBody, RouterRecord } from '@suite/egress';
 
-import { redactSecretShapes, redactTexts } from '#core/util/redact';
+import { parseEnv } from '#core/projects/detect';
+import { isSecretField, redactSecretShapes, redactTexts } from '#core/util/redact';
 import type { SpoolLine } from './php/line';
 
 // Capture and snapshot design §5.1: every record is redacted here, before it is stored, exported or shown, and nothing
@@ -55,7 +62,36 @@ export interface AppPart extends Pick<
 const NEVER_KEPT: ReadonlySet<string> = new Set(CAPTURE_REDACTED_HEADERS);
 /** JSON deeper than this is redacted whole: a hostile body can't exhaust the stack. */
 const MAX_DEPTH = 64;
-const secretKey = (key: string): boolean => key === '_token' || isSecretKeyName(key);
+const secretKey = (key: string): boolean => key === '_token' || isSecretField(key);
+
+/**
+ * `text` within `maxBytes` of UTF-8: redaction can lengthen a field past its cap ([redacted] is longer than a short
+ * value), and the contract refuses a record with one. A character cut in two is dropped.
+ */
+export function cut(text: string, maxBytes: number): string {
+  if (text.length * 3 <= maxBytes || Buffer.byteLength(text) <= maxBytes) return text;
+  let out = Buffer.from(text).subarray(0, maxBytes).toString('utf8');
+  while (Buffer.byteLength(out) > maxBytes) out = out.slice(0, -1);
+  return out;
+}
+
+/** An `.env` key at a line's start; one line at a time, so its spaces never reach across lines. */
+const ENV_KEY = /^[ \t]*(?:export[ \t]+)?([A-Za-z_][A-Za-z0-9_.]{0,127})[ \t]*=/;
+/** Values that stand for none: `MAIL_PASSWORD=null` must not turn every `null` into [redacted]. */
+const PLACEHOLDER = /^(?:null|true|false|empty|\(null\)|\(empty\))$/i;
+const SECRET_MIN_LENGTH = 4;
+
+/** The site's own secrets (§5.1): its `.env` values under secret-looking keys, never a placeholder or a short value. */
+export function envSecrets(text: string): string[] {
+  const keys = text.split('\n').flatMap((line) => {
+    const key = ENV_KEY.exec(line)?.[1];
+    return key !== undefined && isSecretField(key) ? [key] : [];
+  });
+  return Object.values(parseEnv(text, keys)).filter(
+    (value): value is string =>
+      value !== undefined && value.length >= SECRET_MIN_LENGTH && !PLACEHOLDER.test(value.trim()),
+  );
+}
 const status = (value: number | null): number | null =>
   value !== null && value >= 100 && value <= 599 ? value : null;
 
@@ -79,16 +115,18 @@ function redactJson(value: unknown, secrets: readonly string[], depth = 0): unkn
 function redactHeaders(pairs: readonly [string, string][], secrets: readonly string[]): Pairs {
   return pairs.map(([name, value]) => [
     name,
-    NEVER_KEPT.has(name.toLowerCase()) || isSecretKeyName(name)
+    NEVER_KEPT.has(name.toLowerCase()) || isSecretField(name)
       ? CAPTURE_REDACTED
-      : redactTexts(value, secrets),
+      : cut(redactTexts(value, secrets), CAPTURE_HEADER_VALUE_MAX_BYTES),
   ]);
 }
 
 function redactQuery(raw: string, secrets: readonly string[]): { key: string; value: string }[] {
-  return [...new URLSearchParams(raw)].map(([key, value]) => ({
-    key,
-    value: secretKey(key) ? CAPTURE_REDACTED : redactTexts(value, secrets),
+  return [...new URLSearchParams(raw)].slice(0, CAPTURE_HEADERS_MAX).map(([key, value]) => ({
+    key: cut(key, CAPTURE_HEADER_VALUE_MAX_BYTES),
+    value: secretKey(key)
+      ? CAPTURE_REDACTED
+      : cut(redactTexts(value, secrets), CAPTURE_HEADER_VALUE_MAX_BYTES),
   }));
 }
 
@@ -150,17 +188,20 @@ function redactBody(
   const type = recorded.type ?? '';
   const base = { type: type.slice(0, 256), bytes: recorded.bytes, truncated: recorded.truncated };
   if (recorded.kept === null) return { ...base, text: null };
-  if (type === 'multipart/form-data')
-    return { ...base, text: redactMultipart(recorded.kept, contentType, secrets) };
+  const capped = (text: string | null): CapturedBody => ({
+    ...base,
+    text: text === null ? null : cut(text, CAPTURE_BODY_MAX_BYTES),
+  });
+  if (type === 'multipart/form-data') return capped(redactMultipart(recorded.kept, contentType, secrets));
   const raw = new TextDecoder().decode(recorded.kept);
-  if (type === 'application/x-www-form-urlencoded') return { ...base, text: redactForm(raw, secrets) };
+  if (type === 'application/x-www-form-urlencoded') return capped(redactForm(raw, secrets));
   if (/[/+]json$/.test(type))
     try {
-      return { ...base, text: JSON.stringify(redactJson(JSON.parse(raw), secrets)) };
+      return capped(JSON.stringify(redactJson(JSON.parse(raw), secrets)));
     } catch {
       // Cut, or not JSON after all: shapes only.
     }
-  return { ...base, text: freeText(raw, secrets) };
+  return capped(freeText(raw, secrets));
 }
 
 const contentTypeOf = (pairs: readonly [string, string][]): string =>
@@ -173,7 +214,7 @@ export function httpPart(record: RouterRecord, secrets: readonly string[]): Http
     via: record.via,
     visitor: record.visitor,
     method: record.method.slice(0, 32),
-    path: redactTexts(record.path, secrets),
+    path: redactTexts(record.path, secrets).slice(0, CAPTURE_PATH_MAX),
     query: redactQuery(record.query, secrets),
     startedAt: new Date(record.startedAt).toISOString(),
     ms: record.ms,
@@ -224,10 +265,9 @@ export function appPart(line: SpoolLine, secrets: readonly string[]): AppPart | 
   const started = Date.parse(line.startedAt);
   if (Number.isNaN(started)) return null;
   const free = (text: string) => freeText(text, secrets);
-  const nullable = (text: string | null) => (text === null ? null : free(text));
   return {
     method: line.method,
-    path: redactTexts(line.path, secrets),
+    path: redactTexts(line.path, secrets).slice(0, CAPTURE_PATH_MAX),
     startedAt: new Date(started).toISOString(),
     ms: line.ms,
     status: status(line.status),
@@ -237,25 +277,34 @@ export function appPart(line: SpoolLine, secrets: readonly string[]): AppPart | 
         const shaped = redactBinding(value);
         return typeof shaped === 'string' ? redactTexts(shaped, secrets) : shaped;
       });
-      const altered = query.altered === true || bindings.some((value, at) => value !== query.bindings[at]);
+      const sql = cut(redactTexts(query.sql, secrets), CAPTURE_SQL_MAX_BYTES);
+      // A value or the SQL itself changed: Explain would run something else, so it is off (§7).
+      const altered =
+        query.altered === true ||
+        sql !== query.sql ||
+        bindings.some((value, at) => value !== query.bindings[at]);
       return {
         ...query,
-        sql: redactTexts(query.sql, secrets),
+        sql,
         bindings,
         ...(altered ? { altered: true } : {}),
       };
     }),
     logs: line.logs.map((log) => ({
       ...log,
-      message: free(log.message),
-      context: log.context === null ? null : redactLogContext(log.context, secrets),
+      message: cut(free(log.message), CAPTURE_TEXT_MAX_BYTES),
+      context:
+        log.context === null ? null : cut(redactLogContext(log.context, secrets), CAPTURE_TEXT_MAX_BYTES),
     })),
-    exceptions: line.exceptions.map((exception) => ({ ...exception, message: free(exception.message) })),
+    exceptions: line.exceptions.map((exception) => ({
+      ...exception,
+      message: cut(free(exception.message), CAPTURE_TEXT_MAX_BYTES),
+    })),
     mail: line.mail.map((mail) => ({
       ...mail,
-      subject: nullable(mail.subject),
-      text: nullable(mail.text),
-      html: nullable(mail.html),
+      subject: mail.subject === null ? null : cut(free(mail.subject), 998),
+      text: mail.text === null ? null : cut(free(mail.text), CAPTURE_MAIL_BODY_MAX_BYTES),
+      html: mail.html === null ? null : cut(free(mail.html), CAPTURE_MAIL_BODY_MAX_BYTES),
     })),
     jobs: line.jobs,
     truncated: line.truncated,

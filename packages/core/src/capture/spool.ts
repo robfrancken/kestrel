@@ -10,8 +10,9 @@ import { readSpool, SPOOL_FILE_MAX_BYTES, type SpoolLine } from './php/line';
 // being written, and deletes it. A line lives on disk unredacted for about a second, in a 0700 folder.
 // - The site and spool folders are lstat'ed as well as each file: a link anywhere is never followed, read or deleted.
 // - Only `^\d+\.ndjson$` files are taken, and only the core's own taken files are read and deleted.
-// - One file at a time, within a byte budget per sweep; the rest wait for the next sweep.
-// - A file over 64 MiB is deleted unread, and a cut last line is dropped (a taken file never grows, so no partial line
+// - One file at a time, within a byte budget per sweep (16 MiB); the rest wait for the next sweep. A FIFO never blocks:
+//   it is opened non-blocking, and refused as a non-file.
+// - A file over the budget (or 64 MiB) is deleted unread, and a cut last line is dropped (a taken file never grows, so no partial line
 //   is carried over), each counted as dropped.
 
 const SPOOL_FILE = /^\d{1,10}\.ndjson$/;
@@ -19,12 +20,14 @@ const TAKEN_FILE = /^\d{1,10}\.ndjson\.(\d{1,16})\.taken$/;
 const SETTLE_MS = 1_000;
 const BUDGET_BYTES = 16 * 1024 * 1024;
 const NO_FOLLOW = constants.O_NOFOLLOW ?? 0;
+/** A FIFO in the folder must never block the open: it is then refused by its type, as any other non-file is. */
+const NON_BLOCK = constants.O_NONBLOCK ?? 0;
 
 export interface SpoolOptions {
   now: number;
   /** How long a taken file waits before it is read. */
   settleMs?: number;
-  /** The bytes one sweep reads at most (a first file is read whatever its size). */
+  /** The bytes one sweep reads at most; a file over it is dropped unread. */
   budgetBytes?: number;
   maxFileBytes?: number;
 }
@@ -42,7 +45,8 @@ export async function sweepSpool(
   const { now } = options;
   const settle = options.settleMs ?? SETTLE_MS;
   const budget = options.budgetBytes ?? BUDGET_BYTES;
-  const maxFile = options.maxFileBytes ?? SPOOL_FILE_MAX_BYTES;
+  // A file is read whole in one go: one over the sweep's budget is dropped unread, the first one too.
+  const maxFile = Math.min(options.maxFileBytes ?? SPOOL_FILE_MAX_BYTES, budget);
   const spoolDir = path.join(siteDir, 'spool');
   const records: SpoolLine[] = [];
   let dropped = 0;
@@ -64,7 +68,7 @@ export async function sweepSpool(
   let used = 0;
   for (const name of due) {
     const file = path.join(spoolDir, name);
-    const handle = await open(file, constants.O_RDONLY | NO_FOLLOW).catch(() => null);
+    const handle = await open(file, constants.O_RDONLY | NO_FOLLOW | NON_BLOCK).catch(() => null);
     if (handle === null) continue;
     try {
       const info = await handle.stat();
@@ -72,7 +76,7 @@ export async function sweepSpool(
       if (info.size > maxFile) {
         dropped += 1;
       } else {
-        if (used > 0 && used + info.size > budget) break;
+        if (used + info.size > budget) break;
         used += info.size;
         const read = readSpool((await handle.readFile()).toString('utf8'));
         records.push(...read.records);

@@ -141,6 +141,18 @@ describe('the capture store', () => {
   });
 });
 
+describe('the store’s file', () => {
+  it('vacuums incrementally, and counts bytes, not characters', () => {
+    store.write([{ requestId: id(1), http: http(1, { path: `/${'é'.repeat(100)}` }) }]);
+    const plain = openCaptureStore(path.join(dir, 'sites', 'site-2'), 'site-2');
+    plain.write([{ requestId: id(1), http: http(1, { path: `/${'e'.repeat(100)}` }) }]);
+
+    expect(store.bytes() - plain.bytes()).toBe(100);
+    expect(store.autoVacuum()).toBe('incremental');
+    plain.close();
+  });
+});
+
 describe('fitParts', () => {
   it('keeps one record under 2 MiB: the bodies go first, then the queries past the first 200', () => {
     const big = 'x'.repeat(1024 * 1024);

@@ -214,7 +214,8 @@ describe('the capture service', () => {
 
     expect(modes()).toMatchObject({ [shop.id]: 'full', [branch.id]: 'full' });
     expect(await service.mode(branch.id)).toEqual({ mode: 'full', appSupported: true, reason: null });
-    expect(restarted).toEqual([shop.id]);
+    // shop, and its branch site, which takes shop's mode (review of #366).
+    expect(restarted.sort()).toEqual([shop.id, branch.id].sort());
     expect(await captureHookFor(core, shop.id)).not.toBeNull();
   });
 
@@ -229,7 +230,7 @@ describe('the capture service', () => {
     expect(restarted).toEqual([]);
     await service.setMode({ siteId: shop.id, mode: 'full', explained: true });
     await service.setMode({ siteId: shop.id, mode: 'off' });
-    expect(restarted).toEqual([shop.id, shop.id]);
+    expect(restarted.filter((siteId) => siteId === shop.id)).toEqual([shop.id, shop.id]);
     expect(await captureHookFor(core, shop.id)).toBeNull();
     await expect(service.mode('no-such-site')).rejects.toMatchObject({ code: 'NOT_FOUND' });
   });
@@ -301,5 +302,50 @@ describe('the capture service', () => {
     expect(all).toMatchObject({ truncated: false });
     expect(all.requests).toHaveLength(3);
     expect(all.requests.every((request) => request.request.headers[0]?.[1] === CAPTURE_REDACTED)).toBe(true);
+  });
+
+  it('dates a record from the future at now, so it expires like the rest', async () => {
+    captured!({
+      records: [record(shop.id, 1, { startedAt: Date.parse('2999-01-01T00:00:00Z') })],
+      dropped: {},
+    });
+    await service.drain();
+
+    const [item] = (await service.list({ siteId: shop.id })).items;
+    expect(Date.parse(item!.startedAt)).toBeLessThanOrEqual(Date.now() + 60_000);
+  });
+
+  it('restarts a branch site that inherits its main site’s switch to full', async () => {
+    await service.setMode({ siteId: shop.id, mode: 'full', explained: true });
+    expect(restarted.sort()).toEqual([shop.id, branch.id].sort());
+  });
+
+  it('yields to the event loop while it stores a large batch, and stores nothing for a site removed meanwhile', async () => {
+    const big = (n: number) =>
+      record(shop.id, n, {
+        response: {
+          status: 200,
+          headers: [],
+          body: {
+            type: 'text/plain',
+            encoding: null,
+            bytes: 1,
+            kept: new Uint8Array(512 * 1024).fill(97),
+            truncated: false,
+          },
+        },
+      });
+    captured!({ records: Array.from({ length: 8 }, (_, n) => big(n + 1)), dropped: {} });
+    let ticks = 0;
+    const tick = setInterval(() => (ticks += 1), 0);
+    await service.drain();
+    clearInterval(tick);
+    expect(ticks).toBeGreaterThan(0);
+
+    captured!({ records: [record(blog.id, 20)], dropped: {} });
+    store.sites.remove(blog.id);
+    service.forget(blog.id);
+    await service.drain();
+    expect(existsSync(path.join(dataDir, 'capture', 'sites', blog.id))).toBe(false);
   });
 });
