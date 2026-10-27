@@ -920,6 +920,15 @@ importers:
         specifier: workspace:*
         version: link:../../packages/mock-core
 
+  test/fake-gitlab:
+    dependencies:
+      '@suite/brand':
+        specifier: workspace:*
+        version: link:../../packages/brand
+      '@suite/fake-github':
+        specifier: workspace:*
+        version: link:../fake-github
+
   tools/eslint-plugin:
     dependencies:
       eslint:

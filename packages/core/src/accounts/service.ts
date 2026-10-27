@@ -1,5 +1,5 @@
 import {
-  DEFAULT_ACCOUNT_HOST,
+  defaultAccountHost,
   suiteError,
   toSuiteError,
   type Account,
@@ -13,7 +13,7 @@ import { oneOffGrant } from '../egress/owners';
 import type { EventBus, Logger, OriginPort } from '../services';
 import type { StoredAccount } from '../store/types';
 import type { AccountResponse, AccountsApi } from './api';
-import { startDeviceFlow } from './device-flow';
+import { OAUTH_PATHS, startDeviceFlow } from './device-flow';
 import { accountOwner, createHostCalls, str } from './host-calls';
 import { defaultClientId, hostEndpoints } from './hosts';
 import { hostError, rateLimitOf } from './http';
@@ -22,6 +22,8 @@ import { createVault, type Tokens, type VaultDeps } from './vault';
 // Review design §3.2 and §3.13 (decision RV2): code-host sign-ins for the whole suite. The device flow and token
 // refresh run in the core, so a token is born where it is stored and used: main only encrypts and decrypts it. Tokens
 // are decrypted for the one request that needs them and never reach the renderer, a log line, an error or an event.
+// Review Phase 3 plan §3.3 (PR 2): GitLab accounts too, through its device authorization grant or a token, one kind per
+// host; GitLab rotates the refresh token on each refresh, and an OAuth token is revoked at GitLab at sign-out.
 
 export interface AccountsDeps extends VaultDeps {
   gate: EgressGate;
@@ -52,7 +54,8 @@ export interface AccountsService extends AccountsApi {
     accountId: string,
     signal: AbortSignal,
   ): Promise<{ login: string; rateLimit: AccountResponse['rateLimit'] }>;
-  remove(accountId: string): void;
+  /** Signs out: revokes an OAuth token at GitLab first (best effort), then forgets the account and its rules. */
+  remove(accountId: string): Promise<void>;
   /** A window went away: its sign-ins in progress end. */
   releaseOrigin(origin: OriginPort): void;
   close(): void;
@@ -62,6 +65,8 @@ export interface AccountsService extends AccountsApi {
 const REFRESH_AHEAD_MS = 5 * 60_000;
 /** Validating a pasted token takes at most this long. */
 const TOKEN_CHECK_MS = 60_000;
+/** Revoking a token at sign-out waits at most this long: the sign-out happens either way. */
+const REVOKE_MS = 10_000;
 
 const defaultSleep = (ms: number, signal: AbortSignal): Promise<void> =>
   new Promise((resolve, reject) => {
@@ -91,7 +96,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
   const removedListeners = new Set<(accountId: string) => void>();
 
   const registerRules = (a: StoredAccount) =>
-    gate.allowFor(accountOwner(a.id), hostEndpoints(a.host).rules, { applet: 'core', reason: 'api' });
+    gate.allowFor(accountOwner(a.id), hostEndpoints(a.host, a.kind).rules, { applet: 'core', reason: 'api' });
   // Saved accounts keep their rules for as long as they exist (§3.12).
   for (const account of deps.store.accounts.list()) registerRules(account);
 
@@ -110,6 +115,43 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
     gate.revokeOwner(accountOwner(id));
     events.broadcast('accounts.changed', { accountId: id, reason: 'removed' });
     for (const listener of removedListeners) listener(id);
+  }
+
+  /**
+   * One kind per host (Phase 3 plan §3.3.3), so a repository's host names one account whatever its kind: a host another
+   * kind signs in to is refused before anything is sent.
+   */
+  function refuseOtherKind(kind: AccountKind, host: string): void {
+    if (vault.all().some((a) => a.host === host && a.kind !== kind))
+      throw suiteError('INVALID_INPUT', `${host} is signed in to as another kind of code host`, {
+        data: { reason: 'hostKindTaken' },
+      });
+  }
+
+  /**
+   * At sign-out: an OAuth token is revoked at the host (GitLab's), best effort, while the account's rule still stands.
+   * Null when there is nothing to revoke: a pasted token, which the user may use elsewhere, or a GitHub sign-in.
+   */
+  function revoke(account: StoredAccount): Promise<void> | null {
+    const path = OAUTH_PATHS[account.kind].revoke;
+    const clientId = account.clientId;
+    if (path === null || account.auth !== 'app' || clientId === null) return null;
+    return (async () => {
+      const token = await vault.token(account.id, 'accessToken');
+      if (token !== null)
+        await calls.postForm(
+          account.id,
+          account,
+          path,
+          { token, client_id: clientId },
+          AbortSignal.timeout(REVOKE_MS),
+        );
+    })().catch((error: unknown) => {
+      logger.warn("Couldn't revoke a sign-in at its host", {
+        host: account.host,
+        code: toSuiteError(error).code,
+      });
+    });
   }
 
   /** Saves a new sign-in, replacing the one for the same kind and host (§3.2: one account per host). */
@@ -138,7 +180,8 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
 
   /**
    * Refreshes the access token, single-flight per account (§3.2). A refused refresh (a 4xx, or an answer without
-   * tokens) marks the account expired; a host error (5xx) is only retried later.
+   * tokens) marks the account expired; a host error (5xx) is only retried later. GitLab rotates the refresh token, so
+   * the new pair is kept before any request uses it, and a refused refresh is never tried again (review focus 5).
    */
   function refresh(id: string, signal: AbortSignal): Promise<void> {
     const running = refreshing.get(id);
@@ -152,12 +195,12 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       }
       const result = await calls.postForm(
         id,
-        account.host,
-        '/login/oauth/access_token',
+        account,
+        OAUTH_PATHS[account.kind].token,
         { client_id: account.clientId, grant_type: 'refresh_token', refresh_token: refreshToken },
         signal,
       );
-      if (result.status >= 500) throw hostError(account.host, result, now());
+      if (result.status >= 500) throw hostError(account.host, result, now(), account.kind);
       const tokens = result.status === 200 ? calls.tokensFrom(result.body) : null;
       if (tokens === null) {
         expire(id);
@@ -179,7 +222,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
     if (account.state === 'expired') throw expired(account.host);
     if (expiresSoon(account)) await refresh(accountId, signal);
     const attempt = async () =>
-      calls.send(accountId, account.host, (await vault.token(accountId, 'accessToken')) ?? '', req, signal);
+      calls.send(accountId, account, (await vault.token(accountId, 'accessToken')) ?? '', req, signal);
     let result = await attempt();
     if (result.status === 401 && account.auth === 'app') {
       await refresh(accountId, signal);
@@ -189,7 +232,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       expire(accountId);
       throw revoked(account.host);
     }
-    if (result.status >= 400) throw hostError(account.host, result, now());
+    if (result.status >= 400) throw hostError(account.host, result, now(), account.kind);
     return {
       status: result.status,
       etag: result.headers.get('etag'),
@@ -216,20 +259,21 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       };
     },
 
-    async startSignIn({ kind, host = DEFAULT_ACCOUNT_HOST, clientId, memoryOnly = false }, origin) {
-      const client = clientId ?? defaultClientId(host);
+    async startSignIn({ kind, host = defaultAccountHost(kind), clientId, memoryOnly = false }, origin) {
+      refuseOtherKind(kind, host);
+      const client = clientId ?? defaultClientId(host, kind);
       if (client === '')
         throw suiteError(
           'INVALID_INPUT',
-          `Enter the client ID of the GitHub App your organisation uses on ${host}`,
-          {
-            data: { reason: 'clientIdRequired' },
-          },
+          kind === 'gitlab'
+            ? `Enter the application ID of the OAuth application your organisation uses on ${host}`
+            : `Enter the client ID of the GitHub App your organisation uses on ${host}`,
+          { data: { reason: 'clientIdRequired' } },
         );
       const flowId = uuidv7();
       // A sign-in in progress has no account yet: its rules are the flow's own, and end with it.
       const grant = oneOffGrant(gate, accountOwner(flowId), 'core');
-      grant.allow(hostEndpoints(host).rules, 'signIn');
+      grant.allow(hostEndpoints(host, kind).rules, 'signIn');
       const flow = { origin, controller: new AbortController() };
       const end = () => {
         flows.delete(flowId);
@@ -254,7 +298,7 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
             save: async (who, tokens) =>
               (await save({ kind, host, ...who, auth: 'app', clientId: client }, tokens, memoryOnly)).id,
           },
-          { flowId, host, clientId: client, signal: flow.controller.signal },
+          { flowId, kind, host, clientId: client, signal: flow.controller.signal },
           end,
         );
         return started;
@@ -269,15 +313,27 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
       stopFlow(flowId);
     },
 
-    async addToken({ kind, host = DEFAULT_ACCOUNT_HOST, token, memoryOnly = false }) {
+    async addToken({ kind, host = defaultAccountHost(kind), token, memoryOnly = false }) {
+      refuseOtherKind(kind, host);
       const checkId = uuidv7();
       const grant = oneOffGrant(gate, accountOwner(checkId), 'core');
-      grant.allow(hostEndpoints(host).rules, 'api');
+      grant.allow(hostEndpoints(host, kind).rules, 'api');
       try {
-        const who = await calls.whoAmI(checkId, host, token, AbortSignal.timeout(TOKEN_CHECK_MS));
+        const signal = AbortSignal.timeout(TOKEN_CHECK_MS);
+        const { login, name, bot } = await calls.whoAmI(checkId, { kind, host }, token, signal);
+        // A GitLab project or group access token acts as a bot, whose approval never counts (Phase 3 plan §3.3.2).
+        if (bot)
+          throw suiteError(
+            'INVALID_INPUT',
+            `This token belongs to a bot on ${host}: use a personal access token`,
+            {
+              data: { reason: 'botToken' },
+            },
+          );
+        const expiresAt = await calls.tokenExpiry(checkId, { kind, host }, token, signal);
         return await save(
-          { kind, host, ...who, auth: 'token', clientId: null },
-          { accessToken: token, refreshToken: null, accessExpiresAt: null, refreshExpiresAt: null },
+          { kind, host, login, name, auth: 'token', clientId: null },
+          { accessToken: token, refreshToken: null, accessExpiresAt: expiresAt, refreshExpiresAt: null },
           memoryOnly,
         );
       } finally {
@@ -287,13 +343,19 @@ export function createAccountsService(deps: AccountsDeps): AccountsService {
 
     async test(accountId, signal) {
       const result = await request(accountId, { method: 'GET', path: '/user', reason: 'api' }, signal);
-      const login = str((result.body as { login?: unknown } | null)?.login) ?? vault.get(accountId).login;
+      const answer = result.body as { login?: unknown; username?: unknown } | null;
+      const login = str(answer?.login ?? answer?.username) ?? vault.get(accountId).login;
       return { login, rateLimit: result.rateLimit };
     },
 
     remove(accountId) {
-      vault.get(accountId);
-      forget(accountId);
+      const revoking = revoke(vault.get(accountId));
+      // Nothing to revoke: forgotten at once.
+      if (revoking === null) {
+        forget(accountId);
+        return Promise.resolve();
+      }
+      return revoking.then(() => forget(accountId));
     },
 
     releaseOrigin(origin) {

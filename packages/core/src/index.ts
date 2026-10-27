@@ -8,7 +8,7 @@ export {
   FILE_GRANT_RESULT_MESSAGE,
   WINDOW_PORT_MESSAGE,
 } from './server/ports';
-export { useTestGitHub } from './accounts/hosts';
+export { useTestGitHub, useTestGitLab } from './accounts/hosts';
 export { enableQueryTimings, queryTimings } from './runtime/query/test-timings';
 export type { QueryTiming } from './runtime/query/test-timings';
 export type { FileGrantAccess, ParentPortLike } from './server/ports';
