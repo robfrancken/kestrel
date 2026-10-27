@@ -155,7 +155,6 @@ contract('deploy-phase4', ({ test }) => {
         code: 'NOT_FOUND',
       });
     },
-    { mockOnly: '15.24' },
   );
 
   test(
