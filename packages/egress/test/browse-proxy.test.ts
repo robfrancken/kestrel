@@ -58,7 +58,7 @@ async function startEcho(): Promise<void> {
 async function start(options: Partial<BrowseProxyOptions> = {}): Promise<void> {
   proxy = await startBrowseProxy({
     gate,
-    lookup: async (host) => lookups[host] ?? [],
+    lookup: (host) => Promise.resolve(lookups[host] ?? []),
     dial: (address, port) => {
       dialled.push(`${address}:${port}`);
       return net.connect({
