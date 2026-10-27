@@ -38,6 +38,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import {
   discoverRuntimes,
   findPhp,
+  isInsideDir,
   nodeSatisfies,
   phpSatisfies,
   phpVersion,
@@ -539,10 +540,6 @@ export function sitesService(core: CoreServices): SitesService {
    * last core (no launch here), its site's runtimes now.
    */
   async function usesRuntime(dir: string): Promise<boolean> {
-    const inside = (file: string) => {
-      const relative = path.relative(dir, file);
-      return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
-    };
     for (const record of store.sites.list()) {
       const live = supervisor.keys(record.id).filter((key) => {
         const state = supervisor.runtime(record.id, key)?.state;
@@ -552,7 +549,7 @@ export function sitesService(core: CoreServices): SitesService {
       const files = live.flatMap((key) => launched.get(slotOf(record.id, key)) ?? []);
       if (live.some((key) => !launched.has(slotOf(record.id, key))))
         files.push(...(await contextOf(record).then(runtimeFiles, () => [])));
-      if (files.some(inside)) return true;
+      if (files.some((file) => isInsideDir(dir, file))) return true;
     }
     return false;
   }

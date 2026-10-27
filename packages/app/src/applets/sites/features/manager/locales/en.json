@@ -613,7 +613,7 @@
       "installedSize": "Installed · {size} on disk",
       "download": "{size} from {host} · {licence}",
       "inUse": "{details} · In use",
-      "inUseHint": "A running site or service uses it: stop that first",
+      "inUseHint": "A running site, service or code run uses it: stop that first",
       "install": "Install",
       "update": "Update to {version}",
       "remove": "Remove",

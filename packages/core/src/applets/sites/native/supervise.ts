@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { isSuiteError, SITE_PROBLEMS, type SiteProblem } from '@suite/contracts';
 
-import { childEnv } from '#core/runtimes';
+import { childEnv, isInsideDir } from '#core/runtimes';
 import type { AppStore, NativeServiceRow } from '#core/store/types';
 import { sameProcess, type ProcessIdentity } from '../identity';
 import { LOG_ROTATE_BYTES } from '../logs';
@@ -434,11 +434,6 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
     };
   }
 
-  const isInside = (dir: string, file: string): boolean => {
-    const relative = path.relative(dir, file);
-    return relative !== '' && !relative.startsWith('..') && !path.isAbsolute(relative);
-  };
-
   return {
     async start(ctx, kind) {
       const instance = instanceOf(ctx, kind);
@@ -489,7 +484,7 @@ export function createNativeSupervisor(deps: NativeSupervisorDeps): NativeSuperv
 
     uses: (dir) =>
       [...instances.values()].some(
-        (instance) => instance.running !== null && isInside(dir, instance.ctx.bin),
+        (instance) => instance.running !== null && isInsideDir(dir, instance.ctx.bin),
       ),
 
     close() {

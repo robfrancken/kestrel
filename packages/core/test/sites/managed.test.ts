@@ -8,6 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type { SiteFacts } from '#core/applets/sites/detect';
 import { createManagedService, installFromRung, type ManagedDeps } from '#core/applets/sites/managed';
+import { claimRuntime } from '#core/runtimes';
 import { phpSatisfies } from '#core/runtimes/constraints';
 import { InstallError, MANIFEST, writeMarker, type ManifestEntry } from '#core/runtimes/managed';
 import { runtimeDir } from '#core/runtimes/managed/layout';
@@ -274,6 +275,24 @@ describe('remove', () => {
     expect(harness.changes()).toBe(1);
     await expect(harness.service.remove('php', '8.4.23')).rejects.toMatchObject({ code: 'NOT_FOUND' });
     expect(dir).toContain(harness.dataDir);
+  });
+
+  // The follow-up to #340: a code run claims its binary in shared runtimes, and that counts as in use too.
+  it('refuses one whose binary a code run has claimed, until the run lets go', async () => {
+    const harness = setup();
+    const dir = await installed(harness.dataDir, 'php', '8.4.23');
+    const release = claimRuntime(path.join(dir, 'php'));
+    try {
+      expect((await harness.service.list()).find((r) => r.version === '8.4.23')?.inUse).toBe(true);
+      await expect(harness.service.remove('php', '8.4.23')).rejects.toMatchObject({
+        code: 'INVALID_INPUT',
+        data: { reason: 'runtimeInUse' },
+      });
+    } finally {
+      release();
+    }
+    await harness.service.remove('php', '8.4.23');
+    expect((await harness.service.list()).find((r) => r.version === '8.4.23')?.state).toBe('available');
   });
 });
 
