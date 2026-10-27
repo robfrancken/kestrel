@@ -165,10 +165,11 @@ export function siteView(
   routed: string | null = null,
   tasks: readonly string[] = [],
   share: Site['share'] = null,
+  suspended = false,
 ): Site {
   const { record } = context;
   const processes = processesOf(context);
-  const runtime = siteRuntime(processes, runtimeOf, tasks);
+  const runtime = siteRuntime(processes, runtimeOf, tasks, suspended);
   const port = servedPort((key) => runtime.processes[key]);
   const direct = port === null ? null : `http://127.0.0.1:${port}`;
   return {
@@ -201,13 +202,15 @@ export function siteRuntime(
   processes: readonly SiteProcess[],
   runtimeOf: (key: string) => SiteProcessRuntime,
   tasks: readonly string[] = [],
+  suspended = false,
 ): SiteRuntime {
   const runtimes = Object.fromEntries(processes.map((process) => [process.key, runtimeOf(process.key)]));
   const state = siteState(
     processes.map((process) => ({ enabled: process.enabled, state: runtimes[process.key]!.state })),
   );
   for (const task of tasks) runtimes[task] = runtimeOf(task);
-  return { state, processes: runtimes };
+  // Phase 3 (plan §3.6): stopped by the idle watch, and waiting for a request to wake it.
+  return { state, processes: runtimes, ...(suspended && state === 'stopped' ? { suspended: true } : {}) };
 }
 
 /** The PATH entry of an environment, whatever its case on Windows. */

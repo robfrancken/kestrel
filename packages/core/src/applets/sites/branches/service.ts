@@ -21,6 +21,7 @@ import { onLifecycle } from '#core/runtime/lifecycle';
 import type { CoreServices } from '#core/services';
 import { uniqueSlug } from '../records';
 import { sitesService } from '../service';
+import { adoptWorktree, listWorktrees, type ListedWorktree } from './adopt';
 import { branchDeps } from './deps';
 import type { BranchJob } from './job';
 import { buildPlan } from './plan';
@@ -47,6 +48,10 @@ export interface BranchesService {
   get(projectId: string, branch: string): Promise<Site | null>;
   /** The Run branch dialog's suggestions: reads refs only. */
   refs(projectId: string): Promise<BranchRefs>;
+  /** Phase 3 (plan §3.6): the Project's worktrees, as git lists them now, without the main checkout. */
+  worktrees(projectId: string): Promise<ListedWorktree[]>;
+  /** A branch site for a worktree made elsewhere: the user's, never deleted or dropped by {brand}. */
+  adopt(projectId: string, path: string): Promise<Site>;
 }
 
 interface Run {
@@ -317,6 +322,21 @@ export function branchesService(core: CoreServices): BranchesService {
     // Without git, deps.plan() throws TOOL_NOT_FOUND (gitNotFound): rejected, as from the other methods.
     async refs(projectId) {
       return await branchRefs(projectId, deps.plan());
+    },
+
+    async worktrees(projectId) {
+      const project = store.projects.get(projectId);
+      if (!project) throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
+      return listWorktrees(project, deps.plan());
+    },
+
+    async adopt(projectId, path) {
+      const project = store.projects.get(projectId);
+      if (!project) throw suiteError('NOT_FOUND', `Project ${projectId} not found`);
+      // It records a site only: nothing runs, so nothing is asked (starting it later asks as any start does).
+      const record = await adoptWorktree(project, path, deps.plan());
+      sites.changed(record.id, 'created');
+      return sites.view(record);
     },
   };
   services.set(core, service);

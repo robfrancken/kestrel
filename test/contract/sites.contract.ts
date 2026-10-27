@@ -454,16 +454,12 @@ contract('sites', ({ test }) => {
     { mockOnly: '13.21' },
   );
 
-  test(
-    'lists no worktrees made elsewhere for a repository that has none',
-    async ({ core, target }) => {
-      const root = target === 'core' ? pullRequestRepository() : folder();
-      const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
-      expect(await core.sites.branches.worktrees({ projectId: project.id })).toEqual([]);
-      await expect(
-        core.sites.branches.adopt({ projectId: project.id, path: path.join(root, 'elsewhere') }),
-      ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
-    },
-    { mockOnly: '13.22' },
-  );
+  test('lists no worktrees made elsewhere for a repository that has none', async ({ core, target }) => {
+    const root = target === 'core' ? pullRequestRepository() : folder();
+    const project = await core.projects.create({ rootPath: await chosenFolder(core, root) });
+    expect(await core.sites.branches.worktrees({ projectId: project.id })).toEqual([]);
+    await expect(
+      core.sites.branches.adopt({ projectId: project.id, path: path.join(root, 'elsewhere') }),
+    ).rejects.toMatchObject({ code: 'INVALID_INPUT' });
+  });
 });

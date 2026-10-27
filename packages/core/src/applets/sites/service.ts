@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { lstat } from 'node:fs/promises';
 import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
 import path from 'node:path';
 
@@ -69,6 +70,7 @@ import {
   withPatches,
 } from './records';
 import { commandFor } from './argv';
+import { idleWatch } from './idle';
 import { createSiteRouter, leafSlugs, siteNames, siteRoutes, type SiteRouter } from './router';
 import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
@@ -82,7 +84,15 @@ import type { SystemService } from './system/changes';
 import { createSystemService } from './system/service';
 import { createSupervisor, isTaskKey } from './supervisor';
 import { siteTargetResolver } from './targets';
-import { copyEnvExample, isTaskAction, taskKeyOf, taskPlan, taskSummary } from './tasks';
+import {
+  copyEnvExample,
+  ENV_TASK,
+  isTaskAction,
+  prepareEnv,
+  taskKeyOf,
+  taskPlan,
+  taskSummary,
+} from './tasks';
 import {
   approvedLaunchPlan,
   commandPlan,
@@ -269,7 +279,12 @@ export function sitesService(core: CoreServices): SitesService {
       .then(async () => {
         const record = store.sites.get(siteId);
         if (!record) return;
-        const runtime = siteRuntime(processesOf(await contextOf(record)), runtimeOf(siteId), tasksOf(siteId));
+        const runtime = siteRuntime(
+          processesOf(await contextOf(record)),
+          runtimeOf(siteId),
+          tasksOf(siteId),
+          idle.isSuspended(siteId),
+        );
         events.broadcast('sites.state', { siteId, runtime });
         router.refresh();
         // A share follows its site: stopped, or serving on another port, it ends.
@@ -347,9 +362,48 @@ export function sitesService(core: CoreServices): SitesService {
         : null,
     certs: () => leaves.certs(leafSlugs(store)),
     pages: routerPages,
-    routes: () => siteRoutes(store, (siteId) => servedPort(runtimeOf(siteId)), testNames()),
+    routes: () =>
+      siteRoutes(
+        store,
+        (siteId) => servedPort(runtimeOf(siteId)),
+        testNames(),
+        (siteId) => idle.wakes(siteId),
+      ),
     logger,
   });
+  // Idle-suspend (Phase 3 plan §3.6, Q16): a site the router served nothing for sites.idleMinutes is stopped, and a
+  // request wakes it, only through the approved launch plan with nothing to ask.
+  const idle = idleWatch({
+    minutes: () => store.settings.get()['sites.idleMinutes'],
+    running: () =>
+      store.sites
+        .list()
+        .filter((record) => servedPort(runtimeOf(record.id)) !== null)
+        .map((record) => record.id),
+    busy: (siteId) =>
+      ['on', 'starting'].includes(shares.shareOf(siteId)?.state ?? '') ||
+      store.sites.get(siteId)?.branch?.run?.state === 'running' ||
+      tasksOf(siteId).some((key) => supervisor.runtime(siteId, key)?.state === 'running'),
+    suspend: (siteId) => supervisor.stop(siteId),
+    start: async (siteId) => {
+      const record = store.sites.get(siteId);
+      // A protected environment asks before a start: a request has no window to ask in.
+      if (!record || (await internals.protection.effective(approvalContext(record))).protected) return false;
+      const { keys, context } = await startable(siteId, undefined);
+      const own = (key: string) => context.templates.some((t) => t.key === key && t.origin !== 'detected');
+      // A recipe changed since its approval would ask too: nothing starts.
+      if (context.recipe.approval !== 'approved' && keys.some(own)) return false;
+      await supervisor.start(siteId, keys);
+      return true;
+    },
+    siteOf: (host) =>
+      store.sites.list().find((record) => siteNames(record, store, testNames()).router.includes(host))?.id ??
+      null,
+    changed: () => router.refresh(),
+    now: () => Date.now(),
+  });
+  router.onActivity((hosts) => idle.touch(hosts));
+  router.onWake((host) => void idle.wake(host));
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
     router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
@@ -459,6 +513,7 @@ export function sitesService(core: CoreServices): SitesService {
       supervisor.close();
       logs.close();
       unregister();
+      idle.stop();
       void shares.close();
       void router.close();
       void system.close();
@@ -472,6 +527,7 @@ export function sitesService(core: CoreServices): SitesService {
       routedUrl(record),
       tasksOf(record.id),
       shares.shareOf(record.id),
+      idle.isSuspended(record.id),
     );
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
@@ -575,7 +631,12 @@ export function sitesService(core: CoreServices): SitesService {
   }
 
   async function runtimeNow(siteId: string): Promise<SiteRuntime> {
-    return siteRuntime(processesOf(await contextOf(recordOf(siteId))), runtimeOf(siteId), tasksOf(siteId));
+    return siteRuntime(
+      processesOf(await contextOf(recordOf(siteId))),
+      runtimeOf(siteId),
+      tasksOf(siteId),
+      idle.isSuspended(siteId),
+    );
   }
 
   /**
@@ -752,6 +813,7 @@ export function sitesService(core: CoreServices): SitesService {
       await approveRun(record, `Start ${record.name}`, origin, signal);
       await approveRecipe(context, keys, origin, signal);
       await supervisor.start(siteId, keys);
+      idle.started(siteId);
       return runtimeNow(siteId);
     },
 
@@ -781,7 +843,14 @@ export function sitesService(core: CoreServices): SitesService {
       }
       const routed = routedUrl(context.record);
       const { facts } = context;
-      const site = siteView(context, runtimeOf(siteId), routed, tasksOf(siteId), shares.shareOf(siteId));
+      const site = siteView(
+        context,
+        runtimeOf(siteId),
+        routed,
+        tasksOf(siteId),
+        shares.shareOf(siteId),
+        idle.isSuspended(siteId),
+      );
       // Read only when the site is reached through a proxy: the router's HTTPS, or a share.
       const proxied = site.url?.startsWith('https:') === true || site.share?.state === 'on';
       return siteChecks(
@@ -818,8 +887,30 @@ export function sitesService(core: CoreServices): SitesService {
         const site = siteView(context, runtimeOf(siteId), routedUrl(context.record), tasksOf(siteId));
         return installFromRung(action, site, context.facts, managed);
       }
-      if (action === 'prepareEnv')
-        throw suiteError('UNSUPPORTED', 'sites.fixCheck prepareEnv is not implemented yet (WP 13.22)');
+      if (action === 'prepareEnv') {
+        // Q15: .env from .env.example, then key:generate only on the .env this call created.
+        const context = await contextOf(record);
+        taskPlan(context, ENV_TASK, platform);
+        const present = await lstat(path.join(record.rootPath, '.env')).then(
+          () => true,
+          () => false,
+        );
+        if (present)
+          throw suiteError('INVALID_INPUT', `${record.name} has a .env already: nothing is changed`);
+        await approveRun(
+          record,
+          `Create .env in ${record.name} from .env.example, then run php artisan key:generate on that new file.`,
+          origin,
+          signal,
+        );
+        let started: string | null = null;
+        await prepareEnv(record.rootPath, async () => {
+          await supervisor.start(siteId, [ENV_TASK]);
+          started = ENV_TASK;
+        });
+        announce(siteId, 'updated');
+        return { process: started };
+      }
       if (!isTaskAction(action)) {
         await copyEnvExample(record.rootPath);
         announce(siteId, 'updated');
@@ -914,6 +1005,7 @@ export function sitesService(core: CoreServices): SitesService {
       const approved = context.recipe.approval !== 'needed';
       const own = (key: string) => context.templates.some((t) => t.key === key && t.origin !== 'detected');
       await supervisor.start(siteId, approved ? keys : keys.filter((key) => !own(key)));
+      idle.started(siteId);
     },
 
     async forget(siteId) {
