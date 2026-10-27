@@ -19,7 +19,11 @@ import { asOperations, described, facts, probe, profile, server } from './fixtur
 
 const exe = brand.executableName;
 
-const plan = (rootLogin: ProvisionRootLogin, live: Map<string, LiveFile> = new Map()) =>
+const plan = (
+  rootLogin: ProvisionRootLogin,
+  live: Map<string, LiveFile> = new Map(),
+  read: ReturnType<typeof facts> = facts(),
+) =>
   provision.plan({
     request: { area: 'provision', step: 'ssh', user: 'deploy', rootLogin },
     server,
@@ -28,7 +32,7 @@ const plan = (rootLogin: ProvisionRootLogin, live: Map<string, LiveFile> = new M
     environment: null,
     appUser: null,
     live,
-    inspected: facts(),
+    inspected: read,
   });
 
 const managed = (body: string): Map<string, LiveFile> =>
@@ -97,8 +101,25 @@ describe('the ssh step', () => {
     expect([name, '50-cloud-init.conf'].sort()[0]).toBe(name);
   });
 
-  it('plans nothing, and reloads nothing, when the drop-in is already as rendered', () => {
-    expect(plan('keys', managed(hardeningBody('keys'))).operations).toEqual([]);
+  it('plans nothing, and reloads nothing, when the drop-in is already as rendered and in effect', () => {
+    expect(plan('keys', managed(hardeningBody('keys')), facts({ sshd: sshd(HARDENED) })).operations).toEqual([]);
+  });
+
+  // Review of #338 (B2): a file sshd reads first, or a Match block, can keep password login on behind the drop-in.
+  it('refuses, naming the setting and the login, when its drop-in is in place but not in effect', () => {
+    const matched = facts({
+      sshd: new Map([
+        ['root', new Map(Object.entries(HARDENED))],
+        ['deploy', new Map(Object.entries({ ...HARDENED, passwordauthentication: 'yes' }))],
+      ]),
+    });
+    const refused = () => plan('keys', managed(hardeningBody('keys')), matched);
+    expect(refused).toThrow(expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } }));
+    expect(refused).toThrow(/passwordauthentication yes.*deploy/);
+    // Unread settings can't show the drop-in in effect either.
+    expect(() => plan('keys', managed(hardeningBody('keys')))).toThrow(
+      expect.objectContaining({ data: { reason: 'sshdOverridden' } }),
+    );
   });
 });
 

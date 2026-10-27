@@ -16,6 +16,8 @@ import { describe, expect, it } from 'vitest';
 import type { ProvisionModule, ProvisionModules } from '#core/applets/deploy/changes/areas/provision/module';
 import { PROVISION_PATHS } from '#core/applets/deploy/changes/areas/provision/module';
 import { PROVISION_MODULE_CHECKS } from '#core/applets/deploy/changes/areas/provision';
+import { stampHeader } from '#core/applets/deploy/changes/header';
+import { hardeningBody } from '#core/applets/deploy/changes/areas/provision/ssh';
 import { createServerChanges } from '#core/applets/deploy/changes/plan';
 import { createProvisionPlanner, operationsHash, provisionHash } from '#core/applets/deploy/provision/plan';
 import { PROBE_HEADER } from '#core/servers/probe';
@@ -387,6 +389,42 @@ describe('planning a provisioning run', () => {
     const u = setup();
     u.store.servers.insert({ ...draft, name: 'web-2', host: 'web-2.example.com', auth: 'password' });
     expect((await u.plan()).planId).toMatch(/^pp_/);
+  });
+
+  // Review of #338: a record with `auto` login and a stored password would fall back to it, and be locked out.
+  it('refuses another record of the machine that may log in with a stored password', async () => {
+    const t = setup();
+    const auto = t.store.servers.insert({ ...draft, name: 'web-1 (auto)', user: 'ops', auth: 'auto' });
+    expect((await t.plan()).planId).toMatch(/^pp_/);
+    t.store.serverSecrets.set(auto.id, 'password', { ciphertext: 'x', backend: 'test' });
+    expect(await rejection(t.plan())).toMatchObject({
+      data: { reason: 'keyLoginRequired' },
+      message: expect.stringContaining('web-1 (auto)') as unknown,
+    });
+  });
+
+  // Review of #338 (B2), through the planner: the drop-in in place but password login still on is no `done`.
+  it('refuses the ssh module when its drop-in is in place and sshd still allows passwords', async () => {
+    const host = freshHost({
+      files: new Map([
+        [PROVISION_PATHS.hardening, stampHeader(PROVISION_PATHS.hardening, hardeningBody('keys'), null)],
+      ]),
+      sshd: new Map([
+        [
+          'root',
+          new Map([
+            ['passwordauthentication', 'yes'],
+            ['kbdinteractiveauthentication', 'no'],
+            ['permitrootlogin', 'prohibit-password'],
+          ]),
+        ],
+      ]),
+    });
+    const t = setup({
+      host,
+      modules: { ...PROVISION_MODULE_CHECKS, ...LATER, ssh: PROVISION_MODULE_CHECKS.ssh! },
+    });
+    expect(await rejection(t.plan())).toMatchObject({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } });
   });
 
   it('plans the user and ssh steps from what it read, each behind the sshd guard', async () => {

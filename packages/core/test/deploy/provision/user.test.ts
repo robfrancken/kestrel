@@ -49,11 +49,31 @@ const plan = (read: ProvisionRead = facts(), live: Map<string, LiveFile> = new M
     inspected: read,
   });
 
-const deployUser = (patch: Partial<{ uid: number; admin: boolean; nopasswd: boolean }> = {}) =>
+const deployUser = (
+  patch: Partial<{ uid: number; admin: boolean; nopasswd: boolean; primaryGroup: string; shell: string }> = {},
+) =>
   new Map([
-    ['root', { uid: 0, groups: ['root'], nopasswd: false, admin: false }],
-    ['deploy', { uid: 1001, groups: ['deploy'], nopasswd: false, admin: false, ...patch }],
+    ['root', { uid: 0, groups: ['root'], nopasswd: false, admin: false, primaryGroup: 'root', shell: '/bin/bash' }],
+    [
+      'deploy',
+      {
+        uid: 1001,
+        groups: ['deploy'],
+        nopasswd: false,
+        admin: false,
+        primaryGroup: 'deploy',
+        shell: '/bin/bash',
+        ...patch,
+      },
+    ],
   ]);
+/** `sshd -T`'s AuthorizedKeysFile for both logins. */
+const keysFiles = (value: string) =>
+  new Map([
+    ['root', new Map([['authorizedkeysfile', value]])],
+    ['deploy', new Map([['authorizedkeysfile', value]])],
+  ]);
+const OURS = KEYS_LINE.slice('authorizedkeysfile '.length);
 
 const check = (input: Partial<ModuleInput> = {}) =>
   PROVISION_MODULE_CHECKS.user!.check({ server, probe, profile, facts: facts(), live: new Map(), ...input });
@@ -130,15 +150,73 @@ describe('the user step', () => {
       [KEYS, keysBody(request.keys)],
       [PROVISION_PATHS.keysDropIn, KEYS_DROP_IN_BODY],
     ]);
-    expect(plan(facts({ users: deployUser(), wwwOwner: 'deploy' }), live).operations).toEqual([
-      { kind: 'command', argv: ['install', '-d', '-m', '0755', '--', `/etc/ssh/${exe}-keys`], why: 'other' },
-    ]);
-    const someone = plan(facts({ users: deployUser(), wwwOwner: 'root' }), live);
-    expect(described(someone.operations)).toEqual([
-      'install -d -o deploy -g deploy -m 0755 -- /var/www',
-      `install -d -m 0755 -- /etc/ssh/${exe}-keys`,
-    ]);
+    const effective = { sshd: keysFiles(OURS) };
+    expect(plan(facts({ users: deployUser(), wwwOwner: 'deploy', ...effective }), live).operations).toEqual([]);
+    const someone = plan(facts({ users: deployUser(), wwwOwner: 'root', ...effective }), live);
+    expect(described(someone.operations)).toEqual(['install -d -o deploy -g deploy -m 0755 -- /var/www']);
     expect(someone.guard).toBeUndefined();
+  });
+
+  // Review of #338 (B2): files as rendered that sshd doesn't use would plan a change set that changes nothing, forever.
+  it('refuses, naming the login, when its files are in place but sshd doesn’t read the keys from them', () => {
+    const live = managed([
+      [KEYS, keysBody(request.keys)],
+      [PROVISION_PATHS.keysDropIn, KEYS_DROP_IN_BODY],
+    ]);
+    const shadowed = facts({ users: deployUser(), wwwOwner: 'deploy', sshd: keysFiles('.ssh/authorized_keys') });
+    expect(() => plan(shadowed, live)).toThrow(
+      expect.objectContaining({ code: 'INVALID_INPUT', data: { reason: 'sshdOverridden' } }),
+    );
+    expect(() => plan(shadowed, live)).toThrow(/authorizedkeysfile.*root/);
+  });
+
+  // Review of #338 (B1): sshd keeps the first value it reads, so the drop-in keeps a custom AuthorizedKeysFile's paths.
+  it('keeps the key files sshd reads now, ahead of its own', () => {
+    const custom = facts({ sshd: keysFiles('/etc/ssh/authorized_keys/%u') });
+    const planned = plan(custom);
+    const dropIn = planned.operations.find((op) => op.kind === 'file' && op.path === PROVISION_PATHS.keysDropIn);
+    expect(dropIn?.kind === 'file' && dropIn.body).toBe(`AuthorizedKeysFile /etc/ssh/authorized_keys/%u ${OURS}\n`);
+    expect(planned.guard?.job).toMatchObject({ expect: [`authorizedkeysfile /etc/ssh/authorized_keys/%u ${OURS}`] });
+    // Once its drop-in is read, sshd -T gives both: the same file again, nothing new.
+    const after = facts({
+      users: deployUser(),
+      wwwOwner: 'deploy',
+      sshd: keysFiles(`/etc/ssh/authorized_keys/%u ${OURS}`),
+    });
+    const live = managed([
+      [KEYS, keysBody(request.keys)],
+      [PROVISION_PATHS.keysDropIn, `AuthorizedKeysFile /etc/ssh/authorized_keys/%u ${OURS}\n`],
+    ]);
+    expect(plan(after, live).operations).toEqual([]);
+    // Logins that get different key files (a Match block) can't share one drop-in; nor can a path it can't hold.
+    const split = facts({
+      sshd: new Map([
+        ['root', new Map([['authorizedkeysfile', '.ssh/authorized_keys']])],
+        ['deploy', new Map([['authorizedkeysfile', '/srv/keys/%u']])],
+      ]),
+    });
+    expect(() => plan(split)).toThrow(expect.objectContaining({ data: { reason: 'sshdOverridden' } }));
+    expect(() => plan(facts({ sshd: keysFiles('/etc/keys/%u";PermitRootLogin yes') }))).toThrow(
+      expect.objectContaining({ data: { reason: 'sshdOverridden' } }),
+    );
+  });
+
+  // Review of #338: an account outside 1000–59999, or one that can't log in, isn't a deploy user to adopt.
+  it('refuses system accounts and accounts without a login shell', () => {
+    for (const patch of [{ uid: 65534 }, { uid: 584788 }, { shell: '/usr/sbin/nologin' }, { shell: '/bin/false' }])
+      expect(() => plan(facts({ users: deployUser(patch) })), JSON.stringify(patch)).toThrow(
+        expect.objectContaining({ data: { reason: 'deployUserSystem' } }),
+      );
+  });
+
+  // Review of #338: useradd --user-group fails on an existing group, and install -g on another primary group.
+  it('refuses a name whose group is taken, or an adopted user whose primary group is another', () => {
+    expect(() => plan(facts({ existingGroups: new Set(['root', 'deploy']) }))).toThrow(
+      expect.objectContaining({ data: { reason: 'deployUserReserved' } }),
+    );
+    expect(() => plan(facts({ users: deployUser({ primaryGroup: 'staff' }), wwwOwner: 'root' }))).toThrow(
+      expect.objectContaining({ data: { reason: 'deployUserReserved' } }),
+    );
   });
 
   it('reads where this machine connects from, IPv6 too, and again over a session after the approval (#320)', async () => {
@@ -177,13 +255,7 @@ describe('the user step', () => {
 
 describe('the user module', () => {
   const inPlace = () => ({
-    facts: facts({
-      users: deployUser(),
-      wwwOwner: 'deploy',
-      sshd: new Map([
-        ['root', new Map([['authorizedkeysfile', KEYS_LINE.slice('authorizedkeysfile '.length)]])],
-      ]),
-    }),
+    facts: facts({ users: deployUser(), wwwOwner: 'deploy', sshd: keysFiles(OURS) }),
     live: managed([
       [KEYS, keysBody(profile.authorizedKeys)],
       [PROVISION_PATHS.keysDropIn, KEYS_DROP_IN_BODY],
@@ -194,6 +266,12 @@ describe('the user module', () => {
     expect(check(inPlace())).toMatchObject({ done: true, found: 'deploy exists' });
     expect(check({ ...inPlace(), facts: { ...inPlace().facts, wwwOwner: 'root' } })?.done).toBe(false);
     expect(check({ ...inPlace(), facts: { ...inPlace().facts, sshd: new Map() } })?.done).toBe(false);
+    // The deploy user's own value counts too (review of #338).
+    const deployOnly = new Map([
+      ['root', new Map([['authorizedkeysfile', OURS]])],
+      ['deploy', new Map([['authorizedkeysfile', '.ssh/authorized_keys']])],
+    ]);
+    expect(check({ ...inPlace(), facts: { ...inPlace().facts, sshd: deployOnly } })?.done).toBe(false);
     expect(check({ ...inPlace(), live: new Map() })?.done).toBe(false);
     expect(check({ ...inPlace(), profile: { ...profile, authorizedKeys: [SECOND] } })?.done).toBe(false);
     expect(check()).toMatchObject({
