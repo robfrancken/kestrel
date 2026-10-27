@@ -43,13 +43,13 @@ Adding services follows the **Provision** rung, which asks **Confirm** on local.
 
 <!-- screenshot: sites-native: the Native services panel with PostgreSQL 18 running, Mailpit running with 2 unread, MySQL 8.4 not installed, and MariaDB 11.8 with No build here -->
 
-| Service                  | macOS                              | Windows | Linux               |
-| ------------------------ | ---------------------------------- | ------- | ------------------- |
-| **MySQL 8.4**            | Apple silicon, macOS 15 or later   | x64     | x64                 |
-| **MariaDB 11.8**         | —                                  | x64     | x64                 |
-| **PostgreSQL 17 and 18** | Apple silicon and Intel            | x64     | x64 and Arm         |
-| **Valkey (Redis) 9**     | —                                  | —       | x64 and Arm         |
-| **Mailpit 1**            | Apple silicon and Intel            | x64 and Arm | x64 and Arm     |
+| Service                  | macOS                            | Windows     | Linux       |
+| ------------------------ | -------------------------------- | ----------- | ----------- |
+| **MySQL 8.4**            | Apple silicon, macOS 15 or later | x64         | x64         |
+| **MariaDB 11.8**         | —                                | x64         | x64         |
+| **PostgreSQL 17 and 18** | Apple silicon and Intel          | x64         | x64 and Arm |
+| **Valkey (Redis) 9**     | —                                | —           | x64 and Arm |
+| **Mailpit 1**            | Apple silicon and Intel          | x64 and Arm | x64 and Arm |
 
 The Linux builds need glibc: they don't run on Alpine. Where there's no build (—), the row reads **No build here**: add that service as a [Compose service](#add-services) from the site's **Services** tab instead.
 

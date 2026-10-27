@@ -35,11 +35,11 @@ Uninstalling {brand} doesn't undo these changes. While any is on, **Undo everyth
 
 With `.test` names on, `shop.test` reaches the site, as `shop.localhost` does. How depends on your computer:
 
-| Computer                          | What {brand} writes                                                                                                                         | Which names                                                                            |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
-| macOS                             | `/etc/resolver/test`, which sends `.test` lookups to a small name server in {brand} on `127.0.0.1`, port 15353                              | Every `.test` name, branch sites too (`feature.shop.test`)                             |
-| Linux with systemd-resolved       | `/etc/systemd/resolved.conf.d/60-<command>-test.conf`, the same for systemd-resolved, which is then restarted                                | Every `.test` name                                                                     |
-| Windows, and Linux without it     | A block in the hosts file, between `# BEGIN {brand} sites` and `# END {brand} sites`, with one `127.0.0.1 shop.test` line for each main site | Main sites only. A branch site keeps its `.localhost` name                             |
+| Computer                      | What {brand} writes                                                                                                                          | Which names                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------- |
+| macOS                         | `/etc/resolver/test`, which sends `.test` lookups to a small name server in {brand} on `127.0.0.1`, port 15353                               | Every `.test` name, branch sites too (`feature.shop.test`) |
+| Linux with systemd-resolved   | `/etc/systemd/resolved.conf.d/60-<command>-test.conf`, the same for systemd-resolved, which is then restarted                                | Every `.test` name                                         |
+| Windows, and Linux without it | A block in the hosts file, between `# BEGIN {brand} sites` and `# END {brand} sites`, with one `127.0.0.1 shop.test` line for each main site | Main sites only. A branch site keeps its `.localhost` name |
 
 `<command>` is the name of {brand}'s program. {brand}'s name server answers only names under `test`, with `127.0.0.1`, and only to your computer. Until this change is on, the router doesn't answer to `.test` names at all, so a network's own name server can't point one at your sites.
 
@@ -53,12 +53,12 @@ With `.test` names on, `shop.test` reaches the site, as `shop.localhost` does. H
 
 With HTTPS on, the router serves every site over HTTPS too, on port 8443, with certificates from a certificate authority {brand} makes on your computer: the **local CA**. Your computer trusts it, so browsers open the sites as secure.
 
-| With                          | A site's address                                       |
-| ----------------------------- | ------------------------------------------------------ |
-| HTTPS only                    | `https://shop.localhost:8443`                          |
-| HTTPS and `.test` names       | `https://shop.test:8443`                               |
-| Both, and ports 80 and 443    | `https://shop.test`                                    |
-| `.test` names only            | `http://shop.localhost:8180` in the header; `http://shop.test:8180` answers when typed |
+| With                       | A site's address                                                                       |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| HTTPS only                 | `https://shop.localhost:8443`                                                          |
+| HTTPS and `.test` names    | `https://shop.test:8443`                                                               |
+| Both, and ports 80 and 443 | `https://shop.test`                                                                    |
+| `.test` names only         | `http://shop.localhost:8180` in the header; `http://shop.test:8180` answers when typed |
 
 ### The local CA
 
@@ -70,11 +70,11 @@ With HTTPS on, the router serves every site over HTTPS too, on port 8443, with c
 
 ### Trust on each computer
 
-| Computer | Where the CA goes                                                                                                                                                           | What asks                                                                                     |
-| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| macOS    | Your login keychain, trusted for SSL, for your account only                                                                                                                   | macOS, for your password, in its own dialog. No administrator prompt                          |
-| Windows  | Your own **Trusted Root Certification Authorities** store (Current User)                                                                                                       | Windows, with its own security warning. No administrator prompt                               |
-| Linux    | The system's certificate store, as a file named after {brand} (through `update-ca-certificates`, `update-ca-trust` or `trust`), then each browser's own certificate database | One polkit prompt for the system store. The browsers' databases are changed as you            |
+| Computer | Where the CA goes                                                                                                                                                            | What asks                                                                          |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| macOS    | Your login keychain, trusted for SSL, for your account only                                                                                                                  | macOS, for your password, in its own dialog. No administrator prompt               |
+| Windows  | Your own **Trusted Root Certification Authorities** store (Current User)                                                                                                     | Windows, with its own security warning. No administrator prompt                    |
+| Linux    | The system's certificate store, as a file named after {brand} (through `update-ca-certificates`, `update-ca-trust` or `trust`), then each browser's own certificate database | One polkit prompt for the system store. The browsers' databases are changed as you |
 
 On Windows, the security warning shows the certificate's SHA-1 as its thumbprint: check that it matches the preview's SHA-1 before you say yes.
 
