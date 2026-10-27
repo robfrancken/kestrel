@@ -206,7 +206,10 @@ describe('a file that is already there (security review of #337)', () => {
   });
 
   it('Undo of a hosts block edited by hand removes only the markers and its own lines', async () => {
-    const { system, files } = world({ platform: 'win32', files: { [WINDOWS_HOSTS]: '127.0.0.1 localhost\r\n' } });
+    const { system, files } = world({
+      platform: 'win32',
+      files: { [WINDOWS_HOSTS]: '127.0.0.1 localhost\r\n' },
+    });
     await system.apply('testNames', (await system.preview('testNames', false)).previewHash, ORIGIN);
     const edited = (files.get(WINDOWS_HOSTS) ?? '').replace(
       '127.0.0.1 shop.test\r\n',

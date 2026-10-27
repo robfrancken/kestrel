@@ -140,9 +140,11 @@ describe('renderScript', () => {
     writeFileSync(target, 'nameserver 127.0.0.1\n# another tool’s\n');
     const platform = process.platform === 'darwin' ? 'darwin' : 'linux';
 
-    const write = renderScript([{ action: 'writeFile', path: target, content: HOSTILE, admin: true }], platform, [
-      target,
-    ]);
+    const write = renderScript(
+      [{ action: 'writeFile', path: target, content: HOSTILE, admin: true }],
+      platform,
+      [target],
+    );
 
     expect(spawnSync('/bin/sh', ['-c', write]).status).toBe(3);
     expect(readFileSync(target, 'utf8')).toBe('nameserver 127.0.0.1\n# another tool’s\n');
@@ -162,9 +164,15 @@ describe('renderScript', () => {
       'win32',
       [hosts],
     );
-    expect(script).toMatch(/finally \{ if \(Test-Path -LiteralPath \$tmp\) \{ Remove-Item -LiteralPath \$tmp -Force \} \}/);
+    expect(script).toMatch(
+      /finally \{ if \(Test-Path -LiteralPath \$tmp\) \{ Remove-Item -LiteralPath \$tmp -Force \} \}/,
+    );
     expect(script).toMatch(/if \(-not \$d\) \{ exit 1 \}/);
-    const create = renderScript([{ action: 'writeFile', path: hosts, content: HOSTILE, admin: true }], 'win32', [hosts]);
+    const create = renderScript(
+      [{ action: 'writeFile', path: hosts, content: HOSTILE, admin: true }],
+      'win32',
+      [hosts],
+    );
     expect(create).toContain(`if (Test-Path -LiteralPath '${hosts}') { exit 3 }`);
   });
 });

@@ -95,7 +95,9 @@ describe('stripHostsBlock (Undo)', () => {
     const head = '127.0.0.1 localhost\n';
     const edited = `${head}# BEGIN App sites\n127.0.0.1 shop.test\n10.0.0.9 mine.test # added by hand\n127.0.0.1 blog.test\n# END App sites\n`;
 
-    expect(stripHostsBlock(edited, ['shop.test', 'blog.test'], MARKER)).toBe(`${head}10.0.0.9 mine.test # added by hand\n`);
+    expect(stripHostsBlock(edited, ['shop.test', 'blog.test'], MARKER)).toBe(
+      `${head}10.0.0.9 mine.test # added by hand\n`,
+    );
   });
 
   it('gives back exactly the file it was given, a missing final newline included', () => {

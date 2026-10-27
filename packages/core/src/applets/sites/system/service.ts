@@ -54,7 +54,12 @@ export function createSystemService(
   return systemService({
     store: core.store,
     platform,
-    read: (file) => readFile(file, 'utf8').catch(() => null),
+    // Missing is null; anything else (EACCES, EISDIR) throws, so it is never taken for a missing file.
+    read: (file) =>
+      readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      }),
     probe: {
       resolvConf: () => realpath('/etc/resolv.conf').catch(() => null),
       resolvectl: async () => (await executable('/usr/bin/resolvectl')) || executable('/bin/resolvectl'),

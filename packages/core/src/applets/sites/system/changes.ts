@@ -122,9 +122,16 @@ export function systemService(deps: SystemServiceDeps): SystemService {
   /** The previews shown lately, by hash, so Check records the one the user ran. */
   const previews = new Map<string, { plan: ChangePlan; at: number }>();
 
+  /** The files as they are now. A file that exists but can't be read stops the plan: it is never taken as missing. */
   async function snapshot(paths: readonly string[]): Promise<Map<string, string | null>> {
     const unique = [...new Set(paths)];
-    const texts = await Promise.all(unique.map((file) => deps.read(file)));
+    const texts = await Promise.all(
+      unique.map((file) =>
+        deps.read(file).catch(() => {
+          throw suiteError('IO_ERROR', `${brand.name} can't read ${file}, so it changes nothing there.`);
+        }),
+      ),
+    );
     return new Map(unique.map((file, index) => [file, texts[index] ?? null]));
   }
 
@@ -219,12 +226,13 @@ export function systemService(deps: SystemServiceDeps): SystemService {
         detail,
       };
     const recordedPaths = recorded.steps.flatMap((step) => ('path' in step ? [step.path] : []));
-    const files = await snapshot([...recordedPaths, ...namesPaths(platform)]);
+    // A file it can't read now can't be shown to hold what was written: drifted.
+    const files = await snapshot([...recordedPaths, ...namesPaths(platform)]).catch(() => null);
     const names = recorded.mechanism === 'hostsBlock' ? (recorded.details.names ?? []) : testNames().all;
     return {
       kind,
       available: true,
-      state: namesDrifted(recorded, files, platform) ? 'drifted' : 'on',
+      state: files === null || namesDrifted(recorded, files, platform) ? 'drifted' : 'on',
       mechanism: recorded.mechanism,
       appliedAt: recorded.appliedAt,
       problem,

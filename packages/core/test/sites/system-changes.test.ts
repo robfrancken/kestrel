@@ -127,7 +127,11 @@ describe('the system-change engine', () => {
 
   it('stops at a file it can’t read, never taking it for a missing one', async () => {
     const hosts = 'C:\\Windows\\System32\\drivers\\etc\\hosts';
-    const { system, calls } = systemWorld({ platform: 'win32', files: { [hosts]: 'x' }, unreadable: [hosts] });
+    const { system, calls } = systemWorld({
+      platform: 'win32',
+      files: { [hosts]: 'x' },
+      unreadable: [hosts],
+    });
 
     await expect(system.preview('testNames', false)).rejects.toMatchObject({ code: 'IO_ERROR' });
     expect(calls.elevate).toEqual([]);

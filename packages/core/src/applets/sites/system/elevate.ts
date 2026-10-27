@@ -60,10 +60,15 @@ function checkStep(step: SystemStep, allowed: ReadonlySet<string>): void {
 
 const base64 = (text: string): string => Buffer.from(text, 'utf8').toString('base64');
 
+/** Root's own PATH: never the user's, which could name a `mv` or `base64` from a folder the user can write. */
+const ROOT_PATH = 'PATH=/usr/bin:/bin:/usr/sbin:/sbin; export PATH';
+
 function posixScript(steps: readonly SystemStep[], platform: NodeJS.Platform): string {
   const decode = platform === 'darwin' ? 'base64 -D' : 'base64 -d';
   const hash = platform === 'darwin' ? 'shasum -a 256' : 'sha256sum';
-  const digest = (file: string) => `"$(${hash} < ${file} | cut -d ' ' -f 1)"`;
+  // The file must still be the one previewed (3); a hash that can't be read is a failure (1), not a change.
+  const expect = (file: string, sha: string) =>
+    `d=$(${hash} < ${file} | cut -d ' ' -f 1); [ -n "$d" ] || exit 1; [ "$d" = ${shellQuote(sha)} ] || exit ${CHANGED_OUTSIDE}`;
   // A temp file in the target's folder, then a rename over it: a reader never sees half a file.
   const write = (target: string, content: string) => [
     `tmp=$(mktemp ${shellQuote(`${target}.XXXXXX`)})`,
@@ -79,47 +84,53 @@ function posixScript(steps: readonly SystemStep[], platform: NodeJS.Platform): s
     }
     const file = shellQuote(step.path);
     if (step.action === 'writeFile')
-      lines.push(`mkdir -p ${shellQuote(path.posix.dirname(step.path))}`, ...write(step.path, step.content));
-    else if (step.action === 'replaceFile')
+      // Create only: a file already there is someone else's, and is never overwritten.
       lines.push(
-        `[ -f ${file} ] && [ ${digest(file)} = ${shellQuote(step.expectSha256)} ] || exit ${CHANGED_OUTSIDE}`,
+        `if [ -e ${file} ] || [ -L ${file} ]; then exit ${CHANGED_OUTSIDE}; fi`,
+        `mkdir -p ${shellQuote(path.posix.dirname(step.path))}`,
         ...write(step.path, step.content),
       );
-    else
+    else if (step.action === 'replaceFile')
       lines.push(
-        `if [ -e ${file} ]; then [ ${digest(file)} = ${shellQuote(step.expectSha256)} ] || exit ${CHANGED_OUTSIDE}; rm -f ${file}; fi`,
+        `[ -f ${file} ] || exit ${CHANGED_OUTSIDE}`,
+        expect(file, step.expectSha256),
+        ...write(step.path, step.content),
       );
+    else lines.push(`if [ -e ${file} ]; then ${expect(file, step.expectSha256)}; rm -f ${file}; fi`);
   }
-  return `${lines.join('\n')}\n`;
+  // The steps run in a subshell; its own failures come out as 1, so a 126 or 127 is pkexec's alone.
+  const body = lines.map((line) => `  ${line}`).join('\n');
+  return `${ROOT_PATH}\n(\n${body}\n)\nrc=$?\ncase $rc in 0|${CHANGED_OUTSIDE}) exit $rc ;; *) exit 1 ;; esac\n`;
 }
 
 function powershellScript(steps: readonly SystemStep[]): string {
-  const digest = (file: string) =>
-    `(Get-FileHash -Algorithm SHA256 -LiteralPath ${file}).Hash.ToLowerInvariant()`;
+  const expect = (file: string, sha: string) =>
+    `$d = (Get-FileHash -Algorithm SHA256 -LiteralPath ${file}).Hash; if (-not $d) { exit 1 }; if ($d.ToLowerInvariant() -ne ${powershellQuote(sha)}) { exit ${CHANGED_OUTSIDE} }`;
   const write = (target: string, content: string) => [
     `$tmp = ${powershellQuote(`${target}.${brand.executableName}-tmp`)}`,
-    `[IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String(${powershellQuote(base64(content))}))`,
-    `Move-Item -LiteralPath $tmp -Destination ${powershellQuote(target)} -Force`,
+    `try { [IO.File]::WriteAllBytes($tmp, [Convert]::FromBase64String(${powershellQuote(base64(content))})); Move-Item -LiteralPath $tmp -Destination ${powershellQuote(target)} -Force } finally { if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Force } }`,
   ];
   const lines = ["$ErrorActionPreference = 'Stop'"];
   for (const step of steps) {
     if (step.action === 'run') {
-      lines.push(
-        `& ${step.argv.map(powershellQuote).join(' ')}`,
-        'if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }',
-      );
+      lines.push(`& ${step.argv.map(powershellQuote).join(' ')}`, 'if ($LASTEXITCODE -ne 0) { exit 1 }');
       continue;
     }
     const file = powershellQuote(step.path);
-    if (step.action === 'writeFile') lines.push(...write(step.path, step.content));
+    if (step.action === 'writeFile')
+      lines.push(
+        `if (Test-Path -LiteralPath ${file}) { exit ${CHANGED_OUTSIDE} }`,
+        ...write(step.path, step.content),
+      );
     else if (step.action === 'replaceFile')
       lines.push(
-        `if (-not (Test-Path -LiteralPath ${file}) -or ${digest(file)} -ne ${powershellQuote(step.expectSha256)}) { exit ${CHANGED_OUTSIDE} }`,
+        `if (-not (Test-Path -LiteralPath ${file})) { exit ${CHANGED_OUTSIDE} }`,
+        expect(file, step.expectSha256),
         ...write(step.path, step.content),
       );
     else
       lines.push(
-        `if (Test-Path -LiteralPath ${file}) { if (${digest(file)} -ne ${powershellQuote(step.expectSha256)}) { exit ${CHANGED_OUTSIDE} }; Remove-Item -LiteralPath ${file} -Force }`,
+        `if (Test-Path -LiteralPath ${file}) { ${expect(file, step.expectSha256)}; Remove-Item -LiteralPath ${file} -Force }`,
       );
   }
   lines.push('exit 0');
@@ -170,10 +181,11 @@ export async function runElevated(
     if (encoded.length > MAX_ENCODED)
       throw new SystemChangeError('elevationFailed', 'The change is too large for one Windows prompt');
     // UAC's own prompt; base64 holds nothing PowerShell would read inside single quotes.
-    const outer = `$p = Start-Process -FilePath ${powershellQuote(powershell)} -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; exit $p.ExitCode`;
+    // UAC's cancel is error 1223 (ERROR_CANCELLED), whatever the language; it is passed on as the exit code.
+    const outer = `try { $p = Start-Process -FilePath ${powershellQuote(powershell)} -Verb RunAs -Wait -PassThru -WindowStyle Hidden -ArgumentList '-NoProfile','-NonInteractive','-EncodedCommand','${encoded}'; exit $p.ExitCode } catch { $e = $_.Exception; while ($e) { if ($e.NativeErrorCode -eq 1223) { exit 1223 }; $e = $e.InnerException }; exit 1 }`;
     const result = await run(powershell, ['-NoProfile', '-NonInteractive', '-Command', outer]);
     if (result.code === 0) return 'done';
-    if (/canceled by the user/i.test(result.stderr)) return 'cancelled';
+    if (result.code === 1223) return 'cancelled';
     return result.code === CHANGED_OUTSIDE ? 'changedOutside' : 'failed';
   }
   const result = await run(PKEXEC, ['/bin/sh', '-c', script]);
