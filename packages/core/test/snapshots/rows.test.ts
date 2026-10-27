@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import Database from 'better-sqlite3';
-import { CAPTURE_REDACTED } from '@suite/contracts';
+import { CAPTURE_REDACTED, type RowsDiff } from '@suite/contracts';
 import { createCoreClient, createMemoryPair } from '@suite/rpc';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -295,6 +295,61 @@ describe('a rows snapshot and its step diff', () => {
     await expect(
       client.snapshots.diff.get({ diffId: '0192f3a4-7b2c-4d4e-8f90-00000000d1ff' }),
     ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+  });
+
+  it('answers a diff it no longer keeps from the finding that copied it, after a restart (WP 14.14a)', async () => {
+    const { core, client } = await boot();
+    const copy: RowsDiff = { id: '0192f3a4-7b2c-4d4e-8f90-00000000d1ff', tables: [], omittedTables: 0 };
+    vi.spyOn(core.services.store.reviewFindings, 'diff').mockImplementation((id) =>
+      id === copy.id ? copy : null,
+    );
+    expect(await client.snapshots.diff.get({ diffId: copy.id })).toEqual(copy);
+  });
+
+  it('estimates the database’s size before a snapshot, only of a branch site’s own (WP 14.14a)', async () => {
+    const { api, target, file } = await boot();
+    expect(await api.estimate(target, windowA, signal())).toBe(statSync(file).size);
+    const plain = await boot({ branch: false });
+    await expect(plain.api.estimate(plain.target, windowA, signal())).rejects.toMatchObject({
+      code: 'INVALID_INPUT',
+      data: { reason: 'targetNotLocal' },
+    });
+  });
+
+  it('reports a snapshot’s progress table by table, and discards an abandoned step’s (WP 14.14a)', async () => {
+    const { core, api, target, dataDir } = await boot();
+    const seen: { tables: number; of: number; rows: number }[] = [];
+    const { snapshotId } = await api.rows(target, windowA, signal(), { onProgress: (p) => seen.push(p) });
+    expect(seen).toEqual([
+      { tables: 1, of: 3, rows: 3 },
+      { tables: 2, of: 3, rows: 5 },
+      { tables: 3, of: 3, rows: 9 },
+    ]);
+
+    await api.discard(snapshotId);
+    expect(existsSync(path.join(snapshotsDir(dataDir), snapshotId))).toBe(false);
+    expect(core.services.store.snapshots.get(snapshotId)).toBeNull();
+    // Gone already (the sweep, or a discard before): nothing to do.
+    await api.discard(snapshotId);
+    // Never another kind of snapshot.
+    const template: SnapshotRow = {
+      id: '0192f3a4-7b2c-4d4e-8f90-00000000aaaa',
+      kind: 'restorable',
+      engine: 'postgres',
+      connectionId: target.connectionId,
+      database: 'shop',
+      method: 'template',
+      file: null,
+      serverName: 'shop_snap',
+      label: null,
+      origin: 'user',
+      siteId: null,
+      bytes: 10,
+      createdAt: new Date().toISOString(),
+    };
+    core.services.store.snapshots.put(template);
+    await expect(api.discard(template.id)).rejects.toMatchObject({ code: 'NOT_FOUND' });
+    expect(core.services.store.snapshots.get(template.id)).not.toBeNull();
   });
 });
 
