@@ -169,8 +169,12 @@ export const extraStepTitles = (steps: readonly ReviewStep[]): string[] =>
   steps.filter(isExtra).map((step) => step.title);
 
 /** The checklist a session started with, to start it over (Start over at <head>). */
-export function checklistChoiceOf(session: Pick<ReviewSession, 'checklist' | 'steps'>): ChecklistChoice {
+export function checklistChoiceOf(
+  session: Pick<ReviewSession, 'checklist' | 'steps'> & Partial<Pick<ReviewSession, 'explore'>>,
+): ChecklistChoice {
   const { checklist } = session;
+  if (checklist.kind === 'explore' && session.explore)
+    return { kind: 'explore', charter: session.explore.charter, minutes: session.explore.minutes };
   if (checklist.kind === 'file' && checklist.id !== null) return { kind: 'file', id: checklist.id };
   if (checklist.kind === 'adhoc')
     return {

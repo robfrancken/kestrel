@@ -8,17 +8,21 @@ import { useI18n } from 'vue-i18n';
 import { isLoopbackName } from '../composables/model';
 import { hostKey, SERVICE_PORTS } from '../composables/window';
 import { useReviewStore } from '../stores/review';
+import { useSessionStore } from '../stores/session';
 import { useReviewWindowStore } from '../stores/window';
+import OverlayControls from './OverlayControls.vue';
 
 // The review window's strip (review Phase 3 plan §3.1.1, PR 10, REVIEW-18), under the target bar while the session's
 // window is open: the address (query values elided, as the core reports it) with Go, Back, Forward and Reload;
 // Capture (also ⇧⌘S in the review window), for the focused step or the first unanswered one; Blocked (n), the hosts the
 // page tried to reach, each with Allow for this window and Always allow for the repository (a port that looks like a
 // database or a service warned about), and Open in browser for a refused https popup; Close. Everything the page sent
-// is shown as text.
+// is shown as text. Phase 3 plan §3.2.2 (PR 11): in design mode, the mock-up overlay's controls.
 const { t } = useI18n();
 const review = useReviewStore();
 const windows = useReviewWindowStore();
+const sessions = useSessionStore();
+const design = computed(() => sessions.session?.mode === 'design');
 
 const browser = computed(() => windows.browser);
 const address = shallowRef('');
@@ -134,6 +138,7 @@ const service = (host: BrowserHost): boolean => SERVICE_PORTS.includes(host.port
         <X class="size-3.5" aria-hidden="true" />
       </CommonButton>
     </div>
+    <OverlayControls v-if="design" />
     <p
       v-if="windows.notCovered"
       id="review-window-not-covered"

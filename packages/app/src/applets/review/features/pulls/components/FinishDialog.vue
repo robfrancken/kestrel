@@ -270,6 +270,8 @@ const links = computed(() => {
               ht(`review.finish.warning.${warning}`, {
                 head: sha7(preview.headSha),
                 tested: sha7(preview.testedSha),
+                check: session?.checklist.check ?? '',
+                mode: session ? t(`review.mode.${session.mode}`) : '',
               })
             }}
           </li>

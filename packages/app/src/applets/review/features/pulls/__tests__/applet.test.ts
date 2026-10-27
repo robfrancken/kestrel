@@ -94,8 +94,10 @@ describe('the review applet’s text', () => {
         (key) =>
           !text.includes(`'${key}'`) &&
           !dynamic.some((prefix) => key.startsWith(prefix)) &&
-          // The Settings section's labels for the applet's settings (settings.setting.<key>.label).
-          !key.startsWith('settings.setting.review.'),
+          // The Settings section's labels for the applet's settings (settings.setting.<key>.label), and for the
+          // options of review.mode (settings.option.<value>, Settings' select).
+          !key.startsWith('settings.setting.review.') &&
+          !key.startsWith('settings.option.'),
       );
     expect(unused).toEqual([]);
   });
