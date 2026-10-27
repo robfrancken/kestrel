@@ -1,4 +1,5 @@
-import { homedir, hostname, userInfo } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { homedir, hostname, networkInterfaces, userInfo } from 'node:os';
 import path from 'node:path';
 
 import { brand } from '@suite/brand';
@@ -71,6 +72,11 @@ import { commandFor } from './argv';
 import { createSiteRouter, leafSlugs, siteNames, siteRoutes, type SiteRouter } from './router';
 import { routerPages } from './router-pages';
 import { isAlive, spawnSiteProcess } from './spawn';
+import { trustProxiesCheck } from './health/trust-proxies';
+import { sharesService, type SharesService } from './shares/service';
+import { tunnelTokens } from './shares/tokens';
+import { lanAddresses } from './shares/tools';
+import { launchTunnel, toolConfigs, toolFinder } from './shares/tunnels';
 import { siteCa, siteLeaves, type SiteCa } from './system/ca';
 import type { SystemService } from './system/changes';
 import { createSystemService } from './system/service';
@@ -159,6 +165,8 @@ export interface SitesService {
   ca: SiteCa;
   /** System integration (Phase 3 plan §3.2): `.test` names, the CA's trust, ports 80 and 443. */
   system: SystemService;
+  /** Sharing one running site (Phase 3 plan §3.4). */
+  shares: SharesService;
 }
 
 /** The root's common name (plan §3.2.3), naming the account and computer it was made on. */
@@ -264,6 +272,8 @@ export function sitesService(core: CoreServices): SitesService {
         const runtime = siteRuntime(processesOf(await contextOf(record)), runtimeOf(siteId), tasksOf(siteId));
         events.broadcast('sites.state', { siteId, runtime });
         router.refresh();
+        // A share follows its site: stopped, or serving on another port, it ends.
+        shares.siteChanged(siteId);
       })
       .catch((error: unknown) => logger.warn('Telling a site’s state failed', { code: errorCode(error) }));
     stateQueues.set(siteId, next);
@@ -343,6 +353,48 @@ export function sitesService(core: CoreServices): SitesService {
   /** A site's URL on the router, or null while the router doesn't listen. */
   const routedUrl = (record: SiteRecord): string | null =>
     router.urlFor(siteHost(record, store), siteNames(record, store, testNames()).test[0] ?? null);
+  // Sharing (Phase 3 plan §3.4): listeners in the router's worker, tools as argv, tokens sealed by main.
+  const shares = sharesService({
+    store,
+    servedPort: (siteId) => servedPort(runtimeOf(siteId)),
+    router,
+    findTool: toolFinder(core.paths.dataDir, platform),
+    tokens: tunnelTokens({
+      store,
+      encrypt: (plaintext) => core.secrets.encrypt(plaintext),
+      decrypt: async ({ ciphertext }) => (await core.main.main.secrets.decrypt({ ciphertext })).plaintext,
+    }),
+    launch: launchTunnel(logs),
+    gate,
+    approve: (request, origin, signal) => internals.protection.requireApproval(request, origin, signal),
+    identity: (pid) => processIdentity(pid, platform),
+    kill: (pid) => killPidTree(pid),
+    addresses: () => lanAddresses(networkInterfaces()),
+    changed: (siteId) => events.broadcast('sites.changed', { siteId, reason: 'updated' }),
+    notify(record, title, body) {
+      try {
+        internals.notifications.post({
+          applet: 'sites',
+          level: 'info',
+          title: title.slice(0, 200),
+          body,
+          link: null,
+          projectId: record.projectId,
+          environmentKey: record.environmentKey,
+        });
+      } catch (error) {
+        logger.warn('Posting a share notification failed', { code: errorCode(error) });
+      }
+    },
+    ...toolConfigs(core.paths.dataDir),
+    newId: () => randomUUID(),
+  });
+  // A share never resumes: a tool left running by the last core is killed, if it is still itself.
+  void shares
+    .cleanOrphans()
+    .catch((error: unknown) =>
+      logger.warn('Ending the last session’s shares failed', { code: errorCode(error) }),
+    );
   /** sites.changed, and the router's table: a site came, went, or changed its name or URL. */
   function announce(siteId: string, reason: 'created' | 'updated' | 'removed'): void {
     events.broadcast('sites.changed', { siteId, reason });
@@ -407,13 +459,20 @@ export function sitesService(core: CoreServices): SitesService {
       supervisor.close();
       logs.close();
       unregister();
+      void shares.close();
       void router.close();
       void system.close();
     },
   });
 
   const viewOf = async (record: SiteRecord): Promise<Site> =>
-    siteView(await contextOf(record), runtimeOf(record.id), routedUrl(record), tasksOf(record.id));
+    siteView(
+      await contextOf(record),
+      runtimeOf(record.id),
+      routedUrl(record),
+      tasksOf(record.id),
+      shares.shareOf(record.id),
+    );
 
   // The health ladder's state (§10.4): the *.localhost lookup once per core, and each site's last Check migrations.
   const localhostNames = localhostNamesCheck();
@@ -722,9 +781,13 @@ export function sitesService(core: CoreServices): SitesService {
       }
       const routed = routedUrl(context.record);
       const { facts } = context;
+      const site = siteView(context, runtimeOf(siteId), routed, tasksOf(siteId), shares.shareOf(siteId));
+      // Read only when the site is reached through a proxy: the router's HTTPS, or a share.
+      const proxied = site.url?.startsWith('https:') === true || site.share?.state === 'on';
       return siteChecks(
         {
-          site: siteView(context, runtimeOf(siteId), routed, tasksOf(siteId)),
+          site,
+          trustProxies: site.kind === 'laravel' && proxied ? await trustProxiesCheck(record.rootPath) : null,
           facts,
           wslPath: wslPath(record.rootPath, platform, await runsUnderWsl(platform)),
           router: router.state(),
@@ -875,6 +938,7 @@ export function sitesService(core: CoreServices): SitesService {
     managed,
     ca,
     system,
+    shares,
   };
   services.set(core, service);
   return service;

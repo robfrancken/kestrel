@@ -1,6 +1,13 @@
 import { brand } from '@suite/brand';
 import { formatDeepLink, isSuiteError, TEST_NAME_PATTERN } from '@suite/contracts';
-import type { LoopbackRouter, RouterCert, RouterPages, RouterRoute } from '@suite/egress';
+import type {
+  LoopbackRouter,
+  RouterCert,
+  RouterPages,
+  RouterRoute,
+  ShareEvent,
+  ShareRoute,
+} from '@suite/egress';
 
 import type { CoreServices } from '#core/services';
 import type { AppStore, SiteRecord, SystemChangeRow } from '#core/store/types';
@@ -46,6 +53,12 @@ export interface SiteRouter {
    * (its `.test` name, when names are on) or else `host` while HTTPS serves, else http on `host`.
    */
   urlFor(host: string, test?: string | null): string | null;
+  /** Replaces every share's listener in the router's worker (plan §3.4). */
+  setShares(routes: readonly ShareRoute[]): void;
+  /** A share's listener opened, couldn't, or closed at its expiry. */
+  onShare(listener: (event: ShareEvent) => void): void;
+  /** Another router worker took over (a crash, a new port): every share listener went with the old one. */
+  onRestart(listener: () => void): void;
   close(): Promise<void>;
 }
 
@@ -119,6 +132,11 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
   /** The HTTPS port the running router was asked for (it may not have listened: its httpsPort says). */
   let askedHttps: number | null = null;
   let renewTimer: ReturnType<typeof setInterval> | null = null;
+  let shares: ShareRoute[] = [];
+  const shareListeners: ((event: ShareEvent) => void)[] = [];
+  const restartListeners: (() => void)[] = [];
+  /** Whether a router ran before: the next one is a restart. */
+  let ranBefore = false;
   /** Each certs() call's number, and the newest whose leaves were sent: an older result that lands later is dropped. */
   let certsAsked = 0;
   let certsSent = 0;
@@ -166,6 +184,12 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
       state = 'listening';
       failedPort = null;
       started.onExit(() => crashed(started));
+      started.onShare((event) => {
+        for (const listener of shareListeners) listener(event);
+      });
+      if (ranBefore) for (const listener of restartListeners) listener();
+      else if (shares.length > 0) started.setShares(shares);
+      ranBefore = true;
       started.setRoutes(deps.routes());
       sendCerts(started);
       stopRenewing();
@@ -249,6 +273,13 @@ export function createSiteRouter(deps: SiteRouterDeps): SiteRouter {
     },
 
     state: () => ({ state, port: router?.port ?? deps.port() }),
+
+    setShares(routes) {
+      shares = [...routes];
+      router?.setShares(shares);
+    },
+    onShare: (listener) => void shareListeners.push(listener),
+    onRestart: (listener) => void restartListeners.push(listener),
 
     urlFor(host, test = null) {
       // A changed sites.routerPort, or the CA turned on or off, shows here first when no site event came since.
